@@ -1,5 +1,73 @@
 # 摘星者运行特效与验收
 
+现行采集环、运行状态和曲率方案见 [摘星者恒星采集环系统（SERS）](star-lifter-sers.md)。本文保留之前的运行特效方案和性能基线。
+
+## Rust 动力学与实时特效
+
+Java 21 / Forge 1.20.1 通过现有控制器、网络与渲染入口接入 Rust。Gradle 将 `src/main/rust/star_lifter.rs` 编译为 WebAssembly，再使用 Chicory 预编译为 JVM 字节码。发布 JAR 包含模块和 Chicory 运行库。客户端与独立服务端使用同一实现，运行时无需安装 Rust。[Chicory 构建期编译文档](https://chicory.dev/docs/usage/build-time-compiler/)
+
+从源码构建需要 Rust 1.85 或更新版本，以及 `rustup target add wasm32-unknown-unknown`。Gradle 默认使用用户目录中的 rustup 工具链，亦可使用 `-PstarLifterRustc=<rustc 路径>`。执行 `build starLifterStagingGpuProbe` 会运行 Java 回归、Rust 原生单测和 OpenGL 暂存缓冲探针。
+
+### 状态与数据流
+
+主控以配方实际工作状态、输入 EU/t、并行数、当前电容储量、配方进度、采集储量及共鸣联动生成视觉快照。初次连接、切维度及装置增减同步安装列表，随后每五游戏刻仅发送有变化的主控快照。进度和电容按 16 级取样，采集储量继续使用 1/1024 精度。协议版本为 **28**，联机需要同版模组。
+
+Rust 对驱动速度积分，状态变化沿用当前角度、角速度及加速度。世界环体、动态碰撞、掠过音效、环段拾取和终端默认时钟共用这条轨迹。迟到的状态包保留客户端当前角度和速度，再与服务端相位收敛。客户端只上传绘制参数。控制器将转折点保存进原有方块实体数据，旧存档按首次读取的配方状态与真实储量初始化。终端暂停观测和本地时钟仍可独立操作。
+
+| 视觉阶段 | 实际来源 | 可观察反馈 |
+|---|---|---|
+| STANDBY | 成型，无实际工作，驱动和余能已沉降 | 减弱的星冕、低亮方向标记、静止环面 |
+| SELF_CHECK → PRECHARGE | 配方开始工作 | 环上刻度依次扫描，舱体和采集端点提升供能 |
+| SPIN_UP → FIELD_ESTABLISHMENT | 同一配方继续工作 | 四环按既有有符号周期加速，双层场轮廓间出现扩张波 |
+| STELLAR_CAPTURE → ACTIVE | 捕获路径逐步建立，充能到达稳定区间 | 采集丝流、螺旋物质漂移、环间脉冲和轴向驻波 |
+| OVERLOAD | 并行大于一或实际配方 EU/t 达到 UEV | 更快的传导、增强的局部耦合、有限的热剪切 |
+| SHUTDOWN | 退出配方工作且仍有转速或余能 | 原方向惯性减速，光带内脉冲回收，标记重新锁定 |
+| EMERGENCY | GT 工作等待、储量耗尽或已知结构缺口 | 保护色、脉冲衰减及受控减速。结构失效按原逻辑恢复静态模型和碰撞 |
+
+星面亮度使用真实电容和采集储量。场形、波纹及等离子体颜色属于客户端视觉参数。设备没有独立热力学或引力计量，也没有输出 EU 的发电路径。轴向通道在星体外缘与最内环之间的无障碍半径内表达，固定舱继续用原有汇流槽输运路径。折射基于加权的场边界位移，为局部光学近似。
+
+### 世界质量与诊断
+
+在 `config/gt_shanhai/ui-client.toml` 的 `[starLifter]` 下设置 `effectsQuality` 为 `LOW`、`MEDIUM`、`HIGH`、`ULTRA`、`CINEMATIC` 或 `ADAPTIVE`。自适应将整帧间隔、效果提交 CPU 和延迟读取的 GPU 时间输入 Rust，以独立降档与恢复阈值限制跳档。屏幕覆盖率、距离和同屏优先级共同限制每座装置的细节。各档共用轨迹，次要耦合与碎屑随连续 LOD 淡入淡出。终端采用已有观测画质及独立离屏缓冲预算。
+
+`[starLifter.effects]` 下的 `calibration`、`containment`、`axial_flow`、`particles`、`trails` 和 `refraction` 可独立关闭。既有世界星体、传导和近景增强开关仍可用。最高优先级的装置可以在兼容的世界目标上执行局部折射。颜色与同格式的深度使用一次区域 Blit 复制，覆盖限制为画面的 16%，自适应模式在效果提交成本过高时给折射两秒冷却。进入终端时保留世界光带与恒星，背景折射暂停。背景复制和绘制由 `Refraction` 阶段单独计时。[OpenGL 区域复制规范](https://registry.khronos.org/OpenGL/specs/gl/glspec46.core.pdf)
+
+`/shanhai star_lifter fx` 查询最近装置的阶段、驱动、充能、画质和计时。使用 `-Dgt_shanhai.starLifter.profile=<CSV 路径>` 启用分阶段 CPU、异步 GPU、提交与上传计数。静态光带 VBO 仍由各实例共享，正常渲染只更新着色器参数。世界退出和资源重载释放折射目标，客户端关闭时释放测量查询与共享网格。
+
+| 文件 | 负责内容 |
+|---|---|
+| `src/main/rust/star_lifter.rs`、`src/build/java/CompileStarLifterWasm.java`、`build.gradle`、`.github/workflows/build.yml` | Rust 轨迹、阶段和预算、测试、AOT 编译与发布封装。 |
+| `StarLifterRust`、`StarLifterLifecycle`、`StarLifterVisualState`、`StarLifterControllerMachine` | 数值桥接、状态快照、真实工况采样、插值与存档。 |
+| `StarLifterWorld`、`StarLifterInstallation`、`StarLifterSyncPacket`、`StarLifterVisualPacket`、`ShanhaiNetwork`、`StarLifterBlockModels` | 完整快照、增量同步、客户端校相与既有外壳刷新。 |
+| `StarLifterCollision`、`StarLifterAudio`、`StarLifterRingPass`、`StarLifterRingPicking`、`StarLifterTerminalSync`、`StarLifterTerminalView`、`StarLifterTerminalPreview` | 物理环体及终端消费共享相位，原有操作入口和掠过音效随之更新。 |
+| `StarLifterRenderer`、`StarLifterEffects`、`StarLifterStreams`、`StarLifterQualityBudget`、`StarLifterRefraction`、`shaders/core/star_lifter_{plasma,streams,refraction}.*` | 世界与终端材质、共享光带、自适应预算和局部背景折射。 |
+| `ShanhaiUiClientConfig`、`lang/{zh_cn,en_us}.json` | 档位、模块开关、终端阶段名和诊断命令文本。 |
+| `StarLifterVisualStateTest`、`StarLifterRingPassTest`、`StarLifterStagingGpuProbe` | 生命阶段、网络与存档、掠过反馈和 GPU 缓冲验证。 |
+
+### Rust 版实测
+
+使用 Forge 47.4.16、Java 21、RTX 4060 Laptop GPU 和同一隔离存档副本。窗口实际输出 2560 × 1601，帧率上限 120，视距 8 区块，垂直同步与光影关闭。两版均打开世界星体、光带及终端动效。各计时窗口为 160 游戏刻。1% Low 取最慢 1% 帧的平均帧时再换算。两版均完成真实主控启动、配方工作、归墟联动、保护、储量耗尽与消耗材料恢复，并用渲染夹具补到 2／4／8 座同屏。两端使用同一个右键终端入口。
+
+| 场景 | 平均 FPS，旧 → 新 | 1% Low FPS，旧 → 新 | 帧时 P95（ms），旧 → 新 | 帧时 P99（ms），旧 → 新 | 世界阶段 GPU 均值（ms），旧 → 新 |
+|---|---:|---:|---:|---:|---:|
+| 正常近景 | 115.18 → 115.49 | 31.19 → 53.65 | 11.30 → 12.00 | 12.83 → 12.54 | 0.120 → 0.939 |
+| 正常远景 | 115.31 → 113.74 | 32.66 → 30.62 | 10.93 → 11.71 | 12.26 → 13.02 | 0.043 → 0.044 |
+| 高负载近景 | 111.60 → 112.89 | 24.41 → 28.02 | 12.12 → 11.74 | 18.73 → 12.83 | 0.121 → 0.744 |
+| 2 座同屏 | 116.40 → 110.19 | 63.60 → 16.94 | 11.55 → 11.92 | 12.61 → 19.16 | 0.068 → 0.581 |
+| 4 座同屏 | 113.79 → 111.69 | 26.80 → 19.50 | 11.58 → 11.76 | 12.80 → 16.09 | 0.115 → 0.849 |
+| 8 座同屏 | 114.57 → 114.73 | 34.17 → 33.13 | 11.56 → 11.10 | 12.40 → 11.87 | 0.210 → 0.564 |
+| 原生终端 | 46.72 → 44.41 | 10.04 → 9.19 | 27.81 → 32.39 | 43.08 → 54.43 | 0.042 → 0.040 |
+
+近景折射由首版的 2.98 ms 降至 0.82 ms。优化版的近景世界阶段 CPU 均值为 0.396 ms，旧版为 0.184 ms。八座同屏世界阶段 CPU 为 0.607 → 0.626 ms，光带每帧约八次绘制，顶点数约 12,622 → 21,528。两版都保持零逐帧光带顶点上传。终端预览阶段 CPU／GPU 均值为 0.568／0.053 → 0.633／0.063 ms。终端与双机场景的整帧尾部回退大于这些阶段均值，仍需更多已驻留区块的交替重复采样。
+
+JFR 的整次运行 GC 事件为 193 → 190，GC 时点 Java 堆峰值为 5,816.0 → 5,810.2 MiB。显卡整设备采样峰值为 6,480 → 6,402 MiB，包含同机其他进程。SHDT 记录了开服与早期场景，旧版 1,116 刻，新版 1,000 刻。独立服、长时间驻留或驱动级显存的稳定趋势需要专项采样。
+
+隔离构建通过 Java 回归 2,753 项，跳过 1 项。Rust 单测 3 项通过。隐藏 OpenGL 探针验证 32 次共用暂存缓冲重建、区域颜色和深度读回，以及读写 Framebuffer 绑定恢复。独立 Forge 服务端在未加载 Jade 的模组组合中打开升级后的存档，读取到控制器保存的相位 1522.1999991210114 与锚点 1161759，并正常保存退出。
+
+[性能 CSV](../tmp/star-lifter-lifecycle-qa/performance.csv) · [JFR、显卡与 SHDT 汇总](../tmp/star-lifter-lifecycle-qa/sessions.json) · [启动实机截图](../tmp/star-lifter-lifecycle-qa/final-after/screenshots/startup-022.png) · [终端打开过程截图](../tmp/star-lifter-lifecycle-qa/final-after/screenshots/terminal-000.png)
+
+下文为扩展前的运行特效及原有性能记录。
+
 ## 演出与预算
 
 星面、日冕与特效都使用游戏刻和渲染插值。环体仍按已有的四个有符号周期转动。每个安装项沿用整体包围盒、分环剔除和恒星剔除，固定主控舱的光带另按舱体范围剔除。世界和终端共用 GLSL 程序、VBO 和几何坐标。星面使用程序化纹理，既有 Minecraft 方块图集仍提供结构材质。

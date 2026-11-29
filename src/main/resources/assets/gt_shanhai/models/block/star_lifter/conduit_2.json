@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "gt_shanhai:block/star_lifter/conduit_2",
+    "top": "gt_shanhai:block/star_lifter/conduit_cap_2",
+    "bottom": "gt_shanhai:block/star_lifter/conduit_cap_2"
+  }
+}

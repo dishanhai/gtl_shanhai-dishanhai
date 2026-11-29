@@ -102,6 +102,16 @@ class GuixuKerrGpuProbe {
                 benchmark(.20, 4.7f, 80, 2f);
                 return;
             }
+            if (args.length == 2 && args[1].equals("loading-reference")) {
+                verifyLegacyOptics(true);
+                var plan = new KerrSampling(.40, .30, 4);
+                rayTarget(plan.traceScale());
+                gpuPercentiles("Kerr trace and composite", frame -> {
+                    trace(.65f, 65, 0, 26, .00022f, 384, .62f, frame / 60f);
+                    composeAdaptive(65, plan);
+                });
+                return;
+            }
             if (args.length == 2 && args[1].equals("performance")) {
                 perspective(70);
                 rayTarget(.13);
@@ -203,6 +213,10 @@ class GuixuKerrGpuProbe {
     }
 
     private static void verifyLegacyOptics() throws Exception {
+        verifyLegacyOptics(false);
+    }
+
+    private static void verifyLegacyOptics(boolean profile) throws Exception {
         String name = "guixu_blackhole_legacy";
         int legacy = program(name + ".vsh", name, false);
         int warmScene = constantTexture(.85f, .12f, .24f, 1);
@@ -257,6 +271,15 @@ class GuixuKerrGpuProbe {
             }
         }
         int body = frames[0].getRGB(W / 2, H / 2) & 0xFFFFFF;
+        if (profile) {
+            glBindTexture(GL_TEXTURE_2D, warmScene);
+            set(legacy, "uSampleBackground", 1f);
+            gpuPercentiles("Legacy black hole", frame -> {
+                glClear(GL_COLOR_BUFFER_BIT);
+                set(legacy, "uTime", frame / 60f);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+            });
+        }
         glDisable(GL_BLEND);
         glDeleteTextures(new int[]{warmScene, coolScene});
         glDeleteProgram(legacy);
@@ -265,6 +288,25 @@ class GuixuKerrGpuProbe {
         if (body != 0 || animated < W * H / 100 || sceneChangesWithoutLens != 0 || sceneChangesWithLens < W * H / 2) {
             throw new AssertionError("Legacy shadow, disk animation or background switch is missing");
         }
+    }
+
+    static void gpuPercentiles(String name, java.util.function.IntConsumer render) {
+        double[] times = new double[100];
+        int timer = glGenQueries();
+        try {
+            for (int i = -18; i < times.length; i++) {
+                glBeginQuery(GL_TIME_ELAPSED, timer);
+                render.accept(i);
+                glEndQuery(GL_TIME_ELAPSED);
+                long value = glGetQueryObjectui64(timer, GL_QUERY_RESULT);
+                if (i >= 0) times[i] = value * 1e-6;
+            }
+        } finally {
+            glDeleteQueries(timer);
+        }
+        Arrays.sort(times);
+        System.out.printf(Locale.ROOT, "%s %dx%d: GPU P50/P95/P99 %.3f / %.3f / %.3f ms%n",
+                name, W, H, times[49], times[94], times[98]);
     }
 
     private static void verifyApproach(Path output) throws Exception {

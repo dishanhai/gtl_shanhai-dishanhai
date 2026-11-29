@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.network.ShanhaiNetwork;
 import com.dishanhai.gt_shanhai.network.StarLifterSyncPacket;
+import com.dishanhai.gt_shanhai.network.StarLifterVisualPacket;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
@@ -19,6 +20,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -35,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 
 /** 汇总命令装置和已成型主机，并向客户端同步位置、比例和动画起始 tick。 */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
@@ -57,6 +60,31 @@ public final class StarLifterWorld {
         CLIENT.clear();
     }
 
+    public static void acceptVisuals(ResourceLocation dimension, List<StarLifterVisualPacket.Update> updates, double tick,
+                                     BiConsumer<StarLifterInstallation, StarLifterVisualState> transitioned) {
+        var installations = CLIENT.getOrDefault(dimension, List.of());
+        for (var update : updates) {
+            String name = "controller:" + update.controller();
+            for (var installation : installations) {
+                if (installation.name().equals(name) && installation.startTick() == update.installationTick()) {
+                    var prior = installation.visual();
+                    if (Double.isFinite(tick)) installation.acceptVisual(update.visual(), tick);
+                    else installation.setVisual(update.visual());
+                    if (update.materials() != null) installation.setMaterials(update.materials());
+                    if (prior.mode() != update.visual().mode()) transitioned.accept(installation, prior);
+                    break;
+                }
+            }
+        }
+    }
+
+    static StarLifterInstallation findController(Level level, String name, long start) {
+        for (var installation : installations(level)) {
+            if (installation.startTick() == start && installation.name().equals(name)) return installation;
+        }
+        return null;
+    }
+
     public static boolean isReplaced(Level level, BlockPos pos) {
         for (var installation : installations(level)) {
             if (StarLifterStructure.replaces(installation, pos)) return true;
@@ -65,34 +93,50 @@ public final class StarLifterWorld {
     }
 
     static void activateController(ServerLevel level, BlockPos pos, Vec3 center, float heading, long startTick,
-                                   StarLifterVisualState visual) {
+                                   StarLifterVisualState visual, int controllerTier) {
         var data = data(level);
         var current = data.controllers.get(pos);
         if (current != null && current.heading() == heading) return;
         var installation = new StarLifterInstallation("controller:" + pos.asLong(), center,
                 StarLifterInstallation.DEFAULT_RADIUS, heading, startTick);
         installation.setVisual(visual);
+        installation.refreshMaterials(level, controllerTier);
         data.controllers.put(pos.immutable(), installation);
         data.refreshSnapshot();
         sync(level);
     }
 
+    static void materialChanged(ServerLevel level, BlockPos controller, BlockPos part, BlockState state) {
+        var installation = data(level).controllers.get(controller);
+        if (installation != null) installation.materialChanged(part, state);
+    }
+
+    static final int VISUAL_SYNC_TICKS = 5;
+
     @SubscribeEvent
     public static void updateVisuals(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)
-                || level.getGameTime() % 5 != 0) return;
-        boolean changed = false;
+                || level.getGameTime() % VISUAL_SYNC_TICKS != 0) return;
+        List<StarLifterVisualPacket.Update> updates = null;
         for (var entry : data(level).controllers.entrySet()) {
             var pos = entry.getKey();
             var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
             if (chunk == null || !(MetaMachine.getMachine(chunk, pos) instanceof StarLifterControllerMachine machine)) continue;
             var installation = entry.getValue();
             var visual = machine.visualState(level);
-            if (visual.equals(installation.visual())) continue;
-            installation.setVisual(visual);
-            changed = true;
+            boolean visualChanged = !visual.equals(installation.visual());
+            if (visualChanged) installation.setVisual(visual);
+            var previous = installation.materials();
+            var materials = installation.refreshMaterials(level, machine.materialControllerTier(level));
+            if (!visualChanged && previous == materials) continue;
+            if (updates == null) updates = new ArrayList<>();
+            updates.add(new StarLifterVisualPacket.Update(pos.asLong(), installation.startTick(), visual,
+                    materials == previous ? null : materials));
         }
-        if (changed) sync(level);
+        if (updates != null) {
+            ShanhaiNetwork.CHANNEL.send(PacketDistributor.DIMENSION.with(level::dimension),
+                    new StarLifterVisualPacket(level.dimension().location(), updates));
+        }
     }
 
     static void deactivateController(ServerLevel level, BlockPos pos) {
@@ -120,6 +164,7 @@ public final class StarLifterWorld {
         }
 
         long remaining() { return Math.max(0, StellarCaptureRules.current().workTicks() - spent); }
+        long spent() { return spent; }
 
         boolean depleted() {
             long remaining = remaining();

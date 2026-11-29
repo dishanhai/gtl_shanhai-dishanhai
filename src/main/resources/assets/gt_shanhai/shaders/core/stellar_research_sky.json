@@ -1,0 +1,16 @@
+{
+  "vertex": "gt_shanhai:stellar_research_sky",
+  "fragment": "gt_shanhai:stellar_research_sky",
+  "attributes": ["Position", "UV0"],
+  "samplers": [],
+  "uniforms": [
+    {"name":"SkyTime","type":"float","count":1,"values":[0]},
+    {"name":"SkyAspect","type":"float","count":1,"values":[1]},
+    {"name":"SkyParallax","type":"float","count":2,"values":[0,0]},
+    {"name":"ResearchBand","type":"float","count":1,"values":[0]},
+    {"name":"ResearchQuality","type":"float","count":1,"values":[1]},
+    {"name":"ResearchEffects","type":"int","count":1,"values":[7]},
+    {"name":"ResearchFold","type":"float","count":1,"values":[0]},
+    {"name":"StellarState","type":"float","count":3,"values":[0,1,0]}
+  ]
+}

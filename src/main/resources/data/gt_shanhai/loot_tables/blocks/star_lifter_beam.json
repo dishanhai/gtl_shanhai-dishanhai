@@ -6,7 +6,14 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "gt_shanhai:star_lifter_beam"
+          "name": "gt_shanhai:star_lifter_beam",
+          "functions": [
+            {
+              "function": "minecraft:copy_state",
+              "block": "gt_shanhai:star_lifter_beam",
+              "properties": ["stellar_tier"]
+            }
+          ]
         }
       ],
       "conditions": [

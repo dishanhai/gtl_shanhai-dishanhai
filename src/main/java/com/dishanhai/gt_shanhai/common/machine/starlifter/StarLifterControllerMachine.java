@@ -19,33 +19,44 @@ import com.gregtechceu.gtceu.api.recipe.RecipeHelper;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
 import com.lowdragmc.lowdraglib.syncdata.annotation.Persisted;
+import com.lowdragmc.lowdraglib.syncdata.annotation.DescSynced;
 import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.gtlcore.gtlcore.api.recipe.RecipeRunnerHelper;
 
 import java.util.Map;
+import java.util.UUID;
 
 public final class StarLifterControllerMachine extends WorkableElectricMultiblockMachine implements IMachineLife {
     private static final ManagedFieldHolder FIELDS = new ManagedFieldHolder(
             StarLifterControllerMachine.class, MANAGED_FIELD_HOLDER);
     @Persisted private boolean showEnabled = true;
     @Persisted private long startTick = -1;
+    @Persisted private CompoundTag visualMemory = new CompoundTag();
+    @Persisted private String evolutionOwner = "";
+    @DescSynced private int materialTier = 1;
+    private final StellarEvolutionRuntime evolution = new StellarEvolutionRuntime(this);
     private Direction captureFront;
     private StarLifterWorld.CaptureReserve captureReserve;
     private volatile BlockPos failedPosition;
+    private boolean portRecheckPending;
     private StarLifterVisualState visual;
     private long completedBatches;
 
@@ -60,11 +71,12 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public void onLoad() {
-        if (getLevel() instanceof ServerLevel) {
+        if (getLevel() instanceof ServerLevel level) {
             // The persisted flag alone does not rebuild a fresh pattern's dependency index or part handlers.
             isFormed = false;
             failedPosition = null;
             deactivate();
+            materialTier = materialControllerTier(level);
         }
         super.onLoad();
     }
@@ -74,6 +86,46 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
         return new ModularUI(StarLifterTerminal.WIDTH + 8, StarLifterTerminal.HEIGHT + 94, this, player)
                 .widget(new StarLifterTerminal.Frame(this));
     }
+
+    @Override
+    public void onMachinePlaced(LivingEntity placer, ItemStack stack) {
+        if (placer instanceof ServerPlayer player) {
+            evolutionOwner = player.getUUID().toString();
+            markDirty();
+        }
+    }
+
+    StellarEvolutionRuntime evolution() { return evolution; }
+
+    boolean canActivateEvolution(ServerPlayer player) {
+        return evolutionActivationBlocker(player).isEmpty();
+    }
+
+    String evolutionActivationBlocker(ServerPlayer player) {
+        if (!canUseTerminal(player) || StellarEvolutionConfig.current() == null) return "unavailable";
+        if (!isStructureAvailable()) return "structure";
+        if (evolutionOwner.isEmpty() ? !player.hasPermissions(2) : !player.getUUID().toString().equals(evolutionOwner)) {
+            return evolutionOwner.isEmpty() ? "admin" : "owner";
+        }
+        var logic = getRecipeLogic();
+        if (!logic.isIdle() && logic.getDuration() != 0) return logic.isSuspend() ? "paused" : "batch";
+        return "";
+    }
+
+    boolean canManageEvolution(ServerPlayer player, UUID owner) {
+        return canUseTerminal(player) && player.getUUID().equals(owner);
+    }
+
+    boolean ownsEvolution(UUID owner) {
+        return evolutionOwner.isEmpty() || evolutionOwner.equals(owner.toString());
+    }
+
+    void setEvolutionOwner(UUID owner) {
+        evolutionOwner = owner.toString();
+        markDirty();
+    }
+
+    public CompoundTag stellarEvolutionSummary(ServerLevel level) { return evolution.summary(level); }
 
     @Override
     public Widget createMainPage(FancyMachineUIWidget frame) {
@@ -92,26 +144,84 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
         return !isInValid() && isRecipeLogicAvailable();
     }
 
+    int materialControllerTier(ServerLevel level) {
+        var site = evolution.site(level);
+        return site == null ? 1 : site.controllerTier;
+    }
+
+    public int materialTier() { return materialTier; }
+
+    void synchronizeMaterialTier(ServerLevel level) {
+        int tier = materialControllerTier(level);
+        if (tier == materialTier) return;
+        materialTier = tier;
+        notifyBlockUpdate();
+        scheduleRenderUpdate();
+    }
+
     StarLifterVisualState visualState(ServerLevel level) {
+        long tick = level.getGameTime();
         boolean formed = isStructureAvailable();
-        var mode = StarLifterVisualState.Mode.IDLE;
+        var logic = getRecipeLogic();
+        var recipe = formed && isWorkingEnabled() && logic.isWorking() ? logic.getLastRecipe() : null;
+        long power = recipe == null ? 0 : RecipeHelper.getInputEUt(recipe);
+        int visualPower = Math.max(StarLifterVisualState.powerLevel(power, GTValues.V[GTValues.UEV]),
+                recipe == null ? 0 : StarLifterVisualState.throughputLevel(recipe.parallels, logic.getDuration()));
+        int progress = recipe == null ? 0 : StarLifterVisualState.telemetryLevel(logic.getProgress(), logic.getDuration());
+        var mode = StarLifterVisualState.Mode.DORMANT;
         if (formed && isWorkingEnabled()) {
-            var logic = getRecipeLogic();
-            if (captureDepleted() || logic.isWaiting()) {
-                mode = StarLifterVisualState.Mode.FAULT;
-            } else if (logic.isWorking()) {
-                var recipe = logic.getLastRecipe();
-                mode = recipe != null && (recipe.parallels > 1 || RecipeHelper.getInputEUt(recipe) >= GTValues.V[GTValues.UEV])
-                        ? StarLifterVisualState.Mode.HIGH_LOAD : StarLifterVisualState.Mode.RUNNING;
-            }
+            if (captureDepleted()) mode = StarLifterVisualState.Mode.DEPLETED;
+            else if (logic.isWaiting()) mode = StarLifterVisualState.Mode.SCANNING;
+            else if (recipe != null) mode = StarLifterVisualState.extractionMode(visualPower);
+            else mode = StarLifterVisualState.Mode.IDLE;
         } else if (!formed && failedPosition != null) {
             mode = StarLifterVisualState.Mode.FAULT;
         }
         boolean linked = formed && StellarResonanceLinks.get(level.getServer()).endpoint(level, getPos(), true).resonant();
-        int reserve = StarLifterVisualState.reserveLevel(captureRemaining(), StellarCaptureRules.current().workTicks());
-        long tick = level.getGameTime();
-        visual = visual == null ? new StarLifterVisualState(mode, tick, linked, reserve,
-                (float) reserve / StarLifterVisualState.FULL_RESERVE, tick) : visual.update(mode, tick, linked, reserve);
+        var site = evolution.site(level);
+        int reserve;
+        int engineeringTier = 1;
+        int spectrum = 0;
+        if (site == null) {
+            reserve = StarLifterVisualState.reserveLevel(captureRemaining(), StellarCaptureRules.current().workTicks());
+        } else {
+            var evolutionData = StellarEvolutionSavedData.get(level.getServer());
+            var home = evolutionData.star(site.home);
+            var star = home.reserve();
+            reserve = star.remaining().multiply(java.math.BigInteger.valueOf(StarLifterVisualState.FULL_RESERVE))
+                    .divide(star.original()).intValueExact();
+            if (formed && isWorkingEnabled()) {
+                mode = evolution.visualMode(tick);
+                visualPower = evolution.visualLoad(tick);
+                progress = evolution.visualProgress(tick);
+            }
+            var rules = StellarEvolutionConfig.current();
+            if (home.artificial()) spectrum = StarLifterVisualState.spectrum("artificial");
+            else if (rules != null && home.type() < rules.starTypes().size()) {
+                spectrum = StarLifterVisualState.spectrum(rules.starTypes().get(home.type()).id());
+            }
+            if (formed && rules != null) {
+                int stage = evolutionData.progress(site.owner).operatingStage(rules, evolution.structure(level, site));
+                if (stage >= 0) engineeringTier = rules.stages().get(stage).tier();
+            }
+        }
+        if (visual == null) {
+            visual = visualMemory.isEmpty() ? new StarLifterVisualState(StarLifterVisualState.Mode.IDLE, tick, false,
+                    reserve, (float) reserve / StarLifterVisualState.FULL_RESERVE, tick)
+                    : StarLifterVisualState.load(visualMemory);
+        }
+        var energy = getEnergyContainer();
+        int nodes = formed && site != null ? evolution.collectorInterlocks(engineeringTier)
+                : failedPosition == null ? 0 : StarLifterStructure.collectorFault(getPos(), getFrontFacing(), failedPosition);
+        var next = visual.update(mode, tick, linked, reserve, visualPower,
+                StarLifterVisualState.telemetryLevel(energy.getEnergyStored(), energy.getEnergyCapacity()),
+                progress, engineeringTier, nodes, site != null && mode.highLoad() && evolution.recentlySettled(tick), spectrum);
+        if (next.lifecycle() != visual.lifecycle() || next.engineeringTier() != visual.engineeringTier()
+                || next.ring().nodes() != visual.ring().nodes() || next.spectrum() != visual.spectrum()) {
+            visualMemory = next.save();
+            markDirty();
+        }
+        visual = next;
         return visual;
     }
 
@@ -134,6 +244,10 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     }
 
     long completedBatches() {
+        if (getLevel() instanceof ServerLevel level) {
+            var site = evolution.site(level);
+            if (site != null) return site.stock.sequence();
+        }
         return completedBatches;
     }
 
@@ -163,6 +277,18 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     @Override
     protected RecipeLogic createRecipeLogic(Object... args) {
         return new RecipeLogic(this) {
+            @Override
+            public void serverTick() {
+                if (getLevel() instanceof ServerLevel level) {
+                    var site = evolution.site(level);
+                    if (site != null) {
+                        evolution.tick(level, site);
+                        return;
+                    }
+                }
+                super.serverTick();
+            }
+
             @Override
             public void findAndHandleRecipe() {
                 if (!captureDepleted()) super.findAndHandleRecipe();
@@ -202,6 +328,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     }
 
     String reactivateCapture(ServerPlayer player) {
+        if (getLevel() instanceof ServerLevel level && evolution.site(level) != null) return "capture.invalid";
         if (!isStructureAvailable()) return "capture.invalid";
         if (!captureDepleted()) return "capture.ready";
         var rules = StellarCaptureRules.current();
@@ -234,13 +361,16 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     @Override
     public void onStructureFormed() {
         super.onStructureFormed();
+        evolution.structureChanged();
         failedPosition = null;
+        if (getLevel() instanceof ServerLevel level) StellarLegacy.observe(level, this);
         activate();
     }
 
     @Override
     public void onStructureInvalid() {
         super.onStructureInvalid();
+        evolution.structureChanged();
         failedPosition = null;
         startTick = -1;
         deactivate();
@@ -249,16 +379,36 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     /** GT already matched every other position when this dependency was indexed. */
     public boolean checkChangedPosition(ServerLevel level, BlockPos pos) {
         char symbol = StarLifterStructure.symbolAt(getPos(), getFrontFacing(), pos);
-        if (StarLifterStructure.matches(symbol, level.getBlockState(pos))) {
-            // An accepted hatch replacement changes the recipe handlers even when the pattern is valid.
-            return symbol != 'K';
+        var state = level.getBlockState(pos);
+        if (StarLifterStructure.matches(symbol, state)) {
+            StarLifterWorld.materialChanged(level, getPos(), pos, state);
+            if (StarLifterStructure.role(symbol) != null) evolution.structureChanged();
+            if (symbol == 'K' && !portRecheckPending) {
+                portRecheckPending = true;
+                var server = level.getServer();
+                // The block state notification can arrive before the new port's block entity exists.
+                server.tell(new TickTask(server.getTickCount(), () -> {
+                    portRecheckPending = false;
+                    if (!isStructureAvailable()) return;
+                    if (checkPatternWithLock()) {
+                        onStructureFormed();
+                    } else {
+                        invalidateStructure(level, null);
+                    }
+                }));
+            }
+            return true;
         }
+        invalidateStructure(level, pos.immutable());
+        return true;
+    }
+
+    private void invalidateStructure(ServerLevel level, BlockPos failed) {
         onStructureInvalid();
-        failedPosition = pos.immutable();
+        failedPosition = failed;
         var structures = MultiblockWorldSavedData.getOrCreate(level);
         structures.removeMapping(getMultiblockState());
         structures.addAsyncLogic(this);
-        return true;
     }
 
     @Override
@@ -276,12 +426,14 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     @Override
     public void onPartUnload() {
         super.onPartUnload();
+        evolution.structureChanged();
         deactivate();
     }
 
     @Override
     public void onUnload() {
         deactivate();
+        if (getLevel() instanceof ServerLevel level) StellarLegacy.untrack(level, this);
         super.onUnload();
     }
 
@@ -289,6 +441,12 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     public void onMachineRemoved() {
         deactivate();
         if (getLevel() instanceof ServerLevel level) {
+            StellarLegacy.untrack(level, this);
+            var site = evolution.site(level);
+            if (site != null && site.controllerTier > 1) {
+                site.controllerTier = 1;
+                StellarEvolutionSavedData.get(level.getServer()).setDirty();
+            }
             StellarResonanceLinks.get(level.getServer()).unlink(GlobalPos.of(level.dimension(), getPos()));
         }
     }
@@ -323,7 +481,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
         }
         var front = getFrontFacing();
         StarLifterWorld.activateController(level, getPos(), StarLifterStructure.center(getPos(), front),
-                StarLifterStructure.heading(front), startTick, visualState(level));
+                StarLifterStructure.heading(front), startTick, visualState(level), materialControllerTier(level));
     }
 
     private void deactivate() {
@@ -339,8 +497,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
                 .recipeTypes(DShanhaiRecipeTypes.STELLAR_DECONSTRUCTION)
                 .pattern(StarLifterStructure::pattern)
                 .appearanceBlock(() -> DShanhaiBlocks.STAR_LIFTER_TERMINAL.get())
-                .workableCasingRenderer(new ResourceLocation("gt_shanhai", "block/star_lifter/socket"),
-                        new ResourceLocation("gtceu", "block/multiblock/fusion_reactor"))
+                .renderer(() -> new com.dishanhai.gt_shanhai.client.renderer.machine.StarLifterControllerRenderer())
                 .tooltips(Component.translatable("gt_shanhai.star_lifter.dossier.eyebrow").withStyle(ChatFormatting.GOLD),
                         Component.translatable("gt_shanhai.star_lifter.dossier.class").withStyle(ChatFormatting.GOLD),
                         Component.translatable("gt_shanhai.star_lifter.dossier.motto"),

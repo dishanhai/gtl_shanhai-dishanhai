@@ -1,0 +1,6 @@
+{
+  "parent": "gt_shanhai:block/star_lifter_extractor",
+  "textures": {
+    "all": "gt_shanhai:block/star_lifter/extractor_3"
+  }
+}

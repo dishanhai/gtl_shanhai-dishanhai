@@ -33,6 +33,8 @@
     "EBFDisplayMixin",
     "NuclearParallelMixin",
     "KeyStorageInsertThrottleMixin",
+    "accessor.StellarAeOutputBufferAccessor",
+    "accessor.StellarAeFluidInputAccessor",
     "RecipeModifierAPIMixin",
     "GTRecipeTypeModifierMixin",
     "GTRecipeJSMyriadBonusMixin",
@@ -53,6 +55,7 @@
   ],
   "client": [
     "AdaptiveRecipeWidgetMixin",
+    "ShanhaiAnnouncementBackgroundMixin",
     "ShanhaiLoadingDataPackMixin",
     "GTLCoreMultiblockInfoRegistrationMixin",
     "StarLifterPageTabIconMixin",

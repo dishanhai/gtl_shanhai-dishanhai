@@ -1,20 +1,71 @@
 package com.dishanhai.gt_shanhai.integration.jade.provider;
 
+import net.minecraft.client.gui.Font;
 import org.junit.jupiter.api.Test;
 
+import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StellarJadeLayoutTest {
     @Test
-    void fitsExpandedPanelAndReservesSpaceForNativeRows() {
-        assertEquals(216, StellarJadeProvider.visiblePanelHeight(255, 24, 240, 0, 0, 1));
-        assertEquals(255, StellarJadeProvider.visiblePanelHeight(255, 24, 720, 0, 0, 1));
+    void limitsBothDimensionsInGameGuiCoordinates() {
+        for (int[] viewport : new int[][]{{426, 240}, {960, 540}, {1280, 720}, {1720, 720}, {1920, 1080}}) {
+            for (float scale : new float[]{0.75f, 1, 1.5f, 2}) {
+                var bounds = StellarJadeLayout.measure(viewport[0], viewport[1], scale, 8, 6, .46, .44);
+                assertTrue((bounds.width() + 8) * scale <= (viewport[0] - 10) * .46);
+                assertTrue((bounds.height() + 6) * scale <= (viewport[1] - 57) * .44);
+            }
+        }
     }
 
     @Test
-    void fitsWithinTheConfiguredAnchorAndActualJadeScale() {
-        assertEquals(180, StellarJadeProvider.visiblePanelHeight(255, 20, 240, 200, 1, 1));
-        assertEquals(100, StellarJadeProvider.visiblePanelHeight(255, 20, 240, 90, .5f, 1.5f));
-        assertEquals(0, StellarJadeProvider.visiblePanelHeight(255, 24, 240, 230, 0, 1));
+    void keepsAnchorsWhenSafeAndAvoidsCrosshairAndSurvivalHud() {
+        assertEquals(5, StellarJadeLayout.x(-40, 100, 426));
+        assertEquals(321, StellarJadeLayout.x(400, 100, 426));
+        assertEquals(14, StellarJadeLayout.y(14, 100, 80, 426, 240, 100));
+        assertEquals(35, StellarJadeLayout.y(75, 100, 80, 426, 240, 175));
+        assertEquals(108, StellarJadeLayout.y(212, 100, 80, 426, 240, 15));
+    }
+
+    @Test
+    void everyRecipeIndexOccursOnOneBoundedPage() {
+        for (int ingredients : new int[]{1, 6, 32, 64, 128, 256, 1024}) {
+            for (int perPage : new int[]{1, 3, 6, 8, 9, 15}) {
+                int collected = 0;
+                int pages = StellarJadeLayout.pages(ingredients, perPage);
+                for (int page = 0; page < pages; page++) {
+                    int first = page * perPage;
+                    assertEquals(collected, first);
+                    int size = Math.min(perPage, ingredients - first);
+                    assertTrue(size > 0 && size <= perPage);
+                    collected += size;
+                }
+                assertEquals(ingredients, collected);
+            }
+        }
+    }
+
+    @Test
+    void aLargeRecipeResolvesOnlyTheSelectedVisibleCellsInOrder() {
+        var resolved = new ArrayList<Integer>();
+        var ingredients = new StellarRecipeGrid.Entries() {
+            @Override public int itemCount() { return 1000; }
+            @Override public int fluidCount() { return 24; }
+
+            @Override
+            public StellarRecipeGrid.Cell cell(int index, boolean detailed, Font font, int width, NumberFormat numbers) {
+                resolved.add(index);
+                return null;
+            }
+        };
+        int perPage = 9;
+        int last = (StellarJadeLayout.pages(ingredients.size(), perPage) - 1) * perPage;
+        StellarRecipeGrid.page(ingredients, last, ingredients.size() - last, 80, true, null, Locale.ROOT);
+        assertEquals(List.of(1017, 1018, 1019, 1020, 1021, 1022, 1023), resolved);
     }
 }

@@ -4,7 +4,17 @@
     {
       "rolls": 1,
       "entries": [
-        {"type": "minecraft:item", "name": "gt_shanhai:star_lifter_inner_latch"}
+        {
+          "type": "minecraft:item",
+          "name": "gt_shanhai:star_lifter_inner_latch",
+          "functions": [
+            {
+              "function": "minecraft:copy_state",
+              "block": "gt_shanhai:star_lifter_inner_latch",
+              "properties": ["stellar_tier"]
+            }
+          ]
+        }
       ],
       "conditions": [
         {"condition": "minecraft:survives_explosion"}

@@ -2,9 +2,13 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import it.unimi.dsi.fastutil.longs.LongConsumer;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 public final class StarLifterInstallation {
     public static final float DEFAULT_RADIUS = StarLifterGeometry.DEFAULT_RADIUS;
@@ -20,6 +24,16 @@ public final class StarLifterInstallation {
     private final BlockPos centerBlock;
     private StarLifterCollision.Frame collision;
     private volatile StarLifterVisualState visual;
+    private volatile StarLifterMaterialState materials;
+    private StarLifterMaterialIndex materialIndex;
+    private long[] fixtureChunks;
+    private PhaseCorrection correction;
+
+    private record PhaseCorrection(double tick, double angle, double speed) {
+        double sample(double time, boolean derivative) {
+            return time - tick > 72 ? 0 : StarLifterRust.reconcile(time - tick, angle, speed, derivative);
+        }
+    }
 
     public StarLifterInstallation(String name, Vec3 center, float radius, float heading, long startTick) {
         if (name.isEmpty() || name.length() > 64 || !Double.isFinite(center.x) || !Double.isFinite(center.y)
@@ -46,8 +60,56 @@ public final class StarLifterInstallation {
     public long startTick() { return startTick; }
     public AABB bounds() { return bounds; }
     public StarLifterVisualState visual() { return visual; }
+    public StarLifterMaterialState materials() { return materials; }
 
-    public void setVisual(StarLifterVisualState visual) { this.visual = visual; }
+    public void setMaterials(StarLifterMaterialState materials) { this.materials = materials; }
+
+    BlockPos controllerPosition() { return BlockPos.of(Long.parseLong(name.substring("controller:".length()))); }
+
+    StarLifterMaterialState refreshMaterials(ServerLevel level, int controllerTier) {
+        if (materialIndex == null) materialIndex = new StarLifterMaterialIndex(level, this, controllerTier);
+        materials = materialIndex.snapshot(materials, this, controllerTier, visual.engineeringTier(), level.getGameTime());
+        return materials;
+    }
+
+    void materialChanged(BlockPos pos, BlockState state) {
+        if (materialIndex != null) materialIndex.changed(this, pos, state);
+    }
+
+    public boolean fixedMaterialsLoaded(Level level) {
+        if (fixtureChunks == null) {
+            var chunks = new LongOpenHashSet();
+            for (var cell : StarLifterMaterialLayout.fixtures()) {
+                var pos = StarLifterStructure.materialWorld(this, cell.pos());
+                chunks.add(net.minecraft.world.level.ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4));
+            }
+            fixtureChunks = chunks.toLongArray();
+        }
+        for (long chunk : fixtureChunks) {
+            if (!level.hasChunk((int) chunk, (int) (chunk >>> 32))) return false;
+        }
+        return true;
+    }
+
+    public double ringTicks(double tick) {
+        return isController() ? visual.ringTicks(tick) + (correction == null ? 0 : correction.sample(tick, false))
+                : tick - startTick;
+    }
+
+    void acceptVisual(StarLifterVisualState next, double tick) {
+        if (!visual.lifecycle().equals(next.lifecycle())) {
+            double angle = ringTicks(tick) - next.ringTicks(tick);
+            double speed = visual.ringSpeed(tick) - next.ringSpeed(tick)
+                    + (correction == null ? 0 : correction.sample(tick, true));
+            correction = Math.abs(angle) + Math.abs(speed) > .001 ? new PhaseCorrection(tick, angle, speed) : null;
+        }
+        setVisual(next);
+    }
+
+    public void setVisual(StarLifterVisualState visual) {
+        this.visual = visual;
+        collision = null;
+    }
 
     public boolean isController() { return name.startsWith("controller:"); }
 

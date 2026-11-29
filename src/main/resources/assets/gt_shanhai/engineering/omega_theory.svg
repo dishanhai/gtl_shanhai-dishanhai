@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="22">
+  <polyline stroke="#E2C58B" points="171,209 405,209 499,281 592,209 829,209 829,721 590,721 499,792 406,721 171,721 171,209"/>
+  <polyline stroke="#967342" points="499,282 499,787"/>
+  <polyline stroke="#83CCFF" points="257,340 400,340 455,390"/>
+  <polyline stroke="#E2C58B" points="257,461 398,461 452,499"/>
+  <polyline stroke="#E2C58B" points="257,583 405,583"/>
+  <polyline stroke="#83CCFF" points="664,333 722,409 664,486 607,409 664,333"/>
+  <polyline stroke="#E2C58B" points="583,570 746,570 746,608 583,608"/>
+</svg>

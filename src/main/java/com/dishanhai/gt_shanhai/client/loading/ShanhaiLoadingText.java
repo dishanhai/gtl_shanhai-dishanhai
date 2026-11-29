@@ -18,7 +18,10 @@ public final class ShanhaiLoadingText {
     private ShanhaiLoadingText() {}
 
     public static String text(String suffix, Object... args) {
-        String key = "gui.gt_shanhai.loading." + suffix;
+        return translated("gui.gt_shanhai.loading." + suffix, args);
+    }
+
+    static String translated(String key, Object... args) {
         if (I18n.exists(key)) return Component.translatable(key, args).getString();
         Minecraft mc = Minecraft.getInstance();
         String language = mc.options == null ? "en_us" : mc.options.languageCode;

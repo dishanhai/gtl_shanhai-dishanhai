@@ -12,6 +12,7 @@
   ],
   "client": [
     "ShanhaiLoadingOverlayMixin",
+    "ShanhaiVanillaLoadingOverlayMixin",
     "ShanhaiLoadingReloadProfilerMixin",
     "ShanhaiLoadingListenerAccessor",
     "ShanhaiLoadingWorldMixin",

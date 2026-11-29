@@ -1,0 +1,23 @@
+{
+  "parent": "gt_shanhai:stellar_legacy/ascension",
+  "display": {
+    "icon": {
+      "item": "gt_shanhai:dgyjh02804_fumo"
+    },
+    "title": {
+      "translate": "gt_shanhai.stellar_legacy.advancement.fumo_wisdom"
+    },
+    "description": {
+      "translate": "gt_shanhai.stellar_legacy.advancement.fumo_wisdom.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "legacy": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

@@ -6,7 +6,14 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "gt_shanhai:star_lifter_extractor"
+          "name": "gt_shanhai:star_lifter_extractor",
+          "functions": [
+            {
+              "function": "minecraft:copy_state",
+              "block": "gt_shanhai:star_lifter_extractor",
+              "properties": ["stellar_tier"]
+            }
+          ]
         }
       ],
       "conditions": [

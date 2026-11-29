@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.machine.misc;
 
+import com.dishanhai.gt_shanhai.common.branding.BrandMachinePanel;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.api.DShanhaiTextUtil;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -674,7 +675,7 @@ public class EternalGregTechWorkshopMachine extends GTLAddWirelessWorkableElectr
         scrollGroup.addWidget(textPanel);
         group.addWidget(scrollGroup);
         group.setBackground(GuiTextures.BACKGROUND_INVERSE);
-        return group;
+        return BrandMachinePanel.attach(group, getDefinition().getId());
     }
 
     public EternalGregTechWorkshopModuleState getModuleState(EternalGregTechWorkshopModuleType type) {

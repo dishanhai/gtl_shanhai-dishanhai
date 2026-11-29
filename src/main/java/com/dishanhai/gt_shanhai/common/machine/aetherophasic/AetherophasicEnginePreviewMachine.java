@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.aetherophasic;
 import com.dishanhai.gt_shanhai.client.renderer.machine.AetherophasicEngineRenderer;
 import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
 import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
+import com.dishanhai.gt_shanhai.common.branding.BrandMachinePanel;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.data.RotationState;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
@@ -10,6 +11,7 @@ import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
 import com.lowdragmc.lowdraglib.syncdata.annotation.DescSynced;
 import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
+import com.lowdragmc.lowdraglib.gui.widget.Widget;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -52,6 +54,11 @@ public final class AetherophasicEnginePreviewMachine extends WorkableElectricMul
     public void addDisplayText(List<Component> textList) {
         super.addDisplayText(textList);
         textList.add(Component.translatable(PREFIX + "dimensions"));
+    }
+
+    @Override
+    public Widget createUIWidget() {
+        return BrandMachinePanel.attach(super.createUIWidget(), getDefinition().getId());
     }
 
     @Override

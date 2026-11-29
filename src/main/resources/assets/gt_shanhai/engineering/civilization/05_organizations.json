@@ -1,0 +1,12 @@
+{
+  "entries": [
+    {"code": "UU-CIV", "key": "org_union", "status": "PUBLIC", "gate": "PUBLIC"},
+    {"code": "UU-ORG-G", "key": "org_group", "status": "PUBLIC", "gate": "PUBLIC"},
+    {"code": "UU-ORG-HI", "key": "org_heavy_industries", "status": "PUBLIC", "gate": "PUBLIC"},
+    {"code": "UU-ORG-FTI", "key": "org_fundamental_institute", "status": "PUBLIC", "gate": "PUBLIC"},
+    {"code": "UU-ORG-AR", "key": "org_archive", "status": "PUBLIC", "gate": "PUBLIC"},
+    {"code": "UU-ORG-TD", "key": "org_transdomain_bureau", "status": "PUBLIC", "gate": "PUBLIC"},
+    {"code": "UU-ORG-CA", "key": "org_continuity_administration", "status": "PUBLIC", "gate": "PUBLIC"},
+    {"code": "UU-ORG-FR", "key": "org_fantasia_center", "status": "PUBLIC", "gate": "PUBLIC"}
+  ]
+}

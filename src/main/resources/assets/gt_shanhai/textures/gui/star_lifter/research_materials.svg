@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 32">
+  <defs>
+    <linearGradient id="glass" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".43" stop-color="#d5deeb"/>
+      <stop offset="1" stop-color="#94abc6"/>
+    </linearGradient>
+    <radialGradient id="wafer" cx=".36" cy=".26" r=".74">
+      <stop stop-color="#eef5ff"/>
+      <stop offset=".6" stop-color="#aabed7"/>
+      <stop offset="1" stop-color="#516884"/>
+    </radialGradient>
+    <radialGradient id="omega">
+      <stop stop-color="#fcf1d6"/>
+      <stop offset=".29" stop-color="#d6c1ac"/>
+      <stop offset=".66" stop-color="#9396b0"/>
+      <stop offset="1" stop-color="#3d4d72"/>
+    </radialGradient>
+  </defs>
+  <rect x=".6" y=".6" width="30.8" height="30.8" rx="2.1" fill="url(#glass)"/>
+  <path d="M2.5 7h1.4l3-3H13 M29.5 25h-1.4l-3 3H19 M2.5 13v2m27 2v2" fill="none"
+        stroke="#e1eaff" stroke-opacity=".42" stroke-width=".22"/>
+  <g transform="translate(32)">
+    <path d="M31.4 16 23.7 29.34H8.3L.6 16 8.3 2.66h15.4Z" fill="url(#wafer)"/>
+    <path d="M4.1 16 10.05 5.7h11.9l5.95 10.3-5.95 10.3h-11.9Z" fill="none"
+          stroke="#e7f2ff" stroke-opacity=".29" stroke-width=".26"/>
+    <path d="M7.2 16l4.3-7.5h4m9.3 7.5-4.3 7.5h-4" fill="none"
+          stroke="#fcfeff" stroke-opacity=".33" stroke-width=".32"/>
+  </g>
+  <g transform="translate(64)">
+    <path d="M10.1 1.8h11.8l8.3 8.3v11.8l-8.3 8.3H10.1l-8.3-8.3V10.1Z" fill="url(#wafer)"/>
+    <path d="M3.8 11.3l7.5-7.5h3.4m2.6 24.4h3.4l7.5-7.5M6.7 8.6l2.2 2.2m14.3 10.4 2.2 2.2"
+          fill="none" stroke="#f1f6ff" stroke-opacity=".48" stroke-width=".32"/>
+    <path d="M12 6.6h8l5.4 5.4v8L20 25.4h-8L6.6 20v-8Z" fill="none"
+          stroke="#4b6284" stroke-opacity=".6" stroke-width=".38"/>
+  </g>
+  <g transform="translate(96)">
+    <circle cx="16" cy="16" r="15.3" fill="url(#omega)"/>
+    <circle cx="16" cy="16" r="12.9" fill="none" stroke="#ffdeb4" stroke-width=".30" stroke-opacity=".62"/>
+    <circle cx="16" cy="16" r="10.8" fill="none" stroke="#ffdeb4" stroke-width=".32" stroke-dasharray=".6 1.3"/>
+    <path d="M16 5.5 25.1 21.25H6.9Z M16 26.5 6.9 10.75h18.2Z" fill="none"
+          stroke="#fff1d9" stroke-opacity=".34" stroke-width=".3"/>
+  </g>
+  <g transform="translate(128)" fill="none">
+    <rect x=".75" y=".75" width="30.5" height="30.5" rx="2" stroke="#ffffff" stroke-width=".48" stroke-opacity=".8"/>
+    <path d="M1.15 5.5V3.2a2.05 2.05 0 0 1 2.05-2.05h2.3m20.9 0h2.3a2.05 2.05 0 0 1 2.05 2.05v2.3
+             M1.15 26.5v2.3a2.05 2.05 0 0 0 2.05 2.05h2.3m20.9 0h2.3a2.05 2.05 0 0 0 2.05-2.05v-2.3"
+          stroke="#c6e4ff" stroke-width=".37"/>
+  </g>
+</svg>

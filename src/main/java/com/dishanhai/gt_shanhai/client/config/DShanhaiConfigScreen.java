@@ -1,11 +1,15 @@
 package com.dishanhai.gt_shanhai.client.config;
 
+import com.dishanhai.gt_shanhai.api.structure.GTStructureResources;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig.ConfigValues.RecipeTypePatternSwitchMode;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig.ConfigValues.SphereStyleOverride;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig.ConfigValues.VirtualProviderMode;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig.ConfigValues.JeiBookmarkMode;
 import com.dishanhai.gt_shanhai.jei.JeiBookmarkExclusions;
+import com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences;
+import com.dishanhai.gt_shanhai.client.loading.BrandMotion;
+import com.dishanhai.gt_shanhai.client.loading.StarHarvesterSettings;
 
 import me.shedaniel.clothconfig2.api.ConfigBuilder;
 import me.shedaniel.clothconfig2.api.ConfigCategory;
@@ -16,6 +20,7 @@ import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -49,6 +54,17 @@ public final class DShanhaiConfigScreen {
 
         // 山海雙階段載入：獨立 client 設定，在啟動 reload 前即可讀取。
         ConfigCategory loading = builder.getOrCreateCategory(Component.literal("山海载入动画"));
+        backgroundOptions(builder, e, loading);
+        loading.addEntry(e.startEnumSelector(Component.translatable("gui.gt_shanhai.loading.brand.intro"),
+                        BrandMotion.Intro.class, ShanhaiLoadingPreferences.brandIntro())
+                .setDefaultValue(BrandMotion.Intro.FULL)
+                .setEnumNameProvider(mode -> Component.translatable("gui.gt_shanhai.loading.brand.intro." + mode.name().toLowerCase(Locale.ROOT)))
+                .setSaveConsumer(ShanhaiLoadingPreferences::setBrandIntro).build());
+        loading.addEntry(e.startEnumSelector(Component.translatable("gui.gt_shanhai.loading.brand.quality"),
+                        BrandMotion.Quality.class, ShanhaiLoadingPreferences.brandQuality())
+                .setDefaultValue(BrandMotion.Quality.STANDARD)
+                .setEnumNameProvider(mode -> Component.translatable("gui.gt_shanhai.loading.brand.quality." + mode.name().toLowerCase(Locale.ROOT)))
+                .setSaveConsumer(ShanhaiLoadingPreferences::setBrandQuality).build());
         loading.addEntry(e.startBooleanToggle(Component.literal("世界資料非同步載入"),
                 com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences.asyncWorldData())
                 .setDefaultValue(true).setSaveConsumer(com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences::setAsyncWorldData)
@@ -421,6 +437,39 @@ public final class DShanhaiConfigScreen {
                         "正常游玩或生产环境不建议开启",
                         "修改后需重启游戏或服务端"))
                 .setSaveConsumer(cfg.kjsRecipeLibraryCacheEnabled::set).build());
+        cache.addEntry(e.startBooleanToggle(Component.translatable("config.gt_shanhai.gtbss.binary"),
+                        cfg.gtStructuresBinary.get())
+                .setDefaultValue(cfg.gtStructuresBinary.getDefault())
+                .setTooltip(Component.translatable("config.gt_shanhai.gtbss.binary.tooltip"))
+                .setSaveConsumer(cfg.gtStructuresBinary::set).build());
+        cache.addEntry(e.startBooleanToggle(Component.translatable("config.gt_shanhai.gtbss.compile"),
+                        cfg.gtStructuresCompile.get())
+                .setDefaultValue(cfg.gtStructuresCompile.getDefault())
+                .setTooltip(Component.translatable("config.gt_shanhai.gtbss.compile.tooltip"))
+                .setSaveConsumer(cfg.gtStructuresCompile::set).build());
+        cache.addEntry(e.startBooleanToggle(Component.translatable("config.gt_shanhai.gtbss.native"),
+                        cfg.gtStructuresNative.get())
+                .setDefaultValue(cfg.gtStructuresNative.getDefault())
+                .setTooltip(Component.translatable("config.gt_shanhai.gtbss.native.tooltip"))
+                .setSaveConsumer(cfg.gtStructuresNative::set).build());
+        var structureCache = GTStructureResources.statistics();
+        cache.addEntry(e.startIntField(Component.translatable("config.gt_shanhai.gtbss.positions"),
+                        cfg.gtStructuresCachePositions.get())
+                .setDefaultValue(cfg.gtStructuresCachePositions.getDefault()).setMin(0).setMax(64 * 1024 * 1024)
+                .setTooltip(Component.translatable("config.gt_shanhai.gtbss.positions.tooltip"),
+                        Component.translatable("config.gt_shanhai.gtbss.positions.stats",
+                                structureCache.cachedLayouts(), structureCache.estimatedBytes(), structureCache.memoryHits()))
+                .setSaveConsumer(cfg.gtStructuresCachePositions::set).build());
+        cache.addEntry(e.startIntField(Component.translatable("config.gt_shanhai.gtbss.memory"),
+                        cfg.gtStructuresCacheMemory.get())
+                .setDefaultValue(cfg.gtStructuresCacheMemory.getDefault()).setMin(0).setMax(4096)
+                .setTooltip(Component.translatable("config.gt_shanhai.gtbss.memory.tooltip"))
+                .setSaveConsumer(cfg.gtStructuresCacheMemory::set).build());
+        cache.addEntry(e.startIntField(Component.translatable("config.gt_shanhai.gtbss.disk"),
+                        cfg.gtStructuresCacheDisk.get())
+                .setDefaultValue(cfg.gtStructuresCacheDisk.getDefault()).setMin(0).setMax(16384)
+                .setTooltip(Component.translatable("config.gt_shanhai.gtbss.disk.tooltip"))
+                .setSaveConsumer(cfg.gtStructuresCacheDisk::set).build());
 
         // ===== 开发 =====
         ConfigCategory developer = builder.getOrCreateCategory(Component.literal("开发"));
@@ -450,6 +499,45 @@ public final class DShanhaiConfigScreen {
                 .setSaveConsumer(cfg.developerExportRecipes::set).build());
 
         return builder.build();
+    }
+
+    private static void backgroundOptions(ConfigBuilder builder, ConfigEntryBuilder entries, ConfigCategory loading) {
+        var settings = ShanhaiLoadingPreferences.background().copy();
+        builder.setSavingRunnable(() -> ShanhaiLoadingPreferences.saveBackground(settings));
+        loading.addEntry(entries.startEnumSelector(background("theme"), StarHarvesterSettings.Theme.class, settings.theme)
+                .setDefaultValue(StarHarvesterSettings.Theme.STAR_HARVESTER)
+                .setEnumNameProvider(value -> background("theme." + value.name().toLowerCase(Locale.ROOT)))
+                .setSaveConsumer(value -> settings.theme = value).build());
+        var theme = entries.startSubCategory(background("theme.star_harvester"));
+        theme.add(entries.startEnumSelector(background("quality"), StarHarvesterSettings.Quality.class, settings.quality)
+                .setDefaultValue(StarHarvesterSettings.Quality.ADAPTIVE)
+                .setEnumNameProvider(value -> background("quality." + value.name().toLowerCase(Locale.ROOT)))
+                .setSaveConsumer(value -> settings.quality = value).build());
+        theme.add(entries.startEnumSelector(background("source"), StarHarvesterSettings.Source.class, settings.source)
+                .setDefaultValue(StarHarvesterSettings.Source.DEMO)
+                .setEnumNameProvider(value -> background("source." + value.name().toLowerCase(Locale.ROOT)))
+                .setTooltip(background("source.tooltip"))
+                .setSaveConsumer(value -> settings.source = value).build());
+        theme.add(entries.startBooleanToggle(background("intro"), settings.intro).setDefaultValue(true)
+                .setTooltip(background("intro.tooltip")).setSaveConsumer(value -> settings.intro = value).build());
+        theme.add(entries.startBooleanToggle(background("camera"), settings.camera).setDefaultValue(true)
+                .setSaveConsumer(value -> settings.camera = value).build());
+        for (var control : StarHarvesterSettings.Control.values()) {
+            theme.add(entries.startIntSlider(background("control." + control.key()), settings.value(control), control.min, control.max)
+                    .setDefaultValue(control.initial).setSaveConsumer(value -> settings.set(control, value)).build());
+        }
+        var layers = entries.startSubCategory(background("layers"));
+        for (var layer : StarHarvesterSettings.Layer.values()) {
+            layers.add(entries.startIntSlider(background("layer." + layer.key()), settings.layer(layer), 0, 4)
+                    .setDefaultValue(4).setTooltip(background("layers.tooltip"))
+                    .setSaveConsumer(value -> settings.setLayer(layer, value)).build());
+        }
+        theme.add(layers.build());
+        loading.addEntry(theme.build());
+    }
+
+    private static Component background(String key) {
+        return Component.translatable("config.gt_shanhai.loading.background." + key);
     }
 
     /** 把多行中文注释转成 cloth tooltip 需要的 Component 数组。 */

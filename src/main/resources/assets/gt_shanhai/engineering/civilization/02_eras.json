@@ -1,0 +1,11 @@
+{
+  "entries": [
+    {"code": "UU-ERA-SCALE", "key": "scale", "status": "PUBLIC", "gate": "PUBLIC"},
+    {"code": "UU-ERA-01", "key": "era_atomic", "status": "ARCHIVED", "gate": "PUBLIC"},
+    {"code": "UU-ERA-02", "key": "era_interstellar", "status": "ARCHIVED", "gate": "PUBLIC"},
+    {"code": "UU-ERA-03", "key": "era_hypermatter", "status": "ARCHIVED", "gate": "PUBLIC"},
+    {"code": "UU-ERA-04", "key": "era_miracle", "status": "ARCHIVED", "gate": "PUBLIC"},
+    {"code": "UU-ERA-05", "key": "era_fantasia", "status": "PUBLIC", "gate": "PUBLIC"},
+    {"code": "UU-ERA-06", "key": "era_infinity", "status": "UNKNOWN", "gate": "PUBLIC"}
+  ]
+}

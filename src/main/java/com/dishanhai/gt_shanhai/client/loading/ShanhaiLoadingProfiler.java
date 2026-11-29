@@ -59,9 +59,18 @@ public final class ShanhaiLoadingProfiler {
     }
 
     public static synchronized void finishStartup() {
+        finishStartup("ready");
+    }
+
+    public static synchronized void finishStartup(String outcome) {
         if (startupEnded) return;
         startupEnded = true;
-        if (startup != null) publish(startup.report("ready"), startup.sampler);
+        if (startup != null) publish(startup.report(outcome), startup.sampler);
+    }
+
+    static void brandMilestone(String stage, long started, boolean failed) {
+        Session owner = session();
+        if (owner != null) owner.metrics.record(stage, "brand", System.nanoTime() - started, -1, -1, heap(), failed);
     }
 
     public static void observeStartup() {

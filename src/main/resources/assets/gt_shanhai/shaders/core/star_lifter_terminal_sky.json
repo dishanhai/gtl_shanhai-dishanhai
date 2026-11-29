@@ -11,6 +11,9 @@
     {"name":"SkyAspect","type":"float","count":1,"values":[1]},
     {"name":"SkyReveal","type":"float","count":1,"values":[1]},
     {"name":"SkyOpacity","type":"float","count":1,"values":[1]},
-    {"name":"SkyParallax","type":"float","count":2,"values":[0,0]}
+    {"name":"SkyParallax","type":"float","count":2,"values":[0,0]},
+    {"name":"EngineeringSurface","type":"float","count":1,"values":[0]},
+    {"name":"EngineeringLoad","type":"float","count":1,"values":[0]},
+    {"name":"EngineeringQuality","type":"int","count":1,"values":[2]}
   ]
 }

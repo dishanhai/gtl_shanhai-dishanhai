@@ -70,13 +70,15 @@ Thumbs.db
 !src/test/python/draw_star_lifter_structure.py
 !src/test/python/cosmos_union_wordmarks.py
 !src/test/python/generate_star_lifter_capture_texture.py
-!config/**/*.md
+!src/test/python/generate_star_lifter_materials.py
 /.gradle-task/
 /.gradle-task17/
 /.gradle-task21/
 /.gradle-task-cmd/
 /.manual-classes/
 /.kotlin/
+/config/
+!config/gt_shanhai/
 
 
 # 保留根目录的关键构建文件和配置

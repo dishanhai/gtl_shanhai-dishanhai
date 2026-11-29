@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.GenericDirtMessageScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.ReceivingLevelScreen;
@@ -15,14 +16,17 @@ import net.minecraft.commands.Commands;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ReloadInstance;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.GameShuttingDownEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.progress.StartupNotificationManager;
 import org.apache.logging.log4j.LogManager;
 import org.joml.Matrix4f;
@@ -30,10 +34,16 @@ import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL30.*;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import com.google.gson.JsonElement;
 import net.minecraft.world.item.crafting.Recipe;
 import static com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingText.text;
+import static com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingState.Phase;
+import static org.lwjgl.glfw.GLFW.*;
 
 /** 山海：資料適配與客戶端生命週期。所有 GL 工作限定在渲染執行緒。 */
 @Mod.EventBusSubscriber(modid = "gt_shanhai", value = Dist.CLIENT)
@@ -41,6 +51,16 @@ public final class ShanhaiLoadingClient {
     private static final ShanhaiLoadingState WORLD = new ShanhaiLoadingState();
     private static final ThreadLocal<RecipeWork> RECIPE_WORK = new ThreadLocal<>();
     private static long startupStarted = -1;
+    private static Object startupOwner;
+    private static final BrandMotion STARTUP_MOTION = new BrandMotion();
+    private static boolean paused, pauseKey;
+    private static boolean startupTransition;
+    private static boolean startupReload, startupMinimal;
+    private static int startupModCount;
+    private static Phase startupResult = Phase.LOADING;
+    private static boolean startupRenderFailed;
+    private static long nextStartupSample;
+    private static List<ShanhaiLoadingState.Task> startupTasks = List.of();
     private static long lastWaitingFrame;
     private static boolean rendering;
     private static boolean pumping;
@@ -67,25 +87,113 @@ public final class ShanhaiLoadingClient {
         }));
     }
 
-    public static void renderStartup(GuiGraphics graphics, float progress, float opacity, boolean redrawMenu) {
-        ShanhaiLoadingProfiler.observeStartup();
-        if (!ShanhaiLoadingPreferences.startup() || renderFailed || opacity <= 0) return;
+    public static void renderReloadOverlay(Object overlay, GuiGraphics graphics, ReloadInstance reload,
+                                           Phase phase, long fadeOutStart, boolean resourceReload) {
+        if (Minecraft.getInstance().getOverlay() != overlay) {
+            if (startupOwner == overlay) endStartup(phase);
+            return;
+        }
+        if (startupOwner != overlay) {
+            if (startupOwner != null) endStartup(startupResult.waiting() ? Phase.CANCELLED : startupResult);
+            startupOwner = overlay;
+        }
+        float fadeTime = fadeOutStart < 0 ? -1 : (Util.getMillis() - fadeOutStart) / 1000f;
+        float opacity = 1 - Math.clamp(fadeTime - 1, 0, 1);
+        if (!phase.waiting()) startupResult = phase;
+        if (phase == Phase.FAILED || phase == Phase.CANCELLED) {
+            endStartup(phase);
+            return;
+        }
+        renderStartup(graphics, reload.getActualProgress(), phase, reload.isDone(), opacity, fadeTime, resourceReload);
+    }
+
+    private static void renderStartup(GuiGraphics graphics, float progress, Phase phase, boolean reloadDone, float opacity, float fadeTime,
+                                      boolean resourceReload) {
+        if (!ShanhaiLoadingPreferences.startup() || startupRenderFailed || opacity <= 0) return;
         long now = Util.getMillis();
-        if (startupStarted < 0) startupStarted = now;
-        var tasks = new ArrayList<ShanhaiLoadingState.Task>();
-        for (var meter : StartupNotificationManager.getCurrentProgress()) {
-            if (meter.name().equals("Minecraft Progress")) continue;
-            tasks.add(new ShanhaiLoadingState.Task(meter.name(), meter.label() == null ? "" : meter.label().getText(),
-                    Math.max(0, meter.current()), meter.steps(), false));
+        var settings = ShanhaiLoadingPreferences.genesis();
+        boolean reduced = ShanhaiLoadingPreferences.reduceMotion() || settings.reducedMotion()
+                || ShanhaiLoadingPreferences.brandQuality() == BrandMotion.Quality.REDUCED;
+        if (startupStarted < 0) {
+            startupStarted = now;
+            paused = pauseKey = false;
+            startupReload = resourceReload;
+            var intro = ShanhaiLoadingPreferences.takeBrandIntro();
+            startupMinimal = intro == BrandMotion.Intro.MINIMAL;
+            if (!settings.startupAnimation() && !startupMinimal) intro = BrandMotion.Intro.SKIP;
+            if (resourceReload && intro != BrandMotion.Intro.SKIP && !startupMinimal) intro = BrandMotion.Intro.QUICK;
+            STARTUP_MOTION.begin(now, intro);
+            GenesisPass.prepare(Util.backgroundExecutor());
+            var mods = ModList.get();
+            startupModCount = mods == null ? -1 : mods.size();
+            ShanhaiLoadingProfiler.brandMilestone("brand.loading.start", System.nanoTime(), false);
         }
-        // 資源 reload 的實際進度，並非整體啟動百分比。
-        tasks.add(new ShanhaiLoadingState.Task(text("resources"), text("resources.detail"),
-                Math.max(0, Math.min(100, (int) (progress * 100))), 100, false));
-        var messages = StartupNotificationManager.getMessages();
-        if (!messages.isEmpty()) {
-            tasks.add(0, new ShanhaiLoadingState.Task(text("startup.detail"), messages.get(0).message().getText(), 0, -1, false));
+        if (now >= nextStartupSample && phase.waiting()) {
+            nextStartupSample = now + 180;
+            ShanhaiLoadingProfiler.observeStartup();
+            var tasks = new ArrayList<ShanhaiLoadingState.Task>();
+            for (var meter : StartupNotificationManager.getCurrentProgress()) {
+                if (meter.name().equals("Minecraft Progress")) continue;
+                tasks.add(new ShanhaiLoadingState.Task(meter.name(), meter.label() == null ? "" : meter.label().getText(),
+                        Math.max(0, meter.current()), meter.steps(), meter.steps() > 0 && meter.current() >= meter.steps()));
+            }
+            startupTasks = List.copyOf(tasks);
         }
-        render(graphics, true, new ShanhaiLoadingState.Frame(true, now - startupStarted, opacity, tasks), opacity, redrawMenu);
+        if (!phase.waiting() && !startupTransition) {
+            startupTransition = true;
+            ShanhaiLoadingProfiler.brandMilestone("brand.loading.task.complete", System.nanoTime(), phase == Phase.FAILED);
+        }
+        var client = Minecraft.getInstance();
+        var surface = client.getWindow();
+        long window = surface.getWindow();
+        if (!startupMinimal && glfwGetKey(window, GLFW_KEY_F8) == GLFW_PRESS) STARTUP_MOTION.skip();
+        boolean complete = phase == Phase.COMPLETED;
+        boolean animateCompletion = complete && settings.completionAnimation() && !reduced && !startupMinimal;
+        float construction = STARTUP_MOTION.construction(now, animateCompletion, reduced || startupMinimal
+                || (complete && !animateCompletion));
+        boolean pause = !startupMinimal && glfwGetKey(window, GLFW_KEY_F9) == GLFW_PRESS;
+        if (pause && !pauseKey) {
+            paused = !paused;
+            STARTUP_MOTION.pause(paused);
+        }
+        pauseKey = pause;
+        float exit = animateCompletion ? STARTUP_MOTION.contraction(now) : 0;
+        float visual = STARTUP_MOTION.progress(now, progress, complete, reduced || (complete && !animateCompletion));
+        if (settings.mouseInteraction() && !reduced && !paused && !startupMinimal) {
+            float x = (float) (client.mouseHandler.xpos() / Math.max(1, surface.getScreenWidth()));
+            float y = (float) (1 - client.mouseHandler.ypos() / Math.max(1, surface.getScreenHeight()));
+            boolean active = glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE && x >= 0 && x <= 1 && y >= 0 && y <= 1;
+            STARTUP_MOTION.pointer(now, x, y, active && fadeTime < 1);
+        } else {
+            STARTUP_MOTION.pointer(now, .5f, .5f, false);
+        }
+        try {
+            ShanhaiLoadingRenderer.renderStartup(graphics, phase, progress, visual, startupTasks, startupModCount,
+                    resourceReload, reloadDone, construction, exit, opacity, fadeTime, reduced || paused,
+                    startupMinimal, reduced, settings, STARTUP_MOTION, now - startupStarted);
+        } catch (RuntimeException | LinkageError failure) {
+            startupRenderFailed = true;
+            LogManager.getLogger("gt_shanhai:loading").error("Unable to render Universal Genesis", failure);
+        }
+    }
+
+    private static void endStartup(Phase result) {
+        if (startupStarted >= 0) {
+            ShanhaiLoadingProfiler.brandMilestone("brand.loading.handoff", System.nanoTime(), result == Phase.FAILED);
+            if (result == Phase.COMPLETED && !startupReload && !startupRenderFailed) ShanhaiLoadingPreferences.rememberBrandIntro();
+            ShanhaiLoadingFont.release();
+            GenesisPass.release();
+            ShanhaiLoadingRenderer.endStartup();
+            startupStarted = -1;
+            startupTransition = false;
+            nextStartupSample = 0;
+            startupTasks = List.of();
+        }
+        startupOwner = null;
+        startupResult = Phase.LOADING;
+        startupRenderFailed = false;
+        ShanhaiLoadingProfiler.finishStartup(result == Phase.COMPLETED ? "ready"
+                : result == Phase.FAILED ? "failed" : "cancelled");
     }
 
     public static void beginWorld() {
@@ -96,7 +204,10 @@ public final class ShanhaiLoadingClient {
 
     public static void loadingWorldData() {
         // 僅接續已由玩家選擇的世界；建立世界設定頁的預讀不啟動第二段動畫。
-        if (WORLD.active()) WORLD.update("data", text("data"), text("data.preparing"), 0, -1);
+        if (WORLD.active()) {
+            WORLD.phase(Phase.LOADING);
+            WORLD.update("data", text("data"), text("data.preparing"), 0, -1);
+        }
     }
 
     public static boolean asyncWorldData() { return WORLD.active() && ShanhaiLoadingPreferences.asyncWorldData(); }
@@ -165,9 +276,23 @@ public final class ShanhaiLoadingClient {
         RECIPE_WORK.remove();
     }
 
+    public static <T> void registerStructurePreviews(Collection<T> definitions, Function<T, ResourceLocation> id,
+                                                      Consumer<Iterable<T>> register) {
+        if (!WORLD.active()) {
+            register.accept(definitions);
+            return;
+        }
+        var work = new RecipeWork(WORLD.session(), definitions.size(), "structures",
+                "gui.gt_shanhai.loading.brand.structure_previews", "gui.gt_shanhai.loading.brand.structure_previews.detail");
+        work.begin();
+        register.accept(ShanhaiLoadingProgress.track(definitions, definition -> work.processed(id.apply(definition))));
+        WORLD.completeExisting(work.session, work.key);
+    }
+
     public static Iterable<Recipe<?>> trackSyncedRecipes(ClientPacketListener listener, Iterable<Recipe<?>> recipes, int count) {
         Minecraft mc = Minecraft.getInstance();
         if (!WORLD.active() || !mc.isSameThread() || listener != mc.getConnection()) return recipes;
+        WORLD.phase(Phase.SYNCHRONIZING);
         RecipeWork work = new RecipeWork(WORLD.session(), count, "sync",
                 "gui.gt_shanhai.loading.sync", "gui.gt_shanhai.loading.sync.applying");
         work.begin();
@@ -187,33 +312,44 @@ public final class ShanhaiLoadingClient {
         Screen next = event.getNewScreen();
         if (next instanceof ConnectScreen) {
             if (!WORLD.active()) { ShanhaiLoadingProfiler.beginWorld(); startSession(); }
+            WORLD.phase(Phase.SYNCHRONIZING);
             WORLD.update("connect", text("connect"), text("connect.waiting"), 0, -1);
         } else if (next instanceof LevelLoadingScreen || next instanceof ReceivingLevelScreen) {
             if (WORLD.active()) sawTerrain = true;
             if (WORLD.active() && next instanceof ReceivingLevelScreen) {
+                WORLD.phase(Phase.FINALIZING);
                 WORLD.completeExisting(WORLD.session(), "terrain");
                 WORLD.complete(WORLD.session(), "connect", text("connect"), text("connect.ready"), -1);
             }
         } else if (next != null && !isLoadingScreen(next)) {
             // 錯誤畫面、取消返回、重新選服：立即放行原畫面，清除舊會話。
-            WORLD.reset();
-            ShanhaiLoadingRenderer.releaseBackdrop();
-            ShanhaiLoadingProfiler.finishWorld("cancelled");
+            Phase result = next instanceof DisconnectedScreen ? Phase.FAILED : Phase.CANCELLED;
+            WORLD.end(Util.getMillis(), result);
+            if (Minecraft.getInstance().getOverlay() == null) ShanhaiLoadingRenderer.releaseBackdrop();
+            ShanhaiLoadingProfiler.finishWorld(result == Phase.FAILED ? "failed" : "cancelled");
         }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onScreenRender(ScreenEvent.Render.Post event) {
         Minecraft mc = Minecraft.getInstance();
+        StarHarvesterBackdrop.releaseIfStartupEnded();
         Screen screen = event.getScreen();
         if (mc.screen != screen || !WORLD.active() || !isLoadingScreen(screen)
                 || !ShanhaiLoadingPreferences.world()) return;
         updateTerrain(screen);
-        render(event.getGuiGraphics(), false, WORLD.snapshot(Util.getMillis(), ShanhaiLoadingPreferences.reduceMotion()), 1, false);
+        render(event.getGuiGraphics(), WORLD.snapshot(Util.getMillis(), BrandLoading.reducedMotion()), 1);
         // 原畫面仍執行 render（包括結束／錯誤處理）；將取消等原生控制項畫回最上層。
         if (!renderFailed) {
             for (var child : screen.renderables) child.render(event.getGuiGraphics(), event.getMouseX(), event.getMouseY(), event.getPartialTick());
         }
+    }
+
+    @SubscribeEvent
+    public static void onShutdown(GameShuttingDownEvent event) {
+        endStartup(Phase.CANCELLED);
+        GenesisPass.release();
+        ShanhaiLoadingRenderer.releaseBackdrop();
     }
 
     @SubscribeEvent
@@ -225,8 +361,12 @@ public final class ShanhaiLoadingClient {
 
     @SubscribeEvent
     public static void onTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !WORLD.active()) return;
+        if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
+        if (startupOwner != null && startupOwner != mc.getOverlay()) {
+            endStartup(startupResult.waiting() ? Phase.CANCELLED : startupResult);
+        }
+        if (!WORLD.active()) return;
         if (sawTerrain && mc.level != null && mc.player != null && mc.screen == null && mc.getOverlay() == null) {
             WORLD.finish(Util.getMillis());
             ShanhaiLoadingProfiler.finishWorld("ready");
@@ -237,8 +377,8 @@ public final class ShanhaiLoadingClient {
     public static void onHud(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen != null || mc.getOverlay() != null || !ShanhaiLoadingPreferences.world()) return;
-        var frame = WORLD.snapshot(Util.getMillis(), ShanhaiLoadingPreferences.reduceMotion());
-        if (!frame.active() && frame.opacity() > .02f) render(event.getGuiGraphics(), false, frame, frame.opacity(), false);
+        var frame = WORLD.snapshot(Util.getMillis(), BrandLoading.reducedMotion());
+        if (!frame.active() && frame.opacity() > .02f) render(event.getGuiGraphics(), frame, frame.opacity());
         else if (!frame.active()) ShanhaiLoadingRenderer.releaseBackdrop();
     }
 
@@ -265,7 +405,7 @@ public final class ShanhaiLoadingClient {
             mc.getMainRenderTarget().bindWrite(true);
             GuiGraphics graphics = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
             updateTerrain(mc.screen);
-            render(graphics, false, WORLD.snapshot(now, ShanhaiLoadingPreferences.reduceMotion()), 1, false);
+            render(graphics, WORLD.snapshot(now, BrandLoading.reducedMotion()), 1);
             mc.getMainRenderTarget().unbindWrite();
             mc.getMainRenderTarget().blitToScreen(mc.getWindow().getWidth(), mc.getWindow().getHeight());
             mc.getWindow().updateDisplay();
@@ -299,12 +439,11 @@ public final class ShanhaiLoadingClient {
         }
     }
 
-    private static void render(GuiGraphics graphics, boolean startup, ShanhaiLoadingState.Frame frame,
-                               float opacity, boolean redrawMenu) {
+    private static void render(GuiGraphics graphics, ShanhaiLoadingState.Frame frame, float opacity) {
         if (rendering || renderFailed) return;
         rendering = true;
         try {
-            ShanhaiLoadingRenderer.render(graphics, startup, frame, opacity, ShanhaiLoadingPreferences.reduceMotion(), redrawMenu);
+            ShanhaiLoadingRenderer.render(graphics, frame, opacity, BrandLoading.reducedMotion());
         } catch (RuntimeException error) {
             renderFailed = true;
             LogManager.getLogger("gt_shanhai:loading").error("山海載入動畫繪製失敗，本次啟動回退原生載入畫面", error);

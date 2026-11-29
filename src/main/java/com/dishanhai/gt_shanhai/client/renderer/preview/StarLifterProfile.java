@@ -1,11 +1,14 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarResearchOverlay;
+import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +23,8 @@ public final class StarLifterProfile implements AutoCloseable {
     private static final int MAX_PENDING = 512;
     private static final int QUERY_DELAY = 3;
     private static final int STAGE_STRIDE = Math.max(1, Integer.getInteger("gt_shanhai.starLifter.profileStride", 4));
+    private static final boolean WORKSPACE_ONLY = Boolean.getBoolean("gt_shanhai.starLifter.profileWorkspaceOnly");
+    private static final long EPOCH_OFFSET_NS = System.currentTimeMillis() * 1_000_000L - System.nanoTime();
     private static final List<StarLifterProfile> SAMPLES = new ArrayList<>();
     private static final ArrayDeque<StarLifterProfile> PENDING = new ArrayDeque<>();
     private static final ArrayDeque<Integer> QUERIES = new ArrayDeque<>();
@@ -27,6 +32,7 @@ public final class StarLifterProfile implements AutoCloseable {
     private static int missedGpu;
     private static boolean full;
     private static boolean preview;
+    private static boolean wroteOutput;
     private static String scene;
 
     private final String stage;
@@ -67,6 +73,10 @@ public final class StarLifterProfile implements AutoCloseable {
         }
     }
 
+    public static void mark(String stage) {
+        if (scene != null && hasCapacity()) SAMPLES.add(new StarLifterProfile(stage, System.nanoTime()));
+    }
+
     static void framebuffer(StarLifterProfile sample) {
         if (sample != null) sample.framebuffers++;
     }
@@ -98,12 +108,20 @@ public final class StarLifterProfile implements AutoCloseable {
     static void startFrame() {
         if (OUTPUT.isEmpty()) return;
         frame++;
+        long pollStarted = PENDING.isEmpty() ? 0 : System.nanoTime();
         poll();
+        long pollElapsed = pollStarted == 0 ? 0 : System.nanoTime() - pollStarted;
         frameStart = System.nanoTime();
-        String current = System.getProperty("gt_shanhai.starLifter.profileScene", "live").replace(',', '_');
+        String current = WORKSPACE_ONLY && !StellarResearchOverlay.isActive(Minecraft.getInstance().screen)
+                ? "" : System.getProperty("gt_shanhai.starLifter.profileScene", "live").replace(',', '_');
         if (!current.equals(scene)) previousFrame = 0;
         scene = current.isEmpty() ? null : current;
         if (scene != null && previousFrame != 0) recordFrame("FrameStartInterval", frameStart - previousFrame);
+        if (scene != null && pollStarted != 0 && hasCapacity()) {
+            var sample = new StarLifterProfile("stellar.research.motion.gpu_query_poll", pollStarted);
+            sample.cpu = pollElapsed;
+            SAMPLES.add(sample);
+        }
         previousFrame = frameStart;
     }
 
@@ -154,16 +172,22 @@ public final class StarLifterProfile implements AutoCloseable {
         try {
             var path = Path.of(OUTPUT).toAbsolutePath();
             Files.createDirectories(path.getParent());
-            try (var gpu = Files.newBufferedWriter(path);
-                 var raw = Files.newBufferedWriter(path.resolveSibling(path.getFileName() + ".stages.csv"))) {
-                gpu.write("scene,metric,kind,ms\n");
-                raw.write("scene,frame,stage,cpu_ns,gpu_ns,draws,vertices,triangles,upload_bytes,framebuffer_binds\n");
+            var mode = wroteOutput ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING;
+            try (var gpu = Files.newBufferedWriter(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE, mode);
+                 var raw = Files.newBufferedWriter(path.resolveSibling(path.getFileName() + ".stages.csv"),
+                         StandardOpenOption.CREATE, StandardOpenOption.WRITE, mode)) {
+                if (!wroteOutput) {
+                    gpu.write("scene,metric,kind,ms\n");
+                    raw.write("scene,frame,stage,cpu_ns,gpu_ns,draws,vertices,triangles,upload_bytes,framebuffer_binds,epoch_ns\n");
+                }
                 for (var s : SAMPLES) {
                     if (s.gpu >= 0) gpu.write(s.sampleScene + ",StarLifter." + s.stage + ",pass," + s.gpu / 1_000_000.0 + "\n");
                     raw.write(s.sampleScene + "," + s.sampleFrame + "," + s.stage + "," + s.cpu + "," + s.gpu + ","
-                            + s.draws + "," + s.vertices + "," + s.vertices / 2 + "," + s.uploadBytes + "," + s.framebuffers + "\n");
+                            + s.draws + "," + s.vertices + "," + s.vertices / 2 + "," + s.uploadBytes + "," + s.framebuffers
+                            + "," + (s.start + EPOCH_OFFSET_NS) + "\n");
                 }
             }
+            wroteOutput = true;
             GTDishanhaiMod.LOGGER.info("Star Lifter profile: {} samples, {} unavailable GPU results, capacity reached: {}, {}",
                     SAMPLES.size(), missedGpu, full, path);
         } catch (IOException error) {

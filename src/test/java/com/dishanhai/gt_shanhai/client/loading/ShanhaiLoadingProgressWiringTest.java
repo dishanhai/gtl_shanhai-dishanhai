@@ -36,8 +36,8 @@ class ShanhaiLoadingProgressWiringTest {
         Path file = Path.of("src/main/java/com/dishanhai/gt_shanhai/mixin/ShanhaiLoadingDataPackMixin.java");
         assertTrue(Files.exists(file), "動態資料包必須修正跨 namespace 重複列舉");
         String mixin = Files.readString(file);
-        assertTrue(mixin.contains("namespace.equals(id.getNamespace())"));
-        assertTrue(mixin.contains("Ljava/util/stream/Stream;forEach"));
+        assertTrue(mixin.contains("SHANHAI_INDEX.resources(resources, namespace).stream()"));
+        assertTrue(mixin.contains("Ljava/util/Set;stream"));
     }
 
     @Test void dynamicPackAlsoAdvertisesNamespacesPresentOnlyInGeneratedData() throws Exception {

@@ -1,0 +1,6 @@
+{
+  "parent": "gt_shanhai:block/star_lifter_manifold",
+  "textures": {
+    "all": "gt_shanhai:block/star_lifter/manifold_4"
+  }
+}

@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterInstallation;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterVisualState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
@@ -15,8 +16,8 @@ class StarLifterRingPassTest {
     private static final long START = 200;
 
     @Test
-    void outerServiceNodesTriggerAtTheRingEvenWhileCollectionIsIdle() {
-        var installation = new StarLifterInstallation("controller:test", CENTER, 68, 90, START);
+    void exhibitionOuterServiceNodesTriggerOncePerBay() {
+        var installation = new StarLifterInstallation("test", CENTER, 68, 90, START);
         var listener = CENTER.add(90, 1.6, 0);
         var passes = LongStream.rangeClosed(START + 1, START + 2780)
                 .filter(t -> StarLifterRingPass.crossing(installation, listener, t) != null)
@@ -37,6 +38,10 @@ class StarLifterRingPassTest {
         var sample = ring.orientation(70).transform(new Vector3d(ring.radius() * 68, 0, 0));
         var listener = CENTER.add(sample.x, sample.y, sample.z);
         assertTrue(LongStream.rangeClosed(START + 1, START + 1520)
+                .noneMatch(t -> StarLifterRingPass.crossing(installation, listener, t) != null));
+        installation.setVisual(StarLifterVisualState.IDLE.update(StarLifterVisualState.Mode.RUNNING, START, false,
+                StarLifterVisualState.FULL_RESERVE));
+        assertTrue(LongStream.rangeClosed(START + 1, START + 2200)
                 .anyMatch(t -> StarLifterRingPass.crossing(installation, listener, t) != null));
     }
 

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200" fill="none" stroke="#DCE6EF" stroke-width="4" stroke-linejoin="round">
+  <g id="manufacturer"><path d="M15 24H185V76H15zM30 38h28v24H30zM68 41h103m-103 18h75"/><path stroke="#5AD7F5" d="M34 48l10 10 10-10"/></g>
+  <g id="certification"><path d="M300 22l36 16v33l-36 16-36-16V38z"/><path stroke="#5AD7F5" d="M282 56l12 11 24-25"/></g>
+  <g id="license"><path d="M478 24h62l10 10v43h-72zM492 39h45m-45 14h45m-45 14h20"/><circle cx="537" cy="69" r="6" stroke="#F1BE75"/></g>
+  <g id="warning" stroke="#F15B65"><path d="M100 112l38 65H62zM100 133v17m0 11v4"/></g>
+  <g id="network" stroke="#5AD7F5"><path d="M273 148h54m-27-23v46"/><circle cx="300" cy="148" r="9"/><path d="M268 143h10v10h-10zm54 0h10v10h-10zm-27-23h10v10h-10zm0 46h10v10h-10z"/></g>
+  <g id="maintenance" stroke="#F1BE75"><path d="M473 122h54v54h-54zM482 131h36v36h-36zM494 149h12m-6-6v12M473 117v-3h9m45 3v-3h-9m-45 67v3h9m45-3v3h-9"/></g>
+</svg>

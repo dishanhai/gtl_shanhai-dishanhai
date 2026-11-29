@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -44,14 +43,14 @@ class ShanhaiLoadingDataPackTest {
 
     @SuppressWarnings("unchecked")
     private static void enumerate(List<ResourceLocation> resources, String namespace, Consumer<ResourceLocation> output) throws Exception {
-        Method method = ShanhaiLoadingDataPackMixin.class.getDeclaredMethod("shanhai$namespace", Stream.class,
-                Consumer.class, Operation.class, PackType.class, String.class, String.class, PackResources.ResourceOutput.class);
+        Method method = ShanhaiLoadingDataPackMixin.class.getDeclaredMethod("shanhai$namespace", Set.class,
+                Operation.class, PackType.class, String.class, String.class, PackResources.ResourceOutput.class);
         method.setAccessible(true);
-        Operation<Void> original = args -> {
-            ((Stream<ResourceLocation>) args[0]).forEach((Consumer<ResourceLocation>) args[1]); return null;
-        };
-        method.invoke(new ShanhaiLoadingDataPackMixin() {}, resources.stream(), output, original,
-                PackType.SERVER_DATA, namespace, "recipes/", null);
+        Operation<Stream<ResourceLocation>> original = args -> ((Set<ResourceLocation>) args[0]).stream();
+        try (var stream = (Stream<ResourceLocation>) method.invoke(new ShanhaiLoadingDataPackMixin() {},
+                new java.util.LinkedHashSet<>(resources), original, PackType.SERVER_DATA, namespace, "recipes/", null)) {
+            stream.forEach(output);
+        }
     }
 
     @Test void eachResourceIsEmittedExactlyOnceAcrossNamespacesAndReloadUsesFreshEntries() throws Exception {

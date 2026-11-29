@@ -3,6 +3,8 @@ package com.dishanhai.gt_shanhai.client.renderer.preview;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry.Point;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterInstallation;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterMaterialLayout;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterStructure;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterVisualState;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterInnerLatchBlock;
@@ -14,19 +16,17 @@ import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import java.io.IOException;
-import java.util.Locale;
 
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL14.*;
@@ -53,9 +53,20 @@ public final class StarLifterTerminalPreview {
 
     public record View(float yaw, float pitch, float zoom, float panX, float panY, float heading,
                        double ticks, int ring, boolean isolate, float stellar, float transport, StarLifterMotion quality,
-                       StarLifterVisualState visual, float ignition, float reserveFraction,
+                       StarLifterVisualState visual, double ringTicks, double gameTick,
                        float fitSpan, float light, float bootExposure, float bootScan, float fieldOfView,
-                       float selection, float selectionSweep, float engineering, float projectionMix) {
+                       float selection, float selectionSweep, float engineering, float projectionMix,
+                       StarLifterInstallation installation, int materialTier) {
+        public View(float yaw, float pitch, float zoom, float panX, float panY, float heading,
+                    double ticks, int ring, boolean isolate, float stellar, float transport, StarLifterMotion quality,
+                    StarLifterVisualState visual, double ringTicks, double gameTick,
+                    float fitSpan, float light, float bootExposure, float bootScan, float fieldOfView,
+                    float selection, float selectionSweep, float engineering, float projectionMix) {
+            this(yaw, pitch, zoom, panX, panY, heading, ticks, ring, isolate, stellar, transport, quality, visual, ringTicks,
+                    gameTick, fitSpan, light, bootExposure, bootScan, fieldOfView, selection, selectionSweep, engineering,
+                    projectionMix, null, 1);
+        }
+
         boolean starOnly() { return stellar >= .995f; }
         boolean perspective() { return projectionMix > 0 && fieldOfView > 0; }
     }
@@ -125,6 +136,8 @@ public final class StarLifterTerminalPreview {
             GTDishanhaiMod.LOGGER.warn("摘星者预览合成着色器加载失败", error);
         }
     }
+
+    static ShaderInstance materialShader() { return observation; }
 
     public static StarLifterProfile profile(String stage) {
         return StarLifterProfile.begin("StarLifterUI." + stage, false);
@@ -266,7 +279,7 @@ public final class StarLifterTerminalPreview {
             var samples = storage.samples;
             activeWidth = width;
             activeHeight = height;
-            if (fixed == null && !view.starOnly() && !view.isolate) fixed = bakeFixed();
+            if (!view.starOnly() && !view.isolate) fixedMesh();
             if (samples.multisampled()) {
                 samples.bind();
                 if (!multisample) glEnable(GL_MULTISAMPLE);
@@ -289,7 +302,7 @@ public final class StarLifterTerminalPreview {
                 case MINIMAL, REDUCED -> StarLifterStreams.Quality.FAR;
             };
             StarLifterRenderer.drawTerminal(CAMERA, PROJECTION, view, hovered, quality, fixed, profile,
-                    StarLifterEffects.Activity.sample(view.visual, view.ignition, view.reserveFraction), observation, samples);
+                    StarLifterEffects.Activity.at(view.visual, view.gameTick, view.ringTicks, view.installation), observation, samples);
             if (samples.multisampled()) {
                 RenderSystem.colorMask(true, true, true, true);
                 samples.resolve(target.frameBufferId, width, height);
@@ -368,28 +381,17 @@ public final class StarLifterTerminalPreview {
         }
     }
 
-    private static VertexBuffer bakeFixed() {
-        return StarLifterRenderer.uploadMesh(DefaultVertexFormat.NEW_ENTITY, StarLifterTerminalPreview::writeFixed);
+    static VertexBuffer fixedMesh() {
+        if (fixed == null) fixed = StarLifterRenderer.uploadMesh(DefaultVertexFormat.NEW_ENTITY, StarLifterTerminalPreview::writeFixed);
+        return fixed;
     }
 
     private static void writeFixed(BufferBuilder builder) {
-        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        var sprites = new TextureAtlasSprite[128];
         var faces = Direction.values();
-        StarLifterStructure.forEachFixedPreviewBlock((x, y, z, symbol) -> {
-            var sprite = sprites[symbol];
-            if (sprite == null) {
-                String material = switch (symbol) {
-                    case 'L' -> "manifold";
-                    case 'M' -> "beam";
-                    case 'K' -> "extractor";
-                    case '~', 'J' -> "socket";
-                    default -> StarLifterGeometry.Surface.values()[Character.toUpperCase(symbol) - 'B']
-                            .name().toLowerCase(Locale.ROOT);
-                };
-                sprite = atlas.apply(new ResourceLocation(GTDishanhaiMod.MOD_ID, "block/star_lifter/" + material));
-                sprites[symbol] = sprite;
-            }
+        for (var cell : StarLifterMaterialLayout.fixtures()) {
+            var pos = cell.pos();
+            int x = pos.getX(), y = pos.getY(), z = pos.getZ();
+            char symbol = cell.symbol();
             double width = symbol == 'M' ? 2 * StarLifterInnerLatchBlock.HALF_WIDTH : 1;
             for (var face : faces) {
                 char neighbor = StarLifterStructure.previewSymbol(x + face.getStepX(), y + face.getStepY(),
@@ -399,16 +401,59 @@ public final class StarLifterTerminalPreview {
                 var normal = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ());
                 var right = face.getAxis().isVertical() ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0).cross(normal);
                 var up = normal.cross(right);
+                int links = connection(pos, right, face, symbol) | connection(pos, right.scale(-1), face, symbol) << 1
+                        | connection(pos, up, face, symbol) << 2 | connection(pos, up.scale(-1), face, symbol) << 3;
                 right = right.multiply(width, 1, width);
                 up = up.multiply(width, 1, width);
                 var corner = new Vec3(x, y, z).add(normal.multiply(width, 1, width)
                         .subtract(right).subtract(up).scale(.5));
-                StarLifterRenderer.vertex(builder, point(corner), sprite.getU0(), sprite.getV1(), normal, 210);
-                StarLifterRenderer.vertex(builder, point(corner.add(right)), sprite.getU1(), sprite.getV1(), normal, 210);
-                StarLifterRenderer.vertex(builder, point(corner.add(right).add(up)), sprite.getU1(), sprite.getV0(), normal, 210);
-                StarLifterRenderer.vertex(builder, point(corner.add(up)), sprite.getU0(), sprite.getV0(), normal, 210);
+                int role = fixtureArt(symbol, face);
+                int detail = Math.min(cell.distance(), 127) << 9 | links << 5 | role;
+                float u = (float) ((1 - width) * .5);
+                float v = face.getAxis().isVertical() ? u : 0;
+                fixedVertex(builder, corner, u, 1 - v, normal, cell.slot(), detail);
+                fixedVertex(builder, corner.add(right), 1 - u, 1 - v, normal, cell.slot(), detail);
+                fixedVertex(builder, corner.add(right).add(up), 1 - u, v, normal, cell.slot(), detail);
+                fixedVertex(builder, corner.add(up), u, v, normal, cell.slot(), detail);
             }
-        });
+        }
+    }
+
+    private static int fixtureArt(char symbol, Direction face) {
+        // The template is authored facing east.
+        if (symbol == '~') return switch (face) {
+            case EAST -> 12;
+            case UP -> 14;
+            case DOWN -> 15;
+            default -> 13;
+        };
+        char product = Character.toUpperCase(symbol);
+        if (face.getAxis().isHorizontal()) return product - 'B';
+        return switch (product) {
+            case 'F' -> 18;
+            case 'J' -> face == Direction.UP ? 14 : 17;
+            case 'K' -> face == Direction.UP ? 16 : 17;
+            default -> product - 'B';
+        };
+    }
+
+    private static int connection(net.minecraft.core.BlockPos pos, Vec3 side, Direction face, char symbol) {
+        var other = pos.offset((int) side.x, (int) side.y, (int) side.z);
+        char adjacent = StarLifterStructure.previewSymbol(other.getX(), other.getY(), other.getZ());
+        boolean neighbor = StarLifterStructure.isFixedPreviewBlock(adjacent);
+        if (side.y == 0 && (symbol == 'M' || adjacent == 'M')) return 0;
+        var above = other.relative(face);
+        boolean inset = StarLifterStructure.isFixedPreviewBlock(StarLifterStructure.previewSymbol(above.getX(), above.getY(), above.getZ()));
+        // When there is no coplanar face, a bus can fold onto the adjacent exposed face.
+        boolean routedEdge = symbol == '~' || symbol == 'J' || symbol == 'K' || symbol == 'L'
+                || Character.toUpperCase(symbol) == 'F';
+        return (neighbor ? !inset : inset || routedEdge) ? 1 : 0;
+    }
+
+    private static void fixedVertex(BufferBuilder builder, Vec3 pos, float u, float v, Vec3 normal, int slot, int detail) {
+        var point = point(pos);
+        builder.vertex(point.x(), point.y(), point.z()).color(210, 210, 210, 255).uv(u, v).overlayCoords(slot, detail)
+                .uv2(LightTexture.FULL_BRIGHT).normal((float) normal.x, (float) normal.y, (float) normal.z).endVertex();
     }
 
     private static Point point(Vec3 p) {

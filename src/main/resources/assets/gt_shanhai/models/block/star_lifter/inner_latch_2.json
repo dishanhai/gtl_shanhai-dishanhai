@@ -1,0 +1,8 @@
+{
+  "parent": "gt_shanhai:block/star_lifter_inner_latch",
+  "textures": {
+    "beam": "gt_shanhai:block/star_lifter/inner_latch_2",
+    "armor": "gt_shanhai:block/star_lifter/inner_latch_2",
+    "particle": "gt_shanhai:block/star_lifter/inner_latch_2"
+  }
+}

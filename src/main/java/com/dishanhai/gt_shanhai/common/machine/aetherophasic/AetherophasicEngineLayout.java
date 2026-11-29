@@ -1,12 +1,13 @@
 package com.dishanhai.gt_shanhai.common.machine.aetherophasic;
 
+import com.dishanhai.gt_shanhai.api.structure.GTStructure;
+import com.dishanhai.gt_shanhai.api.structure.GTStructureBinary;
+import com.dishanhai.gt_shanhai.api.structure.GTStructureResources;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import net.minecraft.resources.ResourceLocation;
 
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.Reader;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.StreamSupport;
 
@@ -19,7 +20,8 @@ final class AetherophasicEngineLayout {
     final char controllerSymbol;
     final char hatchSymbol;
 
-    private AetherophasicEngineLayout(JsonObject root) {
+    private AetherophasicEngineLayout(GTStructure structure) {
+        var root = structure.metadata();
         if (root.get("format_version").getAsInt() != 1) {
             throw new IllegalArgumentException("Unsupported aetherophasic structure format");
         }
@@ -42,20 +44,14 @@ final class AetherophasicEngineLayout {
                 || controllerSymbol >= 'A' + palette.size() || hatchSymbol >= 'A' + palette.size()) {
             throw new IllegalArgumentException("Invalid aetherophasic marker symbols");
         }
-        var data = root.getAsJsonArray("aisles");
-        if (data.size() != depth) throw new IllegalArgumentException("Incorrect aisle count");
-        aisles = new String[depth][height];
+        aisles = structure.aisles();
         int controllers = 0;
         int hatches = 0;
         var controller = root.getAsJsonArray("controller");
         if (controller.size() != 3) throw new IllegalArgumentException("Expected controller X/Y/Z");
         for (int z = 0; z < depth; z++) {
-            var rows = data.get(z).getAsJsonArray();
-            if (rows.size() != height) throw new IllegalArgumentException("Incorrect row count at z=" + z);
             for (int y = 0; y < height; y++) {
-                String row = rows.get(y).getAsString();
-                if (row.length() != width) throw new IllegalArgumentException("Incorrect row width at z=" + z + ", y=" + y);
-                aisles[z][y] = row;
+                String row = aisles[z][y];
                 for (int x = 0; x < width; x++) {
                     char symbol = row.charAt(x);
                     if (symbol != ' ' && (symbol < 'A' || symbol >= 'A' + palette.size())) {
@@ -78,15 +74,15 @@ final class AetherophasicEngineLayout {
     }
 
     static AetherophasicEngineLayout read(Reader reader) {
-        return new AetherophasicEngineLayout(JsonParser.parseReader(reader).getAsJsonObject());
+        try {
+            return new AetherophasicEngineLayout(GTStructureBinary.parse(reader));
+        } catch (IOException error) {
+            throw new IllegalArgumentException(error.getMessage(), error);
+        }
     }
 
     static AetherophasicEngineLayout load() {
-        try (var input = AetherophasicEngineLayout.class.getResourceAsStream(RESOURCE)) {
-            if (input == null) throw new IllegalStateException("Missing structure: " + RESOURCE);
-            return read(new InputStreamReader(input, StandardCharsets.UTF_8));
-        } catch (IOException error) {
-            throw new IllegalStateException("Cannot read structure: " + RESOURCE, error);
-        }
+        return new AetherophasicEngineLayout(
+                GTStructureResources.load(new ResourceLocation("gt_shanhai", "aetherophasic_engine")));
     }
 }

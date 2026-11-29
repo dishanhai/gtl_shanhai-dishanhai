@@ -1,3 +1,23 @@
 {
-  "parent": "gt_shanhai:block/star_lifter_extractor"
+  "parent": "gt_shanhai:block/star_lifter_extractor",
+  "overrides": [
+    {
+      "predicate": {
+        "gt_shanhai:stellar_tier": 0.25
+      },
+      "model": "gt_shanhai:block/star_lifter/extractor_2"
+    },
+    {
+      "predicate": {
+        "gt_shanhai:stellar_tier": 0.5
+      },
+      "model": "gt_shanhai:block/star_lifter/extractor_3"
+    },
+    {
+      "predicate": {
+        "gt_shanhai:stellar_tier": 0.75
+      },
+      "model": "gt_shanhai:block/star_lifter/extractor_4"
+    }
+  ]
 }

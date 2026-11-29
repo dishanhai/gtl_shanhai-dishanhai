@@ -46,6 +46,17 @@ public class PrimordialOmegaEngineRecipeLogic extends PrimordialThreadedRecipeLo
         return upstream == null ? GuixuContainmentBonus.NONE : upstream.getContainmentBonus();
     }
 
+    double energyFactorForDisplay() {
+        var upstream = linkedGuixu();
+        return upstream == null ? getEuMultiplier() : getEuMultiplier()
+                * GuixuRecipeMath.reductionFactor(upstream.moduleSlotBonus())
+                * upstream.getContainmentBonus().energyFactor(isEnergyConsumer());
+    }
+
+    double timeFactorForDisplay() {
+        return linkedContainmentBonus().durationMultiplier();
+    }
+
     @Override
     public void findAndHandleRecipe() {
         if (pauseForLinkedCollapse()) return;

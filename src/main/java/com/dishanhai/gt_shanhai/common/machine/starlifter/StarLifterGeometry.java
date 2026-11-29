@@ -50,12 +50,16 @@ public final class StarLifterGeometry {
         }
 
         public Quaternionf orientation(double ticks) {
+            return orientation(ticks, new Quaternionf());
+        }
+
+        public Quaternionf orientation(double ticks, Quaternionf rotation) {
             if (spatialPeriod == 0) {
                 // 从 +Y 俯视，负角速度让右侧弧段朝 +Z 顺时针移动。
-                return new Quaternionf().rotateY((float) Math.toRadians(rimDegrees(ticks)));
+                return rotation.rotationY((float) Math.toRadians(rimDegrees(ticks)));
             }
             double azimuth = Math.toRadians(axisAzimuth);
-            return new Quaternionf().rotateAxis((float) Math.toRadians(spatialDegrees(ticks)),
+            return rotation.rotationAxis((float) Math.toRadians(spatialDegrees(ticks)),
                             (float) Math.cos(azimuth), 0.0f, (float) Math.sin(azimuth))
                     .rotateY((float) Math.toRadians(heading))
                     .rotateX((float) (Math.PI / 2.0));

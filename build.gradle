@@ -33,6 +33,7 @@ base {
 }
 
 sourceSets.main.resources { setSrcDirs(['src/main/resources', 'src/generated/resources']) }
+apply from: 'gtbss.gradle'
 
 configurations {
     starLifterWasmCompiler

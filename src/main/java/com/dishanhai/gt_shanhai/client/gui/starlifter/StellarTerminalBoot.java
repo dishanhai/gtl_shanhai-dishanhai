@@ -90,6 +90,10 @@ final class StellarTerminalBoot {
         }
     }
 
+    void refreshSuspension(long now) {
+        if (device != null && lostAt != ACTIVE) lostAt = now;
+    }
+
     boolean expired(long now, int cacheMs) { return lostAt != ACTIVE && now - lostAt >= cacheMs; }
 
     void details(boolean open, long now) {

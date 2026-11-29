@@ -6,7 +6,14 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "gt_shanhai:star_lifter_ceramic"
+          "name": "gt_shanhai:star_lifter_ceramic",
+          "functions": [
+            {
+              "function": "minecraft:copy_state",
+              "block": "gt_shanhai:star_lifter_ceramic",
+              "properties": ["stellar_tier"]
+            }
+          ]
         }
       ],
       "conditions": [

@@ -1,0 +1,127 @@
+package com.dishanhai.gt_shanhai.common.machine.starlifter;
+
+import org.junit.jupiter.api.Test;
+
+import java.math.BigInteger;
+import java.util.List;
+import java.util.Map;
+
+import static java.math.BigInteger.ONE;
+import static java.math.BigInteger.ZERO;
+import static org.junit.jupiter.api.Assertions.*;
+
+class StellarBatchLedgerTest {
+    private static final BigInteger MAX = BigInteger.valueOf(Long.MAX_VALUE);
+    private static final BigInteger VOLUME = MAX.multiply(MAX);
+    private static final StellarBatchLedger.Recipe<String> RECIPE = new StellarBatchLedger.Recipe<>(
+            Map.of("water", MAX), Map.of("matter", MAX), MAX, MAX, BigInteger.valueOf(125_000));
+
+    @Test
+    void predictionSharesAdmissionAndResearchAllocationWithoutSpending() {
+        var ledger = new StellarBatchLedger<>(Map.of("water", VOLUME), Map.of(), VOLUME, 0);
+        var reserve = new StellarReserve(VOLUME.multiply(BigInteger.TEN));
+        var targets = List.of(new StellarBatchLedger.Target(reserve, 1, BigInteger.TWO));
+        var research = new StellarResearchLedger();
+        var prediction = ledger.predict(RECIPE, Long.MAX_VALUE, 1, VOLUME, targets, research, StellarStarPriority.RESEARCH);
+        assertEquals(VOLUME, ledger.energy());
+        assertEquals(ZERO, reserve.extracted());
+        assertEquals(ZERO, research.earned());
+        assertEquals(0, ledger.sequence());
+        assertEquals(ledger.execute(1, RECIPE, Long.MAX_VALUE, 1, VOLUME, targets, research, StellarStarPriority.RESEARCH),
+                prediction.result());
+        assertEquals(Long.MAX_VALUE, prediction.reserve());
+    }
+
+    @Test
+    void settlesExactLongMaxValueBatchAndRejectsReplay() {
+        var ledger = new StellarBatchLedger<>(Map.of("water", VOLUME), Map.of(), VOLUME, 0);
+        var star = new StellarReserve(VOLUME.multiply(BigInteger.TEN));
+        var research = new StellarResearchLedger();
+        var targets = List.of(new StellarBatchLedger.Target(star, 1));
+
+        var result = ledger.execute(1, RECIPE, Long.MAX_VALUE, VOLUME, targets, research);
+
+        assertEquals(Long.MAX_VALUE, result.parallel());
+        assertEquals(Map.of(), ledger.inputs());
+        assertEquals(Map.of("matter", VOLUME), ledger.outputs());
+        assertEquals(ZERO, ledger.energy());
+        assertEquals(VOLUME, star.extracted());
+        assertEquals(ZERO, star.accessible(1));
+        assertEquals(VOLUME.divide(BigInteger.valueOf(8)), research.available());
+        assertEquals(0, ledger.execute(1, RECIPE, Long.MAX_VALUE, VOLUME, targets, research).parallel());
+        assertEquals(Map.of("matter", VOLUME), ledger.outputs());
+        assertEquals(VOLUME, star.extracted());
+    }
+
+    @Test
+    void limitsParallelBySharedReserveAndBackpressureWithoutDiscardingRemainders() {
+        var first = new StellarReserve(BigInteger.valueOf(130));
+        var second = new StellarReserve(BigInteger.valueOf(140));
+        var research = new StellarResearchLedger();
+        var ledger = new StellarBatchLedger<>(Map.of("water", BigInteger.TEN), Map.of(), BigInteger.TEN, 0);
+        var recipe = new StellarBatchLedger.Recipe<>(Map.of("water", ONE), Map.of("matter", BigInteger.TWO),
+                ONE, BigInteger.valueOf(3), BigInteger.valueOf(125_000));
+        var targets = List.of(new StellarBatchLedger.Target(first, 1), new StellarBatchLedger.Target(second, 1));
+        var result = ledger.execute(1, recipe, 10, BigInteger.valueOf(12), targets, research);
+
+        assertEquals(6, result.parallel());
+        assertEquals(StellarBatchLedger.Limit.OUTPUT, result.limit());
+        assertEquals(0, ledger.execute(2, recipe, 10, BigInteger.valueOf(12), targets, research).parallel());
+        assertEquals(1, ledger.flushOutput("matter", 9, requested -> 1));
+        assertEquals(0, ledger.execute(2, recipe, 10, BigInteger.valueOf(12), targets, research).parallel());
+        assertEquals(1, ledger.flushOutput("matter", 1, requested -> 1));
+        assertEquals(1, ledger.execute(2, recipe, 10, BigInteger.valueOf(12), targets, research).parallel());
+        assertEquals(BigInteger.valueOf(21), first.extracted().add(second.extracted()));
+        assertEquals(BigInteger.valueOf(2), research.available());
+        assertEquals(BigInteger.valueOf(625_000), research.remainder());
+
+        var competitor = new StellarBatchLedger<>(Map.of("water", BigInteger.TEN), Map.of(), BigInteger.TEN, 0);
+        assertEquals(1, competitor.execute(1, recipe, 10, BigInteger.valueOf(12), targets, research).parallel());
+        assertEquals(0, competitor.execute(2, recipe, 10, BigInteger.valueOf(12), targets, research).parallel());
+        assertEquals(BigInteger.valueOf(3), research.available());
+        assertEquals(BigInteger.valueOf(3), first.accessible(1).add(second.accessible(1)));
+        assertEquals(BigInteger.valueOf(140), second.original());
+    }
+
+    @Test
+    void layerRoundingPreservesOriginalAndUnlockingDoesNotRestoreSpentReserve() {
+        var reserve = new StellarReserve(BigInteger.valueOf(101));
+        assertEquals(BigInteger.TEN, reserve.accessible(1));
+        reserve.extract(1, BigInteger.TEN);
+        assertEquals(ZERO, reserve.accessible(1));
+        assertEquals(BigInteger.valueOf(25), reserve.accessible(2));
+        assertEquals(BigInteger.valueOf(91), reserve.accessible(4));
+        assertEquals(reserve.original(), reserve.remaining().add(reserve.extracted()));
+        assertThrows(IllegalArgumentException.class, () -> reserve.extract(2, BigInteger.valueOf(26)));
+        assertEquals(BigInteger.valueOf(91), reserve.remaining());
+    }
+
+    @Test
+    void manualBatchDoesNotSpendResourcesWhenFullRequestCannotRun() {
+        var ledger = new StellarBatchLedger<>(Map.of("water", VOLUME), Map.of(), VOLUME, 0);
+        var star = new StellarReserve(VOLUME.multiply(BigInteger.TEN));
+        var research = new StellarResearchLedger();
+        var targets = List.of(new StellarBatchLedger.Target(star, 1), new StellarBatchLedger.Target(star, 1));
+        var result = ledger.execute(1, RECIPE, Long.MAX_VALUE, Long.MAX_VALUE, VOLUME.subtract(ONE), targets, research);
+        assertEquals(0, result.parallel());
+        assertEquals(StellarBatchLedger.Limit.OUTPUT, result.limit());
+        assertEquals(ZERO, star.extracted());
+        assertEquals(ZERO, research.available());
+        assertEquals(VOLUME, ledger.energy());
+        assertEquals(VOLUME, ledger.inputs().get("water"));
+        assertEquals(Map.of(), ledger.outputs());
+    }
+
+    @Test
+    void parallelCalculationDoesNotNarrowBeforeDivision() {
+        var boundaries = List.of(ZERO, ONE, BigInteger.valueOf(64), BigInteger.valueOf(1024),
+                BigInteger.valueOf(65_536), BigInteger.valueOf(Integer.MAX_VALUE - 1L),
+                BigInteger.valueOf(Integer.MAX_VALUE), BigInteger.valueOf(Integer.MAX_VALUE + 1L),
+                ONE.shiftLeft(32), ONE.shiftLeft(53).subtract(ONE), ONE.shiftLeft(53),
+                ONE.shiftLeft(53).add(ONE), ONE.shiftLeft(60), MAX.subtract(ONE), MAX, MAX.add(ONE), MAX.multiply(MAX));
+        for (var boundary : boundaries) {
+            assertEquals(boundary.min(MAX).longValueExact(), StellarBatchLedger.capacity(boundary.multiply(MAX), MAX));
+        }
+        assertEquals(1, StellarBatchLedger.capacity(MAX.multiply(MAX), MAX.multiply(MAX)));
+    }
+}

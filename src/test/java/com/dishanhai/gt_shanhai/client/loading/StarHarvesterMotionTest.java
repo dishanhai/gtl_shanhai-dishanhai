@@ -1,0 +1,91 @@
+package com.dishanhai.gt_shanhai.client.loading;
+
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+
+import java.util.EnumSet;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class StarHarvesterMotionTest {
+    @Test
+    void walksThroughAllStatesWithContinuousMotion() {
+        var config = new StarHarvesterSettings();
+        var motion = new StarHarvesterMotion();
+        var observed = EnumSet.noneOf(StarHarvesterMotion.State.class);
+        float last = 0;
+        double lastRing = 0;
+        for (int i = 0; i < 1600; i++) {
+            motion.update(1 + 50_000_000L * i, config, null, 0, 1, true, false, .7f, -.1f);
+            observed.add(motion.state);
+            assertTrue(Math.abs(last - motion.flow) < .28f);
+            assertTrue(motion.ringTicks > lastRing);
+            last = motion.flow;
+            lastRing = motion.ringTicks;
+        }
+        assertEquals(EnumSet.allOf(StarHarvesterMotion.State.class), observed);
+    }
+
+    @Test
+    void pausesResumesAndSkipsWithoutLosingClockOrInventingLiveActivity() {
+        var config = new StarHarvesterSettings();
+        var motion = new StarHarvesterMotion();
+        long now = 1;
+        motion.update(now, config, null, 0, 1, true, false, 0, 0);
+        for (int i = 0; i < 37; i++) motion.update(now += 100_000_000, config, null, 0, 1, true, false, 0, 0);
+        double frozen = motion.introTime;
+        motion.paused = true;
+        motion.update(now += 100_000_000, config, null, 0, 1, true, false, 0, 0);
+        assertEquals(frozen, motion.introTime);
+        motion.paused = false;
+        motion.update(now += 100_000_000, config, null, 0, 1, true, false, 0, 0);
+        assertTrue(motion.introTime > frozen);
+        motion.skipped = true;
+        assertTrue(motion.reveal < 1);
+        for (int i = 0; i < 30; i++) motion.update(now += 100_000_000, config, null, 0, 1, true, false, 0, 0);
+        assertTrue(motion.reveal > .999f);
+        assertEquals(0, motion.brand, .001);
+        config.source = StarHarvesterSettings.Source.LIVE;
+        motion.update(now += 100_000_000, config, StarHarvesterMotion.State.HARVESTING, .8f, .45f, true, false, 0, 0);
+        assertTrue(motion.flow > 0);
+        assertTrue(motion.reserve < 1);
+        for (int i = 0; i < 50; i++) motion.update(now += 100_000_000, config, null, 0, 1, true, false, 0, 0);
+        assertEquals(StarHarvesterMotion.State.STANDBY, motion.state);
+        assertEquals(0, motion.flow, .001);
+        double clock = motion.seconds;
+        motion.update(now + 4_000_000_000L, config, null, 0, 1, false, false, 1, 1);
+        assertEquals(clock, motion.seconds);
+    }
+
+    @Test
+    void readsLegacyConfigAndClampsInvalidOptionsIndependently() {
+        var config = StarHarvesterSettings.read(JsonParser.parseString("""
+                {"theme":"STAR_HARVESTER", "quality":"nonsense", "distance":-120,
+                 "camera":false, "ring_count":19, "layers":{"structure":0, "surface":[]}}
+                """).getAsJsonObject());
+        assertEquals(StarHarvesterSettings.Theme.STAR_HARVESTER, config.theme);
+        assertEquals(StarHarvesterSettings.Quality.ADAPTIVE, config.quality);
+        assertEquals(235, config.value(StarHarvesterSettings.Control.DISTANCE));
+        assertEquals(4, config.value(StarHarvesterSettings.Control.RING_COUNT));
+        assertFalse(config.camera);
+        assertEquals(0, config.layer(StarHarvesterSettings.Layer.STRUCTURE));
+        assertEquals(4, config.layer(StarHarvesterSettings.Layer.SURFACE));
+        assertEquals(config.write(), config.copy().write());
+        assertEquals(StarHarvesterSettings.Theme.STAR_HARVESTER, new StarHarvesterSettings().theme);
+        assertEquals(StarHarvesterSettings.Theme.STAR_HARVESTER, StarHarvesterSettings.read(new com.google.gson.JsonObject()).theme);
+        assertEquals(StarHarvesterSettings.Theme.SHANHAI,
+                StarHarvesterSettings.read(JsonParser.parseString("{\"theme\":\"SHANHAI\"}").getAsJsonObject()).theme);
+        assertEquals(StarHarvesterSettings.Theme.STAR_HARVESTER,
+                StarHarvesterSettings.read(JsonParser.parseString("{\"theme\":\"unknown\"}").getAsJsonObject()).theme);
+    }
+
+    @Test
+    void skippedIntroShowsTheSceneOnItsFirstFrame() {
+        var motion = new StarHarvesterMotion();
+        motion.skipped = true;
+        motion.update(1, new StarHarvesterSettings(), null, 0, 1, true, false, 0, 0);
+        assertEquals(1, motion.space);
+        assertEquals(1, motion.star);
+        assertEquals(1, motion.reveal);
+    }
+}

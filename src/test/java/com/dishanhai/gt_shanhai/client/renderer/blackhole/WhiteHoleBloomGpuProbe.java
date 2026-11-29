@@ -127,6 +127,8 @@ public final class WhiteHoleBloomGpuProbe {
             require(glGetError() == GL_NO_ERROR, "OpenGL error after HDR post-processing verification");
         }
         require(!glIsTexture(highlights), "Bloom leaked its texture on disposal");
+        verifyStableKerrBloom();
+
         glDeleteTextures(input);
         glDeleteTextures(resized);
         glDeleteFramebuffers(previousDraw);
@@ -135,6 +137,38 @@ public final class WhiteHoleBloomGpuProbe {
         glDeleteBuffers(previousUnpack);
         glUseProgram(0);
         glDeleteProgram(previousProgram);
+    }
+
+    private static void verifyStableKerrBloom() throws Exception {
+        int first = uniformInput(128, 96, 4f);
+        int neighbor = uniformInput(112, 82, 3f);
+        int smaller = uniformInput(88, 60, 2f);
+        try (var bloom = new CompactHdrPostProcessing(extension -> Files.readString(SHADERS.resolve("../post/bright_pass." + extension)))) {
+            int id = bloom.drawKerr(first, 128, 96, 1);
+            require(id != 0 && bloom.storageAllocations() == 1, "Kerr bloom allocation failed");
+            require(bloom.drawKerr(neighbor, 112, 82, 1) == id && bloom.storageAllocations() == 1,
+                    "An adjacent ray grid redefined HDR storage");
+            float[] base = read(id, 0);
+            require(base.length == 64 * 48 * 4, "Stable bloom must keep its full mip base");
+            for (int i = 0; i < base.length; i += 4) {
+                near(2, base[i], .002, "Incorrect full-base resample or stale texel");
+            }
+            near(2, read(id, bloom.lastLevel())[0], .002, "Pyramid used stale padding");
+            near(KerrSampling.bloomLodBias(128, 96, 128, 96, 672),
+                    bloom.lodBias(112, 82, 128, 96, 672), .0001, "LOD ignored actual HDR grid");
+            bloom.drawKerr(first, 128, 96, 1);
+            require(bloom.storageAllocations() == 1, "Returning to an adjacent grid reallocated");
+            near(3, read(id, 0)[0], .002, "Return retained the earlier halo");
+            bloom.drawKerr(smaller, 88, 60, 1);
+            require(bloom.storageAllocations() == 2 && read(id, 0).length == 44 * 30 * 4,
+                    "A large size change should release the excess storage");
+            require(glGetError() == GL_NO_ERROR, "OpenGL error after Kerr HDR resize");
+            System.out.println("Kerr A-B-A reused one HDR allocation with fresh pixels and correct LOD");
+        } finally {
+            glDeleteTextures(first);
+            glDeleteTextures(neighbor);
+            glDeleteTextures(smaller);
+        }
     }
 
     private static int program() {
@@ -186,6 +220,9 @@ public final class WhiteHoleBloomGpuProbe {
         glActiveTexture(GL_TEXTURE1);
         require(glGetInteger(GL_TEXTURE_BINDING_2D) == localHighlight, "Exposure metering altered unit 1's sampler");
         glActiveTexture(active);
+        checkPackState(previousPack);
+        // Resize while the first meter read is pending; the queued dark sample still owns its dimensions.
+        bloom.draw(bright, 1, 1, 1);
         checkPackState(previousPack);
         // The verifier waits for the submitted GPU read. Production polling passes a zero timeout.
         glFinish();

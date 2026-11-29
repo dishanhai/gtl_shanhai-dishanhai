@@ -1,7 +1,44 @@
 {
   "variants": {
-    "": {
-      "model": "gt_shanhai:block/star_lifter_armor"
-    }
+    "stellar_tier=1": [
+      {
+        "model": "gt_shanhai:block/star_lifter_armor",
+        "weight": 2
+      },
+      {
+        "model": "gt_shanhai:block/star_lifter/armor_seam",
+        "weight": 3
+      }
+    ],
+    "stellar_tier=2": [
+      {
+        "model": "gt_shanhai:block/star_lifter/armor_2",
+        "weight": 2
+      },
+      {
+        "model": "gt_shanhai:block/star_lifter/armor_seam_2",
+        "weight": 3
+      }
+    ],
+    "stellar_tier=3": [
+      {
+        "model": "gt_shanhai:block/star_lifter/armor_3",
+        "weight": 2
+      },
+      {
+        "model": "gt_shanhai:block/star_lifter/armor_seam_3",
+        "weight": 3
+      }
+    ],
+    "stellar_tier=4": [
+      {
+        "model": "gt_shanhai:block/star_lifter/armor_4",
+        "weight": 2
+      },
+      {
+        "model": "gt_shanhai:block/star_lifter/armor_seam_4",
+        "weight": 3
+      }
+    ]
   }
 }

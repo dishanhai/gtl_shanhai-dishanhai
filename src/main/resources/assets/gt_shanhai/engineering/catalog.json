@@ -1,0 +1,36 @@
+{
+  "organizations": [
+    {"code": "UUG"},
+    {"code": "UUHI", "parent": "UUG"},
+    {"code": "UUE", "parent": "UUG"},
+    {"code": "UURI", "parent": "UUG"},
+    {"code": "UUSE", "parent": "UUG"},
+    {"code": "UUIT", "parent": "UUG"},
+    {"code": "UUMT", "parent": "UUG"}
+  ],
+  "series": [
+    {"code": "STC", "division": "UUHI"},
+    {"code": "SGE", "division": "UUHI"},
+    {"code": "WHE", "division": "UUHI"},
+    {"code": "ASE", "division": "UUHI"},
+    {"code": "SPE", "division": "UUHI"},
+    {"code": "EGE", "division": "UUHI"},
+    {"code": "MME", "division": "UUHI"},
+    {"code": "ICE", "division": "UUHI"}
+  ],
+  "products": [
+    {"item":"gt_shanhai:star_lifter","manufacturer":"UUHI","series":"STC","number":1,"revision":1,"category":"controller","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[2,3,4,5,6,7,8,9,10,11,12,13]},
+    {"item":"gt_shanhai:star_lifter_terminal","manufacturer":"UUHI","series":"STC","number":2,"revision":1,"category":"control","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[1,3,4]},
+    {"item":"gt_shanhai:star_lifter_interface","manufacturer":"UUHI","series":"STC","number":3,"revision":1,"category":"transfer","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[1,4,8]},
+    {"item":"gt_shanhai:star_lifter_manifold","manufacturer":"UUHI","series":"STC","number":4,"revision":1,"category":"transfer","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[1,3,6]},
+    {"item":"gt_shanhai:star_lifter_inner_latch","manufacturer":"UUHI","series":"STC","number":5,"revision":1,"category":"structure","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[1,6,7]},
+    {"item":"gt_shanhai:star_lifter_beam","manufacturer":"UUHI","series":"STC","number":6,"revision":1,"category":"structure","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[1,5,7]},
+    {"item":"gt_shanhai:star_lifter_armor","manufacturer":"UUHI","series":"STC","number":7,"revision":1,"category":"structure","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[1,6,8]},
+    {"item":"gt_shanhai:star_lifter_ceramic","manufacturer":"UUHI","series":"STC","number":8,"revision":1,"category":"structure","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[1,7,9]},
+    {"item":"gt_shanhai:star_lifter_socket","manufacturer":"UUHI","series":"STC","number":9,"revision":1,"category":"transfer","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[1,3,10]},
+    {"item":"gt_shanhai:star_lifter_conduit","manufacturer":"UUHI","series":"STC","number":10,"revision":1,"category":"transfer","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[1,9,11]},
+    {"item":"gt_shanhai:star_lifter_magnet","manufacturer":"UUHI","series":"STC","number":11,"revision":1,"category":"field","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[1,10,12]},
+    {"item":"gt_shanhai:star_lifter_extractor","manufacturer":"UUHI","series":"STC","number":12,"revision":1,"category":"extraction","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[1,11,13]},
+    {"item":"gt_shanhai:star_lifter_stellar","manufacturer":"UUHI","series":"STC","number":13,"revision":1,"category":"field","technicalGrade":1,"license":"stellar","project":"star_lifter","related":[1,11,12]}
+  ]
+}

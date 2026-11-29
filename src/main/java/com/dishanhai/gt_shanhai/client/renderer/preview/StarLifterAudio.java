@@ -46,18 +46,21 @@ public final class StarLifterAudio {
 
     static void onSnapshot(Minecraft game, List<StarLifterInstallation> before, List<StarLifterInstallation> after) {
         if (before == null || game.player == null) return; // Initial world sync is not an operating transition.
-        var listener = game.player.getEyePosition();
         for (var next : after) {
-            if (!next.isController() || listener.distanceToSqr(next.center()) >= RANGE * RANGE) continue;
+            if (!next.isController()) continue;
             var prior = before.stream().filter(old -> old.name().equals(next.name())).findFirst().orElse(null);
-            var state = next.visual();
-            long age = game.level.getGameTime() - state.since();
-            if (age < -20 || age > 25) continue;
-            var cue = transition(prior == null ? StarLifterVisualState.IDLE : prior.visual(), state);
-            if (cue != null) play(game, cue, next.center());
+            onVisual(game, next, prior == null ? StarLifterVisualState.IDLE : prior.visual());
         }
     }
 
+    static void onVisual(Minecraft game, StarLifterInstallation installation, StarLifterVisualState prior) {
+        if (game.player == null || game.player.getEyePosition().distanceToSqr(installation.center()) >= RANGE * RANGE) return;
+        var state = installation.visual();
+        long age = game.level.getGameTime() - state.since();
+        if (age < -20 || age > 25) return;
+        var cue = transition(prior, state);
+        if (cue != null) play(game, cue, installation.center());
+    }
     static SoundEvent transition(StarLifterVisualState before, StarLifterVisualState after) {
         if (before.mode() == after.mode()) return null;
         if (after.mode() == StarLifterVisualState.Mode.FAULT) return FAULT;
@@ -91,6 +94,7 @@ public final class StarLifterAudio {
         StarLifterInstallation nearestHum = null;
         StarLifterInstallation nearestStar = null;
         double rotationDistance = RANGE * RANGE;
+        float nearestSpin = 0;
         double humDistance = RANGE * RANGE;
         double starDistance = STAR_RANGE * STAR_RANGE;
         if (game.options.getSoundSourceVolume(SoundSource.BLOCKS) > 0
@@ -100,8 +104,14 @@ public final class StarLifterAudio {
                 if (distance >= RANGE * RANGE) continue;
                 double rotationScore = sourceScore(installation, currentRotation, distance);
                 if (rotationScore < rotationDistance) {
-                    rotationDistance = rotationScore;
-                    nearestRotation = installation;
+                    long tick = level.getGameTime();
+                    float spin = installation.isController() ? (float) installation.visual().ringSpeed(tick)
+                            : rotationSpin(tick - installation.startTick());
+                    if (spin > .012f) {
+                        rotationDistance = rotationScore;
+                        nearestRotation = installation;
+                        nearestSpin = spin;
+                    }
                 }
                 if (distance < STAR_RANGE * STAR_RANGE) {
                     double starScore = sourceScore(installation, currentStar, distance);
@@ -126,6 +136,7 @@ public final class StarLifterAudio {
             }
         }
         currentRotation = updateLayer(game, currentRotation, nearestRotation, ROTATION);
+        if (currentRotation != null) currentRotation.spin = nearestSpin;
         currentHum = updateLayer(game, currentHum, nearestHum, HUM);
         currentStar = updateLayer(game, currentStar, nearestStar, STAR);
     }
@@ -148,7 +159,7 @@ public final class StarLifterAudio {
         if (event == STAR) {
             current.targetStellarVolume = stellarVolume(next.visual().reserveFraction(game.level.getGameTime()));
         } else if (event == HUM) {
-            current.highLoad = next.visual().mode() == StarLifterVisualState.Mode.HIGH_LOAD;
+            current.highLoad = next.visual().mode().highLoad();
         }
         return current;
     }
@@ -190,6 +201,7 @@ public final class StarLifterAudio {
         private boolean released;
         private boolean highLoad;
         private float targetStellarVolume;
+        private float spin;
 
         Layer(ClientLevel level, StarLifterInstallation installation, SoundEvent event) {
             super(event, SoundSource.BLOCKS, SoundInstance.createUnseededRandom());
@@ -203,7 +215,7 @@ public final class StarLifterAudio {
             y = center.y;
             z = center.z;
             volume = 0.02f;
-            if (rotation) pitch = 0.64f + 0.36f * rotationSpin(level.getGameTime() - startTick);
+            if (rotation) pitch = 0.64f;
             looping = true;
         }
 
@@ -219,7 +231,6 @@ public final class StarLifterAudio {
                 return;
             }
             age++;
-            float spin = rotation ? rotationSpin(level.getGameTime() - startTick) : 1;
             float targetVolume = stellar ? targetStellarVolume : rotation ? 0.62f * spin : highLoad ? 0.68f : 0.48f;
             float targetPitch = rotation ? 0.64f + 0.36f * spin : highLoad ? 1.08f : 1f;
             if (released) {

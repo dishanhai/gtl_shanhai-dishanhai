@@ -47,6 +47,7 @@ public enum DShanhaiAENetworkInfoProvider implements IBlockComponentProvider, IS
             putIfAvailable(tag, "pendingSlots", machine.getAePendingSlots());
             putIfAvailable(tag, "jobs", machine.getAeActiveJobs());
             putStringIfAvailable(tag, "outputMode", machine.getAeOutputModeName());
+            putStringIfAvailable(tag, "outputModeId", machine.getAeOutputModeId());
             putIfAvailable(tag, "failedKeys", machine.getAeFailedKeyCooldowns());
             putIfAvailable(tag, "networkCooldown", machine.getAeNetworkCooldownTicks());
             putStringIfAvailable(tag, "flushBudget", machine.getAeFlushBudgetText());

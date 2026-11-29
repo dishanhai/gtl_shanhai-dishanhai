@@ -1,3 +1,23 @@
 {
-  "parent": "gt_shanhai:block/star_lifter_socket"
+  "parent": "gt_shanhai:block/star_lifter_socket",
+  "overrides": [
+    {
+      "predicate": {
+        "gt_shanhai:stellar_tier": 0.25
+      },
+      "model": "gt_shanhai:block/star_lifter/socket_2"
+    },
+    {
+      "predicate": {
+        "gt_shanhai:stellar_tier": 0.5
+      },
+      "model": "gt_shanhai:block/star_lifter/socket_3"
+    },
+    {
+      "predicate": {
+        "gt_shanhai:stellar_tier": 0.75
+      },
+      "model": "gt_shanhai:block/star_lifter/socket_4"
+    }
+  ]
 }

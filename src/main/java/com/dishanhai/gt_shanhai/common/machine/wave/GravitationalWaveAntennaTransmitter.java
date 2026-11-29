@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.machine.wave;
 
+import com.dishanhai.gt_shanhai.common.branding.BrandMachinePanel;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -116,7 +117,7 @@ public class GravitationalWaveAntennaTransmitter extends GTLAddWirelessWorkableE
             slot.setBackground(GuiTextures.SLOT);
             group.addWidget(slot);
         }
-        return widget;
+        return BrandMachinePanel.attach(widget, getDefinition().getId());
     }
 
     // ========== 透镜扫描 ==========

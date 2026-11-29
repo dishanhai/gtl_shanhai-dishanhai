@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "palette": {
+    "platinum": "#C8D3DE",
+    "white": "#F0F5FA",
+    "space": "#080E17"
+  },
+  "brands": [
+    {
+      "id": "group",
+      "code": "CUG",
+      "zh": "寰宇联合集团",
+      "tw": "寰宇聯合集團",
+      "en": "COSMOS UNION GROUP",
+      "parent": null,
+      "primary": "#C8D3DE",
+      "accent": "#DCE6EF",
+      "machines": [],
+      "recipes": [],
+      "projects": [
+        "genesis"
+      ]
+    },
+    {
+      "id": "heavy_industries",
+      "code": "CUHI",
+      "zh": "寰宇联合重工",
+      "tw": "寰宇聯合重工",
+      "en": "Cosmos Union Heavy Industries",
+      "parent": "group",
+      "primary": "#C8D3DE",
+      "accent": "#83ACC4",
+      "machines": [
+        "eternal_gregtech_workshop",
+        "eternal_gregtech_workshop_fusion_module",
+        "eternal_gregtech_workshop_eye_of_harmony_module",
+        "eternal_gregtech_workshop_extra_module"
+      ],
+      "recipes": [],
+      "projects": [
+        "industrial_manufacturing"
+      ]
+    },
+    {
+      "id": "imagination_technology",
+      "code": "ITC",
+      "zh": "空想技术中心",
+      "tw": "空想技術中心",
+      "en": "Imagination Technology Center",
+      "parent": "group",
+      "primary": "#C8D3DE",
+      "accent": "#C2A8F1",
+      "machines": [
+        "taixu_smelting_furnace"
+      ],
+      "machinePrefixes": [
+        "primordial_"
+      ],
+      "recipes": [],
+      "projects": [
+        "primordial"
+      ]
+    },
+    {
+      "id": "stellar_engineering",
+      "code": "SED",
+      "zh": "恒星工程事业部",
+      "tw": "恆星工程事業部",
+      "en": "Stellar Engineering Division",
+      "parent": "group",
+      "primary": "#C8D3DE",
+      "accent": "#E6BA72",
+      "machines": [
+        "star_lifter",
+        "guixu_star_lifting_module"
+      ],
+      "recipes": [
+        "gtceu:star_lifting",
+        "gtceu:stellar_deconstruction"
+      ],
+      "projects": [
+        "star_lifter",
+        "stellar_harvest",
+        "stellar_deconstruction"
+      ]
+    },
+    {
+      "id": "deep_space_resources",
+      "code": "DRD",
+      "zh": "深空资源开发部",
+      "tw": "深空資源開發部",
+      "en": "Deep-Space Resource Development",
+      "parent": "group",
+      "primary": "#C8D3DE",
+      "accent": "#75C9BE",
+      "machines": [
+        "nebula_siphon"
+      ],
+      "recipes": ["gtceu:nebula_siphoning"],
+      "projects": [
+        "deep_space_extraction",
+        "stellar_cloud_resources"
+      ]
+    },
+    {
+      "id": "orbital_construction",
+      "code": "OCB",
+      "zh": "轨道构筑局",
+      "tw": "軌道構築局",
+      "en": "Orbital Construction Bureau",
+      "parent": "group",
+      "primary": "#C8D3DE",
+      "accent": "#8AA9F2",
+      "machines": [
+        "aetherophasic_engine_preview",
+        "gravitational_wave_antenna_transmitter"
+      ],
+      "recipes": [
+        "gtceu:aetherophasic_transition",
+        "gtceu:gravitational_wave_production"
+      ],
+      "projects": [
+        "orbital_infrastructure",
+        "aetherophasic_engine_preview"
+      ]
+    },
+    {
+      "id": "horizon_research",
+      "code": "HRI",
+      "zh": "视界研究院",
+      "tw": "視界研究院",
+      "en": "Horizon Research Institute",
+      "parent": "group",
+      "primary": "#C8D3DE",
+      "accent": "#A4A8ED",
+      "machines": [
+        "guixu_vision_core",
+        "guixu_kerr_singularity_engine",
+        "guixu_penrose_containment_field"
+      ],
+      "recipes": [
+        "gtceu:guixu_matter_decompression",
+        "gtceu:guixu_energy_extraction",
+        "gtceu:guixu_paradigm_simplification",
+        "gtceu:black_hole_compressor",
+        "gtceu:black_hole_neutronium_compressor",
+        "gtceu:black_hole_event_horizon_blast"
+      ],
+      "projects": [
+        "guixu",
+        "kerr_singularity",
+        "white_hole"
+      ]
+    }
+  ]
+}

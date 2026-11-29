@@ -4,10 +4,19 @@ import appeng.api.networking.IGridNode;
 import appeng.api.networking.ticking.IGridTickable;
 import appeng.api.networking.ticking.TickRateModulation;
 import appeng.api.networking.ticking.TickingRequest;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
 import com.dishanhai.gt_shanhai.common.machine.ae.DShanhaiAENetworkMachine;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
+import com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient;
+import com.lowdragmc.lowdraglib.side.fluid.FluidStack;
+import net.minecraft.world.item.crafting.Ingredient;
 import org.gtlcore.gtlcore.common.machine.multiblock.part.ae.MEExtendedOutputPartMachine;
 import org.gtlcore.gtlcore.integration.ae2.AEUtils;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Reliable replacement for GTLCore's async export buffer.
@@ -32,6 +41,26 @@ public class ReliableMEAsyncOutputPartMachine extends MEExtendedOutputPartMachin
     @Override
     public int getAeStockedSlots() {
         return buffer.size();
+    }
+
+    /** Returns only the amount recorded in this block's persisted output buffer. */
+    public long acceptBufferedOutput(AEKey key, long requested) {
+        long stored = buffer.getLong(key);
+        long accepted = Math.min(requested, Long.MAX_VALUE - stored);
+        if (accepted <= 0) return 0;
+        boolean passesFilter = switch (key) {
+            case AEItemKey item -> !filterHandler.isHasItemFilter() ||
+                    filterHandler.testIngredient(new ArrayList<>(List.of(Ingredient.of(item.toStack())))).isEmpty();
+            case AEFluidKey fluid -> !filterHandler.isHasFluidFilter() ||
+                    filterHandler.testFluidIngredient(new ArrayList<>(List.of(FluidIngredient.of(
+                            FluidStack.create(fluid.getFluid(), 1, fluid.getTag()))))).isEmpty();
+            default -> false;
+        };
+        if (!passesFilter) return 0;
+        buffer.put(key, stored + accepted);
+        markDirty();
+        getMETrait().notifySelfIO();
+        return accepted;
     }
 
     protected class ReliableTicker implements IGridTickable {

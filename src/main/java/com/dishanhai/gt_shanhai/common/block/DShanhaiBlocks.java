@@ -11,6 +11,7 @@ import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterShellBlock;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterInnerLatchBlock;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTierBlock;
 
 import java.util.EnumMap;
 import java.util.Locale;
@@ -67,9 +68,9 @@ public class DShanhaiBlocks {
     public static final BlockEntry<Block> AETHEROPHASIC_HEAT_VENT = registerAetherophasicBlock("aetherophasic_heat_vent", 0);
     public static final BlockEntry<Block> AETHEROPHASIC_OPTICAL_COUPLER = registerAetherophasicBlock("aetherophasic_optical_coupler", 0);
     public static final Map<StarLifterGeometry.Surface, BlockEntry<StarLifterShellBlock>> STAR_LIFTER_SHELL = registerStarLifterShell();
-    public static final BlockEntry<Block> STAR_LIFTER_TERMINAL = registerAetherophasicBlock("star_lifter_terminal", 0);
-    public static final BlockEntry<Block> STAR_LIFTER_INTERFACE = registerAetherophasicBlock("star_lifter_interface", 0);
-    public static final BlockEntry<Block> STAR_LIFTER_MANIFOLD = registerAetherophasicBlock("star_lifter_manifold", 0);
+    public static final BlockEntry<StellarTierBlock> STAR_LIFTER_TERMINAL = registerStellarTierBlock("star_lifter_terminal");
+    public static final BlockEntry<StellarTierBlock> STAR_LIFTER_INTERFACE = registerStellarTierBlock("star_lifter_interface");
+    public static final BlockEntry<StellarTierBlock> STAR_LIFTER_MANIFOLD = registerStellarTierBlock("star_lifter_manifold");
     public static final BlockEntry<StarLifterInnerLatchBlock> STAR_LIFTER_INNER_LATCH = GTDishanhaiRegistration.REGISTRATE
             .block("star_lifter_inner_latch", StarLifterInnerLatchBlock::new)
             .initialProperties(() -> Blocks.IRON_BLOCK)
@@ -89,6 +90,14 @@ public class DShanhaiBlocks {
             blocks.put(surface, block);
         }
         return Map.copyOf(blocks);
+    }
+
+    private static BlockEntry<StellarTierBlock> registerStellarTierBlock(String name) {
+        return GTDishanhaiRegistration.REGISTRATE.block(name, StellarTierBlock::new)
+            .initialProperties(() -> Blocks.IRON_BLOCK)
+            .item(BlockItem::new)
+            .build()
+            .register();
     }
 
     private static BlockEntry<Block> registerAetherophasicBlock(String name, int lightLevel) {

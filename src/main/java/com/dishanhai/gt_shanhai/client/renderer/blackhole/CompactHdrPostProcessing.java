@@ -17,7 +17,7 @@ import static org.lwjgl.opengl.GL41C.glGetFloati_v;
 import static org.lwjgl.opengl.GL41C.glViewportIndexedf;
 
 /** Exposed floating-point highlights sampled at several scales by the white-hole compositor. */
-final class CompactHdrPostProcessing implements AutoCloseable {
+public final class CompactHdrPostProcessing implements AutoCloseable {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int MAX_LOD = 6;
     private static final int METER_TEXEL_BYTES = 4 * Short.BYTES;
@@ -25,13 +25,14 @@ final class CompactHdrPostProcessing implements AutoCloseable {
     private static final double METER_INTERVAL = .16;
 
     @FunctionalInterface
-    interface ShaderSource {
+    public interface ShaderSource {
         String load(String name) throws IOException;
     }
 
     private final ShaderSource source;
     private int program, framebuffer, vao, highlights;
-    private int lastLevel, reductionLevel, width, height, exposureLocation, meterLocation;
+    private int lastLevel, reductionLevel, width, height, exposureLocation, meterLocation, outputSizeLocation;
+    private int storageAllocations;
     private boolean unavailable;
     private boolean exposureEnabled;
     private int meterBuffer, meterTexels;
@@ -48,16 +49,16 @@ final class CompactHdrPostProcessing implements AutoCloseable {
     }
 
     /** Offline probe supplies the production shader files without booting Minecraft. */
-    CompactHdrPostProcessing(ShaderSource source) {
+    public CompactHdrPostProcessing(ShaderSource source) {
         this.source = source;
     }
 
-    int lastLevel() {
+    public int lastLevel() {
         return lastLevel;
     }
 
     /** Nonblocking, biasable exposure based on the last completed light-field measurement. */
-    float adaptExposure(float manual, double realDeltaSeconds, boolean enabled) {
+    public float adaptExposure(float manual, double realDeltaSeconds, boolean enabled) {
         RenderSystem.assertOnRenderThread();
         if (!enabled || unavailable) {
             if (exposureEnabled) releaseMeter();
@@ -73,12 +74,31 @@ final class CompactHdrPostProcessing implements AutoCloseable {
     }
 
     /** The caller disables depth, culling and blending for the fullscreen pass. */
-    int draw(int lightTexture, int lightWidth, int lightHeight, float exposure) {
+    public int draw(int lightTexture, int lightWidth, int lightHeight, float exposure) {
         return draw(lightTexture, lightTexture, lightWidth, lightHeight, exposure);
+    }
+
+    int storageAllocations() {
+        return storageAllocations;
+    }
+
+    float lodBias(int sourceWidth, int sourceHeight, float rectWidth, float rectHeight, int screenHeight) {
+        int effectiveWidth = width == (sourceWidth + 1) / 2 ? sourceWidth : 2 * width;
+        int effectiveHeight = height == (sourceHeight + 1) / 2 ? sourceHeight : 2 * height;
+        return KerrSampling.bloomLodBias(effectiveWidth, effectiveHeight, rectWidth, rectHeight, screenHeight);
     }
 
     /** Meter the original light field even when the bloom pass has a separate source. */
     int draw(int lightTexture, int bloomSource, int lightWidth, int lightHeight, float exposure) {
+        return draw(lightTexture, bloomSource, lightWidth, lightHeight, exposure, false);
+    }
+
+    int drawKerr(int lightTexture, int lightWidth, int lightHeight, float exposure) {
+        return draw(lightTexture, lightTexture, lightWidth, lightHeight, exposure, true);
+    }
+
+    private int draw(int lightTexture, int bloomSource, int lightWidth, int lightHeight, float exposure,
+                     boolean stabilizeSize) {
         RenderSystem.assertOnRenderThread();
         if (unavailable || lightTexture == 0 || lightWidth <= 0 || lightHeight <= 0 || exposure <= 0) return 0;
         int drawFramebuffer = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
@@ -109,7 +129,9 @@ final class CompactHdrPostProcessing implements AutoCloseable {
                 if (program == 0) initialize();
                 int targetWidth = (lightWidth + 1) / 2, targetHeight = (lightHeight + 1) / 2;
                 glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
-                if (width != targetWidth || height != targetHeight) resize(targetWidth, targetHeight);
+                boolean keep = stabilizeSize && !exposureEnabled
+                        && fitsBloomGrid(targetWidth, width) && fitsBloomGrid(targetHeight, height);
+                if (!keep && (width != targetWidth || height != targetHeight)) resize(targetWidth, targetHeight);
                 if (indexedViewport) glViewportIndexedf(0, 0, 0, width, height);
                 else glViewport(0, 0, width, height);
                 if (scissor) {
@@ -121,6 +143,7 @@ final class CompactHdrPostProcessing implements AutoCloseable {
                 glUseProgram(program);
                 glUniform1f(exposureLocation, exposure);
                 glUniform1i(meterLocation, measure ? 1 : 0);
+                glUniform2i(outputSizeLocation, width, height);
                 glBindTexture(GL_TEXTURE_2D, bloomSource);
                 glDrawArrays(GL_TRIANGLES, 0, 3);
                 glBindTexture(GL_TEXTURE_2D, highlights);
@@ -181,7 +204,8 @@ final class CompactHdrPostProcessing implements AutoCloseable {
         int meterLightLocation = glGetUniformLocation(program, "uMeterLight");
         exposureLocation = glGetUniformLocation(program, "uExposure");
         meterLocation = glGetUniformLocation(program, "uMeter");
-        if (lightLocation < 0 || meterLightLocation < 0 || exposureLocation < 0 || meterLocation < 0) {
+        outputSizeLocation = glGetUniformLocation(program, "uOutputSize");
+        if (lightLocation < 0 || meterLightLocation < 0 || exposureLocation < 0 || meterLocation < 0 || outputSizeLocation < 0) {
             throw new IllegalStateException("Missing bright-pass uniform");
         }
         glUseProgram(program);
@@ -205,7 +229,14 @@ final class CompactHdrPostProcessing implements AutoCloseable {
         return shader;
     }
 
+    private static boolean fitsBloomGrid(int requested, int allocated) {
+        // Keep a fully populated pyramid over small changes in the ray grid.
+        // The upper bound keeps each resampling footprint within three source texels in width.
+        return allocated > 0 && requested * 4L >= allocated * 3L && requested * 8L <= allocated * 9L;
+    }
+
     private void resize(int targetWidth, int targetHeight) {
+        storageAllocations++;
         width = targetWidth;
         height = targetHeight;
         int levelsToSingleTexel = 31 - Integer.numberOfLeadingZeros(Math.max(width, height));

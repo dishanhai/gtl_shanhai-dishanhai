@@ -22,6 +22,14 @@ class ShanhaiLoadingGlassLayoutTest {
         assertTrue(ShanhaiLoadingLayout.glassPanel(640, 360).railWidth() > 0);
     }
 
+    @Test void harvesterKeepsWideViewOpenAndUsesTheExistingPanelInPortrait() {
+        var wide = ShanhaiLoadingLayout.glassPanel(426, 240, true);
+        assertTrue(wide.x() + wide.width() < 426 * .56);
+        assertTrue(wide.contentWidth() >= 184);
+        assertTrue(wide.rowCapacity() >= 2);
+        assertEquals(ShanhaiLoadingLayout.glassPanel(240, 426), ShanhaiLoadingLayout.glassPanel(240, 426, true));
+    }
+
     @Test void startupAtlasProvidesSharedBaselineAndEnoughSourcePixels() throws Exception {
         var json = JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/gt_shanhai/textures/gui/loading/shanhai_loading_font.json"))).getAsJsonObject();
         assertTrue(json.has("fontSize"), "啟動字型不能再把 24px 寫死在兩處");

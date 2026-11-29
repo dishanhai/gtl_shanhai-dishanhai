@@ -1,0 +1,23 @@
+{
+  "parent": "gt_shanhai:stellar_legacy/legacy",
+  "display": {
+    "icon": {
+      "item": "minecraft:ender_eye"
+    },
+    "title": {
+      "translate": "gt_shanhai.stellar_legacy.advancement.beyond_singularity"
+    },
+    "description": {
+      "translate": "gt_shanhai.stellar_legacy.advancement.beyond_singularity.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "legacy": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

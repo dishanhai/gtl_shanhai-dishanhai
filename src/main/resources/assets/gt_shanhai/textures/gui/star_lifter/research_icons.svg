@@ -1,0 +1,248 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 704">
+  <g id="stage_1" transform="translate(0 0)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 45h46M14 39l18-18 18 18M19 24l13-13 13 13"/><path stroke-width="2" d="M13 49v3"/>
+  </g>
+  <g id="stage_2" transform="translate(64 0)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 45h46M14 39l18-18 18 18M19 24l13-13 13 13"/><path stroke-width="2" d="M13 49v3 M19 49v3"/>
+  </g>
+  <g id="stage_3" transform="translate(128 0)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 45h46M14 39l18-18 18 18M19 24l13-13 13 13"/><path stroke-width="2" d="M13 49v3 M19 49v3 M25 49v3"/>
+  </g>
+  <g id="fabrication_2" transform="translate(192 0)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 7l23 13v24L32 57 9 44V20z M9 20l23 13 23-13 M32 33v24"/><path d="M17 30v8 M21 32v8"/>
+  </g>
+  <g id="stage_5" transform="translate(256 0)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 45h46M14 39l18-18 18 18M19 24l13-13 13 13"/><path stroke-width="2" d="M13 49v3 M19 49v3 M25 49v3 M31 49v3 M37 49v3"/>
+  </g>
+  <g id="stage_6" transform="translate(320 0)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 45h46M14 39l18-18 18 18M19 24l13-13 13 13"/><path stroke-width="2" d="M13 49v3 M19 49v3 M25 49v3 M31 49v3 M37 49v3 M43 49v3"/>
+  </g>
+  <g id="stage_7" transform="translate(384 0)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 45h46M14 39l18-18 18 18M19 24l13-13 13 13"/><path stroke-width="2" d="M13 49v3 M19 49v3 M25 49v3 M31 49v3 M37 49v3 M43 49v3 M49 49v3"/>
+  </g>
+  <g id="fabrication_3" transform="translate(448 0)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 7l23 13v24L32 57 9 44V20z M9 20l23 13 23-13 M32 33v24"/><path d="M17 30v8 M21 32v8 M25 34v8"/>
+  </g>
+  <g id="stage_9" transform="translate(0 64)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 45h46M14 39l18-18 18 18M19 24l13-13 13 13"/><path stroke-width="2" d="M13 49v3 M19 49v3 M25 49v3 M31 49v3 M37 49v3 M43 49v3 M49 49v3 M13 54v3 M19 54v3"/>
+  </g>
+  <g id="stage_10" transform="translate(64 64)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 45h46M14 39l18-18 18 18M19 24l13-13 13 13"/><path stroke-width="2" d="M13 49v3 M19 49v3 M25 49v3 M31 49v3 M37 49v3 M43 49v3 M49 49v3 M13 54v3 M19 54v3 M25 54v3"/>
+  </g>
+  <g id="stage_11" transform="translate(128 64)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 45h46M14 39l18-18 18 18M19 24l13-13 13 13"/><path stroke-width="2" d="M13 49v3 M19 49v3 M25 49v3 M31 49v3 M37 49v3 M43 49v3 M49 49v3 M13 54v3 M19 54v3 M25 54v3 M31 54v3"/>
+  </g>
+  <g id="fabrication_4" transform="translate(192 64)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 7l23 13v24L32 57 9 44V20z M9 20l23 13 23-13 M32 33v24"/><path d="M17 30v8 M21 32v8 M25 34v8 M29 36v8"/>
+  </g>
+  <g id="stage_13" transform="translate(256 64)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 45h46M14 39l18-18 18 18M19 24l13-13 13 13"/><path stroke-width="2" d="M13 49v3 M19 49v3 M25 49v3 M31 49v3 M37 49v3 M43 49v3 M49 49v3 M13 54v3 M19 54v3 M25 54v3 M31 54v3 M37 54v3 M43 54v3"/>
+  </g>
+  <g id="stage_14" transform="translate(320 64)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 49h11v-6A16 16 0 1 1 39 43v6h11 M8 32h4m40 0h4 M32 7v3m0 43v4"/>
+  </g>
+  <g id="basic_parallel" transform="translate(384 64)" fill="none" stroke="#89e5db" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 14h13v13H14z M37 14h13v13H37z M14 37h13v13H14z M37 37h13v13H37z M27 21h10 M21 27v10 M43 27v10 M27 43h10"/>
+  </g>
+  <g id="stellar_core_matrix" transform="translate(448 64)" fill="none" stroke="#89e5db" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 6 54 20v24L32 58 10 44V20z M10 20l22 14 22-14 M32 34v24 M21 27l22-14 M21 51V27"/>
+  </g>
+  <g id="multi_ring_network" transform="translate(0 128)" fill="none" stroke="#89e5db" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 22h48v20H8z M13 17h38 M13 47h38 M22 22v20 M42 22v20 M32 13v9m0 20v9"/>
+  </g>
+  <g id="cluster_computing" transform="translate(64 128)" fill="none" stroke="#89e5db" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 32h11m24 0h11 M32 9v11m0 24v11 M20 20h24v24H20z M14 14l6 6m24 24 6 6m0-36-6 6M20 44l-6 6"/>
+  </g>
+  <g id="gravitational_parallel" transform="translate(128 128)" fill="none" stroke="#89e5db" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 29c0-12 46-12 46 0s-46 12-46 0z M20 46c-8-6 16-37 25-31s-16 37-25 31z M29 26h6v6h-6z"/>
+  </g>
+  <g id="spacetime_folding" transform="translate(192 128)" fill="none" stroke="#89e5db" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 16h18v32H8z M38 12h18v40H38z M16 23c2 22 30-4 32 18 M16 41c2-23 30 3 32-18"/>
+  </g>
+  <g id="hyperdimensional_engine" transform="translate(256 128)" fill="none" stroke="#89e5db" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 7l23 11-4 27-19 12-19-12-4-27z M32 7v50M9 18l42 27m4-27L13 45 M13 45h38 M9 18h46"/>
+  </g>
+  <g id="causal_parallel" transform="translate(320 128)" fill="none" stroke="#89e5db" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 18h15v12H10z M39 34h15v12H39z M25 24h17l8 10 M39 40H22l-8-10 M25 29l14 7"/>
+  </g>
+  <g id="singularity_engineering" transform="translate(384 128)" fill="none" stroke="#89e5db" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 7l6 18 19 7-19 7-6 18-6-18-19-7 19-7z M20 20l8 8m8 8 8 8m0-24-8 8m-8 8-8 8"/>
+  </g>
+  <g id="energy_coupling" transform="translate(448 128)" fill="none" stroke="#91bcfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 17v30m40-30v30 M12 32h10q3-16 8 0t8 0t8 0h6"/>
+  </g>
+  <g id="plasma_recovery" transform="translate(0 192)" fill="none" stroke="#91bcfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 39c-4-12 12-17 18-29 6 12 22 17 18 29-5 15-31 15-36 0z M25 38q5-4 7-11 2 7 7 11"/>
+  </g>
+  <g id="ring_energy_cycle" transform="translate(64 192)" fill="none" stroke="#91bcfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M17 22a19 19 0 1 1-3 14m-3-11 9-7 1 11 M30 20h10l-6 10h6L26 46l4-13h-5z"/>
+  </g>
+  <g id="dense_energy_transfer" transform="translate(128 192)" fill="none" stroke="#91bcfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 13h10v38H11z M43 13h10v38H43z M21 22h22m-22 9h22m-22 9h22 M35 18l5 4-5 4"/>
+  </g>
+  <g id="vacuum_optimization" transform="translate(192 192)" fill="none" stroke="#91bcfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 46q7-34 15-16t13 0t14-9 M11 20h42 M11 46h42 M31 17v7m13 18v8"/>
+  </g>
+  <g id="universal_energy_network" transform="translate(256 192)" fill="none" stroke="#91bcfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 11v42M11 32h42 M17 17l30 30m0-30L17 47 M24 24h16v16H24z M8 29v6m48-6v6"/>
+  </g>
+  <g id="stellar_extraction" transform="translate(320 192)" fill="none" stroke="#85ddb0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 9a19 19 0 1 0 19 19H32z M32 9v19h19 M21 31l8 9 15-5 M41 16l7-6m-6 12 13-3"/>
+  </g>
+  <g id="matter_compression" transform="translate(384 192)" fill="none" stroke="#85ddb0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 25h20v14H22z M7 32h15m20 0h15 M13 27l6 5-6 5m38-10-6 5 6 5 M32 10v15m0 14v15"/>
+  </g>
+  <g id="plasma_separation" transform="translate(448 192)" fill="none" stroke="#85ddb0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 32h13 Q32 32 39 16h16M22 32q10 0 17 16h16 M44 12h10v8H44z M44 44h10v8H44z"/>
+  </g>
+  <g id="core_deconstruction" transform="translate(0 256)" fill="none" stroke="#85ddb0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 9a23 23 0 1 0 23 23H32z M32 18a14 14 0 1 0 14 14 M32 25a7 7 0 1 0 7 7 M38 24l13-13"/>
+  </g>
+  <g id="rare_extraction" transform="translate(64 256)" fill="none" stroke="#85ddb0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 20l8-7 8 7v22l-8 9-8-9z M10 25h9v15h-9z M45 25h9v15h-9z M32 13v38"/>
+  </g>
+  <g id="higher_dimensional_mining" transform="translate(128 256)" fill="none" stroke="#85ddb0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 18 38 8l13 13-16 10z M13 28l24 12 16-10m-40 9 24 12 16-10 M33 22v33"/>
+  </g>
+  <g id="spectral_analysis" transform="translate(192 256)" fill="none" stroke="#f6cc7e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 47V18h42v29z M14 38h8l4-14 6 18 5-10h13"/>
+  </g>
+  <g id="stellar_data" transform="translate(256 256)" fill="none" stroke="#f6cc7e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13 14h38v38H13z M24 14v38m13-38v38 M13 25h38m-38 13h38 M25 26h11v11H25z"/>
+  </g>
+  <g id="advanced_research" transform="translate(320 256)" fill="none" stroke="#f6cc7e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M18 19h28v26H18z M25 25h14v14H25z M9 24h9m-9 8h9m-9 8h9m28-16h9m-9 8h9m-9 8h9 M26 11v8m12-8v8m-12 26v8m12-8v8"/>
+  </g>
+  <g id="research_amplification" transform="translate(384 256)" fill="none" stroke="#f6cc7e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 48h40 M17 47V33h6v14m6 0V25h6v22m6 0V14h6v33 M15 26l12-5 14-11"/>
+  </g>
+  <g id="information_sharing" transform="translate(448 256)" fill="none" stroke="#f6cc7e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 27h12v10H10z M43 12h11v10H43z M43 42h11v10H43z M22 32h12l9-15m-9 15 9 15"/>
+  </g>
+  <g id="curvature_computing" transform="translate(0 320)" fill="none" stroke="#c7acf0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 17q23 16 46 0M9 31q23 16 46 0M9 45q23 16 46 0M18 14q6 18 0 37M32 17q6 18 0 37M46 14q6 18 0 37"/>
+  </g>
+  <g id="folded_transport" transform="translate(64 320)" fill="none" stroke="#c7acf0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 16h17l10 16 17 0 M10 48h17l10-16 M48 26l6 6-6 6 M12 21v22"/>
+  </g>
+  <g id="space_compression" transform="translate(128 320)" fill="none" stroke="#c7acf0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 15h44v34H10z M23 26h18v12H23z M10 15l13 11m31-11L41 26M10 49l13-11m31 11L41 38"/>
+  </g>
+  <g id="higher_dimensional_matrix" transform="translate(192 320)" fill="none" stroke="#c7acf0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 7l24 14v22L32 57 8 43V21z M32 17l13 8v14l-13 8-13-8V25z M32 7v10m24 4-11 4m11 18-11-4m-13 18V47M8 43l11-4M8 21l11 4"/>
+  </g>
+  <g id="matter_network" transform="translate(256 320)" fill="none" stroke="#c7acf0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 16h12v12H11z M41 16h12v12H41z M26 38h12v12H26z M23 22h18 M18 28l11 10m17-10-11 10"/>
+  </g>
+  <g id="ring_synchronization" transform="translate(320 320)" fill="none" stroke="#f0a9c2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 32c0-23 44-23 44 0 0 23-44 23-44 0z M21 32c0-14 22-14 22 0s-22 14-22 0z M28 29h8v6h-8z"/>
+  </g>
+  <g id="gravity_balance" transform="translate(384 320)" fill="none" stroke="#f0a9c2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 44h40M32 12v32 M16 25h32 M16 25l-7 13h14z M48 25l-7 13h14z M25 51h14"/>
+  </g>
+  <g id="load_stability" transform="translate(448 320)" fill="none" stroke="#f0a9c2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 46c2-30 34-30 36 0 M20 46c1-22 23-22 24 0 M26 46c1-13 11-13 12 0 M32 10v11"/>
+  </g>
+  <g id="ring_resonance" transform="translate(0 384)" fill="none" stroke="#f0a9c2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 32c9-15 15 15 25 0s16 15 25 0 M7 41c9-15 15 15 25 0s16 15 25 0 M7 23c9-15 15 15 25 0s16 15 25 0"/>
+  </g>
+  <g id="singularity_stability" transform="translate(64 384)" fill="none" stroke="#f0a9c2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 11l17 17m25-17L36 28m17 25L36 36M11 53l17-17 M32 21a11 11 0 1 0 0 22 11 11 0 0 0 0-22z"/>
+  </g>
+  <g id="causal_coordination" transform="translate(128 384)" fill="none" stroke="#f0a9c2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 26l22-15 22 15-22 27z M10 26h44 M32 11v42 M20 39l24-13m0 13L20 26"/>
+  </g>
+  <g id="reserve_prospecting" transform="translate(192 384)" fill="none" stroke="#edad84" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 32q20-27 40 0-20 27-40 0z M25 32a7 7 0 1 0 14 0 7 7 0 0 0-14 0z M32 8v11m0 26v11"/>
+  </g>
+  <g id="deep_prospecting" transform="translate(256 384)" fill="none" stroke="#edad84" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 19h40M14 28h36M18 37h28M22 46h20 M31 11v41m-5-7 5 7 5-7"/>
+  </g>
+  <g id="loss_control" transform="translate(320 384)" fill="none" stroke="#edad84" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 9l19 10v14c0 10-13 20-19 22-6-2-19-12-19-22V19z M23 33l6 6 13-13"/>
+  </g>
+  <g id="stellar_core_extraction" transform="translate(384 384)" fill="none" stroke="#edad84" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 31a20 20 0 1 0 40 0 20 20 0 0 0-40 0z M24 31a8 8 0 1 0 16 0 8 8 0 0 0-16 0z M32 7v16m0 16v17"/>
+  </g>
+  <g id="deep_space_survey" transform="translate(448 384)" fill="none" stroke="#edad84" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 45A35 35 0 0 1 47 11M14 45a25 25 0 0 1 24-24M14 45a15 15 0 0 1 14-14 M14 45l32-17 M46 23v10m-5-5h10"/>
+  </g>
+  <g id="multi_star_network" transform="translate(0 448)" fill="none" stroke="#edad84" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 15l20 17 20-17 M12 49l20-17 20 17 M8 11h8v8H8z M48 11h8v8h-8z M8 45h8v8H8z M48 45h8v8h-8z M28 28h8v8h-8z"/>
+  </g>
+  <g id="stellar_reconstruction" transform="translate(64 448)" fill="none" stroke="#edad84" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 22l12-12h22l12 12-23 31z M9 22h46 M21 10l11 43 11-43 M21 22h22"/>
+  </g>
+  <g id="artificial_stars" transform="translate(128 448)" fill="none" stroke="#edad84" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 8v48M8 32h48M15 15l34 34m0-34L15 49 M32 19a13 13 0 1 0 0 26 13 13 0 0 0 0-26z"/>
+  </g>
+  <g id="infinite_parallel" transform="translate(192 448)" fill="none" stroke="#89e5db" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 32c0-13 15-13 23 0s23 13 23 0-15-13-23 0-23 13-23 0z"/><path d="M19 14h26m-26 36h26"/>
+  </g>
+  <g id="infinite_research" transform="translate(256 448)" fill="none" stroke="#f6cc7e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 32c0-13 15-13 23 0s23 13 23 0-15-13-23 0-23 13-23 0z"/><path d="M18 17h6v-6m8 6h6v-6"/>
+  </g>
+  <g id="infinite_yield" transform="translate(320 448)" fill="none" stroke="#85ddb0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 32c0-13 15-13 23 0s23 13 23 0-15-13-23 0-23 13-23 0z"/><path d="M22 11l10 9 10-9"/>
+  </g>
+  <g id="infinite_energy" transform="translate(384 448)" fill="none" stroke="#91bcfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 32c0-13 15-13 23 0s23 13 23 0-15-13-23 0-23 13-23 0z"/><path d="M35 10l-8 11h9"/>
+  </g>
+  <g id="infinite_transfer" transform="translate(448 448)" fill="none" stroke="#c7acf0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 32c0-13 15-13 23 0s23 13 23 0-15-13-23 0-23 13-23 0z"/><path d="M18 14h28l-5-4"/>
+  </g>
+  <g id="infinite_folding" transform="translate(0 512)" fill="none" stroke="#c7acf0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 32c0-13 15-13 23 0s23 13 23 0-15-13-23 0-23 13-23 0z"/><path d="M22 16l10-7 10 7"/>
+  </g>
+  <g id="infinite_synergy" transform="translate(64 512)" fill="none" stroke="#f0a9c2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 32c0-13 15-13 23 0s23 13 23 0-15-13-23 0-23 13-23 0z"/><path d="M26 16a6 6 0 1 1 12 0"/>
+  </g>
+  <g id="infinite_network" transform="translate(128 512)" fill="none" stroke="#edad84" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 32c0-13 15-13 23 0s23 13 23 0-15-13-23 0-23 13-23 0z"/><path d="M19 13h26m-13 0v6"/>
+  </g>
+  <g id="branch_parallel" transform="translate(192 512)" fill="none" stroke="#89e5db" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 14h13v13H14z M37 14h13v13H37z M14 37h13v13H14z M37 37h13v13H37z M27 21h10 M21 27v10 M43 27v10 M27 43h10"/>
+  </g>
+  <g id="branch_energy" transform="translate(256 512)" fill="none" stroke="#91bcfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 17v30m40-30v30 M12 32h10q3-16 8 0t8 0t8 0h6"/>
+  </g>
+  <g id="branch_mining" transform="translate(320 512)" fill="none" stroke="#85ddb0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 9a19 19 0 1 0 19 19H32z M32 9v19h19 M21 31l8 9 15-5 M41 16l7-6m-6 12 13-3"/>
+  </g>
+  <g id="branch_information" transform="translate(384 512)" fill="none" stroke="#f6cc7e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 47V18h42v29z M14 38h8l4-14 6 18 5-10h13"/>
+  </g>
+  <g id="branch_spacetime" transform="translate(448 512)" fill="none" stroke="#c7acf0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 17q23 16 46 0M9 31q23 16 46 0M9 45q23 16 46 0M18 14q6 18 0 37M32 17q6 18 0 37M46 14q6 18 0 37"/>
+  </g>
+  <g id="branch_gravity" transform="translate(0 576)" fill="none" stroke="#f0a9c2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 32c0-23 44-23 44 0 0 23-44 23-44 0z M21 32c0-14 22-14 22 0s-22 14-22 0z M28 29h8v6h-8z"/>
+  </g>
+  <g id="branch_resources" transform="translate(64 576)" fill="none" stroke="#edad84" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 15l20 17 20-17 M12 49l20-17 20 17 M8 11h8v8H8z M48 11h8v8h-8z M8 45h8v8H8z M48 45h8v8h-8z M28 28h8v8h-8z"/>
+  </g>
+  <g id="research_points" transform="translate(128 576)" fill="none" stroke="#f6cc7e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 8l19 24-19 24-19-24z M24 32h16m-8-9v18"/>
+  </g>
+  <g id="legacy" transform="translate(192 576)" fill="none" stroke="#f3d99b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 34h8l5-20 6 33 7-22 6 14 5-5h13"/>
+  </g>
+  <g id="star_live" transform="translate(256 576)" fill="none" stroke="#b9e3fa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 8v48M8 32h48M15 15l34 34m0-34L15 49 M32 20a12 12 0 1 0 0 24 12 12 0 0 0 0-24z"/>
+  </g>
+  <g id="fabrication_1" transform="translate(320 576)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 7l23 13v24L32 57 9 44V20z M9 20l23 13 23-13 M32 33v24 M18 31v9"/>
+  </g>
+  <g id="certification_1" transform="translate(384 576)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 8l20 10v15c0 9-12 18-20 22-8-4-20-13-20-22V18z M23 30l6 6 12-12"/><path d="M23 40v5"/>
+  </g>
+  <g id="certification_2" transform="translate(448 576)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 8l20 10v15c0 9-12 18-20 22-8-4-20-13-20-22V18z M23 30l6 6 12-12"/><path d="M23 40v5 M29 40v5"/>
+  </g>
+  <g id="certification_3" transform="translate(0 640)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 8l20 10v15c0 9-12 18-20 22-8-4-20-13-20-22V18z M23 30l6 6 12-12"/><path d="M23 40v5 M29 40v5 M35 40v5"/>
+  </g>
+  <g id="certification_4" transform="translate(64 640)" fill="none" stroke="#efd39a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 8l20 10v15c0 9-12 18-20 22-8-4-20-13-20-22V18z M23 30l6 6 12-12"/><path d="M23 40v5 M29 40v5 M35 40v5 M41 40v5"/>
+  </g>
+</svg>

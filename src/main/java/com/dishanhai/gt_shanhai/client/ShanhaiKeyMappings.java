@@ -15,6 +15,7 @@ import net.minecraftforge.client.settings.KeyConflictContext;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.ModList;
 
 /**
  * 山海钱包快捷键：默认绑定逗号键「,」（玩家可在控制选项里自行改绑）。按下时不要求手持/装备，
@@ -30,6 +31,7 @@ public class ShanhaiKeyMappings {
     public static KeyMapping OPEN_PATTERN_MANAGEMENT;
     public static KeyMapping AE_TERMINAL_FAVORITE;
     public static KeyMapping OPEN_HOVERED_SHOP_ITEM;
+    public static KeyMapping STELLAR_PREVIOUS_PAGE, STELLAR_NEXT_PAGE, STELLAR_RECIPE_PREVIEW;
 
     @SubscribeEvent
     public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
@@ -49,6 +51,18 @@ public class ShanhaiKeyMappings {
                 KeyConflictContext.GUI, InputConstants.Type.KEYSYM,
                 org.lwjgl.glfw.GLFW.GLFW_KEY_S, CATEGORY);
         event.register(OPEN_HOVERED_SHOP_ITEM);
+        if (ModList.get().isLoaded("jade")) {
+            STELLAR_PREVIOUS_PAGE = stellarKey(event, "stellar_previous_page", org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_BRACKET);
+            STELLAR_NEXT_PAGE = stellarKey(event, "stellar_next_page", org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_BRACKET);
+            STELLAR_RECIPE_PREVIEW = stellarKey(event, "stellar_recipe_preview", org.lwjgl.glfw.GLFW.GLFW_KEY_P);
+        }
+    }
+
+    private static KeyMapping stellarKey(RegisterKeyMappingsEvent event, String name, int key) {
+        var mapping = new KeyMapping("key." + GTDishanhaiMod.MOD_ID + "." + name, KeyConflictContext.IN_GAME,
+                InputConstants.Type.KEYSYM, key, CATEGORY);
+        event.register(mapping);
+        return mapping;
     }
 
     /** 由 {@link ClientInit} 注册到 Forge 事件总线（RegisterKeyMappingsEvent 是 MOD 总线，需分开监听）。 */

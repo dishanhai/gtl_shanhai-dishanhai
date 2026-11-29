@@ -1,0 +1,6 @@
+{
+  "parent": "gt_shanhai:block/star_lifter_socket",
+  "textures": {
+    "all": "gt_shanhai:block/star_lifter/socket_3"
+  }
+}

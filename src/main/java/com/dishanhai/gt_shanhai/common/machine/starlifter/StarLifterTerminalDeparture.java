@@ -32,14 +32,15 @@ public final class StarLifterTerminalDeparture {
         void fill(GuiGraphics g, int color) { g.fill(x, y, x + width, y + height, color); }
     }
 
-    private record Departure(ClientLevel level, long start, Bounds shell, Bounds viewport, boolean preview) {}
+    record Brand(StellarBrandBoot boot, StarLifterTerminalSync sync, int x, int y, float progress) {}
+    private record Departure(ClientLevel level, long start, Bounds shell, Bounds viewport, boolean preview, Brand brand) {}
 
     private StarLifterTerminalDeparture() {}
 
-    static boolean begin(Bounds shell, Bounds viewport, boolean preview) {
+    static boolean begin(Bounds shell, Bounds viewport, boolean preview, Brand brand) {
         var level = Minecraft.getInstance().level;
         if (level == null) return false;
-        active = new Departure(level, motion().nowMs(), shell, viewport, preview);
+        active = new Departure(level, motion().nowMs(), shell, viewport, preview, brand);
         return true;
     }
 
@@ -70,6 +71,10 @@ public final class StarLifterTerminalDeparture {
             return;
         }
         var g = event.getGuiGraphics();
+        if (state.brand != null) {
+            var brand = state.brand;
+            brand.boot.draw(g, brand.x, brand.y, brand.progress * (1 - elapsed), 1 - elapsed, brand.sync);
+        }
         var viewport = state.viewport;
         int cx = viewport.x + viewport.width / 2, cy = viewport.y + viewport.height / 2;
         float vanishing = StarLifterTerminal.phase(elapsed, .12f, 1);

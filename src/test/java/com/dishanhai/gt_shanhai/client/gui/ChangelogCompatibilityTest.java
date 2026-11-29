@@ -2,17 +2,28 @@
 package com.dishanhai.gt_shanhai.client.gui;
 
 import com.dishanhai.sh_common_lib.api.client.announcement.AnnouncementCatalog;
+import com.dishanhai.sh_common_lib.api.client.announcement.FullscreenAnnouncements;
+import com.dishanhai.sh_better_ui.client.api.UiFrame;
+import com.dishanhai.sh_better_ui.client.api.UiScreen;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.lang.reflect.Modifier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ChangelogCompatibilityTest {
     @TempDir
     Path directory;
+
+    @Test
+    void sharedAnnouncementStillExposesThePanelRenderHook() throws Exception {
+        var method = FullscreenAnnouncements.class.getDeclaredMethod("drawPanel", UiScreen.class, UiFrame.class);
+        assertTrue(Modifier.isStatic(method.getModifiers()));
+        assertEquals(void.class, method.getReturnType());
+    }
 
     @Test
     void readsExistingBilingualChangelog() throws Exception {

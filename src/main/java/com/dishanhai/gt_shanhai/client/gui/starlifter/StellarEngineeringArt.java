@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.starlifter;
 
+import com.dishanhai.gt_shanhai.client.branding.BrandClient;
+import com.dishanhai.gt_shanhai.common.branding.BrandRegistry;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTarget.Icon;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.gui.GuiGraphics;
@@ -10,6 +12,7 @@ import static com.dishanhai.gt_shanhai.client.gui.starlifter.StellarHudStyle.col
 
 /** GUI-space vector strokes with feathered edges. All paths share Jade's GUI vertex buffer. */
 public final class StellarEngineeringArt {
+    private static final StellarEngineeringArt SHARED_MARK = new StellarEngineeringArt();
     private static final int STEPS = 48;
     private static final float[] X = new float[STEPS + 1], Y = new float[STEPS + 1];
     private static final float[] HEX = {-5, -8.7f, 5, -8.7f, 10, 0, 5, 8.7f, -5, 8.7f, -10, 0, -5, -8.7f};
@@ -37,14 +40,18 @@ public final class StellarEngineeringArt {
 
     private VertexConsumer vertices;
     private Matrix4f matrix;
+    private GuiGraphics graphics;
 
     void bind(GuiGraphics graphics) {
+        this.graphics = graphics;
         matrix = graphics.pose().last().pose();
         vertices = graphics.bufferSource().getBuffer(RenderType.gui());
     }
 
-    public static void brand(GuiGraphics graphics, CuhiIdentity.Scale size, float x, float y, int argb) {
-        var art = new StellarEngineeringArt();
+    static StellarEngineeringArt sharedMark() { return SHARED_MARK; }
+
+    public static void brand(GuiGraphics graphics, UuhiIdentity.Scale size, float x, float y, int argb) {
+        var art = SHARED_MARK;
         art.bind(graphics);
         art.emblem(x, y, switch (size) {
             case FULL -> 1.8f;
@@ -55,9 +62,10 @@ public final class StellarEngineeringArt {
     }
 
     void emblem(float x, float y, float scale, float reveal, int argb) {
-        path(x, y, HEX, scale, reveal, argb);
-        arc(x, y, 7 * scale, 3 * scale, -.52f, 0, reveal, 24, argb);
-        diamond(x, y, 2.2f * scale * reveal, argb);
+        float size = 23 * scale;
+        BrandClient.drawAnimated(graphics, BrandRegistry.STELLAR, x - size / 2, y - size / 2, size, reveal,
+                (argb >>> 24) / 255f);
+        bind(graphics);
     }
 
     void morph(Icon icon, float x, float y, float fraction, int detail, int argb) {
@@ -200,10 +208,14 @@ public final class StellarEngineeringArt {
     }
 
     void line(float x, float y, float endX, float endY, int argb) {
+        line(x, y, endX, endY, argb, .85f);
+    }
+
+    void line(float x, float y, float endX, float endY, int argb, float width) {
         float dx = endX - x, dy = endY - y;
         double length = Math.sqrt(dx * dx + dy * dy);
         if (length < .01) return;
-        float nx = (float) (-dy / length * .85), ny = (float) (dx / length * .85);
+        float nx = (float) (-dy / length * width), ny = (float) (dx / length * width);
         int transparent = argb & 0xffffff;
         quad(x - nx, y - ny, x, y, endX, endY, endX - nx, endY - ny, transparent, argb);
         quad(x, y, x + nx, y + ny, endX + nx, endY + ny, endX, endY, argb, transparent);

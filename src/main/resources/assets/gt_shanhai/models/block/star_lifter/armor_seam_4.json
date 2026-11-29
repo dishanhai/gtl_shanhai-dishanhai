@@ -1,0 +1,6 @@
+{
+  "parent": "gt_shanhai:block/star_lifter/armor_4",
+  "textures": {
+    "all": "gt_shanhai:block/star_lifter/armor_seam_4"
+  }
+}
