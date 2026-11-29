@@ -55,7 +55,9 @@ final class StellarHudReadout {
         int meterLabelWidth = Math.max(0, width / 2 - font.width("<0.1%") - 12);
         compactReserve = label(font, text("reserve_short"), meterLabelWidth);
         compactProgress = label(font, text("progress_short"), meterLabelWidth);
-        reserveValue = sample.formed() ? percentage(sample.reserve(), sample.capacity()) : "—";
+        reserveValue = !sample.formed() ? "—" : sample.evolution() == null
+                ? percentage(sample.reserve(), sample.capacity())
+                : percentage(sample.reservePermille(), sample.reserveAmount().signum() > 0);
         progressValue = sample.duration() > 0 ? percentage(sample.progress(), sample.duration()) : "—";
         alert = sample.reason() != null ? label(font, sample.reason(), width - 12)
                 : sample.invalidAt() != null ? label(font, text("boot.invalid_at", coordinates(sample.invalidAt())), width - 12)
@@ -77,7 +79,7 @@ final class StellarHudReadout {
             add(rows, font, width, text("ring_effect"), text(sample.visuals() ? "enabled" : "disabled"));
             add(rows, font, width, text("resonance"), text(sample.resonant() ? "linked" : "unlinked"));
             add(rows, font, width, text("capture_budget"), Component.literal(
-                    number.format(sample.reserve()) + " / " + number.format(sample.capacity())));
+                    number.format(sample.reserveAmount()) + " / " + number.format(sample.capacityAmount())));
             add(rows, font, width, text("energy"), text("energy_value",
                     number.format(sample.stored()), number.format(sample.energyCapacity())));
             add(rows, font, width, text("transfer"), text("transfer_value",
@@ -88,7 +90,7 @@ final class StellarHudReadout {
         if (sample.recipe() != null) {
             add(rows, font, width, text("recipe"), Component.literal(sample.recipe().getPath()));
             add(rows, font, width, text("recipe_load"), text("recipe_load_value",
-                    number.format(sample.recipeEUt()), number.format(sample.parallels())));
+                    number.format(sample.recipeEUt()), number.format(sample.parallelAmount())));
         }
         if (sample.invalidAt() != null) {
             add(rows, font, width, text("invalid_at"), Component.literal(coordinates(sample.invalidAt())));
@@ -151,7 +153,12 @@ final class StellarHudReadout {
         if (capacity <= 0 || value <= 0) return "0%";
         if (value >= capacity) return "100%";
         int tenths = Math.min(999, (int) (value * 1000.0 / capacity));
-        if (tenths == 0) return "<0.1%";
+        return percentage(tenths, true);
+    }
+
+    private static String percentage(int tenths, boolean nonzero) {
+        if (tenths >= 1000) return "100%";
+        if (tenths == 0) return nonzero ? "<0.1%" : "0%";
         return tenths / 10 + "." + tenths % 10 + "%";
     }
 

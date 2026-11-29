@@ -11,6 +11,11 @@ record StellarEvolutionRules(List<Long> tiers, List<Integer> depths, List<Stage>
                              Map<String, Technology> technologies, List<Integer> energyPermille,
                              List<Integer> researchPermille, List<StarType> starTypes, int nodeSynergyPercent) {
     static final int MAX_CONNECTIONS = 256;
+
+    StarType starType(String id) {
+        for (var type : starTypes) if (type.id().equals(id)) return type;
+        return null;
+    }
     private static final Set<String> EFFECTS = Set.of("parallel", "research", "yield", "energy", "transfer",
             "speed", "synergy", "network", "depth", "fabrication");
 
@@ -41,7 +46,11 @@ record StellarEvolutionRules(List<Long> tiers, List<Integer> depths, List<Stage>
                 throw new IllegalArgumentException("Invalid structural tier bonuses");
             }
         }
+        var typeIds = new java.util.HashSet<String>();
         for (var type : starTypes) {
+            if ("artificial".equals(type.id()) || !typeIds.add(type.id())) {
+                throw new IllegalArgumentException("Duplicate or reserved stellar type: " + type.id());
+            }
             if (type.stage() >= stages.size()) throw new IllegalArgumentException("Unreachable stellar type: " + type.id());
         }
         new StellarReserve(ONE, depths);

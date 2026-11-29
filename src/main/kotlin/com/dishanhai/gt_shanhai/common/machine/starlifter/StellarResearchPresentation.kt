@@ -66,6 +66,7 @@ internal class StellarResearchPresentation {
     val hasObservedLegacy get() = legacyId != null
     private var baseline = false
     private var soundPlayed = -1
+    private var ceremonySound: SimpleSoundInstance? = null
     private var queued: Event? = null
     var cameraTaken = false
 
@@ -141,8 +142,16 @@ internal class StellarResearchPresentation {
     }
 
     private fun start(event: Event) {
+        stopCeremonySound()
         current = event
         soundPlayed = -1
+        val cue = when (event.kind) {
+            Kind.UNLOCK -> StarLifterTerminalSounds.TREE_UNLOCK
+            Kind.CERTIFICATION -> StarLifterTerminalSounds.TREE_UPGRADE
+            Kind.OMEGA, Kind.ASCENSION, Kind.PROMOTION -> StarLifterTerminalSounds.TREE_BREAKTHROUGH
+            Kind.LEGACY, Kind.ADVANCED -> StarLifterTerminalSounds.TREE_LEGACY
+        }
+        ceremonySound = cue.startResearch(event.legacy?.let(::legacyPitch) ?: 1f)
         cameraTaken = false
     }
 
@@ -170,32 +179,21 @@ internal class StellarResearchPresentation {
     }
 
     fun skip(): Boolean {
+        stopCeremonySound()
         if (current == null) return false
         current = null
         queued = null
         return true
     }
 
+    private fun stopCeremonySound() {
+        ceremonySound?.let { Minecraft.getInstance().soundManager.stop(it) }
+        ceremonySound = null
+    }
+
     private fun play(event: Event, cue: Int) {
-        when (event.kind) {
-            Kind.UNLOCK -> if (cue == 2 && event.count > 1) StarLifterTerminalSounds.SUCCESS.research(1.15f)
-            Kind.PROMOTION, Kind.CERTIFICATION -> when (cue) {
-                0 -> StarLifterTerminalSounds.BOOT.research(.82f + event.stage * .022f)
-                2 -> audio(SoundEvents.BEACON_POWER_SELECT, .76f + event.stage * .035f)
-                3 -> StarLifterTerminalSounds.SUCCESS.research(.88f + event.stage * .016f)
-            }
-            Kind.OMEGA -> when (cue) {
-                0 -> audio(SoundEvents.BEACON_ACTIVATE, .63f)
-                2 -> audio(SoundEvents.RESPAWN_ANCHOR_CHARGE, .76f)
-                3 -> audio(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, .9f)
-            }
-            else -> when (cue) {
-                0 -> StarLifterTerminalSounds.NAVIGATE.research(legacyPitch(event.legacy!!))
-                2 -> audio(SoundEvents.BEACON_POWER_SELECT, legacyPitch(event.legacy!!))
-                3 -> if (event.kind == Kind.ASCENSION) audio(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, .85f)
-                4 -> if (event.kind == Kind.ASCENSION && event.legacy?.getString("Source") == "minecraft:villager")
-                    audio(SoundEvents.VILLAGER_AMBIENT, 1f)
-            }
+        if (cue == 4 && event.kind == Kind.ASCENSION && event.legacy?.getString("Source") == "minecraft:villager") {
+            audio(SoundEvents.VILLAGER_AMBIENT, 1f)
         }
     }
 

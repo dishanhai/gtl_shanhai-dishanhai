@@ -22,6 +22,41 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StellarEvolutionTest {
     @Test
+    void legacyStarIndexMigratesToStableIdEvenWhenProfilesAreReordered() throws Exception {
+        var original = defaults();
+        var reordered = new java.util.ArrayList<>(original.starTypes());
+        java.util.Collections.swap(reordered, 1, 2);
+        var rules = new StellarEvolutionRules(original.tiers(), original.depths(), original.stages(),
+                original.technologies(), original.energyPermille(), original.researchPermille(), reordered,
+                original.nodeSynergyPercent());
+        var world = new CompoundTag();
+        world.putInt("Schema", 1);
+        var entry = new CompoundTag();
+        UUID id = UUID.randomUUID();
+        entry.putUUID("Id", id);
+        entry.putUUID("Owner", UUID.randomUUID());
+        entry.putInt("Type", 1);
+        var layers = new net.minecraft.nbt.ListTag();
+        for (int i = 0; i < StellarReserve.DEPTHS; i++) layers.add(net.minecraft.nbt.StringTag.valueOf("100"));
+        entry.put("Original", layers);
+        entry.put("Remaining", layers.copy());
+        var stars = new net.minecraft.nbt.ListTag();
+        stars.add(entry);
+        world.put("Stars", stars);
+
+        var data = StellarEvolutionSavedData.load(world);
+        var star = data.star(id);
+        assertEquals("yellow_dwarf", star.typeId());
+        assertEquals(2, star.requiredStage(rules));
+        assertEquals(BigInteger.valueOf(1000), star.researchFactor(rules));
+        assertEquals(Integer.MAX_VALUE, star.requiredStage(new StellarEvolutionRules(original.tiers(),
+                original.depths(), original.stages(), original.technologies())));
+        var saved = data.save(new CompoundTag());
+        assertEquals(2, saved.getInt("Schema"));
+        assertEquals("yellow_dwarf", StellarEvolutionSavedData.load(saved).star(id).typeId());
+    }
+
+    @Test
     void ceremonyReceiptsCaptureRealBlocksAndOnlySuccessfulPromotions() throws Exception {
         var rules = defaults();
         var records = new CompoundTag();

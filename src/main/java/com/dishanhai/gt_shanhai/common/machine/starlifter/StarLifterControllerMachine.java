@@ -116,6 +116,12 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
         return canUseTerminal(player) && player.getUUID().equals(owner);
     }
 
+    boolean canControlTerminal(ServerPlayer player) {
+        if (!canUseTerminal(player)) return false;
+        var site = evolution.site(player.serverLevel());
+        return site == null || site.owner.equals(player.getUUID());
+    }
+
     boolean ownsEvolution(UUID owner) {
         return evolutionOwner.isEmpty() || evolutionOwner.equals(owner.toString());
     }
@@ -196,10 +202,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
                 progress = evolution.visualProgress(tick);
             }
             var rules = StellarEvolutionConfig.current();
-            if (home.artificial()) spectrum = StarLifterVisualState.spectrum("artificial");
-            else if (rules != null && home.type() < rules.starTypes().size()) {
-                spectrum = StarLifterVisualState.spectrum(rules.starTypes().get(home.type()).id());
-            }
+            spectrum = StarLifterVisualState.spectrum(home.typeId());
             if (formed && rules != null) {
                 int stage = evolutionData.progress(site.owner).operatingStage(rules, evolution.structure(level, site));
                 if (stage >= 0) engineeringTier = rules.stages().get(stage).tier();
@@ -443,7 +446,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
         if (getLevel() instanceof ServerLevel level) {
             StellarLegacy.untrack(level, this);
             var site = evolution.site(level);
-            if (site != null && site.controllerTier > 1) {
+            if (StellarEvolutionSavedData.canMutate() && site != null && site.controllerTier > 1) {
                 site.controllerTier = 1;
                 StellarEvolutionSavedData.get(level.getServer()).setDirty();
             }
@@ -454,6 +457,14 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     @Override
     protected InteractionResult onSoftMalletClick(Player player, InteractionHand hand, Direction side, BlockHitResult hit) {
         if (!isRemote()) {
+            if (!StellarEvolutionSavedData.canMutate()) {
+                player.displayClientMessage(Component.translatable(StarLifterTerminal.TEXT + "action.replay_locked"), true);
+                return InteractionResult.FAIL;
+            }
+            if (!(player instanceof ServerPlayer serverPlayer) || !canControlTerminal(serverPlayer)) {
+                player.displayClientMessage(Component.translatable(StarLifterTerminal.TEXT + "action.read_only"), true);
+                return InteractionResult.FAIL;
+            }
             setShowEnabled(!showEnabled);
             player.displayClientMessage(Component.translatable("gt_shanhai.multiblock.star_lifter."
                     + (showEnabled ? "enabled" : "disabled")), true);

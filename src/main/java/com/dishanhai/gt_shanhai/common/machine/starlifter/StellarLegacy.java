@@ -66,7 +66,7 @@ final class StellarLegacy {
 
     @SubscribeEvent
     public static void serverTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+        if (event.phase != TickEvent.Phase.END || !StellarEvolutionSavedData.canMutate()) return;
         var server = event.getServer();
         var controllers = CONTROLLERS.get(server);
         var rules = StellarEvolutionConfig.current();
@@ -229,6 +229,7 @@ final class StellarLegacy {
 
     @SubscribeEvent
     public static void login(PlayerEvent.PlayerLoggedInEvent event) {
+        if (!StellarEvolutionSavedData.canMutate()) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var server = player.serverLevel().getServer();
         var saved = StellarEvolutionSavedData.get(server);

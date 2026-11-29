@@ -30,7 +30,7 @@ final class StarLifterTerminalSync extends Widget {
     enum Command { WORK, SHOW, REACTIVATE, EVOLUTION_ACTIVATE, EVOLUTION_PROMOTE, EVOLUTION_RESEARCH,
         EVOLUTION_PAGE, EVOLUTION_QUEUE, EVOLUTION_UPGRADE, EVOLUTION_PRIORITY, EVOLUTION_RECIPE, EVOLUTION_QUEUE_PAUSE,
         EVOLUTION_COMPARISON }
-    record Response(int request, String message, long since) {
+    record Response(Command command, int request, String message, long since) {
         boolean pending() { return message.equals("action.pending"); }
         boolean successful() { return message.equals("action.applied") || message.equals("capture.restored"); }
     }
@@ -125,7 +125,7 @@ final class StarLifterTerminalSync extends Widget {
             var entry = entries.next();
             var response = entry.getValue();
             if (response.pending() && now - response.since > 5000) {
-                var timeout = new Response(response.request, "action.timeout", now);
+                var timeout = new Response(entry.getKey(), response.request, "action.timeout", now);
                 entry.setValue(timeout);
                 feedback.accept(timeout);
             } else if (!response.pending() && now - response.since > 3200) {
@@ -154,12 +154,12 @@ final class StarLifterTerminalSync extends Widget {
         int sequence = ++request;
         if (command == Command.EVOLUTION_ACTIVATE) activationRequest = sequence;
         if (command == Command.REACTIVATE && (displayedCost == null || !displayedCost.equals(group("cost")))) {
-            var changed = new Response(sequence, "capture.changed", Util.getMillis());
+            var changed = new Response(command, sequence, "capture.changed", Util.getMillis());
             responses.put(command, changed);
             feedback.accept(changed);
             return false;
         }
-        responses.put(command, new Response(sequence, "action.pending", Util.getMillis()));
+        responses.put(command, new Response(command, sequence, "action.pending", Util.getMillis()));
         writeClientAction(command.ordinal(), buf -> {
             buf.writeVarInt(sequence);
             if (command == Command.REACTIVATE) buf.writeInt(displayedCost.hashCode());
@@ -244,6 +244,8 @@ final class StarLifterTerminalSync extends Widget {
         String result;
         if (!machine.canUseTerminal(player)) {
             result = "action.unavailable";
+        } else if (!StellarEvolutionSavedData.canMutate()) {
+            result = "action.replay_locked";
         } else if (command == Command.REACTIVATE) {
             result = matchesCaptureQuote(buf.readInt(), group("cost"), cost(StellarCaptureRules.current()))
                     ? machine.reactivateCapture(player) : "capture.changed";
@@ -318,6 +320,7 @@ final class StarLifterTerminalSync extends Widget {
                     switch (command) {
                         case EVOLUTION_PROMOTE, EVOLUTION_RESEARCH, EVOLUTION_QUEUE, EVOLUTION_QUEUE_PAUSE ->
                                 data.commit(level, StellarEvolutionSavedData.Commit.RESEARCH);
+                        case EVOLUTION_UPGRADE -> { } // The upgrade transaction is already committed.
                         default -> data.setDirty();
                     }
                     result = "action.applied";
@@ -326,7 +329,7 @@ final class StarLifterTerminalSync extends Widget {
             }
         } else {
             boolean enabled = buf.readBoolean();
-            if (!canControl(player)) {
+            if (!machine.canControlTerminal(player)) {
                 result = "action.unavailable";
             } else if (command == Command.WORK && enabled && !machine.isStructureAvailable()) {
                 result = machine.getMultiblockState().error == MultiblockState.UNLOAD_ERROR
@@ -391,11 +394,11 @@ final class StarLifterTerminalSync extends Widget {
             String message = buf.readUtf();
             if (command == Command.EVOLUTION_ACTIVATE && sequence == activationRequest) {
                 activationRequest = 0;
-                workspaceActivation = new Response(sequence, message, 0).successful();
+                workspaceActivation = new Response(command, sequence, message, 0).successful();
             }
             var outstanding = responses.get(command);
             if (outstanding != null && outstanding.request == sequence) {
-                var response = new Response(sequence, message, Util.getMillis());
+                var response = new Response(command, sequence, message, Util.getMillis());
                 responses.put(command, response);
                 if (outstanding.pending()) feedback.accept(response);
             }
@@ -427,31 +430,49 @@ final class StarLifterTerminalSync extends Widget {
         if (!(machine.getLevel() instanceof ServerLevel level)) return delta;
         var logic = machine.getRecipeLogic();
         boolean formed = machine.isStructureAvailable();
+        var siteState = machine.evolution().site(level);
+        var active = siteState == null ? null : machine.evolution().activeHarvest(level, siteState);
         var status = new CompoundTag();
-        status.putString("state", logic.getStatus().name().toLowerCase(Locale.ROOT));
+        var mode = active == null ? StarLifterVisualState.Mode.IDLE : active.mode();
+        var evolutionState = StarLifterHudTelemetry.evolutionState(machine.isWorkingEnabled(), mode, false);
+        status.putString("state", siteState == null ? logic.getStatus().name().toLowerCase(Locale.ROOT)
+                : switch (evolutionState) {
+                    case PROCESSING, HIGH_LOAD -> "working";
+                    case FAULT -> "waiting";
+                    default -> "idle";
+                });
         status.putBoolean("formed", formed);
         status.putBoolean("work", machine.isWorkingEnabled());
         status.putBoolean("show", machine.isShowEnabled());
-        if (getGui().entityPlayer instanceof ServerPlayer player) status.putBoolean("canControl", canControl(player));
+        if (getGui().entityPlayer instanceof ServerPlayer player) status.putBoolean("canControl", machine.canControlTerminal(player));
         status.putLong("start", machine.visualStartTick());
         status.putFloat("heading", StarLifterStructure.heading(machine.getFrontFacing()));
         status.merge(machine.visualState(level).save());
-        var reason = logic.getFancyTooltip();
-        if (!reason.isEmpty()) status.putString("reason", Component.Serializer.toJson(reason.get(0)));
+        if (siteState == null) {
+            var reason = logic.getFancyTooltip();
+            if (!reason.isEmpty()) status.putString("reason", Component.Serializer.toJson(reason.get(0)));
+        }
         boolean structureChanged = formed != group("status").getBoolean("formed");
         put(delta, "status", status);
 
-        var running = formed && !logic.isIdle() ? logic.getLastRecipe() : null;
-        if (initial || running != recipe) put(delta, "recipe", encodeRecipe(running));
+        var running = siteState == null ? formed && !logic.isIdle() ? logic.getLastRecipe() : null
+                : active == null ? null : active.recipe();
+        if (initial || running != recipe || active != null && active.parallels() != group("recipe").getLong("harvestParallel")) {
+            put(delta, "recipe", encodeRecipe(running, active));
+        }
         if (initial || delta.contains("status") || delta.contains("recipe") || age % 4 == 0) {
             var progress = new CompoundTag();
-            progress.putInt("current", running == null ? 0 : logic.getProgress());
-            progress.putInt("total", running == null ? 0 : logic.getDuration());
+            progress.putInt("current", active != null ? active.progress() : running == null ? 0 : logic.getProgress());
+            progress.putInt("total", active != null ? active.duration() : running == null ? 0 : logic.getDuration());
             progress.putLong("completed", machine.completedBatches());
             put(delta, "progress", progress);
             var reserve = new CompoundTag();
-            reserve.putLong("remaining", machine.captureRemaining());
-            reserve.putBoolean("depleted", machine.captureDepleted());
+            var stellarReserve = siteState == null ? null
+                    : StellarEvolutionSavedData.get(level.getServer()).star(siteState.home).reserve();
+            reserve.putLong("remaining", stellarReserve == null ? machine.captureRemaining()
+                    : StellarBatchLedger.capacity(stellarReserve.remaining(), BigInteger.ONE));
+            reserve.putBoolean("depleted", stellarReserve == null ? machine.captureDepleted()
+                    : mode == StarLifterVisualState.Mode.DEPLETED);
             put(delta, "reserve", reserve);
         }
         var activeRules = StellarCaptureRules.current();
@@ -584,7 +605,7 @@ final class StarLifterTerminalSync extends Widget {
         }
     }
 
-    private CompoundTag encodeRecipe(@Nullable GTRecipe running) {
+    private CompoundTag encodeRecipe(@Nullable GTRecipe running, StellarEvolutionRuntime.ActiveHarvest active) {
         recipe = running;
         var data = new CompoundTag();
         if (running == null) return data;
@@ -598,16 +619,17 @@ final class StarLifterTerminalSync extends Widget {
         } finally {
             buf.release();
         }
-        var origin = machine.getRecipeLogic().getLastOriginRecipe();
-        data.putString("id", (origin == null ? running : origin).getId().toString());
-        data.putInt("parallel", running.parallels);
-        data.putInt("oc", running.ocTier);
+        var origin = active == null ? machine.getRecipeLogic().getLastOriginRecipe() : null;
+        data.putString("id", (active == null ? (origin == null ? running : origin).getId() : active.id()).toString());
+        data.putInt("parallel", active == null ? running.parallels : (int) Math.min(Integer.MAX_VALUE, active.parallels()));
+        data.putInt("oc", active == null ? running.ocTier : 0);
+        if (active != null) data.putLong("harvestParallel", active.parallels());
         return data;
     }
 
-    private boolean canControl(ServerPlayer player) {
-        var site = machine.evolution().site(player.serverLevel());
-        return site == null || machine.canManageEvolution(player, site.owner);
+    static long displayedParallel(CompoundTag recipe) {
+        return recipe.contains("harvestParallel") ? recipe.getLong("harvestParallel")
+                : Math.max(1, recipe.getInt("parallel"));
     }
 
     static boolean matchesCaptureQuote(int confirmedHash, CompoundTag sent, CompoundTag current) {

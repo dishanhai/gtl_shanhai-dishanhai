@@ -313,7 +313,8 @@ public final class StellarHudPanel {
         if (current.controller() != null && !sameOwner || !valid && current.state() != State.WAITING_FOR_DATA) {
             historySize = historyIndex = 0;
         }
-        float reserveFraction = fraction(current.reserve(), current.capacity());
+        float reserveFraction = current.evolution() == null ? fraction(current.reserve(), current.capacity())
+                : current.reservePermille() / 1000f;
         if (valid && current != trended) {
             history[historyIndex] = reserveFraction;
             historyTime[historyIndex] = now;

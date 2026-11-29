@@ -103,5 +103,73 @@
   "star_lifter.ui.reject": {
     "subtitle": "gt_shanhai.subtitle.star_lifter.ui.reject",
     "sounds": ["gt_shanhai:star_lifter/ui/reject"]
+  },
+  "star_lifter.ui.research.enter": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.enter",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/enter"]
+  },
+  "star_lifter.ui.research.exit": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.exit",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/exit"]
+  },
+  "star_lifter.ui.research.focus": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.focus",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/focus"]
+  },
+  "star_lifter.ui.research.select": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.select",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/select"]
+  },
+  "star_lifter.ui.research.locked": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.locked",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/locked"]
+  },
+  "star_lifter.ui.research.back": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.back",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/back"]
+  },
+  "star_lifter.ui.research.zoom": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.zoom",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/zoom"]
+  },
+  "star_lifter.ui.research.center": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.center",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/center"]
+  },
+  "star_lifter.ui.research.route": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.route",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/route"]
+  },
+  "star_lifter.ui.research.gate": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.gate",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/gate"]
+  },
+  "star_lifter.ui.research.submit": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.submit",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/submit"]
+  },
+  "star_lifter.ui.research.compute": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.compute",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/compute"]
+  },
+  "star_lifter.ui.research.cancel": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.cancel",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/cancel"]
+  },
+  "star_lifter.ui.research.unlock": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.unlock",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/unlock"]
+  },
+  "star_lifter.ui.research.breakthrough": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.breakthrough",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/breakthrough"]
+  },
+  "star_lifter.ui.research.upgrade": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.upgrade",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/upgrade"]
+  },
+  "star_lifter.ui.research.legacy": {
+    "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.legacy",
+    "sounds": ["gt_shanhai:star_lifter/ui/research/legacy"]
   }
 }

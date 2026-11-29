@@ -15,8 +15,8 @@ class StarLifterTerminalFeedbackTest {
     @Test
     void onlyMatchingServerAcknowledgementsMakeAResultSound() {
         var sync = new StarLifterTerminalSync(null);
-        var messages = new ArrayList<String>();
-        sync.onFeedback(response -> messages.add(response.message()));
+        var replies = new ArrayList<StarLifterTerminalSync.Response>();
+        sync.onFeedback(replies::add);
         assertFalse(sync.submit(WORK, true));
 
         var state = new CompoundTag();
@@ -32,7 +32,7 @@ class StarLifterTerminalFeedbackTest {
         assertFalse(sync.submit(WORK, false));
         int work = sync.response(WORK).request();
         acknowledge(sync, WORK, work - 1, "action.rejected");
-        assertTrue(messages.isEmpty());
+        assertTrue(replies.isEmpty());
         acknowledge(sync, WORK, work, "action.applied");
         acknowledge(sync, WORK, work, "action.applied");
         assertTrue(sync.response(WORK).successful());
@@ -41,7 +41,8 @@ class StarLifterTerminalFeedbackTest {
         int refill = sync.response(REACTIVATE).request();
         acknowledge(sync, REACTIVATE, refill, "capture.changed");
         assertFalse(sync.response(REACTIVATE).successful());
-        assertEquals(List.of("action.applied", "capture.changed"), messages);
+        assertEquals(List.of(WORK, REACTIVATE), replies.stream().map(StarLifterTerminalSync.Response::command).toList());
+        assertEquals(List.of("action.applied", "capture.changed"), replies.stream().map(StarLifterTerminalSync.Response::message).toList());
     }
 
     @Test
@@ -119,5 +120,17 @@ class StarLifterTerminalFeedbackTest {
         } finally {
             b.release();
         }
+    }
+    @Test
+    void recipeParallelShowsWideAndZeroValuesWithoutChangingClassicFallback() {
+        var recipe = new CompoundTag();
+        recipe.putInt("parallel", Integer.MAX_VALUE);
+        assertEquals(Integer.MAX_VALUE, StarLifterTerminalSync.displayedParallel(recipe));
+        recipe.putLong("harvestParallel", Long.MAX_VALUE);
+        assertEquals(Long.MAX_VALUE, StarLifterTerminalSync.displayedParallel(recipe));
+        recipe.putLong("harvestParallel", 0);
+        assertEquals(0, StarLifterTerminalSync.displayedParallel(recipe));
+        assertEquals(1,
+                StarLifterTerminalSync.displayedParallel(new CompoundTag()));
     }
 }

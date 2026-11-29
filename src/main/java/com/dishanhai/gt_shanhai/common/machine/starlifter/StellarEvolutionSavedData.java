@@ -31,6 +31,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -39,7 +40,10 @@ import static java.math.BigInteger.ZERO;
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
 public final class StellarEvolutionSavedData extends SavedData {
     private static final String DATA_ID = "gt_shanhai_stellar_evolution";
-    private static final int SCHEMA = 1;
+    private static final int SCHEMA = 2;
+    private static final List<String> LEGACY_STAR_TYPES = List.of("red_dwarf", "yellow_dwarf",
+            "white_main_sequence", "blue_giant", "red_supergiant", "blue_supergiant", "supermassive",
+            "universal_source");
     private static final int MAX_DECIMAL_DIGITS = 4096;
     private static final String PORT_COMMIT = "PendingPortChunks";
 
@@ -50,7 +54,11 @@ public final class StellarEvolutionSavedData extends SavedData {
     private CompoundTag pendingPorts;
     private boolean unavailable;
 
-    enum Commit { ACTIVATE, INPUT, DEBIT, SETTLEMENT, OUTPUT, RESEARCH }
+    enum Commit { ACTIVATE, TRANSFER, UPGRADE, RESEARCH }
+
+    static boolean canMutate() {
+        return com.dishanhai.gt_shanhai.common.time.replay.ReplaySaveGuard.allowsMutation();
+    }
 
     static StellarEvolutionSavedData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(StellarEvolutionSavedData::load,
@@ -68,9 +76,20 @@ public final class StellarEvolutionSavedData extends SavedData {
         var pending = data.getCompound(PORT_COMMIT);
         var dimension = ResourceKey.create(Registries.DIMENSION, new ResourceLocation(pending.getString("Dimension")));
         var chunks = pending.getList("Chunks", Tag.TAG_COMPOUND);
-        if (chunks.isEmpty()) throw new IOException("Empty stellar port commit");
-        var directory = DimensionType.getStorageFolder(dimension, server.getWorldPath(LevelResource.ROOT)).resolve("region");
-        StellarPortJournal.writeBeforeWorldLoad(directory, chunks);
+        if (chunks.isEmpty() && !pending.hasUUID("Player")) throw new IOException("Empty stellar transfer commit");
+        if (!chunks.isEmpty()) {
+            var directory = DimensionType.getStorageFolder(dimension, server.getWorldPath(LevelResource.ROOT)).resolve("region");
+            StellarPortJournal.writeBeforeWorldLoad(directory, chunks);
+        }
+        writePlayerAfterImage(server.getWorldPath(LevelResource.ROOT), pending);
+        if (pending.getBoolean("SingleplayerOwner")) {
+            // The server can already hold level.dat's old embedded player tag.
+            var loadedPlayer = server.getWorldData().getLoadedPlayerTag();
+            if (loadedPlayer != null) {
+                for (var key : java.util.List.copyOf(loadedPlayer.getAllKeys())) loadedPlayer.remove(key);
+                loadedPlayer.merge(pending.getCompound("PlayerData"));
+            }
+        }
         data.remove(PORT_COMMIT);
         writeAtomic(destination, root);
         GTDishanhaiMod.LOGGER.info("Recovered {} stellar port chunk(s) in {}", chunks.size(), dimension.location());
@@ -82,17 +101,24 @@ public final class StellarEvolutionSavedData extends SavedData {
 
     void commit(ServerLevel level, Commit kind, StellarPortJournal movement) {
         var server = level.getServer();
-        if (unavailable || pendingPorts != null) throw new IllegalStateException("Stellar ledger is unavailable");
+        if (!canMutate() || unavailable || pendingPorts != null) throw new IllegalStateException("Stellar ledger is unavailable");
         boolean durable = false;
         try {
             if (movement != null) {
                 var chunks = movement.snapshot(level);
-                if (!chunks.isEmpty()) {
+                if (chunks.isEmpty() && movement.hasPortReceipt()) {
+                    throw new IllegalStateException("Stellar port transfer has no persisted receipt");
+                }
+                var player = movement.player();
+                if (!chunks.isEmpty() || player != null) {
                     pendingPorts = new CompoundTag();
                     pendingPorts.putString("Dimension", level.dimension().location().toString());
                     pendingPorts.put("Chunks", chunks);
-                } else if (kind != Commit.ACTIVATE) {
-                    throw new IllegalStateException("Stellar port transfer has no persisted receipt");
+                    if (player != null) {
+                        pendingPorts.putUUID("Player", player.getUUID());
+                        pendingPorts.put("PlayerData", player.saveWithoutId(new CompoundTag()));
+                        pendingPorts.putBoolean("SingleplayerOwner", server.isSingleplayerOwner(player.getGameProfile()));
+                    }
                 }
             }
             saveAtomic(ledgerFile(server));
@@ -103,17 +129,40 @@ public final class StellarEvolutionSavedData extends SavedData {
                 if (pendingPorts != null) finishPorts(level);
             }
         } catch (IOException | RuntimeException failure) {
-            unavailable = true;
             if (!durable) pendingPorts = null;
-            server.halt(false);
-            throw new IllegalStateException("Could not commit stellar " + kind, failure);
+            throw abort(level, kind, failure);
+        }
+    }
+
+    IllegalStateException abort(ServerLevel level, Commit kind, Throwable failure) {
+        if (unavailable && failure instanceof IllegalStateException stopped) return stopped;
+        unavailable = true;
+        level.getServer().halt(false);
+        return new IllegalStateException("Could not commit stellar " + kind, failure);
+    }
+
+    static void writePlayerAfterImage(Path root, CompoundTag pending) throws IOException {
+        if (!pending.hasUUID("Player")) return;
+        if (!pending.contains("PlayerData", Tag.TAG_COMPOUND)) throw new IOException("Missing stellar player after-image");
+        var player = pending.getCompound("PlayerData");
+        writeAtomic(root.resolve("playerdata").resolve(pending.getUUID("Player") + ".dat"), player);
+        if (pending.getBoolean("SingleplayerOwner")) {
+            var file = root.resolve("level.dat");
+            var source = Files.exists(file) ? file : root.resolve("level.dat_old");
+            if (!Files.exists(source)) return;
+            var world = NbtIo.readCompressed(source.toFile());
+            if (!world.contains("Data", Tag.TAG_COMPOUND)) throw new IOException("Missing level.dat world data");
+            world.getCompound("Data").put("Player", player);
+            writeAtomic(file, world);
         }
     }
 
     private void finishPorts(ServerLevel level) throws IOException {
         var pending = pendingPorts;
-        StellarPortJournal.writeLive(level, pending.getList("Chunks", Tag.TAG_COMPOUND));
-        // Keep the redo record on disk until every changed chunk is durable.
+        var chunks = pending.getList("Chunks", Tag.TAG_COMPOUND);
+        if (!chunks.isEmpty()) StellarPortJournal.writeLive(level, chunks);
+        writePlayerAfterImage(level.getServer().getWorldPath(LevelResource.ROOT), pending);
+        // Keep the redo record until every changed chunk and player save is durable.
         pendingPorts = null;
         try {
             saveAtomic(ledgerFile(level.getServer()));
@@ -123,13 +172,15 @@ public final class StellarEvolutionSavedData extends SavedData {
         }
     }
 
-    record Star(UUID id, UUID owner, int type, long seed, boolean artificial, StellarReserve reserve) {
+    record Star(UUID id, UUID owner, String typeId, long seed, boolean artificial, StellarReserve reserve) {
         int requiredStage(StellarEvolutionRules rules) {
-            return artificial ? 14 : type < rules.starTypes().size() ? rules.starTypes().get(type).stage() : Integer.MAX_VALUE;
+            var profile = rules.starType(typeId);
+            return artificial ? 14 : profile == null ? Integer.MAX_VALUE : profile.stage();
         }
 
         BigInteger researchFactor(StellarEvolutionRules rules) {
-            return artificial ? ZERO : rules.starTypes().get(type).researchFactor();
+            var profile = rules.starType(typeId);
+            return artificial || profile == null ? ZERO : profile.researchFactor();
         }
     }
 
@@ -170,7 +221,7 @@ public final class StellarEvolutionSavedData extends SavedData {
     }
 
     boolean prepareLegacy(Path file, StellarLegacyRecord record) {
-        if (legacy.putIfAbsent(record.player(), record) != null) return false;
+        if (!canMutate() || legacy.putIfAbsent(record.player(), record) != null) return false;
         // The first checkpoint records the exact roll before the research grant is visible.
         if (checkpoint(file)) return true;
         legacy.remove(record.player());
@@ -183,7 +234,7 @@ public final class StellarEvolutionSavedData extends SavedData {
 
     boolean finishLegacy(Path file, UUID player) {
         var record = legacy.get(player);
-        if (record == null || record.claimed()) return false;
+        if (!canMutate() || record == null || record.claimed()) return false;
         var before = owners.get(record.account());
         if (before == null) return false;
         owners.put(record.account(), before.withLegacy(record.grant()));
@@ -212,7 +263,7 @@ public final class StellarEvolutionSavedData extends SavedData {
 
     @Override
     public void save(File file) {
-        if (unavailable || pendingPorts != null || !isDirty()) return;
+        if (!canMutate() || unavailable || pendingPorts != null || !isDirty()) return;
         try {
             saveAtomic(file.toPath());
             setDirty(false);
@@ -260,13 +311,13 @@ public final class StellarEvolutionSavedData extends SavedData {
     }
 
     UUID discover(Site site, int slot, int stage, long worldSeed, StellarEvolutionRules rules) {
+        var id = UUID.nameUUIDFromBytes((site.home + ":survey:" + slot).getBytes(StandardCharsets.UTF_8));
+        var existing = stars.get(id);
+        if (existing != null) return stage >= existing.requiredStage(rules) ? id : null;
         int type = slot % rules.starTypes().size();
         if (stage < rules.starTypes().get(type).stage()) return null;
-        var id = UUID.nameUUIDFromBytes((site.home + ":survey:" + slot).getBytes(StandardCharsets.UTF_8));
-        if (!stars.containsKey(id)) {
-            stars.put(id, generate(id, site.owner, type, worldSeed, rules));
-            setDirty();
-        }
+        stars.put(id, generate(id, site.owner, type, worldSeed, rules));
+        setDirty();
         return id;
     }
 
@@ -282,7 +333,7 @@ public final class StellarEvolutionSavedData extends SavedData {
         var minimum = profile.minReserve();
         var range = profile.maxReserve().subtract(minimum);
         var spread = new BigInteger(range.bitLength() + 32, random).mod(range);
-        return new Star(id, owner, type, seed, false, new StellarReserve(minimum.add(spread), rules.depths()));
+        return new Star(id, owner, profile.id(), seed, false, new StellarReserve(minimum.add(spread), rules.depths()));
     }
 
     UUID createArtificial(Site site, int slot, UUID reconstruct, BigInteger units, StellarEvolutionRules rules,
@@ -309,7 +360,7 @@ public final class StellarEvolutionSavedData extends SavedData {
             for (int i = 0; i < StellarReserve.DEPTHS; i++) combined.add(historical.get(i).add(original.get(i)));
             original = combined;
         }
-        var star = new Star(id, site.owner, 7, previous == null ? id.getLeastSignificantBits() : previous.seed(),
+        var star = new Star(id, site.owner, "artificial", previous == null ? id.getLeastSignificantBits() : previous.seed(),
                 true, new StellarReserve(original, newLayers.remainingLayers()));
         site.stock.invest(materialCost, energyCost);
         research.ledger().spend(researchCost);
@@ -330,8 +381,20 @@ public final class StellarEvolutionSavedData extends SavedData {
         return tag.contains(key, Tag.TAG_STRING) ? parseAmount(tag.getString(key)) : ZERO;
     }
 
+    private static String readStarType(CompoundTag star, int schema) {
+        if (star.contains("TypeId", Tag.TAG_STRING) && !star.getString("TypeId").isBlank()) return star.getString("TypeId");
+        if (schema == 1 && star.contains("Type", Tag.TAG_INT)) {
+            int index = star.getInt("Type");
+            var customOrder = StellarEvolutionConfig.legacyStarTypes();
+            var order = customOrder.isEmpty() ? LEGACY_STAR_TYPES : customOrder;
+            if (index >= 0 && index < order.size()) return order.get(index);
+        }
+        throw new IllegalArgumentException("Invalid stellar type");
+    }
+
     static StellarEvolutionSavedData load(CompoundTag tag) {
-        if (tag.getInt("Schema") != SCHEMA) throw new IllegalArgumentException("Unknown stellar evolution schema");
+        int schema = tag.getInt("Schema");
+        if (schema != 1 && schema != SCHEMA) throw new IllegalArgumentException("Unknown stellar evolution schema");
         var data = new StellarEvolutionSavedData();
         if (tag.contains(PORT_COMMIT, Tag.TAG_COMPOUND)) data.pendingPorts = tag.getCompound(PORT_COMMIT);
         for (Tag entry : tag.getList("Stars", Tag.TAG_COMPOUND)) {
@@ -339,9 +402,9 @@ public final class StellarEvolutionSavedData extends SavedData {
             var original = star.getList("Original", Tag.TAG_STRING).stream().map(value -> parseAmount(value.getAsString())).toList();
             var remaining = star.getList("Remaining", Tag.TAG_STRING).stream().map(value -> parseAmount(value.getAsString())).toList();
             var id = star.getUUID("Id");
-            int type = star.getInt("Type");
-            if (type < 0 || type > 7) throw new IllegalArgumentException("Invalid stellar type");
-            data.stars.put(id, new Star(id, star.getUUID("Owner"), type, star.getLong("Seed"), star.getBoolean("Artificial"),
+            boolean artificial = star.getBoolean("Artificial");
+            String typeId = artificial ? "artificial" : readStarType(star, schema);
+            data.stars.put(id, new Star(id, star.getUUID("Owner"), typeId, star.getLong("Seed"), artificial,
                     new StellarReserve(original, remaining)));
         }
         for (Tag entry : tag.getList("Owners", Tag.TAG_COMPOUND)) {
@@ -399,6 +462,7 @@ public final class StellarEvolutionSavedData extends SavedData {
             var record = StellarLegacyRecord.load((CompoundTag) raw);
             data.legacy.put(record.player(), record);
         }
+        if (schema == 1) data.setDirty();
         return data;
     }
 
@@ -411,7 +475,7 @@ public final class StellarEvolutionSavedData extends SavedData {
             var saved = new CompoundTag();
             saved.putUUID("Id", id);
             saved.putUUID("Owner", star.owner());
-            saved.putInt("Type", star.type());
+            saved.putString("TypeId", star.typeId());
             saved.putLong("Seed", star.seed());
             saved.putBoolean("Artificial", star.artificial());
             putLayers(saved, "Original", star.reserve().originalLayers());

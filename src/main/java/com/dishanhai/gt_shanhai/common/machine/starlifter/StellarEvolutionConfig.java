@@ -15,15 +15,22 @@ import net.minecraftforge.fml.common.Mod;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
 final class StellarEvolutionConfig extends SimplePreparableReloadListener<StellarEvolutionConfig.Configuration> {
     private static final ResourceLocation FILE = new ResourceLocation(GTDishanhaiMod.MOD_ID, "star_lifter/evolution.json");
     private static volatile Configuration current;
-    record Configuration(StellarEvolutionRules rules, java.util.Map<ResourceLocation, Integer> harvestRecipes) {}
+    record Configuration(StellarEvolutionRules rules, java.util.Map<ResourceLocation, Integer> harvestRecipes,
+                         List<String> legacyStarTypes) {}
 
     static StellarEvolutionRules current() { return current == null ? null : current.rules(); }
     static java.util.Map<ResourceLocation, Integer> harvestRecipes() { return current.harvestRecipes(); }
+
+    static List<String> legacyStarTypes() {
+        var loaded = current;
+        return loaded == null ? List.of() : loaded.legacyStarTypes();
+    }
 
     @SubscribeEvent
     public static void addReloadListener(AddReloadListenerEvent event) {
@@ -35,10 +42,20 @@ final class StellarEvolutionConfig extends SimplePreparableReloadListener<Stella
         try (var reader = manager.openAsReader(FILE)) {
             var json = JsonParser.parseReader(reader).getAsJsonObject();
             var rules = parse(json);
-            return new Configuration(rules, parseHarvests(json, rules.stages().size()));
+            return new Configuration(rules, parseHarvests(json, rules.stages().size()), legacyStarTypes(json));
         } catch (IOException | RuntimeException failure) {
             throw new IllegalStateException("Invalid stellar evolution settings in " + FILE, failure);
         }
+    }
+
+    static List<String> legacyStarTypes(JsonObject data) {
+        if (!data.has("legacy_star_type_order")) return List.of();
+        var order = data.getAsJsonArray("legacy_star_type_order").asList().stream().map(JsonElement::getAsString).toList();
+        if (order.isEmpty() || order.size() > 8 || new java.util.HashSet<>(order).size() != order.size()
+                || order.stream().anyMatch(id -> !id.matches("[a-z][a-z0-9_]{0,63}") || id.equals("artificial"))) {
+            throw new IllegalArgumentException("Invalid legacy stellar type order");
+        }
+        return order;
     }
 
     static java.util.Map<ResourceLocation, Integer> parseHarvests(JsonObject data, int stages) {

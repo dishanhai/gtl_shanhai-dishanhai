@@ -51,6 +51,29 @@ class StarLifterHudTelemetryTest {
         assertNull(received.recipe());
     }
 
+    @Test
+    void researchSnapshotPreservesLargeReservesAndParallelism() {
+        var capacity = java.math.BigInteger.TEN.pow(30);
+        var amounts = new StarLifterHudTelemetry.EvolutionAmounts(capacity.divide(java.math.BigInteger.TWO),
+                capacity, 5_000_000_000L);
+        var snapshot = new Snapshot(BlockPos.ZERO, 1, State.HIGH_LOAD, true, false, Long.MAX_VALUE,
+                Long.MAX_VALUE, 0, 0, 0, 0, 20, 100, 42, Integer.MAX_VALUE, 5, 6,
+                new ResourceLocation("gt_shanhai", "stellar_deconstruction/stellar_harvest"), null, null, amounts);
+        var received = roundTrip(snapshot);
+        assertEquals(snapshot, received);
+        assertEquals(500, received.reservePermille());
+        assertEquals(5_000_000_000L, received.parallelAmount());
+    }
+
+    @Test
+    void researchActivityDoesNotUseLegacyReserveOrRecipeLogicState() {
+        var running = StarLifterVisualState.Mode.RUNNING;
+        assertEquals(State.OFFLINE, StarLifterHudTelemetry.evolutionState(false, running, false));
+        assertEquals(State.PROCESSING, StarLifterHudTelemetry.evolutionState(true, running, false));
+        assertEquals(State.HIGH_LOAD, StarLifterHudTelemetry.evolutionState(true, StarLifterVisualState.Mode.HIGH_LOAD, false));
+        assertEquals(State.FAULT, StarLifterHudTelemetry.evolutionState(true, StarLifterVisualState.Mode.DEPLETED, false));
+    }
+
     private static Snapshot roundTrip(Snapshot snapshot) {
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

@@ -179,9 +179,13 @@ final class StarLifterTerminalView extends WidgetGroup {
         researchWorkspace = new StellarResearchWorkspace(sync, researchCanvas, () -> select(ENGINEERING));
         frame.attach(this);
         sync.onFeedback(response -> {
-            var sound = response.successful() ? SUCCESS : REJECT;
-            if (StellarResearchOverlay.isActive(Minecraft.getInstance().screen)) sound.research(1);
-            else sound.play();
+            if (StellarResearchOverlay.isActive(Minecraft.getInstance().screen)) {
+                researchWorkspace.researchFeedback(response);
+            } else if (response.successful() && response.command() == StarLifterTerminalSync.Command.EVOLUTION_UPGRADE) {
+                TREE_UPGRADE.play();
+            } else {
+                (response.successful() ? SUCCESS : REJECT).play();
+            }
         });
         for (int i = 0; i < layers.length; i++) {
             layers[i] = new PageLayer(motion().animation(Spring.PANEL, i == 0 ? 1 : 0), motion().animation(Spring.PANEL, 0));
@@ -754,7 +758,7 @@ final class StarLifterTerminalView extends WidgetGroup {
             progress(g, new Box(10, 70, 160, 2), progressRatio(), CYAN);
             if (new Box(11, 50, 160, 10).contains(pointerX, pointerY) && !outgoing) {
                 tooltip = new Hit(new Box(11, 50, 160, 10),
-                        t("recipe.settings", recipe.getInt("parallel"), recipe.getInt("oc")));
+                        t("recipe.settings", StarLifterTerminalSync.displayedParallel(recipe), recipe.getInt("oc")));
             }
         } else {
             line(g, t("recipe.hint"), 11, 85, 160, MUTED);
@@ -1539,7 +1543,7 @@ final class StarLifterTerminalView extends WidgetGroup {
     }
 
     private Component parallelLabel() {
-        return t("recipe.parallel", Math.max(1, sync.group("recipe").getInt("parallel")));
+        return t("recipe.parallel", StarLifterTerminalSync.displayedParallel(sync.group("recipe")));
     }
 
     private Component progressLabel() {

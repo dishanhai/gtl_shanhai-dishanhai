@@ -15,6 +15,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 
+import java.math.BigInteger;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -25,11 +26,32 @@ public final class StarLifterHudTelemetry {
         DISCONNECTED, WAITING_FOR_DATA, UNKNOWN, DATA_UNAVAILABLE, EXPIRED
     }
 
+    public record EvolutionAmounts(BigInteger reserve, BigInteger capacity, long parallels) {}
+
     public record Snapshot(BlockPos controller, long incarnation, State state, boolean visuals,
                            boolean resonant, long reserve, long capacity, long stored, long energyCapacity,
                            long inputPerSecond, long outputPerSecond, int progress, int duration,
                            long recipeEUt, int parallels, long batches, int parts,
-                           ResourceLocation recipe, BlockPos invalidAt, Component reason) {
+                           ResourceLocation recipe, BlockPos invalidAt, Component reason, EvolutionAmounts evolution) {
+        public Snapshot(BlockPos controller, long incarnation, State state, boolean visuals,
+                        boolean resonant, long reserve, long capacity, long stored, long energyCapacity,
+                        long inputPerSecond, long outputPerSecond, int progress, int duration,
+                        long recipeEUt, int parallels, long batches, int parts,
+                        ResourceLocation recipe, BlockPos invalidAt, Component reason) {
+            this(controller, incarnation, state, visuals, resonant, reserve, capacity, stored, energyCapacity,
+                    inputPerSecond, outputPerSecond, progress, duration, recipeEUt, parallels, batches, parts,
+                    recipe, invalidAt, reason, null);
+        }
+
+        public BigInteger reserveAmount() { return evolution == null ? BigInteger.valueOf(reserve) : evolution.reserve; }
+        public BigInteger capacityAmount() { return evolution == null ? BigInteger.valueOf(capacity) : evolution.capacity; }
+        public long parallelAmount() { return evolution == null ? parallels : evolution.parallels; }
+        public int reservePermille() {
+            var total = capacityAmount();
+            return total.signum() <= 0 ? 0 : reserveAmount().max(BigInteger.ZERO).min(total)
+                    .multiply(BigInteger.valueOf(1000)).divide(total).intValueExact();
+        }
+
         public boolean formed() { return capacity >= 0; }
         public boolean running() { return state == State.PROCESSING || state == State.HIGH_LOAD; }
 
@@ -58,6 +80,12 @@ public final class StarLifterHudTelemetry {
                 buf.writeVarLong(recipeEUt);
                 buf.writeVarInt(parallels);
             }
+            // The optional tail preserves the original reply fields for legacy HUDs.
+            if (evolution != null) {
+                buf.writeUtf(evolution.reserve.toString());
+                buf.writeUtf(evolution.capacity.toString());
+                buf.writeVarLong(evolution.parallels);
+            }
         }
 
         public static Snapshot read(FriendlyByteBuf buf) {
@@ -74,10 +102,14 @@ public final class StarLifterHudTelemetry {
             long input = buf.readVarLong(), output = buf.readVarLong(), batches = buf.readVarLong();
             int parts = buf.readVarInt();
             var recipe = buf.readNullable(FriendlyByteBuf::readResourceLocation);
+            int progress = recipe == null ? 0 : buf.readVarInt();
+            int duration = recipe == null ? 0 : buf.readVarInt();
+            long eut = recipe == null ? 0 : buf.readVarLong();
+            int parallels = recipe == null ? 0 : buf.readVarInt();
+            EvolutionAmounts amounts = buf.isReadable() ? new EvolutionAmounts(new BigInteger(buf.readUtf()),
+                    new BigInteger(buf.readUtf()), buf.readVarLong()) : null;
             return new Snapshot(controller, incarnation, state, visuals, resonant, reserve, capacity, stored, energyCapacity,
-                    input, output, recipe == null ? 0 : buf.readVarInt(), recipe == null ? 0 : buf.readVarInt(),
-                    recipe == null ? 0 : buf.readVarLong(), recipe == null ? 0 : buf.readVarInt(),
-                    batches, parts, recipe, invalidAt, reason);
+                    input, output, progress, duration, eut, parallels, batches, parts, recipe, invalidAt, reason, amounts);
         }
     }
 
@@ -161,6 +193,13 @@ public final class StarLifterHudTelemetry {
             return snapshot;
         }
 
+        var site = machine.evolution().site(level);
+        if (site != null) {
+            var snapshot = sampleEvolution(level, machine, site, incarnation);
+            SAMPLES.put(machine, new Sample(level.getGameTime(), snapshot));
+            return snapshot;
+        }
+
         var logic = machine.getRecipeLogic();
         var recipe = !logic.isIdle() ? logic.getLastRecipe() : null;
         boolean visuals = machine.isShowEnabled();
@@ -195,5 +234,41 @@ public final class StarLifterHudTelemetry {
                 recipe == null ? null : (origin == null ? recipe : origin).getId(), null, reason);
         SAMPLES.put(machine, new Sample(tick, snapshot));
         return snapshot;
+    }
+
+    static State evolutionState(boolean enabled, StarLifterVisualState.Mode mode, boolean starting) {
+        if (!enabled) return State.OFFLINE;
+        return switch (mode) {
+            case RUNNING -> State.PROCESSING;
+            case HIGH_LOAD, LIMIT_LOAD -> State.HIGH_LOAD;
+            case FAULT, OVERLOAD, DEPLETED -> State.FAULT;
+            default -> starting ? State.INITIALIZING : State.STANDBY;
+        };
+    }
+
+    private static Snapshot sampleEvolution(ServerLevel level, StarLifterControllerMachine machine,
+                                            StellarEvolutionSavedData.Site site, long incarnation) {
+        var active = machine.evolution().activeHarvest(level, site);
+        var mode = active == null ? StarLifterVisualState.Mode.IDLE : active.mode();
+        var pos = machine.getPos();
+        long age = level.getGameTime() - machine.visualStartTick();
+        boolean visuals = machine.isShowEnabled();
+        var state = evolutionState(machine.isWorkingEnabled(), mode,
+                visuals && machine.visualStartTick() >= 0 && age < StarLifterVisualState.STARTUP_TICKS);
+        var reserve = StellarEvolutionSavedData.get(level.getServer()).star(site.home).reserve();
+        long parallels = active == null ? 0 : active.parallels();
+        var energy = machine.getEnergyContainer();
+        var links = StellarResonanceLinks.get(level.getServer()).endpoint(level, pos, true);
+        Component reason = mode == StarLifterVisualState.Mode.DEPLETED
+                ? Component.translatable(StarLifterTerminal.TEXT + "capture.depleted") : null;
+        return new Snapshot(pos, incarnation, state, visuals, links.resonant(),
+                StellarBatchLedger.capacity(reserve.remaining(), BigInteger.ONE),
+                StellarBatchLedger.capacity(reserve.original(), BigInteger.ONE),
+                energy.getEnergyStored(), energy.getEnergyCapacity(), energy.getInputPerSec(), energy.getOutputPerSec(),
+                active == null ? 0 : active.progress(), active == null ? 0 : active.duration(),
+                active == null ? 0 : active.energyPerTick(),
+                (int) Math.min(Integer.MAX_VALUE, parallels),
+                site.stock.sequence(), machine.getParts().size(), active == null ? null : active.id(), null, reason,
+                new EvolutionAmounts(reserve.remaining(), reserve.original(), parallels));
     }
 }

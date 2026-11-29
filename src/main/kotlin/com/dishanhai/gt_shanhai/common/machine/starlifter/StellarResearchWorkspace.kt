@@ -15,7 +15,9 @@ import com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation.Blend
 import com.dishanhai.sh_better_ui.client.gui.scaled.Spring
 import com.dishanhai.sh_better_ui.kernel.api.layout.SmoothVerticalScroll
 import com.dishanhai.sh_better_ui.kernel.api.layout.VerticalScroll
+import net.minecraft.Util
 import net.minecraft.client.Minecraft
+import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.locale.Language
@@ -138,6 +140,10 @@ internal class StellarResearchWorkspace(
     private var mapOffsetY = 0.0
     private var lastHover = ""
     private var nextHover = 0L
+    private var nextZoomCue = 0L
+    private var computeRequest = 0
+    private var computeSound: SimpleSoundInstance? = null
+    private var entranceSound: SimpleSoundInstance? = null
     private var presented = 0f
     private var directedEvent: StellarResearchPresentation.Event? = null
     private var cameraCue = 0
@@ -168,12 +174,17 @@ internal class StellarResearchWorkspace(
         opening.snapTo(0f)
         opening.blendTo(1f, motion().nowMs(), 0, if (firstOpening) 1850 else 340, SMOOTHSTEP)
         first = false
-        StarLifterTerminalSounds.OPEN.research(1f)
+        lastHover = ""
+        entranceSound = if (firstOpening && !reduced()) StarLifterTerminalSounds.TREE_ENTER.startResearch(1.35f) else {
+            StarLifterTerminalSounds.TREE_SELECT.research(1f)
+            null
+        }
     }
 
     fun frame(source: ResearchArea): Float {
         origin = source
         presented = opening.sample(motion().nowMs(), reduced()).coerceIn(0f, 1f)
+        if (!closing) updateComputeSound()
         return presented
     }
 
@@ -182,6 +193,8 @@ internal class StellarResearchWorkspace(
     fun hasObservedLegacy() = presentation.hasObservedLegacy
 
     fun returned() {
+        stopEntranceSound()
+        stopComputeSound()
         stopPointer()
         canvas.close()
         canvas.project(StellarResearchGraph.View.STELLAR, animate = false)
@@ -209,7 +222,11 @@ internal class StellarResearchWorkspace(
         closing = true
         stopPointer()
         canvas.close()
-        StarLifterTerminalSounds.CLOSE.research(1f)
+        stopEntranceSound()
+        val computing = computeSound != null && sync.response(Command.EVOLUTION_RESEARCH)?.pending() == true
+        stopComputeSound()
+        (if (computing) StarLifterTerminalSounds.TREE_CANCEL else StarLifterTerminalSounds.TREE_EXIT)
+            .research(if (computing) 1f else 1.8f)
         opening.blendTo(0f, motion().nowMs(), 0, 300, SMOOTHSTEP)
     }
 
@@ -339,7 +356,7 @@ internal class StellarResearchWorkspace(
         val hover = if (mode == View.SYSTEM) "" else canvas.hit(pointerX, my.toDouble())?.id.orEmpty()
         if (hover != lastHover && hover.isNotEmpty() && now >= nextHover) {
             nextHover = now + 175
-            StarLifterTerminalSounds.NAVIGATE.research(1.28f)
+            StarLifterTerminalSounds.TREE_FOCUS.research(1f)
         }
         lastHover = hover
         buttons.clear()
@@ -788,7 +805,11 @@ internal class StellarResearchWorkspace(
                     "fit" -> if (mode == View.SYSTEM) systemCamera.focus(0.0, 0.0, 1.0) else canvas.overview()
                     "home" -> { if (mode == View.SYSTEM) setView(View.STELLAR); canvas.focusResearch() }
                     "next" -> { if (mode == View.SYSTEM) setView(View.STELLAR); canvas.nextAvailable() }
-                    "path" -> canvas.pathEnabled = !canvas.pathEnabled
+                    "path" -> {
+                        canvas.pathEnabled = !canvas.pathEnabled
+                        (if (canvas.pathEnabled) StarLifterTerminalSounds.TREE_ROUTE
+                         else StarLifterTerminalSounds.TREE_BACK).research(1f)
+                    }
                     "settings" -> { togglePane(Pane.NAVIGATION, panel != Panel.SETTINGS); showPanel(Panel.SETTINGS) }
                 }
             }
@@ -1679,7 +1700,10 @@ internal class StellarResearchWorkspace(
 
     fun press(x: Double, y: Double, button: Int) {
         if (closing) return
-        if (presented < .30f) opening.snapTo(1f)
+        if (presented < .30f) {
+            opening.snapTo(1f)
+            stopEntranceSound()
+        }
         if (button == 1 && mapBounds?.contains(x, y) == true) {
             largeMap = !largeMap
             return
@@ -1698,6 +1722,8 @@ internal class StellarResearchWorkspace(
                     pressed = hit.id
                     focused = hit.id
                     canvas.close()
+                } else if (hit.id.startsWith("research_") || hit.id.startsWith("promote")) {
+                    StarLifterTerminalSounds.TREE_GATE.research(1f)
                 }
                 return
             }
@@ -1775,8 +1801,7 @@ internal class StellarResearchWorkspace(
         if (button == 0 && id != null) {
             pressed = null
             buttons.lastOrNull { it.id == id && it.active && it.area.contains(x, y) }?.let {
-                StarLifterTerminalSounds.NAVIGATE.research(1f)
-                it.onClick()
+                activate(it)
             }
             return
         }
@@ -1795,8 +1820,9 @@ internal class StellarResearchWorkspace(
         } else {
             presentation.cameraTaken = true
             if (mapBounds?.contains(x, y) == true) zoom(delta)
-            else if (mode != View.SYSTEM) canvas.wheel(x, y, delta)
-            else systemViewport?.takeIf { it.contains(x, y) }?.let {
+            else if (mode != View.SYSTEM) {
+                if (canvas.wheel(x, y, delta)) zoomCue(delta)
+            } else systemViewport?.takeIf { it.contains(x, y) }?.let {
                 systemChanged = 0
                 systemCamera.zoom(it, x, y, delta, reduced())
             }
@@ -1813,8 +1839,10 @@ internal class StellarResearchWorkspace(
             GLFW.GLFW_KEY_ESCAPE -> {
                 val map = mapDrag
                 val resizing = panelDrag
-                if (contextMenu != null) contextMenu = null
-                else if (systemCamera.cancel()) return
+                if (contextMenu != null) {
+                    contextMenu = null
+                    StarLifterTerminalSounds.TREE_BACK.research(1f)
+                } else if (systemCamera.cancel()) return
                 else if (resizing != null) {
                     if (resizing.left) leftFraction = resizing.original else rightFraction = resizing.original
                     panelDrag = null
@@ -1825,6 +1853,7 @@ internal class StellarResearchWorkspace(
                 else if (document) {
                     document = false
                     resetDetails()
+                    StarLifterTerminalSounds.TREE_BACK.research(1f)
                 } else if (viewLayout?.floating == true && floatingPane != null) {
                     floatingPane = null
                 } else if (immersive) immersive = false
@@ -1837,11 +1866,14 @@ internal class StellarResearchWorkspace(
                 val direction = if (modifiers and GLFW.GLFW_MOD_SHIFT != 0) -1 else 1
                 val next = if (index < 0 && direction < 0) controls.last() else controls[Math.floorMod(index + direction, controls.size)]
                 focused = next.id
+                StarLifterTerminalSounds.TREE_FOCUS.research(1f)
                 Minecraft.getInstance().narrator.sayNow(next.text)
             }
             GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_SPACE -> {
-                if (presented < .99f) opening.snapTo(1f)
-                else buttons.firstOrNull { it.id == focused && it.active }?.onClick?.invoke()
+                if (presented < .99f) {
+                    opening.snapTo(1f)
+                    stopEntranceSound()
+                } else buttons.firstOrNull { it.id == focused && it.active }?.let(::activate)
             }
             GLFW.GLFW_KEY_LEFT -> canvas.navigate(-1, 0)
             GLFW.GLFW_KEY_RIGHT -> canvas.navigate(1, 0)
@@ -1849,8 +1881,11 @@ internal class StellarResearchWorkspace(
             GLFW.GLFW_KEY_DOWN -> canvas.navigate(0, 1)
             GLFW.GLFW_KEY_EQUAL, GLFW.GLFW_KEY_KP_ADD -> zoom(1.0)
             GLFW.GLFW_KEY_MINUS, GLFW.GLFW_KEY_KP_SUBTRACT -> zoom(-1.0)
-            GLFW.GLFW_KEY_HOME -> if (mode == View.SYSTEM) systemCamera.focus(0.0, 0.0, 1.0)
+            GLFW.GLFW_KEY_HOME -> {
+                if (mode == View.SYSTEM) systemCamera.focus(0.0, 0.0, 1.0)
                 else if (modifiers and GLFW.GLFW_MOD_SHIFT != 0) canvas.focusResearch() else canvas.overview()
+                StarLifterTerminalSounds.TREE_CENTER.research(1f)
+            }
             GLFW.GLFW_KEY_PAGE_UP, GLFW.GLFW_KEY_PAGE_DOWN -> detailBody?.let {
                 detailMotion.scrollBy(if (key == GLFW.GLFW_KEY_PAGE_UP) -it.height else it.height, motion().nowMs(), reduced())
             }
@@ -1944,17 +1979,20 @@ internal class StellarResearchWorkspace(
 
     private fun submit(command: Command, id: String, number: Int, priority: Boolean = false) {
         if (sync.submit(command, priority, id, number, 0)) {
-            StarLifterTerminalSounds.SUBMIT.research(1f)
+            StarLifterTerminalSounds.TREE_SUBMIT.research(1f)
         }
     }
 
     private fun selectedCue() {
         if (viewLayout?.floating == true && !immersive) floatingPane = Pane.INSPECTOR
         presentation.cameraTaken = true
-        StarLifterTerminalSounds.FOCUS.research(1f)
         val selected = canvas.selected
-        if (selected.isNotEmpty()) Minecraft.getInstance().narrator.sayNow(
-            lines(StellarResearchCanvas.name(selected), label(canvas.status(selected).key)))
+        if (selected.isEmpty()) return
+        val status = canvas.status(selected)
+        val cue = if (status.available || status == StellarResearchCanvas.Status.COMPLETE)
+            StarLifterTerminalSounds.TREE_SELECT else StarLifterTerminalSounds.TREE_LOCKED
+        cue.research(1f)
+        Minecraft.getInstance().narrator.sayNow(lines(StellarResearchCanvas.name(selected), label(status.key)))
     }
 
     private fun zoom(amount: Double) {
@@ -1962,6 +2000,60 @@ internal class StellarResearchWorkspace(
         val view = if (system) systemViewport ?: return else canvas.view
         val camera = if (system) systemCamera else canvas.camera
         camera.zoom(view, view.cx, view.cy, amount, reduced())
+        zoomCue(amount)
+    }
+
+    private fun zoomCue(amount: Double) {
+        val now = motion().nowMs()
+        if (amount != 0.0 && now >= nextZoomCue) {
+            nextZoomCue = now + 180
+            StarLifterTerminalSounds.TREE_ZOOM.research(if (amount > 0) 1.06f else .85f)
+        }
+    }
+
+    private fun activate(button: Button) {
+        when {
+            button.id == "fit" || button.id == "home" -> StarLifterTerminalSounds.TREE_CENTER.research(1f)
+            button.id == "path" || button.id == "zoom_in" || button.id == "zoom_out" -> Unit
+            button.id.startsWith("research_") || button.id.startsWith("promote_") ||
+                button.id.startsWith("queue_") || button.id.startsWith("remove_") ||
+                button.id.startsWith("priority_") -> Unit
+            else -> StarLifterTerminalSounds.TREE_SELECT.research(1f)
+        }
+        button.onClick()
+    }
+
+    fun researchFeedback(response: StarLifterTerminalSync.Response) {
+        if (response.command() == Command.EVOLUTION_RESEARCH) stopComputeSound()
+        if (closing) return
+        when {
+            !response.successful() -> StarLifterTerminalSounds.TREE_GATE.research(1f)
+            response.command() == Command.EVOLUTION_RESEARCH || response.command() == Command.EVOLUTION_PROMOTE -> Unit
+            response.command() == Command.EVOLUTION_UPGRADE -> StarLifterTerminalSounds.TREE_UPGRADE.research(1f)
+            else -> StarLifterTerminalSounds.TREE_SELECT.research(1f)
+        }
+    }
+
+    private fun updateComputeSound() {
+        val pending = sync.response(Command.EVOLUTION_RESEARCH)
+        if (pending == null || !pending.pending() || ShanhaiUiClientConfig.researchVolume() <= 0f) {
+            stopComputeSound()
+        } else if (computeRequest != pending.request() && Util.getMillis() - pending.since() >= 280L) {
+            stopComputeSound()
+            computeRequest = pending.request()
+            computeSound = StarLifterTerminalSounds.TREE_COMPUTE.startResearch(1f)
+        }
+    }
+
+    private fun stopComputeSound() {
+        computeSound?.let { Minecraft.getInstance().soundManager.stop(it) }
+        computeSound = null
+        computeRequest = 0
+    }
+
+    private fun stopEntranceSound() {
+        entranceSound?.let { Minecraft.getInstance().soundManager.stop(it) }
+        entranceSound = null
     }
 
     private var mouseX = -1

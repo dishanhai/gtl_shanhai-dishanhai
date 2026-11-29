@@ -7,6 +7,7 @@ public final class ReplaySaveGuard {
     private static State state = State.LIVE;
     private static boolean conflict;
     private ReplaySaveGuard() {}
+    public static synchronized boolean allowsMutation() { return state == State.LIVE; }
     public static synchronized boolean block() { return state == State.FAILED; }
     public static synchronized void beginReplay() {
         if (state != State.LIVE) throw new IllegalStateException("Replay save guard is already active");

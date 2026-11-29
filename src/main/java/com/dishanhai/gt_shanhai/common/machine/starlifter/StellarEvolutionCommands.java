@@ -85,6 +85,10 @@ final class StellarEvolutionCommands {
                 || !machine.canUseTerminal(player)) return failure(source, "unavailable");
         var rules = StellarEvolutionConfig.current();
         if (rules == null) return failure(source, "unavailable");
+        if (!operation.equals("status") && !operation.equals("structure") && !StellarEvolutionSavedData.canMutate()) {
+            source.sendFailure(Component.translatable(StarLifterTerminal.TEXT + "action.replay_locked"));
+            return 0;
+        }
         var evolution = machine.evolution();
         var data = StellarEvolutionSavedData.get(level.getServer());
         var site = evolution.site(level);
@@ -155,7 +159,6 @@ final class StellarEvolutionCommands {
             case "upgrade" -> {
                 var part = BlockPosArgument.getBlockPos(context, "part");
                 if (stage < 0 || !upgrade(player, machine, site, research, stage, part)) return failure(source, "requirements");
-                data.setDirty();
                 return success(source, "updated");
             }
             case "upgrade_many" -> {
@@ -172,13 +175,8 @@ final class StellarEvolutionCommands {
                         positions.add(part);
                     }
                 });
-                int upgraded = 0;
-                for (var part : positions) {
-                    if (upgraded == requested) break;
-                    if (upgrade(player, machine, site, research, stage, part)) upgraded++;
-                }
+                int upgraded = upgradeParts(player, machine, site, research, stage, positions, requested);
                 if (upgraded == 0) return failure(source, "requirements");
-                data.setDirty();
                 return success(source, "upgraded", upgraded);
             }
             case "connect", "discover" -> {
@@ -246,10 +244,35 @@ final class StellarEvolutionCommands {
     static boolean upgrade(ServerPlayer player, StarLifterControllerMachine machine,
                                    StellarEvolutionSavedData.Site site, StellarEvolutionProgress research,
                                    int stage, BlockPos part) {
+        return upgradeParts(player, machine, site, research, stage, java.util.List.of(part), 1) != 0;
+    }
+
+    private static int upgradeParts(ServerPlayer player, StarLifterControllerMachine machine,
+                                    StellarEvolutionSavedData.Site site, StellarEvolutionProgress research,
+                                    int stage, java.util.List<BlockPos> parts, int requested) {
+        if (!StellarEvolutionSavedData.canMutate()) return 0;
         var level = player.serverLevel();
+        var data = StellarEvolutionSavedData.get(level.getServer());
+        try (var journal = new StellarPortJournal()) {
+            int upgraded = 0;
+            for (var part : parts) {
+                if (upgradePart(player, machine, site, research, stage, part, journal) && ++upgraded == requested) break;
+            }
+            if (upgraded != 0) data.commit(level, StellarEvolutionSavedData.Commit.UPGRADE, journal);
+            return upgraded;
+        } catch (RuntimeException failure) {
+            throw data.abort(level, StellarEvolutionSavedData.Commit.UPGRADE, failure);
+        }
+    }
+
+    private static boolean upgradePart(ServerPlayer player, StarLifterControllerMachine machine,
+                                       StellarEvolutionSavedData.Site site, StellarEvolutionProgress research,
+                                       int stage, BlockPos part, StellarPortJournal journal) {
+        var level = player.serverLevel();
+        if (!level.hasChunkAt(part) || !level.mayInteract(player, part)) return false;
         boolean controller = machine.getPos().equals(part);
         char symbol = StarLifterStructure.symbolAt(machine.getPos(), machine.getFrontFacing(), part);
-        if (StarLifterStructure.role(symbol) == null || !level.hasChunkAt(part)) return false;
+        if (StarLifterStructure.role(symbol) == null) return false;
         var state = level.getBlockState(part);
         if (!controller && (!state.hasProperty(StellarTierBlock.TIER) || !StarLifterStructure.matches(symbol, state))) return false;
         int tier = controller ? site.controllerTier : state.getValue(StellarTierBlock.TIER);
@@ -259,13 +282,22 @@ final class StellarEvolutionCommands {
         var inventory = player.getInventory();
         for (var stack : inventory.items) {
             if (!stack.is(material)) continue;
+            if (!controller && !level.setBlock(part, state.setValue(StellarTierBlock.TIER, tier + 1), 3)) return false;
+            int count = stack.getCount();
+            journal.watchUpgrade(player, controller ? null : part, () -> {
+                stack.setCount(count);
+                inventory.setChanged();
+                if (controller) {
+                    site.controllerTier = tier;
+                    machine.synchronizeMaterialTier(level);
+                } else {
+                    level.setBlock(part, state, 3);
+                }
+                machine.evolution().structureChanged();
+            });
             if (controller) {
                 site.controllerTier = tier + 1;
                 machine.synchronizeMaterialTier(level);
-            }
-            else {
-                if (!level.mayInteract(player, part)) return false;
-                if (!level.setBlock(part, state.setValue(StellarTierBlock.TIER, tier + 1), 3)) return false;
             }
             stack.shrink(1);
             inventory.setChanged();

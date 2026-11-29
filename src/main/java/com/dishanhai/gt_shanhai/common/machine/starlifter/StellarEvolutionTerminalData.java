@@ -229,7 +229,7 @@ final class StellarEvolutionTerminalData {
                 if (effect.equals("research")) {
                     var rate = configuration.recipe().researchRate();
                     for (var star : StellarEvolutionRuntime.activeStars(data, site, rules, progress, stage).stream()
-                            .map(s -> new ResearchSource(s.artificial() ? "artificial" : rules.starTypes().get(s.type()).id(),
+                            .map(s -> new ResearchSource(s.typeId(),
                                     s.researchFactor(rules))).distinct().toList()) {
                         steps.add("star_factor", star.id(), rate, star.factor(), rate.multiply(star.factor()));
                     }
@@ -514,7 +514,7 @@ final class StellarEvolutionTerminalData {
             boolean available = operating >= star.requiredStage(rules);
             var reserve = star.reserve();
             tag.putUUID("id", id);
-            tag.putString("type", star.artificial() ? "artificial" : rules.starTypes().get(star.type()).id());
+            tag.putString("type", star.typeId());
             tag.putBoolean("available", available);
             tag.putString("original", reserve.original().toString());
             tag.putString("remaining", reserve.remaining().toString());

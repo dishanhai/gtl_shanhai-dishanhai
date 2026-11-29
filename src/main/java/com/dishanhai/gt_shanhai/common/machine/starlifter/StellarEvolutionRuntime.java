@@ -31,7 +31,6 @@ final class StellarEvolutionRuntime {
     private StarLifterVisualState.Mode visualMode = StarLifterVisualState.Mode.IDLE;
     private int visualLoad;
     private int visualProgress;
-    private boolean catalystsAligned;
     private final int[] collectorTiers = new int[StellarReserve.DEPTHS];
 
     int collectorInterlocks(int activeTier) {
@@ -62,6 +61,25 @@ final class StellarEvolutionRuntime {
     private StellarHarvestRecipe harvest;
     private Configuration cached;
 
+    record ActiveHarvest(GTRecipe recipe, int progress, int duration, long energyPerTick,
+                         long parallels,
+                         net.minecraft.resources.ResourceLocation id, StarLifterVisualState.Mode mode) {}
+
+    ActiveHarvest activeHarvest(ServerLevel level, StellarEvolutionSavedData.Site site) {
+        var rules = StellarEvolutionConfig.current();
+        var plan = harvest(level, site.harvestRecipe);
+        if (rules == null || plan == null || !machine.isStructureAvailable()) return null;
+        var data = StellarEvolutionSavedData.get(level.getServer());
+        var configuration = configure(rules, structure(level, site), data.progress(site.owner), plan);
+        if (configuration.stage < StellarEvolutionConfig.harvestRecipes().getOrDefault(site.harvestRecipe, Integer.MAX_VALUE)) {
+            return null;
+        }
+        return new ActiveHarvest(plan.source(), Math.min(site.progress, configuration.duration), configuration.duration,
+                StellarBatchLedger.capacity(configuration.recipe.energy().divide(BigInteger.valueOf(configuration.duration)), ONE),
+                site.lastParallel,
+                site.harvestRecipe, visualMode(level.getGameTime()));
+    }
+
     record Configuration(StellarEvolutionRules rules, StellarStructureTiers structure, long researchRevision,
                                  StellarHarvestRecipe plan, int stage, long parallel, int duration,
                                  StellarBatchLedger.Recipe<appeng.api.stacks.AEKey> recipe, BigInteger outputCapacity) {}
@@ -77,6 +95,7 @@ final class StellarEvolutionRuntime {
     }
 
     StellarEvolutionSavedData.Site claim(ServerLevel level, UUID owner) {
+        if (!StellarEvolutionSavedData.canMutate()) return null;
         var center = BlockPos.containing(StarLifterStructure.center(machine.getPos(), machine.getFrontFacing()));
         var data = StellarEvolutionSavedData.get(level.getServer());
         var site = data.claim(position(level), GlobalPos.of(level.dimension(), center),
@@ -120,7 +139,7 @@ final class StellarEvolutionRuntime {
         });
         structure = snapshot;
         var rules = StellarEvolutionConfig.current();
-        if (rules != null) {
+        if (rules != null && StellarEvolutionSavedData.canMutate()) {
             var data = StellarEvolutionSavedData.get(level.getServer());
             var progress = data.progress(site.owner);
             var records = site.certifications.copy();
@@ -134,6 +153,7 @@ final class StellarEvolutionRuntime {
     }
 
     void tick(ServerLevel level, StellarEvolutionSavedData.Site site) {
+        if (!StellarEvolutionSavedData.canMutate()) return;
         long tick = level.getGameTime();
         visualTick = tick;
         visualMode = StarLifterVisualState.Mode.IDLE;
@@ -147,10 +167,26 @@ final class StellarEvolutionRuntime {
         var plan = harvest(level, site.harvestRecipe);
         if (plan == null) return;
 
-        boolean transferTick = level.getGameTime() % 4 == 0;
-        if (!site.holdOutput && transferTick) flush(level, data, site, plan);
+        if (tick % 4 != 0) {
+            advance(level, data, site, rules, research, plan, null);
+            return;
+        }
+        try (var journal = new StellarPortJournal()) {
+            advance(level, data, site, rules, research, plan, journal);
+            if (journal.requiresCheckpoint()) data.commit(level, TRANSFER, journal);
+        } catch (RuntimeException failure) {
+            throw data.abort(level, TRANSFER, failure);
+        }
+    }
+
+    private void advance(ServerLevel level, StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
+                         StellarEvolutionRules rules, StellarEvolutionProgress research, StellarHarvestRecipe plan,
+                         StellarPortJournal journal) {
+        long tick = level.getGameTime();
+        boolean transferTick = journal != null;
+        if (transferTick && !site.holdOutput) flush(site, plan, journal);
         var snapshot = structure(level, site);
-        if (level.getGameTime() % 20 == 0 && research.processQueue(rules, snapshot)) data.commit(level, RESEARCH);
+        if (transferTick && tick % 20 == 0 && research.processQueue(rules, snapshot)) journal.checkpoint();
         var configuration = configure(rules, snapshot, research, plan);
         var stage = configuration.stage;
         if (stage < StellarEvolutionConfig.harvestRecipes().getOrDefault(site.harvestRecipe, Integer.MAX_VALUE)) return;
@@ -161,15 +197,19 @@ final class StellarEvolutionRuntime {
         visualMode = StarLifterVisualState.Mode.SCANNING;
         var demand = BigInteger.valueOf(requested);
 
-        // Buffer bounded tranches from the physical hatches so IO remains finite on every tick.
-        if (transferTick) catalystsAligned = plan.catalystsMatch(machine);
-        boolean aligned = catalystsAligned;
-        if (transferTick && aligned) {
-            importInputs(level, data, site, plan, recipe, demand);
+        visualProgress = StarLifterVisualState.telemetryLevel(site.progress, configuration.duration);
+        if (!transferTick && site.progress >= configuration.duration) {
+            if (site.lastParallel == 0) applyVisualLimit(site.lastLimit);
+            return;
         }
+        if (!transferTick && site.stock.energy().compareTo(recipe.energy()) < 0) return;
+        if (!plan.catalystsMatch(machine)) return;
+
+        // Only draw or advance while the current recipe's circuit is present.
         if (transferTick) {
+            importInputs(site, plan, recipe, demand, journal);
             var neededEu = recipe.energy().multiply(demand).subtract(site.stock.energy()).max(ZERO);
-            debitEnergy(level, data, site, StellarBatchLedger.capacity(neededEu, ONE));
+            debitEnergy(site, StellarBatchLedger.capacity(neededEu, ONE), journal);
         }
 
         boolean advancing = site.progress < configuration.duration && site.stock.energy().compareTo(recipe.energy()) >= 0;
@@ -178,16 +218,13 @@ final class StellarEvolutionRuntime {
             data.setDirty();
         }
         visualProgress = StarLifterVisualState.telemetryLevel(site.progress, configuration.duration);
-        if (aligned && advancing) {
+        if (advancing) {
             long recent = settledTick != Long.MIN_VALUE && tick - settledTick <= (long) configuration.duration + 4
                     ? site.lastParallel : 0;
             visualLoad = StarLifterVisualState.throughputLevel(Math.max(1, Math.min(requested, recent)), configuration.duration);
             visualMode = StarLifterVisualState.extractionMode(visualLoad);
         }
-        if (site.progress < configuration.duration || !transferTick || !aligned) {
-            if (aligned && site.progress >= configuration.duration && site.lastParallel == 0) applyVisualLimit(site.lastLimit);
-            return;
-        }
+        if (site.progress < configuration.duration || !transferTick) return;
 
         var targets = targets(data, site, configuration, research);
         long minimum = site.requireFullBatch ? site.userLimit : 1;
@@ -203,7 +240,7 @@ final class StellarEvolutionRuntime {
             visualLoad = StarLifterVisualState.throughputLevel(result.parallel(), configuration.duration);
             visualMode = StarLifterVisualState.extractionMode(visualLoad);
             site.progress = 0;
-            data.commit(level, SETTLEMENT);
+            journal.checkpoint();
         } else {
             applyVisualLimit(site.lastLimit);
         }
@@ -224,6 +261,7 @@ final class StellarEvolutionRuntime {
         int stage = configuration.stage;
         var activeTargets = activeStars(data, site, rules, research, stage);
         int count = activeTargets.size();
+        if (count == 0) return List.of();
         int cursor = (int) (site.stock.sequence() % count);
         var targets = new ArrayList<StellarBatchLedger.Target>(count);
         for (int i = 0; i < count; i++) {
@@ -238,45 +276,44 @@ final class StellarEvolutionRuntime {
         var activeTargets = site.targets.stream().map(data::star).filter(star -> star.requiredStage(rules) <= stage
                         && (!star.artificial() || StellarHarvestRecipe.ID.equals(site.harvestRecipe)))
                 .limit(connectionLimit(research, rules, stage)).toList();
-        return activeTargets.isEmpty() ? List.of(data.star(site.home)) : activeTargets;
+        if (!activeTargets.isEmpty()) return activeTargets;
+        var home = data.star(site.home);
+        return home.requiredStage(rules) <= stage && (!home.artificial() || StellarHarvestRecipe.ID.equals(site.harvestRecipe))
+                ? List.of(home) : List.of();
     }
 
-    private void importInputs(ServerLevel level, StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
-                              StellarHarvestRecipe plan, StellarBatchLedger.Recipe<AEKey> recipe, BigInteger demand) {
-        try (var journal = new StellarPortJournal()) {
-            var receipts = new LinkedHashMap<AEKey, Long>();
-            for (var input : recipe.inputs().entrySet()) {
-                var missing = input.getValue().multiply(demand).subtract(site.stock.inputs().getOrDefault(input.getKey(), ZERO));
-                long requested = StellarBatchLedger.capacity(missing.max(ZERO), ONE);
-                long moved = plan.move(machine, IO.IN, input.getKey(), requested, journal);
-                if (moved < 0 || moved > requested) throw new IllegalStateException("Invalid stellar input receipt");
-                if (moved > 0) receipts.put(input.getKey(), moved);
-            }
-            if (receipts.isEmpty()) return;
-            receipts.forEach(site.stock::depositInput);
-            data.commit(level, INPUT, journal);
+    private void importInputs(StellarEvolutionSavedData.Site site, StellarHarvestRecipe plan,
+                              StellarBatchLedger.Recipe<AEKey> recipe, BigInteger demand, StellarPortJournal journal) {
+        var receipts = new LinkedHashMap<AEKey, Long>();
+        for (var input : recipe.inputs().entrySet()) {
+            var missing = input.getValue().multiply(demand).subtract(site.stock.inputs().getOrDefault(input.getKey(), ZERO));
+            long requested = StellarBatchLedger.capacity(missing.max(ZERO), ONE);
+            long moved = plan.move(machine, IO.IN, input.getKey(), requested, journal);
+            if (moved < 0 || moved > requested) throw new IllegalStateException("Invalid stellar input receipt");
+            if (moved > 0) receipts.put(input.getKey(), moved);
         }
+        if (receipts.isEmpty()) return;
+        receipts.forEach(site.stock::depositInput);
+        journal.portReceipt();
     }
 
-    private void debitEnergy(ServerLevel level, StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site, long requested) {
+    private void debitEnergy(StellarEvolutionSavedData.Site site, long requested, StellarPortJournal journal) {
         if (requested <= 0) return;
-        try (var journal = new StellarPortJournal()) {
-            long remaining = requested;
-            for (var part : machine.getParts()) {
-                var hatch = localEnergyHatch(part);
-                if (hatch == null) continue;
-                long draw = Math.min(remaining, hatch.energyContainer.getEnergyStored());
-                if (draw <= 0) continue;
-                journal.watch(hatch);
-                long received = hatch.energyContainer.removeEnergy(draw);
-                if (received < 0 || received > draw) throw new IllegalStateException("Invalid stellar energy receipt");
-                remaining -= received;
-                if (remaining == 0) break;
-            }
-            if (remaining == requested) return;
-            site.stock.depositEnergy(requested - remaining);
-            data.commit(level, DEBIT, journal);
+        long remaining = requested;
+        for (var part : machine.getParts()) {
+            var hatch = localEnergyHatch(part);
+            if (hatch == null) continue;
+            long draw = Math.min(remaining, hatch.energyContainer.getEnergyStored());
+            if (draw <= 0) continue;
+            journal.watch(hatch);
+            long received = hatch.energyContainer.removeEnergy(draw);
+            if (received < 0 || received > draw) throw new IllegalStateException("Invalid stellar energy receipt");
+            remaining -= received;
+            if (remaining == 0) break;
         }
+        if (remaining == requested) return;
+        site.stock.depositEnergy(requested - remaining);
+        journal.portReceipt();
     }
 
     private static EnergyHatchPartMachine localEnergyHatch(IMultiPart part) {
@@ -397,23 +434,21 @@ final class StellarEvolutionRuntime {
         return research.applyEffect(rules, stage, "synergy", base, trace);
     }
 
-    private void flush(ServerLevel level, StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site, StellarHarvestRecipe plan) {
+    private void flush(StellarEvolutionSavedData.Site site, StellarHarvestRecipe plan, StellarPortJournal journal) {
         if (site.stock.outputs().isEmpty()) return;
         var keys = new ArrayList<>(site.stock.outputs().keySet());
         int visits = Math.min(EXPORT_KEYS_PER_PASS, keys.size());
-        try (var journal = new StellarPortJournal()) {
-            var receipts = new LinkedHashMap<AEKey, Long>();
-            for (int i = 0; i < visits; i++) {
-                var key = keys.get(Math.floorMod(site.exportCursor++, keys.size()));
-                long requested = StellarBatchLedger.capacity(site.stock.outputs().get(key), ONE);
-                long moved = plan.move(machine, IO.OUT, key, requested, journal);
-                if (moved < 0 || moved > requested) throw new IllegalStateException("Invalid stellar output receipt");
-                if (moved > 0) receipts.put(key, moved);
-            }
-            if (receipts.isEmpty()) return;
-            receipts.forEach((key, moved) -> site.stock.flushOutput(key, moved, ignored -> moved));
-            data.commit(level, OUTPUT, journal);
+        var receipts = new LinkedHashMap<AEKey, Long>();
+        for (int i = 0; i < visits; i++) {
+            var key = keys.get(Math.floorMod(site.exportCursor++, keys.size()));
+            long requested = StellarBatchLedger.capacity(site.stock.outputs().get(key), ONE);
+            long moved = plan.move(machine, IO.OUT, key, requested, journal);
+            if (moved < 0 || moved > requested) throw new IllegalStateException("Invalid stellar output receipt");
+            if (moved > 0) receipts.put(key, moved);
         }
+        if (receipts.isEmpty()) return;
+        receipts.forEach((key, moved) -> site.stock.flushOutput(key, moved, ignored -> moved));
+        journal.portReceipt();
     }
 
     StellarHarvestRecipe harvest(ServerLevel level) { return harvest(level, StellarHarvestRecipe.ID); }
@@ -477,9 +512,8 @@ final class StellarEvolutionRuntime {
             if (plan != null) {
                 summary.putString("harvestName", plan.source().data.getString("channel"));
                 summary.putString("harvestId", site.harvestRecipe.toString());
-                if (stage >= StellarEvolutionConfig.harvestRecipes().getOrDefault(site.harvestRecipe, Integer.MAX_VALUE)) {
-                    summary.putInt("harvestDuration", configure(rules, snapshot, research, plan).duration());
-                }
+                var active = activeHarvest(level, site);
+                if (active != null) summary.putInt("harvestDuration", active.duration());
                 for (var key : plan.settlement().inputs().keySet()) {
                     if (parts.stream().noneMatch(part -> StellarHarvestRecipe.supportsBufferedInput(part, key))) {
                         summary.putBoolean(key instanceof AEFluidKey ? "missingFluidHatch" : "missingItemBus", true);
@@ -493,7 +527,7 @@ final class StellarEvolutionRuntime {
         summary.putInt("targets", site.targets.size());
         summary.putInt("connections", stage < 0 ? 0 : connectionLimit(research, rules, stage));
         summary.putInt("inputKeys", site.stock.inputs().size());
-        summary.putInt("starType", star.type());
+        summary.putInt("starType", Math.max(0, StarLifterVisualState.spectrum(star.typeId()) - 1));
         summary.putInt("starReservePermille", reserve.original().signum() == 0 ? 0 :
                 reserve.remaining().multiply(BigInteger.valueOf(1000)).divide(reserve.original()).intValueExact());
         summary.putString("energyBuffered", site.stock.energy().toString());

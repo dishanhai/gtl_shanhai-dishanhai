@@ -13,7 +13,16 @@ enum StarLifterTerminalSounds {
     ADJUST("adjust", .43f), FOCUS("focus", .46f),
     ENABLE("enable", .48f), DISABLE("disable", .48f),
     SUBMIT("submit", .45f), SUCCESS("success", .60f), REJECT("reject", .55f),
-    BOOT("boot", .54f);
+    BOOT("boot", .54f),
+    TREE_ENTER("research.enter", .60f), TREE_EXIT("research.exit", .48f),
+    TREE_FOCUS("research.focus", .34f), TREE_SELECT("research.select", .49f),
+    TREE_LOCKED("research.locked", .49f), TREE_BACK("research.back", .43f),
+    TREE_ZOOM("research.zoom", .36f), TREE_CENTER("research.center", .46f),
+    TREE_ROUTE("research.route", .49f), TREE_GATE("research.gate", .52f),
+    TREE_SUBMIT("research.submit", .48f), TREE_COMPUTE("research.compute", .46f),
+    TREE_CANCEL("research.cancel", .43f), TREE_UNLOCK("research.unlock", .65f),
+    TREE_BREAKTHROUGH("research.breakthrough", .65f),
+    TREE_UPGRADE("research.upgrade", .60f), TREE_LEGACY("research.legacy", .59f);
 
     private final SoundEvent sound;
     private final float volume;
@@ -37,7 +46,15 @@ enum StarLifterTerminalSounds {
     }
 
     void research(float pitch) {
-        float gain = com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.researchVolume();
-        if (gain > 0) Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, volume * gain));
+        startResearch(pitch);
+    }
+
+    @org.jetbrains.annotations.Nullable
+    SimpleSoundInstance startResearch(float pitch) {
+        float gain = ShanhaiUiClientConfig.researchVolume();
+        if (gain <= 0) return null;
+        var instance = SimpleSoundInstance.forUI(sound, pitch, volume * gain);
+        Minecraft.getInstance().getSoundManager().play(instance);
+        return instance;
     }
 }

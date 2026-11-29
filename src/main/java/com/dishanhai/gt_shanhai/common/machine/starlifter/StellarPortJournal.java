@@ -4,6 +4,8 @@ import com.dishanhai.gt_shanhai.mixin.replay.ShanhaiChunkStorageAccessor;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -11,6 +13,7 @@ import net.minecraft.world.level.chunk.storage.ChunkSerializer;
 import net.minecraft.world.level.chunk.storage.IOWorker;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 
@@ -20,7 +23,26 @@ import java.util.LinkedHashSet;
  */
 final class StellarPortJournal implements AutoCloseable {
     private final LinkedHashMap<BlockEntity, CompoundTag> before = new LinkedHashMap<>();
+    private final LinkedHashSet<ChunkPos> changedBlocks = new LinkedHashSet<>();
+    private final ArrayList<Runnable> rollback = new ArrayList<>();
+    private ServerPlayer player;
+    private boolean checkpoint;
+    private boolean portReceipt;
     private boolean committed;
+
+    void checkpoint() { checkpoint = true; }
+    boolean requiresCheckpoint() { return checkpoint; }
+    void portReceipt() { checkpoint = portReceipt = true; }
+    boolean hasPortReceipt() { return portReceipt; }
+
+    void watchUpgrade(ServerPlayer player, BlockPos changedBlock, Runnable restore) {
+        this.player = player;
+        if (changedBlock != null) changedBlocks.add(new ChunkPos(changedBlock));
+        rollback.add(restore);
+        checkpoint();
+    }
+
+    ServerPlayer player() { return player; }
 
     void watch(MetaMachine machine) {
         var entity = (BlockEntity) machine.getHolder();
@@ -28,7 +50,7 @@ final class StellarPortJournal implements AutoCloseable {
     }
 
     ListTag snapshot(ServerLevel level) {
-        var positions = new LinkedHashSet<ChunkPos>();
+        var positions = new LinkedHashSet<>(changedBlocks);
         before.forEach((entity, old) -> {
             if (old.equals(entity.saveWithFullMetadata())) return;
             entity.setChanged();
@@ -49,7 +71,9 @@ final class StellarPortJournal implements AutoCloseable {
 
     @Override
     public void close() {
-        if (!committed) before.forEach((entity, old) -> {
+        if (committed) return;
+        for (int i = rollback.size() - 1; i >= 0; i--) rollback.get(i).run();
+        before.forEach((entity, old) -> {
             if (!old.equals(entity.saveWithFullMetadata())) {
                 entity.load(old);
                 entity.setChanged();
