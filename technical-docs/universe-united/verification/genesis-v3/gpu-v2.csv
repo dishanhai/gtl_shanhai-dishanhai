@@ -1,0 +1,7 @@
+NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2 / 3.3.0 NVIDIA 621.24
+case,frames,cpu_p50_ms,cpu_p95_ms,cpu_p99_ms,gpu_p50_ms,gpu_p95_ms,gpu_p99_ms,first_submit_ms
+1080p-standard,300,1.050,1.837,2.463,0.896,2.937,4.938,98.042
+1440p-full,300,0.798,1.362,2.186,0.718,2.727,3.495,1.867
+2160p-standard,300,0.893,1.637,2.954,1.087,2.818,3.699,2.157
+portrait-low,300,0.605,1.087,1.682,0.523,1.919,2.871,1.112
+small-reduced,300,0.058,0.137,0.203,0.019,0.595,0.994,1.160
