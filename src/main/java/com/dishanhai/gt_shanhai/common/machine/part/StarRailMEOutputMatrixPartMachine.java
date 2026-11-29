@@ -78,6 +78,11 @@ public class StarRailMEOutputMatrixPartMachine extends ReliableMEAsyncOutputPart
     }
 
     @Override
+    public String getAeOutputModeId() {
+        return outputMode.name();
+    }
+
+    @Override
     public int getAeFailedKeyCooldowns() {
         return failedKeyCooldownUntil.size();
     }

@@ -38,6 +38,10 @@ public interface DShanhaiAENetworkMachine extends IGridConnectedMachine {
         return "";
     }
 
+    default String getAeOutputModeId() {
+        return "";
+    }
+
     default int getAeFailedKeyCooldowns() {
         return -1;
     }
