@@ -3,7 +3,7 @@ package com.shanhai.client.compat;
 import com.gtladd.gtladditions.client.RenderMode;
 import com.gtladd.gtladditions.client.render.machine.antichrist.AntichristDeferredRenderer;
 import com.gtladd.gtladditions.client.render.machine.antichrist.AntichristRenderProfile;
-import com.gtladd.gtladditions.common.machine.multiblock.structure.RingStructure;
+import com.gtladd.gtladditions.common.machine.multiblock.structure.layout.AntichristBlockLayout;
 import com.gtladd.gtladditions.utils.CommonUtils;
 import com.shanhai.ShanhaiMod;
 import com.shanhai.config.ShanhaiConfig;
@@ -390,7 +390,12 @@ public final class GtlAddClientCompat {
         int skippedAir = 0;
         int skippedUnloaded = 0;
 
-        for (String[][] ring : RingStructure.INSTANCE.getRINGS()) {
+        // gtladditions 3.6.x 删除了 RingStructure；同一份环数据搬进了新版的结构布局架构
+        // `common.machine.multiblock.structure.layout.AntichristBlockLayout`。
+        // 它的 getRINGS() 与旧 RingStructure.getRINGS() 返回描述符逐字相同
+        // （`()[[[Ljava/lang/String;`，内部同样是 Kotlin Lazy 委托，javap -c 实证）
+        // ⇒ 直接问它，与上游【当前】实现同源；不再写死 rings/*.bin 的文件名。
+        for (String[][] ring : AntichristBlockLayout.INSTANCE.getRINGS()) {
             int w = ring.length;
             int h = ring[0].length;
             int d = ring[0][0].length();
@@ -1102,6 +1107,11 @@ public final class GtlAddClientCompat {
                                           Direction facing, Vec3 starPos,
                                           float colorR, float colorG, float colorB,
                                           float starRadius, float beamAlpha) {
+        // gtladditions 3.6.x 的 AntichristRenderProfile：`float tick` → `double tick`，
+        // 并新拆出第 11 个参数 `starRotationDegrees`（星体自转角）。
+        // 旧版没有这个字段，自转是渲染器里拿 tick 现算的 —— 旧 `AntichristStarRenderer` 字节码是
+        // `2.6f * profile.getTick() % 360000.0f`。这里按同一公式折算，保证转速与旧版逐值一致。
+        float starRotationDegrees = isWorking ? (float) (continuousTick * 2.6D % 360000.0D) : 0F;
         AntichristRenderProfile profile = new AntichristRenderProfile(
                 continuousTick,
                 isWorking,
@@ -1110,7 +1120,17 @@ public final class GtlAddClientCompat {
                 starPos,
                 colorR, colorG, colorB,
                 starRadius,
-                beamAlpha);
-        AntichristDeferredRenderer.INSTANCE.enqueue(blockEntity, profile);
+                beamAlpha,
+                starRotationDegrees);
+        // 新版 enqueue 多两个 boolean：`(登记进环表, 本帧是否排进渲染)`。
+        // 🔴 第一个必须传 **false**：gtladditions 3.6.x 的
+        // `AntichristDeferredRenderer.onRenderLevelStage` 会【无条件】遍历 `ringEntries`、
+        // 对每个 entry 调 `renderRings(...)`（javap -c 实证，**没有 ForgeOfTheAntichrist 类型判断**，
+        // 而旧版那条路径只 checkcast Entry、没有 renderRings 调用）。
+        // 传 true 就等于让上游替我们的机器画一份环，与本类经 `PrimordialOmegaEngineRingBuffer`
+        // 自绘的环几乎共面 ⇒ 大面积 z-fighting 条纹（2026-11-28 实机）。
+        // 环由我们自己画（自己烘几何、自己管藏块台账），上游只负责星体/光束。
+        // 第二个 boolean = 本帧是否要渲染，机器在工作时才画。
+        AntichristDeferredRenderer.INSTANCE.enqueue(blockEntity, profile, false, isWorking);
     }
 }

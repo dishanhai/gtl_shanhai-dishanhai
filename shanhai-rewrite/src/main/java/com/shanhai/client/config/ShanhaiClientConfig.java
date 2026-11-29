@@ -3,6 +3,8 @@ package com.shanhai.client.config;
 import com.shanhai.ShanhaiMod;
 import com.shanhai.client.holo.ShanhaiHoloPersist;
 import com.shanhai.client.holo.ShanhaiHoloSurroundTuning;
+// [kerr] 段的 16 个参数名 / 区间 / 默认值，以及质量档与背景枚举 —— 全部来自这一个类（唯一真源）。
+import com.shanhai.client.render.blackhole.kerr.KerrRenderConfig;
 
 import net.minecraftforge.common.ForgeConfigSpec;
 
@@ -151,6 +153,21 @@ public final class ShanhaiClientConfig {
     private static final ForgeConfigSpec.BooleanValue HOSTFX_STAR_FIELD;
     /** 2026-11-22 追加：结构闪电开关（④ 移植件）。 */
     private static final ForgeConfigSpec.BooleanValue HOSTFX_STRUCTURE_LIGHTNING;
+
+    // ═════════════════════════════ 2026-11-28 追加：[kerr] 克尔/白洞渲染段 ═════════════════════════════
+    //  🔴 为什么这一节在【客户端】配置：读它的全是客户端渲染（KerrControls / KerrLensRenderer），
+    //     服务端一处不读；与 [debug] / [hostfx] 同一理由。
+    //  🔴 为什么这些键的 min/max/默认值直接取 KerrRenderConfig.Parameter 的字段而不写字面量：
+    //     那 16 个数字是【唯一真源】（着色器契约、采样率决策、离线探针都读它）。
+    //     在这里各抄一遍 ⇒ 以后改一处忘一处，而且"抄错了"是完全静默的（只是画面不对，不报错）。
+    /** {@code [kerr] enabled} —— 克尔/白洞那一路的<b>一票否决</b>（默认 true；只在 mode=1/2 时被读）。 */
+    private static final ForgeConfigSpec.BooleanValue KERR_ENABLED;
+    /** 16 个光学参数（键名 = {@code Parameter#name().toLowerCase(Locale.ROOT)}），顺序无关。 */
+    private static final java.util.EnumMap<KerrRenderConfig.Parameter, ForgeConfigSpec.DoubleValue> KERR_PARAMS =
+            new java.util.EnumMap<>(KerrRenderConfig.Parameter.class);
+    private static final ForgeConfigSpec.EnumValue<KerrRenderConfig.Quality> KERR_QUALITY;
+    private static final ForgeConfigSpec.EnumValue<KerrRenderConfig.Background> KERR_BACKGROUND;
+    private static final ForgeConfigSpec.BooleanValue KERR_REVERSE_DISK;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -358,6 +375,53 @@ public final class ShanhaiClientConfig {
                 .define("structureLightning", true);
 
         b.pop();   // hostfx
+
+        // ═══════════════════════════════════════════════════════════════════════════════════
+        //  [kerr] —— 黑洞渲染模式 1（克尔）/ 2（白洞）那一套的 16 个光学参数
+        //
+        //  🔴 这一节【只在 mode=1/2 时才被读】（BlackHoleModes.effectiveMode()==KERR 才走到
+        //     KerrLensRenderer / KerrControls）。mode=0（默认档 = 我们的解析透镜）一条都不读
+        //     —— 见实现报告 §7 的"mode=0 逐像素不变"自证。
+        //  🔴 键名/类型/默认值/区间逐条等于上游 GuixuClientConfig 的 [kerr] 段：
+        //     键名 = Parameter#name().toLowerCase(ROOT)，默认 = initial，区间 = [min, max]。
+        //  ⚠️ 改完要重启游戏（Forge 配置文件只在启动时加载）；改坏了最坏后果 = 克尔那一档观感不对，
+        //     mode=0 完全不受影响。
+        // ═══════════════════════════════════════════════════════════════════════════════════
+        b.comment("黑洞渲染模式「克尔」（机器面板「渲染参数 → 黑洞渲染」切到克尔/白洞时才生效）的光学参数。",
+                        "默认档「我们的」（解析透镜）【一条都不读】本段 ⇒ 这些值改坏了也不影响默认画面。",
+                        "16 个参数的范围与默认值取自 KerrRenderConfig.Parameter（唯一真源）。",
+                        "⚠️ 改完要重启游戏（Forge 配置文件只在启动时加载）。")
+                .push("kerr");
+
+        KERR_ENABLED = b.comment("克尔/白洞渲染的总开关（默认 true）。",
+                        "false ⇒ 即使面板切到「克尔」，也【不画】克尔，直接回落「我们的」那一档",
+                        "       （日志 [SHANHAI-BH-KERR] skip=config-disabled）。",
+                        "只影响 mode=1/2；mode=0 时这条被读都不会被读到。")
+                .define("enabled", true);
+
+        for (KerrRenderConfig.Parameter parameter : KerrRenderConfig.Parameter.values()) {
+            // 键名与他上游的 [kerr] 段逐字一致（GuixuClientConfig 里也是 name().toLowerCase(ROOT)）
+            final String key = parameter.name().toLowerCase(java.util.Locale.ROOT);
+            KERR_PARAMS.put(parameter, b.comment("克尔光学参数 " + parameter.name()
+                            + "（默认 " + parameter.initial + "，范围 [" + parameter.min + ", " + parameter.max + "]）。")
+                    .defineInRange(key, parameter.initial, parameter.min, parameter.max));
+        }
+
+        KERR_QUALITY = b.comment("质量档（8 档，默认 ADAPTIVE）：决定 trace 渲染缩放 / 误差容限 / 积分步数上限。",
+                        "ULTRA/HIGH/MEDIUM/LOW/ADAPTIVE/COMPATIBILITY/CINEMATIC/SCIENTIFIC 见 KerrRenderConfig.Quality。",
+                        "⚠️ COMPATIBILITY 会绕过逐像素积分走解析近似（exteriorWeight=1），画质最省也最不像克尔。")
+                .defineEnum("quality", KerrRenderConfig.Quality.ADAPTIVE);
+
+        KERR_BACKGROUND = b.comment("黑洞背后的天空从哪来（默认 WORLD）：",
+                        "WORLD  = 采样主目标已画好的世界（吃光影包的后期，与周围观感一致）；",
+                        "STARS  = 程序化星空；DARK = 纯黑。",
+                        "⚠️ 选 WORLD 才会去拷背景贴图（多一次 glCopyTexSubImage2D）。")
+                .defineEnum("background", KerrRenderConfig.Background.WORLD);
+
+        KERR_REVERSE_DISK = b.comment("吸积盘反向旋转（默认 false）。true ⇒ 盘与黑洞自旋反向（观感不同，物理上也合法）。")
+                .define("reverse_disk", false);
+
+        b.pop();   // kerr
 
         CLIENT_SPEC = b.build();
 
@@ -672,5 +736,82 @@ public final class ShanhaiClientConfig {
         } catch (Throwable t) {
             return fallback;
         }
+    }
+
+    // ═══════════════════════════ 🆕 2026-11-28 [kerr] 克尔/白洞渲染段（照上面那几个 getter 的形状） ═══════════════════════════
+    //
+    // 🔴 这一组【只在 mode=1/2（克尔/白洞）时被调用】：
+    //    调用者只有 KerrLensRenderer（画之前的开关闸门）与 KerrControls（每帧取 16 个参数）。
+    //    mode=0（默认档 = 我们的解析透镜）一条都不读 —— 这是"默认档逐像素不变"的依据之一。
+    // 🔴 全部兜底：配置还没加载 / 键被删 ⇒ 退回"与 KerrRenderConfig 里那个唯一真源相同的默认值"，
+    //    绝不抛（渲染线程上抛异常 = 直接崩游戏）。
+
+    /**
+     * {@code [kerr] enabled} —— 克尔/白洞的一票否决；读不到 ⇒ {@code true}（默认开）。
+     *
+     * <p>false ⇒ 面板切到「克尔」也不画克尔，直接回落我们那套（日志
+     * {@code [SHANHAI-BH-KERR] skip=config-disabled}）。
+     */
+    public static boolean kerrEnabled() {
+        try {
+            return KERR_ENABLED.get();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /**
+     * {@code [kerr] <参数名>} 的取值；读不到 ⇒ 该参数的 {@code initial}（= 上游默认）。
+     *
+     * <p>键名与上游 {@code GuixuClientConfig} 的 {@code [kerr]} 段逐字一致
+     * （{@code Parameter#name().toLowerCase(ROOT)}）。
+     */
+    public static double kerr(KerrRenderConfig.Parameter parameter) {
+        final ForgeConfigSpec.DoubleValue v = KERR_PARAMS.get(parameter);
+        return v == null ? parameter.initial : dv(v, parameter.initial);
+    }
+
+    /** {@code [kerr] quality}；读不到 ⇒ {@link KerrRenderConfig.Quality#ADAPTIVE}。 */
+    public static KerrRenderConfig.Quality kerrQuality() {
+        try {
+            return KERR_QUALITY.get();
+        } catch (Throwable t) {
+            return KerrRenderConfig.Quality.ADAPTIVE;
+        }
+    }
+
+    /** {@code [kerr] background}；读不到 ⇒ {@link KerrRenderConfig.Background#WORLD}。 */
+    public static KerrRenderConfig.Background kerrBackground() {
+        try {
+            return KERR_BACKGROUND.get();
+        } catch (Throwable t) {
+            return KerrRenderConfig.Background.WORLD;
+        }
+    }
+
+    /** {@code [kerr] reverse_disk}；读不到 ⇒ {@code false}（盘顺行）。 */
+    public static boolean kerrReverseDisk() {
+        try {
+            return KERR_REVERSE_DISK.get();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * <b>主机机器提供的自旋覆盖</b>（对应上游 {@code KerrControls} 里那一段：
+     * {@code if (!white && parameter == SPIN && BlackHoleTuning.hasHostCenter()) return
+     * BlackHoleTuning.kerrParameters().spin();}）。
+     *
+     * <p>🔴 <b>阶段一恒为 {@code NaN}（= 没有主机覆盖）</b>：我们的归墟机器类这一版
+     * <b>没有</b> {@code hostKerrSpin} 字段（那是阶段二的活，见取证报告 §11.2d）。
+     * 用 {@code NaN} 而不是 0 当哨兵：0 是 SPIN 的合法值（史瓦西），
+     * 拿 0 当"没有覆盖"会把克尔自旋悄悄钉死成 0。
+     *
+     * <p>放在配置类里而不是渲染类里：它是"机器状态对客户端参数的覆盖"，
+     * 与上面 5 个 toml 读口同一层语义（阶段二接线时把这里换成读 {@code HostFxState} 即可，调用方一行不动）。
+     */
+    public static double kerrHostSpin() {
+        return Double.NaN;
     }
 }

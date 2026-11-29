@@ -63,8 +63,20 @@ import java.util.List;
  * </pre>
  * <ul>
  *   <li>{@code slot} 是 <b>1 基</b>（= 用户看到的槽位号，= id 后缀）；内存里一律 0 基。</li>
- *   <li>{@code icon}：空串 = 用兜底（内置色块 {@code slot % 16}）；{@code builtin:K} = 指定第 K 号色块；
- *       {@code item:ns:id} = 借那个物品的图标。</li>
+ *   <li>{@code icon}：<b>四种形态</b>
+ *       <ul>
+ *         <li>空串 = 用兜底（内置色块 {@code slot % 16}）；</li>
+ *         <li>{@code builtin:K} = 指定第 K 号内置色块（{@code textures/item/reality_shell_K.png}）；</li>
+ *         <li>{@code item:ns:id} = 借那个物品的 BakedModel；</li>
+ *         <li>🆕 {@code tex:ns:path} = <b>直接指定一张贴图</b>（例如
+ *             {@code tex:shanhai:item/temporal_particle}）。{@code path} 是<b>图集 sprite id 的路径段</b>
+ *             —— 不带 {@code textures/}、不带 {@code .png}，且必须以 {@code item/} 或 {@code block/} 开头
+ *             （只有这两棵目录会被缝进方块/物品图集）。规则与校验见
+ *             {@link ShanhaiRealityTexIcon}。<b>这一形态的意义是：那张 png 可以躺在
+ *             {@code config/shanhai/} 里由 {@code ShanhaiConfigResourcePack} 挂成资源包
+ *             ⇒ 换图标不用改代码、不用重新构建 jar。</b></li>
+ *       </ul>
+ *       认不出的串一律归一成空串（= 退回兜底色块），绝不静默保留一个画不出来的值。</li>
  *   <li><b>只有"填过名字"的槽位才写进文件</b>：清空名字 = 这一条从文件里消失
  *       ⇒ 未定义槽位在创造栏 / JEI 里必然看不到（第 ⑧ 条）。</li>
  * </ul>
@@ -86,6 +98,21 @@ public final class ShanhaiRealityItemTable {
 
     /** 相对【游戏目录】的路径（与 {@code recipe_overrides.json} 同一处）。 */
     public static final String RELATIVE_PATH = "config/shanhai/creative_items.json";
+
+    /**
+     * 🆕 <b>本 mod 的 config 目录</b>（相对游戏目录）。
+     *
+     * <p>这不只是"数据文件放哪"—— 从 2026-11 起它还<b>同时是一个客户端资源包</b>：
+     * {@code com.shanhai.client.reality.ShanhaiConfigResourcePack} 把整个
+     * {@code <gameDir>/config/shanhai} 通过 {@code AddPackFindersEvent} 注册进
+     * {@code PackType.CLIENT_RESOURCES}，于是下面两种结构里的 png 都能被游戏直接认到：
+     * <pre>
+     *   config/shanhai/assets/shanhai/textures/item/x.png   ← 标准结构（PathPackResources 直接吃）
+     *   config/shanhai/textures/item/x.png                  ← 短路径（由 ShanhaiConfigPackResources 补前缀）
+     * </pre>
+     * 两棵树暴露出来的资源 id 完全相同（{@code shanhai:textures/item/x.png}）。
+     */
+    public static final String RELATIVE_DIR = "config/shanhai";
 
     public static final int SCHEMA_VERSION = 1;
     public static final String GENERATED_BY = "shanhai-0.1.0";
@@ -174,6 +201,18 @@ public final class ShanhaiRealityItemTable {
         final Path root = dataRootOverride;
         return (root != null ? root : GameDir.ROOT())
                 .resolve(RELATIVE_PATH).toAbsolutePath().normalize();
+    }
+
+    /**
+     * {@code <gameDir>/config/shanhai}（= 同时是客户端资源包的根，见 {@link #RELATIVE_DIR}）。
+     *
+     * <p>与 {@link #path()} 共用同一个数据根（含离线探针的覆盖），所以探针能在一棵临时目录里
+     * 完整复现"config 目录被当资源包"这条链路。
+     */
+    public static Path dir() {
+        final Path root = dataRootOverride;
+        return (root != null ? root : GameDir.ROOT())
+                .resolve(RELATIVE_DIR).toAbsolutePath().normalize();
     }
 
     /** 只给离线探针用的数据根目录（{@code null} = 恢复真实 GAMEDIR）。 */
@@ -447,7 +486,11 @@ public final class ShanhaiRealityItemTable {
                     + "non-empty name are listed here; clearing a name removes its entry and the item falls "
                     + "back to its default shell (the registered item itself is NEVER removed, so existing "
                     + "stacks keep working). icon: '' = builtin colour block (slot %% 16), 'builtin:K' = that "
-                    + "colour block, 'item:ns:id' = borrow that item's icon. Keys are 1-based slot numbers.";
+                    + "colour block, 'item:ns:id' = borrow that item's icon, 'tex:ns:path' = use a texture "
+                    + "sprite directly (path has no 'textures/' prefix and no '.png'; must start with 'item/' "
+                    + "or 'block/'), e.g. 'tex:shanhai:item/temporal_particle' - drop the png into "
+                    + "config/shanhai/assets/shanhai/textures/item/ (or config/shanhai/textures/item/) and "
+                    + "it is picked up WITHOUT rebuilding the mod. Keys are 1-based slot numbers.";
 
     // ------------------------------------------------------------------ 整表同步（多人）
 
@@ -541,7 +584,7 @@ public final class ShanhaiRealityItemTable {
         return "common";
     }
 
-    /** 图标串归一：空 / {@code builtin:K}（K 落在 0..15）/ {@code item:ns:id}；其余一律当空。 */
+    /** 图标串归一：空 / {@code builtin:K}（K 落在 0..15）/ {@code item:ns:id} / {@code tex:ns:path}；其余一律当空。 */
     public static String sanitizeIcon(String raw) {
         if (raw == null) {
             return "";
@@ -549,6 +592,12 @@ public final class ShanhaiRealityItemTable {
         final String v = raw.trim();
         if (v.isEmpty()) {
             return "";
+        }
+        // 🆕 第 4 种形态：直接指定一张贴图（可以落在 config 资源包里 ⇒ 不用重新构建）
+        // 规则与校验集中在 ShanhaiRealityTexIcon（那个类不碰运行期，可离线自检）。
+        // 🔴 这一分支只认 "tex:" 开头，下面三种既有形态的分支一行未动 ⇒ 行为 100% 不变。
+        if (ShanhaiRealityTexIcon.isTex(v)) {
+            return ShanhaiRealityTexIcon.normalize(v);
         }
         if (v.startsWith("builtin:")) {
             try {
@@ -595,7 +644,7 @@ public final class ShanhaiRealityItemTable {
     public static String selfCheck() {
         final StringBuilder bad = new StringBuilder();
         int pass = 0;
-        final int total = 6;
+        final int total = 8;
 
         // ① 正对照：未定义槽位的图标必须是"按槽位号轮流的兜底色块"
         final int probe = 5;   // 只读，不管它现在定义与否，直接算 iconOf 的兜底分支
@@ -638,10 +687,26 @@ public final class ShanhaiRealityItemTable {
         } else {
             bad.append(" 负对照E没响（裸 id 没被补成 item: 前缀）;");
         }
+        // ⑦ 🆕 正对照 F：第 4 种形态 tex: 能被 sanitizeIcon 收下并规范化
+        if ("tex:shanhai:item/temporal_particle".equals(sanitizeIcon("tex:shanhai:textures/item/temporal_particle.png"))
+                && "tex:shanhai:item/temporal_particle".equals(sanitizeIcon("tex:temporal_particle"))) {
+            pass++;
+        } else {
+            bad.append(" 正对照F失败（tex: 形态没被收下/没被规范化）;");
+        }
+        // ⑧ 🆕 负对照 F：tex: 后面是垃圾 ⇒ 空（不许原样保留一个画不出来的值）
+        if (sanitizeIcon("tex:shanhai:gui/whatever").isEmpty()
+                && sanitizeIcon("tex:").isEmpty()
+                && ShanhaiRealityTexIcon.sprite("tex:shanhai:models/item/x") == null) {
+            pass++;
+        } else {
+            bad.append(" 负对照F没响（非法的 tex: 串被留下了）;");
+        }
 
         final String line = "reality_table_selftest " + pass + "/" + total + " PASS=" + (pass == total)
                 + "（判据：兜底色块按槽位号轮流／稀有度归一／图标串归一／堆叠夹紧／"
-                + "空白名不算已定义／裸 id 补前缀；另 " + statsLine() + "）";
+                + "空白名不算已定义／裸 id 补前缀／tex: 形态被收下并规范化／非法 tex: 被丢弃；"
+                + "另 " + statsLine() + "）";
         if (bad.length() > 0) {
             ShanhaiMod.LOGGER.error("{} reality_table_selftest FAILED: {}", PREFIX, bad.toString());
         }

@@ -420,6 +420,28 @@ public final class BlackHoleLensRenderer {
     private static boolean mixinWarned;
     /** AFTER_WEATHER 采集好的这一帧读数，等合成之后取走。 */
     private static Frame pending;
+
+    /**
+     * 给克尔渲染读的<b>本帧相机旋转矩阵</b>（列主序拷贝；{@code null} = 本帧没有可用采样）。
+     *
+     * <h2>为什么要暴露这个（2026-11-29 修"切到克尔后黑洞位置偏了"）</h2>
+     * {@code AFTER_WEATHER} 的 {@link #capture} 从事件 {@code event.getPoseStack()} 采到的
+     * {@code view} 是<b>已经被旧路径验证过</b>的那一份（含相机旋转、且只含旋转）。
+     * 而克尔那条路拿不到事件、只能<b>手拼</b>三基向量，并且投影另取
+     * {@code RenderSystem.getProjectionMatrix()} —— 两处都与这里不同源，实测导致洞心在屏幕上偏位。
+     * ⇒ 克尔优先用这里的值；取不到（本帧 capture 被闸门跳过）才退回它自己的手拼。
+     */
+    public static float[] peekCameraView() {
+        final Frame f = pending;
+        return f == null || f.view == null ? null : f.view.clone();
+    }
+
+    /** 给克尔渲染读的<b>本帧投影矩阵</b>（列主序拷贝；{@code null} = 本帧没有可用采样）。 */
+    public static float[] peekProjection() {
+        final Frame f = pending;
+        return f == null || f.proj == null ? null : f.proj.clone();
+    }
+
     /** 最后一次真正画出去的路（{@link #PATH_LENS_AFTER_COMPOSITE} 等）。 */
     private static String lastPath = PATH_NONE;
     /** {@code path=/draw=} 那一行的节流（毫秒）：1 秒一行，够跟手又不刷屏。 */

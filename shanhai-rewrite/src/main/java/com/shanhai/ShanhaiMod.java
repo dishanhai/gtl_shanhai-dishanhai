@@ -112,6 +112,13 @@ public class ShanhaiMod {
         // 构造事件，其 GenericEvent 泛型实参就是 MachineDefinition.class ⇒ 本监听器必被命中。
         modEventBus.addGenericListener(MachineDefinition.class, ShanhaiRegistry::onMachineRegister);
 
+        // 🔴 2026-12-08：GTMAdvancedHatch（MIT，作者 xingmot）移植入口。
+        //    这一行 = 原 `@Mod("gtmadvancedhatch")` 类构造函数体的调用点，时序与原 mod 完全一致
+        //    （mod 构造期、mod 事件总线）。类注释与移植报告见
+        //    com/shanhai/integration/ahatch/GTMAdvancedHatch.java 与 META-INF/NOTICE-gtmadvancedhatch.txt。
+        //    ⚠️ 它注册的方块/物品仍用命名空间 `gtmadvancedhatch`（存档兼容，刻意不改）。
+        com.shanhai.integration.ahatch.GTMAdvancedHatch.init(modEventBus);
+
         // 🔴 配方类型注册的唯一正确时机（2026-09 新增）：GTCEu 的 GTRecipeTypes.init() 里
         // 在 `GTRegistries.RECIPE_TYPES.freeze()` **之前** post 同一个 RegisterEvent，泛型实参 =
         // GTRecipeType.class（字节码偏移 117 `ldc class GTRecipeType` / 122 `postEvent` / 128 `freeze`）。

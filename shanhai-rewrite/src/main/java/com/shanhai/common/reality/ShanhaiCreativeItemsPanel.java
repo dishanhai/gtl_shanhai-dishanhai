@@ -197,6 +197,8 @@ public final class ShanhaiCreativeItemsPanel extends WidgetGroup {
                 () -> "§f取手上物品的图标", this::takeHeldIcon));
         this.iconPreview = new ShanhaiCreativeWidgets.Preview(192, 246);
         this.iconPreview.stack(this::iconPreviewStack);
+        // 🆕 tex: 形态的预览走 sprite（这一句默认不生效：非 tex 图标时 supplier 返回 null，行为与改动前一致）
+        this.iconPreview.sprite(this::iconPreviewSprite);
         this.addWidget(this.iconPreview);
         final LabelWidget iconLabel = new LabelWidget(214, 251, this::iconLine);
         iconLabel.setClientSideWidget();
@@ -361,11 +363,30 @@ public final class ShanhaiCreativeItemsPanel extends WidgetGroup {
         return stackOf(this.editSlot);
     }
 
+    /**
+     * 🆕 图标预览框要画的贴图（{@code tex:} 形态）；非 tex ⇒ {@code null}，预览框退回画物品栈。
+     *
+     * <p>为什么预览要单独走一条：{@code tex:} 指向的是<b>一张没有物品对应的贴图</b>，
+     * 拿 {@code new ItemStack(...)} 表达不了它。见 {@code ShanhaiCreativeWidgets.Preview#sprite}。
+     */
+    private ResourceLocation iconPreviewSprite() {
+        return ShanhaiRealityTexIcon.sprite(ShanhaiRealityItemTable.sanitizeIcon(this.editIcon));
+    }
+
     private String iconLine() {
         final String icon = ShanhaiRealityItemTable.sanitizeIcon(this.editIcon);
         if (icon.isEmpty()) {
             return "§8兜底色块 #" + Math.floorMod(this.editSlot,
                     ShanhaiRealityItemTable.BUILTIN_ICON_COUNT);
+        }
+        // 🆕 tex: 形态：这一行只有约 126px（(214,251) 到面板右边），放不下整条串 + 文件路径，
+        //    所以只印"文件名"（玩家一眼知道指的是哪张图），完整串在 tooltip / 落盘文件里。
+        if (ShanhaiRealityTexIcon.isTex(icon)) {
+            final ResourceLocation sprite = ShanhaiRealityTexIcon.sprite(icon);
+            final String path = sprite == null ? icon : sprite.getPath();
+            final int slash = path.lastIndexOf('/');
+            final String file = slash < 0 ? path : path.substring(slash + 1);
+            return "§8贴图 " + (file.length() > 16 ? file.substring(0, 16) + "…" : file);
         }
         return "§8" + (icon.length() > 22 ? icon.substring(0, 22) + "…" : icon);
     }

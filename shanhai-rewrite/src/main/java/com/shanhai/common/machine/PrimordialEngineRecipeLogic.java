@@ -681,7 +681,13 @@ public class PrimordialEngineRecipeLogic extends MutableRecipesLogic<PrimordialO
             CandidateSetConsistency.observe("主机", String.valueOf(getMachine().getDefinition().getId()), ids,
                     ShanhaiMod.LOGGER::warn);
         }
-        return all;
+        // 🆕 2026-11-29 概率场采样器（功能一）：额外挂载槽里有采样器 ⇒ 候选集整体换成
+        //   "概率输入已删 / 概率产出拉满"的副本（原件一个字节都不动，见 ShanhaiFieldSamplerRecipes 的类注释）。
+        //   ⚠️ 没放采样器时该方法【原样返回入参】（连副本/Set 都不建）⇒ 老主机行为逐位不变。
+        //   ⚠️ 位置理由：候选集出口是"匹配阶段"的最后一步（checkRecipe 刚跑完、还没算并行、更没扣料）；
+        //      下游 calculateParallel → multipleRecipe → getRecipeOutputChance → handleRecipeInput
+        //      全部吃的是这里返回的副本。
+        return com.shanhai.common.luck.ShanhaiFieldSamplerRecipes.rewriteCandidates(host, all);
     }
 
     // ═════════════════════ 🔴 电力自动（2026-10-02 新增 · 用户定方案） ═════════════════════

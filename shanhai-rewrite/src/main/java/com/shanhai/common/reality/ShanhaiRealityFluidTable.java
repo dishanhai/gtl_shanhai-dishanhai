@@ -590,21 +590,43 @@ public final class ShanhaiRealityFluidTable {
     /**
      * 自检（开机日志里跑；<b>只读</b>，不写盘、不改真表）。
      *
-     * <p>判据：2 条正对照 + 4 条负对照。没有负对照，"全绿"可能只是判据从来不响。
+     * <p>判据：2 条正对照 + 5 条负对照。没有负对照，"全绿"可能只是判据从来不响。
+     *
+     * <p>🔴 2026-11-29 修：正对照 A 原来拿<b>写死的槽位 0</b>当"没动过的槽位"，
+     * 而槽位内容是<b>用户数据</b>（本实例 slot 1 就被改成「负质量流」）⇒ 必然假红。
+     * 现在改成"配置里<b>现算</b>第一个没被定义的槽位"；32 格全被自定义时用<b>越界槽号</b>
+     * （{@link #SLOT_COUNT}+97 = 129）验"越界必须回落默认"，分支写进日志。
      */
     public static String selfCheck() {
         final StringBuilder bad = new StringBuilder();
         int pass = 0;
-        final int total = 6;
+        final int total = 7;
 
-        // ① 正对照：默认值（没动过的槽位 = 水贴图 + 纯白）
-        final boolean pos1 = DEFAULT_STILL.equals(stillOf(0)) && tint(0) == DEFAULT_TINT
-                && displayName(SLOT_COUNT - 1).contains(ID_PREFIX + SLOT_COUNT);
+        // ① 正对照：默认值回落（槽位现算，见方法注释；沿旧口径仍逐项比对 贴图 / tint / id 名单）
+        final int pos1Slot = undefinedSlot();
+        final String pos1Branch = pos1Slot >= SLOT_COUNT ? "out_of_range" : "first_undefined";
+        final String pos1Needle = ID_PREFIX + (pos1Slot + 1);
+        final boolean pos1 = fallbackMatches(pos1Slot, DEFAULT_STILL, DEFAULT_TINT, pos1Needle);
         if (pos1) {
             pass++;
         } else {
-            bad.append(" 正对照A失败：未动过的槽位应当回落默认（水贴图 + 纯白 + id 名单）；");
+            bad.append(" 正对照A失败：未定义的槽位应当回落默认（水贴图 + 纯白 + id 名单）；");
         }
+        // 负对照 E 的输入先算出来（下面那行 breakdown 要把它打出来，判分放在 ⑦）
+        final boolean negE = !fallbackMatches(pos1Slot, WRONG_STILL_FOR_SELFTEST,
+                WRONG_TINT_FOR_SELFTEST, WRONG_NAME_NEEDLE_FOR_SELFTEST);
+        // 只读拆解：把三项的【期望 vs 实际】分别打出来，并注明这次走的是哪条分支
+        ShanhaiMod.LOGGER.info("{} selftest_breakdown 正对照A（分支={} 取槽位={}）："
+                        + "① still 期望={} 实际={} pass={}；"
+                        + "② tint 期望={} 实际={} pass={}；"
+                        + "③ displayName 实际={} 含 {} pass={}；"
+                        + "另：负对照E（把期望值故意写错，必须判红）={}。"
+                        + "口径：槽位不写死 —— 取 slots[i]==null 的第一个；一个都没有 ⇒ 用越界槽 {} 验回落",
+                PREFIX, pos1Branch, pos1Slot + 1,
+                DEFAULT_STILL, stillOf(pos1Slot), DEFAULT_STILL.equals(stillOf(pos1Slot)),
+                tintHex(DEFAULT_TINT), tintHex(tint(pos1Slot)), tint(pos1Slot) == DEFAULT_TINT,
+                displayName(pos1Slot), pos1Needle, displayName(pos1Slot).contains(pos1Needle),
+                negE, SLOT_COUNT + 96);
         // ② 正对照：颜色解析（#RRGGBB ⇒ FF 前缀）
         final boolean pos2 = parseTint("#FF8800") == 0xFFFF8800 && parseTint("#ff8800") == 0xFFFF8800
                 && tintHex(0xFFFF8800).equals("#FF8800");
@@ -643,14 +665,69 @@ public final class ShanhaiRealityFluidTable {
         } else {
             bad.append(" 负对照D没响（越界槽位被接受了）；");
         }
+        // ⑦ 负对照 E：把①的期望值故意写错（贴图 / tint / 名字三处都错）⇒ 同一个比较必须返回 false。
+        //   这条是①的"判别力证明"：没有它，①"恒真"和"真通过"在日志上长得一模一样。
+        if (negE) {
+            pass++;
+        } else {
+            bad.append(" 负对照E没响（把期望值故意写错，判据居然还说对）；");
+        }
 
         final String line = "reality_fluid_table_selftest " + pass + "/" + total + " PASS=" + (pass == total)
-                + "（判据：默认回落／#RRGGBB 解析／非法颜色回落／贴图串归一／可见长度口径／越界拒绝；另 "
-                + statsLine() + "）";
+                + "（判据：默认回落／#RRGGBB 解析／非法颜色回落／贴图串归一／可见长度口径／越界拒绝／"
+                + "负对照E=故意写错期望必须判红；另 " + statsLine() + "）";
         if (bad.length() > 0) {
             ShanhaiMod.LOGGER.error("{} reality_fluid_table_selftest FAILED: {}", PREFIX, bad.toString());
         }
         return line;
+    }
+
+    /** 负对照 E 用：故意写错的 still（必须让 {@link #fallbackMatches} 返回 false）。 */
+    private static final String WRONG_STILL_FOR_SELFTEST = "minecraft:block/lava_still";
+    /** 负对照 E 用：故意写错的 tint。 */
+    private static final int WRONG_TINT_FOR_SELFTEST = 0xFF00FF00;
+    /** 负对照 E 用：故意写错的 id 名单子串。 */
+    private static final String WRONG_NAME_NEEDLE_FOR_SELFTEST = "reality_fluid_no_such_id";
+
+    /**
+     * 配置里第一个【没有被定义】的槽位（0 基）；32 格全被自定义 ⇒ 返回 {@link #SLOT_COUNT} + 96（下标 128 ⇒ 槽号 129，越界）。
+     *
+     * <p>{@code slots[i] == null} 就是"这一格没被动过"（见 {@link #applyFromJson} 只在
+     * {@link Entry#customized()} 为 true 时才写数组）。越界槽位永远走 {@code entry() == null}
+     * 的回落分支 —— 正好用来验"没定义 ⇒ 回落默认"，所以全被定义时用它是<b>等价</b>而不是将就。
+     */
+    public static int undefinedSlot() {
+        ensureLoaded();
+        final Entry[] t = slots;
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            if (t[i] == null) {
+                return i;
+            }
+        }
+        return SLOT_COUNT + 96;
+    }
+
+    /**
+     * 判据 A 的三项逐项比对（still / tint / {@code displayName} 里的 id 名单）。
+     *
+     * <p>抽成<b>公开静态</b>方法只为两件事（都不是改行为）：
+     * <ol>
+     *   <li>自检可以拿<b>故意写错的期望值</b>喂它当负对照 ⇒ 证明这条判据有判别力，不是恒真；</li>
+     *   <li>裸 JVM 的离线探针能直接点名跑（本工程血账：检查器自己要先被证明）。</li>
+     * </ol>
+     *
+     * @param index        要验的槽位（0 基；{@code >= SLOT_COUNT} 也合法 ⇒ 走"越界回落"）
+     * @param expectStill  期望的 still 贴图串（{@code null} ⇒ 直接判 false，不做"猜"）
+     * @param expectTint   期望的 tint（ARGB）
+     * @param expectNeedle 期望 {@link #displayName(int)} 里含的子串
+     */
+    public static boolean fallbackMatches(int index, String expectStill, int expectTint, String expectNeedle) {
+        if (expectStill == null || expectNeedle == null) {
+            return false;
+        }
+        return expectStill.equals(stillOf(index))
+                && expectTint == tint(index)
+                && displayName(index).contains(expectNeedle);
     }
 
     /**

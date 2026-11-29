@@ -158,10 +158,15 @@ public final class ShanhaiRecipeFingerprint {
 
     /** 由捕获器调用：装上缓存并打一行可判读数。 */
     public static void installCache(Map<ResourceLocation, String> cache) {
+        final long t0 = System.nanoTime();
         CACHE = cache;
+        final long assignNanos = System.nanoTime() - t0;
         cacheCapturedAtMs = System.currentTimeMillis();
-        ShanhaiMod.LOGGER.info("{} fp_cache_installed entries={} at_ms={}", PREFIX,
-                cache == null ? 0 : cache.size(), cacheCapturedAtMs);
+        ShanhaiMod.LOGGER.info("{} fp_cache_installed entries={} at_ms={} install_ms={} "
+                        + "（口径：装缓存 = 换一个 volatile 引用，O(1)；这里量它是为了自证它不是瓶颈，"
+                        + "真正的代价是那批字符串的构造与常驻）",
+                PREFIX, cache == null ? 0 : cache.size(), cacheCapturedAtMs,
+                String.format("%.3f", assignNanos / 1_000_000.0));
     }
 
     /** 缓存条数（-1 = 没装）。 */

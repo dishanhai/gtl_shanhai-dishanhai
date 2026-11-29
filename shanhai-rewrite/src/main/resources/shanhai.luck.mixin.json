@@ -1,0 +1,21 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.shanhai.mixin.luck",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "shanhai.refmap.json",
+  "mixins": [
+    "ShanhaiAbstractContainerMenuInvoker",
+    "ShanhaiLevelRandomAccessor",
+    "ShanhaiEnchantMenuAccessor",
+    "ShanhaiPlayerEnchantSeedAccessor",
+    "ShanhaiEnchantmentMenuLuckMixin",
+    "ShanhaiServerLevelTickChunkLuckMixin",
+    "ShanhaiBlockStateTickLuckMixin",
+    "ShanhaiItemStackLuckMixin",
+    "ShanhaiMutableRecipesLogicLuckMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

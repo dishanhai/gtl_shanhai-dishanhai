@@ -81,3 +81,9 @@ docs/
 temp-hostref/
 **/temp-selfcheck-out/
 *.stamp.json
+
+# ── 2026-11-28 用户点单：实验台（私有对抗实验台）不进本仓库 ─────────────────
+#    它自己是一套独立的构建链（mod + trace agent + brain + native dll），
+#    里面有 289 KB 的 agent_core.dll 与两个 jar，不该跟重制版源码混在一起。
+#    ⚠️ 目录级忽略（不带 ! 例外）—— 里面全是构建产物与实验代码，一个文件都不留。
+shanhai-lab/

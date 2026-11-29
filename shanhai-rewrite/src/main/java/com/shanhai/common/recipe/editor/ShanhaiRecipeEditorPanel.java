@@ -285,6 +285,15 @@ public final class ShanhaiRecipeEditorPanel extends WidgetGroup implements IGhos
     private final ShanhaiIOWidget[] cells = new ShanhaiIOWidget[ShanhaiRecipeEditorWorkspace.CELLS_PER_PAGE * 2];
 
     private WidgetGroup popup;
+    /**
+     * 当前这个「改这一格」小窗是<b>为哪一格</b>建的（-1 = 还没建）。
+     *
+     * <p>🔴 2026-11-29：切格时必须用它判断"要不要重建 popup"，理由见
+     * {@code updateScreen} 里那段注释（gtlcore fix4 的 `TextFieldWidgetMixin` 会吞掉同步值）。
+     * <p>⚠️ 判据**只能**是格号，不能是 `session.numbersVersion()` —— 玩家自己在输入框里打字
+     * 也会改那个版本号，拿它当判据会变成"边打字边重建控件"，比原 bug 更糟。
+     */
+    private int popupBuiltForCell = -1;
     private WidgetGroup condGroup;
     private com.lowdragmc.lowdraglib.gui.widget.SelectorWidget tierSelector;
     private StatePump pump;
@@ -1272,6 +1281,42 @@ public final class ShanhaiRecipeEditorPanel extends WidgetGroup implements IGhos
         addWidget(popup);
     }
 
+    /**
+     * <b>重建「改这一格」小窗</b>（切格时调用）。
+     *
+     * <h2>为什么必须重建，而不是"把新值推进去"</h2>
+     * 那个数量框是 GTCEu 的 `IntInputWidget`，内部的 LDLib `TextFieldWidget` 唯一能刷新像素的路是
+     * {@code setCurrentString}；而 <b>gtlcore 1.2.3.3-fix4</b> 的 `TextFieldWidgetMixin` 在它的
+     * {@code HEAD} 处 cancel，条件是 {@code isFocus()} ⇒ 玩家先点过输入框、再去点另一格时，
+     * 服务端推来的新值会被吞：<b>框里留着上一格的字、内部值已经正确</b>（用户说的"虚拟数字"），
+     * 而且两侧值从此一致 ⇒ 服务端再也不推 ⇒ <b>永久卡住</b>。
+     *
+     * <p>实测把其余出路都堵死了：`NumberInputWidget#setValue` 只调 {@code onChanged.accept}（不刷显示）；
+     * `initWidget()` 会刷但只在开界面时调一次；`TextFieldWidget#setFocus` 不公开（要进 private 的 `EditBox`）；
+     * `setClientSideWidget()` 会让服务端推的值彻底传不过来（拿坏功能换不卡住，不可接受）。
+     *
+     * <p>⇒ 换成一批<b>新控件</b>：它们天生没有焦点 ⇒ 那个 mixin 的 cancel 条件不成立 ⇒ 新值正常落地。
+     * 代价是每切一格重建十几件控件（都是轻量对象，且只在玩家主动切格时发生）。
+     */
+    /**
+     * ⛔ <b>2026-11-29 已废弃，不要再用</b>（方法体已清空，保留只为看清历史）。
+     *
+     * <p>原方案是「切格时重建 popup」：以为换一批新控件、它们没有焦点，就能绕过 gtlcore fix4
+     * 那个 `TextFieldWidgetMixin`（它在 `setCurrentString` 的 HEAD cancel，条件是 `isFocus()`）。
+     *
+     * <p>🔴 <b>实测后果：把整个面板的渲染搞没了。</b>
+     * 因为它在 {@code updateScreen} 里被调，而那是**每帧都跑**的 ——
+     * 只要"当前格号"与记录值不同步，就会每帧 {@code removeWidget} + {@code buildPopup}，
+     * 控件树直接被拆坏。用户原话：「数量框显示出现了严重的bug，直接导致渲染全部消失了」。
+     *
+     * <p>⇒ 改走乙方案：<b>反射清掉输入框的焦点</b>，不碰控件树（见 {@code blurCountFields()}）。
+     * <p>📌 教训：**任何会改动控件树的动作都不许放在 updateScreen 这种每帧回调里** ——
+     * 哪怕它有"只在格号变化时触发"的门闸，那个门闸本身也可能不同步。
+     */
+    private void rebuildPopup() {
+        // 已废弃：故意留空。真正要刷新输入框请看 blurCountFields()。
+    }
+
     // ------------------------------------------------------------------ 🆕 B 组：额外条件页
 
     /**
@@ -1505,6 +1550,9 @@ public final class ShanhaiRecipeEditorPanel extends WidgetGroup implements IGhos
             w.setVisible(edit && !condsOpen);
         }
         if (popup != null) {
+            // 🔴 2026-11-29：这里原先做「切格时重建 popup」，**已回滚** ——
+            //    它在每帧回调里改动控件树，实测把整个面板的渲染搞没了。
+            //    现在改成乙方案：服务端推来新值时反射清掉输入框焦点（不碰控件树）。
             popup.setVisible(popupOpen);
         }
         if (condGroup != null) {

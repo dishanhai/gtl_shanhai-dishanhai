@@ -66,7 +66,11 @@ import java.util.List;
  * 「自动」动手时只调它自己的公开写入口 {@code setFOAPatternOutputMultiplier(int)}
  * （模式开着时它自己会 {@code refreshAllByProduct()} —— 玩家手改倍率走的就是这条路）。
  */
-@Mixin(targets = "com.gtladd.gtladditions.common.machine.multiblock.part.MESuperPatternBufferPartMachine", remap = false)
+// 🔴 2026-11-29 修：目标类是 **public**，注解处理器报
+//    「Mixin target … is public and should be specified in value」并把整次构建判失败。
+//    这条以前被 gradle **增量编译**掩盖着，一改 build.gradle 触发全量重编就爆出来了。
+//    public 类一律写 `value = Xxx.class`；`targets` 只留给"包私有 / 编译期拿不到类型"的场合。
+@Mixin(value = com.gtladd.gtladditions.common.machine.multiblock.part.MESuperPatternBufferPartMachine.class, remap = false)
 public abstract class ShanhaiSuperPatternBufferAutoMultiplierMixin implements AutoForgeMultiplierHost {
 
     /** 上游主构造器（{@code javap -p} 实证：{@code (IMachineBlockEntity, int, int, int)}）。 */

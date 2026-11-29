@@ -22,13 +22,13 @@ package com.shanhai.backstage;
  * 于是两行完整形态是：
  * <pre>
  * GregTech Leisure:Shanhai Re-release version  Welcome:名    版本号:哈希   构建日期:11月8日   加载时间:0小时12分钟3秒 [|]
- * GregTech Leisure:Shanhai Re-release version  Welcome:名    版本号:哈希   构建日期:11月8日   游玩时间:0小时3分钟12秒 15tick
+ * GregTech Leisure:Shanhai Re-release version  Welcome:名    版本号:哈希   构建日期:11月8日   您已游玩:0小时3分钟12秒 15tick
  * </pre>
  * <ul>
  *   <li>加载中：{@code 加载时间:} + {@code a小时b分钟c秒} + 一个空格 + 转子帧（{@code [|] / [/] / [-] / [\]}，
  *       <b>200 ms 一帧</b>，与旧版 {@code LOADING_FRAME_NANOS = 200_000_000} 同周期）；
  *       人待在界面里干等时转子停住（旧版 {@code menuEnterNanos != 0 ⇒ 空串}）。</li>
- *   <li>进过世界：{@code 游玩时间:} + {@code a小时b分钟c秒} + 一个空格 + {@code Ntick}
+ *   <li>进过世界：{@code 您已游玩:} + {@code a小时b分钟c秒} + 一个空格 + {@code Ntick}
  *       （{@code N = 毫秒/50 % 20}，与旧版 {@code playedText} 一致），不再有转子。</li>
  * </ul>
  *
@@ -90,7 +90,10 @@ public final class BackstageTitle {
         sb.append("    版本号:").append(s.version);
         sb.append("   构建日期:").append(s.buildDate);
         sb.append("   ");
-        sb.append(s.everInWorld ? "游玩时间" : "加载时间").append(':');
+        // 🔴 2026-11-22 用户要求「退出存档重进时再显示加载时间和加载内容」：
+        //    进过世界之后，只有在【重新进世界的那一段加载里】才切回「加载时间」；进世界后仍是「游玩时间」。
+        final boolean entering = isEntering(s);
+        sb.append((entering || !s.everInWorld) ? "加载时间" : "您已游玩").append(':');
         sb.append(timerText(s, nowMs, hungCreditMs));
         final String animation = animation(s, nowMs);
         if (!animation.isEmpty()) {
@@ -98,10 +101,27 @@ public final class BackstageTitle {
         }
         // 🔴 唯一新增的一段（2026-11-21 用户要求「加载时间的那个转圈后面再加一条」）：
         //    转圈之后 3 个空格 + 「正在加载：」+ 采样器标签。
-        if (!s.everInWorld && !s.activity.isEmpty()) {
+        if ((entering || !s.everInWorld) && !s.activity.isEmpty()) {
             sb.append("   ").append(ACTIVITY_PREFIX).append(s.activity);
         }
         return sb.toString();
+    }
+
+    /**
+     * 此刻是不是「<b>已经进过世界、又开始进世界</b>」的那一段加载。
+     *
+     * <p>三个条件同时成立才算（口径与 add 侧 {@code AddBackstageTitle.isEntering} 必须一致）：
+     * <ol>
+     *   <li>{@code everInWorld} —— 之前进过世界（第一次加载走"进程累计加载时间"那套，不走这条）；</li>
+     *   <li>{@code worldEnterEpochMs <= 0} —— 现在不在世界里；</li>
+     *   <li>{@code phase == LOADING} —— 父进程判定的阶段是"正在加载"（不是待在菜单里干等）。</li>
+     * </ol>
+     *
+     * <p>这时标题改显示<b>这一次进世界的加载时间</b>（{@code now - phaseStart}，即本次加载开始到现在），
+     * 并恢复转圈与「正在加载：…」；一旦进了世界，自动回到「游玩时间」（且它是累计的，不清零）。
+     */
+    public static boolean isEntering(BackstageState s) {
+        return s != null && s.everInWorld && s.worldLoadingSinceMs > 0L;
     }
 
     /** 计时那一段：{@code a小时b分钟c秒}（加载）或 {@code a小时b分钟c秒 Ntick}（游玩）。 */
@@ -109,7 +129,23 @@ public final class BackstageTitle {
         if (!s.everInWorld) {
             return durationText(loadingElapsedMs(s, nowMs, hungCreditMs));
         }
+        if (isEntering(s)) {
+            return durationText(entryLoadingElapsedMs(s, nowMs));
+        }
         return playedText(playedElapsedMs(s, nowMs));
+    }
+
+    /**
+     * 这一次进世界的加载已花多久：{@code now - startEpochMs}，下限 0。
+     *
+     * <p>{@code startEpochMs} 是父进程写的「当前阶段起点」；{@code phase == IDLE} 时它是 0
+     * （干等不计时）⇒ 这时返回 0，标题上显示 {@code 0小时0分钟0秒}，比显示一个乱跳的数诚实。
+     */
+    public static long entryLoadingElapsedMs(BackstageState s, long nowMs) {
+        if (s.worldLoadingSinceMs <= 0L) {
+            return 0L;
+        }
+        return Math.max(0L, nowMs - s.worldLoadingSinceMs);
     }
 
     /**
@@ -139,9 +175,12 @@ public final class BackstageTitle {
     /**
      * 转圈帧：旧版规则 —— <b>进过世界 或 正在界面里干等 ⇒ 空串</b>；否则
      * {@code frames[(now / 200ms) % 4]}。
+     *
+     * <p>2026-11-22 增补：**重新进世界的那一段加载**（{@link #isEntering}）<b>恢复转圈</b> ——
+     * 用户要求「退出存档重进的时候，再显示加载时间和加载内容」，转圈是这段的一部分。
      */
     public static String animation(BackstageState s, long nowMs) {
-        if (s.everInWorld || s.pausedSinceEpochMs > 0L) {
+        if ((s.everInWorld && !isEntering(s)) || s.pausedSinceEpochMs > 0L) {
             return "";
         }
         final int frame = (int) Math.floorMod(nowMs / LOADING_FRAME_MS, (long) LOADING_FRAMES.length);

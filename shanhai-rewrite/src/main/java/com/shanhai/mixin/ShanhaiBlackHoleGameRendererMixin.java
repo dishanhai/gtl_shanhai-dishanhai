@@ -3,6 +3,7 @@ package com.shanhai.mixin;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.shanhai.ShanhaiMod;
 import com.shanhai.client.render.blackhole.BlackHoleLensRenderer;
+import com.shanhai.client.render.blackhole.BlackHoleModeRouter;
 
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -177,7 +178,13 @@ public class ShanhaiBlackHoleGameRendererMixin {
     /** 三个入口共用：调渲染件并吞掉一切异常（渲染线程上抛异常 = 直接崩游戏）。 */
     private static void shanhai$drawAfterComposite(String stage, boolean depthPreserved) {
         try {
-            BlackHoleLensRenderer.drawAfterComposite(stage, depthPreserved);
+            // 🔴 2026-11-28【本次只改这一行】：BlackHoleLensRenderer. → BlackHoleModeRouter.
+            //    分派器按机器字段 hostBlackHoleMode（0 我们的 / 1 克尔 / 2 白洞〔阶段一未接入〕）
+            //    决定走我们原来的解析透镜，还是走新搬进来的克尔那套（KerrLensRenderer）。
+            //    默认值 0 ⇒ 不点按钮时，本行与改动前**行为逐位相同**（同一个方法、同一套参数）。
+            //    为什么必须在这一个收敛点上分叉、不能给克尔另挂一个注入点：
+            //    两套都全屏覆盖一次 ⇒ 同一帧画两遍 + 两次 _glCopyTexSubImage2D ⇒ 画面闪。
+            BlackHoleModeRouter.drawAfterComposite(stage, depthPreserved);
         } catch (Throwable t) {
             ShanhaiMod.LOGGER.warn("[SHANHAI-BH] after_composite_exception stage={} path={} err={}",
                     stage, BlackHoleLensRenderer.lastPath(), t.toString());

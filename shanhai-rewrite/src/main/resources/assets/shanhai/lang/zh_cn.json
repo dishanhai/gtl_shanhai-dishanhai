@@ -691,7 +691,8 @@
   "item.shanhai.ex_indexoutofboundsexception": "IndexOutOfBoundsException",
   "item.shanhai.ex_nosuchmethodexception": "NoSuchMethodException",
   "item.shanhai.ex_classcastexception": "ClassCastException",
-  "item.shanhai.ex_outofmemoryerror": "OutOfMemoryError",
+  "item.shanhai.ex_outofmemoryerror": "OutOfMemoryError"
+,
   "item.shanhai.temporal_sequence_breaker": "时序闸断器",
   "item.shanhai.differential_trace_register": "差分留痕寄存器",
   "item.shanhai.negentropy_reverse_drive_core": "逆熵反向驱动核",
@@ -763,5 +764,11 @@
   "droplet.shanhai.cmd.recall_done": "§b已收回 §e%s §b个水滴，归还 §e%s §b个物品",
   "droplet.shanhai.cmd.recall_dropped": "§e背包已满：§e%s§e 个物品掉在了脚下",
   "droplet.shanhai.cmd.status": "§b当前：攻击模式=§e%s§b，爆炸=§e%s§b，在场水滴=§e%s§b 个，目标=§e%s",
-  "droplet.shanhai.cmd.status.no_target": "无"
+  "droplet.shanhai.cmd.status.no_target": "无",
+  "gtladditions.machine.me_super_pattern_buffer.foa_mode.enabled": "神锻模式：开启",
+  "gtladditions.machine.me_super_pattern_buffer.foa_mode.disabled": "神锻模式：关闭",
+  "item.shanhai.probability_field_sampler.mode.crop": "① 作物生长：右键某一作物，下一 tick 跳到下一生长阶段",
+  "item.shanhai.probability_field_sampler.mode.lightning": "② 雷劈指定：右键任意位置，雷暴天把雷打在这里",
+  "item.shanhai.probability_field_sampler.mode.durability": "③ 耐久附魔：放进背包，附魔了耐久的物品不再掉耐久",
+  "shanhai.tooltip.desc.probability_field_sampler": "Shift+右键空气：切换模式（① 作物生长　② 雷劈指定　③ 耐久附魔）；Shift+右键附魔台：打开附魔台后右侧弹出悬浮窗，可指定目标附魔；选好模式后普通右键执行"
 }

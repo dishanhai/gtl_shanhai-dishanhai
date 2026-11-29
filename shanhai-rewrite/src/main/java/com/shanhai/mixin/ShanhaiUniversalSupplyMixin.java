@@ -132,6 +132,15 @@ public abstract class ShanhaiUniversalSupplyMixin {
      * @param self 目标多方块（运行时就是 {@code WorkableMultiblockMachine} 实例）
      * @return 原列表（没有带标记的仓室时，<b>同一个实例</b>）或「原元素 + 视图」的新列表
      */
+    // 🔴 2026-11-29 必须加这行：`upDate()V` 在**编译期不存在**，它是 gtlcore 的 mixin 在运行期
+    //    注入进 `WorkableMultiblockMachine` 的方法（javap 实证：该类编译期只有 `updateActiveBlocks`，
+    //    没有任何 `upDate`）。Mixin 注解处理器 `AnnotatedMixinElementHandler#validateReferencedTarget`
+    //    会去目标类里找它、找不到就报 ERROR「Cannot find target method "upDate()V" for @Redirect…」，
+    //    而那条消息的标记正是 `SuppressedBy.TARGET`（token = `"target"`，见 mixin 0.8.5 源码
+    //    `org/spongepowered/tools/obfuscation/SuppressedBy.java` L59）⇒ 这是官方为此准备的抑制口。
+    //    ⚠️ 以前没暴露是因为 gradle **增量编译**从没让 AP 重跑；一旦 clean / 全量重编就必然报。
+    //    ⚠️ 运行期仍能找到：本 mixin 的 priority=1500 让它在 gtlcore 之后应用，那时 `upDate` 已在目标类里。
+    @SuppressWarnings("target")
     @Redirect(
             method = "upDate()V",
             at = @At(value = "INVOKE", target = "getParts()Ljava/util/List;"),

@@ -639,7 +639,8 @@
   "item.shanhai.ex_indexoutofboundsexception": "IndexOutOfBoundsException",
   "item.shanhai.ex_nosuchmethodexception": "NoSuchMethodException",
   "item.shanhai.ex_classcastexception": "ClassCastException",
-  "item.shanhai.ex_outofmemoryerror": "OutOfMemoryError",
+  "item.shanhai.ex_outofmemoryerror": "OutOfMemoryError"
+,
   "item.shanhai.temporal_sequence_breaker": "Temporal Sequence Breaker",
   "item.shanhai.differential_trace_register": "Differential Trace Register",
   "item.shanhai.negentropy_reverse_drive_core": "Negentropy Reverse Drive Core",
@@ -711,5 +712,9 @@
   "droplet.shanhai.cmd.recall_done": "§bRecalled §e%s §bdroplets, returned §e%s §bitems",
   "droplet.shanhai.cmd.recall_dropped": "§eInventory full: §e%s§e item(s) dropped at your feet",
   "droplet.shanhai.cmd.status": "§bMode=§e%s§b, explosion=§e%s§b, droplets=§e%s§b, target=§e%s",
-  "droplet.shanhai.cmd.status.no_target": "none"
+  "droplet.shanhai.cmd.status.no_target": "none",
+  "item.shanhai.probability_field_sampler.mode.crop": "1 Crop growth: right-click a crop, it advances one stage next tick",
+  "item.shanhai.probability_field_sampler.mode.lightning": "2 Lightning: right-click anywhere, the bolt lands here during a thunderstorm",
+  "item.shanhai.probability_field_sampler.mode.durability": "3 Durability: keep it in your inventory, Unbreaking items stop losing durability",
+  "shanhai.tooltip.desc.probability_field_sampler": "Shift+right-click air: cycle mode (1 crop growth / 2 lightning / 3 durability); Shift+right-click an enchanting table: a side panel lets you pick the target enchantment; after choosing a mode, a plain right-click executes it"
 }

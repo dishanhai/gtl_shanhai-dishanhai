@@ -188,6 +188,16 @@ public final class AddBackstageTitle {
     }
 
     /**
+     * 此刻是不是「<b>已经进过世界、又开始进世界</b>」的那一段加载。
+     *
+     * <p>与子进程 {@code BackstageTitle.isEntering} 同一口径（两处必须一致，改动时一起改）：
+     * {@code everInWorld && worldEnterEpochMs <= 0 && phase == LOADING}。
+     */
+    private static boolean isEntering(final BackstageState s) {
+        return s.everInWorld && s.worldLoadingSinceMs > 0L;
+    }
+
+    /**
      * <b>供发布线程调用</b>（绝不占主线程）：把 {@link #lastPublished} 复制一份、只换 {@code activity}
      * 字段写出去。
      *
@@ -221,7 +231,13 @@ public final class AddBackstageTitle {
             final long now = System.currentTimeMillis();
             synchronized (PUBLISH_LOCK) {
                 final BackstageState base = lastPublished;
-                if (base == null || base.everInWorld) {
+                if (base == null) {
+                    return;
+                }
+                // 2026-11-22 用户新增要求「退出存档重进时再显示加载内容和加载时间」：
+                // 进过世界之后，只有在【重新进世界的那一段加载里】才继续喂标签 ⇒ 判据放宽成
+                // "还没进过世界 或 正在进世界（phase=LOADING 且不在世界里）"，其余状态照旧早退。
+                if (base.everInWorld && !isEntering(base)) {
                     return;
                 }
                 final boolean changed = !nextActivity.equals(base.activity);
@@ -332,7 +348,9 @@ public final class AddBackstageTitle {
                 snapshot.buildDateText,
                 snapshot.welcome,
                 0L,
-                title == null ? "" : title);
+                title == null ? "" : title,
+                "",
+                snapshot.worldLoadingSinceMs);
     }
 
     /**

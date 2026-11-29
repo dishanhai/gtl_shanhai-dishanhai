@@ -61,13 +61,19 @@ import java.util.Locale;
  *          环显示   Button(74,125,72,16)+Label(80,129)           ← 2026-11-21 新增，只占右半格那个空位
  *   y=147  星辰场   Button(4,147,72,16)+Label(10,151)            底 163  ← 2026-11-22 新增
  *          结构闪电 Button(74,147,72,16)+Label(80,151)
- *   → 163 + 5 = 168（{@link #PANEL_H}）
+ *   y=169  黑洞渲染 Button(4,169,72,16)+Label(10,173)            底 185  ← 2026-11-28 新增（三态）
+ *   → 185 + 5 = 190（{@link #PANEL_H}）
  * </pre>
  * 🔴 2026-11-21 新增「环显示」三态时<b>面板尺寸一个字都没改</b>：它落在 {@code y=125} 那一行
  * <b>原本空着的右半格</b>（{@code x=74..146}）。
  * <p>🔴 2026-11-22 新增「星辰场 / 结构闪电」时<b>只把 {@code PANEL_H} 从 146 抬到 168</b>
  * （= 行高 16 + 行距 6 = 22px）：{@code PANEL_W=150} 与既有 6 行的坐标<b>一个都没动</b>，
  * 新行落在 {@code y=147}（按钮底 163，留 5px）。
+ * <p>🔴 2026-11-28 新增「黑洞渲染」三态（我们的 / 克尔 / 白洞）时同样<b>只把 {@code PANEL_H}
+ * 从 168 抬到 190</b>（同一个 +22）：既有 7 行坐标一个都没动，新行落在 {@code y=169}（按钮底 185，留 5px）。
+ * <br>⚠️ 这一格<b>不是</b>开关而是三态循环：白洞那一档在<b>本版没有接渲染</b>，
+ * 画面会回落成"我们的"，所以标签特意写成「白洞（未接入）」——
+ * 面板显示必须与渲染实际状态一致（本工程红线：活的界面不放假数据）。
  *
  * <p>输入框内部布局由 {@code NumberInputWidget.buildUI} 算：{@code buttonWidth = clamp(w/5,15,40)}
  * ⇒ 82 宽 ⇒ 两个 ± 各 16、文本框 <b>50 px</b>（三位数「120」= 18 px，够）。
@@ -94,14 +100,15 @@ public final class HostFxConfigurators {
     private static final int PANEL_W = 150;
 
     /**
-     * 面板高 = <b>168</b>（弹出面板 158×192）。
+     * 面板高 = <b>190</b>（弹出面板 158×214）。
      *
-     * <p>逐行算的，见类注释那张表：最后一个控件（结构闪电按钮）底边 {@code y=163}，留 5 px。
+     * <p>逐行算的，见类注释那张表：最后一个控件（黑洞渲染按钮）底边 {@code y=185}，留 5 px。
      * <b>再加一行就需要同步加高</b>，否则那一行会被静默裁掉。
      * <p>2026-11-21 之前是 146（最后一行 141+5）；2026-11-22 加「星辰场 / 结构闪电」那一行时
      * 一次性 +22（= 行高 16 + 行距 6），既有 6 行坐标一个都没动。
+     * <p>🔴 2026-11-28 加「黑洞渲染」三态那一行（{@code y=169}）时同样 <b>+22</b>：168 → 190。
      */
-    private static final int PANEL_H = 168;
+    private static final int PANEL_H = 190;
 
     /** 输入框的 x/宽（与标签列 4..60 不重叠）。 */
     private static final int INPUT_X = 64;
@@ -311,6 +318,25 @@ public final class HostFxConfigurators {
                             Component.literal("§8默认 §f开")));
             group.addWidget(new LabelWidget(80, 151, this::lightningLabelText));
 
+            // ── 第 8 行（y=169）：黑洞渲染 三态（我们的 ⇄ 克尔 ⇄ 白洞）───────────────
+            // 🔴 2026-11-28：「归墟黑洞：我们这套 ＋ 山海 Kerr 共存」阶段一。
+            //    面板尺寸：只把 PANEL_H 从 168 抬到 190（+22），既有 7 行坐标一个都没动。
+            //    ⚠️ 阶段一【白洞不接渲染】：选中它画面 = "我们的"那档，标签已写明"未接入"，
+            //       不许让面板显示得好像白洞在画（本工程红线：活的界面不放假数据）。
+            group.addWidget(new ButtonWidget(4, 169, 72, 16, GuiTextures.BUTTON,
+                    clickData -> host.setHostBlackHoleMode(nextBlackHoleMode()))
+                    .setHoverTooltips(
+                            Component.literal("§b黑洞渲染：我们的 / 克尔 / 白洞"),
+                            Component.literal("§7我们的：§f解析偏折（现行，默认）§7——逐像素一次偏折多项式 + "
+                                    + "一次平面求交，最省、有三级兜底"),
+                            Component.literal("§7克尔：§f真时空零测地线 GPU 积分§7（自适应 RK、Page–Thorne 薄盘、"
+                                    + "算出来的光子环；约 96 MiB 渲染目标）"),
+                            Component.literal("§7白洞：§8本版未接入渲染§7（只存选择，画面回落「我们的」那一档）"),
+                            Component.literal("§8· 默认 §f我们的§8；点一次走一格，改的是机器状态、"
+                                    + "会随存档保存，所有人都会看到"),
+                            Component.literal("§8· 克尔装载失败时：那一帧不画，下一帧自动回落我们这套（不崩不黑屏）")));
+            group.addWidget(new LabelWidget(10, 173, this::blackHoleModeLabelText));
+
             return group;
         }
 
@@ -368,6 +394,29 @@ public final class HostFxConfigurators {
         private String lightningLabelText() {
             return host.isHostStructureLightningEnabled() ? "§a结构闪电：开" : "§8结构闪电：关";
         }
+
+        /**
+         * 第 8 行标签：<b>黑洞渲染三态</b>（与机器字段 {@code hostBlackHoleMode} 一一对应）。
+         *
+         * <p>Supplier ⇒ 每帧现读（不是 build 期快照），所以点完同一帧字就变。
+         * <p>🔴 白洞那一条必须带「未接入」，否则玩家会以为点了在画白洞
+         * —— 面板显示与渲染实际状态必须一致（本工程红线）。
+         */
+        private String blackHoleModeLabelText() {
+            switch (host.getHostBlackHoleMode()) {
+                case GuixuVisionCoreMachine.HOST_BLACK_HOLE_MODE_KERR:
+                    return "§d黑洞：克尔";
+                case GuixuVisionCoreMachine.HOST_BLACK_HOLE_MODE_WHITE:
+                    return "§8黑洞：白洞§7（未接入）";
+                default:
+                    return "§a黑洞：我们的";
+            }
+        }
+
+        /** 点击一次走一格：0（我们的）→ 1（克尔）→ 2（白洞）→ 0（越界由机器 setter 再夹一次）。 */
+        private int nextBlackHoleMode() {
+            return (host.getHostBlackHoleMode() + 1) % 3;
+        }
     }
 
     /** 供外部（报告/自检）读的尺寸，避免"文档里写 150×168、代码里改了常量却没人知道"。 */
@@ -383,6 +432,7 @@ public final class HostFxConfigurators {
         rows.add("特效渲染 Button(4,125,72,16)+Label(10,129)");
         rows.add("环显示 Button(74,125,72,16)+Label(80,129)（三态：两条 / 吸积流 / 光柱环）");
         rows.add("星辰场 Button(4,147,72,16)+Label(10,151) ／ 结构闪电 Button(74,147,72,16)+Label(80,151)");
+        rows.add("黑洞渲染 Button(4,169,72,16)+Label(10,173)（三态：我们的 / 克尔 / 白洞〔未接入渲染〕）");
         return rows;
     }
 }

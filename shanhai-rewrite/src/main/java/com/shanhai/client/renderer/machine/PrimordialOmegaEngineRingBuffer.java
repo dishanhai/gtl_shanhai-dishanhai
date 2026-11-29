@@ -148,10 +148,15 @@ public class PrimordialOmegaEngineRingBuffer {
 
     private static String[][][] loadAntichristRingData() {
         try {
-            Class<?> rsClass = Class.forName(
-                    "com.gtladd.gtladditions.common.machine.multiblock.structure.RingStructure");
-            Object instance = rsClass.getField("INSTANCE").get(null);
-            Object ringsObj = rsClass.getMethod("getRINGS").invoke(instance);
+            // gtladditions 3.6.x 删除了 RingStructure；同一份环数据搬进了新版结构布局架构
+            // `common.machine.multiblock.structure.layout.AntichristBlockLayout`，
+            // 其 getRINGS() 返回描述符与旧 RingStructure.getRINGS() 逐字相同
+            // （`()[[[Ljava/lang/String;`，javap -c 实证）。
+            // 这里仍走反射：本类是客户端渲染层，不为一份静态图案背编译期依赖。
+            Class<?> layoutClass = Class.forName(
+                    "com.gtladd.gtladditions.common.machine.multiblock.structure.layout.AntichristBlockLayout");
+            Object instance = layoutClass.getField("INSTANCE").get(null);
+            Object ringsObj = layoutClass.getMethod("getRINGS").invoke(instance);
             return (String[][][]) ringsObj;
         } catch (Exception ignored) {
             return null; // 回退内联

@@ -35,6 +35,17 @@ public final class BackstageDaemonCore {
     /** {@code state} 日志的最小间隔：2 秒 1 行（spec 要求「别刷屏」）。 */
     public static final long STATE_LOG_INTERVAL_MS = 2_000L;
 
+    /** 标题自证日志的限流间隔（毫秒）：同一段「正在加载」内容最多这么久记一行。 */
+    public static final long TITLE_TEXT_LOG_INTERVAL_MS = 1_000L;
+
+    /**
+     * 标题自证日志里记下多少字符。
+     *
+     * <p>🔴 必须够长才看得到<b>计时与转圈</b>那两段（它们在串的前半段之后，80 字会被截掉 ——
+     * 2026-11-22 就是因为截太短，日志里只剩「版本号:…」，判断不了"加载时间到底动没动"）。
+     */
+    public static final int TITLE_TEXT_SNAPSHOT_CHARS = 200;
+
     private final StateSource source;
     private final TitleSink sink;
     private final WindowProbe probe;
@@ -64,6 +75,15 @@ public final class BackstageDaemonCore {
     private int submitCount;
     private long firstHungLogAtMs = -1L;
     private int waitingLogged;
+
+    /**
+     * 标题自证日志的限流时间点（毫秒）与上一次记下的「正在加载」段。
+     *
+     * <p>见 {@link #maybeLogTitleText(long, String)}：目的是回答"屏幕上那句『正在加载：…』
+     * 到底有没有被拼进标题里" —— 卡片上有、日志里没有 ⇒ 拼装漏了；日志里有、屏幕没有 ⇒ 写不出去。
+     */
+    private long lastTitleTextLogMs;
+    private String lastLoggedActivity = "";
 
     private String exitReason = "";
 
@@ -145,6 +165,7 @@ public final class BackstageDaemonCore {
             } catch (Throwable t) {
                 log.line("sink_error " + t.getClass().getSimpleName());
             }
+            maybeLogTitleText(now, title);
         }
 
         // ⑤ 限流日志：每 2 秒一行
@@ -184,6 +205,43 @@ public final class BackstageDaemonCore {
             return fallback;
         }
         return BackstageTitle.compose(state, nowMs, creditMs);
+    }
+
+    /**
+     * <b>标题自证日志</b>：每拼出一个新标题，记一行「前 80 字 + 正在加载那一段」。
+     *
+     * <h4>它回答的那个问题（2026-11-22）</h4>
+     * 屏幕上没看到「正在加载：…」时，有两种完全不同的病：
+     * <ol>
+     *   <li><b>拼装没进去</b> —— {@code compose} 里那段条件不成立（标签是空的 / 已经 {@code everInWorld}）；</li>
+     *   <li><b>拼进去了但写不出去</b> —— 窗口线程被闷住，屏幕停在旧帧。</li>
+     * </ol>
+     * 两者的修法完全相反，所以这里在<b>拼好那一刻</b>留痕：
+     * {@code act=…} 非空 ⇒ 进了；{@code act=-} ⇒ 没进。再与父进程 {@code blocked_ms} 对照即可分开。
+     *
+     * <p>限流：同一段内容最多 1 秒一行；**段落一变立刻记一行**（那是"卡住换内容"的关键时刻）。
+     */
+    private void maybeLogTitleText(final long now, final String title) {
+        final int at = title.indexOf(BackstageTitle.ACTIVITY_PREFIX);
+        final String activity = at < 0 ? "" : title.substring(at);
+        final boolean changed = !activity.equals(lastLoggedActivity);
+        if (!changed && (now - lastTitleTextLogMs) < TITLE_TEXT_LOG_INTERVAL_MS) {
+            return;
+        }
+        lastTitleTextLogMs = now;
+        lastLoggedActivity = activity;
+        log.line("title_text n=" + submitCount
+                + " act=" + (activity.isEmpty() ? "-" : activity)
+                + " len=" + title.length()
+                + " text=" + head(title, TITLE_TEXT_SNAPSHOT_CHARS));
+    }
+
+    /** 取前 {@code max} 个字符，超出补一个省略号（只用于日志，不许进标题）。 */
+    private static String head(final String text, final int max) {
+        if (text == null) {
+            return "";
+        }
+        return text.length() <= max ? text : text.substring(0, max) + "…";
     }
 
     /** 阶段切换：清掉上一段的卡顿注记，并打一行。 */

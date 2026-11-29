@@ -2,7 +2,7 @@ package com.shanhai.common.compat;
 
 import com.gtladd.gtladditions.common.machine.multiblock.structure.StructureResourceLoader;
 import com.gtladd.gtladditions.common.recipe.GTLAddRecipesTypes;
-import com.gtladd.gtladditions.utils.antichrist.AntichristPosHelper;
+import com.gtladd.gtladditions.utils.module.AntichristPosHelper;
 import com.gregtechceu.gtceu.api.pattern.FactoryBlockPattern;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;

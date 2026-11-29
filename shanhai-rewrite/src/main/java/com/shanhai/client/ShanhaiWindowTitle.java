@@ -19,7 +19,17 @@ import com.shanhai.ShanhaiMod;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.LanguageSelectScreen;
+import net.minecraft.client.gui.screens.OptionsScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.ShareToLanScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.packs.PackSelectionScreen;
+import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -45,7 +55,7 @@ import net.minecraftforge.fml.loading.FMLPaths;
  * <h4>标题格式（旧 jar 常量池逐字，2026-11-21 还原）</h4>
  * <pre>
  * GregTech Leisure:Shanhai Re-release version  Welcome:名    版本号:哈希   构建日期:11月8日   加载时间:0小时12分钟3秒 [|]
- * GregTech Leisure:Shanhai Re-release version  Welcome:名    版本号:哈希   构建日期:11月8日   游玩时间:0小时3分钟12秒 15tick
+ * GregTech Leisure:Shanhai Re-release version  Welcome:名    版本号:哈希   构建日期:11月8日   您已游玩:0小时3分钟12秒 15tick
  * </pre>
  * 加载中转圈 {@code [|]/[/]/[-]/[\]} 200 ms 一帧；界面干等时停转；游玩带 {@code Ntick}。
  *
@@ -121,10 +131,19 @@ public final class ShanhaiWindowTitle {
         public final String buildDateText;
         /** {@code Welcome:} 那一段（取不到 = {@code N/A}）。 */
         public final String welcome;
+        /**
+         * <b>这一次进世界的加载起点</b>（epoch 毫秒；0 = 没在进世界）。
+         *
+         * <p>2026-11-22 用户要求「退出存档重进的时候，再显示加载时间和加载内容」。
+         * 判据刻意不用 {@code startEpochMs}（那是阶段起点，浏览存档列表也会动），
+         * 只在<b>真的开始加载世界</b>（出现单机服务器 / 世界 / 加载遮罩）时才有值。
+         */
+        public final long worldLoadingSinceMs;
 
         public TitleSnapshot(String title, String phase, long anchorEpochMs, long worldEnterEpochMs,
                              long playedAccumMs, long pausedAccumMs, long pausedSinceEpochMs,
-                             boolean everInWorld, String versionText, String buildDateText, String welcome) {
+                             boolean everInWorld, String versionText, String buildDateText, String welcome,
+                             long worldLoadingSinceMs) {
             this.title = title;
             this.phase = phase;
             this.anchorEpochMs = anchorEpochMs;
@@ -136,6 +155,7 @@ public final class ShanhaiWindowTitle {
             this.versionText = versionText;
             this.buildDateText = buildDateText;
             this.welcome = welcome;
+            this.worldLoadingSinceMs = worldLoadingSinceMs;
         }
     }
 
@@ -227,6 +247,17 @@ public final class ShanhaiWindowTitle {
     private static volatile boolean everInWorld;
     /** 上一拍是否在存档里（用来发现进/出存档的跳变）。 */
     private static volatile boolean wasInWorld;
+
+    /**
+     * <b>这一次进世界的加载起点</b>（epoch 毫秒；0 = 没在进世界）。
+     *
+     * <p>2026-11-22 用户要求：「退出存档重进的时候，再显示加载时间和加载内容」。
+     * 置位条件（三条同时）：已经进过世界、现在不在世界、<b>真的出现加载迹象</b>
+     * （单机服务器 / 加载遮罩 / 世界对象任一非空）。
+     * 清零条件：进了世界；或退回前台菜单（标题屏那一类）。
+     * <p>刻意<b>不</b>跟着阶段起点走：那个在"浏览存档列表"时也会变。
+     */
+    private static volatile long worldLoadingSinceMs;
     /** 游戏窗口句柄（HWND）；0 = 还没取到。只在主线程写。 */
     private static volatile long hwnd;
     /** 游戏进程号（子进程用它判断父进程是否还活着）。 */
@@ -338,6 +369,49 @@ public final class ShanhaiWindowTitle {
 
     // ─────────────────────────── 状态发布 ───────────────────────────
 
+    /** 屏的简单类名（只用于日志；null 给 {@code none}）。 */
+    private static String screenName(final Screen screen) {
+        return screen == null ? "none" : screen.getClass().getSimpleName();
+    }
+
+    /**
+     * <b>这个屏是不是"菜单态"</b> —— 判据用在两处：① 干等不计入加载时间；② 「这一次进世界」的起点。
+     *
+     * <h4>🔴 三轮才收敛（用户实机三次反馈，逐条记下来）</h4>
+     * <ol>
+     *   <li><b>第一版</b>判据是「玩家为空 + 有 screen + 无 overlay + 无单机服务器」⇒
+     *       「加入世界中」加载屏满足这四条 ⇒ 进存档几十秒被当成干等、计时与转圈冻住
+     *       （用户原话：「后面那个正在加载的内容在变，但是加载时间和旋转的那个没有动」）。</li>
+     *   <li><b>第二版</b>换成白名单，但把 `SelectWorldScreen/CreateWorldScreen` 也列进去 ⇒
+     *       点了进入世界、世界在读时游戏仍停在这个屏上 ⇒ 又冻结 46 秒。</li>
+     *   <li><b>第三版</b>把这两个屏拿掉 ⇒ 用户立刻发现另一个极端：
+     *       「第一次开游戏，点击单人游戏，但是**没选择存档时，加载条还会动**」⇒ 浏览存档列表时
+     *       转圈在转、加载时间在走，看起来像在加载。</li>
+     * </ol>
+     * ⇒ 🔴 <b>结论：选存档 / 创建世界这两个屏是"菜单态"</b>（不该转圈、不该走表），
+     * 而"点了存档之后"的加载另由 {@link #worldLoadingSinceMs} 的起点判断承担
+     * （见 {@code publishState} 的 ③ 段：一旦离开菜单态就开始算）。
+     * <p>认不出来的屏仍按"正在加载"处理（继续计时）—— 方向不变：<b>宁可多算，不要少算</b>。
+     *
+     * @param screen 当前界面（可为 null）
+     * @return true = 菜单态（等待不计入加载时间、不显示转圈）
+     */
+    private static boolean isFrontEndMenu(final Screen screen) {
+        if (screen == null) {
+            return false;
+        }
+        return screen instanceof TitleScreen
+                || screen instanceof SelectWorldScreen
+                || screen instanceof CreateWorldScreen
+                || screen instanceof JoinMultiplayerScreen
+                || screen instanceof ConnectScreen
+                || screen instanceof DisconnectedScreen
+                || screen instanceof OptionsScreen
+                || screen instanceof LanguageSelectScreen
+                || screen instanceof PackSelectionScreen
+                || screen instanceof ShareToLanScreen;
+    }
+
     /**
      * 判定当前阶段 + 起点，并把状态交给 {@link BackstageProcess#publish}（内容没变就不写盘）。
      *
@@ -358,7 +432,7 @@ public final class ShanhaiWindowTitle {
             final boolean nowInWorld = minecraft.player != null && minecraft.level != null;
             final Screen screen = minecraft.screen;
             final boolean idlingInMenu = minecraft.player == null
-                    && screen != null
+                    && isFrontEndMenu(screen)
                     && minecraft.getOverlay() == null
                     && minecraft.getSingleplayerServer() == null;
 
@@ -386,12 +460,41 @@ public final class ShanhaiWindowTitle {
             }
             wasInWorld = nowInWorld;
 
+            // ③ 本次进世界的加载起点（2026-11-22 用户要求：退出存档重进时要再显示「加载时间」与加载内容）
+            //
+            // 🔴 判据 = 【有没有离开菜单态】，而不是"服务器/世界对象建好没有"。
+            //    用户实测抓到的现象：「第二次进存档，它没有立刻变回去，但是好像过一会突然就变到正在加载了」
+            //    ⇒ 原来等 getSingleplayerServer()/getOverlay()/level 出现，而"点了存档、世界还在读"的那段
+            //      这三个都是 null ⇒ 迟迟不切。改成"一离开菜单（标题/选存档/选项…）就算开始加载"。
+            if (nowInWorld) {
+                worldLoadingSinceMs = 0L;                       // 已经进去了 ⇒ 这一段结束
+            } else if (worldLoadingSinceMs != 0L) {
+                if (isFrontEndMenu(screen)) {
+                    worldLoadingSinceMs = 0L;                   // 退回菜单态 ⇒ 取消（别把旧起点留着）
+                    logInfo("entry_loading_cancel screen=" + screenName(screen));
+                }
+            } else if (everInWorld && !isFrontEndMenu(screen)) {
+                // 已经进过世界、且已经离开菜单态 ⇒ 这就是"正在进世界"那一段
+                worldLoadingSinceMs = now;
+                logInfo("entry_loading_begin screen=" + screenName(screen));
+            }
+
             final Phase newPhase = nowInWorld
                     ? Phase.INGAME
                     : (idlingInMenu ? Phase.IDLE : Phase.LOADING);
             if (newPhase != phase) {
                 startEpochMs = newPhase == Phase.IDLE ? 0L : now;
                 phase = newPhase;
+                // 🔴 自证：进 IDLE 那一刻把"是哪个屏把我们判成干等"记下来。
+                //    只打屏的简单类名（运行时数据，不是写死的名字），下一次出现"计时冻住"就能直接定位。
+                if (newPhase == Phase.IDLE) {
+                    logInfo("idle_begin screen=" + screenName(screen)
+                            + " overlay=" + (minecraft.getOverlay() != null)
+                            + " spserver=" + (minecraft.getSingleplayerServer() != null)
+                            + " level=" + (minecraft.level != null));
+                } else if (newPhase == Phase.LOADING) {
+                    logInfo("idle_end -> loading");
+                }
             }
             if (hwnd == 0L) {
                 final long captured = captureWindowHandle();
@@ -524,7 +627,8 @@ public final class ShanhaiWindowTitle {
                 everInWorld,
                 versionText(),
                 buildDateText(),
-                cachedWelcome);
+                cachedWelcome,
+                worldLoadingSinceMs);
     }
 
     /**
@@ -559,7 +663,7 @@ public final class ShanhaiWindowTitle {
                 + "  Welcome:" + cachedWelcome
                 + "    版本号:" + versionText()
                 + "   构建日期:" + buildDateText()
-                + "   " + (played ? "游玩时间" : "加载时间") + ":" + value
+                + "   " + (played ? "您已游玩" : "加载时间") + ":" + value
                 + animation(now);
     }
 

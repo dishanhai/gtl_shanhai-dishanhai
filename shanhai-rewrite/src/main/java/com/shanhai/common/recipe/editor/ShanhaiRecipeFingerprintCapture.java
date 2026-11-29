@@ -102,8 +102,13 @@ public final class ShanhaiRecipeFingerprintCapture {
         //    代价：6.5 万条 × (Integer + 装箱) ≈ 几 MB，与已有的指纹缓存（24.5 MB 字符串）比可忽略。
         final Map<ResourceLocation, Integer> orig = new HashMap<>(65536);
 
+        final long tTaken = System.nanoTime();
         int fromTaken = harvest(event.takenIds, out, orig);
+        final long msTakenIds = (System.nanoTime() - tTaken) / 1_000_000L;
+        final long tOriginal = System.nanoTime();
         int fromOriginal = harvest(event.originalRecipes, out, orig);
+        final long msOriginalRecipes = (System.nanoTime() - tOriginal) / 1_000_000L;
+        final long tAdded = System.nanoTime();
         int fromAdded = 0;
         try {
             final Collection<RecipeJS> added = event.addedRecipes;
@@ -132,15 +137,34 @@ public final class ShanhaiRecipeFingerprintCapture {
             ShanhaiMod.LOGGER.warn("{} fp_capture addedRecipes_failed err={}", PREFIX, t.toString());
         }
 
+        final long msAddedRecipes = (System.nanoTime() - tAdded) / 1_000_000L;
+        final long tChars = System.nanoTime();
         long chars = 0;
         for (String s : out.values()) {
             chars += s.length();
         }
+        final long msCharsSum = (System.nanoTime() - tChars) / 1_000_000L;
         final long ms = (System.nanoTime() - t0) / 1_000_000L;
         ShanhaiMod.LOGGER.info("{} fp_capture from_takenIds={} from_originalRecipes={} from_addedRecipes={} "
                         + "unique_ids={} total_chars={} approx_MB={} ms={}",
                 PREFIX, fromTaken, fromOriginal, fromAdded, out.size(), chars,
                 String.format("%.1f", chars / 1048576.0), ms);
+        // 🆕 2026-11-29（用户点单：编辑器/JEI 卡顿探针）——**分阶段**耗时。
+        //   为什么拆：`ms=` 只有一个总数，读不出"到底慢在哪一段"。这里把四个可归因的段分开量，
+        //   并显式声明口径（四段串行相加 ⇒ 差额 = 建表 + 下面那几条 fp_probe 拍）。
+        //   启动窗口探针（幂等；只打一行上线日志 + 每 30 秒一行汇总）。
+        try {
+            com.shanhai.common.diag.ShanhaiPerfWindow.ensureTimer("fp_capture");
+            com.shanhai.common.diag.ShanhaiLogIoProbe.start("fp_capture");
+        } catch (Throwable ignored) {
+            // 探针起不来不影响指纹缓存
+        }
+        ShanhaiMod.LOGGER.info("{} fp_capture_phases total_ms={} harvest_takenIds_ms={} "
+                        + "harvest_originalRecipes_ms={} harvest_addedRecipes_ms={} chars_sum_ms={} "
+                        + "unique_ids={} total_chars={} ≈{}MB（口径：四段串行相加，差额 = 建表/装箱 + 随后那几拍 fp_probe；"
+                        + "`建缓存` 本身是 O(1) 换引用，真正的代价就是这里这 {} 个字符串）",
+                PREFIX, ms, msTakenIds, msOriginalRecipes, msAddedRecipes, msCharsSum,
+                out.size(), chars, String.format("%.1f", chars / 1048576.0), out.size());
 
         // 🔴 诊断拍（2026-10-05 第 6 局加，第 7 局改成 v3）：
         //    同一份 `recipe.json` 的两份读数一起打：

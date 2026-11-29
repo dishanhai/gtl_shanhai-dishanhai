@@ -1,0 +1,38 @@
+{
+  "sortnum":100,
+  "name": "自适配电网系统终端",
+  "icon": "gtmadvancedhatch:adaptive_net_energy_terminal",
+  "category": "gtmadvancedhatch:adaptive_net",
+  "pages": [
+    {
+      "type": "text",
+      "text": "这是$(thing)自适配电网系统$()的核心方块，该系统能$(_)通过终端一键替换全基地的电网仓室$()，不过在此之前需要先做些准备工作。终端需要与$(l:adaptive_net/net_data_stick)网络配置闪存$()和$(l:adaptive_net/adaptive_net_hatch)自适配电网仓$()配合使用。$(_)网络配置闪存负责绑定网络、自适配电网仓用于接入多方块机器并执行功率适配$()。$(p)具体请查看上面这两个物品的链接。"
+    },
+    {
+      "type": "spotlight",
+      "item": "gtmadvancedhatch:adaptive_net_energy_terminal",
+      "title": "自适配电网系统终端",
+      "text": "$(item)自适配电网系统终端$()摆下来后默认是$(thing)“任何人”$()，即共用频段，$(thing)频率$()默认为0表示关闭。你可以在左侧的标签页中找到$(thing)权限控制$()和$(thing)频率设置$()，鼠标移动到上面会有相关提示。$(p)私人频道及频率会将两个适配电网系统区分开，这样就可以组建多套不同电压级别的自适配电网。"
+    },
+    {
+      "type": "image",
+      "title":"终端GUI",
+      "images": [
+        "gtmadvancedhatch:textures/wiki/adaptive_net_terminal.jpg",
+        "gtmadvancedhatch:textures/wiki/adaptive_net_terminal2.jpg"
+      ],
+      "text": "如图1所示，电网仓满足数量会自动载入功率数据。$(br)图2是电网仓插槽内的仓室。",
+      "border": "true"
+    },
+    {
+      "type": "text",
+      "title":"一些注意点",
+      "text": "$(thing)自适配电网系统$()是以终端为核心的，所以当终端方块被破坏时，这个自适配电网系统会自动解散并掉出内部插槽中的电网仓。$(p)多个终端设置同一$(thing)所有者$()和$(thing)频道$()，会$(_)以第一个被加载的为基准覆盖其他终端$()。终端GUI右侧面板还会显示已加载的数量，这意味着$(_)已被区块加载的$()连入当前自适配系统的自适配电网仓数量。"
+    },
+    {
+      "type": "text",
+      "title":"新变化！",
+      "text": "自适配电网终端现在新增了一个$(thing)自动重新组网$()模式，默认是开启的，这意味着$(_)切换$(thing)频道$()$(_)和$(thing)身份认证$()$(_)时，关联的适配仓和终端覆盖会$(thing)一同变化$()。如果只想修改终端自己，那么可以关闭它！"
+    }
+  ]
+}

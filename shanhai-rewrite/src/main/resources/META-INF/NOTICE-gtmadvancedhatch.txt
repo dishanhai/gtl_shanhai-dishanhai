@@ -1,0 +1,124 @@
+========================================================================
+ NOTICE  -  第三方代码归属声明（GTMAdvancedHatch）
+========================================================================
+
+本仓库（shanhai-rewrite / 山海的神人私货）包含了来源于下列第三方开源项目
+的代码。原始项目采用 MIT 许可，本仓库对其做了包名重写与集成改动后并入本体，
+以便玩家删除原先单独安装的 mod jar。
+
+------------------------------------------------------------------------
+1. 原始项目
+------------------------------------------------------------------------
+   项目名称 : GTMAdvancedHatch
+   作者     : xingmot
+   上游来源 : https://github.com/xingmot/GTMAdvancedHatch-loom
+   许可证   : MIT License (MIT)
+   移植来源版本 : GTMAdvancedHatch 0.1.9-hotfix3
+                  （jar 内 META-INF/mods.toml: license = "MIT",
+                    authors = "xingmot,Savitor-SN"）
+
+------------------------------------------------------------------------
+2. 本仓库所做的改动
+------------------------------------------------------------------------
+   本仓库对上述项目做了包名重写与集成改动，包括但不限于：
+
+   * 包名重写:  com.xingmot.gtmadvancedhatch
+             -> com.shanhai.integration.ahatch
+     （仅改 Java 包名；**注册命名空间 `gtmadvancedhatch` 与资源命名空间
+       `assets/gtmadvancedhatch/` 均原样保留**，目的是保持存档兼容：
+       玩家存档里已放置的仓室/机器方块 id 不变，删除原 jar 后不会变成
+       缺失方块。）
+
+   * 移除原 `@Mod` 入口注解（一个 jar 只能有一个 `@Mod`），初始化逻辑改为
+     由本体的 `com.shanhai.ShanhaiMod` 构造函数调用
+     `com.shanhai.integration.ahatch.GTMAdvancedHatch#init(IEventBus)`。
+
+   * 原 `@EventBusSubscriber(modid = "gtmadvancedhatch")` 去掉了 `modid`
+     属性（原 mod 被删除后该 modId 不再存在）。
+
+   * mixin 配置由 `gtmadvancedhatch.mixins.json` 改为
+     `shanhai.ahatch.mixin.json`，`required` 改为 `false`，
+     `injectors.defaultRequire` 改为 `0`，`refmap` 改为本体构建产出的
+     `shanhai.refmap.json`。
+
+   * 原 jar 的混淆参照表（refmap）未复制，改由本体构建的 mixin 注解处理器
+     重新生成等价的 开发名 -> SRG 映射。
+
+   除上述集成改动外，源文件内容保持上游原样。每个移植文件首行均带有
+   MIT 溯源注释：
+   // Ported from GTMAdvancedHatch (MIT) - https://github.com/xingmot/GTMAdvancedHatch-loom
+
+------------------------------------------------------------------------
+2.1 【有意删减】未移植的功能（记录在案）
+------------------------------------------------------------------------
+   2026-11-28 由本项目所有者确认：**这两个功能不需要，但必须记录在案**。
+
+   上游 `gtmadvancedhatch.mixins.json` 共 15 条 mixin 条目，本仓库保留 12 条，
+   删掉下列 3 条（它们合计是 2 个功能）：
+
+     (1) gtm.OverlayedFluidHandlerMixin
+         gtm.OverlayedFluidHandlerMixin$OverlayedTankMixin
+     (2) ldlib.ModularUIContainerMixin
+
+   删减原因：这 3 条注入都用 MixinExtras 的 `@Local`
+   （com.llamalad7.mixinextras.sugar.Local）做局部变量捕获，而本整合包内的
+   MixinExtras 只有平台适配层 —— `mixinextras-forge-0.2.0.jar` 内仅含
+   `com/llamalad7/mixinextras/platform/forge`（16 个条目），
+   **没有 `sugar` / `injector` / `integration` 包**，所以 `@Local` 在编译期
+   与运行期都不可用。本仓库未为此引入新的第三方依赖，而是直接去掉这 3 条注入。
+
+   各自丢掉了什么（供日后查证与决定是否补做）：
+
+     (1) OverlayedFluidHandlerMixin / $OverlayedTankMixin
+         作用：给 GTCEu `OverlayedFluidHandler` 里的每个 `FluidStorage` 装一个
+               validator，按槽位索引调用
+               `FluidTransferList#isFluidValid(int index, FluidStack stack)`。
+         影响：缺少它 ⇒ **可配置流体仓的覆盖槽不再按槽位校验该槽允许哪些流体**。
+
+     (2) ModularUIContainerMixin
+         作用：把 LDLib `ModularUIContainer#mergeItemStack` 里的
+               `ItemStack#getMaxStackSize()I`（原版恒为 64）重定向为
+               `slot#getMaxStackSize(ItemStack)`。
+         影响：缺少它 ⇒ 实现 `IUnlimitedStack` 的那两类 GUI 格子
+               （`ConfigSlotWidget$ConfigWidgetSlotItemTransfer` 可配置物品仓、
+                `LockStackSlotWidget$LockedItemTransfer` 锁定输出总线）
+               在 **shift 点击快速移动** 时只能按 64 的倍数塞入，
+               塞不满槽位的真实容量（该容量来自
+               `IItemTransfer#getSlotLimit(index)`）。
+               **手动拖拽 / 点击拾放不受影响**（走 `Slot` 那条路径，
+               本来就认槽位的 `getMaxStackSize`）；
+               **机器内部逻辑、配方、序列化、AE 交互全部不受影响**
+               （那是容器层，不是 GUI 层）。
+
+   这两个功能的原始源码保留在仓库外的临时目录：
+       temp/ahatch-port/removed-local-mixins/
+   （该目录不进 jar、不进 git，仅作历史留档。）
+
+   本项目所有者已知情并确认不需要这两个功能，**不再补实现**。
+
+------------------------------------------------------------------------
+3. MIT 许可正文（原始项目所适用）
+------------------------------------------------------------------------
+   MIT License
+
+   Copyright (c) xingmot
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+========================================================================

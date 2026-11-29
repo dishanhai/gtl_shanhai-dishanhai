@@ -71,6 +71,15 @@ public final class ShanhaiPatternCircuit {
                 if (candidate == null || !(candidate.what() instanceof AEItemKey itemKey)) {
                     continue;
                 }
+                // 🔴 2026-11-29：先挡 AE2 的「空气键」。
+                //    AE2 的 AEItemKey.of(ItemLike) 两个重载没有空栈保护，而它自己在
+                //    AENetworkBlockEntity 构造时 setVisualRepresentation 传了空 ItemStack
+                //    ⇒ 世界里存在一把 minecraft:air 的 key。而 getReadOnlyStack() 一旦发现
+                //    只读栈空了就 LOG.error 一行 —— 本机实测 4 分钟刷 6,947 条（占全日志 15.3%）。
+                //    getItem() 直接读 key 自己的字段、不碰只读栈，所以用它判既准又不会刷日志。
+                if (itemKey.getItem() == net.minecraft.world.item.Items.AIR) {
+                    continue;
+                }
                 final ItemStack stack = itemKey.getReadOnlyStack();
                 if (IntCircuitBehaviour.isIntegratedCircuit(stack)) {
                     return IntCircuitBehaviour.getCircuitConfiguration(stack);

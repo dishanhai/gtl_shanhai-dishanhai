@@ -1,0 +1,29 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.shanhai.integration.ahatch.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "shanhai.refmap.json",
+  "plugin": "com.shanhai.integration.ahatch.mixin.MixinConfigPlugin",
+  "mixins": [
+    "buildinggadgets.BuildingUtilsMixin",
+    "buildinggadgets.RenderBlockBEMixin",
+    "buildinggadgets.ServerBuildListMixin",
+    "buildinggadgets.ServerTickHandlerMixin",
+    "gtlcore.PerformanceMonitorMachineMixin",
+    "gtm.GTUtilMixin",
+    "gtm.OverlayedItemSlotHandlerMixin",
+    "gtm.RecipeModifierListMixin",
+    "gtmt.WirelessEnergyManagerMixin",
+    "gtmt.WirelessEnergyMonitorMixin",
+    "gtmt.WirelessEnergySavedDataMixin"
+  ],
+  "client": [
+    "mc.client.ItemRendererMixin"
+  ],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 0,
+    "maxShiftBy": 5
+  }
+}

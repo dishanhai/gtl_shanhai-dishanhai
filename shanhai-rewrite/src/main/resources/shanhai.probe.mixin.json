@@ -11,7 +11,11 @@
     "ShanhaiGtlAddMultipleRecipesLogicProbeMixin",
     "ShanhaiPatternTimingProbeMixin",
     "ShanhaiHostFormedProbeMixin",
-    "ShanhaiMultiblockStateCoalescerMixin"
+    "ShanhaiMultiblockStateCoalescerMixin",
+    "ShanhaiAeAirKeyProbeMixin"
+  ],
+  "client": [
+    "ShanhaiJeiQueryProbeMixin"
   ],
   "injectors": {
     "defaultRequire": 0

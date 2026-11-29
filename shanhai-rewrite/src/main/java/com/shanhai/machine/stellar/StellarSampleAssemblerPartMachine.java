@@ -2759,7 +2759,9 @@ public class StellarSampleAssemblerPartMachine extends MEStockingPatternBufferPa
         }
         final IPatternDetails pattern = list.get(index);
         final appeng.api.stacks.AEItemKey definition = pattern == null ? null : pattern.getDefinition();
-        final ItemStack stack = definition == null ? ItemStack.EMPTY : definition.getReadOnlyStack();
+        // 🔴 2026-11-29：空气键要挡（读一次刷一行 AE2 ERROR，见 shanhaiIsAirKey）
+        final ItemStack stack = (definition == null || shanhaiIsAirKey(definition))
+                ? ItemStack.EMPTY : definition.getReadOnlyStack();
         return stack.isEmpty() ? IGuiTexture.EMPTY : new com.lowdragmc.lowdraglib.gui.texture.ItemStackTexture(stack);
     }
     // ---------------------------------------------------------------- 页 ③：库存输入（160，8×2×10）
@@ -3159,9 +3161,37 @@ public class StellarSampleAssemblerPartMachine extends MEStockingPatternBufferPa
         this.shanhaiTagMatchedIcons = ShanhaiRecipeTypeLabels.joinIds(icons);
     }
 
+    /**
+     * 🔴 2026-11-29：<b>这把键是不是 AE2 造出来的「空气键」</b>。
+     *
+     * <h2>为什么必须挡</h2>
+     * AE2 的 {@code AEItemKey.of(ItemLike)} / {@code of(ItemLike, CompoundTag)} <b>两个重载都没有空栈保护</b>
+     * （只有 {@code of(ItemStack)} 有），而 AE2 自己在构造网络方块实体时会
+     * {@code IManagedGridNode#setVisualRepresentation} 传一个<b>空</b> {@code ItemStack}
+     * （探针实测调用链：{@code AENetworkBlockEntity.<init>:39 → CraftingBlockEntity.<init>:67}）
+     * ⇒ 于是世界里存在一把 {@code minecraft:air} 的 {@code AEItemKey}。
+     *
+     * <p>而 {@code AEItemKey#getReadOnlyStack()} 发现自己的只读栈空了，就会
+     * {@code LOG.error("Something destroyed the read-only itemstack of {}", this)} ——
+     * <b>每读一次刷一行</b>。本机实测：4 分钟 <b>6,947 条</b>（占全日志 15.3%），
+     * 来源就是我们自己在库存同步里逐 key 调 {@code getReadOnlyStack()}。
+     *
+     * <h2>为什么用 {@code getItem()} 而不是判 {@code getReadOnlyStack().isEmpty()}</h2>
+     * 后者正是刷日志的那一句 —— 用它来"防刷日志"等于没防。
+     * {@code getItem()} 直接读 key 自己的字段，<b>不碰只读栈</b>，O(1) 且无副作用
+     * （{@code javap -p} 实证：{@code AEItemKey#getItem():Item} 存在）。
+     */
+    private static boolean shanhaiIsAirKey(@Nullable AEItemKey key) {
+        return key != null && key.getItem() == net.minecraft.world.item.Items.AIR;
+    }
+
     /** 一个 AE 物品键的注册名（{@code minecraft:iron_ingot}），取不到 ⇒ {@code ""}。 */
     private @NotNull String shanhaiItemIdOf(@NotNull AEItemKey key) {
         try {
+            // 🔴 先挡空气键：读它一次，AE2 就刷一行 ERROR（见 shanhaiIsAirKey 的注释）
+            if (shanhaiIsAirKey(key)) {
+                return "";
+            }
             final ItemStack stack = key.getReadOnlyStack();
             if (stack.isEmpty()) {
                 return "";
@@ -3251,6 +3281,10 @@ public class StellarSampleAssemblerPartMachine extends MEStockingPatternBufferPa
 
     /** 一个 AE 物品键身上的标签串（{@code forge:ores} 这种形式）。 */
     private @NotNull java.util.List<String> shanhaiItemTagStrings(@NotNull AEItemKey key) {
+        // 🔴 2026-11-29：空气键要挡（读一次刷一行 AE2 ERROR，见 shanhaiIsAirKey）
+        if (shanhaiIsAirKey(key)) {
+            return java.util.List.of();
+        }
         final ItemStack stack = key.getReadOnlyStack();
         if (stack.isEmpty()) {
             return java.util.List.of();
@@ -7088,7 +7122,8 @@ public class StellarSampleAssemblerPartMachine extends MEStockingPatternBufferPa
                 return null;
             }
             final AEItemKey definition = pattern.getDefinition();
-            return definition == null ? null : definition.getReadOnlyStack();
+            // 🔴 2026-11-29：空气键要挡（读一次刷一行 AE2 ERROR，见 shanhaiIsAirKey）
+            return (definition == null || shanhaiIsAirKey(definition)) ? null : definition.getReadOnlyStack();
         } catch (Throwable t) {
             return null;
         }

@@ -126,7 +126,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 另：{@code -AdisableTargetValidator=true} 已在 {@code build.gradle} 的 compileJava 里
  * （2026-10-18 就为可选目标打开）⇒ 注解处理器不会因"目标不在 classpath"报错。
  */
-@Mixin(targets = "net.yxiao233.meinfinitycell.Meinfinitycell", remap = false)
+// 🔴 2026-11-29 修：目标类是 **public**，注解处理器报
+//    「Mixin target … is public and should be specified in value」并把整次构建判失败
+//    （`-AdisableTargetValidator=true` 管的是"目标不在 classpath"那一类，管不到这条）。
+//    `meinfinitycell-1.20.1-5.0.0.jar` 就在 `libs\` 里 ⇒ 编译期能解析 ⇒ 直接用类字面量。
+//    这条以前被 gradle 增量编译掩盖着，触发全量重编才暴露。
+@Mixin(value = net.yxiao233.meinfinitycell.Meinfinitycell.class, remap = false)
 public class ShanhaiInfiniteCellCapMixin {
 
     /** 原版常量（{@code javap -c} 实证的 {@code ldc2_w #64}）。只用来从返回值反解 perUnit（算日志口径）。 */
@@ -134,16 +139,25 @@ public class ShanhaiInfiniteCellCapMixin {
     private static final long SHANHAI$ORIGINAL_CAP = 2147483647L;
 
     /**
-     * 上一次打日志时的 perUnit；{@code 0} = 还没打过（perUnit 恒 {@code >= 1}）。
+     * 已打过日志的 key 类型【位掩码】：{@code 1} = 物品（perUnit=1）、{@code 2} = 流体（perUnit=1000）、
+     * {@code 4} = 其它。默认 {@code 0} = 一个都没打过。
+     *
+     * <p>🔴 <b>2026-11-28 修一起真实的刷屏事故</b>：原来这个字段存的是"上一次的 perUnit"，
+     * 判据写成 {@code if (SHANHAI$loggedPerUnit != perUnit)}。
+     * <b>这条判据在"物品与流体交替查询"时恒成立</b> —— AE 网络每 tick 会同时问物品元件和流体元件，
+     * 于是 {@code 1 → 1000 → 1 → 1000 …} 每次都"变"，<b>每次都打一行</b>。
+     * <ul>
+     *   <li>实机代价（2026-11-28 晚，一次 31 分钟会话）：<b>90,840 行</b>，日志涨到 <b>53 MB</b>，
+     *       主线程同步写盘把 JEI 拖到长时间无响应；</li>
+     *   <li>而且这是<b>老毛病</b>：同日两份归档里分别是 <b>68,514</b> 与 <b>218,632</b> 行。</li>
+     * </ul>
+     * ⇒ 改成位掩码后，每类只打<b>一次</b>，整个会话上限 <b>3 行</b>。
      *
      * <p>⚠️ <b>刻意不给字段初始化器</b>：mixin 的静态字段初始化器要借宿主的 {@code <clinit>}，
-     * 而 {@code long} 的默认值 {@code 0} 正好当"没打过"的哨兵 ⇒ 不需要初始化器，不赌实现细节。
-     *
-     * <p>⇒ 物品（perUnit=1）第一次被查询时打一行，流体（perUnit=1000）第一次被查询时再打一行，
-     * 之后就安静了（不是每次查询刷屏）。
+     * 而 {@code long} 的默认值 {@code 0} 正好当"一个都没打过"的哨兵 ⇒ 不需要初始化器，不赌实现细节。
      */
     @Unique
-    private static long SHANHAI$loggedPerUnit;
+    private static long SHANHAI$loggedMask;
 
     /**
      * 单键容量。<b>返回值对所有 key 类型都是 {@code Long.MAX_VALUE}</b>（物品 9E / 流体 9P）。
@@ -175,10 +189,14 @@ public class ShanhaiInfiniteCellCapMixin {
         final long orig = cir.getReturnValue();                       // = 2147483647L * perUnit
         final long perUnit = orig / SHANHAI$ORIGINAL_CAP;             // item = 1，fluid = 1000
         final long cap = shanhai$capFor(perUnit);                     // = Long.MAX_VALUE（不再除 perUnit）
-        if (SHANHAI$loggedPerUnit != perUnit) {
-            SHANHAI$loggedPerUnit = perUnit;
-            // 判据（实机验收）：grep -F '[SHANHAI-INFCELL] cap_patched' logs/latest.log
-            // 期望：perUnit=1 → to=9223372036854775807（终端 9E）；perUnit=1000 → 同一个 to（终端 9P）
+        // 🔴 每类（物品 / 流体 / 其它）只打一次。绝不能用"上一次的 perUnit"当判据 ——
+        // 物品与流体是交替查询的，那样判据恒成立 ⇒ 每次调用都打一行（见 SHANHAI$loggedMask 注释）。
+        final long bit = (perUnit == 1L) ? 1L : ((perUnit == 1000L) ? 2L : 4L);
+        if ((SHANHAI$loggedMask & bit) == 0L) {
+            SHANHAI$loggedMask |= bit;
+            // 判据（实机验收）：grep -cF '[SHANHAI-INFCELL] cap_patched' logs/latest.log
+            // 期望：整个会话 ≤ 3 行（不再是几万行）。
+            // perUnit=1 → to=9223372036854775807（终端 9E）；perUnit=1000 → 同一个 to（终端 9P）
             ShanhaiMod.LOGGER.info("[SHANHAI-INFCELL] cap_patched from={} to={} perUnit={} orig={}",
                     SHANHAI$ORIGINAL_CAP, cap, perUnit, orig);
         }

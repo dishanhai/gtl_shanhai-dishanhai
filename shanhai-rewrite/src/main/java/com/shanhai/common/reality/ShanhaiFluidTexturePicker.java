@@ -180,44 +180,101 @@ final class ShanhaiFluidTexturePicker extends WidgetGroup {
         }
         try {
             final java.util.LinkedHashMap<String, Candidate> byKey = new java.util.LinkedHashMap<>();
-            for (Fluid fluid : ForgeRegistries.FLUIDS.getValues()) {
+
+            // ── 来源 ①（2026-11-29 用户口径重新加回）：已注册流体的图标 ──────────────────
+            // 原话：「流体的贴图选择做成和物品的一样，一个是已经存在的流体图标，另一个是config里面的」
+            // ⇒ 与物品页同构：物品页 = ForgeRegistries.ITEMS ＋ config 里的 png；
+            //    流体页 = ForgeRegistries.FLUIDS  ＋ config 里的 png。
+            // 🔴 这两类**必须都在** —— 上一版我按更早那句「流体也这样改」把这一类删了，
+            //    结果用户打开面板看到 40 格全空（config 里恰好一条都没被识别出来），这是我的错。
+            int fromRegistry = 0;
+            for (net.minecraft.world.level.material.Fluid fluid : net.minecraftforge.registries.ForgeRegistries.FLUIDS.getValues()) {
                 if (fluid == null) {
                     continue;
                 }
-                final ResourceLocation id = ForgeRegistries.FLUIDS.getKey(fluid);
-                if (id == null) {
+                final net.minecraft.resources.ResourceLocation fid =
+                        net.minecraftforge.registries.ForgeRegistries.FLUIDS.getKey(fluid);
+                if (fid == null) {
                     continue;
                 }
-                ResourceLocation still = null;
-                ResourceLocation flow = null;
+                net.minecraft.resources.ResourceLocation still = null;
+                net.minecraft.resources.ResourceLocation flow = null;
                 try {
                     final net.minecraftforge.client.extensions.common.IClientFluidTypeExtensions ext =
                             net.minecraftforge.client.extensions.common.IClientFluidTypeExtensions.of(fluid);
                     still = ext.getStillTexture();
                     flow = ext.getFlowingTexture();
                 } catch (Throwable ignored) {
-                    // 没有客户端扩展（或该流体没有贴图）⇒ 跳过这一条，不是错误
+                    // 没有客户端扩展 ⇒ 这一条没有图，跳过（不是错误）
                 }
                 if (still == null) {
                     continue;
                 }
-                String name = id.toString();
+                String name = fid.toString();
                 try {
                     name = fluid.getFluidType().getDescription().getString();
                 } catch (Throwable ignored) {
-                    // 拿不到显示名 ⇒ 用 id（与面板其它地方同一口径）
+                    // 拿不到显示名 ⇒ 用 id
                 }
-                final Candidate c = new Candidate(id.toString(), name, still.toString(),
+                final Candidate c = new Candidate("fluid:" + fid, name, still.toString(),
                         flow == null ? still.toString() : flow.toString());
                 byKey.putIfAbsent(c.key(), c);
+                fromRegistry++;
             }
+
+            // ── 来源 ②：config/shanhai/ 里玩家自己丢进去的流体 png ──────────────────────
+            final java.nio.file.Path root =
+                    net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("shanhai");
+            final String[] dirs = {
+                    "textures/block/fluid",
+                    "assets/shanhai/textures/block/fluid",
+            };
+            int fromConfig = 0;
+            for (String rel : dirs) {
+                final java.nio.file.Path dir = root.resolve(rel);
+                if (!java.nio.file.Files.isDirectory(dir)) {
+                    continue;
+                }
+                final java.util.List<String> pngs = new java.util.ArrayList<>();
+                try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(dir)) {
+                    s.filter(java.nio.file.Files::isRegularFile)
+                            .map(p -> p.getFileName().toString())
+                            .filter(fn -> fn.toLowerCase(java.util.Locale.ROOT).endsWith(".png"))
+                            .forEach(pngs::add);
+                }
+                final java.util.Set<String> lower = new java.util.HashSet<>();
+                for (String fn : pngs) {
+                    lower.add(fn.toLowerCase(java.util.Locale.ROOT));
+                }
+                for (String fn : pngs) {
+                    final String bare = fn.substring(0, fn.length() - 4);
+                    final String lowerBare = bare.toLowerCase(java.util.Locale.ROOT);
+                    // 🔴 2026-11-29 修：不能"以 _flow 结尾就跳过" —— 那会把 `negative_mass_flow.png`
+                    //    整条吃掉（它自己就是 still，只是名字碰巧以 _flow 结尾），实机读数变成 total=0。
+                    //    正确判据：**只有当"去掉 _flow 之后还另有同名 still"时，本条才是 flow 文件**。
+                    if (lowerBare.endsWith("_flow")) {
+                        final String parent = lowerBare.substring(0, lowerBare.length() - 5);
+                        if (lower.contains(parent + ".png")) {
+                            continue;   // 真的是 `xxx` + `xxx_flow` 那一对里的 flow
+                        }
+                        // 否则它自己就是 still，继续往下走
+                    }
+                    final boolean hasFlow = lower.contains(lowerBare + "_flow.png");
+                    final String still = "shanhai:block/fluid/" + bare;
+                    final String flow = hasFlow ? "shanhai:block/fluid/" + bare + "_flow" : still;
+                    final Candidate c = new Candidate("config:" + bare, bare, still, flow);
+                    byKey.putIfAbsent(c.key(), c);
+                    fromConfig++;
+                }
+            }
+
             this.all.addAll(byKey.values());
             this.all.sort(Comparator.comparing(Candidate::id));
-            com.shanhai.ShanhaiMod.LOGGER.info("{} fluid_texture_candidates total={}",
-                    ShanhaiRealityFluidTable.PREFIX, this.all.size());
+            com.shanhai.ShanhaiMod.LOGGER.info("{} fluid_texture_candidates total={} source=fluid_registry({})+config({}) root={}",
+                    ShanhaiRealityFluidTable.PREFIX, this.all.size(), fromRegistry, fromConfig, root);
         } catch (Throwable t) {
             com.shanhai.ShanhaiMod.LOGGER.error("{} fluid_texture_candidates_failed err={}",
-                    ShanhaiRealityFluidTable.PREFIX, t.toString());
+                    ShanhaiRealityFluidTable.PREFIX, t.toString(), t);
         }
     }
 

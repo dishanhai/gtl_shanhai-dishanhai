@@ -42,7 +42,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 注入写死 {@code require = 0}、配置里 {@code defaultRequire: 0}。
  * 注入失败 ⇒ 上游面板照旧（118×56 那四个控件），<b>不崩、不缺件</b>。
  */
-@Mixin(targets = "com.gtladd.gtladditions.api.machine.gui.FOAPatternConfigurator", remap = false)
+// 🔴 2026-11-29 修：`targets` 指向的是 **public** 类，注解处理器会报
+//    「Mixin target … is public and should be specified in value」并把整次构建判失败
+//    （这条警告以前被 gradle 增量编译掩盖着，一改 build.gradle 触发全量重编就爆出来了）。
+//    public 类一律写 `value = Xxx.class`；`targets` 只留给"编译期拿不到类型"的场合。
+@Mixin(value = com.gtladd.gtladditions.api.machine.gui.FOAPatternConfigurator.class, remap = false)
 public abstract class ShanhaiFoaPanelAutoMultiplierMixin implements AutoForgeMultiplierPanel.UpstreamPanelExtender {
 
     /** {@code createConfigurator()} 的完整描述符（{@code javap -s} 实证）。 */

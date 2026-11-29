@@ -340,7 +340,7 @@ public final class HotfixAutoCounter {
      *
      * <p>关掉的入口仍然是 {@code /shanhai_add hotfix auto off}（关的时候立刻 {@code undoAll} 并打一行）。
      */
-    public static final boolean DEFAULT_AUTO = true;
+    public static final boolean DEFAULT_AUTO = false;
 
     /** 抓栈保鲜期（与 {@link HotfixTriageTap} 同一个值；编译期常量，不会因此加载那个类）。 */
     public static final long STRIKE_TTL_MILLIS = HotfixTriageTap.STRIKE_TTL_MILLIS;

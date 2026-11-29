@@ -69,6 +69,18 @@ public final class BackstageState {
     public final long worldEnterEpochMs;
     /** 是否进过世界（锁存）。 */
     public final boolean everInWorld;
+
+    /**
+     * <b>这一次进世界的加载起点</b>（epoch 毫秒；0 = 没在进世界）。
+     *
+     * <p>2026-11-22 用户要求：「退出存档重进的时候，再显示加载时间和加载内容」。
+     * 于是父进程在「已经进过世界、又开始进世界（检测到单机服务器/世界/加载遮罩出现）」那一刻把它置为 now，
+     * 进了世界或回到标题屏就清 0。
+     * <p>子进程据此把标题切回「加载时间 ＋ 转圈 ＋ 正在加载：…」，进世界后再切回「游玩时间」（累计、不清零）。
+     * <p>⚠️ 不跟 {@code startEpochMs} 混用：{@code startEpochMs} 是"阶段起点"，浏览存档列表时也会动；
+     * 这个字段只在【真的开始加载世界】时才有值，所以站着看列表不算进入加载。
+     */
+    public final long worldLoadingSinceMs;
     /** {@code 版本号} 那一段（本 mod jar 的 SHA-256 前 12 位；取不到 = {@link #NA}）。 */
     public final String version;
     /** {@code 构建日期} 那一段（例如 {@code 11月8日}；取不到 = {@link #NA}）。 */
@@ -120,6 +132,17 @@ public final class BackstageState {
                           long playedAccumMs, long worldEnterEpochMs, boolean everInWorld,
                           String version, String buildDate, String welcome, long stamp,
                           String title, String activity) {
+        this(pid, hwnd, phase, startEpochMs, anchorEpochMs, pausedAccumMs, pausedSinceEpochMs,
+                playedAccumMs, worldEnterEpochMs, everInWorld, version, buildDate, welcome, stamp,
+                title, activity, 0L);
+    }
+
+    /** 全量构造（含「这一次进世界的加载起点」）。 */
+    public BackstageState(long pid, long hwnd, BackstagePhase phase, long startEpochMs,
+                          long anchorEpochMs, long pausedAccumMs, long pausedSinceEpochMs,
+                          long playedAccumMs, long worldEnterEpochMs, boolean everInWorld,
+                          String version, String buildDate, String welcome, long stamp,
+                          String title, String activity, long worldLoadingSinceMs) {
         this.pid = pid;
         this.hwnd = hwnd;
         this.phase = phase == null ? BackstagePhase.IDLE : phase;
@@ -130,6 +153,7 @@ public final class BackstageState {
         this.playedAccumMs = Math.max(0L, playedAccumMs);
         this.worldEnterEpochMs = Math.max(0L, worldEnterEpochMs);
         this.everInWorld = everInWorld;
+        this.worldLoadingSinceMs = Math.max(0L, worldLoadingSinceMs);
         this.version = nn(version);
         this.buildDate = nn(buildDate);
         this.welcome = nn(welcome);
@@ -147,21 +171,21 @@ public final class BackstageState {
     public BackstageState withPhase(BackstagePhase newPhase, long newStartEpochMs) {
         return new BackstageState(pid, hwnd, newPhase, newStartEpochMs, anchorEpochMs,
                 pausedAccumMs, pausedSinceEpochMs, playedAccumMs, worldEnterEpochMs, everInWorld,
-                version, buildDate, welcome, stamp, title, activity);
+                version, buildDate, welcome, stamp, title, activity, worldLoadingSinceMs);
     }
 
     /** 只换句柄。 */
     public BackstageState withHwnd(long newHwnd) {
         return new BackstageState(pid, newHwnd, phase, startEpochMs, anchorEpochMs,
                 pausedAccumMs, pausedSinceEpochMs, playedAccumMs, worldEnterEpochMs, everInWorld,
-                version, buildDate, welcome, stamp, title, activity);
+                version, buildDate, welcome, stamp, title, activity, worldLoadingSinceMs);
     }
 
     /** 只换 add 侧交接的标题。 */
     public BackstageState withTitle(String newTitle) {
         return new BackstageState(pid, hwnd, phase, startEpochMs, anchorEpochMs,
                 pausedAccumMs, pausedSinceEpochMs, playedAccumMs, worldEnterEpochMs, everInWorld,
-                version, buildDate, welcome, stamp, newTitle, activity);
+                version, buildDate, welcome, stamp, newTitle, activity, worldLoadingSinceMs);
     }
 
     /**
@@ -173,14 +197,14 @@ public final class BackstageState {
     public BackstageState withActivity(String newActivity) {
         return new BackstageState(pid, hwnd, phase, startEpochMs, anchorEpochMs,
                 pausedAccumMs, pausedSinceEpochMs, playedAccumMs, worldEnterEpochMs, everInWorld,
-                version, buildDate, welcome, stamp, title, newActivity);
+                version, buildDate, welcome, stamp, title, newActivity, worldLoadingSinceMs);
     }
 
     /** 写文件前给序号 +1（只用于诊断；不参与任何决策）。 */
     public BackstageState withStamp(long newStamp) {
         return new BackstageState(pid, hwnd, phase, startEpochMs, anchorEpochMs,
                 pausedAccumMs, pausedSinceEpochMs, playedAccumMs, worldEnterEpochMs, everInWorld,
-                version, buildDate, welcome, newStamp, title, activity);
+                version, buildDate, welcome, newStamp, title, activity, worldLoadingSinceMs);
     }
 
     /**
@@ -211,6 +235,7 @@ public final class BackstageState {
                 && playedAccumMs == other.playedAccumMs
                 && worldEnterEpochMs == other.worldEnterEpochMs
                 && everInWorld == other.everInWorld
+                && worldLoadingSinceMs == other.worldLoadingSinceMs
                 && version.equals(other.version)
                 && buildDate.equals(other.buildDate)
                 && welcome.equals(other.welcome)
@@ -233,6 +258,7 @@ public final class BackstageState {
         sb.append("playedAccumMs=").append(playedAccumMs).append('\n');
         sb.append("worldEnterEpochMs=").append(worldEnterEpochMs).append('\n');
         sb.append("everInWorld=").append(everInWorld ? 1 : 0).append('\n');
+        sb.append("worldLoadingSinceMs=").append(worldLoadingSinceMs).append('\n');
         sb.append("version=").append(oneLine(version)).append('\n');
         sb.append("buildDate=").append(oneLine(buildDate)).append('\n');
         sb.append("welcome=").append(oneLine(welcome)).append('\n');
@@ -263,6 +289,7 @@ public final class BackstageState {
         long playedAccumMs = 0L;
         long worldEnterEpochMs = 0L;
         boolean everInWorld = false;
+        long worldLoadingSinceMs = 0L;
         String version = NA;
         String buildDate = NA;
         String welcome = NA;
@@ -335,6 +362,10 @@ public final class BackstageState {
                     // 缺这个键 = 老版本父进程写的文件 ⇒ 保持 ""（没有标签），向后兼容
                     activity = value;
                     break;
+                case "worldLoadingSinceMs":
+                    // 缺这个键 = 老版本父进程写的文件 ⇒ 0（= 没在进世界），向后兼容
+                    worldLoadingSinceMs = parseLong(value, 0L);
+                    break;
                 default:
                     // 未知 key：旧版本/新版本混用时会出现 —— 跳过，绝不当错误
                     break;
@@ -349,7 +380,7 @@ public final class BackstageState {
         }
         return new BackstageState(pid, hwnd, phase, startEpochMs, anchorEpochMs,
                 pausedAccumMs, pausedSinceEpochMs, playedAccumMs, worldEnterEpochMs, everInWorld,
-                version, buildDate, welcome, stamp, title, activity);
+                version, buildDate, welcome, stamp, title, activity, worldLoadingSinceMs);
     }
 
     /** 拆文本行（{@code \r\n} / {@code \n} 都认）。 */

@@ -109,7 +109,7 @@ public final class ShanhaiAddConfig {
      * <p>用户口径（2026-11-20 拍板）：热改线路默认开。默认值只此一处；
      * {@code HotfixAutoCounter.DEFAULT_AUTO} 与它同值（那个类要能被离线自检加载，所以不引用本类）。
      */
-    public static final boolean DEFAULT_HOTFIX_AUTO = true;
+    public static final boolean DEFAULT_HOTFIX_AUTO = false;
 
     /** 已构建的配置规格（扩展的 {@code @Mod} 构造器里注册到 Forge）。 */
     public static final ForgeConfigSpec COMMON_SPEC;

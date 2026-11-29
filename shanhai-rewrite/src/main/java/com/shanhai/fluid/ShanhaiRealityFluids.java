@@ -5,6 +5,8 @@ import com.shanhai.common.reality.ShanhaiRealityFluidTable;
 import com.shanhai.registry.ShanhaiRegistration;
 import com.tterrag.registrate.util.entry.FluidEntry;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraftforge.fluids.ForgeFlowingFluid;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -89,12 +91,59 @@ public final class ShanhaiRealityFluids {
     /** 注册一个占位流体（源 + 流动两态 + 一份 FluidType；不带方块、不带桶）。 */
     private static FluidEntry<ForgeFlowingFluid.Flowing> registerOne(int slot) {
         final String id = ID_PREFIX + (slot + 1);
-        return ShanhaiRegistration.REGISTRATE
+        final FluidEntry<ForgeFlowingFluid.Flowing> fluidEntry = ShanhaiRegistration.REGISTRATE
                 .fluid(id, FALLBACK_STILL, FALLBACK_FLOW,
                         (props, stillTex, flowTex) -> new ShanhaiRealityFluidType(props, slot))
-                .noBlock()
+                // 🔴 2026-11-28 修正（用户拍板「还是给这些流体添加对应的桶吧」）：
+                //   **默认 source + 默认 bucket 必须成对**，这是唯一不崩的写法。
+                //
+                // 崩溃现场（`crash-2026-11-28_20.02.59-client.txt`，渲染线程）：
+                //   java.lang.IllegalArgumentException: Unknown registration reality_fluid_1_bucket
+                //     at FluidBuilder.lambda$new$2 → AbstractRegistrate.get(ITEMS, "<id>_bucket")
+                //     ← ForgeFlowingFluid.getBucket()
+                //     ← jei FluidIngredientHelper.getCheatItemStack
+                //     ← IngredientGrid.getHighlightedSlot → drawScreenPost
+                //
+                // 机制（`javap -c` 逐条核过，别再凭印象改）：
+                //   ① `FluidBuilder` 默认会给 source 挂一个桶 supplier =
+                //      `owner.get("<id>_bucket", ITEMS)`（即 `lambda$new$2`）；
+                //   ② 而**注册那个桶**是另一条路：`createEntry` 偏移 93-99 ——
+                //      只有 `defaultBucket == TRUE` 才调 `bucket().register()`；
+                //   ③ 原来写的是 `noBucket()`（把 `defaultBucket` 置 FALSE）⇒ **桶从不注册**，
+                //      但 ① 那条 supplier 照旧存在 ⇒ 任何一次 `getBucket()` 都抛异常。
+                //      ⚠️ 还有一层：`defaultSource` 不显式给 TRUE 时，`createEntry` 偏移 61 会**跳过**
+                //      默认 source 那一步 ⇒ 所以两个 `default*()` 都要点名。
+                //   ⇒ 现在 source / bucket 都走默认：supplier 指向的 id 与真注册的桶是同一个 ⇒ 一致。
+                //
+                // ⚠️ 桶的**外观**资源要另行提供（本工程不跑 Registrate 的 data-gen）：
+                //    `assets/shanhai/models/item/reality_fluid_<N>_bucket.json` 指向原版桶贴图，
+                //    见 `temp\reality-fluid-bucket\gen-models.mjs`。
+                // ⚠️ 🔴 **`defaultSource()` 和 `defaultBucket()` 两个都不能调**（2026-11-28 两次冒烟实测）：
+                //    `FluidBuilder` 在**构造函数里**就把 source 与 bucket 都建成了"custom"，
+                //    再调任一 `default*()` 都会抛 `IllegalStateException`：
+                //      `Cannot set a default source after a custom source has been created`
+                //      `Cannot set a default bucket after a custom bucket has been created`
+                //    第一个会让整包 `ExceptionInInitializerError`（服务端加载失败），第二个同样。
+                //    ⇒ 只能保持 `noBucket()`，然后**用同一个 REGISTRATE 单独把桶注册出来**（见下）。
                 .noBucket()
+                .noBlock()
                 .register();
+
+        // 🔴 桶必须"另外注册"，而且**必须挂在同一个 REGISTRATE 上**：
+        //    `FluidBuilder` 那条 getBucket() 回调查的是 `AbstractRegistrate#get("<id>_bucket", ITEMS)`
+        //    —— 查的是 **registrate 自己的登记表**，不是 `ForgeRegistries`。
+        //    ⇒ 用别的 DeferredRegister 注册同一个 id 也救不了它；只能用同一个 REGISTRATE。
+        //
+        //    ⚠️ 这些桶**舀不到东西**（流体本身 noBlock()，世界里没有液体方块），
+        //       右键就是普通空桶行为，不崩、也不产物流体。它们的意义是：
+        //       ① 让 `getBucket()` 有一个合法返回值（= JEI 悬停不再抛异常把渲染线程打崩）；
+        //       ② 在 JEI / 创造栏里能代表这个流体。
+        final int bucketSlot = slot;
+        ShanhaiRegistration.REGISTRATE
+                .item(id + "_bucket", properties -> new ShanhaiRealityBucketItem(properties))
+                .register();
+
+        return fluidEntry;
     }
 
     // ------------------------------------------------------------------ 查询（注册表填充之后才可用）
@@ -127,5 +176,53 @@ public final class ShanhaiRealityFluids {
     public static String statsLine() {
         return "fluids=" + SLOT_COUNT + " id_prefix=" + ShanhaiMod.MOD_ID + ":" + ID_PREFIX
                 + " blocks=none buckets=none worldgen=none";
+    }
+
+    /**
+     * <b>只做"占位桶"的 {@link BucketItem}</b> —— 让 `getBucket()` 有合法返回值，但**绝不执行"倒出"**。
+     *
+     * <h2>为什么必须覆写 {@code emptyContents}（2026-11-28 实机崩了两次）</h2>
+     * 现实流体是 {@code noBlock()} 注册的 —— 世界里**没有对应的 `LiquidBlock`**。
+     * 而原版 {@code BucketItem#emptyContents} 会走：
+     * <pre>
+     *   FluidState#createLegacyBlock()  →  ForgeFlowingFluid#getBlock()
+     *   →  去 BLOCKS 注册表查 "<id>"  →  查不到  →  抛
+     *   java.lang.IllegalArgumentException: Unknown registration reality_fluid_1
+     *       for type ResourceKey[minecraft:root / minecraft:block]
+     * </pre>
+     * 崩溃报告：`crash-2026-11-28_20.28.34-client.txt`（玩家用桶右键地面时，主线程抛 → 游戏退出）。
+     *
+     * <p>⇒ 这里恒返回 {@code false}（= "倒不出来"），{@code use()} 会继续走"尝试舀"那条路，
+     * 既不崩、也不会凭空造出方块。
+     *
+     * <h2>⚠️ 诚实边界</h2>
+     * 这些桶**只能看、不能倒**。要让它们真能倒，必须给流体加 {@code LiquidBlock}
+     * （去掉 {@code noBlock()} + 补 blockstate/model），那是另一个取舍，等用户拍板。
+     */
+    /**
+     * <b>桶</b> —— 只是一个**看得见的占位物品**，<b>不是</b> {@code BucketItem}。
+     *
+     * <h2>为什么不继承 BucketItem（2026-11-28 连崩 3 次后改）</h2>
+     * {@code BucketItem#use} 会走
+     * {@code emptyContents} → {@code FluidState#createLegacyBlock()} → {@code ForgeFlowingFluid#getBlock()}
+     * → 去 BLOCKS 注册表取 "&lt;id&gt;"，而现实流体是 {@code noBlock()} 注册的（世界里没有对应液体方块）
+     * ⇒ 抛 {@code IllegalArgumentException: Unknown registration reality_fluid_1 for type minecraft:block}
+     * ⇒ 主线程崩、客户端退出。
+     *
+     * <p>曾试图覆写 {@code emptyContents} 返回 {@code false} 挡掉它（字节码确认覆写成功、确实是
+     * {@code iconst_0 / ireturn}），但实机三次仍从父类 {@code emptyContents} 抛出 ⇒ 这条路在
+     * {@code BucketItem} 的某个分支上绕不过去。
+     *
+     * <p>⇒ 改成<b>只继承 {@link Item}</b>：{@code use()} 是 {@code Item} 的默认实现（返回 PASS、什么都不做），
+     * <b>结构上不可能</b>再去碰 block 注册表。
+     *
+     * <p>代价：这些桶<b>只能看、不能倒</b>（本来也倒不出来 —— 流体没方块）。
+     * 要让它们真能倒，必须给流体加 {@code LiquidBlock}（去掉 {@code noBlock()} + 补 blockstate/model）。
+     */
+    private static final class ShanhaiRealityBucketItem extends Item {
+
+        ShanhaiRealityBucketItem(final Item.Properties properties) {
+            super(properties);
+        }
     }
 }

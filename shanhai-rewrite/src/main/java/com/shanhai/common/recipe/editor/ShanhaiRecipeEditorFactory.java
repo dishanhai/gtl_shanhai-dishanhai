@@ -60,17 +60,29 @@ public final class ShanhaiRecipeEditorFactory extends UIFactory<ShanhaiRecipeEdi
 
     /** 打开面板。<b>只有服务端调用它才有意义</b>（客户端调会拿不到 ModularUIContainer）。 */
     public static boolean open(ShanhaiRecipeEditorHolder holder, ServerPlayer player) {
+        final long tOpen0 = System.nanoTime();
+        long reconcileMs = -1L;
         // 🔴 开面板这一拍先把"账本里在生效的 id"发给这个客户端做对账：修的是
         //    「服务端没套用、客户端 JEI 还显示改过的」两边不一致（用户实测第 3 条症状）。
         try {
+            final long tReconcile = System.nanoTime();
             ShanhaiJeiBridge.sendReconcile(player, ShanhaiRecipeOverrideStore.appliedIds());
+            reconcileMs = (System.nanoTime() - tReconcile) / 1_000_000L;
         } catch (Throwable t) {
             com.shanhai.ShanhaiMod.LOGGER.error("{} reconcile_send_failed err={}",
                     ShanhaiRecipeOverrideStore.PREFIX, t.toString(), t);
         }
+        final long tUi = System.nanoTime();
         final boolean ok = INSTANCE.openUI(holder, player);
+        final long openUiMs = (System.nanoTime() - tUi) / 1_000_000L;
         com.shanhai.ShanhaiMod.LOGGER.info("{} openUI holder={} ok={} player={}",
                 ShanhaiRecipeOverrideStore.PREFIX, holder, ok, player.getName().getString());
+        // 🆕 2026-11-29（用户点单：编辑器/JEI 卡顿探针）——打开编辑器各阶段耗时。
+        com.shanhai.ShanhaiMod.LOGGER.info("{} editor_open phase=server_open reconcile_ms={} openUI_ms={} "
+                        + "total_ms={} ok={} player={} holder={}（口径：openUI = LDLib 的 UIFactory.openUI 同步段；"
+                        + "reconcile = 发对账包；首屏另有一行 phase=first_screen）",
+                com.shanhai.common.diag.ShanhaiPerfWindow.PREFIX, reconcileMs, openUiMs,
+                (System.nanoTime() - tOpen0) / 1_000_000L, ok, player.getName().getString(), holder);
         return ok;
     }
 
@@ -113,7 +125,22 @@ public final class ShanhaiRecipeEditorFactory extends UIFactory<ShanhaiRecipeEdi
         // ⇒ 里只许建"两侧都安全"的件，不许碰 @OnlyIn(CLIENT)，否则专用服务端会 NoClassDefFoundError。
         com.shanhai.ShanhaiMod.LOGGER.info("{} createUITemplate holder={} clientSide={}",
                 ShanhaiRecipeOverrideStore.PREFIX, holder, player.level().isClientSide());
-        return buildUI(holder, player);
+        // 🆕 2026-11-29（用户点单：编辑器/JEI 卡顿探针）——**首屏**耗时：
+        //   这里包含 new ModularUI + 面板构造（列表/卡片/查询条全部 widget 组装）。
+        //   口径：这是"面板对象建好"的耗时，不含第一帧渲染（渲染卡顿另由 JEI 那条探针覆盖）。
+        final long t0 = System.nanoTime();
+        final ModularUI ui = buildUI(holder, player);
+        final long ms = (System.nanoTime() - t0) / 1_000_000L;
+        try {
+            com.shanhai.common.diag.ShanhaiPerfWindow.ensureTimer("editor_open");
+            com.shanhai.common.diag.ShanhaiLogIoProbe.start("editor_open");
+        } catch (Throwable ignored) {
+            // 探针起不来不影响开面板
+        }
+        com.shanhai.ShanhaiMod.LOGGER.info("{} editor_open phase=first_screen(createUITemplate) ms={} "
+                        + "clientSide={} holder={}（口径：含 new ModularUI + 面板构造 + widget 组装；不含首帧渲染）",
+                com.shanhai.common.diag.ShanhaiPerfWindow.PREFIX, ms, player.level().isClientSide(), holder);
+        return ui;
     }
 
     @Override

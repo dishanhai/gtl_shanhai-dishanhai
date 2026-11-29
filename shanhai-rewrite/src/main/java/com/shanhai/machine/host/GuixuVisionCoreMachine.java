@@ -419,6 +419,122 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine
     @DescSynced
     private boolean hostStructureLightningEnabled = true;
 
+    // ═══════════════════════════════════════════════════════════════════════════════════
+    //  🔴 2026-11-28：黑洞渲染模式（三档）—— 我们的 / 克尔 / 白洞
+    //
+    //  这是"归墟黑洞：我们这套 ＋ 山海 Kerr 共存"阶段一的宿主字段。形状照本类既有的
+    //  6 个视界参数（{@code hostLensEnabled} 那一条）：@Persisted 落盘 + @DescSynced 客户端渲染器读得到，
+    //  写入口只有一个 setter（值没变就一个字节都不动），写完 pushHostFxSync()。
+    //
+    //  ⚠️ 为什么是【一个 int】而不是上游那三个 boolean（hostLegacyBlackHole / hostWhiteHole /
+    //     hostWhiteHoleUnlocked）：我们不要 legacy 那一维（我们的解析透镜就是"我们的"档），
+    //     而"解锁"属阶段二语义、与"当前选哪一档"是两件事。三个 boolean 拼三态会出现
+    //     两个同时为 true 的非法组合，一个 int 装不下非法状态。
+    //
+    //  ⚠️ 阶段一：白洞(2)只存值 + 面板有选项，【不接渲染】—— 客户端侧
+    //     BlackHoleModes.effectiveMode() 会把它折算成"我们的"（理由写在那个类里）。
+    // ═══════════════════════════════════════════════════════════════════════════════════
+
+    /** 黑洞渲染模式：我们这套（解析透镜）—— <b>默认</b>。 */
+    public static final int HOST_BLACK_HOLE_MODE_OURS = 0;
+    /** 黑洞渲染模式：克尔（真时空零测地线积分）。 */
+    public static final int HOST_BLACK_HOLE_MODE_KERR = 1;
+    /** 黑洞渲染模式：白洞（阶段一只存值，不接渲染）。 */
+    public static final int HOST_BLACK_HOLE_MODE_WHITE = 2;
+
+    /**
+     * <b>黑洞渲染模式（0=我们的 1=克尔 2=白洞；默认 0）</b>。
+     *
+     * <p>写者只有 {@link #setHostBlackHoleMode(int)}（面板循环按钮 + 将来的命令）。
+     * 客户端渲染器<b>不</b>直接 import 本类去读它 —— 走 {@link #publishedHostBlackHoleMode()}
+     * 那一个进程级发布口（原因见 {@code BlackHoleModes} 类注释 §2：渲染包拿不到客户端 BE 实例，
+     * 而 {@code GuixuHostFxRenderer} 不在那次改动的写入范围内）。
+     */
+    @Persisted
+    @DescSynced
+    private int hostBlackHoleMode = HOST_BLACK_HOLE_MODE_OURS;
+
+    /**
+     * 黑洞渲染模式的<b>进程级发布口</b>（{@code -1} = 本进程还没见过任何一台主机）。
+     *
+     * <p>为什么需要它：客户端的渲染包要知道"这台主机选了哪一档"，而它能拿到的
+     * 只有 TESR 参数里的 {@code host}（{@code GuixuHostFxRenderer}，不在写入范围内）。
+     * ⇒ 由本类在三个时机把值推到这一个静态上，渲染包只读它：
+     * <ol>
+     *   <li>{@link #getHostBlackHoleMode()}（面板标签的 Supplier 每帧都在读 ⇒ 开面板就一定最新）；</li>
+     *   <li>{@link #setHostBlackHoleMode(int)}（点击生效的那一侧立刻对）；</li>
+     *   <li>{@link #onSyncChanged}（desc-sync 落地时，跨端/多人那条路）。</li>
+     * </ol>
+     *
+     * <p>⚠️ 语义是"最后看见的那台主机说了算"，与本类既有
+     * {@code BlackHoleTuning.setHostRadiusBlocks} / {@code setHostLensEnabled} 完全同口径
+     * —— 不是这次新引入的语义。同屏多台主机时后同步的赢。
+     */
+    private static volatile int publishedHostBlackHoleMode = -1;
+
+    /** 渲染侧唯一的读口（{@code -1} = 还没收到过；调用方必须把它当"我们的"）。 */
+    public static int publishedHostBlackHoleMode() {
+        return publishedHostBlackHoleMode;
+    }
+
+    /** 黑洞渲染模式（0/1/2）。<b>读一次就顺手把值发布给渲染侧</b>（见发布的注释）。 */
+    public int getHostBlackHoleMode() {
+        publishedHostBlackHoleMode = hostBlackHoleMode;
+        return hostBlackHoleMode;
+    }
+
+    /**
+     * 写黑洞渲染模式（<b>越界一律夹到 0..2</b>；值没变就一个字节都不动）。
+     *
+     * <p>只在"玩家真的换了一档"时打一行 {@code [SHANHAI-HOSTFX] black_hole_mode=…}。
+     */
+    public void setHostBlackHoleMode(int mode) {
+        final int v = clampInt(mode, HOST_BLACK_HOLE_MODE_OURS, HOST_BLACK_HOLE_MODE_WHITE);
+        if (hostBlackHoleMode == v) {
+            return;
+        }
+        hostBlackHoleMode = v;
+        publishedHostBlackHoleMode = v;
+        pushHostFxSync();
+        LOGGER.info("[SHANHAI-HOSTFX] black_hole_mode={}（{}；0=我们的 1=克尔 2=白洞〔本版未接入渲染〕）",
+                v, hostBlackHoleModeText());
+    }
+
+    /** 黑洞渲染模式的短名（日志/自检用；面板有自己那套带色标签）。 */
+    public String hostBlackHoleModeText() {
+        switch (hostBlackHoleMode) {
+            case HOST_BLACK_HOLE_MODE_KERR:
+                return "克尔";
+            case HOST_BLACK_HOLE_MODE_WHITE:
+                return "白洞（本版未接入）";
+            default:
+                return "我们的";
+        }
+    }
+
+    /**
+     * {@code @DescSynced} 落地时把值发布给渲染侧。
+     *
+     * <p>为什么必须覆盖它：客户端拿不到 BE 实例，只剩"值一变就推"这条路。
+     * {@code IManaged#onSyncChanged} 的默认实现是<b>空方法</b>（javap 确认 {@code Code: 0: return}），
+     * 而 {@code MetaMachine} 没有覆盖它（javap 全表里只有 {@code onChanged}）⇒ 这里<b>不需要</b>
+     * 也不该调 {@code super.onSyncChanged(...)}（接口默认方法在子类里写 super 语法上也不成立）。
+     *
+     * <p>🔴 <b>刻意不判 {@code isClient}</b>：两端发布的都是"这一侧 BE 上的值"，
+     * 而服务端写入时 {@link #setHostBlackHoleMode(int)} 已经发布过一次、值相同 ⇒
+     * 多发布一次不改变任何结果；反过来，一旦 {@code isClient} 的语义在某版 LDLib 里变了
+     * （它由 {@code FieldManagedStorage#notifyFieldUpdate} 内部传入，我没法在本类里验证），
+     * 判它就会静默丢掉"客户端收到同步"这一整条路。少一个条件 ⇒ 少一个沉默失败点。
+     *
+     * <p>成本：任意 {@code @DescSynced} 字段变化都会走一次，判据是一次字符串比较。
+     */
+    @Override
+    public void onSyncChanged(com.lowdragmc.lowdraglib.syncdata.managed.IRef ref, boolean isClient) {
+        if (ref != null && ref.getKey() != null && "hostBlackHoleMode".equals(ref.getKey().getName())) {
+            publishedHostBlackHoleMode = hostBlackHoleMode;
+        }
+    }
+
     /**
      * <b>已装模块的槽位位图</b>（服务端权威；{@code bit i = 1} ⇒ 第 {@code i} 个扫描位上有成型且
      * 已挂到本机的模块）。
@@ -2673,6 +2789,9 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine
                 // 🔴 2026-11-21 新增「星辰场 / 结构闪电」面板开关（默认开）：同样必须逐个登记，
                 //    漏一个 = 面板点了能变、退出重进回默认，且完全静默。
                 "hostStarFieldEnabled", "hostStructureLightningEnabled",
+                // 🔴 2026-11-28 新增「黑洞渲染模式」三档（面板可切）：漏登记的表现同样是
+                //    "面板点了能变、退出重进回默认"，且【完全静默】⇒ 必须逐个登记。
+                "hostBlackHoleMode",
                 // 🔴 2026-10-25 第二十二改：AR 右侧信息栏那份运行快照（数组 + 序号 + 主机级汇总）。
                 //    漏登记 = 后台永远画 --（反而是"安全"的那一边），但等于白做 ⇒ 也逐个点出来。
                 "hostModProgressPct", "hostModEuPerTick", "hostModParallel", "hostModThreads",
