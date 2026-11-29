@@ -34,6 +34,63 @@ base {
 
 sourceSets.main.resources { setSrcDirs(['src/main/resources', 'src/generated/resources']) }
 
+configurations {
+    starLifterWasmCompiler
+    starLifterWasmRuntime
+    implementation.extendsFrom(starLifterWasmRuntime)
+}
+
+def starLifterRust = file('src/main/rust/star_lifter.rs')
+def starLifterWasm = layout.buildDirectory.file('star-lifter-rust/star_lifter.wasm')
+def starLifterWasmResources = layout.buildDirectory.dir('star-lifter-rust/resources')
+def starLifterWasmSources = layout.buildDirectory.dir('star-lifter-rust/java')
+def bundledRustc = file("${System.properties['user.home']}/.cargo/bin/" +
+        (System.getProperty('os.name').startsWith('Windows') ? 'rustc.exe' : 'rustc'))
+def rustc = providers.gradleProperty('starLifterRustc').getOrElse(bundledRustc.isFile() ? bundledRustc.path : 'rustc')
+
+tasks.register('compileStarLifterRust', Exec) {
+    inputs.file(starLifterRust)
+    inputs.property('rustc', rustc)
+    outputs.file(starLifterWasm)
+    doFirst { starLifterWasm.get().asFile.parentFile.mkdirs() }
+    commandLine rustc, '--edition=2024', '--target=wasm32-unknown-unknown', '--crate-type=cdylib',
+            '-Copt-level=3', '-Cpanic=abort', '-Cstrip=debuginfo', starLifterRust,
+            '-o', starLifterWasm.get().asFile
+}
+
+tasks.register('testStarLifterRust') {
+    group = 'verification'
+    inputs.file(starLifterRust)
+    doLast {
+        def output = layout.buildDirectory.file('star-lifter-rust/tests' +
+                (System.getProperty('os.name').startsWith('Windows') ? '.exe' : '')).get().asFile
+        output.parentFile.mkdirs()
+        exec { commandLine rustc, '--edition=2024', '--test', starLifterRust, '-o', output }
+        exec { commandLine output }
+    }
+}
+tasks.named('check') { dependsOn 'testStarLifterRust' }
+
+def compileStarLifterWasm = tasks.register('compileStarLifterWasm', JavaExec) {
+    dependsOn 'compileStarLifterRust'
+    def compiler = file('src/build/java/CompileStarLifterWasm.java')
+    inputs.files(starLifterWasm, compiler)
+    outputs.dirs(starLifterWasmResources, starLifterWasmSources)
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    classpath = configurations.starLifterWasmCompiler
+    mainClass = compiler.path
+    args starLifterWasm.get().asFile.path, starLifterWasmResources.get().asFile.path,
+            starLifterWasmSources.get().asFile.path
+}
+sourceSets.main.java.srcDir(starLifterWasmSources)
+tasks.named('compileJava') { dependsOn compileStarLifterWasm }
+tasks.named('compileKotlin') { dependsOn compileStarLifterWasm }
+tasks.named('processResources') {
+    dependsOn compileStarLifterWasm
+    from(starLifterWasmResources)
+}
+tasks.named('sourcesJar') { dependsOn compileStarLifterWasm }
+
 // 山海：只从各自的 Forge 构建目录选正式产物，按数值版本排序。
 def latestForgeJar = { File dir, java.util.regex.Pattern namePattern ->
     def candidates = dir.listFiles()?.findResults { jar ->
@@ -68,10 +125,13 @@ repositories {
 }
 
 dependencies {
+    starLifterWasmRuntime 'com.dylibso.chicory:runtime:1.7.5'
+    starLifterWasmCompiler 'com.dylibso.chicory:build-time-compiler:1.7.5'
+    compileOnly files(starLifterWasmResources)
     if (shBetterUiJar != null) implementation files(shBetterUiJar)
     // SH-Better-UI supplies JSVG at runtime through its Forge Jar-in-Jar dependency.
     compileOnly 'com.github.weisj:jsvg:2.2.0'
-    testRuntimeOnly 'com.github.weisj:jsvg:2.2.0'
+    testImplementation 'com.github.weisj:jsvg:2.2.0'
     if (shCommonLib) implementation fg.deobf("${shCommonLibGroup}:${shCommonLibName}:${shCommonLib.version}")
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
@@ -174,11 +234,12 @@ def kotlinForForgeJar = file('libs/kotlinforforge-4.12.0-all.jar')
 def kotlinForForgeMetadata = layout.buildDirectory.file('generated/jarjar/metadata.json')
 
 tasks.register('writeKotlinForForgeMetadata') {
+    inputs.files(configurations.starLifterWasmRuntime)
     outputs.file(kotlinForForgeMetadata)
     doLast {
         def metadata = kotlinForForgeMetadata.get().asFile
         metadata.parentFile.mkdirs()
-        metadata.setText('''{
+        def kotlinMetadata = new groovy.json.JsonSlurper().parseText('''{
   "jars": [
     {
       "identifier": {
@@ -193,7 +254,14 @@ tasks.register('writeKotlinForForgeMetadata') {
     }
   ]
 }
-''', 'UTF-8')
+''')
+        configurations.starLifterWasmRuntime.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+            def id = artifact.moduleVersion.id
+            kotlinMetadata.jars.add([identifier: [group: id.group, artifact: id.name],
+                    version: [range: "[${id.version}]", artifactVersion: id.version],
+                    path: "META-INF/jarjar/${artifact.file.name}"])
+        }
+        metadata.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(kotlinMetadata)), 'UTF-8')
     }
 }
 
@@ -245,6 +313,9 @@ jar {
     finalizedBy 'reobfJar'
     dependsOn 'writeKotlinForForgeMetadata'
     from(kotlinForForgeJar) {
+        into 'META-INF/jarjar'
+    }
+    from(configurations.starLifterWasmRuntime) {
         into 'META-INF/jarjar'
     }
     from(kotlinForForgeMetadata) {
@@ -350,6 +421,50 @@ tasks.register('starLifterStagingGpuProbe', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterStagingGpuProbe'
+}
+
+tasks.register('starLifterMaterialGpuProbe', JavaExec) {
+    group = 'verification'
+    description = 'Renders Star Lifter tier, mixed structure, and upgrade samples in a hidden GL context.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterMaterialGpuProbe'
+}
+
+tasks.register('starHarvesterLoadingGpuProbe', JavaExec) {
+    group = 'verification'
+    description = 'Checks the production loading background in a hidden OpenGL context.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.dishanhai.gt_shanhai.client.loading.StarHarvesterLoadingGpuProbe'
+    maxHeapSize = providers.gradleProperty('starHarvesterProbeHeap').getOrElse('128m')
+    systemProperty 'harvester.frames', providers.gradleProperty('starHarvesterProbeFrames').getOrElse('100')
+    systemProperty 'harvester.soakSeconds', providers.gradleProperty('starHarvesterSoakSeconds').getOrElse('0')
+}
+
+tasks.register('stellarResearchGpuProbe', JavaExec) {
+    group = 'verification'
+    description = 'Verify the Stellar Research Workspace sky shader on the local OpenGL device.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.dishanhai.gt_shanhai.client.loading.StellarResearchGpuProbe'
+    systemProperty 'stellarResearch.baseline', providers.gradleProperty('stellarResearchBaselineShader').getOrElse('')
+}
+
+tasks.register('engineeringRecipeGpuProbe', JavaExec) {
+    group = 'verification'
+    description = 'Measures the engineering recipe scene in a hidden OpenGL context.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.dishanhai.gt_shanhai.client.loading.EngineeringRecipeGpuProbe'
+}
+
+tasks.register('brandLoadingGpuProbe', JavaExec) {
+    group = 'verification'
+    description = 'Measures the production brand loading shader and concurrent indicators in a hidden OpenGL context.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.dishanhai.gt_shanhai.client.loading.BrandLoadingGpuProbe'
 }
 
 // .rtui 配方 UI 克隆

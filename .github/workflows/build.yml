@@ -71,6 +71,9 @@ jobs:
           unzip -q "$RUNNER_TEMP/gradle-8.8-bin.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-8.8/bin" >> "$GITHUB_PATH"
 
+      - name: Install the Rust WebAssembly target
+        run: rustup target add wasm32-unknown-unknown
+
       - name: Build the Forge mod and verify the runtime JAR
         run: bash GTSH/.github/build-forge.sh
 

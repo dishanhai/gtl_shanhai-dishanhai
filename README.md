@@ -4,9 +4,16 @@
 [![Forge 47.4.16+](https://img.shields.io/badge/Forge-47.4.16%2B-orange.svg)](https://files.minecraftforge.net/)
 [![gt_shanhai 4.9.4](https://img.shields.io/badge/gt__shanhai-4.9.4-blue.svg)](https://github.com/dishanhai/gtl_shanhai-dishanhai/releases/tag/gt-shanhai-v4.9.4)
 
+[![Java](https://img.shields.io/badge/Java-ED8B00.svg)](src/main/java)
+[![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF.svg)](src/main/kotlin)
+[![Rust](https://img.shields.io/badge/Rust-CE422B.svg)](#developing-with-rust)
+[![GLSL](https://img.shields.io/badge/GLSL-5586A4.svg)](src/main/resources/assets/gt_shanhai/shaders)
+
 **山海的神人私货**是为 GregTech Leisure（GTL）整合包制作的 GTCEu 附属模组，由 **dishanhai（山海恒长在）**维护。内容覆盖格雷后期多方块与并行产线、AE2 样板自动化、阶段资源和商店。本文适用于公开发行的 **4.9.4 修正版（协议 23）**。
 
-[English](#english) · [主要内容](#主要内容) · [下载与安装](#下载与安装) · [运行环境](#运行环境) · [反馈与支持](#反馈与支持)
+[English](#english) · [主要内容](#主要内容) · [下载与安装](#下载与安装) · [开发语言](#开发语言) · [运行环境](#运行环境) · [反馈与支持](#反馈与支持)
+
+[寰宇联合文明统合体设计专案](technical-docs/universe-united/README.md)收录开发分支的文明档案、工业设定与分阶段实施路线。
 
 ## 主要内容
 
@@ -30,6 +37,10 @@
 联机时请在客户端和服务端同时安装 **协议 23** 修正版及配套共享库。协议 **22** 和 **23** 的 4.9.4 构建无法互相连接。[全部版本](https://github.com/dishanhai/gtl_shanhai-dishanhai/releases)
 
 使用备用下载入口时，请核对附件名中的 `protocol23`。[Google Drive](https://drive.google.com/drive/folders/1ko4R7haIh1tx_fAdHfrQbzPpyqoV0eub) · [123 网盘](https://1828543941.share.123pan.cn/123pan/1cwljv-9ZYmd)
+
+## 开发语言
+
+当前开发源码使用 Java 21 和 Kotlin 编写模组，GLSL 负责渲染着色器，Rust 编译为 WebAssembly，用于摘星者的部分计算。整合包扩展使用 KubeJS（JavaScript），构建与测试工具另有 Python 和 PowerShell脚本。
 
 ## 运行环境
 
@@ -63,7 +74,7 @@ AE2、JEI、GTMThings、FTB Quests、FTB Teams、Curios、ExtendedAE 与 Extende
 
 **Shanhai (gt_shanhai)** is a GTCEu addon by **dishanhai** for the GregTech Leisure (GTL) modpack on **Minecraft 1.20.1 and Forge 47.4.16 or later**. This guide covers the public **4.9.4 corrected build (protocol 23)**.
 
-[简体中文](#山海的神人私货--gt_shanhai) · [Features](#features) · [Installation](#installation) · [Requirements](#requirements) · [Feedback](#feedback)
+[简体中文](#山海的神人私货--gt_shanhai) · [Features](#features) · [Installation](#installation) · [Languages](#languages) · [Requirements](#requirements) · [Feedback](#feedback)
 
 ### Features
 
@@ -87,6 +98,14 @@ AE2、JEI、GTMThings、FTB Quests、FTB Teams、Curios、ExtendedAE 与 Extende
 For multiplayer, install the corrected **protocol 23** build and its shared libraries on both client and server. The protocol **22** and **23** builds of 4.9.4 cannot connect to each other. [All releases](https://github.com/dishanhai/gtl_shanhai-dishanhai/releases)
 
 When using a mirror, check the package filename for `protocol23`. [Google Drive](https://drive.google.com/drive/folders/1ko4R7haIh1tx_fAdHfrQbzPpyqoV0eub) · [123 Cloud Drive](https://1828543941.share.123pan.cn/123pan/1cwljv-9ZYmd)
+
+### Languages
+
+The current development source uses Java 21 and Kotlin for the mod and GLSL for shaders. The modpack includes KubeJS (JavaScript) scripts, and the build and test tooling also uses Python and PowerShell.
+
+#### Developing with Rust
+
+The development build compiles Rust to WebAssembly for part of the Star Lifter's calculations. Players installing a prebuilt JAR do not need the Rust toolchain.
 
 ### Requirements
 

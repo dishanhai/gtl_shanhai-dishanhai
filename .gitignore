@@ -54,6 +54,7 @@ NUL
 Thumbs.db
 *.stackdump
 !technical-docs/*.md
+!technical-docs/universe-united/*.md
 
 # 但保留 src/ 内的所有资源文件
 !src/**/*.json
@@ -67,6 +68,7 @@ Thumbs.db
 !src/test/python/convert_aetherophasic_structure.py
 !src/test/python/compile_star_lifter_structure.py
 !src/test/python/draw_star_lifter_structure.py
+!src/test/python/cosmos_union_wordmarks.py
 !src/test/python/generate_star_lifter_capture_texture.py
 !config/**/*.md
 /.gradle-task/
