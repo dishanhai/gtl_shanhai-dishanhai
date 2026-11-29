@@ -1,0 +1,24 @@
+[package]
+name = "gtbss"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "gtbss_native"
+crate-type = ["rlib", "cdylib"]
+
+[features]
+jni = ["dep:jni"]
+
+[dependencies]
+crc32fast = "1.4"
+flate2 = { version = "1.0", default-features = false, features = ["rust_backend"] }
+jni = { version = "0.21", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value", "arbitrary_precision", "preserve_order"] }
+sha2 = "0.10"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"

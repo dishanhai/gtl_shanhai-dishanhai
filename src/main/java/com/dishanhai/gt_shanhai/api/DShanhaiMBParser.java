@@ -4,6 +4,7 @@ import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.pattern.FactoryBlockPattern;
 import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
+import it.unimi.dsi.fastutil.ints.IntLinkedOpenHashSet;
 
 import net.minecraft.resources.ResourceLocation;
 
@@ -259,17 +260,20 @@ public class DShanhaiMBParser {
             maxDepth = Math.max(maxDepth, layer.length);
             for (String row : layer) maxWidth = Math.max(maxWidth, row.length());
         }
+        String blank = " ".repeat(maxWidth);
         List<String[]> dst = new ArrayList<>(src.size());
         for (String[] layer : src) {
             String[] copy = new String[maxDepth];
             for (int i = 0; i < maxDepth; i++) {
-                String row = i < layer.length ? layer[i] : "";
-                while (row.length() < maxWidth) row = row + " ";
-                copy[i] = row;
+                copy[i] = i < layer.length ? pad(layer[i], blank) : blank;
             }
             dst.add(copy);
         }
         return dst;
+    }
+
+    private static String pad(String row, String blank) {
+        return row.length() == blank.length() ? row : row.concat(blank.substring(row.length()));
     }
 
     private static List<String[]> ensureOddWidth(List<String[]> src) {
@@ -363,35 +367,32 @@ public class DShanhaiMBParser {
         }
 
         // 2. 对所有层补齐到统一的 Z 深度和宽度
-        List<String[]> normalized = new ArrayList<>();
+        String blank = " ".repeat(maxWidth);
+        List<String[]> normalized = new ArrayList<>(layers.size());
+        var allChars = new IntLinkedOpenHashSet();
         for (String[] segs : layers) {
             String[] padded = new String[maxDepth];
             for (int i = 0; i < maxDepth; i++) {
                 if (i < segs.length) {
                     String s = segs[i];
                     // 补齐到最大宽度（右侧填充空格）
-                    while (s.length() < maxWidth) s = s + " ";
-                    padded[i] = s;
+                    padded[i] = pad(s, blank);
+                    for (int x = 0; x < s.length(); x++) {
+                        char c = s.charAt(x);
+                        if (c != ' ') allChars.add(c);
+                    }
                 } else {
                     // 缺失的段用全空格填充
-                    padded[i] = " ".repeat(maxWidth);
+                    padded[i] = blank;
                 }
             }
             normalized.add(padded);
         }
 
         // 3. 收集所有字符并注册映射
-        Set<Character> allChars = new LinkedHashSet<>();
-        for (String[] segs : normalized) {
-            for (String s : segs) {
-                for (int i = 0; i < s.length(); i++) {
-                    char c = s.charAt(i);
-                    if (c != ' ') allChars.add(c);
-                }
-            }
-        }
         FactoryBlockPattern builder = FactoryBlockPattern.start(aisleDir, rowDir, colDir);
-        for (char c : allChars) {
+        for (var chars = allChars.iterator(); chars.hasNext();) {
+            char c = (char) chars.nextInt();
             TraceabilityPredicate pred = mapping.apply(c);
             if (pred != null) {
                 builder.where(c, pred);

@@ -59,6 +59,9 @@ public final class DShanhaiConfig {
     }
 
     public static class ConfigValues {
+        public ForgeConfigSpec.BooleanValue gtStructuresBinary, gtStructuresCompile, gtStructuresNative;
+        public ForgeConfigSpec.IntValue gtStructuresCachePositions, gtStructuresCacheMemory, gtStructuresCacheDisk;
+
         public enum VirtualProviderMode {
             AE_TARGET_CHECK,
             SUPPLY_MACHINE
@@ -209,6 +212,25 @@ public final class DShanhaiConfig {
         public ForgeConfigSpec.BooleanValue developerExportRecipes;
 
         void init(ForgeConfigSpec.Builder builder) {
+            builder.push("gt_structure_system");
+            gtStructuresBinary = builder.comment("优先读取 GTBSS 二进制；有 JSON 时可切回 JSON 解析。")
+                    .define("prefer_binary", true);
+            gtStructuresCompile = builder.comment("内置二进制和持久缓存失效时编译有效 JSON。")
+                    .define("runtime_compilation", true);
+            builder.push("cache");
+            gtStructuresCachePositions = builder.comment("允许内存缓存的单个布局最大网格格数，包含空气与通配位置。"
+                            + "此门槛仅影响解码缓存，所有尺寸仍可编译并使用磁盘缓存。")
+                    .defineInRange("max_cached_structure_positions", 10_000, 0, 64 * 1024 * 1024);
+            gtStructuresCacheMemory = builder.comment("解码布局估算内存上限（MiB），0 禁用内存缓存。")
+                    .defineInRange("max_memory_cache_mb", 128, 0, 4096);
+            gtStructuresCacheDisk = builder.comment("结构磁盘缓存容量（MiB），0 禁用磁盘缓存读写。")
+                    .defineInRange("max_disk_cache_mb", 1024, 0, 16384);
+            builder.pop();
+            builder.push("native");
+            gtStructuresNative = builder.comment("存在兼容的本地原生编译器时优先使用 Rust；缺失时使用 JVM。")
+                    .define("enabled", true);
+            builder.pop(2);
+
             builder.push("tag_filter_bus");
             tagBusSlotsPerPage = builder
                     .comment("特大号标签过滤总线UI每页显示的槽位数")
