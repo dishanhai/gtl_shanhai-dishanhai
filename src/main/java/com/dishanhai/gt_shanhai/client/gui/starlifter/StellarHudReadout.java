@@ -1,18 +1,23 @@
 package com.dishanhai.gt_shanhai.client.gui.starlifter;
 
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTarget;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarEngineering;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTelemetry.Snapshot;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTelemetry.State;
+import com.dishanhai.sh_better_ui.client.api.ShBetterUiApi;
+import com.dishanhai.sh_better_ui.kernel.api.text.TextFit;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 final class StellarHudReadout {
     private static final String KEY = "gt_shanhai.star_lifter.jade.";
+    private static final TextFit.Scale NATIVE = new TextFit.Scale(1, 1, 1);
 
     record Label(String plain, FormattedCharSequence glyphs, int width) {}
     record Header(Label name, Label section, Label purpose, StarLifterHudTarget role, boolean icon) {}
@@ -26,30 +31,47 @@ final class StellarHudReadout {
     final Label alert;
     final Label reserve;
     final Label progress;
+    final Label compactReserve;
+    final Label compactProgress;
     final Row[] details;
+    final Row[] primary;
+    final Row[] diagnostics;
     final String reserveValue;
     final String progressValue;
     private final String narration;
 
     StellarHudReadout(Font font, int width, Header header, Snapshot sample, String locale,
-                      boolean fullBrand, Component detailKey) {
+                      boolean fullBrand, Component detailKey, List<StellarTelemetryField> fields) {
         var number = NumberFormat.getIntegerInstance(Locale.forLanguageTag(locale.replace('_', '-')));
         boolean member = header.role != StarLifterHudTarget.CORE && sample.formed();
-        boolean critical = sample.state() == State.FAULT || sample.state() == State.OFFLINE;
-        state = label(font, member && !critical ? text("state.connected") : state(sample), width - 24);
+        state = label(font, member ? text("state.connected") : state(sample), width - 24);
         ownership = label(font, sample.controller() == null ? text("owner.none")
                 : text("owner.bound", coordinates(sample.controller())), width - 12);
-        signature = label(font, CuhiIdentity.signature(), width - 18);
+        signature = label(font, UuhiIdentity.signature(), width - 18);
         hint = label(font, text("details_hint", detailKey), width - 18);
-        brand = label(font, CuhiIdentity.wordmark(CuhiIdentity.Scale.MICRO), 32);
+        brand = label(font, UuhiIdentity.wordmark(UuhiIdentity.Scale.MICRO), 32);
         reserve = label(font, text("reserve"), width / 2);
         progress = label(font, text("progress"), width / 2);
+        int meterLabelWidth = Math.max(0, width / 2 - font.width("<0.1%") - 12);
+        compactReserve = label(font, text("reserve_short"), meterLabelWidth);
+        compactProgress = label(font, text("progress_short"), meterLabelWidth);
         reserveValue = sample.formed() ? percentage(sample.reserve(), sample.capacity()) : "—";
         progressValue = sample.duration() > 0 ? percentage(sample.progress(), sample.duration()) : "—";
         alert = sample.reason() != null ? label(font, sample.reason(), width - 12)
                 : sample.invalidAt() != null ? label(font, text("boot.invalid_at", coordinates(sample.invalidAt())), width - 12)
-                : member && critical ? label(font, text("state.connected"), width - 12) : null;
+                : member && sample.state() == State.FAULT ? label(font, text("controller_fault"), width - 12) : null;
         var rows = new ArrayList<Row>();
+        var overviewRows = new ArrayList<Row>();
+        var diagnosticRows = new ArrayList<Row>();
+        for (var field : fields) {
+            var key = text(field.key());
+            if (field.visibility() == StellarTelemetryField.Visibility.DIAGNOSTICS) {
+                add(diagnosticRows, font, width, key, field.value());
+            } else {
+                add(rows, font, width, key, field.value());
+                if (field.visibility() == StellarTelemetryField.Visibility.PRIMARY) add(overviewRows, font, width, key, field.value());
+            }
+        }
         if (member) add(rows, font, width, text("controller_state"), state(sample));
         if (sample.formed()) {
             add(rows, font, width, text("ring_effect"), text(sample.visuals() ? "enabled" : "disabled"));
@@ -78,11 +100,15 @@ final class StellarHudReadout {
             }
         }
         if (fullBrand) {
-            add(rows, font, width, CuhiIdentity.name(), null);
-            add(rows, font, width, CuhiIdentity.division(), null);
-            add(rows, font, width, CuhiIdentity.text("engineering_platform"), null);
+            add(rows, font, width, UuhiIdentity.division(), null);
+            add(rows, font, width, UuhiIdentity.text("engineering_platform"), null);
+            for (var certification : StellarEngineering.certifications(sample.formed(), sample.batches(), -1, -1, "", false)) {
+                add(rows, font, width, Component.translatable(certification.getTextKey()), null);
+            }
         }
         details = rows.toArray(Row[]::new);
+        primary = overviewRows.toArray(Row[]::new);
+        diagnostics = diagnosticRows.toArray(Row[]::new);
         narration = String.join(". ", header.name.plain, header.purpose.plain, state.plain, signature.plain);
     }
 
@@ -103,8 +129,12 @@ final class StellarHudReadout {
         return message.toString();
     }
 
+    static int headerTextInset(boolean icon) {
+        return icon ? 35 : 6;
+    }
+
     static Header header(Font font, int width, Component name, StarLifterHudTarget role, boolean icon) {
-        int usable = width - (icon ? 41 : 12);
+        int usable = width - headerTextInset(icon) - 6;
         return new Header(label(font, name, usable), label(font, text("section." + role.icon.name().toLowerCase(Locale.ROOT)),
                 width - 49), label(font, text("role." + role.key), usable), role, icon);
     }
@@ -131,15 +161,8 @@ final class StellarHudReadout {
     }
 
     static Label label(Font font, Component component, int width) {
-        String plain = component.getString();
-        var glyphs = component.getVisualOrderText();
-        int size = font.width(glyphs);
-        if (size > width) {
-            glyphs = Component.literal(font.plainSubstrByWidth(plain, Math.max(0, width - font.width("…"))) + "…")
-                    .getVisualOrderText();
-            size = font.width(glyphs);
-        }
-        return new Label(plain, glyphs, size);
+        var line = ShBetterUiApi.layout().fitText(font, component, Math.max(0, width), font.lineHeight, NATIVE);
+        return new Label(component.getString(), line.glyphs(), (int) line.width());
     }
 
     static Component text(String suffix, Object... arguments) {

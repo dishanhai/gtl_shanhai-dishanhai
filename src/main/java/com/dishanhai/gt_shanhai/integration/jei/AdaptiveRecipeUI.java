@@ -25,6 +25,7 @@ import com.lowdragmc.lowdraglib.gui.widget.TankWidget;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
 import com.lowdragmc.lowdraglib.gui.widget.WidgetGroup;
 import net.minecraft.network.chat.Component;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
@@ -53,6 +54,16 @@ public final class AdaptiveRecipeUI {
 
     static boolean hasAdaptiveCard(Widget widget) {
         return widget instanceof WidgetGroup root && child(root, CARD) instanceof WidgetGroup;
+    }
+
+    static Rect2i[] previewPanes(WidgetGroup root) {
+        var card = (WidgetGroup) child(root, CARD);
+        var panes = new ArrayList<Rect2i>(2);
+        for (Widget pane : card.widgets) {
+            if (INPUTS.equals(pane.getId()) || OUTPUTS.equals(pane.getId())) panes.add(new Rect2i(
+                    pane.getPositionX(), pane.getPositionY(), pane.getSizeWidth(), pane.getSizeHeight()));
+        }
+        return panes.toArray(Rect2i[]::new);
     }
 
     static void expand(WidgetGroup root, GTRecipe recipe, int width, int height, int headerHeight) {

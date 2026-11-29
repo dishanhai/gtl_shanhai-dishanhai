@@ -75,6 +75,10 @@ public class DShanhaiRecipeTypes {
 
     private DShanhaiRecipeTypes() {}
 
+    public static boolean isRegisteredByShanhai(GTRecipeType type) {
+        return REGISTERED_TYPES.contains(type);
+    }
+
     private static GTRecipeType register(String name, String category) {
         GTRecipeType type = GTRecipeTypes.register(name, category);
         REGISTERED_TYPES.add(type);

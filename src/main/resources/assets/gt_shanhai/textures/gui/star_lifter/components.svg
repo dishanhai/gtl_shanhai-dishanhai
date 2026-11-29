@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="192" viewBox="0 0 256 192">
+  <!-- B through M in structure-template order. White channels are tinted by the terminal. -->
+  <svg x="0" y="0" width="64" height="64" viewBox="0 0 64 64">
+    <g fill="none" stroke="white" stroke-width="1.3" stroke-linejoin="round">
+      <path d="M8 29 39 12l17 9-31 17zm0 0v11l17 10 31-18V21M25 38v12M12 33l29-16 10 5-29 16m8 7 22-13m-37 6 6 4"/>
+      <path opacity=".45" d="M10 44l15 10 31-18M12 47l13 9 22-12M30 19l15 8m-25-2 15 8"/>
+    </g>
+  </svg>
+  <svg x="64" y="0" width="64" height="64" viewBox="0 0 64 64">
+    <g fill="none" stroke="white" stroke-width="1.3" stroke-linejoin="round">
+      <path d="M15 15h34l8 8v19l-8 8H15l-8-8V23zm3 5h28l6 6v13l-6 6H18l-6-6V26zM7 46l8 8h34l8-8"/>
+      <path opacity=".55" d="m20 27 5-3h14l5 3v11l-5 3H25l-5-3zm5 2h14m-14 4h14m-14 4h14"/>
+    </g>
+  </svg>
+  <svg x="128" y="0" width="64" height="64" viewBox="0 0 64 64">
+    <g fill="none" stroke="white" stroke-width="1.25" stroke-linejoin="round">
+      <path d="m8 31 24-15 24 15-24 15zm0 4 24 15 24-15M8 39l24 15 24-15M8 43l24 15 24-15"/>
+      <path opacity=".58" d="m16 31 16-10 16 10-16 10zm6-4 15 10m-9-14 16 10M22 35l16-10m-10 14 16-10"/>
+    </g>
+  </svg>
+  <svg x="192" y="0" width="64" height="64" viewBox="0 0 64 64">
+    <g fill="none" stroke="white" stroke-width="1.3" stroke-linejoin="round">
+      <path d="M11 17h42v30H11zM15 21h34v22H15zm9 0v-6m16 6v-6m-16 28v6m16-6v6m-25-22H8m7 10H8m41-10h7m-7 10h7"/>
+      <path d="M34 23 26 34h6l-2 7 8-11h-6z"/>
+      <path opacity=".54" d="M19 25h5m16 0h5m-26 14h5m16 0h5"/>
+    </g>
+  </svg>
+  <svg x="0" y="64" width="64" height="64" viewBox="0 0 64 64">
+    <g fill="none" stroke="white" stroke-width="1.35" stroke-linejoin="round">
+      <path d="M7 39h18l14-17h18v10H43L29 49H7zm0-4v17m50-33v17M13 39v10m38-27v10"/>
+      <path opacity=".6" d="M13 44h14l14-17h10m-20-3 5-6h17M15 54h17l6-7"/>
+      <circle cx="27" cy="44" r="2.1"/><circle cx="42" cy="27" r="2.1"/>
+    </g>
+  </svg>
+  <svg x="64" y="64" width="64" height="64" viewBox="0 0 64 64">
+    <g fill="none" stroke="white" stroke-width="1.35" stroke-linejoin="round">
+      <path d="M23 21H12v22h11v-7h-5v-8h5zm18 0h11v22H41v-7h5v-8h-5z"/>
+      <path opacity=".55" d="M20 25q12-16 24 0M20 39q12 16 24 0m-22-8q10-12 20 0m-20 2q10 12 20 0"/>
+      <circle cx="32" cy="32" r="2.6"/>
+    </g>
+  </svg>
+  <svg x="128" y="64" width="64" height="64" viewBox="0 0 64 64">
+    <g fill="none" stroke="white" stroke-width="1.35" stroke-linejoin="round">
+      <path d="M7 14h50L38 39v12H26V39zM13 18h38L36 38h-8zM21 27h22m-18 6h14m-10 9h6m-6 5h6"/>
+      <path opacity=".52" d="M32 8v18m-8-17 4 13m12-13-4 13M12 13l12 20m28-20L40 33"/>
+    </g>
+  </svg>
+  <svg x="192" y="64" width="64" height="64" viewBox="0 0 64 64">
+    <g fill="none" stroke="white" stroke-width="1.25">
+      <path d="M49 15a24 24 0 1 0 0 34L32 32zM45 20a18 18 0 1 0 0 24L32 32zm-4 4a12 12 0 1 0 0 16l-9-8z"/>
+      <path opacity=".59" d="M32 8v12m-24 12h12m12 12v12m-17-41 9 9m-9 25 9-9M37 29l10-7m-10 13 10 7"/>
+      <circle cx="32" cy="32" r="3.5"/>
+    </g>
+  </svg>
+  <svg x="0" y="128" width="64" height="64" viewBox="0 0 64 64">
+    <g fill="none" stroke="white" stroke-width="1.3" stroke-linejoin="round">
+      <path d="M22 22h20v20H22zm4 4h12v12H26zM28 22V13h-9m14 9V9m4 13v-9h9M22 28H12m10 8H12m30-8h10m-10 8h10M28 42v9h-9m14-9v13m4-13v9h9"/>
+      <path opacity=".57" d="M30 30h4v4h-4zM13 18h4m30 0h4M13 46h4m30 0h4"/>
+    </g>
+  </svg>
+  <svg x="64" y="128" width="64" height="64" viewBox="0 0 64 64">
+    <g fill="none" stroke="white" stroke-width="1.35" stroke-linejoin="round">
+      <path d="M25 19h14v26H25zm-6 7h6m14 0h6m-26 12h6m14 0h6M8 26h11m26 0h11M8 38h11m26 0h11"/>
+      <path d="m13 22 4 4-4 4m38-8 4 4-4 4m-34 4-4 4 4 4m38-8-4 4 4 4"/>
+      <path opacity=".6" d="M28 24h8v16h-8zM28 30h8m-8 4h8M25 13h14m-14 38h14"/>
+    </g>
+  </svg>
+  <svg x="128" y="128" width="64" height="64" viewBox="0 0 64 64">
+    <g fill="none" stroke="white" stroke-width="1.3" stroke-linejoin="round">
+      <path d="M9 24h14l8 8-8 8H9m46-16H41l-8 8 8 8h14M13 20v24m38-24v24M30 32h4"/>
+      <path d="M30 15h4v8h-4zm0 26h4v8h-4zM9 27v10m46-10v10"/>
+      <path opacity=".55" d="m22 18 7 7m13-7-7 7m-13 21 7-7m13 7-7-7"/>
+      <circle cx="32" cy="32" r="6"/>
+    </g>
+  </svg>
+  <svg x="192" y="128" width="64" height="64" viewBox="0 0 64 64">
+    <g fill="none" stroke="white" stroke-width="1.35" stroke-linejoin="round">
+      <path d="M8 21h15l9 8 9-8h15v22H41l-9-8-9 8H8zm4 4h9l7 7-7 7h-9zm40 0h-9l-7 7 7 7h9zM30 19h4v5h-4zm0 21h4v5h-4z"/>
+      <path opacity=".55" d="M7 16h16m18 0h16M7 48h16m18 0h16M32 11v7m0 28v7"/>
+    </g>
+  </svg>
+</svg>

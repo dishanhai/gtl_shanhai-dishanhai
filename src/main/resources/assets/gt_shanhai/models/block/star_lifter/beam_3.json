@@ -1,0 +1,6 @@
+{
+  "parent": "gt_shanhai:block/star_lifter_beam",
+  "textures": {
+    "all": "gt_shanhai:block/star_lifter/beam_3"
+  }
+}

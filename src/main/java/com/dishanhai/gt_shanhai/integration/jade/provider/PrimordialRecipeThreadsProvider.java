@@ -35,6 +35,7 @@ public enum PrimordialRecipeThreadsProvider implements IBlockComponentProvider, 
     public ResourceLocation getThreadElementUid() { return THREAD_ELEMENT_UID; }
 
     @Override public void appendServerData(CompoundTag data, BlockAccessor accessor) {
+        if (PrimordialOmegaEngineInfoProvider.isOmega(accessor)) return;
         if (!(accessor.getBlockEntity() instanceof MetaMachineBlockEntity holder)
                 || !(holder.getMetaMachine() instanceof IRecipeLogicMachine machine)
                 || !(machine.getRecipeLogic() instanceof IRecipeThreadDisplay logic)

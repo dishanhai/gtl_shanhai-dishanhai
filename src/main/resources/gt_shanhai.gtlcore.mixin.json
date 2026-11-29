@@ -63,6 +63,7 @@
     "NotifiableCircuitItemStackHandlerAdvancedCircuitMixin"
   ],
   "client": [
-    "GTLCorePatternPreviewCompatibilityMixin"
+    "GTLCorePatternPreviewCompatibilityMixin",
+    "OmegaStructurePreviewMixin"
   ]
 }

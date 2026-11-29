@@ -113,9 +113,12 @@ public final class ShanhaiLoadingReportScreen extends Screen {
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float tick) {
         if (report != null && report != ShanhaiLoadingProfiler.report(startup)) rebuild();
         graphics.flush();
-        if (!ShanhaiLoadingBackdrop.draw(width, height, this, 1)) {
+        if (StarHarvesterBackdrop.draw(this, ShanhaiLoadingPreferences.reduceMotion(), true, 1)) {
+            ShanhaiLoadingBackdrop.release();
+            ShanhaiLoadingRenderer.themedPanel(graphics, 10, 3, width - 20, height - 6, 1);
+        } else if (!ShanhaiLoadingBackdrop.draw(width, height, this, 1)) {
             ShanhaiLoadingRenderer.drawBackground(width, height, 0, 1, true);
-            ShanhaiLoadingRenderer.warmGlass(false);
+            ShanhaiLoadingRenderer.warmGlass();
             ShopTheme.GLASS.rootPanel(graphics, 10, 3, width - 20, height - 6, 20, 101, width - 40, Math.max(1, height - 139));
             graphics.flush();
             ShanhaiLoadingBackdrop.capture(width, height, this);

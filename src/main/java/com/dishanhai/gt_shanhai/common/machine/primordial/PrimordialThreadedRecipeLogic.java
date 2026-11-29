@@ -56,6 +56,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
     private long completedThreadBatches;
     private RecipeThreadPriority<GTRecipe> priority;
     private boolean priorityInputHandled;
+    private long observedInputParallel;
     private LinkedHashSet<PrimordialThreadRecipeIdentity.Identity> matchingRecipeSources;
     private Map<Identity, Long> recipePoolReservations;
     private Map<GTRecipe, Identity> recipePoolIdentities;
@@ -176,6 +177,27 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
     }
     public final boolean isRecipeThreadDisplayAvailable() { return true; }
     public final long getReservedThreadParallel() { return reservedThreadParallel; }
+
+    /** Counts paid copies in running frames. A legacy frame has no observed input count. */
+    public final long getRunningInputParallel() {
+        if (!threads.isEnabled() || isSuspend()) return 0;
+        long total = 0;
+        for (var lane : displayLanes()) {
+            var frame = lane.task();
+            if (frame.status != Status.WORKING || frame.pendingSetup || frame.progress >= frame.duration) continue;
+            if (frame.inputParallel == 0) return -1;
+            total += Math.min(frame.inputParallel, Long.MAX_VALUE - total);
+        }
+        return total;
+    }
+
+    public final Component getWaitingReasonForDisplay() {
+        for (var lane : displayLanes()) {
+            var frame = lane.task();
+            if (frame.status == Status.WAITING && frame.reason != null) return frame.reason;
+        }
+        return access().shanhai$threadWaitingReason();
+    }
 
     public final RecipeThreadSnapshot getRecipeThreadSnapshot() {
         var lanes = displayLanes();
@@ -435,6 +457,11 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
     public final void onThreadRecipeInputHandled(GTRecipe recipe) {
         if (matchingRecipeSources == null) return;
         if (priority != null) priorityInputHandled = true;
+        if (getMachine() instanceof PrimordialOmegaEngineMachine
+                && recipe instanceof org.gtlcore.gtlcore.api.recipe.IGTRecipe extension) {
+            long paid = Math.max(1, extension.getRealParallels());
+            observedInputParallel += Math.min(paid, Long.MAX_VALUE - observedInputParallel);
+        }
         var identity = PrimordialThreadRecipeIdentity.fromRecipe(recipe);
         if (identity != null) matchingRecipeSources.add(identity);
     }
@@ -554,6 +581,8 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
                                     incoming.recipe.data.getLong(PrimordialModuleRecipeLogic.ACTUAL_PARALLEL_KEY));
                             existing.recipe = combined;
                             existing.sourceReservations = sources;
+                            existing.inputParallel = existing.inputParallel == 0 || incoming.inputParallel == 0 ? 0
+                                    : existing.inputParallel + Math.min(incoming.inputParallel, Long.MAX_VALUE - existing.inputParallel);
                             existing.batchCount += incoming.batchCount;
                             return true;
                         }
@@ -563,6 +592,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
                             apply(EMPTY_FRAME);
                             allowance = share;
                             admission = true;
+                            observedInputParallel = 0;
                             priorityInputHandled = false;
                             if (priority == null && getRecipeThreadCapacity() > 1L) {
                                 // 山海：共享池同樣按來源占用排序，避免最長配方重複占滿所有執行緒。
@@ -576,6 +606,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
                                     if (lastRecipe != null || priorityInputHandled) break;
                                 } while (priority != null && priority.retry());
                                 Frame frame = lastRecipe != null && duration > 0 ? capture() : null;
+                                if (frame != null) frame.inputParallel = observedInputParallel;
                                 if (frame != null && priority != null) priority.nextBatch();
                                 return frame;
                             } finally {
@@ -727,6 +758,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
     private static final class Frame {
         GTRecipe recipe, origin;
         int batchCount = 1;
+        long inputParallel;
         Map<Identity, Long> sourceReservations;
         int progress, duration, fuel, maxFuel;
         long continuous;
@@ -749,6 +781,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
             }
             data.putBoolean("dirty", dirty);
             data.putInt("mergedBatches", batchCount);
+            if (inputParallel > 0) data.putLong("inputParallel", inputParallel);
             if (sourceReservations != null && !sourceReservations.containsKey(null)) {
                 ListTag sources = new ListTag();
                 sourceReservations.forEach((identity, parallel) -> {
@@ -774,6 +807,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
         static Frame load(CompoundTag data, GTRecipePayload payload) {
             Frame frame = new Frame();
             frame.batchCount = Math.clamp(data.getInt("mergedBatches"), 1, 4);
+            frame.inputParallel = Math.max(0, data.getLong("inputParallel"));
             if (data.contains("sourceReservations", Tag.TAG_LIST)) {
                 frame.sourceReservations = new HashMap<>();
                 for (Tag element : data.getList("sourceReservations", Tag.TAG_COMPOUND)) {

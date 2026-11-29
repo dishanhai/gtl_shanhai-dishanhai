@@ -18,18 +18,25 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
 
+import java.math.BigInteger;
 import java.util.Locale;
 import java.util.EnumMap;
+import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 final class StarLifterTerminalSync extends Widget {
     private static final int STATE = 0, ACK = 1;
-    enum Command { WORK, SHOW, REACTIVATE }
+    enum Command { WORK, SHOW, REACTIVATE, EVOLUTION_ACTIVATE, EVOLUTION_PROMOTE, EVOLUTION_RESEARCH,
+        EVOLUTION_PAGE, EVOLUTION_QUEUE, EVOLUTION_UPGRADE, EVOLUTION_PRIORITY, EVOLUTION_RECIPE, EVOLUTION_QUEUE_PAUSE,
+        EVOLUTION_COMPARISON }
     record Response(int request, String message, long since) {
         boolean pending() { return message.equals("action.pending"); }
         boolean successful() { return message.equals("action.applied") || message.equals("capture.restored"); }
     }
-    private static final String[] GROUPS = {"status", "progress", "recipe", "structure", "link", "reserve", "cost"};
+    private static final String[] GROUPS = {"status", "progress", "recipe", "structure", "link", "reserve", "cost",
+            "evolution", "evolutionGraph", "evolutionResearch", "evolutionEngineering", "evolutionLegacy", "evolutionNetwork",
+            "evolutionComparison", "evolutionPrediction", "evolutionModifiers", "evolutionCeremonies", "evolutionAdmission"};
     private static final PartAbility[] ABILITIES = {
             PartAbility.IMPORT_ITEMS, PartAbility.EXPORT_ITEMS, PartAbility.IMPORT_FLUIDS, PartAbility.EXPORT_FLUIDS,
             PartAbility.INPUT_ENERGY, PartAbility.INPUT_LASER, PartAbility.MAINTENANCE
@@ -42,6 +49,29 @@ final class StarLifterTerminalSync extends Widget {
     private Consumer<Response> feedback = ignored -> {};
     private int age;
     private int request;
+    private int receivedRequest;
+    private int activationRequest;
+    private boolean workspaceActivation;
+    private String researchTarget = "";
+    private int evolutionPage;
+    private boolean evolutionChanged;
+    private long researchSampleTick = -1;
+    private BigInteger researchSample = BigInteger.ZERO;
+    private BigInteger researchRate = BigInteger.ZERO;
+    private StellarEvolutionRules graphRules;
+    private String comparisonTarget = "";
+    private int comparisonMode;
+    private int comparisonScenario;
+    private java.util.List<String> comparisonPortfolio = java.util.List.of();
+    private record ComparisonKey(String id, StellarEvolutionRules rules, StellarEvolutionProgress progress, long revision,
+                                 StellarStructureTiers structure, StellarHarvestRecipe recipe, int mode) {}
+    private ComparisonKey comparisonKey;
+    private record ModifierKey(StellarEvolutionRules rules, StellarEvolutionProgress progress, long revision,
+                               StellarStructureTiers structure, StellarHarvestRecipe recipe, List<UUID> targets) {}
+    private ModifierKey modifierKey;
+    private StellarStructureTiers candidateStructure;
+    private int candidateTier;
+    private CompoundTag upgradeCandidates = new CompoundTag();
     private GTRecipe recipe;
     private StellarCaptureRules.Rules rules;
 
@@ -62,12 +92,30 @@ final class StarLifterTerminalSync extends Widget {
         return state.contains("status");
     }
 
+    boolean controlsAllowed() {
+        var status = group("status");
+        if (status.contains("canControl")) return status.getBoolean("canControl");
+        var evolution = group("evolution");
+        return ready() && (!evolution.contains("stage") || evolution.getBoolean("canManage"));
+    }
+
     void onFeedback(Consumer<Response> feedback) {
         this.feedback = feedback;
     }
 
     @Nullable Response response(Command command) {
         return responses.get(command);
+    }
+
+    String pendingResearch() {
+        var response = response(Command.EVOLUTION_RESEARCH);
+        return response != null && response.pending() ? researchTarget : "";
+    }
+
+    boolean consumeWorkspaceActivation() {
+        boolean pending = workspaceActivation;
+        workspaceActivation = false;
+        return pending;
     }
 
     void tickFeedback() {
@@ -87,16 +135,76 @@ final class StarLifterTerminalSync extends Widget {
     }
 
     boolean submit(Command command, boolean enabled) {
+        return submit(command, enabled, group("evolution").getString("nextTechnology"), 1, 0);
+    }
+
+    boolean submit(Command command, boolean enabled, String technology, int amount, long position) {
+        return submit(command, enabled, technology, amount, position, null);
+    }
+
+    boolean reactivate(CompoundTag displayedCost) {
+        return submit(Command.REACTIVATE, true, "", 0, 0, displayedCost);
+    }
+
+    private boolean submit(Command command, boolean enabled, String technology, int amount, long position,
+                           @Nullable CompoundTag displayedCost) {
         var previous = response(command);
         if (!ready() || previous != null && previous.pending()) return false;
+        if (command == Command.EVOLUTION_RESEARCH) researchTarget = technology;
         int sequence = ++request;
+        if (command == Command.EVOLUTION_ACTIVATE) activationRequest = sequence;
+        if (command == Command.REACTIVATE && (displayedCost == null || !displayedCost.equals(group("cost")))) {
+            var changed = new Response(sequence, "capture.changed", Util.getMillis());
+            responses.put(command, changed);
+            feedback.accept(changed);
+            return false;
+        }
         responses.put(command, new Response(sequence, "action.pending", Util.getMillis()));
         writeClientAction(command.ordinal(), buf -> {
             buf.writeVarInt(sequence);
-            if (command == Command.REACTIVATE) buf.writeInt(group("cost").hashCode());
+            if (command == Command.REACTIVATE) buf.writeInt(displayedCost.hashCode());
+            else if (command == Command.EVOLUTION_PROMOTE) buf.writeLong(group("evolution").getLong("revision"));
+            else if (command == Command.EVOLUTION_QUEUE_PAUSE) {
+                buf.writeLong(group("evolution").getLong("revision"));
+                buf.writeBoolean(enabled);
+            }
+            else if (command == Command.EVOLUTION_RESEARCH || command == Command.EVOLUTION_QUEUE) {
+                buf.writeLong(group("evolution").getLong("revision"));
+                buf.writeUtf(technology, 64);
+                buf.writeVarInt(amount);
+                buf.writeBoolean(enabled);
+            } else if (command == Command.EVOLUTION_PRIORITY || command == Command.EVOLUTION_RECIPE) {
+                buf.writeUtf(technology, 256);
+            } else if (command == Command.EVOLUTION_UPGRADE) {
+                buf.writeLong(position);
+                buf.writeVarInt(amount);
+            }
             else buf.writeBoolean(enabled);
         });
         return true;
+    }
+
+    void evolutionPage(int page) {
+        if (ready()) writeClientAction(Command.EVOLUTION_PAGE.ordinal(), buf -> buf.writeVarInt(page));
+    }
+
+    void researchComparison(String id, int mode) {
+        researchComparison(id, mode, 0, java.util.List.of());
+    }
+
+    void researchComparison(String id, int mode, int scenario, java.util.List<String> portfolio) {
+        if (!ready() || comparisonTarget.equals(id) && comparisonMode == mode && comparisonScenario == scenario
+                && comparisonPortfolio.equals(portfolio)) return;
+        comparisonTarget = id;
+        comparisonMode = mode;
+        comparisonScenario = scenario;
+        comparisonPortfolio = java.util.List.copyOf(portfolio);
+        writeClientAction(Command.EVOLUTION_COMPARISON.ordinal(), buf -> {
+            buf.writeUtf(id, 64);
+            buf.writeByte(mode);
+            buf.writeByte(scenario);
+            buf.writeCollection(comparisonPortfolio, (buffer, technology) -> buffer.writeUtf(technology, 64));
+        });
     }
 
     @Override
@@ -104,16 +212,123 @@ final class StarLifterTerminalSync extends Widget {
         var commands = Command.values();
         if (id < 0 || id >= commands.length || !(getGui().entityPlayer instanceof ServerPlayer player)) return;
         var command = commands[id];
+        if (command == Command.EVOLUTION_COMPARISON) {
+            if (evolutionPage == 1 && machine.canUseTerminal(player)) {
+                comparisonTarget = buf.readUtf(64);
+                comparisonMode = buf.isReadable() ? buf.readUnsignedByte() & 7 : 0;
+                comparisonScenario = buf.isReadable() ? buf.readUnsignedByte() & 3 : 0;
+                var portfolio = new java.util.ArrayList<String>(8);
+                int count = buf.isReadable() ? buf.readVarInt() : 0;
+                if (count < 0 || count > 8) return;
+                for (int i = 0; i < count; i++) portfolio.add(buf.readUtf(64));
+                comparisonPortfolio = portfolio.stream().distinct().toList();
+                evolutionChanged = true;
+            }
+            return;
+        }
+        if (command == Command.EVOLUTION_PAGE) {
+            int page = buf.readVarInt();
+            if (page >= 0 && page <= 4 && machine.canUseTerminal(player)) {
+                if (page != evolutionPage && (page == 1 || evolutionPage == 1)) {
+                    researchSampleTick = -1;
+                    researchRate = BigInteger.ZERO;
+                }
+                evolutionPage = page;
+                evolutionChanged = true;
+            }
+            return;
+        }
         int sequence = buf.readVarInt();
+        if (sequence <= receivedRequest) return;
+        receivedRequest = sequence;
         String result;
         if (!machine.canUseTerminal(player)) {
             result = "action.unavailable";
         } else if (command == Command.REACTIVATE) {
-            result = buf.readInt() == cost(StellarCaptureRules.current()).hashCode()
+            result = matchesCaptureQuote(buf.readInt(), group("cost"), cost(StellarCaptureRules.current()))
                     ? machine.reactivateCapture(player) : "capture.changed";
+        } else if (command == Command.EVOLUTION_ACTIVATE) {
+            if (machine.canActivateEvolution(player)
+                    && machine.evolution().site(player.serverLevel()) == null
+                    && machine.evolution().claim(player.serverLevel(), player.getUUID()) != null) {
+                machine.getRecipeLogic().updateTickSubscription();
+                result = "action.applied";
+            } else result = "action.unavailable";
+        } else if (command == Command.EVOLUTION_PROMOTE || command == Command.EVOLUTION_RESEARCH
+                || command == Command.EVOLUTION_QUEUE || command == Command.EVOLUTION_UPGRADE
+                || command == Command.EVOLUTION_PRIORITY || command == Command.EVOLUTION_RECIPE
+                || command == Command.EVOLUTION_QUEUE_PAUSE) {
+            var level = player.serverLevel();
+            var site = machine.evolution().site(level);
+            var rules = StellarEvolutionConfig.current();
+            if (rules == null || site == null || !machine.canManageEvolution(player, site.owner)) {
+                result = "action.unavailable";
+            } else {
+                var data = StellarEvolutionSavedData.get(level.getServer());
+                var progress = data.progress(site.owner);
+                var structure = machine.evolution().structure(level, site);
+                String rejection = "action.rejected";
+                boolean changed = switch (command) {
+                    case EVOLUTION_PROMOTE -> progress.promote(rules, structure, buf.readLong());
+                    case EVOLUTION_QUEUE_PAUSE -> {
+                        long revision = buf.readLong();
+                        yield progress.setQueuePaused(buf.readBoolean(), revision);
+                    }
+                    case EVOLUTION_PRIORITY -> {
+                        var priority = StellarStarPriority.parse(buf.readUtf(256));
+                        if (priority == null) yield false;
+                        site.priority = priority;
+                        yield true;
+                    }
+                    case EVOLUTION_RECIPE -> {
+                        var recipe = net.minecraft.resources.ResourceLocation.tryParse(buf.readUtf(256));
+                        int stage = progress.operatingStage(rules, structure);
+                        yield recipe != null && machine.evolution().selectHarvest(level, site, stage, recipe);
+                    }
+                    case EVOLUTION_RESEARCH, EVOLUTION_QUEUE -> {
+                        long revision = buf.readLong();
+                        var technology = buf.readUtf(64);
+                        int amount = buf.readVarInt();
+                        boolean priority = buf.readBoolean();
+                        if (command == Command.EVOLUTION_QUEUE) {
+                            yield progress.changeQueue(rules, technology, amount, priority, revision);
+                        }
+                        if (progress.research(rules, structure, technology, amount, revision) > 0) yield true;
+                        rejection = researchRejection(progress, rules, structure, technology, revision);
+                        yield false;
+                    }
+                    case EVOLUTION_UPGRADE -> {
+                        var pos = BlockPos.of(buf.readLong());
+                        int previous = buf.readVarInt();
+                        boolean listed = upgradeCandidates.getAllKeys().stream().anyMatch(key -> {
+                            var candidate = upgradeCandidates.getCompound(key);
+                            return candidate.getLong("pos") == pos.asLong() && candidate.getInt("from") == previous;
+                        });
+                        int stage = progress.operatingStage(rules, structure);
+                        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+                        var state = chunk == null ? null : chunk.getBlockState(pos);
+                        int actual = machine.getPos().equals(pos) ? site.controllerTier : state != null
+                                && state.hasProperty(StellarTierBlock.TIER) ? state.getValue(StellarTierBlock.TIER) : 0;
+                        yield listed && stage >= 0 && previous == actual && level.mayInteract(player, pos)
+                                && StellarEvolutionCommands.upgrade(player, machine, site, progress, stage, pos);
+                    }
+                    default -> false;
+                };
+                if (changed) {
+                    switch (command) {
+                        case EVOLUTION_PROMOTE, EVOLUTION_RESEARCH, EVOLUTION_QUEUE, EVOLUTION_QUEUE_PAUSE ->
+                                data.commit(level, StellarEvolutionSavedData.Commit.RESEARCH);
+                        default -> data.setDirty();
+                    }
+                    result = "action.applied";
+                } else result = rejection;
+                evolutionChanged = true;
+            }
         } else {
             boolean enabled = buf.readBoolean();
-            if (command == Command.WORK && enabled && !machine.isStructureAvailable()) {
+            if (!canControl(player)) {
+                result = "action.unavailable";
+            } else if (command == Command.WORK && enabled && !machine.isStructureAvailable()) {
                 result = machine.getMultiblockState().error == MultiblockState.UNLOAD_ERROR
                         ? "diagnostic.unloaded" : "state.unformed";
             } else {
@@ -130,6 +345,24 @@ final class StarLifterTerminalSync extends Widget {
             response.writeVarInt(sequence);
             response.writeUtf(message);
         });
+    }
+
+    private static String researchRejection(StellarEvolutionProgress progress, StellarEvolutionRules rules,
+                                            StellarStructureTiers structure, String id, long revision) {
+        if (progress.revision() != revision) return "evolution.tree.changed";
+        var tech = rules.technologies().get(id);
+        if (tech == null) return "action.unavailable";
+        int level = progress.level(id);
+        if (tech.growth() == 0 && level > 0) return "evolution.tree.complete";
+        if (progress.stage() < tech.stage()) return "evolution.tree.stage_locked";
+        int operating = progress.operatingStage(rules, structure);
+        if (operating < tech.stage()) return "evolution.tree.structure_locked";
+        if (tech.prerequisites().stream().anyMatch(parent -> progress.level(parent) == 0)) return "evolution.tree.dependencies";
+        if (tech.growth() > 0 && tech.effect().equals("parallel") && StellarEvolutionProgress.usefulParallelLevels(
+                StellarEvolutionRuntime.theoretical(rules, progress, structure, operating),
+                rules.stages().get(operating).parallel(), tech.bonus()) == 0) return "evolution.tree.capped";
+        if (tech.affordable(level, 1, progress.ledger().available()) == 0) return "evolution.tree.points";
+        return "action.rejected";
     }
 
     @Override
@@ -156,6 +389,10 @@ final class StarLifterTerminalSync extends Widget {
             var command = buf.readEnum(Command.class);
             int sequence = buf.readVarInt();
             String message = buf.readUtf();
+            if (command == Command.EVOLUTION_ACTIVATE && sequence == activationRequest) {
+                activationRequest = 0;
+                workspaceActivation = new Response(sequence, message, 0).successful();
+            }
             var outstanding = responses.get(command);
             if (outstanding != null && outstanding.request == sequence) {
                 var response = new Response(sequence, message, Util.getMillis());
@@ -195,15 +432,10 @@ final class StarLifterTerminalSync extends Widget {
         status.putBoolean("formed", formed);
         status.putBoolean("work", machine.isWorkingEnabled());
         status.putBoolean("show", machine.isShowEnabled());
+        if (getGui().entityPlayer instanceof ServerPlayer player) status.putBoolean("canControl", canControl(player));
         status.putLong("start", machine.visualStartTick());
         status.putFloat("heading", StarLifterStructure.heading(machine.getFrontFacing()));
-        var visual = machine.visualState(level);
-        status.putByte("visualMode", (byte) visual.mode().ordinal());
-        status.putLong("visualSince", visual.since());
-        status.putBoolean("visualResonance", visual.resonance());
-        status.putInt("visualReserve", visual.reserveLevel());
-        status.putFloat("visualReserveFrom", visual.previousReserve());
-        status.putLong("visualReserveSince", visual.reserveSince());
+        status.merge(machine.visualState(level).save());
         var reason = logic.getFancyTooltip();
         if (!reason.isEmpty()) status.putString("reason", Component.Serializer.toJson(reason.get(0)));
         boolean structureChanged = formed != group("status").getBoolean("formed");
@@ -231,8 +463,118 @@ final class StarLifterTerminalSync extends Widget {
             put(delta, "structure", structure(level, formed));
             put(delta, "link", link(level, formed));
         }
+        if (initial || structureChanged || evolutionChanged || age % 10 == 0) {
+            var summary = machine.stellarEvolutionSummary(level);
+            boolean refreshPrediction = initial || structureChanged || evolutionChanged || age % 20 == 0;
+            evolutionChanged = false;
+            if (getGui().entityPlayer instanceof ServerPlayer player) {
+                var runtime = machine.evolution();
+                var site = runtime.site(level);
+                if (site == null) {
+                    String blocker = machine.evolutionActivationBlocker(player);
+                    summary.putBoolean("canActivate", blocker.isEmpty());
+                    summary.putString("activationBlocker", blocker);
+                }
+                summary.putBoolean("canManage", site != null && machine.canManageEvolution(player, site.owner));
+                var current = StellarEvolutionConfig.current();
+                if (evolutionPage == 1) put(delta, "evolutionComparison",
+                        site != null && current != null && machine.canUseTerminal(player)
+                                ? comparison(level, runtime, site, current) : new CompoundTag());
+                if (machine.canUseTerminal(player)) {
+                    var personal = StellarEvolutionSavedData.get(level.getServer()).legacy(player.getUUID());
+                    if (personal != null && personal.claimed()) {
+                        summary.putBoolean("legacy", true);
+                        summary.putBoolean("legacyOmega", personal.tier() == StellarLegacyReward.Tier.ASCENSION);
+                        if (evolutionPage == 1 || evolutionPage == 3) put(delta, "evolutionLegacy", personal.save());
+                    }
+                }
+                if (site != null && current != null && machine.canUseTerminal(player)) {
+                    var data = StellarEvolutionSavedData.get(level.getServer());
+                    var progressData = data.progress(site.owner);
+                    if (evolutionPage == 1) {
+                        if (graphRules != current) {
+                            graphRules = current;
+                            put(delta, "evolutionGraph", StellarEvolutionTerminalData.graph(current));
+                        }
+                        put(delta, "evolutionResearch", StellarEvolutionTerminalData.research(progressData));
+                        var snapshot = runtime.structure(level, site);
+                        var ceremonies = new CompoundTag();
+                        ceremonies.put("certifications", site.certifications);
+                        ceremonies.put("promotions", progressData.promotions());
+                        put(delta, "evolutionCeremonies", ceremonies);
+                        if ((comparisonMode & 4) != 0) {
+                            var plan = runtime.harvest(level, site.harvestRecipe);
+                            var key = new ModifierKey(current, progressData, progressData.revision(), snapshot, plan,
+                                    List.copyOf(site.targets));
+                            if (!key.equals(modifierKey)) {
+                                modifierKey = key;
+                                put(delta, "evolutionModifiers", StellarEvolutionTerminalData.modifierLedger(
+                                        data, site, current, progressData, snapshot, plan));
+                            }
+                            if (refreshPrediction) put(delta, "evolutionAdmission", StellarEvolutionTerminalData.currentAdmission(
+                                    data, site, current, progressData, snapshot, plan));
+                        } else if (modifierKey != null) {
+                            modifierKey = null;
+                            put(delta, "evolutionModifiers", new CompoundTag());
+                            put(delta, "evolutionAdmission", new CompoundTag());
+                        }
+                        if (refreshPrediction) put(delta, "evolutionPrediction", (comparisonMode & 1) != 0
+                                ? StellarEvolutionTerminalData.prediction(data, site, machine, current, progressData,
+                                        snapshot, runtime.harvest(level, site.harvestRecipe), comparisonTarget,
+                                        comparisonScenario, comparisonPortfolio)
+                                : new CompoundTag());
+                        put(delta, "evolutionEngineering", StellarEvolutionTerminalData.engineering(machine, player, site,
+                                current, progressData, snapshot, new CompoundTag()));
+                        sampleResearch(level.getGameTime(), progressData.ledger().earned());
+                        summary.putString("rate", researchRate.toString());
+                    } else if (evolutionPage == 2) {
+                        var snapshot = runtime.structure(level, site);
+                        int neededTier = current.stages().get(Math.min(progressData.stage() + 1, current.stages().size() - 1)).tier();
+                        if (candidateStructure != snapshot || candidateTier != neededTier) {
+                            candidateStructure = snapshot;
+                            candidateTier = neededTier;
+                            upgradeCandidates = StellarEvolutionTerminalData.candidates(machine, player, site, neededTier);
+                        }
+                        put(delta, "evolutionEngineering", StellarEvolutionTerminalData.engineering(machine, player, site,
+                                current, progressData, snapshot, upgradeCandidates));
+                    } else if (evolutionPage == 4 && (initial || age % 20 == 0)) {
+                        put(delta, "evolutionNetwork", StellarEvolutionTerminalData.network(data, site, current, summary.getInt("operating")));
+                    }
+                }
+            }
+            put(delta, "evolution", summary);
+        }
         age++;
         return delta;
+    }
+
+    private CompoundTag comparison(ServerLevel level, StellarEvolutionRuntime runtime,
+                                   StellarEvolutionSavedData.Site site, StellarEvolutionRules rules) {
+        if (!rules.technologies().containsKey(comparisonTarget)) {
+            comparisonKey = null;
+            return new CompoundTag();
+        }
+        var progress = StellarEvolutionSavedData.get(level.getServer()).progress(site.owner);
+        var structure = runtime.structure(level, site);
+        var recipe = runtime.harvest(level, site.harvestRecipe);
+        if (comparisonKey != null && comparisonKey.id().equals(comparisonTarget) && comparisonKey.rules() == rules
+                && comparisonKey.progress() == progress && comparisonKey.revision() == progress.revision()
+                && comparisonKey.structure() == structure && comparisonKey.recipe() == recipe && comparisonKey.mode() == comparisonMode
+                && group("evolutionComparison").contains("id")) return group("evolutionComparison");
+        comparisonKey = new ComparisonKey(comparisonTarget, rules, progress, progress.revision(), structure, recipe, comparisonMode);
+        return StellarEvolutionTerminalData.comparison(rules, progress, structure, recipe, comparisonTarget, (comparisonMode & 2) != 0);
+    }
+
+    private void sampleResearch(long tick, BigInteger earned) {
+        long duration = tick - researchSampleTick;
+        if (researchSampleTick < 0 || duration < 0 || duration > 200 || earned.compareTo(researchSample) < 0) {
+            researchRate = BigInteger.ZERO;
+        } else if (duration < 100) return;
+        else {
+            researchRate = earned.subtract(researchSample).multiply(BigInteger.valueOf(20)).divide(BigInteger.valueOf(duration));
+        }
+        researchSampleTick = tick;
+        researchSample = earned;
     }
 
     private void put(CompoundTag delta, String key, CompoundTag value) {
@@ -261,6 +603,15 @@ final class StarLifterTerminalSync extends Widget {
         data.putInt("parallel", running.parallels);
         data.putInt("oc", running.ocTier);
         return data;
+    }
+
+    private boolean canControl(ServerPlayer player) {
+        var site = machine.evolution().site(player.serverLevel());
+        return site == null || machine.canManageEvolution(player, site.owner);
+    }
+
+    static boolean matchesCaptureQuote(int confirmedHash, CompoundTag sent, CompoundTag current) {
+        return sent.equals(current) && confirmedHash == sent.hashCode();
     }
 
     private static CompoundTag cost(StellarCaptureRules.Rules rules) {

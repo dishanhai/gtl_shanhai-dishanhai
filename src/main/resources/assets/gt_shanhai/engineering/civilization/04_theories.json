@@ -1,0 +1,12 @@
+{
+  "entries": [
+    {"code": "UU-TH-TUT", "key": "tut", "status": "VERIFIED", "gate": "EXTRACTED"},
+    {"code": "UU-TH-UCI", "key": "uci", "status": "VERIFIED", "gate": "EXTRACTED"},
+    {"code": "UU-TH-TCT", "key": "tct", "status": "ARCHIVED", "gate": "EXTRACTED"},
+    {"code": "UU-TH-CCT", "key": "cct", "status": "ARCHIVED", "gate": "EXTRACTED"},
+    {"code": "UU-TH-FRT", "key": "frt", "status": "RESEARCH", "gate": "EXTRACTED"},
+    {"code": "UU-TH-TTT", "key": "ttt", "status": "ARCHIVED", "gate": "LINKED"},
+    {"code": "UU-TH-CST", "key": "cst", "status": "RESEARCH", "gate": "EXTRACTED"},
+    {"code": "UU-TH-IT", "key": "it", "status": "INCOMPLETE", "gate": "EXTRACTED"}
+  ]
+}

@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.resources.ResourceLocation;
@@ -27,10 +28,16 @@ enum StarLifterTerminalSounds {
     }
 
     void play() {
-        Minecraft.getInstance().getSoundManager().play(instance());
+        float gain = ShanhaiUiClientConfig.engineeringVolume();
+        if (gain > 0) Minecraft.getInstance().getSoundManager().play(instance());
     }
 
     SimpleSoundInstance instance() {
-        return SimpleSoundInstance.forUI(sound, 1f, volume);
+        return SimpleSoundInstance.forUI(sound, 1f, volume * ShanhaiUiClientConfig.engineeringVolume());
+    }
+
+    void research(float pitch) {
+        float gain = com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.researchVolume();
+        if (gain > 0) Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, volume * gain));
     }
 }

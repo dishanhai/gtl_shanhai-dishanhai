@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.nebula;
 
+import com.dishanhai.gt_shanhai.common.branding.BrandMachinePanel;
+import com.lowdragmc.lowdraglib.gui.widget.Widget;
 import com.dishanhai.gt_shanhai.api.DShanhaiTextUtil;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.TickableSubscription;
@@ -23,6 +25,11 @@ import java.util.Locale;
  * 未注入 256 并行；真空零点能与物质流按档位提升，每 5 刻消耗 250 mB，只取仓内最高档。
  */
 public class NebulaSiphonMachine extends GTLAddWirelessWorkableElectricMultipleRecipesMachine {
+    @Override
+    public Widget createUIWidget() {
+        return BrandMachinePanel.attach(super.createUIWidget(), getDefinition().getId());
+    }
+
 
     private static final long INTERVAL = 5;
     private static final int MB = 250;

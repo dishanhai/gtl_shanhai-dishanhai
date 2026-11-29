@@ -3,8 +3,10 @@ package com.dishanhai.gt_shanhai.client.renderer.preview;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.hostfx.HostFxDraw;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterInstallation;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterStructure;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterVisualState;
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterFx;
 import com.mojang.blaze3d.shaders.AbstractUniform;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -32,24 +34,39 @@ final class StarLifterEffects {
     private record Plasma(ShaderInstance shader, AbstractUniform phase, AbstractUniform eye, AbstractUniform surfaceDrift,
                           AbstractUniform coronaDrift, AbstractUniform coronaPose, AbstractUniform coronaAlpha,
                           AbstractUniform activity, AbstractUniform collectorFrame, AbstractUniform stellarScale,
-                          AbstractUniform reserveFraction, AbstractUniform observationExposure) {}
+                          AbstractUniform reserveFraction, AbstractUniform observationExposure, AbstractUniform field) {}
 
-    record Activity(float ignition, float load, float fault, float resonance, float reserveFraction) {
-        static Activity at(StarLifterVisualState state, double gameTick) {
-            return sample(state, state.ignition(gameTick), state.reserveFraction(gameTick));
+    record Activity(float ignition, float load, float fault, float resonance, float reserveFraction,
+                    double ringTicks, float energy, float progress, float recovery, float engineeringTier,
+                    float scan, float curvature, float wave, int waveNode, double wavePhase, int nodeFaults, float standby,
+                    long nodeAnchor, float nodeBlend, int spectrum, StarLifterMaterialRender.Reconstruction reconstruction) {
+        static Activity at(StarLifterVisualState state, double gameTick, double ringTicks, StarLifterInstallation installation) {
+            float charge = state.charge(gameTick);
+            float fault = state.protection(gameTick);
+            var ring = state.ring();
+            float load = ring.loadAt(gameTick);
+            float scan = ring.scanAt(state.mode(), gameTick);
+            float curvature = ring.fieldAt(state.mode(), gameTick) * Math.max(scan, charge);
+            return new Activity(charge, load, fault, state.resonance() ? 1 : 0, state.reserveFraction(gameTick),
+                    ringTicks, state.telemetry().energyAt(gameTick), state.telemetry().progressAt(gameTick),
+                    state.recovery(gameTick), ring.tierAt(gameTick), scan, curvature, ring.waveAt(gameTick), ring.waveNode(), ring.wavePhase(),
+                    ring.nodes(), state.mode() == StarLifterVisualState.Mode.IDLE ? 1 : 0, ring.nodeAnchor(),
+                    ring.nodeBlendAt(gameTick), state.spectrum(), StarLifterMaterialRender.reconstruction(installation, state, gameTick));
         }
 
-        static Activity sample(StarLifterVisualState state, float ignition, float reserveFraction) {
-            return new Activity(ignition, state.mode() == StarLifterVisualState.Mode.HIGH_LOAD ?
-                    Math.clamp((ignition - .60f) / .40f, 0, 1) : 0,
-                    state.mode() == StarLifterVisualState.Mode.FAULT ? 1 : 0, state.resonance() ? 1 : 0, reserveFraction);
-        }
-
-        Activity withoutOperations() { return new Activity(0, 0, 0, 0, reserveFraction); }
+        Activity withoutOperations() { return new Activity(0, 0, 0, 0, reserveFraction, ringTicks, 0, 0, 0,
+                engineeringTier, 0, 0, 1, -1, wavePhase, nodeFaults, 0, nodeAnchor, nodeBlend, spectrum, reconstruction); }
 
         float stellarScale() { return StarLifterGeometry.photosphereScale(reserveFraction); }
 
-        void apply(AbstractUniform uniform) { uniform.set(ignition, load, fault, resonance); }
+        void apply(AbstractUniform uniform) { uniform.set(ignition * reconstruction.fieldGain(), load, fault, resonance); }
+        void applyRig(AbstractUniform uniform) { uniform.set(scan, curvature * reconstruction.fieldGain(), recovery, standby); }
+        void applyWave(AbstractUniform uniform) { uniform.set(wave, waveNode, nodeFaults, reserveFraction); }
+        void applyNodes(AbstractUniform uniform) {
+            int mask = (1 << 20) - 1;
+            uniform.set((float) (nodeAnchor & mask), (float) (nodeAnchor >>> 20 & mask),
+                    (float) (nodeAnchor >>> 40 & mask), nodeBlend);
+        }
     }
 
     private static Plasma plasma;
@@ -86,7 +103,7 @@ final class StarLifterEffects {
                         shader.safeGetUniform("CoronaPose"), shader.safeGetUniform("CoronaAlpha"),
                         shader.safeGetUniform("Activity"), shader.safeGetUniform("CollectorFrame"),
                         shader.safeGetUniform("StellarScale"), shader.safeGetUniform("ReserveFraction"),
-                        shader.safeGetUniform("ObservationExposure"));
+                        shader.safeGetUniform("ObservationExposure"), shader.safeGetUniform("Field"));
             });
         } catch (IOException | RuntimeException error) {
             GTDishanhaiMod.LOGGER.warn("摘星者星面着色器加载失败", error);
@@ -123,12 +140,7 @@ final class StarLifterEffects {
     }
 
     static void drawPlasma(VertexBuffer surface, Matrix4f pose, Matrix4f projection, Vec3 eye,
-                           Vec3 cameraUp, Quaternionf heading, double ticks, Activity activity) {
-        drawPlasma(surface, pose, projection, eye, cameraUp, heading, ticks, activity, 1);
-    }
-
-    static void drawPlasma(VertexBuffer surface, Matrix4f pose, Matrix4f projection, Vec3 eye,
-                           Vec3 cameraUp, Quaternionf heading, double ticks, Activity activity, float exposure) {
+                           Vec3 cameraUp, Quaternionf heading, double ticks, Activity activity, float exposure, float detail) {
         float phase = (float) plasmaPhase(ticks);
         float sin2 = (float) Math.sin(2 * phase);
         plasma.phase().set(phase);
@@ -138,10 +150,18 @@ final class StarLifterEffects {
         plasma.stellarScale().set(stellarScale);
         plasma.reserveFraction().set(activity.reserveFraction());
         plasma.observationExposure().set(exposure);
+        plasma.field().set(StarLifterFx.CONTAINMENT.enabled() ? activity.ignition() * activity.reconstruction().fieldGain() : 0,
+                activity.energy(), activity.progress());
         activity.apply(plasma.activity());
-        if (activity.ignition() > .46f || activity.fault() > 0) {
+        activity.applyRig(plasma.shader().safeGetUniform("Rig"));
+        activity.applyWave(plasma.shader().safeGetUniform("Wave"));
+        activity.applyNodes(plasma.shader().safeGetUniform("Nodes"));
+        plasma.shader().safeGetUniform("EngineeringTier").set(activity.engineeringTier());
+        plasma.shader().safeGetUniform("Spectrum").set(activity.spectrum());
+        plasma.shader().safeGetUniform("SurfaceDetail").set(Math.clamp(detail, 0, 2));
+        if (activity.ignition() > .46f || activity.fault() > 0 || activity.curvature() > 0) {
             plasma.collectorFrame().set(COLLECTOR_FRAME.rotation(heading)
-                    .rotate(StarLifterGeometry.RINGS.get(StarLifterGeometry.COLLECTOR).orientation(ticks)).transpose());
+                    .rotate(StarLifterGeometry.RINGS.get(StarLifterGeometry.COLLECTOR).orientation(activity.ringTicks())).transpose());
         }
         PHOTOSPHERE.setupRenderState();
         try (var profile = StarLifterProfile.begin("StellarSurface", true)) {
@@ -177,7 +197,7 @@ final class StarLifterEffects {
                 (float) center.x, (float) center.y, (float) center.z, 1).mulLocal(pose);
         plasma.coronaPose().set(BILLBOARD);
         plasma.coronaAlpha().set(alpha / 255.0f);
-        if (corona == null) bakeCorona();
+        prepareCorona();
         CORONA.setupRenderState();
         try {
             corona.bind();
@@ -188,7 +208,8 @@ final class StarLifterEffects {
         }
     }
 
-    private static void bakeCorona() {
+    static void prepareCorona() {
+        if (corona != null) return;
         try (var profile = StarLifterProfile.begin("ResourceUpdate", true)) {
             corona = StarLifterRenderer.uploadMesh(DefaultVertexFormat.POSITION_TEX_COLOR, builder -> {
                 builder.vertex(-1, -1, 0).uv(2, 0).color(255, 255, 255, 255).endVertex();
@@ -208,13 +229,13 @@ final class StarLifterEffects {
     }
 
     static void drawCollectors(Matrix4f pose, Matrix4f projection, Quaternionf heading, double ticks, Activity activity,
-                               StarLifterStreams.Quality quality, int ringMask, boolean stellar,
+                               float detail, int ringMask, boolean stellar,
                                boolean fixed, boolean collectors) {
         try (var profile = StarLifterProfile.begin("Collectors", true)) {
-            if (fixed) drawClasps(pose, heading, ticks, .28f + .72f * activity.ignition(), profile);
+            if (fixed) drawClasps(pose, heading, activity.ringTicks(), .28f + .72f * activity.ignition(), profile);
             if ((stellar || collectors) && StarLifterStreams.available()) {
                 try (var ribbons = StarLifterProfile.begin("RibbonDraw", true)) {
-                    int vertices = StarLifterStreams.draw(pose, projection, heading, ticks, activity, quality,
+                    int vertices = StarLifterStreams.draw(pose, projection, heading, ticks, activity, detail,
                             ringMask, stellar, fixed, collectors);
                     StarLifterProfile.draw(ribbons, 1, vertices, 0);
                     StarLifterProfile.draw(profile, 1, vertices, 0);

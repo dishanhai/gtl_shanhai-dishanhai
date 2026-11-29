@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {"code": "UU-HI-SH", "key": "device_harvester", "status": "ARCHIVED", "gate": "PUBLIC"},
+    {"code": "UU-HI-SD", "key": "device_deconstructor", "status": "ARCHIVED", "gate": "FORMED"},
+    {"code": "UU-HI-HI", "key": "device_inversion", "status": "ARCHIVED", "gate": "LINKED"},
+    {"code": "UU-HI-HF", "key": "device_foundry", "status": "THEORY", "gate": "EXTRACTED"},
+    {"code": "UU-HI-UA", "key": "device_anchor", "status": "THEORY", "gate": "EXTRACTED"},
+    {"code": "UU-HI-CW", "key": "device_weaver", "status": "THEORY", "gate": "EXTRACTED"},
+    {"code": "UU-HI-CF", "key": "device_causal_fabricator", "status": "THEORY", "gate": "EXTRACTED"},
+    {"code": "UU-CA-CC", "key": "device_continuity_core", "status": "THEORY", "gate": "EXTRACTED"},
+    {"code": "UU-HI-GE", "key": "device_genesis", "status": "THEORY", "gate": "EXTRACTED"},
+    {"code": "UU-FR-FT", "key": "device_realization_terminal", "status": "THEORY", "gate": "EXTRACTED"},
+    {"code": "UU-FR-IO", "key": "device_infinity_observer", "status": "INCOMPLETE", "gate": "LEGACY"},
+    {"code": "UU-ARC-ST-01", "key": "reserve", "status": "ARCHIVED", "gate": "EXTRACTED"}
+  ]
+}

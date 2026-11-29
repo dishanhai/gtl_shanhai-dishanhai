@@ -197,11 +197,12 @@ class ShanhaiUltimateTerminalSourceTest {
     }
 
     @Test
-    void survivalRecipeCombinesTheOriginalToolsWithoutMigratingTheirNbt() throws Exception {
+    void survivalRecipeUsesCurrentStructureToolWithoutMigratingTheirNbt() throws Exception {
         String recipe = Files.readString(RECIPE);
 
         assertTrue(recipe.contains("gtlcore:ultimate_terminal"));
-        assertTrue(recipe.contains("gtlcore:structure_detect"));
+        assertTrue(recipe.contains("gtlcore:ruler"));
+        assertFalse(recipe.contains("gtlcore:structure_detect"));
         assertTrue(recipe.contains("gt_shanhai:ultimate_terminal"));
         assertFalse(recipe.contains("copy_nbt"));
     }

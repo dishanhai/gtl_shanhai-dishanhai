@@ -1,0 +1,69 @@
+package com.dishanhai.gt_shanhai.client.gui.recipe;
+
+import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
+import com.dishanhai.gt_shanhai.common.branding.BrandRegistry;
+import com.dishanhai.gt_shanhai.common.branding.BrandRegistry.Brand;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity;
+import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
+import com.gregtechceu.gtceu.api.registry.GTRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/** Registration uses the actual GTCEu recipe category ID shared by JEI and GTRecipeWidget. */
+public record EngineeringRecipeTheme(int scene, String archive, Brand brand, Component classification,
+                                     boolean offersWhiteModel) {
+    public static final String TEXT = "gt_shanhai.engineering.recipe.";
+    private static final Map<ResourceLocation, EngineeringRecipeTheme> THEMES = new HashMap<>();
+
+    private static final EngineeringRecipeTheme HARVEST = theme(0, "UUHI-STC-001", BrandRegistry.STELLAR, "harvest", false);
+    private static final EngineeringRecipeTheme DECONSTRUCTION = theme(1, "UUHI-STC-014", BrandRegistry.STELLAR, "deconstruction", false);
+    private static final EngineeringRecipeTheme KERR = theme(2, "UUHI-SGE-001", BrandRegistry.HORIZON, "kerr", true);
+    private static final EngineeringRecipeTheme CONTAINMENT = theme(2, "UUHI-SGE-002", BrandRegistry.HORIZON, "kerr", false);
+    private static final EngineeringRecipeTheme WHITE = theme(3, "UUHI-WHE-001", BrandRegistry.HORIZON, "white", true);
+    public static final EngineeringRecipeTheme PRIMORDIAL = new EngineeringRecipeTheme(4,
+            PrimordialIdentity.ARCHIVE, BrandRegistry.IMAGINATION, PrimordialIdentity.text("protocol.5"), false);
+
+    public static void install() {
+        register(HARVEST, DShanhaiRecipeTypes.STAR_LIFTING);
+        register(DECONSTRUCTION, DShanhaiRecipeTypes.STELLAR_DECONSTRUCTION);
+        register(KERR, DShanhaiRecipeTypes.GUIXU_MATTER_DECOMPRESSION, DShanhaiRecipeTypes.GUIXU_ENERGY_EXTRACTION,
+                DShanhaiRecipeTypes.GUIXU_PARADIGM_SIMPLIFICATION);
+        register(CONTAINMENT, DShanhaiRecipeTypes.BLACK_HOLE_COMPRESSOR,
+                DShanhaiRecipeTypes.BLACK_HOLE_NEUTRONIUM_COMPRESSOR, DShanhaiRecipeTypes.BLACK_HOLE_EVENT_HORIZON_BLAST);
+        Map<ResourceLocation, Set<Brand>> owners = new HashMap<>();
+        for (var definition : GTRegistries.MACHINES.values()) {
+            var brand = BrandRegistry.forMachine(definition.getId());
+            if (brand == null || definition.getRecipeTypes() == null) continue;
+            for (var type : definition.getRecipeTypes()) {
+                if (DShanhaiRecipeTypes.isRegisteredByShanhai(type)) {
+                    owners.computeIfAbsent(type.registryName, ignored -> new HashSet<>()).add(brand);
+                    if (brand == BrandRegistry.IMAGINATION) THEMES.putIfAbsent(type.registryName, PRIMORDIAL);
+                }
+            }
+        }
+        BrandRegistry.bindRecipeOwners(owners);
+    }
+
+    public static void register(EngineeringRecipeTheme theme, GTRecipeType... types) {
+        for (var type : types) THEMES.put(type.registryName, theme);
+    }
+
+    public static EngineeringRecipeTheme forType(ResourceLocation id) { return THEMES.get(id); }
+
+    public static EngineeringRecipeTheme forType(GTRecipeType type) { return forType(type.registryName); }
+
+    public EngineeringRecipeTheme model(boolean white) { return white && offersWhiteModel ? WHITE : this; }
+
+    public Component division() { return brand.label(); }
+
+    private static EngineeringRecipeTheme theme(int scene, String archive, Brand brand, String classification,
+                                                boolean offersWhiteModel) {
+        return new EngineeringRecipeTheme(scene, archive, brand,
+                Component.translatable(TEXT + "class." + classification), offersWhiteModel);
+    }
+}

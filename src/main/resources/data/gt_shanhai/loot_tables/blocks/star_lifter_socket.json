@@ -6,7 +6,14 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "gt_shanhai:star_lifter_socket"
+          "name": "gt_shanhai:star_lifter_socket",
+          "functions": [
+            {
+              "function": "minecraft:copy_state",
+              "block": "gt_shanhai:star_lifter_socket",
+              "properties": ["stellar_tier"]
+            }
+          ]
         }
       ],
       "conditions": [

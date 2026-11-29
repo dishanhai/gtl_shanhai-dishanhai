@@ -4,6 +4,7 @@ uniform sampler2D uLight;
 uniform sampler2D uMeterLight;
 uniform float uExposure;
 uniform int uMeter;
+uniform ivec2 uOutputSize;
 out vec4 outBright;
 
 vec4 brightSample(ivec2 at) {
@@ -23,8 +24,29 @@ vec4 brightSample(ivec2 at) {
 }
 
 void main() {
-    ivec2 base = 2 * ivec2(gl_FragCoord.xy);
-    ivec2 limit = textureSize(uLight, 0) - ivec2(1);
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    ivec2 inputSize = textureSize(uLight, 0);
+    ivec2 limit = inputSize - ivec2(1);
+    if (any(notEqual(uOutputSize, (inputSize + 1) / 2))) {
+        // Integrate the true pixel area, with thresholding before averaging.
+        // Both axes have at most four contributing texels in the stable grid.
+        vec2 footprint = vec2(inputSize) / vec2(uOutputSize);
+        vec2 lo = vec2(pixel) * footprint;
+        vec2 hi = vec2(pixel + 1) * footprint;
+        ivec2 begin = ivec2(floor(lo));
+        ivec2 end = min(ivec2(ceil(hi)), inputSize);
+        vec4 area = vec4(0.0);
+        for (int y = begin.y; y < end.y; ++y) {
+            float wy = min(hi.y, float(y + 1)) - max(lo.y, float(y));
+            for (int x = begin.x; x < end.x; ++x) {
+                float wx = min(hi.x, float(x + 1)) - max(lo.x, float(x));
+                area += (wx * wy) * brightSample(ivec2(x, y));
+            }
+        }
+        outBright = area / (footprint.x * footprint.y);
+        return;
+    }
+    ivec2 base = 2 * pixel;
     // Threshold the input pixels before averaging. A bright subpixel then
     // contributes to the pyramid without turning neighboring dim pixels into bloom.
     vec4 sum = brightSample(min(base, limit))

@@ -12,7 +12,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** An installed shell stays in the GT pattern while the animated mesh supplies collision. */
-public final class StarLifterShellBlock extends Block {
+public final class StarLifterShellBlock extends StellarTierBlock {
     public StarLifterShellBlock(Properties properties) {
         super(properties.dynamicShape().noOcclusion());
     }

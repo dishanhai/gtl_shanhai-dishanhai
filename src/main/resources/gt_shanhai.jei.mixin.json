@@ -30,6 +30,9 @@
     "JeiRecipeLayoutHandlerAccessor",
     "JEISdaElementDedupMixin",
     "RecipeSlotTooltipMixin",
-    "AdaptiveRecipeJeiLayoutMixin"
+    "AdaptiveRecipeJeiLayoutMixin",
+    "JeiRecipeGuiLayoutsAccessor",
+    "StarLiftingJeiPageMixin",
+    "StarLiftingJeiCardMixin"
   ]
 }

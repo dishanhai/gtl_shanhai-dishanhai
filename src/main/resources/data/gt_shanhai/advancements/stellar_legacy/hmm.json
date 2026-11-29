@@ -1,0 +1,23 @@
+{
+  "parent": "gt_shanhai:stellar_legacy/ascension",
+  "display": {
+    "icon": {
+      "item": "minecraft:emerald"
+    },
+    "title": {
+      "translate": "gt_shanhai.stellar_legacy.advancement.hmm"
+    },
+    "description": {
+      "translate": "gt_shanhai.stellar_legacy.advancement.hmm.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "legacy": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

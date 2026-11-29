@@ -20,7 +20,7 @@ import java.util.function.Supplier;
  */
 public class ShanhaiNetwork {
 
-    private static final String PROTOCOL_VERSION = "27";
+    private static final String PROTOCOL_VERSION = "32";
     private static final ResourceLocation CHANNEL_NAME = new ResourceLocation(GTDishanhaiMod.MOD_ID, "main");
     private static int packetId = 0;
 
@@ -642,6 +642,9 @@ public class ShanhaiNetwork {
         CHANNEL.registerMessage(packetId++, StarLifterSyncPacket.class,
                 StarLifterSyncPacket::encode, StarLifterSyncPacket::new,
                 StarLifterSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(packetId++, StarLifterVisualPacket.class,
+                StarLifterVisualPacket::encode, StarLifterVisualPacket::new,
+                StarLifterVisualPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         RecipeSyncPacket.init();
         StarLifterHudNetwork.init();
     }

@@ -1,7 +1,16 @@
 {
   "variants": {
-    "": {
+    "stellar_tier=1": {
       "model": "gt_shanhai:block/star_lifter_stellar"
+    },
+    "stellar_tier=2": {
+      "model": "gt_shanhai:block/star_lifter/stellar_2"
+    },
+    "stellar_tier=3": {
+      "model": "gt_shanhai:block/star_lifter/stellar_3"
+    },
+    "stellar_tier=4": {
+      "model": "gt_shanhai:block/star_lifter/stellar_4"
     }
   }
 }

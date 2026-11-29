@@ -1,17 +1,20 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
+import com.dishanhai.gt_shanhai.api.structure.GTStructure;
+import com.dishanhai.gt_shanhai.api.structure.GTStructureResources;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiBlocks;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
+import com.gregtechceu.gtceu.api.pattern.FactoryBlockPattern;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
-import com.gtladd.gtladditions.common.machine.multiblock.structure.StructureResourceLoader;
 import it.unimi.dsi.fastutil.longs.LongConsumer;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -23,7 +26,6 @@ import java.util.List;
 
 public final class StarLifterStructure {
     static final String ID = "star_lifter";
-    static final String RESOURCE = "multiblock/star_lifter.bin";
     private static final Direction REST_FRONT = Direction.EAST;
     private static final PartAbility[] PORT_ABILITIES = {
             PartAbility.INPUT_ENERGY, PartAbility.IMPORT_ITEMS, PartAbility.EXPORT_ITEMS,
@@ -48,6 +50,32 @@ public final class StarLifterStructure {
         }
     }
 
+    static void forEachMovingMaterialBlock(PreviewBlock visitor) {
+        var center = Layout.CENTER;
+        for (var run : Layout.SHELL_RUNS) {
+            String row = Layout.GRID.row(run.z, run.y);
+            for (int x = run.from; x <= run.to; x++) {
+                char symbol = row.charAt(x);
+                if (symbol != 'I') visitor.accept(x - center.getX(), run.y - center.getY(), run.z - center.getZ(), symbol);
+            }
+        }
+    }
+
+    static BlockPos materialLocal(StarLifterInstallation installation, BlockPos pos) {
+        var front = front(installation);
+        var right = front.getClockWise();
+        var offset = pos.subtract(installation.centerBlock());
+        return new BlockPos(offset.getX() * front.getStepX() + offset.getZ() * front.getStepZ(), offset.getY(),
+                offset.getX() * right.getStepX() + offset.getZ() * right.getStepZ());
+    }
+
+    static BlockPos materialWorld(StarLifterInstallation installation, BlockPos local) {
+        var front = front(installation);
+        var right = front.getClockWise();
+        return installation.centerBlock().offset(local.getX() * front.getStepX() + local.getZ() * right.getStepX(),
+                local.getY(), local.getX() * front.getStepZ() + local.getZ() * right.getStepZ());
+    }
+
     public static boolean isFixedPreviewBlock(char symbol) {
         return symbol == '~' || symbol >= 'J' && symbol <= 'M' || symbol >= 'b' && symbol <= 'h';
     }
@@ -63,9 +91,15 @@ public final class StarLifterStructure {
         return Layout.SPECIFICATIONS;
     }
 
+    /** Required template cells for a product, including its fixed and moving positions. */
+    public static int templateCount(char symbol) {
+        return Layout.PRODUCT_COUNTS[symbol];
+    }
+
     static BlockPattern pattern(MultiblockMachineDefinition definition) {
-        var builder = StructureResourceLoader.INSTANCE.loadFactoryPattern(RESOURCE, ID,
+        var builder = FactoryBlockPattern.start(
                 RelativeDirection.FRONT, RelativeDirection.UP, RelativeDirection.RIGHT);
+        for (int z = 0; z < Layout.GRID.depth(); z++) builder.aisle(Layout.GRID.aisle(z));
         var materials = StarLifterGeometry.Surface.values();
         for (int i = 0; i < materials.length; i++) {
             char symbol = (char) ('B' + i);
@@ -112,6 +146,49 @@ public final class StarLifterStructure {
 
     static char symbolAt(BlockPos controller, Direction front, BlockPos pos) {
         return symbolAt(controller, Layout.CONTROLLER, front, pos);
+    }
+
+    static int collectorFault(BlockPos controller, Direction front, BlockPos pos) {
+        if (symbolAt(controller, front, pos) != 'H') return 0;
+        return collectorBit(center(controller, front), front, pos);
+    }
+
+    static int collectorBit(Vec3 center, Direction front, BlockPos pos) {
+        var offset = Vec3.atCenterOf(pos).subtract(center).scale(1.0 / StarLifterGeometry.DEFAULT_RADIUS);
+        var local = new org.joml.Quaternionf().rotationY((float) Math.toRadians(heading(front)))
+                .mul(StarLifterGeometry.RINGS.getFirst().orientation(0))
+                .transformInverse(new org.joml.Vector3d(offset.x, offset.y, offset.z));
+        var ring = StarLifterGeometry.RINGS.getFirst();
+        double radius = Math.hypot(local.x, local.z);
+        if (Math.abs(local.y) > ring.height() * .50 || radius < ring.innerLimit() - .02 || radius > ring.radius()) return 0;
+        double angle = Math.atan2(local.z, local.x) - StarLifterGeometry.collectorFaceAngle(0);
+        int count = StarLifterGeometry.COLLECTOR_COUNT;
+        return 1 << Math.floorMod((int) Math.round(angle * count / (2 * Math.PI)), count);
+    }
+
+    static void forEachFunctionalBlock(BlockPos controller, Direction front,
+                                       java.util.function.BiConsumer<BlockPos, StellarStructureTiers.Role> visitor) {
+        var right = front.getClockWise();
+        for (var block : Layout.FUNCTIONAL_BLOCKS) {
+            int x = block.x - Layout.CONTROLLER.getX();
+            int z = block.z - Layout.CONTROLLER.getZ();
+            visitor.accept(controller.offset(x * front.getStepX() + z * right.getStepX(),
+                    block.y - Layout.CONTROLLER.getY(), x * front.getStepZ() + z * right.getStepZ()), role(block.symbol));
+        }
+    }
+
+    static StellarStructureTiers.Role role(char symbol) {
+        return switch (Character.toUpperCase(symbol)) {
+            case '~' -> StellarStructureTiers.Role.CONTROLLER;
+            case 'E' -> StellarStructureTiers.Role.ENERGY;
+            case 'F' -> StellarStructureTiers.Role.TRANSFER;
+            case 'G', 'M' -> StellarStructureTiers.Role.STABILITY;
+            case 'H' -> StellarStructureTiers.Role.EXTRACTION;
+            case 'J' -> StellarStructureTiers.Role.COMPUTE;
+            case 'K' -> StellarStructureTiers.Role.NETWORK;
+            case 'L' -> StellarStructureTiers.Role.PARALLEL;
+            default -> null;
+        };
     }
 
     static boolean matches(char symbol, BlockState state) {
@@ -172,8 +249,8 @@ public final class StarLifterStructure {
     }
 
     private static char layoutSymbol(int x, int y, int z) {
-        if (z < 0 || z >= Layout.AISLES.length || y < 0 || y >= Layout.AISLES[z].length) return ' ';
-        String row = Layout.AISLES[z][y];
+        if (z < 0 || z >= Layout.GRID.depth() || y < 0 || y >= Layout.GRID.height()) return ' ';
+        String row = Layout.GRID.row(z, y);
         return x >= 0 && x < row.length() ? row.charAt(x) : ' ';
     }
 
@@ -193,13 +270,15 @@ public final class StarLifterStructure {
     private record FixedBlock(int x, int y, int z, char symbol) {}
 
     private static final class Layout {
-        private static final String[][] AISLES = StructureResourceLoader.INSTANCE.loadAisles$gtladditions(RESOURCE, ID);
+        private static final GTStructure GRID = GTStructureResources.load(new ResourceLocation("gt_shanhai", ID));
         private static final BlockPos CONTROLLER;
         private static final BlockPos CENTER;
         private static final List<Vec3> CLASP_INNER_CENTERS;
         private static final List<Run> SHELL_RUNS;
         private static final List<FixedBlock> FIXED_BLOCKS;
+        private static final List<FixedBlock> FUNCTIONAL_BLOCKS;
         private static final Specifications SPECIFICATIONS;
+        private static final int[] PRODUCT_COUNTS = new int[128];
 
         static {
             BlockPos controller = null;
@@ -207,12 +286,18 @@ public final class StarLifterStructure {
             int maxX = Integer.MIN_VALUE, maxY = maxX, maxZ = maxX;
             var runs = new ArrayList<Run>();
             var fixed = new ArrayList<FixedBlock>();
-            int front = 0, up = 0, blocks = 0, interfaces = 0;
-            for (int z = 0; z < AISLES.length; z++) {
-                up = Math.max(up, AISLES[z].length);
-                for (int y = 0; y < AISLES[z].length; y++) {
-                    String row = AISLES[z][y];
-                    front = Math.max(front, row.length());
+            var functional = new ArrayList<FixedBlock>();
+            int blocks = 0, interfaces = 0;
+            for (int z = 0; z < GRID.depth(); z++) {
+                for (int y = 0; y < GRID.height(); y++) {
+                    String row = GRID.row(z, y);
+                    for (int i = 0; i < row.length(); i++) {
+                        char symbol = row.charAt(i);
+                        if (role(symbol) != null) functional.add(new FixedBlock(i, y, z, symbol));
+                        if (isMovable(symbol) || isFixedPreviewBlock(symbol)) {
+                            PRODUCT_COUNTS[Character.toUpperCase(symbol)]++;
+                        }
+                    }
                     for (int i = 0; i < row.length();) {
                         char symbol = row.charAt(i);
                         if (!isMovable(symbol)) {
@@ -248,8 +333,8 @@ public final class StarLifterStructure {
             CENTER = new BlockPos((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
             int[] latchCount = new int[2];
             Vec3[] latchSums = {Vec3.ZERO, Vec3.ZERO};
-            for (int z = 0; z < AISLES.length; z++) {
-                String row = AISLES[z][CENTER.getY()];
+            for (int z = 0; z < GRID.depth(); z++) {
+                String row = GRID.row(z, CENTER.getY());
                 int lateral = z - CENTER.getZ();
                 int side = lateral < 0 ? 0 : 1;
                 for (int x = row.indexOf('M'); x >= 0; x = row.indexOf('M', x + 1)) {
@@ -264,7 +349,8 @@ public final class StarLifterStructure {
                     latchSums[1].scale(1.0 / latchCount[1]));
             SHELL_RUNS = List.copyOf(runs);
             FIXED_BLOCKS = List.copyOf(fixed);
-            SPECIFICATIONS = new Specifications(front, up, AISLES.length, blocks, interfaces);
+            FUNCTIONAL_BLOCKS = List.copyOf(functional);
+            SPECIFICATIONS = new Specifications(GRID.width(), GRID.height(), GRID.depth(), blocks, interfaces);
         }
     }
 }

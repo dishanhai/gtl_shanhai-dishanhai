@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 660" role="img" aria-label="UUG and UUHI brand marks">
+  <defs>
+    <symbol id="uug" viewBox="0 0 1000 1000" fill="none" stroke="currentColor" stroke-width="26" stroke-linejoin="round">
+      <polyline points="500,94 649,119 779,199 874,316 918,452 914,578 864,713 778,807 650,880 500,906 350,880 222,807 136,713 86,578 82,452 126,316 221,199 351,119 500,94"/><polyline points="111,676 154,543 259,426 405,326 561,264 707,247 827,271 893,327 897,414 843,517 732,627 591,716 438,773 297,791 183,767 111,708 111,676"/><polyline points="329,132 354,276 396,414 456,560 526,699 610,815 670,865"/><polyline points="500,382 539,459 618,500 539,541 500,618 461,541 382,500 461,459 500,382"/>
+    </symbol>
+    <symbol id="uuhi" viewBox="0 0 1000 1000" fill="none" stroke="currentColor" stroke-width="27" stroke-linejoin="miter">
+      <polyline points="500,94 831,277 904,402 904,598 831,723 500,906 169,723 96,598 96,402 169,277 500,94"/><polyline points="227,373 227,582 500,737 773,582 773,373"/><polyline points="308,324 308,542 500,654 692,542 692,324"/><polyline points="183,514 365,405 458,405 500,380 542,405 635,405 817,514"/><polyline points="500,448 553,500 500,552 447,500 500,448"/>
+    </symbol>
+  </defs>
+  <path fill="#080e17" d="M0 0h1200v660H0z"/>
+  <path fill="#202b38" d="M0 214h1200v263H0z"/>
+  <path fill="#dce6ef" d="M0 477h1200v183H0z"/>
+  <g font-family="Noto Sans SC, Microsoft YaHei, Segoe UI, sans-serif" fill="currentColor">
+    <g color="#5ad7f5">
+      <use href="#uug" x="46" y="42" width="130" height="130"/>
+      <use href="#uuhi" x="613" y="42" width="130" height="130"/>
+      <text x="194" y="98" font-size="28" letter-spacing="3">寰宇联合集团</text>
+      <text x="761" y="98" font-size="28" letter-spacing="3">寰宇联合重工</text>
+      <text x="194" y="129" font-size="18">Universal United Group</text>
+      <text x="761" y="129" font-size="18">Universal United Heavy Industries</text>
+      <text x="194" y="154" font-size="13" fill="#dce6ef">Engineering the Universe.</text>
+      <text x="761" y="154" font-size="13" fill="#dce6ef">Beyond the Limits of Matter.</text>
+    </g>
+    <g color="#dce6ef" text-anchor="middle">
+      <use href="#uug" x="111" y="246" width="120" height="120"/>
+      <use href="#uuhi" x="422" y="246" width="120" height="120"/>
+      <text x="171" y="396" font-size="22">寰宇联合集团</text>
+      <text x="482" y="396" font-size="22">寰宇联合重工</text>
+      <text x="171" y="424" font-size="14">Universal United Group</text>
+      <text x="482" y="424" font-size="14">Universal United Heavy Industries</text>
+      <use href="#uug" x="674" y="304" width="57" height="57"/>
+      <use href="#uuhi" x="917" y="304" width="57" height="57"/>
+      <text x="777" y="341" font-size="23" letter-spacing="2">UUG</text>
+      <text x="1026" y="341" font-size="23" letter-spacing="2">UUHI</text>
+    </g>
+    <g color="#080e17">
+      <use href="#uug" x="64" y="516" width="100" height="100"/>
+      <use href="#uuhi" x="288" y="516" width="100" height="100"/>
+      <use href="#uug" x="514" y="548" width="36" height="36"/>
+      <use href="#uuhi" x="594" y="548" width="36" height="36"/>
+    </g>
+    <g color="#080e17" font-size="19">
+      <path d="M762 517h366l24 24v55l-24 24H762z" fill="none" stroke="currentColor" stroke-width="2"/>
+      <use href="#uuhi" x="776" y="533" width="61" height="61"/>
+      <text x="859" y="558" font-size="27" letter-spacing="2">UUHI-STC-001</text>
+      <text x="859" y="589" font-size="16">R01 · STELLAR CAPTURE</text>
+    </g>
+  </g>
+</svg>

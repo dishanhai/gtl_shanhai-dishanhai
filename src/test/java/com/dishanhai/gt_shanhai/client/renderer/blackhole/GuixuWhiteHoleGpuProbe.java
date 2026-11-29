@@ -106,6 +106,9 @@ public final class GuixuWhiteHoleGpuProbe {
                     } finally {
                         hdr = null;
                     }
+                } else if (flags.contains("--loading-reference")) {
+                    rayTarget(.52);
+                    GuixuKerrGpuProbe.gpuPercentiles("White hole ray field and composite", frame -> render(OBLIQUE, STEADY, true));
                 } else {
                     verify(flags.contains("--update-golden"));
                 }

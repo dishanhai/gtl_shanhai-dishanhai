@@ -61,6 +61,7 @@ final class StarLifterTerminal extends WidgetGroup {
         private net.minecraft.client.resources.sounds.SoundInstance entranceSound;
         private StarLifterTerminalView view;
         private List<SlotWidget> inventorySlots = List.of();
+        private final List<Widget> lockedChrome = new java.util.ArrayList<>(3);
         private Position inventoryOrigin;
 
         Frame(StarLifterControllerMachine machine) {
@@ -87,16 +88,19 @@ final class StarLifterTerminal extends WidgetGroup {
             if (entranceMode == StarLifterEntrance.FIRST && !firstOpen) entranceMode = StarLifterEntrance.QUICK;
             pendingEntrance = entranceMode != StarLifterEntrance.OFF && !StarLifterTerminalView.reducedMotion();
             firstOpen = false;
+            updateChromeInput();
             getGui().registerCloseListener(() -> {
-                boolean fullscreen = StarLifterFullscreen.isActive(getGui().getModularUIGui());
+                boolean fullscreen = StarLifterFullscreen.isActive(getGui().getModularUIGui())
+                        || StellarResearchOverlay.isActive(getGui().getModularUIGui());
                 StarLifterFullscreen.closeFor(getGui().getModularUIGui());
-                boolean wasStarting = pendingEntrance || entrance.running();
+                StellarResearchOverlay.closeFor(getGui().getModularUIGui());
+                float priorOpening = entrance(motion().nowMs());
                 stopEntranceSound();
                 entrance.close();
                 inventoryMotion.close();
                 if (view != null) view.closeMotion();
-                if (wasStarting || fullscreen || StarLifterTerminalView.reducedMotion() || view == null
-                        || getCurrentPage() != getMainPage() || !view.beginDeparture()) {
+                if (fullscreen || StarLifterTerminalView.reducedMotion() || view == null
+                        || getCurrentPage() != getMainPage() || !view.beginDeparture(fullEntrance() ? priorOpening : 1)) {
                     StarLifterTerminalPreview.closeFrame();
                 }
             });
@@ -114,6 +118,7 @@ final class StarLifterTerminal extends WidgetGroup {
                 entrancePrimed = true;
             }
             float opening = entrance(motion().nowMs());
+            updateChromeInput();
             if (main) {
                 try (var profile = StarLifterTerminalPreview.profile("LayoutTransition")) {
                     layoutInventory();
@@ -165,8 +170,9 @@ final class StarLifterTerminal extends WidgetGroup {
 
         @OnlyIn(Dist.CLIENT)
         private void drawShell(GuiGraphics g, int x, int y, int width, int height, float opening) {
+            float load = view == null ? 0 : view.engineeringLoad();
             if (opening >= 1 || entranceMode == StarLifterEntrance.MINIMAL) {
-                StarLifterTerminalSky.draw(g, x, y, width, height, opening);
+                StarLifterTerminalSky.engineering(g, x, y, width, height, opening, 1, StarLifterTerminalSky.Surface.STELLAR, load);
                 g.renderOutline(x, y, width, height, 0xff3a4263);
                 return;
             }
@@ -179,7 +185,8 @@ final class StarLifterTerminal extends WidgetGroup {
             int bottom = Mth.lerpInt(vertical, cy + 12, y + height);
             g.enableScissor(left, top, right, bottom);
             try {
-                StarLifterTerminalSky.draw(g, x, y, width, height, phase(opening, .04f, .36f));
+                StarLifterTerminalSky.engineering(g, x, y, width, height, phase(opening, .04f, .36f), 1,
+                        StarLifterTerminalSky.Surface.STELLAR, load * phase(opening, .55f, .9f));
                 g.flush();
             } finally {
                 g.disableScissor();
@@ -238,6 +245,24 @@ final class StarLifterTerminal extends WidgetGroup {
             } else if (pendingEntrance && entrancePrimed) {
                 startEntrance(entranceMode);
             }
+            updateChromeInput();
+        }
+
+        @OnlyIn(Dist.CLIENT)
+        private void updateChromeInput() {
+            boolean lock = getCurrentPage() == getMainPage() && !StarLifterTerminalView.reducedMotion()
+                    && entranceMode != StarLifterEntrance.MINIMAL && !acceptsInventoryInput();
+            if (!lock) {
+                for (var widget : lockedChrome) widget.setActive(true);
+                lockedChrome.clear();
+            } else if (lockedChrome.isEmpty()) {
+                for (var widget : List.of(getTitleBar(), getSideTabsWidget(), getConfiguratorPanel())) {
+                    if (widget.isActive()) {
+                        lockedChrome.add(widget);
+                        widget.setActive(false);
+                    }
+                }
+            }
         }
 
         @OnlyIn(Dist.CLIENT)
@@ -245,6 +270,7 @@ final class StarLifterTerminal extends WidgetGroup {
             entranceMode = full ? StarLifterEntrance.FULL : StarLifterEntrance.QUICK;
             finishingEntrance = false;
             pendingEntrance = entrancePrimed = true;
+            updateChromeInput();
         }
 
         @OnlyIn(Dist.CLIENT)
@@ -262,9 +288,11 @@ final class StarLifterTerminal extends WidgetGroup {
             entrance.snapTo(0);
             entrance.blendTo(1, now, 0, mode.durationMs, LINEAR);
             stopEntranceSound();
-            if (fullEntrance()) {
+            if (fullEntrance() && ShanhaiUiClientConfig.engineeringVolume() > 0) {
                 entranceSound = StarLifterTerminalSounds.BOOT.instance();
                 Minecraft.getInstance().getSoundManager().play(entranceSound);
+            } else if (mode == StarLifterEntrance.QUICK) {
+                StarLifterTerminalSounds.OPEN.play();
             }
             if (view != null) view.startBoot(now, fullEntrance());
         }

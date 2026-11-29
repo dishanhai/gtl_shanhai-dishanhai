@@ -1,8 +1,10 @@
 package com.dishanhai.gt_shanhai.mixin;
 
+import com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingClient;
 import com.dishanhai.gt_shanhai.config.MultiblockRegistryConfig;
 import com.dishanhai.gt_shanhai.integration.jei.MultiblockPreviewRegistrationHelper;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
+import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
 import com.gregtechceu.gtceu.integration.jei.GTJEIPlugin;
 import com.gregtechceu.gtceu.integration.jei.multipage.MultiblockInfoCategory;
@@ -29,9 +31,15 @@ public abstract class GTLCoreMultiblockInfoRegistrationMixin {
             target = "Lcom/gregtechceu/gtceu/integration/jei/multipage/MultiblockInfoCategory;registerRecipes(Lmezz/jei/api/registration/IRecipeRegistration;)V"),
             remap = false)
     private void gtShanhai$registerRecoverablePreviews(IRecipeRegistration registry) {
+        ShanhaiLoadingClient.registerStructurePreviews(GTRegistries.MACHINES.values(), MachineDefinition::getId,
+                definitions -> gtShanhai$collectPreviews(registry, definitions));
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private void gtShanhai$collectPreviews(IRecipeRegistration registry, Iterable<MachineDefinition> definitions) {
         AtomicInteger failed = new AtomicInteger();
         List<MultiblockInfoWrapper> wrappers = MultiblockPreviewRegistrationHelper.collect(
-                GTRegistries.MACHINES.values(),
+                definitions,
                 definition -> definition instanceof MultiblockMachineDefinition multiblock
                         && multiblock.isRenderXEIPreview()
                         && !MultiblockRegistryConfig.isDisabled(multiblock.getId()),

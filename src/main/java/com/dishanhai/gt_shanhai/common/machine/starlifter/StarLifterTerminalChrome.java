@@ -34,6 +34,13 @@ public final class StarLifterTerminalChrome {
     private static final IGuiTexture UNLOCKED = glyph("unlocked", MUTED), LOCKED = glyph("locked", GOLD);
     private static final IGuiTexture BATCH = glyph("batch", MUTED), BATCH_ON = glyph("batch", VIOLET);
     private static final IGuiTexture CHECK = glyph("diagnostic", CYAN), CHECK_PENDING = glyph("diagnostic", GOLD);
+    private static final int OMEGA_GOLD = 0xffe2c58b, OMEGA_BLUE = 0xff8bd7ff, OMEGA_MUTED = 0xff9e7d57;
+    private static final IGuiTexture OMEGA_POWER = glyph("power", OMEGA_MUTED), OMEGA_POWER_ON = glyph("power", OMEGA_BLUE);
+    private static final IGuiTexture OMEGA_SHARED = glyph("shared_io", OMEGA_GOLD), OMEGA_DISTINCT = glyph("distinct_io", OMEGA_BLUE);
+    private static final IGuiTexture OMEGA_UNLOCKED = glyph("unlocked", OMEGA_GOLD), OMEGA_LOCKED = glyph("locked", OMEGA_BLUE);
+    private static final IGuiTexture OMEGA_CHECK = glyph("diagnostic", OMEGA_BLUE), OMEGA_CHECK_PENDING = glyph("diagnostic", OMEGA_GOLD);
+    private static final IGuiTexture OMEGA_STAR = glyph("star", OMEGA_GOLD), OMEGA_RING = glyph("ring", OMEGA_BLUE);
+    private static final IGuiTexture OMEGA_VIEW = glyph("render", OMEGA_GOLD), OMEGA_RUN = glyph("play", OMEGA_BLUE);
 
     private StarLifterTerminalChrome() {}
 
@@ -67,6 +74,20 @@ public final class StarLifterTerminalChrome {
             if (id.equals(GuiTextures.BUTTON_PUBLIC_PRIVATE.imageLocation)) return lowerFrame ? LOCKED : UNLOCKED;
             if (id.equals(ICheckPatternMachine.STRUCTURE_CHECK.imageLocation)) return lowerFrame ? CHECK : CHECK_PENDING;
         }
+        return original;
+    }
+
+    public static IGuiTexture omegaConfiguratorIcon(IGuiTexture original) {
+        if (!(original instanceof ResourceTexture texture)) return original;
+        var id = texture.imageLocation;
+        boolean lowerFrame = texture.offsetY > 0;
+        if (id.equals(GuiTextures.BUTTON_POWER.imageLocation)) return lowerFrame ? OMEGA_POWER_ON : OMEGA_POWER;
+        if (id.equals(GuiTextures.BUTTON_DISTINCT_BUSES.imageLocation)) return lowerFrame ? OMEGA_SHARED : OMEGA_DISTINCT;
+        if (id.equals(GuiTextures.BUTTON_PUBLIC_PRIVATE.imageLocation)) return lowerFrame ? OMEGA_LOCKED : OMEGA_UNLOCKED;
+        if (id.equals(ICheckPatternMachine.STRUCTURE_CHECK.imageLocation)) return lowerFrame ? OMEGA_CHECK : OMEGA_CHECK_PENDING;
+        if (id.equals(GuiTextures.BUTTON_SWITCH_VIEW.imageLocation)) return lowerFrame ? OMEGA_STAR : OMEGA_RING;
+        if (id.equals(GuiTextures.BUTTON_WORKING_ENABLE.imageLocation)) return OMEGA_RUN;
+        if (id.getNamespace().equals("gt_shanhai") && id.getPath().equals("textures/gui/neutron_render_button.png")) return OMEGA_VIEW;
         return original;
     }
 

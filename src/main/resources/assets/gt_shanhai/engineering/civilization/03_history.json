@@ -1,0 +1,12 @@
+{
+  "entries": [
+    {"code": "UU-HIS-01", "key": "epoch_homeworld", "status": "ARCHIVED", "gate": "PUBLIC"},
+    {"code": "UU-HIS-02", "key": "epoch_stars", "status": "ARCHIVED", "gate": "FORMED"},
+    {"code": "UU-HIS-03", "key": "epoch_hypermatter", "status": "ARCHIVED", "gate": "EXTRACTED"},
+    {"code": "UU-HIS-04", "key": "epoch_miracle", "status": "ARCHIVED", "gate": "EXTRACTED"},
+    {"code": "UU-HIS-05", "key": "epoch_terminal", "status": "ARCHIVED", "gate": "EXTRACTED"},
+    {"code": "UU-HIS-06", "key": "epoch_first_fantasia", "status": "ARCHIVED", "gate": "EXTRACTED"},
+    {"code": "UU-HIS-07", "key": "epoch_union", "status": "ARCHIVED", "gate": "EXTRACTED"},
+    {"code": "UU-HIS-08", "key": "epoch_unknown", "status": "UNKNOWN", "gate": "EXTRACTED"}
+  ]
+}

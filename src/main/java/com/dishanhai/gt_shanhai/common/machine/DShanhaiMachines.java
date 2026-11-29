@@ -2334,17 +2334,16 @@ public class DShanhaiMachines {
     }
 
     private static void buildTooltipPrimordial(ItemStack stack, List<Component> tooltips) {
-        tooltips.add(DShanhaiTextUtil.createGoldenText("原初的力量在此苏醒，蒸汽与齿轮的低语交织成亘古的轰鸣"));
-        tooltips.add(DShanhaiTextUtil.createElectricText("以最原始的机械形制，驾驭超越纪元的终焉之力"));
-        tooltips.add(Component.literal("§7青铜砌骨，蒸汽为脉，烈火锻魂；"));
-        tooltips.add(Component.literal("§7焦炉砖上烙印着最初文明的印记。"));
-        tooltips.add(Component.literal(""));
-        tooltips.add(Component.literal("§7配方类型：电炉 / 组装机 / 合金炉 / 锻造锤 / 打粉机"));
-        tooltips.add(Component.literal("§f拥有")
-                .append(DShanhaiTextUtil.createUltimateRainbow("无限"))
-                .append(Component.literal("§f并行与"))
-                .append(DShanhaiTextUtil.createUltimateRainbow("无限"))
-                .append(Component.literal("§f线程，直接从电网取电")));
+        tooltips.add(PrimordialIdentity.designation());
+        tooltips.add(PrimordialIdentity.affiliation());
+        tooltips.add(PrimordialIdentity.text("lore.1").withStyle(ChatFormatting.GOLD));
+        tooltips.add(PrimordialIdentity.text("lore.2").withStyle(ChatFormatting.AQUA));
+        tooltips.add(PrimordialIdentity.text("lore.3").withStyle(ChatFormatting.GRAY));
+        tooltips.add(PrimordialIdentity.text("lore.4").withStyle(ChatFormatting.GRAY));
+        tooltips.add(Component.empty());
+        tooltips.add(PrimordialIdentity.text("craft_set").withStyle(ChatFormatting.GRAY));
+        tooltips.add(PrimordialIdentity.text("theoretical").withStyle(ChatFormatting.WHITE));
+        tooltips.add(PrimordialIdentity.text("engineering").withStyle(ChatFormatting.GOLD));
     }
 
     private DShanhaiMachines() {}

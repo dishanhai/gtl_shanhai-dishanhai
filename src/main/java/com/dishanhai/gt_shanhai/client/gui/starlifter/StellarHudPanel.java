@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.gui.starlifter;
 
+import com.dishanhai.gt_shanhai.client.loading.BrandLoading;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTarget;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTelemetry.Snapshot;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTelemetry.State;
@@ -23,16 +24,17 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import org.joml.Vector3f;
+
+import java.util.List;
+import java.util.Objects;
 
 import static com.dishanhai.gt_shanhai.client.gui.starlifter.StellarHudStyle.*;
 import static com.dishanhai.gt_shanhai.client.gui.starlifter.StellarTerminalBoot.window;
 
 /** One visible panel and one motion clock. Jade owns placement, scaling, and third-party rows. */
 public final class StellarHudPanel {
-    private static final int WIDTH = 224, HEADER_RULE = 40, METER_TOP = 61, METER_HEIGHT = 15;
-    private static final int SIGNATURE_HEIGHT = 12, FOOTER_ROW_HEIGHT = 10;
-    private static final int TREND_HEIGHT = 18, HISTORY = 20;
+    private static final int WIDTH = 224, HEADER_RULE = 40, COMPACT_HEADER_RULE = 24, METER_TOP = 61, METER_HEIGHT = 15;
+    private static final int HISTORY = 20;
     private static final int ALERT_HEIGHT = 11;
     private static final float ALPHA_FLOOR = .035f;
     private static final Component EMPTY = Component.empty();
@@ -40,27 +42,31 @@ public final class StellarHudPanel {
 
     private final StellarEngineeringArt art = new StellarEngineeringArt();
     private final StellarTerminalBoot boot = new StellarTerminalBoot();
-    private final InterruptibleAnimation visibility = track(0), fold = track(0), change = track(1);
+    private final InterruptibleAnimation visibility = track(0), change = track(1);
     private final InterruptibleAnimation reserve = track(0), progress = track(0), tone = track(1);
     private final Digits reserveDigits = new Digits(), progressDigits = new Digits();
     private final float[] history = new float[HISTORY];
     private final long[] historyTime = new long[HISTORY];
-    private final Vector3f clip = new Vector3f();
     private StarLifterHudCache.Target target, previousTarget;
     private StellarTerminalBoot.Device device;
     private StellarHudReadout.Header header, previousHeader;
     private StellarHudReadout readout;
+    private List<StellarTelemetryField> fields = List.of();
     private StellarBootReadout bootReadout;
     private Snapshot snapshot, trended;
     private ClientLevel world;
     private BlockPos controller;
     private long incarnation, lastSample, syncedAt, now;
-    private int width, writingRows, historySize, historyIndex, previousTone;
-    private int bootHeight, detailHeight, coldMs, fastMs, warmMs, cacheMs, resources;
-    private boolean detailed, showBrand, meters, trend, departing, detailHeld, jadeIcon, hint, nativeCoreCoordinates;
+    private long lastFrame;
+    private int slowFrames, fastFrames;
+    private boolean frameLimited;
+    private int width, historySize, historyIndex, previousTone;
+    private int bootHeight, bodyBudget, coldMs, fastMs, warmMs, cacheMs, resources;
+    private boolean compact;
+    private boolean detailed, showBrand, meters, departing, detailHeld, jadeIcon, nativeCoreCoordinates;
     private boolean brandMotion, iconsMotion, scanMotion, glowMotion, digitMotion, bootText, bootBrand,
             bootDevice, bootScan, bootMorph, bootMotto, bootSpatial, bootEnabled;
-    private float presence, visualAlpha, expanded, detailOpacity, contentMix, colorMix, previousWeight = 1;
+    private float presence, visualAlpha, contentMix, colorMix, previousWeight = 1;
     private double phase;
     private Font font;
     private Language language;
@@ -80,9 +86,11 @@ public final class StellarHudPanel {
     }
 
     public int configure(StarLifterHudCache.Target next, boolean showDetails, boolean icon, boolean animated, Component key,
-                         StellarHudMode mode, boolean nativeCoordinates) {
+                         StellarHudMode mode, boolean nativeCoordinates, int widthBudget, int heightBudget) {
         var client = Minecraft.getInstance();
-        int nextWidth = Math.clamp(client.getWindow().getGuiScaledWidth() - 32, 110, WIDTH);
+        int nextWidth = Math.clamp(widthBudget, 110, WIDTH);
+        bodyBudget = heightBudget;
+        compact = heightBudget < 120;
         if (world != next.level() || font != client.font || language != Language.getInstance() || resources != resourceGeneration) {
             reset();
             world = next.level();
@@ -99,10 +107,14 @@ public final class StellarHudPanel {
         nativeCoreCoordinates = nativeCoordinates;
         detailKey = key;
         detailHeld = showDetails || mode == StellarHudMode.ENGINEERING;
-        hint = mode != StellarHudMode.ENGINEERING;
         meters = mode != StellarHudMode.MINIMAL && next.role() == StarLifterHudTarget.CORE;
         showBrand = ShanhaiUiClientConfig.stellarHudBrandDetails();
         var requested = StellarHudMotion.current();
+        if (BrandLoading.reducedMotion() && requested.ordinal() < StellarHudMotion.REDUCED.ordinal()) {
+            requested = StellarHudMotion.REDUCED;
+        }
+        if (frameLimited && ShanhaiUiClientConfig.stellarHudAdaptiveMotion()
+                && requested.ordinal() < StellarHudMotion.PERFORMANCE.ordinal()) requested = StellarHudMotion.PERFORMANCE;
         var limit = ShanhaiUiClientConfig.stellarBootQuality();
         boolean enabled = StellarBootEffect.ENABLED.enabled();
         palette = resolve(enabled && limit.ordinal() >= StellarHudMotion.REDUCED.ordinal()
@@ -159,7 +171,6 @@ public final class StellarHudPanel {
             }
             target = next;
             device = new StellarTerminalBoot.Device(next.pos().asLong(), next.block().getBlock(), next.entity());
-            if (fresh) fold.snapTo(0);
             readout = null;
         }
         Snapshot current = StarLifterHudCache.snapshot(next, now);
@@ -170,12 +181,40 @@ public final class StellarHudPanel {
             if (nextPolicy == StellarTerminalBoot.Policy.COLD) bootHeight = coldRail();
             else if (nextPolicy == StellarTerminalBoot.Policy.FAST) bootHeight = Math.max(19, bootHeight);
         }
-        detailHeight = Math.round(Math.max(0, fold.sample(now)));
-        return baseHeight() + bootHeight + detailHeight;
+        int base = compact ? compactHeight() : contentHeight();
+        bootHeight = compact ? 0 : Math.min(bootHeight, Math.max(0, bodyBudget - base));
+        return base + bootHeight;
+    }
+
+    public void fields(List<StellarTelemetryField> next) {
+        if (!fields.equals(next)) {
+            fields = List.copyOf(next);
+            readout = null;
+        }
     }
 
     public int bootHeight() { return bootHeight; }
-    public int detailHeight() { return detailHeight; }
+    public int detailRows(boolean diagnostics) { return diagnostics ? readout.diagnostics.length : readout.details.length; }
+
+    public void drawEngineering(GuiGraphics gui, int x, int y, int first, int count, boolean diagnostics) {
+        float alpha = visualAlpha * (bootSpatial ? .65f + .35f * boot.detail(now) : 1);
+        var rows = diagnostics ? readout.diagnostics : readout.details;
+        drawRows(gui, x, y, first, count, rows, alpha);
+    }
+
+    private void drawRows(GuiGraphics gui, int x, int y, int first, int count, StellarHudReadout.Row[] rows, float alpha) {
+        for (int i = 0; i < count && first + i < rows.length; i++) {
+            var row = rows[first + i];
+            int line = y + i * 11;
+            text(gui, row.label(), x + 6, line, palette.muted(), alpha);
+            if (row.value() != null) text(gui, row.value(), x + width - row.value().width() - 6, line, DATA, alpha);
+        }
+    }
+
+    public void drawSignature(GuiGraphics gui, int x, int y) {
+        gui.fill(x + 6, y, x + width - 6, y + 1, color(palette.edge(), visualAlpha));
+        text(gui, readout.signature, x + 6, y + 3, SIGNATURE, visualAlpha);
+    }
 
     private int coldRail() { return bootBrand || bootDevice ? 39 : 16; }
 
@@ -183,6 +222,7 @@ public final class StellarHudPanel {
 
     public void visible(StarLifterHudCache.Target next, long time, float jadeAlpha) {
         now = time;
+        sampleFrame(time);
         Snapshot current = StarLifterHudCache.observe(next, now);
         if (bootEnabled) {
             if (boot.policyFor(device, owner(current), current.incarnation(), now, cacheMs) == StellarTerminalBoot.Policy.COLD
@@ -200,6 +240,28 @@ public final class StellarHudPanel {
         animate(jadeAlpha);
     }
 
+    private void sampleFrame(long time) {
+        long elapsed = time - lastFrame;
+        lastFrame = time;
+        if (elapsed <= 0 || elapsed > 180) {
+            slowFrames = fastFrames = 0;
+            return;
+        }
+        if (!frameLimited) {
+            slowFrames = elapsed > 25 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
+            if (slowFrames >= 35) {
+                frameLimited = true;
+                fastFrames = 0;
+            }
+        } else {
+            fastFrames = elapsed < 17 ? fastFrames + 1 : Math.max(0, fastFrames - 2);
+            if (fastFrames >= 120) {
+                frameLimited = false;
+                slowFrames = 0;
+            }
+        }
+    }
+
     public void lost(long time, float jadeAlpha) {
         StarLifterHudCache.stopObserving();
         now = time;
@@ -207,7 +269,6 @@ public final class StellarHudPanel {
         boot.lose(now);
         to(visibility, 0, bootSpatial ? StellarTerminalBoot.EXIT_MS : StellarTerminalBoot.REDUCED_MS, bootEnabled);
         if (readout == null) return;
-        foldTo(0, StellarTerminalBoot.EXIT_MS);
         animate(jadeAlpha);
     }
 
@@ -224,13 +285,16 @@ public final class StellarHudPanel {
         if (!bootEnabled || boot.expired(time, cacheMs)) reset();
     }
 
+    public void suspendForRecipe(long time) {
+        if (!departing) lost(time, 1);
+        boot.refreshSuspension(time);
+    }
+
     private void animate(float jadeAlpha) {
         presence = Math.clamp(visibility.sample(now), 0, 1);
         visualAlpha = presence * (bootEnabled ? jadeAlpha : 1);
-        expanded = Math.max(0, fold.sample(now));
         contentMix = change.sample(now);
         colorMix = tone.sample(now);
-        detailOpacity = palette.spatial() ? 1 : expanded / Math.max(1, writingRows * LINE);
         if (contentMix >= .999f) {
             previousHeader = null;
             previousTarget = null;
@@ -264,14 +328,15 @@ public final class StellarHudPanel {
                 incarnation = current.incarnation();
             }
             to(reserve, reserveFraction, VALUE, interpolate);
-            to(progress, fraction(current.progress(), current.duration()), VALUE, interpolate && current.duration() > 0
-                    && snapshot != null && current.recipe().equals(snapshot.recipe()) && current.progress() >= snapshot.progress());
+            to(progress, fraction(current.progress(), current.duration()), VALUE, interpolate && current.running()
+                    && current.duration() > 0 && snapshot != null && Objects.equals(current.recipe(), snapshot.recipe())
+                    && current.progress() >= snapshot.progress());
             if (snapshot != null && current.state() != snapshot.state()) {
                 previousTone = mixedTone();
                 tone.snapTo(interpolate ? 0 : 1);
                 to(tone, 1, VALUE, interpolate);
             }
-            var replacement = new StellarHudReadout(font, width, header, current, locale, showBrand, detailKey);
+            var replacement = new StellarHudReadout(font, width, header, current, locale, showBrand, detailKey, fields);
             reserveDigits.set(replacement.reserveValue, now, interpolate && digitMotion);
             progressDigits.set(replacement.progressValue, now, interpolate && digitMotion);
             if (current.formed() && !current.equals(snapshot)) syncedAt = now;
@@ -280,10 +345,6 @@ public final class StellarHudPanel {
             detailed = detailHeld;
             narration = readout.narration(detailed, meters, nativeCoreCoordinates);
         }
-        trend = meters && historySize > 1 && snapshot.formed() && palette.rich();
-        writingRows = readout.details.length;
-        int height = detailed ? writingRows * LINE + (trend ? TREND_HEIGHT : 0) + 4 : 0;
-        foldTo(height, detailed ? StellarTerminalBoot.DETAILS_MS : COLLAPSE);
     }
 
     public String narration() { return narration; }
@@ -293,6 +354,8 @@ public final class StellarHudPanel {
     public boolean tracking() { return target != null; }
 
     public boolean closing() { return bootEnabled && visualAlpha > ALPHA_FLOOR; }
+    public boolean departing() { return departing; }
+    public boolean spatialMotion() { return palette != null && palette.spatial(); }
 
     public void background(GuiGraphics gui, int w, int h, float opacity) {
         if (visualAlpha <= ALPHA_FLOOR) return;
@@ -328,12 +391,15 @@ public final class StellarHudPanel {
         gui.flush();
     }
 
-    public void draw(GuiGraphics gui, float rawX, float rawY, int height, int reservedRail, int reservedDetails) {
+    public void draw(GuiGraphics gui, float rawX, float rawY, int height, int reservedRail) {
         if (readout == null || visualAlpha <= ALPHA_FLOOR && (departing || !bootSpatial)) return;
         int x = Math.round(rawX), y = Math.round(rawY);
+        if (compact) {
+            drawCompact(gui, x, y);
+            return;
+        }
         int animatedRail = Math.min(reservedRail, Math.round(boot.space(now)));
-        int animatedDetails = Math.min(reservedDetails, Math.round(expanded));
-        int footer = y + height - footerHeight() - (reservedRail - animatedRail) - (reservedDetails - animatedDetails);
+        int footer = y + height;
         float p = boot.progress(now);
         float layout = boot.layout(now);
         boolean cold = boot.policy() == StellarTerminalBoot.Policy.COLD;
@@ -346,7 +412,8 @@ public final class StellarHudPanel {
                 ? stateColor(snapshot.state()) : mixedTone();
         int alert = readout.alert != null && footer - y >= contentHeight() ? ALERT_HEIGHT : 0;
         int meterTop = METER_TOP + alert;
-        int bodyHeight = (meters ? meterTop + 2 * METER_HEIGHT + 4 : 62 + alert);
+        int primaryY = meters ? meterTop + 2 * METER_HEIGHT + 4 : 62 + alert;
+        int bodyHeight = primaryY + readout.primary.length * 11;
         int railY = y + bodyHeight;
         int rail = Math.max(0, Math.min(animatedRail, footer - railY));
         art.bind(gui);
@@ -356,39 +423,67 @@ public final class StellarHudPanel {
             meter(x, y + meterTop, reserve.sample(now), palette.accent(), snapshot.formed(), dataAlpha * open);
             meter(x, y + meterTop + METER_HEIGHT, progress.sample(now), signal, snapshot.duration() > 0, dataAlpha * open);
         }
-        if (trend) trend(x, railY + rail, footer);
         bootLines(x, railY, rail, p, stage);
-        int detailsY = railY + rail + (trend ? TREND_HEIGHT : 0);
-        float detail = boot.detail(now);
-        if (bootSpatial && detailed && !departing && detail < 1 && detailsY + 5 < footer) {
-            float length = (width - 12) * window(detail, 0, .73f);
-            art.rect(x + 6, detailsY + 1, x + 6 + length, detailsY + 2,
-                    color(palette.accent(), visualAlpha * (1 - detail) * .85f));
-        }
         gui.flush();
         drawHeader(gui, header, x, y, info);
         float brand = usingBrand ? .42f + .58f * window(morph, .45f, 1) : 1;
         text(gui, readout.brand, x + width - 20 - readout.brand.width(), y + 2, palette.accent(), visualAlpha * brand);
         text(gui, readout.state, x + 16, y + 47, signal, info);
+        waitingSignal(gui, x + width - 18, y + 55, info);
         if (alert != 0) text(gui, readout.alert, x + 6, y + 58, signal, info);
         if (meters) {
             drawMeter(gui, x, y + meterTop, readout.reserve, reserveDigits, dataAlpha);
             drawMeter(gui, x, y + meterTop + METER_HEIGHT, readout.progress, progressDigits, dataAlpha);
         }
         drawBootText(gui, x, railY, rail, p, stage);
-        if (bootText && detailed && !departing && detail < .94f && detailsY + 12 < footer) {
-            float title = 1 - window(detail, .56f, .94f);
-            if (detail < .73f) text(gui, bootReadout.subTerminal, x + 6, detailsY + 3, palette.accent(), visualAlpha * title);
-            detailsY += Math.round(12 * title);
-        }
-        drawDetails(gui, x, detailsY, footer);
-        text(gui, readout.signature, x + 6, footer + 2, SIGNATURE, visualAlpha);
-        if (showDetailsHint()) {
-            text(gui, readout.hint, x + 6, footer + SIGNATURE_HEIGHT, palette.muted(), visualAlpha);
-        } else if (!nativeCoreCoordinates) {
-            text(gui, readout.ownership, x + 6, footer + SIGNATURE_HEIGHT, palette.muted(), visualAlpha);
-        }
+        drawRows(gui, x, y + primaryY, 0, readout.primary.length, readout.primary, dataAlpha);
         gui.flush();
+    }
+
+    private int compactHeight() {
+        return compactBase() + compactPrimary() * 11;
+    }
+
+    private int compactBase() { return 35 + (readout.alert == null ? 0 : 10) + (meters ? 15 : 0); }
+    private int compactPrimary() { return Math.clamp((bodyBudget - compactBase()) / 11, 0, readout.primary.length); }
+
+    private void drawCompact(GuiGraphics gui, int x, int y) {
+        int signal = stateColor(displayState());
+        float alpha = departing ? visualAlpha : Math.max(.90f, visualAlpha);
+        int titleX = x + StellarHudReadout.headerTextInset(header.icon());
+        art.bind(gui);
+        drawIcon(header, x + 19, y + COMPACT_HEADER_RULE / 2, 1, alpha);
+        art.rect(x + 6, y + COMPACT_HEADER_RULE, x + width - 6, y + COMPACT_HEADER_RULE + 1,
+                color(palette.edge(), alpha));
+        int bar = y + compactBase() - 4;
+        int half = width / 2;
+        if (meters) {
+            art.rect(x + 6, bar, x + half - 3, bar + 2, color(palette.edge(), alpha));
+            art.rect(x + half + 3, bar, x + width - 6, bar + 2, color(palette.edge(), alpha));
+            art.rect(x + 6, bar, x + 6 + (half - 9) * reserve.sample(now), bar + 2, color(palette.accent(), alpha));
+            art.rect(x + half + 3, bar, x + half + 3 + (width - half - 9) * progress.sample(now), bar + 2,
+                    color(signal, alpha));
+        }
+        text(gui, header.section(), titleX, y + 2, palette.accent(), alpha);
+        text(gui, header.name(), titleX, y + 13, DATA, alpha);
+        text(gui, readout.state, x + 6, y + 26, signal, alpha);
+        waitingSignal(gui, x + width - 18, y + 32, alpha);
+        if (readout.alert != null) text(gui, readout.alert, x + 6, y + 36, signal, alpha);
+        if (meters) {
+            text(gui, readout.compactReserve, x + 6, bar - 10, palette.muted(), alpha);
+            text(gui, readout.compactProgress, x + half + 3, bar - 10, palette.muted(), alpha);
+            reserveDigits.draw(gui, x + half - 4, bar - 10, alpha);
+            progressDigits.draw(gui, x + width - 6, bar - 10, alpha);
+        }
+        drawRows(gui, x, y + compactBase(), 0, compactPrimary(), readout.primary, alpha);
+        gui.flush();
+    }
+
+    private void waitingSignal(GuiGraphics gui, int x, int y, float alpha) {
+        if (!departing && snapshot.state() == State.WAITING_FOR_DATA) {
+            BrandLoading.draw(gui, BrandLoading.Style.TERMINAL_LINK, BrandLoading.Theme.ENGINEERING,
+                    x, y, 12, 2, BrandLoading.UNKNOWN, alpha, !bootSpatial, now);
+        }
     }
 
     private void geometry(int x, int y, int footer, float p, float layout, boolean cold, boolean usingBrand, float morph, int signal) {
@@ -404,7 +499,7 @@ public final class StellarHudPanel {
         float dock = usingBrand ? morph : 1;
         art.emblem(x + width - 10, y + 6, .53f + (1 - dock) * .11f, 1,
                 color(palette.accent(), visualAlpha * (.6f + dock * .3f)));
-        drawIcon(previousHeader, x, y, 1, previousWeight * (1 - contentMix) * visualAlpha);
+        drawIcon(previousHeader, x + 17, y + 24, 1, previousWeight * (1 - contentMix) * visualAlpha);
         float unlock = bootDevice && (cold || boot.policy() == StellarTerminalBoot.Policy.FAST)
                 ? .24f + .76f * window(p, cold ? .53f : .10f, cold ? .81f : .68f) : 1;
         if (usingBrand) {
@@ -415,7 +510,7 @@ public final class StellarHudPanel {
             unlock *= morph;
         }
         float iconAlpha = visualAlpha * (.56f + .44f * contentMix);
-        drawIcon(header, x, y, unlock, usingBrand ? iconAlpha * window(morph, .35f, 1) : iconAlpha);
+        drawIcon(header, x + 17, y + 24, unlock, usingBrand ? iconAlpha * window(morph, .35f, 1) : iconAlpha);
         float scanIn = cold ? .59f : .26f;
         float scanOut = cold ? .82f : .67f;
         if (bootScan && header.icon() && !departing && p > scanIn && p < scanOut
@@ -445,23 +540,18 @@ public final class StellarHudPanel {
         if (palette.rich() && !departing && now - syncedAt < VALUE && snapshot.formed()) {
             art.rect(right - 9, y + 50, right, y + 51, color(palette.accent(), visualAlpha * (1 - (now - syncedAt) / (float) VALUE)));
         }
-        if (bootSpatial && !departing && snapshot.state() == State.WAITING_FOR_DATA) {
-            float dot = right - 10 + (now % 620) / 62f;
-            art.rect(right - 11, y + 55, right, y + 56, color(palette.edge(), visualAlpha));
-            art.rect(dot - 1, y + 55, dot + 1, y + 56, color(palette.accent(), visualAlpha * .72f));
-        }
     }
 
-    private void drawIcon(StellarHudReadout.Header selected, int x, int y, float reveal, float alpha) {
+    private void drawIcon(StellarHudReadout.Header selected, int centerX, int centerY, float reveal, float alpha) {
         if (selected == null || !selected.icon() || alpha < ALPHA_FLOOR) return;
         double iconPhase = iconsMotion && palette.liveIcons() ? phase : 0;
         float strength = glowMotion && snapshot.running() ? .48f + .36f * (float) Math.sin(now / 420d) : 0;
-        art.icon(selected.role().icon, x + 17, y + 24, reveal, iconPhase, strength,
+        art.icon(selected.role().icon, centerX, centerY, reveal, iconPhase, strength,
                 color(palette.accent(), alpha), palette.orbitSegments());
     }
 
     private void drawHeader(GuiGraphics gui, StellarHudReadout.Header value, int x, int y, float alpha) {
-        int title = x + (value.icon() ? 35 : 6);
+        int title = x + StellarHudReadout.headerTextInset(value.icon());
         text(gui, value.section(), x + 6, y + 2, palette.accent(), alpha);
         text(gui, value.name(), title, y + 15, TEXT, alpha);
         text(gui, value.purpose(), title, y + 28, palette.muted(), alpha);
@@ -552,20 +642,11 @@ public final class StellarHudPanel {
         }
     }
 
-    private void drawDetails(GuiGraphics gui, int x, int first, int footer) {
-        for (int i = 0; i < readout.details.length; i++) {
-            int rowY = first + i * LINE;
-            if (rowY + 9 > footer - 1) break;
-            var row = readout.details[i];
-            float opening = Mth.clamp((expanded - i * LINE) / 14f, 0, 1);
-            float alpha = visualAlpha * (palette.spatial() ? opening : detailOpacity);
-            text(gui, row.label(), x + 6, rowY, palette.muted(), alpha);
-            if (row.value() != null) text(gui, row.value(), x + width - 6 - row.value().width(), rowY, DATA, alpha);
-        }
-    }
+    public boolean hasTrend() { return meters && historySize > 1 && snapshot.formed(); }
 
-    private void trend(int x, int first, int footer) {
-        if (first + TREND_HEIGHT > footer) return;
+    public void drawTrend(GuiGraphics gui, int x, int first) {
+        if (!hasTrend()) return;
+        art.bind(gui);
         float left = x + 6, top = first, right = x + width - 6;
         int index = (historyIndex + HISTORY - historySize) % HISTORY;
         long end = historyTime[(historyIndex + HISTORY - 1) % HISTORY];
@@ -605,12 +686,9 @@ public final class StellarHudPanel {
     }
 
     private int contentHeight() {
-        return (meters ? METER_TOP + 2 * METER_HEIGHT + 4 : 62) + (readout.alert == null ? 0 : ALERT_HEIGHT);
+        return (meters ? METER_TOP + 2 * METER_HEIGHT + 4 : 62) + (readout.alert == null ? 0 : ALERT_HEIGHT)
+                + readout.primary.length * 11;
     }
-    private boolean showDetailsHint() { return hint && !detailed && target.role() == StarLifterHudTarget.CORE; }
-    private int footerHeight() { return SIGNATURE_HEIGHT + (showDetailsHint() || !nativeCoreCoordinates ? FOOTER_ROW_HEIGHT : 0); }
-    private int baseHeight() { return contentHeight() + footerHeight(); }
-
     private int mixedTone() {
         int selected = stateColor(displayState());
         return colorMix >= .999f ? selected : ShBetterUiApi.motion().lerpColor(previousTone, selected, colorMix);
@@ -618,7 +696,7 @@ public final class StellarHudPanel {
 
     private State displayState() {
         var state = snapshot.state();
-        return target.role() != StarLifterHudTarget.CORE && snapshot.formed() && state != State.FAULT && state != State.OFFLINE
+        return target.role() != StarLifterHudTarget.CORE && snapshot.formed() && state != State.FAULT
                 ? State.PROCESSING : state;
     }
 
@@ -637,13 +715,6 @@ public final class StellarHudPanel {
         }
     }
 
-    private void foldTo(int height, long duration) {
-        if (bootSpatial && height == fold.target()) return;
-        float current = fold.sample(now);
-        if (bootSpatial && fold.running() && (height - current) * fold.velocity() < 0) fold.animateTo(height, now);
-        else to(fold, height, duration, bootSpatial);
-    }
-
     public void reset() {
         target = null;
         previousTarget = null;
@@ -651,72 +722,57 @@ public final class StellarHudPanel {
         world = null;
         header = previousHeader = null;
         readout = null;
+        fields = List.of();
         bootReadout = null;
         boot.reset();
         snapshot = trended = null;
         controller = null;
         historySize = historyIndex = 0;
         lastSample = 0;
+        lastFrame = 0;
+        slowFrames = fastFrames = 0;
+        frameLimited = false;
         departing = false;
         phase = 0;
         visibility.snapTo(0);
-        fold.snapTo(0);
         change.snapTo(1);
         tone.snapTo(1);
         colorMix = 1;
         previousWeight = 1;
         narration = "";
+        reserveDigits.clear();
+        progressDigits.clear();
         StarLifterHudCache.clear();
     }
 
     private final class Digits {
-        private static final String GLYPHS = "0123456789.%<—";
-        private static final String[] TEXT = GLYPHS.chars().mapToObj(Character::toString).toArray(String[]::new);
-        private String previous = "—", value = "—";
+        private String value;
+        private int valueWidth;
         private long start = -VALUE;
 
         void set(String next, long time, boolean animate) {
-            if (value.equals(next)) {
+            if (next.equals(value)) {
                 if (!animate) start = time - VALUE;
                 return;
             }
-            previous = time - start <= VALUE / 2 ? previous : value;
             value = next;
+            valueWidth = font.width(next);
             start = animate ? time : time - VALUE;
         }
 
         void draw(GuiGraphics gui, int right, int y, float alpha) {
             if (alpha < ALPHA_FLOOR) return;
-            float fraction = ease(now - start, 0, VALUE);
-            boolean rolling = digitMotion && fraction < .999f;
-            if (rolling) {
-                var matrix = gui.pose().last().pose();
-                matrix.transformPosition(right - 43, y - 1, 0, clip);
-                int left = Mth.floor(clip.x), top = Mth.floor(clip.y);
-                matrix.transformPosition(right + 1, y + 9, 0, clip);
-                gui.enableScissor(left, top, Mth.ceil(clip.x), Mth.ceil(clip.y));
-            }
-            int columns = rolling ? Math.max(value.length(), previous.length()) : value.length();
-            int cell = 7;
-            for (int i = 0; i < columns; i++) {
-                int x = right - (i + 1) * cell;
-                char next = fromRight(value, i), old = fromRight(previous, i);
-                if (rolling && next != old) {
-                    digit(gui, old, x, y - Math.round(8 * fraction), alpha * (1 - fraction));
-                    digit(gui, next, x, y + Math.round(8 * (1 - fraction)), alpha * fraction);
-                } else digit(gui, next, x, y, alpha);
-            }
-            if (rolling) gui.disableScissor();
-        }
-
-        private void digit(GuiGraphics gui, char value, int x, int y, float alpha) {
-            if (value == ' ' || alpha < ALPHA_FLOOR) return;
-            font.drawInBatch(TEXT[GLYPHS.indexOf(value)], x, y, color(DATA, alpha), false, gui.pose().last().pose(),
+            float pulse = digitMotion ? 1 - ease(now - start, 0, VALUE) : 0;
+            int ink = pulse <= 0 ? DATA : ShBetterUiApi.motion().lerpColor(0xff000000 | DATA, 0xffffffff, pulse);
+            font.drawInBatch(value, right - valueWidth, y, color(ink, alpha), false, gui.pose().last().pose(),
                     gui.bufferSource(), Font.DisplayMode.NORMAL, 0, FULL_BRIGHT);
         }
 
-        private char fromRight(String text, int index) {
-            return index < text.length() ? text.charAt(text.length() - 1 - index) : ' ';
+        void clear() {
+            value = null;
+            valueWidth = 0;
+            start = -VALUE;
         }
+
     }
 }

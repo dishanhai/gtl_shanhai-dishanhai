@@ -1,0 +1,66 @@
+{
+  "lock": 0.9,
+  "exit": 0.94,
+  "tracks": [
+    {
+      "layer": "central_axis",
+      "start": 0.04,
+      "end": 0.26,
+      "reveal": "vertical",
+      "x": 0,
+      "y": 0,
+      "rotation": 0,
+      "scale": 0.95
+    },
+    {
+      "layer": "core",
+      "start": 0.18,
+      "end": 0.43,
+      "reveal": "center",
+      "x": 0,
+      "y": 0,
+      "rotation": 0,
+      "scale": 0.48
+    },
+    {
+      "layer": "outer_frame",
+      "start": 0.3,
+      "end": 0.69,
+      "reveal": "sweep",
+      "x": 0,
+      "y": 0,
+      "rotation": 3,
+      "scale": 0.9
+    },
+    {
+      "layer": "secondary_orbit",
+      "start": 0.35,
+      "end": 0.71,
+      "reveal": "vertical",
+      "x": 0,
+      "y": 0,
+      "rotation": -5,
+      "scale": 0.87
+    },
+    {
+      "layer": "primary_orbit",
+      "start": 0.42,
+      "end": 0.82,
+      "reveal": "sweep",
+      "x": 0,
+      "y": 0,
+      "rotation": -12,
+      "scale": 0.82
+    },
+    {
+      "layer": "accent",
+      "start": 0.55,
+      "end": 0.85,
+      "reveal": "right",
+      "x": 0,
+      "y": 0,
+      "rotation": 4,
+      "scale": 1
+    }
+  ]
+}

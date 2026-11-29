@@ -1,11 +1,10 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
-import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterVisual;
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterFxQuality;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterMotion;
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
-import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -22,22 +21,15 @@ import static com.dishanhai.sh_better_ui.client.api.ShBetterUiApi.motion;
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL14.*;
 
-/** Shared procedural sky for the Star Lifter terminal and recipe cards. */
+/** Shared procedural sky for the Star Lifter terminal and engineering archives. */
 public final class StarLifterTerminalSky {
-    private static final IGuiTexture RECIPE_BACKGROUND = (graphics, mouseX, mouseY, x, y, width, height) ->
-            draw(graphics, Math.round(x), Math.round(y), width, height);
+    public enum Surface { STELLAR, GROUP, HEAVY_INDUSTRIES }
     private static ShaderInstance shader;
     private static long previousFrame;
     private static double elapsed;
+    private static double frameInterval = 16;
 
     private StarLifterTerminalSky() {}
-
-    public static void installRecipeBackground() {
-        DShanhaiRecipeTypes.STAR_LIFTING.getRecipeUI().setUiBuilder(
-                (recipe, card) -> card.setBackground(RECIPE_BACKGROUND));
-        DShanhaiRecipeTypes.STELLAR_DECONSTRUCTION.getRecipeUI().setUiBuilder(
-                (recipe, card) -> card.setBackground(RECIPE_BACKGROUND));
-    }
 
     static void register(RegisterShadersEvent event) {
         shader = null;
@@ -60,6 +52,26 @@ public final class StarLifterTerminalSky {
 
     public static void draw(GuiGraphics graphics, int x, int y, int width, int height, float reveal, float opacity,
                             float parallaxX, float parallaxY) {
+        draw(graphics, x, y, width, height, reveal, opacity, parallaxX, parallaxY, Surface.STELLAR, 0);
+    }
+
+    public static void engineering(GuiGraphics graphics, int x, int y, int width, int height, float reveal,
+                                   float opacity, Surface surface, float load) {
+        draw(graphics, x, y, width, height, reveal, opacity, 0, 0, surface, load);
+    }
+
+    public static void brandTransition(GuiGraphics graphics, int width, int height, float reveal,
+                                       float opacity, float industrial) {
+        draw(graphics, 0, 0, width, height, reveal, opacity, 0, 0, 1 + industrial, 0);
+    }
+
+    private static void draw(GuiGraphics graphics, int x, int y, int width, int height, float reveal, float opacity,
+                             float parallaxX, float parallaxY, Surface surface, float load) {
+        draw(graphics, x, y, width, height, reveal, opacity, parallaxX, parallaxY, surface.ordinal(), load);
+    }
+
+    private static void draw(GuiGraphics graphics, int x, int y, int width, int height, float reveal, float opacity,
+                             float parallaxX, float parallaxY, float surface, float load) {
         if (width <= 0 || height <= 0 || opacity <= 0) return;
         var active = shader;
         if (active == null) {
@@ -68,12 +80,28 @@ public final class StarLifterTerminalSky {
         }
         long now = motion().nowMs();
         var quality = StarLifterMotion.current();
+        long delta = now - previousFrame;
+        if (previousFrame != 0 && delta > 0 && delta < 120) {
+            frameInterval += (delta - frameInterval) * .07;
+        }
         if (previousFrame != 0 && now - previousFrame < 120 && StarLifterVisual.TERMINAL_MOTION.enabled()
                 && !UiPreferences.configured().reducedMotion() && quality != StarLifterMotion.REDUCED
                 && quality != StarLifterMotion.MINIMAL) {
             elapsed += (now - previousFrame) * (quality == StarLifterMotion.FULL ? .001 : .00042);
         }
         previousFrame = now;
+        boolean still = quality == StarLifterMotion.REDUCED || quality == StarLifterMotion.MINIMAL
+                || !StarLifterVisual.TERMINAL_MOTION.enabled() || UiPreferences.configured().reducedMotion();
+        var preference = StarLifterFxQuality.current();
+        int detail = quality == StarLifterMotion.MINIMAL ? 0 : preference == StarLifterFxQuality.ADAPTIVE
+                ? (frameInterval > 28 ? 0 : frameInterval > 19 ? 1 : 2) : Math.min(2, preference.ordinal());
+        drawShader(graphics, active, x, y, width, height, reveal, opacity, still ? 0 : parallaxX,
+                still ? 0 : parallaxY, (float) elapsed, surface, Math.clamp(load, 0, 1), detail);
+    }
+
+    private static void drawShader(GuiGraphics graphics, ShaderInstance active, int x, int y, int width, int height,
+                                   float reveal, float opacity, float parallaxX, float parallaxY, float time,
+                                   float surface, float load, int detail) {
         graphics.flush();
         var preceding = RenderSystem.getShader();
         var blend = opacity < 1 ? new BlendState(glIsEnabled(GL_BLEND), glGetInteger(GL_BLEND_SRC_RGB),
@@ -84,13 +112,14 @@ public final class StarLifterTerminalSky {
                 RenderSystem.enableBlend();
                 RenderSystem.blendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
             }
-            active.safeGetUniform("SkyTime").set((float) elapsed);
+            active.safeGetUniform("SkyTime").set(time);
             active.safeGetUniform("SkyAspect").set((float) width / height);
             active.safeGetUniform("SkyReveal").set(reveal);
             active.safeGetUniform("SkyOpacity").set(opacity);
-            boolean still = quality == StarLifterMotion.REDUCED || quality == StarLifterMotion.MINIMAL
-                    || !StarLifterVisual.TERMINAL_MOTION.enabled() || UiPreferences.configured().reducedMotion();
-            active.safeGetUniform("SkyParallax").set(still ? 0 : parallaxX, still ? 0 : parallaxY);
+            active.safeGetUniform("SkyParallax").set(parallaxX, parallaxY);
+            active.safeGetUniform("EngineeringSurface").set(surface);
+            active.safeGetUniform("EngineeringLoad").set(load);
+            active.safeGetUniform("EngineeringQuality").set(detail);
             RenderSystem.setShader(() -> active);
             var matrix = graphics.pose().last().pose();
             var quad = Tesselator.getInstance().getBuilder();

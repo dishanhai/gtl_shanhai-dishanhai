@@ -4,8 +4,11 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiBlocks;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterInstallation;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterWorld;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTierBlock;
+import com.dishanhai.gt_shanhai.network.StarLifterVisualPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
@@ -24,6 +27,7 @@ import net.minecraftforge.client.model.data.ModelData;
 import net.minecraftforge.client.model.data.ModelProperty;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -34,6 +38,22 @@ public final class StarLifterBlockModels {
     private static final ModelData HIDDEN_MODEL = ModelData.builder().with(HIDDEN, true).build();
 
     private StarLifterBlockModels() {}
+
+    @SubscribeEvent
+    public static void registerItemTiers(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> {
+            DShanhaiBlocks.STAR_LIFTER_SHELL.values().forEach(block -> registerTier(block.get()));
+            registerTier(DShanhaiBlocks.STAR_LIFTER_TERMINAL.get());
+            registerTier(DShanhaiBlocks.STAR_LIFTER_INTERFACE.get());
+            registerTier(DShanhaiBlocks.STAR_LIFTER_MANIFOLD.get());
+            registerTier(DShanhaiBlocks.STAR_LIFTER_INNER_LATCH.get());
+        });
+    }
+
+    private static void registerTier(StellarTierBlock block) {
+        ItemProperties.register(block.asItem(), new ResourceLocation(GTDishanhaiMod.MOD_ID, "stellar_tier"),
+                (stack, level, entity, seed) -> (StellarTierBlock.itemTier(stack) - 1) * .25f);
+    }
 
     @SubscribeEvent
     public static void bake(ModelEvent.ModifyBakingResult event) {
@@ -49,8 +69,19 @@ public final class StarLifterBlockModels {
         if (game.level == null || !dimension.equals(game.level.dimension().location())) return;
         StarLifterAudio.onSnapshot(game, previous, installations);
         if (previous == null) previous = List.of();
+        StarLifterMaterialRender.synchronize(previous, installations);
         refreshRemoved(previous, installations, game);
         refreshRemoved(installations, previous, game);
+    }
+
+    public static void acceptVisuals(ResourceLocation dimension, List<StarLifterVisualPacket.Update> updates) {
+        var game = Minecraft.getInstance();
+        var level = game.level;
+        boolean current = level != null && dimension.equals(level.dimension().location());
+        double tick = current ? level.getGameTime() + (double) game.getFrameTime() : Double.NaN;
+        StarLifterWorld.acceptVisuals(dimension, updates, tick, (installation, prior) -> {
+            if (current) StarLifterAudio.onVisual(game, installation, prior);
+        });
     }
 
     private static void refreshRemoved(List<StarLifterInstallation> candidates,
@@ -81,7 +112,8 @@ public final class StarLifterBlockModels {
         @Override
         public List<BakedQuad> getQuads(BlockState state, Direction side, RandomSource random,
                                         ModelData data, RenderType layer) {
-            return data.has(HIDDEN) ? List.of() : super.getQuads(state, side, random, data, layer);
+            if (data.has(HIDDEN)) return List.of();
+            return super.getQuads(state, side, random, data, layer);
         }
 
         @Override

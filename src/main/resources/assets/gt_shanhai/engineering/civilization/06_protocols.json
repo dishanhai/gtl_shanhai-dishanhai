@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {"code": "UU-P01", "key": "protocol_continuity", "status": "PUBLIC", "gate": "FORMED"},
+    {"code": "UU-P02", "key": "protocol_symbiosis", "status": "PUBLIC", "gate": "FORMED"},
+    {"code": "UU-P03", "key": "protocol_inheritance", "status": "PUBLIC", "gate": "FORMED"},
+    {"code": "UU-P04", "key": "protocol_laws", "status": "PUBLIC", "gate": "FORMED"},
+    {"code": "UU-P05", "key": "protocol_causality", "status": "PUBLIC", "gate": "FORMED"},
+    {"code": "UU-P06", "key": "protocol_genesis", "status": "PUBLIC", "gate": "FORMED"},
+    {"code": "UU-P07", "key": "protocol_archival", "status": "PUBLIC", "gate": "FORMED"},
+    {"code": "UU-PΩ", "key": "protocol_fantasia", "status": "PUBLIC", "gate": "FORMED"},
+    {"code": "UU-P03-INHERITANCE", "key": "inheritance_event", "status": "ARCHIVED", "gate": "LEGACY"}
+  ]
+}

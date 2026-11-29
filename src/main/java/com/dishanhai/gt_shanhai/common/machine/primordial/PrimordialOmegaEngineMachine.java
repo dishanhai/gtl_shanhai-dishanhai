@@ -4,11 +4,13 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.gui.fancy.ConfiguratorPanel;
 import com.gregtechceu.gtceu.api.gui.fancy.IFancyConfiguratorButton;
+import com.gregtechceu.gtceu.api.gui.fancy.TabsWidget;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
@@ -39,6 +41,9 @@ import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
 import com.lowdragmc.lowdraglib.gui.widget.SlotWidget;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
 import com.lowdragmc.lowdraglib.gui.widget.WidgetGroup;
+import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
+import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame;
+import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaProtocols;
 
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.util.ArrayList;
@@ -688,7 +693,28 @@ public class PrimordialOmegaEngineMachine extends CleanSelectableRecipeTypeSetMa
     }
 
     @Override
+    public ModularUI createUI(Player player) {
+        if (!PrimordialIdentity.ENGINE.equals(getDefinition().getId())) return super.createUI(player);
+        return new ModularUI(OmegaFrame.WIDTH, OmegaFrame.HEIGHT, this, player).widget(new OmegaFrame(this));
+    }
+
+    @Override
+    public void attachSideTabs(TabsWidget tabs) {
+        if (!PrimordialIdentity.ENGINE.equals(getDefinition().getId())) {
+            super.attachSideTabs(tabs);
+            return;
+        }
+        tabs.setMainTab(this);
+        tabs.attachSubTab(new OmegaProtocols(this));
+        attachCleanSideTabs(tabs);
+    }
+
+    @Override
     public Widget createUIWidget() {
+        if (!(this instanceof GuixuVisionCoreMachine)) {
+            return com.dishanhai.gt_shanhai.client.gui.primordial.OmegaConsole.create(
+                    this, recipeThreadSlot.storage, matterBonusSlot.storage);
+        }
         Widget widget = super.createUIWidget();
         if (widget instanceof WidgetGroup group) {
             var size = group.getSize();
@@ -811,20 +837,16 @@ public class PrimordialOmegaEngineMachine extends CleanSelectableRecipeTypeSetMa
      */
     @Override
     protected void addEnergyDisplay(List<Component> textList) {
-        UUID uuid = getUuid();
-        if (uuid == null) return;
-        try {
-            Class<?> mgr = Class.forName("com.hepdd.gtmthings.api.misc.WirelessEnergyManager");
-            Object total = mgr.getMethod("getUserEU", UUID.class).invoke(null, uuid);
-            if (total instanceof java.math.BigInteger bigTotal) {
-                textList.add(Component.literal("")
-                        .append(DShanhaiTextUtil.createElectricText("⚡️ 电网能源总量: "))
-                        .append(Component.literal(com.gtladd.gtladditions.utils.CommonUtils.formatBigIntegerFixed(bigTotal) + " EU")
-                                .withStyle(ChatFormatting.AQUA)));
-            }
-        } catch (Exception ignored) {
-            // gtmthings 未加载或反射失败：安静跳过，不显示这行，不影响其余信息
+        var balance = getGridBalanceForDisplay();
+        if (balance != null) {
+            textList.add(Component.translatable("gt_shanhai.primordial.engine.grid_balance",
+                    com.gtladd.gtladditions.utils.CommonUtils.formatBigIntegerFixed(balance))
+                    .withStyle(ChatFormatting.AQUA));
         }
+    }
+
+    public java.math.BigInteger getGridBalanceForDisplay() {
+        return PrimordialOmegaEngineModuleBase.readWirelessGridEnergy(getUuid());
     }
 
     @Override

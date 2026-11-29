@@ -1,8 +1,8 @@
 {
   "textures": {
-    "particle": "gt_shanhai:block/star_lifter/beam",
-    "beam": "gt_shanhai:block/star_lifter/beam",
-    "armor": "gt_shanhai:block/star_lifter/armor"
+    "particle": "gt_shanhai:block/star_lifter/inner_latch",
+    "beam": "gt_shanhai:block/star_lifter/inner_latch",
+    "armor": "gt_shanhai:block/star_lifter/inner_latch"
   },
   "elements": [
     {

@@ -1,3 +1,23 @@
 {
-  "parent": "gt_shanhai:block/star_lifter_stellar"
+  "parent": "gt_shanhai:block/star_lifter_stellar",
+  "overrides": [
+    {
+      "predicate": {
+        "gt_shanhai:stellar_tier": 0.25
+      },
+      "model": "gt_shanhai:block/star_lifter/stellar_2"
+    },
+    {
+      "predicate": {
+        "gt_shanhai:stellar_tier": 0.5
+      },
+      "model": "gt_shanhai:block/star_lifter/stellar_3"
+    },
+    {
+      "predicate": {
+        "gt_shanhai:stellar_tier": 0.75
+      },
+      "model": "gt_shanhai:block/star_lifter/stellar_4"
+    }
+  ]
 }

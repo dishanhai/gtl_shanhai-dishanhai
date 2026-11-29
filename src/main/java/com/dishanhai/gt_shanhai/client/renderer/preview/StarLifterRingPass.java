@@ -24,6 +24,9 @@ final class StarLifterRingPass {
                 || radius > StarLifterGeometry.OUTER_RADIUS + pad + .02) return null;
         double elapsed = tick - installation.startTick();
         if (elapsed < 1) return null;
+        double phase = installation.ringTicks(tick);
+        double previousPhase = installation.ringTicks(tick - 1);
+        if (phase == previousPhase) return null;
 
         Quaternionf heading = new Quaternionf().rotationY((float) Math.toRadians(installation.heading()));
         Vec3 nearest = null;
@@ -31,12 +34,12 @@ final class StarLifterRingPass {
         for (int i = 0; i < StarLifterGeometry.RINGS.size(); i++) {
             var ring = StarLifterGeometry.RINGS.get(i);
             boolean outer = i == StarLifterGeometry.OUTER_RING;
-            Quaternionf orientation = new Quaternionf(heading).mul(ring.orientation(elapsed));
+            Quaternionf orientation = new Quaternionf(heading).mul(ring.orientation(phase));
             Vector3d point = nearest(orientation, ring, outer, relative);
             double distance = point.distance(relative.x, relative.y, relative.z) * scale;
             if (distance >= closest) continue;
             // Use the same listener position at both times: walking up to the ring alone is not a pass.
-            Quaternionf previous = new Quaternionf(heading).mul(ring.orientation(elapsed - 1));
+            Quaternionf previous = new Quaternionf(heading).mul(ring.orientation(previousPhase));
             double before = nearest(previous, ring, outer, relative).distance(relative.x, relative.y, relative.z) * scale;
             if (before < RANGE || before - distance < PASS_SPEED) continue;
             closest = distance;

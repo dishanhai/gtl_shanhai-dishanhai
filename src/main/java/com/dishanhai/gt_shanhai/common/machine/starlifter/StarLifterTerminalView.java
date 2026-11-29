@@ -1,9 +1,16 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
+import com.dishanhai.gt_shanhai.client.branding.BrandClient;
+import com.dishanhai.gt_shanhai.common.branding.BrandRegistry;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
+import com.dishanhai.gt_shanhai.client.gui.starlifter.EngineeringMarks;
+import com.dishanhai.gt_shanhai.client.gui.starlifter.EngineeringTooltip;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalPreview;
+import com.dishanhai.gt_shanhai.client.loading.BrandLoading;
+import com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog;
 import com.dishanhai.gt_shanhai.common.machine.DShanhaiMachines;
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterVisual;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterMotion;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterEntrance;
@@ -53,12 +60,19 @@ import static com.dishanhai.sh_better_ui.client.api.ShBetterUiApi.motion;
 import static com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation.BlendCurve.SMOOTHSTEP;
 
 final class StarLifterTerminalView extends WidgetGroup {
-    private static final int BASE = 0x9f131326, WELL = 0xff0b0e1d, PANEL = 0xff1b2037;
-    private static final int RULE = 0xff383e61, BRIGHT = 0xfff0efff, MUTED = 0xffadb5d6;
-    private static final int GOLD = 0xfff5d798, CYAN = 0xff8de3ec, VIOLET = 0xffc7adff, ALERT = 0xffffad92;
-    private static final String[] PAGES = {"overview", "star", "extraction", "link", "diagnostic", "power", "render"};
+    private static final int BASE = 0x9f080e17, WELL = EngineeringMarks.SPACE, PANEL = EngineeringMarks.TITANIUM;
+    private static final int RULE = 0xff34485c, BRIGHT = EngineeringMarks.SILVER, MUTED = 0xffadb5c6;
+    private static final int GOLD = EngineeringMarks.GOLD, CYAN = EngineeringMarks.BLUE, VIOLET = 0xffc7adff, ALERT = EngineeringMarks.ALERT;
+    private static final EngineeringCatalog.Product CONTROLLER =
+            EngineeringCatalog.product(new ResourceLocation(GTDishanhaiMod.MOD_ID, "star_lifter"));
+    private static final Component CONTROLLER_PLATE = EngineeringTooltip.plate(CONTROLLER);
+    private static final Component ARCHIVE = Component.translatable(EngineeringCatalog.TEXT + "archive");
+    private static final String[] PAGES = {"overview", "star", "extraction", "link", "diagnostic", "power", "render",
+            "research", "engineering", "legacy", "network"};
+    private static final int RESEARCH = 7, ENGINEERING = 8, LEGACY = 9, NETWORK = 10;
     private static final Box PREVIEW = new Box(5, 46, 145, 68);
     private static final Box DETAIL = new Box(154, 46, 117, 68);
+    private static final Box RESEARCH_ENTRY = new Box(159, 49, 107, 16);
     private static final int NAV_Y = 27, NAV_HEIGHT = 18;
     private static final int TOOLBAR_HEIGHT = 14;
     private static final int IMMERSIVE_WIDTH = WIDTH - 10, IMMERSIVE_HEIGHT = 104;
@@ -67,7 +81,12 @@ final class StarLifterTerminalView extends WidgetGroup {
     private final StarLifterTerminalSync sync;
     private final Frame frame;
     private final StarLifterBootLog bootLog = new StarLifterBootLog();
+    private final StellarBrandBoot brandBoot = new StellarBrandBoot();
+    private final StellarOperatingHistory operatingHistory;
     private final RecipeScroll recipeScroll = new RecipeScroll();
+    private final StellarEvolutionPages evolutionPages;
+    private final StellarResearchCanvas researchCanvas;
+    private final StellarResearchWorkspace researchWorkspace;
     private final List<Action> actions = new ArrayList<>();
     private final StarLifterCamera camera = new StarLifterCamera();
     private final StarLifterCamera.Pose[] cameraHistory = new StarLifterCamera.Pose[PAGES.length];
@@ -82,7 +101,6 @@ final class StarLifterTerminalView extends WidgetGroup {
     private final InterruptibleAnimation immersiveMotion = motion().animation(Spring.PANEL, 0);
     private final InterruptibleAnimation stellarFraming = motion().animation(Spring.PANEL, 0);
     private final InterruptibleAnimation transportFraming = motion().animation(Spring.PANEL, 0);
-    private final InterruptibleAnimation ignitionFade = motion().animation(Spring.PANEL, 0);
     private final InterruptibleAnimation batchFeedback = motion().animation(Spring.PANEL, 0);
     private final InterruptibleAnimation progress = motion().animation(Spring.PANEL, 0);
     private final InterruptibleAnimation connection = motion().animation(Spring.PANEL, 0);
@@ -97,7 +115,9 @@ final class StarLifterTerminalView extends WidgetGroup {
     private GTRecipe displayedRecipe;
     private Hit tooltip;
     private int page, ring = -1;
-    private Box focus, pressed, preview = PREVIEW, zoomSlider;
+    private boolean observedLegacy, hasLegacy;
+    private Box focus, preview = PREVIEW, zoomSlider;
+    private Action pressed;
     private AlignmentLayout.View previewBounds;
     private double lastGuiScale;
     private Rect lastViewport;
@@ -111,7 +131,7 @@ final class StarLifterTerminalView extends WidgetGroup {
     private float opacity = 1;
     private long now, tooltipSince;
     private Component previousTooltip;
-    private double modelTick, modelOffset;
+    private double modelTick, modelOffset, modelRingTick;
     private double modelGameTick;
     private long modelStart = Long.MIN_VALUE;
     private long observationFrame;
@@ -123,15 +143,46 @@ final class StarLifterTerminalView extends WidgetGroup {
     private long ringScanStart;
     private boolean previewDrawn;
     private boolean observedConnection;
+    private boolean observedFault, previousFault;
     private long linkActivatedAt = Long.MIN_VALUE;
+    private final String controllerName;
 
     StarLifterTerminalView(StarLifterControllerMachine machine, StarLifterTerminalSync sync, Frame frame) {
         super(0, 0, WIDTH, HEIGHT);
         this.machine = machine;
+        controllerName = "controller:" + machine.getPos().asLong();
         this.sync = sync;
         this.frame = frame;
+        operatingHistory = StellarOperatingHistory.of(machine);
+        evolutionPages = new StellarEvolutionPages(sync, new StellarEvolutionPages.Host() {
+            public void panel(GuiGraphics g, int x, int y, int width, int height) {
+                StarLifterTerminalView.this.panel(g, new Box(x, y, width, height));
+            }
+            public void line(GuiGraphics g, Component text, int x, int y, int width, int color) {
+                StarLifterTerminalView.this.line(g, text, x, y, width, color);
+            }
+            public void button(int x, int y, int width, int height, Component text, int color,
+                               boolean selected, boolean enabled, Runnable action) {
+                add(new Box(x, y, width, height), "text", text, color, selected, enabled, null, action);
+            }
+            public void tooltip(int x, int y, int width, int height, Component text) {
+                tooltip = new Hit(new Box(x, y, width, height), text);
+            }
+            public void openEngineering() { select(ENGINEERING); }
+            public void openResearchWorkspace() { StarLifterTerminalView.this.openResearchWorkspace(false); }
+            public void replayResearchWorkspace() { StarLifterTerminalView.this.openResearchWorkspace(true); }
+            public void focusStructure(CompoundTag position) { focusFault(position); }
+            public void resetCamera() { StarLifterTerminalView.this.resetCamera(); }
+            public void playSubmit() { SUBMIT.play(); }
+        });
+        researchCanvas = evolutionPages.getCanvas();
+        researchWorkspace = new StellarResearchWorkspace(sync, researchCanvas, () -> select(ENGINEERING));
         frame.attach(this);
-        sync.onFeedback(response -> (response.successful() ? SUCCESS : REJECT).play());
+        sync.onFeedback(response -> {
+            var sound = response.successful() ? SUCCESS : REJECT;
+            if (StellarResearchOverlay.isActive(Minecraft.getInstance().screen)) sound.research(1);
+            else sound.play();
+        });
         for (int i = 0; i < layers.length; i++) {
             layers[i] = new PageLayer(motion().animation(Spring.PANEL, i == 0 ? 1 : 0), motion().animation(Spring.PANEL, 0));
         }
@@ -153,7 +204,13 @@ final class StarLifterTerminalView extends WidgetGroup {
     }
 
     private record Action(Box box, Box anchor, String icon, Component text, int color, boolean selected, boolean enabled,
-                          float opacity, Component feedback, StarLifterTerminalSounds cue, Runnable run) {
+                          float opacity, Component feedback, StarLifterTerminalSounds cue, Runnable run,
+                          boolean pending, boolean pinned) {
+        Action(Box box, Box anchor, String icon, Component text, int color, boolean selected, boolean enabled,
+               float opacity, Component feedback, StarLifterTerminalSounds cue, Runnable run) {
+            this(box, anchor, icon, text, color, selected, enabled, opacity, feedback, cue, run, false, false);
+        }
+
         void activate() {
             if (cue != null) cue.play();
             run.run();
@@ -203,10 +260,28 @@ final class StarLifterTerminalView extends WidgetGroup {
         }
         if (sync.ready()) completedBatches = batches;
         boolean formed = status.getBoolean("formed");
+        if (sync.ready()) {
+            var evolution = sync.group("evolution");
+            boolean legacyNow = evolution.getBoolean("legacy");
+            if (observedLegacy && !hasLegacy && legacyNow && !immersive
+                    && !StellarResearchOverlay.isActive(Minecraft.getInstance().screen)) {
+                if (!openResearchWorkspace(true)) {
+                    select(LEGACY);
+                    if (evolution.getBoolean("legacyOmega")) evolutionPages.startLegacy(now);
+                }
+            }
+            rememberLegacy(legacyNow);
+            if (evolution.contains("stage")) evolutionPages.observeStage(evolution.getInt("stage"), evolution.getInt("operating"), now);
+        }
         boolean depleted = sync.group("reserve").getBoolean("depleted");
         var structure = sync.group("structure");
         boolean structureFault = structure.contains("pos") || structure.getBoolean("unloaded");
         boolean fault = structureFault || depleted || readVisual(status).mode() == StarLifterVisualState.Mode.FAULT;
+        if (sync.ready()) {
+            if (observedFault && fault && !previousFault) REJECT.play();
+            previousFault = fault;
+            observedFault = true;
+        }
         String link = sync.group("link").getString("state");
         updateConnection(link);
         g.pose().pushPose();
@@ -225,8 +300,9 @@ final class StarLifterTerminalView extends WidgetGroup {
             if (title > 0) {
                 g.enableScissor(ox + 5, oy + 4, ox + 6 + Math.round(148 * title), oy + 29);
                 try {
-                    line(g, t("title"), 7, 6, 142, GOLD);
-                    if (!immersive) line(g, Component.translatable("gtceu.recipe_type.stellar_deconstruction"), 7, 18, 148, MUTED);
+                    BrandClient.draw(g, BrandRegistry.STELLAR, 6, 5, 17);
+                    line(g, t("title"), 27, 6, 121, GOLD);
+                    if (!immersive) line(g, CONTROLLER_PLATE, 27, 18, 121, MUTED);
                     g.flush();
                 } finally {
                     g.disableScissor();
@@ -239,27 +315,28 @@ final class StarLifterTerminalView extends WidgetGroup {
                     fault ? ALERT : status.getBoolean("work") ? CYAN : MUTED);
             if (!immersive && sync.ready() && (page != 0 || contentGrowth < 26)) {
                 opacity = fullBoot ? phase(opening, .80f, .96f) : phase(opening, .37f, .68f);
-                line(g, t("link." + link), 157, 18 + Math.round((1 - opacity) * 3), 112, VIOLET);
+                line(g, t("link." + link), 157, 18 + Math.round((1 - opacity) * 3), 89, VIOLET);
             }
             opacity = 1;
             float immersion = immersiveMotion.sample(now, reduced);
             float navReveal = frame.minimalEntrance() ? 1 : fullBoot ? phase(opening, .74f, .92f) : phase(opening, .20f, .63f);
-            float selectedReveal = navPhase(navReveal, page);
+            int navPage = navigationPage(page);
+            float selectedReveal = navPhase(navReveal, navPage);
             int navTop = NAV_Y - Math.round(immersion * 44);
             int navCount = 0;
             if (immersion < .98f) {
-                for (int i = 0; i < PAGES.length; i++) {
+                for (int i = 0; i < RESEARCH; i++) {
                     int target = i;
                     float entry = navPhase(navReveal, i);
                     if (entry <= .01f) continue;
                     var anchor = new Box(5 + 38 * i, NAV_Y, 36, NAV_HEIGHT);
                     actions.add(new Action(new Box(anchor.x, navTop + navOffset(entry), 36, NAV_HEIGHT),
                             anchor, PAGES[i], t("page." + PAGES[i]),
-                            color(i), page == i, !immersive && entry >= .20f, entry,
+                            color(i), navPage == i, !immersive && entry >= .20f, entry,
                             null, page == i ? null : NAVIGATE, () -> select(target)));
                     navCount++;
                 }
-                selection.target(5 + 38 * page, 36, now, reduced || minimal);
+                selection.target(5 + 38 * navPage, 36, now, reduced || minimal);
                 selection.advance(now);
             }
             if (skip > .01f) {
@@ -290,13 +367,21 @@ final class StarLifterTerminalView extends WidgetGroup {
                     if (page == 2 && !immersive && detailOpacity > .75f) {
                         recipeScroll.setSelfPosition(new Position(7 + Math.round(detailShift), 72));
                         recipeScroll.setVisible(true).setActive(true);
+                        if (!sync.ready()) BrandLoading.draw(g, BrandLoading.Style.INLINE, BrandLoading.Theme.ENGINEERING,
+                                7 + Math.round(detailShift), 72, recipeScroll.getSize().width - 3, 2,
+                                BrandLoading.UNKNOWN, detailOpacity, reduced, now);
                     }
+                    if (page != LEGACY) evolutionPages.promotion(g, now, reduced || minimal || reveal < .95f);
                 }
             } finally {
                 g.disableScissor();
             }
             if (opening < 1 && (fullBoot || frame.quickEntrance()) && frame.bootElapsed(now) >= 0) {
                 drawBoot(g, ox, oy, fullBoot);
+            }
+            if (!immersive && navReveal >= .85f) {
+                add(new Box(251, 16, 19, 11), "archive", ARCHIVE, CYAN, false, OPEN,
+                        () -> StellarEngineeringArchive.open(sync, CONTROLLER, operatingHistory));
             }
             float toolbar = fullBoot ? phase(opening, .81f, .99f) : phase(opening, .37f, .73f);
             if (isPreviewPage(page) && toolbar > .01f) {
@@ -395,6 +480,8 @@ final class StarLifterTerminalView extends WidgetGroup {
                 bootLog.drawResonance(g, 175, 94, 96, alpha);
             }
             bootLog.drawSummary(g, alpha * (full ? 1 - phase(opening, .976f, 1) : 1), !full, opening);
+            if (full) brandBoot.submit(ox, oy, (float) elapsed / StarLifterBootTimeline.DURATION,
+                    alpha, sync, this::interruptEntrance);
         }
     }
 
@@ -443,6 +530,14 @@ final class StarLifterTerminalView extends WidgetGroup {
                 case 4 -> diagnostic(g);
                 case 5 -> controls(g);
                 case 6 -> visuals(g);
+                case RESEARCH -> research(g);
+                case ENGINEERING -> engineering(g);
+                case LEGACY -> {
+                    if (!outgoing) evolutionPages.legacy(g, contentGrowth, pointerX, pointerY, now, reduced);
+                }
+                case NETWORK -> {
+                    if (!outgoing) evolutionPages.network(g, contentGrowth, pointerX, pointerY);
+                }
                 default -> throw new IllegalStateException();
             }
         } finally {
@@ -455,23 +550,25 @@ final class StarLifterTerminalView extends WidgetGroup {
 
     static boolean reducedMotion() {
         return StarLifterMotion.current() == StarLifterMotion.REDUCED
-                || !StarLifterVisual.TERMINAL_MOTION.enabled() || UiPreferences.configured().reducedMotion();
+                || !StarLifterVisual.TERMINAL_MOTION.enabled() || UiPreferences.configured().reducedMotion()
+                || BrandLoading.reducedMotion();
     }
 
     private static Component operationState(CompoundTag status) {
         var visual = readVisual(status);
         var level = Minecraft.getInstance().level;
-        if (visual.extracting() && level != null && visual.ignition(level.getGameTime()) < 1) {
-            return t("state.startup");
-        }
-        return visual.mode() == StarLifterVisualState.Mode.HIGH_LOAD ? t("state.high_load")
-                : t("state." + status.getString("state"));
+        if (level == null || !status.getBoolean("formed")) return t("state." + status.getString("state"));
+        var stage = visual.stage(level.getGameTime());
+        return switch (stage) {
+            case STANDBY, ACTIVE -> t("state." + status.getString("state"));
+            case HIGH_LOAD -> t("state.high_load");
+            case DEPLETED -> t("state.depleted");
+            default -> t("lifecycle." + stage.name().toLowerCase(Locale.ROOT));
+        };
     }
 
     private static StarLifterVisualState readVisual(CompoundTag status) {
-        return StarLifterVisualState.decode(status.getByte("visualMode"), status.getLong("visualSince"),
-                status.getBoolean("visualResonance"), status.getInt("visualReserve"),
-                status.getFloat("visualReserveFrom"), status.getLong("visualReserveSince"));
+        return StarLifterVisualState.load(status);
     }
 
     private void overview(GuiGraphics g) {
@@ -510,12 +607,17 @@ final class StarLifterTerminalView extends WidgetGroup {
 
     private void stellar(GuiGraphics g) {
         panel(g, DETAIL);
+        var evolution = sync.group("evolution");
+        if (evolution.contains("stage")) {
+            stellarEvolution(g, evolution);
+            return;
+        }
         var reserve = sync.group("reserve");
-        long available = reserve.getLong("remaining"), capacity = sync.group("cost").getLong("capacity");
         boolean depleted = reserve.getBoolean("depleted");
-        line(g, t(chartSupply ? "capture.supply" : "capture.reserve"), 160, 51, 105, GOLD);
         if (chartSupply) {
-            var items = sync.group("cost").getList("items", Tag.TAG_COMPOUND);
+            line(g, t("capture.supply"), 160, 51, 105, GOLD);
+            var quote = sync.group("cost");
+            var items = quote.getList("items", Tag.TAG_COMPOUND);
             for (int i = 0; !outgoing && i < items.size(); i++) {
                 var requirement = items.getCompound(i);
                 var item = BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(requirement.getString("item")));
@@ -527,34 +629,122 @@ final class StarLifterTerminalView extends WidgetGroup {
                     tooltip = new Hit(new Box(x, y, 17, 17), t("capture.cost", stack.getHoverName(), requirement.getInt("count")));
                 }
             }
+            add(new Box(159, 98, 55, 13), "extraction", t("capture.reserve"), GOLD, true, CLOSE, () -> chartSupply = false);
+            if (depleted) {
+                command(new Box(216, 98, 49, 13), "power", t("capture.pay"), true, REACTIVATE, true, quote);
+            } else if (sync.response(REACTIVATE) != null) {
+                line(g, t(sync.response(REACTIVATE).message()), 217, 101, 48, CYAN);
+            }
         } else {
-            progress(g, new Box(160, 64, 105, 4), capacity > 0 ? available / (double) capacity : 0, GOLD);
-            line(g, t("capture.ticks", available, capacity), 160, 73, 105, BRIGHT);
+            var label = t("evolution.entry.enable");
+            if (evolution.getBoolean("canActivate")) {
+                command(RESEARCH_ENTRY, "star", label, true, EVOLUTION_ACTIVATE, true);
+                line(g, t("capture.reserve"), 160, 68, 105, GOLD);
+            } else {
+                String blocker = evolution.getString("activationBlocker");
+                if (blocker.isEmpty()) blocker = sync.ready() ? "unavailable" : "sync";
+                add(RESEARCH_ENTRY, "star", label, MUTED, false, false, null, null);
+                line(g, t("evolution.entry." + blocker), 160, 68, 105, sync.ready() ? GOLD : MUTED);
+            }
+            long available = reserve.getLong("remaining"), capacity = sync.group("cost").getLong("capacity");
+            progress(g, new Box(160, 82, 105, 3), capacity > 0 ? available / (double) capacity : 0, GOLD);
+            line(g, t("capture.ticks", available, capacity), 160, 88, 105, BRIGHT);
+            add(new Box(159, 99, 107, 13), "extraction", t(depleted ? "capture.reactivate" : "capture.supply"),
+                    depleted ? ALERT : GOLD, false, OPEN, () -> chartSupply = true);
             var level = Minecraft.getInstance().level;
             var visual = readVisual(sync.group("status"));
             float retained = visual.reserveFraction(modelStart == Long.MIN_VALUE && level != null ? level.getGameTime() : modelGameTick);
             long radius = Math.round(StarLifterGeometry.STAR_RADIUS * StarLifterGeometry.DEFAULT_RADIUS
                     * StarLifterGeometry.photosphereScale(retained));
-            Component detail = depleted ? t("state.depleted") : t("capture.model_radius", radius);
-            line(g, detail, 160, 85, 105, depleted ? ALERT : MUTED);
             if (!outgoing && preview.contains(pointerX, pointerY)) {
                 tooltip = new Hit(preview, t("capture.chart_hint",
                         radius, StarLifterGeometry.DEFAULT_RADIUS));
             }
         }
-        add(new Box(159, 98, 55, 13), "extraction", t(chartSupply ? "capture.reserve" : "capture.supply"), GOLD,
-                chartSupply, chartSupply ? CLOSE : OPEN, () -> chartSupply = !chartSupply);
-        if (depleted && chartSupply) {
-            command(new Box(216, 98, 49, 13), "power", t("capture.pay"), true, REACTIVATE, true);
-        } else if (depleted) {
-            add(new Box(216, 98, 49, 13), "power", t("capture.reactivate"), ALERT, false, OPEN, () -> chartSupply = true);
-        } else if (sync.response(REACTIVATE) != null) {
-            line(g, t(sync.response(REACTIVATE).message()), 160, 85, 105, CYAN);
+    }
+
+    private void stellarEvolution(GuiGraphics g, CompoundTag state) {
+        add(RESEARCH_ENTRY, "fullscreen", t("evolution.entry.open"), CYAN, true, OPEN, () -> openResearchWorkspace(false));
+        line(g, t("evolution.stage", StellarEvolutionCommands.stageName(state.getInt("stage")),
+                StellarEvolutionCommands.stageName(state.getInt("operating"))), 160, 68, 105, CYAN);
+        evolutionAmount(g, t("evolution.reserve", state.getString("remaining")), 78, GOLD);
+        evolutionAmount(g, t("evolution.entry.stats", state.getString("research"), state.getLong("parallel")), 88, BRIGHT);
+        add(new Box(159, 98, 53, 13), "text", t("evolution.tree.title"), CYAN, false, NAVIGATE, () -> select(RESEARCH));
+        add(new Box(215, 98, 51, 13), "text", t("evolution.engineering.title"), GOLD, false, NAVIGATE, () -> select(ENGINEERING));
+        add(new Box(8, 46, 72, 11), "text", t("evolution.network.title"), CYAN,
+                false, NAVIGATE, () -> select(NETWORK));
+        if (state.getBoolean("legacy")) {
+            add(new Box(83, 46, 65, 11), "text", Component.translatable(StellarLegacy.TEXT + "archive"), GOLD,
+                    false, NAVIGATE, () -> select(LEGACY));
         }
+    }
+
+    private void research(GuiGraphics g) {
+        if (!outgoing) evolutionPages.research(g, getPosition().x, getPosition().y, actionShift, contentGrowth, pointerX, pointerY);
+    }
+
+    ResearchArea researchDock() {
+        var position = getPosition();
+        return new ResearchArea(position.x + 8, position.y + 61, position.x + 153, position.y + 114 + contentGrowth);
+    }
+
+    void researchObservedLegacy() {
+        // The fullscreen workbench observes legacy updates while the dock's render event is suppressed.
+        rememberLegacy(true);
+    }
+
+    private void rememberLegacy(boolean claimed) {
+        observedLegacy = true;
+        hasLegacy = claimed;
+    }
+
+    private boolean openResearchWorkspace(boolean replay) {
+        if (!frame.checkInventoryIdle()) return false;
+        var screen = getGui().getModularUIGui();
+        if (!StellarResearchOverlay.open(screen, this, researchWorkspace, replay)) return false;
+        select(RESEARCH);
+        interruptEntrance();
+        return true;
+    }
+
+    private void engineering(GuiGraphics g) {
+        evolutionPages.engineering(g, contentGrowth, pointerX, pointerY);
+    }
+
+    private void evolutionAmount(GuiGraphics g, Component text, int y, int color) {
+        var bounds = new Box(160, y, 105, 10);
+        line(g, text, bounds.x(), bounds.y(), bounds.w(), color);
+        if (!outgoing && bounds.contains(pointerX, pointerY)) tooltip = new Hit(bounds, text);
     }
 
     private void extraction(GuiGraphics g) {
         panel(g, new Box(5, 46, 171, 68 + contentGrowth));
+        var evolution = sync.group("evolution");
+        var portWarnings = new ArrayList<Component>();
+        if (evolution.getBoolean("missingFluidHatch")) portWarnings.add(t("recipe.missing_fluid_hatch"));
+        if (evolution.getBoolean("missingItemBus")) portWarnings.add(t("recipe.missing_item_bus"));
+        if (evolution.getBoolean("missingEnergyHatch")) portWarnings.add(t("recipe.missing_energy_hatch"));
+        if (!portWarnings.isEmpty()) {
+            line(g, t("recipe.missing_ports"), 11, 50, 160, ALERT);
+            for (int i = 0; i < portWarnings.size(); i++) {
+                var row = new Box(11, 65 + i * 12, 160, 12);
+                var warning = portWarnings.get(i);
+                line(g, warning, row.x, row.y, row.w, MUTED);
+                var area = row.translate(actionShift, 0);
+                if (!outgoing && area.contains(pointerX, pointerY)) tooltip = new Hit(area, warning);
+            }
+            return;
+        }
+        int duration = evolution.getInt("harvestDuration");
+        if (duration > 0) {
+            String name = evolution.getString("harvestName");
+            var recipe = name.isEmpty() ? Component.literal(evolution.getString("harvestId")) : Component.translatable(name);
+            line(g, recipe, 11, 50, 160, CYAN);
+            int current = evolution.getInt("progress");
+            line(g, t("recipe.progress", current, duration, Math.max(0, duration - current)), 11, 61, 160, MUTED);
+            progress(g, new Box(10, 70, 160, 2), Math.clamp((double) current / duration, 0, 1), CYAN);
+            return;
+        }
         line(g, recipeName(), 11, 50, 80, CYAN);
         if (sync.recipe() != null) {
             long energy = RecipeHelper.getInputEUt(sync.recipe());
@@ -625,6 +815,7 @@ final class StarLifterTerminalView extends WidgetGroup {
         } else if (connection.target() != (connected ? 1 : 0)) {
             linkActivatedAt = connected ? now : Long.MIN_VALUE;
             connection.animateTo(connected ? 1 : 0, now);
+            if (connected) ENABLE.play();
         }
     }
 
@@ -706,6 +897,9 @@ final class StarLifterTerminalView extends WidgetGroup {
         });
         add(new Box(10, 103, 126, 10), "render", t("nav.compact"), MUTED, compactNavigation, toggle(!compactNavigation),
                 () -> compactNavigation = !compactNavigation);
+        add(new Box(139, 103, 126, 10), "power", Component.translatable(EngineeringCatalog.TEXT + "sound.volume",
+                        Math.round(100 * ShanhaiUiClientConfig.engineeringVolume())), CYAN, false, null,
+                ShanhaiUiClientConfig::cycleEngineeringVolume);
     }
 
     private static String configKey(Enum<?> option) { return option.name().toLowerCase(Locale.ROOT); }
@@ -720,7 +914,14 @@ final class StarLifterTerminalView extends WidgetGroup {
         }
         // The fullscreen layer supplies the sole live model until it docks here.
         boolean returning = StarLifterFullscreen.isReturning(Minecraft.getInstance().screen);
-        if (!returning && StarLifterVisual.PREVIEW.enabled()) {
+        if (!returning && !sync.ready() && isPreviewPage(page)) {
+            BrandLoading.draw(g, page == 0 ? BrandLoading.Style.ORBITAL
+                            : page == 1 ? BrandLoading.Style.STELLAR_RESONANCE : BrandLoading.Style.MEGASTRUCTURE,
+                    page == 1 ? BrandLoading.Theme.STELLAR : BrandLoading.Theme.ENGINEERING,
+                    preview.x + preview.w / 4, preview.y + 4, preview.w / 2, Math.max(1, preview.h - 21),
+                    BrandLoading.UNKNOWN, presence, reduced, now);
+            line(g, t("sync"), preview.x + 8, preview.y + preview.h - 12, preview.w - 16, MUTED);
+        } else if (!returning && StarLifterVisual.PREVIEW.enabled()) {
             float stellar = stellarFraming.sample(now, reduced);
             fitSpan = StarLifterTerminalPreview.fitSpan((float) preview.w / preview.h, stellar);
             boolean initializing = frame.fullEntrance() && opening < 1;
@@ -729,7 +930,9 @@ final class StarLifterTerminalView extends WidgetGroup {
             var view = observation(partial, camera, scannedRing, isolateRing && page == 0,
                     stellar, transportFraming.sample(now, reduced), fitSpan, exposure * presence, scan, 0, 0, -1);
             var structure = sync.group("structure");
-            Vec3 fault = page == 4 && structure.contains("pos") ? faultPoint(structure) : null;
+            boolean locateUpgrade = page == ENGINEERING && evolutionPages.getLocating();
+            var candidate = locateUpgrade ? evolutionPages.upgradeRole() : structure;
+            Vec3 fault = (page == 4 || locateUpgrade) && candidate.contains("pos") ? faultPoint(candidate) : null;
             var bounds = previewBounds.renderBounds();
             float x = isPreviewPage(page) ? (float) ((pointerX - bounds.x()) / bounds.width()) : -1;
             float y = (float) ((pointerY - bounds.y()) / bounds.height());
@@ -741,6 +944,10 @@ final class StarLifterTerminalView extends WidgetGroup {
                 StarLifterTerminalPreview.draw(g, (float) bounds.x(), (float) bounds.y(), (float) bounds.width(),
                         (float) bounds.height(), view, fault, x, y, false, reserveWidth, reserveHeight,
                         IMMERSIVE_WIDTH, IMMERSIVE_HEIGHT + frame.inventoryHeight() - TOOLBAR_HEIGHT);
+                if (!initializing && (view.installation() == null || view.installation().materials() == null)) {
+                    line(g, t("material.preview", StellarMaterialTier.of(view.materialTier()).title()),
+                            preview.x + 7, preview.y + preview.h - 11, preview.w - 14, MUTED);
+                }
                 previewDrawn = true;
             }
         } else if (!returning && isPreviewPage(page)) {
@@ -748,23 +955,6 @@ final class StarLifterTerminalView extends WidgetGroup {
             line(g, t(sync.ready() ? "visual.preview_off" : "sync"), preview.x + 8, preview.y + preview.h / 2 - 4,
                     preview.w - 16, MUTED);
             opacity = 1;
-        }
-        if (frame.fullEntrance() && opening < .245f) {
-            int alpha = Math.round(235 * phase(opening, 0, .057f) * (1 - phase(opening, .16f, .245f)));
-            int cx = preview.x + preview.w / 2, cy = preview.y + preview.h / 2;
-            for (int i = 0; i < 4; i++) {
-                int radius = 4 + i * 3;
-                int glow = Math.round(alpha * phase(opening, i * .024f, .13f + i * .024f) * .48f);
-                g.renderOutline(cx - radius, cy - radius, radius * 2, radius * 2, glow << 24 | 0x8de3ec);
-            }
-            g.pose().pushPose();
-            g.pose().translate(cx, cy, 0);
-            g.pose().mulPose(com.mojang.math.Axis.ZP.rotation(phase(opening, .14f, .58f) * .47f));
-            StarLifterTerminalGlyphs.draw(g, "overview", -12, -12, 24, alpha << 24 | 0x9be6f5);
-            g.pose().popPose();
-            int length = Math.max(0, Math.round((preview.w / 2 - 17) * phase(opening, .08f, .35f)));
-            g.fill(cx - 16 - length, cy, cx - 16, cy + 1, alpha << 24 | 0xa39df7);
-            g.fill(cx + 16, cy, cx + 16 + length, cy + 1, alpha << 24 | 0xa39df7);
         }
         int toolbarHeight = frame.fullEntrance() ? Math.round(TOOLBAR_HEIGHT * phase(opening, .81f, .99f)) : TOOLBAR_HEIGHT;
         g.renderOutline(preview.x, preview.y, preview.w, preview.h + toolbarHeight,
@@ -776,8 +966,11 @@ final class StarLifterTerminalView extends WidgetGroup {
                                                        float span, float exposure, float scan, float fieldOfView,
                                                        float projectionMix, float selectionOverride) {
         var status = sync.group("status");
+        var visual = readVisual(status);
         var level = Minecraft.getInstance().level;
         long start = sync.ready() ? status.getLong("start") : -1;
+        var installed = level == null || start < 0 ? null : StarLifterWorld.findController(level, controllerName, start);
+        if (installed != null) visual = installed.visual();
         if (StarLifterVisual.PREVIEW_MOTION.enabled() && !paused && !reduced && start >= 0 && level != null) {
             double clock = level.getGameTime() - start + (double) partial;
             modelGameTick = level.getGameTime() + (double) partial;
@@ -787,24 +980,23 @@ final class StarLifterTerminalView extends WidgetGroup {
                 if (modelStart != Long.MIN_VALUE && (modelStart != start || !modelMoving)) modelOffset = modelTick - clock;
                 modelTick = clock + modelOffset;
             }
+            modelRingTick = independentTime ? modelTick
+                    : installed == null ? visual.ringTicks(modelGameTick) : installed.ringTicks(modelGameTick);
             modelStart = start;
             modelMoving = true;
         } else {
             modelMoving = false;
         }
         observationFrame = now;
-        var visual = readVisual(status);
-        double sceneTick = level == null ? modelGameTick : level.getGameTime() + (double) partial;
-        if (visual.extracting()) ignitionFade.snapTo(reduced ? 1 : visual.ignition(sceneTick));
-        else if (ignitionFade.target() != 0) ignitionFade.blendTo(0, now, 0, 145, SMOOTHSTEP);
+        double sceneTick = level == null || paused ? modelGameTick : level.getGameTime() + (double) partial;
         return new StarLifterTerminalPreview.View(observer.yaw(), observer.pitch(), observer.zoom(), observer.panX(), observer.panY(),
                 sync.ready() ? status.getFloat("heading") : StarLifterStructure.heading(machine.getFrontFacing()),
                 modelTick, observedRing, isolated, stellar, transport, StarLifterMotion.current(),
-                visual, ignitionFade.sample(now, reduced), visual.reserveFraction(sceneTick), span,
+                visual, modelRingTick, sceneTick, span,
                 StarLifterLight.current().exposure, exposure, scan, fieldOfView,
                 selectionOverride >= 0 ? selectionOverride : Mth.clamp(ringEmphasis.sample(now, reduced), 0, 1),
                 reduced || paused ? 1 : Mth.clamp((now - ringScanStart) / 820f, 0, 1),
-                Mth.clamp(engineering.sample(now, reduced), 0, 1) * (1 - projectionMix), projectionMix);
+                Mth.clamp(engineering.sample(now, reduced), 0, 1) * (1 - projectionMix), projectionMix, installed, 1);
     }
 
     StarLifterTerminalPreview.View fullObservation(float partial, StarLifterCamera observer, int observedRing,
@@ -839,6 +1031,16 @@ final class StarLifterTerminalView extends WidgetGroup {
         if (!status.getBoolean("formed")) {
             return t(sync.group("structure").getBoolean("unloaded") ? "diagnostic.unloaded" : "state.unformed");
         }
+        var evolution = sync.group("evolution");
+        if (evolution.contains("stage")) {
+            if (!status.getBoolean("work")) return t("state.stopped");
+            int current = evolution.getInt("progress");
+            if (evolution.getBoolean("missingEnergyHatch") || evolution.getBoolean("missingFluidHatch")
+                    || evolution.getBoolean("missingItemBus") || current > 0 && current >= evolution.getInt("harvestDuration")) {
+                return t("state.waiting");
+            }
+            return current > 0 ? t("state.working") : operationState(status);
+        }
         return sync.group("reserve").getBoolean("depleted") ? t("state.depleted")
                 : !status.getBoolean("work") ? t("state.stopped") : operationState(status);
     }
@@ -846,23 +1048,30 @@ final class StarLifterTerminalView extends WidgetGroup {
     boolean observationPaused() { return paused; }
     void toggleObservationPause() { paused = !paused; }
 
-    boolean beginDeparture() {
+    float engineeringLoad() {
+        return Math.clamp(sync.group("status").getInt("visualPower") / (float) StarLifterVisualState.TELEMETRY_LEVELS, 0, 1);
+    }
+
+    boolean beginDeparture(float bootProgress) {
         if (previewBounds == null) return false;
         var bounds = new StarLifterTerminalDeparture.Bounds(frame.getPosition().x, frame.getPosition().y,
                 frame.getSize().width, frame.getSize().height);
         var viewport = new StarLifterTerminalDeparture.Bounds(getPosition().x + preview.x, getPosition().y + preview.y,
                 preview.w, preview.h);
-        return StarLifterTerminalDeparture.begin(bounds, viewport, previewDrawn);
+        var brand = bootProgress < .85f ? new StarLifterTerminalDeparture.Brand(
+                brandBoot, sync, getPosition().x, getPosition().y, bootProgress) : null;
+        return StarLifterTerminalDeparture.begin(bounds, viewport, previewDrawn, brand);
     }
 
     void closeMotion() {
+        researchWorkspace.dispose();
         camera.close();
         for (var layer : layers) {
             layer.x.close();
             layer.opacity.close();
         }
         for (var track : new InterruptibleAnimation[]{viewportWidth, viewportX, viewportPresence, immersiveMotion, stellarFraming,
-                transportFraming, ignitionFade, batchFeedback, progress, connection, ringEmphasis, engineering, toolsReveal}) {
+                transportFraming, batchFeedback, progress, connection, ringEmphasis, engineering, toolsReveal}) {
             track.close();
         }
         feedback.clear();
@@ -953,6 +1162,11 @@ final class StarLifterTerminalView extends WidgetGroup {
 
     @Override
     public void updateScreen() {
+        var level = Minecraft.getInstance().level;
+        if (sync.ready() && level != null) {
+            operatingHistory.observe(level.getGameTime(), sync.group("status"), sync.group("structure"),
+                    sync.group("link"), sync.group("evolution"), sync.group("progress"));
+        }
         super.updateScreen();
         sync.tickFeedback();
         GTRecipe current = sync.recipe();
@@ -980,6 +1194,7 @@ final class StarLifterTerminalView extends WidgetGroup {
         pointerY = mouseY - getPosition().y;
         int hovered = hit(pointerX, pointerY);
         Component text = hovered >= 0 ? actions.get(hovered).text : tooltip != null && tooltip.box.contains(pointerX, pointerY) ? tooltip.text : null;
+        if (page >= RESEARCH && tooltip != null && tooltip.box.contains(pointerX, pointerY)) text = tooltip.text;
         if (hovered >= 0 && page == 1 && chartSupply && text.equals(t("capture.pay"))) text = t("capture.confirm");
         if (hovered >= 0 && actions.get(hovered).feedback != null) text = actions.get(hovered).feedback;
         if (!java.util.Objects.equals(text, previousTooltip)) {
@@ -1005,11 +1220,15 @@ final class StarLifterTerminalView extends WidgetGroup {
         int hit = hit(x, y);
         if (button == 0 && hit >= 0) {
             var action = actions.get(hit);
-            if (action.enabled) focus = pressed = action.anchor;
+            if (action.enabled) {
+                focus = action.anchor;
+                pressed = action;
+            }
             return true;
         }
         focus = null;
         cameraMenu = false;
+        if (page == RESEARCH && researchCanvas.click(x, y, button)) return true;
         if ((button == 0 || button == 2) && isPreviewPage(page) && overPreview(x, y)
                 && StarLifterVisual.PREVIEW.enabled()) {
             interruptEntrance();
@@ -1030,6 +1249,7 @@ final class StarLifterTerminalView extends WidgetGroup {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
+        if (page == RESEARCH && researchCanvas.drag(button, dx, dy)) return true;
         if (button == 0 && !Float.isNaN(zoomBeforeDrag) && zoomSlider != null) {
             dragZoom(mouseX - getPosition().x);
             return true;
@@ -1041,6 +1261,7 @@ final class StarLifterTerminalView extends WidgetGroup {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (page == RESEARCH && researchCanvas.release(mouseX - getPosition().x, mouseY - getPosition().y, button)) return true;
         if (button == 0 && !Float.isNaN(zoomBeforeDrag)) {
             zoomBeforeDrag = Float.NaN;
             ADJUST.play();
@@ -1061,13 +1282,13 @@ final class StarLifterTerminalView extends WidgetGroup {
         }
         if (button == 0 && pressed != null) {
             int selected = hit(mouseX - getPosition().x, mouseY - getPosition().y);
-            Box prior = pressed;
+            Action prior = pressed;
             pressed = null;
             if (selected >= 0) {
                 var action = actions.get(selected);
-                if (action.anchor.equals(prior) && action.enabled) {
+                if (action.anchor.equals(prior.anchor) && action.enabled) {
                     interruptEntrance();
-                    action.activate();
+                    (prior.pinned ? prior : action).activate();
                 }
             }
             return true;
@@ -1078,6 +1299,8 @@ final class StarLifterTerminalView extends WidgetGroup {
     @Override
     public boolean mouseWheelMove(double mouseX, double mouseY, double delta) {
         double x = mouseX - getPosition().x, y = mouseY - getPosition().y;
+        if (page == RESEARCH && researchCanvas.wheel(x, y, delta)) return true;
+        if (page == LEGACY && evolutionPages.scrollLegacy(x, y, delta)) return true;
         if (opening < 1 && frame.fullEntrance() && frame.playingBoot() && bootLog.scroll(x, y, delta, motion().nowMs())) return true;
         if (isPreviewPage(page) && overPreview(x, y) && StarLifterVisual.PREVIEW.enabled()) {
             interruptEntrance();
@@ -1104,6 +1327,9 @@ final class StarLifterTerminalView extends WidgetGroup {
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
+        if (page == RESEARCH && researchCanvas.key(key, scan, modifiers)) return true;
+        if (page == LEGACY && key == GLFW.GLFW_KEY_ESCAPE && evolutionPages.skipLegacy()) return true;
+        if (key == GLFW.GLFW_KEY_ESCAPE && evolutionPages.skipPromotion(now)) return true;
         if (key == GLFW.GLFW_KEY_ESCAPE && cameraMenu) {
             cameraMenu = false;
             CLOSE.play();
@@ -1151,6 +1377,11 @@ final class StarLifterTerminalView extends WidgetGroup {
         return super.keyPressed(key, scan, modifiers);
     }
 
+    @Override
+    public boolean charTyped(char codePoint, int modifiers) {
+        return page == RESEARCH && researchCanvas.typed(codePoint, modifiers) || super.charTyped(codePoint, modifiers);
+    }
+
     private void select(int target) {
         if (target == page) return;
         long time = motion().nowMs();
@@ -1165,9 +1396,13 @@ final class StarLifterTerminalView extends WidgetGroup {
         interruptEntrance();
         camera.cancel(time);
         cameraHistory[page] = camera.pose();
+        if (page == RESEARCH) researchCanvas.close();
+        if (page >= RESEARCH || target >= RESEARCH) {
+            sync.evolutionPage(target >= RESEARCH ? target - RESEARCH + 1 : 0);
+        }
         page = target;
         cameraMenu = false;
-        focus = new Box(5 + 38 * target, NAV_Y, 36, NAV_HEIGHT);
+        focus = new Box(5 + 38 * navigationPage(target), NAV_Y, 36, NAV_HEIGHT);
         pressed = null;
         actions.clear();
         zoomFocused = false;
@@ -1181,12 +1416,16 @@ final class StarLifterTerminalView extends WidgetGroup {
         recipeScroll.setVisible(false).setActive(false);
     }
 
-    private static boolean isPreviewPage(int target) { return target <= 4; }
+    private static boolean isPreviewPage(int target) { return target <= 4 || target == ENGINEERING; }
+
+    private static int navigationPage(int target) {
+        return target == ENGINEERING ? 4 : target >= RESEARCH ? 1 : target;
+    }
 
     private void setFraming(long time) {
         stellarFraming.animateTo(page == 1 && stellarOnly ? 1 : 0, time);
         transportFraming.animateTo(page == 2 ? 1 : 0, time);
-        engineering.animateTo(page == 4 ? 1 : 0, time);
+        engineering.animateTo(page == 4 || page == ENGINEERING ? 1 : 0, time);
         ringEmphasis.animateTo((page == 0 || page == 4) && ring >= 0 ? 1 : 0, time);
     }
 
@@ -1251,7 +1490,7 @@ final class StarLifterTerminalView extends WidgetGroup {
     void restartRingScan() { ringScanStart = motion().nowMs(); }
 
     private void focusRing() {
-        var normal = StarLifterGeometry.RINGS.get(ring).orientation(modelTick).transform(new org.joml.Vector3f(0, 1, 0));
+        var normal = StarLifterGeometry.RINGS.get(ring).orientation(modelRingTick).transform(new org.joml.Vector3f(0, 1, 0));
         new org.joml.Quaternionf().rotateY(sync.group("status").getFloat("heading") * Mth.DEG_TO_RAD).transform(normal);
         if (normal.z < 0) normal.negate();
         float yaw = (float) Math.atan2(-normal.x, normal.z);
@@ -1340,17 +1579,24 @@ final class StarLifterTerminalView extends WidgetGroup {
 
     private void command(Box box, String icon, Component label, boolean selected,
                          StarLifterTerminalSync.Command command, boolean available) {
+        command(box, icon, label, selected, command, available, null);
+    }
+
+    private void command(Box box, String icon, Component label, boolean selected,
+                         StarLifterTerminalSync.Command command, boolean available, CompoundTag quote) {
         if (outgoing) return;
         var response = sync.response(command);
         boolean pending = response != null && response.pending();
         Component status = response == null ? null : t(response.message());
-        boolean enabled = available && sync.ready() && !pending;
-        int color = response == null ? CYAN : pending ? GOLD : response.successful() ? CYAN : ALERT;
-        boolean target = command == REACTIVATE || !selected;
+        boolean readOnly = sync.ready() && (command == WORK || command == SHOW) && !sync.controlsAllowed();
+        boolean enabled = available && sync.ready() && !pending && !readOnly;
+        int color = readOnly ? MUTED : response == null ? CYAN : pending ? GOLD : response.successful() ? CYAN : ALERT;
+        Component hint = readOnly ? t("action.feedback", label, t("action.read_only"))
+                : status == null ? null : t("action.feedback", label, status);
         actions.add(new Action(box.translate(actionShift, 0), anchor(box), icon, status == null ? label : status, color, selected,
-                enabled && opacity >= .20f, opacity, status == null ? null : t("action.feedback", label, status), null, () -> {
-                    if (sync.submit(command, target)) SUBMIT.play();
-                }));
+                enabled && opacity >= .20f, opacity, hint, null, () -> {
+                    if (quote == null ? sync.submit(command, !selected) : sync.reactivate(quote)) SUBMIT.play();
+                }, pending, quote != null));
     }
 
     private Box anchor(Box box) {
@@ -1375,12 +1621,14 @@ final class StarLifterTerminalView extends WidgetGroup {
     private void drawAction(GuiGraphics g, Action action, int mx, int my, boolean nav) {
         Box box = action.box;
         boolean hover = action.enabled && box.contains(mx, my);
-        boolean down = hover && action.anchor.equals(pressed);
+        boolean down = hover && pressed != null && action.anchor.equals(pressed.anchor);
         int base = action.selected ? 0xff28344e : PANEL;
         float emphasis = reduced ? (hover ? 1 : 0) : feedback.follow(action.anchor, hover ? 1 : 0, now);
         fill(g, box, down ? 0xff262945 : blendColor(base, 0xff323955, emphasis));
         if (action.selected && !nav) g.fill(box.x, box.y + box.h - 1, box.x + box.w, box.y + box.h, tint(action.color));
         if (action.anchor.equals(focus)) g.renderOutline(box.x, box.y, box.w, box.h, tint(action.color));
+        if (action.pending) BrandLoading.draw(g, BrandLoading.Style.INLINE, BrandLoading.Theme.ENGINEERING,
+                box.x + 2, box.y + box.h - 1, box.w - 4, 1, BrandLoading.UNKNOWN, action.opacity, reduced, now);
         if (nav) {
             int side = compactNavigation ? 12 : 7;
             StarLifterTerminalGlyphs.draw(g, action.icon, box.x + (box.w - side) / 2,

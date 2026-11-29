@@ -236,11 +236,12 @@ final class KerrRenderPass implements AutoCloseable {
             }
             if (!reuseBlack) {
                 lastBloom = settings.f(BLOOM) > 0 || autoExposure
-                        ? hdr.draw(target.light, bloomSource, width, height, exposure) : 0;
+                        ? (black ? hdr.drawKerr(target.light, width, height, exposure)
+                                : hdr.draw(target.light, bloomSource, width, height, exposure)) : 0;
             }
             int bloom = lastBloom;
             float bloomBias = bloom != 0
-                    ? KerrSampling.bloomLodBias(width, height, rectWidth, rectHeight, frame.screenH) : 0;
+                    ? hdr.lodBias(width, height, rectWidth, rectHeight, frame.screenH) : 0;
             boolean rawHostBloom = bloom == 0 && bloomSource != target.light;
             composite.setSampler("RayBloom", bloom != 0 ? bloom : rawHostBloom ? bloomSource : null);
             composite.safeGetUniform("uRayBloomLod").set(bloom != 0 ? (float) hdr.lastLevel() : rawHostBloom ? -1f : 0f,
@@ -261,12 +262,12 @@ final class KerrRenderPass implements AutoCloseable {
                 composite.safeGetUniform("uDiskDetailRect").set((float) detail.x(), (float) detail.y(), (float) detail.side(), detail.weight());
                 if (!reuseBlack) {
                     lastDiskBloom = settings.f(BLOOM) > 0
-                            ? diskHighlights.draw(diskDetail.light, detail.samples(), detail.samples(), exposure) : 0;
+                            ? diskHighlights.drawKerr(diskDetail.light, detail.samples(), detail.samples(), exposure) : 0;
                 }
                 int glow = lastDiskBloom;
                 composite.setSampler("DiskDetailBloom", glow != 0 ? glow : null);
                 composite.safeGetUniform("uDiskBloomLod").set(glow != 0 ? (float) diskHighlights.lastLevel() : 0f,
-                        KerrSampling.bloomLodBias(detail.samples(), detail.samples(), detail.side(), detail.side(), frame.screenH));
+                        glow != 0 ? diskHighlights.lodBias(detail.samples(), detail.samples(), detail.side(), detail.side(), frame.screenH) : 0f);
             } else {
                 composite.safeGetUniform("uDiskDetailRect").set(0f, 0f, 1f, 0f);
                 composite.setSampler("DiskDetailBloom", null);

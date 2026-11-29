@@ -6,7 +6,14 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "gt_shanhai:star_lifter_magnet"
+          "name": "gt_shanhai:star_lifter_magnet",
+          "functions": [
+            {
+              "function": "minecraft:copy_state",
+              "block": "gt_shanhai:star_lifter_magnet",
+              "properties": ["stellar_tier"]
+            }
+          ]
         }
       ],
       "conditions": [

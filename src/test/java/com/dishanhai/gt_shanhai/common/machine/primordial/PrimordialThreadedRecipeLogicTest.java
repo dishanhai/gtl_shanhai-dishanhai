@@ -102,6 +102,28 @@ class PrimordialThreadedRecipeLogicTest {
         assertEquals(0, logic.getRecipeThreadSnapshot().running());
     }
 
+    @Test void runningInputParallelSeparatesPaidCopiesFromReservationsAndLegacyLanes() throws Exception {
+        Probe logic = probe();
+        assertEquals(0, logic.getRunningInputParallel());
+        logic.queue("long", 100); tick(logic, 0);
+        logic.queue("short", 2); logic.wake(); tick(logic, 1);
+        assertEquals(-1, logic.getRunningInputParallel());
+
+        var scheduler = PrimordialThreadedRecipeLogic.class.getDeclaredField("threads");
+        scheduler.setAccessible(true);
+        var lanes = ((PrimordialThreadScheduler<?>) scheduler.get(logic)).lanes();
+        var paidCopies = lanes.getFirst().task().getClass().getDeclaredField("inputParallel");
+        paidCopies.setAccessible(true);
+        paidCopies.setLong(lanes.getFirst().task(), 4);
+        assertEquals(-1, logic.getRunningInputParallel());
+        paidCopies.setLong(lanes.getLast().task(), 7);
+        assertEquals(11, logic.getRunningInputParallel());
+        assertEquals(32, logic.getRecipeThreadSnapshot().reservedParallel());
+
+        logic.setWorkingEnabled(false);
+        assertEquals(0, logic.getRunningInputParallel());
+    }
+
     @Test void laterBatchStartsAndFinishesWithoutWaitingForTheFirstBatch() throws Exception {
         Probe logic = probe();
         logic.queue("long", 100);

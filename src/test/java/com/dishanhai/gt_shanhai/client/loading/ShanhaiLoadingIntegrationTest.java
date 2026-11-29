@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** 山海：用實際依賴 jar 的 class bytes 核對注入入口，不初始化 Minecraft 註冊表。 */
 class ShanhaiLoadingIntegrationTest {
-    private static final List<String> MIXINS = List.of("ShanhaiLoadingOverlayMixin", "ShanhaiLoadingWorldMixin",
+    private static final List<String> MIXINS = List.of("ShanhaiLoadingOverlayMixin", "ShanhaiVanillaLoadingOverlayMixin", "ShanhaiLoadingWorldMixin",
             "ShanhaiLoadingWaitMixin", "ShanhaiLoadingRecipeMixin", "ShanhaiLoadingSyncMixin", "ShanhaiLoadingConnectMixin", "ShanhaiLoadingReloadProfilerMixin",
             "ShanhaiLoadingJeiRecipesMixin", "ShanhaiLoadingJeiIndexMixin", "ShanhaiLoadingJeiPluginsMixin",
             "ShanhaiLoadingJeiSearchMixin", "ShanhaiLoadingJeiSearchStorageMixin", "ShanhaiLoadingDataPackMixin");
@@ -37,6 +37,7 @@ class ShanhaiLoadingIntegrationTest {
                 if (method.visibleAnnotations == null) continue;
                 for (var inject : method.visibleAnnotations) {
                     if (!List.of("Lorg/spongepowered/asm/mixin/injection/Inject;",
+                            "Lorg/spongepowered/asm/mixin/injection/ModifyArg;",
                             "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
                             "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;").contains(inject.desc)) continue;
                     checked++;
@@ -48,7 +49,7 @@ class ShanhaiLoadingIntegrationTest {
                 }
             }
         }
-        assertEquals(25, checked);
+        assertEquals(30, checked);
     }
 
     @Test void loadingMixinsAreRegisteredOnlyForClients() throws Exception {
@@ -104,6 +105,21 @@ class ShanhaiLoadingIntegrationTest {
         var listener = readClass("net/minecraftforge/event/AddReloadListenerEvent$WrappedStateAwareListener");
         assertEquals(1, listener.fields.stream().filter(field -> field.name.equals("wrapped")
                 && field.desc.equals("Lnet/minecraft/server/packs/resources/PreparableReloadListener;")).count());
+    }
+
+    @Test void overlayCanObserveBothNativeReloadOutcomes() throws Exception {
+        for (String overlay : List.of("net/minecraftforge/client/loading/ForgeLoadingOverlay",
+                "net/minecraft/client/gui/screens/LoadingOverlay")) {
+            var render = readClass(overlay).methods.stream()
+                    .filter(method -> method.name.equals("render") || method.name.equals("m_88315_"))
+                    .findFirst().orElseThrow();
+            int callbacks = 0;
+            for (var instruction : render.instructions) {
+                if (instruction instanceof MethodInsnNode call && call.owner.equals("java/util/function/Consumer")
+                        && call.name.equals("accept") && call.desc.equals("(Ljava/lang/Object;)V")) callbacks++;
+            }
+            assertEquals(2, callbacks, overlay);
+        }
     }
 
     @Test void startupAtlasHasCompleteMetricsAndRequiredBrandingWithoutGameFonts() throws Exception {

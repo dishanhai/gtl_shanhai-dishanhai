@@ -1,0 +1,252 @@
+package com.dishanhai.gt_shanhai.common.machine.starlifter;
+
+import java.math.BigInteger;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.LongUnaryOperator;
+
+import static java.math.BigInteger.ZERO;
+
+/** Aggregated, synchronous settlement between inventories owned by the same saved data. */
+final class StellarBatchLedger<K> {
+    private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
+
+    enum Limit { REQUEST, INPUT, OUTPUT, ENERGY, RESERVE, SEQUENCE }
+
+    record Recipe<K>(Map<K, BigInteger> inputs, Map<K, BigInteger> outputs, BigInteger energy,
+                     BigInteger reserve, BigInteger researchRate, BigInteger outputUnits) {
+        Recipe(Map<K, BigInteger> inputs, Map<K, BigInteger> outputs, BigInteger energy,
+               BigInteger reserve, BigInteger researchRate) {
+            this(inputs, outputs, energy, reserve, researchRate, total(outputs));
+        }
+
+        Recipe {
+            inputs = Map.copyOf(inputs);
+            outputs = Map.copyOf(outputs);
+            if (!positiveAmounts(inputs) || !positiveAmounts(outputs) || outputs.isEmpty()
+                    || !outputUnits.equals(total(outputs)) || energy.signum() <= 0 || reserve.signum() <= 0
+                    || researchRate.signum() < 0) {
+                throw new IllegalArgumentException("Invalid aggregated stellar recipe");
+            }
+        }
+    }
+
+    record Target(StellarReserve reserve, int depth, BigInteger researchFactor) {
+        Target(StellarReserve reserve, int depth) {
+            this(reserve, depth, BigInteger.ONE);
+        }
+
+        Target {
+            Objects.requireNonNull(reserve);
+            if (depth < 1 || depth > StellarReserve.DEPTHS || researchFactor.signum() < 0)
+                throw new IllegalArgumentException("Invalid stellar depth or research factor");
+        }
+    }
+
+    record Result(long parallel, Limit limit, BigInteger research, BigInteger extracted) {}
+    record Prediction(Result result, long requested, long minimum, long input, long output, long energy, long reserve,
+                      BigInteger researchCredit) {}
+    private record Plan(Map<Target, Long> jobs, long parallel, Limit limit,
+                        long input, long output, long energy, long reserve) {
+        BigInteger credit(BigInteger reservePerJob, BigInteger researchRate) {
+            var weighted = ZERO;
+            for (var entry : jobs.entrySet()) {
+                weighted = weighted.add(entry.getKey().researchFactor().multiply(BigInteger.valueOf(entry.getValue())));
+            }
+            return weighted.multiply(reservePerJob).multiply(researchRate);
+        }
+    }
+
+    private final Map<K, BigInteger> inputs;
+    private final Map<K, BigInteger> outputs;
+    private BigInteger outputStored;
+    private BigInteger energy;
+    private long sequence;
+
+    StellarBatchLedger() {
+        this(Map.of(), Map.of(), ZERO, 0);
+    }
+
+    StellarBatchLedger(Map<K, BigInteger> inputs, Map<K, BigInteger> outputs, BigInteger energy, long sequence) {
+        if (!positiveAmounts(inputs) || !positiveAmounts(outputs) || energy.signum() < 0 || sequence < 0) {
+            throw new IllegalArgumentException("Invalid stellar inventory balances");
+        }
+        this.inputs = new LinkedHashMap<>(inputs);
+        this.outputs = new LinkedHashMap<>(outputs);
+        this.outputStored = total(outputs);
+        this.energy = energy;
+        this.sequence = sequence;
+    }
+
+    Map<K, BigInteger> inputs() { return Collections.unmodifiableMap(inputs); }
+    Map<K, BigInteger> outputs() { return Collections.unmodifiableMap(outputs); }
+    BigInteger outputStored() { return outputStored; }
+    BigInteger energy() { return energy; }
+    long sequence() { return sequence; }
+
+    void depositInput(K key, long count) {
+        if (count < 0) throw new IllegalArgumentException("Negative inventory deposit");
+        if (count > 0) inputs.merge(Objects.requireNonNull(key), BigInteger.valueOf(count), BigInteger::add);
+    }
+
+    void depositEnergy(long count) {
+        if (count < 0) throw new IllegalArgumentException("Negative energy deposit");
+        energy = energy.add(BigInteger.valueOf(count));
+    }
+
+    long flushOutput(K key, long limit, LongUnaryOperator transfer) {
+        var stored = outputs.get(key);
+        if (stored == null || limit <= 0) return 0;
+        long requested = Math.min(limit, capacity(stored, BigInteger.ONE));
+        long moved = transfer.applyAsLong(requested);
+        if (moved < 0 || moved > requested) throw new IllegalStateException("Invalid output transfer receipt");
+        if (moved > 0) {
+            var amount = BigInteger.valueOf(moved);
+            subtract(outputs, key, amount);
+            outputStored = outputStored.subtract(amount);
+        }
+        return moved;
+    }
+
+    boolean canInvest(Map<K, BigInteger> matter, BigInteger requiredEnergy) {
+        return energy.compareTo(requiredEnergy) >= 0 && matter.entrySet().stream()
+                .allMatch(cost -> outputs.getOrDefault(cost.getKey(), ZERO).compareTo(cost.getValue()) >= 0);
+    }
+
+    void invest(Map<K, BigInteger> matter, BigInteger requiredEnergy) {
+        matter.forEach((key, amount) -> subtract(outputs, key, amount));
+        energy = energy.subtract(requiredEnergy);
+        outputStored = outputStored.subtract(total(matter));
+    }
+
+    Result execute(long nextSequence, Recipe<K> recipe, long requested, BigInteger outputCapacity,
+                   List<Target> targets, StellarResearchLedger research) {
+        return execute(nextSequence, recipe, requested, 1, outputCapacity, targets, research);
+    }
+
+    Result execute(long nextSequence, Recipe<K> recipe, long requested, long minimum, BigInteger outputCapacity,
+                   List<Target> targets, StellarResearchLedger research) {
+        return execute(nextSequence, recipe, requested, minimum, outputCapacity, targets, research, StellarStarPriority.BALANCED);
+    }
+
+    Result execute(long nextSequence, Recipe<K> recipe, long requested, long minimum, BigInteger outputCapacity,
+                   List<Target> targets, StellarResearchLedger research, StellarStarPriority priority) {
+        if (requested < 0 || outputCapacity.signum() < 0) throw new IllegalArgumentException("Negative batch limit");
+        if (nextSequence <= 0 || nextSequence - 1 != sequence) return blocked(Limit.SEQUENCE);
+        var plan = plan(recipe, requested, minimum, outputCapacity, targets, priority, false);
+        if (plan.parallel() == 0) return blocked(plan.limit());
+        var jobs = BigInteger.valueOf(plan.parallel());
+        var quantity = recipe.reserve().multiply(jobs);
+        var credit = plan.credit(recipe.reserve(), recipe.researchRate());
+        recipe.inputs().forEach((key, amount) -> subtract(inputs, key, amount.multiply(jobs)));
+        recipe.outputs().forEach((key, amount) -> outputs.merge(key, amount.multiply(jobs), BigInteger::add));
+        energy = energy.subtract(recipe.energy().multiply(jobs));
+        outputStored = outputStored.add(recipe.outputUnits().multiply(jobs));
+        plan.jobs().forEach((target, runs) -> target.reserve().extract(target.depth(), recipe.reserve().multiply(BigInteger.valueOf(runs))));
+        var points = research.credit(credit);
+        sequence = nextSequence;
+        return new Result(plan.parallel(), plan.limit(), points, quantity);
+    }
+
+    Prediction predict(Recipe<K> recipe, long requested, long minimum, BigInteger outputCapacity, List<Target> targets,
+                       StellarResearchLedger research, StellarStarPriority priority) {
+        if (requested < 0 || outputCapacity.signum() < 0) throw new IllegalArgumentException("Negative batch limit");
+        var plan = plan(recipe, requested, minimum, outputCapacity, targets, priority, true);
+        var credit = plan.credit(recipe.reserve(), recipe.researchRate());
+        var result = sequence == Long.MAX_VALUE ? blocked(Limit.SEQUENCE) :
+                plan.parallel() == 0 ? blocked(plan.limit()) : new Result(plan.parallel(), plan.limit(),
+                research.previewCredit(credit), recipe.reserve().multiply(BigInteger.valueOf(plan.parallel())));
+        return new Prediction(result, requested, minimum, plan.input(), plan.output(), plan.energy(), plan.reserve(),
+                result.parallel() == 0 ? ZERO : credit);
+    }
+
+    private Plan plan(Recipe<K> recipe, long requested, long minimum, BigInteger outputCapacity, List<Target> targets,
+                      StellarStarPriority priority, boolean preview) {
+        long input = preview ? Long.MAX_VALUE : requested;
+        for (var entry : recipe.inputs().entrySet()) {
+            input = Math.min(input, capacity(inputs.getOrDefault(entry.getKey(), ZERO), entry.getValue()));
+        }
+        long output = capacity(outputCapacity.subtract(outputStored).max(ZERO), recipe.outputUnits());
+        long powered = capacity(energy, recipe.energy());
+        long parallel = Math.min(requested, Math.min(input, Math.min(output, powered)));
+        var limit = parallel == requested ? Limit.REQUEST
+                : parallel == input ? Limit.INPUT : parallel == output ? Limit.OUTPUT : Limit.ENERGY;
+        boolean blocked = parallel < minimum || parallel == 0;
+        if (blocked && !preview) return new Plan(Map.of(), 0, limit, input, output, powered, 0);
+
+        // Count complete operations per star. Unusable remainders cannot subsidize other stars.
+        var seen = new IdentityHashMap<StellarReserve, Boolean>();
+        var capacityByTarget = new LinkedHashMap<Target, Long>();
+        var reserves = priority == StellarStarPriority.RESERVE ? new IdentityHashMap<Target, BigInteger>() : null;
+        long reserve = 0;
+        for (var target : targets) {
+            if (seen.put(target.reserve(), Boolean.TRUE) != null) continue;
+            var available = target.reserve().accessible(target.depth());
+            long units = capacity(available, recipe.reserve());
+            if (units > 0) {
+                capacityByTarget.put(target, units);
+                if (reserves != null) reserves.put(target, available);
+                if (preview) reserve += Math.min(units, Long.MAX_VALUE - reserve);
+            }
+        }
+        if (blocked) return new Plan(Map.of(), 0, limit, input, output, powered, reserve);
+        if (capacityByTarget.isEmpty()) return new Plan(Map.of(), 0, Limit.RESERVE, input, output, powered, reserve);
+        long left = parallel;
+        var jobsByTarget = new LinkedHashMap<Target, Long>();
+        Iterable<Map.Entry<Target, Long>> allocation = capacityByTarget.entrySet();
+        if (priority == StellarStarPriority.BALANCED) {
+            int count = capacityByTarget.size();
+            long share = parallel / count;
+            long extras = parallel % count;
+            int index = 0;
+            for (var target : allocation) {
+                long portion = Math.min(target.getValue(), share + (index++ < extras ? 1 : 0));
+                if (portion > 0) jobsByTarget.put(target.getKey(), portion);
+                left -= portion;
+            }
+        } else {
+            var ordered = new java.util.ArrayList<>(capacityByTarget.entrySet());
+            ordered.sort(priority == StellarStarPriority.RESEARCH
+                    ? java.util.Comparator.<Map.Entry<Target, Long>, BigInteger>comparing(entry -> entry.getKey().researchFactor()).reversed()
+                    : java.util.Comparator.<Map.Entry<Target, Long>, BigInteger>comparing(entry -> reserves.get(entry.getKey())).reversed());
+            allocation = ordered;
+        }
+        for (var target : allocation) {
+            if (left == 0) break;
+            long existing = jobsByTarget.getOrDefault(target.getKey(), 0L);
+            long portion = Math.min(left, target.getValue() - existing);
+            if (portion > 0) jobsByTarget.put(target.getKey(), existing + portion);
+            left -= portion;
+        }
+        if (left > 0) limit = Limit.RESERVE;
+        parallel -= left;
+        if (parallel < minimum || parallel == 0) return new Plan(Map.of(), 0, limit, input, output, powered, reserve);
+        return new Plan(jobsByTarget, parallel, limit, input, output, powered, reserve);
+    }
+
+    static long capacity(BigInteger amount, BigInteger perOperation) {
+        return amount.divide(perOperation).min(LONG_MAX).longValueExact();
+    }
+
+    private static Result blocked(Limit limit) {
+        return new Result(0, limit, ZERO, ZERO);
+    }
+
+    private static BigInteger total(Map<?, BigInteger> stock) {
+        return stock.values().stream().reduce(ZERO, BigInteger::add);
+    }
+
+    private static boolean positiveAmounts(Map<?, BigInteger> stock) {
+        return stock.entrySet().stream().allMatch(entry -> entry.getKey() != null && entry.getValue().signum() > 0);
+    }
+
+    private static <K> void subtract(Map<K, BigInteger> stock, K key, BigInteger amount) {
+        BigInteger remaining = stock.get(key).subtract(amount);
+        if (remaining.signum() == 0) stock.remove(key);
+        else stock.put(key, remaining);
+    }
+}

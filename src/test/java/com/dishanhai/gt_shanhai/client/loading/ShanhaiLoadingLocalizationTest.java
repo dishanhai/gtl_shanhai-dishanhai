@@ -9,6 +9,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** 山海：載入介面的固定文案必須在語言資源中，避免固定繁體中文。 */
 class ShanhaiLoadingLocalizationTest {
+    @Test void bilingualWordmarksMatchTheCanonicalNames() throws Exception {
+        var root = Path.of("src/main/resources/assets/gt_shanhai/lang");
+        var english = JsonParser.parseString(Files.readString(root.resolve("en_us.json"))).getAsJsonObject();
+        var chinese = JsonParser.parseString(Files.readString(root.resolve("zh_cn.json"))).getAsJsonObject();
+        for (String organization : new String[]{"uug", "uuhi"}) {
+            String key = "gt_shanhai.engineering.organization." + organization;
+            assertEquals(english.get(key), chinese.get(key + ".secondary"));
+            assertEquals(chinese.get(key), english.get(key + ".secondary"));
+        }
+        assertEquals(english.get("gt_shanhai.uuhi.name"), chinese.get("gt_shanhai.star_lifter.jade.boot.wordmark"));
+        assertEquals(english.get("gt_shanhai.uuhi.name"), chinese.get("gt_shanhai.star_lifter.dossier.brand_english"));
+    }
+
     @Test void startupAtlasCoversBuiltInLoadingTranslations() throws Exception {
         var resources = Path.of("src/main/resources/assets/gt_shanhai");
         String glyphs = JsonParser.parseString(Files.readString(resources.resolve("textures/gui/loading/shanhai_loading_font.json")))

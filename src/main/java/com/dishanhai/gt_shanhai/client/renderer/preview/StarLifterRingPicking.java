@@ -24,7 +24,8 @@ final class StarLifterRingPicking {
         if (!Intersectionf.intersectRaySphere(origin, direction, new Vector3f(), radius * radius, INTERSECTION)) return -1;
         float start = Math.max(0, INTERSECTION.x);
         float end = INTERSECTION.y;
-        float star = (float) StarLifterGeometry.STAR_RADIUS * StarLifterGeometry.photosphereScale(view.reserveFraction());
+        float star = (float) StarLifterGeometry.STAR_RADIUS
+                * StarLifterGeometry.photosphereScale(view.visual().reserveFraction(view.gameTick()));
         float nearest = Intersectionf.intersectRaySphere(origin, direction, new Vector3f(), star * star, INTERSECTION)
                 ? INTERSECTION.x : end;
         var heading = new Quaternionf().rotateY((float) Math.toRadians(-view.heading()));
@@ -33,7 +34,7 @@ final class StarLifterRingPicking {
         int hit = -1;
         for (int index = 0; index < StarLifterGeometry.RINGS.size(); index++) {
             if (view.isolate() && index != view.ring()) continue;
-            var rotation = StarLifterGeometry.RINGS.get(index).orientation(view.ticks()).conjugate();
+            var rotation = StarLifterGeometry.RINGS.get(index).orientation(view.ringTicks()).conjugate();
             var localOrigin = rotation.transform(new Vector3f(origin));
             var localDirection = rotation.transform(new Vector3f(direction));
             for (var sector : Meshes.RINGS.get(index)) {

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="20">
+  <title>assembly</title>
+  <polyline stroke="#E2C58B" points="250.00,240.00 750.00,240.00 750.00,740.00 250.00,740.00 250.00,240.00"/>
+  <polyline stroke="#E0F1FF" points="500.00,90.00 500.00,410.00 590.00,500.00 500.00,590.00 410.00,500.00 500.00,410.00"/>
+  <polyline stroke="#E0F1FF" points="160.00,625.00 840.00,625.00"/>
+</svg>

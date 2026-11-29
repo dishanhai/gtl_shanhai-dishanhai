@@ -1,12 +1,15 @@
 package com.dishanhai.gt_shanhai.client.renderer.machine;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 
@@ -15,6 +18,7 @@ import org.gtlcore.gtlcore.utils.RenderUtil;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineMachine;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialSphereStyle;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
 
 import java.util.function.Consumer;
 
@@ -75,6 +79,59 @@ public class PrimordialOmegaEngineRenderer extends AbstractRingRenderer {
         } else {
             PrimordialUniverseSphereRenderer.render(smoothTick, facing, poseStack);
         }
+        renderCausalField(machine, blockEntity, facing, partialTick, poseStack, buffer);
+    }
+
+    private static void renderCausalField(MetaMachine machine, BlockEntity blockEntity, Direction facing,
+                                          float partialTick, PoseStack poses, MultiBufferSource buffers) {
+        var client = Minecraft.getInstance();
+        if (!(machine instanceof PrimordialOmegaEngineMachine engine) || client.screen != null
+                || blockEntity.getLevel() == null) return;
+        var center = PrimordialSphereAnchor.center(facing);
+        var camera = client.gameRenderer.getMainCamera().getPosition();
+        var pos = blockEntity.getBlockPos();
+        double distance = camera.distanceToSqr(pos.getX() + center.x, pos.getY() + center.y, pos.getZ() + center.z);
+        if (distance > 96 * 96) return;
+        boolean running = engine.getRecipeLogic().isWorking();
+        boolean reduced = UiPreferences.configured().reducedMotion();
+        int segments = distance < 36 * 36 ? 48 : 24;
+        float phase = reduced ? 0 : ((blockEntity.getLevel().getGameTime() % 160) + partialTick) / 160f;
+        poses.pushPose();
+        try {
+            poses.translate(center.x, center.y, center.z);
+            var pose = poses.last();
+            var lines = buffers.getBuffer(RenderType.lines());
+            for (int i = 0; i < segments; i++) {
+                double a = i * Math.TAU / segments;
+                double b = (i + 1) * Math.TAU / segments;
+                int alpha = 122;
+                if (running && !reduced) alpha += (int) (105 * Math.max(0, Math.cos(2 * a - phase * Math.TAU)));
+                fieldLine(lines, pose, (float) (5.2 * Math.cos(a)), (float) (1.1 * Math.sin(a)),
+                        (float) (5.2 * Math.sin(a)), (float) (5.2 * Math.cos(b)),
+                        (float) (1.1 * Math.sin(b)), (float) (5.2 * Math.sin(b)), 92, 151, 230, alpha);
+            }
+            if (running && segments == 48) {
+                // One marker per surveyed axis. Runtime thread counts never allocate render instances.
+                for (int i = 0; i < 4; i++) {
+                    double angle = (i / 4.0 + phase) * Math.TAU;
+                    float x = (float) (6.1 * Math.cos(angle)), z = (float) (6.1 * Math.sin(angle));
+                    fieldLine(lines, pose, x - .34f, 0, z, x, .58f, z, 226, 197, 139, 214);
+                    fieldLine(lines, pose, x, .58f, z, x + .34f, 0, z, 226, 197, 139, 214);
+                }
+            }
+        } finally {
+            poses.popPose();
+        }
+    }
+
+    private static void fieldLine(VertexConsumer lines, PoseStack.Pose pose, float x, float y, float z,
+                                  float xx, float yy, float zz, int red, int green, int blue, int alpha) {
+        float dx = xx - x, dy = yy - y, dz = zz - z;
+        float scale = 1f / (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        lines.vertex(pose.pose(), x, y, z).color(red, green, blue, alpha)
+                .normal(pose.normal(), dx * scale, dy * scale, dz * scale).endVertex();
+        lines.vertex(pose.pose(), xx, yy, zz).color(red, green, blue, alpha)
+                .normal(pose.normal(), dx * scale, dy * scale, dz * scale).endVertex();
     }
 
     private static int moduleSlotBonusOf(MetaMachine machine) {

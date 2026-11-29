@@ -8,12 +8,40 @@ import java.util.function.ToIntFunction;
 public final class ShanhaiLoadingLayout {
     private ShanhaiLoadingLayout() {}
 
+    static Genesis genesis(int width, int height) {
+        int small = Math.clamp(Math.round(Math.min(height * .021f, width * .036f)), 6, 24);
+        int title = Math.round(height * .066f);
+        int stageTop = Math.max(title + small * 4, Math.round(height * .17f));
+        int stageBottom = Math.round(height * .56f);
+        int name = stageBottom + Math.round(height * .008f);
+        int nameSize = Math.clamp(Math.round(Math.min(height * .045f, width * .074f)), 10, 60);
+        int english = name + Math.round(nameSize * 1.34f);
+        int era = english + Math.round(small * 1.75f);
+        int creed = era + Math.round(small * 1.70f);
+        int gaugeWidth = Math.round(Math.min(width * .84f, Math.max(width * .48f, small * 29f)));
+        int gaugeY = Math.max(creed + small * 2, Math.round(height * .895f));
+        gaugeY = Math.min(gaugeY, height - Math.round(small * 2.6f));
+        return new Genesis(title, stageTop, stageBottom, name, english, era, creed, nameSize, small,
+                (width - gaugeWidth) / 2, gaugeWidth, gaugeY);
+    }
+
+    record Genesis(int titleY, int stageTop, int stageBottom, int nameY, int englishY, int eraY, int creedY,
+                   int nameSize, int size, int gaugeLeft, int gaugeWidth, int gaugeY) {
+        float markSide(int width) { return Math.min(width * .62f, (stageBottom - stageTop) * .88f); }
+    }
+
     /** 原生 GUI 座標，小視窗改排版而不縮字。 */
     public static GlassPanel glassPanel(int guiWidth, int guiHeight) {
+        return glassPanel(guiWidth, guiHeight, false);
+    }
+
+    static GlassPanel glassPanel(int guiWidth, int guiHeight, boolean showArtwork) {
         int margin = guiHeight < 240 ? 10 : 16;
         int width = Math.max(1, Math.min(760, guiWidth - margin * 2));
         int height = Math.max(1, Math.min(440, guiHeight - margin * 2));
-        int x = (guiWidth - width) / 2, y = (guiHeight - height) / 2;
+        boolean side = showArtwork && guiWidth >= 370 && (long) guiWidth * 10 >= (long) guiHeight * 14;
+        if (side) width = Math.min(width, Math.max(215, Math.round(guiWidth * .46f)));
+        int x = side ? margin : (guiWidth - width) / 2, y = (guiHeight - height) / 2;
         int padding = width >= 560 ? 18 : 12;
         int rail = width >= 560 ? 128 : 0;
         int header = height >= 220 ? 56 : 44;

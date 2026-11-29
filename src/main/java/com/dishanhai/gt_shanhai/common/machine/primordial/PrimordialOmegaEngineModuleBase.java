@@ -1018,21 +1018,31 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
     private WidgetGroup mainPage;
 
     @Override
+    public com.lowdragmc.lowdraglib.gui.modular.ModularUI createUI(net.minecraft.world.entity.player.Player player) {
+        if (!PrimordialIdentity.isProjectDevice(getDefinition().getId())) return super.createUI(player);
+        return new com.lowdragmc.lowdraglib.gui.modular.ModularUI(MAIN_PAGE_WIDTH, MAIN_PAGE_HEIGHT, this, player)
+                .widget(new com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame(this));
+    }
+
+    @Override
     public Widget createUIWidget() {
         WidgetGroup page = new WidgetGroup(0, 0, MAIN_PAGE_WIDTH, MAIN_PAGE_HEIGHT);
-        page.setBackground(GuiTextures.BACKGROUND_INVERSE);
+        boolean omega = PrimordialIdentity.isProjectDevice(getDefinition().getId());
+        page.setBackground(omega ? com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame.panelTexture()
+                : GuiTextures.BACKGROUND_INVERSE);
         this.mainPage = page;
 
         int textWidth = mainStatusTextWidth();
         DraggableScrollableWidgetGroup text = new DraggableScrollableWidgetGroup(4, 4, textWidth, 117);
-        text.setBackground(getScreenTexture());
+        text.setBackground(omega ? com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame.panelTexture() : getScreenTexture());
         boolean remote = getLevel() != null && getLevel().isClientSide;
         text.addWidget(new ComponentPanelWidget(4, 5, this::addDisplayText)
                 .textSupplier(remote ? null : this::addDisplayText)
                 .setMaxWidthLimit(Math.max(40, textWidth - 8))
                 .clickHandler(this::handleDisplayClick));
         page.addWidget(text);
-        page.addWidget(new ImageWidget(MAIN_COLUMN_X, 4, MAIN_COLUMN_WIDTH, 117, GuiTextures.DISPLAY));
+        page.addWidget(new ImageWidget(MAIN_COLUMN_X, 4, MAIN_COLUMN_WIDTH, 117,
+                omega ? com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame.panelTexture() : GuiTextures.DISPLAY));
 
         if (showsModuleAndThreadSlots()) {
             addLabeledStorageSlot(page, moduleSlot.storage, page.getSize().width - 30, page.getSize().height - 68, "§6物质",
@@ -1468,9 +1478,11 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
      * gtmthings 未加载、UUID 未解析或反射失败时返回 null，调用方直接跳过该行显示。
      */
     public java.math.BigInteger getWirelessGridEnergy() {
-        if (WIRELESS_GET_USER_EU == null) return null;
-        UUID uuid = resolveWirelessGridUuid();
-        if (uuid == null) return null;
+        return readWirelessGridEnergy(resolveWirelessGridUuid());
+    }
+
+    static java.math.BigInteger readWirelessGridEnergy(UUID uuid) {
+        if (WIRELESS_GET_USER_EU == null || uuid == null) return null;
         try {
             Object total = WIRELESS_GET_USER_EU.invoke(null, uuid);
             return total instanceof java.math.BigInteger bigTotal ? bigTotal : null;

@@ -1,0 +1,14 @@
+{
+  "blend": {"func":"add","srcrgb":"srcalpha","dstrgb":"1-srcalpha","srcalpha":"one","dstalpha":"1-srcalpha"},
+  "vertex": "gt_shanhai:star_lifter_tooltip",
+  "fragment": "gt_shanhai:brand_loading",
+  "attributes": ["Position", "UV0"],
+  "samplers": [],
+  "uniforms": [
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Viewport","type":"float","count":4,"values":[1,1,1,0]},
+    {"name":"Scene","type":"float","count":4,"values":[0,1,-1,7]},
+    {"name":"Accent","type":"float","count":4,"values":[0.40,0.69,0.96,1]}
+  ]
+}

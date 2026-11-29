@@ -1,0 +1,17 @@
+{
+  "vertex": "gt_shanhai:star_lifter_refraction",
+  "fragment": "gt_shanhai:star_lifter_refraction",
+  "attributes": ["Position"],
+  "samplers": [{"name":"SceneColor"}, {"name":"SceneDepth"}],
+  "uniforms": [
+    {"name":"ClipRect", "type":"float", "count":4, "values":[-1,-1,1,1]},
+    {"name":"CopyRect", "type":"float", "count":4, "values":[0,0,1,1]},
+    {"name":"TextureSize", "type":"float", "count":2, "values":[1,1]},
+    {"name":"Lens", "type":"float", "count":4, "values":[0,0,1,1]},
+    {"name":"Field", "type":"float", "count":4, "values":[0,1,0,1]},
+    {"name":"Node0", "type":"float", "count":3, "values":[0,0,0]},
+    {"name":"Node1", "type":"float", "count":3, "values":[0,0,0]},
+    {"name":"Node2", "type":"float", "count":3, "values":[0,0,0]},
+    {"name":"Node3", "type":"float", "count":3, "values":[0,0,0]}
+  ]
+}

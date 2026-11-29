@@ -6,5 +6,8 @@
   "mixins": [
     "Ae2wtlibTerminalRegistrationMixin",
     "StarLifterRadiumCollisionMixin"
+  ],
+  "client": [
+    "StellarJadeRecipeOutputMixin"
   ]
 }

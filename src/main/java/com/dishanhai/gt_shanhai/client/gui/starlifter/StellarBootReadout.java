@@ -13,10 +13,10 @@ final class StellarBootReadout {
     StellarBootReadout(Font font, int width) {
         int usable = width - 12;
         target = label(font, "target", usable);
-        brand = StellarHudReadout.label(font, CuhiIdentity.name(), usable);
+        brand = StellarHudReadout.label(font, UuhiIdentity.name(), usable);
         english = label(font, "wordmark", usable);
-        division = StellarHudReadout.label(font, CuhiIdentity.division(), usable);
-        motto = StellarHudReadout.label(font, CuhiIdentity.motto(), usable);
+        division = StellarHudReadout.label(font, UuhiIdentity.division(), usable);
+        motto = StellarHudReadout.label(font, UuhiIdentity.motto(), usable);
         terminal = label(font, "terminal", usable);
         display = label(font, "display", usable);
         profile = label(font, "profile", usable);

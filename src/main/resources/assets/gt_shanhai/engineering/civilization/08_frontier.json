@@ -1,0 +1,6 @@
+{
+  "entries": [
+    {"code": "UU-ARC-DECL-01", "key": "declaration", "status": "PUBLIC", "gate": "EXTRACTED"},
+    {"code": "UU-SIG-01", "key": "unknown_signal", "status": "PARTIAL", "gate": "LINKED"}
+  ]
+}

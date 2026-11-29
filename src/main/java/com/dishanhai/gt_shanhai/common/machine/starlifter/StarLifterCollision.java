@@ -70,7 +70,7 @@ final class StarLifterCollision {
             this.gameTime = gameTime;
             starRadius = StarLifterGeometry.STAR_RADIUS * StarLifterGeometry.photosphereScale(
                     installation.visual().reserveFraction(gameTime));
-            double ticks = gameTime - installation.startTick();
+            double ticks = installation.ringTicks(gameTime);
             var heading = new Quaternionf().rotationY((float) Math.toRadians(installation.heading()));
             inverse = StarLifterGeometry.RINGS.stream()
                     .map(ring -> new Matrix3d().rotation(new Quaternionf(heading).mul(ring.orientation(ticks))).transpose())

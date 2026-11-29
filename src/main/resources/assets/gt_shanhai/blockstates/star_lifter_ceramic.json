@@ -1,7 +1,44 @@
 {
   "variants": {
-    "": {
-      "model": "gt_shanhai:block/star_lifter_ceramic"
-    }
+    "stellar_tier=1": [
+      {
+        "model": "gt_shanhai:block/star_lifter_ceramic",
+        "weight": 2
+      },
+      {
+        "model": "gt_shanhai:block/star_lifter/ceramic_seam",
+        "weight": 3
+      }
+    ],
+    "stellar_tier=2": [
+      {
+        "model": "gt_shanhai:block/star_lifter/ceramic_2",
+        "weight": 2
+      },
+      {
+        "model": "gt_shanhai:block/star_lifter/ceramic_seam_2",
+        "weight": 3
+      }
+    ],
+    "stellar_tier=3": [
+      {
+        "model": "gt_shanhai:block/star_lifter/ceramic_3",
+        "weight": 2
+      },
+      {
+        "model": "gt_shanhai:block/star_lifter/ceramic_seam_3",
+        "weight": 3
+      }
+    ],
+    "stellar_tier=4": [
+      {
+        "model": "gt_shanhai:block/star_lifter/ceramic_4",
+        "weight": 2
+      },
+      {
+        "model": "gt_shanhai:block/star_lifter/ceramic_seam_4",
+        "weight": 3
+      }
+    ]
   }
 }

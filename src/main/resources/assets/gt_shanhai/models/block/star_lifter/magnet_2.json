@@ -1,0 +1,6 @@
+{
+  "parent": "gt_shanhai:block/star_lifter_magnet",
+  "textures": {
+    "all": "gt_shanhai:block/star_lifter/magnet_2"
+  }
+}

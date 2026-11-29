@@ -20,13 +20,15 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StarLifterStructureTest {
+    private static final String LEGACY_RESOURCE = "multiblock/star_lifter.bin";
+
     @Test
     void jsonMatchesTheGtlBinaryAndUsesOnlyDefinedPredicates() throws Exception {
         try (var stream = getClass().getResourceAsStream("/assets/gt_shanhai/multiblock/star_lifter.json")) {
             assertNotNull(stream);
             var json = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
             var aisles = json.getAsJsonArray("aisles");
-            var binary = StructureResourceLoader.INSTANCE.loadAisles$gtladditions(StarLifterStructure.RESOURCE,
+            var binary = StructureResourceLoader.INSTANCE.loadAisles$gtladditions(LEGACY_RESOURCE,
                     StarLifterStructure.ID);
             var symbols = Set.of(' ', '.', '~', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M',
                     'b', 'c', 'd', 'e', 'f', 'g', 'h');
@@ -34,6 +36,7 @@ class StarLifterStructureTest {
             int interfaces = 0;
             int air = 0;
             int blocks = 0;
+            var products = new java.util.HashMap<Character, Integer>();
             assertEquals(aisles.size(), binary.length);
             for (int z = 0; z < binary.length; z++) {
                 var rows = aisles.get(z).getAsJsonArray();
@@ -47,7 +50,10 @@ class StarLifterStructureTest {
                         if (symbol == '~') controllers++;
                         if (symbol == 'K') interfaces++;
                         if (symbol == '.') air++;
-                        else if (symbol != ' ') blocks++;
+                        else if (symbol != ' ') {
+                            blocks++;
+                            products.merge(Character.toUpperCase(symbol), 1, Integer::sum);
+                        }
                     }
                 }
             }
@@ -59,12 +65,14 @@ class StarLifterStructureTest {
             var size = json.getAsJsonArray("size");
             assertEquals(new StarLifterStructure.Specifications(size.get(0).getAsInt(), size.get(1).getAsInt(),
                     size.get(2).getAsInt(), blocks, interfaces), StarLifterStructure.specifications());
+            products.forEach((symbol, count) -> assertEquals(count.intValue(), StarLifterStructure.templateCount(symbol),
+                    "Dossier positions for " + symbol));
         }
     }
 
     @Test
     void cabinStaysSolidAndOutsideTheContinuousRingSweep() {
-        var aisles = StructureResourceLoader.INSTANCE.loadAisles$gtladditions(StarLifterStructure.RESOURCE,
+        var aisles = StructureResourceLoader.INSTANCE.loadAisles$gtladditions(LEGACY_RESOURCE,
                 StarLifterStructure.ID);
         var fixed = new java.util.LinkedHashMap<BlockPos, Double>();
         var expectedPreview = new java.util.HashMap<BlockPos, Character>();
@@ -199,7 +207,7 @@ class StarLifterStructureTest {
     @Test
     void switchesRebuildExactlyTheSectionsThatContainMovableBlocks() {
         var controller = new BlockPos(602, 204, 514);
-        var aisles = StructureResourceLoader.INSTANCE.loadAisles$gtladditions(StarLifterStructure.RESOURCE,
+        var aisles = StructureResourceLoader.INSTANCE.loadAisles$gtladditions(LEGACY_RESOURCE,
                 StarLifterStructure.ID);
         for (var front : Direction.Plane.HORIZONTAL) {
             var center = StarLifterStructure.center(controller, front);

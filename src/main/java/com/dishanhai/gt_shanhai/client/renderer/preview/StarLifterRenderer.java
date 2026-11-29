@@ -2,7 +2,9 @@ package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterBootTimeline;
 
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterVisual;
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterFx;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.blackhole.BlackHoleIris;
@@ -66,7 +68,7 @@ public final class StarLifterRenderer {
     private static final int ALL_RINGS = (1 << StarLifterGeometry.RINGS.size()) - 1;
 
     private record Preview(ClientLevel level, StarLifterInstallation installation) {}
-    private record Effects(Matrix4f pose, Quaternionf heading, Vec3 eye, double ticks, boolean plasma, boolean clasp,
+    private record Effects(String name, Matrix4f pose, Quaternionf heading, Vec3 eye, double ticks, boolean plasma, boolean clasp,
                            int ringMask, StarLifterEffects.Activity activity) {}
     private record DeferredEffects(ClientLevel level, List<Effects> instances, Matrix4f modelView, Matrix4f projection,
                                    VertexSorting sorting, Vec3 cameraUp) {}
@@ -83,6 +85,7 @@ public final class StarLifterRenderer {
     private static Preview preview;
     private static Buffers meshes;
     private static DeferredEffects deferred;
+    private static ClientLevel budgetLevel;
 
     private StarLifterRenderer() {}
 
@@ -104,7 +107,29 @@ public final class StarLifterRenderer {
                     preview = null;
                     ctx.getSource().sendSuccess(() -> Component.translatable("gt_shanhai.star_lifter.preview.hidden"), false);
                     return 1;
-                }))));
+                }))
+                .then(Commands.literal("fx").executes(ctx -> diagnostics(ctx.getSource())))));
+    }
+
+    private static int diagnostics(CommandSourceStack source) {
+        var client = Minecraft.getInstance();
+        var level = client.level;
+        if (level == null) return 0;
+        var eye = client.gameRenderer.getMainCamera().getPosition();
+        var nearest = StarLifterWorld.installations(level).stream()
+                .min(java.util.Comparator.comparingDouble(installation -> installation.center().distanceToSqr(eye)));
+        var installation = nearest.orElse(preview == null ? null : preview.installation());
+        if (installation == null) {
+            source.sendFailure(Component.translatable("gt_shanhai.star_lifter.fx.none"));
+            return 0;
+        }
+        var state = installation.visual();
+        long tick = level.getGameTime();
+        source.sendSuccess(() -> Component.translatable("gt_shanhai.star_lifter.fx.status",
+                installation.name(), state.stage(tick).name(),
+                String.format(java.util.Locale.ROOT, "%.3f", state.ringSpeed(tick)),
+                Math.round(100 * state.charge(tick)), StarLifterQualityBudget.diagnostics()), false);
+        return 1;
     }
 
     private static int show(CommandSourceStack source, Vec3 center, float radius, float heading) {
@@ -119,14 +144,19 @@ public final class StarLifterRenderer {
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         preview = null;
         deferred = null;
+        budgetLevel = null;
         StarLifterWorld.clearClient();
         StarLifterTerminalPreview.closeFrame();
         StarLifterProfile.finish();
+        StarLifterQualityBudget.release();
+        StarLifterRefraction.release();
+        StarLifterMaterialRender.release();
     }
 
     @SubscribeEvent
     public static void onShutdown(GameShuttingDownEvent event) {
         StarLifterProfile.finish();
+        StarLifterQualityBudget.release();
         release();
     }
 
@@ -152,6 +182,11 @@ public final class StarLifterRenderer {
         deferred = null;
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return;
+        if (budgetLevel != level) {
+            StarLifterQualityBudget.release();
+            StarLifterMaterialRender.release();
+            budgetLevel = level;
+        }
         var installations = StarLifterWorld.installations(level);
         if (preview != null) {
             if (preview.level() != level) {
@@ -194,7 +229,8 @@ public final class StarLifterRenderer {
         prepareMeshes();
         double gameTick = level.getGameTime() + (double) event.getPartialTick();
         double ticks = level.getGameTime() - installation.startTick() + (double) event.getPartialTick();
-        var activity = StarLifterEffects.Activity.at(installation.visual(), gameTick);
+        double ringTicks = installation.ringTicks(gameTick);
+        var activity = StarLifterEffects.Activity.at(installation.visual(), gameTick, ringTicks, installation);
         Vec3 eye = relative.scale(-1.0 / installation.radius());
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
@@ -205,9 +241,18 @@ public final class StarLifterRenderer {
             Vec3 center = installation.center();
             double extent = installation.radius() * StarLifterGeometry.STAR_RADIUS * (plasma ? 1.62 : 1.0);
             boolean starVisible = event.getFrustum().isVisible(bounds(center, extent, extent, extent));
-            int rings = drawStructure(pose, event, installation, ticks, heading, starVisible && !plasma, activity);
+            var materialMotion = StarLifterMaterialRender.animation(installation, installation.visual(), gameTick, ringTicks,
+                    StarLifterMaterialRender.detail(Math.max(0, relative.length() - installation.radius())));
+            int rings = drawStructure(pose, event, level, installation, gameTick, ringTicks, heading, starVisible && !plasma,
+                    clasp && installation.fixedMaterialsLoaded(level), activity, materialMotion);
+            var target = Minecraft.getInstance().getMainRenderTarget();
+            float diameter = (float) (target.viewHeight * Math.abs(event.getProjectionMatrix().m11())
+                    / Math.max(.1, eye.length()));
+            float detail = Math.clamp((diameter - 30) / 120, 0, StarLifterVisual.WORLD_DETAIL.enabled() ? 4 : 1);
+            StarLifterRig.draw(pose.last().pose(), event.getProjectionMatrix(), heading, activity, ticks,
+                    detail, rings, installation.radius(), materialMotion);
             if (plasma && starVisible || rings != 0 && StarLifterVisual.WORLD_COLLECTORS.enabled() || clasp) {
-                visible.add(new Effects(new Matrix4f(pose.last().pose()), heading, eye, ticks, plasma && starVisible,
+                visible.add(new Effects(installation.name(), new Matrix4f(pose.last().pose()), heading, eye, ticks, plasma && starVisible,
                         clasp, rings, activity));
             }
         } finally {
@@ -247,17 +292,36 @@ public final class StarLifterRenderer {
     private static void drawEffects(List<Effects> instances, Matrix4f projection, Vec3 cameraUp) {
         boolean collectors = StarLifterVisual.WORLD_COLLECTORS.enabled();
         boolean detail = StarLifterVisual.WORLD_DETAIL.enabled();
-        for (Effects effects : instances) {
-            if (effects.plasma()) {
-                StarLifterEffects.drawPlasma(meshes.plasma(), effects.pose(), projection, effects.eye(), cameraUp,
-                        effects.heading(), effects.ticks(), collectors ? effects.activity() : effects.activity().withoutOperations());
+        if (instances.size() > 1) instances.sort(java.util.Comparator.comparingDouble(e -> e.eye().lengthSqr()));
+        StarLifterQualityBudget.begin(System.nanoTime());
+        StarLifterQualityBudget.startSubmission();
+        try {
+            var target = Minecraft.getInstance().getMainRenderTarget();
+            int height = target.viewHeight;
+            for (int rank = instances.size() - 1; rank >= 0; rank--) {
+                var effects = instances.get(rank);
+                double distance = effects.eye().length();
+                double diameter = height * Math.abs(projection.m11()) / Math.max(.1, distance);
+                float quality = StarLifterQualityBudget.detail(effects.name(), diameter, distance, rank, detail);
+                if (effects.plasma()) {
+                    var activity = effects.activity();
+                    if (rank == 0 && quality > 1.35f && Minecraft.getInstance().screen == null
+                            && StarLifterFx.REFRACTION.enabled() && StarLifterFx.CONTAINMENT.enabled()
+                            && StarLifterQualityBudget.canRefract()) {
+                        float transientField = activity.wave() * (1 - activity.wave());
+                        float grade = Math.clamp((activity.engineeringTier() - 2) / 2, 0, 1);
+                        float strength = Math.clamp((quality - 1.35f) * .72f, 0, 1) * grade
+                                * Math.max(activity.curvature(), transientField * .85f) * activity.reconstruction().fieldGain();
+                        StarLifterRefraction.draw(target, effects.pose(), projection, effects.heading(), activity, strength);
+                    }
+                    StarLifterEffects.drawPlasma(meshes.plasma(), effects.pose(), projection, effects.eye(), cameraUp,
+                            effects.heading(), effects.ticks(), effects.activity(), 1, quality);
+                }
+                StarLifterEffects.drawCollectors(effects.pose(), projection, effects.heading(), effects.ticks(), effects.activity(),
+                        quality, effects.ringMask(), effects.plasma(), effects.clasp(), collectors);
             }
-            double distanceSqr = effects.eye().lengthSqr();
-            double inner = instances.size() > 4 ? 1.36 : 1.9;
-            var quality = distanceSqr > 3.6 * 3.6 ? StarLifterStreams.Quality.FAR
-                    : detail && distanceSqr <= inner * inner ? StarLifterStreams.Quality.NEAR : StarLifterStreams.Quality.MEDIUM;
-            StarLifterEffects.drawCollectors(effects.pose(), projection, effects.heading(), effects.ticks(), effects.activity(),
-                    quality, effects.ringMask(), effects.plasma(), effects.clasp(), collectors);
+        } finally {
+            StarLifterQualityBudget.endSubmission();
         }
     }
 
@@ -274,6 +338,8 @@ public final class StarLifterRenderer {
         float bootMs = StarLifterBootTimeline.cueTime(scene.bootScan());
         float starLight = .06f + .94f * StarLifterBootTimeline.starLight(bootMs);
         int ring = scene.ring();
+        var materialMotion = StarLifterMaterialRender.animation(scene.installation(), scene.visual(), scene.gameTick(),
+                scene.ringTicks(), quality == StarLifterStreams.Quality.FAR ? 1 : 4);
         var orientation = Axis.YP.rotationDegrees(scene.heading());
         int draws = 0, vertices = 0;
         SURFACE.setupRenderState();
@@ -293,6 +359,9 @@ public final class StarLifterRenderer {
                     previousSampler = samples.bindAtlas(RenderSystem.getShaderTexture(0));
                     observation.safeGetUniform("ObservationLight").set(scene.light());
                     observation.safeGetUniform("Engineering").set(scene.engineering());
+                    observation.safeGetUniform("WorldSurface").set(0);
+                    StarLifterMaterialRender.apply(observation, scene.installation(), scene.materialTier(), scene.visual(),
+                            scene.gameTick(), materialMotion);
                 }
                 var structure = new Matrix4f(view).rotate(orientation);
                 float fixture = StarLifterBootTimeline.ringMaterial(bootMs, 0);
@@ -303,6 +372,7 @@ public final class StarLifterRenderer {
                         observation.safeGetUniform("RingSweep").set(1f);
                         observation.safeGetUniform("MaterialSweep").set(fixture);
                         observation.safeGetUniform("SelectionSweep").set(1f);
+                        StarLifterMaterialRender.surface(observation, -1);
                     }
                     fixed.bind();
                     fixed.drawWithShader(structure, projection, shader);
@@ -316,6 +386,7 @@ public final class StarLifterRenderer {
                         observation.safeGetUniform("RingSweep").set(sweep);
                         observation.safeGetUniform("MaterialSweep").set(StarLifterBootTimeline.ringMaterial(bootMs, i));
                         observation.safeGetUniform("SelectionSweep").set(i == ring && scene.selection() > .01f ? scene.selectionSweep() : 1);
+                        StarLifterMaterialRender.surface(observation, i);
                     }
                     float weight = i == ring ? scene.selection() : -scene.selection();
                     float shade = (1 - .52f * scene.stellar() - .20f * scene.transport()) * (1 + .22f * weight);
@@ -324,7 +395,7 @@ public final class StarLifterRenderer {
                     var mesh = meshes.rings()[i];
                     mesh.buffer().bind();
                     mesh.buffer().drawWithShader(new Matrix4f(structure)
-                            .rotate(StarLifterGeometry.RINGS.get(i).orientation(scene.ticks())), projection, shader);
+                            .rotate(StarLifterGeometry.RINGS.get(i).orientation(scene.ringTicks())), projection, shader);
                     draws++;
                     vertices += mesh.vertices();
                 }
@@ -336,27 +407,33 @@ public final class StarLifterRenderer {
             SURFACE.clearRenderState();
         }
         StarLifterProfile.draw(profile, draws, vertices, 0);
+        int ringMask = starOnly ? 0 : wholeStructure ? ALL_RINGS : 1 << ring;
+        boolean initialized = bootMs >= StarLifterBootTimeline.HANDOFF;
+        if (initialized) StarLifterRig.draw(view, projection, orientation, activity, scene.ticks(), quality.ordinal(), ringMask,
+                scene.installation() == null ? StarLifterGeometry.DEFAULT_RADIUS : scene.installation().radius(),
+                materialMotion);
         if (plasma) {
             // Panning an orthographic view shifts the image without changing the sight direction.
             var eye = new Vec3(scene.perspective()
                     ? view.originAffine(new Vector3f()) : view.positiveZ(new Vector3f()).mul(-view.m32()));
             var up = new Vec3(view.positiveY(new Vector3f()));
-            StarLifterEffects.drawPlasma(meshes.plasma(), view, projection, eye, up, orientation, scene.ticks(), activity, starLight);
+            StarLifterEffects.drawPlasma(meshes.plasma(), view, projection, eye, up, orientation, scene.ticks(), activity, starLight,
+                    quality == StarLifterStreams.Quality.FAR ? 0 : 2);
         }
         // Keep the terminal's light contribution separate from the geometry coverage mask.
         RenderSystem.colorMask(true, true, true, false);
-        int ringMask = starOnly ? 0 : wholeStructure ? ALL_RINGS : 1 << ring;
-        boolean initialized = bootMs >= StarLifterBootTimeline.HANDOFF;
         StarLifterEffects.drawCollectors(view, projection, orientation, scene.ticks(),
-                initialized ? activity : activity.withoutOperations(), quality, initialized ? ringMask : 0,
+                initialized ? activity : activity.withoutOperations(), quality.ordinal(), initialized ? ringMask : 0,
                 plasma && bootMs >= 2260, wholeStructure && initialized, !starOnly && initialized);
     }
 
-    private static int drawStructure(PoseStack pose, RenderLevelStageEvent event, StarLifterInstallation installation,
-                                     double ticks, Quaternionf heading, boolean drawStar, StarLifterEffects.Activity activity) {
+    private static int drawStructure(PoseStack pose, RenderLevelStageEvent event, ClientLevel level, StarLifterInstallation installation,
+                                     double gameTick, double ticks, Quaternionf heading, boolean drawStar, boolean fixedVisible,
+                                     StarLifterEffects.Activity activity, StarLifterMaterialRender.Animation motion) {
         int rings = 0;
         pose.pushPose();
         SURFACE.setupRenderState();
+        int previousSampler = -1;
         try (var profile = StarLifterProfile.begin("DynamicRings", true)) {
             ShaderInstance shader = RenderSystem.getShader();
             if (shader == null) return 0;
@@ -367,21 +444,40 @@ public final class StarLifterRenderer {
                 }
             }
             pose.mulPose(heading);
+            ShaderInstance material = StarLifterTerminalPreview.materialShader();
+            if (material != null) {
+                shader = material;
+                previousSampler = StarLifterMaterialRender.bindWorldAtlas(RenderSystem.getShaderTexture(0));
+                StarLifterMaterialRender.apply(material, installation, 1, installation.visual(), gameTick, motion);
+                material.safeGetUniform("WorldSurface").set(1);
+                material.safeGetUniform("ObservationLight").set(.46f - .022f * level.getSkyDarken());
+            }
             for (int i = 0; i < meshes.rings().length; i++) {
                 var mesh = meshes.rings()[i];
                 var orientation = StarLifterGeometry.RINGS.get(i).orientation(ticks);
-                if (!ringVisible(event, installation, mesh, heading, orientation)) continue;
+                if (!ringVisible(event, installation, mesh, i, heading, orientation)) continue;
                 rings |= 1 << i;
                 pose.pushPose();
                 try {
                     pose.mulPose(orientation);
+                    if (material != null) StarLifterMaterialRender.surface(material, i);
                     draw(mesh, pose, event, shader);
                     StarLifterProfile.draw(profile, 1, mesh.vertices(), 0);
                 } finally {
                     pose.popPose();
                 }
             }
+            if (material != null && fixedVisible && installation.materials() != null
+                    && motion.quality() > 0) {
+                StarLifterMaterialRender.surface(material, -1);
+                material.safeGetUniform("WorldSurface").set(2);
+                material.safeGetUniform("MaterialHeading").set(Math.round(installation.heading() / 90) & 3);
+                var fixture = StarLifterTerminalPreview.fixedMesh();
+                StarLifterMaterialRender.drawFixtures(fixture, material, pose.last().pose(), event.getProjectionMatrix());
+                StarLifterProfile.draw(profile, 1, 0, 0);
+            }
         } finally {
+            if (previousSampler >= 0) GL33.glBindSampler(0, previousSampler);
             VertexBuffer.unbind();
             SURFACE.clearRenderState();
             pose.popPose();
@@ -405,9 +501,10 @@ public final class StarLifterRenderer {
     }
 
     private static boolean ringVisible(RenderLevelStageEvent event, StarLifterInstallation installation, SurfaceMesh mesh,
-                                       Quaternionf heading, Quaternionf orientation) {
+                                       int ring, Quaternionf heading, Quaternionf orientation) {
         WORLD_ROTATION.set(heading).mul(orientation).transform(RING_NORMAL.set(0, 1, 0));
-        double radius = mesh.radius() * installation.radius(), height = mesh.halfHeight() * installation.radius();
+        double radius = mesh.radius() * installation.radius();
+        double height = Math.max(mesh.halfHeight(), .78 * StarLifterGeometry.RINGS.get(ring).height()) * installation.radius();
         return event.getFrustum().isVisible(bounds(installation.center(), extent(radius, height, RING_NORMAL.x),
                 extent(radius, height, RING_NORMAL.y), extent(radius, height, RING_NORMAL.z)));
     }
@@ -446,13 +543,13 @@ public final class StarLifterRenderer {
             sprites[surface.ordinal()] = atlas.apply(id);
         }
         SurfaceMesh[] rings = new SurfaceMesh[StarLifterGeometry.RINGS.size()];
-        SurfaceMesh star = bakeMesh(StarLifterGeometry::star, sprites);
+        SurfaceMesh star = bakeMesh(StarLifterGeometry::star, sprites, false);
         VertexBuffer plasma = null;
         try {
             plasma = StarLifterEffects.bakeSurface();
             for (int i = 0; i < rings.length; i++) {
                 int ring = i;
-                rings[i] = bakeMesh(mesh -> StarLifterGeometry.ring(ring, mesh), sprites);
+                rings[i] = bakeMesh(mesh -> StarLifterGeometry.ring(ring, mesh), sprites, true);
             }
             return new Buffers(star, plasma, rings);
         } catch (RuntimeException exception) {
@@ -464,7 +561,7 @@ public final class StarLifterRenderer {
     }
 
     private static SurfaceMesh bakeMesh(Consumer<StarLifterGeometry.Mesh> geometry,
-                                         TextureAtlasSprite[] sprites) {
+                                         TextureAtlasSprite[] sprites, boolean ring) {
         var bounds = new MeshBounds();
         var buffer = uploadMesh(DefaultVertexFormat.NEW_ENTITY, builder -> geometry.accept((surface, a, b, c, d) -> {
             bounds.include(a);
@@ -477,10 +574,12 @@ public final class StarLifterRenderer {
             Vec3 normal = side.cross(diagonal).normalize();
             int tone = surface == StarLifterGeometry.Surface.STELLAR ? 255
                     : (int) (213 + 34 * Math.max(0.0, normal.y()));
-            vertex(builder, a, sprite.getU0(), sprite.getV1(), normal, tone);
-            vertex(builder, b, sprite.getU1(), sprite.getV1(), normal, tone);
-            vertex(builder, c, sprite.getU1(), sprite.getV0(), normal, tone);
-            vertex(builder, d, sprite.getU0(), sprite.getV0(), normal, tone);
+            double arcRadius = .5 * (Math.hypot(a.x(), a.z()) + Math.hypot(c.x(), c.z()));
+            int light = ring ? ringMetricLight(arcRadius) : LightTexture.FULL_BRIGHT;
+            vertex(builder, a, sprite.getU0(), sprite.getV1(), normal, tone, surface.ordinal(), light);
+            vertex(builder, b, sprite.getU1(), sprite.getV1(), normal, tone, surface.ordinal(), light);
+            vertex(builder, c, sprite.getU1(), sprite.getV0(), normal, tone, surface.ordinal(), light);
+            vertex(builder, d, sprite.getU0(), sprite.getV0(), normal, tone, surface.ordinal(), light);
         }));
         return new SurfaceMesh(buffer, bounds.vertices, Math.sqrt(bounds.radiusSquared), bounds.halfHeight);
     }
@@ -502,8 +601,19 @@ public final class StarLifterRenderer {
 
     static void vertex(BufferBuilder builder, StarLifterGeometry.Point position,
                                float u, float v, Vec3 normal, int tone) {
-        builder.vertex(position.x(), position.y(), position.z()).color(tone, tone, tone, 255)
-                .uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT)
+        vertex(builder, position, u, v, normal, tone, 0, LightTexture.FULL_BRIGHT);
+    }
+
+    // entity_solid divides the light coordinates by 16 before its lightmap lookup.
+    static int ringMetricLight(double radius) {
+        int encoded = (int) Math.round(radius * 160);
+        return LightTexture.FULL_BRIGHT | (encoded & 15) | (encoded >> 4) << 16;
+    }
+
+    private static void vertex(BufferBuilder builder, StarLifterGeometry.Point position,
+                               float u, float v, Vec3 normal, int tone, int surface, int light) {
+        builder.vertex(position.x(), position.y(), position.z()).color(tone, tone - surface, tone, 255)
+                .uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
                 .normal((float) normal.x, (float) normal.y, (float) normal.z).endVertex();
     }
 
@@ -514,7 +624,9 @@ public final class StarLifterRenderer {
         @SubscribeEvent
         public static void registerShader(RegisterShadersEvent event) {
             StarLifterEffects.registerShader(event);
+            StarLifterRefraction.register(event);
             StarLifterStreams.register(event);
+            StarLifterRig.register(event);
             StarLifterTerminalPreview.register(event);
             StarLifterTerminalSky.register(event);
         }
@@ -523,18 +635,31 @@ public final class StarLifterRenderer {
         public static void reload(RegisterClientReloadListenersEvent event) {
             event.registerReloadListener((ResourceManagerReloadListener) resources -> {
                 if (RenderSystem.isOnRenderThread()) {
-                    release();
+                    reloadMeshes();
                 } else {
-                    RenderSystem.recordRenderCall(StarLifterRenderer::release);
+                    RenderSystem.recordRenderCall(StarLifterRenderer::reloadMeshes);
                 }
             });
         }
     }
 
+    private static void reloadMeshes() {
+        release();
+        // The block atlas has been applied. Upload immutable geometry under the reload screen,
+        // not on the first visible frame or when adaptive detail picks a new tier.
+        prepareMeshes();
+        StarLifterEffects.prepareCorona();
+        StarLifterStreams.prepareMeshes();
+        StarLifterRig.prepare();
+    }
+
     private static void release() {
+        StarLifterMaterialRender.release();
         StarLifterTerminalPreview.release();
         StarLifterStreams.release();
+        StarLifterRig.release();
         StarLifterEffects.release();
+        StarLifterRefraction.release();
         if (meshes != null) {
             meshes.close();
             meshes = null;
