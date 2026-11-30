@@ -904,6 +904,15 @@ public class MEStellarStockPartMachine extends MEDualHatchStockPartMachine
         return countConfigured(true);
     }
 
+    public boolean stocks(AEKey key) {
+        var slots = key instanceof AEFluidKey ? aeFluidHandler.getInventory() : aeItemHandler.getInventory();
+        for (var slot : slots) {
+            var config = slot.getConfig();
+            if (config != null && key.equals(config.what())) return true;
+        }
+        return false;
+    }
+
     @Override
     public int getAeStockedSlots() {
         return countStocked();

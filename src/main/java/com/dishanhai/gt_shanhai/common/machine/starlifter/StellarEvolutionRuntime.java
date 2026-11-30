@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEKey;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.gtladd.gtladditions.common.machine.multiblock.part.WirelessEnergyNetworkTerminalPartMachineBase;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableEnergyContainer;
@@ -32,6 +33,7 @@ final class StellarEvolutionRuntime {
     private int visualLoad;
     private int visualProgress;
     private boolean catalystsAligned;
+    private long catalystCheckTick = Long.MIN_VALUE;
     private final int[] collectorTiers = new int[StellarReserve.DEPTHS];
 
     int collectorInterlocks(int activeTier) {
@@ -54,6 +56,7 @@ final class StellarEvolutionRuntime {
 
     int visualLoad(long tick) { return visualMode(tick) == StarLifterVisualState.Mode.IDLE ? 0 : visualLoad; }
     int visualProgress(long tick) { return visualMode(tick) == StarLifterVisualState.Mode.IDLE ? 0 : visualProgress; }
+
     boolean recentlySettled(long tick) { return settledTick != Long.MIN_VALUE && tick - settledTick <= 4; }
     private static final int EXPORT_KEYS_PER_PASS = 12;
     private final StarLifterControllerMachine machine;
@@ -162,7 +165,10 @@ final class StellarEvolutionRuntime {
         var demand = BigInteger.valueOf(requested);
 
         // Buffer bounded tranches from the physical hatches so IO remains finite on every tick.
-        if (transferTick) catalystsAligned = plan.catalystsMatch(machine);
+        if (transferTick) {
+            catalystsAligned = plan.catalystsMatch(machine);
+            catalystCheckTick = tick;
+        }
         boolean aligned = catalystsAligned;
         if (transferTick && aligned) {
             importInputs(level, data, site, plan, recipe, demand);
@@ -273,6 +279,20 @@ final class StellarEvolutionRuntime {
                 remaining -= received;
                 if (remaining == 0) break;
             }
+            if (remaining > 0) {
+                for (var part : machine.getParts()) {
+                    var terminal = wirelessEnergyInput(part);
+                    if (terminal == null || terminal.getUUID() == null) continue;
+                    var energy = terminal.getEnergyContainer();
+                    long draw = Math.min(remaining, energy.getEnergyStored());
+                    if (draw <= 0) continue;
+                    journal.watchWireless(terminal.getUUID());
+                    long received = energy.removeEnergy(draw);
+                    if (received < 0 || received > draw) throw new IllegalStateException("Invalid wireless energy receipt");
+                    remaining -= received;
+                    if (remaining == 0) break;
+                }
+            }
             if (remaining == requested) return;
             site.stock.depositEnergy(requested - remaining);
             data.commit(level, DEBIT, journal);
@@ -283,6 +303,11 @@ final class StellarEvolutionRuntime {
         // The generic energy aggregate may include remote accounts with independent persistence.
         return part instanceof EnergyHatchPartMachine hatch && hatch.energyContainer.getInputVoltage() > 0
                 && hatch.energyContainer.getClass() == NotifiableEnergyContainer.class ? hatch : null;
+    }
+
+    private static WirelessEnergyNetworkTerminalPartMachineBase wirelessEnergyInput(IMultiPart part) {
+        return part instanceof WirelessEnergyNetworkTerminalPartMachineBase terminal
+                && terminal.getEnergyContainer().getHandlerIO() == IO.IN ? terminal : null;
     }
 
     private Configuration configure(StellarEvolutionRules rules, StellarStructureTiers structure,
@@ -472,16 +497,19 @@ final class StellarEvolutionRuntime {
         summary.putBoolean("online", formed);
         if (formed) {
             var parts = machine.getParts();
-            summary.putBoolean("missingEnergyHatch", parts.stream().noneMatch(part -> localEnergyHatch(part) != null));
+            summary.putBoolean("missingEnergyHatch", parts.stream().noneMatch(part ->
+                    localEnergyHatch(part) != null || wirelessEnergyInput(part) != null));
             var plan = harvest(level, site.harvestRecipe);
             if (plan != null) {
                 summary.putString("harvestName", plan.source().data.getString("channel"));
                 summary.putString("harvestId", site.harvestRecipe.toString());
                 if (stage >= StellarEvolutionConfig.harvestRecipes().getOrDefault(site.harvestRecipe, Integer.MAX_VALUE)) {
                     summary.putInt("harvestDuration", configure(rules, snapshot, research, plan).duration());
+                    summary.putBoolean("catalystMismatch", machine.isWorkingEnabled() && !catalystsAligned
+                            && catalystCheckTick >= level.getGameTime() - 4);
                 }
                 for (var key : plan.settlement().inputs().keySet()) {
-                    if (parts.stream().noneMatch(part -> StellarHarvestRecipe.supportsBufferedInput(part, key))) {
+                    if (parts.stream().noneMatch(part -> StellarHarvestRecipe.supportsInput(part, key))) {
                         summary.putBoolean(key instanceof AEFluidKey ? "missingFluidHatch" : "missingItemBus", true);
                     }
                 }
