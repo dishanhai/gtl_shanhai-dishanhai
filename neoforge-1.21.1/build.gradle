@@ -1,0 +1,74 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.148'
+    id 'org.jetbrains.kotlin.jvm' version '2.2.21'
+}
+
+group = 'com.dishanhai'
+version = '1.0.0'
+base { archivesName = 'uge-neoforge-1.21.1' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+kotlin {
+    jvmToolchain(21)
+    compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21 }
+    sourceSets.main.kotlin {
+        srcDir('../src/main/kotlin')
+        include('com/dishanhai/uge/**')
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        url = 'https://thedarkcolour.github.io/KotlinForForge/'
+        content { includeGroup 'thedarkcolour' }
+    }
+    maven {
+        url = 'https://maven.latvian.dev/releases/'
+        content { includeGroup 'dev.latvian.mods' }
+    }
+}
+
+neoForge {
+    version = '21.1.251'
+    runs {
+        client {
+            client()
+            gameDirectory = file('../tmp/ukd-neoforge-qa-20261130')
+        }
+    }
+    mods { uge_guide { sourceSet sourceSets.main } }
+}
+
+configurations {
+    guideRuntime
+    implementation.extendsFrom(guideRuntime)
+    additionalRuntimeClasspath.extendsFrom(guideRuntime)
+}
+
+def uiJar = providers.gradleProperty('shBetterUiNeoJar').orElse(
+        new File(rootDir, '../../SH-Better-UI/neoforge-1.21.1/build/libs/sh_better_ui-neoforge-1.21.1-1.0.14.jar').absolutePath)
+dependencies {
+    implementation files(uiJar)
+    implementation 'thedarkcolour:kotlinforforge-neoforge:5.10.0'
+    compileOnly('dev.latvian.mods:kubejs-neoforge:2101.7.2-build.381') { transitive = false }
+    compileOnly('dev.latvian.mods:rhino:2101.2.7-build.81') { transitive = false }
+    ['commonmark', 'commonmark-ext-gfm-tables', 'commonmark-ext-gfm-strikethrough',
+     'commonmark-ext-task-list-items', 'commonmark-ext-footnotes'].each {
+        guideRuntime "org.commonmark:${it}:0.30.0"
+    }
+    guideRuntime 'org.snakeyaml:snakeyaml-engine:2.9'
+    guideRuntime 'dev.harrel:json-schema:1.9.1'
+}
+
+tasks.named('processResources') {
+    from('../src/main/resources') {
+        include 'assets/gt_shanhai/guide/**', 'assets/gt_shanhai/lang/*.json', 'META-INF/licenses/harrel-json-schema.txt'
+    }
+}
+
+tasks.named('jar') {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from({ configurations.guideRuntime.collect { zipTree(it) } }) {
+        exclude 'META-INF/**', 'module-info.class'
+    }
+}
