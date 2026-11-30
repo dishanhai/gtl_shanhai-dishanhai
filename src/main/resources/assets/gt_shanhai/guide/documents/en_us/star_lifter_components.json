@@ -1,0 +1,28 @@
+{
+  "$schema": "ukn:schemas/knowledge_document",
+  "schemaVersion": 1,
+  "id": "gt_shanhai:star_lifter_components",
+  "title": "Star Lifter Components",
+  "department": "gt_shanhai:heavy_industries",
+  "knowledgeLevel": "K3",
+  "classification": "public",
+  "annotations": {
+    "gt_shanhai:terms/star_lifter_magnetic_coupling": {
+      "summary": "The magnetic couplers occupy defined positions in the structure template and contribute to ring stability.",
+      "targets": [
+        "doc:gt_shanhai:star_lifter#magnetic-coupling",
+        "svg:gt_shanhai:guide/shared/blueprints/star_lifter_coupling.svg#magnetic-coupling",
+        "model:gt_shanhai:star_lifter#ring-4/magnet",
+        "node:gt_shanhai:star_lifter/stellar_knowledge#magnetic-coupling",
+        "flow:gt_shanhai:star_lifter/stellar_operation#formation",
+        "recipe:gt_shanhai:stellar_deconstruction/stellar_harvest",
+        "doc:gt_shanhai:star_lifter#research",
+        "demo:gt_shanhai:star_lifter#stellar_capture_demo"
+      ]
+    }
+  },
+  "content": [
+    {"type": "heading", "id": "components", "text": "Ring components"},
+    {"type": "uge:include", "src": "doc:gt_shanhai:star_lifter#magnetic-coupling"}
+  ]
+}

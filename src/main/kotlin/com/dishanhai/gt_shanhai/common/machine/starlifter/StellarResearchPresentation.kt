@@ -64,13 +64,14 @@ internal class StellarResearchPresentation {
     private var spent = BigInteger.ZERO
     private var legacyId: java.util.UUID? = null
     val hasObservedLegacy get() = legacyId != null
+    val observedLevels get() = levels
     private var baseline = false
     private var soundPlayed = -1
     private var queued: Event? = null
     var cameraTaken = false
 
     fun observe(state: CompoundTag, research: CompoundTag, ceremonies: CompoundTag, legacy: CompoundTag, now: Long,
-                justActivated: Boolean): Event? {
+                justActivated: Boolean, previousLevels: CompoundTag? = null): Event? {
         if (!state.contains("stage") || !research.contains("levels") || !ceremonies.contains("certifications")) return null
         val actualStage = state.getInt("stage")
         if (actualStage == stage && research === lastResearch && ceremonies === lastReceipts && legacy === lastLegacy) return null
@@ -92,21 +93,25 @@ internal class StellarResearchPresentation {
         val actualSpent = research.getString("spent").toBigIntegerOrNull() ?: BigInteger.ZERO
         val actualLegacy = if (legacy.getBoolean("Claimed") && legacy.hasUUID("Event")) legacy.getUUID("Event") else null
         val paid = (actualSpent - spent).max(BigInteger.ZERO)
-        val transition = if (!baseline) certification else when {
-            actualLegacy != null && actualLegacy != legacyId -> legacyEvent(legacy, now)
-            actualStage > stage && ceremonies.getCompound("promotions").contains(actualStage.toString()) ->
+        val knownLevels = levels ?: previousLevels
+        val transition = when {
+            !baseline && certification != null -> certification
+            !baseline && knownLevels == null -> null
+            baseline && actualLegacy != null && actualLegacy != legacyId -> legacyEvent(legacy, now)
+            baseline && actualStage > stage && ceremonies.getCompound("promotions").contains(actualStage.toString()) ->
                 datedEvent(ceremonies.getCompound("promotions").getCompound(actualStage.toString()), false, now)
             certification != null -> certification
-            actualLevels != levels -> {
+            actualLevels != knownLevels -> {
                 val increased = linkedSetOf<String>()
                 var count = 0L
                 for (id in actualLevels.allKeys) {
-                    val added = actualLevels.getInt(id) - (levels?.getInt(id) ?: 0)
+                    val added = actualLevels.getInt(id) - (knownLevels?.getInt(id) ?: 0)
                     if (added <= 0) continue
                     increased.add(id)
                     count += added.toLong()
                 }
-                if (increased.isEmpty()) null else Event(Kind.UNLOCK, now, actualStage, increased, count = count, points = paid)
+                if (increased.isEmpty()) null else Event(Kind.UNLOCK, now, actualStage, increased, count = count,
+                    points = if (baseline) paid else BigInteger.ZERO)
             }
             else -> null
         }

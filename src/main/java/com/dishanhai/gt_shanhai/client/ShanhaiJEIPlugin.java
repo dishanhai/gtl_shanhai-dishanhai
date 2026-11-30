@@ -12,6 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 public class ShanhaiJEIPlugin implements IModPlugin {
 
     private static IJeiRuntime jeiRuntime;
+    private static boolean knowledgeRegistered;
 
     public static IJeiRuntime getRuntime() {
         return jeiRuntime;
@@ -25,5 +26,12 @@ public class ShanhaiJEIPlugin implements IModPlugin {
     @Override
     public void onRuntimeAvailable(IJeiRuntime runtime) {
         jeiRuntime = runtime;
+        if (!knowledgeRegistered) {
+            com.dishanhai.gt_shanhai.client.guide.JeiKnowledgeContext.register();
+            knowledgeRegistered = true;
+        }
     }
+
+    @Override
+    public void onRuntimeUnavailable() { jeiRuntime = null; }
 }

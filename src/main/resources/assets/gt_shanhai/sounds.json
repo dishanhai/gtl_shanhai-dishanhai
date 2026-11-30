@@ -1,4 +1,13 @@
 {
+  "nexus.activation": { "sounds": [{ "name": "gt_shanhai:nexus/activation", "preload": true }] },
+  "nexus.logo": { "sounds": [{ "name": "gt_shanhai:nexus/logo", "preload": true }] },
+  "nexus.network": { "sounds": [{ "name": "gt_shanhai:nexus/network", "preload": true }] },
+  "nexus.identity": { "sounds": [{ "name": "gt_shanhai:nexus/identity", "preload": true }] },
+  "nexus.spatial_expand": { "sounds": [{ "name": "gt_shanhai:nexus/spatial_expand", "preload": true }] },
+  "nexus.index_ready": { "sounds": [{ "name": "gt_shanhai:nexus/index_ready", "preload": true }] },
+  "nexus.quick_open": { "sounds": [{ "name": "gt_shanhai:nexus/quick_open", "preload": true }] },
+  "nexus.archive_transition": { "sounds": [{ "name": "gt_shanhai:nexus/archive_transition", "preload": true }] },
+  "nexus.close": { "sounds": [{ "name": "gt_shanhai:nexus/close", "preload": true }] },
   "dgyjh02804_fumo": {
     "subtitle": "subtitles.gt_shanhai.dgyjh02804_fumo",
     "sounds": [

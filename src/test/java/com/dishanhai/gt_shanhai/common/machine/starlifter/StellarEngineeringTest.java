@@ -68,14 +68,56 @@ class StellarEngineeringTest {
         long initial = history.getRevision();
         history.observe(11, status, empty, empty, empty, progress);
         assertEquals(initial, history.getRevision());
-        for (int i = 1; i <= 30; i++) {
+        for (int i = 1; i <= 520; i++) {
             progress.putLong("completed", i);
             history.observe(11 + i, status, empty, empty, empty, progress);
         }
-        assertEquals(initial + 30, history.getRevision());
-        assertEquals(24, history.newestFirst().size());
-        assertEquals(41, history.newestFirst().getFirst().getWorldTick());
-        assertEquals(18, history.newestFirst().getLast().getWorldTick());
+        assertEquals(initial + 521, history.getRevision());
+        var entries = history.newestFirst();
+        assertEquals(512, entries.size());
+        assertEquals(531, entries.getFirst().getWorldTick());
+        assertEquals(20, entries.getLast().getWorldTick());
+        assertEquals(history.getRevision(), entries.getFirst().getSequence());
+    }
+
+    @Test
+    void simultaneousObservedTransitionsHaveDistinctStableIdentities() {
+        var history = new StellarOperatingHistory();
+        var empty = new CompoundTag();
+        var evolution = new CompoundTag();
+        history.observe(1, empty, empty, empty, evolution, empty);
+        var before = history.newestFirst().getFirst();
+        evolution.putInt("stage", 0);
+        evolution.putBoolean("legacy", true);
+        history.observe(2, empty, empty, empty, evolution, empty);
+        var events = history.newestFirst();
+        assertEquals(3, events.stream().filter(event -> event.getWorldTick() == 2).count());
+        assertEquals(3, events.stream().filter(event -> event.getWorldTick() == 2)
+                .map(StellarOperatingHistory.Entry::getSequence).distinct().count());
+        assertTrue(events.contains(before));
+        history.observe(3, empty, empty, empty, evolution, empty);
+        assertEquals(events, history.newestFirst());
+    }
+
+    @Test
+    void researchSnapshotOnlyReportsNewlyObservedTechnologyLevels() {
+        var history = new StellarOperatingHistory();
+        var empty = new CompoundTag();
+        var research = new CompoundTag();
+        var levels = new CompoundTag();
+        levels.putInt("stage_1", 1);
+        research.put("levels", levels);
+        history.observe(1, empty, empty, empty, empty, empty, research);
+        long initial = history.getRevision();
+        assertTrue(history.newestFirst().stream().noneMatch(e -> e.getKind() == StellarOperatingHistory.Kind.UNLOCK));
+
+        history.observe(2, empty, empty, empty, empty, empty);
+        levels.putInt("stage_2", 1);
+        history.observe(3, empty, empty, empty, empty, empty, research);
+        history.observe(4, empty, empty, empty, empty, empty, research);
+        assertEquals(initial + 1, history.getRevision());
+        assertEquals(3, history.newestFirst().getFirst().getWorldTick());
+        assertEquals(StellarOperatingHistory.Kind.UNLOCK, history.newestFirst().getFirst().getKind());
     }
 
     @Test

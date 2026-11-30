@@ -3,26 +3,62 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** Keeps the live GT menu as the owner of research synchronization. */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
 public final class StellarResearchOverlay {
-    private record Session(Screen owner, StarLifterTerminalView terminal, StellarResearchWorkspace workspace) {}
+    record Controller(ResourceKey<Level> dimension, BlockPos position) {}
+    private record Session(Screen owner, StarLifterTerminalView terminal, StellarResearchWorkspace workspace,
+                           Controller controller) {}
     private static Session active;
+    private static ClientPacketListener connection;
+    private static boolean playedProtocol;
+    private static boolean reopenPressed;
+    private static final Map<Controller, StellarResearchCanvas.SavedView> VIEWS = new LinkedHashMap<>(16, .75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Controller, StellarResearchCanvas.SavedView> entry) {
+            return size() > 32;
+        }
+    };
 
     private StellarResearchOverlay() {}
 
-    static boolean open(Screen owner, StarLifterTerminalView terminal, StellarResearchWorkspace workspace, boolean replay) {
-        if (active != null || owner == null || Minecraft.getInstance().screen != owner || StarLifterFullscreen.isActive(owner)) return false;
-        workspace.begin(terminal.researchDock(), replay);
-        active = new Session(owner, terminal, workspace);
+    static boolean open(Screen owner, StarLifterTerminalView terminal, StellarResearchWorkspace workspace,
+                        Controller controller, boolean replay) {
+        var client = Minecraft.getInstance();
+        if (owner == null || client.screen != owner || StarLifterFullscreen.isActive(owner)) return false;
+        if (active != null) {
+            if (active.owner != owner || active.workspace != workspace || !workspace.getClosing()) return false;
+            workspace.begin(terminal.researchDock(), replay, false);
+            return true;
+        }
+        if (connection != client.getConnection()) {
+            VIEWS.clear();
+            playedProtocol = false;
+            connection = client.getConnection();
+        }
+        var view = VIEWS.get(controller);
+        if (view != null) workspace.restoreView(view);
+        workspace.begin(terminal.researchDock(), replay, !playedProtocol);
+        if (!replay) playedProtocol = true;
+        active = new Session(owner, terminal, workspace, controller);
+        terminal.researchSubscription(true);
         return true;
     }
 
@@ -30,6 +66,10 @@ public final class StellarResearchOverlay {
         var session = forScreen(screen);
         if (session == null) return;
         active = null;
+        reopenPressed = false;
+        var view = session.workspace.savedView();
+        if (view != null) VIEWS.put(session.controller, view);
+        session.terminal.researchSubscription(false);
         session.workspace.returned();
     }
 
@@ -53,6 +93,14 @@ public final class StellarResearchOverlay {
         else if (blend >= 1) event.setCanceled(true);
     }
 
+    @SubscribeEvent
+    public static void finishHiddenClose(TickEvent.ClientTickEvent event) {
+        var session = active;
+        if (event.phase != TickEvent.Phase.END || session == null || !session.workspace.getClosing()) return;
+        session.workspace.frame(session.terminal.researchDock());
+        if (session.workspace.finished()) closeFor(session.owner);
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void render(ScreenEvent.Render.Post event) {
         var session = forScreen(event.getScreen());
@@ -67,11 +115,24 @@ public final class StellarResearchOverlay {
         closeFor(event.getScreen());
     }
 
+    @SubscribeEvent
+    public static void disconnected(ClientPlayerNetworkEvent.LoggingOut event) {
+        if (active != null) closeFor(active.owner);
+        VIEWS.clear();
+        playedProtocol = false;
+        connection = null;
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void press(ScreenEvent.MouseButtonPressed.Pre event) {
         var session = forScreen(event.getScreen());
         if (session == null) return;
         event.setCanceled(true);
+        if (session.workspace.getClosing()) {
+            reopenPressed = event.getButton() == 0 && session.terminal.researchDock()
+                    .contains(event.getMouseX(), event.getMouseY());
+            return;
+        }
         session.workspace.press(event.getMouseX(), event.getMouseY(), event.getButton());
     }
 
@@ -88,6 +149,13 @@ public final class StellarResearchOverlay {
         var session = forScreen(event.getScreen());
         if (session == null) return;
         event.setCanceled(true);
+        if (reopenPressed && event.getButton() == 0) {
+            reopenPressed = false;
+            if (session.terminal.researchDock().contains(event.getMouseX(), event.getMouseY())) {
+                open(session.owner, session.terminal, session.workspace, session.controller, false);
+            }
+            return;
+        }
         session.workspace.release(event.getMouseX(), event.getMouseY(), event.getButton());
     }
 

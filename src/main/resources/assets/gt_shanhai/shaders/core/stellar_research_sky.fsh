@@ -12,6 +12,7 @@ uniform float ResearchBand;
 uniform float ResearchQuality;
 uniform int ResearchEffects;
 uniform float ResearchFold;
+uniform float StartupWave;
 uniform vec3 StellarState;
 
 const float TAU = 6.28318530718;
@@ -110,6 +111,11 @@ void main() {
     float gravity = length(curved * vec2(0.77,1.0));
     float tracery = bandLine(gravity * (5.0 + level * .35) + .08 * sin(gravity * 14.0 - SkyTime * 3.0), .008);
     outColor += tone * (atlas * 0.028 + tracery * 0.055) * (0.7 + 0.3 * exp(-radius));
+    if (StartupWave > 0.0 && StartupWave < 1.0) {
+        float sweep = 1.0 - smoothstep(.008, .075, abs(radius - StartupWave * .76));
+        float signal = sweep * sin(StartupWave * 3.14159265);
+        outColor += vec3(.20, .69, .84) * signal * (.010 + atlas * .105 + tracery * .026);
+    }
     if ((ResearchEffects & 2) != 0 && ResearchQuality >= 0.5) {
         vec2 drift = vec2(cos(SkyTime), sin(SkyTime)) * .24;
         float mist = noise(curved * 4.4 + drift);

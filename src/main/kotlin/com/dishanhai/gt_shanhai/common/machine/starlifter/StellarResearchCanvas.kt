@@ -52,6 +52,9 @@ internal class StellarResearchCanvas {
         val destination: StellarResearchCamera.Pose, val started: Long
     )
     private val poses = mutableMapOf<StellarResearchGraph.View, StellarResearchCamera.Pose>()
+    data class SavedView(val projection: StellarResearchGraph.View, val id: String, val pose: StellarResearchCamera.Pose,
+                         val levels: CompoundTag?)
+    private var savedView: SavedView? = null
     private var focusOnRefresh = true
     enum class Scope { ALL, LOCAL, STAGE, PREREQUISITES, AVAILABLE }
     var scope = Scope.ALL
@@ -75,12 +78,18 @@ internal class StellarResearchCanvas {
     var pathEnabled = true
     var path: Set<String> = emptySet()
         private set
+    private var linkedPath: Set<String>? = null
+    val visualPath get() = linkedPath ?: path
     var forward: List<String> = emptyList()
         private set
     private var levels = CompoundTag()
+    private var queued = emptySet<String>()
+    var queuePaused = false
+        private set
     private var requirements: Requirements? = null
     private var researchSource: CompoundTag? = null
     private var selectedState: Selection? = null
+    private var planned: Plan? = null
     private var statuses = emptyMap<String, Status>()
     private var costs = emptyMap<String, BigInteger>()
     private var totals = emptyMap<StellarResearchGraph.Branch, Triple<Int, Int, Int>>()
@@ -188,6 +197,7 @@ internal class StellarResearchCanvas {
         if (previous != null) camera.restore(previous)
         else if (requirements != null) focusResearch(immediate = true, preferred = selected)
         else focusOnRefresh = true
+        applySavedView()
         transition = if (animateProjection && old.nodes.isNotEmpty() && !StarLifterTerminalView.reducedMotion())
             Projection(old, origin, camera.pose, motion().nowMs()) else null
         progress = if (transition == null) 1.0 else 0.0
@@ -196,6 +206,7 @@ internal class StellarResearchCanvas {
     data class Plan(val technologies: Set<String>, val stages: List<StellarResearchGraph.Stage>, val cost: BigInteger)
 
     fun researchPlan(): Plan {
+        planned?.let { return it }
         val node = graph.byId[selected] ?: return Plan(emptySet(), emptyList(), BigInteger.ZERO)
         val gates = graph.stages.filter { it.value > activeStage && it.value <= node.tech.stage() && it.value > 0 }
         val technologies = buildSet {
@@ -206,7 +217,7 @@ internal class StellarResearchCanvas {
         }
         val cost = technologies.fold(BigInteger.ZERO) { total, id -> total + cost(id) } +
                 gates.fold(BigInteger.ZERO) { total, gate -> total + gate.cost.toBigInteger() }
-        return Plan(technologies, gates, cost)
+        return Plan(technologies, gates, cost).also { planned = it }
     }
 
     fun refresh(evolution: CompoundTag, research: CompoundTag) {
@@ -215,6 +226,10 @@ internal class StellarResearchCanvas {
             evolution.getLong("theoretical"), evolution.getString("research").toBigInteger())
         if (requirements == state && research === researchSource) return
         val nextLevels = research.getCompound("levels")
+        if (research !== researchSource) {
+            queued = research.getList("queue", Tag.TAG_COMPOUND.toInt()).mapTo(HashSet()) { (it as CompoundTag).getString("id") }
+            queuePaused = research.getBoolean("paused")
+        }
         if (requirements == null || nextLevels != levels) {
             levels = nextLevels
             costs = graph.nodes.associate { node ->
@@ -224,6 +239,7 @@ internal class StellarResearchCanvas {
         researchSource = research
         requirements = state
         selectedState = null
+        planned = null
         statuses = graph.nodes.associate { it.id to status(it, state) }
         val counts = Array(StellarResearchGraph.Branch.entries.size) { IntArray(3) }
         completed = 0
@@ -241,6 +257,27 @@ internal class StellarResearchCanvas {
         if (focusOnRefresh && graph.nodes.isNotEmpty()) {
             focusOnRefresh = false
             focusResearch(immediate = true)
+        }
+        applySavedView()
+    }
+
+    fun savedView(): SavedView? = savedView ?: selected.takeIf(String::isNotEmpty)?.let {
+        SavedView(graph.view, it, camera.pose, levels.takeIf { requirements != null })
+    }
+
+    fun restoreView(value: SavedView) {
+        savedView = value
+        applySavedView()
+    }
+
+    private fun applySavedView() {
+        val saved = savedView ?: return
+        if (saved.projection != graph.view || requirements == null || graph.nodes.isEmpty()) return
+        savedView = null
+        if (saved.id in graph.byId) {
+            focusOnRefresh = false
+            select(saved.id)
+            camera.restore(saved.pose)
         }
     }
 
@@ -262,6 +299,7 @@ internal class StellarResearchCanvas {
 
     fun status(id: String) = statuses[id] ?: Status.STAGE
     fun level(id: String) = levels.getInt(id)
+    fun queued(id: String) = id in queued
     fun cost(id: String): BigInteger = costs[id] ?: BigInteger.ZERO
     fun statistics(branch: StellarResearchGraph.Branch) = totals[branch] ?: Triple(0, 0, 0)
 
@@ -443,7 +481,8 @@ internal class StellarResearchCanvas {
         return true
     }
 
-    fun release(mx: Double, my: Double, button: Int): Boolean {
+    @JvmOverloads
+    fun release(mx: Double, my: Double, button: Int, inspect: (() -> Unit)? = null): Boolean {
         if (dragButton != button) return false
         dragButton = -1
         val now = motion().nowMs()
@@ -451,7 +490,10 @@ internal class StellarResearchCanvas {
             hit(mx, my)?.let {
                 val double = it.id == lastClicked && lastClick >= 0 && now - lastClick < 310
                 select(it.id)
-                if (double) focus(it.id)
+                if (double) {
+                    focus(it.id)
+                    inspect?.invoke()
+                }
                 lastClicked = if (double) "" else it.id
                 lastClick = now
             }
@@ -557,7 +599,8 @@ internal class StellarResearchCanvas {
         camera.focus(target.x, target.y, RESEARCH_SCALE, immediate)
     }
 
-    fun focus(id: String) {
+    @JvmOverloads
+    fun focus(id: String, anchorX: Double? = null) {
         val node = graph.byId[id] ?: return
         if (!shows(node)) {
             branch = null
@@ -565,7 +608,36 @@ internal class StellarResearchCanvas {
             statusFilter = null
         }
         select(id)
-        camera.focus(node.x, node.y, maxOf(RESEARCH_SCALE, camera.pose.scale))
+        val scale = maxOf(RESEARCH_SCALE, camera.pose.scale)
+        val offset = if (anchorX == null) 0.0 else (view.cx - anchorX) / scale
+        camera.focus(node.x + offset, node.y, scale)
+    }
+
+    fun focusRelated(id: String, anchorX: Double?) {
+        val origin = selected
+        val originatingPath = path
+        focus(id, anchorX)
+        if (id == origin || id != selected || origin.isEmpty()) return
+        val target = when {
+            id in originatingPath -> origin
+            origin in path -> id
+            else -> return
+        }
+        val start = if (target == origin) id else origin
+        val ancestors = if (target == origin) originatingPath else path
+        linkedPath = buildSet {
+            val route = HashSet<String>()
+            val pending = ArrayDeque<String>()
+            pending.add(start)
+            while (pending.isNotEmpty()) {
+                val current = pending.removeLast()
+                if (route.add(current)) for (child in graph.children[current].orEmpty()) {
+                    if (child in ancestors) pending.add(child)
+                }
+            }
+            addAll(path)
+            addAll(route)
+        }
     }
 
     fun focusStage(stage: Int) {
@@ -594,6 +666,7 @@ internal class StellarResearchCanvas {
 
     fun shows(node: StellarResearchGraph.Node): Boolean {
         if (node.id == selected) return true
+        if (pathEnabled && linkedPath?.contains(node.id) == true) return true
         if (branch != null && node.branch != branch && (!pathEnabled || node.id !in path)) return false
         if (statusFilter?.let { status(node.id) != it } == true) return false
         if (graph.view != StellarResearchGraph.View.ENGINEERING) return true
@@ -609,6 +682,8 @@ internal class StellarResearchCanvas {
     private fun select(id: String) {
         selected = id
         selectedState = null
+        planned = null
+        linkedPath = null
         path = graph.ancestry(id)
         forward = graph.children[id].orEmpty()
     }

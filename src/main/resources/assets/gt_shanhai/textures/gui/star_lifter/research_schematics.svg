@@ -1,85 +1,101 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 768">
-  <g id="system" transform="translate(0 0)">
+  <defs>
+    <linearGradient id="stc-dispatch" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#21475a"/>
+      <stop offset="1" stop-color="#142b3d"/>
+    </linearGradient>
+    <linearGradient id="stc-coupling" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#183650"/>
+      <stop offset=".7" stop-color="#244363"/>
+      <stop offset="1" stop-color="#182642"/>
+    </linearGradient>
+    <radialGradient id="stc-singularity">
+      <stop offset="0" stop-color="#ffebca" stop-opacity=".9"/>
+      <stop offset=".22" stop-color="#d4bf8c" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#41385b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g id="system" data-stc-modules="input 44 44; matrix 131 34; ledger 131 87; output 216 59" transform="translate(0 0)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 30h46v29H19z M104 18h54v31h-54z M104 72h54v31h-54z M194 43h43v32h-43z M65 44h22V33h17m-17 11v44h17 M158 33h19v26h17m-36 29h19V59"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="harvesting" transform="translate(256 0)">
+  <g id="harvesting" data-stc-modules="reserve 55 61; extraction 207 66" transform="translate(256 0)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M94 60a39 39 0 1 0-78 0 39 39 0 1 0 78 0z M84 52q38-22 69-12h31m-100 29q42 25 69 22h31 M184 24h49v82h-49z M203 32v66m12-66v66"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="layers" transform="translate(512 0)">
+  <g id="layers" data-stc-modules="reserve 78 62; extraction 188 71" transform="translate(512 0)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M78 12a50 50 0 1 0 0 100 50 50 0 0 0 0-100z M78 25a37 37 0 1 0 0 74 37 37 0 0 0 0-74z M78 38a24 24 0 1 0 0 48 24 24 0 0 0 0-48z M78 52a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M78 12h110m-97 17h82l15 13m-88 15h74l14 14m-100-5 56 32h44"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="matrix" transform="translate(768 0)">
+  <g id="matrix" data-stc-modules="compute 81 50; matrix 207 57" transform="translate(768 0)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M31 38l49-21 53 21-49 21z M31 57l49-21 53 21-49 21z M31 76l49-21 53 21-49 21z M133 38h27v19h23m-50 19h27V57 M183 42h52v30h-52z M194 50h29m-29 7h29m-29 7h29"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="energy" transform="translate(0 128)">
+  <g id="energy" data-stc-modules="energy 32 62; ledger 208 60" transform="translate(0 128)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 44h26v36H18z M44 62h37q5-24 12 0t14 0t14 0t14 0t14 0h32 M181 38h56v48h-56z M191 59h15l-3 10 17-15h-14l5-12"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="matter" transform="translate(256 128)">
+  <g id="matter" data-stc-modules="input 39 43; ledger 128 63; output 215 84" transform="translate(256 128)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 30h45v25H18z M18 70h45v25H18z M63 43h25v20h24M63 83h25V63 M112 50h35v26h-35z M147 63h18V43h27m-27 20v20h27 M192 30h45v25h-45z M192 70h45v25h-45z"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="research" transform="translate(512 128)">
+  <g id="research" data-stc-modules="extraction 45 52; ledger 109 61; research 175 43" transform="translate(512 128)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 83h220 M23 83V32h46v51m18 0V48h46v35m18 0V22h46v61 M27 58h8l5-16 7 28 5-12h13 M95 61h29m-29 8h29 M159 35h29m-29 8h29m-29 8h29 M206 59h21m-8-8 8 8-8 8"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="certification" transform="translate(768 128)">
+  <g id="certification" data-stc-modules="technology 43 62; certification 100 62; matrix 215 62" transform="translate(768 128)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M24 42h37v43H24z M81 34h37v51H81z M138 26h37v59h-37z M195 18h37v67h-37z M61 62h20m37 0h20m37 0h20 M34 63l6 6 11-14m40 8 6 6 11-14m40 8 6 6 11-14m40 8 6 6 11-14"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="network" transform="translate(0 256)">
+  <g id="network" data-stc-modules="network 132 61; reserve 225 38" transform="translate(0 256)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M29 29h22v22H29z M29 77h22v22H29z M116 45h33v33h-33z M216 29h18v18h-18z M216 79h18v18h-18z M51 40l65 22M51 88l65-26m33 0 67-24m-67 24 67 26"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="modifiers" transform="translate(256 256)">
+  <g id="modifiers" data-stc-modules="technology 37 62; matrix 151 62; ledger 213 62" transform="translate(256 256)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 46h38v32H18z M75 46h38v32H75z M132 46h38v32h-38z M189 46h49v32h-49z M56 62h19m38 0h19m38 0h19 M25 61h23m-11-11v23 M84 52l20 20m0-20L84 72 M141 54h20m-20 8h20m-20 8h20 M199 62h30"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="omega" transform="translate(512 256)">
+  <g id="omega" data-stc-modules="omega 128 64; stability 190 46" transform="translate(512 256)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M128 19c57-12 106 19 104 43s-45 35-104 32S23 81 24 62s48-56 104-43z M82 94c-28-15-7-47 20-65s64-20 72-2-6 45-28 62-44 16-64 5z M108 82h12v-9a18 18 0 1 1 16 0v9h12"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="curvature" transform="translate(768 256)">
+  <g id="curvature" data-stc-modules="compute 126 65; output 216 71" transform="translate(768 256)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 23q40 15 75 0m-75 15q40 23 75 0m-75 15q40 34 75 0m-75 16q40 44 75 0 M30 16q11 41 0 74m18-70q15 43 0 77m22-77q15 43 0 77m18-81q11 41 0 74 M104 48h45l24-22h58m-127 48h45l24 22h58"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="gravity" transform="translate(0 384)">
+  <g id="gravity" data-stc-modules="stability 128 64" transform="translate(0 384)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#6ec8d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M127 12c65 0 92 20 92 50s-27 50-92 50-92-20-92-50 27-50 92-50z M127 27c49 0 73 14 73 35s-24 35-73 35-73-14-73-35 24-35 73-35z M127 43c35 0 48 8 48 19s-13 19-48 19-48-8-48-19 13-19 48-19z M127 12v100 M35 62h184"/>
     <path fill="none" stroke="#caaf76" stroke-width="2" d="M13 23V13h10m210 0h10v10M13 105v10h10m210 0h10v-10"/>
   </g>
-  <g id="basic_parallel" transform="translate(256 384)">
+  <g id="basic_parallel" data-stc-modules="input 36 64; compute 110 61; matrix 177 65; output 230 65" transform="translate(256 384)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
-    <g id="parallel-structure" fill="#163147" stroke="#6ec8d2" stroke-width="1.6">
+    <g id="parallel-structure" fill="url(#stc-dispatch)" stroke="#6ec8d2" stroke-width="1.6" data-motion="1">
       <path data-motion="1" data-explode="0 0 .15" d="M17 51h39l7 7v13l-7 7H17z M91 43l19-11 19 11v38l-19 11-19-11z M221 51h18v27h-18z"/>
       <path data-motion="1" data-explode="6 -7 0" d="M155 19h40l6 6v20h-46z"/>
       <path data-motion="1" data-explode="10 0 0" d="M155 53h46v24h-46z"/>
       <path data-motion="1" data-explode="6 7 0" d="M155 85h46v18l-6 6h-40z"/>
       <path fill="none" d="M27 58h21m-21 6h21m-21 6h12M101 50h18v23h-18z M165 30h24m-24 35h24m-24 31h24"/>
     </g>
-    <g id="parallel-circuit" fill="none" stroke="#86e3dd" stroke-width="1.8" stroke-linecap="round">
+    <g id="parallel-circuit" fill="none" stroke="#86e3dd" stroke-width="1.8" stroke-linecap="round" data-motion="2">
       <path d="M63 64h28 M129 64h12V32h14m-14 32h14m-14 0v32h14m46-64h10v32h10m-20 0h10m-10 32h10V64"/>
       <path d="m85 60 5 4-5 4m63-40 5 4-5 4m0 24 5 4-5 4m0 24 5 4-5 4m68-40 5 4-5 4"/>
     </g>
     <path fill="none" stroke="#caaf76" d="M23 92v18h44m43-18v19m-12 0h24m28-94h57m-57 96h57m23-34v21h-10"/>
   </g>
-  <g id="stellar_extraction" transform="translate(512 384)">
+  <g id="stellar_extraction" data-stc-modules="reserve 67 65; extraction 167 63; output 227 65" transform="translate(512 384)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <g id="extraction-layers" fill="none" stroke-width="1.6">
       <circle cx="68" cy="65" r="47" stroke="#e09f63" data-motion="1" data-explode="-35 0 -.53"/>
@@ -93,9 +109,9 @@
     <path fill="none" stroke="#8be8d7" stroke-width="1.8" d="M111 47q24-11 40 9m-43 26q27 9 43-12m32-5h25m-8-4 6 4-6 4"/>
     <path fill="none" stroke="#caaf76" d="M28 29H15v15m63 65h52l11-13h36m33 3h25m-77-67v-9h33"/>
   </g>
-  <g id="energy_coupling" transform="translate(768 384)">
+  <g id="energy_coupling" data-stc-modules="energy 122 63; ledger 214 61" transform="translate(768 384)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
-    <g id="coupling-structure" fill="#183247" stroke="#73afec" stroke-width="1.7">
+    <g id="coupling-structure" fill="url(#stc-coupling)" stroke="#73afec" stroke-width="1.7" data-motion="1">
       <path d="M18 49h37v31H18z M196 48h40v32h-40z"/>
       <path data-explode="0 -13 .16" d="M86 32h80v65H86z"/>
       <path fill="none" d="M92 39h68v51H92z M22 64h8l4-8 5 16 5-8h7m150-5h29m-29 9h29"/>
@@ -103,7 +119,7 @@
     <path fill="none" stroke="#85dfeb" stroke-width="2.0" stroke-linecap="round" d="M55 64h31m80 0h30M105 51q-12 13 0 26m9-26q-12 13 0 26m9-26q-12 13 0 26m11-26q12 13 0 26m9-26q12 13 0 26m9-26q12 13 0 26"/>
     <path fill="none" stroke="#caaf76" stroke-width="1.2" d="M42 84v20h34m50-61v44m1 10v13h48m30-69V25h26m-61 39 5-4m-5 4 5 4"/>
   </g>
-  <g id="spectral_analysis" transform="translate(0 512)">
+  <g id="spectral_analysis" data-stc-modules="reserve 40 65; research 213 65" transform="translate(0 512)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <circle cx="40" cy="65" r="17" fill="#694938" stroke="#f4bb72" data-motion="1" data-explode="-6 0 0"/>
     <path fill="#19374b" stroke="#a0d9ec" data-motion="1" data-explode="0 -15 .14" d="M93 35l23 30-23 30-23-30z M187 31h50v68h-50z"/>
@@ -111,14 +127,14 @@
     <path fill="none" stroke="#97d7ea" stroke-width="2" data-motion="2" d="M93 65l94-9m-94 9 94 9m-94-9 94 27m9-48h26m-26 13h33m-33 14h26m-26 13h33"/>
     <path fill="none" stroke="#caaf76" d="M28 36v-9h24v9m164-12v-8h14m-130 91v9h21"/>
   </g>
-  <g id="curvature_computing" transform="translate(256 512)">
+  <g id="curvature_computing" data-stc-modules="compute 127 62; output 212 66" transform="translate(256 512)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#826db6" stroke-width="1.6" data-motion="1" data-explode="0 0 .72" d="M95 19q33 19 66 0m-66 15q33 30 66 0m-66 20q33 42 66 0m-66 24q33 42 66 0 M99 16v74m13-71v80m16-79v84m16-85v80m13-83v74"/>
     <path fill="#243749" stroke="#88d0df" data-motion="1" data-explode="0 0 .12" d="M18 49h47v32H18z M191 46h44v38h-44z"/>
     <path fill="none" stroke="#a6b4ec" stroke-width="2" data-motion="2" d="M65 65c14 0 18 19 32 19m62 0c18 0 16-19 32-19M27 60h26m-26 9h19m153-12h27m-27 8h27m-27 8h20"/>
     <path fill="none" stroke="#caaf76" d="M113 106h30m-15-7v14m-89-22v15h35m142-58V28h-15"/>
   </g>
-  <g id="ring_synchronization" transform="translate(512 512)">
+  <g id="ring_synchronization" data-stc-modules="stability 129 62; certification 190 31" transform="translate(512 512)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#93bbdf" stroke-width="2" data-motion="1" data-explode="0 -11 .23" d="M49 54c0-32 158-32 158 0S49 86 49 54z"/>
     <path fill="none" stroke="#658aba" stroke-width="2" data-motion="1" data-explode="0 12 .31" d="M49 73c0-32 158-32 158 0s-158 32-158 0z"/>
@@ -126,7 +142,7 @@
     <path fill="none" stroke="#6ce0d4" data-motion="2" d="M128 18v33m0 24v34M21 64h39m137 0h38M79 33v13m98 36v14"/>
     <path fill="none" stroke="#caaf76" d="M28 45V27h27m145 72v12h24M115 18h26M114 110h28"/>
   </g>
-  <g id="reserve_prospecting" transform="translate(768 512)">
+  <g id="reserve_prospecting" data-stc-modules="reserve 79 64; research 200 64" transform="translate(768 512)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <circle cx="80" cy="64" r="38" fill="#2c2538" stroke="#b898d7" data-motion="1" data-explode="-5 0 -.05"/>
     <circle cx="80" cy="64" r="25" fill="none" stroke="#946fa3" data-motion="1" data-explode="29 0 -.18"/>
@@ -135,7 +151,7 @@
     <path fill="none" stroke="#83d9e0" data-motion="2" d="M25 64h10m45-41v15m0 52v15m-36-41h72m-36-35v70m13-34 43-15h37m-44 29 14-8h30m10-23h33m-33 13h33m-33 13h33m-33 13h24"/>
     <path fill="none" stroke="#caaf76" d="M28 39V23h24m143 85h31m-98-79h18"/>
   </g>
-  <g id="stellar_core_matrix" transform="translate(0 640)">
+  <g id="stellar_core_matrix" data-stc-modules="compute 84 54; matrix 203 65" transform="translate(0 640)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="#163147" stroke="#5bb7cc" data-motion="1" data-explode="-8 0 0" d="M32 63l52-25 50 25-50 25z"/>
     <path fill="#1c3b52" stroke="#7bc9dd" data-motion="1" data-explode="0 7 0" d="M32 73l52-25 50 25-50 25z"/>
@@ -143,7 +159,7 @@
     <path fill="none" stroke="#8be8d7" stroke-width="1.7" data-motion="2" d="M56 55l28-14 28 14-28 13z M135 54h20v11h18m-38 11h20V65 M185 54h33m-33 11h23m-23 11h33"/>
     <path fill="none" stroke="#caaf76" d="M24 94v14h65m84-11v10h48M19 37V21h48"/>
   </g>
-  <g id="core_deconstruction" transform="translate(256 640)">
+  <g id="core_deconstruction" data-stc-modules="reserve 61 64; extraction 125 64; output 203 41" transform="translate(256 640)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="#51333a" stroke="#cf9872" data-motion="1" data-explode="-12 0 0" d="M61 21a43 43 0 1 0 0 86z"/>
     <path fill="#46293c" stroke="#b76a91" data-motion="1" data-explode="16 0 0" d="M62 32a32 32 0 0 1 0 64z"/>
@@ -152,7 +168,7 @@
     <path fill="none" stroke="#80dedc" stroke-width="1.7" data-motion="2" d="M78 60h48l17-19h31m-96 29h48l17 17h31m10-44h36m-36 44h30"/>
     <path fill="none" stroke="#caaf76" d="M111 40V23h33m4 87h60m-164 2H25v-9"/>
   </g>
-  <g id="multi_star_network" transform="translate(512 640)">
+  <g id="multi_star_network" data-stc-modules="network 124 63; reserve 205 61" transform="translate(512 640)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <circle cx="51" cy="38" r="14" fill="#603c39" stroke="#f1ab70" data-motion="1" data-explode="-7 -5 0"/>
     <circle cx="55" cy="91" r="13" fill="#393e71" stroke="#a6b6ee" data-motion="1" data-explode="-7 5 0"/>
@@ -161,11 +177,12 @@
     <path fill="none" stroke="#8be8d7" stroke-width="1.6" data-motion="2" d="M65 39q15 0 31 23m-30 26q16-2 31-18m58-4q13-7 29-6m-76 8h31M38 38h26M55 82v18m134-39h31"/>
     <path fill="none" stroke="#caaf76" d="M40 23v-8h35m129 73v17h23m-117-9v14h24"/>
   </g>
-  <g id="singularity_engineering" transform="translate(768 640)">
+  <g id="singularity_engineering" data-stc-modules="omega 128 64; stability 199 46" transform="translate(768 640)">
     <path fill="#0d1c2a" stroke="#41677b" d="M5 12 12 5h232l7 7v104l-7 7H12l-7-7z"/>
     <path fill="none" stroke="#a59bdf" stroke-width="1.8" data-motion="1" data-explode="0 -8 .28" d="M41 54c0-38 174-38 174 0S41 92 41 54z"/>
     <path fill="none" stroke="#7fa6d7" stroke-width="1.8" data-motion="1" data-explode="0 9 .23" d="M41 74c0-38 174-38 174 0S41 112 41 74z"/>
     <path fill="#261f3e" stroke="#ffdfa3" stroke-width="2" data-motion="1" data-explode="0 0 -.32" d="M128 39l21 25-21 25-21-25z"/>
+    <circle cx="128" cy="64" r="22" fill="url(#stc-singularity)" data-motion="1"/>
     <path fill="none" stroke="#e5bf83" stroke-width="1.4" data-motion="2" d="M20 64h88m40 0h87m-107-49v24m0 50v23 M120 73h5v-6a7 7 0 1 1 6 0v6h5"/>
     <path fill="none" stroke="#caaf76" d="M23 35V19h27m158 79v13h23m-126 0h46"/>
   </g>

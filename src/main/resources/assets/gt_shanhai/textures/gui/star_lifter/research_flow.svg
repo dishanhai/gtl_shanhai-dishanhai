@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:uge="urn:uge" viewBox="0 0 300 24">
+  <defs>
+    <clipPath id="rail"><path d="M10 4h280l6 6v4l-6 6H10l-6-6v-4z"/></clipPath>
+    <radialGradient id="transit">
+      <stop offset="0" stop-color="#c4e2d8" stop-opacity=".92"/>
+      <stop offset="1" stop-color="#76a3b4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path d="M10 4h280l6 6v4l-6 6H10l-6-6v-4z" fill="#14232c" stroke="#425b66"/>
+  <path d="M34 12h103m26 0h103" fill="none" stroke="#567983"/>
+  <g clip-path="url(#rail)" opacity="0" uge:bind-opacity="flow.active">
+    <ellipse cx="0" cy="0" rx="30" ry="5" fill="url(#transit)">
+      <animateMotion path="M16 12H284" dur="2.4s" repeatCount="indefinite"/>
+    </ellipse>
+  </g>
+  <path d="M15 7h19v10H15z M144 6h12l6 6-6 6h-12l-6-6z M266 7h19v10h-19z"
+        fill="#233a44" stroke="#8fb2b5"/>
+</svg>

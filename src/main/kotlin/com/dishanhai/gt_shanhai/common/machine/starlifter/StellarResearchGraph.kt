@@ -7,6 +7,10 @@ import kotlin.math.PI
 import kotlin.math.hypot
 
 internal data class ResearchArea(val left: Double, val top: Double, val right: Double, val bottom: Double) {
+    fun intersect(other: ResearchArea): ResearchArea? {
+        val intersection = ResearchArea(maxOf(left, other.left), maxOf(top, other.top), minOf(right, other.right), minOf(bottom, other.bottom))
+        return intersection.takeIf { it.width > 0 && it.height > 0 }
+    }
     val width get() = right - left
     val height get() = bottom - top
     val cx get() = (left + right) * .5
@@ -29,7 +33,8 @@ internal data class ResearchArea(val left: Double, val top: Double, val right: D
 
 internal class StellarResearchGraph private constructor(
     private val definitions: List<Definition>, val stages: List<Stage>, val view: View,
-    private val projections: ConcurrentHashMap<View, StellarResearchGraph>
+    private val projections: ConcurrentHashMap<View, StellarResearchGraph>,
+    val layers: StellarResearchLayers = StellarResearchLayers(definitions.associate { it.id to it.technology.prerequisites() })
 ) {
     enum class View { STELLAR, ENGINEERING, ROUTE }
 
@@ -107,6 +112,8 @@ internal class StellarResearchGraph private constructor(
             val i = at.toInt()
             return coordinates[i] + (coordinates[minOf(i + 1, coordinates.lastIndex)] - coordinates[i]) * (at - i)
         }
+
+        fun distanceAt(index: Int) = lengths[index]
     }
 
     companion object {
@@ -153,7 +160,7 @@ internal class StellarResearchGraph private constructor(
     fun allEdges() = edges
 
     fun project(target: View): StellarResearchGraph = projections[target] ?: projections.computeIfAbsent(target) {
-        StellarResearchGraph(definitions, stages, it, projections)
+        StellarResearchGraph(definitions, stages, it, projections, layers)
     }
 
     fun landmark(stage: Int): Node? = byStage[stage]?.firstOrNull { it.promotes > 0 }

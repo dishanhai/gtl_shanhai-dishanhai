@@ -38,7 +38,8 @@ public final class StellarResearchSkyPass implements AutoCloseable {
     private boolean pending;
 
     private record Parameters(ShaderInstance shader, float aspect, float time, float parallaxX, float parallaxY,
-                              float band, float quality, int effects, float fold, float starType, float reserve, float activity) {}
+                              float band, float quality, int effects, float fold, float starType, float reserve, float activity,
+                              float startupWave) {}
 
     @SubscribeEvent
     public static void register(RegisterShadersEvent event) {
@@ -63,26 +64,38 @@ public final class StellarResearchSkyPass implements AutoCloseable {
 
     public void draw(GuiGraphics graphics, int x, int y, int width, int height, int pixelsWide, int pixelsHigh,
                      boolean timed, float time, float parallaxX, float parallaxY, float band, float quality,
-                     int effects, float fold, float starType, float reserve, float activity) {
+                     int effects, float fold, float starType, float reserve, float activity, float startupWave,
+                     float opacity) {
         if (width <= 0 || height <= 0) return;
         if (shader == null) {
             close();
-            graphics.fill(x, y, x + width, y + height, 0xff080f21);
+            graphics.fill(x, y, x + width, y + height, (Math.round(opacity * 255) << 24) | 0x080f21);
             return;
         }
         graphics.flush();
         var next = new Parameters(shader, (float) width / height, time, parallaxX, parallaxY, band, quality, effects, fold,
-                starType, reserve, activity);
+                starType, reserve, activity, startupWave);
         var preceding = RenderSystem.getShader();
         int precedingTexture = RenderSystem.getShaderTexture(0);
+        float[] tint = opacity < 1f ? RenderSystem.getShaderColor().clone() : null;
+        boolean blending = tint != null && glIsEnabled(GL_BLEND);
         try {
             if (target == null || target.width != pixelsWide || target.height != pixelsHigh || !next.equals(rendered)) {
                 rasterize(next, pixelsWide, pixelsHigh, timed);
             }
             RenderSystem.setShader(GameRenderer::getPositionTexShader);
             RenderSystem.setShaderTexture(0, target.getColorTextureId());
+            if (tint != null) {
+                RenderSystem.enableBlend();
+                RenderSystem.defaultBlendFunc();
+                RenderSystem.setShaderColor(tint[0], tint[1], tint[2], tint[3] * opacity);
+            }
             quad(graphics.pose().last().pose(), x, y, width, height, 1, 0);
         } finally {
+            if (tint != null) {
+                RenderSystem.setShaderColor(tint[0], tint[1], tint[2], tint[3]);
+                if (!blending) RenderSystem.disableBlend();
+            }
             RenderSystem.setShader(() -> preceding);
             RenderSystem.setShaderTexture(0, precedingTexture);
         }
@@ -112,6 +125,7 @@ public final class StellarResearchSkyPass implements AutoCloseable {
                 params.shader.safeGetUniform("ResearchQuality").set(params.quality);
                 params.shader.safeGetUniform("ResearchEffects").set(params.effects);
                 params.shader.safeGetUniform("ResearchFold").set(params.fold);
+                params.shader.safeGetUniform("StartupWave").set(params.startupWave);
                 params.shader.safeGetUniform("StellarState").set(params.starType, params.reserve, params.activity);
                 RenderSystem.setShader(params::shader);
                 boolean query = timed && beginTiming();

@@ -70,8 +70,9 @@ internal class StellarResearchCamera {
     fun fit(view: ResearchArea, graph: ResearchArea, immediate: Boolean = false) =
         focus(graph.cx, graph.cy, minOf(view.width / graph.width, view.height / graph.height).coerceIn(.0001, 1.4), immediate)
 
-    fun zoom(view: ResearchArea, x: Double, y: Double, wheel: Double, reduced: Boolean) {
-        val scale = StarLifterRust.researchZoom(destination.scale, wheel)
+    @JvmOverloads
+    fun zoom(view: ResearchArea, x: Double, y: Double, wheel: Double, reduced: Boolean, minimum: Double = .0001) {
+        val scale = StarLifterRust.researchZoom(destination.scale, wheel).coerceAtLeast(minimum)
         val anchorX = worldX(view, x)
         val anchorY = worldY(view, y)
         restore(pose)

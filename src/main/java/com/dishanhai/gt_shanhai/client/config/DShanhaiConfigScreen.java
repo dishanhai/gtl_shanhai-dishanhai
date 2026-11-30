@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.client.config;
 
 import com.dishanhai.gt_shanhai.api.structure.GTStructureResources;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig.ConfigValues.RecipeTypePatternSwitchMode;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig.ConfigValues.SphereStyleOverride;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig.ConfigValues.VirtualProviderMode;
@@ -51,6 +52,7 @@ public final class DShanhaiConfigScreen {
                 .setDefaultValue(false)
                 .setTooltip(Component.translatable("config.gt_shanhai.ui.clear_glass.tooltip"))
                 .setSaveConsumer(com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig::setClearGlass).build());
+        knowledgeOptions(builder, e);
 
         // 山海雙階段載入：獨立 client 設定，在啟動 reload 前即可讀取。
         ConfigCategory loading = builder.getOrCreateCategory(Component.literal("山海载入动画"));
@@ -500,6 +502,53 @@ public final class DShanhaiConfigScreen {
 
         return builder.build();
     }
+
+    private static void knowledgeOptions(ConfigBuilder builder, ConfigEntryBuilder e) {
+        var category = builder.getOrCreateCategory(knowledge("title"));
+        category.addEntry(e.startIntField(knowledge("hold_time"), ShanhaiUiClientConfig.knowledgeHold())
+                .setDefaultValue(450).setMin(150).setMax(2000)
+                .setTooltip(knowledge("settings.controls"))
+                .setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeHold).build());
+        category.addEntry(e.startBooleanToggle(knowledge("settings.world"), ShanhaiUiClientConfig.knowledgeWorldEnabled())
+                .setDefaultValue(true).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeWorldEnabled).build());
+        category.addEntry(e.startEnumSelector(knowledge("settings.mode"), ShanhaiUiClientConfig.KnowledgeHintMode.class,
+                        ShanhaiUiClientConfig.knowledgeHintMode()).setDefaultValue(ShanhaiUiClientConfig.KnowledgeHintMode.FULL)
+                .setEnumNameProvider(value -> knowledge("settings.mode." + value.name().toLowerCase(Locale.ROOT)))
+                .setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeHintMode).build());
+        category.addEntry(e.startEnumSelector(knowledge("settings.anchor"), ShanhaiUiClientConfig.KnowledgeHintAnchor.class,
+                        ShanhaiUiClientConfig.knowledgeHintAnchor())
+                .setDefaultValue(ShanhaiUiClientConfig.KnowledgeHintAnchor.BOTTOM_RIGHT)
+                .setEnumNameProvider(value -> knowledge("settings.anchor." + value.name().toLowerCase(Locale.ROOT)))
+                .setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeHintAnchor).build());
+        category.addEntry(e.startIntSlider(knowledge("settings.anchor_x"), ShanhaiUiClientConfig.knowledgeHintX(), 0, 100)
+                .setDefaultValue(100).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeHintX).build());
+        category.addEntry(e.startIntSlider(knowledge("settings.anchor_y"), ShanhaiUiClientConfig.knowledgeHintY(), 0, 100)
+                .setDefaultValue(100).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeHintY).build());
+        category.addEntry(e.startIntSlider(knowledge("settings.opacity"), ShanhaiUiClientConfig.knowledgeOpacity(), 30, 100)
+                .setDefaultValue(88).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeOpacity).build());
+        category.addEntry(e.startIntSlider(knowledge("settings.scale"), ShanhaiUiClientConfig.knowledgeHintScale(), 75, 150)
+                .setDefaultValue(100).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeHintScale).build());
+        category.addEntry(e.startBooleanToggle(knowledge("settings.jade"), ShanhaiUiClientConfig.knowledgeJade())
+                .setDefaultValue(true).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeJade).build());
+        category.addEntry(e.startBooleanToggle(knowledge("settings.count"), ShanhaiUiClientConfig.knowledgeCount())
+                .setDefaultValue(true).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeCount).build());
+        category.addEntry(e.startBooleanToggle(knowledge("settings.sound"), ShanhaiUiClientConfig.knowledgeSound())
+                .setDefaultValue(true).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeSound).build());
+        category.addEntry(e.startIntSlider(knowledge("settings.reading_width"), ShanhaiUiClientConfig.knowledgeReadingWidth(), 300, 900)
+                .setDefaultValue(640).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeReadingWidth).build());
+        category.addEntry(e.startIntSlider(knowledge("settings.text_scale"), ShanhaiUiClientConfig.knowledgeTextScale(), 85, 160)
+                .setDefaultValue(100).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeTextScale).build());
+        category.addEntry(e.startIntSlider(knowledge("settings.nav_width"), ShanhaiUiClientConfig.knowledgeNavWidth(), 100, 260)
+                .setDefaultValue(156).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeNavWidth).build());
+        category.addEntry(e.startBooleanToggle(knowledge("settings.contents"), ShanhaiUiClientConfig.knowledgeContents())
+                .setDefaultValue(true).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeContents).build());
+        category.addEntry(e.startBooleanToggle(knowledge("settings.compact"), ShanhaiUiClientConfig.knowledgeCompact())
+                .setDefaultValue(false).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeCompact).build());
+        category.addEntry(e.startIntSlider(knowledge("settings.motion"), ShanhaiUiClientConfig.knowledgeMotionSpeed(), 0, 200)
+                .setDefaultValue(100).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeMotionSpeed).build());
+    }
+
+    private static Component knowledge(String key) { return Component.translatable("gt_shanhai.ukn." + key); }
 
     private static void backgroundOptions(ConfigBuilder builder, ConfigEntryBuilder entries, ConfigCategory loading) {
         var settings = ShanhaiLoadingPreferences.background().copy();

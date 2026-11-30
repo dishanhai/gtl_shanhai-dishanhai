@@ -95,6 +95,8 @@ public final class StellarResearchGpuProbe {
             glUniform1f(uniform(program, "ResearchBand"), 3.5f);
             glUniform1f(uniform(program, "ResearchQuality"), quality);
             glUniform1f(uniform(program, "ResearchFold"), .0f);
+            int startupWave = glGetUniformLocation(program, "StartupWave");
+            if (startupWave >= 0) glUniform1f(startupWave, .48f);
             glUniform1i(uniform(program, "ResearchEffects"), 31);
             int stellarState = glGetUniformLocation(program, "StellarState");
             if (stellarState >= 0) glUniform3f(stellarState, 3, .72f, 1);

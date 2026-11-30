@@ -1,7 +1,10 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
+import com.dishanhai.gt_shanhai.client.gui.starlifter.StellarEngineeringArt
+
 import com.dishanhai.gt_shanhai.GTDishanhaiMod
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile
+import com.dishanhai.sh_better_ui.client.visual.DynamicSvg
 import com.github.weisj.jsvg.SVGDocument
 import com.github.weisj.jsvg.geometry.path.BuildHistory
 import com.github.weisj.jsvg.geometry.path.PathParser
@@ -30,8 +33,12 @@ import java.awt.Shape
 import java.awt.geom.Ellipse2D
 import java.awt.geom.Path2D
 import java.awt.geom.PathIterator
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.transform.TransformerFactory
+import javax.xml.transform.dom.DOMSource
+import javax.xml.transform.stream.StreamResult
 import kotlin.math.hypot
 import org.w3c.dom.Element
 
@@ -45,22 +52,40 @@ internal object StellarResearchVectors {
         }
     }
     private data class Stroke(val segments: DoubleArray, val length: Double, val color: Int,
-                              val weight: Double, val reveal: Int, val displacement: Displacement)
+                              val weight: Double, val reveal: Int, val displacement: Displacement, val morph: DoubleArray?)
     private data class Prepared(val indices: Map<String, Int>, val uploads: List<Upload>,
-                                val geometry: Map<String, List<Stroke>> = emptyMap())
+                                val geometry: Map<String, List<Stroke>> = emptyMap(),
+                                val nativeSources: Map<String, ByteArray> = emptyMap(),
+                                val parts: Map<String, List<StellarResearchSchematicParts.Part>> = emptyMap())
+    private data class Assets(val icons: Prepared, val drawings: Prepared, val controls: Map<String, List<Stroke>>,
+                              val mark: Map<String, List<Stroke>>, val flow: ByteArray?)
     private val icons = Sheet("research_icons", 8, 1, listOf(32, 64, 128, 256))
     private val drawings = Sheet("research_schematics", 4, 2, listOf(256, 512, 1024))
     private var iconIds = emptyMap<String, Int>()
+    private var iconGeometry = emptyMap<String, List<Stroke>>()
+    private var mark = emptyMap<String, List<Stroke>>()
     private var drawingIds = emptyMap<String, Int>()
     private var drawingGeometry = emptyMap<String, List<Stroke>>()
+    private var drawingParts = emptyMap<String, List<StellarResearchSchematicParts.Part>>()
+    private var nativeSources = emptyMap<String, ByteArray>()
+    private val nativeDrawings = LinkedHashMap<String, DynamicSvg>(4, .75f, true)
+    private var nativeUnavailable = false
+    private val nativeFailures = HashSet<String>()
+    const val ALL_LAYERS = 15
+    private val nativeLayers = Array(ALL_LAYERS + 1) { mask ->
+        (0..3).associate { "stc.layer.$it" to if (mask and (1 shl it) != 0) 1.0 else 0.0 }
+    }
+    private var controlGeometry = emptyMap<String, List<Stroke>>()
+    private var flowSource: ByteArray? = null
+    private var flow: DynamicSvg? = null
 
     @JvmStatic
     @SubscribeEvent
     fun register(event: RegisterClientReloadListenersEvent) {
-        event.registerReloadListener(object : SimplePreparableReloadListener<List<Prepared>>() {
-            override fun prepare(resources: ResourceManager, profiler: ProfilerFiller) = listOf(icons, drawings).map { sheet ->
+        event.registerReloadListener(object : SimplePreparableReloadListener<Assets>() {
+            private fun prepareSheet(resources: ResourceManager, profiler: ProfilerFiller, sheet: Sheet): Prepared {
                 profiler.push(sheet.file)
-                try {
+                return try {
                     load(resources, sheet)
                 } catch (error: IOException) {
                     GTDishanhaiMod.LOGGER.warn("Unable to load stellar research vectors {}", sheet.file, error)
@@ -70,21 +95,57 @@ internal object StellarResearchVectors {
                 }
             }
 
-            override fun apply(prepared: List<Prepared>, resources: ResourceManager, profiler: ProfilerFiller) {
+            override fun prepare(resources: ResourceManager, profiler: ProfilerFiller): Assets {
+                val controls = try {
+                    resources.open(location("textures/gui/star_lifter/research_controls.svg")).use { geometry(it.readBytes()) }
+                } catch (error: Exception) {
+                    GTDishanhaiMod.LOGGER.warn("Unable to load stellar research control paths", error)
+                    emptyMap()
+                }
+                val source = resources.getResource(location("textures/gui/star_lifter/research_flow.svg")).orElse(null)
+                val bytes = try {
+                    source?.open()?.use { it.readNBytes(16_385).takeIf { data -> data.size <= 16_384 } }
+                } catch (error: IOException) {
+                    GTDishanhaiMod.LOGGER.warn("Unable to read stellar research flow", error)
+                    null
+                }
+                val mark = try {
+                    resources.open(location("branding/cosmos_union/stellar_engineering/mark.svg")).use {
+                        geometry(svgRoot(it.readBytes()), null, "#efd39a", 16.0)
+                    }
+                } catch (error: Exception) {
+                    GTDishanhaiMod.LOGGER.warn("Unable to load the stellar engineering seal", error)
+                    emptyMap()
+                }
+                return Assets(prepareSheet(resources, profiler, icons), prepareSheet(resources, profiler, drawings), controls, mark, bytes)
+            }
+
+            override fun apply(prepared: Assets, resources: ResourceManager, profiler: ProfilerFiller) {
                 val textures = Minecraft.getInstance().textureManager
                 StarLifterProfile.begin("stellar.research.resource.upload", false).use {
-                    for ((index, sheet) in listOf(icons, drawings).withIndex()) {
+                    for ((sheet, parsed) in listOf(icons to prepared.icons, drawings to prepared.drawings)) {
                         for (width in sheet.widths) textures.release(texture(sheet, width))
-                        for ((id, pixels) in prepared[index].uploads) {
+                        for ((id, pixels) in parsed.uploads) {
                             val texture = DynamicTexture(pixels)
                             texture.setFilter(true, false)
                             textures.register(id, texture)
                         }
                     }
                 }
-                iconIds = prepared[0].indices
-                drawingIds = prepared[1].indices
-                drawingGeometry = prepared[1].geometry
+                iconIds = prepared.icons.indices
+                iconGeometry = prepared.icons.geometry
+                mark = prepared.mark
+                drawingIds = prepared.drawings.indices
+                drawingGeometry = prepared.drawings.geometry
+                drawingParts = prepared.drawings.parts
+                nativeSources = prepared.drawings.nativeSources
+                releaseWorkspace()
+                nativeUnavailable = false
+                nativeFailures.clear()
+                controlGeometry = prepared.controls
+                flow?.close()
+                flow = null
+                flowSource = prepared.flow
             }
         })
     }
@@ -100,18 +161,96 @@ internal object StellarResearchVectors {
         val rows = (ids.size + sheet.columns - 1) / sheet.columns
         if (ids.any(String::isBlank) || ids.distinct().size != ids.size || rows == 0) throw IOException(sheet.file)
         return StarLifterProfile.begin("stellar.research.svg.rasterize", false).use {
+            val tiles = svgRoot(bytes)
+            val parts = if (sheet == drawings) {
+                elements(tiles).filter { element -> element.hasAttribute("data-stc-modules") }.associate { element ->
+                    element.getAttribute("id") to StellarResearchSchematicParts.parse(element.getAttribute("data-stc-modules"))
+                }
+            } else emptyMap()
             Prepared(ids.withIndex().associate { it.value to it.index }, sheet.widths.map { width ->
                 Upload(texture(sheet, width), rasterize(svg, sheet.columns * width, rows * width / sheet.ratio))
-            }, if (sheet == drawings) geometry(bytes, ids) else emptyMap())
+            }, geometry(tiles, ids), if (sheet == drawings) nativeSources(tiles, ids) else emptyMap(), parts)
         }
     }
 
-    private fun geometry(bytes: ByteArray, ids: List<String>): Map<String, List<Stroke>> {
+    private fun svgRoot(bytes: ByteArray): Element {
         val factory = DocumentBuilderFactory.newInstance()
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-        val sheet = factory.newDocumentBuilder().parse(bytes.inputStream()).documentElement
-        return elements(sheet).filter { it.getAttribute("id") in ids }.associate { graphic ->
-            graphic.getAttribute("id") to buildList { collect(graphic, "", 1.0, null, Displacement.NONE, this) }
+        return factory.newDocumentBuilder().parse(bytes.inputStream()).documentElement
+    }
+
+    private fun geometry(bytes: ByteArray) = geometry(svgRoot(bytes), null)
+
+    private fun geometry(sheet: Element, ids: List<String>?, defaultStroke: String = "",
+                         defaultWeight: Double = 1.0): Map<String, List<Stroke>> {
+        val stroke = sheet.getAttribute("stroke").ifEmpty { defaultStroke }
+        val weight = sheet.getAttribute("stroke-width").toDoubleOrNull() ?: defaultWeight
+        val selected = ids?.toHashSet()
+        return elements(sheet).filter { it.hasAttribute("id") && (selected == null || it.getAttribute("id") in selected) }.associate { graphic ->
+            graphic.getAttribute("id") to buildList { collect(graphic, stroke, weight, null, Displacement.NONE, this) }
+        }
+    }
+
+    private fun nativeSources(sheet: Element, ids: List<String>): Map<String, ByteArray> {
+        val shared = elements(sheet).filter { it.tagName == "defs" || it.tagName == "style" }.toList()
+        val transformer = TransformerFactory.newInstance().newTransformer()
+        val selected = ids.toHashSet()
+        return elements(sheet).filter { it.getAttribute("id") in selected }.associate { element ->
+            val root = sheet.cloneNode(false) as Element
+            root.setAttribute("viewBox", "0 0 256 128")
+            root.setAttribute("width", "256")
+            root.setAttribute("height", "128")
+            root.setAttribute("xmlns:uge", "urn:uge")
+            shared.forEach { root.appendChild(it.cloneNode(true)) }
+            val tile = element.cloneNode(true) as Element
+            // The outer translation belongs to the packed atlas. Transforms inside the tile belong to the drawing.
+            tile.removeAttribute("transform")
+            for (part in elements(tile).toList()) {
+                val layer = layer(part, part.getAttribute("stroke"))
+                val group = root.ownerDocument.createElement("g")
+                group.setAttribute("uge:bind-opacity", "stc.layer.$layer")
+                tile.replaceChild(group, part)
+                group.appendChild(part)
+            }
+            root.appendChild(tile)
+            val bytes = ByteArrayOutputStream()
+            transformer.transform(DOMSource(root), StreamResult(bytes))
+            element.getAttribute("id") to bytes.toByteArray()
+        }
+    }
+
+    fun releaseWorkspace() {
+        nativeDrawings.values.forEach(DynamicSvg::close)
+        nativeDrawings.clear()
+    }
+
+    private fun vectorDrawing(id: String): DynamicSvg? {
+        nativeDrawings[id]?.let { return it }
+        if (nativeUnavailable || id in nativeFailures) return null
+        val source = nativeSources[id] ?: return null
+        return try {
+            StarLifterProfile.begin("stellar.research.svg.parse", false).use {
+                DynamicSvg.compile(source.inputStream(), false)
+            }.also { svg ->
+                if (nativeDrawings.size >= 4) {
+                    val oldest = nativeDrawings.entries.iterator()
+                    oldest.next().value.close()
+                    oldest.remove()
+                }
+                nativeDrawings[id] = svg
+            }
+        } catch (error: IOException) {
+            nativeUnavailable = true
+            GTDishanhaiMod.LOGGER.debug("Native stellar engineering SVG is unavailable", error)
+            null
+        } catch (error: LinkageError) {
+            nativeUnavailable = true
+            GTDishanhaiMod.LOGGER.debug("Native stellar engineering SVG linkage is unavailable", error)
+            null
+        } catch (error: IllegalArgumentException) {
+            nativeFailures.add(id)
+            GTDishanhaiMod.LOGGER.warn("Unable to compile stellar engineering plate {}", id, error)
+            null
         }
     }
 
@@ -123,11 +262,7 @@ internal object StellarResearchVectors {
         val stroke = element.getAttribute("stroke").ifEmpty { inheritedStroke }
         val weight = element.getAttribute("stroke-width").toDoubleOrNull() ?: inheritedWidth
         val layer = element.getAttribute("data-motion").toIntOrNull() ?: inheritedLayer
-        val reveal = layer ?: when (stroke) {
-            "#41677b" -> 0
-            "#caaf76" -> 3
-            else -> if (element.getAttribute("fill") == "none") 2 else 1
-        }
+        val reveal = layer ?: layer(element, stroke)
         val displacement = if (!element.hasAttribute("data-explode")) inheritedDisplacement else {
             val axes = element.getAttribute("data-explode").trim().split(Regex("\\s+")).mapNotNull(String::toDoubleOrNull)
             // Positive horizontal scale preserves path winding, subpaths and intersections.
@@ -136,10 +271,7 @@ internal object StellarResearchVectors {
             else Displacement.NONE
         }
         val shape = when (element.tagName) {
-            "path" -> Path2D.Double().also { path ->
-                val history = BuildHistory()
-                PathParser(element.getAttribute("d")).parsePathCommand().forEach { it.appendPath(path, history) }
-            }
+            "path" -> path(element.getAttribute("d"))
             "circle" -> {
                 val radius = element.getAttribute("r").toDouble()
                 Ellipse2D.Double(element.getAttribute("cx").toDouble() - radius,
@@ -149,9 +281,28 @@ internal object StellarResearchVectors {
         }
         if (shape != null && stroke.startsWith('#') && stroke.length == 7) {
             val color = stroke.substring(1).toIntOrNull(16)
-            if (color != null) flatten(shape, color or 0xff000000.toInt(), weight, reveal, displacement)?.let(result::add)
+            if (color != null) {
+                flatten(shape, color or 0xff000000.toInt(), weight, reveal, displacement)?.let { base ->
+                    val target = element.getAttribute("data-target")
+                    val morph = if (target.isEmpty()) null else flatten(path(target), base.color, weight, reveal, displacement)
+                        ?.segments?.takeIf { it.size == base.segments.size }
+                    result.add(if (morph == null) base else base.copy(morph = morph))
+                }
+            }
         }
         elements(element).forEach { collect(it, stroke, weight, layer, displacement, result) }
+    }
+
+    private fun layer(element: Element, stroke: String): Int =
+        element.getAttribute("data-motion").toIntOrNull()?.takeIf { it in 0..3 } ?: when (stroke) {
+            "#41677b" -> 0
+            "#caaf76" -> 3
+            else -> if (element.getAttribute("fill") == "none") 2 else 1
+        }
+
+    private fun path(commands: String) = Path2D.Double().also { path ->
+        val history = BuildHistory()
+        PathParser(commands).parsePathCommand().forEach { it.appendPath(path, history) }
     }
 
     private fun flatten(shape: Shape, color: Int, weight: Double, reveal: Int, displacement: Displacement): Stroke? {
@@ -186,7 +337,7 @@ internal object StellarResearchVectors {
             y = nextY
             path.next()
         }
-        return if (length > 0) Stroke(lines.toDoubleArray(), length, color, weight, reveal, displacement) else null
+        return if (length > 0) Stroke(lines.toDoubleArray(), length, color, weight, reveal, displacement, null) else null
     }
 
     private fun rasterize(svg: SVGDocument, width: Int, height: Int): NativeImage {
@@ -213,53 +364,138 @@ internal object StellarResearchVectors {
         submit(g, icons, iconIds.size, resolution(icons, size), index, x, y, size, size, 255)
     }
 
+    fun hasIcon(id: String) = id in iconIds
+
+    fun iconPath(g: GuiGraphics, id: String, x: Double, y: Double, size: Double, opacity: Int,
+                 trim: Double): Boolean {
+        val paths = iconGeometry[id]?.takeUnless(List<Stroke>::isEmpty) ?: return false
+        drawPaths(g, paths, x, y, size / 64, 1.0, opacity, 0.0, trim = trim, feathered = true)
+        return true
+    }
+
+    fun seal(g: GuiGraphics, x: Double, y: Double, size: Double, reveal: Double, opacity: Int) {
+        for ((index, layer) in sealLayers.withIndex()) {
+            val paths = mark[layer] ?: continue
+            val trim = ((reveal - index * .11) / .56).coerceIn(0.0, 1.0)
+            val tint = if (layer == "accent" || layer == "outer_frame") 0xffefd39a.toInt() else 0xffa4e5f4.toInt()
+            drawPaths(g, paths, x - size / 2, y - size / 2, size / 1024, 1.0, opacity, 0.0,
+                tint = StellarResearchGraphRenderer.alpha(tint, opacity), trim = trim, feathered = true)
+        }
+    }
+
+    private val sealLayers = listOf("outer_frame", "central_axis", "secondary_orbit", "core", "accent")
+
     fun schematic(technology: String, module: String) = if (technology in drawingIds) technology else module
+    fun hasDrawing(id: String) = id in drawingIds
+    fun parts(id: String) = drawingParts[id].orEmpty()
+
+    /** Only the visible, telemetry-driven flow uses the general-purpose native SVG renderer. */
+    fun flow(g: GuiGraphics, clip: ResearchArea, frame: ResearchArea, seconds: Double, active: Boolean) {
+        val intersection = frame.intersect(clip) ?: return
+        if (flow == null) {
+            val bytes = flowSource
+            flowSource = null
+            if (bytes != null) try {
+                flow = DynamicSvg.compile(bytes.inputStream(), false).also { scene ->
+                    if (scene.diagnostics().isNotEmpty())
+                        GTDishanhaiMod.LOGGER.warn("Stellar research flow SVG: {}", scene.diagnostics())
+                }
+            } catch (error: IOException) {
+                GTDishanhaiMod.LOGGER.warn("Unable to compile stellar research flow SVG", error)
+            } catch (error: LinkageError) {
+                GTDishanhaiMod.LOGGER.warn("Stellar research native SVG backend unavailable", error)
+            }
+        }
+        val drawn = flow?.draw(g, seconds, frame.left.toFloat(), frame.top.toFloat(), frame.width.toFloat(), frame.height.toFloat(),
+            intersection.left.toInt(), intersection.top.toInt(), intersection.right.toInt(), intersection.bottom.toInt(),
+            if (active) FLOW_ACTIVE else FLOW_IDLE) == true
+        if (!drawn) {
+            val ink = ResearchInk(g)
+            val y = frame.cy
+            val left = frame.left + 8
+            val right = frame.right - 8
+            ink.line(left, y, right, y, 0xff526c7a.toInt(), 1.0)
+            ink.mark(left, y, 2.2, 0xff829ca8.toInt())
+            ink.mark(frame.cx, y, 2.8, 0xffa7c0c5.toInt())
+            ink.mark(right, y, 2.2, 0xff829ca8.toInt())
+            if (active) ink.mark(left + (right - left) * (seconds / 2.4).coerceIn(0.0, 1.0), y, 1.5, 0xffc4e2d8.toInt())
+        }
+    }
+
+    private val FLOW_ACTIVE = mapOf("flow.active" to 1.0)
+    private val FLOW_IDLE = mapOf("flow.active" to 0.0)
 
     fun canExplode(id: String) = drawingGeometry[id]?.any { it.displacement != Displacement.NONE } == true
 
+    fun control(g: GuiGraphics, id: String, x: Double, y: Double, size: Double, color: Int, opening: Double,
+                reveal: Double = 1.0): Boolean {
+        val paths = controlGeometry[id]?.takeUnless(List<Stroke>::isEmpty) ?: return false
+        drawPaths(g, paths, x, y, size / 24, reveal, color ushr 24, opening, 12.0, color)
+        return true
+    }
+
     fun drawing(g: GuiGraphics, id: String, x: Double, y: Double, width: Double, clip: ResearchArea? = null,
-                progress: Double = 1.0, exploded: Double = 0.0): Boolean {
+                progress: Double = 1.0, exploded: Double = 0.0, vector: Boolean = false, layers: Int = ALL_LAYERS): Boolean {
         val index = drawingIds[id] ?: return false
         if (clip == null || ResearchArea(x, y, x + width, y + width / 2).overlaps(clip)) {
+            if (vector && clip != null && progress >= 1.0 && exploded <= 0.0 &&
+                vectorDrawing(id)?.draw(g, 0.0, x.toFloat(), y.toFloat(), width.toFloat(), (width / 2).toFloat(),
+                    clip.left.toInt(), clip.top.toInt(), clip.right.toInt(), clip.bottom.toInt(), nativeLayers[layers]) == true) return true
             val geometry = drawingGeometry[id]
-            if ((progress >= 1.0 && exploded <= 0.0) || geometry.isNullOrEmpty()) {
+            val scale = Minecraft.getInstance().window.guiScale
+            val aboveAtlas = width * scale > drawings.widths.last()
+            if (layers == ALL_LAYERS && ((progress >= 1.0 && exploded <= 0.0 && !aboveAtlas) || geometry.isNullOrEmpty())) {
                 submit(g, drawings, drawingIds.size, resolution(drawings, width), index, x, y, width, width / 2, 255)
-            } else {
-                val underlay = (255 * ((progress - .70) / .30).coerceIn(0.0, 1.0) * (1.0 - exploded)).toInt()
+            } else if (!geometry.isNullOrEmpty()) {
+                val underlay = if (layers != ALL_LAYERS) 0 else ((if (aboveAtlas) 80 else 255) *
+                    ((progress - .70) / .30).coerceIn(0.0, 1.0) * (1.0 - exploded)).toInt()
                 if (underlay > 0)
                     submit(g, drawings, drawingIds.size, resolution(drawings, width), index, x, y, width, width / 2, underlay)
-                drawPaths(g, geometry, x, y, width / 256, progress, 255 - underlay, exploded)
+                drawPaths(g, geometry, x, y, width / 256, progress, 255 - underlay, exploded, layers = layers)
             }
         }
         return true
     }
 
     private fun drawPaths(g: GuiGraphics, strokes: List<Stroke>, x: Double, y: Double, scale: Double,
-                          progress: Double, alpha: Int, exploded: Double) {
-        StarLifterProfile.begin("stellar.research.motion.svg", false).use {
-            var ink: ResearchInk? = null
-            for (stroke in strokes) {
-                var remaining = stroke.length * ((progress - stroke.reveal * .13) * 2.5).coerceIn(0.0, 1.0)
-                if (remaining <= 0.0) continue
-                val painter = ink ?: ResearchInk(g).also { ink = it }
-                val segments = stroke.segments
-                val color = StellarResearchGraphRenderer.alpha(stroke.color, alpha)
-                val weight = (stroke.weight * scale).coerceAtLeast(.5)
-                val horizontal = 1.0 + stroke.displacement.stretch * exploded
-                val originX = x + (stroke.displacement.x * exploded + 128 * (1.0 - horizontal)) * scale
-                val originY = y + stroke.displacement.y * exploded * scale
-                val widthScale = horizontal * scale
-                for (i in segments.indices step 5) {
-                    if (remaining <= 0) break
-                    val step = segments[i + 4]
-                    val fraction = minOf(1.0, remaining / step)
-                    val left = segments[i]
-                    val top = segments[i + 1]
-                    painter.line(originX + left * widthScale, originY + top * scale,
-                        originX + (left + (segments[i + 2] - left) * fraction) * widthScale,
-                        originY + (top + (segments[i + 3] - top) * fraction) * scale, color, weight)
-                    remaining -= step
+                          progress: Double, alpha: Int, exploded: Double, center: Double = 128.0, tint: Int? = null,
+                          layers: Int = ALL_LAYERS, trim: Double = 1.0, feathered: Boolean = false) {
+        if (alpha <= 0 || trim <= 0.0) return
+        var ink: ResearchInk? = null
+        val featheredInk = if (feathered) StellarEngineeringArt.vector(g) else null
+        val minimumWeight = .85 / Minecraft.getInstance().window.guiScale
+        for (stroke in strokes) {
+            if (layers and (1 shl stroke.reveal) == 0) continue
+            var remaining = stroke.length * ((progress - stroke.reveal * .13) * 2.5).coerceIn(0.0, 1.0) * trim
+            if (remaining <= 0.0) continue
+            val segments = stroke.segments
+            val color = tint ?: StellarResearchGraphRenderer.alpha(stroke.color, alpha)
+            val weight = (stroke.weight * scale).coerceAtLeast(minimumWeight)
+            val horizontal = 1.0 + stroke.displacement.stretch * exploded
+            val originX = x + (stroke.displacement.x * exploded + center * (1.0 - horizontal)) * scale
+            val originY = y + stroke.displacement.y * exploded * scale
+            val widthScale = horizontal * scale
+            for (i in segments.indices step 5) {
+                if (remaining <= 0) break
+                val step = segments[i + 4]
+                val fraction = minOf(1.0, remaining / step)
+                val shape = stroke.morph
+                val left = if (shape == null) segments[i] else segments[i] + (shape[i] - segments[i]) * exploded
+                val top = if (shape == null) segments[i + 1] else segments[i + 1] + (shape[i + 1] - segments[i + 1]) * exploded
+                val right = if (shape == null) segments[i + 2] else segments[i + 2] + (shape[i + 2] - segments[i + 2]) * exploded
+                val bottom = if (shape == null) segments[i + 3] else segments[i + 3] + (shape[i + 3] - segments[i + 3]) * exploded
+                val startX = originX + left * widthScale
+                val startY = originY + top * scale
+                val endX = originX + (left + (right - left) * fraction) * widthScale
+                val endY = originY + (top + (bottom - top) * fraction) * scale
+                if (featheredInk == null) {
+                    val painter = ink ?: ResearchInk(g).also { ink = it }
+                    painter.line(startX, startY, endX, endY, color, weight)
+                } else {
+                    featheredInk.line(startX.toFloat(), startY.toFloat(), endX.toFloat(), endY.toFloat(),
+                        color, (weight * .8).toFloat())
                 }
+                remaining -= step
             }
         }
     }
