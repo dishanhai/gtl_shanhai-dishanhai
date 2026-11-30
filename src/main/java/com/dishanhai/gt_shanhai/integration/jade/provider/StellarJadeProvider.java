@@ -10,6 +10,9 @@ import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StellarHudMode;
 import com.dishanhai.gt_shanhai.integration.jei.AdaptiveRecipePreview;
 import com.dishanhai.sh_better_ui.client.api.ShBetterUiApi;
+import com.dishanhai.sh_better_ui.client.visual.NativeRichTextBlock;
+import com.dishanhai.sh_better_ui.client.visual.RichTextComponents;
+import com.dishanhai.sh_better_ui.kernel.api.UiId;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -22,6 +25,8 @@ import net.minecraft.locale.Language;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.BlockHitResult;
@@ -49,12 +54,14 @@ import snownee.jade.api.ui.IElement;
 import snownee.jade.api.ui.IElementHelper;
 import snownee.jade.impl.ObjectDataCenter;
 import snownee.jade.impl.Tooltip;
+import snownee.jade.impl.ui.TextElement;
 import snownee.jade.overlay.OverlayRenderer;
 import snownee.jade.overlay.TooltipRenderer;
 import snownee.jade.overlay.WailaTickHandler;
 import snownee.jade.util.ClientProxy;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.IntFunction;
@@ -67,8 +74,15 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
     private static final ResourceLocation STRUCTURE = new ResourceLocation("gtceu", "multiblock_structure");
     private static final ResourceLocation CONTROL = new ResourceLocation("gtceu", "controllable_provider");
     private static final ResourceLocation RECIPE_OUTPUT = new ResourceLocation("gtceu", "recipe_output_info");
+    private static final ResourceLocation MACHINE_DIAGNOSTIC = new ResourceLocation("gtl_enhancedcore", "machine_diagnostic");
     private static final String TEXT = "gt_shanhai.star_lifter.jade.";
     private static final int FOOTER = 13, NAVIGATION = 11;
+    private static final UiId CAPTION_TEXT = UiId.parse("gt_shanhai:jade/caption");
+    private static final LinkedHashMap<CaptionKey, NativeRichTextBlock> CAPTIONS = new LinkedHashMap<>(32, .75f, true);
+    private static Language captionLanguage;
+    private static Font captionFont;
+
+    private record CaptionKey(Component text, int width) {}
 
     private final StellarHudPanel panel = new StellarHudPanel();
     private float lastScale = 1;
@@ -158,6 +172,10 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
         }
         if (batch != null) tooltip.remove(RECIPE_OUTPUT);
         var nativeTooltip = (Tooltip) tooltip;
+        if (target.role() == StarLifterHudTarget.CORE
+                && block.getServerData().getCompound(StellarEvolutionJadeProvider.DATA).contains("harvestId")) {
+            removeLegacyRecipeWarning(nativeTooltip);
+        }
         var renderer = new TooltipRenderer(new Tooltip(), true);
         renderer.setPaddingFromTheme(overlay.getTheme());
         var budget = StellarJadeLayout.measure(window.getGuiScaledWidth(), window.getGuiScaledHeight(),
@@ -204,6 +222,22 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
         nativeTooltip.lines.clear();
         tooltip.add(new PanelElement(panel, target, block, device, recipe, preview, count, width, height,
                 panel.bootHeight(), section, client.font, navigation, previewHint, budget));
+    }
+
+    private static void removeLegacyRecipeWarning(Tooltip tooltip) {
+        tooltip.lines.removeIf(line -> {
+            var left = line.getAlignedElements(IElement.Align.LEFT);
+            boolean removed = left.removeIf(element -> element instanceof TextElement text
+                    && isLegacyRecipeWarning(element.getTag(), text.text));
+            return removed && left.isEmpty() && line.getAlignedElements(IElement.Align.RIGHT).isEmpty();
+        });
+    }
+
+    static boolean isLegacyRecipeWarning(ResourceLocation provider, FormattedText text) {
+        return MACHINE_DIAGNOSTIC.equals(provider)
+                && text instanceof Component component
+                && component.getContents() instanceof TranslatableContents translated
+                && translated.getKey().equals("gtl_enhancedcore.diagnostic.no_recipe");
     }
 
     private void addEngineeringPages(List<Pages> sections, int rows, boolean diagnostics) {
@@ -571,8 +605,22 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
     }
 
     private static void line(GuiGraphics gui, Font font, Component text, int x, int y, int space, int color) {
-        var glyphs = Language.getInstance().getVisualOrder(font.substrByWidth(text, Math.max(0, space)));
-        gui.drawString(font, glyphs, x, y, color, false);
+        if (space <= 0) return;
+        var language = Language.getInstance();
+        if (captionLanguage != language || captionFont != font) {
+            CAPTIONS.clear();
+            captionLanguage = language;
+            captionFont = font;
+        }
+        var key = new CaptionKey(text, space);
+        var block = CAPTIONS.get(key);
+        if (block == null) {
+            var glyphs = language.getVisualOrder(font.substrByWidth(text, space));
+            block = NativeRichTextBlock.prepare(RichTextComponents.resolve(CAPTION_TEXT, glyphs), font, space);
+            if (CAPTIONS.size() >= 128) CAPTIONS.remove(CAPTIONS.keySet().iterator().next());
+            CAPTIONS.put(key, block);
+        }
+        if (!block.layout().lines().isEmpty()) block.drawLine(gui, 0, x, y, color);
     }
 
     private static final class PanelElement extends Element {
