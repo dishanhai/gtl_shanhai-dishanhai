@@ -42,12 +42,15 @@ final class StarLifterRig {
             new Box(.020f, .023f, 0, .015f, .005f, .025f, CONDUIT, 1, 0),
             new Box(.027f, -.013f, -.020f, .028f, .012f, .006f, MAGNET, 2, 3),
             new Box(.027f, .013f, .020f, .028f, .012f, .006f, MAGNET, 2, 3),
-            new Box(.043f, 0, 0, .012f, .006f, .032f, CONDUIT, 2, 3),
+            new Box(.043f, -.004f, 0, .012f, .004f, .032f, CONDUIT, 2, 3),
+            new Box(.043f, .004f, 0, .012f, .004f, .032f, CONDUIT, 2, 3),
             new Box(.036f, .023f, -.014f, .020f, .011f, .009f, SOCKET, 3, 3),
             new Box(.036f, -.023f, .014f, .020f, .011f, .009f, SOCKET, 3, 3),
             new Box(.039f, 0, 0, .012f, .013f, .012f, STELLAR, 3, 3),
-            new Box(.031f, .021f, 0, .028f, .006f, .055f, ARMOR, 4, 3),
-            new Box(.031f, -.021f, 0, .028f, .006f, .055f, ARMOR, 4, 3),
+            new Box(.031f, .021f, -.017f, .028f, .006f, .021f, ARMOR, 4, 3),
+            new Box(.031f, .021f, .017f, .028f, .006f, .021f, ARMOR, 4, 3),
+            new Box(.031f, -.021f, -.017f, .028f, .006f, .021f, ARMOR, 4, 3),
+            new Box(.031f, -.021f, .017f, .028f, .006f, .021f, ARMOR, 4, 3),
             new Box(.050f, 0, 0, .009f, .011f, .025f, STELLAR, 4, 3)
     };
     private static final Box[] PANEL = {
@@ -65,7 +68,7 @@ final class StarLifterRig {
             new Box(0, .754f, 0, .28f, .030f, .090f, CERAMIC, 4, 0),
             new Box(0, -.588f, 0, .30f, .048f, .089f, STELLAR, 4, 0)
     };
-    private static final int[] COLLECTOR_COUNTS = {7, 10, 13, 16};
+    private static final int[] COLLECTOR_COUNTS = {7, 11, 14, 19};
     private static final int[] PANEL_COUNTS = {4, 7, 10, 13};
     private static final int[][] FACES = {{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4},
             {2, 6, 7, 3}, {0, 4, 6, 2}, {1, 3, 7, 5}};
@@ -83,6 +86,40 @@ final class StarLifterRig {
                     .setCullState(new RenderStateShard.CullStateShard(false)).createCompositeState(false));
 
     private StarLifterRig() {}
+
+    /** Fixed inspection pose of the same gated equipment used by the GPU rig. */
+    static void archiveEquipment(int ringIndex, StarLifterTerminalPreview.ArchiveEquipmentMesh mesh) {
+        var ring = StarLifterGeometry.RINGS.get(ringIndex);
+        boolean collectorRing = ringIndex == StarLifterGeometry.COLLECTOR;
+        int bays = ringIndex == StarLifterGeometry.OUTER_RING ? 15 : StarLifterGeometry.COLLECTOR_COUNT;
+        double sector = Math.PI * 2 / bays;
+        for (int bay = 0; bay < bays; bay++) {
+            archiveBoxes(PANEL, (bay + .05) * sector, ring.radius(), ring.width(), ring.height(),
+                    ring.radius() * sector, mesh);
+            if (collectorRing) {
+                archiveBoxes(COLLECTOR, StarLifterGeometry.collectorFaceAngle(bay),
+                        StarLifterGeometry.collectorFaceRadius(), -1, 1, 1, mesh);
+            }
+        }
+    }
+
+    private static void archiveBoxes(Box[] boxes, double angle, double radius, double radialScale, double heightScale,
+                                     double tangentScale, StarLifterTerminalPreview.ArchiveEquipmentMesh mesh) {
+        double cosine = Math.cos(angle), sine = Math.sin(angle);
+        for (var box : boxes) {
+            var points = new StarLifterGeometry.Point[8];
+            for (int corner = 0; corner < points.length; corner++) {
+                double radial = radius + radialScale * (box.x + ((corner & 4) == 0 ? -.5 : .5) * box.dx);
+                double height = heightScale * (box.y + ((corner & 2) == 0 ? -.5 : .5) * box.dy);
+                double tangent = tangentScale * (box.z + ((corner & 1) == 0 ? -.5 : .5) * box.dz);
+                points[corner] = new StarLifterGeometry.Point(radial * cosine - tangent * sine, height,
+                        radial * sine + tangent * cosine);
+            }
+            for (int[] face : FACES) {
+                mesh.quad(box.tier, box.finish, points[face[0]], points[face[1]], points[face[2]], points[face[3]]);
+            }
+        }
+    }
 
     static void register(RegisterShadersEvent event) {
         shader = null;

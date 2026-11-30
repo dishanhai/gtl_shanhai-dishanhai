@@ -2,8 +2,8 @@ const float TAU = 6.28318530718;
 
 vec3 stellarEnergy(float tier) {
     tier = clamp(tier, 1.0, 4.0);
-    if (tier < 2.0) return mix(vec3(.48, .73, .78), vec3(.52, .79, .72), tier - 1.0);
-    if (tier < 3.0) return mix(vec3(.52, .79, .72), vec3(.59, .64, .86), tier - 2.0);
+    if (tier < 2.0) return mix(vec3(.48, .73, .78), vec3(.87, .63, .35), tier - 1.0);
+    if (tier < 3.0) return mix(vec3(.87, .63, .35), vec3(.59, .64, .86), tier - 2.0);
     return mix(vec3(.59, .64, .86), vec3(.89, .84, .70), tier - 3.0);
 }
 
@@ -26,6 +26,17 @@ vec3 stellarAlloy(float tier) {
     if (tier < 2.0) return mix(vec3(.32, .37, .39), vec3(.34, .43, .48), tier - 1.0);
     if (tier < 3.0) return mix(vec3(.34, .43, .48), vec3(.26, .23, .34), tier - 2.0);
     return mix(vec3(.26, .23, .34), vec3(.48, .54, .50), tier - 3.0);
+}
+
+vec3 stellarDistanceColor(float tier, int role) {
+    if (tier < 1.5) return stellarAlloy(tier) * (role >= 3 && role <= 5 ? .78 : 1.0);
+    if (role == 2) {
+        if (tier < 2.5) return vec3(.52, .56, .61);
+        if (tier < 3.5) return vec3(.43, .40, .53);
+        return vec3(.54, .58, .64);
+    }
+    vec3 frame = tier < 2.5 ? vec3(.20, .21, .30) : tier < 3.5 ? vec3(.19, .17, .26) : vec3(.19, .23, .30);
+    return frame * (role >= 3 && role <= 5 ? .82 : 1.0);
 }
 
 float stellarRingDelay(float turns, float origin, int ring) {

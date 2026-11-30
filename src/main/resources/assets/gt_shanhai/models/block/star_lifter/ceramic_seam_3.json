@@ -1,6 +1,1 @@
-{
-  "parent": "gt_shanhai:block/star_lifter/ceramic_3",
-  "textures": {
-    "all": "gt_shanhai:block/star_lifter/ceramic_seam_3"
-  }
-}
+{"parent":"gt_shanhai:block/star_lifter/ceramic_3","textures":{"side":"gt_shanhai:block/star_lifter/ceramic_seam_3"}}

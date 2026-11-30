@@ -28,7 +28,7 @@ void main() {
     float grade = quality > 2.5 ? floor(material.z) + stellarReveal(pixel, fract(material.z))
             : quality > .5 ? round(material.z) : MaterialTimeline.y;
     int tier = int(grade);
-    vec3 metal = stellarAlloy(grade) * (role == 1 || role == 2 ? 1.08 : .75);
+    vec3 metal = stellarDistanceColor(grade, role);
     float fine = 1.0 - smoothstep(.38, 1.04, footprint);
     if (fine > .001) {
         int row = tier - 1;
@@ -42,18 +42,22 @@ void main() {
             metal = mix(metal, vec3(.57, .65, .58), code * .32 * (1.0 - smoothstep(.028, .067, footprint)));
         }
     }
-    float marker = 0.0;
+    vec4 mask = vec4(0.0);
     if (quality > .5 && MaterialOptions.x > .001 && role >= 3 && fine > .001) {
-        marker = stellarTile(Sampler0, MaterialSprites, ivec2(role * 2, tier + 3), uv, dx, dy).a;
+        mask = stellarTile(Sampler0, MaterialSprites, ivec2(role * 2, tier + 3), uv, dx, dy);
     }
     vec4 options = MaterialOptions;
     options.y = max(options.y, optic.y);
     vec4 motion = MaterialMotion;
     motion.z = min(motion.z, .2 + .8 * material.w);
     vec3 energy = mix(stellarEnergy(grade), vec3(.92, .32, .15), options.y);
-    float signal = marker > .001 ? fine * MaterialOptions.x * stellarSampleSignal(role, grade, pixel, marker,
-            0.0, animationRing, motion, options, MaterialSignal) : 0.0;
-    signal += quality > .5 ? marker * optic.z * .27 : 0.0;
+    float signal = 0.0;
+    if (mask.a > .001) {
+        signal = grade < 1.5 ? stellarSampleSignal(role, grade, pixel, mask.a, 0.0, animationRing, motion,
+                options, MaterialSignal) : stellarNetwork(role, grade, pixel, mask, 0.0, animationRing, motion,
+                options, MaterialSignal);
+        signal = fine * MaterialOptions.x * signal + mask.a * optic.z * .27;
+    }
     vec3 color = mix(metal * light, energy, min(.72, signal));
     fragColor = linear_fog(vec4(color, 1.0), vertexDistance, FogStart, FogEnd, FogColor);
 }

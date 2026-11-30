@@ -1,8 +1,6 @@
 {
-  "parent": "minecraft:block/cube_bottom_top",
+  "parent": "minecraft:block/cube_all",
   "textures": {
-    "side": "gt_shanhai:block/star_lifter/interface",
-    "top": "gt_shanhai:block/star_lifter/interface_top",
-    "bottom": "gt_shanhai:block/star_lifter/interface_bottom"
+    "all": "gt_shanhai:block/star_lifter/extractor"
   }
 }

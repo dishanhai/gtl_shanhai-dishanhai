@@ -24,6 +24,7 @@ uniform float MetricScale;
 uniform vec3 RingSection;
 uniform int MaterialHeading;
 uniform int WorldSurface;
+uniform int LegacySurface;
 uniform float FogStart;
 uniform float FogEnd;
 uniform vec4 FogColor;
@@ -37,12 +38,13 @@ flat in vec3 surfaceNormal;
 flat in float surfaceRole;
 flat in float arcRadius;
 flat in ivec2 fixture;
+flat in int reliefWall;
 
 out vec4 fragColor;
 
 vec3 materialAt(vec2 uv, vec2 dx, vec2 dy, float footprint, float role, int finish, float tier) {
     float filtered = smoothstep(.24, .74, footprint);
-    vec3 coarse = stellarAlloy(tier) * (role == 3.0 || role == 4.0 || role == 5.0 ? .78 : 1.0);
+    vec3 coarse = stellarDistanceColor(tier, int(role));
     if (filtered >= .999) return coarse;
     return mix(stellarTile(Sampler0, MaterialSprites, ivec2(finish * 2, int(tier) - 1), uv, dx, dy).rgb,
             coarse, filtered);
@@ -112,10 +114,12 @@ void main() {
     float quality = MaterialOptions.z;
     vec2 aligned = WorldSurface == 2 ? maskUv() : uv;
     ivec2 pixel = stellarPixel(aligned);
-    float rebuilt = quality > 0.0 ? stellarReveal(pixel, ready) : 1.0;
+    bool stellar = role == 7.0;
+    float rebuilt = quality > 0.0 && !stellar ? stellarReveal(pixel, ready) : 1.0;
     float prior = mix(floor(oldTier), ceil(oldTier), stellarReveal(pixel, fract(oldTier)));
     float grade = mix(prior, tier, rebuilt);
-    float rebuilding = step(.01, abs(oldTier - tier)) * (1.0 - smoothstep(3.0, 16.0, abs(elapsed - delay - 23.0)));
+    float rebuilding = stellar || reliefWall != 0 ? 0.0 : step(.01, abs(oldTier - tier))
+            * (1.0 - smoothstep(3.0, 16.0, abs(elapsed - delay - 23.0)));
     float wave = (1.0 - smoothstep(3.0, 14.0, abs(MaterialTimeline.z - delay - 16.0)))
             * step(.02, abs(MaterialTimeline.y - MaterialTimeline.x));
     float phase = smoothstep(9.0, 46.0, MaterialTimeline.z - delay);
@@ -125,7 +129,17 @@ void main() {
     vec3 display = vec3(0.0);
     int product = int(role);
     int plate = product;
-    if (!fixedSurface) {
+    if (grade < 1.5) {
+        if (product == 22) plate = 0;
+        else if (product == 23) plate = 11;
+        else if (product == 24) plate = surfaceNormal.y > 0.0 ? 14 : 17;
+    }
+    if (LegacySurface != 0) {
+        if (product == 8 || (product >= 12 && product <= 15) || product == 17) plate = 3;
+        else if (product == 9 || product == 16) plate = 6;
+        else if (product == 11) plate = 1;
+        else if (product == 18) plate = 4;
+    } else if (!fixedSurface) {
         if (product == 0) plate = 19;
         else if (product == 1) plate = 20;
         else if (product == 4) plate = 21;
@@ -134,7 +148,7 @@ void main() {
         display = materialAt(uv, dx, dy, footprint, role, plate, grade) * faceLight * ColorModulator.rgb;
     }
 
-    float path = 0.0;
+    vec4 mask = vec4(0.0);
     float alpha = 1.0;
     float glint = 0.0;
     float hideOld = step(.01, abs(oldTier - tier)) * (1.0 - rebuilt);
@@ -146,16 +160,16 @@ void main() {
         float maskFootprint = max(abs(ax.x) + abs(ay.x), abs(ax.y) + abs(ay.y));
         float fade = 1.0 - smoothstep(.16, .52, maskFootprint);
         if (WorldSurface == 2 && fade <= 0.0 && hideOld < .5) discard;
-        if ((product >= 3 && product <= 12) || product == 18) {
-            path = stellarTile(Sampler0, MaterialSprites, ivec2(2 * product, int(grade) + 3), aligned, ax, ay).a * fade;
+        if (reliefWall == 0 && ((product >= 3 && product <= 12 && (!stellar || grade < 1.5)) || product == 18)) {
+            mask = stellarTile(Sampler0, MaterialSprites, ivec2(2 * product, int(grade) + 3), aligned, ax, ay);
+            mask.a *= fade;
         }
         if (product == 4 && quality > 2.5 && MaterialMotion.z > .01) {
             int links = (fixture.y >> 5) & 15;
-            // The horizontal strip is authored in the base art. Side connections use its own pad.
             int edge = pixel.x < 2 ? 2 : pixel.x > 13 ? 1 : 0;
-            if (edge != 0 && (links & edge) == 0) path *= .25;
+            if (edge != 0 && (links & edge) == 0) mask.a *= .25;
         }
-        if (product == 1 && quality > 1.5) {
+        if (product == 1 && grade < 1.5 && quality > 1.5) {
             glint = stellarPlateGlint(pixel, grade, MaterialMotion.y, along) * fade;
         }
     } else {
@@ -167,7 +181,7 @@ void main() {
         float across = (section - mid) * MetricScale;
         float lanePixel = (floor(across * 16.0) + .5) / 16.0;
         float seam = abs(fract(angular * 60.0 + .5) - .5);
-        if (rails) {
+        if (rails && grade < 1.5) {
             float paired = .075 * step(1.5, grade);
             float track = abs(abs(lanePixel) - paired);
             float gate = grade > 2.5 ? mix(.48, 1.0, smoothstep(.09, .18, seam)) : 1.0;
@@ -176,29 +190,35 @@ void main() {
             float groove = stellarStroke(track, .081, gradient.y) * gate;
             display = mix(display, display * .42, max(groove, bridge) * .80);
             display += stellarAlloy(grade) * .12 * stellarStroke(abs(track - .070), .027, gradient.y);
-            path = max(stellarStroke(track, .043, gradient.y) * gate, bridge * .65);
+            mask = vec4(1.0, 1.0, 1.0, max(stellarStroke(track, .043, gradient.y) * gate, bridge * .65));
         } else if (product >= 3 && product <= 6 && footprint < .60 && quality > .5) {
-            path = stellarTile(Sampler0, MaterialSprites, ivec2(2 * product, int(grade) + 3), uv, dx, dy).a
-                    * (1.0 - smoothstep(.14, .60, footprint));
+            mask = stellarTile(Sampler0, MaterialSprites, ivec2(2 * plate, int(grade) + 3), uv, dx, dy);
+            mask.a *= 1.0 - smoothstep(.14, .60, footprint);
         }
-        if (product == 1 && quality > 1.5) {
+        if (product == 1 && grade < 1.5 && quality > 1.5) {
             glint = stellarPlateGlint(pixel, grade, MaterialMotion.y, angular * 87.0) * (1.0 - smoothstep(.09, .33, footprint));
         }
         ring = vec2(angular, TAU * RingSection.x * MetricScale * 2.0);
-        if (rails) pixel = ivec2(across < 0.0 ? 3 : 11, pixel.y);
+        if (rails && grade < 1.5) pixel = ivec2(across < 0.0 ? 3 : 11, pixel.y);
     }
     float cut = 1.0;
     if (MaterialRing == 0 && product >= 3 && product <= 6 && MaterialSignal.w > 0.0) {
         int bay = int(mod(floor((angular - CollectorOffset) * 12.0 + .5), 12.0));
         cut = (int(MaterialSignal.w) & (1 << bay)) != 0 ? 0.0 : 1.0;
     }
-    float emission = quality > .5 && path > .001 ? stellarSampleSignal(product, grade, pixel, path, along, ring, MaterialMotion,
-            MaterialOptions, MaterialSignal) * strength * cut * MaterialOptions.x : 0.0;
+    float emission = 0.0;
+    if (quality > .5 && mask.a > .001) {
+        emission = grade < 1.5 ? stellarSampleSignal(product, grade, pixel, mask.a, along, ring,
+                MaterialMotion, MaterialOptions, MaterialSignal)
+                : stellarNetwork(product, grade, pixel, mask, along, ring,
+                MaterialMotion, MaterialOptions, MaterialSignal);
+        emission *= strength * cut * MaterialOptions.x;
+    }
     vec3 power = mix(stellarEnergy(fixedSurface ? mix(grade, network, .35) : network), vec3(1.0, .28, .13), MaterialOptions.y);
     if (WorldSurface == 2) {
         float oldPresent = hideOld * (1.0 - smoothstep(.38, 1.0, footprint));
         float scanPixel = rebuilding * (1.0 - step(2.0, abs(float(pixel.y) - ready * 15.0)));
-        float glowed = emission + max(scanPixel * .17, path * max(wave, rebuilding) * .32);
+        float glowed = emission + max(scanPixel * .17, mask.a * max(wave, rebuilding) * .32);
         alpha = clamp(oldPresent + glowed + glint, 0.0, 1.0);
         if (alpha < .02) discard;
         display = mix(stellarAlloy(grade) * 1.22, power, clamp(glowed / max(.001, alpha), 0.0, 1.0));
@@ -209,7 +229,7 @@ void main() {
     } else if (quality > .5) {
         display += stellarAlloy(grade) * glint;
         float scanPixel = rebuilding * (1.0 - step(2.0, abs(float(pixel.y) - ready * 15.0)));
-        display = mix(display, power, min(.62, emission + max(scanPixel * .17, path * wave * .31)));
+        display = mix(display, power, min(.62, emission + max(scanPixel * .17, mask.a * wave * .31)));
     }
     if (WorldSurface != 0) {
         float fog = smoothstep(FogStart, max(FogEnd, FogStart + .01), cameraDistance) * FogColor.a;

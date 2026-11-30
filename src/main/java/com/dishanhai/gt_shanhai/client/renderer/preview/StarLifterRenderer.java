@@ -224,11 +224,12 @@ public final class StarLifterRenderer {
         double drawDistance = Math.max(256.0, installation.radius() * 6.0);
         if (relative.lengthSqr() > drawDistance * drawDistance) return;
         var heading = Axis.YP.rotationDegrees(installation.heading());
-        boolean clasp = installation.isController() && worldControlVisible(event, installation, heading);
+        boolean staticStructure = installation.usesStaticStructure();
+        boolean clasp = installation.isController() && !staticStructure && worldControlVisible(event, installation, heading);
         if (!clasp && !event.getFrustum().isVisible(installation.bounds())) return;
         prepareMeshes();
         double gameTick = level.getGameTime() + (double) event.getPartialTick();
-        double ticks = level.getGameTime() - installation.startTick() + (double) event.getPartialTick();
+        double ticks = staticStructure ? 0 : gameTick - installation.startTick();
         double ringTicks = installation.ringTicks(gameTick);
         var activity = StarLifterEffects.Activity.at(installation.visual(), gameTick, ringTicks, installation);
         Vec3 eye = relative.scale(-1.0 / installation.radius());
@@ -249,8 +250,12 @@ public final class StarLifterRenderer {
             float diameter = (float) (target.viewHeight * Math.abs(event.getProjectionMatrix().m11())
                     / Math.max(.1, eye.length()));
             float detail = Math.clamp((diameter - 30) / 120, 0, StarLifterVisual.WORLD_DETAIL.enabled() ? 4 : 1);
-            StarLifterRig.draw(pose.last().pose(), event.getProjectionMatrix(), heading, activity, ticks,
-                    detail, rings, installation.radius(), materialMotion);
+            if (!staticStructure) {
+                StarLifterRig.draw(pose.last().pose(), event.getProjectionMatrix(), heading, activity, ticks,
+                        detail, rings, installation.radius(), materialMotion);
+            } else {
+                rings = 0;
+            }
             if (plasma && starVisible || rings != 0 && StarLifterVisual.WORLD_COLLECTORS.enabled() || clasp) {
                 visible.add(new Effects(installation.name(), new Matrix4f(pose.last().pose()), heading, eye, ticks, plasma && starVisible,
                         clasp, rings, activity));
@@ -334,12 +339,14 @@ public final class StarLifterRenderer {
                              StarLifterEffects.Activity activity, ShaderInstance observation, StarLifterPreviewSamples samples) {
         prepareMeshes();
         boolean plasma = StarLifterEffects.hasPlasma();
+        boolean staticStructure = scene.visual().engineeringTier() == 1 && scene.materialTier() == 1;
         boolean starOnly = scene.starOnly(), wholeStructure = !starOnly && !scene.isolate();
         float bootMs = StarLifterBootTimeline.cueTime(scene.bootScan());
         float starLight = .06f + .94f * StarLifterBootTimeline.starLight(bootMs);
         int ring = scene.ring();
-        var materialMotion = StarLifterMaterialRender.animation(scene.installation(), scene.visual(), scene.gameTick(),
-                scene.ringTicks(), quality == StarLifterStreams.Quality.FAR ? 1 : 4);
+        var materialMotion = staticStructure ? StarLifterMaterialRender.Animation.STATIC
+                : StarLifterMaterialRender.animation(scene.installation(), scene.visual(), scene.gameTick(),
+                        scene.ringTicks(), quality == StarLifterStreams.Quality.FAR ? 1 : 4);
         var orientation = Axis.YP.rotationDegrees(scene.heading());
         int draws = 0, vertices = 0;
         SURFACE.setupRenderState();
@@ -360,8 +367,8 @@ public final class StarLifterRenderer {
                     observation.safeGetUniform("ObservationLight").set(scene.light());
                     observation.safeGetUniform("Engineering").set(scene.engineering());
                     observation.safeGetUniform("WorldSurface").set(0);
-                    StarLifterMaterialRender.apply(observation, scene.installation(), scene.materialTier(), scene.visual(),
-                            scene.gameTick(), materialMotion);
+                    StarLifterMaterialRender.apply(observation, staticStructure ? null : scene.installation(),
+                            scene.materialTier(), scene.visual(), scene.gameTick(), materialMotion);
                 }
                 var structure = new Matrix4f(view).rotate(orientation);
                 float fixture = StarLifterBootTimeline.ringMaterial(bootMs, 0);
@@ -394,7 +401,8 @@ public final class StarLifterRenderer {
                     RenderSystem.setShaderColor(shade * (1 + highlight), shade * (1 + highlight * .5f), shade, 1);
                     var mesh = meshes.rings()[i];
                     mesh.buffer().bind();
-                    mesh.buffer().drawWithShader(new Matrix4f(structure)
+                    var ringPose = new Matrix4f(structure).translate(0, scene.ringOffset(i), 0);
+                    mesh.buffer().drawWithShader(ringPose
                             .rotate(StarLifterGeometry.RINGS.get(i).orientation(scene.ringTicks())), projection, shader);
                     draws++;
                     vertices += mesh.vertices();
@@ -409,7 +417,7 @@ public final class StarLifterRenderer {
         StarLifterProfile.draw(profile, draws, vertices, 0);
         int ringMask = starOnly ? 0 : wholeStructure ? ALL_RINGS : 1 << ring;
         boolean initialized = bootMs >= StarLifterBootTimeline.HANDOFF;
-        if (initialized) StarLifterRig.draw(view, projection, orientation, activity, scene.ticks(), quality.ordinal(), ringMask,
+        if (initialized && !staticStructure && scene.explosion() < .01f) StarLifterRig.draw(view, projection, orientation, activity, scene.ticks(), quality.ordinal(), ringMask,
                 scene.installation() == null ? StarLifterGeometry.DEFAULT_RADIUS : scene.installation().radius(),
                 materialMotion);
         if (plasma) {
@@ -422,9 +430,11 @@ public final class StarLifterRenderer {
         }
         // Keep the terminal's light contribution separate from the geometry coverage mask.
         RenderSystem.colorMask(true, true, true, false);
-        StarLifterEffects.drawCollectors(view, projection, orientation, scene.ticks(),
-                initialized ? activity : activity.withoutOperations(), quality.ordinal(), initialized ? ringMask : 0,
-                plasma && bootMs >= 2260, wholeStructure && initialized, !starOnly && initialized);
+        if (!staticStructure && scene.explosion() < .01f) {
+            StarLifterEffects.drawCollectors(view, projection, orientation, scene.ticks(),
+                    initialized ? activity : activity.withoutOperations(), quality.ordinal(), initialized ? ringMask : 0,
+                    plasma && bootMs >= 2260, wholeStructure && initialized, !starOnly && initialized);
+        }
     }
 
     private static int drawStructure(PoseStack pose, RenderLevelStageEvent event, ClientLevel level, StarLifterInstallation installation,
@@ -444,7 +454,7 @@ public final class StarLifterRenderer {
                 }
             }
             pose.mulPose(heading);
-            ShaderInstance material = StarLifterTerminalPreview.materialShader();
+            ShaderInstance material = installation.usesStaticStructure() ? null : StarLifterTerminalPreview.materialShader();
             if (material != null) {
                 shader = material;
                 previousSampler = StarLifterMaterialRender.bindWorldAtlas(RenderSystem.getShaderTexture(0));
@@ -490,7 +500,11 @@ public final class StarLifterRenderer {
         var color = RenderSystem.getShaderColor();
         float r = color[0], g = color[1], b = color[2], a = color[3];
         float spent = 1f - activity.reserveFraction();
-        RenderSystem.setShaderColor(r * (1f - .08f * spent), g * (1f - .34f * spent), b * (1f - .06f * spent), a);
+        int spectral = activity.spectralColor();
+        // Compensate for the blue-white T1 sprite while keeping its original baked UVs.
+        RenderSystem.setShaderColor(r * (spectral >> 16) / 176f * (1f - .08f * spent),
+                g * (spectral >> 8 & 255) / 209f * (1f - .34f * spent),
+                b * (spectral & 255) / 255f * (1f - .06f * spent), a);
         try {
             var surface = meshes.star().buffer();
             surface.bind();

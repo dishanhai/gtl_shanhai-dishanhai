@@ -96,10 +96,32 @@ class StarLifterVisualStateTest {
     }
 
     @Test
+    void firstTierControllerKeepsItsRestPoseDuringWork() {
+        var installation = new StarLifterInstallation("controller:42", new Vec3(2, 30, 6), 68, 0, 100);
+        var running = installation.visual().update(HIGH_LOAD, 150, false, FULL_RESERVE);
+        installation.acceptVisual(running, 151.5);
+        assertTrue(installation.usesStaticStructure());
+        assertEquals(0, installation.ringTicks(151.5));
+        assertEquals(0, installation.ringTicks(500));
+
+        var upgraded = running.update(RUNNING, 500, false, FULL_RESERVE, 6, 0, 0, 2);
+        installation.acceptVisual(upgraded, 501);
+        assertFalse(installation.usesStaticStructure());
+        assertTrue(installation.ringTicks(600) > installation.ringTicks(501));
+
+        installation.acceptVisual(running, 610);
+        assertEquals(0, installation.ringTicks(610));
+        var preview = new StarLifterInstallation("preview", installation.center(), 68, 0, 100);
+        assertEquals(500, preview.ringTicks(600));
+    }
+
+    @Test
     void incrementalSnapshotUpdatesOnlyTheMatchingInstallation() {
         var dimension = new ResourceLocation("minecraft", "overworld");
         var installation = new StarLifterInstallation("controller:42", new Vec3(2, 30, 6), 68, 0, 100);
-        var next = installation.visual().update(RUNNING, 154, false, 520, 7, 8, 2);
+        var prior = installation.visual().update(IDLE, 100, false, FULL_RESERVE, 0, 0, 0, 2);
+        installation.setVisual(prior);
+        var next = prior.update(RUNNING, 154, false, 520, 7, 8, 2);
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
             var update = new StarLifterVisualPacket(dimension, List.of(
@@ -112,9 +134,9 @@ class StarLifterVisualStateTest {
             StarLifterWorld.acceptSnapshot(dimension, List.of(installation));
             double arrival = 175.5;
             double priorAngle = installation.ringTicks(arrival);
-            StarLifterWorld.acceptVisuals(dimension, decoded.updates(), arrival, (changed, prior) -> {
+            StarLifterWorld.acceptVisuals(dimension, decoded.updates(), arrival, (changed, previous) -> {
                 assertSame(installation, changed);
-                assertEquals(IDLE, prior.mode());
+                assertEquals(prior, previous);
             });
             assertEquals(next, installation.visual());
             assertEquals(priorAngle, installation.ringTicks(arrival), 1e-9);

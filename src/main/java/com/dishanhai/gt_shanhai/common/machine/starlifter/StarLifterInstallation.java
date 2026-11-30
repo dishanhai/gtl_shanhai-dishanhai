@@ -91,13 +91,19 @@ public final class StarLifterInstallation {
         return true;
     }
 
+    public boolean usesStaticStructure() {
+        return isController() && visual.engineeringTier() == 1;
+    }
+
     public double ringTicks(double tick) {
-        return isController() ? visual.ringTicks(tick) + (correction == null ? 0 : correction.sample(tick, false))
-                : tick - startTick;
+        if (!isController()) return tick - startTick;
+        return usesStaticStructure() ? 0 : visual.ringTicks(tick) + (correction == null ? 0 : correction.sample(tick, false));
     }
 
     void acceptVisual(StarLifterVisualState next, double tick) {
-        if (!visual.lifecycle().equals(next.lifecycle())) {
+        if (next.engineeringTier() == 1 || usesStaticStructure()) {
+            correction = null;
+        } else if (!visual.lifecycle().equals(next.lifecycle())) {
             double angle = ringTicks(tick) - next.ringTicks(tick);
             double speed = visual.ringSpeed(tick) - next.ringSpeed(tick)
                     + (correction == null ? 0 : correction.sample(tick, true));
