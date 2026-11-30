@@ -16,7 +16,7 @@ uniform vec3 CoronaDrift;
 uniform vec4 Activity;
 uniform vec4 Rig, Wave, Nodes;
 uniform float EngineeringTier;
-uniform int Spectrum;
+uniform vec3 SpectralColor;
 uniform float SurfaceDetail;
 uniform mat4 CollectorFrame;
 uniform float ContactAngle;
@@ -28,14 +28,6 @@ uniform float FogEnd;
 uniform vec4 FogColor;
 
 out vec4 fragColor;
-
-// Linear color and relative convection scale. The spectral ID comes from the observed home star.
-const vec4 PHOTOSPHERES[10] = vec4[10](
-    vec4(.69, .82, 1.0, 1.00), vec4(1.0, .38, .15, 1.19), vec4(1.0, .73, .36, 1.03),
-    vec4(.91, .93, 1.0, 1.10), vec4(.40, .60, 1.0, .90), vec4(1.0, .25, .10, .63),
-    vec4(.34, .59, 1.0, .81), vec4(.76, .54, 1.0, .72), vec4(1.0, .84, .71, .88),
-    vec4(.69, .92, .83, 1.11)
-);
 
 vec3 expose(vec3 color) {
     vec3 radiance = color * ObservationExposure;
@@ -65,15 +57,15 @@ vec3 reserveColor(vec3 color) {
     return mix(cooled, color, ReserveFraction);
 }
 
-float surfaceHeat(vec3 normal, float scale, out float coolLane) {
+float surfaceHeat(vec3 normal, out float coolLane) {
     float spin = PlasmaPhase + .28 * normal.y;
     vec3 field = normal;
     field.xz = mat2(cos(spin), -sin(spin), sin(spin), cos(spin)) * field.xz;
-    float circulation = noise(field * (5.5 * scale) + .65 * SurfaceDrift);
-    vec3 cells = field * (21.0 * scale) + circulation * 3.3 + SurfaceDrift * .83;
+    float circulation = noise(field * 5.5 + .65 * SurfaceDrift);
+    vec3 cells = field * 21.0 + circulation * 3.3 + SurfaceDrift * .83;
     float cell = noise(cells);
     float lane = smoothstep(.16, .42, abs(cell - .5));
-    vec3 grains = field * (73.0 * scale) - 1.17 * SurfaceDrift + cell * 1.9;
+    vec3 grains = field * 73.0 - 1.17 * SurfaceDrift + cell * 1.9;
     float grainWidth = max(length(dFdx(grains)), length(dFdy(grains)));
     float grainGain = (1.0 - smoothstep(.45, 1.22, grainWidth)) * smoothstep(0.0, .85, SurfaceDetail);
     float grain = grainGain > .005 ? (noise(grains) - .5) * grainGain : 0.0;
@@ -91,16 +83,14 @@ vec3 photosphere() {
     vec3 axis = transpose(mat3(CollectorFrame)) * vec3(0.0, 1.0, 0.0);
     float shear = Rig.y * pow(1.0 - mu, 3.0) * (contact * .045 + .014 * local.y);
     vec3 lensedNormal = normalize(normal + (axis - normal * dot(axis, normal)) * shear);
-    vec4 profile = PHOTOSPHERES[clamp(Spectrum, 0, 9)];
     float lane;
-    float heat = surfaceHeat(lensedNormal, profile.w, lane);
+    float heat = surfaceHeat(lensedNormal, lane);
     float center = .55 + .45 * sqrt(mu);
     float limb = pow(1.0 - mu, 5.0) * (.32 + heat * .32);
-    vec3 hot = mix(profile.rgb, vec3(1.0, .94, .86), smoothstep(.39, .83, heat) * .43);
+    vec3 hot = mix(SpectralColor, vec3(1.0), smoothstep(.39, .83, heat) * .43);
     float convection = (.14 + 1.80 * heat * heat) * center;
     float activity = .81 + .15 * Field.x + .11 * Field.y + .03 * Field.z;
-    vec3 light = hot * convection + profile.rgb * limb * (.84 - .32 * lane);
-    light += mix(profile.rgb, vec3(1.0, .9, .69), .24) * contact * (.24 + .28 * heat);
+    vec3 light = hot * convection + SpectralColor * (limb * (.84 - .32 * lane) + contact * (.24 + .28 * heat));
     return expose(reserveColor(light * activity));
 }
 
@@ -137,17 +127,12 @@ vec4 corona(vec2 p) {
     float rippleRadius = mix(.03, .36, smoothstep(.56, .85, Field.x));
     float impulse = (1.0 - smoothstep(.79, .85, Field.x)) * smoothstep(.55, .61, Field.x);
     float wave = 1.0 - smoothstep(.008, .034 + contourWidth, abs(shape - rippleRadius));
-    float gravity = smoothstep(1.0, 2.0, EngineeringTier);
-    float phase = smoothstep(2.0, 3.0, EngineeringTier);
-    float fieldGlow = (.30 * boundary * gravity + .17 * second * phase) * charge + wave * impulse * .22;
+    float fieldGlow = (.30 * boundary + .17 * second) * charge + wave * impulse * .22;
     float opacity = min(.85, limb * .60 + veil * .63 + wisps * .70 + (.36 + .19 * Activity.y) * plumes + fieldGlow) * fade;
-    vec3 spectral = PHOTOSPHERES[clamp(Spectrum, 0, 9)].rgb;
-    vec3 color = spectral * (.52 + .45 * exp(-altitude * 9.0));
-    color = mix(color, mix(spectral, vec3(1.0, .92, .82), .35), limb * .65);
-    color = mix(color, spectral * .82, plumes);
-    vec3 field = mix(vec3(.42, .73, .75), vec3(.73, .65, .88), phase);
-    field = mix(field, vec3(.92, .85, .67), smoothstep(3.0, 4.0, EngineeringTier));
-    color = mix(color, field, clamp(fieldGlow * 1.45, 0.0, .65));
+    vec3 color = SpectralColor * (.52 + .45 * exp(-altitude * 9.0));
+    color = mix(color, mix(SpectralColor, vec3(1.0), .35), limb * .65);
+    color = mix(color, SpectralColor * .82, plumes);
+    color = mix(color, mix(SpectralColor, vec3(1.0), .4), clamp(fieldGlow * 1.45, 0.0, .65));
     return vec4(reserveColor(color), opacity * mix(.76, .98, ReserveFraction));
 }
 

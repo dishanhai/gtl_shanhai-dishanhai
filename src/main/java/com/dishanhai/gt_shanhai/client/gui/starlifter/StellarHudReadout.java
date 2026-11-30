@@ -4,12 +4,12 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTarget;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarEngineering;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTelemetry.Snapshot;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTelemetry.State;
-import com.dishanhai.sh_better_ui.client.api.ShBetterUiApi;
-import com.dishanhai.sh_better_ui.kernel.api.text.TextFit;
+import com.dishanhai.sh_better_ui.client.gui.text.UiRichText;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
+import java.math.BigInteger;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +17,6 @@ import java.util.Locale;
 
 final class StellarHudReadout {
     private static final String KEY = "gt_shanhai.star_lifter.jade.";
-    private static final TextFit.Scale NATIVE = new TextFit.Scale(1, 1, 1);
 
     record Label(String plain, FormattedCharSequence glyphs, int width) {}
     record Header(Label name, Label section, Label purpose, StarLifterHudTarget role, boolean icon) {}
@@ -96,9 +95,9 @@ final class StellarHudReadout {
             add(rows, font, width, text("invalid_at"), Component.literal(coordinates(sample.invalidAt())));
         }
         if (sample.reason() != null) {
-            var reason = font.split(sample.reason(), width - 14);
+            var reason = font.split(sample.reason(), Math.max(1, width - 14));
             for (var line : reason) {
-                rows.add(new Row(new Label(sample.reason().getString(), line, font.width(line)), null));
+                rows.add(new Row(label(font, sample.reason().getString(), line, width - 14), null));
             }
         }
         if (fullBrand) {
@@ -152,7 +151,8 @@ final class StellarHudReadout {
     private static String percentage(long value, long capacity) {
         if (capacity <= 0 || value <= 0) return "0%";
         if (value >= capacity) return "100%";
-        int tenths = Math.min(999, (int) (value * 1000.0 / capacity));
+        int tenths = value <= Long.MAX_VALUE / 1000 ? (int) (value * 1000 / capacity)
+                : BigInteger.valueOf(value).multiply(BigInteger.valueOf(1000)).divide(BigInteger.valueOf(capacity)).intValueExact();
         return percentage(tenths, true);
     }
 
@@ -168,8 +168,12 @@ final class StellarHudReadout {
     }
 
     static Label label(Font font, Component component, int width) {
-        var line = ShBetterUiApi.layout().fitText(font, component, Math.max(0, width), font.lineHeight, NATIVE);
-        return new Label(component.getString(), line.glyphs(), (int) line.width());
+        return label(font, component.getString(), UiRichText.sequence(component), width);
+    }
+
+    private static Label label(Font font, String narration, FormattedCharSequence sequence, int width) {
+        var glyphs = UiRichText.fit(font, sequence, width);
+        return new Label(narration, glyphs, font.width(glyphs));
     }
 
     static Component text(String suffix, Object... arguments) {

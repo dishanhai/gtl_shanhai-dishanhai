@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.jei;
 
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.api.DShanhaiFluidTooltipAPI;
 import com.dishanhai.gt_shanhai.api.ShanhaiTextAPI;
 import com.dishanhai.gt_shanhai.client.shop.ClientShopJeiMode;
@@ -130,7 +131,7 @@ public class ShanhaiJEIPlugin implements IModPlugin {
         }
 
         registered = true;
-        dev.latvian.mods.kubejs.KubeJS.LOGGER.info("[山海流体] JEI 流体 info 已注册: {} 种流体", count);
+        GTDishanhaiMod.LOGGER.info("[山海流体] JEI 流体 info 已注册: {} 种流体", count);
     }
 
     /** 类型擦除桥接，绕过 wildcard capture 编译错误 */

@@ -231,7 +231,7 @@ class PrimordialMyriadProliferationCoreTest {
         String method = extractBlock(Files.readString(STRUCTURE_SOURCE),
                 "public static BlockPattern createPattern(MultiblockMachineDefinition definition) {");
         assertEquals(1, countExact(method,
-                "MultiBlockStructure.INSTANCE.getFORGE_OF_THE_ANTICHRIST_MODULE()"));
+                "PrimordialStructureTemplates.modulePattern()"));
         assertEquals(2, countExact(method, "Predicates.abilities("),
                 "整个结构只能声明物品输入与流体输入两种能力");
         assertEquals(1, countExact(method,

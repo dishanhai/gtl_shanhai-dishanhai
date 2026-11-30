@@ -6,6 +6,7 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarEngineering;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTierBlock;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -24,7 +25,7 @@ public enum StellarEvolutionJadeProvider implements IBlockComponentProvider, ISe
     INSTANCE;
 
     private static final ResourceLocation UID = new ResourceLocation("gt_shanhai", "stellar_evolution");
-    private static final String DATA = "gtShanhaiStellarEvolution";
+    static final String DATA = "gtShanhaiStellarEvolution";
     private static final String TEXT = "gt_shanhai.star_lifter.evolution.";
 
     @Override public ResourceLocation getUid() { return UID; }
@@ -57,6 +58,10 @@ public enum StellarEvolutionJadeProvider implements IBlockComponentProvider, ISe
         var format = NumberFormat.getIntegerInstance(Locale.ROOT);
         tooltip.add(Component.translatable(TEXT + "parallel_compared", format.format(summary.getLong("parallel")),
                 format.format(summary.getLong("theoretical"))));
+        if (summary.getBoolean("catalystMismatch")) {
+            tooltip.add(Component.translatable("gt_shanhai.star_lifter.terminal.recipe.catalyst_mismatch")
+                    .withStyle(ChatFormatting.YELLOW));
+        }
         if (accessor.showDetails()) {
             for (var certification : StellarEngineering.certifications(summary.getBoolean("online"), summary.getLong("batch"),
                     StellarEngineering.readStage(summary, "stage"), StellarEngineering.readStage(summary, "operating"), "", false)) {

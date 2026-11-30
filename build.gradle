@@ -33,12 +33,14 @@ base {
 }
 
 sourceSets.main.resources { setSrcDirs(['src/main/resources', 'src/generated/resources']) }
+apply from: 'recipe-bin.gradle'
 apply from: 'gtbss.gradle'
 
 configurations {
     starLifterWasmCompiler
     starLifterWasmRuntime
-    implementation.extendsFrom(starLifterWasmRuntime)
+    guideRuntime
+    implementation.extendsFrom(starLifterWasmRuntime, guideRuntime)
 }
 
 def starLifterRust = file('src/main/rust/star_lifter.rs')
@@ -126,6 +128,12 @@ repositories {
 }
 
 dependencies {
+    ['commonmark', 'commonmark-ext-gfm-tables', 'commonmark-ext-gfm-strikethrough',
+     'commonmark-ext-task-list-items', 'commonmark-ext-footnotes'].each {
+        guideRuntime "org.commonmark:${it}:0.30.0"
+    }
+    guideRuntime 'org.snakeyaml:snakeyaml-engine:2.9'
+    guideRuntime 'dev.harrel:json-schema:1.9.1'
     starLifterWasmRuntime 'com.dylibso.chicory:runtime:1.7.5'
     starLifterWasmCompiler 'com.dylibso.chicory:build-time-compiler:1.7.5'
     compileOnly files(starLifterWasmResources)
@@ -235,7 +243,7 @@ def kotlinForForgeJar = file('libs/kotlinforforge-4.12.0-all.jar')
 def kotlinForForgeMetadata = layout.buildDirectory.file('generated/jarjar/metadata.json')
 
 tasks.register('writeKotlinForForgeMetadata') {
-    inputs.files(configurations.starLifterWasmRuntime)
+    inputs.files(configurations.starLifterWasmRuntime, configurations.guideRuntime)
     outputs.file(kotlinForForgeMetadata)
     doLast {
         def metadata = kotlinForForgeMetadata.get().asFile
@@ -256,7 +264,9 @@ tasks.register('writeKotlinForForgeMetadata') {
   ]
 }
 ''')
-        configurations.starLifterWasmRuntime.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+        [configurations.starLifterWasmRuntime, configurations.guideRuntime].collectMany {
+            it.resolvedConfiguration.resolvedArtifacts.toList()
+        }.each { artifact ->
             def id = artifact.moduleVersion.id
             kotlinMetadata.jars.add([identifier: [group: id.group, artifact: id.name],
                     version: [range: "[${id.version}]", artifactVersion: id.version],
@@ -319,6 +329,9 @@ jar {
     from(configurations.starLifterWasmRuntime) {
         into 'META-INF/jarjar'
     }
+    from(configurations.guideRuntime) {
+        into 'META-INF/jarjar'
+    }
     from(kotlinForForgeMetadata) {
         into 'META-INF/jarjar'
     }
@@ -374,6 +387,20 @@ tasks.register('releaseJar', Copy) {
 }
 
 tasks.named('build') { dependsOn 'devJar', 'releaseJar' }
+
+tasks.register('precompileUgb', JavaExec) {
+    group = 'build'
+    description = 'Precompile localized guide documents to UGB.'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.dishanhai.uge.GuidePrecompiler'
+    args layout.projectDirectory.dir('src/main/resources/assets').asFile,
+         layout.buildDirectory.dir('guide-ugb/assets').get().asFile,
+         providers.gradleProperty('guideLocale').getOrElse('en_us')
+    if (providers.gradleProperty('guideDocuments').isPresent()) {
+        args providers.gradleProperty('guideDocuments').get().split(',')
+    }
+}
 
 tasks.register('kerrGpuProbe', JavaExec) {
     group = 'verification'

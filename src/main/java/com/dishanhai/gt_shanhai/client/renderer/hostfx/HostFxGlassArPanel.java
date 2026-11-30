@@ -20,7 +20,7 @@ import java.util.Locale;
  * {@link #ZONE_HOST} 右侧那一列，⑥ 的三行模块名升级成 {@link #ZONE_MODLIST} 的 24 行列表。
  *
  * <h2>玻璃面在哪（可复核的推导，与上一版逐字相同）</h2>
- * 结构 {@code guixu_vision_core.bin}（148×135×131）里 {@code J}（{@code gtceu:fusion_glass}）
+ * 归墟 GTBSS 结构（148×135×131）里 {@code J}（{@code gtceu:fusion_glass}）
  * <b>恰好 88 格 = 22 × 4 × 1</b>，落在生成器
  * <pre>
  *   x = 64（单层）, y = 21..24（4 层）, z = -10..11（22 列）

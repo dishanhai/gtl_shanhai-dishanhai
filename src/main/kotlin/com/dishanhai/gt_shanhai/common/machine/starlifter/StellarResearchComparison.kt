@@ -6,12 +6,14 @@ import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.Tag
 import net.minecraft.network.chat.Component
 import java.math.BigDecimal
+import java.math.BigInteger
 import java.math.RoundingMode
 
 internal object StellarResearchComparison {
     data class TraceLine(val title: Component, val text: Component, val source: String, val clipped: Boolean)
     data class Metric(val key: String, val title: Component, val before: Component, val after: Component,
-                      val change: Component?, val changed: Boolean)
+                      val change: Component?, val changed: Boolean, val beforeBar: Float?, val afterBar: Float?,
+                      val ratio: Component?, val afterCount: BigInteger?)
     data class Report(val notes: List<Component>, val metrics: List<Metric>, val limits: List<Metric>)
 
     fun trace(data: CompoundTag, field: String) = data.getList(field, Tag.TAG_COMPOUND.toInt()).map { item ->
@@ -47,11 +49,14 @@ internal object StellarResearchComparison {
             if (data.getInt("afterStage") != data.getInt("stage")) add(label("prediction.higher_stage", stage(data.getInt("afterStage"))))
         }
         val metrics = mutableListOf<Metric>()
-        fun metric(key: String, from: Any, to: Any) {
-            metrics.add(metric(key, label("prediction.$key"), from, to))
+        val capacityScale = maxOf(before.getLong("theoretical"), after.getLong("theoretical"),
+            before.getLong("actual"), after.getLong("actual")).toBigDecimal()
+        fun metric(key: String, from: Any, to: Any, scale: BigDecimal? = null) {
+            metrics.add(buildMetric(key, label("prediction.$key"), from, to, scale))
         }
         for (key in listOf("theoretical", "actual", "connections", "duration")) {
-            metric(key, before.getLong(key).toBigDecimal(), after.getLong(key).toBigDecimal())
+            metric(key, before.getLong(key).toBigDecimal(), after.getLong(key).toBigDecimal(),
+                if (key == "theoretical" || key == "actual") capacityScale else null)
         }
         for (key in listOf("energyPerJob", "items", "fluids", "research", "extracted", "transfer")) {
             metric(key, BigDecimal(before.getString(key)), BigDecimal(after.getString(key)))
@@ -75,7 +80,7 @@ internal object StellarResearchComparison {
         metric("limit", StellarResearchCanvas.label("system.limit." + before.getString("limit")),
             StellarResearchCanvas.label("system.limit." + after.getString("limit")))
         val limits = listOf("request", "minimum", "input", "output", "energy", "reserve").map { key ->
-            metric(key, label("prediction.$key"), before.getLong(key).toBigDecimal(), after.getLong(key).toBigDecimal())
+            buildMetric(key, label("prediction.$key"), before.getLong(key).toBigDecimal(), after.getLong(key).toBigDecimal())
         }
         return Report(notes, metrics, limits)
     }
@@ -100,10 +105,10 @@ internal object StellarResearchComparison {
         val resource = if (key == "yield") AEKey.fromTagGeneric(row.getCompound("resource")) else null
         val title = if (resource != null) label(if (resource is AEFluidKey) "yield_fluid" else "yield_item", resource.displayName)
             else label(key)
-        metric(key, title, value(key, row.getString("before")), value(key, row.getString("after")))
+        buildMetric(key, title, value(key, row.getString("before")), value(key, row.getString("after")))
     }
 
-    private fun metric(key: String, title: Component, from: Any, to: Any): Metric {
+    private fun buildMetric(key: String, title: Component, from: Any, to: Any, reference: BigDecimal? = null): Metric {
         fun decimal(value: BigDecimal) =
             if (value.stripTrailingZeros().scale() <= 0) StellarResearchWorkspace.format(value.toBigIntegerExact())
             else value.stripTrailingZeros().toPlainString()
@@ -119,10 +124,17 @@ internal object StellarResearchComparison {
             if (from.signum() == 0) label("delta_zero", signed(delta))
             else label("delta", signed(delta), signed(delta.movePointRight(2).divide(from.abs(), 2, RoundingMode.HALF_UP)))
         } else null
-        return Metric(key, title, display(from), display(to), change, changed)
+        if (from is BigDecimal && to is BigDecimal) {
+            val scale = reference ?: from.abs().max(to.abs())
+            val ratio = if (changed) StellarResearchTerminalNumbers.ratio(from, to)?.let { label("ratio", decimal(it)) } else null
+            return Metric(key, title, display(from), display(to), change, changed,
+                StellarResearchTerminalNumbers.fraction(from, scale), StellarResearchTerminalNumbers.fraction(to, scale), ratio,
+                if (to.stripTrailingZeros().scale() <= 0) to.toBigIntegerExact() else null)
+        }
+        return Metric(key, title, display(from), display(to), change, changed, null, null, null, null)
     }
 
-    fun lines(data: CompoundTag) = buildList {
+    fun lines(data: CompoundTag, rows: List<Metric>) = buildList {
         fun heading(key: String, vararg args: Any) { add(label(key, *args) to true) }
         fun note(key: String, vararg args: Any) { add(label(key, *args) to false) }
         val before = data.getInt("before")
@@ -137,7 +149,7 @@ internal object StellarResearchComparison {
         else note("current", stage)
         if (data.getBoolean("noRecipe")) note("no_recipe")
         if (data.contains("recipe")) note("recipe", data.getString("recipe"))
-        val changedMetrics = metrics(data).any { it.changed && it.key != "parallel_before_stage_limit" }
+        val changedMetrics = rows.any { it.changed && it.key != "parallel_before_stage_limit" }
         var changed = changedMetrics
         clippedParallel(data)?.let { add(it to true) }
         if (data.contains("material")) note("material", Component.translatable(data.getString("material")))

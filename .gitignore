@@ -39,7 +39,8 @@ NUL
 # 资源和文档
 /extracted_textures/
 /gregtech/
-/docs/
+!/docs/
+/docs/*
 /com/
 
 # 根目录的日志和分析文件（全局排除，不包括 src/）
@@ -53,6 +54,8 @@ NUL
 .DS_Store
 Thumbs.db
 *.stackdump
+!/docs/guide/
+!/docs/guide/*.md
 !technical-docs/*.md
 !technical-docs/universe-united/*.md
 
@@ -63,6 +66,7 @@ Thumbs.db
 !src/**/*.txt
 !src/test/python/generate_cosmic_clean_gravity_hatch_texture.py
 !src/test/python/generate_recipe_thread_hatch_texture.py
+!src/test/fixtures/recipe-bin/*.py
 !src/test/python/generate_stellar_cloud_library_overlay.py
 !src/test/python/test_stellar_cloud_library_overlay.py
 !src/test/python/convert_aetherophasic_structure.py
@@ -71,6 +75,8 @@ Thumbs.db
 !src/test/python/cosmos_union_wordmarks.py
 !src/test/python/generate_star_lifter_capture_texture.py
 !src/test/python/generate_star_lifter_materials.py
+!src/test/python/generate_star_lifter_relief.py
+!src/test/python/prepare_ukn_stress.py
 /.gradle-task/
 /.gradle-task17/
 /.gradle-task21/

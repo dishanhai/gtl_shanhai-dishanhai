@@ -20,8 +20,15 @@ final class StarLifterRingPicking {
     private StarLifterRingPicking() {}
 
     static int pick(Vector3f origin, Vector3f direction, StarLifterTerminalPreview.View view) {
-        float radius = (float) StarLifterGeometry.OUTER_RADIUS + .02f;
-        if (!Intersectionf.intersectRaySphere(origin, direction, new Vector3f(), radius * radius, INTERSECTION)) return -1;
+        Hit hit = hit(origin, direction, view);
+        return hit == null ? -1 : hit.ring();
+    }
+
+    record Hit(int ring, StarLifterGeometry.Surface surface, float distance) {}
+
+    static Hit hit(Vector3f origin, Vector3f direction, StarLifterTerminalPreview.View view) {
+        float radius = (float) StarLifterGeometry.OUTER_RADIUS + .02f + Math.abs(view.ringOffset(0));
+        if (!Intersectionf.intersectRaySphere(origin, direction, new Vector3f(), radius * radius, INTERSECTION)) return null;
         float start = Math.max(0, INTERSECTION.x);
         float end = INTERSECTION.y;
         float star = (float) StarLifterGeometry.STAR_RADIUS
@@ -32,10 +39,11 @@ final class StarLifterRingPicking {
         heading.transform(origin);
         heading.transform(direction);
         int hit = -1;
+        StarLifterGeometry.Surface surface = null;
         for (int index = 0; index < StarLifterGeometry.RINGS.size(); index++) {
             if (view.isolate() && index != view.ring()) continue;
             var rotation = StarLifterGeometry.RINGS.get(index).orientation(view.ringTicks()).conjugate();
-            var localOrigin = rotation.transform(new Vector3f(origin));
+            var localOrigin = rotation.transform(new Vector3f(origin).add(0, -view.ringOffset(index), 0));
             var localDirection = rotation.transform(new Vector3f(direction));
             for (var sector : Meshes.RINGS.get(index)) {
                 if (!Intersectionf.intersectRayAab(localOrigin, localDirection, sector.min, sector.max, INTERSECTION)
@@ -45,11 +53,13 @@ final class StarLifterRingPicking {
                     if (distance >= 0 && distance < nearest) {
                         nearest = distance;
                         hit = index;
+                        surface = face.surface();
                     }
                 }
             }
         }
-        return hit >= 0 && !view.isolate() && fixedBefore(origin, direction, start, nearest) ? -1 : hit;
+        return hit < 0 || !view.isolate() && fixedBefore(origin, direction, start, nearest)
+                ? null : new Hit(hit, surface, nearest);
     }
 
     private static boolean fixedBefore(Vector3f origin, Vector3f direction, float start, float end) {
@@ -92,7 +102,14 @@ final class StarLifterRingPicking {
                 : ((direction > 0 ? block + 1 : block) - position) / direction;
     }
 
-    private record Face(Vector3f a, Vector3f b, Vector3f c, Vector3f d) {
+    static List<Vector3f> anchors(int ring, StarLifterGeometry.Surface surface) {
+        return Meshes.ANCHORS.get(ring).getOrDefault(surface, List.of());
+    }
+
+    private record Face(StarLifterGeometry.Surface surface, Vector3f a, Vector3f b, Vector3f c, Vector3f d) {
+        Vector3f center() {
+            return new Vector3f(a).add(b).add(c).add(d).mul(.25f);
+        }
         float intersect(Vector3f origin, Vector3f direction) {
             float first = Intersectionf.intersectRayTriangle(origin, direction, a, b, c, EPSILON);
             float second = Intersectionf.intersectRayTriangle(origin, direction, a, c, d, EPSILON);
@@ -114,6 +131,19 @@ final class StarLifterRingPicking {
 
     private static final class Meshes {
         static final List<List<Sector>> RINGS = bake();
+        static final List<java.util.Map<StarLifterGeometry.Surface, List<Vector3f>>> ANCHORS = RINGS.stream()
+                .map(sectors -> {
+                    var points = new java.util.EnumMap<StarLifterGeometry.Surface, List<Vector3f>>(StarLifterGeometry.Surface.class);
+                    for (var sector : sectors) {
+                        var seen = new java.util.EnumMap<StarLifterGeometry.Surface, Integer>(StarLifterGeometry.Surface.class);
+                        for (var face : sector.faces) {
+                            if (seen.merge(face.surface(), 1, Integer::sum) <= 6) {
+                                points.computeIfAbsent(face.surface(), ignored -> new ArrayList<>()).add(face.center());
+                            }
+                        }
+                    }
+                    return (java.util.Map<StarLifterGeometry.Surface, List<Vector3f>>) points;
+                }).toList();
 
         private static List<List<Sector>> bake() {
             var rings = new ArrayList<List<Sector>>();
@@ -123,7 +153,7 @@ final class StarLifterRingPicking {
                 StarLifterGeometry.ring(index, (surface, a, b, c, d) -> {
                     double angle = Math.atan2(a.z() + b.z() + c.z() + d.z(), a.x() + b.x() + c.x() + d.x());
                     int sector = Math.floorMod((int) Math.floor(angle * SECTORS / (Math.PI * 2)), SECTORS);
-                    sectors.get(sector).add(new Face(vector(a), vector(b), vector(c), vector(d)));
+                    sectors.get(sector).add(new Face(surface, vector(a), vector(b), vector(c), vector(d)));
                 });
                 sectors.removeIf(sector -> sector.faces.isEmpty());
                 rings.add(sectors);

@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.client.renderer.preview;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterInstallation;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterLifecycle;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterMaterialLayout;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterMaterialState;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterVisualState;
@@ -27,12 +28,15 @@ final class StarLifterMaterialRender {
     private static final String[] PRODUCTS = {"beam", "armor", "ceramic", "socket", "conduit", "magnet", "extractor",
             "stellar", "terminal", "interface", "manifold", "inner_latch", "controller",
             "controller_side", "controller_top", "controller_bottom", "interface_top", "interface_bottom",
-            "conduit_cap", "ring/beam", "ring/armor", "ring/conduit"};
+            "conduit_cap", "ring/beam", "ring/armor", "ring/conduit", "beam_cap", "inner_latch_cap",
+            "terminal_cap"};
     private static final Map<StarLifterInstallation, Atlas> ATLASES = new IdentityHashMap<>();
     private static final StarLifterPreviewSamples WORLD_SAMPLER = new StarLifterPreviewSamples();
     private static DynamicTexture sprites;
 
     private StarLifterMaterialRender() {}
+
+    static String product(int role) { return PRODUCTS[role]; }
 
     record Reconstruction(float from, float tier, float age) {
         float fieldGain() {
@@ -72,6 +76,7 @@ final class StarLifterMaterialRender {
         boolean upgrade = ShanhaiUiClientConfig.starLifterMaterialUpgrade() && animation.quality() >= 3;
         var reconstruction = reconstruction(installation, visual, tick);
         shader.safeGetUniform("MaterialTier").set(state == null ? previewTier : -1f);
+        shader.safeGetUniform("LegacySurface").set(animation == Animation.STATIC ? 1 : 0);
         shader.safeGetUniform("MetricScale").set((installation == null ? StarLifterGeometry.DEFAULT_RADIUS : installation.radius()) / 2);
         float age = upgrade ? reconstruction.age() : StarLifterMaterialState.DURATION;
         shader.safeGetUniform("MaterialTimeline").set(reconstruction.from(), reconstruction.tier(), age,
@@ -81,6 +86,8 @@ final class StarLifterMaterialRender {
 
     record Animation(float drive, float seconds, float charge, float load, float glow, float fault, float quality,
                      boolean phase, float scan, float recovery, float idle, float nodeFaults) {
+        static final Animation STATIC = new Animation(0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0, 0);
+
         void bind(ShaderInstance shader) {
             shader.safeGetUniform("MaterialMotion").set(drive, seconds, charge, load);
             shader.safeGetUniform("MaterialOptions").set(glow, fault, quality, phase ? 1 : 0);
@@ -91,10 +98,20 @@ final class StarLifterMaterialRender {
     static Animation animation(StarLifterInstallation installation, StarLifterVisualState visual,
                                double tick, double ringTicks, int detail) {
         var telemetry = visual.ring();
-        float charge = visual.charge(tick), load = telemetry.loadAt(tick);
+        var stage = visual.stage(tick);
+        float charge = switch (stage) {
+            case PRECHARGE, SPIN_UP, FIELD_ESTABLISHMENT, STELLAR_CAPTURE, ACTIVE, HIGH_LOAD, LIMIT_LOAD -> visual.charge(tick);
+            default -> 0;
+        };
+        float load = telemetry.loadAt(tick);
         float fault = visual.protection(tick);
-        float scan = Math.max(telemetry.scanAt(visual.mode(), tick), 4 * charge * (1 - charge));
-        float idle = visual.mode() == StarLifterVisualState.Mode.IDLE ? .17f : .07f;
+        float scan = switch (stage) {
+            case SELF_CHECK, SCANNING -> Math.max(.35f, telemetry.scanAt(visual.mode(), tick));
+            case PRECHARGE, SPIN_UP, FIELD_ESTABLISHMENT, STELLAR_CAPTURE -> 4 * charge * (1 - charge);
+            default -> 0;
+        };
+        float idle = stage == StarLifterLifecycle.Stage.STANDBY ? .14f : 0;
+        float shutdown = stage == StarLifterLifecycle.Stage.SHUTDOWN ? visual.charge(tick) : 0;
         float speed = ShanhaiUiClientConfig.starLifterMaterialSpeed();
         long origin = installation == null ? 0 : installation.startTick();
         int seed = installation == null ? 0 : Math.floorMod(installation.name().hashCode(), 144);
@@ -102,7 +119,7 @@ final class StarLifterMaterialRender {
         float drive = (float) ((ringTicks * speed / 60) % 96);
         int quality = Math.min(detail, ShanhaiUiClientConfig.starLifterMaterialQuality());
         return new Animation(drive, seconds, charge, load, ShanhaiUiClientConfig.starLifterMaterialGlow(), fault, quality,
-                ShanhaiUiClientConfig.starLifterMaterialDistortion(), scan, visual.recovery(tick), idle, telemetry.nodes());
+                ShanhaiUiClientConfig.starLifterMaterialDistortion(), scan, shutdown, idle, telemetry.nodes());
     }
 
     static int bindWorldAtlas(int atlas) { return WORLD_SAMPLER.bindAtlas(atlas); }
@@ -150,7 +167,7 @@ final class StarLifterMaterialRender {
                 String face = PRODUCTS[role] + (tier == 1 ? "" : "_" + tier);
                 var base = new ResourceLocation(GTDishanhaiMod.MOD_ID, "block/star_lifter/" + face);
                 writeUv(image, role, tier - 1, atlas.apply(base));
-                if (role >= 3 && role <= 12 || role == 18) {
+                if (hasMask(role, tier)) {
                     var mask = new ResourceLocation(GTDishanhaiMod.MOD_ID, "block/star_lifter/emission/" + face);
                     var sprite = atlas.apply(mask);
                     if (sprite.contents().name().equals(mask)) writeUv(image, role, tier + 3, sprite);
@@ -158,6 +175,11 @@ final class StarLifterMaterialRender {
             }
         }
         return new DynamicTexture(image);
+    }
+
+    static boolean hasMask(int role, int tier) {
+        return (role >= 3 && role <= 12 && (role != 7 || tier == 1))
+                || role == 18 || (role == 21 && tier > 1);
     }
 
     private static void writeUv(NativeImage image, int role, int row, TextureAtlasSprite sprite) {

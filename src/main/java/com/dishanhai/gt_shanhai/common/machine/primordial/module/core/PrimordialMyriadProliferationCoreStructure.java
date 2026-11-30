@@ -4,7 +4,7 @@ import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
-import com.gtladd.gtladditions.common.machine.multiblock.structure.MultiBlockStructure;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialStructureTemplates;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
@@ -19,7 +19,7 @@ public final class PrimordialMyriadProliferationCoreStructure {
                 new ResourceLocation("gtceu", "industrial_steam_casing"));
         var blocks = Predicates.blocks(bronzeCasing);
 
-        return MultiBlockStructure.INSTANCE.getFORGE_OF_THE_ANTICHRIST_MODULE()
+        return PrimordialStructureTemplates.modulePattern()
                 .where('A', blocks)
                 .where('B', blocks
                         .or(Predicates.abilities(PartAbility.IMPORT_ITEMS).setPreviewCount(1))

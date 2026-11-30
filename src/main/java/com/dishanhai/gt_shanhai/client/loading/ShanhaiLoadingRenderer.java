@@ -7,6 +7,7 @@ import com.dishanhai.sh_better_ui.client.glass.GlassPalette;
 import com.dishanhai.sh_better_ui.client.glass.GlassBlur;
 import com.dishanhai.sh_better_ui.client.glass.GuiRect;
 import com.dishanhai.sh_better_ui.client.blur.GaussBlur;
+import com.dishanhai.sh_better_ui.kernel.api.richtext.RichTextLayout;
 import com.dishanhai.gt_shanhai.client.gui.shop.ShopTheme;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -26,15 +27,18 @@ import static com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingText.text;
 /** 山海：商店透明玻璃主題；全程使用原生 GUI 座標，文字不跟隨整頁縮放。 */
 public final class ShanhaiLoadingRenderer {
     private static int pageOffset;
+    private static boolean manualPage;
     private static boolean blurAttempted;
     private static boolean genesisUnavailable;
     private static final float GENESIS_MARK_OPACITY = .39f;
     private static final ArrayList<TextRun> STARTUP_TEXT = new ArrayList<>();
+    private static final ShanhaiLoadingRichText WORLD_TEXT = new ShanhaiLoadingRichText();
 
     private ShanhaiLoadingRenderer() {}
-    public static void scroll(int direction) { pageOffset += direction; }
-    public static void resetPage() { pageOffset = 0; releaseBackdrop(); }
+    public static void scroll(int direction) { pageOffset += direction; manualPage = true; }
+    public static void resetPage() { pageOffset = 0; manualPage = false; releaseBackdrop(); }
     public static void releaseBackdrop() {
+        WORLD_TEXT.clear();
         ShanhaiLoadingBackdrop.release();
         StarHarvesterBackdrop.release();
     }
@@ -140,16 +144,16 @@ public final class ShanhaiLoadingRenderer {
             }
             String message = text(complete ? "brand.ready" : reloadDone ? "brand.applying"
                     : resourceReload ? "brand.reloading" : "brand.initializing");
-            String reading = reported < 0 ? text("brand.unknown") : percent(reported, complete);
+            var reading = ShanhaiLoadingRichText.startupReading(reported, complete);
             int left = layout.gaugeLeft(), right = left + layout.gaugeWidth();
             int footer = layout.gaugeY() + Math.max(3, size / 2);
-            int readingX = right - width(reading, size, atlas);
+            int readingX = right - width(reading.text(), size, atlas);
             String theme = complete ? message : text(reloadDone ? "brand.theme.finalizing" : "brand.theme.resources");
             add(runs, fit(theme, readingX - left - size, size, atlas), left, layout.gaugeY() - Math.round(size * 1.50f), size,
                     BrandLoading.ink(GenesisTheme.BLUE, opacity));
-            if (!reading.isEmpty() && readingX > left) {
-                add(runs, reading, readingX, layout.gaugeY() - Math.round(size * 1.50f), size,
-                        BrandLoading.ink(GenesisTheme.ORIGIN, opacity));
+            if (!reading.text().isEmpty() && readingX > left) {
+                add(runs, reading.text(), readingX, layout.gaugeY() - Math.round(size * 1.50f), size,
+                        BrandLoading.ink(reading.style().color(), opacity));
             }
             if (footer + size <= height) {
                 String mods = modCount >= 0 && !resourceReload ? text("brand.mods", modCount) : "";
@@ -195,21 +199,8 @@ public final class ShanhaiLoadingRenderer {
         }
     }
 
-    private static String percent(float progress, boolean complete) {
-        int tenths = complete ? 1000 : Math.min(999, (int) (progress * 1000));
-        return tenths / 10 + "." + tenths % 10 + "%";
-    }
-
     private static String fit(String value, int available, int size, ShanhaiLoadingFont atlas) {
-        if (width(value, size, atlas) <= available) return value;
-        String suffix = text("brand.ellipsis");
-        int end = value.length();
-        while (end > 0) {
-            end = value.offsetByCodePoints(end, -1);
-            String shortened = value.substring(0, end) + suffix;
-            if (width(shortened, size, atlas) <= available) return shortened;
-        }
-        return "";
+        return RichTextLayout.ellipsize(value, text("brand.ellipsis"), available, s -> width(s, size, atlas));
     }
 
     private static void centered(List<TextRun> runs, String value, int width, int y, int size,
@@ -296,30 +287,38 @@ public final class ShanhaiLoadingRenderer {
                 add(text, text(frame.phase() == ShanhaiLoadingState.Phase.COMPLETED ? "done" : "working"),
                         railX, panel.contentTop() + 81, 9, GlassPalette.ACCENT);
             }
-            List<DetailLine> details = detailLines(frame.tasks(), panel.contentWidth() - 16, atlas);
+            var details = WORLD_TEXT.prepare(frame.tasks(), mc.font, panel.contentWidth() - 16, frame.elapsedMs());
             int pages = Math.max(1, (details.size() + panel.rowCapacity() - 1) / panel.rowCapacity());
-            int page = Math.floorMod(pageOffset + (reduceMotion ? 0 : (int) (frame.elapsedMs() / 6000)), pages);
+            if (!manualPage) pageOffset = reduceMotion ? 0 : (int) (frame.elapsedMs() / 6000);
+            int page = Math.floorMod(pageOffset, pages);
             add(text, text("world.tasks"), panel.contentX() + 4, panel.contentTop() + 2, 9, GlassPalette.TEXT_HEAD);
             String pageLabel = (page + 1) + " / " + pages;
             add(text, pageLabel, panel.contentX() + panel.contentWidth() - width(pageLabel, 9, atlas) - 4,
                     panel.contentTop() + 2, 9, GlassPalette.TEXT_MUTED);
-            int first = page * panel.rowCapacity();
-            for (int i = first; i < Math.min(details.size(), first + panel.rowCapacity()); i++) {
-                DetailLine line = details.get(i);
-                add(text, line.text(), panel.contentX() + 4,
-                        panel.contentTop() + 20 + (i - first) * panel.lineHeight(), 9,
-                        line.heading() ? GlassPalette.TEXT : GlassPalette.TEXT_MUTED);
-            }
             int barLeft = panel.x() + panel.padding(), barRight = panel.x() + panel.width() - panel.padding();
             int barY = panel.footerY() - 7;
             float fraction = frame.phase() == ShanhaiLoadingState.Phase.COMPLETED ? 1 : frame.fraction();
             BrandLoading.bar(graphics, BrandLoading.Theme.ENGINEERING, barLeft, barY, barRight - barLeft,
                     2, fraction, opacity, reduceMotion, frame.elapsedMs());
-            add(text, String.format(java.util.Locale.ROOT, "%.1f s", frame.elapsedMs() / 1000d), barLeft, panel.footerY(), 9, GlassPalette.TEXT_HEAD);
+            add(text, WORLD_TEXT.duration(frame.elapsedMs()), barLeft, panel.footerY(), 9, GlassPalette.TEXT_HEAD);
             String footer = text(pages > 1 ? "pages.hint" : "footer");
             add(text, footer, barRight - width(footer, 9, atlas), panel.footerY(), 9, GlassPalette.TEXT_MUTED);
             graphics.flush();
             drawText(graphics, text, atlas, opacity);
+            int clipLeft = panel.contentX() + 4, clipTop = panel.contentTop() + 20;
+            int clipRight = panel.contentX() + panel.contentWidth() - 4;
+            if (clipRight > clipLeft && panel.contentBottom() > clipTop) {
+                graphics.enableScissor(clipLeft, clipTop, clipRight, panel.contentBottom());
+                try {
+                    int first = page * panel.rowCapacity();
+                    for (int i = first; i < Math.min(details.size(), first + panel.rowCapacity()); i++) {
+                        details.get(i).draw(graphics, clipLeft, clipTop + (i - first) * panel.lineHeight(),
+                                frame.elapsedMs(), opacity, reduceMotion);
+                    }
+                } finally {
+                    graphics.disableScissor();
+                }
+            }
         } finally {
             modelView.popPose();
             RenderSystem.applyModelViewMatrix();
@@ -402,28 +401,10 @@ public final class ShanhaiLoadingRenderer {
         graphics.flush();
     }
 
-    private static List<DetailLine> detailLines(List<ShanhaiLoadingState.Task> tasks, int maxWidth, ShanhaiLoadingFont atlas) {
-        List<DetailLine> result = new ArrayList<>();
-        for (var task : tasks) {
-            String counts = task.done() ? "  " + text("done") + (task.total() >= 0 ? " " + task.current() : "") : task.total() > 0
-                    ? "  " + task.current() + " / " + task.total() + "  " + (int) (task.fraction() * 100) + "%" : "  ...";
-            appendLines(result, task.label() + counts, maxWidth, true, atlas);
-            if (!task.detail().isBlank()) appendLines(result, task.detail(), maxWidth, false, atlas);
-        }
-        if (result.isEmpty()) result.add(new DetailLine(text("preparing"), true));
-        return result;
-    }
-
-    private static void appendLines(List<DetailLine> result, String value, int maxWidth, boolean heading, ShanhaiLoadingFont atlas) {
-        for (String line : ShanhaiLoadingLayout.wrap(ShopTheme.GLASS.label(value), maxWidth, s -> width(s, 9, atlas)))
-            result.add(new DetailLine(line, heading));
-    }
-
     private static int width(String value, int size, ShanhaiLoadingFont atlas) {
         return atlas == null ? Minecraft.getInstance().font.width(value) * (size >= 18 ? 2 : 1) : (int) Math.ceil(atlas.width(value, size));
     }
     private static void add(List<TextRun> text, String value, int x, int y, int size, int color) { text.add(new TextRun(value, x, y, size, color)); }
     private static int alpha(int color, float opacity) { return ((int) ((color >>> 24) * Math.max(0, Math.min(1, opacity))) << 24) | (color & 0xffffff); }
     private record TextRun(String text, int x, int y, int size, int color) {}
-    private record DetailLine(String text, boolean heading) {}
 }

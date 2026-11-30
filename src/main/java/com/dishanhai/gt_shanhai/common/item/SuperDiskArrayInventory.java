@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.item;
 
+import com.dishanhai.gt_shanhai.api.ae2.IExternallyPersistedStorage;
 import com.dishanhai.gt_shanhai.api.ae.DShanhaiAEKeyCodec;
 import com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData;
 
@@ -27,7 +28,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.UUID;
 
-public class SuperDiskArrayInventory implements StorageCell {
+public class SuperDiskArrayInventory implements StorageCell, IExternallyPersistedStorage {
     public static final String TAG_UUID = "shanhai_sda_uuid";
     public static final String TAG_TOTAL = "shanhai_sda_total";
     public static final String TAG_TYPES = "shanhai_sda_types";

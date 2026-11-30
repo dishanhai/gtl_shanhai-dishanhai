@@ -50,6 +50,11 @@ public final class StellarEngineeringArt {
 
     static StellarEngineeringArt sharedMark() { return SHARED_MARK; }
 
+    public static StellarEngineeringArt vector(GuiGraphics graphics) {
+        SHARED_MARK.bind(graphics);
+        return SHARED_MARK;
+    }
+
     public static void brand(GuiGraphics graphics, UuhiIdentity.Scale size, float x, float y, int argb) {
         var art = SHARED_MARK;
         art.bind(graphics);
@@ -199,7 +204,7 @@ public final class StellarEngineeringArt {
         diamond(x + a * c - b * s, y + a * s + b * c, radius, argb);
     }
 
-    void diamond(float x, float y, float radius, int argb) {
+    public void diamond(float x, float y, float radius, int argb) {
         quad(x - radius, y, x, y + radius, x + radius, y, x, y - radius, argb, argb);
     }
 
@@ -207,11 +212,11 @@ public final class StellarEngineeringArt {
         if (right > left && bottom > top) quad(left, top, left, bottom, right, bottom, right, top, argb, argb);
     }
 
-    void line(float x, float y, float endX, float endY, int argb) {
+    public void line(float x, float y, float endX, float endY, int argb) {
         line(x, y, endX, endY, argb, .85f);
     }
 
-    void line(float x, float y, float endX, float endY, int argb, float width) {
+    public void line(float x, float y, float endX, float endY, int argb, float width) {
         float dx = endX - x, dy = endY - y;
         double length = Math.sqrt(dx * dx + dy * dy);
         if (length < .01) return;

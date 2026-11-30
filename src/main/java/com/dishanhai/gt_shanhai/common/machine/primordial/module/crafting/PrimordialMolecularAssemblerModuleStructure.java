@@ -4,7 +4,7 @@ import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
-import com.gtladd.gtladditions.common.machine.multiblock.structure.MultiBlockStructure;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialStructureTemplates;
 import org.gtlcore.gtlcore.api.machine.multiblock.GTLPartAbility;
 import org.gtlcore.gtlcore.common.data.GTLMachines;
 
@@ -27,7 +27,7 @@ public final class PrimordialMolecularAssemblerModuleStructure {
                 .setMinGlobalLimited(1)
                 .setPreviewCount(1);
 
-        return MultiBlockStructure.INSTANCE.getFORGE_OF_THE_ANTICHRIST_MODULE()
+        return PrimordialStructureTemplates.modulePattern()
                 .where('A', casings)
                 .where('B', casings
                         .or(io)

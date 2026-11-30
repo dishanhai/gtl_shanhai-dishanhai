@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.part;
 import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
 import com.dishanhai.gt_shanhai.api.DShanhaiNBTAPI;
 import com.dishanhai.gt_shanhai.api.ae2.AeStorageAmountMath;
+import com.dishanhai.gt_shanhai.api.ae2.IExternallyPersistedStorage;
 import com.dishanhai.gt_shanhai.api.ae2.ISaturatedAvailableStacksProvider;
 import com.dishanhai.gt_shanhai.api.gui.configurators.MEDiskHatchPriorityConfigurator;
 import com.dishanhai.gt_shanhai.common.item.SuperDiskArrayItem;
@@ -280,10 +281,12 @@ public class MEDiskHatchPartMachine extends MultiblockPartMachine
         }
     }
 
+    private record CellMount(MEStorage storage, boolean chunkStored) {}
+
     private static final class SlotRuntimeCache {
         private final ItemStack carrier;
         private final long generation;
-        private final List<MEStorage> mounts = new ArrayList<>();
+        private final List<CellMount> mounts = new ArrayList<>();
         private final List<StorageCell> persistableCells = new ArrayList<>();
         private List<VirtualCellStorage> virtualCells = List.of();
         private int mountedCount;
@@ -429,6 +432,15 @@ public class MEDiskHatchPartMachine extends MultiblockPartMachine
 
     @Override
     public void mountInventories(IStorageMounts storageMounts) {
+        mountInventories(storageMounts, false);
+    }
+
+    /** Exposes the ME mounts whose state can be recovered from this block's chunk. */
+    public void mountChunkStoredInventories(IStorageMounts storageMounts) {
+        mountInventories(storageMounts, true);
+    }
+
+    private void mountInventories(IStorageMounts storageMounts, boolean chunkStoredOnly) {
         reconcileSlotRuntimes();
         int mounted = 0;
         int slots = diskSlots.getSlots();
@@ -439,8 +451,8 @@ public class MEDiskHatchPartMachine extends MultiblockPartMachine
             SlotRuntimeCache runtime = getOrCreateSlotRuntime(i, stack);
             mounted += runtime.mountedCount;
             int slotPriority = MEDiskHatchPriority.forSlot(priority, i);
-            for (MEStorage storage : runtime.mounts) {
-                storageMounts.mount(storage, slotPriority);
+            for (CellMount mount : runtime.mounts) {
+                if (!chunkStoredOnly || mount.chunkStored()) storageMounts.mount(mount.storage(), slotPriority);
             }
         }
         if (LOGGER.isDebugEnabled()) {
@@ -464,7 +476,7 @@ public class MEDiskHatchPartMachine extends MultiblockPartMachine
         normalizeEaeInfinityCellRecord(stack);
         MEStorage directInfinityCell = createEaeInfinityCellStorage(stack);
         if (directInfinityCell != null) {
-            runtime.mounts.add(directInfinityCell);
+            runtime.mounts.add(new CellMount(directInfinityCell, true));
             runtime.mountedCount++;
             return runtime;
         }
@@ -479,11 +491,12 @@ public class MEDiskHatchPartMachine extends MultiblockPartMachine
             List<NestedCellStorage> nestedStorages = new ArrayList<>();
             collectSdaMounts(stack, slot, cell, slotSaveProvider, runtime, nestedStorages);
             if (!nestedStorages.isEmpty()) {
-                runtime.mounts.add(new AggregatedNestedCellStorage(nestedStorages));
+                runtime.mounts.add(new CellMount(new AggregatedNestedCellStorage(nestedStorages), false));
                 runtime.mountedCount++;
             }
         } else {
-            runtime.mounts.add(new NormalizedFluidKeyStorage(cell));
+            runtime.mounts.add(new CellMount(new NormalizedFluidKeyStorage(cell),
+                    !(cell instanceof IExternallyPersistedStorage)));
             runtime.mountedCount++;
         }
         return runtime;
@@ -549,26 +562,27 @@ public class MEDiskHatchPartMachine extends MultiblockPartMachine
         // 合并挂载本槽位内的所有无限盘：单个直接挂，多个合并成一个聚合挂载对象，
         // 避免 AE 网络扫描时对每个无限盘单独派发 getAvailableStacks。
         if (infinityCells.size() == 1) {
-            runtime.mounts.add(infinityCells.get(0));
+            runtime.mounts.add(new CellMount(infinityCells.get(0), true));
             runtime.mountedCount++;
         } else if (infinityCells.size() > 1) {
-            runtime.mounts.add(new AggregatedInfinityCellStorage(infinityCells));
+            runtime.mounts.add(new CellMount(new AggregatedInfinityCellStorage(infinityCells), true));
             runtime.mountedCount++;
         }
 
         // 挂载 SDA（过滤掉子载体物品）
         if (carrierKeys.isEmpty()) {
-            runtime.mounts.add(new NormalizedFluidKeyStorage(sdaCell));
+            runtime.mounts.add(new CellMount(new NormalizedFluidKeyStorage(sdaCell), false));
         } else {
-            runtime.mounts.add(new NormalizedFluidKeyStorage(new FilteredMEStorage(sdaCell, carrierFilterState)));
+            runtime.mounts.add(new CellMount(new NormalizedFluidKeyStorage(
+                    new FilteredMEStorage(sdaCell, carrierFilterState)), false));
         }
         runtime.mountedCount++;
 
         // 挂载 virtual_cells NBT 定义的虚拟磁盘
         runtime.virtualCells = SuperDiskArrayItem.readVirtualCells(stack, getLevel());
         for (VirtualCellStorage virtualCell : runtime.virtualCells) {
-            runtime.mounts.add(new NormalizedFluidKeyStorage(
-                    new ChangeNotifyingStorage(virtualCell, slotSaveProvider)));
+            runtime.mounts.add(new CellMount(new NormalizedFluidKeyStorage(
+                    new ChangeNotifyingStorage(virtualCell, slotSaveProvider)), false));
             runtime.mountedCount++;
         }
     }

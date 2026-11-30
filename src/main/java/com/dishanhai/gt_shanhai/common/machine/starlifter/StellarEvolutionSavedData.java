@@ -76,11 +76,12 @@ public final class StellarEvolutionSavedData extends SavedData {
         var pending = data.getCompound(PORT_COMMIT);
         var dimension = ResourceKey.create(Registries.DIMENSION, new ResourceLocation(pending.getString("Dimension")));
         var chunks = pending.getList("Chunks", Tag.TAG_COMPOUND);
-        if (chunks.isEmpty() && !pending.hasUUID("Player")) throw new IOException("Empty stellar transfer commit");
+        if (chunks.isEmpty() && !pending.hasUUID("Player") && !pending.contains("WirelessEnergy", Tag.TAG_COMPOUND)) throw new IOException("Empty stellar transfer commit");
         if (!chunks.isEmpty()) {
             var directory = DimensionType.getStorageFolder(dimension, server.getWorldPath(LevelResource.ROOT)).resolve("region");
             StellarPortJournal.writeBeforeWorldLoad(directory, chunks);
         }
+        writeWirelessAfterImage(destination, pending);
         writePlayerAfterImage(server.getWorldPath(LevelResource.ROOT), pending);
         if (pending.getBoolean("SingleplayerOwner")) {
             // The server can already hold level.dat's old embedded player tag.
@@ -106,14 +107,16 @@ public final class StellarEvolutionSavedData extends SavedData {
         try {
             if (movement != null) {
                 var chunks = movement.snapshot(level);
-                if (chunks.isEmpty() && movement.hasPortReceipt()) {
+                var wireless = movement.snapshotWireless(level);
+                if (chunks.isEmpty() && wireless == null && movement.hasPortReceipt()) {
                     throw new IllegalStateException("Stellar port transfer has no persisted receipt");
                 }
                 var player = movement.player();
-                if (!chunks.isEmpty() || player != null) {
+                if (!chunks.isEmpty() || wireless != null || player != null) {
                     pendingPorts = new CompoundTag();
                     pendingPorts.putString("Dimension", level.dimension().location().toString());
                     pendingPorts.put("Chunks", chunks);
+                    if (wireless != null) pendingPorts.put("WirelessEnergy", wireless);
                     if (player != null) {
                         pendingPorts.putUUID("Player", player.getUUID());
                         pendingPorts.put("PlayerData", player.saveWithoutId(new CompoundTag()));
@@ -161,14 +164,23 @@ public final class StellarEvolutionSavedData extends SavedData {
         var pending = pendingPorts;
         var chunks = pending.getList("Chunks", Tag.TAG_COMPOUND);
         if (!chunks.isEmpty()) StellarPortJournal.writeLive(level, chunks);
+        var destination = ledgerFile(level.getServer());
+        writeWirelessAfterImage(destination, pending);
         writePlayerAfterImage(level.getServer().getWorldPath(LevelResource.ROOT), pending);
-        // Keep the redo record until every changed chunk and player save is durable.
+        // Keep the redo record until the changed chunks, player and wireless energy data are durable.
         pendingPorts = null;
         try {
-            saveAtomic(ledgerFile(level.getServer()));
+            saveAtomic(destination);
         } catch (IOException | RuntimeException failure) {
             pendingPorts = pending;
             throw failure;
+        }
+    }
+
+    private static void writeWirelessAfterImage(Path ledger, CompoundTag pending) throws IOException {
+        if (pending.contains("WirelessEnergy", Tag.TAG_COMPOUND)) {
+            // GTMThings stores its wireless accounts in the overworld data directory.
+            writeAtomic(ledger.resolveSibling("gtceu_wireless_energy.dat"), pending.getCompound("WirelessEnergy"));
         }
     }
 

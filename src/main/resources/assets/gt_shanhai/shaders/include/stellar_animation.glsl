@@ -23,6 +23,44 @@ float stellarReveal(ivec2 pixel, float progress) {
     return step((float(rank) + .5) / 64.0, progress);
 }
 
+// RGB classifies individual texels as flow, node or machine state. Alpha is coverage.
+// Route phase is shared, while functional faces introduce short, ordered delays.
+float stellarNetwork(int role, float tier, ivec2 pixel, vec4 mask, float travel, vec2 ring,
+                     vec4 motion, vec4 options, vec4 state) {
+    float delay = role == 6 ? 0.0 : role == 5 || role == 11 ? .12 : role == 4 ? .24
+            : role == 3 || role == 18 ? .40 : .56;
+    float route = stellarTravel(travel, 16.0, ring);
+    float pulse;
+    if (tier < 2.5) {
+        pulse = stellarSweep(motion.x, route + delay, .27);
+    } else if (tier < 3.5) {
+        bool returnLane = pixel.y >= 8;
+        float lane = returnLane ? -motion.x + .5 : motion.x;
+        pulse = stellarSweep(lane, route + delay, .23);
+    } else {
+        float phase = fract(motion.x - route - delay);
+        float hop = floor(phase * 4.0);
+        int anchor = (pixel.x / 3 + pixel.y / 3) & 3;
+        pulse = options.z > 2.5 && options.w > .5
+                ? (int(hop) == anchor ? 1.0 : .08)
+                : float(hop < 1.0);
+        // Short interference near the collector aperture and locally distributed core nodes.
+        if (options.z > 2.5 && options.w > .5 && (role == 6 || role == 7 || role == 8 || role == 12)) {
+            pulse *= mix(.50, 1.0, float(((pixel.x + pixel.y + int(floor(motion.y * 2.0))) & 3) != 0));
+        }
+    }
+    float drive = motion.z * (1.0 - options.y);
+    float focus = role == 6 || role == 7 || role == 12 ? 1.0 : .67;
+    float active = drive * focus * (.14 + (.47 + .18 * motion.w) * stellarSteps(pulse));
+    float scan = state.x * stellarSweep(motion.y / 1.5, route + delay + float(pixel.y) / 48.0, .24);
+    float standby = state.z * (.80 + .20 * cos(TAU * motion.y / 4.0));
+    float warning = options.y * (.24 + .32 * step(1.0, mod(floor(motion.y * 2.0), 2.0)));
+    float flow = active + state.y * .15 * pulse;
+    float node = active * .74 + .26 * scan;
+    float status = max(standby, max(warning, .70 * scan)) + .29 * drive;
+    return min(.80, max(mask.r * flow, max(mask.g * node, mask.b * status))) * mask.a;
+}
+
 float stellarSampleSignal(int role, float tier, ivec2 pixel, float path, float travel, vec2 ring,
                           vec4 motion, vec4 options, vec4 state) {
     float local = float(pixel.x) / 16.0, row = float(pixel.y) / 16.0;

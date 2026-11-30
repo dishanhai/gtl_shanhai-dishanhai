@@ -5,11 +5,13 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.dishanhai.gt_shanhai.common.machine.part.ReliableMEAsyncOutputPartMachine;
+import com.dishanhai.gt_shanhai.common.machine.part.MEStellarStockPartMachine;
 import com.dishanhai.gt_shanhai.mixin.accessor.StellarAeOutputBufferAccessor;
 import com.dishanhai.gt_shanhai.mixin.accessor.StellarAeFluidInputAccessor;
 import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
+import com.gregtechceu.gtceu.api.capability.recipe.RecipeCapability;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
@@ -27,6 +29,8 @@ import com.gregtechceu.gtceu.integration.ae2.machine.feature.multiblock.IMEStock
 import com.gregtechceu.gtceu.integration.ae2.slot.ExportOnlyAEFluidList;
 import com.gregtechceu.gtceu.integration.ae2.slot.ExportOnlyAEItemList;
 import com.gregtechceu.gtceu.integration.ae2.slot.ExportOnlyAESlot;
+import com.hepdd.gtmthings.common.block.machine.multiblock.part.CreativeInputBusPartMachine;
+import com.hepdd.gtmthings.common.block.machine.multiblock.part.CreativeInputHatchPartMachine;
 import com.lowdragmc.lowdraglib.side.fluid.FluidStack;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -93,22 +97,27 @@ record StellarHarvestRecipe(GTRecipe source, StellarBatchLedger.Recipe<AEKey> se
         if (requested <= 0) return 0;
         long buffered = direction == IO.OUT ? bufferAeOutput(machine, key, requested, journal)
                 : drainAeInput(machine, key, requested, journal);
-        requested -= buffered;
-        if (requested == 0) return buffered;
+        long remaining = requested - buffered;
+        if (remaining == 0) return buffered;
+        long moved;
         if (key instanceof AEItemKey item) {
-            long size = Math.min(requested, 4096);
+            long size = Math.min(remaining, 4096);
             Ingredient content = SizedIngredient.create(item.toStack((int) size));
             List<Ingredient> left = transfer(machine, direction, ItemRecipeCapability.CAP, content, journal);
-            return buffered + size - left.stream().mapToLong(StellarHarvestRecipe::itemRemainder).sum();
-        }
-        if (key instanceof AEFluidKey fluid) {
-            long size = Math.min(requested, Integer.MAX_VALUE);
+            moved = size - left.stream().mapToLong(StellarHarvestRecipe::itemRemainder).sum();
+        } else if (key instanceof AEFluidKey fluid) {
+            long size = Math.min(remaining, Integer.MAX_VALUE);
             var stack = fluid.toStack(1);
             var content = FluidIngredient.of(FluidStack.create(stack.getFluid(), size, stack.getTag()));
-            return buffered + size - transfer(machine, direction, FluidRecipeCapability.CAP, content, journal).stream()
+            moved = size - transfer(machine, direction, FluidRecipeCapability.CAP, content, journal).stream()
                     .mapToLong(FluidIngredient::getAmount).sum();
+        } else {
+            return buffered;
         }
-        return 0;
+        if (direction == IO.IN && moved < remaining) {
+            moved += StellarNetworkInput.drain(machine, key, remaining - moved, journal);
+        }
+        return buffered + moved;
     }
 
     private static long drainAeInput(StarLifterControllerMachine machine, AEKey key, long requested, StellarPortJournal journal) {
@@ -169,13 +178,21 @@ record StellarHarvestRecipe(GTRecipe source, StellarBatchLedger.Recipe<AEKey> se
         return requested - remaining;
     }
 
-    static boolean supportsBufferedInput(IMultiPart part, AEKey key) {
-        if (part instanceof IMEStockingPart) return false;
-        return aeInputSlots(part, key) != null || (key instanceof AEItemKey && part instanceof ItemBusPartMachine
-                || key instanceof AEFluidKey && part instanceof FluidHatchPartMachine)
-                && part.getRecipeHandlers().stream().anyMatch(handler ->
-                handler.getCapability() == (key instanceof AEItemKey ? ItemRecipeCapability.CAP : FluidRecipeCapability.CAP)
-                        && (handler.getHandlerIO() == IO.IN || handler.getHandlerIO() == IO.BOTH));
+    static boolean supportsInput(IMultiPart part, AEKey key) {
+        if (part instanceof MEStellarStockPartMachine stock) return stock.stocks(key);
+        if (part instanceof IMEStockingPart || part instanceof IGridConnectedMachine) {
+            return !(part instanceof IMEStockingPart) && aeInputSlots(part, key) != null;
+        }
+        var capability = key instanceof AEItemKey ? ItemRecipeCapability.CAP : FluidRecipeCapability.CAP;
+        return hasLocalInventory(part, IO.IN, capability) && part.getRecipeHandlers().stream().anyMatch(handler ->
+                handler.getCapability() == capability && (handler.getHandlerIO() == IO.IN || handler.getHandlerIO() == IO.BOTH));
+    }
+
+    private static boolean hasLocalInventory(IMultiPart part, IO direction, RecipeCapability<?> capability) {
+        if (capability == ItemRecipeCapability.CAP) {
+            return part instanceof ItemBusPartMachine || direction == IO.IN && part instanceof CreativeInputBusPartMachine;
+        }
+        return part instanceof FluidHatchPartMachine || direction == IO.IN && part instanceof CreativeInputHatchPartMachine;
     }
 
     private <T> List<T> transfer(StarLifterControllerMachine controller, IO direction,
@@ -184,10 +201,8 @@ record StellarHarvestRecipe(GTRecipe source, StellarBatchLedger.Recipe<AEKey> se
         List<T> left = new java.util.ArrayList<>(List.of(ingredient));
         for (var part : controller.getParts()) {
             // Stocking ports withdraw directly from the grid and cannot issue a chunk-local receipt.
-            if (!(part instanceof MetaMachine port) || part instanceof IMEStockingPart
-                    || direction == IO.OUT && part instanceof IGridConnectedMachine) continue;
-            if (capability == ItemRecipeCapability.CAP && !(part instanceof ItemBusPartMachine)
-                    || capability == FluidRecipeCapability.CAP && !(part instanceof FluidHatchPartMachine)) continue;
+            if (!(part instanceof MetaMachine port) || part instanceof IGridConnectedMachine) continue;
+            if (!hasLocalInventory(part, direction, capability)) continue;
             for (var raw : part.getRecipeHandlers()) {
                 if (raw instanceof ExportOnlyAEItemList || raw instanceof ExportOnlyAEFluidList
                         || raw.getCapability() != capability

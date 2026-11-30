@@ -2,16 +2,16 @@
 
 ## 入口与兼容性
 
-山海 Forge 1.20.1 的 `assets/gt_shanhai/multiblock` 有两份 JSON 结构映射。以太相引擎原先用 Gson 读矩阵，摘星者原先通过 GTLAdditions 3.6.2Custom 读旧 GTLASB2。摘星者的匹配、预览、功能位置扫描和碰撞现在共享同一份不可变网格。以太相引擎继续使用原来的调色板、控制器和六个仓位验证。两个入口都交给 GTCEu 1.4.4 的 `FactoryBlockPattern` 生成原生图案。方向、空气、通配符、能力仓、匹配上下文、候选预览和成型语义仍由原有链接代码和 GTCEu 负责。
+山海 Forge 1.20.1 的 `assets/gt_shanhai/multiblock` 有五份 GTBSS JSON 结构映射，分别用于以太相引擎、摘星者、原始终焉引擎、原初模块和归墟视界枢核。摘星者的匹配、预览、功能位置扫描和碰撞共享同一份不可变网格。以太相引擎继续使用原来的调色板、控制器和六个仓位验证。原始终焉引擎、原初模块与归墟各自构建 GT 图案，三个归墟子机复用原初模块布局。归墟主机的匹配、湮灭和闪电采样共用主机布局。方向、空气、通配符、能力仓、匹配上下文、候选预览和成型语义由链接代码和 GTCEu 1.4.4 负责。转换记录见[原初系列成型图案迁移](primordial-gtbss-migration.md)和[归墟系列结构迁移](guixu-gtbss-migration.md)。
 
-`.mb`、归墟与其他 GTL BIN 使用独立加载格式。它们继续走原有入口。旧摘星者 BIN 留在开发资源中用于逐格对照。发布 JAR 中的摘星者入口不再依赖该文件。
+`.mb` 和剩余 GTL BIN 继续走各自的加载入口。旧摘星者 BIN 留在开发资源中，旧归墟 BIN 留在测试资源中，两者用于逐格对照。
 
 | 位置 | 职责 |
 | --- | --- |
 | `src/main/java/com/dishanhai/gt_shanhai/api/structure` | Java 流式解析、回退编译、BIN 读取、资源解析、缓存和 JNI 桥 |
 | `native/gtbss` | Rust 数据核心、CLI 和可选 JNI。Cargo 锁定依赖 |
 | `src/gtStructureTool/kotlin` 与 `gtbss.gradle` | 文件发现、并行构建、增量、逐格验证、发布选择和测量 |
-| `StarLifterStructure` 与 `AetherophasicEngineLayout` | 现有机器链接入口 |
+| `StarLifterStructure`、`AetherophasicEngineLayout`、`PrimordialStructureTemplates` 与 `GuixuVisionCoreStructure` | 现有机器链接入口 |
 
 ## GTBS v1 协议
 
@@ -43,11 +43,11 @@ gradle cleanGTStructureCache
 cargo test --locked --manifest-path native/gtbss/Cargo.toml --features jni
 ```
 
-Gradle 将已验证的编译产物接入 `processResources`，开发环境保留两份 JSON。编译工具类、Rust CLI、源资源与旧 BIN ZIP 对照文件均参与任务输入。资源由命名空间下的 `multiblock/**/*.json` 发现。未变化的结构按源指纹复用，输出目录清理已删除的结构。
+Gradle 将编译产物接入 `processResources`，开发环境保留 JSON。编译工具类、Rust CLI、源资源与旧 BIN ZIP 对照文件均参与任务输入。资源由命名空间下的 `multiblock/**/*.json` 发现。未变化的结构按源指纹复用，输出目录清理已删除的结构。
 
-`gtStructureBackend` 支持 `JVM_ONLY`、`BUILD_NATIVE`、`RUNTIME_NATIVE`、`FULL_NATIVE` 和 `AUTO`。自动构建使用 JVM，配置 `gtStructureNativeCli` 后使用该 Rust CLI。CI 发布使用 `BUILD_NATIVE`，只在构建期运行 Rust。显式运行期模式只打包构建主机对应的库和 SHA‑256，运行期按 OS 与 CPU 架构匹配。随包库提取到按平台、ABI 和散列区分的缓存目录，复用前校验文件内容。也支持通过 `-Dgtbss.native.path=<本地库路径>` 使用可选原生库。Linux CI 增加 Rust 测试和 JNI 互读任务，本地实测平台为 Windows x86‑64。
+`gtStructureBackend` 支持 `JVM_ONLY`、`BUILD_NATIVE`、`RUNTIME_NATIVE`、`FULL_NATIVE` 和 `AUTO`。自动构建使用 JVM 编译结构，配置 `gtStructureNativeCli` 后使用该 Rust CLI。自摘星者知识中枢版本起，`AUTO` 在受支持的主机上也打包本机 JNI 库供工程蓝图使用。CI 发布使用 `BUILD_NATIVE`，只在构建期运行 Rust。运行期模式按 OS 与 CPU 匹配构建主机对应的库和 SHA‑256。随包库提取到按平台、ABI 和散列区分的缓存目录，复用前校验文件内容。也支持通过 `-Dgtbss.native.path=<本地库路径>` 使用可选原生库。Linux CI 增加 Rust 测试和 JNI 互读任务，本地实测平台为 Windows x86‑64。
 
-`gtStructurePackaging` 支持 `AUTO`、`JSON_ONLY`、`JSON_AND_BIN` 和 `BIN_ONLY`。默认 AUTO 保留 JSON 降级源。摘星者以完整 ZIP 条目成本比较新 BIN 和旧 GTL BIN，以太相引擎保留 JSON，并在首次使用时编译到磁盘缓存。`BIN_ONLY` 仅移除两个已迁移消费者对应的 JSON。
+`gtStructurePackaging` 支持 `AUTO`、`JSON_ONLY`、`JSON_AND_BIN` 和 `BIN_ONLY`。默认 AUTO 保留 JSON 降级源，内置两份原初 BIN 和一份归墟 BIN。摘星者以完整 ZIP 条目成本比较新 BIN 和旧 GTL BIN，以太相引擎保留 JSON，并在首次使用时编译到磁盘缓存。`BIN_ONLY` 移除五份已迁移的 JSON。
 
 Rust CLI 提供 `compile`、`compile-all`、`verify`、`inspect`、`analyze` 和 `benchmark`。批处理默认最多四个线程，接受一个线程数参数，并按最大源文件估算并发内存上限。CLI 的 `verify` 检查头部、源指纹及 CRC。Gradle 的 `verifyGTStructures` 还用正式 JVM 读者核对完整元数据及每一行。
 
@@ -86,7 +86,7 @@ Windows x86‑64 的 Rust CLI 批量测量使用 2 份真实结构和 298 份合
 
 ## 当前边界
 
-- 发布资源只有两份真实 JSON。跨结构全局池和带方向语义的多轴变换尚未验证收益，避免扩大协议复杂度。LZ4、Zstd、SIMD 和原生驻留缓存暂未启用。
+- 上述微基准针对首批两份 JSON。跨结构全局池和带方向语义的多轴变换尚未验证收益。LZ4、Zstd、SIMD 和原生驻留缓存暂未启用。
 - 数据包覆盖入口支持链接调用者使用新快照。两台已注册主机的图案、预览和已成型世界状态尚无通用热替换协议。
 - 完整整合包两次尝试 `/reload` 均在 KubeJS 配方处理阶段触发集成服务器看门狗，未取得重载完成结果。现场日志保存于 `tmp/gtbss-forge-qa/bin-only-first-game.log` 和 `bin-only-reload-game.log`。
 - 未运行独立服务器、完整机器成型与失效、JEI/EMI 实机渲染对照或整服 GC 基准。

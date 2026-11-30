@@ -31,6 +31,9 @@ public class GTDishanhaiKubeJSPlugin extends KubeJSPlugin {
 
     @Override
     public void registerBindings(BindingsEvent event) {
+        if (event.getType() == ScriptType.CLIENT) {
+            event.add("GuideDocuments", com.dishanhai.gt_shanhai.client.guide.GuideKubeJS.class);
+        }
         event.add("DShanhaiJS", DShanhaiJS.class);
         event.add("DShanhaiTextUtil", DShanhaiTextUtil.class);
         event.add("ShanhaiText", ShanhaiTextAPI.class);

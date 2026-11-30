@@ -1,0 +1,12 @@
+{
+  "components": {
+    "magneticCoupling": {
+      "type": "paragraph",
+      "children": [
+        {"type": "uge:block", "value": "gt_shanhai:star_lifter_magnet"},
+        {"type": "text", "value": " "},
+        {"type": "uge:doc", "value": "doc:gt_shanhai:star_lifter_components"}
+      ]
+    }
+  }
+}

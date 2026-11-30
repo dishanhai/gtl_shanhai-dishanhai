@@ -46,8 +46,8 @@ class GuixuOrientationTest {
         for (Direction front : Direction.Plane.HORIZONTAL)
             for (int i = 0; i < 3; i++) worldAxes[front.ordinal()][i] = (Direction)actualFacing.invoke(axes[i], front);
         int[] cells = {0};
-        StructureResourceLoader.INSTANCE.loadShapeInfoSlices(GuixuVisionCoreStructure.RESOURCE_PATH,
-                GuixuVisionCoreStructure.RESOURCE_ID, (col, aisle, row, symbol) -> {
+        StructureResourceLoader.INSTANCE.loadShapeInfoSlices("multiblock/guixu_vision_core.bin",
+                "guixu_vision_core", (col, aisle, row, symbol) -> {
                     if (symbol == ' ') return symbol;
                     int gx = aisle + GuixuHostGeometry.TEMPLATE_MIN_X;
                     int gy = GuixuHostGeometry.TEMPLATE_SIZE_Y - 1 - row + GuixuHostGeometry.TEMPLATE_MIN_Y;

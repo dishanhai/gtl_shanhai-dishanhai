@@ -10,7 +10,7 @@ import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 
-import com.gtladd.gtladditions.common.machine.multiblock.structure.MultiBlockStructure;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialStructureTemplates;
 
 /**
  * 原始真空零点能发生器结构
@@ -26,7 +26,7 @@ public class PrimordialOmegaVoidInductionArmatureStructure {
 
         var blocks = Predicates.blocks(bronzeCasing);
 
-        return MultiBlockStructure.INSTANCE.getFORGE_OF_THE_ANTICHRIST_MODULE()
+        return PrimordialStructureTemplates.modulePattern()
                 // 所有结构字符映射到蒸汽方块池，匹配引擎主机实际方块
                 .where('A', blocks)
                 .where('B', blocks

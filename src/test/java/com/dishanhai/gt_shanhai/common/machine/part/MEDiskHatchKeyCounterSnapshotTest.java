@@ -207,8 +207,8 @@ public class MEDiskHatchKeyCounterSnapshotTest {
         assertTrue(storageCell >= 0, "磁盘仓室仍需要保留普通 StorageCell 挂载路径");
         assertTrue(direct < storageCell,
                 "EAE 无限元件必须在 StorageCells.getCellInventory 之前被山海直接挂载，避免进入 InfinityBigIntegerCellInventory.getAvailableStacks");
-        assertTrue(runtime.contains("runtime.mounts.add(directInfinityCell)"),
-                "直接无限元件不应再包一层 NormalizedFluidKeyStorage");
+        assertTrue(runtime.contains("runtime.mounts.add(new CellMount(directInfinityCell, true))"),
+                "直接无限元件应标记为区块存储，且不应包在 NormalizedFluidKeyStorage 中");
     }
 
     @Test

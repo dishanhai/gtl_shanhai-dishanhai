@@ -2,10 +2,10 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter
 
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarResearchSkyPass
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile
-import com.dishanhai.gt_shanhai.client.gui.starlifter.StellarEngineeringArt
 import com.dishanhai.gt_shanhai.client.gui.starlifter.UuhiIdentity
 import com.dishanhai.gt_shanhai.client.loading.BrandLoading
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalSync.Command
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarResearchControls.State
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.ResearchEffect
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.ResearchQuality
@@ -29,18 +29,21 @@ import net.minecraft.util.FormattedCharSequence
 import net.minecraft.world.item.ItemStack
 import org.lwjgl.glfw.GLFW
 import java.math.BigInteger
+import java.util.EnumMap
+import java.util.IdentityHashMap
 import java.util.Locale
 import kotlin.math.roundToInt
 
 internal class StellarResearchWorkspace(
-    private val sync: StarLifterTerminalSync, private val canvas: StellarResearchCanvas, private val openCertification: Runnable
+    private val sync: StarLifterTerminalSync, private val canvas: StellarResearchCanvas, private val openCertification: Runnable,
+    private val openKnowledge: Runnable
 ) {
     private enum class Panel { BRANCHES, QUEUE, FAVORITES, ARCHIVE, SETTINGS }
     private enum class View(val projection: StellarResearchGraph.View?) {
         STELLAR(StellarResearchGraph.View.STELLAR), ENGINEERING(StellarResearchGraph.View.ENGINEERING),
         ROUTE(StellarResearchGraph.View.ROUTE), SYSTEM(null)
     }
-    private enum class Details { OVERVIEW, TECHNICAL, MODIFIERS, SCHEMATIC, CONDITIONS, RELATED, HISTORY }
+    private enum class Details { OVERVIEW, TECHNICAL, MODIFIERS, SCHEMATIC, SIMULATION, CONDITIONS, RELATED, HISTORY }
     private enum class Forecast { RESEARCH, STRUCTURE, PROMOTION, PORTFOLIO }
     private data class Button(val id: String, val area: ResearchArea, val text: Component,
                               val active: Boolean, val onClick: () -> Unit)
@@ -52,12 +55,15 @@ internal class StellarResearchWorkspace(
     private data class ContextMenu(val id: String, val x: Int, val y: Int)
     private data class TextKey(val text: Component, val width: Int)
 
-    private val opening = motion().animation(Spring.PANEL, 0f)
+    private val startup = StellarResearchStartup()
+    private val startupArt = StellarResearchStartupArt()
     private val paneMotion = motion().animation(Spring.PANEL, 1f)
     private val sheetMotion = motion().animation(Spring.PANEL, 0f)
     private var paneTarget: Layout? = null
     private var paneOrigin: Layout? = null
-    private var firstOpening = false
+    private var startupCue = 0
+    private var nextStartupCue = 0L
+    private var suppressStartupAudio = false
     private val presentation = StellarResearchPresentation()
     private val sky = StellarResearchSkyPass()
     private var skyClock = -1L
@@ -67,26 +73,42 @@ internal class StellarResearchWorkspace(
     private var skyActivity = 0f
     private val budget = StellarResearchRenderBudget()
     private var origin = StellarResearchCanvas.previewArea(114)
-    private var first = true
-    private var closing = false
+    val closing get() = startup.state == StellarResearchStartup.State.CLOSING
     private var openArchive = false
     private var playArchiveOnLoad = false
     private var panel = Panel.BRANCHES
     private var mode = View.STELLAR
     private var detailTab = Details.OVERVIEW
+    private var secondaryNav = false
+    private var executionMenu = false
+    private val readout = StellarResearchReadout()
+    private val tabMotion = motion().animation(Spring.PANEL, 1f)
+    private data class Reading(val offset: Double, val height: Double)
+    private val readingPositions = object : LinkedHashMap<String, Reading>(48, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Reading>?) = size > 144
+    }
+    private var readingKey = ""
+    private var readingHeight = 0.0
+    private var readingViewport = 0.0
+    private data class Request(val sequence: Int, val id: String, val control: String)
+    private val requests = EnumMap<Command, Request>(Command::class.java)
     private var unchangedExpanded = false
     private var admissionExpanded = false
     private var globalTraceExpanded = false
     private var selectedPipeline = -1
     private val expandedSteps = mutableSetOf<String>()
+    private val foldedMechanisms = mutableSetOf<String>()
     private var cachedComparison: CompoundTag? = null
     private var comparedMetrics = emptyList<StellarResearchComparison.Metric>()
+    private var comparisonNotes = emptyList<Pair<Component, Boolean>>()
+    private val traceRows = IdentityHashMap<CompoundTag, MutableMap<String, List<StellarResearchComparison.TraceLine>>>()
     private var cachedPrediction: CompoundTag? = null
     private var predicted: StellarResearchComparison.Report? = null
     private var forecast = Forecast.RESEARCH
     private var portfolio = emptyList<String>()
     private var document = false
     private var returnToCertification = false
+    private var returnToKnowledge = false
     private var diagramIndex = 0
     private var module = StellarResearchSystems.Module.LEDGER
     private val systemCamera = StellarResearchCamera().apply { restore(StellarResearchCamera.Pose(0.0, 0.0, 1.0)) }
@@ -98,8 +120,34 @@ internal class StellarResearchWorkspace(
     private var settlementAt = -1L
     private var systemLayers = StellarResearchSystems.Flow.entries.toSet()
     private var sheetStarted = 0L
-    private var sheetPaused: Long? = null
     private var sheetExploded = false
+    private val sheetCamera = StellarResearchCamera().apply { restore(StellarResearchCamera.Pose(0.0, 0.0, 1.0)) }
+    private var sheetViewport: ResearchArea? = null
+    private var schematicView: StellarSchematicView? = null
+    private val simulation = StellarSchematicPlayback()
+    private var simulationLive = false
+    private var timelineTrack: ResearchArea? = null
+    private var timelineDrag: Double? = null
+    private var simulationDuration = StellarSchematicPlayback.STAGE_SECONDS
+    private var selectedPart: StellarResearchSchematicParts.Part? = null
+    private var lastPartClick = -1L
+    private var diagramLabels = true
+    private var diagramFlow = true
+    private var diagramGrid = true
+    private var diagramSettings = false
+    private var diagramLayers = StellarResearchVectors.ALL_LAYERS
+    private var diagramMap = false
+    private var diagramBox: ResearchArea? = null
+    private var diagramBoxOrigin: Pair<Double, Double>? = null
+    private var detailNavigation = true
+    private var detailInspector: Boolean? = null
+    private var engineeringLayout: StellarEngineeringWorkspaceLayout? = null
+    private var measuredDesk: StellarEngineeringWorkspaceLayout? = null
+    private val inspectionScroll = VerticalScroll()
+    private val inspectionMotion = SmoothVerticalScroll(inspectionScroll)
+    private var inspectionKey = ""
+    private var sheetFullscreen = false
+    private var documentBeforeSheet = false
     private var traceStarted: Long? = null
     private var playingTrace = ""
     private var leftEnabled = true
@@ -110,9 +158,13 @@ internal class StellarResearchWorkspace(
     private var panelDrag: PanelDrag? = null
     private var contextMenu: ContextMenu? = null
     private var immersive = false
+    private val controlMotion = StellarResearchControls()
     private val buttons = ArrayList<Button>()
     private var pressed: String? = null
     private var focused: String? = null
+    private var keyboardPressed = ""
+    private var keyboardPressUntil = 0L
+    private var frameMillis = 0L
     private var tooltip: Component? = null
     private val detailPosition = VerticalScroll()
     private val detailMotion = SmoothVerticalScroll(detailPosition)
@@ -125,6 +177,7 @@ internal class StellarResearchWorkspace(
     private var balanceBefore = BigInteger.ZERO
     private var balanceTarget = BigInteger.ZERO
     private var balanceStarted = 0L
+    private var numberMode = StellarResearchTerminalNumbers.Notation.AUTO
     private var viewLayout: Layout? = null
     private var lastGraphViewport: ResearchArea? = null
     private var mapBounds: ResearchArea? = null
@@ -144,7 +197,14 @@ internal class StellarResearchWorkspace(
     private var computeRequest = 0
     private var computeSound: SimpleSoundInstance? = null
     private var entranceSound: SimpleSoundInstance? = null
-    private var presented = 0f
+    private var nextControlSound = 0L
+    private val presented get() = startup.position
+    private var startupReduced = false
+    private var inputReady = false
+    private val detailReturn = motion().animation(Spring.PANEL, 1f)
+    private var detailOrigin: ResearchArea? = null
+    private var detailIdentity: ResearchArea? = null
+    private var lastClosedLevels: CompoundTag? = null
     private var directedEvent: StellarResearchPresentation.Event? = null
     private var cameraCue = 0
     private var signalGraph: StellarResearchGraph? = null
@@ -155,27 +215,40 @@ internal class StellarResearchWorkspace(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TextKey, List<FormattedCharSequence>>?) = size > 384
     }
 
-    fun begin(source: ResearchArea, replay: Boolean) {
+    fun begin(source: ResearchArea, replay: Boolean, first: Boolean) {
         origin = source
+        if (closing) {
+            startup.open(motion().nowMs(), first, startupReduced)
+            StarLifterProfile.mark("stellar.research.startup.reverse")
+            return
+        }
         openArchive = replay
         playArchiveOnLoad = replay
-        closing = false
+        startupCue = 0
+        suppressStartupAudio = false
+        startupReduced = reduced()
+        inputReady = false
         buttons.clear()
+        controlMotion.clear()
+        readout.reset()
         focused = null
         pressed = null
         budget.reset()
         paneTarget = null
         lastGraphViewport = null
-        firstOpening = first
         canvas.close()
         mode.projection?.let { canvas.project(it, animate = false) }
         canvas.favorites.clear()
         canvas.favorites.addAll(ShanhaiUiClientConfig.researchFavorites())
-        opening.snapTo(0f)
-        opening.blendTo(1f, motion().nowMs(), 0, if (firstOpening) 1850 else 340, SMOOTHSTEP)
-        first = false
+        val now = motion().nowMs()
+        startup.open(now, first && !replay, startupReduced)
+        StarLifterProfile.mark("stellar.research.startup." + startup.mode.name.lowercase(Locale.ROOT))
+        nextStartupCue = now + 200
         lastHover = ""
-        entranceSound = if (firstOpening && !reduced()) StarLifterTerminalSounds.TREE_ENTER.startResearch(1.35f) else {
+        stopEntranceSound()
+        entranceSound = if (first && !replay && !startupReduced) {
+            StarLifterTerminalSounds.TREE_ENTER.startResearch(1.35f)
+        } else {
             StarLifterTerminalSounds.TREE_SELECT.research(1f)
             null
         }
@@ -183,43 +256,70 @@ internal class StellarResearchWorkspace(
 
     fun frame(source: ResearchArea): Float {
         origin = source
-        presented = opening.sample(motion().nowMs(), reduced()).coerceIn(0f, 1f)
+        val wasActive = startup.active
+        val blend = startup.sample(motion().nowMs())
+        if (wasActive && !startup.active) StarLifterProfile.mark("stellar.research.startup.interactive")
         if (!closing) updateComputeSound()
-        return presented
+        return blend
     }
 
-    fun finished() = closing && presented <= 0f
+    fun finished() = startup.state == StellarResearchStartup.State.CLOSED
 
     fun hasObservedLegacy() = presentation.hasObservedLegacy
 
+    fun savedView() = canvas.savedView()?.let { it.copy(levels = presentation.observedLevels ?: it.levels) }
+
+    fun restoreView(value: StellarResearchCanvas.SavedView) {
+        mode = View.entries.first { it.projection == value.projection }
+        lastClosedLevels = value.levels
+        canvas.restoreView(value)
+    }
+
     fun returned() {
+        startup.reset()
+        inputReady = false
+        detailOrigin = null
         stopEntranceSound()
         stopComputeSound()
         stopPointer()
+        simulation.suspend()
         canvas.close()
         canvas.project(StellarResearchGraph.View.STELLAR, animate = false)
         canvas.releaseGraphPass()
+        StellarResearchVectors.releaseWorkspace()
         sky.close()
         skipPresentation()
         buttons.clear()
+        controlMotion.clear()
         sync.researchComparison("", 0)
         if (returnToCertification) {
             returnToCertification = false
             openCertification.run()
+        } else if (returnToKnowledge) {
+            returnToKnowledge = false
+            openKnowledge.run()
         }
     }
 
     fun dispose() {
+        controlMotion.clear()
+        tabMotion.close()
+        readout.close()
         returned()
         canvas.dispose()
-        opening.close()
+        startup.close()
+        detailReturn.close()
         paneMotion.close()
         sheetMotion.close()
     }
 
     private fun collapse() {
         if (closing) return
-        closing = true
+        suppressStartupAudio = true
+        inputReady = false
+        startup.collapse(motion().nowMs())
+        StarLifterProfile.mark("stellar.research.startup.closing")
+        detailOrigin = null
         stopPointer()
         canvas.close()
         stopEntranceSound()
@@ -227,7 +327,6 @@ internal class StellarResearchWorkspace(
         stopComputeSound()
         (if (computing) StarLifterTerminalSounds.TREE_CANCEL else StarLifterTerminalSounds.TREE_EXIT)
             .research(if (computing) 1f else 1.8f)
-        opening.blendTo(0f, motion().nowMs(), 0, 300, SMOOTHSTEP)
     }
 
     fun draw(g: GuiGraphics, w: Int, h: Int, mx: Int, my: Int) {
@@ -242,31 +341,34 @@ internal class StellarResearchWorkspace(
 
     private fun drawWorkspace(g: GuiGraphics, w: Int, h: Int, mx: Int, my: Int, start: Long) {
         val now = motion().nowMs()
+        frameMillis = now
         val reduced = reduced()
         val targetLayout = layout(w, h)
         val layout = StarLifterProfile.begin("stellar.research.motion.layout", false).use {
             animateLayout(targetLayout, w, now, reduced)
         }
         viewLayout = layout
-        val sceneProgress = if (firstOpening && !closing) (presented * 1.65f).coerceAtMost(1f) else presented
-        val viewport = origin.blend(layout.area, sceneProgress.toDouble())
-        if (mode != View.SYSTEM && presented >= .99f && !closing) {
-            lastGraphViewport?.let { canvas.preserveAnchor(it, viewport) }
+        val sceneProgress = startup.expanded
+        val viewport = origin.blend(layout.area, sceneProgress)
+        if (mode != View.SYSTEM && presented >= 1f && !closing && !document) {
+            if (detailOrigin == null) lastGraphViewport?.let { canvas.preserveAnchor(it, viewport) }
             lastGraphViewport = viewport
         }
         val client = Minecraft.getInstance()
         val screen = client.mainRenderTarget
-        val background = ResearchEffect.BACKGROUND.enabled()
+        val background = ResearchEffect.BACKGROUND.enabled() && !document
         val preset = ResearchQuality.current()
         val frameLimit = client.options.framerateLimit().get()
         val frameTarget = if (client.options.enableVsync().get() || frameLimit >= 260) {
             minOf(frameLimit, client.window.refreshRate.takeIf { it > 0 } ?: 60)
         } else frameLimit
-        budget.update(preset, start, presented >= .99f && !closing, sky.gpuSample(),
+        budget.update(preset, start, !closing, sky.gpuSample(),
             frameTarget,
             (targetLayout.area.width * screen.width / w).roundToInt().coerceAtLeast(1),
             (targetLayout.area.height * screen.height / h).roundToInt().coerceAtLeast(1), background)
         val quality = budget.quality
+        val light = budget.startupLight
+        controlMotion.begin(now, quality, reduced, ShanhaiUiClientConfig.researchMotion())
         val state = sync.group("evolution")
         if (state.contains("batch")) {
             val batch = state.getLong("batch")
@@ -290,11 +392,13 @@ internal class StellarResearchWorkspace(
         canvas.refresh(state, research)
         if (previousSelection != canvas.selected) {
             previousSelection = canvas.selected
-            resetDetails()
+            executionMenu = false
+            resetSheet()
         }
-        val transition = presentation.observe(state, research, ceremonies, archive, now,
+        val transition = if (closing) null else presentation.observe(state, research, ceremonies, archive, now,
             state.contains("stage") && research.contains("levels") &&
-                ceremonies.getCompound("certifications").contains("1") && sync.consumeWorkspaceActivation())
+                ceremonies.getCompound("certifications").contains("1") && sync.consumeWorkspaceActivation(), lastClosedLevels)
+        if (!closing && state.contains("stage") && research.contains("levels") && ceremonies.contains("certifications")) lastClosedLevels = null
         if (openArchive) {
             panel = Panel.ARCHIVE
             leftEnabled = true
@@ -305,7 +409,7 @@ internal class StellarResearchWorkspace(
             if (transition == null) replay(archive, now)
             playArchiveOnLoad = false
         }
-        StarLifterProfile.begin("stellar.research.motion.timeline", false).use { presentation.sample(now, reduced) }
+        StarLifterProfile.begin("stellar.research.motion.timeline", false).use { presentation.sample(now, reduced || closing) }
         val event = presentation.current
         val show = presentation.frame
         if (directedEvent !== event) {
@@ -322,12 +426,15 @@ internal class StellarResearchWorkspace(
             cameraCue = show.camera
             directCamera(event, cameraCue)
         }
-        val fog = (255 * sceneProgress).roundToInt()
+        val ready = graphTag.contains("nodes") && research.contains("levels") && state.contains("research") &&
+                !canvas.loading && !canvas.failed
+        val fog = (255 * StellarResearchStartup.ease(startup.section(0.0, if (startup.protocol) .89 else 1.0))).roundToInt()
         g.fill(0, 0, w, h, (fog shl 24) or 0x050914)
-        if (budget.skyWidth > 0) {
+        val skyOpacity = StellarResearchStartup.ease(startup.section(if (light) .82 else .12, if (light) 1.0 else .59))
+        if (budget.skyWidth > 0 && skyOpacity > 0) {
             val parallax = !reduced && ResearchEffect.PARALLAX.enabled()
             val pose = canvas.camera.pose
-            val launch = if (!firstOpening || closing || reduced) 1f else presented
+            val launch = if (startup.protocol && !reduced) startup.section(.18, .90).toFloat() else 1f
             val mask = (if (ResearchEffect.STARS.enabled()) 1 else 0) or
                     (if (ResearchEffect.NEBULA.enabled()) 2 else 0) or (if (ResearchEffect.REFRACTION.enabled()) 4 else 0) or
                     (if (ResearchEffect.PHOTOSPHERE.enabled()) 8 else 0) or (if (ResearchEffect.RINGS.enabled()) 16 else 0)
@@ -335,25 +442,47 @@ internal class StellarResearchWorkspace(
                 viewport.width.roundToInt(), viewport.height.roundToInt(), budget.skyWidth, budget.skyHeight,
                 preset == ResearchQuality.AUTO,
                 skyPhase.toFloat(),
-                if (parallax) (pose.x / (14000.0 + kotlin.math.abs(pose.x))).toFloat() else 0f,
-                if (parallax) (pose.y / (14000.0 + kotlin.math.abs(pose.y))).toFloat() else 0f,
+                if (parallax) (pose.x / (14000.0 + kotlin.math.abs(pose.x))).toFloat() + (1f - launch) * .018f else 0f,
+                if (parallax) (pose.y / (14000.0 + kotlin.math.abs(pose.y))).toFloat() - (1f - launch) * .012f else 0f,
                 skyBand, quality / 4f, mask,
-                maxOf((1f - launch) * .72f, if (event == null) 0f else show.dim.toFloat()), state.getInt("starType").toFloat(),
-                skyReserve, skyActivity) }
+                maxOf((1f - launch) * .12f, if (event == null) 0f else show.dim.toFloat()), state.getInt("starType").toFloat(),
+                skyReserve, skyActivity,
+                if (!reduced && !light && startup.protocol && ResearchEffect.RIPPLE.enabled())
+                    startup.section(.23, .57).toFloat() else 1f, skyOpacity.toFloat()) }
         } else {
-            sky.close()
-            fill(g, viewport, 0xff091427.toInt())
+            if (budget.skyWidth <= 0) sky.close()
+            fill(g, viewport, (fog shl 24) or 0x091427)
         }
         val pending = sync.pendingResearch()
-        val interactive = !closing && presented > .16f
+        val interactive = startup.state == StellarResearchStartup.State.INTERACTIVE
         val pointerX = if (interactive && layout.left?.contains(mx.toDouble(), my.toDouble()) != true &&
             layout.right?.contains(mx.toDouble(), my.toDouble()) != true && mapBounds?.contains(mx.toDouble(), my.toDouble()) != true)
             mx.toDouble() else -1.0
-        if (mode != View.SYSTEM && (!document || paneOrigin != null || closing)) canvas.render(g, viewport, 0, 0, pointerX, my.toDouble(), now, reduced, pending,
+        val returnProgress = detailReturn.sample(now, reduced).toDouble().coerceIn(0.0, 1.0)
+        if (returnProgress >= 1.0) detailOrigin = null
+        val shared = detailOrigin?.let { canvas.selected }
+        if (mode != View.SYSTEM && (!document || closing)) canvas.render(g, viewport, 0, 0, pointerX, my.toDouble(), now, reduced, pending,
             StellarResearchGraphRenderer.Show(event, if (event == null) null else show, signals,
-                if (firstOpening && !closing && !reduced) presented.toDouble() else 1.0), budget)
-        if (presented < .30f || closing) return
-        val hover = if (mode == View.SYSTEM) "" else canvas.hit(pointerX, my.toDouble())?.id.orEmpty()
+                startup.takeIf { presented < 1f && (startup.protocol || event?.kind != StellarResearchPresentation.Kind.UNLOCK) },
+                shared, returnProgress), budget)
+        val wantsSeal = mode != View.SYSTEM && !document
+        val sealDock = wantsSeal && !immersive && titlePosition(w) == 32
+        if (startup.protocol && presented < .84f && wantsSeal && !reduced) {
+            startupArt.protocol(g, startup, viewport, light)
+        }
+        playStartupCue(now, ready, event == null)
+        if (presented < chromeStart()) {
+            if (wantsSeal && !ready && !closing && viewport.height >= 82 && startup.section(.22, .31) > 0.0) {
+                val status = if (canvas.failed) loading("graph_failed") else label("loading")
+                val font = client.font
+                g.drawString(font, status, (viewport.cx - font.width(status) / 2.0).roundToInt(),
+                    (viewport.bottom - 16).roundToInt(), MUTED)
+            }
+            if (wantsSeal) drawStartupSeal(g, viewport, sealDock, reduced)
+            controlMotion.end()
+            return
+        }
+        val hover = if (mode == View.SYSTEM || document) "" else canvas.hit(pointerX, my.toDouble())?.id.orEmpty()
         if (hover != lastHover && hover.isNotEmpty() && now >= nextHover) {
             nextHover = now + 175
             StarLifterTerminalSounds.TREE_FOCUS.research(1f)
@@ -362,75 +491,619 @@ internal class StellarResearchWorkspace(
         buttons.clear()
         tooltip = null
         detailBody = null
-        detailMotion.advance(now, reduced)
+        sheetViewport = null
+        schematicView = null
+        timelineTrack = null
+        engineeringLayout = null
         val priorMap = mapBounds
         mapBounds = null
-        if (mode != View.SYSTEM && (!graphTag.contains("nodes") || canvas.loading || canvas.failed)) {
+        if (document && mode != View.SYSTEM && canvas.selection() != null) {
+            drawEngineeringWorkspace(g, w, h, state, engineering, pending, now, reduced)
+            controlMotion.end()
+            inputReady = interactive
+            showTooltip(g, w, mx, my)
+            return
+        }
+        simulation.suspend()
+        if (mode != View.SYSTEM && !ready) {
             drawGraphStatus(g, viewport, reduced, now)
         }
         if (!document && !immersive) {
-            drawHeader(g, w, state, now, reduced)
-            drawViewTabs(g, w, state)
-            drawFooter(g, w, layout.footer)
+            drawStartupChrome(g, area(0, 0, w, 42), 0.0) { drawHeader(g, w, state, now, reduced) }
+            drawStartupChrome(g, area(0, 42, w, 21), .05) { drawViewTabs(g, w, state) }
+            drawStartupChrome(g, area(0, layout.footer, w, h - layout.footer), .10, fromBottom = true) {
+                drawFooter(g, w, layout.footer)
+            }
         } else if (immersive) {
             button(g, "immersive", w - 61, 5, 55, label("immersive"), marked = true) { immersive = false }
         }
         if (mode == View.SYSTEM && !document) drawSystem(g, layout.area, state, now, reduced)
-        layout.left?.let { leftPanel(g, it, research, archive, ceremonies, mx, my) }
-        val analysisMode = when (detailTab) {
-            Details.OVERVIEW -> 1
-            Details.MODIFIERS -> if (globalTraceExpanded) 7 else 3
-            Details.TECHNICAL -> 0
-            else -> -1
+        layout.left?.let { left ->
+            drawStartupChrome(g, left, .08) { leftPanel(g, left, research, archive, ceremonies, mx, my) }
         }
-        if (mode != View.SYSTEM && layout.right != null && analysisMode >= 0 && !closing) {
-            val scenario = if (analysisMode == 1) forecast else Forecast.RESEARCH
-            sync.researchComparison(canvas.selected, analysisMode, scenario.ordinal,
-                if (scenario == Forecast.PORTFOLIO) portfolio else emptyList())
-        } else sync.researchComparison("", 0)
+        if (!closing) requestComparison(mode != View.SYSTEM && layout.right != null)
         layout.right?.let { inspector ->
-            StarLifterProfile.begin("stellar.research.details.layout", false).use {
-                if (layout.floating || document) fill(g, inspector, 0xeb0a1523.toInt())
+            drawStartupChrome(g, inspector, .12) { StarLifterProfile.begin("stellar.research.details.layout", false).use {
+                if (layout.floating || document) fill(g, inspector, 0xff0c1520.toInt())
                 if (mode == View.SYSTEM) moduleDetails(g, inspector, state, engineering)
                 else details(g, inspector, state, engineering, pending)
-            }
+            } }
         }
         if (mode != View.SYSTEM && !immersive && !document && !(layout.floating && layout.right != null) &&
-            layout.area.width >= 145 && layout.area.height >= 98 && h >= 160) {
-            StarLifterProfile.begin("stellar.research.minimap", false).use { drawMinimap(g, layout, priorMap) }
+            layout.area.width >= 145 && layout.area.height >= 98 && h >= 160 && (interactive || closing)) {
+            drawStartupChrome(g, layout.area, .14, fromBottom = true) {
+                StarLifterProfile.begin("stellar.research.minimap", false).use { drawMinimap(g, layout, priorMap) }
+            }
         }
         if (event != null) StarLifterProfile.begin(event.profileName, true).use {
             drawPresentation(g, layout.area, event, show)
         }
         contextMenu?.let { drawContextMenu(g, it, w, h) }
+        startupArt.drawBalance(g)
+        if (wantsSeal) drawStartupSeal(g, viewport, sealDock, reduced)
+        detailOrigin?.let { drawReturningIdentity(g, it, returnProgress) }
+        controlMotion.end()
+        inputReady = interactive
         if (tooltip == null && hover.isNotEmpty() && !canvas.camera.dragging && presented >= .99f) {
             val node = canvas.graph.byId.getValue(hover)
             tooltip = Component.empty().append(StellarResearchCanvas.name(hover)).append("\n")
                 .append(label(canvas.status(hover).key)).append("\n")
                 .append(label("hover_detail", stage(node.tech.stage()), node.tech.tier(), format(canvas.cost(hover))))
+                .also { text ->
+                    val missing = node.tech.prerequisites().filter { canvas.level(it) <= 0 }
+                    if (missing.isNotEmpty()) text.append("\n").append(label("prerequisites")).append(" · ")
+                        .append(joined(missing.map(StellarResearchCanvas::name)))
+                }
         }
-        if (!closing && !canvas.camera.dragging && mapDrag == null) tooltip?.let {
+        showTooltip(g, w, mx, my)
+    }
+
+    private fun showTooltip(g: GuiGraphics, w: Int, mx: Int, my: Int) {
+        if (!closing && !canvas.camera.dragging && !sheetCamera.dragging && mapDrag == null && timelineDrag == null) tooltip?.let {
             val font = Minecraft.getInstance().font
             g.renderTooltip(font, font.split(it, minOf(280, (w - 28).coerceAtLeast(78))), mx, my)
         }
     }
 
+    private fun chromeStart(): Float = when (startup.mode) {
+        StellarResearchStartup.Mode.PROTOCOL -> .64f
+        StellarResearchStartup.Mode.RESTORE -> .34f
+        StellarResearchStartup.Mode.STILL -> .45f
+    }
+
+    private fun drawStartupChrome(g: GuiGraphics, bounds: ResearchArea, delay: Double,
+                                         fromBottom: Boolean = false, draw: () -> Unit) {
+        if (presented >= 1f || startupReduced) {
+            draw()
+            return
+        }
+        val reveal = startup.section(chromeStart().toDouble() + delay, .95)
+        if (reveal <= 0.0) return
+        val height = bounds.height * StellarResearchStartup.ease(reveal)
+        val visible = if (fromBottom) bounds.copy(top = bounds.bottom - height) else bounds.copy(bottom = bounds.top + height)
+        scissor(g, visible, draw)
+    }
+
+    private fun drawStartupSeal(g: GuiGraphics, viewport: ResearchArea, dock: Boolean, reduced: Boolean) {
+        if (!startup.protocol || reduced) {
+            if (dock && presented >= chromeStart()) StellarResearchVectors.seal(g, 18.0, 14.0, 19.55, 1.0, 255)
+            return
+        }
+        val reveal = startup.section(.12, .43)
+        if (reveal <= 0.0) return
+        val t = StellarResearchStartup.ease(startup.section(.49, .85))
+        if (!dock && t >= 1.0) return
+        val size = minOf(viewport.width, viewport.height).times(.40).coerceIn(25.0, 84.0)
+        val x = viewport.cx
+        val y = viewport.cy - viewport.height * .14
+        StellarResearchVectors.seal(g, if (dock) x + (18.0 - x) * t else x,
+            if (dock) y + (14.0 - y) * t else y, size + (19.55 - size) * t, reveal,
+            ((if (dock) 1.0 else 1.0 - t) * 255).roundToInt())
+    }
+
+    private fun playStartupCue(now: Long, ready: Boolean, idle: Boolean) {
+        if (suppressStartupAudio || startupReduced || closing || !startup.protocol || !idle || now < nextStartupCue) return
+        val cue = when {
+            presented >= .96f && ready -> 3
+            presented >= .57f && presented < .85f && ready -> 2
+            presented >= .30f && presented < .57f -> 1
+            else -> return
+        }
+        if (cue <= startupCue) return
+        if (cue == 3 && presented >= 1f && startupCue < 2) {
+            startupCue = cue
+            return
+        }
+        startupCue = cue
+        nextStartupCue = now + 200
+        when (cue) {
+            1 -> StarLifterTerminalSounds.BOOT.research(1.10f)
+            2 -> StarLifterTerminalSounds.ADJUST.research(.90f)
+            3 -> StarLifterTerminalSounds.SUCCESS.research(1.12f)
+        }
+    }
+
+    private fun drawReturningIdentity(g: GuiGraphics, from: ResearchArea, progress: Double) {
+        val node = canvas.graph.byId[canvas.selected] ?: return
+        val x = canvas.screenX(node)
+        val y = canvas.screenY(node)
+        val side = (node.radius * canvas.camera.pose.scale).coerceAtLeast(3.8) * 1.45
+        val target = ResearchArea(x - side * .5, y - side * .58, x + side * .5, y + side * .42)
+        val box = from.blend(target, StellarResearchStartup.ease(progress))
+        val id = if (StellarResearchVectors.hasIcon(node.id)) node.id else node.branch.icon
+        val opacity = ((1.0 - StellarResearchStartup.ease(((progress - .82) / .18).coerceIn(0.0, 1.0))) * 255).roundToInt()
+        StellarResearchVectors.iconPath(g, id, box.left, box.top, box.width, opacity, 1.0)
+    }
+
+    private fun requestComparison(visible: Boolean) {
+        val analysisMode = if (!visible || executionMenu) -1 else when (detailTab) {
+            Details.OVERVIEW -> 1
+            Details.MODIFIERS -> if (globalTraceExpanded) 7 else 3
+            Details.TECHNICAL -> 0
+            else -> -1
+        }
+        if (analysisMode < 0) sync.researchComparison("", 0)
+        else {
+            val scenario = if (analysisMode == 1) forecast else Forecast.RESEARCH
+            sync.researchComparison(canvas.selected, analysisMode, scenario.ordinal,
+                if (scenario == Forecast.PORTFOLIO) portfolio else emptyList())
+        }
+    }
+
+    private fun drawEngineeringWorkspace(g: GuiGraphics, w: Int, h: Int, state: CompoundTag, engineering: CompoundTag,
+                                         pending: String, now: Long, still: Boolean) {
+        val node = canvas.selection() ?: return
+        val host = canvas.graph.byId.getValue(node.id)
+        val system = StellarResearchSystems.forEffect(node.technology.effect(), host.promotes)
+        val inspectorOpen = detailInspector ?: (w >= 510)
+        val plan = measuredDesk?.takeIf { it.matches(w, h, detailNavigation, inspectorOpen, rightFraction, sheetFullscreen) }
+            ?: StellarEngineeringWorkspaceLayout(w, h, detailNavigation, inspectorOpen, rightFraction, sheetFullscreen).also {
+                measuredDesk = it
+            }
+        engineeringLayout = plan
+        val theme = materials().theme()
+        fill(g, area(0, 0, w, h), theme.surface(0xff0d151f.toInt()))
+        fill(g, plan.header, theme.surface(0xff17232f.toInt()))
+        val headerY = if (sheetFullscreen) 5 else 6
+        val identity = if (sheetFullscreen) 15 else if (plan.header.height < 40) 24 else 32
+        detailIdentity = readout.identity(g, node, host, pending == node.id, 7, headerY, identity, now, still)
+        val favorite = node.id in canvas.favorites
+        val operations = listOf(
+            Triple("desk_back", label("v4.minimize"), false),
+            Triple("sheet_fullscreen", label(if (sheetFullscreen) "detail.dock" else "detail.expand"), sheetFullscreen),
+            Triple("favorite_${node.id}", label(if (favorite) "v4.unfavorite" else "v4.favorite"), favorite),
+            Triple("desk_inspector", label("control.details"), plan.inspector != null),
+            Triple("desk_close", label("v4.close"), false))
+        val toolsX = w - 6 - operations.size * 18
+        for ((i, operation) in operations.withIndex()) {
+            button(g, operation.first, toolsX + i * 18, headerY, 16, operation.second, marked = operation.third, iconOnly = true) {
+                when (i) {
+                    0 -> closeEngineeringWorkspace()
+                    1 -> toggleSheet()
+                    2 -> toggleFavorite(node.id)
+                    3 -> {
+                        if (sheetFullscreen) sheetFullscreen = false
+                        detailInspector = plan.inspector == null
+                    }
+                    4 -> { closeEngineeringWorkspace(); collapse() }
+                }
+            }
+        }
+        val nameX = identity + 13
+        val serial = "STC-TECH-" + node.id.uppercase(Locale.ROOT).replace('_', '-')
+        val title = StellarResearchCanvas.name(node.id)
+        val description = label("v4.department", system.title)
+        val identityLine = label("v4.identity", canvas.branchTitle(host.branch), roman(node.technology.tier()), node.level)
+        val certified = label(if (state.getInt("operating") >= node.technology.stage()) "v4.certified" else "v4.uncertified")
+        val status = label(if (pending == node.id) "pending" else node.status)
+        val brandX = w / 2
+        val brandVisible = !sheetFullscreen && w >= 620
+        line(g, title, nameX, headerY + 2, (if (brandVisible) brandX else toolsX) - nameX - 4, BRIGHT)
+        if (!sheetFullscreen) {
+            val y = headerY + 15
+            val leftWidth = w - nameX - 10
+            line(g, label("v4.identity_status", status, certified), nameX, y, leftWidth,
+                if (node.status == "complete") GOLD else CYAN)
+            if (plan.header.height >= 40) {
+                line(g, Component.literal(serial), nameX, y + 12, leftWidth / 2 - 5, MUTED)
+                line(g, identityLine, nameX + leftWidth / 2, y + 12, leftWidth / 2, MUTED)
+                if (brandVisible) line(g, label("brand"), brandX, headerY + 2,
+                    toolsX - brandX - 5, GOLD)
+            }
+        }
+        if (mouseX in 0 until toolsX && mouseY < plan.header.bottom)
+            tooltip = lines(title, label("detail.id", serial), description, identityLine, status, certified, label("brand"))
+
+        if (detailTab !in navigationFor(node, host)) detailTab = Details.OVERVIEW
+        plan.navigation?.let { navigation ->
+            fill(g, navigation, theme.surface(0xff17232f.toInt()))
+            val width = navigation.width.toInt() - 6
+            val pages = navigationFor(node, host)
+            val top = navigation.top.toInt()
+            val rows = ((navigation.height - 5) / 16).toInt()
+            if (rows > pages.size) {
+                button(g, "desk_navigation", 3, top + 3, width, label("v4.navigation"),
+                    iconOnly = plan.rail) { detailNavigation = !detailNavigation }
+            }
+            val offset = if (rows > pages.size) 19 else 3
+            if (rows >= pages.size) for ((i, tab) in pages.withIndex()) {
+                button(g, "detail_" + tab.name.lowercase(Locale.ROOT), 3, top + offset + 16 * i, width,
+                    detailTitle(tab), marked = detailTab == tab && !executionMenu, iconOnly = plan.rail) { selectDetails(tab) }
+            } else {
+                val slot = ((navigation.height - 6) / 3).toInt().coerceIn(12, 16)
+                fun turn(direction: Int) {
+                    selectDetails(pages[Math.floorMod(pages.indexOf(detailTab) + direction, pages.size)])
+                }
+                button(g, "desk_prev", 3, top + 3, width, label("v4.previous_page"), iconOnly = plan.rail) { turn(-1) }
+                button(g, "detail_${detailTab.name.lowercase(Locale.ROOT)}", 3, top + 3 + slot, width,
+                    detailTitle(detailTab), marked = true, iconOnly = plan.rail) { turn(1) }
+                button(g, "desk_next", 3, top + 3 + 2 * slot, width, label("v4.next_page"), iconOnly = plan.rail) { turn(1) }
+            }
+        }
+        requestComparison(true)
+        val isDiagram = !executionMenu && (detailTab == Details.SCHEMATIC || detailTab == Details.SIMULATION)
+        val center = plan.center
+        val beforeContent = buttons.size
+        if (isDiagram) {
+            drawEngineeringPlate(g, center, schematic(node, system), system, state, now, still)
+        } else {
+            simulation.suspend()
+            details(g, center, state, engineering, pending, center.expand(-6.0))
+        }
+        plan.inspector?.let { inspector ->
+            if (plan.floatingInspector) {
+                buttons.subList(beforeContent, buttons.size).removeIf { it.area.intersect(inspector) != null }
+                if (inspector.contains(mouseX.toDouble(), mouseY.toDouble())) tooltip = null
+            }
+            drawEngineeringInspector(g, inspector, node, system, state, now, still)
+        }
+        if (!sheetFullscreen) {
+            val engineFooter = plan.footer
+            val summary = readout.update(canvas, node, state, engineering,
+                host.promotes > state.getInt("stage") && engineering.getString("prerequisite") == node.id, now)
+            drawExecution(g, StellarResearchTerminalLayout(0, 0, w, h, false), node, summary,
+                state.getBoolean("canManage"), host.promotes > state.getInt("stage") &&
+                    engineering.getString("prerequisite") == node.id, state, engineFooter)
+        }
+    }
+
+    private fun navigationFor(node: StellarResearchCanvas.Selection, host: StellarResearchGraph.Node) =
+        Details.entries.filter { tab ->
+            when (tab) {
+                Details.RELATED -> node.technology.prerequisites().isNotEmpty() || canvas.forward.isNotEmpty()
+                Details.SIMULATION -> StellarResearchVectors.hasDrawing(schematic(node,
+                    StellarResearchSystems.forEffect(node.technology.effect(), host.promotes)))
+                else -> true
+            }
+        }
+
+    private fun schematic(node: StellarResearchCanvas.Selection, system: StellarResearchSystems.Module) =
+        StellarResearchVectors.schematic(node.id, when (node.technology.effect()) {
+            "speed", "transfer" -> "curvature"
+            else -> system.schematic
+        })
+
+    private fun toggleFavorite(id: String) {
+        if (!canvas.favorites.remove(id)) canvas.favorites.add(id)
+        ShanhaiUiClientConfig.researchFavorites(canvas.favorites.toList())
+    }
+
+    private fun closeEngineeringWorkspace() {
+        stopPointer()
+        val now = motion().nowMs()
+        detailOrigin = detailIdentity.takeUnless { reduced() }
+        detailIdentity = null
+        if (detailOrigin != null) {
+            detailReturn.snapTo(0f)
+            detailReturn.blendTo(1f, now, 0, 230, SMOOTHSTEP)
+            StarLifterProfile.mark("stellar.research.startup.detail_return")
+        }
+        document = false
+        sheetFullscreen = false
+        simulation.suspend()
+        if (detailTab == Details.SIMULATION) detailTab = Details.SCHEMATIC
+    }
+
+    private fun drawEngineeringInspector(g: GuiGraphics, bounds: ResearchArea, node: StellarResearchCanvas.Selection,
+                                         system: StellarResearchSystems.Module, state: CompoundTag, now: Long, still: Boolean) {
+        fill(g, bounds, materials().theme().surface(0xff1c2936.toInt()) or 0xff000000.toInt())
+        val selected = selectedPart?.module ?: system
+        val x = bounds.left.toInt() + 8
+        val width = bounds.width.toInt() - 16
+        line(g, selected.title, x, bounds.top.toInt() + 8, width, GOLD)
+        val clip = ResearchArea(x.toDouble(), bounds.top + 24, bounds.right - 8, bounds.bottom - 4)
+        val key = node.id + "/" + selected.key
+        if (inspectionKey != key) {
+            inspectionKey = key
+            inspectionMotion.scrollTo(0.0, now, true)
+        }
+        inspectionMotion.advance(now, still)
+        var row = clip.top.toInt() - inspectionScroll.offset().roundToInt()
+        scissor(g, clip) {
+            fun paragraph(text: Component, color: Int = MUTED) {
+                row += wrap(g, text, x, row, width, color) + 5
+            }
+            paragraph(label("system.mechanism.${selected.key}"), BRIGHT)
+            if (state.contains("online")) {
+                val status = machineStatus(state, selected)
+                paragraph(label("v4.live_data"), CYAN)
+                paragraph(label("system.state.$status"), if (status == "limited") ALERT else CYAN)
+                for ((i, value) in StellarResearchSystems.values(selected, state).withIndex()) {
+                    val y = row
+                    paragraph(value)
+                    button(g, "inspect_copy_$i", x, y, width, label("hud.copy"), height = (row - y - 4).coerceAtLeast(10),
+                        clip = clip, quiet = true) { Minecraft.getInstance().keyboardHandler.clipboard = value.string }
+                }
+            }
+            for (id in node.technology.prerequisites().filter {
+                canvas.graph.byId[it]?.let { tech -> StellarResearchSystems.forEffect(tech.tech.effect(), tech.promotes) == selected } == true
+            }) {
+                button(g, "inspect_tech_$id", x, row, width, StellarResearchCanvas.name(id), clip = clip) { focusLinked(id) }
+                row += 16
+            }
+        }
+        inspectionScroll.resize(clip.height, (row - clip.top + inspectionScroll.offset()).coerceAtLeast(0.0))
+        val height = clip.height.toInt()
+        if (inspectionScroll.maxOffset() > 0) {
+            val top = clip.top.toInt() + inspectionScroll.thumbTop(height)
+            g.fill(clip.right.toInt() + 3, top, clip.right.toInt() + 5, top + inspectionScroll.thumbHeight(height), CYAN)
+        }
+    }
+
+    private fun drawEngineeringPlate(g: GuiGraphics, bounds: ResearchArea, id: String, system: StellarResearchSystems.Module,
+                                     state: CompoundTag, now: Long, still: Boolean) {
+        val modeSimulation = detailTab == Details.SIMULATION
+        val parts = StellarResearchVectors.parts(id)
+        simulationDuration = maxOf(1, parts.size) * StellarSchematicPlayback.STAGE_SECONDS
+        if (modeSimulation && !simulationLive && timelineDrag == null) {
+            if (simulation.sample(now, simulationDuration)) playControlSound(StarLifterTerminalSounds.SUCCESS, 1.12f)
+        } else simulation.suspend()
+        val x = bounds.left.toInt() + 6
+        val y = bounds.top.toInt() + 5
+        val width = bounds.width.toInt() - 12
+        val left = bounds.left + 3
+        val right = bounds.right - 3
+        val plateBottom = bounds.bottom - if (modeSimulation) 39 else 17
+        val plateTop = bounds.top + if (diagramSettings && bounds.height >= 128) 57.0 else 23.0
+        val viewport = ResearchArea(left, plateTop, right, maxOf(plateTop + 4, plateBottom))
+        val world = StellarSchematicView(viewport)
+        schematicView = world
+        sheetViewport = viewport
+        val limited = still || budget.quality == 0
+        sheetCamera.advance(now, limited)
+        val plate = world.plate(sheetCamera)
+        val elapsed = (now - sheetStarted).coerceAtLeast(0)
+        val reveal = if (limited || modeSimulation) 1.0
+            else (elapsed * ShanhaiUiClientConfig.researchMotion() / 740.0).coerceIn(0.0, 1.0)
+        val exploded = sheetMotion.sample(now, limited).toDouble().coerceIn(0.0, 1.0)
+        val stage = (simulation.time / StellarSchematicPlayback.STAGE_SECONDS).toInt().coerceAtMost(parts.lastIndex.coerceAtLeast(0))
+        val shownPart = if (modeSimulation && !simulationLive) parts.getOrNull(stage) else selectedPart
+        val gridColor = materials().theme().border(0x50304655)
+        scissor(g, viewport) {
+            if (diagramGrid) {
+                val ink = ResearchInk(g)
+                val step = 16 * world.unit * sheetCamera.pose.scale
+                val tick = if (step < 12) step * kotlin.math.ceil(12 / step) else step
+                fun first(start: Double, center: Double) = center + kotlin.math.floor((start - center) / tick) * tick
+                var gx = first(viewport.left, world.x(sheetCamera, 0.0))
+                while (gx < viewport.right) {
+                    ink.line(gx, viewport.top, gx, viewport.bottom, gridColor, .5)
+                    gx += tick
+                }
+                var gy = first(viewport.top, world.y(sheetCamera, 0.0))
+                while (gy < viewport.bottom) {
+                    ink.line(viewport.left, gy, viewport.right, gy, gridColor, .5)
+                    gy += tick
+                }
+            }
+            StarLifterProfile.begin("stellar.research.motion.schematic", true).use {
+                StellarResearchVectors.drawing(g, id, plate.left, plate.top, plate.width, viewport, reveal, exploded,
+                    vector = true, layers = diagramLayers)
+            }
+            if (reveal >= .55 && exploded < .15) {
+                val ink = ResearchInk(g)
+                val zoom = sheetCamera.pose.scale
+                val labels = if (!diagramLabels) false else plate.width >= 154 || zoom >= 1.15
+                val near = zoom >= 1.3
+                val pulsePart = if (modeSimulation && !simulationLive) parts.getOrNull(stage) else null
+                if (diagramFlow && pulsePart != null && stage > 0) {
+                    val previous = parts[stage - 1]
+                    val fromX = world.x(sheetCamera, previous.x - 128.0)
+                    val fromY = world.y(sheetCamera, previous.y - 64.0)
+                    val toX = world.x(sheetCamera, pulsePart.x - 128.0)
+                    val toY = world.y(sheetCamera, pulsePart.y - 64.0)
+                    val flow = StellarResearchSystems.flow(previous.module, pulsePart.module)
+                    val phase = if (still) 1.0 else
+                        (simulation.time / StellarSchematicPlayback.STAGE_SECONDS - stage).coerceIn(0.0, 1.0)
+                    ink.arrow(toX, toY, toX - fromX, toY - fromY, flow.color)
+                    ink.mark(fromX + (toX - fromX) * phase, fromY + (toY - fromY) * phase, 2.6, flow.color)
+                }
+                for ((index, part) in parts.withIndex()) {
+                    val px = world.x(sheetCamera, part.x - 128.0)
+                    val py = world.y(sheetCamera, part.y - 64.0)
+                    if (!viewport.contains(px, py)) continue
+                    val color = if (part == shownPart) GOLD else CYAN
+                    val hitX = px.roundToInt() - 5
+                    val hitY = py.roundToInt() - 5
+                    ink.mark(px, py, if (part == shownPart) 4.0 else 2.8, color)
+                    button(g, "sheet_part_${part.module.key}_$index", hitX, hitY, 11, part.module.title,
+                        clip = viewport, height = 11, quiet = true) {
+                        val click = motion().nowMs()
+                        if (selectedPart == part && lastPartClick >= 0 && click - lastPartClick < 350) {
+                            sheetCamera.focus(part.x - 128.0, part.y - 64.0, maxOf(1.65, sheetCamera.pose.scale), limited)
+                        }
+                        selectedPart = part
+                        lastPartClick = click
+                        if (engineeringLayout?.floatingInspector == false) detailInspector = true
+                        playControlSound(StarLifterTerminalSounds.FOCUS, 1.12f)
+                    }
+                    if (mouseX in hitX until hitX + 11 && mouseY in hitY until hitY + 11 &&
+                        viewport.contains(mouseX.toDouble(), mouseY.toDouble()))
+                        tooltip = lines(part.module.title, label("system.mechanism.${part.module.key}"))
+                    if (labels) {
+                        val slots = (parts.size + 1) / 2
+                        val lane = (plate.width / slots).coerceAtMost(viewport.width / slots)
+                        val labelLeft = (plate.cx - lane * slots / 2 + (index / 2) * lane).roundToInt()
+                        val labelY = if (index % 2 == 0) maxOf(viewport.top + 2, plate.top).roundToInt()
+                            else minOf(viewport.bottom - 10, plate.bottom - 10).roundToInt()
+                        val labelX = maxOf(labelLeft, viewport.left.toInt() + 2)
+                        val labelWidth = (minOf(labelLeft + lane, viewport.right - 2) - labelX).toInt() - 3
+                        if (labelWidth >= 20) {
+                            val jointY = if (index % 2 == 0) labelY + 10.0 else labelY - 1.0
+                            val turnX = px + ((labelX + 4) - px).coerceIn(-15.0, 15.0)
+                            val turnY = jointY + if (index % 2 == 0) 11.0 else -11.0
+                            val leadColor = StellarResearchGraphRenderer.alpha(color, if (part == shownPart) 220 else 148)
+                            ink.line(px, py, px, turnY, leadColor, .95)
+                            ink.line(px, turnY, turnX, jointY, leadColor, .95)
+                            ink.line(turnX, jointY, (labelX + 4).toDouble(), jointY, leadColor, .95)
+                            line(g, if (near) label("v4.callout", index + 1, part.module.title) else part.module.title,
+                                labelX, labelY, labelWidth, color)
+                        }
+                    }
+                }
+            }
+            diagramBox?.let {
+                fill(g, it, 0x3354b9c5)
+                g.renderOutline(it.left.toInt(), it.top.toInt(), it.width.toInt(), it.height.toInt(), CYAN)
+            }
+        }
+        val capture = minOf(16, (width - 12) / 8 - 2).coerceAtLeast(14)
+        var tool = x
+        fun command(id: String, text: Component, marked: Boolean = false, action: () -> Unit) {
+            button(g, id, tool, y, capture, text, marked = marked, iconOnly = true, action = action)
+            tool += capture + 2
+        }
+        command("sheet_minus", label("v4.zoom_out")) { zoomSheet(-1.0) }
+        command("sheet_plus", label("v4.zoom_in")) { zoomSheet(1.0) }
+        command("sheet_fit", label("control.fit")) { sheetCamera.focus(0.0, 0.0, 1.0, limited) }
+        command("sheet_settings", label("v4.layers"), diagramSettings) { diagramSettings = !diagramSettings }
+        command("sheet_map", label("v4.minimap"), diagramMap) { diagramMap = !diagramMap }
+        if (StellarResearchVectors.canExplode(id)) {
+            command("sheet_explode", label(if (sheetExploded) "motion.assembled" else "motion.exploded"), sheetExploded) {
+                sheetExploded = !sheetExploded
+                sheetMotion.blendTo(if (sheetExploded) 1f else 0f, motion().nowMs(), 0, 290, SMOOTHSTEP)
+            }
+        }
+        if (!modeSimulation) command("sheet_simulate", label("detail.simulation")) { selectDetails(Details.SIMULATION) }
+        else command("sheet_live", label(if (simulationLive) "v4.demonstration" else "v4.live_data"), simulationLive) {
+            simulationLive = !simulationLive
+            simulation.suspend()
+        }
+        line(g, Component.literal("${(sheetCamera.pose.scale * 100).roundToInt()}%"), tool + 4, y + 3,
+            (bounds.right - tool - 10).toInt(), MUTED)
+        if (diagramSettings) {
+            fill(g, area(x - 3, y + 16, width + 6, 35), materials().theme().surface(0xff17232f.toInt()) or 0xff000000.toInt())
+            var slot = width / 3
+            button(g, "sheet_grid", x, y + 17, slot - 2, label("v4.grid"), marked = diagramGrid) { diagramGrid = !diagramGrid }
+            button(g, "sheet_labels", x + slot, y + 17, slot - 2, label("v4.annotations"), marked = diagramLabels) { diagramLabels = !diagramLabels }
+            button(g, "sheet_flow", x + slot * 2, y + 17, slot - 2, label("v4.streams"), marked = diagramFlow) { diagramFlow = !diagramFlow }
+            slot = width / 4
+            for ((index, layer) in listOf("housing", "components", "circuits", "dimensions").withIndex()) {
+                val bit = 1 shl index
+                button(g, "sheet_layer_$layer", x + slot * index, y + 33, slot - 2, label("v4.layer.$layer"),
+                    marked = diagramLayers and bit != 0) { diagramLayers = diagramLayers xor bit }
+            }
+        }
+        if (diagramMap && viewport.width >= 120 && viewport.height >= 68) drawEngineeringMinimap(g, world, parts)
+        if (modeSimulation) drawSimulationControls(g, bounds, width, x, shownPart, state)
+        else {
+            val captionY = bounds.bottom.toInt() - 12
+            line(g, label("v4.concept", system.title), x, captionY, width, MUTED)
+            if (mouseX in x until x + width && mouseY in captionY until captionY + 10)
+                tooltip = label("v4.schematic_controls")
+        }
+    }
+
+    private fun drawEngineeringMinimap(g: GuiGraphics, world: StellarSchematicView,
+                                       parts: List<StellarResearchSchematicParts.Part>) {
+        val view = world.viewport
+        val x = view.right.toInt() - 79
+        val y = view.bottom.toInt() - 42
+        val map = area(x, y, 76, 38)
+        fill(g, map, 0xff17232f.toInt())
+        val ink = ResearchInk(g)
+        for (part in parts) ink.mark(x + map.width * part.x / 256, y + map.height * part.y / 128, 1.9, CYAN)
+        val visible = sheetCamera.visible(world.cameraSpace)
+        val window = ResearchArea(x + (visible.left + 128) * map.width / 256, y + (visible.top + 64) * map.height / 128,
+            x + (visible.right + 128) * map.width / 256, y + (visible.bottom + 64) * map.height / 128)
+        window.intersect(map)?.let {
+            g.renderOutline(it.left.toInt(), it.top.toInt(), it.width.toInt(), it.height.toInt(), GOLD)
+        }
+        button(g, "sheet_map_jump", x, y, map.width.toInt(), label("v4.minimap"), height = map.height.toInt(), quiet = true) {
+            val targetX = mouseX.toDouble().takeIf { map.contains(it, mouseY.toDouble()) } ?: map.cx
+            val targetY = mouseY.toDouble().takeIf { map.contains(mouseX.toDouble(), it) } ?: map.cy
+            sheetCamera.focus((targetX - x) * 256 / map.width - 128, (targetY - y) * 128 / map.height - 64,
+                immediate = reduced())
+        }
+    }
+
+    private fun drawSimulationControls(g: GuiGraphics, bounds: ResearchArea, width: Int, x: Int,
+                                       part: StellarResearchSchematicParts.Part?, state: CompoundTag) {
+        val y = bounds.bottom.toInt() - 34
+        if (simulationLive) {
+            line(g, label("v4.live_data"), x, y, width, CYAN)
+            val status = machineStatus(state, part?.module ?: StellarResearchSystems.Module.LEDGER)
+            line(g, label("system.state.$status"), x, y + 12, width, if (status == "running") CYAN else MUTED)
+            val duration = state.getInt("harvestDuration")
+            if (duration > 0) {
+                val current = state.getInt("progress").coerceIn(0, duration)
+                val end = x + (current.toLong() * width / duration).toInt()
+                g.fill(x, y + 24, x + width, y + 26, 0xff304655.toInt())
+                if (end > x) g.fill(x, y + 24, end, y + 26, CYAN)
+                if (mouseX in x until x + width && mouseY in (y + 22)..(y + 28))
+                    tooltip = Component.translatable(StarLifterTerminal.TEXT + "recipe.progress", current, duration, duration - current)
+            }
+            return
+        }
+        val duration = simulationDuration
+        val status = part?.module?.title ?: detailTitle(Details.SIMULATION)
+        line(g, label("v4.simulation_status", status), x, y, width, MUTED)
+        val buttonsY = y + 13
+        button(g, if (simulation.playing) "sheet_pause" else "sheet_play", x, buttonsY, 16,
+            label(if (simulation.playing) "motion.pause" else "motion.resume"), iconOnly = true) {
+            simulation.toggle(duration)
+            playControlSound(if (simulation.playing) StarLifterTerminalSounds.ENABLE else StarLifterTerminalSounds.DISABLE, 1.05f)
+        }
+        button(g, "sheet_replay", x + 18, buttonsY, 16, label("motion.replay"), iconOnly = true) { simulation.replay(duration) }
+        button(g, "sheet_step", x + 36, buttonsY, 16, label("motion.step"), iconOnly = true) { simulation.step(duration) }
+        button(g, "sheet_rate", x + 54, buttonsY, 34, Component.literal("${simulation.rate}×")) { simulation.cycleRate() }
+        button(g, "sheet_loop", x + 90, buttonsY, 16, label("v4.loop"), marked = simulation.looping, iconOnly = true) {
+            simulation.looping = !simulation.looping
+        }
+        val track = area(x + 112, buttonsY, width - 112, 14)
+        timelineTrack = track
+        val progress = (track.width * (simulation.time / duration)).roundToInt()
+        g.fill(track.left.toInt(), buttonsY + 7, track.right.toInt(), buttonsY + 9, 0xff304655.toInt())
+        g.fill(track.left.toInt(), buttonsY + 7, track.left.toInt() + progress, buttonsY + 9, CYAN)
+        g.fill(track.left.toInt() + progress - 1, buttonsY + 3, track.left.toInt() + progress + 1, buttonsY + 13, BRIGHT)
+        if (track.contains(mouseX.toDouble(), mouseY.toDouble())) tooltip = label("v4.seek")
+    }
+
+    private fun machineStatus(state: CompoundTag, part: StellarResearchSystems.Module) = when {
+        !state.getBoolean("online") -> "offline"
+        moduleLimit(part, state.getString("limit")) -> "limited"
+        part == StellarResearchSystems.Module.OMEGA && state.getInt("operating") < 14 -> "locked"
+        !state.getBoolean("working") || state.getInt("progress") <= 0 -> "standby"
+        else -> "running"
+    }
+
     private fun layout(w: Int, h: Int): Layout {
         val top = if (immersive) 0 else 64
         val bottom = (h - if (immersive) 0 else 25).coerceAtLeast(top + 1)
-        val floating = w < 640 || h < 204
+        val floating = w < 640 || h < 220
         val showLeft = !document && !immersive && h >= 144 &&
                 if (floating) floatingPane == Pane.NAVIGATION else leftEnabled
-        val showRight = !immersive && h >= 160 &&
+        val showRight = !immersive && h >= 122 &&
                 (document || if (floating) floatingPane == Pane.INSPECTOR else rightEnabled)
         val navigation = if (floating) minOf(176, w * 46 / 100) else ((leftFraction ?: .145) * w).roundToInt()
         val inspector = when {
             document -> w - 12
-            floating -> minOf(280, w * 62 / 100)
-            else -> ((rightFraction ?: .225) * w).roundToInt()
+            floating -> minOf(295, w * 67 / 100)
+            else -> ((rightFraction ?: .25) * w).roundToInt()
         }
         val left = if (showLeft) area(6, top + 4, navigation, bottom - top - 8) else null
-        val right = if (showRight) area(w - inspector - 6, top + 4, inspector, bottom - top - 8) else null
+        val inspectorTop = if (floating && h < 204) 6 else top + 4
+        val right = if (showRight) area(w - inspector - 6, inspectorTop, inspector, bottom - inspectorTop - 4) else null
         val leftGutter = if (floating || document) 0.0 else left?.right?.plus(5) ?: 0.0
         val rightGutter = if (floating || document) w.toDouble() else right?.left?.minus(5) ?: w.toDouble()
         val fullDocument = if (document && showRight) area(6, 6, w - 12, h - 12) else right
@@ -482,8 +1155,7 @@ internal class StellarResearchWorkspace(
         val controlWidth = if (w < 380) 40 else 52
         val searchWidth = (w / 4).coerceIn(58, 205)
         val searchX = (w - searchWidth - 2 * (controlWidth + 4) - 6).coerceAtLeast(10)
-        val titleX = if (searchX > 120) 32 else 9
-        if (titleX > 9) StellarEngineeringArt.brand(g, UuhiIdentity.Scale.COMPACT, 18f, 14f, GOLD)
+        val titleX = titlePosition(w)
         line(g, label("workspace"), titleX, 5, searchX - titleX - 7, GOLD)
         val brand = label("brand")
         line(g, if (Minecraft.getInstance().font.width(brand) > searchX - titleX - 7)
@@ -525,7 +1197,22 @@ internal class StellarResearchWorkspace(
             else listOf(stats, points, parallel)
         val cellWidth = (w - 16) / cells.size
         for ((index, value) in cells.withIndex()) {
-            line(g, value, 8 + index * cellWidth, 30, cellWidth - 5, if (index == 1) GOLD else BRIGHT)
+            val from = startup.protocol && !startupReduced && index == 1 && presented < 1f
+            if (!from) line(g, value, 8 + index * cellWidth, 30, cellWidth - 5, if (index == 1) GOLD else BRIGHT)
+            else {
+                // Use the same synchronized balance and status cell throughout the handoff.
+                val t = StellarResearchStartup.ease(startup.section(.68, .90))
+                val target = 8 + index * cellWidth
+                val font = Minecraft.getInstance().font
+                val startX = (w - font.width(value)) / 2
+                val startY = (viewLayout?.area?.cy?.toInt() ?: 58) + 14
+                val opacity = (255 * startup.section(.64, .75)).roundToInt()
+                if (t >= 1.0) line(g, value, target, 30, cellWidth - 5, GOLD)
+                else if (opacity > 8) {
+                    startupArt.balance = StellarResearchStartupArt.Balance(value,
+                        (startX + (target - startX) * t).roundToInt(), (startY + (30 - startY) * t).roundToInt(), opacity)
+                }
+            }
         }
         button(g, "copy_balance", 8 + cellWidth, 27, cellWidth - 3, label("hud.copy"), quiet = true) {
             Minecraft.getInstance().keyboardHandler.clipboard = amount.toString()
@@ -534,6 +1221,12 @@ internal class StellarResearchWorkspace(
             label("balance", format(amount)), label("rate", format(rate)), label("hud.parallel", format(theory), format(actual)),
             label("capacity", format(state.getLong("parallelCap"))), label("system.bottleneck", limit),
             label("hud.completion", canvas.completed, canvas.graph.nodes.size), label("hud.copy"))
+    }
+
+    private fun titlePosition(w: Int): Int {
+        val controls = if (w < 380) 40 else 52
+        val search = (w / 4).coerceIn(58, 205)
+        return if (w - search - 2 * (controls + 4) - 6 > 120) 32 else 9
     }
 
     private fun drawViewTabs(g: GuiGraphics, w: Int, state: CompoundTag) {
@@ -583,6 +1276,7 @@ internal class StellarResearchWorkspace(
         }
         mode = view
         document = false
+        sheetFullscreen = false
         contextMenu = null
         resetDetails()
         view.projection?.let { canvas.project(it, animate = !fromSystem) }
@@ -741,18 +1435,12 @@ internal class StellarResearchWorkspace(
         button(g, "module_document", x + w - 54, bounds.top.toInt() + 5, 54,
             label(if (document) "detail.dock" else "detail.expand"), marked = document) {
             document = !document
-            resetDetails()
         }
+        prepareReading("module/${module.key}", body.height, motion().nowMs(), reduced())
         var y = body.top.toInt() - detailsScroll
         scissor(g, body) {
             fun text(value: Component, color: Int = MUTED) { y += wrap(g, value, x, y, w, color) + 3 }
-            val condition = when {
-                !state.getBoolean("online") -> "offline"
-                moduleLimit(module, state.getString("limit")) -> "limited"
-                module == StellarResearchSystems.Module.OMEGA && state.getInt("operating") < 14 -> "locked"
-                !state.getBoolean("working") || state.getInt("progress") == 0 -> "standby"
-                else -> "running"
-            }
+            val condition = machineStatus(state, module)
             text(label("system.state.$condition"), if (condition == "limited") ALERT else CYAN)
             val image = minOf(w.toDouble(), 244.0)
             if (StellarResearchVectors.drawing(g, module.schematic, x.toDouble(), y.toDouble(), image)) y += (image * .5).toInt() + 5
@@ -779,9 +1467,7 @@ internal class StellarResearchWorkspace(
     }
 
     private fun shownBalance(now: Long): BigInteger {
-        val elapsed = (now - balanceStarted).coerceIn(0, 350)
-        return if (elapsed >= 350) balanceTarget else balanceBefore +
-                (balanceTarget - balanceBefore) * BigInteger.valueOf(elapsed) / BigInteger.valueOf(350)
+        return StellarResearchTerminalNumbers.interpolate(balanceBefore, balanceTarget, now - balanceStarted, 350)
     }
 
     private fun drawFooter(g: GuiGraphics, w: Int, top: Int) {
@@ -959,103 +1645,141 @@ internal class StellarResearchWorkspace(
             g.fill(bounds.right.toInt() - 3, content.top.toInt(), bounds.right.toInt() - 2, content.bottom.toInt(), 0x706184a8)
     }
 
-    private fun details(g: GuiGraphics, bounds: ResearchArea, state: CompoundTag, engineering: CompoundTag, pending: String) {
-        surface(g, bounds)
+    private fun drawIdentity(g: GuiGraphics, plan: StellarResearchTerminalLayout, node: StellarResearchCanvas.Selection,
+                             host: StellarResearchGraph.Node, operating: Int, pending: String, now: Long, still: Boolean) {
+        val x = plan.x
+        val y = plan.y
+        val width = plan.width
+        val key = if (pending == node.id) "pending" else node.status
+        val certified = operating >= node.technology.stage()
+        val status = label(key)
+        val title = StellarResearchCanvas.name(node.id)
+        val profile = label("v4.identity", canvas.branchTitle(host.branch), roman(node.technology.tier()), node.level)
+        val serial = "STC-TECH-" + node.id.uppercase(Locale.ROOT).replace('_', '-')
+        val code = label("detail.id", serial)
+        val department = label("v4.department", StellarResearchSystems.forEffect(node.technology.effect(), host.promotes).title)
+        val accreditation = label(if (certified) "v4.certified" else "v4.uncertified")
+        val favorite = node.id in canvas.favorites
+        val textX = x + plan.identitySize + 5
+        val textWidth = width - plan.identitySize - 8
+        readout.identity(g, node, host, pending == node.id, x, y, plan.identitySize, now, still)
+        line(g, title, textX, y + 1, textWidth - 17, BRIGHT)
+        line(g, label("v4.identity_status", status, accreditation), textX, y + 12, textWidth,
+            if (certified) GOLD else CYAN)
+        if (!plan.compact) {
+            val split = if (width >= 330) textWidth / 2 else textWidth
+            line(g, profile, textX, y + 24, split - 3, MUTED)
+            line(g, Component.literal(serial), textX, y + 35, split - 3, MUTED)
+            if (width >= 330) line(g, department, textX + split, y + 35, textWidth - split, MUTED)
+        }
+        if (mouseX in x until x + width && mouseY in y until plan.navY)
+            tooltip = lines(title, code, profile, department, accreditation, status)
+        button(g, "favorite_${node.id}", x + width - 16, y, 16,
+            label(if (favorite) "v4.unfavorite" else "v4.favorite"), marked = favorite) {
+            toggleFavorite(node.id)
+        }
+        g.fill(textX, plan.navY - 3, x + width, plan.navY - 2, 0xff3f505a.toInt())
+    }
+
+    private fun drawInspectorNavigation(g: GuiGraphics, plan: StellarResearchTerminalLayout) {
+        val x = plan.x
+        val y = plan.navY
+        val width = plan.width
+        val compact = plan.compact
+        val oneRow = compact || width >= 330
+        val primary = if (secondaryNav) INSPECTOR_SECONDARY else INSPECTOR_PRIMARY
+        val lastY = if (oneRow) y else y + 15
+        val count = if (compact || !oneRow) 4 else primary.size + 3
+        val slot = width / count
+        val back = if (sheetFullscreen) "sheet_back" else "document"
+        val dismiss = {
+            when {
+                sheetFullscreen -> toggleSheet()
+                document -> document = false
+                else -> togglePane(Pane.INSPECTOR)
+            }
+        }
+        if (compact) {
+            button(g, "detail_cycle", x, y, slot * 2 - 2, detailTitle(detailTab), marked = !executionMenu) {
+                selectDetails(Details.entries[(detailTab.ordinal + 1) % Details.entries.size])
+            }
+        } else {
+            for ((index, tab) in primary.withIndex()) {
+                val key = tab.name.lowercase(Locale.ROOT)
+                val tabSlot = if (oneRow) slot else width / 4
+                button(g, "detail_$key", x + index * tabSlot, y, tabSlot - 2, detailTitle(tab),
+                    marked = !executionMenu && detailTab == tab) { selectDetails(tab) }
+            }
+            if (!oneRow) button(g, "detail_schematic", x, lastY, slot - 2, detailTitle(Details.SCHEMATIC),
+                marked = !executionMenu && detailTab == Details.SCHEMATIC) { selectDetails(Details.SCHEMATIC) }
+            button(g, "detail_more", x + (if (oneRow) count - 3 else 1) * slot, lastY, slot - 2,
+                label(if (secondaryNav) "v4.main_tabs" else "v4.more_tabs"), marked = secondaryNav) {
+                secondaryNav = !secondaryNav
+                selectDetails(if (secondaryNav) Details.RELATED else Details.OVERVIEW)
+            }
+        }
+        button(g, back, x + (count - 2) * slot, lastY, slot - 2,
+            label(if (document) "detail.dock" else "detail.expand"), marked = document) {
+            if (sheetFullscreen) toggleSheet() else document = !document
+        }
+        button(g, "inspector_close", x + (count - 1) * slot, lastY, width - (count - 1) * slot,
+            label("v4.close"), action = dismiss)
+    }
+
+    private fun detailTitle(tab: Details) = label("detail." + tab.name.lowercase(Locale.ROOT))
+
+    private fun selectDetails(tab: Details) {
+        if (!document && tab == Details.SIMULATION) document = true
+        if (sheetFullscreen && tab != Details.SCHEMATIC && tab != Details.SIMULATION) toggleSheet()
+        if (detailTab != tab) simulation.suspend()
+        detailTab = tab
+        executionMenu = false
+    }
+
+    private fun prepareReading(key: String, viewport: Double, now: Long, still: Boolean) {
+        if (key != readingKey) {
+            val initial = readingKey.isEmpty()
+            if (!initial) readingPositions[readingKey] = Reading(detailPosition.offset(), readingHeight)
+            readingKey = key
+            val remembered = readingPositions[key]
+            readingHeight = remembered?.height ?: 0.0
+            readingViewport = viewport
+            detailPosition.resize(viewport, readingHeight)
+            detailMotion.scrollTo(remembered?.offset ?: 0.0, now, true)
+            if (!initial && !still) {
+                val amount = tabMotion.sample(now, false)
+                tabMotion.snapTo(if (amount >= 1f) 0f else amount)
+                tabMotion.blendTo(1f, now, 0, 150, SMOOTHSTEP)
+            } else tabMotion.snapTo(1f)
+        }
+        detailMotion.advance(now, still)
+    }
+
+    private fun details(g: GuiGraphics, bounds: ResearchArea, state: CompoundTag, engineering: CompoundTag,
+                        pending: String, centralBody: ResearchArea? = null) {
+        if (centralBody == null) surface(g, bounds)
         val node = canvas.selection() ?: return
-        val x = bounds.left.toInt() + 5
-        val y = bounds.top.toInt() + 5
-        val end = bounds.bottom.toInt() - 5
-        val width = bounds.width.toInt() - 10
+        val plan = StellarResearchTerminalLayout(bounds.left.toInt(), bounds.top.toInt(),
+            bounds.width.toInt(), bounds.height.toInt(), document)
+        val host = canvas.graph.byId.getValue(node.id)
         val tech = node.technology
         val manage = state.getBoolean("canManage")
-        val favorite = node.id in canvas.favorites
-        val response = sync.response(Command.EVOLUTION_RESEARCH)
-        val queueResponse = sync.response(Command.EVOLUTION_QUEUE)
-        line(g, StellarResearchCanvas.name(node.id), x, y + 2, width - 25, canvas.graph.byId.getValue(node.id).branch.color)
-        button(g, "favorite_${node.id}", x + width - 21, y, 21, Component.literal(if (favorite) "★" else "☆"), marked = favorite) {
-            if (!canvas.favorites.remove(node.id)) canvas.favorites.add(node.id)
-            ShanhaiUiClientConfig.researchFavorites(canvas.favorites.toList())
-        }
-        line(g, label(if (pending == node.id) "pending" else node.status), x, y + 16, width, if (node.maximum > 0) CYAN else MUTED)
-        val host = canvas.graph.byId.getValue(node.id)
-        val researchLocked = response?.pending() == true
-        val queueLocked = queueResponse?.pending() == true
-        val acting = manage && node.maximum > 0 && !researchLocked
-        val batch = minOf(10, node.maximum)
-        val block = (width - 4) / 3
-        val complete = node.status == "complete"
         val nextStage = host.promotes > state.getInt("stage") && engineering.getString("prerequisite") == node.id
-        val short = bounds.height < 143
-        val hasQueueAction = node.queue > 0 || !complete
-        val hasReceipt = response != null || queueResponse != null || sync.response(Command.EVOLUTION_PROMOTE) != null
-        val footerRows = if (short) {
-            (if (hasQueueAction || nextStage) 1 else 0)
-        } else {
-            (if (!complete) 1 else 0) + (if (hasQueueAction) 1 else 0) + (if (nextStage || hasReceipt) 1 else 0)
+        val now = motion().nowMs()
+        val still = reduced()
+        val summary = readout.update(canvas, node, state, engineering, nextStage, now)
+        if (centralBody == null) {
+            drawIdentity(g, plan, node, host, state.getInt("operating"), pending, now, still)
+            drawInspectorNavigation(g, plan)
         }
-        val actionTop = end - footerRows * 16
-        val half = (width - 2) / 2
-        if (!complete && short) {
-            button(g, "research_1_${node.id}", x, actionTop, half, label("one"), acting) {
-                submit(Command.EVOLUTION_RESEARCH, node.id, 1)
-            }
-        } else if (!complete) {
-            button(g, "research_1_${node.id}", x, actionTop, if (tech.growth() == 0) width else block, label("one"), acting) {
-                submit(Command.EVOLUTION_RESEARCH, node.id, 1)
-            }
-            if (tech.growth() > 0) {
-                button(g, "research_batch_${node.id}", x + block + 2, actionTop, block, label("batch", batch), acting && batch > 1) {
-                    submit(Command.EVOLUTION_RESEARCH, node.id, batch)
-                }
-                button(g, "research_max_${node.id}", x + 2 * (block + 2), actionTop, width - 2 * (block + 2),
-                    label("max", compact(BigInteger.valueOf(node.maximum.toLong()))), acting) { submit(Command.EVOLUTION_RESEARCH, node.id, Int.MAX_VALUE) }
-            }
-        }
-        val queueY = if (short || complete) actionTop else actionTop + 16
-        if (node.queue > 0) {
-            if (!short) button(g, "priority_${node.id}", x, queueY, half, label("priority", node.priority),
-                manage && node.priority > 1 && !queueLocked) { submit(Command.EVOLUTION_QUEUE, node.id, node.queue, true) }
-            button(g, "remove_${node.id}", x + half + 2, queueY, width - half - 2, label("remove", node.queue),
-                manage && !queueLocked) { submit(Command.EVOLUTION_QUEUE, node.id, 0) }
-        } else if (!complete) {
-            button(g, "queue_one_${node.id}", if (short) x + half + 2 else x, queueY, half, label("queue"),
-                manage && !queueLocked) { submit(Command.EVOLUTION_QUEUE, node.id, 1) }
-            if (tech.growth() > 0 && !short) button(g, "queue_batch_${node.id}", x + half + 2, queueY, width - half - 2,
-                label("queue_batch"), manage && !queueLocked) { submit(Command.EVOLUTION_QUEUE, node.id, 10) }
-        }
-        val lastAction = end - 14
-        if (nextStage && (!short || !hasQueueAction)) {
-            button(g, "promote_${node.id}", x, lastAction, width, evolution("promote"),
-                manage && engineering.getBoolean("promote") && sync.response(Command.EVOLUTION_PROMOTE)?.pending() != true) {
-                submit(Command.EVOLUTION_PROMOTE, node.id, 0)
-            }
-        } else if (!short) {
-            val ack = listOfNotNull(response, queueResponse, sync.response(Command.EVOLUTION_PROMOTE)).maxByOrNull { it.since() }
-            if (ack != null) line(g, Component.translatable(StarLifterTerminal.TEXT + ack.message()), x, lastAction + 2, width,
-                if (ack.pending() || ack.successful()) CYAN else ALERT)
-        }
-        val tabWidth = width / 4
-        if (short) {
-            button(g, "detail_cycle", x, y + 26, width - 47,
-                label("detail." + detailTab.name.lowercase(Locale.ROOT)).copy().append(" ›"), marked = true) {
-                detailTab = Details.entries[(detailTab.ordinal + 1) % Details.entries.size]
-                resetDetails()
-            }
-        } else for (tab in Details.entries) {
-            val key = tab.name.lowercase(Locale.ROOT)
-            button(g, "detail_$key", x + tab.ordinal % 4 * tabWidth, y + 28 + tab.ordinal / 4 * 15,
-                tabWidth - 2, label("detail.$key"), marked = detailTab == tab) {
-                detailTab = tab
-                resetDetails()
-            }
-        }
-        button(g, "document", if (short) x + width - 45 else x + tabWidth * 3, y + if (short) 26 else 43,
-            if (short) 45 else tabWidth - 2, label(if (document) "detail.dock" else "detail.expand"),
-            marked = document) { document = !document; resetDetails() }
-        val bodyTop = y + if (short) 43 else 60
-        val body = area(x, bodyTop, width, (actionTop - bodyTop - 3).coerceAtLeast(1))
-        val font = Minecraft.getInstance().font
-        var row = body.top.toInt() - detailsScroll
+        val key = node.id + "/" + if (executionMenu) "execution" else detailTab.name
+        val body = centralBody ?: area(plan.x + (plan.width - plan.bodyWidth) / 2,
+            plan.bodyTop, plan.bodyWidth, plan.bodyBottom - plan.bodyTop)
+        val x = body.left.toInt()
+        val width = body.width.toInt()
+        prepareReading(key, body.height, now, still)
+        val contentShift = ((1f - tabMotion.sample(now, still)) * 5).roundToInt()
+        var row = body.top.toInt() - detailsScroll + contentShift
         scissor(g, body) {
             fun paragraph(text: Component, color: Int = BRIGHT) {
                 row += wrap(g, text, x + 2, row, width - 4, color) + 3
@@ -1078,7 +1802,7 @@ internal class StellarResearchWorkspace(
                 row += 16
             }
             fun jump(id: String, key: String = id, text: Component = StellarResearchCanvas.name(id)) =
-                link("technology_${node.id}_$key", text) { canvas.focus(id) }
+                link("technology_${node.id}_$key", text) { focusLinked(id) }
             val description = Component.translatableWithFallback(StarLifterTerminal.TEXT + "evolution.tech_description." + node.id,
                 label("description", evolution("tree.effect." + tech.effect())).string)
             val system = StellarResearchSystems.forEffect(tech.effect(), host.promotes)
@@ -1088,26 +1812,83 @@ internal class StellarResearchWorkspace(
             if (hasComparison && cachedComparison !== comparison) {
                 cachedComparison = comparison
                 comparedMetrics = StellarResearchComparison.metrics(comparison)
+                comparisonNotes = StellarResearchComparison.lines(comparison, comparedMetrics)
             }
             fun metric(card: StellarResearchComparison.Metric) {
                 val top = row
                 val color = if (card.changed) CYAN else MUTED
-                val value = if (card.changed) label("compare.values", card.before, card.after) else card.before
+                if (row + 18 >= body.top && row < body.bottom)
+                    g.fill(x + 1, row + 2, x + width - 2, row + 17, 0xd91b2a34.toInt())
                 row += wrap(g, card.title, x + 24, row + 4, width - 29, color) + 5
-                row += wrap(g, value, x + 24, row, width - 29, BRIGHT)
-                card.change?.let { row += wrap(g, it, x + 24, row, width - 29, color) }
+                val column = (width - 27) / 2
+                val beforeText = label("v4.current", card.before)
+                val shownAfter = if (card.key in CAPACITY_METRICS && row + 25 > body.top && row < body.bottom)
+                    readout.projected(card, now, still) else card.after
+                val afterText = label("v4.projected", shownAfter)
+                if (column >= 94) {
+                    val a = wrap(g, beforeText, x + 23, row, column - 4, MUTED)
+                    val b = wrap(g, afterText, x + 23 + column, row, column - 4, BRIGHT)
+                    row += maxOf(a, b)
+                } else {
+                    row += wrap(g, beforeText, x + 23, row, width - 28, MUTED)
+                    row += wrap(g, afterText, x + 23, row, width - 28, BRIGHT)
+                }
+                if (card.beforeBar != null && card.afterBar != null) {
+                    if (row + 7 > body.top && row < body.bottom) {
+                        val left = x + 24
+                        val track = (width - 29).coerceAtLeast(1)
+                        val transition = tabMotion.value().coerceIn(0f, 1f)
+                        val before = (track * card.beforeBar).roundToInt()
+                        val after = (track * (card.beforeBar + (card.afterBar - card.beforeBar) * transition)).roundToInt()
+                        g.fill(left, row + 1, left + track, row + 7, 0xff223640.toInt())
+                        if (before > 0) g.fill(left, row + 1, left + before, row + 3, 0xff698696.toInt())
+                        if (after > 0) g.fill(left, row + 4, left + after, row + 7, 0xff86b6bc.toInt())
+                        val deltaColor = if (after >= before) CYAN else ALERT
+                        if (before != after) g.fill(left + minOf(before, after), row + 4, left + maxOf(before, after), row + 7, deltaColor)
+                    }
+                    row += 10
+                }
+                card.change?.let {
+                    val change = card.ratio?.let { ratio -> label("v4.change", it, ratio) } ?: it
+                    row += wrap(g, change, x + 24, row, width - 29, color)
+                }
                 if (top + 18 >= body.top && top < body.bottom) {
-                    StellarResearchVectors.icon(g, StellarResearchComparison.icon(card.key), x + 2.0, top + 3.0, 17.0)
+                    if (card.key in CAPACITY_METRICS && card.afterBar != null) {
+                        StellarResearchReadout.gauge(g, x + 11.0, top + 11.0, card.afterBar, color)
+                    } else StellarResearchVectors.icon(g, StellarResearchComparison.icon(card.key), x + 2.0, top + 3.0, 17.0)
                 }
                 row += 5
             }
             fun metrics(values: List<StellarResearchComparison.Metric>) {
-                values.filter { it.changed }.forEach(::metric)
-                val unchanged = values.filterNot { it.changed }
-                if (unchanged.isNotEmpty()) {
-                    link("unchanged", label("compare.unchanged_group", unchanged.size)) { unchangedExpanded = !unchangedExpanded }
-                    if (unchangedExpanded) unchanged.forEach(::metric)
+                var unchanged = 0
+                for (card in values) {
+                    if (card.changed || card.key in CAPACITY_METRICS) metric(card) else unchanged++
                 }
+                if (unchanged > 0) {
+                    link("unchanged", label("compare.unchanged_group", unchanged)) { unchangedExpanded = !unchangedExpanded }
+                    if (unchangedExpanded) for (card in values) if (!card.changed && card.key !in CAPACITY_METRICS) metric(card)
+                }
+            }
+            fun condition(card: StellarResearchReadout.Condition) {
+                val top = row
+                val color = if (card.ready) CYAN else ALERT
+                if (card.technology != null) {
+                    button(g, "condition_${card.key}", x + 21, row, width - 22, card.title, clip = body,
+                        marked = card.ready) { focusLinked(card.technology) }
+                    row += 16
+                } else row += wrap(g, card.title, x + 23, row + 3, width - 26, BRIGHT) + 5
+                row += wrap(g, card.values, x + 23, row, width - 26, color)
+                if (row + 4 > body.top && top < body.bottom) {
+                    val confirm = readout.confirmation(card.key, card.ready, now, still)
+                    StellarResearchVectors.control(g, if (card.ready) "complete" else "gate", x + 3.0, top + 1.0,
+                        14.0, color, if (card.ready) confirm else .0, confirm)
+                    val right = x + width - 3
+                    val left = x + 23
+                    val end = left + ((right - left) * card.progress.toLong() / 1000 * confirm).roundToInt()
+                    g.fill(left, row + 1, right, row + 3, 0xff30404c.toInt())
+                    if (end > left) g.fill(left, row + 1, end, row + 3, color)
+                }
+                row += 8
             }
             fun hasPrediction(scenario: Forecast): Boolean {
                 val matchingPortfolio = scenario != Forecast.PORTFOLIO || prediction.getList("portfolio", Tag.TAG_STRING.toInt())
@@ -1125,49 +1906,14 @@ internal class StellarResearchWorkspace(
                 }
                 return requireNotNull(predicted)
             }
-            fun art(drawing: String) {
-                val schematic = StellarResearchVectors.schematic(node.id, drawing)
-                val artWidth = if (document) minOf(width.toDouble(), body.height * 1.45) else width.toDouble()
-                val artX = x + (width - artWidth) * .5
-                val now = motion().nowMs()
-                val elapsed = (sheetPaused ?: now - sheetStarted).coerceAtLeast(0)
-                val sweep = if (reduced()) 1.0 else (elapsed / 740.0).coerceIn(0.0, 1.0)
-                val exploded = sheetMotion.sample(now, reduced()).toDouble().coerceIn(0.0, 1.0)
-                val drawn = StarLifterProfile.begin("stellar.research.motion.schematic", false).use {
-                    StellarResearchVectors.drawing(g, schematic, artX, row.toDouble(), artWidth, body, sweep, exploded)
-                }
-                if (drawn) {
-                    row += (artWidth * .5).roundToInt() + 6
-                    val slot = (width - 4) / 3
-                    button(g, "sheet_replay", x, row, slot, label("motion.replay"), !reduced(), clip = body) {
-                        sheetStarted = motion().nowMs()
-                        sheetPaused = null
-                    }
-                    button(g, "sheet_pause", x + slot + 2, row, slot, label(if (sheetPaused == null) "motion.pause" else "motion.resume"),
-                        !reduced(), clip = body) {
-                        val pause = sheetPaused
-                        if (pause == null) sheetPaused = motion().nowMs() - sheetStarted
-                        else { sheetStarted = motion().nowMs() - pause; sheetPaused = null }
-                    }
-                    button(g, "sheet_step", x + (slot + 2) * 2, row, width - (slot + 2) * 2,
-                        label("motion.step"), !reduced(), clip = body) { sheetPaused = (elapsed / 185 * 185 + 185).coerceAtMost(740) }
-                    row += 20
-                    if (StellarResearchVectors.canExplode(schematic)) {
-                        button(g, "sheet_explode", x, row, width,
-                            label(if (sheetExploded) "motion.assembled" else "motion.exploded"), clip = body) {
-                            sheetExploded = !sheetExploded
-                            sheetMotion.blendTo(if (sheetExploded) 1f else 0f, motion().nowMs(), 0, 620, SMOOTHSTEP)
-                        }
-                        row += 20
-                    }
-                }
-            }
             fun playTrace(section: String) {
                 playingTrace = section
                 traceStarted = motion().nowMs()
             }
             fun trace(data: CompoundTag, field: String, section: String = field) {
-                for ((index, step) in StellarResearchComparison.trace(data, field).withIndex()) {
+                if (traceRows.size >= 64 && !traceRows.containsKey(data)) traceRows.clear()
+                val steps = traceRows.getOrPut(data) { HashMap() }.getOrPut(field) { StellarResearchComparison.trace(data, field) }
+                for ((index, step) in steps.withIndex()) {
                     val key = "${node.id}_${section}_$index"
                     val activeStep = playingTrace == section &&
                         traceStarted?.let { !reduced() && (motion().nowMs() - it) / 260 == index.toLong() } == true
@@ -1181,12 +1927,19 @@ internal class StellarResearchWorkspace(
                     }
                 }
             }
-            when (detailTab) {
+            if (executionMenu) row = drawExecutionOptions(g, body, x, row, width, node, summary, manage, nextStage,
+                engineering, centralBody != null || plan.expandedActions)
+            else when (detailTab) {
                 Details.OVERVIEW -> {
-                    paragraph(description, MUTED)
-                    paragraph(label("detail.level", node.level, if (tech.growth() == 0) 1 else Int.MAX_VALUE), CYAN)
-                    paragraph(label("hover_detail", stage(tech.stage()), tech.tier(), format(node.cost)))
-                    paragraph(label("deficit", format(node.missing)), if (node.missing.signum() == 0) MUTED else ALERT)
+                    paragraph(label("v4.benefits"), CYAN)
+                    if (state.getBoolean("online")) {
+                        paragraph(label("v4.flow"), MUTED)
+                        val active = state.getBoolean("working") && state.getInt("progress") > 0
+                        val time = if (active && !still && budget.quality > 1)
+                            now % 2400 / 1000.0 else 0.0
+                        StellarResearchVectors.flow(g, body, area(x + 3, row, minOf(width - 6, 310), 24), time, active)
+                        row += 27
+                    }
                     link("forecast_scenario", label("detail.scenario", label("detail.forecast." + forecast.name.lowercase(Locale.ROOT)))) {
                         forecast = Forecast.entries[(forecast.ordinal + 1) % Forecast.entries.size]
                     }
@@ -1213,7 +1966,7 @@ internal class StellarResearchWorkspace(
                         if (admissionExpanded) report.limits.forEach(::metric)
                     } else if (hasComparison && (state.getInt("operating") < 0 || comparison.getBoolean("noRecipe"))) {
                         metrics(comparedMetrics)
-                        StellarResearchComparison.lines(comparison).forEach { (text, emphasis) -> paragraph(text, if (emphasis) CYAN else MUTED) }
+                        comparisonNotes.forEach { (text, emphasis) -> paragraph(text, if (emphasis) CYAN else MUTED) }
                     } else {
                         BrandLoading.skeleton(g, BrandLoading.Theme.ENGINEERING, x + 2, row, width - 4, 2,
                             .75f, reduced(), motion().nowMs())
@@ -1223,17 +1976,30 @@ internal class StellarResearchWorkspace(
                 }
                 Details.TECHNICAL -> {
                     paragraph(label("detail.profile", canvas.branchTitle(host.branch), system.title), CYAN)
+                    paragraph(label("v4.department", system.title), MUTED)
                     paragraph(label("detail.id", "STC-TECH-" + node.id.uppercase(Locale.ROOT).replace('_', '-')), MUTED)
-                    material(tech.tier())
-                    art(system.schematic)
-                    paragraph(description)
-                    paragraph(label("detail.level", node.level, if (tech.growth() == 0) 1 else Int.MAX_VALUE), CYAN)
-                    paragraph(label("system.mechanism.${system.key}"))
-                    paragraph(label("detail.effect.${tech.effect()}"), MUTED)
+                    val folded = node.id in foldedMechanisms
+                    link("mechanism_${node.id}", label(if (folded) "v4.show_mechanism" else "v4.hide_mechanism")) {
+                        if (!foldedMechanisms.remove(node.id)) foldedMechanisms.add(node.id)
+                    }
+                    if (!folded) {
+                        paragraph(description)
+                        paragraph(label("detail.level", node.level, if (tech.growth() == 0) 1 else Int.MAX_VALUE), CYAN)
+                        material(tech.tier())
+                        val term = evolution("tree.effect.${tech.effect()}")
+                        val termY = row
+                        val mechanism = label("system.mechanism.${system.key}")
+                        paragraph(term, CYAN)
+                        if (mouseX in x..x + width && mouseY in termY until row &&
+                            body.contains(mouseX.toDouble(), mouseY.toDouble())) tooltip = lines(term, mechanism)
+                        paragraph(mechanism)
+                        paragraph(label("detail.effect.${tech.effect()}"), MUTED)
+                    }
+                    link("technical_terms", label("v4.formula_sources")) { selectDetails(Details.MODIFIERS) }
                     paragraph(label("hover_detail", stage(tech.stage()), tech.tier(), format(node.cost)))
                     for (value in StellarResearchSystems.values(system, state)) paragraph(value, MUTED)
                     if (hasComparison) {
-                        StellarResearchComparison.lines(comparison).forEach { (text, emphasis) ->
+                        comparisonNotes.forEach { (text, emphasis) ->
                             paragraph(text, if (emphasis) CYAN else MUTED)
                         }
                         metrics(comparedMetrics)
@@ -1303,14 +2069,15 @@ internal class StellarResearchWorkspace(
                         }
                     } else paragraph(label("compare.wait"), MUTED)
                 }
-                Details.SCHEMATIC -> {
-                    paragraph(system.title, GOLD)
-                    val drawing = when (tech.effect()) {
-                        "speed", "transfer" -> "curvature"
-                        else -> system.schematic
-                    }
-                    art(drawing)
+                Details.SCHEMATIC, Details.SIMULATION -> {
+                    paragraph(label("v4.concept", system.title), GOLD)
+                    val drawing = schematic(node, system)
+                    val imageWidth = minOf(width.toDouble(), body.height * 1.5)
+                    val imageX = x + (width - imageWidth) / 2
+                    if (StellarResearchVectors.drawing(g, drawing, imageX, row.toDouble(), imageWidth, body))
+                        row += (imageWidth / 2).roundToInt() + 5
                     paragraph(label("system.mechanism.${system.key}"), MUTED)
+                    link("sheet_fullscreen", label("detail.expand")) { toggleSheet() }
                     link("open_system", label("view.system")) {
                         module = system
                         diagramIndex = StellarResearchSystems.diagrams.indexOfFirst { it.id == system.schematic }.coerceAtLeast(0)
@@ -1319,23 +2086,19 @@ internal class StellarResearchWorkspace(
                 }
                 Details.CONDITIONS -> {
                     val plan = canvas.researchPlan()
+                    summary.conditions.forEach(::condition)
+                    if (nextStage) {
+                        paragraph(label("v4.promotion_conditions"), GOLD)
+                        summary.promotion.forEach(::condition)
+                    }
                     paragraph(label("detail.plan", plan.technologies.size, plan.stages.size, format(plan.cost)), GOLD)
-                    paragraph(label("hover_detail", stage(tech.stage()), tech.tier(), format(node.cost)))
-                    paragraph(label("deficit", format(node.missing)), if (node.missing.signum() == 0) MUTED else ALERT)
                     if (nextStage) {
                         paragraph(evolution("engineering.target", stage(engineering.getInt("stage")),
                             engineering.getInt("tier"), engineering.getInt("coverage")), GOLD)
                         paragraph(label("certification", label(if (engineering.getBoolean("certified")) "on" else "structure_locked"),
                             format(engineering.getString("cost").toBigInteger()), format(engineering.getLong("capacity"))), MUTED)
-                        val roles = engineering.getList("roles", Tag.TAG_COMPOUND.toInt())
-                        for (i in roles.indices) {
-                            val role = roles.getCompound(i)
-                            val amount = role.getInt("missing")
-                            paragraph(label("role", evolution("engineering.role." + role.getString("role")), role.getInt("coverage"), amount),
-                                if (amount > 0) ALERT else MUTED)
-                        }
                     }
-                    link("structure_certification", evolution("engineering.title")) { returnToCertification = true; collapse() }
+                    link("structure_certification", label("v4.configure_promotion")) { returnToCertification = true; collapse() }
                     link("trace_prerequisites", label("scope.prerequisites")) {
                         setView(View.ENGINEERING)
                         canvas.scope = StellarResearchCanvas.Scope.PREREQUISITES
@@ -1347,8 +2110,20 @@ internal class StellarResearchWorkspace(
                     for (id in plan.technologies) jump(id, "plan_$id")
                 }
                 Details.RELATED -> {
+                    val parents = tech.prerequisites()
+                    link("trace_prerequisites", label("v4.open_topology")) {
+                        closeEngineeringWorkspace()
+                        setView(View.ENGINEERING)
+                        canvas.scope = if (parents.isEmpty()) StellarResearchCanvas.Scope.LOCAL else StellarResearchCanvas.Scope.PREREQUISITES
+                        canvas.pathEnabled = true
+                        canvas.focus(node.id)
+                    }
                     if (tech.prerequisites().isNotEmpty()) paragraph(label("prerequisites"), GOLD)
                     for (id in tech.prerequisites()) jump(id, "before_$id", label(
+                        if (canvas.level(id) > 0) "met" else "unmet", StellarResearchCanvas.name(id)))
+                    val indirect = canvas.graph.ancestry(node.id) - node.id - parents.toSet()
+                    if (indirect.isNotEmpty()) paragraph(label("v4.indirect"), GOLD)
+                    for (id in indirect) jump(id, "ancestor_$id", label(
                         if (canvas.level(id) > 0) "met" else "unmet", StellarResearchCanvas.name(id)))
                     if (canvas.forward.isNotEmpty()) paragraph(label("dependents"), GOLD)
                     for (id in canvas.forward) jump(id, "after_$id")
@@ -1358,35 +2133,255 @@ internal class StellarResearchWorkspace(
                     val archive = sync.group("evolutionLegacy")
                     if (archive.getBoolean("Claimed")) link("history_legacy", label("detail.legacy")) { showPanel(Panel.ARCHIVE) }
                     if (node.queue > 0) paragraph(label("detail.queue", node.queue, node.priority))
+                    link("technology_knowledge", label("v4.knowledge")) {
+                        returnToKnowledge = true
+                        collapse()
+                    }
                     paragraph(label("detail.history_scope"), MUTED)
                 }
             }
         }
-        finishDetails(g, body, row)
-        if (mouseX in x until x + width && mouseY in y until y + 14 && font.width(StellarResearchCanvas.name(node.id)) > width - 25)
-            tooltip = StellarResearchCanvas.name(node.id)
+        finishDetails(g, body, row - contentShift)
+        if (centralBody == null) drawExecution(g, plan, node, summary, manage, nextStage, state)
     }
 
-    private fun resetDetails() {
+    private fun drawExecution(g: GuiGraphics, plan: StellarResearchTerminalLayout, node: StellarResearchCanvas.Selection,
+                              summary: StellarResearchReadout.Summary, manage: Boolean, nextStage: Boolean, state: CompoundTag,
+                              footer: ResearchArea? = null) {
+        val width = footer?.width?.toInt()?.minus(16) ?: plan.bodyWidth
+        val x = if (footer == null) plan.x + (plan.width - width) / 2 else 8
+        val y = footer?.top?.toInt() ?: plan.accountingY
+        val primaryY = footer?.bottom?.toInt()?.minus(18) ?: plan.primaryY
+        val id = node.id
+        val research = Command.EVOLUTION_RESEARCH
+        val promote = Command.EVOLUTION_PROMOTE
+        val queue = Command.EVOLUTION_QUEUE
+        val forPromotion = nextStage && node.status == "complete"
+        val cost = if (forPromotion) summary.promotionCost else node.cost
+        val missing = if (forPromotion) summary.promotionMissing else node.missing
+        fun shown(value: BigInteger) = StellarResearchTerminalNumbers.display(value,
+            if (footer == null) StellarResearchTerminalNumbers.Notation.AUTO else numberMode)
+        val costText = label("v4.cost_missing", shown(cost), shown(missing))
+        val balance = label("balance", format(summary.balance))
+        val paused = sync.group("evolutionResearch").getBoolean("paused")
+        val full = queueFull()
+        val queueText = label("v4.queue", node.queue, label(if (full) "v4.queue_full" else if (paused) "v4.paused" else "v4.running"))
+        val receipt = requests.entries.asSequence().mapNotNull { (command, request) ->
+            sync.response(command)?.takeIf { request.id == id && request.sequence == it.request() }
+        }.maxByOrNull { it.since() }
+        val reply = receipt?.let { Component.translatable(StarLifterTerminal.TEXT + it.message()) }
+        val prediction = sync.group("evolutionPrediction")
+        val estimate = if (forecast == Forecast.RESEARCH && prediction.getString("id") == id &&
+            prediction.getInt("level") == node.level && prediction.getLong("revision") == state.getLong("revision") &&
+            prediction.getInt("stage") == state.getInt("operating") && prediction.getInt("scenario") == Forecast.RESEARCH.ordinal)
+            label("v4.expected", format(prediction.getCompound("before").getLong("actual")),
+                format(prediction.getCompound("after").getLong("actual"))) else null
+        if (footer != null) {
+            fill(g, footer, materials().theme().surface(0xff17232f.toInt()))
+            val left = if (width < 310) width else width / 3
+            if (width < 310) {
+                line(g, label("balance", shown(summary.balance)), x, y + 3, width / 2 - 4, GOLD)
+                line(g, costText, x + width / 2, y + 3, width / 2, if (missing.signum() > 0) ALERT else BRIGHT)
+                line(g, reply ?: queueText, x, y + 13, left, MUTED)
+            } else {
+                line(g, label("balance", shown(summary.balance)), x, y + 5, left - 5, GOLD)
+                line(g, costText, x + left, y + 5, left - 5, if (missing.signum() > 0) ALERT else BRIGHT)
+                line(g, reply ?: queueText, x + 2 * left, y + 5, width - 2 * left, MUTED)
+                estimate?.let { line(g, it, x, y + 17, width, CYAN) }
+            }
+            button(g, "copy_balance", x, y + 1, if (width < 310) width / 2 else left - 3,
+                label("hud.copy"), quiet = true, height = 11) {
+                Minecraft.getInstance().keyboardHandler.clipboard = summary.balance.toString()
+            }
+        } else {
+            g.fill(x - 3, y, x + width + 3, primaryY + 15, 0xf2111b24.toInt())
+            line(g, costText, x, y + 3, width, if (missing.signum() > 0) ALERT else BRIGHT)
+        }
+        if (footer == null && !plan.compact) {
+            line(g, reply ?: balance, x, y + 13, width,
+                if (receipt != null && !receipt.pending() && !receipt.successful()) ALERT else MUTED)
+            if (plan.expandedActions) line(g, if (node.queue > 0) queueText else estimate ?: queueText, x, y + 23, width, CYAN)
+        }
+        if (mouseX in x until x + width && mouseY in (y + 1) until minOf(primaryY, y + 31))
+            tooltip = joined(listOfNotNull(label("v4.cost_missing", format(cost), format(missing)), balance, queueText, estimate, reply))
+
+        val mainWidth = if (plan.expandedActions) (width * .68).toInt() else (width * .61).toInt()
+        val main = if (forPromotion) promote else research
+        val mainId = if (forPromotion) "promote_$id" else "research_1_$id"
+        val completed = !forPromotion && node.status == "complete"
+        val usable = !completed && manage && (if (forPromotion) sync.group("evolutionEngineering").getBoolean("promote")
+            else node.maximum > 0) && sync.response(main)?.pending() != true
+        val mainState = operationState(main, id, mainId, usable, completed)
+        val title = when {
+            mainState == State.PROCESSING -> label("pending")
+            mainState == State.COMPLETED -> label("complete")
+            forPromotion -> evolution("promote")
+            else -> label("v4.start")
+        }
+        val actionWidth = if (footer == null) mainWidth else (width * .41).toInt()
+        if (completed) {
+            StellarResearchVectors.control(g, "complete", x.toDouble(), primaryY + 1.0, 12.0, GOLD, 1.0)
+            line(g, label("complete"), x + 17, primaryY + 3, actionWidth - 17, GOLD)
+        } else {
+            button(g, mainId, x, primaryY, actionWidth, title, usable, state = mainState,
+                progress = if (missing.signum() > 0) summary.conditions.firstOrNull {
+                    it.key == if (forPromotion) "promotion_points" else "points"
+                }?.progress?.div(1000f) ?: summary.promotion.firstOrNull()?.progress?.div(1000f) else null) {
+                submit(main, id, if (forPromotion) 0 else 1, control = mainId)
+            }
+        }
+        if (footer != null || plan.expandedActions) {
+            val part = if (footer == null) (width - 2) / 2 else (width - actionWidth - 6) / 2
+            val queueX = if (footer == null) x else x + actionWidth + 2
+            val secondaryY = if (footer == null) plan.secondaryY else primaryY
+            val hasQueue = node.queue > 0
+            val queueId = if (hasQueue) "remove_$id" else "queue_one_$id"
+            val canQueue = manage && (hasQueue || node.status != "complete" && !full) && sync.response(queue)?.pending() != true
+            if (hasQueue || !completed) button(g, queueId, queueX, secondaryY, if (footer == null) part else part - 9,
+                if (hasQueue) label("remove", node.queue) else label("queue"), canQueue,
+                state = operationState(queue, id, queueId, canQueue)) {
+                submit(queue, id, if (hasQueue) 0 else 1, control = queueId)
+            }
+            val prerequisite = summary.conditions.firstOrNull { !it.ready && it.technology != null }?.technology
+            if (footer == null || prerequisite != null) {
+                button(g, "locate_prerequisite", queueX + part + if (footer == null) 2 else -7, secondaryY,
+                    if (footer == null) width - part - 2 else part - 9, label("v4.locate"), enabled = prerequisite != null) {
+                    prerequisite?.let(::focusLinked)
+                }
+            }
+        }
+        button(g, "execution_options", if (footer == null) x + mainWidth + 2 else x + width - 18, primaryY,
+            if (footer == null) width - mainWidth - 2 else 18, label("v4.actions"), marked = executionMenu,
+            iconOnly = footer != null) { executionMenu = !executionMenu }
+    }
+
+    private fun drawExecutionOptions(g: GuiGraphics, body: ResearchArea, x: Int, start: Int, width: Int,
+                                     node: StellarResearchCanvas.Selection, summary: StellarResearchReadout.Summary,
+                                     manage: Boolean, nextStage: Boolean, engineering: CompoundTag, inlineQueue: Boolean): Int {
+        var y = start
+        val id = node.id
+        fun operation(control: String, title: Component, command: Command, count: Int, allowed: Boolean, priority: Boolean = false) {
+            val enabled = manage && allowed && sync.response(command)?.pending() != true
+            button(g, control, x, y, width, title, enabled, clip = body,
+                state = operationState(command, id, control, enabled)) { submit(command, id, count, priority, control) }
+            y += 16
+        }
+        if (node.technology.growth() > 0 && node.status != "complete") {
+            operation("research_batch_$id", label("v4.batch_cost", summary.batch.coerceAtLeast(1), format(summary.batchCost)),
+                Command.EVOLUTION_RESEARCH, summary.batch, summary.batch > 1)
+            operation("research_max_$id", label("v4.max_cost", format(node.maximum), format(summary.maxCost)),
+                Command.EVOLUTION_RESEARCH, Int.MAX_VALUE, node.maximum > 0)
+        }
+        if (document) {
+            val mode = numberMode.name.lowercase(Locale.ROOT)
+            button(g, "number_format", x, y, width, label("v4.number_format", label("v4.number.$mode")), clip = body) {
+                val modes = StellarResearchTerminalNumbers.Notation.entries
+                numberMode = modes[(numberMode.ordinal + 1) % modes.size]
+            }
+            y += 16
+        }
+        if (node.queue > 0) {
+            operation("priority_$id", label("priority", node.priority), Command.EVOLUTION_QUEUE, node.queue, node.priority > 1, true)
+            if (!inlineQueue) operation("remove_$id", label("remove", node.queue), Command.EVOLUTION_QUEUE, 0, true)
+        } else if (node.status != "complete") {
+            val available = !queueFull()
+            if (!inlineQueue) operation("queue_one_$id", label("queue"), Command.EVOLUTION_QUEUE, 1, available)
+            if (node.technology.growth() > 0)
+                operation("queue_batch_$id", label("queue_batch"), Command.EVOLUTION_QUEUE, 10, available)
+        }
+        if (nextStage && node.status != "complete") operation("promote_$id", evolution("promote"), Command.EVOLUTION_PROMOTE, 0,
+            engineering.getBoolean("promote"))
+        val prerequisite = summary.conditions.firstOrNull { !it.ready && it.technology != null }?.technology
+        if (prerequisite != null && !inlineQueue) {
+            button(g, "locate_prerequisite", x, y, width, label("v4.locate"), clip = body) { focusLinked(prerequisite) }
+            y += 16
+        }
+        button(g, "structure_certification", x, y, width, evolution("engineering.title"), clip = body) {
+            returnToCertification = true
+            collapse()
+        }
+        return y + 16
+    }
+
+    private fun operationState(command: Command, id: String, control: String, available: Boolean, complete: Boolean = false): State {
+        val request = requests[command]
+        val response = sync.response(command)
+        if (request != null && response != null && request.id == id && request.control == control && request.sequence == response.request()) {
+            if (response.pending()) return State.PROCESSING
+            if (!response.successful()) return State.FAILED
+            if (motion().nowMs() - response.since() < 650) return State.COMPLETED
+        }
+        return if (complete) State.COMPLETED else if (available) State.AVAILABLE else State.DISABLED
+    }
+
+    private fun queueFull() = sync.group("evolutionResearch").getList("queue", Tag.TAG_COMPOUND.toInt()).size >=
+        StellarEvolutionProgress.MAX_QUEUE
+
+    private fun resetSheet() {
         val now = motion().nowMs()
-        detailMotion.scrollTo(0.0, now, true)
         sheetStarted = now
-        sheetPaused = null
+        simulation.reset()
+        selectedPart = null
+        lastPartClick = -1L
         sheetExploded = false
         sheetMotion.snapTo(0f)
+        sheetCamera.restore(StellarResearchCamera.Pose(0.0, 0.0, 1.0))
         traceStarted = null
         playingTrace = ""
     }
 
+    private fun resetDetails() {
+        if (readingKey.isNotEmpty()) readingPositions[readingKey] = Reading(detailPosition.offset(), readingHeight)
+        readingKey = ""
+        detailMotion.scrollTo(0.0, motion().nowMs(), true)
+        resetSheet()
+    }
+
+    private fun toggleSheet() {
+        if (sheetFullscreen) {
+            sheetFullscreen = false
+            document = documentBeforeSheet
+        } else {
+            documentBeforeSheet = document
+            document = true
+            sheetFullscreen = true
+        }
+    }
+
+    private fun focusLinked(id: String) {
+        if (id !in canvas.graph.byId) return
+        if (document && mode != View.SYSTEM) {
+            canvas.focusRelated(id, null)
+            selectedCue()
+            return
+        }
+        document = false
+        if (mode == View.SYSTEM) setView(View.ENGINEERING)
+        canvas.pathEnabled = true
+        val layout = viewLayout
+        val anchor = if (layout?.floating == true) layout.right?.left?.times(.5) else null
+        canvas.focusRelated(id, anchor)
+        selectedCue()
+    }
+
     private fun finishDetails(g: GuiGraphics, body: ResearchArea, lastRow: Int) {
         detailBody = body
-        detailPosition.resize(body.height, (lastRow + detailsScroll - body.top).coerceAtLeast(0.0))
+        val content = (lastRow + detailsScroll - body.top).coerceAtLeast(0.0)
+        if (readingHeight != content || readingViewport != body.height) {
+            readingHeight = content
+            readingViewport = body.height
+            detailPosition.resize(body.height, content)
+        }
         if (detailPosition.maxOffset() <= 0) return
         val height = body.height.toInt()
         val top = body.top.toInt() + detailPosition.thumbTop(height)
         val x = body.right.toInt() + 1
         g.fill(x, body.top.toInt(), x + 2, body.bottom.toInt(), 0x263f7b9d)
         g.fill(x, top, x + 2, top + detailPosition.thumbHeight(height), CYAN)
+        if (detailPosition.offset() > .5)
+            g.fill(body.left.toInt(), body.top.toInt(), body.right.toInt(), body.top.toInt() + 1, 0xff536c78.toInt())
+        if (detailPosition.offset() < detailPosition.maxOffset() - .5)
+            g.fill(body.left.toInt(), body.bottom.toInt() - 1, body.right.toInt(), body.bottom.toInt(), 0xff536c78.toInt())
     }
 
     private fun drawMinimap(g: GuiGraphics, layout: Layout, prior: ResearchArea?) {
@@ -1700,10 +2695,7 @@ internal class StellarResearchWorkspace(
 
     fun press(x: Double, y: Double, button: Int) {
         if (closing) return
-        if (presented < .30f) {
-            opening.snapTo(1f)
-            stopEntranceSound()
-        }
+        if (skipStartup() || !inputReady) return
         if (button == 1 && mapBounds?.contains(x, y) == true) {
             largeMap = !largeMap
             return
@@ -1725,6 +2717,23 @@ internal class StellarResearchWorkspace(
                 } else if (hit.id.startsWith("research_") || hit.id.startsWith("promote")) {
                     StarLifterTerminalSounds.TREE_GATE.research(1f)
                 }
+                return
+            }
+            val body = detailBody
+            if (body != null && x in body.right..body.right + 4 && y in body.top..<body.bottom &&
+                detailPosition.beginDrag(y - body.top, body.height.toInt())) {
+                detailMotion.synchronize()
+                return
+            }
+            val desk = engineeringLayout
+            if (desk != null && desk.inspector != null && !desk.floatingInspector &&
+                y in desk.center.top..<desk.center.bottom && kotlin.math.abs(desk.inspector.left - x) <= 4) {
+                panelDrag = PanelDrag(false, rightFraction)
+                return
+            }
+            if (timelineTrack?.contains(x, y) == true && desk?.inspector?.contains(x, y) != true) {
+                timelineDrag = simulation.time
+                seekSimulation(x)
                 return
             }
             val panes = viewLayout
@@ -1751,6 +2760,13 @@ internal class StellarResearchWorkspace(
                 return
             }
         }
+        if (engineeringLayout != null) {
+            if (engineeringLayout?.inspector?.contains(x, y) != true && sheetViewport?.contains(x, y) == true) {
+                if (button == 0 || button == 2) sheetCamera.begin(motion().nowMs())
+                if (button == 1) diagramBoxOrigin = x to y
+            }
+            return
+        }
         if (covered(x, y)) return
         if (mode == View.SYSTEM && y >= (viewLayout?.area?.top ?: 64.0)) {
             if ((button == 0 || button == 2) && systemViewport?.contains(x, y) == true) {
@@ -1770,21 +2786,57 @@ internal class StellarResearchWorkspace(
     }
 
     fun drag(x: Double, y: Double, button: Int, dx: Double, dy: Double) {
+        if (!inputReady) return
         if (closing || pressed != null) return
         val resized = panelDrag
         if (button == 0 && resized != null) {
             val width = Minecraft.getInstance().window.guiScaledWidth.toDouble()
             if (resized.left) leftFraction = ((x - 6) / width).coerceIn(.12, .17)
-            else rightFraction = ((width - 6 - x) / width).coerceIn(.20, .26)
+            else rightFraction = ((width - 6 - x) / width).coerceIn(.20, .39)
             return
         }
-        if (systemCamera.dragging) systemCamera.drag(dx, dy, motion().nowMs())
+        val body = detailBody
+        if (timelineDrag != null) seekSimulation(x)
+        else if (diagramBoxOrigin != null && button == 1) {
+            val view = sheetViewport ?: return
+            val (fromX, fromY) = diagramBoxOrigin ?: return
+            val toX = x.coerceIn(view.left, view.right)
+            val toY = y.coerceIn(view.top, view.bottom)
+            diagramBox = ResearchArea(minOf(fromX, toX), minOf(fromY, toY), maxOf(fromX, toX), maxOf(fromY, toY))
+        } else if (detailPosition.dragging() && body != null) {
+            detailPosition.dragTo(y - body.top, body.height.toInt())
+            detailMotion.synchronize()
+        } else if (sheetCamera.dragging) schematicView?.let { sheetCamera.drag(dx / it.unit, dy / it.unit, motion().nowMs()) }
+        else if (systemCamera.dragging) systemCamera.drag(dx, dy, motion().nowMs())
         else if (button == 0 && mapDrag != null) mapBounds?.let { moveMap(it, x, y) }
         else canvas.drag(button, dx, dy)
     }
 
     fun release(x: Double, y: Double, button: Int) {
+        if (!inputReady) return
         if (closing) return
+        if (button == 0 && timelineDrag != null) {
+            seekSimulation(x)
+            timelineDrag = null
+            return
+        }
+        if (button == 1 && diagramBoxOrigin != null) {
+            val selection = diagramBox
+            val view = schematicView
+            if (selection != null && view != null && selection.width >= 8 && selection.height >= 8) {
+                val scale = sheetCamera.pose.scale * minOf(view.viewport.width / selection.width, view.viewport.height / selection.height)
+                sheetCamera.focus(sheetCamera.worldX(view.cameraSpace, view.localX(selection.cx)),
+                    sheetCamera.worldY(view.cameraSpace, view.localY(selection.cy)), scale.coerceIn(.30, 3.0), reduced())
+            }
+            diagramBox = null
+            diagramBoxOrigin = null
+            return
+        }
+        if (button == 0 && detailPosition.endDrag()) return
+        if ((button == 0 || button == 2) && sheetCamera.dragging) {
+            sheetCamera.release(motion().nowMs(), true)
+            return
+        }
         if (systemCamera.dragging) {
             systemCamera.release(motion().nowMs(), reduced())
             return
@@ -1805,16 +2857,30 @@ internal class StellarResearchWorkspace(
             }
             return
         }
+        if (engineeringLayout != null) return
         val selection = canvas.selected
-        canvas.release(if (covered(x, y)) -1.0 else x, y, button)
+        canvas.release(if (covered(x, y)) -1.0 else x, y, button) {
+            document = true
+            canvas.close()
+        }
         if (canvas.selected != selection) selectedCue()
     }
 
     fun scroll(x: Double, y: Double, delta: Double) {
-        if (closing) return
+        if (closing || skipStartup() || !inputReady) return
+        engineeringLayout?.let { desk ->
+            val now = motion().nowMs()
+            when {
+                desk.inspector?.contains(x, y) == true -> inspectionMotion.scrollBy(-delta * 30, now, reduced())
+                sheetViewport?.contains(x, y) == true -> zoomSheet(delta, x, y)
+                detailBody?.contains(x, y) == true -> detailMotion.scrollBy(-delta * 30, now, reduced())
+            }
+            return
+        }
         val info = viewLayout
         if (info?.right?.contains(x, y) == true) {
-            if (detailBody?.contains(x, y) == true) detailMotion.scrollBy(-delta * 30, motion().nowMs(), reduced())
+            if (sheetFullscreen && sheetViewport?.contains(x, y) == true) zoomSheet(delta, x, y)
+            else if (detailBody?.contains(x, y) == true) detailMotion.scrollBy(-delta * 30, motion().nowMs(), reduced())
         } else if (info?.left?.contains(x, y) == true) {
             leftScroll = (leftScroll - (delta * 27).roundToInt()).coerceIn(0, leftOverflow)
         } else {
@@ -1831,10 +2897,23 @@ internal class StellarResearchWorkspace(
 
     fun key(key: Int, scan: Int, modifiers: Int) {
         if (closing) return
+        if (!inputReady && key == GLFW.GLFW_KEY_ESCAPE) {
+            collapse()
+            return
+        }
+        if (startup.active) {
+            if (key == GLFW.GLFW_KEY_TAB || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_SPACE ||
+                key in GLFW.GLFW_KEY_RIGHT..GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_HOME ||
+                key == GLFW.GLFW_KEY_N || key == GLFW.GLFW_KEY_F || key == GLFW.GLFW_KEY_G ||
+                key == GLFW.GLFW_KEY_I || key == GLFW.GLFW_KEY_EQUAL || key == GLFW.GLFW_KEY_MINUS ||
+                key == GLFW.GLFW_KEY_KP_ADD || key == GLFW.GLFW_KEY_KP_SUBTRACT) skipStartup()
+            return
+        }
+        if (!inputReady) return
         if (key in GLFW.GLFW_KEY_RIGHT..GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_HOME ||
             key == GLFW.GLFW_KEY_N || key == GLFW.GLFW_KEY_EQUAL || key == GLFW.GLFW_KEY_MINUS ||
             key == GLFW.GLFW_KEY_KP_ADD || key == GLFW.GLFW_KEY_KP_SUBTRACT) presentation.cameraTaken = true
-        if (canvas.key(key, scan, modifiers)) return
+        if (!document && canvas.key(key, scan, modifiers)) return
         when (key) {
             GLFW.GLFW_KEY_ESCAPE -> {
                 val map = mapDrag
@@ -1842,17 +2921,29 @@ internal class StellarResearchWorkspace(
                 if (contextMenu != null) {
                     contextMenu = null
                     StarLifterTerminalSounds.TREE_BACK.research(1f)
-                } else if (systemCamera.cancel()) return
+                } else if (timelineDrag != null) {
+                    simulation.seek(requireNotNull(timelineDrag), simulationDuration)
+                    timelineDrag = null
+                } else if (diagramBoxOrigin != null) {
+                    diagramBoxOrigin = null
+                    diagramBox = null
+                }
+                else if (detailPosition.cancelDrag()) detailMotion.synchronize()
+                else if (systemCamera.cancel()) return
                 else if (resizing != null) {
                     if (resizing.left) leftFraction = resizing.original else rightFraction = resizing.original
                     panelDrag = null
                 } else if (map != null) {
                     canvas.camera.restore(map)
                     mapDrag = null
-                } else if (skipPresentation()) return
+                } else if (pressed != null) {
+                    pressed = null
+                } else if (sheetCamera.cancel()) return
+                else if (sheetFullscreen) toggleSheet()
+                else if (executionMenu) executionMenu = false
+                else if (skipPresentation()) return
                 else if (document) {
-                    document = false
-                    resetDetails()
+                    if (mode == View.SYSTEM) document = false else closeEngineeringWorkspace()
                     StarLifterTerminalSounds.TREE_BACK.research(1f)
                 } else if (viewLayout?.floating == true && floatingPane != null) {
                     floatingPane = null
@@ -1870,19 +2961,21 @@ internal class StellarResearchWorkspace(
                 Minecraft.getInstance().narrator.sayNow(next.text)
             }
             GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_SPACE -> {
-                if (presented < .99f) {
-                    opening.snapTo(1f)
-                    stopEntranceSound()
-                } else buttons.firstOrNull { it.id == focused && it.active }?.let(::activate)
+                buttons.firstOrNull { it.id == focused && it.active }?.let {
+                    keyboardPressed = it.id
+                    keyboardPressUntil = motion().nowMs() + 115
+                    activate(it)
+                }
             }
-            GLFW.GLFW_KEY_LEFT -> canvas.navigate(-1, 0)
-            GLFW.GLFW_KEY_RIGHT -> canvas.navigate(1, 0)
-            GLFW.GLFW_KEY_UP -> canvas.navigate(0, -1)
-            GLFW.GLFW_KEY_DOWN -> canvas.navigate(0, 1)
-            GLFW.GLFW_KEY_EQUAL, GLFW.GLFW_KEY_KP_ADD -> zoom(1.0)
-            GLFW.GLFW_KEY_MINUS, GLFW.GLFW_KEY_KP_SUBTRACT -> zoom(-1.0)
+            GLFW.GLFW_KEY_LEFT -> if (!document) canvas.navigate(-1, 0) else Unit
+            GLFW.GLFW_KEY_RIGHT -> if (!document) canvas.navigate(1, 0) else Unit
+            GLFW.GLFW_KEY_UP -> if (!document) canvas.navigate(0, -1) else detailMotion.scrollBy(-20.0, motion().nowMs(), reduced())
+            GLFW.GLFW_KEY_DOWN -> if (!document) canvas.navigate(0, 1) else detailMotion.scrollBy(20.0, motion().nowMs(), reduced())
+            GLFW.GLFW_KEY_EQUAL, GLFW.GLFW_KEY_KP_ADD -> if (schematicView != null) zoomSheet(1.0) else if (!document) zoom(1.0)
+            GLFW.GLFW_KEY_MINUS, GLFW.GLFW_KEY_KP_SUBTRACT -> if (schematicView != null) zoomSheet(-1.0) else if (!document) zoom(-1.0)
             GLFW.GLFW_KEY_HOME -> {
-                if (mode == View.SYSTEM) systemCamera.focus(0.0, 0.0, 1.0)
+                if (schematicView != null) sheetCamera.focus(0.0, 0.0, 1.0, reduced())
+                else if (mode == View.SYSTEM) systemCamera.focus(0.0, 0.0, 1.0)
                 else if (modifiers and GLFW.GLFW_MOD_SHIFT != 0) canvas.focusResearch() else canvas.overview()
                 StarLifterTerminalSounds.TREE_CENTER.research(1f)
             }
@@ -1894,11 +2987,20 @@ internal class StellarResearchWorkspace(
             GLFW.GLFW_KEY_G -> setView(View.entries[(mode.ordinal + 1) % View.entries.size])
             GLFW.GLFW_KEY_D -> if (mode == View.ENGINEERING) cycleScope()
             GLFW.GLFW_KEY_S -> cycleFilter()
-            GLFW.GLFW_KEY_I -> immersive = !immersive
+            GLFW.GLFW_KEY_I -> if (document && mode != View.SYSTEM) toggleSheet() else immersive = !immersive
         }
     }
 
-    fun typed(code: Char, modifiers: Int) { if (!closing) canvas.typed(code, modifiers) }
+    private fun skipStartup(): Boolean {
+        if (!startup.skip()) return false
+        stopEntranceSound()
+        suppressStartupAudio = true
+        buttons.clear()
+        StarLifterProfile.mark("stellar.research.startup.skip")
+        return true
+    }
+
+    fun typed(code: Char, modifiers: Int) { if (!closing && inputReady && !document) canvas.typed(code, modifiers) }
 
     fun pointer(x: Int, y: Int) {
         mouseX = x
@@ -1915,6 +3017,12 @@ internal class StellarResearchWorkspace(
         mapDrag = null
         canvas.camera.cancel()
         systemCamera.cancel()
+        sheetCamera.cancel()
+        timelineDrag?.let { simulation.seek(it, simulationDuration) }
+        timelineDrag = null
+        diagramBox = null
+        diagramBoxOrigin = null
+        if (detailPosition.cancelDrag()) detailMotion.synchronize()
         pressed = null
     }
 
@@ -1977,8 +3085,9 @@ internal class StellarResearchWorkspace(
         }
     }
 
-    private fun submit(command: Command, id: String, number: Int, priority: Boolean = false) {
+    private fun submit(command: Command, id: String, number: Int, priority: Boolean = false, control: String = "") {
         if (sync.submit(command, priority, id, number, 0)) {
+            sync.response(command)?.let { requests[command] = Request(it.request(), id, control) }
             StarLifterTerminalSounds.TREE_SUBMIT.research(1f)
         }
     }
@@ -2018,7 +3127,7 @@ internal class StellarResearchWorkspace(
             button.id.startsWith("research_") || button.id.startsWith("promote_") ||
                 button.id.startsWith("queue_") || button.id.startsWith("remove_") ||
                 button.id.startsWith("priority_") -> Unit
-            else -> StarLifterTerminalSounds.TREE_SELECT.research(1f)
+            else -> playControlSound(StarLifterTerminalSounds.TREE_SELECT)
         }
         button.onClick()
     }
@@ -2056,11 +3165,32 @@ internal class StellarResearchWorkspace(
         entranceSound = null
     }
 
+    private fun zoomSheet(delta: Double, x: Double? = null, y: Double? = null) {
+        schematicView?.let {
+            sheetCamera.zoom(it.cameraSpace, it.localX(x ?: it.viewport.cx), it.localY(y ?: it.viewport.cy),
+                delta, reduced() || budget.quality == 0, .30)
+        }
+    }
+
+    private fun seekSimulation(x: Double) {
+        val track = timelineTrack ?: return
+        simulation.seek((x - track.left) / track.width * simulationDuration, simulationDuration)
+    }
+
+    private fun playControlSound(sound: StarLifterTerminalSounds = StarLifterTerminalSounds.NAVIGATE, pitch: Float = 1f) {
+        val now = motion().nowMs()
+        if (now < nextControlSound && (sound == StarLifterTerminalSounds.NAVIGATE ||
+                sound == StarLifterTerminalSounds.TREE_SELECT)) return
+        nextControlSound = now + 90
+        sound.research(pitch)
+    }
+
     private var mouseX = -1
     private var mouseY = -1
 
     private fun button(g: GuiGraphics, id: String, x: Int, y: Int, w: Int, title: Component, enabled: Boolean = true,
                        marked: Boolean = false, clip: ResearchArea? = null, height: Int = 14, quiet: Boolean = false,
+                       state: State = State.IDLE, progress: Float? = null, iconOnly: Boolean = false,
                        action: () -> Unit) {
         if (w < 4) return
         val area = area(x, y, w, height)
@@ -2068,26 +3198,18 @@ internal class StellarResearchWorkspace(
             minOf(area.right, clip.right), minOf(area.bottom, clip.bottom))
         if (hit.height <= 0 || hit.width <= 0) return
         val hover = hit.contains(mouseX.toDouble(), mouseY.toDouble())
-        val hot = enabled && (hover || focused == id)
-        val theme = materials().theme()
-        if (quiet) {
-            if (hot) g.fill(x, y + height - 1, x + w, y + height, theme.accent(CYAN))
-            buttons.add(Button(id, hit, title, enabled, action))
-            return
+        val active = enabled && state.actionable
+        val focus = active && focused == id
+        val down = active && (pressed == id && hover || keyboardPressed == id && frameMillis < keyboardPressUntil)
+        val visual = controlMotion.state(active, marked, hover, focus, down, state)
+        val inset = controlMotion.draw(g, id, x, y, w, height, visual, focus, down, marked, progress, quiet)
+        val textWidth = w - inset - 2
+        if (!quiet && !iconOnly && textWidth >= 9) {
+            line(g, title, x + inset, y + ((height - 8) / 2).coerceIn(0, 3) + if (down) 1 else 0, textWidth,
+                if (active || state == State.COMPLETED || state == State.PROCESSING) BRIGHT else MUTED)
         }
-        val material = theme.controlFill(when {
-            pressed == id -> 0xf033526b.toInt()
-            hot -> 0xea263d53.toInt()
-            marked -> 0xeb1d3548.toInt()
-            else -> 0xc0152536.toInt()
-        }, if (hot || marked) .16f else 0f)
-        val footer = StellarResearchGraphRenderer.alpha(material, if (hot || marked) 175 else 105)
-        g.fillGradient(x, y, x + w - 2, y + height, material, footer)
-        if (hot || marked) g.fill(x, y + 1, x + 1, y + height - 1, theme.accent(CYAN))
-        if (focused == id) g.renderOutline(x, y, w, height, theme.accent(GOLD))
-        line(g, title, x + 4, y + ((height - 8) / 2).coerceIn(0, 3), w - 8, if (enabled) BRIGHT else MUTED)
-        if (hover && Minecraft.getInstance().font.width(title) > w - 6) tooltip = title
-        buttons.add(Button(id, hit, title, enabled, action))
+        if (!quiet && hover && (iconOnly || textWidth < 9 || Minecraft.getInstance().font.width(title) > textWidth)) tooltip = title
+        buttons.add(Button(id, hit, title, active, action))
     }
 
     private fun line(g: GuiGraphics, text: Component, x: Int, y: Int, width: Int, color: Int) {
@@ -2133,10 +3255,13 @@ internal class StellarResearchWorkspace(
     }
 
     private fun scissor(g: GuiGraphics, bounds: ResearchArea, draw: () -> Unit) {
+        // ResearchInk submits directly to the GUI buffer. Flush before its scissor changes.
+        g.flush()
         g.enableScissor(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt())
         val previous = textClip
         textClip = bounds
         try { draw() } finally {
+            g.flush()
             textClip = previous
             g.disableScissor()
         }
@@ -2149,6 +3274,9 @@ internal class StellarResearchWorkspace(
     }
 
     companion object {
+        private val INSPECTOR_PRIMARY = listOf(Details.OVERVIEW, Details.TECHNICAL, Details.MODIFIERS, Details.CONDITIONS)
+        private val INSPECTOR_SECONDARY = listOf(Details.SCHEMATIC, Details.RELATED, Details.HISTORY)
+        private val CAPACITY_METRICS = setOf("theoretical", "actual", "parallel", "parallel_before_stage_limit")
         private val OMEGA_PATH = doubleArrayOf(-1.0,.83, -.32,.83, -.64,.36, -.83,-.1, -.77,-.47, -.58,-.77,
             -.3,-.95, 0.0,-1.0, .3,-.95, .58,-.77, .77,-.47, .83,-.1, .64,.36, .32,.83, 1.0,.83)
         const val BRIGHT = 0xffe9f0fc.toInt()
@@ -2167,13 +3295,8 @@ internal class StellarResearchWorkspace(
         fun stage(value: Int) = StellarEvolutionCommands.stageName(value)
         fun roman(value: Int) = listOf("—", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ").getOrElse(value) { "—" }
         fun format(amount: Any) = String.format(Locale.ROOT, "%,d", amount)
-        fun compact(amount: BigInteger): String {
-            val digits = amount.abs().toString()
-            if (digits.length <= 7) return format(amount)
-            val fractional = digits.substring(1, 4).trimEnd('0')
-            val first = if (amount.signum() < 0) "-${digits.first()}" else digits.first().toString()
-            return (if (fractional.isEmpty()) first else "$first.$fractional") + "e" + (digits.length - 1)
-        }
+        fun compact(amount: BigInteger): String =
+            StellarResearchTerminalNumbers.display(amount, StellarResearchTerminalNumbers.Notation.AUTO)
         fun lines(vararg values: Component): Component {
             val text = Component.empty()
             for ((index, value) in values.withIndex()) {

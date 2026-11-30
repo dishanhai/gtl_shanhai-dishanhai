@@ -188,6 +188,7 @@ final class StarLifterCamera {
     float yaw() { return yaw.value(); }
     float pitch() { return pitch.value(); }
     float zoom() { return zoom.value(); }
+    float targetZoom() { return zoom.target(); }
     float panX() { return panX.value(); }
     float panY() { return panY.value(); }
     void close() { for (var track : tracks) track.close(); }

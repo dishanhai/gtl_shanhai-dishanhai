@@ -16,7 +16,6 @@ import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
@@ -24,6 +23,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.io.IOException;
@@ -36,7 +36,7 @@ import static org.lwjgl.opengl.GL33.glBindSampler;
 
 /** Reuses the world meshes and effects in an isolated render target. */
 public final class StarLifterTerminalPreview {
-    private static final Storage INLINE = new Storage(), FULLSCREEN = new Storage();
+    private static final Storage INLINE = new Storage(), FULLSCREEN = new Storage(), ARCHIVE = new Storage();
     private static final float[] CLEAR_COLOR = {0, 0, 0, 0}, CLEAR_DEPTH = {1};
     private static ShaderInstance composite, observation;
     private static Storage presented;
@@ -56,7 +56,16 @@ public final class StarLifterTerminalPreview {
                        StarLifterVisualState visual, double ringTicks, double gameTick,
                        float fitSpan, float light, float bootExposure, float bootScan, float fieldOfView,
                        float selection, float selectionSweep, float engineering, float projectionMix,
-                       StarLifterInstallation installation, int materialTier) {
+                       StarLifterInstallation installation, int materialTier, float explosion) {
+        public View(float yaw, float pitch, float zoom, float panX, float panY, float heading,
+                    double ticks, int ring, boolean isolate, float stellar, float transport, StarLifterMotion quality,
+                    StarLifterVisualState visual, double ringTicks, double gameTick, float fitSpan, float light,
+                    float bootExposure, float bootScan, float fieldOfView, float selection, float selectionSweep,
+                    float engineering, float projectionMix, StarLifterInstallation installation, int materialTier) {
+            this(yaw, pitch, zoom, panX, panY, heading, ticks, ring, isolate, stellar, transport, quality, visual,
+                    ringTicks, gameTick, fitSpan, light, bootExposure, bootScan, fieldOfView, selection, selectionSweep,
+                    engineering, projectionMix, installation, materialTier, 0);
+        }
         public View(float yaw, float pitch, float zoom, float panX, float panY, float heading,
                     double ticks, int ring, boolean isolate, float stellar, float transport, StarLifterMotion quality,
                     StarLifterVisualState visual, double ringTicks, double gameTick,
@@ -69,9 +78,23 @@ public final class StarLifterTerminalPreview {
 
         boolean starOnly() { return stellar >= .995f; }
         boolean perspective() { return projectionMix > 0 && fieldOfView > 0; }
+        float ringOffset(int index) { return (index - (StarLifterGeometry.RINGS.size() - 1) / 2f) * explosion * .61f; }
     }
 
     private StarLifterTerminalPreview() {}
+
+    @FunctionalInterface
+    public interface ArchiveEquipmentMesh {
+        void quad(int tier, StarLifterGeometry.Surface surface, Point a, Point b, Point c, Point d);
+    }
+
+    public static void archiveEquipment(int ring, ArchiveEquipmentMesh mesh) {
+        StarLifterRig.archiveEquipment(ring, mesh);
+    }
+
+    public static boolean archiveReady() {
+        return observation != null;
+    }
 
     private static final class Storage {
         final StarLifterPreviewSamples samples = new StarLifterPreviewSamples();
@@ -146,6 +169,23 @@ public final class StarLifterTerminalPreview {
     public static void draw(GuiGraphics graphics, float x, float y, float w, float h, View view, Vec3 fault,
                             float mx, float my, boolean fullscreen, float reserveWidth, float reserveHeight,
                             float qualityWidth, float qualityHeight) {
+        draw(graphics, x, y, w, h, view, fault, mx, my, fullscreen ? FULLSCREEN : INLINE,
+                reserveWidth, reserveHeight, qualityWidth, qualityHeight);
+    }
+
+    public static void drawArchive(GuiGraphics graphics, float x, float y, float w, float h, View view, float mx, float my) {
+        draw(graphics, x, y, w, h, view, null, mx, my, ARCHIVE, w, h, w, h);
+    }
+
+    public static void drawArchive(GuiGraphics graphics, float x, float y, float w, float h,
+                                   View view, float mx, float my, float reserveWidth, float reserveHeight) {
+        draw(graphics, x, y, w, h, view, null, mx, my, ARCHIVE,
+                reserveWidth, reserveHeight, reserveWidth, reserveHeight);
+    }
+
+    private static void draw(GuiGraphics graphics, float x, float y, float w, float h, View view, Vec3 fault,
+                             float mx, float my, Storage storage, float reserveWidth, float reserveHeight,
+                             float qualityWidth, float qualityHeight) {
         graphics.flush();
         var window = Minecraft.getInstance().getWindow();
         double densityX = (double) window.getWidth() / window.getGuiScaledWidth();
@@ -156,15 +196,15 @@ public final class StarLifterTerminalPreview {
         }
         double budgetPixels = qualityWidth * densityX * qualityHeight * densityY;
         float scale = switch (view.quality) {
-            case MINIMAL -> .8f;
+            case MINIMAL -> storage == ARCHIVE ? 1 : .8f;
             case FULL -> (float) Math.clamp(Math.sqrt(8_294_400d / budgetPixels), 1, 2);
             default -> 1;
         };
         int desiredWidth = pixels(w, densityX * scale), desiredHeight = pixels(h, densityY * scale);
         int storageWidth = pixels(Math.max(w, reserveWidth), densityX * scale);
         int storageHeight = pixels(Math.max(h, reserveHeight), densityY * scale);
-        int desiredSamples = scale != 1 ? 0 : Math.min(budgetPixels > 2_400_000 ? 0 : budgetPixels > 1_000_000 ? 2 : 4, sampleLimit);
-        var storage = fullscreen ? FULLSCREEN : INLINE;
+        int desiredSamples = scale != 1 || storage == ARCHIVE && view.quality == StarLifterMotion.MINIMAL ? 0
+                : Math.min(budgetPixels > 2_400_000 ? 0 : budgetPixels > 1_000_000 ? 2 : 4, sampleLimit);
         boolean allocate = !storage.fits(storageWidth, storageHeight, desiredSamples);
         float aspect = w / h;
         boolean viewChanged = !view.equals(rendered) || aspect != renderedAspect;
@@ -236,11 +276,42 @@ public final class StarLifterTerminalPreview {
         return rendered == null ? -1 : pick(rendered, x, y);
     }
 
+    public record GuidePart(int ring, StarLifterGeometry.Surface surface) {}
+
+    public static GuidePart pickGuidePart(float x, float y) {
+        var hit = rendered == null ? null : hit(rendered, x, y);
+        return hit == null ? null : new GuidePart(hit.ring(), hit.surface());
+    }
+
+    /** Project baked mesh positions and retain a position only when its surface is the nearest ray hit. */
+    public static Vector3f guideAnchor(GuidePart part) {
+        if (rendered == null || rendered.starOnly() || part.ring() < 0 || part.ring() >= StarLifterGeometry.RINGS.size()
+                || rendered.isolate() && part.ring() != rendered.ring()) return null;
+        var ring = StarLifterGeometry.RINGS.get(part.ring()).orientation(rendered.ringTicks());
+        var heading = new Quaternionf().rotateY((float) Math.toRadians(rendered.heading()));
+        for (var point : StarLifterRingPicking.anchors(part.ring(), part.surface())) {
+            var world = heading.transform(ring.transform(new Vector3f(point)).add(0, rendered.ringOffset(part.ring()), 0));
+            var projected = PROJECTION.transformProject(CAMERA.transformPosition(new Vector3f(world)));
+            float x = (projected.x + 1) * .5f, y = (1 - projected.y) * .5f;
+            if (x < .04f || x > .96f || y < .05f || y > .95f || Math.abs(projected.z) > 1) continue;
+            var origin = INVERSE.transformProject(new Vector3f(2 * x - 1, 1 - 2 * y, -1));
+            var hit = hit(rendered, x, y);
+            if (hit != null && hit.ring() == part.ring() && hit.surface() == part.surface()
+                    && Math.abs(hit.distance() - origin.distance(world)) < .012f) return new Vector3f(x, y, rendered.zoom());
+        }
+        return null;
+    }
+
     private static int pick(View view, float x, float y) {
-        if (view.starOnly() || x < 0 || x >= 1 || y < 0 || y >= 1) return -1;
+        var hit = hit(view, x, y);
+        return hit == null ? -1 : hit.ring();
+    }
+
+    private static StarLifterRingPicking.Hit hit(View view, float x, float y) {
+        if (view.starOnly() || x < 0 || x >= 1 || y < 0 || y >= 1) return null;
         var origin = INVERSE.transformProject(new Vector3f(2 * x - 1, 1 - 2 * y, -1));
         var end = INVERSE.transformProject(new Vector3f(2 * x - 1, 1 - 2 * y, 1));
-        return StarLifterRingPicking.pick(origin, end.sub(origin).normalize(), view);
+        return StarLifterRingPicking.hit(origin, end.sub(origin).normalize(), view);
     }
 
     private static void render(View view, Storage storage, StarLifterProfile profile,
@@ -403,18 +474,22 @@ public final class StarLifterTerminalPreview {
                 var up = normal.cross(right);
                 int links = connection(pos, right, face, symbol) | connection(pos, right.scale(-1), face, symbol) << 1
                         | connection(pos, up, face, symbol) << 2 | connection(pos, up.scale(-1), face, symbol) << 3;
-                right = right.multiply(width, 1, width);
-                up = up.multiply(width, 1, width);
-                var corner = new Vec3(x, y, z).add(normal.multiply(width, 1, width)
-                        .subtract(right).subtract(up).scale(.5));
+                var center = new Vec3(x, y, z).add(normal.multiply(width, 1, width).scale(.5));
                 int role = fixtureArt(symbol, face);
                 int detail = Math.min(cell.distance(), 127) << 9 | links << 5 | role;
-                float u = (float) ((1 - width) * .5);
-                float v = face.getAxis().isVertical() ? u : 0;
-                fixedVertex(builder, corner, u, 1 - v, normal, cell.slot(), detail);
-                fixedVertex(builder, corner.add(right), 1 - u, 1 - v, normal, cell.slot(), detail);
-                fixedVertex(builder, corner.add(right).add(up), 1 - u, v, normal, cell.slot(), detail);
-                fixedVertex(builder, corner.add(up), u, v, normal, cell.slot(), detail);
+                String profile = face.getAxis().isVertical() ? (symbol == 'M' ? "latch_cap" : "cap")
+                        : role == 13 ? "armor" : StarLifterMaterialRender.product(role);
+                for (var quad : StarLifterRelief.quads(profile)) {
+                    var axis = quad.normal();
+                    var shade = normal.scale(axis.z).add(right.scale(axis.x)).subtract(up.scale(axis.y));
+                    int relief = 16 | face.get3DDataValue() | (quad.wall() ? 8 : 0);
+                    for (var vertex : quad.vertices()) {
+                        float u = (float) vertex.x / 16, v = (float) vertex.y / 16;
+                        var point = center.add(right.scale(u - .5)).add(up.scale(.5 - v));
+                        fixedVertex(builder, point, quad.wall() ? .03125f : u, quad.wall() ? .03125f : v,
+                                shade, cell.slot(), detail, (int) vertex.z, relief);
+                    }
+                }
             }
         }
     }
@@ -430,9 +505,11 @@ public final class StarLifterTerminalPreview {
         char product = Character.toUpperCase(symbol);
         if (face.getAxis().isHorizontal()) return product - 'B';
         return switch (product) {
+            case 'B' -> 22;
             case 'F' -> 18;
-            case 'J' -> face == Direction.UP ? 14 : 17;
+            case 'J' -> 24;
             case 'K' -> face == Direction.UP ? 16 : 17;
+            case 'M' -> 23;
             default -> product - 'B';
         };
     }
@@ -450,10 +527,11 @@ public final class StarLifterTerminalPreview {
         return (neighbor ? !inset : inset || routedEdge) ? 1 : 0;
     }
 
-    private static void fixedVertex(BufferBuilder builder, Vec3 pos, float u, float v, Vec3 normal, int slot, int detail) {
+    private static void fixedVertex(BufferBuilder builder, Vec3 pos, float u, float v, Vec3 normal, int slot, int detail,
+                                    int depth, int relief) {
         var point = point(pos);
         builder.vertex(point.x(), point.y(), point.z()).color(210, 210, 210, 255).uv(u, v).overlayCoords(slot, detail)
-                .uv2(LightTexture.FULL_BRIGHT).normal((float) normal.x, (float) normal.y, (float) normal.z).endVertex();
+                .uv2(depth, relief).normal((float) normal.x, (float) normal.y, (float) normal.z).endVertex();
     }
 
     private static Point point(Vec3 p) {
@@ -463,6 +541,7 @@ public final class StarLifterTerminalPreview {
 
     static void release() {
         closeFrame();
+        closeArchive();
         if (fixed != null) fixed.close();
         fixed = null;
     }
@@ -479,5 +558,20 @@ public final class StarLifterTerminalPreview {
         }
         presented = null;
         rendered = null;
+    }
+
+    public static void closeArchive() {
+        if (ARCHIVE.target == null) return;
+        int read = glGetInteger(GL_READ_FRAMEBUFFER_BINDING), draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
+        try {
+            ARCHIVE.close();
+        } finally {
+            GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
+            GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw);
+        }
+        if (presented == ARCHIVE) {
+            presented = null;
+            rendered = null;
+        }
     }
 }

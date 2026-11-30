@@ -1,0 +1,28 @@
+{
+  "$schema": "ukn:schemas/knowledge_document",
+  "schemaVersion": 1,
+  "id": "gt_shanhai:star_lifter_components",
+  "title": "摘星者部件档案",
+  "department": "gt_shanhai:heavy_industries",
+  "knowledgeLevel": "K3",
+  "classification": "public",
+  "annotations": {
+    "gt_shanhai:terms/star_lifter_magnetic_coupling": {
+      "summary": "磁耦合件占用结构模板中定义的位置，在星环评级中承担稳定角色。",
+      "targets": [
+        "doc:gt_shanhai:star_lifter#magnetic-coupling",
+        "svg:gt_shanhai:guide/shared/blueprints/star_lifter_coupling.svg#magnetic-coupling",
+        "model:gt_shanhai:star_lifter#ring-4/magnet",
+        "node:gt_shanhai:star_lifter/stellar_knowledge#magnetic-coupling",
+        "flow:gt_shanhai:star_lifter/stellar_operation#formation",
+        "recipe:gt_shanhai:stellar_deconstruction/stellar_harvest",
+        "doc:gt_shanhai:star_lifter#research",
+        "demo:gt_shanhai:star_lifter#stellar_capture_demo"
+      ]
+    }
+  },
+  "content": [
+    {"type": "heading", "id": "components", "text": "星环部件"},
+    {"type": "uge:include", "src": "doc:gt_shanhai:star_lifter#magnetic-coupling"}
+  ]
+}

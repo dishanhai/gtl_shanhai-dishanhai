@@ -1,6 +1,8 @@
 package com.dishanhai.gt_shanhai.integration.jade.provider;
 
 import net.minecraft.client.gui.Font;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
 import java.text.NumberFormat;
@@ -9,9 +11,21 @@ import java.util.List;
 import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StellarJadeLayoutTest {
+    @Test
+    void hidesOnlyTheLegacyRecipeWarningForEvolution() {
+        var diagnostic = new ResourceLocation("gtl_enhancedcore", "machine_diagnostic");
+        var noRecipe = Component.translatable("gtl_enhancedcore.diagnostic.no_recipe");
+
+        assertTrue(StellarJadeProvider.isLegacyRecipeWarning(diagnostic, noRecipe));
+        assertFalse(StellarJadeProvider.isLegacyRecipeWarning(diagnostic,
+                Component.translatable("gtl_enhancedcore.diagnostic.energy")));
+        assertFalse(StellarJadeProvider.isLegacyRecipeWarning(new ResourceLocation("gt_shanhai", "stellar_evolution"), noRecipe));
+    }
+
     @Test
     void limitsBothDimensionsInGameGuiCoordinates() {
         for (int[] viewport : new int[][]{{426, 240}, {960, 540}, {1280, 720}, {1720, 720}, {1920, 1080}}) {

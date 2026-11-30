@@ -18,7 +18,7 @@
     {"name": "Wave", "type": "float", "count": 4, "values": [1,-1,0,1]},
     {"name": "Nodes", "type": "float", "count": 4, "values": [1048575,1048575,1048575,1]},
     {"name": "EngineeringTier", "type": "float", "count": 1, "values": [1]},
-    {"name": "Spectrum", "type": "int", "count": 1, "values": [0]},
+    {"name": "SpectralColor", "type": "float", "count": 3, "values": [0.69,0.82,1]},
     {"name": "SurfaceDetail", "type": "float", "count": 1, "values": [1]},
     {"name": "CollectorFrame", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
     {"name": "ContactAngle", "type": "float", "count": 1, "values": [0]},

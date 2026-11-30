@@ -4,7 +4,7 @@ import com.dishanhai.gt_shanhai.common.ae2.PatternByproductOrder;
 import com.dishanhai.gt_shanhai.common.item.PatternRecipeTypeHelper;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 
-import dev.latvian.mods.kubejs.KubeJS;
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -54,7 +54,7 @@ public class DShanhaiItemTooltipAPI {
         if (initialized) return;
         initialized = true;
         MinecraftForge.EVENT_BUS.register(DShanhaiItemTooltipAPI.class);
-        KubeJS.LOGGER.info("[山海物品] DShanhaiItemTooltipAPI tooltip 事件已注册");
+        GTDishanhaiMod.LOGGER.info("[山海物品] DShanhaiItemTooltipAPI tooltip 事件已注册");
     }
 
     // ====== 简单注册（inline 渲染） ======
@@ -81,7 +81,7 @@ public class DShanhaiItemTooltipAPI {
         KEY_ENTRIES.remove(itemId);
         SHIFT_ONLY.put(itemId, shiftOnly);
         KEY_MODE.put(itemId, shiftOnly ? "shift" : "none");
-        KubeJS.LOGGER.info("[山海物品] 注册 tooltip: {} → {} 行 shiftOnly={}",
+        GTDishanhaiMod.LOGGER.info("[山海物品] 注册 tooltip: {} → {} 行 shiftOnly={}",
                 itemId, lines != null ? lines.length : 0, shiftOnly);
     }
 
@@ -133,7 +133,7 @@ public class DShanhaiItemTooltipAPI {
         } else {
             HINT_LINES.remove(itemId);
         }
-        KubeJS.LOGGER.info("[山海物品] 注册 key tooltip lines: {} → {} 行 key={}",
+        GTDishanhaiMod.LOGGER.info("[山海物品] 注册 key tooltip lines: {} → {} 行 key={}",
                 itemId, lines != null ? lines.length : 0, keyMode);
     }
 
@@ -199,7 +199,7 @@ public class DShanhaiItemTooltipAPI {
         } else {
             HINT_LINES.remove(itemId);
         }
-        KubeJS.LOGGER.info("[山海物品] 注册 key tooltip: {} → {} 行 key={}",
+        GTDishanhaiMod.LOGGER.info("[山海物品] 注册 key tooltip: {} → {} 行 key={}",
                 itemId, lines != null ? lines.length : 0, keyMode);
     }
 
@@ -243,7 +243,7 @@ public class DShanhaiItemTooltipAPI {
         try {
             tooltip.add(ShanhaiTextAPI.inline(autoSpaceInlineText(line)));
         } catch (Exception e) {
-            KubeJS.LOGGER.warn("[山海物品] inline 渲染失败: {} - {}", itemId, e.toString());
+            GTDishanhaiMod.LOGGER.warn("[山海物品] inline 渲染失败: {} - {}", itemId, e.toString());
             tooltip.add(Component.literal("§7" + autoSpaceInlineText(line)));
         }
     }
@@ -299,7 +299,7 @@ public class DShanhaiItemTooltipAPI {
 
     public static void registerLine(String itemId, String line) {
         ENTRIES.computeIfAbsent(itemId, k -> new ArrayList<>()).add(line);
-        KubeJS.LOGGER.info("[山海物品] registerLine: {}", itemId);
+        GTDishanhaiMod.LOGGER.info("[山海物品] registerLine: {}", itemId);
     }
 
     // ====== 全参数注册（wobble 特效，等同 TooltipEffectAPI 参数模式） ======
@@ -348,7 +348,7 @@ public class DShanhaiItemTooltipAPI {
         boolean obfu = obfuConfig != null && obfuConfig.equalsIgnoreCase("obfu:true");
         TooltipEffectRegistry.register(itemId,
                 new TooltipEffectRegistry.TooltipEffectConfig(itemId, revealSpeedMs, obfuscateCount, list, hintText, obfu, shiftOnly));
-        KubeJS.LOGGER.info("[山海物品] 注册 wobble tooltip: {} → {} 行 shiftOnly={}", itemId, lines.length, shiftOnly);
+        GTDishanhaiMod.LOGGER.info("[山海物品] 注册 wobble tooltip: {} → {} 行 shiftOnly={}", itemId, lines.length, shiftOnly);
     }
 
     // ====== 管理 ======
@@ -360,7 +360,7 @@ public class DShanhaiItemTooltipAPI {
         KEY_MODE.remove(itemId);
         HINT_LINES.remove(itemId);
         TooltipEffectRegistry.remove(itemId);
-        KubeJS.LOGGER.info("[山海物品] remove: {}", itemId);
+        GTDishanhaiMod.LOGGER.info("[山海物品] remove: {}", itemId);
     }
 
     public static void clear() {
@@ -369,7 +369,7 @@ public class DShanhaiItemTooltipAPI {
         SHIFT_ONLY.clear();
         KEY_MODE.clear();
         HINT_LINES.clear();
-        KubeJS.LOGGER.info("[山海物品] clear");
+        GTDishanhaiMod.LOGGER.info("[山海物品] clear");
     }
 
     public static String[] getEntryLines(String itemId) {

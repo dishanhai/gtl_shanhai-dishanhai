@@ -39,8 +39,14 @@ class StarLifterRingPassTest {
         var listener = CENTER.add(sample.x, sample.y, sample.z);
         assertTrue(LongStream.rangeClosed(START + 1, START + 1520)
                 .noneMatch(t -> StarLifterRingPass.crossing(installation, listener, t) != null));
-        installation.setVisual(StarLifterVisualState.IDLE.update(StarLifterVisualState.Mode.RUNNING, START, false,
-                StarLifterVisualState.FULL_RESERVE));
+        var running = StarLifterVisualState.IDLE.update(StarLifterVisualState.Mode.RUNNING, START, false,
+                StarLifterVisualState.FULL_RESERVE);
+        installation.setVisual(running);
+        assertTrue(LongStream.rangeClosed(START + 1, START + 2200)
+                .noneMatch(t -> StarLifterRingPass.crossing(installation, listener, t) != null));
+        installation.setVisual(new StarLifterVisualState(running.mode(), running.since(), running.resonance(),
+                running.reserveLevel(), running.previousReserve(), running.reserveSince(), running.power(),
+                running.lifecycle(), running.telemetry(), 2, running.ring(), running.spectrum()));
         assertTrue(LongStream.rangeClosed(START + 1, START + 2200)
                 .anyMatch(t -> StarLifterRingPass.crossing(installation, listener, t) != null));
     }

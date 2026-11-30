@@ -45,6 +45,28 @@ public final class GTStructureNative {
         return new Statistics(CALLS.sum(), COPIED_BYTES.sum(), NANOS.sum(), ABI, System.getProperty("os.arch"));
     }
 
+    /** Native document geometry, with one owned result array per batch. */
+    public static float[] guideEllipsePaths(Path directory, double[] profiles, int segments) {
+        if (!available(directory)) return null;
+        try {
+            return guideEllipsePathsNative(profiles, segments);
+        } catch (UnsatisfiedLinkError error) {
+            LOG.log(System.Logger.Level.DEBUG, "Guide geometry export unavailable", error);
+            return null;
+        }
+    }
+
+    /** Computes a complete graph layout in one call. The caller owns the returned positions. */
+    public static float[] guideGraphLayout(Path directory, int nodes, int[] edges, boolean radial) {
+        if (!available(directory)) return null;
+        try {
+            return guideGraphLayoutNative(nodes, edges, radial);
+        } catch (UnsatisfiedLinkError error) {
+            LOG.log(System.Logger.Level.DEBUG, "Guide graph export unavailable", error);
+            return null;
+        }
+    }
+
     private static boolean load(Path directory) {
         try {
             String external = System.getProperty("gtbss.native.path");
@@ -75,6 +97,18 @@ public final class GTStructureNative {
         } catch (IOException | RuntimeException | LinkageError error) {
             LOG.log(System.Logger.Level.DEBUG, "GTBSS native compiler unavailable; using JVM", error);
             return false;
+        }
+    }
+
+    /** Optional bulk GTRB framing validation and CRC. A negative result lets the JVM validate independently. */
+    public static long recipeArchiveChecksum(Path directory, byte[] input, int end, Runnable onCall) {
+        if (!available(directory)) return -1;
+        try {
+            long result = recipeArchiveChecksumNative(input, end);
+            onCall.run();
+            return result;
+        } catch (LinkageError error) {
+            return -1;
         }
     }
 
@@ -120,5 +154,8 @@ public final class GTStructureNative {
     }
 
     private static native int nativeAbi();
+    private static native long recipeArchiveChecksumNative(byte[] input, int end);
     private static native byte[] compileNative(byte[] source) throws IOException;
+    private static native float[] guideEllipsePathsNative(double[] profiles, int segments);
+    private static native float[] guideGraphLayoutNative(int nodes, int[] edges, boolean radial);
 }

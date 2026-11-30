@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.client.renderer.hostfx;
 
 // Author: dishanhai
 import com.dishanhai.gt_shanhai.client.renderer.preview.ShanhaiInstabilityGeometry;
+import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreStructure;
 import com.gtladd.gtladditions.common.machine.multiblock.structure.StructureResourceLoader;
 import org.junit.jupiter.api.Test;
 import java.util.List;
@@ -14,9 +15,8 @@ class GuixuAccretionLightningTest {
                 "guixu_vision_core", (col, aisle, row, symbol) -> symbol);
     }
 
-    private Object model() throws Exception {
-        return GuixuAccretionLightning.class.getMethod("fromSlices", String[][].class, int.class, int.class, int.class)
-                .invoke(null, slices(), -65, 67, -65);
+    private GuixuAccretionLightning model() {
+        return GuixuAccretionLightning.fromAisles(GuixuVisionCoreStructure.layout().aisles(), -65, 67, -65);
     }
 
     @SuppressWarnings("unchecked")
@@ -80,8 +80,8 @@ class GuixuAccretionLightningTest {
     }
 
     @Test void missingEitherEndpointDisablesThatArcAndMovingGroupsCannotCreateLongBridges() throws Exception {
-        var model = GuixuAccretionLightning.fromSlices(new String[][]{
-                {"A", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", "A"}}, 0, 0, 0);
+        var model = GuixuAccretionLightning.fromAisles(new String[][]{
+                {"A"}, {" "}, {" "}, {" "}, {" "}, {" "}, {" "}, {" "}, {" "}, {" "}, {" "}, {" "}, {"A"}}, 0, 0, 0);
         boolean sawArc = false;
         for (int i = 0; i < 40; i++) {
             double time = i * .125;

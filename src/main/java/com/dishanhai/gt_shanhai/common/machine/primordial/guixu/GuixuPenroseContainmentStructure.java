@@ -1,13 +1,12 @@
 package com.dishanhai.gt_shanhai.common.machine.primordial.guixu;
 
 // Author: dishanhai
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialStructureTemplates;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.pattern.FactoryBlockPattern;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
-import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
-import com.gtladd.gtladditions.common.machine.multiblock.structure.StructureResourceLoader;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
@@ -16,9 +15,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 /**
  * 山海：歸墟彭羅斯黑洞遏制場的結構，沿用原初模組的 7×7×13 版型。
  *
- * <p>每次都經 {@link StructureResourceLoader#loadFactoryPattern} 取得新的 pattern；
- * <b>禁止</b>改用 gtladditions 的共享結構單例（它是共享可變物件，{@code where()} 會改寫上游符號表）。
- * 接線測試會檢查本檔不出現那個類名，註解裡也不要寫。
+ * <p>共享 GTBSS 布局，每台子机使用独立的图案构建器绑定自己的谓词。
  *
  * <pre>
  *   B 外圈殼（36）   中空機械方塊，可換倉室
@@ -30,8 +27,6 @@ import net.minecraftforge.registries.ForgeRegistries;
  */
 public final class GuixuPenroseContainmentStructure {
 
-    public static final String RESOURCE_PATH = "multiblock/forge_of_the_antichrist_module.bin";
-    public static final String RESOURCE_ID = "forge_of_the_antichrist_module";
     public static final String HOLLOW_CASING = "kubejs:hollow_casing";
     public static final String FIELD_GENERATOR = "kubejs:containment_field_generator";
     public static final String BEAM_PIPE = "dishanhai:particle_beam_guidance_pipe_casing";
@@ -50,13 +45,8 @@ public final class GuixuPenroseContainmentStructure {
         return createPattern(definition, false);
     }
 
-    private static FactoryBlockPattern loadModulePattern() {
-        return StructureResourceLoader.INSTANCE.loadFactoryPattern(
-                RESOURCE_PATH, RESOURCE_ID, new RelativeDirection[0]);
-    }
-
     private static BlockPattern createPattern(MultiblockMachineDefinition definition, boolean kerr) {
-        FactoryBlockPattern pattern = loadModulePattern();
+        FactoryBlockPattern pattern = PrimordialStructureTemplates.modulePattern();
         var generator = Predicates.blocks(requireBlock(FIELD_GENERATOR));
         var beamPipe = Predicates.blocks(requireBlock(BEAM_PIPE));
         var shell = Predicates.blocks(appearanceBlock())

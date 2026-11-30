@@ -1,0 +1,37 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="uge_guide"
+version="1.0.0"
+displayName="Unified Guide Engine"
+authors="dishanhai"
+
+[[dependencies.uge_guide]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.uge_guide]]
+modId="sh_better_ui"
+type="required"
+versionRange="[1.0.14,)"
+ordering="AFTER"
+side="CLIENT"
+
+[[dependencies.uge_guide]]
+modId="kotlinforforge"
+type="required"
+versionRange="[5.10,6)"
+ordering="AFTER"
+side="CLIENT"
+
+[[dependencies.uge_guide]]
+modId="kubejs"
+type="optional"
+versionRange="[2101.7.2-build.381,)"
+ordering="AFTER"
+side="CLIENT"

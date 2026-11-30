@@ -2,6 +2,8 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import com.dishanhai.gt_shanhai.mixin.replay.ShanhaiChunkStorageAccessor;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.hepdd.gtmthings.api.misc.WirelessEnergyManager;
+import com.hepdd.gtmthings.data.WirelessEnergySavaedData;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.core.BlockPos;
@@ -12,17 +14,20 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.storage.ChunkSerializer;
 import net.minecraft.world.level.chunk.storage.IOWorker;
 
+import java.math.BigInteger;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.UUID;
 
 /**
- * These transfers only mutate loaded, chunk-owned block entities on the server thread.
- * The ledger persists their chunk after-images before any of the live chunks can be saved.
+ * Port transfers run on the server thread. The ledger persists their after-images before
+ * the affected chunks, player and wireless energy data are saved.
  */
 final class StellarPortJournal implements AutoCloseable {
     private final LinkedHashMap<BlockEntity, CompoundTag> before = new LinkedHashMap<>();
+    private final LinkedHashMap<UUID, BigInteger> wirelessBefore = new LinkedHashMap<>();
     private final LinkedHashSet<ChunkPos> changedBlocks = new LinkedHashSet<>();
     private final ArrayList<Runnable> rollback = new ArrayList<>();
     private ServerPlayer player;
@@ -45,8 +50,29 @@ final class StellarPortJournal implements AutoCloseable {
     ServerPlayer player() { return player; }
 
     void watch(MetaMachine machine) {
-        var entity = (BlockEntity) machine.getHolder();
+        watch((BlockEntity) machine.getHolder());
+    }
+
+    void watch(BlockEntity entity) {
         before.computeIfAbsent(entity, BlockEntity::saveWithFullMetadata);
+    }
+
+    void recordChunkSource(BlockEntity entity) {
+        changedBlocks.add(new ChunkPos(entity.getBlockPos()));
+    }
+
+    void watchWireless(UUID account) {
+        wirelessBefore.computeIfAbsent(account, WirelessEnergyManager::getUserEU);
+    }
+
+    CompoundTag snapshotWireless(ServerLevel level) {
+        boolean changed = wirelessBefore.entrySet().stream()
+                .anyMatch(entry -> !entry.getValue().equals(WirelessEnergyManager.getUserEU(entry.getKey())));
+        if (!changed) return null;
+        var snapshot = new CompoundTag();
+        snapshot.put("data", WirelessEnergySavaedData.getOrCreate(level.getServer().overworld()).save(new CompoundTag()));
+        snapshot.putInt("DataVersion", net.minecraft.SharedConstants.getCurrentVersion().getDataVersion().getVersion());
+        return snapshot;
     }
 
     ListTag snapshot(ServerLevel level) {
@@ -73,6 +99,8 @@ final class StellarPortJournal implements AutoCloseable {
     public void close() {
         if (committed) return;
         for (int i = rollback.size() - 1; i >= 0; i--) rollback.get(i).run();
+        // Two differently bound terminals can debit the same team account.
+        wirelessBefore.reversed().forEach(WirelessEnergyManager::setUserEU);
         before.forEach((entity, old) -> {
             if (!old.equals(entity.saveWithFullMetadata())) {
                 entity.load(old);

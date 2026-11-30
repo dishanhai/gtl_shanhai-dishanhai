@@ -8,12 +8,14 @@ internal class StellarResearchRenderBudget {
     private var lastStart = 0L
     private var cpuMs = 0.0
     private var previousPreset: ResearchQuality? = null
+    private var frameMs = 0.0
 
     val quality get() = state[3].toInt()
     val skyWidth get() = state[7].toInt()
     val skyHeight get() = state[8].toInt()
     val motes get() = state[9].toInt()
     val softNodes get() = state[10].toInt()
+    val startupLight get() = quality == 0 || frameMs > 45.0
 
     fun update(preset: ResearchQuality, start: Long, settled: Boolean, gpuMs: Double, fps: Int, width: Int,
                height: Int, background: Boolean) {
@@ -22,6 +24,7 @@ internal class StellarResearchRenderBudget {
             previousPreset = preset
         }
         val elapsed = if (lastStart == 0L || !settled) 0.0 else (start - lastStart) / 1_000_000.0
+        if (elapsed > 0.0) frameMs += (elapsed.coerceAtMost(100.0) - frameMs) * .25
         StarLifterRust.researchBudget(state, preset.ordinal, elapsed, cpuMs, gpuMs, fps, width, height, background)
         lastStart = if (settled) start else 0L
     }
@@ -34,5 +37,6 @@ internal class StellarResearchRenderBudget {
         state.fill(0.0)
         cpuMs = 0.0
         lastStart = 0L
+        frameMs = 0.0
     }
 }

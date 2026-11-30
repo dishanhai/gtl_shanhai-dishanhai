@@ -10,8 +10,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuHostGeometry;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreMachine;
+import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreStructure;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuRecipeMath;
 import com.dishanhai.gt_shanhai.client.renderer.hostfx.HostFxHidePolicy;
+import com.gtladd.gtladditions.common.machine.multiblock.structure.StructureResourceLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
@@ -30,7 +32,8 @@ class GuixuMigrationTest {
 
     @Test
     void structureAndShaderArePresentInTheirRuntimeNamespaces() {
-        assertTrue(Files.isRegularFile(Path.of("src/main/resources/assets/gtladditions/structures/multiblock/guixu_vision_core.bin")));
+        assertTrue(Files.isRegularFile(Path.of("src/main/resources/assets/gt_shanhai/multiblock/guixu_vision_core.json")));
+        assertNotNull(getClass().getResource("/assets/gt_shanhai/multiblock/guixu_vision_core.gtstructure.bin"));
         for (String ext : new String[]{"json", "vsh", "fsh"}) {
             assertTrue(Files.isRegularFile(Path.of("src/main/resources/assets/gt_shanhai/shaders/core/guixu_blackhole." + ext)));
         }
@@ -74,25 +77,31 @@ class GuixuMigrationTest {
     }
 
     @Test
-    void nativeLoaderReadsTheBinaryAndItsModuleCellsMatchTheGeometry() {
+    void gtbssMatchesEveryLegacyAisleAndItsModuleCellsMatchTheGeometry() {
+        var layout = GuixuVisionCoreStructure.layout();
+        var legacy = StructureResourceLoader.INSTANCE.loadAisles$gtladditions(
+                "multiblock/guixu_vision_core.bin", "guixu_vision_core");
+        assertEquals(GuixuHostGeometry.TEMPLATE_SIZE_X, layout.depth());
+        assertEquals(GuixuHostGeometry.TEMPLATE_SIZE_Y, layout.height());
+        assertEquals(GuixuHostGeometry.TEMPLATE_SIZE_Z, layout.width());
+        assertEquals(legacy.length, layout.depth());
         var modules = new java.util.HashSet<BlockPos>();
         var controllers = new java.util.ArrayList<BlockPos>();
-        var slices = com.gtladd.gtladditions.common.machine.multiblock.structure.StructureResourceLoader.INSTANCE
-                .loadShapeInfoSlices("multiblock/guixu_vision_core.bin", "guixu_vision_core",
-                        (col, aisle, row, symbol) -> {
-                            if (symbol == 'M' || symbol == 'N' || symbol == '~') {
-                                var position = new BlockPos(
-                                        aisle + GuixuHostGeometry.TEMPLATE_MIN_X,
-                                        GuixuHostGeometry.TEMPLATE_SIZE_Y - 1 - row + GuixuHostGeometry.TEMPLATE_MIN_Y,
-                                        col + GuixuHostGeometry.TEMPLATE_MIN_Z);
-                                if (symbol == 'M' || symbol == 'N') modules.add(position);
-                                else controllers.add(position);
-                            }
-                            return symbol;
-                        });
-        assertEquals(GuixuHostGeometry.TEMPLATE_SIZE_Z, slices.length);
-        assertEquals(GuixuHostGeometry.TEMPLATE_SIZE_X, slices[0].length);
-        assertEquals(GuixuHostGeometry.TEMPLATE_SIZE_Y, slices[0][0].length());
+        for (int aisle = 0; aisle < layout.depth(); aisle++) {
+            assertArrayEquals(legacy[aisle], layout.aisle(aisle), "aisle " + aisle);
+            for (int row = 0; row < layout.height(); row++) {
+                String symbols = layout.row(aisle, row);
+                for (int col = 0; col < symbols.length(); col++) {
+                    char symbol = symbols.charAt(col);
+                    if (symbol != 'M' && symbol != 'N' && symbol != '~') continue;
+                    var position = new BlockPos(aisle + GuixuHostGeometry.TEMPLATE_MIN_X,
+                            GuixuHostGeometry.TEMPLATE_SIZE_Y - 1 - row + GuixuHostGeometry.TEMPLATE_MIN_Y,
+                            col + GuixuHostGeometry.TEMPLATE_MIN_Z);
+                    if (symbol == '~') controllers.add(position);
+                    else modules.add(position);
+                }
+            }
+        }
         assertEquals(java.util.List.of(GuixuHostGeometry.controllerPos()), controllers);
         var expected = new java.util.HashSet<BlockPos>();
         for (var slot : GuixuHostGeometry.slots()) {

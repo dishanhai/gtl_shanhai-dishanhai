@@ -21,8 +21,8 @@ class GuixuPenroseContainmentWiringTest {
     @Test
     void moduleIsRegisteredWithSafeStructure() throws Exception {
         String structure = read(GUIXU + "GuixuPenroseContainmentStructure.java");
-        assertTrue(structure.contains("multiblock/forge_of_the_antichrist_module.bin"));
-        assertTrue(structure.contains("StructureResourceLoader.INSTANCE.loadFactoryPattern("));
+        assertTrue(structure.contains("PrimordialStructureTemplates.modulePattern()"));
+        assertFalse(structure.contains("StructureResourceLoader"));
         assertFalse(structure.contains("MultiBlockStructure"), "禁用共享可變單例");
         for (String id : new String[]{"kubejs:hollow_casing", "kubejs:containment_field_generator",
                 "dishanhai:particle_beam_guidance_pipe_casing"}) {

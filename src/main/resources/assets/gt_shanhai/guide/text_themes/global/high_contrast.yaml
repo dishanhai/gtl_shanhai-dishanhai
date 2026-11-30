@@ -1,0 +1,5 @@
+colors:
+  accent: "#ABF5F6"
+  success: "#C8FFD0"
+  warning: "#FFE5A6"
+  text.secondary: "#E3F2FF"

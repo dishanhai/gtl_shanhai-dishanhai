@@ -4,6 +4,8 @@
   "package": "com.dishanhai.gt_shanhai.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "RecipeBinaryDeserializeProfileMixin",
+    "RecipeBinaryIndexProfileMixin",
     "PrimordialRecipeThreadStateAccessor",
     "RecipeThreadStateAccessor",
     "RecipeThreadLogicMixin",

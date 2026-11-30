@@ -176,7 +176,9 @@ final class StarLifterTerminalView extends WidgetGroup {
             public void playSubmit() { SUBMIT.play(); }
         });
         researchCanvas = evolutionPages.getCanvas();
-        researchWorkspace = new StellarResearchWorkspace(sync, researchCanvas, () -> select(ENGINEERING));
+        researchWorkspace = new StellarResearchWorkspace(sync, researchCanvas, () -> select(ENGINEERING),
+                () -> StellarEngineeringArchive.open(sync, CONTROLLER, operatingHistory,
+                        "research", () -> openResearchWorkspace(false)));
         frame.attach(this);
         sync.onFeedback(response -> {
             if (StellarResearchOverlay.isActive(Minecraft.getInstance().screen)) {
@@ -385,7 +387,8 @@ final class StarLifterTerminalView extends WidgetGroup {
             }
             if (!immersive && navReveal >= .85f) {
                 add(new Box(251, 16, 19, 11), "archive", ARCHIVE, CYAN, false, OPEN,
-                        () -> StellarEngineeringArchive.open(sync, CONTROLLER, operatingHistory));
+                        () -> StellarEngineeringArchive.open(sync, CONTROLLER, operatingHistory,
+                                () -> openResearchWorkspace(false)));
             }
             float toolbar = fullBoot ? phase(opening, .81f, .99f) : phase(opening, .37f, .73f);
             if (isPreviewPage(page) && toolbar > .01f) {
@@ -668,7 +671,7 @@ final class StarLifterTerminalView extends WidgetGroup {
     }
 
     private void stellarEvolution(GuiGraphics g, CompoundTag state) {
-        add(RESEARCH_ENTRY, "fullscreen", t("evolution.entry.open"), CYAN, true, OPEN, () -> openResearchWorkspace(false));
+        add(RESEARCH_ENTRY, "fullscreen", t("evolution.entry.open"), CYAN, true, null, () -> openResearchWorkspace(false));
         line(g, t("evolution.stage", StellarEvolutionCommands.stageName(state.getInt("stage")),
                 StellarEvolutionCommands.stageName(state.getInt("operating"))), 160, 68, 105, CYAN);
         evolutionAmount(g, t("evolution.reserve", state.getString("remaining")), 78, GOLD);
@@ -689,12 +692,17 @@ final class StarLifterTerminalView extends WidgetGroup {
 
     ResearchArea researchDock() {
         var position = getPosition();
-        return new ResearchArea(position.x + 8, position.y + 61, position.x + 153, position.y + 114 + contentGrowth);
+        var entry = RESEARCH_ENTRY.translate(position.x + actionShift, position.y);
+        return new ResearchArea(entry.x(), entry.y(), entry.x() + entry.w(), entry.y() + entry.h());
     }
 
     void researchObservedLegacy() {
         // The fullscreen workbench observes legacy updates while the dock's render event is suppressed.
         rememberLegacy(true);
+    }
+
+    void researchSubscription(boolean workspaceOpen) {
+        if (page != RESEARCH) sync.evolutionPage(workspaceOpen ? 1 : page >= RESEARCH ? page - RESEARCH + 1 : 0);
     }
 
     private void rememberLegacy(boolean claimed) {
@@ -705,8 +713,8 @@ final class StarLifterTerminalView extends WidgetGroup {
     private boolean openResearchWorkspace(boolean replay) {
         if (!frame.checkInventoryIdle()) return false;
         var screen = getGui().getModularUIGui();
-        if (!StellarResearchOverlay.open(screen, this, researchWorkspace, replay)) return false;
-        select(RESEARCH);
+        var controller = new StellarResearchOverlay.Controller(Minecraft.getInstance().level.dimension(), machine.getPos());
+        if (!StellarResearchOverlay.open(screen, this, researchWorkspace, controller, replay)) return false;
         interruptEntrance();
         return true;
     }
@@ -744,6 +752,14 @@ final class StarLifterTerminalView extends WidgetGroup {
             String name = evolution.getString("harvestName");
             var recipe = name.isEmpty() ? Component.literal(evolution.getString("harvestId")) : Component.translatable(name);
             line(g, recipe, 11, 50, 160, CYAN);
+            if (evolution.getBoolean("catalystMismatch")) {
+                var warning = t("recipe.catalyst_mismatch");
+                var row = new Box(11, 65, 160, 12);
+                line(g, warning, row.x, row.y, row.w, ALERT);
+                var area = row.translate(actionShift, 0);
+                if (!outgoing && area.contains(pointerX, pointerY)) tooltip = new Hit(area, warning);
+                return;
+            }
             int current = evolution.getInt("progress");
             line(g, t("recipe.progress", current, duration, Math.max(0, duration - current)), 11, 61, 160, MUTED);
             progress(g, new Box(10, 70, 160, 2), Math.clamp((double) current / duration, 0, 1), CYAN);
@@ -991,11 +1007,13 @@ final class StarLifterTerminalView extends WidgetGroup {
         } else {
             modelMoving = false;
         }
+        boolean staticStructure = visual.engineeringTier() == 1;
+        if (staticStructure) modelRingTick = 0;
         observationFrame = now;
         double sceneTick = level == null || paused ? modelGameTick : level.getGameTime() + (double) partial;
         return new StarLifterTerminalPreview.View(observer.yaw(), observer.pitch(), observer.zoom(), observer.panX(), observer.panY(),
                 sync.ready() ? status.getFloat("heading") : StarLifterStructure.heading(machine.getFrontFacing()),
-                modelTick, observedRing, isolated, stellar, transport, StarLifterMotion.current(),
+                staticStructure ? 0 : modelTick, observedRing, isolated, stellar, transport, StarLifterMotion.current(),
                 visual, modelRingTick, sceneTick, span,
                 StarLifterLight.current().exposure, exposure, scan, fieldOfView,
                 selectionOverride >= 0 ? selectionOverride : Mth.clamp(ringEmphasis.sample(now, reduced), 0, 1),
@@ -1169,7 +1187,7 @@ final class StarLifterTerminalView extends WidgetGroup {
         var level = Minecraft.getInstance().level;
         if (sync.ready() && level != null) {
             operatingHistory.observe(level.getGameTime(), sync.group("status"), sync.group("structure"),
-                    sync.group("link"), sync.group("evolution"), sync.group("progress"));
+                    sync.group("link"), sync.group("evolution"), sync.group("progress"), sync.group("evolutionResearch"));
         }
         super.updateScreen();
         sync.tickFeedback();

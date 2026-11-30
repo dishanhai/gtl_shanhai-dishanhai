@@ -15,10 +15,12 @@ import com.dishanhai.gt_shanhai.integration.jade.provider.NineIndustrialInfoProv
 import com.dishanhai.gt_shanhai.integration.jade.provider.PrimordialOmegaEngineInfoProvider;
 import com.dishanhai.gt_shanhai.integration.jade.provider.PrimordialJadeIdentity;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.resources.ResourceLocation;
 import com.dishanhai.gt_shanhai.integration.jade.provider.PrimordialVoidInductionArmatureInfoProvider;
 import com.dishanhai.gt_shanhai.integration.jade.provider.PrimordialRecipeThreadsProvider;
 import com.dishanhai.gt_shanhai.integration.jade.provider.PrimordialRecipeThreadsOverlay;
 import com.dishanhai.gt_shanhai.integration.jade.provider.StellarJadeProvider;
+import com.dishanhai.gt_shanhai.client.guide.KnowledgeHints;
 import com.dishanhai.gt_shanhai.integration.jade.provider.StellarEvolutionJadeProvider;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTierBlock;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterShellBlock;
@@ -56,6 +58,13 @@ public class DShanhaiJadePlugin implements IWailaPlugin {
     @Override
     public void registerClient(IWailaClientRegistration reg) {
         StellarJadeProvider.register(reg);
+        var knowledgeEntry = new ResourceLocation("gt_shanhai", "knowledge_access");
+        reg.addTooltipCollectedCallback(200, (tooltip, accessor) -> {
+            var line = KnowledgeHints.jadeLine(accessor.getHitResult());
+            if (line != null) tooltip.add(line, knowledgeEntry);
+        });
+        reg.addAfterRenderCallback(200, (tooltip, rect, graphics, accessor) ->
+                KnowledgeHints.jadeRendered(rect, !tooltip.get(knowledgeEntry).isEmpty()));
         reg.registerBlockComponent(StellarEvolutionJadeProvider.INSTANCE, MetaMachineBlock.class);
         reg.registerBlockComponent(StellarEvolutionJadeProvider.INSTANCE, StellarTierBlock.class);
         reg.registerBlockComponent(StellarEvolutionJadeProvider.INSTANCE, StarLifterShellBlock.class);

@@ -26,13 +26,14 @@ import static org.lwjgl.system.MemoryUtil.memFree;
 
 /** Offscreen tests of the production vertex format, texture lookup, tier transition, and LOD. */
 public final class StarLifterMaterialGpuProbe {
-    private static final Path REPORT = Path.of("build/reports/star-lifter-pixel/gpu");
+    private static final Path REPORT = Path.of("build/reports/star-lifter-structure-materials/gpu");
     private static final Path SHADERS = Path.of("src/main/resources/assets/gt_shanhai/shaders");
     private static final int WIDTH = 960, HEIGHT = 540;
     private static final String[] ROLES = {"beam", "armor", "ceramic", "socket", "conduit", "magnet", "extractor",
             "stellar", "terminal", "interface", "manifold", "inner_latch", "controller",
             "controller_side", "controller_top", "controller_bottom", "interface_top", "interface_bottom",
-            "conduit_cap", "ring/beam", "ring/armor", "ring/conduit"};
+            "conduit_cap", "ring/beam", "ring/armor", "ring/conduit", "beam_cap", "inner_latch_cap",
+            "terminal_cap"};
     private static final int TILE = 16;
     private static final int ATLAS_WIDTH = 512, ATLAS_HEIGHT = 128;
     private static final Matrix4f VIEW = new Matrix4f().translation(0, 0, -4).rotateX(.8f);
@@ -77,6 +78,17 @@ public final class StarLifterMaterialGpuProbe {
                 glEnable(GL_DEPTH_TEST);
                 mesh.bind();
                 configureRing(program);
+                glUniform1i(program.location("LegacySurface"), 1);
+                setup(program, 1, 1, 112, 127, 0);
+                draw(mesh);
+                int legacy = capture("tier-1-original");
+                glUniform4f(program.location("MaterialMotion"), 12, 42, 1, 1);
+                draw(mesh);
+                if (legacy != capture("tier-1-original-running")) {
+                    throw new AssertionError("The original tier-one material animates during operation");
+                }
+                glUniform1i(program.location("LegacySurface"), 0);
+                glUniform4f(program.location("MaterialMotion"), 0, 0, 0, 0);
                 int prior = 0;
                 for (int tier = 1; tier <= 4; tier++) {
                     setup(program, tier, tier, 112, 127, 2);
@@ -127,6 +139,7 @@ public final class StarLifterMaterialGpuProbe {
                 System.out.println("Star Lifter material ring 960x540: " + timing.strip());
                 verifyInterfaceMask(program);
                 verifyAnimationSamples(program);
+                verifyRelief(program);
                 if (glGetError() != GL_NO_ERROR) throw new AssertionError("Material pass left an OpenGL error");
             } finally {
                 VertexBuffer.unbind();
@@ -188,22 +201,22 @@ public final class StarLifterMaterialGpuProbe {
     private static void verifyAnimationSamples(Program program) throws IOException {
         program.use();
         glUniformMatrix4fv(program.location("ModelViewMat"), false, new Matrix4f().get(new float[16]));
-        glUniformMatrix4fv(program.location("ProjMat"), false,
-                new Matrix4f().ortho(-2.2f / 68, 2.2f / 68, -1.5f / 68, 1.5f / 68, -1, 1).get(new float[16]));
         glUniform1i(program.location("MaterialRing"), -1);
         glUniform1i(program.location("WorldSurface"), 0);
-        int[] roles = {1, 9, 12};
+        int[] roles = {0, 1, 2, 3, 4, 5, 6, 8, 9, 11, 7, 12};
+        glUniformMatrix4fv(program.location("ProjMat"), false,
+                new Matrix4f().ortho(-6.2f / 68, 6.2f / 68, -3.4875f / 68, 3.4875f / 68, -1, 1).get(new float[16]));
         var boards = new VertexBuffer[4];
         try {
             for (int column = 0; column < boards.length; column++) {
-                float left = -2.05f + column * 1.05f;
+                float top = 2.05f - column * 1.05f;
                 boards[column] = StarLifterMeshUpload.upload(DefaultVertexFormat.NEW_ENTITY, buffer -> {
-                    for (int row = 0; row < roles.length; row++) {
-                        float bottom = .55f - row;
-                        animationVertex(buffer, left, bottom, 0, 1, roles[row]);
-                        animationVertex(buffer, left + .91f, bottom, 1, 1, roles[row]);
-                        animationVertex(buffer, left + .91f, bottom + .89f, 1, 0, roles[row]);
-                        animationVertex(buffer, left, bottom + .89f, 0, 0, roles[row]);
+                    for (int index = 0; index < roles.length; index++) {
+                        float left = index - 5.96f;
+                        animationVertex(buffer, left, top - .85f, 0, 1, roles[index]);
+                        animationVertex(buffer, left + .91f, top - .85f, 1, 1, roles[index]);
+                        animationVertex(buffer, left + .91f, top, 1, 0, roles[index]);
+                        animationVertex(buffer, left, top, 0, 0, roles[index]);
                     }
                 });
             }
@@ -244,6 +257,50 @@ public final class StarLifterMaterialGpuProbe {
             boards[column].draw();
         }
         return capture("motion-off");
+    }
+
+    private static void verifyRelief(Program program) throws IOException {
+        program.use();
+        glUniformMatrix4fv(program.location("ModelViewMat"), false, new Matrix4f().rotateY(.9f).rotateX(.25f).get(new float[16]));
+        glUniformMatrix4fv(program.location("ProjMat"), false,
+                new Matrix4f().ortho(-.012f, .012f, -.00675f, .00675f, -1, 1).get(new float[16]));
+        glUniform1i(program.location("MaterialRing"), -1);
+        glUniform1i(program.location("WorldSurface"), 0);
+        var profile = StarLifterRelief.quads("extractor");
+        try (var relief = reliefFace(profile, true); var flat = reliefFace(profile, false)) {
+            setup(program, 4, 4, 112, 127, 0);
+            flat.bind();
+            draw(flat);
+            int base = capture("relief-flat-reference");
+            relief.bind();
+            draw(relief);
+            int inset = capture("relief-extractor");
+            if (base == inset) throw new AssertionError("The fixture mesh ignored its recessed surface");
+
+            setup(program, 1, 1, 112, 127, 0);
+            flat.bind();
+            draw(flat);
+            base = capture("relief-t1-flat-reference");
+            relief.bind();
+            draw(relief);
+            if (base != capture("relief-t1")) throw new AssertionError("The original tier gained recessed geometry");
+        }
+    }
+
+    private static VertexBuffer reliefFace(java.util.List<StarLifterRelief.Quad> profile, boolean recessed) {
+        return StarLifterMeshUpload.upload(DefaultVertexFormat.NEW_ENTITY, buffer -> {
+            for (var quad : profile) {
+                if (!recessed && quad.wall()) continue;
+                for (var vertex : quad.vertices()) {
+                    var normal = quad.normal();
+                    buffer.vertex((vertex.x - 8) / (16 * 68), (8 - vertex.y) / (16 * 68), 0)
+                            .color(210, 210, 210, 255)
+                            .uv(quad.wall() ? .03125f : (float) vertex.x / 16, quad.wall() ? .03125f : (float) vertex.y / 16)
+                            .overlayCoords(0, 6).uv2(recessed ? (int) vertex.z : 0, 16 | 3 | (quad.wall() ? 8 : 0))
+                            .normal((float) normal.x, -(float) normal.y, (float) normal.z).endVertex();
+                }
+            }
+        });
     }
 
     private static Program baseline() throws IOException {
@@ -339,8 +396,9 @@ public final class StarLifterMaterialGpuProbe {
     static DynamicTexture sprites() {
         var pixels = new NativeImage(ROLES.length * 2, 8, true);
         for (int tier = 0; tier < 4; tier++) for (int role = 0; role < ROLES.length; role++) {
+            if (tier == 0 && role >= 22) continue;
             writeUv(pixels, role, tier);
-            if (hasMask(role)) writeUv(pixels, role, tier + 4);
+            if (hasMask(role, tier)) writeUv(pixels, role, tier + 4);
         }
         return new DynamicTexture(pixels);
     }
@@ -351,7 +409,9 @@ public final class StarLifterMaterialGpuProbe {
         pixels.setPixelRGBA(role * 2 + 1, row, pack(x + TILE, y + TILE));
     }
 
-    private static boolean hasMask(int role) { return role >= 3 && role <= 12 || role == 18; }
+    private static boolean hasMask(int role, int tier) {
+        return StarLifterMaterialRender.hasMask(role, tier + 1);
+    }
 
     private static int pack(int x, int y) {
         return Math.round(x * 65535f / ATLAS_WIDTH) | Math.round(y * 65535f / ATLAS_HEIGHT) << 16;
@@ -366,8 +426,9 @@ public final class StarLifterMaterialGpuProbe {
     static DynamicTexture atlas() throws IOException {
         var pixels = new NativeImage(ATLAS_WIDTH, ATLAS_HEIGHT, true);
         for (int tier = 0; tier < 4; tier++) for (int role = 0; role < ROLES.length; role++) {
+            if (tier == 0 && role >= 22) continue;
             try (var image = readTile(ROLES[role], tier)) { copyTile(pixels, image, role, tier); }
-            if (hasMask(role)) {
+            if (hasMask(role, tier)) {
                 try (var mask = readTile("emission/" + ROLES[role], tier)) { copyTile(pixels, mask, role, tier + 4); }
             }
         }
@@ -378,7 +439,10 @@ public final class StarLifterMaterialGpuProbe {
         String name = role + (tier == 0 ? "" : "_" + (tier + 1));
         var image = NativeImage.read(StarLifterMaterialGpuProbe.class.getResourceAsStream(
                 "/assets/gt_shanhai/textures/block/star_lifter/" + name + ".png"));
-        if (image.getWidth() != TILE || image.getHeight() != TILE) {
+        boolean originalStrip = tier == 0 && (role.equals("conduit") || role.equals("stellar"));
+        if (image.getWidth() != TILE || (originalStrip
+                ? image.getHeight() < TILE || image.getHeight() % TILE != 0
+                : image.getHeight() != TILE)) {
             image.close();
             throw new AssertionError("Unexpected texture dimensions: " + name);
         }

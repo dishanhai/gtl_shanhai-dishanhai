@@ -39,6 +39,7 @@
   ],
   "client": [
     "GTLytSlotItemCountFormatMixin",
-    "GTLytSlotGridOverflowMixin"
+    "GTLytSlotGridOverflowMixin",
+    "GTLAddWirelessEnergyJadeMixin"
   ]
 }

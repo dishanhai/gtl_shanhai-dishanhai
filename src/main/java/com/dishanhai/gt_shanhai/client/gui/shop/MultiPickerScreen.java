@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.gui.shop;
 
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.sh_better_ui.client.blur.GaussBlur;
 import com.dishanhai.sh_better_ui.client.blur.GlassStyle;
 
@@ -360,7 +361,7 @@ public class MultiPickerScreen extends ShopScaledScreen {
                 addItemToCache(it, items, names, tags, seen);
             }
         } catch (Throwable t) {
-            dev.latvian.mods.kubejs.KubeJS.LOGGER.warn("[山海多选资源] 后台构建物品缓存异常，已降级为已收集到的部分列表", t);
+            GTDishanhaiMod.LOGGER.warn("[山海多选资源] 后台构建物品缓存异常，已降级为已收集到的部分列表", t);
         }
         ALL_ITEMS = items;
         ALL_ITEM_NAMES = names;

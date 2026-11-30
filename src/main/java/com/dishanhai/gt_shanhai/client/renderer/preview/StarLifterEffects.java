@@ -31,10 +31,13 @@ import java.io.IOException;
 final class StarLifterEffects {
     private static final double TAU = Math.PI * 2.0;
     static final int PLASMA_PERIOD = 1040;
+    private static final int[] SPECTRAL_COLORS = {0xb0d1ff, 0xff6126, 0xffba5c, 0xe8edff, 0x6699ff,
+            0xff401a, 0x5796ff, 0xc28aff, 0xffd6b5, 0xb0ebd4};
     private record Plasma(ShaderInstance shader, AbstractUniform phase, AbstractUniform eye, AbstractUniform surfaceDrift,
                           AbstractUniform coronaDrift, AbstractUniform coronaPose, AbstractUniform coronaAlpha,
                           AbstractUniform activity, AbstractUniform collectorFrame, AbstractUniform stellarScale,
-                          AbstractUniform reserveFraction, AbstractUniform observationExposure, AbstractUniform field) {}
+                          AbstractUniform reserveFraction, AbstractUniform observationExposure, AbstractUniform field,
+                          AbstractUniform spectralColor) {}
 
     record Activity(float ignition, float load, float fault, float resonance, float reserveFraction,
                     double ringTicks, float energy, float progress, float recovery, float engineeringTier,
@@ -58,6 +61,17 @@ final class StarLifterEffects {
                 engineeringTier, 0, 0, 1, -1, wavePhase, nodeFaults, 0, nodeAnchor, nodeBlend, spectrum, reconstruction); }
 
         float stellarScale() { return StarLifterGeometry.photosphereScale(reserveFraction); }
+
+        int spectralColor() {
+            // The observed star wins. The tier sample uses G-type, white main sequence and O-type spectra.
+            int index = spectrum != 0 ? spectrum : switch (Math.round(engineeringTier)) {
+                case 2 -> 2;
+                case 3 -> 3;
+                case 4 -> 4;
+                default -> 0;
+            };
+            return SPECTRAL_COLORS[index];
+        }
 
         void apply(AbstractUniform uniform) { uniform.set(ignition * reconstruction.fieldGain(), load, fault, resonance); }
         void applyRig(AbstractUniform uniform) { uniform.set(scan, curvature * reconstruction.fieldGain(), recovery, standby); }
@@ -103,7 +117,8 @@ final class StarLifterEffects {
                         shader.safeGetUniform("CoronaPose"), shader.safeGetUniform("CoronaAlpha"),
                         shader.safeGetUniform("Activity"), shader.safeGetUniform("CollectorFrame"),
                         shader.safeGetUniform("StellarScale"), shader.safeGetUniform("ReserveFraction"),
-                        shader.safeGetUniform("ObservationExposure"), shader.safeGetUniform("Field"));
+                        shader.safeGetUniform("ObservationExposure"), shader.safeGetUniform("Field"),
+                        shader.safeGetUniform("SpectralColor"));
             });
         } catch (IOException | RuntimeException error) {
             GTDishanhaiMod.LOGGER.warn("摘星者星面着色器加载失败", error);
@@ -157,7 +172,8 @@ final class StarLifterEffects {
         activity.applyWave(plasma.shader().safeGetUniform("Wave"));
         activity.applyNodes(plasma.shader().safeGetUniform("Nodes"));
         plasma.shader().safeGetUniform("EngineeringTier").set(activity.engineeringTier());
-        plasma.shader().safeGetUniform("Spectrum").set(activity.spectrum());
+        int spectral = activity.spectralColor();
+        plasma.spectralColor().set((spectral >> 16) / 255f, (spectral >> 8 & 255) / 255f, (spectral & 255) / 255f);
         plasma.shader().safeGetUniform("SurfaceDetail").set(Math.clamp(detail, 0, 2));
         if (activity.ignition() > .46f || activity.fault() > 0 || activity.curvature() > 0) {
             plasma.collectorFrame().set(COLLECTOR_FRAME.rotation(heading)
