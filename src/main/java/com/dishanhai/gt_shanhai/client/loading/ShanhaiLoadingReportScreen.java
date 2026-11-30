@@ -18,11 +18,14 @@ import java.util.Locale;
 
 /** 山海：玩家可從主選單或指令查看兩段載入的慢項；不會開啟任何存檔。 */
 public final class ShanhaiLoadingReportScreen extends Screen {
+    private static final int LOG_MODE = 6;
     private final Screen parent;
     private boolean startup;
     private int mode, scroll, contentHeight;
     private final List<Line> lines = new ArrayList<>();
     private ShanhaiLoadingProfiler.ProfileReport report;
+    private List<ShanhaiLoadingJournal.Entry> journal = List.of();
+    private Button folderOrCopy;
 
     public ShanhaiLoadingReportScreen(Screen parent, boolean startup) {
         super(Component.translatable("gui.gt_shanhai.loading.report.title")); this.parent = parent; this.startup = startup;
@@ -32,8 +35,9 @@ public final class ShanhaiLoadingReportScreen extends Screen {
         int half = Math.max(50, (width - 44) / 2);
         glassButton(tr("report.startup"), button -> select(true), 20, 27, half, 20, () -> startup);
         glassButton(tr("report.world"), button -> select(false), width / 2 + 2, 27, half, 20, () -> !startup);
-        String[] modes = {tr("report.elapsed"), tr("report.cpu"), tr("report.allocation"), tr("report.recipes"), tr("report.hotspots"), tr("report.estimates")};
-        int itemWidth = Math.max(30, (width - 60) / 6);
+        String[] modes = {tr("report.elapsed"), tr("report.cpu"), tr("report.allocation"), tr("report.recipes"),
+                tr("report.hotspots"), tr("report.estimates"), tr("report.log")};
+        int itemWidth = Math.max(1, (width - 40 - (modes.length - 1) * 4) / modes.length);
         for (int i = 0; i < modes.length; i++) {
             final int selected = i;
             glassButton(modes[i], button -> { mode = selected; scroll = 0; rebuild(); },
@@ -41,9 +45,15 @@ public final class ShanhaiLoadingReportScreen extends Screen {
         }
         glassButton(tr("report.back"), button -> onClose(), width / 2 + 49, height - 27, 90, 20, () -> false);
         glassButton(tr("report.refresh"), button -> rebuild(), width / 2 - 45, height - 27, 90, 20, () -> false);
-        var folder = glassButton(tr("report.folder"), button -> Util.getPlatform().openFile(ShanhaiLoadingProfiler.directory().toFile()),
+        folderOrCopy = glassButton(tr("report.folder"), button -> {
+                    if (mode == LOG_MODE) {
+                        minecraft.keyboardHandler.setClipboard(journal.stream().map(ShanhaiLoadingJournal.Entry::raw)
+                                .collect(java.util.stream.Collectors.joining("\n")));
+                    } else {
+                        Util.getPlatform().openFile(ShanhaiLoadingProfiler.directory().toFile());
+                    }
+                },
                 width / 2 - 139, height - 27, 90, 20, () -> false);
-        folder.active = Files.isDirectory(ShanhaiLoadingProfiler.directory());
         rebuild();
     }
 
@@ -56,6 +66,32 @@ public final class ShanhaiLoadingReportScreen extends Screen {
     private void rebuild() {
         report = ShanhaiLoadingProfiler.report(startup);
         lines.clear();
+        if (mode == LOG_MODE) {
+            journal = ShanhaiLoadingClient.journal(startup).snapshot();
+            folderOrCopy.setMessage(Component.translatable("gui.gt_shanhai.loading.report.copy_log"));
+            folderOrCopy.active = !journal.isEmpty();
+            if (journal.isEmpty()) append(tr("report.no_log"), GlassPalette.TEXT_MUTED);
+            for (var entry : journal) {
+                int color = switch (entry.kind()) {
+                    case INIT -> GlassPalette.TEXT_HEAD;
+                    case SYNC -> GlassPalette.ACCENT;
+                    case READY -> GlassPalette.OK;
+                    case WARN -> 0xffe4bd78;
+                    case ERROR -> 0xffff8b8f;
+                };
+                append(entry.raw(), color);
+            }
+        } else {
+            journal = List.of();
+            folderOrCopy.setMessage(Component.translatable("gui.gt_shanhai.loading.report.folder"));
+            folderOrCopy.active = Files.isDirectory(ShanhaiLoadingProfiler.directory());
+            appendProfile();
+        }
+        contentHeight = lines.size() * 12;
+        scroll = Math.max(0, Math.min(scroll, Math.max(0, contentHeight - Math.max(1, height - 142))));
+    }
+
+    private void appendProfile() {
         if (report == null) {
             append(startup ? tr("report.no_startup")
                     : tr("report.no_world"), 0xffb3c4d0);
@@ -85,8 +121,6 @@ public final class ShanhaiLoadingReportScreen extends Screen {
             }
             if (entries.isEmpty() && mode < 4) append(tr("report.no_entries"), 0xff829aaa);
         }
-        contentHeight = lines.size() * 12;
-        scroll = Math.max(0, Math.min(scroll, Math.max(0, contentHeight - Math.max(1, height - 142))));
     }
 
     private void appendHotspots() {
@@ -111,7 +145,7 @@ public final class ShanhaiLoadingReportScreen extends Screen {
     }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float tick) {
-        if (report != null && report != ShanhaiLoadingProfiler.report(startup)) rebuild();
+        if (mode != LOG_MODE && report != ShanhaiLoadingProfiler.report(startup)) rebuild();
         graphics.flush();
         if (StarHarvesterBackdrop.draw(this, ShanhaiLoadingPreferences.reduceMotion(), true, 1)) {
             ShanhaiLoadingBackdrop.release();
@@ -132,9 +166,10 @@ public final class ShanhaiLoadingReportScreen extends Screen {
         graphics.drawString(font, summary, 22, 80, 0xffd6b878, false);
         graphics.hLine(20, width - 20, 96, 0xff264653);
         graphics.enableScissor(20, 102, width - 20, height - 38);
-        for (int i = 0; i < lines.size(); i++) {
+        for (int i = scroll / 12; i < lines.size(); i++) {
             int y = 104 + i * 12 - scroll;
-            if (y > 90 && y < height - 38) graphics.drawString(font, lines.get(i).text(), 24, y, lines.get(i).color(), false);
+            if (y >= height - 38) break;
+            graphics.drawString(font, lines.get(i).text(), 24, y, lines.get(i).color(), false);
         }
         graphics.disableScissor();
         int visible = Math.max(1, height - 142);

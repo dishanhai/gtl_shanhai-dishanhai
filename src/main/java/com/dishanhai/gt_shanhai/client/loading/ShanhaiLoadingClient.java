@@ -48,7 +48,8 @@ import static org.lwjgl.glfw.GLFW.*;
 /** 山海：資料適配與客戶端生命週期。所有 GL 工作限定在渲染執行緒。 */
 @Mod.EventBusSubscriber(modid = "gt_shanhai", value = Dist.CLIENT)
 public final class ShanhaiLoadingClient {
-    private static final ShanhaiLoadingState WORLD = new ShanhaiLoadingState();
+    private static final ShanhaiLoadingState WORLD = new ShanhaiLoadingState(Util::getMillis);
+    private static final ShanhaiLoadingJournal STARTUP_JOURNAL = new ShanhaiLoadingJournal();
     private static final ThreadLocal<RecipeWork> RECIPE_WORK = new ThreadLocal<>();
     private static long startupStarted = -1;
     private static Object startupOwner;
@@ -116,6 +117,8 @@ public final class ShanhaiLoadingClient {
                 || ShanhaiLoadingPreferences.brandQuality() == BrandMotion.Quality.REDUCED;
         if (startupStarted < 0) {
             startupStarted = now;
+            STARTUP_JOURNAL.clear();
+            STARTUP_JOURNAL.record(0, ShanhaiLoadingJournal.Kind.INIT, text("brand.genesis"), "");
             paused = pauseKey = false;
             startupReload = resourceReload;
             var intro = ShanhaiLoadingPreferences.takeBrandIntro();
@@ -132,10 +135,14 @@ public final class ShanhaiLoadingClient {
             nextStartupSample = now + 180;
             ShanhaiLoadingProfiler.observeStartup();
             var tasks = new ArrayList<ShanhaiLoadingState.Task>();
+            var previous = new java.util.HashMap<String, ShanhaiLoadingState.Task>();
+            for (var task : startupTasks) previous.put(task.label(), task);
             for (var meter : StartupNotificationManager.getCurrentProgress()) {
                 if (meter.name().equals("Minecraft Progress")) continue;
-                tasks.add(new ShanhaiLoadingState.Task(meter.name(), meter.label() == null ? "" : meter.label().getText(),
-                        Math.max(0, meter.current()), meter.steps(), meter.steps() > 0 && meter.current() >= meter.steps()));
+                var task = new ShanhaiLoadingState.Task(meter.name(), meter.label() == null ? "" : meter.label().getText(),
+                        Math.max(0, meter.current()), meter.steps(), meter.steps() > 0 && meter.current() >= meter.steps());
+                tasks.add(task);
+                STARTUP_JOURNAL.task(now - startupStarted, previous.get(task.label()), task);
             }
             startupTasks = List.copyOf(tasks);
         }
@@ -173,12 +180,16 @@ public final class ShanhaiLoadingClient {
                     startupMinimal, reduced, settings, STARTUP_MOTION, now - startupStarted);
         } catch (RuntimeException | LinkageError failure) {
             startupRenderFailed = true;
+            STARTUP_JOURNAL.failure(now - startupStarted, text("brand.genesis"), failure);
             LogManager.getLogger("gt_shanhai:loading").error("Unable to render Universal Genesis", failure);
         }
     }
 
     private static void endStartup(Phase result) {
         if (startupStarted >= 0) {
+            STARTUP_JOURNAL.record(Util.getMillis() - startupStarted, ShanhaiLoadingJournal.kind(result),
+                    text("brand.genesis"), text("outcome." + (result == Phase.COMPLETED ? "ready"
+                            : result == Phase.FAILED ? "failed" : "cancelled")));
             ShanhaiLoadingProfiler.brandMilestone("brand.loading.handoff", System.nanoTime(), result == Phase.FAILED);
             if (result == Phase.COMPLETED && !startupReload && !startupRenderFailed) ShanhaiLoadingPreferences.rememberBrandIntro();
             ShanhaiLoadingFont.release();
@@ -238,6 +249,10 @@ public final class ShanhaiLoadingClient {
         sawTerrain = false;
         lastWaitingFrame = 0;
         ShanhaiLoadingRenderer.resetPage();
+    }
+
+    static ShanhaiLoadingJournal journal(boolean startup) {
+        return startup ? STARTUP_JOURNAL : WORLD.journal();
     }
 
     public static void beginPreparedWorld(int recipes) {
@@ -446,6 +461,7 @@ public final class ShanhaiLoadingClient {
             ShanhaiLoadingRenderer.render(graphics, frame, opacity, BrandLoading.reducedMotion());
         } catch (RuntimeException error) {
             renderFailed = true;
+            WORLD.journal().failure(frame.elapsedMs(), text("world.rail"), error);
             LogManager.getLogger("gt_shanhai:loading").error("山海載入動畫繪製失敗，本次啟動回退原生載入畫面", error);
         } finally { rendering = false; }
     }
