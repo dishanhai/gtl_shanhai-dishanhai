@@ -5,6 +5,10 @@ use serde::{
 };
 use serde_json::{Map, Value, value::RawValue};
 use sha2::{Digest, Sha256};
+#[cfg(any(feature = "jni", test))]
+mod guide_geometry;
+#[cfg(any(feature = "jni", test))]
+mod guide_graph;
 use std::{
     borrow::Cow,
     collections::{BTreeSet, HashMap},
@@ -532,6 +536,8 @@ fn references(
 
 #[cfg(feature = "jni")]
 mod jvm;
+#[cfg(feature = "jni")]
+mod recipe_archive;
 
 #[cfg(test)]
 mod tests {
