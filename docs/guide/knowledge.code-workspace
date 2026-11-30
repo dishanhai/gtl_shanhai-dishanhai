@@ -1,0 +1,12 @@
+{
+  "folders": [{"path": "../.."}],
+  "settings": {
+    "json.schemas": [
+      {
+        "fileMatch": ["/src/main/resources/assets/*/guide/documents/*/**/*.json",
+          "!**/*.fragment.json"],
+        "url": "./src/main/resources/assets/gt_shanhai/guide/schemas/knowledge_document.schema.json"
+      }
+    ]
+  }
+}

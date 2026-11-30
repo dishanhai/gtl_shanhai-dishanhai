@@ -1,0 +1,14 @@
+colors:
+  accent: "#68D9DC"
+  success: "#B0EEAF"
+  warning: "#EDD185"
+  text.secondary: "#9EB5C9"
+styles:
+  archive-title:
+    color: "$theme.accent"
+    weight: 700
+  archive-subtitle:
+    color: "$theme.text.secondary"
+    italic: true
+  research-note:
+    color: "$theme.text.secondary"

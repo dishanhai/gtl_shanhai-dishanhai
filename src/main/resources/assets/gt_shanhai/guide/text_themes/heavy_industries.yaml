@@ -1,0 +1,9 @@
+colors:
+  engineering: "#EAC182"
+styles:
+  department:
+    color: "$theme.engineering"
+    weight: 700
+  engineering-value:
+    color: "$theme.accent"
+    weight: 700

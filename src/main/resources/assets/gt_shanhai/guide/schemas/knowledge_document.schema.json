@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Unified Knowledge Document v1",
+  "type": "object",
+  "required": ["schemaVersion", "content"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "schemaVersion": {"const": 1},
+    "id": {"$ref": "#/$defs/id"},
+    "title": {"type": "string", "minLength": 1},
+    "subtitle": {"type": "string"},
+    "department": {"$ref": "#/$defs/id"},
+    "knowledgeLevel": {"type": "string", "pattern": "^K[0-9]+$"},
+    "theme": {"$ref": "#/$defs/id"},
+    "classification": {"type": "string", "minLength": 1, "default": "public"},
+    "defaultLanguage": {"type": "string", "pattern": "^[a-z]{2,3}_[a-z0-9]{2,8}$"},
+    "tags": {"type": "array", "items": {"type": "string"}, "default": []},
+    "aliases": {"type": "array", "items": {"type": "string"}, "default": []},
+    "indexes": {"type": "array", "items": {"$ref": "#/$defs/index"}, "default": []},
+    "annotations": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/id"},
+      "additionalProperties": {
+        "oneOf": [
+          {"type": "string"},
+          {"type": "object", "required": ["summary"], "properties": {
+            "summary": {"type": "string"},
+            "targets": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/reference"}},
+            "citation": {"type": "object", "required": ["title"], "properties": {
+              "title": {"type": "string", "minLength": 1},
+              "author": {"type": "string"},
+              "year": {"type": ["integer", "string"]},
+              "locator": {"type": "string"}
+            }}
+          }}
+        ]
+      }
+    },
+    "annotationRanges": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "required": ["node", "start", "end", "fingerprint", "annotation"],
+        "additionalProperties": false,
+        "properties": {
+          "node": {"type": "string", "minLength": 1},
+          "start": {"type": "integer", "minimum": 0},
+          "end": {"type": "integer", "minimum": 1},
+          "fingerprint": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "annotation": {"$ref": "#/$defs/id"},
+          "annotationType": {"type": "string", "default": "note"}
+        }
+      }
+    },
+    "content": {"type": "array", "items": {"$ref": "#/$defs/node"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*$"},
+    "reference": {"type": "string", "minLength": 1, "maxLength": 2048},
+    "scalar": {"type": ["string", "boolean", "number"]},
+    "index": {
+      "type": "object",
+      "required": ["type", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"type": "string", "minLength": 1},
+        "target": {"$ref": "#/$defs/id"},
+        "anchor": {"type": "string", "minLength": 1},
+        "category": {"type": "string", "pattern": "^[a-z0-9_.:-]{1,80}$", "default": "overview"},
+        "priority": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647, "default": 0}
+      }
+    },
+    "style": {
+      "type": "object",
+      "additionalProperties": false,
+      "dependentRequired": {"action": ["target"], "target": ["action"]},
+      "properties": {
+        "class": {"type": "string"},
+        "color": {"type": "string", "pattern": "^(#[0-9a-fA-F]{6}|\\$theme\\.[a-z][a-z0-9_.-]*|\\{\\{.+\\}\\})$"},
+        "font": {"$ref": "#/$defs/id"},
+        "weight": {"type": "integer", "minimum": 100, "maximum": 900},
+        "bold": {"type": "boolean"},
+        "italic": {"type": "boolean"},
+        "underline": {"type": "boolean"},
+        "strike": {"type": "boolean"},
+        "obfuscated": {"type": "boolean"},
+        "decoration": {"enum": ["underline", "strikethrough", "none"]},
+        "align": {"enum": ["left", "center", "right"]},
+        "action": {"enum": ["document.open", "model.open", "demo.open", "link.open"]},
+        "target": {"$ref": "#/$defs/reference"},
+        "tooltip": {"type": "string"}
+      }
+    },
+    "node": {
+      "oneOf": [
+        {"type": "string"},
+        {
+          "type": "object",
+          "anyOf": [{"required": ["type"]}, {"required": ["template"]}, {"required": ["preset"]}],
+          "properties": {
+            "type": {
+              "anyOf": [
+                {"enum": ["paragraph", "heading", "quote", "bullets", "ordered", "list-item", "task", "code-block",
+                  "rule", "table", "row", "cell", "footnote", "footnote-ref", "text", "soft-break", "line-break",
+                  "strong", "emphasis", "strike", "code", "link", "image", "span", "rich-text", "annotation"]},
+                {"$ref": "#/$defs/id"}
+              ]
+            },
+            "id": {"type": "string", "minLength": 1},
+            "text": {"type": "string", "default": ""},
+            "value": {"$ref": "#/$defs/scalar"},
+            "number": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647, "default": 0},
+            "level": {"type": "integer", "minimum": 1, "maximum": 6, "default": 1},
+            "src": {"$ref": "#/$defs/reference"},
+            "target": {"$ref": "#/$defs/reference"},
+            "pointer": {"type": "string", "pattern": "^(?:/(?:[^~]|~[01])*)?$"},
+            "children": {"type": "array", "items": {"$ref": "#/$defs/node"}, "default": []},
+            "style": {"$ref": "#/$defs/style"},
+            "annotation": {"$ref": "#/$defs/id"},
+            "annotationType": {"type": "string", "default": "note"},
+            "annotations": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/id"}},
+            "relation": {"enum": ["reference", "definition", "citation", "related", "prerequisite", "derived_from",
+              "engineering", "recipe", "simulation", "deprecated", "external"]},
+            "summary": {"type": "string"},
+            "preview": {"type": "boolean", "default": true},
+            "template": {"$ref": "#/$defs/reference"},
+            "preset": {"$ref": "#/$defs/reference"},
+            "parameters": {"type": "object"},
+            "$append": {"type": "object", "additionalProperties": {"type": "array"}},
+            "$remove": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+            "graph": {"$ref": "#/$defs/graph"}
+          },
+          "allOf": [
+            {"if": {"required": ["type"], "properties": {"type": {"const": "uge:include"}}},
+             "then": {"required": ["src"]}},
+            {"if": {"required": ["type"], "properties": {"type": {"const": "link"}}},
+             "then": {"required": ["target"]}}
+          ]
+        }
+      ]
+    },
+    "graph": {
+      "type": "object",
+      "required": ["nodes", "edges"],
+      "properties": {
+        "nodes": {"type": "array", "minItems": 1, "maxItems": 512, "items": {
+          "type": "object", "required": ["id", "label"],
+          "properties": {
+            "id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$"}, "label": {"type": "string"},
+            "type": {"enum": ["decision"]}, "anchor": {"type": "string"}, "class": {"type": "string"}
+          }
+        }},
+        "edges": {"type": "array", "maxItems": 2048, "items": {
+          "type": "object", "required": ["from", "to"],
+          "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "label": {"type": "string"}}
+        }}
+      }
+    }
+  }
+}
