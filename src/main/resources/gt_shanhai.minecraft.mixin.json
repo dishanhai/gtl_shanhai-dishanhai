@@ -6,6 +6,7 @@
   "mixins": [
     "CompoundTagBypassMixin",
     "ShanhaiBlockSelfDropMixin",
+    "RecipeBinaryScanMixin",
     "RecipeOriginalGenerationMixin",
     "ReverseEntropyRecipeMixin",
     "StarLifterCollisionMixin"
