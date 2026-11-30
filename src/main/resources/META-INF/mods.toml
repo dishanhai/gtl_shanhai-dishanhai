@@ -50,9 +50,9 @@ description="Shanhai's private stash - Spacetime Wave Matrix"
     versionRange="[0,)"
     ordering="AFTER"
     side="BOTH"
-[[mods.dependencies]]
+[[dependencies.gt_shanhai]]
     modId="kubejs"
-    mandatory=true
+    mandatory=false
     versionRange="[2001.6.5-build.14,)"
     ordering="AFTER"
     side="BOTH"
