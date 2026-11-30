@@ -1,57 +1,38 @@
 package com.dishanhai.gt_shanhai.common.machine.primordial.guixu;
 
+import com.dishanhai.gt_shanhai.api.structure.GTStructure;
+import com.dishanhai.gt_shanhai.api.structure.GTStructureResources;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineStructure;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.pattern.FactoryBlockPattern;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
 import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
-import com.gtladd.gtladditions.common.machine.multiblock.structure.StructureResourceLoader;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
-import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineStructure;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraftforge.registries.ForgeRegistries;
 
+import static com.dishanhai.gt_shanhai.GTDishanhaiMod.MOD_ID;
+
 /**
- * 归墟视界枢核的<b>结构图案</b>：把 v5.1 的体素结构（{@code temp/host-shape/gen5.mjs} 生成）
- * 变成 GTCEu 的 {@link BlockPattern}。
- *
- * <h2>资源格式与位置（为什么是 {@code assets/gtladditions/…}）</h2>
- * 结构数据是 {@code .bin}（{@code GTLASB2} 二进制，<b>不是</b> {@code .nbt}），由
- * 本類直接走 gtladditions 的
- * {@code StructureResourceLoader#loadFactoryPattern} 读出来。
- * <p>该 loader 的根路径是<b>写死的</b>（反编译实证：{@code ROOT_PATH = "assets/gtladditions/structures"}，
- * 再用 {@code StructureResourceLoader.class.getClassLoader().getResourceAsStream(...)} 取），
- * 它按<b>类路径</b>找资源、不区分是哪个 jar ⇒ 我们把自己的 {@code .bin} 放进
- * <b>本 mod jar 的同名路径</b>即可读到，<b>不需要</b>也不能改 gtladditions 的 jar。
- * 文件名带 {@code guixu_} 前缀，与 gtladditions 自带的 30 多个 {@code .bin} 不重名。
- *
- * <h2>符号表（必须与生成器 {@code gen5.mjs} 的 {@code BIN_SYMBOLS} 逐字对应）</h2>
- * <pre>
- *   A gtlcore:molecular_casing       B gtlcore:space_elevator_mechanical_casing
- *   C kubejs:hollow_casing           D kubejs:high_strength_concrete
- *   E gtceu:high_power_casing        F kubejs:containment_field_generator
- *   G gtlcore:power_module_5         H gtlcore:hyper_mechanical_casing
- *   I kubejs:restraint_device        J kubejs:molecular_coil
- *   M 模块槽（空气 ∪ 全部模块控制器方块）   ~ 控制器   空格 = 任意（不参与匹配）
- * </pre>
- * <p>⚠️ 模块占位（黄/橙/绿混凝土）在 {@code .bin} 里已经被当成<b>空格</b>——模块本体是玩家自己摆的
- * 独立多方块，主机图案只能要求"那 24 格是空的或者是模块"，不能把模块的 7×7×13 形状钉进来。
- *
- * <h2>为什么不用 {@code MultiBlockStructure}</h2>
- * 全工程禁用：那是 {@code kotlin.Lazy} 共享可变单例，{@code where()} 原地改符号表，
- * 不能把本機符號表寫入上游共享的可變單例。
+ * 归墟视界枢核从山海 GTBSS 布局生成 GTCEu 成型图案。
+ * 匹配、湮灭与闪电采样共用原始 GT 轴序 [aisle][row][col]。
  */
 public final class GuixuVisionCoreStructure {
 
     private GuixuVisionCoreStructure() {}
 
-    /** 结构资源路径（相对 {@code StructureResourceLoader} 的根，即 {@code assets/gtladditions/structures/}）。 */
-    public static final String RESOURCE_PATH = "multiblock/guixu_vision_core.bin";
-    /** 结构资源里写死的 id（loader 会校验它，不一致直接抛）。 */
-    public static final String RESOURCE_ID = "guixu_vision_core";
+    private static final class Layout {
+        private static final GTStructure INSTANCE = GTStructureResources.load(
+                new ResourceLocation(MOD_ID, GuixuVisionCoreMachines.ID));
+    }
+
+    public static GTStructure layout() {
+        return Layout.INSTANCE;
+    }
 
     /** 山海：結構符號保持原位，材料採用深藍機殼、黑色骨架及能量節點配色。 */
     public static final String[][] SYMBOL_BLOCKS = {
@@ -100,8 +81,12 @@ public final class GuixuVisionCoreStructure {
      * @throws IllegalStateException 任一方块 id 在注册表里查不到（宁可加载期炸，也不要"图案恒不成立且无日志"）
      */
     public static BlockPattern createPattern(MultiblockMachineDefinition definition) {
-        final FactoryBlockPattern pattern = StructureResourceLoader.INSTANCE.loadFactoryPattern(RESOURCE_PATH, RESOURCE_ID,
-                patternDirections());
+        var directions = patternDirections();
+        final FactoryBlockPattern pattern = FactoryBlockPattern.start(directions[0], directions[1], directions[2]);
+        var layout = layout();
+        for (int aisle = 0; aisle < layout.depth(); aisle++) {
+            pattern.aisle(layout.aisle(aisle));
+        }
         for (String[] entry : SYMBOL_BLOCKS) {
             final char symbol = entry[0].charAt(0);
             if (symbol == MODULE_SLOT_FILLED || symbol == MODULE_CAVITY_FILLED

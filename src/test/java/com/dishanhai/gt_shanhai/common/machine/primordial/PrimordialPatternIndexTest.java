@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.primordial;
 
+import com.gregtechceu.gtceu.api.pattern.FactoryBlockPattern;
+import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
 import org.junit.jupiter.api.Test;
 
 import java.io.DataInputStream;
@@ -59,15 +61,30 @@ class PrimordialPatternIndexTest {
     }
 
     @Test
-    void realHostAndModuleResourcesKeepAllRequiredPositions() throws Exception {
+    void migratedHostAndModuleMatchEveryLegacyAisleAndKeepAllRequiredPositions() throws Exception {
+        var host = PrimordialStructureTemplates.hostPattern();
+        var module = PrimordialStructureTemplates.modulePattern();
+        assertNotSame(host, PrimordialStructureTemplates.hostPattern());
+        assertNotSame(module, PrimordialStructureTemplates.modulePattern());
+        assertDirections(host, RelativeDirection.LEFT, RelativeDirection.DOWN, RelativeDirection.BACK);
+        assertDirections(module, RelativeDirection.LEFT, RelativeDirection.UP, RelativeDirection.FRONT);
         try (ZipFile jar = new ZipFile(Path.of("libs/gtladditions-3.6.2Custom.jar").toFile())) {
-            verifyResource(jar, "forge_of_the_antichrist", 688721, 19851);
-            verifyResource(jar, "forge_of_the_antichrist_module", 637, 89);
+            verifyResource(jar, "forge_of_the_antichrist", host, 688721, 19851);
+            verifyResource(jar, "forge_of_the_antichrist_module", module, 637, 89);
         }
     }
 
-    private static void verifyResource(ZipFile jar, String id, int expectedVolume, int expectedActive)
-            throws Exception {
+    private static void assertDirections(FactoryBlockPattern pattern, RelativeDirection... expected) throws Exception {
+        var directions = FactoryBlockPattern.class.getDeclaredField("structureDir");
+        directions.setAccessible(true);
+        assertArrayEquals(expected, (RelativeDirection[]) directions.get(pattern));
+    }
+
+    private static void verifyResource(ZipFile jar, String id, FactoryBlockPattern migrated,
+                                       int expectedVolume, int expectedActive) throws Exception {
+        var aislesField = FactoryBlockPattern.class.getDeclaredField("depth");
+        aislesField.setAccessible(true);
+        var migratedAisles = (List<?>) aislesField.get(migrated);
         // 只解碼當前依賴的 GTLASB3 資料，不啟動 Minecraft 或改寫反編譯來源。
         var entry = jar.getEntry("assets/gtladditions/structures/multiblock/" + id + ".bin");
         assertNotNull(entry);
@@ -98,14 +115,20 @@ class PrimordialPatternIndexTest {
             size[order[1]] = rows;
             size[order[2]] = width;
             assertEquals(expectedVolume, size[0] * size[1] * size[2]);
+            assertEquals(size[0], migratedAisles.size());
             Character[][][] pattern = new Character[size[0]][size[1]][size[2]];
             for (int a = 0; a < size[0]; a++) {
+                String[] migratedRows = assertInstanceOf(String[].class, migratedAisles.get(a));
+                assertEquals(size[1], migratedRows.length);
                 for (int r = 0; r < size[1]; r++) {
+                    char[] legacyRow = new char[size[2]];
                     for (int c = 0; c < size[2]; c++) {
                         int[] coordinates = {a, r, c};
-                        pattern[a][r][c] = stored[coordinates[order[0]]][coordinates[order[1]]]
+                        legacyRow[c] = stored[coordinates[order[0]]][coordinates[order[1]]]
                                 .charAt(coordinates[order[2]]);
+                        pattern[a][r][c] = legacyRow[c];
                     }
+                    assertEquals(new String(legacyRow), migratedRows[r], "aisle " + a + ", row " + r);
                 }
             }
             int[][] cells = PrimordialPatternIndex.compile(pattern, value -> value == ' ');

@@ -13,7 +13,6 @@ import com.gregtechceu.gtceu.api.pattern.Predicates;
 import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 
-import com.gtladd.gtladditions.common.machine.multiblock.structure.MultiBlockStructure;
 
 public class PrimordialOmegaEngineStructure {
 
@@ -116,7 +115,7 @@ public class PrimordialOmegaEngineStructure {
         // B 点：青铜机器外壳（装饰，无仓室）
         var bPred = Predicates.blocks(bronzeMachineCasing);
 
-        return MultiBlockStructure.INSTANCE.getFORGE_OF_THE_ANTICHRIST()
+        return PrimordialStructureTemplates.hostPattern()
                 // A: 外圈外壳 — 蒸汽机器外壳 + 全仓室能力
                 .where('A', aPred)
                 // B: 外圈装饰 — 青铜机器外壳（纯装饰，无仓室）

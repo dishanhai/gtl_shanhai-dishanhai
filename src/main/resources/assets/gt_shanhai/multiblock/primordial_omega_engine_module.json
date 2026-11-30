@@ -1,0 +1,21 @@
+{
+  "format_version": 1,
+  "id": "gt_shanhai:primordial_omega_engine_module",
+  "size": [7, 7, 13],
+  "source": "GTLAdditions 3.6.2Custom (LGPLv3.0), assets/gtladditions/structures/multiblock/forge_of_the_antichrist_module.bin",
+  "aisles": [
+    ["       ","       ","       ","   G   ","       ","       ","       "],
+    ["       ","       ","       ","   E   ","       ","       ","       "],
+    ["       ","       ","       ","   E   ","       ","       ","       "],
+    ["       ","       ","       ","   E   ","       ","       ","       "],
+    ["       ","       ","       ","   E   ","       ","       ","       "],
+    ["       ","       ","       ","   E   ","       ","       ","       "],
+    ["       ","       ","   E   ","  EFE  ","   E   ","       ","       "],
+    ["       ","       ","   E   ","  EFE  ","   E   ","       ","       "],
+    ["       ","       ","   E   ","  EFE  ","   E   ","       ","       "],
+    ["       ","       ","   E   ","  EFE  ","   E   ","       ","       "],
+    ["       ","       ","   E   ","  EFE  ","   E   ","       ","       "],
+    ["  BBB  "," BDDDB ","BDDDDDB","BDDDDDB","BDDDDDB"," BDDDB ","  BBB  "],
+    ["       ","  BBB  "," BBBBB "," BB~BB "," BBBBB ","  BBB  ","       "]
+  ]
+}

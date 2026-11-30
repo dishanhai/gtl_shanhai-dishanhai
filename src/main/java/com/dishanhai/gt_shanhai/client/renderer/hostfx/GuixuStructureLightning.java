@@ -8,7 +8,6 @@ import com.dishanhai.gt_shanhai.client.renderer.preview.ShanhaiInstabilityGeomet
 import com.dishanhai.gt_shanhai.client.renderer.preview.ShanhaiInstabilityGeometry.Point;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuHostGeometry;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreStructure;
-import com.gtladd.gtladditions.common.machine.multiblock.structure.StructureResourceLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -30,9 +29,8 @@ public final class GuixuStructureLightning {
         if (!loadAttempted) {
             loadAttempted = true;
             try {
-                var slices = StructureResourceLoader.INSTANCE.loadShapeInfoSlices(GuixuVisionCoreStructure.RESOURCE_PATH,
-                        GuixuVisionCoreStructure.RESOURCE_ID, (col, aisle, row, symbol) -> symbol);
-                model = GuixuAccretionLightning.fromSlices(slices, GuixuHostGeometry.TEMPLATE_MIN_X,
+                model = GuixuAccretionLightning.fromAisles(GuixuVisionCoreStructure.layout().aisles(),
+                        GuixuHostGeometry.TEMPLATE_MIN_X,
                         GuixuHostGeometry.TEMPLATE_SIZE_Y - 1 + GuixuHostGeometry.TEMPLATE_MIN_Y - HostFxGeometry.RING_Y,
                         GuixuHostGeometry.TEMPLATE_MIN_Z);
             } catch (RuntimeException error) {

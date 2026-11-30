@@ -7,7 +7,6 @@ import com.dishanhai.gt_shanhai.network.ShanhaiNetwork;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
-import com.gtladd.gtladditions.common.machine.multiblock.structure.StructureResourceLoader;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -90,18 +89,12 @@ public final class GuixuAnnihilation {
             int z = project(relative, col) + GuixuHostGeometry.CONTROLLER_Z - GuixuHostGeometry.TEMPLATE_MIN_Z;
             int y = project(relative, row) + GuixuHostGeometry.TEMPLATE_MIN_Y + GuixuHostGeometry.TEMPLATE_SIZE_Y - 1
                     - GuixuHostGeometry.CONTROLLER_Y;
-            return Template.SLICES[z][x].charAt(y);
+            return GuixuVisionCoreStructure.layout().row(x, y).charAt(z);
         }
 
         private static int project(BlockPos relative, Direction axis) {
             return relative.getX() * axis.getStepX() + relative.getY() * axis.getStepY() + relative.getZ() * axis.getStepZ();
         }
-    }
-
-    private static final class Template {
-        private static final String[][] SLICES = StructureResourceLoader.INSTANCE.loadShapeInfoSlices(
-                GuixuVisionCoreStructure.RESOURCE_PATH, GuixuVisionCoreStructure.RESOURCE_ID,
-                (col, aisle, row, symbol) -> symbol);
     }
 
     CompoundTag save() {

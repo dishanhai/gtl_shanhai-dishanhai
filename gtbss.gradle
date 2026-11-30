@@ -43,7 +43,7 @@ def backend = providers.gradleProperty('gtStructureBackend').getOrElse('AUTO').t
 if (!(backend in ['AUTO', 'JVM_ONLY', 'BUILD_NATIVE', 'RUNTIME_NATIVE', 'FULL_NATIVE'])) {
     throw new GradleException("Unknown gtStructureBackend: $backend")
 }
-def bundled = backend in ['RUNTIME_NATIVE', 'FULL_NATIVE']
+def bundled = backend in ['RUNTIME_NATIVE', 'FULL_NATIVE'] || (backend == 'AUTO' && platform != null && arch != null)
 def buildNative = backend in ['BUILD_NATIVE', 'FULL_NATIVE'] || (backend == 'AUTO' && configuredCli.isPresent())
 def buildCli = buildNative && !configuredCli.isPresent()
 
@@ -138,7 +138,7 @@ if (bundled) {
             new File(destination.parentFile, source.name + '.sha256').text = java.util.HexFormat.of().formatHex(digest)
         }
     }
-    tasks.named('jar') {
+    tasks.named('processResources') {
         dependsOn bundle
         from(nativeResources) {
             include "META-INF/gtbss/native/$platform-$arch/${library.get().asFile.name}",
@@ -151,7 +151,12 @@ def releaseMode = providers.gradleProperty('gtStructurePackaging').getOrElse('AU
 if (!(releaseMode in ['AUTO', 'JSON_ONLY', 'JSON_AND_BIN', 'BIN_ONLY'])) {
     throw new GradleException("Unknown gtStructurePackaging: $releaseMode")
 }
-def migrated = ['assets/gt_shanhai/multiblock/aetherophasic_engine', 'assets/gt_shanhai/multiblock/star_lifter']
+def bundledStructures = ['assets/gt_shanhai/multiblock/primordial_omega_engine',
+                         'assets/gt_shanhai/multiblock/primordial_omega_engine_module',
+                         'assets/gt_shanhai/multiblock/guixu_vision_core']
+def migrated = ['assets/gt_shanhai/multiblock/aetherophasic_engine', 'assets/gt_shanhai/multiblock/star_lifter'] +
+        bundledStructures
+def bundledBinaries = bundledStructures.collect { it + '.gtstructure.bin' }
 tasks.named('jar') {
     inputs.property('gtStructurePackaging', releaseMode)
     exclude legacyStarLifter
@@ -161,7 +166,8 @@ tasks.named('jar') {
         def selection = generated.map { it.file('.auto-binary') }
         inputs.file(selection)
         exclude { item ->
-            item.path.endsWith('.gtstructure.bin') && !selection.get().asFile.readLines('UTF-8').contains(item.path)
+            item.path.endsWith('.gtstructure.bin') && !(item.path in bundledBinaries)
+                    && !selection.get().asFile.readLines('UTF-8').contains(item.path)
         }
     }
 }

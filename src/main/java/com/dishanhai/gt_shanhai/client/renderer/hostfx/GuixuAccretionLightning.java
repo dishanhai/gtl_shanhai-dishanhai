@@ -20,26 +20,26 @@ public final class GuixuAccretionLightning {
         geometry = ShanhaiInstabilityGeometry.fromNodes(nodes);
     }
 
-    /** loader 的 ShapeInfo 軸序為 [z][x][由上而下的 y]，輸出使用環心本地座標。 */
-    public static GuixuAccretionLightning fromSlices(String[][] slices, int minX, int topY, int minZ) {
-        if (slices.length == 0 || slices[0].length == 0 || slices[0][0].isEmpty())
+    /** GT 图案轴序在归墟造型中对应 [x][由上而下的 y][z]，输出使用环心本地坐标。 */
+    public static GuixuAccretionLightning fromAisles(String[][] aisles, int minX, int topY, int minZ) {
+        if (aisles.length == 0 || aisles[0].length == 0 || aisles[0][0].isEmpty())
             throw new IllegalArgumentException("Empty Guixu structure");
-        int sizeX = slices[0].length, sizeY = slices[0][0].length();
-        for (var plane : slices) {
-            if (plane.length != sizeX) throw new IllegalArgumentException("Ragged Guixu structure");
-            for (var column : plane) if (column.length() != sizeY) throw new IllegalArgumentException("Ragged Guixu column");
+        int sizeX = aisles.length, sizeY = aisles[0].length, sizeZ = aisles[0][0].length();
+        for (var aisle : aisles) {
+            if (aisle.length != sizeY) throw new IllegalArgumentException("Ragged Guixu aisle");
+            for (var row : aisle) if (row.length() != sizeZ) throw new IllegalArgumentException("Ragged Guixu row");
         }
         // 與奈亞同樣每個空間桶保留一個表面節點；大結構擴大桶而非截斷某一側。
         for (int bucketSize = 12; ; bucketSize += 4) {
             var buckets = new TreeMap<Long, Node>();
             int[][] normals = {{0,1,0},{0,-1,0},{1,0,0},{-1,0,0},{0,0,1},{0,0,-1}};
-            for (int z = 0; z < slices.length; z++) for (int x = 0; x < sizeX; x++) for (int y = 0; y < sizeY; y++) {
-                char symbol = slices[z][x].charAt(y);
+            for (int z = 0; z < sizeZ; z++) for (int x = 0; x < sizeX; x++) for (int y = 0; y < sizeY; y++) {
+                char symbol = aisles[x][y].charAt(z);
                 if (!solidSymbol(symbol)) continue;
                 int seed = hash(x + y * sizeX + z * sizeX * sizeY);
                 for (int side = 0; side < 6; side++) {
                     int[] normal = normals[Math.floorMod(seed + side, 6)];
-                    if (solid(slices, x + normal[0], y + normal[1], z + normal[2])) continue;
+                    if (solid(aisles, x + normal[0], y + normal[1], z + normal[2])) continue;
                     var node = new Node(minX + x, topY - y, minZ + z, normal[0], -normal[1], normal[2], symbol, seed);
                     long bucket = ((long)(x / bucketSize) << 40) | ((long)(y / bucketSize) << 20) | z / bucketSize;
                     Node old = buckets.get(bucket);
@@ -53,9 +53,9 @@ public final class GuixuAccretionLightning {
     }
 
     private static boolean solidSymbol(char symbol) { return " MNP".indexOf(symbol) < 0; }
-    private static boolean solid(String[][] slices, int x, int y, int z) {
-        return z >= 0 && z < slices.length && x >= 0 && x < slices[0].length && y >= 0 && y < slices[0][0].length()
-                && solidSymbol(slices[z][x].charAt(y));
+    private static boolean solid(String[][] aisles, int x, int y, int z) {
+        return x >= 0 && x < aisles.length && y >= 0 && y < aisles[0].length && z >= 0 && z < aisles[0][0].length()
+                && solidSymbol(aisles[x][y].charAt(z));
     }
     private static long priority(char symbol, int seed) {
         int rank = switch (symbol) { case 'F', 'G', 'I', '~' -> 3; case 'E', 'J' -> 2; default -> 1; };

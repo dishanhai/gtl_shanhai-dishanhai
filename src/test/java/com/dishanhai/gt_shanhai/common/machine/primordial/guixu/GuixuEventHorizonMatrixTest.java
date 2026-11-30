@@ -56,8 +56,8 @@ class GuixuEventHorizonMatrixTest {
         var actualOffset = BlockPattern.class.getDeclaredMethod("setActualRelativeOffset", int.class, int.class,
                 int.class, Direction.class, Direction.class, boolean.class);
         actualOffset.setAccessible(true);
-        var slices = StructureResourceLoader.INSTANCE.loadShapeInfoSlices(GuixuVisionCoreStructure.RESOURCE_PATH,
-                GuixuVisionCoreStructure.RESOURCE_ID, (col, aisle, row, symbol) -> symbol);
+        var slices = StructureResourceLoader.INSTANCE.loadShapeInfoSlices("multiblock/guixu_vision_core.bin",
+                "guixu_vision_core", (col, aisle, row, symbol) -> symbol);
         int tested = 0;
         for (int col = 0; col < slices.length; col++) {
             for (int aisle = 0; aisle < slices[col].length; aisle++) {
