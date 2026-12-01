@@ -66,6 +66,7 @@ AE2、JEI、GTMThings、FTB Quests、FTB Teams、Curios、ExtendedAE 与 Extende
 
 ## 反馈与支持
 
+- **GTSH QQ 交流群：** [1138533232](https://qm.qq.com/q/asTQI1FZqo)、702828323
 - 提交问题时请附上山海版本、GTL 整合包版本、复现步骤和相关日志。[GitHub Issues](https://github.com/dishanhai/gtl_shanhai-dishanhai/issues) · [腾讯文档反馈表](https://docs.qq.com/sheet/DYWFtSEtvTWVodkJn?tab=000002)
 - 提交玩法建议或支持作者。[新功能意见征集](https://github.com/dishanhai/gtl_shanhai-dishanhai/issues/13) · [爱发电](https://afdian.com/a/dishanhai)
 - 项目许可文件。[LICENSE](LICENSE)
@@ -115,6 +116,7 @@ Integrations use AE2, JEI, GTMThings, FTB Quests, FTB Teams, Curios, ExtendedAE,
 
 ### Feedback
 
+- **GTSH QQ community groups:** [1138533232](https://qm.qq.com/q/asTQI1FZqo), 702828323
 - Include your Shanhai and GTL versions, steps to reproduce, and relevant logs when reporting an issue. [GitHub Issues](https://github.com/dishanhai/gtl_shanhai-dishanhai/issues) · [Feedback form](https://docs.qq.com/sheet/DYWFtSEtvTWVodkJn?tab=000002)
 - Suggest a feature or support the author. [Feature requests](https://github.com/dishanhai/gtl_shanhai-dishanhai/issues/13) · [Afdian](https://afdian.com/a/dishanhai)
 - See the repository's license file. [LICENSE](LICENSE)
