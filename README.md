@@ -11,9 +11,16 @@
 
 **山海的神人私货**是为 GregTech Leisure（GTL）整合包制作的 GTCEu 附属模组，由 **dishanhai（山海恒长在）**维护。内容覆盖格雷后期多方块与并行产线、AE2 样板自动化、阶段资源和商店。本文适用于公开发行的 **4.9.4 修正版（协议 23）**。
 
-[English](#english) · [主要内容](#主要内容) · [下载与安装](#下载与安装) · [开发语言](#开发语言) · [运行环境](#运行环境) · [反馈与支持](#反馈与支持)
+[English](#english) · [反馈与支持](#反馈与支持) · [主要内容](#主要内容) · [下载与安装](#下载与安装) · [开发语言](#开发语言) · [运行环境](#运行环境)
 
 [寰宇联合文明统合体设计专案](technical-docs/universe-united/README.md)收录开发分支的文明档案、工业设定与分阶段实施路线。
+
+## 反馈与支持
+
+- **GTSH QQ 交流群：** [1138533232](https://qm.qq.com/q/asTQI1FZqo)、702828323
+- 提交问题时请附上山海版本、GTL 整合包版本、复现步骤和相关日志。[GitHub Issues](https://github.com/dishanhai/gtl_shanhai-dishanhai/issues) · [腾讯文档反馈表](https://docs.qq.com/sheet/DYWFtSEtvTWVodkJn?tab=000002)
+- 提交玩法建议或支持作者。[新功能意见征集](https://github.com/dishanhai/gtl_shanhai-dishanhai/issues/13) · [爱发电](https://afdian.com/a/dishanhai)
+- 项目许可文件。[LICENSE](LICENSE)
 
 ## 主要内容
 
@@ -64,18 +71,18 @@
 
 AE2、JEI、GTMThings、FTB Quests、FTB Teams、Curios、ExtendedAE 与 ExtendedAE Plus 用于对应的样板、商店、钱包等功能。
 
-## 反馈与支持
-
-- **GTSH QQ 交流群：** [1138533232](https://qm.qq.com/q/asTQI1FZqo)、702828323
-- 提交问题时请附上山海版本、GTL 整合包版本、复现步骤和相关日志。[GitHub Issues](https://github.com/dishanhai/gtl_shanhai-dishanhai/issues) · [腾讯文档反馈表](https://docs.qq.com/sheet/DYWFtSEtvTWVodkJn?tab=000002)
-- 提交玩法建议或支持作者。[新功能意见征集](https://github.com/dishanhai/gtl_shanhai-dishanhai/issues/13) · [爱发电](https://afdian.com/a/dishanhai)
-- 项目许可文件。[LICENSE](LICENSE)
-
 ## English
 
 **Shanhai (gt_shanhai)** is a GTCEu addon by **dishanhai** for the GregTech Leisure (GTL) modpack on **Minecraft 1.20.1 and Forge 47.4.16 or later**. This guide covers the public **4.9.4 corrected build (protocol 23)**.
 
-[简体中文](#山海的神人私货--gt_shanhai) · [Features](#features) · [Installation](#installation) · [Languages](#languages) · [Requirements](#requirements) · [Feedback](#feedback)
+[简体中文](#山海的神人私货--gt_shanhai) · [Feedback](#feedback) · [Features](#features) · [Installation](#installation) · [Languages](#languages) · [Requirements](#requirements)
+
+### Feedback
+
+- **GTSH QQ community groups:** [1138533232](https://qm.qq.com/q/asTQI1FZqo), 702828323
+- Include your Shanhai and GTL versions, steps to reproduce, and relevant logs when reporting an issue. [GitHub Issues](https://github.com/dishanhai/gtl_shanhai-dishanhai/issues) · [Feedback form](https://docs.qq.com/sheet/DYWFtSEtvTWVodkJn?tab=000002)
+- Suggest a feature or support the author. [Feature requests](https://github.com/dishanhai/gtl_shanhai-dishanhai/issues/13) · [Afdian](https://afdian.com/a/dishanhai)
+- See the repository's license file. [LICENSE](LICENSE)
 
 ### Features
 
@@ -113,13 +120,6 @@ The development build compiles Rust to WebAssembly for part of the Star Lifter's
 The corrected build requires Java 21. The complete package includes SH-Better-UI 1.0.12 and SH-Common-Lib 0.4.1 for Forge, and the mod JAR embeds Kotlin for Forge 4.12.0. GTL-Extend is deprecated and optional. [Full requirements table](#运行环境)
 
 Integrations use AE2, JEI, GTMThings, FTB Quests, FTB Teams, Curios, ExtendedAE, and ExtendedAE Plus.
-
-### Feedback
-
-- **GTSH QQ community groups:** [1138533232](https://qm.qq.com/q/asTQI1FZqo), 702828323
-- Include your Shanhai and GTL versions, steps to reproduce, and relevant logs when reporting an issue. [GitHub Issues](https://github.com/dishanhai/gtl_shanhai-dishanhai/issues) · [Feedback form](https://docs.qq.com/sheet/DYWFtSEtvTWVodkJn?tab=000002)
-- Suggest a feature or support the author. [Feature requests](https://github.com/dishanhai/gtl_shanhai-dishanhai/issues/13) · [Afdian](https://afdian.com/a/dishanhai)
-- See the repository's license file. [LICENSE](LICENSE)
 
 ## 自动构建 / CI builds
 
