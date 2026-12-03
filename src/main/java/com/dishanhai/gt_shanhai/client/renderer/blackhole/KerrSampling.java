@@ -96,6 +96,11 @@ record KerrSampling(double traceScale, double transferScale, int subpixels) {
         return new KerrSampling(traceScale, transferScale, subpixels);
     }
 
+    KerrSampling limitResolution(double area) {
+        double scale = Math.sqrt(60_000 / Math.max(1, area));
+        return new KerrSampling(Math.min(traceScale, scale), Math.min(transferScale, scale), 0);
+    }
+
     static double nearWeight(double observerDistance) {
         return smoothUnit((20 - observerDistance) / 14);
     }
@@ -164,6 +169,11 @@ record KerrSampling(double traceScale, double transferScale, int subpixels) {
     record DiskDetail(int x, int y, int side, int samples, float weight) {}
 
     DiskDetail diskDetail(double x, double y, double radius, int screenWidth, int screenHeight, double observerDistance) {
+        return diskDetail(x, y, radius, screenWidth, screenHeight, observerDistance, Quality.ADAPTIVE.scale);
+    }
+
+    DiskDetail diskDetail(double x, double y, double radius, int screenWidth, int screenHeight, double observerDistance,
+                          double detailScale) {
         if (!(radius > 6 && radius <= Math.max(screenWidth, screenHeight) && Double.isFinite(x) && Double.isFinite(y))) return null;
         // Keep the near-horizon budget small, where each ray takes more steps.
         // Concentrate the extra samples on the disk and its first lensed arcs.
@@ -174,7 +184,10 @@ record KerrSampling(double traceScale, double transferScale, int subpixels) {
         // Use a denser interior grid for wide close-ups where the foreground
         // disk edge spans many pixels. Near the horizon the original cap applies.
         double foregroundDetail = extraDetail * smoothUnit((18 - observerDistance) / 7);
-        int sampleLimit = 224 + 8 * (int) Math.round(20 * extraDetail + 4 * foregroundDetail);
+        // Keep the base grid when the frame budget is tight. Only the extra
+        // high-resolution rays share the adaptive feedback from the pilot grid.
+        double extraBudget = smoothUnit((detailScale - .20) / (Quality.ADAPTIVE.scale - .20));
+        int sampleLimit = 224 + 8 * (int) Math.round((20 * extraDetail + 4 * foregroundDetail) * extraBudget);
         int samples = Math.min(sampleLimit, side);
         double base = Math.max(traceScale, transferScale);
         double densityGain = samples / (side * base);

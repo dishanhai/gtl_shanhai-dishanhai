@@ -4,12 +4,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.math.BigInteger;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 final class StellarEvolutionTerminalData {
     private StellarEvolutionTerminalData() {}
@@ -23,6 +26,9 @@ final class StellarEvolutionTerminalData {
             var tech = entry.getValue();
             var node = new CompoundTag();
             node.putString("id", entry.getKey());
+            node.putString("kind", tech.effect().equals("fabrication") ? "MANUFACTURING"
+                    : tech.effect().equals("parallel") || tech.effect().equals("transfer") || tech.effect().equals("energy")
+                    ? "ENGINEERING" : "RESEARCH");
             node.putInt("stage", tech.stage());
             node.putInt("tier", tech.tier());
             node.putString("base", tech.baseCost().toString());
@@ -37,6 +43,7 @@ final class StellarEvolutionTerminalData {
             node.put("dependencies", dependencies);
             nodes.add(node);
         });
+        rules.engineering().appendGraph(nodes);
         result.put("nodes", nodes);
         var stages = new ListTag();
         for (int stage = 0; stage < rules.stages().size(); stage++) {
@@ -68,6 +75,7 @@ final class StellarEvolutionTerminalData {
         }
         result.put("queue", queue);
         result.putBoolean("paused", progress.queuePaused());
+        result.putString("reserve", progress.queueReserve().toString());
         result.putString("spent", progress.ledger().spent().toString());
         return result;
     }
@@ -319,11 +327,13 @@ final class StellarEvolutionTerminalData {
         var result = new CompoundTag();
         var recipe = configuration.recipe();
         var targets = StellarEvolutionRuntime.targets(data, site, configuration, progress);
-        var batch = site.stock.predict(recipe, Math.min(configuration.parallel(), site.userLimit),
+        var request = configuration.request(site, progress);
+        var batch = site.stock.predict(recipe, request.getBudgeted(),
                 site.requireFullBatch ? site.userLimit : 1, configuration.outputCapacity(), targets, progress.ledger(), site.priority);
+        var admissionLimit = request.admissionLimit(batch.minimum());
         result.putLong("theoretical", configuration.parallel());
         result.putLong("actual", batch.result().parallel());
-        result.putString("limit", batch.result().limit().name().toLowerCase(java.util.Locale.ROOT));
+        result.putString("limit", admissionLimit == null ? request.limit(batch.result().limit()) : admissionLimit);
         result.putLong("request", batch.requested());
         result.putLong("minimum", batch.minimum());
         result.putLong("input", batch.input());
@@ -363,11 +373,16 @@ final class StellarEvolutionTerminalData {
         if (stage < 0 || recipe == null || stage < StellarEvolutionConfig.harvestRecipes()
                 .getOrDefault(site.harvestRecipe, Integer.MAX_VALUE)) return output;
         var plan = StellarEvolutionRuntime.evaluate(rules, structure, progress, recipe, stage);
-        var batch = site.stock.predict(plan.recipe(), Math.min(plan.parallel(), site.userLimit),
+        var request = plan.request(site, progress);
+        var batch = site.stock.predict(plan.recipe(), request.getBudgeted(),
                 site.requireFullBatch ? site.userLimit : 1, plan.outputCapacity(),
                 StellarEvolutionRuntime.targets(data, site, plan, progress), progress.ledger(), site.priority);
+        var admissionLimit = request.admissionLimit(batch.minimum());
         var steps = new StellarEvaluationTrace();
         var possible = steps.limit("request_cap", BigInteger.valueOf(plan.parallel()), BigInteger.valueOf(site.userLimit));
+        if (request.getBudgeted() < request.getDesired()) {
+            possible = steps.limit("budget_cap", possible, BigInteger.valueOf(request.getBudgeted()));
+        }
         possible = steps.limit("input_cap", possible, BigInteger.valueOf(batch.input()));
         possible = steps.limit("output_cap", possible, BigInteger.valueOf(batch.output()));
         possible = steps.limit("energy_cap", possible, BigInteger.valueOf(batch.energy()));
@@ -381,7 +396,7 @@ final class StellarEvolutionTerminalData {
         output.putLong("admitted", batch.result().parallel());
         output.putLong("settled", site.lastParallel);
         output.putLong("unreleased", plan.parallel() - batch.result().parallel());
-        output.putString("limit", batch.result().limit().name().toLowerCase(java.util.Locale.ROOT));
+        output.putString("limit", admissionLimit == null ? request.limit(batch.result().limit()) : admissionLimit);
         return output;
     }
 
@@ -497,21 +512,29 @@ final class StellarEvolutionTerminalData {
             var counts = new int[4];
             for (int tier = 1; tier <= counts.length; tier++) counts[tier - 1] = structure.count(role, tier);
             entry.putIntArray("counts", counts);
-            entry.putInt("qualified", structure.qualified(role, gate.tier()));
-            entry.putInt("needed", (int) Math.max(1, (structure.total(role) * (long) gate.coverage() + 99) / 100));
+            entry.putInt("qualified", structure.certifiedCount(role, gate.tier()));
+            entry.putInt("needed", structure.needed(role, gate.coverage()));
             roles.add(entry);
         }
         return roles;
     }
 
     static CompoundTag network(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
-                               StellarEvolutionRules rules, int operating) {
+                               StellarEvolutionRules rules, StellarEvolutionProgress progress,
+                               int operating, List<ResourceLocation> availableRecipes) {
         var result = new CompoundTag();
         var stars = new ListTag();
-        for (var id : site.targets) {
+        var availableStars = new LinkedHashSet<UUID>();
+        if (operating >= 0 && availableRecipes.contains(site.harvestRecipe)) {
+            StellarEvolutionRuntime.activeStars(data, site, rules, progress, operating)
+                    .forEach(star -> availableStars.add(star.id()));
+        }
+        var visibleStars = new LinkedHashSet<>(site.targets);
+        visibleStars.addAll(availableStars);
+        for (var id : visibleStars) {
             var star = data.star(id);
             var tag = new CompoundTag();
-            boolean available = operating >= star.requiredStage(rules);
+            boolean available = availableStars.contains(id);
             var reserve = star.reserve();
             tag.putUUID("id", id);
             tag.putString("type", star.typeId());
@@ -531,7 +554,8 @@ final class StellarEvolutionTerminalData {
             stars.add(tag);
         }
         result.put("stars", stars);
-        result.putInt("connections", operating < 0 ? 0 : StellarEvolutionRuntime.connectionLimit(data.progress(site.owner), rules, operating));
+        result.putInt("connected", site.targets.size());
+        result.putInt("connections", operating < 0 ? 0 : StellarEvolutionRuntime.connectionLimit(progress, rules, operating));
         result.putString("energy", site.stock.energy().toString());
         result.putLong("batches", site.stock.sequence());
         result.putInt("outputKeys", site.stock.outputs().size());
@@ -540,16 +564,15 @@ final class StellarEvolutionTerminalData {
         result.putString("priority", site.priority.id());
         result.putString("recipe", site.harvestRecipe.toString());
         var recipes = new ListTag();
-        StellarEvolutionConfig.harvestRecipes().forEach((id, stage) -> {
-            if (operating >= stage) recipes.add(StringTag.valueOf(id.toString()));
-        });
+        availableRecipes.forEach(id -> recipes.add(StringTag.valueOf(id.toString())));
         result.put("recipes", recipes);
         return result;
     }
 
     static CompoundTag engineering(StarLifterControllerMachine machine, ServerPlayer player,
                                    StellarEvolutionSavedData.Site site, StellarEvolutionRules rules,
-                                   StellarEvolutionProgress progress, StellarStructureTiers structure, CompoundTag positions) {
+                                   StellarEvolutionProgress progress, StellarStructureTiers structure, CompoundTag positions,
+                                   boolean networkQuote) {
         var result = new CompoundTag();
         int operating = progress.operatingStage(rules, structure);
         int currentTier = operating < 0 ? 0 : rules.stages().get(operating).tier();
@@ -570,27 +593,37 @@ final class StellarEvolutionTerminalData {
         result.putString("prerequisite", stage.prerequisite());
         result.putBoolean("certified", structure.certifies(stage));
         result.putLong("capacity", stage.parallel());
-        result.putBoolean("promote", targetStage > progress.stage() && progress.level(stage.prerequisite()) > 0
-                && structure.certifies(stage) && progress.ledger().available().compareTo(stage.cost()) >= 0);
+        result.putBoolean("promote", progress.canPromote(rules, structure));
         result.putLong("parallel", StellarEvolutionRuntime.theoretical(rules, progress, projected, targetStage));
         result.putInt("energy", projected.average(StellarStructureTiers.Role.ENERGY, stage.tier(), rules.energyPermille()));
         result.putInt("research", projected.average(StellarStructureTiers.Role.EXTRACTION, stage.tier(), rules.researchPermille()));
         var roles = new ListTag();
+        var requiredMaterials = new int[StellarReserve.DEPTHS - 1];
+        var materialStock = StellarEvolutionCommands.upgradeStock(player);
+        var aeStock = new int[StellarReserve.DEPTHS - 1];
+        if (networkQuote && machine.canManageEvolution(player, site.owner)) {
+            var supply = new StellarUpgradeSupply(player, machine, true);
+            result.putInt("aeNetworks", supply.connectedNetworks());
+            aeStock = supply.stock(false, Integer.MAX_VALUE);
+        }
         for (var role : StellarStructureTiers.Role.values()) {
             var entry = positions.getCompound(role.name()).copy();
             entry.putString("role", role.name().toLowerCase(java.util.Locale.ROOT));
             var counts = new int[4];
             for (int tier = 1; tier <= 4; tier++) counts[tier - 1] = structure.count(role, tier);
             entry.putIntArray("counts", counts);
-            entry.putInt("qualified", structure.qualified(role, stage.tier()));
-            entry.putInt("needed", (int) Math.max(1, (structure.total(role) * (long) stage.coverage() + 99) / 100));
+            int qualified = structure.certifiedCount(role, stage.tier());
+            entry.putInt("qualified", qualified);
+            entry.putInt("needed", structure.needed(role, stage.coverage()));
+            var materials = structure.upgradeMaterials(role, stage);
+            entry.putIntArray("materials", materials);
+            for (int i = 0; i < materials.length; i++) requiredMaterials[i] += materials[i];
             entry.putInt("missing", structure.missing(role, stage));
-            entry.putInt("coverage", structure.total(role) == 0 ? 0 : (int) (structure.qualified(role, stage.tier()) * 100L / structure.total(role)));
+            entry.putInt("coverage", (int) (qualified * 100L / Math.max(1, structure.total(role))));
             int from = entry.getInt("from");
             if (from > 0 && from < 4) {
                 var material = StellarEvolutionCommands.upgradeMaterial(from);
-                int owned = player.getInventory().items.stream().filter(stack -> stack.is(material))
-                        .mapToInt(net.minecraft.world.item.ItemStack::getCount).sum();
+                int owned = materialStock[from - 1];
                 entry.putString("material", material.getDescriptionId());
                 entry.putInt("available", owned);
                 entry.putBoolean("upgrade", currentTier >= from && progress.level("fabrication_" + (from + 1)) > 0
@@ -599,6 +632,24 @@ final class StellarEvolutionTerminalData {
             roles.add(entry);
         }
         result.put("roles", roles);
+        var materials = new ListTag();
+        for (int i = 0; i < requiredMaterials.length; i++) {
+            if (requiredMaterials[i] == 0) continue;
+            var row = new CompoundTag();
+            row.putString("id", StellarEvolutionCommands.upgradeMaterial(i + 1).getDescriptionId());
+            row.putInt("required", requiredMaterials[i]);
+            row.putInt("missing", Math.max(0, requiredMaterials[i] - materialStock[i]));
+            row.putInt("inventory", materialStock[i]);
+            row.putInt("ae", aeStock[i]);
+            materials.add(row);
+        }
+        result.put("materials", materials);
+        if (site.modernization != null) {
+            result.put("project", site.modernization.save());
+            if (site.modernization.getState() == StellarModernizationProject.State.ACTIVE) {
+                result.putString("projectWait", machine.evolution().modernizationWait(site.modernization));
+            }
+        }
         return result;
     }
 

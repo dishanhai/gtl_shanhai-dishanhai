@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.client.guide;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.uge.ContextKey;
 import com.dishanhai.uge.GuideId;
+import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipPositionResolver.Rect;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -10,17 +11,85 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.fml.ModList;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
 /** Optional viewer APIs are resolved once. Their overlays retain ownership of input and tooltips. */
-final class RecipeViewerKnowledgeContext {
+public final class RecipeViewerKnowledgeContext {
+    private static Emi emi;
+    private static EmiBounds emiBounds;
+
     private RecipeViewerKnowledgeContext() {}
 
+    static void addRecipeType(Set<ContextKey> keys, ResourceLocation type) {
+        if (com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog.recipeArchive(type) != null) {
+            keys.add(new ContextKey("recipe", GuideId.parse(type.toString())));
+        }
+    }
+
     static void register() {
-        register("emi", Emi::new);
+        register("emi", () -> {
+            emi = new Emi();
+            try {
+                emiBounds = new EmiBounds();
+            } catch (ReflectiveOperationException | LinkageError error) {
+                GTDishanhaiMod.LOGGER.debug("EMI sidebar geometry is unavailable", error);
+            }
+            return emi;
+        });
         register("roughlyenoughitems", Rei::new);
+    }
+
+    public static boolean ownsEmiTooltip(Screen screen, int x, int y) {
+        if (emi == null) return false;
+        var target = emi.read(() -> emi.resolve(screen, x, y));
+        return target != null && target.getKeys().stream()
+                .anyMatch(key -> key.getTarget().getNamespace().equals(GTDishanhaiMod.MOD_ID));
+    }
+
+    public static List<Rect> emiExclusions() {
+        if (emiBounds == null) return List.of();
+        try {
+            return emiBounds.visiblePanels();
+        } catch (ReflectiveOperationException | LinkageError error) {
+            emiBounds = null;
+            GTDishanhaiMod.LOGGER.debug("EMI sidebar geometry is unavailable", error);
+            return List.of();
+        }
+    }
+
+    private static final class EmiBounds {
+        private final Object[] sides;
+        private final Method panel, visible, bounds, x, y, width, height;
+
+        private EmiBounds() throws ReflectiveOperationException {
+            var sideClass = Class.forName("dev.emi.emi.config.SidebarSide");
+            sides = Arrays.stream(sideClass.getEnumConstants()).filter(side -> !((Enum<?>) side).name().equals("NONE")).toArray();
+            panel = Class.forName("dev.emi.emi.screen.EmiScreenManager").getMethod("getPanelFor", sideClass);
+            visible = panel.getReturnType().getMethod("isVisible");
+            bounds = panel.getReturnType().getMethod("getBounds");
+            var type = bounds.getReturnType();
+            x = type.getMethod("x");
+            y = type.getMethod("y");
+            width = type.getMethod("width");
+            height = type.getMethod("height");
+        }
+
+        private List<Rect> visiblePanels() throws ReflectiveOperationException {
+            var result = new ArrayList<Rect>(sides.length);
+            for (Object side : sides) {
+                Object entry = panel.invoke(null, side);
+                if (entry == null || !(boolean) visible.invoke(entry)) continue;
+                Object rect = bounds.invoke(entry);
+                if (rect == null) continue;
+                int w = (int) width.invoke(rect), h = (int) height.invoke(rect);
+                if (w > 0 && h > 0) result.add(new Rect((int) x.invoke(rect), (int) y.invoke(rect), w, h));
+            }
+            return result;
+        }
     }
 
     private static void register(String mod, Factory factory) {
@@ -85,6 +154,7 @@ final class RecipeViewerKnowledgeContext {
             Set<ContextKey> keys = new LinkedHashSet<>();
             if (target != null) keys.addAll(target.getKeys());
             keys.add(new ContextKey("recipe", GuideId.parse(id.toString())));
+            if (nativeRecipe instanceof com.gregtechceu.gtceu.api.recipe.GTRecipe gt) addRecipeType(keys, gt.recipeType.registryName);
             return new GuideContextApi.Target(target == null ? Component.literal(id.toString()) : target.getName(),
                     keys, target == null ? id : target.getIdentity(), GuideContextApi.Type.RECIPE_VIEW);
         }

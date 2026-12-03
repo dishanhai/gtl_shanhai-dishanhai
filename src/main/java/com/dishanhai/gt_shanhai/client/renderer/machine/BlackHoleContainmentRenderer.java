@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.machine;
 
+import com.dishanhai.gt_shanhai.client.renderer.ShaderProgramCache;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.machine.misc.ShanhaiBlackHoleContainmentMachine;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
@@ -131,7 +132,7 @@ public class BlackHoleContainmentRenderer extends WorkableCasingMachineRenderer 
         String vs = readRes("/assets/gt_shanhai/shaders/core/blackhole.vsh");
         String fs = readRes("/assets/gt_shanhai/shaders/core/blackhole.fsh");
         if (vs == null || fs == null) { GTDishanhaiMod.LOGGER.error("[BHC] BH shader missing"); return; }
-        bhProg = compileAndLink(vs, fs, new String[]{"Position","TexCoord0"}, new int[]{0,1});
+        bhProg = compileAndLink("containment-black-hole", vs, fs);
         if (bhProg < 0) return;
         u_CameraPosition = GL20.glGetUniformLocation(bhProg, "u_CameraPosition");
         u_Scale = GL20.glGetUniformLocation(bhProg, "u_Scale");
@@ -145,7 +146,7 @@ public class BlackHoleContainmentRenderer extends WorkableCasingMachineRenderer 
         vs = readRes("/assets/gt_shanhai/shaders/core/laser.vsh");
         fs = readRes("/assets/gt_shanhai/shaders/core/laser.fsh");
         if (vs != null && fs != null) {
-            laserProg = compileAndLink(vs, fs, new String[]{"Position","TexCoord0"}, new int[]{0,1});
+            laserProg = compileAndLink("containment-laser", vs, fs);
             if (laserProg >= 0) {
                 uL_CameraPosition = GL20.glGetUniformLocation(laserProg, "u_CameraPosition");
                 uL_Color = GL20.glGetUniformLocation(laserProg, "u_Color");
@@ -159,31 +160,13 @@ public class BlackHoleContainmentRenderer extends WorkableCasingMachineRenderer 
         GTDishanhaiMod.LOGGER.info("[BHC] init: bhProg={} laserProg={} bhTex={} laserTex={}", bhProg, laserProg, bhTexId, laserTexId);
     }
 
-    private static int compileAndLink(String vs, String fs, String[] names, int[] locs) {
-        int v = compileShader(GL20.GL_VERTEX_SHADER, vs);
-        int f = compileShader(GL20.GL_FRAGMENT_SHADER, fs);
-        if (v < 0 || f < 0) return -1;
-        int p = GL20.glCreateProgram();
-        GL20.glAttachShader(p, v); GL20.glAttachShader(p, f);
-        for (int i = 0; i < names.length; i++)
-            GL20.glBindAttribLocation(p, locs[i], names[i]);
-        GL20.glLinkProgram(p);
-        if (GL20.glGetProgrami(p, GL20.GL_LINK_STATUS) == GL20.GL_FALSE) {
-            GTDishanhaiMod.LOGGER.error("[BHC] link fail: {}", GL20.glGetProgramInfoLog(p, 1024));
+    private static int compileAndLink(String slot, String vertex, String fragment) {
+        try {
+            return ShaderProgramCache.graphics(slot, vertex, fragment, null, "Position", "TexCoord0");
+        } catch (IllegalStateException error) {
+            GTDishanhaiMod.LOGGER.error("[BHC] {}", error.getMessage());
             return -1;
         }
-        GL20.glDeleteShader(v); GL20.glDeleteShader(f);
-        return p;
-    }
-
-    private static int compileShader(int type, String src) {
-        int id = GL20.glCreateShader(type);
-        GL20.glShaderSource(id, src); GL20.glCompileShader(id);
-        if (GL20.glGetShaderi(id, GL20.GL_COMPILE_STATUS) == GL20.GL_FALSE) {
-            GTDishanhaiMod.LOGGER.error("[BHC] compile fail: {}", GL20.glGetShaderInfoLog(id, 1024));
-            GL20.glDeleteShader(id); return -1;
-        }
-        return id;
     }
 
     private static String readRes(String path) {

@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
 
 from fontTools.pens.boundsPen import BoundsPen
@@ -66,17 +67,18 @@ def export(font, brand):
 
     # Inline the canonical artwork in each delivery file so it also works when opened on its own.
     mark = (folder / "mark.svg").read_text(encoding="utf-8").split("\n", 1)[1].rsplit("</svg>", 1)[0]
+    mark_size = float(ET.parse(folder / "mark.svg").getroot().get("viewBox").split()[-1])
     mark = f'<g fill-rule="evenodd">\n{mark}</g>'
     block = max(zh_width, en_width)
     label = f"{chinese} / {english}"
     write(folder, "lockup-horizontal", label, 510 + block + 64, 512, "\n".join((
-        placed(mark, 0, 24, .453125, "symbol"),
+        placed(mark, 0, 24, 464 / mark_size, "symbol"),
         placed(zh, 510, 119, group="wordmark_zh"),
         placed(en, 510, 335, group="wordmark_en", fill="#526b87"),
     )))
     vertical = max(608, block + 128)
     write(folder, "lockup-vertical", label, vertical, 852, "\n".join((
-        placed(mark, (vertical - 608) / 2, 0, .59375, "symbol"),
+        placed(mark, (vertical - 608) / 2, 0, 608 / mark_size, "symbol"),
         placed(zh, (vertical - zh_width) / 2, 596, group="wordmark_zh"),
         placed(en, (vertical - en_width) / 2, 794, group="wordmark_en", fill="#526b87"),
     )))

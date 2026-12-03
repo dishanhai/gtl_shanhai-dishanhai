@@ -179,9 +179,9 @@ public final class ShanhaiSaveEditCloseConfirmOverlay extends WidgetGroup {
 
         // 两个按钮（ButtonWidget 没有 keyPressed ⇒ 天生只吃鼠标）
         final ButtonWidget confirm = ShanhaiSaveEditPanel.mkButton(BTN_CONFIRM_X, BTN_Y, BTN_W, BTN_H,
-                () -> com.dishanhai.gt_shanhai.common.saveedit.ShanhaiSaveEditText.text("gt_shanhai.saveedit.text.5309f5a593a24186"), this::onConfirm);
+                () -> ShanhaiSaveEditText.text("gt_shanhai.saveedit.close.discard"), this::onConfirm);
         final ButtonWidget back = ShanhaiSaveEditPanel.mkButton(BTN_BACK_X, BTN_Y, BTN_W, BTN_H,
-                () -> com.dishanhai.gt_shanhai.common.saveedit.ShanhaiSaveEditText.text("gt_shanhai.saveedit.text.038e2b49bc42cce5"), this::dismiss);
+                () -> ShanhaiSaveEditText.text("gt_shanhai.saveedit.close.back"), this::dismiss);
         this.addWidget(confirm);
         this.addWidget(back);
         this.dialogWidgets.add(confirm);
@@ -489,20 +489,20 @@ public final class ShanhaiSaveEditCloseConfirmOverlay extends WidgetGroup {
     // ================================================================== 文本
 
     private String titleText() {
-        return com.dishanhai.gt_shanhai.common.saveedit.ShanhaiSaveEditText.text("gt_shanhai.saveedit.text.e1a3a2665a6b963d");
+        return ShanhaiSaveEditText.text("gt_shanhai.saveedit.close.title");
     }
 
     private String noteText() {
-        return com.dishanhai.gt_shanhai.common.saveedit.ShanhaiSaveEditText.text("gt_shanhai.saveedit.text.0ffaf354d0dadc14");
+        return ShanhaiSaveEditText.text("gt_shanhai.saveedit.close.consequence");
     }
 
     private String countText() {
         if (this.stagedCount < 0) {
-            return com.dishanhai.gt_shanhai.common.saveedit.ShanhaiSaveEditText.text("gt_shanhai.saveedit.text.3b52f7662f991986");
+            return ShanhaiSaveEditText.text("gt_shanhai.saveedit.close.pending");
         }
-        return this.stagedCount <= 0
-                ? com.dishanhai.gt_shanhai.common.saveedit.ShanhaiSaveEditText.text("gt_shanhai.saveedit.text.d9fa7dff086d2a29")
-                : com.dishanhai.gt_shanhai.common.saveedit.ShanhaiSaveEditText.text("gt_shanhai.saveedit.text.59d3fd2f7ae8fe31") + this.stagedCount + com.dishanhai.gt_shanhai.common.saveedit.ShanhaiSaveEditText.text("gt_shanhai.saveedit.text.787585e53f2877a0");
+        return this.stagedCount == 0
+                ? ShanhaiSaveEditText.text("gt_shanhai.saveedit.close.empty")
+                : ShanhaiSaveEditText.text("gt_shanhai.saveedit.close.count", this.stagedCount);
     }
 
     /** 日志里那个玩家名（客户端那份 Holder 是空的 ⇒ 退回 {@code -}）。 */

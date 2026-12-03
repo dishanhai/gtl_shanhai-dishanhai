@@ -2,10 +2,9 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod
-import com.dishanhai.gt_shanhai.client.guide.GuideResources
+import com.dishanhai.gt_shanhai.client.guide.NexusPersonalWorkspace
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig as Config
 import com.dishanhai.uge.GuideDestination
-import com.dishanhai.uge.GuideId
 import net.minecraft.client.Minecraft
 import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.resources.ResourceLocation
@@ -62,19 +61,18 @@ internal object NexusVisits {
         NexusSequence.choose(direct, Config.nexusOpening(), disabled, reduced,
             entry(account).getOrNull(1)?.ifBlank { null }, NexusArtwork.version, account in attended)
 
-    fun lastDestination(account: UUID): GuideDestination? {
-        val location = entry(account).getOrNull(2) ?: return null
-        return runCatching {
-            GuideDestination(GuideId.parse(location.substringBefore('#')),
-                location.substringAfter('#', "").ifBlank { null })
-        }.getOrNull()?.takeIf(GuideResources.library::canOpen)
+    fun lastDestination(account: UUID, workspaceProfile: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current()): GuideDestination? =
+        workspaceProfile.takeIf { it.scope.account == account }?.continueReading()
+
+    fun remember(account: UUID, destination: GuideDestination, confirmedVersion: String? = null,
+                 workspaceProfile: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current()) {
+        if (workspaceProfile.scope.account == account) workspaceProfile.edit { it.copy(last = destination.toString()) }
+        if (confirmedVersion != null) rememberOpening(account, confirmedVersion)
     }
 
-    fun remember(account: UUID, destination: GuideDestination, confirmedVersion: String? = null) {
-        val previous = entry(account)
-        val version = confirmedVersion ?: previous.getOrNull(1)
-        if (confirmedVersion != null) attended.add(account)
-        val record = "$account|${version.orEmpty()}|$destination"
+    fun rememberOpening(account: UUID, version: String) {
+        attended.add(account)
+        val record = "$account|$version|${entry(account).getOrNull(2).orEmpty()}"
         val accounts = Config.nexusAccounts()
         if (accounts.firstOrNull { it.startsWith("$account|") } == record) return
         Config.setNexusAccounts((listOf(record) + accounts.filterNot { it.startsWith("$account|") }).take(64))

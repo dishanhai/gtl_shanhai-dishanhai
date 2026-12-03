@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "category": "entity",
+  "department": "imagination_technology",
+  "rarity": "fantasy",
+  "pool": "legacy_fumo",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_legacy",
+    "target": "fumo"
+  },
+  "presentation": {
+    "type": "fullscreen",
+    "title": "gt_shanhai.culture.event.entity.fumo_ascension.title",
+    "content": "gt_shanhai.culture.event.entity.fumo_ascension.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg",
+    "animation": "archive",
+    "duration_ticks": 180
+  },
+  "probability": 1.0,
+  "actions": [
+    {
+      "type": "unlock_archive",
+      "id": "gt_shanhai:archives/fumo_ascension"
+    },
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/fumo_ascension"
+    }
+  ],
+  "conditions": [
+    {
+      "type": "attribute",
+      "key": "tier",
+      "operator": "==",
+      "value": "ascension"
+    }
+  ]
+}

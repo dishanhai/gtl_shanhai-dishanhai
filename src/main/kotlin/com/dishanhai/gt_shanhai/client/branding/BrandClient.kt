@@ -37,10 +37,10 @@ import kotlin.math.sin
 /** GTSH branding presentation. SVG parsing and coverage generation run off the render thread. */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = [Dist.CLIENT], bus = Mod.EventBusSubscriber.Bus.MOD)
 object BrandClient {
-    enum class Tone { DARK_SURFACE, LIGHT_SURFACE, MONO_LIGHT, MONO_DARK }
+    enum class Tone { DARK_SURFACE, LIGHT_SURFACE, MONO_LIGHT, MONO_DARK, FOUNDING, INDUSTRIAL, FANTASIA }
 
     private data class Source(val brand: Brand, val asset: Asset) {
-        val layered get() = asset == Asset.MARK || asset == Asset.COMPACT
+        val layered get() = asset == Asset.MARK || asset == Asset.COMPACT || asset == Asset.CEREMONIAL
     }
     private data class Key(val source: Source, val size: Int)
     private data class Prepared(
@@ -52,7 +52,8 @@ object BrandClient {
     ) {
         val byteSize get() = width.toLong() * height * 4
         val primary get() = cells.first()
-        val accent = cells.firstOrNull { it.name == BrandArtwork.ACCENT }
+        val hasPrimary = cells.asSequence().drop(1).any { it.ink == null && it.name != BrandArtwork.ACCENT }
+        val colors = cells.filter { it.name == BrandArtwork.ACCENT || it.ink != null }
         val tracks = animation?.tracks?.associateBy(BrandAnimation.Track::layer).orEmpty()
     }
 
@@ -100,11 +101,25 @@ object BrandClient {
         drawMark(g, brand, x, y, side, progress, opacity, Tone.DARK_SURFACE, false)
 
     @JvmStatic fun drawMark(g: GuiGraphics, brand: Brand, x: Float, y: Float, side: Float,
-                            progress: Float, opacity: Float, tone: Tone, exiting: Boolean) {
-        if (side <= 0f || opacity <= 0f) return
+                            progress: Float, opacity: Float, tone: Tone, exiting: Boolean) =
+        mark(g, brand, x, y, side, progress, opacity, tone, exiting, null)
+
+    @JvmStatic fun drawCeremonial(g: GuiGraphics, x: Float, y: Float, side: Float, tone: Tone, opacity: Float) =
+        mark(g, BrandRegistry.GROUP, x, y, side, 1f, opacity, tone, false, Asset.CEREMONIAL)
+
+    @JvmStatic fun prefetch(g: GuiGraphics, brand: Brand, side: Float) {
         val physical = physicalPixels(g, side)
         val asset = if (physical <= COMPACT_MAX) Asset.COMPACT else Asset.MARK
-        val atlas = atlas(Source(brand, asset), BrandArtwork.tier(physical).coerceAtMost(1024)) ?: return
+        atlas(Source(brand, asset), BrandArtwork.tier(physical).coerceAtMost(512))
+    }
+
+    private fun mark(g: GuiGraphics, brand: Brand, x: Float, y: Float, side: Float,
+                     progress: Float, opacity: Float, tone: Tone, exiting: Boolean, edition: Asset?) {
+        if (side <= 0f || opacity <= 0f) return
+        val physical = physicalPixels(g, side)
+        val asset = edition ?: if (physical <= COMPACT_MAX) Asset.COMPACT else Asset.MARK
+        val tier = BrandArtwork.tier(physical).coerceAtMost(if (edition == null) 512 else 1024)
+        val atlas = atlas(Source(brand, asset), tier) ?: return
         val reduced = BrandLoading.reducedMotion()
         val time = if (reduced) 1f else progress.coerceIn(0f, 1f)
         val animation = requireNotNull(atlas.animation)
@@ -114,12 +129,22 @@ object BrandClient {
         val accent = when (tone) {
             Tone.DARK_SURFACE -> brand.highlight
             Tone.LIGHT_SURFACE -> darken(brand.highlight)
+            Tone.FANTASIA -> 0xb8a5d8
             else -> base
         }
+        fun ink(cell: BrandArtwork.Cell): Int = cell.ink?.let {
+            when (tone) {
+                Tone.DARK_SURFACE -> it
+                Tone.LIGHT_SURFACE -> darken(it)
+                Tone.FANTASIA -> if (cell.name == BrandArtwork.ACCENT) accent else base
+                else -> base
+            }
+        } ?: if (cell.name == BrandArtwork.ACCENT) accent else base
         submit(g, atlas) { buffer, matrix ->
             if (time >= animation.lock) {
-                quad(buffer, matrix, atlas, atlas.primary, x, y, side, side, base, alpha)
-                atlas.accent?.let { quad(buffer, matrix, atlas, it, x, y, side, side, accent, alpha) }
+                if (atlas.hasPrimary)
+                    quad(buffer, matrix, atlas, atlas.primary, x, y, side, side, base, alpha)
+                for (cell in atlas.colors) quad(buffer, matrix, atlas, cell, x, y, side, side, ink(cell), alpha)
             } else for (cell in atlas.cells) {
                 val track = atlas.tracks[cell.name] ?: continue
                 val fraction = track.fraction(time)
@@ -129,7 +154,7 @@ object BrandClient {
                 val originX = x + side * (.5f + track.x * remaining / 1024f - scale * .5f)
                 val originY = y + side * (.5f + track.y * remaining / 1024f - scale * .5f)
                 quad(buffer, matrix, atlas, cell, originX, originY, side * scale, side * scale,
-                    if (cell.name == BrandArtwork.ACCENT) accent else base, alpha * fraction,
+                    ink(cell), alpha * fraction,
                     track.rotation * remaining, track.reveal, fraction)
             }
         }
@@ -159,6 +184,9 @@ object BrandClient {
         Tone.DARK_SURFACE -> brand.ink
         Tone.LIGHT_SURFACE, Tone.MONO_DARK -> BrandRegistry.PALETTE.space.substring(1).toInt(16)
         Tone.MONO_LIGHT -> BrandRegistry.PALETTE.white.substring(1).toInt(16)
+        Tone.FOUNDING -> 0xd5b77b
+        Tone.INDUSTRIAL -> 0xc4cfda
+        Tone.FANTASIA -> 0xe2e9f0
     }
 
     private fun darken(rgb: Int) = ((rgb shr 16 and 255) * 2 / 5 shl 16) or

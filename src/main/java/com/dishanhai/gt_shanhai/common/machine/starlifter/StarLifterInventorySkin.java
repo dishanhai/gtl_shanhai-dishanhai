@@ -11,11 +11,16 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 
+import java.util.function.BooleanSupplier;
+
 /** Paints the existing player inventory slots and keeps the original item renderer and hit areas. */
 final class StarLifterInventorySkin {
     private final SpringTable<Integer> hover = new SpringTable<>(Spring.HOVER);
+    private final BooleanSupplier workbench;
     private long now;
     private boolean animated;
+
+    StarLifterInventorySkin(BooleanSupplier workbench) { this.workbench = workbench; }
 
     IGuiTexture panel() { return this::drawPanel; }
 
@@ -26,6 +31,7 @@ final class StarLifterInventorySkin {
         var preferences = UiPreferences.configured();
         animated = StarLifterVisual.TERMINAL_MOTION.enabled() && !preferences.reducedMotion();
         hover.sweep(now);
+        if (workbench.getAsBoolean()) return;
         int left = Math.round(x), top = Math.round(y);
         int rail = (StarLifterTerminal.WIDTH - width) / 2;
         int start = left - rail, end = left + width + rail;

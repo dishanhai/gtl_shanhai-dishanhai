@@ -3,12 +3,19 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 import java.math.BigInteger;
 import java.util.List;
 
-final class StellarStructureTiers {
-    enum Role { CONTROLLER, PARALLEL, COMPUTE, TRANSFER, ENERGY, EXTRACTION, STABILITY, NETWORK }
+public final class StellarStructureTiers {
+    public enum Role { CONTROLLER, PARALLEL, COMPUTE, TRANSFER, ENERGY, EXTRACTION, STABILITY, NETWORK }
     private final int[][] counts = new int[Role.values().length][StellarReserve.DEPTHS];
+    private boolean hasNetworkHatch;
+
+    void markNetworkHatch() { hasNetworkHatch = true; }
 
     void add(Role role, int tier) {
-        counts[role.ordinal()][tier - 1]++;
+        change(role, tier, 1);
+    }
+
+    void change(Role role, int tier, int amount) {
+        counts[role.ordinal()][tier - 1] += amount;
     }
 
     int count(Role role, int tier) { return counts[role.ordinal()][tier - 1]; }
@@ -22,29 +29,58 @@ final class StellarStructureTiers {
     }
 
     int missing(Role role, StellarEvolutionRules.Stage stage) {
-        long needed = Math.max(1, (total(role) * (long) stage.coverage() + 99) / 100);
-        return (int) Math.max(0, needed - qualified(role, stage.tier()));
+        return Math.max(0, needed(role, stage.coverage()) - certifiedCount(role, stage.tier()));
+    }
+
+    int certifiedCount(Role role, int tier) {
+        int qualified = qualified(role, tier);
+        return role == Role.NETWORK && tier == 1 && hasNetworkHatch ? Math.max(1, qualified) : qualified;
+    }
+
+    int needed(Role role, int coverage) {
+        return (int) Math.max(1, (total(role) * (long) coverage + 99) / 100);
+    }
+
+    int[] upgradeMaterials(Role role, StellarEvolutionRules.Stage stage) {
+        var moved = upgradeCounts(role, stage.tier(), stage.coverage());
+        var materials = new int[StellarReserve.DEPTHS - 1];
+        int cumulative = 0;
+        for (int from = 1; from < stage.tier(); from++) {
+            cumulative += moved[from - 1];
+            materials[from - 1] = cumulative;
+        }
+        return materials;
+    }
+
+    int[] upgradeCounts(Role role, int tier, int coverage) {
+        return upgradeCounts(role, tier, coverage, counts[role.ordinal()]);
+    }
+
+    int[] upgradeCounts(Role role, int tier, int coverage, int[] available) {
+        var moved = new int[tier - 1];
+        int remaining = needed(role, coverage) - qualified(role, tier);
+        for (int previous = tier - 1; previous >= 1 && remaining > 0; previous--) {
+            moved[previous - 1] = Math.min(remaining, available[previous - 1]);
+            remaining -= moved[previous - 1];
+        }
+        return moved;
     }
 
     boolean certifies(StellarEvolutionRules.Stage stage) {
-        for (var role : Role.values()) {
-            if (missing(role, stage) > 0) return false;
-        }
-        return true;
+        return StellarEngineeringCertification.physical(this, stage);
     }
 
     StellarStructureTiers upgraded(int tier, int coverage) {
         var result = new StellarStructureTiers();
+        result.hasNetworkHatch = hasNetworkHatch;
         for (var role : Role.values()) {
             var current = counts[role.ordinal()];
             var projected = result.counts[role.ordinal()];
             System.arraycopy(current, 0, projected, 0, current.length);
-            int remaining = (int) Math.max(0, (total(role) * (long) coverage + 99) / 100 - qualified(role, tier));
-            for (int previous = tier - 1; previous >= 1 && remaining > 0; previous--) {
-                int moved = Math.min(remaining, projected[previous - 1]);
-                projected[previous - 1] -= moved;
-                projected[tier - 1] += moved;
-                remaining -= moved;
+            var moved = upgradeCounts(role, tier, coverage);
+            for (int source = 0; source < moved.length; source++) {
+                projected[source] -= moved[source];
+                projected[tier - 1] += moved[source];
             }
         }
         return result;

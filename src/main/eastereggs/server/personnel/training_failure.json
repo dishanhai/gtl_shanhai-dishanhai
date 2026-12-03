@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "category": "care",
+  "department": "human_resources",
+  "rarity": "daily",
+  "pool": "personnel",
+  "group": "personnel_care",
+  "group_cooldown_ticks": 1200,
+  "cooldown_ticks": 12000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 1,
+  "probability": 1.0,
+  "trigger": {
+    "type": "employee_care",
+    "target": "personnel_training_failure"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.personnel.care.title",
+    "content": "gt_shanhai.personnel.care.training_failure",
+    "dismissible": true
+  }
+}

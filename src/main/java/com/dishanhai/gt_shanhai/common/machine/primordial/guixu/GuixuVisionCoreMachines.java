@@ -38,15 +38,6 @@ public final class GuixuVisionCoreMachines {
                 .workableCasingRenderer(casing, overlay)
                 .renderer(() -> new com.dishanhai.gt_shanhai.client.renderer.hostfx.GuixuHostFxRenderer(casing, overlay))
                 .hasTESR(true)
-                .tooltips(
-                        Component.translatable("gt_shanhai.multiblock.guixu_vision_core.tooltip.0"),
-                        Component.translatable("gt_shanhai.multiblock.guixu_vision_core.tooltip.1"),
-                        Component.translatable("gt_shanhai.multiblock.guixu_vision_core.tooltip.2"),
-                        Component.translatable("gt_shanhai.multiblock.guixu_vision_core.tooltip.3"),
-                        Component.translatable("gt_shanhai.multiblock.guixu_vision_core.tooltip.4"),
-                        Component.translatable("gt_shanhai.multiblock.guixu_vision_core.tooltip.5"),
-                        Component.translatable("gt_shanhai.multiblock.guixu_vision_core.tooltip.6"),
-                        Component.translatable("gt_shanhai.multiblock.guixu_vision_core.tooltip.7"))
                 .appearanceBlock(GuixuVisionCoreStructure::appearanceBlock)
                 .register();
         if (FMLEnvironment.dist.isClient()) {
@@ -89,16 +80,6 @@ public final class GuixuVisionCoreMachines {
                 .appearanceBlock(GuixuPenroseContainmentStructure::appearanceBlock)
                 .workableCasingRenderer(new ResourceLocation("kubejs", "block/hollow_casing"), overlay)
                 .register();
-        containmentDefinition.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(Component.literal("§b引力阱在力场中低鸣，旋转黑洞的能量于视界边缘汇聚"));
-            tooltips.add(Component.literal("§b稳定与失控仅隔一线，遏制场将奇点的力量系于归墟"));
-            tooltips.add(Component.literal("§7需安装在归墟视界枢核的模组位"));
-            tooltips.add(Component.literal("§7投入黑洞种子开启；每秒消耗时空流体维持稳定"));
-            tooltips.add(Component.literal("§d遏制中：整台归墟并行 ×4、耗时 ×0.5、增产 +5、耗电 ×0.5、物质模块数量 ×2"));
-            tooltips.add(Component.literal("§d稳定度低于 50／20 时，并行与速度各再 ×2"));
-            tooltips.add(Component.literal("§c失稳会吞噬产出；坍缩时整台归墟停机 60 秒"));
-            tooltips.add(Component.literal("§7投入黑洞坍缩器可安全关闭"));
-        });
         GTDishanhaiMod.LOGGER.info("[SHANHAI-CONTAINMENT] 已注册 {}", CONTAINMENT_ID);
     }
 

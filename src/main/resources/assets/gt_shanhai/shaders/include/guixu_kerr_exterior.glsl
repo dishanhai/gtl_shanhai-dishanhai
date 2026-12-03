@@ -1,5 +1,4 @@
-// Analytic display of the exterior. All emission is evaluated at the present
-// fragment. The narrow cores integrate pixel coverage, independently of frame history.
+// Coverage of an unresolved luminous rim, also used by the white compatibility pass.
 float exteriorBand(float offset, float halfWidth, float footprint) {
     return clamp(.5 + (offset + halfWidth) / footprint, 0.0, 1.0)
          - clamp(.5 + (offset - halfWidth) / footprint, 0.0, 1.0);
@@ -14,127 +13,206 @@ vec4 exteriorGlint(vec2 px) {
     return vec4(vec3(1.0, .65, .31) * ring * .85 * power, clamp(shadow + .65 * ring * power, 0.0, 1.0));
 }
 
-vec4 drawKerrExterior(vec2 px) {
-    if (uShadowPixels <= 1.1) return exteriorGlint(px);
-    mat3 basis;
-    vec3 observer, direction;
-    cameraRay(px, basis, observer, direction);
-    float distance = length(observer);
-    vec3 sight = observer / distance;
-    float forward = -dot(direction, sight);
-    if (forward <= .25) return vec4(0.0);
-    // Intersect the viewing ray with the plane through the hole perpendicular
-    // to the sight line. The cross products avoid cancellation for distant views.
-    vec3 impact = cross(sight, cross(direction, sight)) * (distance / (5.1961524 * forward));
-    if (dot(impact, impact) > 16.0) return vec4(0.0);
-    float inclination = length(sight.xy);
-    vec3 major = inclination > 1e-5 ? vec3(-sight.y, sight.x, 0.0) / inclination : vec3(1.0, 0.0, 0.0);
-    vec3 minor = cross(sight, major);
-    vec2 p = vec2(dot(impact, major), dot(impact, minor));
-    float b = length(p);
+float exteriorDepth(vec3 eye, vec3 view, float distance) {
+    vec4 clip = uProjMat * vec4(eye + view * (distance * .5 * uRs), 1.0);
+    return clamp(.5 + .5 * clip.z / max(clip.w, 1e-6), 0.0, 1.0);
+}
 
-    float margin = shadowMargin(observer, direction, vec3(0.0));
+float exteriorSceneLimit(vec2 px, vec3 eye, vec3 view) {
+    vec2 local = px - uBgRect.xy;
+    if (uDepthGate <= .5 || any(lessThan(local, vec2(0.0)))
+        || any(greaterThanEqual(local, uBgRect.zw))) return 1e20;
+    float depth = texelFetch(SceneDepth, min(ivec2(local), textureSize(SceneDepth, 0) - 1), 0).r;
+    if (depth == 1.0) return 1e20;
+    vec4 scene = uInvProj * vec4(px / uScreenSize * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    return max(0.0, dot(scene.xyz / scene.w - eye, view) * (2.0 / uRs));
+}
+
+vec2 exteriorCylinder(vec3 p, vec3 ray, float radius) {
+    float a = dot(ray.xy, ray.xy);
+    if (a < 1e-8) return dot(p.xy, p.xy) < radius * radius ? vec2(-1e6, 1e6) : vec2(1.0, -1.0);
+    float center = -dot(p.xy, ray.xy) / a;
+    float crossZ = p.x * ray.y - p.y * ray.x;
+    float reach = radius * radius * a - crossZ * crossZ;
+    if (reach <= 0.0) return vec2(1.0, -1.0);
+    float halfSpan = sqrt(reach) / a;
+    return vec2(center - halfSpan, center + halfSpan);
+}
+
+// Integrate a chord through the atmosphere of the disk. Split at the actual
+// inner cavity so a grazing ray can see both walls without sampling empty space.
+void exteriorGas(vec3 p, vec3 ray, float t0, float t1, float outer, float thickness, inout vec4 light) {
+    if (t1 <= t0 || light.a < .008) return;
+    for (int i = 0; i < 3; ++i) {
+        float a = mix(t0, t1, float(i) / 3.0);
+        float b = mix(t0, t1, float(i + 1) / 3.0);
+        vec3 mid = p + ray * (.5 * (a + b));
+        float r = sqrt(max(dot(mid.xy, mid.xy) - SPIN * SPIN, ISCO * ISCO));
+        float h = max(.014, thickness * r);
+        float za = (p.z + ray.z * a) / h, zb = (p.z + ray.z * b) / h;
+        if (min(abs(za), abs(zb)) > 3.3 && za * zb > 0.0) continue;
+        float dz = zb - za;
+        float column = abs(dz) > .06
+            ? .88622693 * (erfApprox(zb) - erfApprox(za)) / dz
+            : exp(-.25 * (za + zb) * (za + zb));
+        float angle = atan(mid.y, mid.x) + .25 * mid.z / r;
+        float omega = ROTATION / (r * sqrt(r) + SPIN * ROTATION);
+        float logR = log(r);
+        float detail = 1.0 - smoothstep(.13, .55, (b - a) / r);
+        float structure = mix(emissivityPattern(angle - omega * (uTime.x + 64.0), logR, uTime.y - 1.0, detail),
+                              emissivityPattern(angle - omega * uTime.x, logR, uTime.y, detail),
+                              smoothstep(0.0, 64.0, uTime.x));
+        float edge = smoothstep(ISCO, ISCO + .7, r) * (1.0 - smoothstep(.74 * outer, outer, r));
+        float opacity = 1.0 - exp(-column * (b - a) * edge * structure
+                                  * (5.0 / r) * min(1.0, 11.0 / r) * uDiskPhysics.w * uDiskPhysics.x);
+        // Orbital velocity and thermal gradients are evaluated at the same gas
+        // position for the foreground and for every deflected image.
+        float approach = ROTATION * (mid.x * ray.y - mid.y * ray.x) / r;
+        float beaming = clamp(1.0 + .62 * approach / sqrt(max(r * .14, 1.0)), .43, 1.68);
+        float thermal = sqrt(5.5 / r);
+        float heat = thermal * beaming * pow(uDiskPhysics.z / 9400.0, .38) * (1.0 + .28 * uDiskHeat);
+        vec3 color = mix(vec3(1.0, .095, .034), vec3(1.0, .79, .46), smoothstep(.34, 1.36, heat));
+        float brightness = 3.0 * uDiskGain * thermal * thermal * min(1.0, 10.0 / r);
+        light.rgb += light.a * opacity * color * (brightness * structure * beaming);
+        light.a *= 1.0 - opacity;
+    }
+}
+
+void exteriorChord(vec3 p, vec3 ray, vec2 range, float inner, float outer, inout vec4 light) {
+    if (range.y <= range.x || light.a < .008) return;
+    float thickness = uDiskPhysics.y;
+    float bound = max(.042, 3.3 * thickness * outer);
+    if (abs(ray.z) > 1e-5) {
+        vec2 z = (vec2(-bound, bound) - p.z) / ray.z;
+        range = vec2(max(range.x, min(z.x, z.y)), min(range.y, max(z.x, z.y)));
+    } else if (abs(p.z) >= bound) {
+        return;
+    }
+    vec2 shell = exteriorCylinder(p, ray, outer);
+    range = vec2(max(range.x, shell.x), min(range.y, shell.y));
+    if (range.y <= range.x) return;
+    // Limit quadrature to the dense part of the flared disk. At a shallow
+    // angle the original chord remains, so optical depth increases edge-on.
+    float mid = clamp(-p.z / (abs(ray.z) > 1e-5 ? ray.z : 1e-5), range.x, range.y);
+    float r = length((p + ray * mid).xy);
+    float slope = abs(ray.z) - 3.3 * thickness * length(ray.xy);
+    if (slope > .05) {
+        float localLimit = 3.3 * max(.014, thickness * r) / slope;
+        range = vec2(max(range.x, mid - localLimit), min(range.y, mid + localLimit));
+    }
+    vec2 cavity = exteriorCylinder(p, ray, inner);
+    if (cavity.y <= cavity.x || cavity.y <= range.x || cavity.x >= range.y) {
+        exteriorGas(p, ray, range.x, range.y, outer, thickness, light);
+    } else {
+        exteriorGas(p, ray, range.x, cavity.x, outer, thickness, light);
+        exteriorGas(p, ray, cavity.y, range.y, outer, thickness, light);
+    }
+}
+
+vec4 drawKerrExterior(vec2 px) {
+    mat3 basis;
+    vec3 observer, ray;
+    cameraRay(px, basis, observer, ray);
+    vec3 view = basis * ray;
+    vec3 eye = uInvProj[2].xyz / uInvProj[2].w;
+    float closest = -dot(observer, ray);
+    if (uShadowPixels <= 1.1 && uCaptureDepthOnly <= .5) {
+        if (uKerrDepth > .5) gl_FragDepth = exteriorDepth(eye, view, max(closest, 0.0));
+        return exteriorGlint(px);
+    }
+    // A closest-point origin keeps world-space positions accurate even when
+    // the observer is thousands of gravitational radii from the disk.
+    vec3 impact = cross(ray, cross(observer, ray));
+    float b = length(impact);
+    float outer = sqrt(uOuterDisk * uOuterDisk + SPIN * SPIN);
+    float inner = sqrt(ISCO * ISCO + SPIN * SPIN);
+    float bound = max(18.0, outer * length(vec2(1.0, 3.3 * uDiskPhysics.y)));
+    bool inVolume = b < bound && (closest > 0.0 || length(observer) < bound);
+    float margin = shadowMargin(observer, ray, vec3(0.0));
     vec2 slope = vec2(dFdx(margin), dFdy(margin));
     float grad = length(slope);
-    float rimPx = margin / max(grad, 1e-8);
-    float visible = shadowVisibility(rimPx, slope / max(grad, 1e-8));
+    float visible = shadowVisibility(margin / max(grad, 1e-8), slope / max(grad, 1e-8));
+    if (!inVolume && visible >= 1.0) return vec4(0.0);
 
-    // The primary image is a projected annulus. The compressed side remains a
-    // resolved luminous ribbon as the observer approaches the disk plane.
-    float thickness = uDiskPhysics.y;
-    float flatten = max(length(vec2(sight.z, thickness * 1.55)), .012);
-    vec2 q = vec2(p.x, p.y / flatten);
-    float r = length(q);
-    float radialPixel = clamp(fwidth(r), .0001, .85);
-    float drift = .0040267 * uTime.x + .25770877 * mod(uTime.y, 1024.0);
-    vec2 diskPosition = q.x * major.xy + q.y * clamp(sight.z / max(thickness, .012), -1.0, 1.0)
-                      * vec2(-major.y, major.x);
-    float angle = dot(diskPosition, diskPosition) > 1e-5 ? atan(diskPosition.y, diskPosition.x) : 0.0;
-    float turn = angle - ROTATION * drift;
-    float warp = sin(2.0 * turn + 2.5 * r) * .40
-               + sin(3.0 * turn - 1.8 * r) * .19;
-    float radialPhase = 32.0 * log(max(r, .7)) + 2.0 * warp;
-    float phase = radialPhase + 3.0 * turn;
-    vec2 turnStep = vec2(dFdx(angle), dFdy(angle));
-    turnStep = mod(turnStep + 3.14159265, 6.28318530) - 3.14159265;
-    vec2 phaseStep = vec2(dFdx(radialPhase), dFdy(radialPhase)) + 3.0 * turnStep;
-    float phasePixel = dot(abs(phaseStep), vec2(1.0));
-    float detail = 1.0 - smoothstep(.75, 3.14, phasePixel);
-    float narrowDetail = 1.0 - smoothstep(.35, 1.22, phasePixel);
-    float filament = .54 + .22 * detail * cos(phase)
-                   + .25 * mix(.28, smoothstep(.40, .84, cos(1.0 + 2.0 * phase)), narrowDetail);
-    float inner = clamp((ISCO + 1.35) / 5.1961524, .90, 1.37);
-    float diskMask = clamp(.5 + (r - inner) / radialPixel, 0.0, 1.0)
-                   * (1.0 - smoothstep(2.45, 3.43, r));
-    float nearSide = 1.0 - smoothstep(-.20, .20, q.y * sight.z / (abs(sight.z) + thickness));
-    float beam = clamp(1.0 + .48 * ROTATION * inclination * q.x / max(r, .01), .50, 1.5);
-    float temperature = clamp(log2(uDiskPhysics.z / 5800.0) * .37 + .40 + .17 * uDiskHeat, 0.0, 1.0);
-    vec3 amber = vec3(1.0, .12, .025);
-    vec3 ivory = vec3(1.0, .72, .35);
-    vec3 diskTint = mix(amber, ivory, clamp(temperature + .32 * (beam - 1.0) - .24 * (r - 1.0), 0.0, 1.0));
-    float disk = diskMask * (.29 + filament) * beam * mix(.37, 1.0, nearSide) / max(r * r, 1.0);
+    float sceneEnd = exteriorSceneLimit(px, eye, view) - closest;
+    float captureT = max(-closest, -sqrt(max(0.0, HORIZON * HORIZON + SPIN * SPIN - b * b)));
+    bool lensVisible = sceneEnd > captureT;
+    if (uCaptureDepthOnly > .5) {
+        if (visible >= .5 || !lensVisible) discard;
+        if (uKerrDepth > .5) gl_FragDepth = exteriorDepth(eye, view, closest + captureT);
+        return vec4(0.0);
+    }
 
-    // Use nested conics for the broad lensed disk. Spin translates and
-    // compresses the conics; the exact critical curve clips their inner edge.
-    // The radial potential itself is only a local distance near that curve.
-    float radialScale = max(uShadowPixels, 1.0);
-    float spinProjection = SPIN * inclination;
-    float apparentScale = (1.0 + 2.15 / distance) * (1.0 - .045 * SPIN * SPIN);
-    vec2 lensed = (p - vec2(.40 * spinProjection * (1.0 + 2.3 / distance), 0.0))
-                / (apparentScale * vec2(1.0 - .10 * spinProjection * spinProjection, 1.0));
-    float lensedRadius = length(lensed);
-    float arcDistance = lensedRadius - .985;
-    float latitude = lensed.y / max(lensedRadius, .001);
-    float upper = clamp(.5 + .68 * latitude * sight.z / (abs(sight.z) + .055), 0.0, 1.0);
-    float opening = inclination * abs(latitude);
-    // Widen the lensed disk where it meets the equatorial image while
-    // keeping its inner edge anchored near the silhouette.
-    float hemisphere = lensed.y * sight.z / (abs(sight.z) + .045);
-    float fold = smoothstep(-.11, .18, hemisphere) * (1.0 - smoothstep(.20, 1.26, abs(lensed.y)));
-    float width = mix(.20, mix(.47, 1.24, upper), smoothstep(.04, .98, opening))
-                + 1.02 * fold * smoothstep(.65, .99, inclination);
-    float arcCoordinate = arcDistance / width;
-    float flow = sin(5.5 * lensed.x + 1.7 * latitude - ROTATION * drift)
-               * sin(3.2 * lensed.x - 4.0 * latitude + ROTATION * drift);
-    float arcEnvelope = smoothstep(.025, .15, arcCoordinate) * (1.0 - smoothstep(.49, .69, arcCoordinate));
-    float arcLane = arcCoordinate + flow * .019;
-    float arcFootprint = max(fwidth(arcLane), .0001);
-    float arc = (.32 + .12 * flow) * arcEnvelope
-              + .66 * exteriorBand(arcLane - .155, .052, arcFootprint)
-              + .52 * exteriorBand(arcLane - .155, .023, arcFootprint)
-              + .56 * exteriorBand(arcLane - .250, .031, arcFootprint)
-              + .47 * exteriorBand(arcLane - .343, .022, arcFootprint)
-              + .38 * exteriorBand(arcLane - .427, .018, arcFootprint)
-              + .21 * exteriorBand(arcLane - .504, .013, arcFootprint);
-    float ring = exteriorBand(rimPx - max(.78, .016 * radialScale),
-                max(.37, .008 * radialScale), max(1.0, (abs(slope.x) + abs(slope.y)) / max(grad, 1e-8)));
-    float orbitalSide = clamp(1.0 + .55 * ROTATION * inclination * p.x / max(b, .01), .45, 1.55);
-    vec3 arcTint = mix(amber, ivory, clamp(temperature - .26 * arcCoordinate + .27 * (orbitalSide - 1.0), 0.0, 1.0));
-    float power = min(9.0, 6.0 * uDiskGain * uDiskPhysics.w * sqrt(uDiskPhysics.x) * (1.0 + .27 * uDiskHeat));
-    // Broad light belongs to a separate, faint outer corona. It never
-    // passes through the capture mask or softens the luminous cores.
-    float corona = smoothstep(0.0, .11, arcDistance) * (1.0 - smoothstep(.2, .87, arcDistance));
-    float frontDisk = disk * nearSide;
-    float backDisk = disk - frontDisk;
-    float frontTransmission = 1.0 - clamp(power * frontDisk * .88, 0.0, .88);
-    float arcLight = orbitalSide * (.43 * arc + .62 * ring + .035 * min(uDisplay.y, 1.25) * corona) * frontTransmission;
-    vec3 emission = power * (diskTint * (frontDisk + backDisk * visible) + arcTint * arcLight * visible);
-    float opacity = clamp(power * (.79 * (frontDisk + backDisk * visible) + 1.19 * arcLight * visible), 0.0, .98);
-    float through = visible * (1.0 - opacity);
+    vec4 light = vec4(0.0, 0.0, 0.0, 1.0);
+    float first = max(-closest, -sqrt(max(0.0, bound * bound - b * b)));
+    bool disk = inVolume && uDiskGain > 0.0 && uDiskPhysics.x * uDiskPhysics.w > 0.0;
+    if (disk) {
+        // Integrate the incoming sight line, including rays starting in the disk.
+        float end = visible < .5 ? captureT : max(0.0, -closest);
+        exteriorChord(impact, ray, vec2(first, min(end, sceneEnd)), inner, outer, light);
+    }
 
-    // Keep donor coordinates at native resolution. The finite-distance depth
-    // test and the existing foreground composition still apply.
-    float warpAngle = .18 * (1.0 - smoothstep(1.0, 3.3, b)) / max(b, 1.0);
-    vec3 outgoing = basis * normalize(direction - impact * warpAngle / max(b, .01));
-    vec3 viewing = basis * direction;
-    float skyCoverage;
-    float edge = traceCoverage(px);
-    vec3 incoming = background(px, viewing, vec4(outgoing, 1.0), edge, edge, true, false, 1.0, skyCoverage);
-    vec3 source = toneMap(uDisplay.x * emission);
-    vec3 scene = displayEncode(clamp(incoming * through + source, 0.0, 1.0));
-    float field = 1.0 - smoothstep(3.5, 4.0, b);
-    vec4 exterior = vec4(mix(displayEncode(source), scene, skyCoverage),
-                         1.0 - through * (1.0 - skyCoverage)) * field;
-    if (uShadowPixels >= 2.75) return exterior;
-    return mix(exteriorGlint(px), exterior, smoothstep(1.1, 2.75, uShadowPixels));
+    // A compact bending model joins two tangent rays by an orbit around the
+    // hole. The chords sample the same 3-D gas as the incoming ray. A strong
+    // turn by a grazing escape ray exposes the back and underside of the disk.
+    vec3 exitRay = ray;
+    if (lensVisible && visible > 0.0 && closest > 0.0 && b > .001) {
+        vec3 radial = impact / b;
+        float axial = cross(radial, ray).z;
+        float bendCore = 5.19615 + (1.7 * axial - .35 * SPIN) * SPIN;
+        float separation = max(0.0, b - bendCore);
+        float pull = 4.0 / b + 4.0 * exp(-separation / 1.05);
+        float turn = 2.85 * (1.0 - exp(-pull / 2.85)) * smoothstep(0.0, 4.0, closest)
+             * (1.0 - smoothstep(6.5, 13.0, b));
+        vec2 rotation = vec2(cos(turn), sin(turn));
+        vec3 exitPoint = impact * rotation.x + (b * rotation.y) * ray;
+        exitRay = ray * rotation.x - radial * rotation.y;
+        if (disk && light.a > .008) {
+            vec4 lensed = vec4(0.0, 0.0, 0.0, 1.0);
+            if (turn > .025) {
+                // Equal-angle chords avoid a sharp kink at closest approach.
+                vec2 stepAngle = vec2(cos(turn / 3.0), sin(turn / 3.0));
+                vec3 start = impact;
+                vec3 tangent = ray;
+                for (int i = 0; i < 3; ++i) {
+                    vec3 stop = start * stepAngle.x + tangent * (b * stepAngle.y);
+                    vec3 chord = stop - start;
+                    float span = length(chord);
+                    float s0 = dot(start, ray), s1 = dot(stop, ray);
+                    // Scene depth is measured on the original camera ray.
+                    float portion = sceneEnd >= s1 ? 1.0 : clamp((sceneEnd - s0) / max(s1 - s0, 1e-5), 0.0, 1.0);
+                    exteriorChord(start, chord / max(span, 1e-5), vec2(0.0, span * portion), inner, outer, lensed);
+                    tangent = tangent * stepAngle.x - (start / b) * stepAngle.y;
+                    start = stop;
+                }
+            }
+            float exitDepth = dot(exitPoint, ray);
+            if (sceneEnd > exitDepth) {
+                float tail = rotation.x > .05 ? (sceneEnd - exitDepth) / rotation.x : 2.0 * bound;
+                exteriorChord(exitPoint, exitRay, vec2(0.0, min(2.0 * bound, tail)), inner, outer, lensed);
+            }
+            light.rgb += light.a * lensed.rgb * visible;
+            light.a *= mix(1.0, lensed.a, visible);
+        }
+    } else if (disk && closest <= 0.0 && visible >= .5) {
+        exteriorChord(impact, ray, vec2(first, sceneEnd), inner, outer, light);
+    }
+    if (lensVisible) light.a *= visible;
+
+    float renderT = max(-closest, captureT);
+    if (disk && light.a < .9999) renderT = min(renderT, first);
+    if (uKerrDepth > .5) gl_FragDepth = exteriorDepth(eye, view, closest + renderT);
+
+    float skyCoverage = 0.0;
+    vec3 incoming = vec3(0.0);
+    float edge = (1.0 - smoothstep(15.0, 18.0, b)) * traceCoverage(px);
+    if (lensVisible && closest > 0.0 && edge > 0.0 && light.a > .001) {
+        float lensDepth = uKerrDepth > .5 ? exteriorDepth(eye, view, closest) : uHoleDepth;
+        incoming = background(px, view, vec4(basis * exitRay, 1.0), edge, edge, true, false, 1.0,
+                              lensDepth, skyCoverage);
+        skyCoverage *= edge;
+    }
+    vec3 source = toneMap(uDisplay.x * light.rgb);
+    vec3 scene = displayEncode(clamp(source + incoming * light.a, 0.0, 1.0));
+    return vec4(mix(displayEncode(source), scene, skyCoverage), 1.0 - light.a * (1.0 - skyCoverage));
 }

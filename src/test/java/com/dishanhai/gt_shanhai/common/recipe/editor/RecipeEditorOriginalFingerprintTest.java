@@ -42,6 +42,23 @@ class RecipeEditorOriginalFingerprintTest {
     }
 
     @Test
+    void typedRollbackDoesNotAcceptAnotherRecipeType() throws Exception {
+        var store = new ShanhaiRecipeOverrideStore(directory.resolve("overrides.json"));
+        var original = base(20);
+        var ops = new ShanhaiRecipeEditorOps(store, (type, id) -> original, (type, id) -> original);
+        var edit = new ShanhaiRecipeEditorOps.Edit(original.withDuration(80), ShanhaiRecipeFingerprint.of(original));
+        assertEquals(ShanhaiRecipeEditorOps.Result.Status.SUCCESS, ops.commit(edit).status());
+
+        var wrongType = ops.rollback("gtceu:macerator", original.recipeId(), null);
+        assertEquals(ShanhaiRecipeEditorOps.Result.Status.VALIDATION_ERROR, wrongType.status());
+        assertEquals(80, ShanhaiRecipeBase.fromPayload(store.find(original.recipeId()).orElseThrow().payload()).duration());
+
+        assertEquals(ShanhaiRecipeEditorOps.Result.Status.SUCCESS,
+                ops.rollback(original.recipeTypeId(), original.recipeId(), null).status());
+        assertTrue(store.find(original.recipeId()).isEmpty());
+    }
+
+    @Test
     void reopenedAdditionUsesUpstreamOriginalRatherThanItsEditedFingerprint() throws Exception {
         var store = new ShanhaiRecipeOverrideStore(directory.resolve("overrides.json"));
         ShanhaiRecipeBase original = base(20);

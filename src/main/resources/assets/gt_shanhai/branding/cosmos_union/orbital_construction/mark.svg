@@ -1,20 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="#182435" fill-rule="evenodd">
-  <g id="central_axis">
-    <path d="M479 123 545 123 545 319 607 381 566 422 538 398 538 626 566 602 607 643 545 705 545 901 479 901 479 705 417 643 458 602 486 626 486 398 458 422 417 381 479 319Z"/>
-  </g>
-  <g id="primary_orbit">
-    <path d="M899.195 544.427 A391 233 0 0 1 566.417 742.732 L555.561 665.492 A313 155 0 0 0 821.954 533.572 Z M457.583 742.732 A391 233 0 0 1 124.805 544.427 L202.046 533.572 A313 155 0 0 0 468.439 665.492 Z"/>
-  </g>
-  <g id="secondary_orbit">
-    <path d="M124.805 479.573 A391 233 0 0 1 457.583 281.268 L468.439 358.508 A313 155 0 0 0 202.046 490.428 Z M566.417 281.268 A391 233 0 0 1 899.195 479.573 L821.954 490.428 A313 155 0 0 0 555.561 358.508 Z"/>
-  </g>
-  <g id="modules">
-    <path d="M184 484 292 484 321 512 292 540 184 540 159 512Z M840 484 732 484 703 512 732 540 840 540 865 512Z"/>
-  </g>
-  <g id="core">
-    <path d="M512 427 539 485 610 512 539 539 512 597 485 539 414 512 485 485Z"/>
-  </g>
-  <g id="accent" fill="#48587e">
-    <path d="M370 772 434 772 434 807 370 807 346 790Z M654 252 590 252 590 217 654 217 678 234Z"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<g id="structure" data-ink="#E2E9F0" fill="#E2E9F0" stroke="#E2E9F0" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M40 93L72 48H184L216 93M40 163L72 208H184L216 163M52 99H204M52 157H204" fill="none" stroke-width="8"/><path d="M82 54L65 96L65 159L82 202M174 54L191 96L191 159L174 202" fill="none" stroke-width="6"/></g>
+<g id="details" data-ink="#8AA9F2" fill="#8AA9F2" stroke="#8AA9F2" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M18 128H66M190 128H238M128 62V102M128 154V194" fill="none" stroke-width="4"/></g>
+<g id="accent" data-ink="#8AA9F2" fill="#8AA9F2" stroke="#8AA9F2" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M128 106L170 128L128 150L86 128Z" fill="none" stroke-width="6"/><path d="M128 112L132.95 123.05L144 128L132.95 132.95L128 144L123.05 132.95L112 128L123.05 123.05Z" stroke-width="0" fill="#8AA9F2" stroke="none"/></g>
 </svg>

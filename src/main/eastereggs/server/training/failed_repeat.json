@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "category": "training",
+  "department": "structure_certification",
+  "rarity": "special",
+  "pool": "stellar_certification",
+  "group": "stellar_certification",
+  "group_cooldown_ticks": 200,
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_certification",
+    "target": "failed"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.training.failed_repeat.title",
+    "content": "gt_shanhai.culture.event.training.failed_repeat.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/structure_certification.svg",
+    "animation": "orbit",
+    "duration_ticks": 120
+  },
+  "conditions": [
+    {
+      "type": "interaction_count",
+      "operator": ">=",
+      "value": 3
+    }
+  ]
+}

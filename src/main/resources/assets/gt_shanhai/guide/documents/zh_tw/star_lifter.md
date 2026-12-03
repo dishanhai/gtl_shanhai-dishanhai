@@ -148,6 +148,14 @@ aliases: [恆星採集器,Star Lifter,Star Harvester,zhaixingzhe,zxz]
 :::gt_shanhai:engineering {view="organization"}
 :::
 
+## 工程傳承 {#history}
+
+[橋與門世界線](doc:gt_shanhai:worldview_bridge_and_gate#overview)記載，藍星文明第一次共生對沖受到關鍵資源與協作力量不足的限制。在 GTSH 原創後續歷史中，泛文明命運共同體需要長期的物質保障。寰宇聯合由此建立摘星工程，為後續文明級工程提供物質、能源和可複核的資源研究。採集對象為恆星與天體資源，工程以協作和自主存續為目標，沿用智慧生命保護原則。
+
+不讓文明的未來，再一次止步於物質的匱乏。
+
+四環組裝、儲量核算、能源耦合、引力穩定、物質轉運、並行研究及結構認證共同支撐這項使命。[科技研究與結構認證](#research)說明現場要求。工程階段和認證只記錄該設備可執行的工序及已核驗的條件。
+
 ## 結構成型與建造 {#structure}
 
 @lang[gt_shanhai.star_lifter.dossier.formation]
@@ -204,44 +212,147 @@ aliases: [恆星採集器,Star Lifter,Star Harvester,zhaixingzhe,zxz]
 :::
 
 :::uge:flowchart {id="stellar_operation" title="恆星資源採集流程"}
-```mermaid
-flowchart LR
-  formation{結構成型且允許運作？} -->|是| recipe[匹配恆星採集配方 {#process}]
-  formation -->|否| idle[等待再次嘗試 {#structure}]
-  recipe --> reserve{恆星儲量足夠？}
-  reserve -->|是| debit[推進運作並扣減儲量 {#telemetry}]
-  reserve -->|否| idle
-  debit --> output[結算配方產出 {#process}]
-```
+graph:
+  schemaVersion: 1
+  kind: process
+  nodes:
+    - {"id":"entry","type":"start","anchor":"process","label":"摘星者伺服器工作刻"}
+    - {"id":"site","type":"decision","anchor":"process","label":"已有自然演化站點？","details":{"source":"StarLifterControllerMachine#createRecipeLogic"}}
+    - {"id":"natural","type":"subgraph","anchor":"process","label":"進入演化站點採集","details":{"description":"綁定站點後使用 StellarEvolutionRuntime，普通採集配方路徑不會執行。"},"reference":"flow:gt_shanhai:star_lifter/stellar_evolution_operation"}
+    - {"id":"formation","type":"decision","anchor":"structure","label":"普通配方邏輯可運行？","details":{"description":"結構可用且工作已啟用時才處理配方。"}}
+    - {"id":"idle","type":"waiting","anchor":"structure","label":"暫停配方邏輯"}
+    - {"id":"recipe","type":"decision","anchor":"process","label":"已有活動配方，或成功啟動配方？","details":{"description":"儲量耗盡時跳過搜尋。新配方啟動前檢查儲量是否覆蓋並行成本，並嘗試扣除配方輸入。","source":"RecipeLogicMixin#setupRecipe"}}
+    - {"id":"standby","type":"waiting","anchor":"telemetry","label":"本刻沒有可運行配方"}
+    - {"id":"reserve","type":"decision","anchor":"telemetry","label":"儲量覆蓋本工作刻的並行成本？","details":{"description":"僅在配方尚未達到時長時檢查。每刻成本為 max(1, recipe.parallels)。","source":"StarLifterControllerMachine#handleRecipeWorking"}}
+    - {"id":"blocked_reserve","type":"waiting","anchor":"telemetry","label":"等待儲量恢復"}
+    - {"id":"tick_io","type":"decision","anchor":"energy","label":"配方工作刻互動成功？","details":{"description":"包括配方工作刻的能量輸入檢查。只有工作刻成功且 onWorking 允許繼續時才增加進度。","source":"RecipeLogicMixin#handleRecipeWorking"},"reference":"flow:gt_shanhai:star_lifter/stellar_power#power"}
+    - {"id":"blocked_io","type":"waiting","anchor":"energy","label":"保留等待原因，本刻不扣儲量"}
+    - {"id":"debit","type":"execution","anchor":"telemetry","label":"增加配方進度並扣減儲量"}
+    - {"id":"duration","type":"decision","anchor":"process","label":"進度達到配方時長？","details":{"description":"已達到時長的配方在後續工作刻直接重試結算。"}}
+    - {"id":"output_route","type":"decision","anchor":"process","label":"產出路由模擬成功？","details":{"source":"StarLifterControllerMachine#onRecipeFinish"}}
+    - {"id":"blocked_output","type":"waiting","anchor":"telemetry","label":"等待輸出可接收產物"}
+    - {"id":"output","type":"output","anchor":"process","label":"提交配方產出"}
+  edges:
+    - {"from":"entry","to":"site"}
+    - {"from":"site","to":"natural","label":"是"}
+    - {"from":"site","to":"formation","label":"否"}
+    - {"from":"formation","to":"recipe","label":"是"}
+    - {"from":"formation","to":"idle","label":"否"}
+    - {"from":"recipe","to":"reserve","label":"尚需工作刻"}
+    - {"from":"recipe","to":"standby","label":"否"}
+    - {"from":"recipe","to":"output_route","label":"已達時長"}
+    - {"from":"reserve","to":"tick_io","label":"是"}
+    - {"from":"reserve","to":"blocked_reserve","label":"否"}
+    - {"from":"tick_io","to":"debit","label":"是"}
+    - {"from":"tick_io","to":"blocked_io","label":"否"}
+    - {"from":"debit","to":"duration"}
+    - {"from":"duration","to":"output_route","label":"是"}
+    - {"from":"duration","to":"reserve","label":"否","relation":"feedback"}
+    - {"from":"output_route","to":"output","label":"是"}
+    - {"from":"output_route","to":"blocked_output","label":"否"}
+    - {"from":"blocked_output","to":"output_route","label":"再次檢查","relation":"feedback"}
+:::
+
+:::uge:flowchart {id="stellar_evolution_operation" title="自然演化站點採集"}
+graph:
+  schemaVersion: 1
+  kind: process
+  nodes:
+    - {"id":"entry","type":"start","anchor":"process","label":"運行演化站點"}
+    - {"id":"requirements","type":"decision","anchor":"research","label":"結構、所有權、配方和階段允許工作？"}
+    - {"id":"idle","type":"waiting","anchor":"research","label":"本刻停止推進"}
+    - {"id":"input","type":"subgraph","anchor":"energy","label":"檢查催化輸入並籌集能量","reference":"flow:gt_shanhai:star_lifter/stellar_power#local"}
+    - {"id":"ready","type":"decision","anchor":"energy","label":"催化物與庫存能量滿足工作條件？"}
+    - {"id":"progress","type":"execution","anchor":"telemetry","label":"工作條件滿足時累加進度"}
+    - {"id":"transfer","type":"decision","anchor":"process","label":"達到時長且目前為傳輸刻？","details":{"description":"傳輸刻每 4 遊戲刻出現一次。"}}
+    - {"id":"settle","type":"process","anchor":"process","label":"批量核算能量、庫存、儲量和產出容量","details":{"source":"StellarEvolutionRuntime#advance"}}
+    - {"id":"result","type":"decision","anchor":"telemetry","label":"有成功結算的並行批次？"}
+    - {"id":"next","type":"output","anchor":"records","label":"記錄產出並重設工作進度"}
+    - {"id":"hold","type":"waiting","anchor":"telemetry","label":"保留進度和限制原因"}
+  edges:
+    - {"from":"entry","to":"requirements"}
+    - {"from":"requirements","to":"input","label":"是"}
+    - {"from":"requirements","to":"idle","label":"否"}
+    - {"from":"input","to":"ready"}
+    - {"from":"ready","to":"progress","label":"是"}
+    - {"from":"ready","to":"idle","label":"否"}
+    - {"from":"progress","to":"transfer"}
+    - {"from":"transfer","to":"settle","label":"是"}
+    - {"from":"transfer","to":"progress","label":"否","relation":"feedback"}
+    - {"from":"settle","to":"result"}
+    - {"from":"result","to":"next","label":"是"}
+    - {"from":"result","to":"hold","label":"否"}
+    - {"from":"hold","to":"settle","label":"再次檢查","relation":"feedback"}
 :::
 
 ### 能源運輸 {#energy}
 
 能源輸入介面為控制器的配方邏輯供電。配方需要取得供電，並通過適用的儲量檢查，才能推進。
 
-:::uge:flowchart {id="stellar_power" title="能源運輸流程"}
-```mermaid
-flowchart LR
-  input[已安裝的能源輸入介面 {#materials}] --> power{供電充足？}
-  power -->|是| work[推進配方 {#process}]
-  power -->|否| wait[等待供電 {#telemetry}]
-```
+:::uge:flowchart {id="stellar_power" title="能量運輸流程"}
+graph:
+  schemaVersion: 1
+  kind: energy
+  nodes:
+    - {"id":"site","type":"decision","anchor":"energy","label":"自然演化站點已綁定？","details":{"source":"StarLifterControllerMachine#createRecipeLogic"}}
+    - {"id":"input","type":"input","anchor":"materials","label":"配方使用成型結構的能量輸入介面"}
+    - {"id":"power","type":"decision","anchor":"energy","label":"配方工作刻能量輸入滿足？","details":{"description":"適用的恆星儲量檢查先於工作刻 I/O。"}}
+    - {"id":"work","type":"execution","anchor":"process","label":"配方工作刻可推進"}
+    - {"id":"wait","type":"waiting","anchor":"telemetry","label":"記錄供電等待原因"}
+    - {"id":"local","type":"input","anchor":"materials","label":"傳輸刻先從本地能量倉取能","details":{"description":"催化條件滿足後，只從符合實作的本地輸入容器取得實際回執。","source":"StellarEvolutionRuntime#debitEnergy"}}
+    - {"id":"remaining","type":"decision","anchor":"energy","label":"仍有未滿足的本批能量需求？"}
+    - {"id":"wireless","type":"input","anchor":"materials","label":"從已綁定的無線輸入終端嘗試補足"}
+    - {"id":"stock","type":"process","anchor":"energy","label":"實際收到的能量記入站點庫存","details":{"source":"StellarEvolutionRuntime#debitEnergy"}}
+    - {"id":"enough","type":"decision","anchor":"telemetry","label":"庫存可滿足單次配方所需能量？"}
+    - {"id":"advance","type":"execution","anchor":"process","label":"僅未達時長時推進，批次結算另行核算"}
+    - {"id":"starved","type":"waiting","anchor":"telemetry","label":"缺能時本刻不推進"}
+  edges:
+    - {"from":"site","to":"local","label":"是"}
+    - {"from":"site","to":"input","label":"否"}
+    - {"from":"input","to":"power","relation":"energy"}
+    - {"from":"power","to":"work","label":"是"}
+    - {"from":"power","to":"wait","label":"否"}
+    - {"from":"wait","to":"power","label":"再次檢查","relation":"feedback"}
+    - {"from":"local","to":"remaining","relation":"energy"}
+    - {"from":"remaining","to":"wireless","label":"是"}
+    - {"from":"remaining","to":"stock","label":"否","relation":"energy"}
+    - {"from":"wireless","to":"stock","relation":"energy"}
+    - {"from":"stock","to":"enough"}
+    - {"from":"enough","to":"advance","label":"是"}
+    - {"from":"enough","to":"starved","label":"否"}
 :::
 
-## 科研與工程認證 {#research}
+## 科技研究與結構認證 {#research}
 
-摘星者的科研階段與結構認證共同決定可運行階段。星域科研工作台顯示當前機器對應的依賴、科研消耗和解鎖條件。
+恆星資源工業與歸墟控制域的關係見[寰宇聯合技術譜系](doc:gt_shanhai:guixu#stellar)。
+
+透過科技樹查看前置研究、恆星研究點（SRP）消耗和已取得的成果。相應研究、實體結構、結構認證及運行授權分別核對。現場結構變化可能限制目前運行階段。
+
+選擇階段對應的認證節點，核對實測值與要求。開啟三維診斷查看結構，收到組件座標後按位置核查，缺少座標時按組件類別對照[結構圖紙和材料清單](#structure)。修正後重新申請掃描。通過綜合結構認證可為相應階段的設備晉升提供憑證。
 
 :::gt_shanhai:engineering {view="research"}
+:::
+
+### 恆星工程入職與實訓 {#orientation}
+
+新入職員工可透過入職導覽（UUHI-STC-ORI）認識終端，並用工程導航定位目前研究、認證與設備晉升目標。
+
+在設備工作台開啟工程實訓（UUHI-STC-SIM），選擇章節，按目前目標在模擬終端自檢、採集、研究或施工。實訓目標依操作紀錄確認。在結構診斷中掃描並修正異常，查看組件、供能與共鳴條件，複掃後核對結果。
+
+通過綜合考核後，可從培訓檔案進入正式設備實踐。正式實踐以設備達到目標運行階段且該階段結構認證有效為準。模擬研究、組件和認證保留在實訓環境內。
+
+如需了解集團稱謂、知識共享與工程實踐的關係，可自由閱讀[人文宣言](doc:gt_shanhai:humanistic_declaration#knowledge)與[核心文明價值觀](doc:gt_shanhai:civilization_values#overview)。摘星工程的實踐與貢獻見[勞動章](doc:gt_shanhai:humanistic_declaration#labor)。
+
+:::gt_shanhai:engineering {view="orientation"}
 :::
 
 ## 即時機器遙測 {#telemetry}
 
 - **工作狀態** · [{{ stellar.state }}]{color="{{ stellar.running ? theme.success : theme.warning }}"}
 - **已結算批次** · {{ stellar.batches | number }}
-- **恆星剩餘儲量** · @rich[[token=cosmos:state.active\][value=cosmos:stellar.reserve;number;—\][/token\]]
+- **恆星儲量（剩餘）** · @rich[[token=cosmos:state.active\][value=cosmos:stellar.reserve;number;—\][/token\]]
 - **最近一次結算並行** · [{{ stellar.parallel | compact }}]{class="engineering-value"}
-- **可用科研點** · {{ stellar.research | number }}
+- **可用恆星研究點** · {{ stellar.research | number }}
 
 ## 運行記錄 {#records}
 
@@ -252,7 +363,7 @@ flowchart LR
 
 ## 文明檔案 {#civilization}
 
-文明條目記錄機器在寰宇聯合世界觀中的定位。採集和科研條件以遊戲機制為準。
+文明檔案記錄摘星工程與寰宇聯合恆星工業的關係。現場的採集和科研條件可在[設備遙測](#telemetry)與[科技樹](#research)核對。
 
 :::gt_shanhai:engineering {view="civilization"}
 :::

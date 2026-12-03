@@ -5,6 +5,8 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "ParallelHatchContributionMixin",
+    "ParallelHatchContributionMixin$Threads",
+    "ParallelHatchContributionMixin$Voltage",
     "RecipeTemperatureBypassMixin"
   ]
 }

@@ -18,6 +18,7 @@ internal class KnowledgeInspectorScreen(private var query: String) : Screen(text
     private var maxScroll = 0
 
     override fun init() {
+        font = KnowledgeTypography.font
         addRenderableWidget(D.field(font, 8, 21, (width - 166).coerceAtLeast(20), 19, text("query"), 512).also {
             it.value = query
             it.setOnChange { value -> query = value.trim() }

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:uge="urn:uge:svg" viewBox="0 0 360 188" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="warm">
+      <stop stop-color="#D6B48A" stop-opacity=".29"/>
+      <stop offset=".52" stop-color="#B28972" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#080D17" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cold">
+      <stop stop-color="#E4EDF5" stop-opacity=".84"/>
+      <stop offset=".31" stop-color="#84CFE4" stop-opacity=".47"/>
+      <stop offset="1" stop-color="#13273A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="92" cy="101" rx="113" ry="74" fill="url(#warm)"/>
+  <ellipse cx="278" cy="88" rx="121" ry="71" fill="url(#cold)"/>
+  <g opacity=".68">
+    <circle cx="90" cy="101" r="24" fill="#080D17" stroke="#D6B48A" stroke-width=".7"/>
+    <g transform="rotate(-15 90 101)" fill="none" stroke="#D6B48A">
+      <ellipse cx="90" cy="101" rx="48" ry="12" stroke-width="1.4"/>
+      <ellipse cx="90" cy="101" rx="57" ry="17" opacity=".43"/>
+      <ellipse cx="90" cy="101" rx="68" ry="23" opacity=".28"/>
+    </g>
+  </g>
+  <g transform="rotate(-18 278 88)" opacity=".78">
+    <ellipse cx="278" cy="88" rx="43" ry="15" fill="none" stroke="#84CFE4" stroke-width=".8"/>
+    <ellipse cx="278" cy="88" rx="27" ry="9" fill="none" stroke="#B5DEEB" stroke-width=".9"/>
+    <ellipse cx="278" cy="88" rx="10" ry="6.5" fill="#E4EDF5"/>
+  </g>
+  <g uge:bind-opacity="detail" fill="none">
+    <g stroke="#A1B2C3" opacity=".24">
+      <path d="M17 53h1m8 92h1m12-68h1m7-56h1m15 109h1m16-45h1m24-56h1m11 117h1m34-91h1m13 105h1m24-116h1m17 92h1m16-118h1m29 113h1m17-118h1m10 132h1m10-126h1m22 59h1m7 66h1m23-132h1"/>
+      <path d="M0 112C95 120 109 65 176 72S268 130 360 117M0 121C95 129 117 73 176 80S265 137 360 125"/>
+    </g>
+    <path d="M222 88c19-21 73-42 112-38m-106 59c24 8 79-2 115-30" stroke="#84CFE4" opacity=".21">
+      <animate attributeName="opacity" values=".21;.34;.21" dur="20s" repeatCount="indefinite"/>
+    </path>
+  </g>
+</svg>

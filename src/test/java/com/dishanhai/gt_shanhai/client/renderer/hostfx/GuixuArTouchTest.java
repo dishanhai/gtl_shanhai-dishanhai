@@ -25,7 +25,9 @@ class GuixuArTouchTest {
         state.modProgressPct[7] = 78;
         state.modulePageTimeMillis = 120_000;
         assertEquals("78%", HostFxGlassArModel.build(state).text(HostFxGlassArModel.Z_MODLIST, 202).text);
-        assertTrue(HostFxGlassArModel.build(state).text(HostFxGlassArModel.Z_MODLIST, 6).text.contains("已锁定"));
+        assertEquals(com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuArchiveReadouts
+                        .text("industrial.table.locked_page", 2, 2).getString(),
+                HostFxGlassArModel.build(state).text(HostFxGlassArModel.Z_MODLIST, 6).text);
         assertEquals(0, state.infoPages.page(120_000, 4), "模組鎖頁不影響資訊輪播");
         var otherHost = new HostFxGlassArModel.State();
         assertFalse(otherHost.modulePages.locked());

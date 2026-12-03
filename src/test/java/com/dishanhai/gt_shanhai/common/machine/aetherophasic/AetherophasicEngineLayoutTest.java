@@ -4,9 +4,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
-import java.io.InputStreamReader;
 import java.io.StringReader;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -73,9 +73,8 @@ class AetherophasicEngineLayoutTest {
     }
 
     private static JsonObject resource() throws Exception {
-        try (var input = AetherophasicEngineLayoutTest.class.getResourceAsStream(AetherophasicEngineLayout.RESOURCE)) {
-            assertNotNull(input);
-            return JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
+        try (var reader = Files.newBufferedReader(Path.of("src/main/resources" + AetherophasicEngineLayout.RESOURCE))) {
+            return JsonParser.parseReader(reader).getAsJsonObject();
         }
     }
 }

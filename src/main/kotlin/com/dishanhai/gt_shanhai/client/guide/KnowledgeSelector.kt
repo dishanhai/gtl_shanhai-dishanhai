@@ -43,6 +43,8 @@ internal class KnowledgeSelector(
     private val reveal = motion().layeredMotion(180, 90)
     private var shown = 0f
     private var library = GuideResources.library
+    private val personalWorkspace = NexusPersonalWorkspace.current()
+    private var personalRevision = -1L
     private val icon = target.keys.firstOrNull { it.type == "item" || it.type == "block" }?.let { key ->
         val id = ResourceLocation(key.target.namespace, key.target.path)
         (if (key.type == "item") ForgeRegistries.ITEMS.getValue(id) else ForgeRegistries.BLOCKS.getValue(id)?.asItem())
@@ -50,6 +52,7 @@ internal class KnowledgeSelector(
     }
 
     override fun init() {
+        font = KnowledgeTypography.font
         val compact = entries.size <= 5
         w = (width - 16).coerceAtMost(if (compact) 410 else 620)
         h = (height - 12).coerceAtMost(if (compact) 94 + entries.size * ROW else 430)
@@ -84,8 +87,10 @@ internal class KnowledgeSelector(
         rows.forEach(::removeWidget)
         rows.clear()
         library = GuideResources.library
-        val history = Config.knowledgeHistory()
-        val favorites = Config.knowledgeFavorites()
+        personalRevision = personalWorkspace.revision()
+        val data = personalWorkspace.state()
+        val history = data.recent
+        val favorites = data.favorites
         var matches = entries.filter { entry ->
             val key = entry.destination.toString()
             library.canOpen(entry.destination) && when (filter) {
@@ -126,8 +131,7 @@ internal class KnowledgeSelector(
             row.tooltip = Tooltip.create(info)
             rows += addRenderableWidget(row)
             rows += addRenderableWidget(flat(x + w - 53, top, 20, Component.literal(if (key in favorites) "★" else "☆")) {
-                val latest = Config.knowledgeFavorites()
-                Config.knowledgeFavorites(if (key in latest) latest - key else (latest + key).takeLast(256))
+                personalWorkspace.toggleFavorite(key)
                 updateRows()
             }.also { it.tooltip = Tooltip.create(text("selector.favorite")) })
             rows += addRenderableWidget(flat(x + w - 30, top, 20, Component.literal(if (key == primary) "✓" else "·")) {
@@ -142,7 +146,7 @@ internal class KnowledgeSelector(
         ArchiveButton(font, left, top, width, height, label, { D.CYAN }, selected, action).also { it.flat = true }
 
     override fun tick() {
-        if (GuideResources.library !== library) updateRows()
+        if (GuideResources.library !== library || personalRevision != personalWorkspace.revision()) updateRows()
     }
 
     private fun title(entry: KnowledgeIndex): Component {

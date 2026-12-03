@@ -17,6 +17,7 @@ uniform sampler2D MaterialCells;
 out vec2 texCoord;
 out vec3 viewNormal;
 out vec3 localPosition;
+out vec3 localView;
 out float faceTone;
 out float cameraDistance;
 flat out vec3 surfaceNormal;
@@ -53,6 +54,7 @@ void main() {
     texCoord = UV0;
     viewNormal = mat3(ModelViewMat) * Normal;
     localPosition = Position;
+    localView = -transpose(mat3(ModelViewMat)) * cameraPosition.xyz;
     faceTone = Color.r;
     cameraDistance = length(cameraPosition.xyz);
     surfaceNormal = faceNormal;

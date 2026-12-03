@@ -18,7 +18,10 @@ public final class AetherophasicEngineStructure {
     private AetherophasicEngineStructure() {}
 
     public static BlockPattern createPattern(MultiblockMachineDefinition definition) {
-        var layout = AetherophasicEngineLayout.load();
+        return createPattern(definition, AetherophasicEngineLayout.load());
+    }
+
+    static BlockPattern createPattern(MultiblockMachineDefinition definition, AetherophasicEngineLayout layout) {
         // 六个位置可保留 OPV 密封机械方块，也可安装标准物品／流体／能源仓。
         var hatches = Predicates.abilities(PartAbility.IMPORT_ITEMS, PartAbility.EXPORT_ITEMS,
                 PartAbility.IMPORT_FLUIDS, PartAbility.EXPORT_FLUIDS,

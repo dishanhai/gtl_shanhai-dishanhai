@@ -6,6 +6,7 @@ import com.dishanhai.gt_shanhai.client.gui.starlifter.StarLifterHudCache;
 import com.dishanhai.gt_shanhai.client.gui.starlifter.StellarHudPanel;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTarget;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTelemetry.State;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarBatchReceipt;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StellarHudMode;
 import com.dishanhai.gt_shanhai.integration.jei.AdaptiveRecipePreview;
@@ -76,7 +77,7 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
     private static final ResourceLocation RECIPE_OUTPUT = new ResourceLocation("gtceu", "recipe_output_info");
     private static final ResourceLocation MACHINE_DIAGNOSTIC = new ResourceLocation("gtl_enhancedcore", "machine_diagnostic");
     private static final String TEXT = "gt_shanhai.star_lifter.jade.";
-    private static final int FOOTER = 13, NAVIGATION = 11;
+    private static final int NAVIGATION = 11;
     private static final UiId CAPTION_TEXT = UiId.parse("gt_shanhai:jade/caption");
     private static final LinkedHashMap<CaptionKey, NativeRichTextBlock> CAPTIONS = new LinkedHashMap<>(32, .75f, true);
     private static Language captionLanguage;
@@ -92,6 +93,9 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
     private Screen recipeScreen;
     private StarLifterHudCache.Target pageTarget;
     private GTRecipe pageRecipe;
+    private CompoundTag receiptTag;
+    private StellarBatchReceipt lastReceipt;
+    private StellarRecipeGrid.Settled settledOutputs;
     private int page;
     private boolean pageDetails;
     private boolean drewBackground;
@@ -147,6 +151,14 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
         var sample = StarLifterHudCache.snapshot(target, ShBetterUiApi.motion().nowMs());
         GTRecipe recipe = target.role() == StarLifterHudTarget.CORE && sample.recipe() != null
                 && target.level().getRecipeManager().byKey(sample.recipe()).orElse(null) instanceof GTRecipe active ? active : null;
+        var evolution = block.getServerData().getCompound(StellarEvolutionJadeProvider.DATA);
+        var payload = evolution.getCompound(StellarEvolutionJadeProvider.HARVEST);
+        if (!payload.equals(receiptTag)) {
+            receiptTag = payload;
+            lastReceipt = StellarBatchReceipt.read(payload);
+            settledOutputs = lastReceipt == null ? null : new StellarRecipeGrid.Settled(lastReceipt.outputs());
+        }
+        var receipt = recipe != null && lastReceipt != null && recipe.id.equals(lastReceipt.recipe()) ? lastReceipt : null;
         var batch = target.role() == StarLifterHudTarget.CORE && plugins.get(RECIPE_OUTPUT) ? batch(block) : null;
         if (!target.equals(pageTarget) || pageRecipe != recipe || pageDetails != detailed) {
             page = 0;
@@ -161,6 +173,8 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
                 && !tooltip.get(Identifiers.CORE_DISTANCE).isEmpty();
         tooltip.remove(Identifiers.CORE_OBJECT_NAME);
         tooltip.remove(Identifiers.CORE_MOD_NAME);
+        // The stellar panel already presents the registered department in its header.
+        tooltip.remove(PrimordialJadeIdentity.ID);
         if (target.role() == StarLifterHudTarget.CORE) {
             if (sample.formed() || sample.state() == State.UNFORMED) tooltip.remove(STRUCTURE);
             if (sample.state() == State.OFFLINE) tooltip.remove(CONTROL);
@@ -173,7 +187,7 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
         if (batch != null) tooltip.remove(RECIPE_OUTPUT);
         var nativeTooltip = (Tooltip) tooltip;
         if (target.role() == StarLifterHudTarget.CORE
-                && block.getServerData().getCompound(StellarEvolutionJadeProvider.DATA).contains("harvestId")) {
+                && evolution.contains("harvestId")) {
             removeLegacyRecipeWarning(nativeTooltip);
         }
         var renderer = new TooltipRenderer(new Tooltip(), true);
@@ -185,14 +199,14 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
         boolean hasSection = detailed || recipe != null || batch != null || !tooltip.isEmpty();
         // At unusually large GUI/Jade scales keep the compact template and fit it as one unit.
         int layoutHeight = Math.max(hasSection ? 118 : 77, budget.height());
-        int bodyBudget = layoutHeight - FOOTER - NAVIGATION - (hasSection ? 40 : 0);
+        int bodyBudget = layoutHeight - NAVIGATION - (hasSection ? 40 : 0);
         int width = panel.configure(target, accessor.showDetails(), overlay.shouldShowIcon(), overlay.getAnimation(),
                 detailsKey, mode, nativeCoreCoordinates, budget.width(), bodyBudget);
         panel.fields(StellarJadeTelemetry.adapt(block, target.role(), sample, tooltip, plugins));
         Component device = accessor.getPickedResult().isEmpty()
                 ? block.getBlock().getName() : accessor.getPickedResult().getHoverName();
         int height = panel.prepare(target, device);
-        int sectionHeight = layoutHeight - height - FOOTER - NAVIGATION;
+        int sectionHeight = layoutHeight - height - NAVIGATION;
         var sections = new ArrayList<Pages>();
         if (!sample.formed()) addCompatibilityPages(sections, nativeTooltip.lines, width, sectionHeight);
         if (detailed) {
@@ -201,13 +215,14 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
             addEngineeringPages(sections, rows, true);
             if (panel.hasTrend()) sections.add(new Pages(1, index -> new TrendPage()));
         }
-        if (batch != null) addRecipePages(sections, batch, "recipe_batch_outputs", width, sectionHeight, detailed);
-        if (recipe != null) {
-            if (batch == null || detailed) {
-                addRecipePages(sections, StellarRecipeGrid.entries(recipe, true), "recipe_outputs", width, sectionHeight, detailed);
-            }
-            if (detailed) addRecipePages(sections, StellarRecipeGrid.entries(recipe, false), "recipe_inputs", width, sectionHeight, true);
+        if (receipt != null) {
+            addOutputSummary(sections, settledOutputs, "recipe_settled_outputs", width, sectionHeight);
+        } else if (batch != null) {
+            addOutputSummary(sections, batch, "recipe_batch_outputs", width, sectionHeight);
+        } else if (recipe != null) {
+            addOutputSummary(sections, StellarRecipeGrid.entries(recipe, true), "recipe_outputs", width, sectionHeight);
         }
+        if (detailed && recipe != null) addInputPages(sections, StellarRecipeGrid.entries(recipe, false), width, sectionHeight);
         if (sample.formed()) addCompatibilityPages(sections, nativeTooltip.lines, width, sectionHeight);
         int count = sections.stream().mapToInt(Pages::count).sum();
         page = Math.clamp(page, 0, Math.max(0, count - 1));
@@ -215,12 +230,13 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
         Component navigation = count > 1 ? text("page", key(ShanhaiKeyMappings.STELLAR_PREVIOUS_PAGE),
                 key(ShanhaiKeyMappings.STELLAR_NEXT_PAGE), page + 1, count)
                 : !detailed ? text("details_hint", detailsKey) : Component.empty();
-        Component previewHint = preview ? text("recipe_preview_key", key(ShanhaiKeyMappings.STELLAR_RECIPE_PREVIEW)) : Component.empty();
+        Component previewHint = preview ? text(receipt == null ? "recipe_preview_key" : "recipe_settled_key",
+                key(ShanhaiKeyMappings.STELLAR_RECIPE_PREVIEW)) : Component.empty();
         var section = sectionAt(sections, page);
         if (section instanceof RecipePage grid) section = grid.prepare(client.font, width, detailed,
                 Locale.forLanguageTag(client.getLanguageManager().getSelected().replace('_', '-')));
         nativeTooltip.lines.clear();
-        tooltip.add(new PanelElement(panel, target, block, device, recipe, preview, count, width, height,
+        tooltip.add(new PanelElement(panel, target, block, device, recipe, receipt, preview, count, width, height,
                 panel.bootHeight(), section, client.font, navigation, previewHint, budget));
     }
 
@@ -254,17 +270,24 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
         return null;
     }
 
-    private static void addRecipePages(List<Pages> sections, StellarRecipeGrid.Entries entries, String title,
-                                       int width, int height, boolean detailed) {
+    private static void addInputPages(List<Pages> sections, StellarRecipeGrid.Entries entries, int width, int height) {
         if (entries.size() == 0) return;
-        int columns = detailed && (entries instanceof StellarRecipeGrid.Batch || width < 200)
-                ? 1 : width >= 168 ? 3 : width >= 124 ? 2 : 1;
+        int columns = width < 200 ? 1 : 3;
         int rows = Math.max(1, (height - RecipePage.HEADER) / StellarRecipeGrid.CELL_HEIGHT);
-        int capacity = detailed ? columns * rows : Math.min(columns * rows, ShanhaiUiClientConfig.stellarHudSummary());
+        int capacity = columns * rows;
         sections.add(new Pages(StellarJadeLayout.pages(entries.size(), capacity), index -> {
             int start = index * capacity;
-            return new RecipePage(entries, title, start, Math.min(capacity, entries.size() - start), columns, null);
+            return new RecipePage(entries, "recipe_inputs", start, Math.min(capacity, entries.size() - start), columns, false, null);
         }));
+    }
+
+    private static void addOutputSummary(List<Pages> sections, StellarRecipeGrid.Entries entries, String title,
+                                         int width, int height) {
+        if (entries.size() == 0) return;
+        int columns = width >= 168 ? 3 : width >= 124 ? 2 : 1;
+        int rows = Math.max(1, (height - RecipePage.HEADER) / StellarRecipeGrid.CELL_HEIGHT);
+        int count = Math.min(entries.size(), Math.min(columns * rows, ShanhaiUiClientConfig.stellarHudSummary()));
+        sections.add(new Pages(1, index -> new RecipePage(entries, title, 0, count, columns, true, null)));
     }
 
     private static void addCompatibilityPages(List<Pages> sections, List<Tooltip.Line> lines, int width, int height) {
@@ -419,7 +442,7 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
             if (open && displayed.preview && displayed.recipe.getId().equals(
                     StarLifterHudCache.snapshot(displayed.target, ShBetterUiApi.motion().nowMs()).recipe())) {
                 var origin = panel.spatialMotion() ? new Rect2i(lastX, lastY, lastWidth, lastHeight) : null;
-                recipeScreen = AdaptiveRecipePreview.openStellar(displayed.recipe, displayed.device, origin);
+                recipeScreen = AdaptiveRecipePreview.openStellar(displayed.recipe, displayed.receipt, displayed.device, origin);
                 if (recipeScreen != null) {
                     panel.suspendForRecipe(ShBetterUiApi.motion().nowMs());
                     return;
@@ -531,12 +554,12 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
     }
 
     private record RecipePage(StellarRecipeGrid.Entries entries, String title, int first, int count, int columns,
-                              StellarRecipeGrid.Cell[] cells) implements Section {
+                              boolean summary, StellarRecipeGrid.Cell[] cells) implements Section {
         static final int HEADER = 21;
 
         RecipePage prepare(Font font, int width, boolean detailed, Locale locale) {
-            return new RecipePage(entries, title, first, count, columns,
-                    StellarRecipeGrid.page(entries, first, count, (width - 12) / columns, detailed, font, locale));
+            return new RecipePage(entries, title, first, count, columns, summary,
+                    StellarRecipeGrid.page(entries, first, count, (width - 12) / columns, detailed, font, locale, summary));
         }
 
         @Override public int height() { return HEADER + Math.ceilDiv(count, columns) * StellarRecipeGrid.CELL_HEIGHT; }
@@ -629,6 +652,7 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
         private final BlockAccessor accessor;
         private final Component device, navigation, previewHint;
         private final GTRecipe recipe;
+        private final StellarBatchReceipt receipt;
         private final boolean preview;
         private final Section section;
         private final Font font;
@@ -640,13 +664,14 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
         private boolean rendered;
 
         PanelElement(StellarHudPanel panel, StarLifterHudCache.Target target, BlockAccessor accessor, Component device,
-                     GTRecipe recipe, boolean preview, int pages, int width, int height, int bootHeight, Section section,
+                     GTRecipe recipe, StellarBatchReceipt receipt, boolean preview, int pages, int width, int height, int bootHeight, Section section,
                      Font font, Component navigation, Component previewHint, StellarJadeLayout budget) {
             this.panel = panel;
             this.target = target;
             this.accessor = accessor;
             this.device = device;
             this.recipe = recipe;
+            this.receipt = receipt;
             this.preview = preview;
             this.pages = pages;
             this.width = width;
@@ -659,7 +684,7 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
             this.budget = budget;
             var side = accessor.getSide();
             this.light = target.level().getMaxLocalRawBrightness(side == null ? target.pos() : target.pos().relative(side));
-            int fullHeight = height + (section == null ? 0 : section.height()) + NAVIGATION + FOOTER;
+            int fullHeight = height + (section == null ? 0 : section.height()) + NAVIGATION;
             fitScale = Math.min(1, Math.min((float) budget.width() / width, (float) budget.height() / fullHeight));
             size = new Vec2((float) Math.ceil(width * fitScale), (float) Math.ceil(fullHeight * fitScale));
             tag(UID);
@@ -698,7 +723,6 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
                     line(graphics, font, navigation, 6, footer + 1, width - 12 - right, 0xffa5b9cb);
                     if (preview) line(graphics, font, previewHint, width - right - 6, footer + 1, right, 0xffa5b9cb);
                 }
-                panel.drawSignature(graphics, 0, footer + NAVIGATION);
             } finally {
                 pose.popPose();
             }

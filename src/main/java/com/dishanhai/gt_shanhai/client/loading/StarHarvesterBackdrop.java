@@ -17,7 +17,6 @@ import org.apache.logging.log4j.LogManager;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Locale;
 
 import static org.lwjgl.glfw.GLFW.*;
 
@@ -28,10 +27,15 @@ public final class StarHarvesterBackdrop {
     private static StarHarvesterMotion motion;
     private static ResourceManager resources;
     private static Object owner;
+    private static long worldSession;
+    private static final Object WORLD = new Object();
+    private static final StarHarvesterSettings WELCOME = welcomeSettings();
+    private static final StarHarvesterSettings TERMINAL_BALANCED = terminalSettings(12);
+    private static final StarHarvesterSettings TERMINAL_REFRESH = terminalSettings(36);
     private static ClientLevel sourceLevel;
     private static StarLifterInstallation bound;
     private static long nextLookup;
-    private static boolean failed, keySkip, keyPause, liveAvailable, demo;
+    private static boolean failed, keySkip, keyPause;
 
     private StarHarvesterBackdrop() {}
 
@@ -50,16 +54,35 @@ public final class StarHarvesterBackdrop {
     }
 
     static boolean draw(Object session, boolean reduced, boolean expanded, float opacity) {
-        return draw(session, reduced, expanded, opacity, false);
+        return draw(session, reduced, expanded, opacity, false, null);
+    }
+
+    static boolean drawWorld(ShanhaiLoadingState.Frame frame, boolean reduced, float opacity) {
+        return draw(WORLD, reduced, false, opacity, false, frame);
     }
 
     /** Draws the same backdrop behind the startup announcement, regardless of the loading theme. */
-    public static boolean drawAnnouncement(Object session) {
-        return draw(session, ShanhaiLoadingPreferences.reduceMotion(), false, 1, true);
+    public static boolean drawAnnouncement(Object session, boolean reduced, float opacity) {
+        return draw(session, reduced, false, opacity, true, null);
     }
 
-    private static boolean draw(Object session, boolean reduced, boolean expanded, float opacity, boolean announcement) {
-        var cfg = ShanhaiLoadingPreferences.background();
+    /** Uses a bounded demo viewport and never binds to installations in the world. */
+    public static boolean drawWelcome(Object session, float opacity) {
+        return draw(session, false, false, opacity, true, null, WELCOME);
+    }
+
+    public static boolean drawPersonnel(Object session, float opacity, int refreshRate) {
+        var config = refreshRate <= 12 ? TERMINAL_BALANCED : refreshRate > 24 ? TERMINAL_REFRESH : WELCOME;
+        return draw(session, false, false, opacity, true, null, config);
+    }
+
+    private static boolean draw(Object session, boolean reduced, boolean expanded, float opacity, boolean announcement,
+                                ShanhaiLoadingState.Frame world) {
+        return draw(session, reduced, expanded, opacity, announcement, world, ShanhaiLoadingPreferences.background());
+    }
+
+    private static boolean draw(Object session, boolean reduced, boolean expanded, float opacity, boolean announcement,
+                                ShanhaiLoadingState.Frame world, StarHarvesterSettings cfg) {
         if (!announcement && cfg.theme != StarHarvesterSettings.Theme.STAR_HARVESTER) {
             release();
             return false;
@@ -67,10 +90,11 @@ public final class StarHarvesterBackdrop {
         var mc = Minecraft.getInstance();
         var target = mc.getMainRenderTarget();
         if (target == null || target.width < 1 || target.height < 1 || failed) return false;
-        if (owner != session || motion == null) {
+        if (owner != session || world != null && worldSession != world.sessionId()) {
             owner = session;
+            worldSession = world == null ? 0 : world.sessionId();
             motion = new StarHarvesterMotion();
-            motion.skipped = announcement;
+            motion.skipped = announcement || world != null;
             keySkip = keyPause = false;
         }
 
@@ -78,7 +102,7 @@ public final class StarHarvesterBackdrop {
         long now = System.nanoTime();
         var window = mc.getWindow();
         long handle = window.getWindow();
-        if (focused) {
+        if (focused && world == null && !announcement) {
             boolean skip = glfwGetKey(handle, GLFW_KEY_F8) == GLFW_PRESS;
             boolean pause = glfwGetKey(handle, GLFW_KEY_F9) == GLFW_PRESS;
             if (skip && !keySkip) motion.skipped = true;
@@ -86,13 +110,12 @@ public final class StarHarvesterBackdrop {
             keySkip = skip;
             keyPause = pause;
         }
-        demo = cfg.source == StarHarvesterSettings.Source.DEMO;
-        if (!demo) refreshBinding(mc, now);
-        var device = demo || bound == null ? null : bound.visual();
-        liveAvailable = device != null;
+        boolean demo = world == null && cfg.source == StarHarvesterSettings.Source.DEMO;
+        if (world == null && !announcement && !demo) refreshBinding(mc, now);
+        var device = world != null || announcement || demo || bound == null ? null : bound.visual();
         StarHarvesterMotion.State state = null;
         float power = 0, reserve = 1;
-        if (liveAvailable) {
+        if (device != null) {
             double tick = mc.level.getGameTime();
             power = Math.clamp(device.power() / 16f, 0, 1);
             reserve = device.reserveFraction(tick);
@@ -109,10 +132,14 @@ public final class StarHarvesterBackdrop {
         }
         float x = (float) Math.clamp(mc.mouseHandler.xpos() * 2 / Math.max(1, window.getScreenWidth()) - 1, -1, 1);
         float y = (float) Math.clamp(mc.mouseHandler.ypos() * 2 / Math.max(1, window.getScreenHeight()) - 1, -1, 1);
-        motion.update(now, cfg, state, power, reserve, focused, reduced, x, y);
+        if (world != null) motion.updateWorld(now, cfg, world, focused, reduced, x, y);
+        else motion.update(now, cfg, state, power, reserve, focused, reduced, x, y);
         try {
             if (pass == null) pass = new StarHarvesterPass(StarHarvesterBackdrop::open);
-            pass.draw(cfg, motion, now, target.width, target.height, focused, reduced, expanded, opacity);
+            int maxSide = cfg == TERMINAL_BALANCED ? 580 : cfg == WELCOME || cfg == TERMINAL_REFRESH ? 740 : 0;
+            float scale = maxSide > 0 ? Math.min(1f, (float) maxSide / Math.max(target.width, target.height)) : 1f;
+            pass.draw(cfg, motion, now, Math.max(1, Math.round(target.width * scale)),
+                    Math.max(1, Math.round(target.height * scale)), focused, reduced, expanded, opacity);
             return true;
         } catch (IOException | RuntimeException error) {
             failed = true;
@@ -120,6 +147,27 @@ public final class StarHarvesterBackdrop {
             LogManager.getLogger("gt_shanhai:loading").warn("Star Harvester backdrop unavailable", error);
             return false;
         }
+    }
+
+    private static StarHarvesterSettings welcomeSettings() {
+        var cfg = new StarHarvesterSettings();
+        cfg.quality = StarHarvesterSettings.Quality.LOW;
+        cfg.set(StarHarvesterSettings.Control.FPS, 24);
+        cfg.set(StarHarvesterSettings.Control.RING_COUNT, 2);
+        cfg.set(StarHarvesterSettings.Control.PARALLAX, 8);
+        cfg.set(StarHarvesterSettings.Control.RING_SPEED, 38);
+        cfg.set(StarHarvesterSettings.Control.ORBIT, 6);
+        cfg.setLayer(StarHarvesterSettings.Layer.SURFACE, 2);
+        cfg.setLayer(StarHarvesterSettings.Layer.TRANSPORT, 0);
+        cfg.setLayer(StarHarvesterSettings.Layer.FIELD, 0);
+        cfg.setLayer(StarHarvesterSettings.Layer.POST, 1);
+        return cfg;
+    }
+
+    private static StarHarvesterSettings terminalSettings(int fps) {
+        var cfg = welcomeSettings();
+        cfg.set(StarHarvesterSettings.Control.FPS, fps);
+        return cfg;
     }
 
     private static void refreshBinding(Minecraft mc, long now) {
@@ -156,16 +204,12 @@ public final class StarHarvesterBackdrop {
         }
     }
 
-    static float brand() { return motion == null ? 0 : motion.brand; }
-
-    static String caption() {
-        if (motion == null || !demo && !liveAvailable) return ShanhaiLoadingText.text("harvester.no_device");
-        String state = ShanhaiLoadingText.text("harvester.state." + motion.state.name().toLowerCase(Locale.ROOT));
-        return ShanhaiLoadingText.text(demo ? "harvester.demo" : "harvester.live", state);
-    }
-
     static void releaseIfStartupEnded() {
         if (owner instanceof net.minecraft.client.gui.screens.Overlay && Minecraft.getInstance().getOverlay() == null) release();
+    }
+
+    public static void release(Object session) {
+        if (owner == session) release();
     }
 
     static void release() {

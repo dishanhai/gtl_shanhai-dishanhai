@@ -44,16 +44,18 @@ class StellarPatternMultiplierSourceTest {
     }
 
     @Test
-    void stellarBufferAutoDetectsHostMultiplierEveryTickOnlyOnChange() throws IOException {
+    void stellarBufferStaggersStablePollsAndConfirmsChangesOnTheNextTick() throws IOException {
         String source = read(MACHINE);
         String poll = extractBlock(source, "private void pollOutputMultiplierHostState()");
 
-        assertTrue(source.contains("OUTPUT_MULTIPLIER_HOST_CHECK_TICKS = 1L"));
+        assertTrue(source.contains("OUTPUT_MULTIPLIER_HOST_CHECK_TICKS = 5L"));
         assertTrue(source.contains("outputMultiplierHostSyncSubscription"));
         assertTrue(source.contains("outputMultiplierHostSyncSubscription = subscribeServerTick("));
         assertTrue(source.contains("this::pollOutputMultiplierHostState"));
         assertTrue(poll.contains("if (!outputMultiplierModeEnabled) return;"));
-        assertTrue(poll.contains("getOffsetTimer() % OUTPUT_MULTIPLIER_HOST_CHECK_TICKS != 0L"));
+        assertTrue(poll.contains("!confirm && tick % OUTPUT_MULTIPLIER_HOST_CHECK_TICKS != 0L"));
+        assertTrue(poll.contains("outputMultiplierConfirmationTick = tick + 1L"));
+        assertTrue(poll.contains("!confirm || detected != pendingDetectedHostOutputMultiplier"));
         assertTrue(poll.contains("detected == lastDetectedHostOutputMultiplier"),
                 "宿主倍率未变化时必须零刷新");
         assertTrue(poll.contains("detectedUniversal == lastDetectedUniversalHostOutputMultiplier"),
@@ -67,8 +69,11 @@ class StellarPatternMultiplierSourceTest {
         assertTrue(poll.contains("fingerprint != pendingDetectedForgeRecipeTypeFingerprint"),
                 "伪神子模块增减但最大倍率不变时也必须经防抖确认后重写样板");
         assertTrue(source.contains("resolveForgeRecipeTypeFingerprint()"));
-        assertTrue(poll.contains("refreshOutputMultiplierPatterns()"),
+        assertTrue(poll.contains("refreshChangedHostOutputMultiplierPatterns(getPatternOutputMultiplier())"),
                 "宿主倍率确认变化后应重写可见样板，但不得覆盖手动倍率字段");
+        String refresh = extractBlock(source, "private void refreshChangedHostOutputMultiplierPatterns(");
+        assertTrue(refresh.contains("previousOutputs.getLong(type) != resolvePatternOutputMultiplier(type)"));
+        assertTrue(refresh.contains("previousForge.getLong(type) != resolvePatternForgeMultiplier(type)"));
         assertFalse(poll.contains("applyOutputMultiplierSettings(true, detected)"),
                 "伪神 15x 等按配方类型生效的倍率不能写成所有样板共享倍率");
     }
@@ -163,8 +168,10 @@ class StellarPatternMultiplierSourceTest {
                 "伪神最大倍率不能写成所有样板共享的手动倍率");
         assertFalse(poll.contains("applyOutputMultiplierSettings(true, detected)"),
                 "宿主 recipe-type-aware 倍率变化时只刷新可见样板，不能覆盖手动倍率字段");
-        assertTrue(poll.contains("applyOutputMultiplierSettings(true, detectedUniversal)"),
+        assertTrue(poll.contains("refreshChangedHostOutputMultiplierPatterns(detectedUniversal)"),
                 "宿主全局倍率变化时必须写回星律内部倍率字段");
+        String refresh = extractBlock(source, "private void refreshChangedHostOutputMultiplierPatterns(");
+        assertTrue(refresh.contains("patternOutputMultiplier = universalMultiplier;"));
     }
 
     @Test
@@ -268,7 +275,7 @@ class StellarPatternMultiplierSourceTest {
     void multiplierRefreshAvoidsQuadraticReflectiveRefundSlotLookup() throws IOException {
         String machine = read(MACHINE);
         String mixin = read(VIRTUAL_BUFFER_MIXIN);
-        String wildcardRefund = extractBlock(machine, "private void refundWildcardSlots()");
+        String wildcardRefund = extractBlock(machine, "private void refundWildcardSlot(MEPatternBufferPartMachineBase.InternalSlot slot)");
         String refund = extractBlock(mixin, "private void gtShanhai$stripVirtualTargetsBeforeRefund(");
         String findSlot = extractBlock(mixin, "private Object gtShanhai$findSlotByInventories(");
 

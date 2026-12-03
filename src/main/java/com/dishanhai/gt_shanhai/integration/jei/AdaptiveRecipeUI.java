@@ -2,6 +2,9 @@ package com.dishanhai.gt_shanhai.integration.jei;
 
 // Author: dishanhai
 
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarBatchReceipt;
 import com.google.common.collect.HashBasedTable;
 import com.google.common.collect.ImmutableTable;
 import com.google.common.collect.Table;
@@ -12,6 +15,7 @@ import com.gregtechceu.gtceu.api.capability.recipe.RecipeCapability;
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.content.Content;
+import com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient;
 import com.gregtechceu.gtceu.api.recipe.ui.GTRecipeTypeUI;
 import com.gregtechceu.gtceu.common.recipe.condition.ResearchCondition;
 import com.gregtechceu.gtceu.config.ConfigHolder;
@@ -24,12 +28,19 @@ import com.lowdragmc.lowdraglib.gui.widget.SlotWidget;
 import com.lowdragmc.lowdraglib.gui.widget.TankWidget;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
 import com.lowdragmc.lowdraglib.gui.widget.WidgetGroup;
+import com.lowdragmc.lowdraglib.side.fluid.FluidStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.crafting.Ingredient;
 
+import java.math.BigInteger;
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** Fills the two I/O regions declared by an RTUI, keeping each ingredient registered with JEI. */
 public final class AdaptiveRecipeUI {
@@ -52,6 +63,30 @@ public final class AdaptiveRecipeUI {
         if (outputs != null) populatePane(recipe, contents, card, outputs, IO.OUT);
     }
 
+    /** The machine terminal supplies the outer scrolling viewport and the collection core. */
+    public static WidgetGroup terminalResources(GTRecipe recipe, int width, boolean showItems, boolean showFluids) {
+        int paneWidth = (width - 16) / 2;
+        var resources = new WidgetGroup(0, 0, width, 0);
+        var contents = HashBasedTable.<IO, RecipeCapability<?>, List<Content>>create();
+        for (var io : List.of(IO.IN, IO.OUT)) {
+            int x = io == IO.IN ? 0 : width - paneWidth;
+            int columns = Math.max(1, (paneWidth - SCROLLBAR_WIDTH) / SLOT_SIZE);
+            var items = showItems ? combinedContents(recipe, io, ItemRecipeCapability.CAP) : List.<Content>of();
+            var fluids = showFluids ? combinedContents(recipe, io, FluidRecipeCapability.CAP) : List.<Content>of();
+            int itemHeight = sectionHeight(items.size(), columns), fluidHeight = sectionHeight(fluids.size(), columns);
+            if (itemHeight + fluidHeight == 0) continue;
+            String direction = io == IO.IN ? "_in" : "_out";
+            var pane = new WidgetGroup(x, 0, paneWidth, itemHeight + fluidHeight);
+            resources.setSize(width, Math.max(resources.getSizeHeight(), pane.getSizeHeight()));
+            addSection(recipe, contents, pane, io, ItemRecipeCapability.CAP, items, items.size(), columns, 0,
+                    itemHeight, "item" + direction, 0xffefc686, List.of(), true);
+            addSection(recipe, contents, pane, io, FluidRecipeCapability.CAP, fluids, fluids.size(), columns, itemHeight,
+                    fluidHeight, "fluid" + direction, 0xff80dbe9, List.of(), true);
+            resources.addWidget(pane);
+        }
+        return resources;
+    }
+
     static boolean hasAdaptiveCard(Widget widget) {
         return widget instanceof WidgetGroup root && child(root, CARD) instanceof WidgetGroup;
     }
@@ -66,7 +101,8 @@ public final class AdaptiveRecipeUI {
         return panes.toArray(Rect2i[]::new);
     }
 
-    static void expand(WidgetGroup root, GTRecipe recipe, int width, int height, int headerHeight) {
+    static void expand(WidgetGroup root, GTRecipe recipe, int width, int height, int headerHeight,
+                       StellarBatchReceipt receipt) {
         var card = (WidgetGroup) child(root, CARD);
         var inputs = child(card, INPUTS);
         var outputs = child(card, OUTPUTS);
@@ -83,8 +119,12 @@ public final class AdaptiveRecipeUI {
         root.setSize(width, height);
         card.setSelfPosition(0, headerHeight);
         card.setSize(width, contentHeight);
-        for (Widget footer : root.widgets) {
+        for (Widget footer : List.copyOf(root.widgets)) {
             if (footer == card) continue;
+            if (receipt != null) {
+                root.removeWidget(footer);
+                continue;
+            }
             if (footer.getSelfPositionX() >= oldWidth / 2) footer.addSelfPosition(width - oldWidth, 0);
             footer.addSelfPosition(0, contentGrowth + headerHeight);
         }
@@ -97,12 +137,12 @@ public final class AdaptiveRecipeUI {
         if (inputs != null) {
             card.removeWidget(inputs);
             int availableWidth = outputs == null ? width - 2 * margin - gap : inputWidth;
-            addPane(recipe, contents, card, new Widget(margin, margin, availableWidth, paneHeight).setId(INPUTS), IO.IN);
+            addPane(recipe, contents, card, new Widget(margin, margin, availableWidth, paneHeight).setId(INPUTS), IO.IN, receipt);
         }
         if (outputs != null) {
             card.removeWidget(outputs);
             int availableWidth = width - margin - outputsX - (inputs == null && progress != null ? gap : 0);
-            addPane(recipe, contents, card, new Widget(outputsX, margin, availableWidth, paneHeight).setId(OUTPUTS), IO.OUT);
+            addPane(recipe, contents, card, new Widget(outputsX, margin, availableWidth, paneHeight).setId(OUTPUTS), IO.OUT, receipt);
         }
     }
 
@@ -116,13 +156,44 @@ public final class AdaptiveRecipeUI {
     private static void populatePane(GTRecipe recipe, Table<IO, RecipeCapability<?>, List<Content>> contents,
                                      WidgetGroup card, Widget anchor, IO io) {
         card.removeWidget(anchor);
-        addPane(recipe, contents, card, anchor, io);
+        addPane(recipe, contents, card, anchor, io, null);
     }
 
     private static void addPane(GTRecipe recipe, Table<IO, RecipeCapability<?>, List<Content>> contents,
-                                WidgetGroup card, Widget anchor, IO io) {
+                                WidgetGroup card, Widget anchor, IO io, StellarBatchReceipt receipt) {
         var items = combinedContents(recipe, io, ItemRecipeCapability.CAP);
         var fluids = combinedContents(recipe, io, FluidRecipeCapability.CAP);
+        List<BigInteger> itemAmounts = List.of(), fluidAmounts = List.of();
+        if (receipt != null) {
+            var amounts = io == IO.IN ? receipt.inputs() : receipt.outputs();
+            var itemSlots = new ArrayList<Content>();
+            var counts = new ArrayList<BigInteger>();
+            if (io == IO.IN) {
+                for (var catalyst : items) {
+                    if (catalyst.chance == 0) {
+                        itemSlots.add(catalyst);
+                        counts.add(null);
+                    }
+                }
+            }
+            var fluidSlots = new ArrayList<Content>();
+            var volumes = new ArrayList<BigInteger>();
+            for (var entry : amounts.entrySet()) {
+                if (entry.getKey() instanceof AEItemKey item) {
+                    itemSlots.add(new Content(Ingredient.of(item.toStack(1)), 1, 1, 0, null, null));
+                    counts.add(entry.getValue());
+                } else if (entry.getKey() instanceof AEFluidKey key) {
+                    var fluid = key.toStack(1);
+                    fluidSlots.add(new Content(FluidIngredient.of(FluidStack.create(fluid.getFluid(), 1, fluid.getTag())),
+                            1, 1, 0, null, null));
+                    volumes.add(entry.getValue());
+                }
+            }
+            items = itemSlots;
+            fluids = fluidSlots;
+            itemAmounts = counts;
+            fluidAmounts = volumes;
+        }
         boolean research = io == IO.IN && recipe.recipeType.isHasResearchSlot() && ConfigHolder.INSTANCE.machines.enableResearch
                 && recipe.conditions.stream().anyMatch(ResearchCondition.class::isInstance);
         int itemSlots = items.size() + (research ? 1 : 0);
@@ -147,12 +218,12 @@ public final class AdaptiveRecipeUI {
 
         String direction = io == IO.IN ? "_in" : "_out";
         addSection(recipe, contents, pane, io, ItemRecipeCapability.CAP, items, itemSlots, columns, 0, itemViewport,
-                "item" + direction, 0xfff2d79c);
+                "item" + direction, 0xfff2d79c, itemAmounts, false);
         addSection(recipe, contents, pane, io, FluidRecipeCapability.CAP, fluids, fluids.size(), columns,
-                itemViewport, fluidViewport, "fluid" + direction, 0xffa5eafa);
+                itemViewport, fluidViewport, "fluid" + direction, 0xffa5eafa, fluidAmounts, false);
     }
 
-    static List<Content> combinedContents(GTRecipe recipe, IO io, RecipeCapability<?> capability) {
+    public static List<Content> combinedContents(GTRecipe recipe, IO io, RecipeCapability<?> capability) {
         var normal = io == IO.IN ? recipe.getInputContents(capability) : recipe.getOutputContents(capability);
         var recurring = (io == IO.IN ? recipe.tickInputs : recipe.tickOutputs).getOrDefault(capability, List.of());
         if (recurring.isEmpty()) return normal;
@@ -168,12 +239,14 @@ public final class AdaptiveRecipeUI {
 
     private static void addSection(GTRecipe recipe, Table<IO, RecipeCapability<?>, List<Content>> contents,
                                    WidgetGroup pane, IO io, RecipeCapability<?> capability, List<Content> entries,
-                                   int totalSlots, int columns, int y, int height, String heading, int color) {
+                                   int totalSlots, int columns, int y, int height, String heading, int color,
+                                   List<BigInteger> amounts, boolean standalone) {
         if (totalSlots == 0) return;
         contents.put(io, capability, entries);
         var storage = capability.createXEIContainer(capability.createXEIContainerContents(entries, recipe, io));
         var holder = new GTRecipeTypeUI.RecipeHolder(ProgressWidget.JEIProgress,
                 ImmutableTable.of(io, capability, storage), recipe.data, recipe.conditions, false, false);
+        int fixedSlots = (io == IO.IN ? recipe.getInputContents(capability) : recipe.getOutputContents(capability)).size();
         pane.addWidget(new LabelWidget(0, y, Component.translatable(TEXT + heading))
                 .setTextColor(color).setDropShadow(true));
         int bodyHeight = ((height - HEADING_HEIGHT) / SLOT_SIZE) * SLOT_SIZE;
@@ -195,25 +268,40 @@ public final class AdaptiveRecipeUI {
             var row = new WidgetGroup(0, (start / columns) * SLOT_SIZE, slots * SLOT_SIZE, SLOT_SIZE);
             for (int column = 0; column < slots; column++) {
                 int index = start + column;
-                Widget slot = capability == ItemRecipeCapability.CAP ? itemSlot(body) : fluidSlot(body);
+                var amount = index < amounts.size() ? amounts.get(index) : null;
+                Widget slot = capability == ItemRecipeCapability.CAP ? new ItemSlot(body, amount) : fluidSlot(body, amount);
                 slot.setId(capability.slotName(io, index));
                 slot.setSelfPosition(column * SLOT_SIZE, 0);
-                capability.applyWidgetInfo(slot, index, true, io, holder, recipe.recipeType, recipe, null, storage);
+                var entry = standalone ? entries.get(index) : null;
+                capability.applyWidgetInfo(slot, index, true, io, holder, recipe.recipeType, recipe, entry, storage);
+                if (entry != null) slot.setOverlay(entry.createOverlay(index >= fixedSlots));
+                if (amount != null) {
+                    var number = NumberFormat.getIntegerInstance().format(amount);
+                    if (slot instanceof ItemSlot item) {
+                        item.setOnAddedTooltips((widget, tooltips) -> tooltips.add(Component.literal("×" + number)));
+                    } else if (slot instanceof TankWidget tank) {
+                        tank.setShowAmount(false);
+                        tank.setOnAddedTooltips((widget, tooltips) -> tooltips.add(Component.literal(number + " mB")));
+                    }
+                }
                 row.addWidget(slot);
             }
             body.addWidget(row);
         }
     }
 
-    private static SlotWidget itemSlot(WidgetGroup pane) {
-        return new ItemSlot(pane);
-    }
-
-    private static TankWidget fluidSlot(WidgetGroup pane) {
+    private static TankWidget fluidSlot(WidgetGroup pane, BigInteger amount) {
+        var label = compactAmount(amount, true);
         var slot = new TankWidget() {
             @Override
             public boolean isMouseOverElement(double x, double y) {
                 return inside(pane, x, y) && super.isMouseOverElement(x, y);
+            }
+
+            @Override
+            public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+                super.drawInBackground(graphics, mouseX, mouseY, partialTick);
+                drawAmount(this, graphics, label);
             }
         };
         slot.initTemplate();
@@ -230,11 +318,35 @@ public final class AdaptiveRecipeUI {
         return widget instanceof ItemSlot;
     }
 
+    private static String compactAmount(BigInteger amount, boolean fluid) {
+        if (amount == null) return null;
+        var display = fluid ? new java.math.BigDecimal(amount, 3) : amount;
+        var format = NumberFormat.getCompactNumberInstance(Locale.ROOT, NumberFormat.Style.SHORT);
+        format.setMaximumFractionDigits(1);
+        String formatted = amount.bitLength() > 50 ? new java.text.DecimalFormat("0.0E0").format(display) : format.format(display);
+        return fluid ? formatted + "B" : formatted;
+    }
+
+    private static void drawAmount(Widget slot, GuiGraphics graphics, String label) {
+        if (label == null) return;
+        var font = Minecraft.getInstance().font;
+        int width = font.width(label);
+        float scale = Math.min(.75f, 16f / Math.max(1, width));
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(slot.getPositionX() + 17 - width * scale, slot.getPositionY() + 17 - font.lineHeight * scale, 200);
+        pose.scale(scale, scale, 1);
+        graphics.drawString(font, label, 0, 0, 0xffffffff);
+        pose.popPose();
+    }
+
     private static final class ItemSlot extends SlotWidget {
         private final WidgetGroup pane;
+        private final String amount;
 
-        ItemSlot(WidgetGroup pane) {
+        ItemSlot(WidgetGroup pane, BigInteger amount) {
             this.pane = pane;
+            this.amount = compactAmount(amount, false);
             initTemplate();
             setBackgroundTexture(GuiTextures.SLOT);
         }
@@ -242,6 +354,12 @@ public final class AdaptiveRecipeUI {
         @Override
         public boolean isMouseOverElement(double x, double y) {
             return inside(pane, x, y) && super.isMouseOverElement(x, y);
+        }
+
+        @Override
+        public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            super.drawInBackground(graphics, mouseX, mouseY, partialTick);
+            drawAmount(this, graphics, amount);
         }
     }
 

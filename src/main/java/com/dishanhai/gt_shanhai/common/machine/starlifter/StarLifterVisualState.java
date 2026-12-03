@@ -9,13 +9,21 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterLifecycle.St
 public record StarLifterVisualState(Mode mode, long since, boolean resonance, int reserveLevel,
                                     float previousReserve, long reserveSince, int power,
                                     StarLifterLifecycle lifecycle, Telemetry telemetry, int engineeringTier,
-                                    StarLifterRingTelemetry ring, int spectrum) {
+                                    StarLifterRingTelemetry ring, int spectrum, boolean ignited) {
+    public StarLifterVisualState(Mode mode, long since, boolean resonance, int reserveLevel,
+                                 float previousReserve, long reserveSince, int power,
+                                 StarLifterLifecycle lifecycle, Telemetry telemetry, int engineeringTier,
+                                 StarLifterRingTelemetry ring, int spectrum) {
+        this(mode, since, resonance, reserveLevel, previousReserve, reserveSince, power, lifecycle,
+                telemetry, engineeringTier, ring, spectrum, mode.extracting());
+    }
     private static final int MAX_SPECTRUM = 9;
     public enum Mode {
         IDLE, RUNNING, HIGH_LOAD, FAULT, DORMANT, SCANNING, LIMIT_LOAD, OVERLOAD, DEPLETED;
 
         public boolean stressed() { return this == FAULT || this == OVERLOAD; }
         public boolean highLoad() { return this == HIGH_LOAD || this == LIMIT_LOAD; }
+        public boolean extracting() { return this == RUNNING || highLoad(); }
     }
 
     public static final int STARTUP_TICKS = 64;
@@ -32,7 +40,7 @@ public record StarLifterVisualState(Mode mode, long since, boolean resonance, in
     public StarLifterVisualState(Mode mode, long since, boolean resonance, int reserveLevel,
                                  float previousReserve, long reserveSince) {
         this(mode, since, resonance, reserveLevel, previousReserve, reserveSince, defaultPower(mode),
-                extracting(mode) ? StarLifterLifecycle.exhibition(since) : StarLifterLifecycle.idle(since),
+                mode.extracting() ? StarLifterLifecycle.exhibition(since) : StarLifterLifecycle.idle(since),
                 Telemetry.EMPTY, 1, StarLifterRingTelemetry.initial(mode, defaultPower(mode), 1), 0);
     }
 
@@ -70,7 +78,7 @@ public record StarLifterVisualState(Mode mode, long since, boolean resonance, in
                                  int nextPower, int energy, int progress, int tier, int nodes, boolean settled,
                                  int nextSpectrum) {
         // Load can change during a batch without restarting the ignition sequence.
-        long start = next != mode && (!extracting(mode) || !extracting(next)) ? tick : since;
+        long start = next != mode && (!mode.extracting() || !next.extracting()) ? tick : since;
         boolean reserveChanged = nextReserve != reserveLevel;
         boolean driveChanged = next != mode || nextPower != power;
         var measurements = telemetry.retarget(energy, progress, tick);
@@ -80,7 +88,7 @@ public record StarLifterVisualState(Mode mode, long since, boolean resonance, in
         return new StarLifterVisualState(next, start, linked, nextReserve,
                 reserveChanged ? reserveFraction(tick) : previousReserve, reserveChanged ? tick : reserveSince,
                 nextPower, driveChanged ? lifecycle.advance(targetSpeed(), extracting(), mode.stressed(), tick) : lifecycle,
-                measurements, tier, response, nextSpectrum);
+                measurements, tier, response, nextSpectrum, ignited || next.extracting());
     }
 
     static int spectrum(String type) {
@@ -142,7 +150,7 @@ public record StarLifterVisualState(Mode mode, long since, boolean resonance, in
         lifecycle.write(buffer);
         buffer.writeByte(telemetry.energy).writeByte(telemetry.progress);
         buffer.writeFloat(telemetry.fromEnergy).writeFloat(telemetry.fromProgress).writeLong(telemetry.since);
-        buffer.writeByte(engineeringTier | spectrum << 4);
+        buffer.writeByte(engineeringTier | (ignited ? 8 : 0) | spectrum << 4);
         ring.write(buffer);
     }
 
@@ -159,8 +167,8 @@ public record StarLifterVisualState(Mode mode, long since, boolean resonance, in
                 buffer.readFloat(), buffer.readLong());
         int profile = buffer.readUnsignedByte();
         return new StarLifterVisualState(readMode(mode), since, resonance, reserve, previous, reserveSince,
-                power, lifecycle, telemetry, Math.clamp(profile & 15, 1, 4), StarLifterRingTelemetry.read(buffer),
-                Math.min(profile >> 4, MAX_SPECTRUM));
+                power, lifecycle, telemetry, Math.clamp(profile & 7, 1, 4), StarLifterRingTelemetry.read(buffer),
+                Math.min(profile >> 4, MAX_SPECTRUM), (profile & 8) != 0 || readMode(mode).extracting());
     }
 
     CompoundTag save() {
@@ -181,6 +189,7 @@ public record StarLifterVisualState(Mode mode, long since, boolean resonance, in
         data.putInt("visualEngineeringTier", engineeringTier);
         data.putByte("visualSpectrum", (byte) spectrum);
         data.put("visualRing", ring.save());
+        data.putBoolean("visualIgnited", ignited);
         return data;
     }
 
@@ -196,7 +205,8 @@ public record StarLifterVisualState(Mode mode, long since, boolean resonance, in
                         tag.getFloat("visualProgressFrom"), tag.getLong("visualTelemetrySince")), tier,
                 tag.contains("visualRing") ? StarLifterRingTelemetry.load(tag.getCompound("visualRing"))
                         : StarLifterRingTelemetry.initial(mode, power, tier),
-                Math.clamp(tag.getByte("visualSpectrum"), 0, MAX_SPECTRUM));
+                Math.clamp(tag.getByte("visualSpectrum"), 0, MAX_SPECTRUM),
+                !tag.contains("visualIgnited") || tag.getBoolean("visualIgnited"));
     }
 
     public record Telemetry(int energy, int progress, float fromEnergy, float fromProgress, long since) {
@@ -227,14 +237,11 @@ public record StarLifterVisualState(Mode mode, long since, boolean resonance, in
     }
 
     public boolean extracting() {
-        return extracting(mode);
+        return mode.extracting();
     }
 
     public float ignition(double tick) {
         return extracting() ? (float) Math.clamp((tick - since) / STARTUP_TICKS, 0, 1) : 0;
     }
 
-    private static boolean extracting(Mode mode) {
-        return mode == Mode.RUNNING || mode.highLoad();
-    }
 }

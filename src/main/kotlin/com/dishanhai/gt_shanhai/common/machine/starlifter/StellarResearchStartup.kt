@@ -20,6 +20,8 @@ internal class StellarResearchStartup : AutoCloseable {
         private set
     var position = 0f
         private set
+    var completed = false
+        private set
     val active get() = state == State.INITIALIZING || state == State.REVEALING
     val expanded get() = if (mode == Mode.STILL) 1.0 else ease(section(0.0, mode.docked))
     val graph get() = section(mode.topology, .94)
@@ -29,6 +31,7 @@ internal class StellarResearchStartup : AutoCloseable {
         if (state == State.CLOSING) sample(now)
         val reversing = state == State.CLOSING
         if (!reversing) {
+            completed = false
             mode = if (reduced) Mode.STILL else if (first) Mode.PROTOCOL else Mode.RESTORE
             position = 0f
             track.snapTo(position)
@@ -45,6 +48,7 @@ internal class StellarResearchStartup : AutoCloseable {
             position >= 1f -> State.INTERACTIVE
             else -> initialState()
         }
+        if (state == State.INTERACTIVE) completed = true
         return position
     }
 
@@ -61,6 +65,7 @@ internal class StellarResearchStartup : AutoCloseable {
         track.snapTo(1f)
         position = 1f
         state = State.INTERACTIVE
+        completed = true
         return true
     }
 
@@ -68,6 +73,7 @@ internal class StellarResearchStartup : AutoCloseable {
         track.snapTo(0f)
         position = 0f
         state = State.CLOSED
+        completed = false
     }
 
     fun section(start: Double, end: Double) = ((position - start) / (end - start)).coerceIn(0.0, 1.0)

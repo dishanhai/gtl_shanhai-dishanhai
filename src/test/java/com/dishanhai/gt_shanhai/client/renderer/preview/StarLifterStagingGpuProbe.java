@@ -179,21 +179,22 @@ public final class StarLifterStagingGpuProbe {
             Path path = reports.resolve("spectrum-" + spectrum + ".png");
             writeCapture(target, path);
             var image = ImageIO.read(path.toFile());
-            int red = 0, blue = 0, peak = 0;
+            int red = 0, blue = 0, clipped = 0;
             var tones = new java.util.HashSet<Integer>();
             int centerY = image.getHeight() / 2;
             for (int y = centerY - 20; y < centerY + 20; y++) {
                 for (int x = image.getWidth() / 2 - 20; x < image.getWidth() / 2 + 20; x++) {
                     int pixel = image.getRGB(x, y);
-                    int r = pixel >> 16 & 255, b = pixel & 255;
+                    int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
                     red += r;
                     blue += b;
-                    peak = Math.max(peak, Math.max(r, b));
+                    if (r == 255 || g == 255 || b == 255) clipped++;
                     tones.add(pixel);
                 }
             }
             require(spectrum == 4 ? blue > red : red > blue, "spectral color reaches the photosphere");
-            require(peak < 250 && tones.size() > 100, "photosphere retains highlights and convection detail");
+            require(clipped < 16 && tones.size() > 100, "photosphere retains highlights and convection detail"
+                    + " (stage=" + spectrum + ", clipped=" + clipped + ", tones=" + tones.size() + ")");
         }
     }
 

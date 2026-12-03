@@ -109,7 +109,8 @@ class StellarResearchWorkspaceTest {
             rules = StellarEvolutionConfig.parse(JsonParser.parseReader(reader).getAsJsonObject());
         }
         var graph = new StellarResearchGraph(StellarEvolutionTerminalData.graph(rules));
-        assertEquals(67, graph.getNodes().size());
+        assertEquals(67, graph.getNodes().stream().filter(node -> !node.getEngineeringNode()).count());
+        assertEquals(67 + rules.engineering().getNodes().size(), graph.getNodes().size());
         var route = graph.project(StellarResearchGraph.View.ROUTE);
         assertEquals(15, route.getStages().size());
         for (var node : graph.getNodes()) for (var other : graph.getNodes()) {

@@ -123,7 +123,7 @@ class StellarEngineeringTest {
     @Test
     void bothLanguagesCoverCatalogAndCertifications() throws Exception {
         for (var locale : Set.of("en_us", "zh_cn")) {
-            try (var stream = getClass().getResourceAsStream("/assets/gt_shanhai/lang/" + locale + ".json")) {
+            try (var stream = com.dishanhai.gt_shanhai.api.pack.TextAssetPack.openBuiltin("lang/" + locale + ".json")) {
                 assertNotNull(stream);
                 var lang = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
                 for (var organization : EngineeringCatalog.organizations()) assertTrue(lang.has(organization.getTextKey()));

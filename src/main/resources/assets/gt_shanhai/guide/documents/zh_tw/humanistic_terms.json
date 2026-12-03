@@ -1,0 +1,39 @@
+{
+  "$schema": "ukn:schemas/knowledge_document",
+  "schemaVersion": 1,
+  "id": "gt_shanhai:humanistic_terms",
+  "title": "集團身分術語",
+  "department": "gt_shanhai:group",
+  "classification": "public",
+  "annotations": {
+    "gt_shanhai:terms/employee": {
+      "summary": "集團成員參與入職、工程與組織實踐時的稱謂。",
+      "targets": [
+        "doc:gt_shanhai:humanistic_declaration#labor",
+        "doc:gt_shanhai:civilization_values#labor"
+      ]
+    },
+    "gt_shanhai:terms/fellow_member": {
+      "summary": "集團表達文明歸屬與共同探索時使用的稱謂。",
+      "targets": [
+        "doc:gt_shanhai:humanistic_declaration#to-members",
+        "doc:gt_shanhai:civilization_values#inheritance"
+      ]
+    }
+  },
+  "content": [
+    {
+      "type": "heading",
+      "id": "terms",
+      "text": "集團身分術語"
+    },
+    {
+      "type": "paragraph",
+      "text": "員工 · 集團成員參與入職、工程與組織實踐時的稱謂。"
+    },
+    {
+      "type": "paragraph",
+      "text": "聯合者 · 集團表達文明歸屬與共同探索時使用的稱謂。"
+    }
+  ]
+}

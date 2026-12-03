@@ -1,5 +1,10 @@
 package com.dishanhai.gt_shanhai.client.guide
 
+import com.dishanhai.gt_shanhai.client.personnel.PersonnelObservatory
+import com.dishanhai.gt_shanhai.client.personnel.PersonnelTraining
+import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass.Material
+import com.dishanhai.gt_shanhai.common.personnel.TrainingRuntime
+
 import com.dishanhai.gt_shanhai.GTDishanhaiMod
 import com.dishanhai.uge.GuideNote
 import com.dishanhai.uge.GuideId
@@ -19,7 +24,6 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveDesign as D
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveButton
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchivePane
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveTextMarks
-import com.dishanhai.gt_shanhai.common.machine.starlifter.NexusVisits
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiTextField
 import com.dishanhai.sh_better_ui.client.visual.NativeRichTextBlock
 import com.dishanhai.sh_better_ui.kernel.api.UiId
@@ -44,8 +48,10 @@ import java.nio.channels.FileChannel
 import java.util.UUID
 import java.io.Reader
 import java.io.StringReader
+import java.lang.ref.WeakReference
 import java.net.URI
 import java.util.Locale
+import java.util.WeakHashMap
 import java.util.concurrent.CompletableFuture
 
 internal object GuidePrivateNotes {
@@ -55,9 +61,9 @@ internal object GuidePrivateNotes {
     private data class Store(val version: Int, val notes: List<GuideNote>)
     private val gson = GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create()
     private data class Snapshot(val notes: List<GuideNote>, val failed: Boolean = false)
-    private class Profile(val path: Path) {
+    private class Profile(val scope: NexusPersonalWorkspace.Scope, val path: Path?) {
         @Volatile var snapshot: Snapshot? = null
-        private var pending = CompletableFuture.runAsync({ snapshot = read(path) }, Util.ioPool())
+        private var pending = CompletableFuture.runAsync({ snapshot = path?.let(::read) ?: Snapshot(emptyList()) }, Util.ioPool())
 
         fun <T> submit(operation: (Snapshot) -> T?, done: (T?) -> Unit) {
             val task = pending.thenApplyAsync({ snapshot?.takeUnless(Snapshot::failed)?.let(operation) }, Util.ioPool())
@@ -65,30 +71,35 @@ internal object GuidePrivateNotes {
                 if (error != null) GTDishanhaiMod.LOGGER.warn("UKN note operation failed for {}", path, error)
                 null
             }
-            task.whenCompleteAsync({ result, _ -> if (active === this) done(result) }, Minecraft.getInstance())
+            task.whenCompleteAsync({ result, _ -> done(result) }, Minecraft.getInstance())
         }
     }
+    private val profiles = WeakHashMap<NexusPersonalWorkspace.Scope, WeakReference<Profile>>()
     private var active: Profile? = null
-    private fun profile(): Profile {
-        val account = NexusVisits.account()
-        val path = FMLPaths.CONFIGDIR.get().resolve("gt_shanhai/ukn-notes/$account.json")
-        return active?.takeIf { it.path == path } ?: Profile(path).also { active = it }
+    private fun profile(workspace: NexusPersonalWorkspace.Profile): Profile {
+        val scope = workspace.scope
+        if (active?.scope == scope) return requireNotNull(active)
+        return (profiles[scope]?.get() ?: Profile(scope, if (scope.durable) FMLPaths.CONFIGDIR.get()
+            .resolve("gt_shanhai/ukn-notes/${scope.account}/${scope.key}.json") else null).also {
+            profiles[scope] = WeakReference(it)
+        }).also { active = it }
     }
 
-    fun forDocument(document: String): List<GuideNote> {
-        return all().filter { it.document == document }
+    @JvmOverloads fun forDocument(document: String, workspace: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current()) =
+        all(workspace).filter { it.document == document }
+
+    @JvmOverloads fun all(workspace: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current()): List<GuideNote> =
+        profile(workspace).snapshot?.notes.orEmpty()
+    @JvmOverloads fun loading(workspace: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current()) = profile(workspace).snapshot == null
+    fun failed(workspace: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current()) = profile(workspace).snapshot?.failed == true
+
+    fun export(workspace: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current(), done: (String?) -> Unit) {
+        profile(workspace).submit({ gson.toJson(Store(VERSION, it.notes)) }, done)
     }
 
-    fun all(): List<GuideNote> = profile().snapshot?.notes.orEmpty()
-    fun loading() = profile().snapshot == null
-
-    fun export(done: (String?) -> Unit) {
-        profile().submit({ gson.toJson(Store(VERSION, it.notes)) }, done)
-    }
-
-    fun import(source: String, done: (Int?) -> Unit) {
+    fun import(source: String, workspace: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current(), done: (Int?) -> Unit) {
         if (source.length > MAX_BYTES) { done(null); return }
-        val store = profile()
+        val store = profile(workspace)
         store.submit({ snapshot ->
             val incoming = try {
                 decode(StringReader(source))
@@ -96,17 +107,31 @@ internal object GuidePrivateNotes {
                 if (!invalidData(error)) throw error
                 return@submit null
             }
-            val existing = snapshot.notes.mapTo(hashSetOf()) { it.id }
-            val additions = incoming.filter { it.id !in existing }
-            if (additions.isEmpty() || store.save(snapshot.notes + additions)) additions.size else null
+            store.merge(snapshot, incoming)
         }, done)
+    }
+
+    fun importLegacy(workspace: NexusPersonalWorkspace.Profile, done: (Int?) -> Unit) {
+        val legacy = FMLPaths.CONFIGDIR.get().resolve("gt_shanhai/ukn-notes/${workspace.scope.account}.json")
+        val store = profile(workspace)
+        store.submit({ snapshot ->
+            val old = read(legacy)
+            if (old.failed) null else store.merge(snapshot, old.notes)
+        }, done)
+    }
+
+    private fun Profile.merge(snapshot: Snapshot, incoming: List<GuideNote>): Int? {
+        val existing = snapshot.notes.mapTo(hashSetOf()) { it.id }
+        val additions = incoming.filter { it.id !in existing }
+        return if (additions.isEmpty() || save(snapshot.notes + additions)) additions.size else null
     }
 
     private fun invalidData(error: Exception) = error is JsonParseException || error is IllegalArgumentException ||
         error is IllegalStateException || error is NullPointerException
 
-    fun update(note: GuideNote, delete: Boolean, done: (Boolean) -> Unit) {
-        val store = profile()
+    fun update(note: GuideNote, delete: Boolean, workspace: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current(),
+               done: (Boolean) -> Unit) {
+        val store = profile(workspace)
         store.submit({ snapshot ->
             val now = System.currentTimeMillis()
             val remaining = snapshot.notes.filterNot { it.id == note.id }
@@ -160,6 +185,10 @@ internal object GuidePrivateNotes {
     private fun Profile.save(next: List<GuideNote>): Boolean {
         if (next.size > MAX_NOTES) return false
         val file = path
+        if (file == null) {
+            snapshot = Snapshot(next)
+            return true
+        }
         return try {
             Files.createDirectories(file.parent)
             val temp = Files.createTempFile(file.parent, "notes-", ".json")
@@ -185,10 +214,12 @@ internal object GuidePrivateNotes {
 }
 
 internal class GuideNoteEditor(private val note: GuideNote, private val saved: () -> Unit,
-                               private val reassociate: (() -> Unit)? = null) : Screen(text("notes.title")) {
+                               private val reassociate: (() -> Unit)? = null,
+                               private val observatory: PersonnelObservatory? = null,
+                               private val workspace: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current()) : Screen(text("notes.title")) {
     private data class Draft(val note: GuideNote, val body: String, val tags: String, val explanation: String,
                              val color: GuideNoteColor, val appearance: GuideMarkStyle, val marks: List<GuideNoteBodyMark>)
-    private val draftKey = NexusVisits.account() to note.document
+    private val draftKey = workspace.scope to note.document
     private val initialDraft = drafts[draftKey]?.takeIf { it.note.id == note.id }
     private lateinit var field: MultiLineEditBox
     private lateinit var tags: UiTextField
@@ -209,6 +240,7 @@ internal class GuideNoteEditor(private val note: GuideNote, private val saved: (
     private lateinit var unmarkButton: ArchiveButton
 
     override fun init() {
+        font = KnowledgeTypography.font
         val span = (width - 20).coerceIn(1, 684)
         val left = (width - span) / 2
         overlayLeft = left
@@ -231,6 +263,7 @@ internal class GuideNoteEditor(private val note: GuideNote, private val saved: (
             it.setValueListener { refreshPreview() }
         })
         preview.place(previewLeft, previewTop, left + span - previewLeft, bottom - previewTop)
+        preview.backdrop = observatory?.glass
         addRenderableWidget(preview)
         tags = addRenderableWidget(D.field(font, left, bottom + 4, editorWidth, 17, text("notes.tags"), 640).also {
             it.value = previousTags
@@ -272,13 +305,17 @@ internal class GuideNoteEditor(private val note: GuideNote, private val saved: (
             })
             if (reassociate != null) add(text("notes.reassociate") to { onClose(); reassociate.invoke() })
         }
-        controls(height - 22, actions)
+        saveButton = controls(height - 22, actions).first()
         refreshPreview()
         setInitialFocus(if (hadPreviewFocus) preview else field)
     }
 
     private lateinit var styleButton: ArchiveButton
+    private lateinit var saveButton: ArchiveButton
     private lateinit var colorButton: ArchiveButton
+
+    fun isObservatory() = observatory != null
+
     private fun styleLabel() = text("notes.style.${appearance.name.lowercase(Locale.ROOT)}")
     private fun colorLabel() = text("notes.color.${color.name.lowercase(Locale.ROOT)}")
     private fun refreshLabels() {
@@ -400,21 +437,34 @@ internal class GuideNoteEditor(private val note: GuideNote, private val saved: (
         val labels = tags.value.split(',').map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(16)
         pending = true
         failed = false
+        val connection = Minecraft.getInstance().connection
         GuidePrivateNotes.update(note.copy(body = body, tags = labels, color = color,
-            appearance = appearance, bodyMarks = marks.takeIf { it.isNotEmpty() }), delete) { success ->
+            appearance = appearance, bodyMarks = marks.takeIf { it.isNotEmpty() }), delete, workspace) { success ->
             pending = false
             failed = !success
             if (success) {
+                if (!delete && connection != null && Minecraft.getInstance().connection === connection &&
+                    note.createdAt <= 0L && note.document == TrainingRuntime.KNOWLEDGE_DOCUMENT &&
+                    note.kind == GuideNoteType.NOTE && note.ranges.orEmpty().isNotEmpty()) {
+                    PersonnelTraining.observe("knowledge_note")
+                }
                 committed = true
                 clearDraft()
-                if (Minecraft.getInstance().screen === this) onClose()
-                saved()
+                val active = Minecraft.getInstance().screen === this
+                if (active) onClose()
+                if (active || NexusPersonalWorkspace.current().scope == workspace.scope) saved()
             }
         }
     }
 
     override fun render(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
-        g.fill(0, 0, width, height, 0xef0b1725.toInt())
+        if (observatory == null) g.fill(0, 0, width, height, 0xef0b1725.toInt())
+        else {
+            observatory.draw(g, width, height, mouseX, mouseY, PersonnelObservatory.View.NOTES, D.reduced())
+            observatory.glass.panel(g, overlayLeft, 3, overlayWidth, 28, Material.FROSTED, 0f)
+            observatory.glass.panel(g, field.x, field.y, field.width, field.height, Material.DENSE, 0f)
+            observatory.glass.panel(g, overlayLeft, height - 46, overlayWidth, 45, Material.FROSTED, 0f)
+        }
         D.label(g, font, title, overlayLeft, 6, overlayWidth, D.GOLD)
         val status = when {
             failed -> text("notes.error")
@@ -426,6 +476,10 @@ internal class GuideNoteEditor(private val note: GuideNote, private val saved: (
         markButton.active = !pending && preview.hasSelection
         unmarkButton.active = !pending && (preview.hasSelection || unresolved > 0)
         super.render(g, if (pending) -1 else mouseX, if (pending) -1 else mouseY, partialTick)
+        if (!pending && note.document == TrainingRuntime.KNOWLEDGE_DOCUMENT && note.kind == GuideNoteType.NOTE) {
+            val target = if (field.value.isBlank()) field else saveButton
+            PersonnelTraining.focus(g, "knowledge_note", target.x, target.y, target.width, target.height)
+        }
         val tip = preview.hoverLabel(mouseX, mouseY)
         if (tip != hover) {
             hover = tip
@@ -455,7 +509,7 @@ internal class GuideNoteEditor(private val note: GuideNote, private val saved: (
             appearance != (note.appearance ?: GuideMarkStyle.UNDERLINE) || explanation.value.isNotEmpty()
 
     private fun keepDraft() {
-        if (!::field.isInitialized || committed || pending) return
+        if (!::field.isInitialized || committed) return
         if (dirty()) {
             drafts[draftKey] = Draft(note, field.value, tags.value, explanation.value, color, appearance, marks)
             if (drafts.size > 32) drafts.remove(drafts.keys.first())
@@ -483,9 +537,10 @@ internal class GuideNoteEditor(private val note: GuideNote, private val saved: (
     override fun isPauseScreen() = false
 
     companion object {
-        private val drafts = LinkedHashMap<Pair<UUID, String>, Draft>()
-        internal fun resume(document: String, saved: () -> Unit): GuideNoteEditor? =
-            drafts[NexusVisits.account() to document]?.let { GuideNoteEditor(it.note, saved) }
+        private val drafts = LinkedHashMap<Pair<NexusPersonalWorkspace.Scope, String>, Draft>()
+        internal fun resume(document: String, saved: () -> Unit,
+                            workspace: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current()): GuideNoteEditor? =
+            drafts[workspace.scope to document]?.let { GuideNoteEditor(it.note, saved, workspace = workspace) }
         private val noteLink = Regex("""(?:doc:[a-z0-9_.-]+:[a-z0-9_./-]+(?:#[a-zA-Z0-9_.-]+)?|https://[^\s<>]+)""")
         private fun text(key: String, vararg args: Any) = Component.translatable("gt_shanhai.ukn.$key", *args)
     }

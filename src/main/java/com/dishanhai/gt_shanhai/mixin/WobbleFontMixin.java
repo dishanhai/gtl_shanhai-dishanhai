@@ -31,7 +31,7 @@ public class WobbleFontMixin {
      * FCS 宽度修正：& 码文本返回清理后宽度，让 tooltip 居中/布局用正确数值。
      * Font.width(FormattedCharSequence) = m_92724_
      */
-    @Inject(method = "m_92724_", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
+    @Inject(method = {"m_92724_", "width(Lnet/minecraft/util/FormattedCharSequence;)I"}, at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private void onWidthFCS(FormattedCharSequence text, CallbackInfoReturnable<Integer> cir) {
         if (CALC_WIDTH.get()) return;
         try {
@@ -63,7 +63,7 @@ public class WobbleFontMixin {
      * 关键路径font.width(Component) → Component 继承 FormattedText → 走此方法。
      * 将军走此小路便是
      */
-    @Inject(method = "m_92852_", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
+    @Inject(method = {"m_92852_", "width(Lnet/minecraft/network/chat/FormattedText;)I"}, at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private void onWidthFormattedText(net.minecraft.network.chat.FormattedText text, CallbackInfoReturnable<Integer> cir) {
         if (CALC_WIDTH.get()) return;
         if (text == null) return;
@@ -86,7 +86,7 @@ public class WobbleFontMixin {
     /**
      * 宽度修正：& 码文本返回清理后宽度，让居中/布局用正确数值。
      */
-    @Inject(method = "m_92895_", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
+    @Inject(method = {"m_92895_", "width(Ljava/lang/String;)I"}, at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private void onWidthString(String text, CallbackInfoReturnable<Integer> cir) {
         if (CALC_WIDTH.get()) return;
         try {
@@ -118,7 +118,7 @@ public class WobbleFontMixin {
      * 宽度差补正：原始 x 是按含 &$ultimate- 的虚胖宽度计算的，清理后真实宽度变短，
      * 将 x 往右挪 (胖宽-瘦宽)/2 使文本重新居中。
      */
-    @Inject(method = "m_272077_", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
+    @Inject(method = {"m_272077_", "drawInBatch(Lnet/minecraft/network/chat/Component;FFIZLorg/joml/Matrix4f;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/gui/Font$DisplayMode;II)I"}, at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private void onDrawInBatchComponent(Component comp, float x, float y, int color, boolean shadow,
                                          Matrix4f matrix, MultiBufferSource buffer, Font.DisplayMode mode,
                                          int packedLight, int packedOverlay,
@@ -220,7 +220,7 @@ public class WobbleFontMixin {
      * - 无效果无 wobble → 单次 FCS 渲染（位置/推进由 Font 自己处理）
      * - 有效果 → 逐字渲染（矩阵偏移）
      */
-    @Inject(method = "m_272191_",
+    @Inject(method = {"m_272191_", "drawInBatch(Lnet/minecraft/util/FormattedCharSequence;FFIZLorg/joml/Matrix4f;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/gui/Font$DisplayMode;II)I"},
             at = @At("HEAD"),
             remap = false,
             require = 0,

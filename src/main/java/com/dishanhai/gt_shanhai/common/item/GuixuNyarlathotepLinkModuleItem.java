@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.common.item;
 
+import com.dishanhai.gt_shanhai.common.culture.CultureEvents;
+import com.dishanhai.gt_shanhai.common.personnel.PersonnelService;
 import com.dishanhai.gt_shanhai.common.machine.preview.ShanhaiNyarlathotepPreviewMachine;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuEngineLink;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuNyarlathotepLink;
@@ -10,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -19,6 +22,7 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 
 import java.util.List;
+import java.util.Map;
 
 /** 山海：記錄歸墟，再連接奈亞；綁定資料與舊引擎連結道具完全分離。 */
 public final class GuixuNyarlathotepLinkModuleItem extends Item {
@@ -42,9 +46,11 @@ public final class GuixuNyarlathotepLinkModuleItem extends Item {
                 if (machine instanceof GuixuVisionCoreMachine host && host.hasNyarlathotepLink()) {
                     GuixuNyarlathotepLink.unlinkHost(host);
                     send(player, "unlinked", ChatFormatting.YELLOW);
+                    if (!host.hasNyarlathotepLink()) emitUnlinked(player, clickedPos);
                 } else if (machine instanceof ShanhaiNyarlathotepPreviewMachine target && target.hasGuixuLink()) {
                     GuixuNyarlathotepLink.unlinkTarget(target);
                     send(player, "unlinked", ChatFormatting.YELLOW);
+                    if (!target.hasGuixuLink()) emitUnlinked(player, clickedPos);
                 } else {
                     clearBinding(stack);
                     send(player, "cleared", ChatFormatting.YELLOW);
@@ -88,11 +94,21 @@ public final class GuixuNyarlathotepLinkModuleItem extends Item {
                 if (player.getAbilities().instabuild) clearBinding(stack);
                 else stack.shrink(1);
                 send(player, "linked", ChatFormatting.GREEN, target.getPos().toShortString());
+                if (player instanceof ServerPlayer employee) {
+                    PersonnelService.recordMilestone(employee, "guixu_nyarlathotep_linked");
+                    CultureEvents.emit(employee, "guixu_operation", "nyarlathotep_linked", target.getPos(), Map.of());
+                }
             }
             case ALREADY_LINKED -> send(player, "already_linked", ChatFormatting.YELLOW);
             case HOST_OCCUPIED -> send(player, "host_occupied", ChatFormatting.RED);
             case TARGET_OCCUPIED -> send(player, "target_occupied", ChatFormatting.RED);
             case UNAVAILABLE -> send(player, "endpoints_invalid", ChatFormatting.RED);
+        }
+    }
+
+    private static void emitUnlinked(Player player, BlockPos position) {
+        if (player instanceof ServerPlayer employee) {
+            CultureEvents.emit(employee, "guixu_operation", "link_removed", position, Map.of("link", "nyarlathotep"));
         }
     }
 

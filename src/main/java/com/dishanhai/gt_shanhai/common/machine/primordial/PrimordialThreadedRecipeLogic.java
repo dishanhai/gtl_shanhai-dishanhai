@@ -199,6 +199,11 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
         return access().shanhai$threadWaitingReason();
     }
 
+    static boolean isOutputWait(Component reason) {
+        return reason != null && reason.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents content
+                && content.getKey().equals("gt_shanhai.primordial.threads.waiting_output");
+    }
+
     public final RecipeThreadSnapshot getRecipeThreadSnapshot() {
         var lanes = displayLanes();
         boolean enabled = threads.isEnabled() && !isSuspend();
@@ -222,6 +227,18 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
 
     /** Jade 唯讀快照：不切換 frame、不查配方、不交易庫存，僅分頁傳送有限的批次。 */
     public final CompoundTag getRecipeThreadDisplay(int first, int maximum) {
+        return getRecipeThreadDisplay(first, maximum, false);
+    }
+
+    final CompoundTag getRecipeThreadDisplay(int first, int maximum, boolean terminal) {
+        return getRecipeThreadDisplay(first, maximum, terminal, false);
+    }
+
+    public final CompoundTag getRecipeThreadMonitor() {
+        return getRecipeThreadDisplay(0, 0, false, true);
+    }
+
+    private CompoundTag getRecipeThreadDisplay(int first, int maximum, boolean terminal, boolean monitor) {
         CompoundTag data = new CompoundTag();
         var lanes = displayLanes();
         int limit = Math.max(0, Math.min(8, maximum));
@@ -240,15 +257,41 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
         data.putBoolean("draining", nativeDrainRequested());
         data.putInt("offset", offset);
         BigInteger consumption = BigInteger.ZERO, production = BigInteger.ZERO;
+        var activeProtocols = terminal && limit > 0 ? new LinkedHashSet<String>() : null;
+        var blockedProtocols = activeProtocols == null ? null : new LinkedHashSet<String>();
         int waiting = 0;
         int running = 0;
+        boolean recipeCaptured = false;
+        long parallel = 0;
         for (var lane : lanes) {
             Frame frame = lane.task();
             if (enabled && (!available || frame.status == Status.WAITING || frame.pendingSetup)) waiting += frame.batchCount;
             if (available && frame.status == Status.WORKING && !frame.pendingSetup
                     && frame.progress < frame.duration && frame.recipe != null) running += frame.batchCount;
+            if (blockedProtocols != null && available && frame.status == Status.WAITING && isOutputWait(frame.reason)) {
+                for (var identity : PrimordialThreadRecipeIdentity.sourcesOf(frame.recipe)) {
+                    blockedProtocols.add(identity.recipeType());
+                }
+            }
             if (!available || frame.status != Status.WORKING || frame.pendingSetup
                     || frame.progress >= frame.duration || frame.recipe == null) continue;
+            if (monitor) {
+                if (frame.inputParallel <= 0) parallel = -1;
+                if (parallel >= 0) parallel += Math.min(frame.inputParallel, Long.MAX_VALUE - parallel);
+                if (!recipeCaptured) {
+                    var identities = PrimordialThreadRecipeIdentity.sourcesOf(frame.recipe);
+                    if (!identities.isEmpty()) {
+                        data.putString("recipe", identities.get(0).recipeId());
+                        recipeCaptured = true;
+                    }
+                }
+                continue;
+            }
+            if (activeProtocols != null) {
+                for (var identity : PrimordialThreadRecipeIdentity.sourcesOf(frame.recipe)) {
+                    activeProtocols.add(identity.recipeType());
+                }
+            }
             if (frame.recipe instanceof IWirelessGTRecipe wireless) {
                 BigInteger eut = wireless.getWirelessEuTickInputs();
                 if (eut == null) continue;
@@ -261,8 +304,26 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
         }
         data.putInt("waiting", waiting);
         data.putInt("running", running);
-        data.putString("consumption", formatThreadEnergy(consumption));
-        data.putString("production", formatThreadEnergy(production));
+        if (monitor) {
+            data.putLong("runningParallel", parallel);
+            data.putLong("completedBatches", completedThreadBatches);
+            return data;
+        }
+        if (terminal) {
+            data.putByteArray("consumption", consumption.toByteArray());
+            data.putByteArray("production", production.toByteArray());
+        } else {
+            data.putString("consumption", formatThreadEnergy(consumption));
+            data.putString("production", formatThreadEnergy(production));
+        }
+        if (activeProtocols != null) {
+            var active = new ListTag();
+            for (String protocol : activeProtocols) active.add(net.minecraft.nbt.StringTag.valueOf(protocol));
+            data.put("runningProtocols", active);
+            var blocked = new ListTag();
+            for (String protocol : blockedProtocols) blocked.add(net.minecraft.nbt.StringTag.valueOf(protocol));
+            data.put("blockedProtocols", blocked);
+        }
         ListTag rows = new ListTag();
         for (int i = offset; i < lanes.size() && i - offset < limit; i++) {
             var lane = lanes.get(i);
@@ -309,7 +370,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
                     ? Component.translatable("gt_shanhai.primordial.threads.waiting_machine")
                     : enabled ? frame.reason : null;
             if (reason != null) row.putString("reason", Component.Serializer.toJson(reason));
-            appendThreadOutputs(row, frame.recipe);
+            if (!terminal) appendThreadOutputs(row, frame.recipe);
             rows.add(row);
         }
         data.put("threads", rows);

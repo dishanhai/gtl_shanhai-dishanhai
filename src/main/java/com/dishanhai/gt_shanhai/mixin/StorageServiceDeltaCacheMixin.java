@@ -22,6 +22,7 @@ import java.util.Set;
 
 @Mixin(targets = "appeng.me.service.StorageService", remap = false)
 public abstract class StorageServiceDeltaCacheMixin implements IStorageServiceDeltaRecorder, IStorageServiceRevisionAccess {
+    @Unique private static final int MAX_DIRTY_KEYS = 16;
 
     @Shadow private boolean cachedStacksNeedUpdate;
     @Shadow @Final private KeyCounter cachedAvailableStacks;
@@ -44,6 +45,12 @@ public abstract class StorageServiceDeltaCacheMixin implements IStorageServiceDe
     /** 强制全扫安全网倒计时（覆盖存储总线外部容器等不经 insert/extract 的变化） */
     @Unique
     private int gtShanhai$forceRescanCountdown;
+    @Unique
+    private boolean gtShanhai$needsFullSync = true;
+    @Unique
+    private final Set<AEKey> gtShanhai$dirtyKeys = new LinkedHashSet<>();
+    @Unique
+    private final KeyCounter gtShanhai$changedAmounts = new KeyCounter();
 
     @Unique
     private void gtShanhai$ensureState() {
@@ -71,7 +78,7 @@ public abstract class StorageServiceDeltaCacheMixin implements IStorageServiceDe
         // 每 N tick 无条件标脏一次，把陈旧窗口从无界压到 N tick。
         if (enabled && ++gtShanhai$forceRescanCountdown >= DShanhaiConfig.COMMON.aeStorageForceRescanTicks.get()) {
             gtShanhai$forceRescanCountdown = 0;
-            this.cachedStacksNeedUpdate = true;
+            gtShanhai$invalidateInventory();
         }
 
         if (!this.interestManager.isEmpty()) {
@@ -92,6 +99,11 @@ public abstract class StorageServiceDeltaCacheMixin implements IStorageServiceDe
     private void gtShanhai$updateCachedStacksIncrementally(CallbackInfo ci) {
         gtShanhai$ensureState();
         boolean enabled = DShanhaiConfig.COMMON.aeStorageDeltaCacheEnabled.get();
+        INetworkStorageDeltaSink network = (INetworkStorageDeltaSink) this.storage;
+        if (network.gtShanhai$isInventoryBusy()) {
+            ci.cancel();
+            return;
+        }
         if (this.cachedStacksNeedUpdate || !enabled) {
             // per-tick 去抖：AE2 部件普遍在循环内读写交错（如输出总线逐槽 读→extract→读），
             // 事件驱动标脏会把全量重扫放大到 O(部件数×槽位数)/tick。同 tick 内已扫过就直接
@@ -101,8 +113,11 @@ public abstract class StorageServiceDeltaCacheMixin implements IStorageServiceDe
                 ci.cancel();
                 return;
             }
-            gtShanhai$lastFullSyncTick = gtShanhai$tickCounter;
-            gtShanhai$fullSyncUpdate();
+            if (!enabled || gtShanhai$needsFullSync || gtShanhai$dirtyKeys.isEmpty()
+                    || !gtShanhai$refreshDirtyKeys(network)) {
+                gtShanhai$lastFullSyncTick = gtShanhai$tickCounter;
+                gtShanhai$fullSyncUpdate();
+            }
             ci.cancel();
             return;
         }
@@ -112,39 +127,69 @@ public abstract class StorageServiceDeltaCacheMixin implements IStorageServiceDe
     }
 
     @Unique
+    private boolean gtShanhai$refreshDirtyKeys(INetworkStorageDeltaSink network) {
+        this.gtShanhai$changedAmounts.clear();
+        this.gtShanhai$changedAmounts.removeEmptySubmaps();
+        if (!network.gtShanhai$readCellAmounts(this.gtShanhai$dirtyKeys, this.gtShanhai$changedAmounts)) {
+            return false;
+        }
+
+        LinkedHashSet<AEKey> changed = null;
+        for (AEKey key : this.gtShanhai$dirtyKeys) {
+            long amount = this.gtShanhai$changedAmounts.get(key);
+            if (amount == this.cachedAvailableAmounts.getLong(key)) continue;
+            if (changed == null) changed = new LinkedHashSet<>();
+            changed.add(key);
+            if (amount == 0L) {
+                this.cachedAvailableStacks.remove(key);
+                this.cachedAvailableAmounts.removeLong(key);
+            } else {
+                this.cachedAvailableStacks.set(key, amount);
+                this.cachedAvailableAmounts.put(key, amount);
+            }
+        }
+        this.gtShanhai$dirtyKeys.clear();
+        this.cachedStacksNeedUpdate = false;
+        gtShanhai$publishChanges(changed);
+        return true;
+    }
+
+    @Unique
     private void gtShanhai$fullSyncUpdate() {
         gtShanhai$ensureState();
         this.cachedStacksNeedUpdate = false;
+        this.gtShanhai$needsFullSync = false;
+        this.gtShanhai$dirtyKeys.clear();
 
         this.cachedAvailableStacks.clear();
         this.storage.getAvailableStacks(this.cachedAvailableStacks);
         this.cachedAvailableStacks.removeEmptySubmaps();
 
         LinkedHashSet<AEKey> changedKeys = null;
+        int visibleKeys = 0;
         for (Object2LongMap.Entry<AEKey> entry : this.cachedAvailableStacks) {
             AEKey what = entry.getKey();
             long newAmount = entry.getLongValue();
-            if (newAmount != this.cachedAvailableAmounts.getLong(what)) {
+            if (newAmount == 0L) continue;
+            visibleKeys++;
+            long previous = this.cachedAvailableAmounts.put(what, newAmount);
+            if (newAmount != previous) {
                 if (changedKeys == null) changedKeys = new LinkedHashSet<>();
                 changedKeys.add(what);
-                postWatcherUpdate(what, newAmount);
             }
         }
 
-        for (AEKey what : this.cachedAvailableAmounts.keySet()) {
-            long newAmount = this.cachedAvailableStacks.get(what);
-            if (newAmount == 0L) {
+        if (this.cachedAvailableAmounts.size() != visibleKeys) {
+            var previousKeys = this.cachedAvailableAmounts.keySet().iterator();
+            while (previousKeys.hasNext()) {
+                AEKey what = previousKeys.next();
+                if (this.cachedAvailableStacks.get(what) != 0L) continue;
+                previousKeys.remove();
                 if (changedKeys == null) changedKeys = new LinkedHashSet<>();
                 changedKeys.add(what);
-                postWatcherUpdate(what, 0L);
             }
         }
-
-        this.cachedAvailableAmounts.clear();
-        for (Object2LongMap.Entry<AEKey> entry : this.cachedAvailableStacks) {
-            this.cachedAvailableAmounts.put(entry.getKey(), entry.getLongValue());
-        }
-        gtShanhai$publishRevision(changedKeys);
+        gtShanhai$publishChanges(changedKeys);
     }
 
     @Override
@@ -155,6 +200,17 @@ public abstract class StorageServiceDeltaCacheMixin implements IStorageServiceDe
         if (!DShanhaiConfig.COMMON.aeStorageDeltaCacheEnabled.get()) return;
         gtShanhai$ensureState();
         this.cachedStacksNeedUpdate = true;
+        if (!this.gtShanhai$needsFullSync && this.gtShanhai$dirtyKeys.add(key)
+                && this.gtShanhai$dirtyKeys.size() > MAX_DIRTY_KEYS) {
+            gtShanhai$invalidateInventory();
+        }
+    }
+
+    @Unique
+    private void gtShanhai$invalidateInventory() {
+        this.cachedStacksNeedUpdate = true;
+        this.gtShanhai$needsFullSync = true;
+        this.gtShanhai$dirtyKeys.clear();
     }
 
     // addNode/removeNode/refresh*StorageProvider 改变的是挂载的 MEStorage 拓扑结构，不是单个 key 的数量——
@@ -164,38 +220,32 @@ public abstract class StorageServiceDeltaCacheMixin implements IStorageServiceDe
     // delta 才会消失的根因）。
     @Inject(method = "addNode", at = @At("TAIL"), remap = false)
     private void gtShanhai$dirtyOnAddNode(CallbackInfo ci) {
-        gtShanhai$ensureState();
-        this.cachedStacksNeedUpdate = true;
+        gtShanhai$invalidateInventory();
     }
 
     @Inject(method = "removeNode", at = @At("TAIL"), remap = false)
     private void gtShanhai$dirtyOnRemoveNode(CallbackInfo ci) {
-        gtShanhai$ensureState();
-        this.cachedStacksNeedUpdate = true;
+        gtShanhai$invalidateInventory();
     }
 
     @Inject(method = "refreshNodeStorageProvider", at = @At("TAIL"), remap = false)
     private void gtShanhai$dirtyOnRefreshNodeProvider(CallbackInfo ci) {
-        gtShanhai$ensureState();
-        this.cachedStacksNeedUpdate = true;
+        gtShanhai$invalidateInventory();
     }
 
     @Inject(method = "refreshGlobalStorageProvider", at = @At("TAIL"), remap = false)
     private void gtShanhai$dirtyOnRefreshGlobalProvider(CallbackInfo ci) {
-        gtShanhai$ensureState();
-        this.cachedStacksNeedUpdate = true;
+        gtShanhai$invalidateInventory();
     }
 
     @Inject(method = "addGlobalStorageProvider", at = @At("TAIL"), remap = false)
     private void gtShanhai$dirtyOnAddGlobalProvider(CallbackInfo ci) {
-        gtShanhai$ensureState();
-        this.cachedStacksNeedUpdate = true;
+        gtShanhai$invalidateInventory();
     }
 
     @Inject(method = "removeGlobalStorageProvider", at = @At("TAIL"), remap = false)
     private void gtShanhai$dirtyOnRemoveGlobalProvider(CallbackInfo ci) {
-        gtShanhai$ensureState();
-        this.cachedStacksNeedUpdate = true;
+        gtShanhai$invalidateInventory();
     }
 
     @Unique
@@ -207,6 +257,19 @@ public abstract class StorageServiceDeltaCacheMixin implements IStorageServiceDe
         }
         this.gtShanhai$inventoryRevision++;
         this.gtShanhai$lastChangedKeys = Collections.unmodifiableSet(changedKeys);
+    }
+
+    @Unique
+    private void gtShanhai$publishChanges(Set<AEKey> changedKeys) {
+        gtShanhai$publishRevision(changedKeys);
+        if (changedKeys != null && !this.interestManager.isEmpty()) {
+            for (AEKey key : changedKeys) postWatcherUpdate(key, this.cachedAvailableAmounts.getLong(key));
+        }
+    }
+
+    @Override
+    public boolean gtShanhai$isInventorySnapshotCurrent() {
+        return DShanhaiConfig.COMMON.aeStorageDeltaCacheEnabled.get() && !this.cachedStacksNeedUpdate;
     }
 
     @Override

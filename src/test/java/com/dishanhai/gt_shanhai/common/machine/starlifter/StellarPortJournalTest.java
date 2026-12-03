@@ -1,7 +1,11 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.storage.RegionFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -12,6 +16,36 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StellarPortJournalTest {
     @TempDir Path world;
+
+    @Test
+    void repeatedRecoveryReplacesTheVirtualCellStoreWithTheSameAfterImage() throws Exception {
+        var directory = java.nio.file.Files.createDirectories(world.resolve("data"));
+        var store = directory.resolve("gt_shanhai_virtual_cells.dat");
+        var before = new CompoundTag();
+        before.putInt("DataVersion", 3465);
+        var data = new CompoundTag();
+        data.putInt("BeforeDebit", 1);
+        before.put("data", data);
+        NbtIo.writeCompressed(before, store.toFile());
+
+        var pending = new CompoundTag();
+        StellarEvolutionSavedData.writeVirtualCellsAfterImage(directory, pending);
+        assertEquals(before, NbtIo.readCompressed(store.toFile()));
+
+        var after = before.copy();
+        after.getCompound("data").remove("BeforeDebit");
+        after.getCompound("data").put("cells", new ListTag());
+        pending.put("VirtualCells", after);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            StellarEvolutionSavedData.writeVirtualCellsAfterImage(directory, pending);
+            assertEquals(after, NbtIo.readCompressed(store.toFile()));
+        }
+
+        pending.put("VirtualCells", new CompoundTag());
+        assertThrows(java.io.IOException.class,
+                () -> StellarEvolutionSavedData.writeVirtualCellsAfterImage(directory, pending));
+        assertEquals(after, NbtIo.readCompressed(store.toFile()));
+    }
 
     @Test
     void repeatedRecoveryWritesTheSamePlayerAndPreservesOtherWorldData() throws Exception {
@@ -47,6 +81,53 @@ class StellarPortJournalTest {
         StellarEvolutionSavedData.writePlayerAfterImage(world, pending);
         assertTrue(java.nio.file.Files.exists(world.resolve("playerdata").resolve(id + ".dat")));
         assertFalse(java.nio.file.Files.exists(world.resolve("level.dat")));
+    }
+
+    @Test
+    void recoversChunkGroupsByDimensionAndReadsLegacyPendingRecords() throws Exception {
+        var overworld = chunksAtSamePosition("controller");
+        var nether = chunksAtSamePosition("drive");
+        var pending = new CompoundTag();
+        pending.putString("Dimension", "minecraft:overworld");
+        pending.put("Chunks", overworld);
+        assertEquals(java.util.Map.of(Level.OVERWORLD, overworld), StellarEvolutionSavedData.pendingChunks(pending));
+
+        var groups = new ListTag();
+        groups.add(chunkGroup("minecraft:overworld", overworld));
+        groups.add(chunkGroup("minecraft:the_nether", nether));
+        pending.put("ChunkDimensions", groups);
+        var decoded = StellarEvolutionSavedData.pendingChunks(pending);
+        assertEquals(java.util.Map.of(Level.OVERWORLD, overworld, Level.NETHER, nether), decoded);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            StellarEvolutionSavedData.recoverChunkAfterImages(world, decoded);
+            assertEquals("controller", readChunk(world.resolve("region")).getString("Kind"));
+            assertEquals("drive", readChunk(world.resolve("DIM-1/region")).getString("Kind"));
+        }
+    }
+
+    private static ListTag chunksAtSamePosition(String kind) {
+        var chunk = new CompoundTag();
+        chunk.putInt("xPos", 4);
+        chunk.putInt("zPos", 8);
+        chunk.putString("Kind", kind);
+        var chunks = new ListTag();
+        chunks.add(chunk);
+        return chunks;
+    }
+
+    private static CompoundTag chunkGroup(String dimension, ListTag chunks) {
+        var group = new CompoundTag();
+        group.putString("Dimension", dimension);
+        group.put("Chunks", chunks);
+        return group;
+    }
+
+    private static CompoundTag readChunk(Path directory) throws Exception {
+        try (var region = new RegionFile(directory.resolve("r.0.0.mca"), directory, true);
+             var input = region.getChunkDataInputStream(new ChunkPos(4, 8))) {
+            assertNotNull(input);
+            return NbtIo.read(input);
+        }
     }
 
     @Test

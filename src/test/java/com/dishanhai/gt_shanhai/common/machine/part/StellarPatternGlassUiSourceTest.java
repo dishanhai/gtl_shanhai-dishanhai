@@ -56,9 +56,11 @@ class StellarPatternGlassUiSourceTest {
     @Test
     void stellarTooltipsUseTheSharedGlassRenderer() throws IOException {
         String client = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/client/ClientInit.java"));
-        String tooltip = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/client/gui/StellarGlassTooltip.java"));
-        assertTrue(client.contains("StellarGlassTooltip::onTooltipPre"));
-        assertTrue(tooltip.contains("GlassTooltip.render(event, StellarGlassTexture.neutral())"));
+        String tooltip = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/client/gui/ShanhaiTooltips.java"));
+        assertTrue(client.contains("ShanhaiTooltips::render"));
+        assertTrue(tooltip.contains("owned(machine.getDefinition().getId())"));
+        assertTrue(tooltip.contains("fromProject(holder)"));
+        assertTrue(tooltip.contains("TooltipSurface.renderNative"));
     }
 
     @Test
@@ -78,7 +80,6 @@ class StellarPatternGlassUiSourceTest {
         String config = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/config/ShanhaiUiClientConfig.java"));
         String page = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/common/machine/part/ui/RecipeThreadConfigurationPage.java"));
         String texture = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/common/machine/part/ui/StellarGlassTexture.java"));
-        String tooltip = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/client/gui/StellarGlassTooltip.java"));
         assertTrue(config.contains("stellarGlass"));
         assertTrue(texture.contains("StellarGlassTexture.toggle()"));
         assertTrue(page.contains("panel.attachConfigurators(StellarGlassTexture.appearanceConfigurator())"));
@@ -87,7 +88,6 @@ class StellarPatternGlassUiSourceTest {
         assertTrue(page.contains("GuiTextures.TITLE_BAR_BACKGROUND"));
         assertTrue(texture.contains("GuiTextures.BACKGROUND"));
         assertTrue(texture.contains("GuiTextures.BUTTON"));
-        assertTrue(tooltip.contains("StellarGlassTexture.neutral()"));
         assertTrue(texture.contains("gui.gt_shanhai.stellar.ui_mode.neutral"));
         assertTrue(texture.contains("gui.gt_shanhai.stellar.ui_mode.blue"));
         assertTrue(texture.contains("GlassColors.SMOKE : GlassColors.DARK"));

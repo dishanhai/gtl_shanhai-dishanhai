@@ -43,7 +43,7 @@ uniform float uGateEps;
 uniform vec2 uDisplay; // exposure multiplier, bloom strength
 uniform vec2 uRayBloomLod; // highest mip (-1 for unfiltered host source), screen-space scale bias
 uniform vec4 uCriticalBounds;
-uniform vec3 uExterior; // analytic exterior weight, projected centre
+uniform vec3 uExterior; // 0 GRRT, 1 compact black volume, 2 lightweight white; projected centre
 uniform float uWhiteDebug;
 uniform float uWhiteSceneDepth;
 uniform float uWhiteHostSky;
@@ -138,7 +138,7 @@ bool behindLens(vec2 uv, float lensDepth) {
 }
 
 vec3 background(vec2 px, vec3 viewing, vec4 exitRay, float traceEdge, float skyEdge,
-                bool filterWorld, bool keepWorld, float starVisibility,
+                bool filterWorld, bool keepWorld, float starVisibility, float lensDepth,
                 out float coverage) {
     coverage = 0.0;
     if (uSampleBackground < 0.5) return vec3(0.0);
@@ -164,8 +164,6 @@ vec3 background(vec2 px, vec3 viewing, vec4 exitRay, float traceEdge, float skyE
     vec2 sampled = self;
     vec2 delta = vec2(0.0);
     float sourceFactor = 1.0;
-    float lensDepth = uHoleDepth;
-    if (uDepthGate > .5 && uKerrDepth > .5) lensDepth = kerrDepth(uInvProj[2].xyz / uInvProj[2].w, viewing);
     bool warpWorld = worldCoverage > 0.0 && exitRay.w > 0.5 && clip.w > 0.0001 && uStrength > 0.0;
     if (warpWorld) {
         vec2 outgoingPx = (clip.xy / clip.w * 0.5 + 0.5) * uScreenSize;
@@ -241,6 +239,14 @@ vec3 background(vec2 px, vec3 viewing, vec4 exitRay, float traceEdge, float skyE
         worldColor = mix(worldColor, filtered / totalWeight, smoothstep(1.25, 2.0, major));
     }
     return (artificialColor + worldColor * worldCoverage) / max(coverage, 0.0001);
+}
+
+vec3 background(vec2 px, vec3 viewing, vec4 exitRay, float traceEdge, float skyEdge,
+                bool filterWorld, bool keepWorld, float starVisibility, out float coverage) {
+    float lensDepth = uDepthGate > .5 && uKerrDepth > .5
+        ? kerrDepth(uInvProj[2].xyz / uInvProj[2].w, viewing) : uHoleDepth;
+    return background(px, viewing, exitRay, traceEdge, skyEdge, filterWorld, keepWorld,
+                      starVisibility, lensDepth, coverage);
 }
 
 float traceCoverage(vec2 px) {
@@ -427,7 +433,7 @@ vec4 integrateCriticalTransfer(vec2 px, vec2 center, out bool valid) {
 #moj_import <gt_shanhai:guixu_white_primary.glsl>
 #moj_import <gt_shanhai:guixu_white_world.glsl>
 
-void drawVolume() {
+void drawVolume(vec3 viewing, float lensDepth, bool hasProjectedDepth) {
     bool baking = uTransferPass == 1.0;
     bool cached = uTransferPass == 2.0;
     // World opacity comes from the emitting medium. The numerical endpoint
@@ -435,8 +441,7 @@ void drawVolume() {
     float whiteWorld = uWhiteHole.x * (uSampleBackground > .5 ? uSkyMix.x : 1.0);
     vec2 footprint = baking ? uTraceRect.zw / uResolveSize : vec2(1.0);
     vec2 px = baking ? uTraceRect.xy + gl_FragCoord.xy * footprint : gl_FragCoord.xy;
-    vec3 eye = uInvProj[2].xyz / uInvProj[2].w;
-    vec3 viewing = viewDirection(px, eye);
+    if (!hasProjectedDepth) viewing = viewDirection(px, uInvProj[2].xyz / uInvProj[2].w);
     vec2 uv = (px - uTraceRect.xy) / uTraceRect.zw - uRayJitter;
     vec4 light = texture(RayLight, uv);
     float captured;
@@ -566,7 +571,7 @@ void drawVolume() {
         return;
     }
     if (!baking && (whiteWorld > 0.0 || captured < .9999 || nearRim || edge < 1.0 || refine))
-        incoming = background(px, viewing, exitRay, edge, edge, true, false, 1.0, skyCoverage);
+        incoming = background(px, viewing, exitRay, edge, edge, true, false, 1.0, lensDepth, skyCoverage);
     float transmitted = light.a * (1.0 - captured);
     float mediumThrough = light.a;
     float escapeFraction = 1.0 - captured;
@@ -598,7 +603,7 @@ void drawVolume() {
             escaped += float(ray.w < 1.5);
             if (!baking) {
                 float layer;
-                vec3 source = background(sub, viewing, ray, edge, edge, false, false, 1.0, layer);
+                vec3 source = background(sub, viewing, ray, edge, edge, false, false, 1.0, lensDepth, layer);
                 float backgroundThrough = mix(through, emitted.a, whiteWorld);
                 skyLight += backgroundThrough * layer * source;
                 covered += backgroundThrough * layer;
@@ -670,15 +675,57 @@ void drawVolume() {
     fragColor = vec4(mix(displayEncode(emission) * edge, scene, skyCoverage), coverage);
 }
 
+// Lightweight screen-space emission: no integration, auxiliary textures or multi-sampling.
+vec4 drawWhiteExterior(vec2 px) {
+    float radius = max(uShadowPixels, 1.0);
+    vec2 offset = (px - uExterior.yz) / radius;
+    float r = length(offset);
+    float aa = max(fwidth(r), .001);
+    vec2 axis = uDiskNormal.xy;
+    axis = length(axis) > .001 ? normalize(axis) : vec2(0.0, 1.0);
+    vec2 p = vec2(dot(offset, vec2(axis.y, -axis.x)), dot(offset, axis));
+    float core = 1.0 - smoothstep(.43 - aa, .96 + aa, r);
+    float flatten = clamp(abs(uDiskNormal.z) + uWhiteStyle.y * 1.2, .11, 1.0);
+    float diskRadius = length(vec2(p.x, p.y / flatten));
+    float diskAA = max(fwidth(diskRadius), .001);
+    if (r >= 3.0) discard;
+    float disk = exteriorBand(diskRadius - 1.15, .22, diskAA)
+               * max(uWhiteStyle.x, 0.0);
+    float jet = exp(-abs(p.x) * mix(14.0, 6.0, clamp(abs(p.y) * .4, 0.0, 1.0)))
+              * smoothstep(.36, .75, abs(p.y)) * (1.0 - smoothstep(1.0, 2.75, abs(p.y)))
+              * (1.0 - smoothstep(2.8, 3.0, r));
+    float front = clamp(.80 * core + .46 * disk + .42 * jet * uWhiteTime.z, 0.0, 1.0);
+    float falloff = 1.0 - smoothstep(.75, 2.5, r);
+    float shimmer = .92 + .08 * sin(6.0 * r - 1.4 * uWhiteTime.x);
+    vec3 light = (vec3(.77, .89, 1.0) * (core + .38 * disk + .20 * falloff * shimmer)
+                + vec3(.26, .58, 1.0) * jet * uWhiteTime.z * .48) * uWhiteHole.z * uDisplay.x;
+    vec3 mapped = displayEncode(whiteWorldToneMap(light));
+    return vec4(mapped, clamp((front + .16 * falloff) * uWhiteHole.z, 0.0, 1.0));
+}
+
 void main() {
     gl_FragDepth = gl_FragCoord.z;
+    if (uExterior.x > 1.5) {
+        if (uCaptureDepthOnly > .5) discard;
+        fragColor = drawWhiteExterior(gl_FragCoord.xy);
+        return;
+    }
+    if (uExterior.x == 1.0 && uTransferPass != 1.0) {
+        fragColor = drawKerrExterior(gl_FragCoord.xy);
+        return;
+    }
     if (uTransferPass == 4.0) {
         fragColor = vec4(whitePilotImage(gl_FragCoord.xy / uResolveSize), 1.0);
         return;
     }
-    if (uKerrDepth > .5 && uTransferPass < 3.0 && uTransferPass != 1.0) {
+    vec3 viewing = vec3(0.0);
+    float lensDepth = uHoleDepth;
+    bool hasProjectedDepth = uKerrDepth > .5 && uTransferPass < 3.0 && uTransferPass != 1.0;
+    if (hasProjectedDepth) {
         vec3 eye = uInvProj[2].xyz / uInvProj[2].w;
-        gl_FragDepth = kerrDepth(eye, viewDirection(gl_FragCoord.xy, eye));
+        viewing = viewDirection(gl_FragCoord.xy, eye);
+        lensDepth = kerrDepth(eye, viewing);
+        gl_FragDepth = lensDepth;
     }
     if (uTransferPass == 3.0) {
         drawWhiteWorldBloomSource();
@@ -688,20 +735,5 @@ void main() {
         drawWhiteWorld();
         return;
     }
-    if (uTransferPass == 1.0 || uExterior.x <= 0.0) {
-        drawVolume();
-        return;
-    }
-    if (uCaptureDepthOnly > .5) {
-        if (capturedAt(gl_FragCoord.xy) < .5) discard;
-        fragColor = vec4(0.0);
-        return;
-    }
-    vec4 exterior = drawKerrExterior(gl_FragCoord.xy);
-    if (uExterior.x >= 1.0) {
-        fragColor = exterior;
-        return;
-    }
-    drawVolume();
-    fragColor = mix(fragColor, exterior, uExterior.x);
+    drawVolume(viewing, lensDepth, hasProjectedDepth);
 }

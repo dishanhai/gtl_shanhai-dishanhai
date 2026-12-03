@@ -14,9 +14,13 @@ final class StarLifterMeshUpload {
     private StarLifterMeshUpload() {}
 
     static VertexBuffer upload(VertexFormat format, Consumer<BufferBuilder> emit) {
+        return upload(VertexFormat.Mode.QUADS, format, emit);
+    }
+
+    static VertexBuffer upload(VertexFormat.Mode mode, VertexFormat format, Consumer<BufferBuilder> emit) {
         RenderSystem.assertOnRenderThread();
         if (staging == null) staging = new BufferBuilder(1 << 18);
-        staging.begin(VertexFormat.Mode.QUADS, format);
+        staging.begin(mode, format);
         try {
             emit.accept(staging);
             var buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);

@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "definitions": {
+    "gt_shanhai:archives/worldview/blue_star": {
+      "category": "civilization",
+      "department": "group",
+      "icon": "gt_shanhai:guide/shared/blueprints/worldview/blue_star.svg",
+      "title": "gt_shanhai.culture.worldview.blue_star.title",
+      "content": "gt_shanhai.culture.worldview.blue_star.content"
+    },
+    "gt_shanhai:archives/worldview/worldline_echoes": {
+      "category": "civilization",
+      "department": "group",
+      "icon": "gt_shanhai:guide/shared/blueprints/worldview/worldlines.svg",
+      "title": "gt_shanhai.culture.worldview.worldline_echoes.title",
+      "content": "gt_shanhai.culture.worldview.worldline_echoes.content"
+    },
+    "gt_shanhai:archives/worldview/hope_remains": {
+      "category": "civilization",
+      "department": "group",
+      "icon": "gt_shanhai:guide/shared/blueprints/worldview/hope_barrier.svg",
+      "title": "gt_shanhai.culture.worldview.hope_remains.title",
+      "content": "gt_shanhai.culture.worldview.hope_remains.content"
+    },
+    "gt_shanhai:archives/worldview/starfire_continues": {
+      "category": "civilization",
+      "department": "group",
+      "icon": "gt_shanhai:guide/shared/blueprints/worldview/infinite_evolution.svg",
+      "title": "gt_shanhai.culture.worldview.starfire_continues.title",
+      "content": "gt_shanhai.culture.worldview.starfire_continues.content"
+    }
+  },
+  "translations": {
+    "gt_shanhai.culture.worldview.available": {
+      "zh_cn": "此条历史通信现可在集团文化的隐藏科研档案中回看。",
+      "zh_tw": "此條歷史通信現可在集團文化的隱藏科研檔案中回看。",
+      "en_us": "This transmission is now available in the corporate culture archives."
+    },
+    "gt_shanhai.culture.worldview.blue_star.title": {
+      "zh_cn": "来自蓝星的留言",
+      "zh_tw": "來自藍星的留言",
+      "en_us": "A Message from Blue Star"
+    },
+    "gt_shanhai.culture.worldview.blue_star.content": {
+      "zh_cn": "原创历史通信 · 桥与门之后 · 蓝星文明\n\n你好，未来的联合者。\n\n我们无法知晓你来自何种文明，也无法想象你如今所处的时代。但既然这份记录仍然能够被读取，那场探索便没有在我们的时代结束。\n\n我们曾希望，未来的文明无需再在自身存续与其他文明的存续之间作出取舍，也无需向其他文明求得生存许可。\n\n或许你们已经实现了这一切。或许你们仍在路上。感谢你愿意继续这项事业。愿你们的时代，比我们的时代更加温柔。\n\n——蓝星文明·原创历史通信档案",
+      "zh_tw": "原創歷史通信 · 橋與門之後 · 藍星文明\n\n你好，未來的聯合者。\n\n我們無法知曉你來自何種文明，也無法想像你如今所處的時代。但既然這份記錄仍然能夠被讀取，那場探索便沒有在我們的時代結束。\n\n我們曾希望，未來的文明無須再在自身存續與其他文明的存續之間作出取捨，也無須向其他文明求得生存許可。\n\n或許你們已經實現了這一切。或許你們仍在路上。感謝你願意繼續這項事業。願你們的時代，比我們的時代更加溫柔。\n\n——藍星文明·原創歷史通信檔案",
+      "en_us": "Original historical transmission · After Bridge and Gate · Blue Star Civilization\n\nHello, fellow member of the future.\n\nWe cannot know which civilization you come from, or imagine the age you live in. Yet if this record can still be read, then our inquiry did not end in our own time.\n\nWe hoped that future civilizations would never have to choose between their own survival and another's, or ask a different civilization for permission to endure.\n\nPerhaps you have already arrived at that future. Perhaps you are still on the way. Thank you for carrying on the work. May your age be gentler than ours.\n\n—Blue Star Civilization, original historical transmission"
+    },
+    "gt_shanhai.culture.worldview.worldline_echoes.title": {
+      "zh_cn": "无数世界线中的回声",
+      "zh_tw": "無數世界線中的回聲",
+      "en_us": "Echoes Across Countless Worldlines"
+    },
+    "gt_shanhai.culture.worldview.worldline_echoes.content": {
+      "zh_cn": "历史观测回放 · 五条独立分支 · 全域知识中枢编校\n\n大撕裂档案记载对冲失败后启动时间回溯协议。回溯前的记忆和世界线如何延续，仍无定论。\n\n创世纪的方舟等待追随文明汇合。大反冲的蓝星文明以集中投入越过技术门槛，迈向蓝星统合体。两支各自进入前空想时代。\n\n桥与门记载全共生航线抵达反宇宙，首次对冲未成，其后进入星火历史。门与桥记载收割航线进入理世会体系。\n\n回放用于比较各支的条件与后果。时间流逝、装置状态与存档沿现场进程继续。\n\n——全域知识中枢·世界线研究档案",
+      "zh_tw": "歷史觀測回放 · 五條獨立分支 · 全域知識中樞編校\n\n大撕裂檔案記載對沖失敗後啟動時間回溯協議。回溯前的記憶和世界線如何延續，仍無定論。\n\n創世紀的方舟等待追隨文明會合。大反沖的藍星文明以集中投入跨越技術門檻，邁向藍星統合體。兩支各自進入前空想時代。\n\n橋與門記載全共生航線抵達反宇宙，首次對沖未成，其後進入星火歷史。門與橋記載收割航線進入理世會體系。\n\n回放用於比較各支的條件與後果。時間流逝、裝置狀態與存檔沿現場進程繼續。\n\n——全域知識中樞·世界線研究檔案",
+      "en_us": "Historical observation replay · Five separate branches · Compiled by the Universal Knowledge Nexus\n\nThe Great Rip archive records activation of the Time Reversal Protocol after a failed counteraction. The continuity of memory and worldlines across a reversal remains unresolved.\n\nIn Genesis, the ark waits for the civilizations following its course. In Great Recoil, Blue Star concentrates its resources to cross a technological threshold, becoming the Blue Star Collective. Both enter the Pre-Fantasia Era in their respective branches.\n\nBridge and Gate follows the full symbiosis route into the Negative Universe after the first counteraction falls short. Its history continues in Starfire. Gate and Bridge follows the harvest route into the Council of Order's system.\n\nUse this replay to compare the conditions and consequences of each branch. Time, equipment and saves continue on their current course.\n\n—Universal Knowledge Nexus, worldline research archive"
+    },
+    "gt_shanhai.culture.worldview.hope_remains.title": {
+      "zh_cn": "希望仍在",
+      "zh_tw": "希望仍在",
+      "en_us": "Hope Remains"
+    },
+    "gt_shanhai.culture.worldview.hope_remains.content": {
+      "zh_cn": "原创历史回顾 · 星火主世界线 · 工程历史档案\n\n希望壁垒在宇宙中心建成。逾一千六百万颗战星在共同结构中承担据守与准备工作，档案记载总数为 16,777,216。\n\n蓝星文明最终将壁垒转化为对冲燃料。回顾历史责任时，工程档案保留它曾经的力量和用途，也记录它为何在完成最后使命后不再留作据点。\n\n这份回顾保留历史参与者的工作。现场的认证回执对应当代工程，参与记录分别归档。\n\n——寰宇联合集团·全域知识中枢",
+      "zh_tw": "原創歷史回顧 · 星火主世界線 · 工程歷史檔案\n\n希望壁壘在宇宙中心建成。逾一千六百萬顆戰星在共同結構中承擔據守與準備工作，檔案記載總數為 16,777,216。\n\n藍星文明最終將壁壘轉化為對沖燃料。回顧歷史責任時，工程檔案保留它曾經的力量和用途，也記錄它為何在完成最後使命後不再留作據點。\n\n這份回顧保留歷史參與者的工作。現場的認證回執對應當代工程，參與記錄分別歸檔。\n\n——寰宇聯合集團·全域知識中樞",
+      "en_us": "Original historical review · Starfire worldline · Engineering history archive\n\nThe Hope Barrier was built at the center of the universe. The unified structure drew on 16,777,216 battle stars for its defensive and preparatory work.\n\nBlue Star ultimately turned the Barrier into fuel for the counteraction. The archive records what it could do, what it was used for, and why its last purpose left no permanent stronghold behind.\n\nThis review preserves the work of the people who took part. Field certification belongs to present-day engineering and has its own record.\n\n—Universe United Group, Universal Knowledge Nexus"
+    },
+    "gt_shanhai.culture.worldview.starfire_continues.title": {
+      "zh_cn": "星火仍在燃烧",
+      "zh_tw": "星火仍在燃燒",
+      "en_us": "Starfire Still Burns"
+    },
+    "gt_shanhai.culture.worldview.starfire_continues.content": {
+      "zh_cn": "原创历史通信 · 寰宇联合原创延伸 · 创始档案\n\n对冲纪元开启后，泛文明命运共同体建立了寰宇联合集团。不同文明以常设工程协作延续未竟的探索，把试验结果、失误与未解的问题留给后来者。\n\n员工，历史档案播放完毕。\n\n那些遥远时代的探索者，已经将尚未完成的事业交给了未来。而你，正是这个未来的一部分。\n\n集团仍有许多工程需要继续。今天，你可以先去观星台看看群星。\n\n——寰宇联合集团·全域知识中枢",
+      "zh_tw": "原創歷史通信 · 寰宇聯合原創延伸 · 創始檔案\n\n對沖紀元開啟後，泛文明命運共同體建立了寰宇聯合集團。不同文明以常設工程協作延續未竟的探索，把試驗結果、失誤與未解的問題留給後來者。\n\n員工，歷史檔案播放完畢。\n\n那些遙遠時代的探索者，已經將尚未完成的事業交給了未來。而你，正是這個未來的一部分。\n\n集團仍有許多工程需要繼續。今天，你可以先去觀星台看看群星。\n\n——寰宇聯合集團·全域知識中樞",
+      "en_us": "Original historical transmission · Universe United continuation · Founding archive\n\nAfter the Counteraction Era began, the Pan-Civilizational Community of Shared Destiny founded the Universe United Group. Civilizations sustained the inquiry through long-term engineering cooperation and passed their results, mistakes and unanswered questions to those who would follow.\n\nEmployee, the historical record has finished playing.\n\nThe explorers of that distant age entrusted their unfinished work to the future. You are part of that future now.\n\nThere are many projects still ahead of us. Today, you can visit the observatory and take a moment to look at the stars.\n\n—Universe United Group, Universal Knowledge Nexus"
+    }
+  }
+}

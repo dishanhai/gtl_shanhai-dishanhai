@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "category": "narrative",
+  "department": "heavy_industries",
+  "rarity": "unique",
+  "pool": "story_ring",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_machine",
+    "target": "stopped"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.story.ring_3.title",
+    "content": "gt_shanhai.culture.event.story.ring_3.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/heavy_industries.svg",
+    "animation": "archive",
+    "duration_ticks": 120
+  },
+  "probability": 1.0,
+  "actions": [
+    {
+      "type": "unlock_archive",
+      "id": "gt_shanhai:archives/ring_shift"
+    },
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/ring_shift"
+    }
+  ],
+  "conditions": [
+    {
+      "type": "event_triggered",
+      "id": "gt_shanhai:story/ring_2"
+    }
+  ]
+}

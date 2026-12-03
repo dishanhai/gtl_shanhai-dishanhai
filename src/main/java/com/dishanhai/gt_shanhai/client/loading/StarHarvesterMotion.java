@@ -29,26 +29,60 @@ final class StarHarvesterMotion {
     float delta, space, star, scan, nodes, field, flow, stress, speed, brand, x, y, reveal, orbit;
     float reserve = 1;
     boolean paused, skipped;
+    private boolean wasAnimating;
     State state = State.STANDBY;
 
     void update(long now, StarHarvesterSettings cfg, State real, float power, float actualReserve,
                 boolean focused, boolean reduced, float pointerX, float pointerY) {
+        update(now, cfg, real, power, actualReserve, focused, reduced, pointerX, pointerY, false);
+    }
+
+    void updateWorld(long now, StarHarvesterSettings cfg, ShanhaiLoadingState.Frame frame,
+                     boolean focused, boolean reduced, float pointerX, float pointerY) {
+        float fraction = frame.stageFraction();
+        update(now, cfg, worldState(frame), fraction < 0 ? 0 : fraction, 1,
+                focused, reduced, pointerX, pointerY, true);
+    }
+
+    static State worldState(ShanhaiLoadingState.Frame frame) {
+        return switch (frame.phase()) {
+            case COMPLETED -> State.FULL_POWER;
+            case FAILED, CANCELLED -> State.SHUTDOWN;
+            case FINALIZING -> State.HARVESTING;
+            case SYNCHRONIZING -> State.CALIBRATING;
+            case INITIALIZING, LOADING -> {
+                var task = frame.stageTask();
+                yield task == null ? State.INITIALIZING : switch (task.key()) {
+                    case "terrain", "chunks" -> State.HARVESTING;
+                    case "recipes", "structures", "sync" -> State.CALIBRATING;
+                    default -> State.INITIALIZING;
+                };
+            }
+            case IDLE -> State.STANDBY;
+        };
+    }
+
+    private void update(long now, StarHarvesterSettings cfg, State real, float power, float actualReserve,
+                        boolean focused, boolean reduced, float pointerX, float pointerY, boolean world) {
         boolean first = previous == 0;
-        delta = first ? 0 : (float) Math.clamp((now - previous) * 1e-9, 0, .12);
+        double elapsed = first ? 0 : Math.max(0, (now - previous) * 1e-9);
+        delta = (float) Math.min(elapsed, .12);
         previous = now;
         boolean animate = focused && !reduced;
-        if (animate) seconds += delta;
-        boolean sequence = cfg.intro && !skipped && !reduced;
-        if (animate && !paused) introTime = Math.min(INTRO_LENGTH, introTime + delta);
+        double motionElapsed = animate && wasAnimating ? elapsed : 0;
+        wasAnimating = animate;
+        seconds += motionElapsed;
+        boolean sequence = !world && cfg.intro && !skipped && !reduced;
+        if (!paused) introTime = Math.min(INTRO_LENGTH, introTime + motionElapsed);
         boolean booting = sequence && introTime < INTRO_LENGTH;
-        boolean demo = cfg.source == StarHarvesterSettings.Source.DEMO;
+        boolean demo = !world && cfg.source == StarHarvesterSettings.Source.DEMO;
         state = demo ? (booting ? bootState(introTime) : reduced ? State.HARVESTING : demoState(seconds))
                 : real == null ? State.STANDBY : real;
 
-        float response = (float) -Math.expm1(-delta * 5);
+        float response = (float) -Math.expm1(-elapsed * 5);
         if (first) response = 1;
         float during = (float) introTime;
-        float starLight = sequence ? smooth(0.65f, 2.05f, during) : 1;
+        float starLight = world ? .72f + .28f * state.node : sequence ? smooth(0.65f, 2.05f, during) : 1;
         float grid = sequence ? smooth(1.45f, 2.75f, during) * (1 - smooth(7.0f, 8.45f, during)) : 0;
         float supply = demo ? 1 : real == null ? 0 : Math.clamp(.32f + .68f * power, 0, 1);
         space = approach(space, sequence ? smooth(0, 1.1f, during) : 1, response);
@@ -66,9 +100,9 @@ final class StarHarvesterMotion {
         x = approach(x, pointerX * parallax, response);
         y = approach(y, pointerY * parallax, response);
         orbit = approach(orbit, cfg.camera && !reduced ? cfg.ratio(ORBIT) : 0, response);
-        if (animate) {
-            ringTicks += delta * 92 * cfg.ratio(RING_SPEED) * speed;
-            flowCycles += delta * (.12 + .57 * flow);
+        if (motionElapsed > 0) {
+            ringTicks += motionElapsed * 92 * cfg.ratio(RING_SPEED) * speed;
+            flowCycles += motionElapsed * (.12 + .57 * flow);
         }
     }
 

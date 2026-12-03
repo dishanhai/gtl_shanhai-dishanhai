@@ -38,6 +38,7 @@ internal class CaptureDemonstrationScreen(private val state: State) : KnowledgeC
     private val number = NumberFormat.getIntegerInstance()
 
     override fun init() {
+        font = KnowledgeTypography.font
         ArchiveEngineeringSvg.request()
         w = (width - if (full) 12 else 22).coerceAtMost(if (full) width else 582)
         h = (height - if (full) 12 else 16).coerceAtMost(if (full) height else 304)

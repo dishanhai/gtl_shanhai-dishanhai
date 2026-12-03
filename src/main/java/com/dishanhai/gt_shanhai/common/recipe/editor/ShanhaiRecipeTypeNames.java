@@ -57,8 +57,9 @@ public final class ShanhaiRecipeTypeNames {
 
     private static Map<String, String> loadZh(String namespace) {
         String resource = "assets/" + namespace + "/lang/zh_cn.json";
-        try (InputStream stream = ShanhaiRecipeTypeNames.class.getClassLoader()
-                .getResourceAsStream(resource)) {
+        try (InputStream stream = namespace.equals("gt_shanhai")
+                ? com.dishanhai.gt_shanhai.api.pack.TextAssetPack.openBuiltin("lang/zh_cn.json")
+                : ShanhaiRecipeTypeNames.class.getClassLoader().getResourceAsStream(resource)) {
             if (stream == null) return Map.of();
             JsonObject root = JsonParser.parseReader(
                     new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();

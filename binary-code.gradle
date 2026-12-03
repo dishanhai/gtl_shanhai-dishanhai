@@ -1,0 +1,85 @@
+// Store compiled JVM code together without changing any resource entry.
+def original = tasks.named('originalResourcesJar', Zip).flatMap { it.archiveFile }
+def isClass = { String path -> path.endsWith('.class') }
+def codeEntry = 'gtsh-code-v1.bin'
+
+def codeBin = tasks.register('packBinaryCode', Tar) {
+    dependsOn original
+    archiveFileName = codeEntry
+    destinationDirectory = layout.buildDirectory.dir('binary-code')
+    reproducibleFileOrder = true
+    preserveFileTimestamps = false
+    from(original.map { zipTree(it.asFile) }) {
+        include { isClass(it.path) }
+        includeEmptyDirs = false
+    }
+}
+
+def bundle = tasks.register('binaryCodeBuild', Zip) {
+    group = 'build'
+    description = 'Packages compiled classes as one BIN and preserves original resources.'
+    dependsOn original, codeBin
+    archiveBaseName = mod_id
+    archiveVersion = mod_version
+    archiveClassifier = 'binary-code'
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    reproducibleFileOrder = true
+    preserveFileTimestamps = false
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from(original.map { zipTree(it.asFile) }) { exclude { isClass(it.path) } }
+    from(codeBin.flatMap { it.archiveFile })
+}
+
+def external = providers.gradleProperty('binaryCodeArchive')
+def packed = external.map { file(it) }.orElse(bundle.flatMap { it.archiveFile }.map { it.asFile })
+def unpackCode = tasks.register('extractBinaryCode', Copy) {
+    if (!external.isPresent()) dependsOn bundle
+    from(packed.map { zipTree(it) }) { include codeEntry }
+    into layout.buildDirectory.dir('binary-code/restore')
+}
+
+def restored = tasks.register('restoreBinaryCodeJar', Zip) {
+    group = 'build'
+    description = 'Reconstructs a Forge-installable JAR from the binary-code bundle.'
+    dependsOn unpackCode
+    archiveBaseName = mod_id
+    archiveVersion = mod_version
+    archiveClassifier = 'binary-code-restored'
+    archiveExtension = 'jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    reproducibleFileOrder = true
+    preserveFileTimestamps = false
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from(packed.map { zipTree(it) }) { exclude codeEntry }
+    from(unpackCode.map { tarTree(new File(it.destinationDir, codeEntry)) })
+    doFirst {
+        new java.util.zip.ZipFile(packed.get()).withCloseable { zip ->
+            if (zip.getEntry(codeEntry) == null) throw new GradleException("Missing ${codeEntry} in ${packed.get()}")
+        }
+    }
+}
+
+tasks.register('verifyBinaryCodeBuild') {
+    group = 'verification'
+    description = 'Checks that only classes are moved and that all JAR entries restore byte-for-byte.'
+    dependsOn bundle, restored
+    doLast {
+        if (external.isPresent()) throw new GradleException('Verify the local build without -PbinaryCodeArchive.')
+        def hashes = { zip ->
+            zip.entries().findAll { !it.directory }.collectEntries { entry ->
+                [(entry.name): zip.getInputStream(entry).withCloseable {
+                    java.security.MessageDigest.getInstance('SHA-256').digest(it.bytes).encodeHex().toString()
+                }]
+            }
+        }
+        def input = new java.util.zip.ZipFile(original.get().asFile).withCloseable(hashes)
+        def output = new java.util.zip.ZipFile(restored.get().archiveFile.get().asFile).withCloseable(hashes)
+        def distributed = new java.util.zip.ZipFile(bundle.get().archiveFile.get().asFile).withCloseable(hashes)
+        def resources = input.findAll { path, digest -> !isClass(path) }
+        if (resources.size() == input.size() || !distributed.remove(codeEntry) || distributed != resources || input != output) {
+            throw new GradleException('Binary-code bundle did not preserve the original JAR entries.')
+        }
+        logger.lifecycle('Verified {} compiled classes and {} unchanged resource entries.',
+                input.size() - resources.size(), resources.size())
+    }
+}

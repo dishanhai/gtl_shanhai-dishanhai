@@ -26,6 +26,7 @@ public enum StellarEvolutionJadeProvider implements IBlockComponentProvider, ISe
 
     private static final ResourceLocation UID = new ResourceLocation("gt_shanhai", "stellar_evolution");
     static final String DATA = "gtShanhaiStellarEvolution";
+    static final String HARVEST = "lastHarvest";
     private static final String TEXT = "gt_shanhai.star_lifter.evolution.";
 
     @Override public ResourceLocation getUid() { return UID; }
@@ -36,7 +37,11 @@ public enum StellarEvolutionJadeProvider implements IBlockComponentProvider, ISe
                 || !(accessor.getBlockEntity() instanceof MetaMachineBlockEntity be)
                 || !(be.getMetaMachine() instanceof StarLifterControllerMachine machine)) return;
         var summary = machine.stellarEvolutionSummary(level);
-        if (!summary.isEmpty()) data.put(DATA, summary);
+        if (!summary.isEmpty()) {
+            var receipt = machine.stellarLastHarvest(level);
+            if (!receipt.isEmpty()) summary.put(HARVEST, receipt);
+            data.put(DATA, summary);
+        }
     }
 
     @Override

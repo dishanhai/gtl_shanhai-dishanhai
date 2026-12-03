@@ -192,6 +192,10 @@ public class GTDishanhaiMod {
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, com.dishanhai.gt_shanhai.config.DShanhaiConfig.COMMON_SPEC, "gt_shanhai/gt_shanhai-common.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER,
                 com.dishanhai.gt_shanhai.config.StellarLegacyServerConfig.SPEC, "gt_shanhai-stellar-legacy.toml");
+        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER,
+                com.dishanhai.gt_shanhai.common.culture.CultureServerConfig.SPEC, "gt_shanhai-culture.toml");
+        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER,
+                com.dishanhai.gt_shanhai.common.personnel.PersonnelReportConfig.SPEC, "gt_shanhai-personnel.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT,
                 com.dishanhai.gt_shanhai.config.GuixuClientConfig.SPEC, "gt_shanhai/guixu-client.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT,
@@ -221,6 +225,8 @@ public class GTDishanhaiMod {
 
         // 配方库缓存数据包：把 DShanhaiRecipeCache 落盘的 json 常驻注入成数据包，vanilla 原生加载
         bus.addListener(com.dishanhai.gt_shanhai.common.recipe.DShanhaiRecipePackFinder::onAddPackFinders);
+        bus.addListener(com.dishanhai.gt_shanhai.api.pack.TextAssetPack::addPack);
+        bus.addListener(com.dishanhai.gt_shanhai.common.recipe.EmbeddedRecipeResources::addPack);
 
         DShanhaiFumos.init(bus);
         BLOCKS.register(bus);
@@ -242,6 +248,9 @@ public class GTDishanhaiMod {
 
         // 网络通道初始化
         com.dishanhai.gt_shanhai.network.ShanhaiNetwork.init();
+        com.dishanhai.gt_shanhai.common.culture.CultureNetwork.init();
+        com.dishanhai.gt_shanhai.common.culture.GuixuMemorialNetwork.init();
+        com.dishanhai.gt_shanhai.network.PersonnelNetwork.init();
         com.dishanhai.gt_shanhai.common.time.ShanhaiClockInit.init();
         com.dishanhai.gt_shanhai.common.recipe.editor.ShanhaiRecipeEditorFactory.register();
         LOGGER.info("ShanhaiNetwork.init() 完成");

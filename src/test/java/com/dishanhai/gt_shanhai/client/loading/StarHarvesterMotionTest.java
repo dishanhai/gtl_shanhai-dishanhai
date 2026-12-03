@@ -8,6 +8,18 @@ import java.util.EnumSet;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StarHarvesterMotionTest {
+    @Test void thePresentationClockUsesElapsedTimeEvenAtVeryLowFrameRates() {
+        var cfg = new StarHarvesterSettings();
+        var fast = new StarHarvesterMotion();
+        var slow = new StarHarvesterMotion();
+        for (long now = 1; now <= 1_000_000_001L; now += 10_000_000L) {
+            fast.update(now, cfg, null, 0, 1, true, false, 0, 0);
+        }
+        slow.update(1, cfg, null, 0, 1, true, false, 0, 0);
+        slow.update(1_000_000_001L, cfg, null, 0, 1, true, false, 0, 0);
+        assertEquals(fast.introTime, slow.introTime, 1e-9);
+        assertEquals(fast.seconds, slow.seconds, 1e-9);
+    }
     @Test
     void walksThroughAllStatesWithContinuousMotion() {
         var config = new StarHarvesterSettings();

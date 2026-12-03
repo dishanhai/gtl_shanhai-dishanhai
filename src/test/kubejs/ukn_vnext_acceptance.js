@@ -207,9 +207,10 @@ ClientEvents.tick(() => {
             break
         case 8:
             check(paneAction(screen,field(screen,'list'),id=>String(id).includes('dimension=department')),'queue department filter')
-            check(new Set(field(screen,'pending')).size()===1 && new Set(field(screen,'applied')).size()===0,'pending selection is isolated from applied filters')
+            check(new Set(field(field(screen,'draft'),'conditions')).size()===1 &&
+                new Set(field(field(screen,'applied'),'conditions')).size()===0,'pending selection is isolated from applied filters')
             shot(client,'facets')
-            check(clickWidget(screen,'facet.apply'),'apply filter selection')
+            check(clickWidget(screen,'facet.apply_count'),'apply filter selection')
             check(new Set(field(field(archive,'pages'),'productFilters')).size()===1,'archive receives the committed filter')
             break
         case 9:
@@ -414,9 +415,10 @@ ClientEvents.tick(() => {
                 String(id).includes('heavy_industries')),'preview filter by department')
             check(paneAction(screen,field(screen,'list'),id=>String(id).includes('dimension=knowledge_level') &&
                 String(id).includes('value=K3')),'combine with technology level')
-            check(new Set(field(screen,'pending')).size() === 2 && new Set(field(screen,'applied')).size() === 0 &&
-                Number(field(screen,'matches')) >= 1200,'combined preview counts real dossiers before applying')
-            check(clickWidget(screen,'facet.apply'),'apply the combined filters')
+            check(new Set(field(field(screen,'draft'),'conditions')).size() === 2 &&
+                new Set(field(field(screen,'applied'),'conditions')).size() === 0 &&
+                field(field(screen,'preview'),'matches').size() >= 1200,'combined preview counts real dossiers before applying')
+            check(clickWidget(screen,'facet.apply_count'),'apply the combined filters')
             break
         case 29:
             check(new Set(field(field(archive,'guide'),'filters')).size() === 2,'the expanded tree retains both constraints')

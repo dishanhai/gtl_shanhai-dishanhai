@@ -9,6 +9,10 @@ plugins {
 
 version = mod_version
 
+if (providers.gradleProperty('shanhaiBuildDir').isPresent()) {
+    layout.buildDirectory.set(file(providers.gradleProperty('shanhaiBuildDir').get()))
+}
+
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)
     withSourcesJar()
@@ -28,6 +32,13 @@ kotlin {
     }
 }
 
+// Kotlin 2.2.21 can fail restoring incremental class backups on Windows.
+if (System.getProperty('os.name').startsWith('Windows')) {
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+        incremental = false
+    }
+}
+
 base {
     archivesName = mod_id
 }
@@ -35,6 +46,7 @@ base {
 sourceSets.main.resources { setSrcDirs(['src/main/resources', 'src/generated/resources']) }
 apply from: 'recipe-bin.gradle'
 apply from: 'gtbss.gradle'
+apply from: 'text-bin.gradle'
 
 configurations {
     starLifterWasmCompiler
@@ -111,7 +123,16 @@ def shBetterUiJar = requestedUiJar ? file(requestedUiJar)
 
 def shCommonLibName = 'sh-common-lib-forge-1.20.1'
 def shCommonLibDir = file('../SH-Common-Lib/forge-1.20.1/build/libs')
-def shCommonLib = latestForgeJar(shCommonLibDir, ~/^sh-common-lib-forge-1[.]20[.]1-([0-9]+[.][0-9]+[.][0-9]+)[.]jar$/)
+def commonJarPattern = ~/^sh-common-lib-forge-1[.]20[.]1-([0-9]+[.][0-9]+[.][0-9]+)[.]jar$/
+def requestedCommonJar = findProperty('shCommonLibJar')?.with { file(it) }
+def shCommonLib = latestForgeJar(shCommonLibDir, commonJarPattern)
+if (requestedCommonJar) {
+    def match = requestedCommonJar.name =~ commonJarPattern
+    if (!requestedCommonJar.isFile() || !match.matches()) {
+        throw new GradleException("Expected a versioned SH-Common-Lib Forge 1.20.1 JAR: ${requestedCommonJar}")
+    }
+    shCommonLib = [jar: requestedCommonJar, version: org.gradle.util.internal.VersionNumber.parse(match.group(1))]
+}
 def shCommonLibGroup = 'local.shanhai'
 
 repositories {
@@ -119,7 +140,7 @@ repositories {
     if (shCommonLib) {
         // 只暴露原始坐标，映射后的坐标交回 ForgeGradle 自己的仓库。
         flatDir {
-            dirs shCommonLibDir
+            dirs shCommonLib.jar.parentFile
             content { includeVersion shCommonLibGroup, shCommonLibName, shCommonLib.version.toString() }
         }
     }
@@ -202,6 +223,8 @@ if (cachedMcVersionJson.isFile() && !mcMetaOut.isFile()) {
     java.nio.file.Files.copy(cachedMcVersionJson.toPath(), mcMetaOut.toPath())
 }
 
+def shanhaiMixinConfigs = 'gt_shanhai.mixin.json,gt_shanhai.minecraft.mixin.json,gt_shanhai.gtceu.mixin.json,gt_shanhai.gtlcore.mixin.json,gt_shanhai.gtladditions.mixin.json,gt_shanhai.ae2.mixin.json,gt_shanhai.ae2addons.mixin.json,gt_shanhai.jei.mixin.json,gt_shanhai.ftb.mixin.json,gt_shanhai.ldlib.mixin.json,gt_shanhai.guideme.mixin.json,gt_shanhai.optional.mixin.json,gt_shanhai.enhancedcore.mixin.json,gt_shanhai.replay.mixin.json'
+
 minecraft {
     mappings channel: mappings_channel, version: "${mappings_version}-${minecraft_version}"
     accessTransformer = file('src/main/resources/META-INF/accesstransformer.cfg')
@@ -216,6 +239,11 @@ minecraft {
             workingDirectory file('run')
             property 'forge.logging.console.level', 'debug'
             mods { gt_shanhai { source sourceSets.main } }
+        }
+        configureEach {
+            if (providers.gradleProperty('eeccDev').map { it.toBoolean() }.getOrElse(false))
+                property 'gt_shanhai.eecc.dev', 'true'
+            shanhaiMixinConfigs.split(',').each { args '--mixin.config', it }
         }
     }
 }
@@ -289,6 +317,13 @@ def verifyShanhaiJarClasses = { File artifact ->
     def zip = new java.util.zip.ZipFile(artifact)
     try {
         def configs = zip.entries().findAll { it.name.endsWith('.mixin.json') }
+        def metadata = zip.getInputStream(zip.getEntry('META-INF/MANIFEST.MF')).withCloseable {
+            new java.util.jar.Manifest(it)
+        }
+        def registered = metadata.mainAttributes.getValue('MixinConfigs')?.tokenize(',')?.toSet()
+        if (registered != configs.collect { it.name }.toSet()) {
+            throw new GradleException("山海 JAR 的 MixinConfigs 與內含設定不一致：${artifact.name}")
+        }
         configs.each { entry ->
             def config
             zip.getInputStream(entry).withCloseable { input -> config = new groovy.json.JsonSlurper().parse(input, 'UTF-8') }
@@ -319,6 +354,12 @@ tasks.register('verifyModJar') {
     }
 }
 
+def networkProtocol = providers.fileContents(layout.projectDirectory.file(
+        'src/main/java/com/dishanhai/gt_shanhai/network/ShanhaiNetwork.java')).asText.map { text ->
+    def protocol = text =~ /(?m)^\s*private static final String PROTOCOL_VERSION = "(\d+)";$/
+    if (!protocol.find()) throw new GradleException('Cannot read the GTSH network protocol')
+    protocol.group(1)
+}
 jar {
     archiveClassifier = 'raw'
     finalizedBy 'reobfJar'
@@ -343,7 +384,8 @@ jar {
                 'Implementation-Title'    : mod_name,
                 'Implementation-Version'  : mod_version,
                 'Implementation-Vendor'   : mod_authors,
-                'MixinConfigs'            : 'gt_shanhai.mixin.json,gt_shanhai.minecraft.mixin.json,gt_shanhai.gtceu.mixin.json,gt_shanhai.gtlcore.mixin.json,gt_shanhai.gtladditions.mixin.json,gt_shanhai.ae2.mixin.json,gt_shanhai.ae2addons.mixin.json,gt_shanhai.jei.mixin.json,gt_shanhai.ftb.mixin.json,gt_shanhai.ldlib.mixin.json,gt_shanhai.guideme.mixin.json,gt_shanhai.optional.mixin.json,gt_shanhai.enhancedcore.mixin.json,gt_shanhai.replay.mixin.json',
+                'MixinConfigs'            : shanhaiMixinConfigs,
+                'GTSH-Network-Protocol'   : networkProtocol.get(),
         ])
     }
     doLast {
@@ -377,6 +419,8 @@ tasks.register('devJar', Jar) {
     dependsOn classes
     archiveClassifier = 'dev'
     from sourceSets.main.output
+    manifest.attributes('MixinConfigs': shanhaiMixinConfigs)
+    doLast { verifyShanhaiJarClasses(archiveFile.get().asFile) }
 }
 
 tasks.register('releaseJar', Copy) {
@@ -387,6 +431,11 @@ tasks.register('releaseJar', Copy) {
 }
 
 tasks.named('build') { dependsOn 'devJar', 'releaseJar' }
+apply from: 'original-resources.gradle'
+apply from: 'binary-code.gradle'
+apply from: 'easter-eggs.gradle'
+
+apply from: 'early-genesis.gradle'
 
 tasks.register('precompileUgb', JavaExec) {
     group = 'build'
@@ -401,6 +450,15 @@ tasks.register('precompileUgb', JavaExec) {
         args providers.gradleProperty('guideDocuments').get().split(',')
     }
 }
+
+tasks.register('shaderProgramCacheGpuProbe', JavaExec) {
+    group = 'verification'
+    description = 'Measures OpenGL program BIN size, cache hits, and invalidation using production shaders.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.dishanhai.gt_shanhai.client.renderer.ShaderProgramCacheGpuProbe'
+}
+
 
 tasks.register('kerrGpuProbe', JavaExec) {
     group = 'verification'
@@ -459,6 +517,36 @@ tasks.register('starLifterMaterialGpuProbe', JavaExec) {
     mainClass = 'com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterMaterialGpuProbe'
 }
 
+tasks.register('stellarSpectrumGpuProbe', JavaExec) {
+    group = 'verification'
+    description = 'Renders eight four-ring Star Lifter stages and records comparable GPU frame samples.'
+    dependsOn tasks.named('testClasses')
+    def baseline = providers.gradleProperty('stellarCaptureBaseline').orNull
+    def report = providers.gradleProperty('stellarCaptureReport').getOrElse(baseline == null
+            ? 'build/reports/stellar-spectrum' : 'build/reports/stellar-spectrum/controlled-baseline')
+    classpath = baseline == null ? sourceSets.test.runtimeClasspath : files(baseline) + sourceSets.test.runtimeClasspath
+    mainClass = 'com.dishanhai.gt_shanhai.client.renderer.preview.StellarSpectrumGpuProbe'
+    systemProperty 'stellar.capture.baseline', baseline != null
+    systemProperty 'stellar.capture.report', report
+    systemProperty 'stellar.capture.width', providers.gradleProperty('stellarCaptureWidth').getOrElse('3840')
+    systemProperty 'gt_shanhai.starLifter.profile', file(report + '/shdt-gpu.csv').absolutePath
+    systemProperty 'gt_shanhai.starLifter.profileStride', 1
+}
+
+tasks.register('stellarCoronaGpuProbe', JavaExec) {
+    group = 'verification'
+    description = 'Renders the production corona, compares optical modes and records LOD and SHDT samples.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.dishanhai.gt_shanhai.client.renderer.preview.StellarSpectrumGpuProbe'
+    def report = providers.gradleProperty('coronaCaptureReport').getOrElse('build/reports/stellar-corona')
+    systemProperty 'stellar.capture.corona', true
+    systemProperty 'stellar.capture.report', report
+    systemProperty 'stellar.capture.width', providers.gradleProperty('coronaCaptureWidth').getOrElse('1920')
+    systemProperty 'gt_shanhai.starLifter.profile', file(report + '/shdt-gpu.csv').absolutePath
+    systemProperty 'gt_shanhai.starLifter.profileStride', 1
+}
+
 tasks.register('starHarvesterLoadingGpuProbe', JavaExec) {
     group = 'verification'
     description = 'Checks the production loading background in a hidden OpenGL context.'
@@ -468,6 +556,8 @@ tasks.register('starHarvesterLoadingGpuProbe', JavaExec) {
     maxHeapSize = providers.gradleProperty('starHarvesterProbeHeap').getOrElse('128m')
     systemProperty 'harvester.frames', providers.gradleProperty('starHarvesterProbeFrames').getOrElse('100')
     systemProperty 'harvester.soakSeconds', providers.gradleProperty('starHarvesterSoakSeconds').getOrElse('0')
+    systemProperty 'harvester.composite', providers.gradleProperty('starHarvesterProbeComposite').getOrElse('')
+    systemProperty 'harvester.report', providers.gradleProperty('starHarvesterProbeReport').getOrElse('build/reports/star-harvester-loading')
 }
 
 tasks.register('stellarResearchGpuProbe', JavaExec) {
@@ -477,6 +567,14 @@ tasks.register('stellarResearchGpuProbe', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.dishanhai.gt_shanhai.client.loading.StellarResearchGpuProbe'
     systemProperty 'stellarResearch.baseline', providers.gradleProperty('stellarResearchBaselineShader').getOrElse('')
+}
+
+tasks.register('stellarBackgroundGpuProbe', JavaExec) {
+    group = 'verification'
+    description = 'Verifies the production stellar observation background in a hidden OpenGL context.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.dishanhai.gt_shanhai.client.loading.StellarBackgroundGpuProbe'
 }
 
 tasks.register('engineeringRecipeGpuProbe', JavaExec) {
@@ -540,7 +638,7 @@ tasks.register('verifyShBetterUiDependency') {
         }
         logger.lifecycle('SH-Better-UI Forge dev JAR: {}', shBetterUiJar)
         if (!shCommonLib) {
-            throw new GradleException("Build a SH-Common-Lib Forge 1.20.1 JAR in ${shCommonLibDir}.")
+            throw new GradleException("Build a SH-Common-Lib Forge 1.20.1 JAR in ${shCommonLibDir} or pass -PshCommonLibJar=<jar>.")
         }
         logger.lifecycle('SH-Common-Lib Forge JAR: {}', shCommonLib.jar)
         new java.util.zip.ZipFile(shBetterUiJar).withCloseable { jar ->
@@ -555,6 +653,19 @@ tasks.register('verifyShBetterUiDependency') {
             def kernelPackage = 'com/dishanhai/sh_better_ui/kernel/api'
             if (['UIApis', 'UIModule', 'ScreenService', 'AppearanceService'].any { jar.getEntry("${kernelPackage}/${it}.class") == null }) {
                 throw new GradleException("The shop requires the Forge SH-Better-UI ${sh_better_ui_version} dev JAR with Unified UI Kernel.")
+            }
+            if (['GraphTopology', 'GraphLayout', 'GraphRouting', 'GraphMotion',
+                 'GraphGeometry$Box', 'GraphGeometry$Index', 'GraphGeometry$Point'].any {
+                jar.getEntry("${kernelPackage}/graph/${it}.class") == null
+            }) {
+                throw new GradleException("Build SH-Better-UI ${sh_better_ui_version} or newer with the UUK graph API for both devJar and releaseJar.")
+            }
+            if (jar.getEntry("${kernelPackage}/layout/WorkspaceColumns.class") == null) {
+                throw new GradleException("UKN requires the SH-Better-UI ${sh_better_ui_version} workspace layout API.")
+            }
+            if (jar.getEntry("${kernelPackage}/tooltip/TooltipPositionResolver.class") == null
+                    || jar.getEntry("${uiPackage}/gui/tooltip/TooltipSurface.class") == null) {
+                throw new GradleException("Build SH-Better-UI with the UUK Tooltip API or select its dev JAR with -PshBetterUiJar.")
             }
         }
     }

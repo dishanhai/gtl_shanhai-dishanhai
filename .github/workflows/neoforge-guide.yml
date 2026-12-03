@@ -1,0 +1,65 @@
+name: Verify UGE (NeoForge 1.21.1)
+
+on:
+  workflow_dispatch:
+    inputs:
+      shbui_ref:
+        description: 'Full SH-Better-UI commit SHA for NeoForge 1.21.1'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  neoforge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check the replay reference
+        env:
+          SHBUI_REF: ${{ inputs.shbui_ref }}
+        run: '[[ "$SHBUI_REF" =~ ^[0-9a-f]{40}$ ]]'
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: GTSH
+          persist-credentials: false
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: dishanhai/SH-Better-UI
+          ref: ${{ inputs.shbui_ref }}
+          path: SH-Better-UI
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Build the NeoForge UI and guide modules
+        run: |
+          bash GTSH/gradlew --no-daemon --console=plain -p SH-Better-UI/neoforge-1.21.1 jar
+          ui_version="$(sed -n 's/^mod_version=//p' SH-Better-UI/neoforge-1.21.1/gradle.properties | tr -d '\r')"
+          ui_jar="$PWD/SH-Better-UI/neoforge-1.21.1/build/libs/sh_better_ui-neoforge-1.21.1-$ui_version.jar"
+          test -f "$ui_jar"
+          bash GTSH/gradlew --no-daemon --console=plain -p GTSH/neoforge-1.21.1 check jar "-PshBetterUiNeoJar=$ui_jar"
+          jars=(GTSH/neoforge-1.21.1/build/libs/uge-neoforge-1.21.1-*.jar)
+          test "${#jars[@]}" -eq 1
+          test -f "${jars[0]}"
+          mkdir -p GTSH/build/ci-neoforge-artifacts
+          cp "${jars[0]}" GTSH/build/ci-neoforge-artifacts/
+          {
+            printf 'loader=NeoForge 1.21.1\nstatus=build-verified\nclient_smoke=not-run\n'
+            printf 'gtsh_ref=%s\nshbui_ref=%s\n' "$(git -C GTSH rev-parse HEAD)" "$(git -C SH-Better-UI rev-parse HEAD)"
+            sha256sum -- "${jars[0]}" "${ui_jar#"$PWD/"}"
+          } > GTSH/build/ci-neoforge-artifacts/build-manifest.txt
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: uge-neoforge-1.21.1-build-verified
+          path: GTSH/build/ci-neoforge-artifacts/
+          if-no-files-found: error
+          retention-days: 14

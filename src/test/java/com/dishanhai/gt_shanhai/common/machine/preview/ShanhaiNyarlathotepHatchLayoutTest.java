@@ -45,7 +45,7 @@ class ShanhaiNyarlathotepHatchLayoutTest {
 
     @Test void registrationUsesLocalLayoutInsteadOfOpeningAllRemoteCasings() throws Exception {
         String source = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/common/machine/preview/ShanhaiNyarlathotepPreviewStructure.java"));
-        assertTrue(source.contains("ShanhaiNyarlathotepHatchLayout.withLocalHatches"));
+        assertTrue(source.contains("ShanhaiNyarlathotepHatchLayout.markLocalHatches"));
         assertFalse(source.contains("symbol == 'O'"));
         assertTrue(source.contains("case 'b':"));
     }

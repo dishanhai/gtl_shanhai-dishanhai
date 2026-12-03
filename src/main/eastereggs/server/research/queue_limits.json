@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "category": "research",
+  "department": "imagination_technology",
+  "rarity": "daily",
+  "pool": "stellar_research",
+  "group": "stellar_research",
+  "group_cooldown_ticks": 200,
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_research",
+    "target": "parallel_queue"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.research.queue_limits.title",
+    "content": "gt_shanhai.culture.event.research.queue_limits.content",
+    "dismissible": true
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "category": "entity",
+  "department": "culture_development",
+  "rarity": "unique",
+  "pool": "achievement",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_legacy",
+    "target": "villager"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.achievement_events.villager_share.title",
+    "content": "gt_shanhai.culture.event.achievement_events.villager_share.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/culture_development.svg",
+    "animation": "orbit",
+    "duration_ticks": 120
+  },
+  "probability": 1.0,
+  "actions": [
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/villager_share"
+    }
+  ]
+}

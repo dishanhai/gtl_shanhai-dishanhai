@@ -1,66 +1,86 @@
 {
-  "lock": 0.9,
-  "exit": 0.94,
+  "lock": 0.88,
+  "exit": 0.91,
   "tracks": [
     {
-      "layer": "central_axis",
-      "start": 0.04,
-      "end": 0.26,
-      "reveal": "vertical",
-      "x": 0,
+      "layer": "positive_boundary",
+      "start": 0.0,
+      "end": 0.47,
+      "reveal": "sweep",
+      "x": 32,
       "y": 0,
       "rotation": 0,
-      "scale": 0.95
+      "scale": 1.06
     },
     {
-      "layer": "core",
-      "start": 0.18,
-      "end": 0.43,
+      "layer": "negative_boundary",
+      "start": 0.057,
+      "end": 0.527,
+      "reveal": "sweep",
+      "x": -32,
+      "y": 0,
+      "rotation": 0,
+      "scale": 1.06
+    },
+    {
+      "layer": "hope_sequence",
+      "start": 0.114,
+      "end": 0.584,
+      "reveal": "center",
+      "x": 32,
+      "y": 0,
+      "rotation": 0,
+      "scale": 1.06
+    },
+    {
+      "layer": "law_frame",
+      "start": 0.171,
+      "end": 0.641,
+      "reveal": "center",
+      "x": -32,
+      "y": 0,
+      "rotation": 0,
+      "scale": 1.06
+    },
+    {
+      "layer": "superstring",
+      "start": 0.228,
+      "end": 0.698,
+      "reveal": "sweep",
+      "x": 32,
+      "y": 0,
+      "rotation": 0,
+      "scale": 1.06
+    },
+    {
+      "layer": "counterstring",
+      "start": 0.285,
+      "end": 0.755,
+      "reveal": "sweep",
+      "x": -32,
+      "y": 0,
+      "rotation": 0,
+      "scale": 1.06
+    },
+    {
+      "layer": "axis_and_nodes",
+      "start": 0.342,
+      "end": 0.812,
+      "reveal": "center",
+      "x": 32,
+      "y": 0,
+      "rotation": 0,
+      "scale": 1.06
+    },
+    {
+      "layer": "accent",
+      "start": 0.399,
+      "end": 0.869,
       "reveal": "center",
       "x": 0,
       "y": 0,
       "rotation": 0,
-      "scale": 0.48
-    },
-    {
-      "layer": "outer_frame",
-      "start": 0.3,
-      "end": 0.69,
-      "reveal": "sweep",
-      "x": 0,
-      "y": 0,
-      "rotation": 3,
-      "scale": 0.9
-    },
-    {
-      "layer": "secondary_orbit",
-      "start": 0.35,
-      "end": 0.71,
-      "reveal": "vertical",
-      "x": 0,
-      "y": 0,
-      "rotation": -5,
-      "scale": 0.87
-    },
-    {
-      "layer": "primary_orbit",
-      "start": 0.42,
-      "end": 0.82,
-      "reveal": "sweep",
-      "x": 0,
-      "y": 0,
-      "rotation": -12,
-      "scale": 0.82
-    },
-    {
-      "layer": "accent",
-      "start": 0.55,
-      "end": 0.85,
-      "reveal": "right",
-      "x": 0,
-      "y": 0,
-      "rotation": 4,
-      "scale": 1
+      "scale": 0.8
     }
   ]
 }

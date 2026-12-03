@@ -69,6 +69,7 @@ public class DShanhaiJadePlugin implements IWailaPlugin {
         reg.registerBlockComponent(StellarEvolutionJadeProvider.INSTANCE, StellarTierBlock.class);
         reg.registerBlockComponent(StellarEvolutionJadeProvider.INSTANCE, StarLifterShellBlock.class);
         reg.registerBlockComponent(GuixuEnergyTelemetryProvider.INSTANCE, MetaMachineBlock.class);
+        reg.addTooltipCollectedCallback(100, GuixuEnergyTelemetryProvider.INSTANCE::collect);
         reg.addTooltipCollectedCallback(PrimordialRecipeThreadsOverlay.INSTANCE);
         reg.addAfterRenderCallback(PrimordialRecipeThreadsOverlay.INSTANCE);
         reg.registerBlockComponent(PrimordialRecipeThreadsProvider.INSTANCE, MetaMachineBlock.class);

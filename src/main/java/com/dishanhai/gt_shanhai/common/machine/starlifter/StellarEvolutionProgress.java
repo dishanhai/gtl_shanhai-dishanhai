@@ -10,7 +10,7 @@ import java.util.Map;
 
 import static java.math.BigInteger.ONE;
 
-final class StellarEvolutionProgress {
+public final class StellarEvolutionProgress {
     static final BigInteger MAX_YIELD_MULTIPLIER = BigInteger.valueOf(64);
     static final int MAX_QUEUE = 32;
     record ResearchOrder(String id, int levels) {}
@@ -21,6 +21,7 @@ final class StellarEvolutionProgress {
     private int stage;
     private long revision;
     private boolean queuePaused;
+    private BigInteger queueReserve = BigInteger.ZERO;
 
     StellarEvolutionProgress() { this(new StellarResearchLedger(), 0, Map.of(), 0); }
 
@@ -41,6 +42,7 @@ final class StellarEvolutionProgress {
     Map<String, Integer> technologies() { return Map.copyOf(technologies); }
     List<ResearchOrder> queue() { return List.copyOf(queue); }
     boolean queuePaused() { return queuePaused; }
+    BigInteger queueReserve() { return queueReserve; }
     CompoundTag promotions() { return promotions; }
     void restorePromotions(CompoundTag saved) { promotions = saved; }
 
@@ -53,6 +55,14 @@ final class StellarEvolutionProgress {
     }
 
     void restoreQueuePause(boolean paused) { queuePaused = paused; }
+    void restoreQueueReserve(BigInteger reserve) { queueReserve = reserve; }
+
+    boolean setQueueReserve(BigInteger reserve, long expectedRevision) {
+        if (revision != expectedRevision || reserve.signum() < 0 || reserve.equals(queueReserve)) return false;
+        queueReserve = reserve;
+        revision++;
+        return true;
+    }
 
     boolean setQueuePaused(boolean paused, long expectedRevision) {
         if (revision != expectedRevision || queuePaused == paused) return false;
@@ -74,6 +84,7 @@ final class StellarEvolutionProgress {
         var result = new StellarEvolutionProgress(balance, Math.max(stage, grant.stage()), levels, revision + 1);
         queue.forEach(result::restoreQueue);
         result.restoreQueuePause(queuePaused);
+        result.restoreQueueReserve(queueReserve);
         result.restorePromotions(promotions.copy());
         return result;
     }
@@ -99,22 +110,37 @@ final class StellarEvolutionProgress {
     }
 
     boolean processQueue(StellarEvolutionRules rules, StellarStructureTiers structure) {
-        if (queuePaused) return false;
+        return processQueue(rules, structure, null);
+    }
+
+    boolean processQueue(StellarEvolutionRules rules, StellarStructureTiers structure, StellarExperimentBook experiments) {
+        return processQueueWithReceipt(rules, structure, experiments).changed();
+    }
+
+    record QueueSettlement(boolean changed, String technology) {
+        private static final QueueSettlement NO_CHANGE = new QueueSettlement(false, null);
+        private static final QueueSettlement DISCARDED = new QueueSettlement(true, null);
+    }
+
+    QueueSettlement processQueueWithReceipt(StellarEvolutionRules rules, StellarStructureTiers structure,
+                                           StellarExperimentBook experiments) {
+        if (queuePaused) return QueueSettlement.NO_CHANGE;
         for (int i = 0; i < queue.size(); i++) {
             var order = queue.get(i);
             var tech = rules.technologies().get(order.id());
             if (tech == null || tech.growth() == 0 && level(order.id()) > 0) {
                 queue.remove(i);
                 revision++;
-                return true;
+                return QueueSettlement.DISCARDED;
             }
-            int bought = research(rules, structure, order.id(), order.levels(), revision);
+            int bought = research(rules, structure, order.id(), order.levels(), revision,
+                    ledger.available().subtract(queueReserve).max(BigInteger.ZERO), experiments);
             if (bought == 0) continue;
             if (bought == order.levels()) queue.remove(i);
             else queue.set(i, new ResearchOrder(order.id(), order.levels() - bought));
-            return true;
+            return new QueueSettlement(true, order.id());
         }
-        return false;
+        return QueueSettlement.NO_CHANGE;
     }
 
     int operatingStage(StellarEvolutionRules rules, StellarStructureTiers structure) {
@@ -124,12 +150,26 @@ final class StellarEvolutionProgress {
         return -1;
     }
 
-    boolean promote(StellarEvolutionRules rules, StellarStructureTiers structure, long expectedRevision) {
-        if (revision != expectedRevision || stage >= rules.stages().size() - 1) return false;
+    private boolean hasPrerequisites(StellarEvolutionRules.Technology technology) {
+        return technology.prerequisites().stream().allMatch(id -> level(id) > 0);
+    }
+
+    boolean hasPromotionResearch(StellarEvolutionRules rules, StellarEvolutionRules.Stage target) {
+        String id = target.prerequisite();
+        return level(id) > 0 && hasPrerequisites(rules.technologies().get(id));
+    }
+
+    boolean canPromote(StellarEvolutionRules rules, StellarStructureTiers structure) {
+        if (stage >= rules.stages().size() - 1) return false;
         var target = rules.stages().get(stage + 1);
-        if (level(target.prerequisite()) == 0 || !structure.certifies(target) || !ledger.spend(target.cost())) {
-            return false;
-        }
+        return hasPromotionResearch(rules, target) && structure.certifies(target)
+                && ledger.available().compareTo(target.cost()) >= 0;
+    }
+
+    boolean promote(StellarEvolutionRules rules, StellarStructureTiers structure, long expectedRevision) {
+        if (revision != expectedRevision || !canPromote(rules, structure)) return false;
+        var target = rules.stages().get(stage + 1);
+        if (!ledger.spend(target.cost())) return false;
         var result = StellarEvolutionTerminalData.stageEffects(rules, stage + 1, stage);
         result.putInt("previousStage", stage);
         result.putLong("previousCap", rules.stages().get(stage).parallel());
@@ -143,18 +183,27 @@ final class StellarEvolutionProgress {
     }
 
     int research(StellarEvolutionRules rules, StellarStructureTiers structure, String id, int requested, long expectedRevision) {
+        return research(rules, structure, id, requested, expectedRevision, null);
+    }
+
+    int research(StellarEvolutionRules rules, StellarStructureTiers structure, String id, int requested, long expectedRevision,
+                 StellarExperimentBook experiments) {
+        return research(rules, structure, id, requested, expectedRevision, ledger.available(), experiments);
+    }
+
+    private int research(StellarEvolutionRules rules, StellarStructureTiers structure, String id, int requested,
+                         long expectedRevision, BigInteger budget, StellarExperimentBook experiments) {
         var tech = rules.technologies().get(id);
-        if (revision != expectedRevision || tech == null || requested <= 0
-                || tech.prerequisites().stream().anyMatch(dependency -> level(dependency) == 0)) return 0;
+        if (revision != expectedRevision || tech == null || requested <= 0 || !hasPrerequisites(tech)) return 0;
         int operating = operatingStage(rules, structure);
-        if (operating < tech.stage()) return 0;
+        if (operating < tech.stage() || !rules.tasks().permits(rules, this, structure, id, experiments)) return 0;
         if (tech.growth() > 0 && tech.effect().equals("parallel")) {
             requested = Math.min(requested, usefulParallelLevels(
                     StellarEvolutionRuntime.theoretical(rules, this, structure, operating),
                     rules.stages().get(operating).parallel(), tech.bonus()));
         }
         int current = level(id);
-        int count = tech.affordable(current, requested, ledger.available());
+        int count = tech.affordable(current, requested, budget);
         if (count == 0 || !ledger.spend(tech.cost(current, count))) return 0;
         technologies.put(id, current + count);
         revision++;

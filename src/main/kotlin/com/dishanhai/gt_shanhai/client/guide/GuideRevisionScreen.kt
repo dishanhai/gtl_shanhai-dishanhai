@@ -26,6 +26,7 @@ internal class GuideRevisionScreen(private val previous: GuideDocument, private 
     private lateinit var pane: ArchivePane
 
     override fun init() {
+        font = KnowledgeTypography.font
         val left = if (width > 720) (width - 720) / 2 else 8
         val span = width - 2 * left
         pane = ArchivePane(font, title, { D.CYAN })

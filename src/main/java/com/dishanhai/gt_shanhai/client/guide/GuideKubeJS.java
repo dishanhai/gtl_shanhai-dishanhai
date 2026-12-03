@@ -19,6 +19,17 @@ public final class GuideKubeJS {
 
     private GuideKubeJS() {}
 
+    /** Add a versioned engineering archive through the existing client asset event. */
+    public static void engineeringArchive(GenerateClientAssetsEventJS event, String id, JsonObject archive) {
+        var asset = GuideId.parse(id);
+        var extension = new JsonObject();
+        extension.addProperty("schemaVersion", 1);
+        extension.add("archive", archive.deepCopy());
+        String path = "engineering/archives/" + asset.getPath();
+        if (path.endsWith(".json")) path = path.substring(0, path.length() - 5);
+        event.add(new ResourceLocation(asset.getNamespace(), path), extension);
+    }
+
     public static void json(GenerateClientAssetsEventJS event, String id, String language, JsonObject content) {
         var document = GuideId.parse(id);
         var asset = content.deepCopy();
@@ -35,6 +46,21 @@ public final class GuideKubeJS {
         String path = documentPath(document, language) + ".md";
         event.generator.add(new ResourceLocation(document.getNamespace(), path), () -> bytes);
         recordSource(event, document.getNamespace(), path, "markdown");
+    }
+
+    /** Register a standalone graph referenced by a guide component's src attribute. */
+    public static void graph(GenerateClientAssetsEventJS event, String id, String graphId, String title, JsonObject definition) {
+        var asset = GuideId.parse(id);
+        if (!graphId.matches("[a-zA-Z0-9_-]{1,80}")) throw new IllegalArgumentException("Invalid graph id: " + graphId);
+        var component = new JsonObject();
+        component.addProperty("type", "uge:flowchart");
+        component.addProperty("id", graphId);
+        component.addProperty("title", title);
+        component.add("graph", definition.deepCopy());
+        String path = "guide/graphs/" + asset.getPath();
+        if (path.endsWith(".json")) path = path.substring(0, path.length() - 5);
+        event.add(new ResourceLocation(asset.getNamespace(), path), component);
+        recordSource(event, asset.getNamespace(), path + ".json", "graph");
     }
 
     /** Register a vector asset through the same resource-pack priority and reload path as other guide media. */

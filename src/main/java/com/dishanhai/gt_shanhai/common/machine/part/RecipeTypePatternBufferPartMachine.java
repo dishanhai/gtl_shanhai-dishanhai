@@ -160,6 +160,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.function.IntPredicate;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -186,9 +188,9 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     private static final IGuiTexture WILDCARD_INPUT_ICON = new TextTexture("*");
     /**
      * 宿主倍率来源是多方聚合（万象核心、维护仓、其他来源及固定广播），不能只靠某一个来源的回调。
-     * 每 tick 重新读取聚合器，配合下面的两次一致防抖，来源上线后最多两个 tick 即可同步。
+     * 平稳时错峰读取，发现变化后下一 tick 复核，避免把交替跳变当作稳定倍率。
      */
-    private static final long OUTPUT_MULTIPLIER_HOST_CHECK_TICKS = 1L;
+    private static final long OUTPUT_MULTIPLIER_HOST_CHECK_TICKS = 5L;
     /**
      * 主机配方类型只服务红框告警，不参与发配数量。量子计算机每个成功推送会读两次，
      * 收集本身会展开全部配方类型。缓存 20 tick，告警最多晚 1 秒跟上主机切换。
@@ -280,6 +282,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     private int pendingDetectedForgeRecipeTypeFingerprint = Integer.MIN_VALUE;
     @Nullable
     private TickableSubscription outputMultiplierHostSyncSubscription;
+    private long outputMultiplierConfirmationTick = Long.MIN_VALUE;
     private static final String MOTHER_CIRCUITS_TAG = "gtShanhaiWildcardMotherCircuits";
     private static final String EXPANDED_CIRCUIT_TAG = "gtShanhaiWildcardMotherCircuitIdentity";
     private final int[] wildcardMotherCircuits;
@@ -295,6 +298,12 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     private final List<MEPatternBufferPartMachineBase.InternalSlot> extendedInternalSlots = new ArrayList<>();
     private final List<Integer> wildcardGlobalSlots = new ArrayList<>();
     private final Map<Integer, Integer> wildcardLocalSlots = new HashMap<>();
+    private final Map<CompoundTag, WildcardSlot> wildcardSlots = new LinkedHashMap<>();
+    private final BitSet activeWildcardSlots = new BitSet();
+    private final WildcardMotherExpansion[] wildcardMotherExpansions;
+    private long wildcardAddressSequence;
+    private long wildcardRecipeRevision = Long.MIN_VALUE;
+    private boolean wildcardCapacityLimited;
     @Persisted @DescSynced private boolean cloudEnabled;
     @Persisted private UUID cloudExecutorId = UUID.randomUUID();
     @DescSynced private String cloudStatus = "gui.gt_shanhai.stellar_cloud.disabled";
@@ -303,6 +312,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     private final Map<Integer, CloudSlot> cloudBySlot = new HashMap<>();
     private final Map<IPatternDetails, Integer> cloudPatternToSlot = new HashMap<>();
     private List<IPatternDetails> cloudPublishedPatterns = List.of();
+    private boolean cloudPublicationDirty;
     private StellarCloudSource cloudSource;
     private TickableSubscription cloudSubscription;
     private CompoundTag pendingCloudState = new CompoundTag();
@@ -310,17 +320,21 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     private boolean cloudRemovalHandled;
     private boolean suppressReplayRemovalDrops;
     private List<StellarCloudSource.Entry> cloudCandidates = List.of();
-    private final Map<UUID, List<StellarCloudPatterns.Template>> cloudCompiledTemplates = new HashMap<>();
+    private static final int CLOUD_CANDIDATES_PER_POLL = 64;
+    private final Map<UUID, CloudCompilation> cloudCompiledTemplates = new HashMap<>();
+    private final Map<CloudRecipeKey, List<ItemStack>> cloudLocalNormalRecipes = new HashMap<>();
+    private final Set<ResourceLocation> cloudLocalWildcardRecipes = new HashSet<>();
+    private boolean cloudLocalRecipesDirty = true;
     private Set<String> cloudHostTypes = Set.of();
     private long cloudScannedRevision = Long.MIN_VALUE;
     private long cloudMultiplierFingerprint = Long.MIN_VALUE;
     private int cloudScanCursor;
+    private int cloudTemplateCursor;
     private long cloudScanFinishedTick;
     private final Set<String> cloudDesiredKeys = new HashSet<>();
     // 山海：舊外部來源僅保留恢復資料，禁止被原生庫接管或重播。
     private boolean retiredCloudSource;
     private final List<GTRecipe> wildcardResolvedRecipes;
-    private final List<String> wildcardAssignedRecipeTypeIds;
     private final Object2IntMap<IPatternDetails> wildcardPatternToSlot;
     private final Int2ReferenceMap<GTRecipe> wildcardRecipeCache;
     private final Int2ReferenceMap<OutputMultiplierPatternCacheEntry> outputMultiplierPatternCache;
@@ -371,6 +385,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         this.wildcardSlotCount = this.wildcardSlotsPerPage * this.wildcardMaxPages;
         this.wildcardMotherCircuits = new int[this.wildcardSlotCount];
         this.wildcardMotherIdentities = new ItemStack[this.wildcardSlotCount];
+        this.wildcardMotherExpansions = new WildcardMotherExpansion[this.wildcardSlotCount];
         Arrays.fill(this.wildcardMotherIdentities, ItemStack.EMPTY);
         this.activeSlotsScratch =
                 new int[patternsPerRow * rowsPerPage * maxPages + this.wildcardSlotCount];
@@ -393,7 +408,6 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         this.wildcardPatternStacks = new ObjectArrayList<>();
         this.wildcardInternalSlots = new ObjectArrayList<>();
         this.wildcardResolvedRecipes = new ObjectArrayList<>();
-        this.wildcardAssignedRecipeTypeIds = new ObjectArrayList<>();
         this.wildcardPatternToSlot = new Object2IntOpenHashMap<>();
         this.wildcardPatternToSlot.defaultReturnValue(-1);
         this.wildcardRecipeCache = new Int2ReferenceOpenHashMap<>();
@@ -607,7 +621,9 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     @Override
     public boolean gtShanhai$addToSlot(int slot, AEKey key, long amount) {
         if (slot < 0 || slot >= getInternalSlotCount() || key == null || amount <= 0) return false;
-        getInternalSlot(slot).add(key, amount);
+        var internal = getInternalSlot(slot);
+        internal.add(key, amount);
+        updateActiveWildcardSlot(slot, internal);
         return true;
     }
 
@@ -991,7 +1007,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
 
     @Override
     protected void onPatternChange(int index) {
-        cloudScannedRevision = Long.MIN_VALUE;
+        cloudLocalRecipesDirty = true;
         clearOutputMultiplierPatternCache();
         super.onPatternChange(index);
         if (configuredPatternSlots != null && index >= 0 && index < maxPatternCount) {
@@ -1020,12 +1036,13 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     @Override
     protected void refreshAllByProduct() {
         cloudScannedRevision = Long.MIN_VALUE;
+        cloudLocalRecipesDirty = true;
         clearOutputMultiplierPatternCache();
         super.refreshAllByProduct();
         rebuildConfiguredPatternSlots();
         outputMultiplierPatternsRefreshNeeded = false;
         refreshPatternRecipeTypes();
-        refreshWildcardRecipeTypes();
+        refreshWildcardPatterns(false);
     }
 
     @Override
@@ -1067,7 +1084,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         boolean runningCloudTask = cloudSlots.values().stream().anyMatch(this::cloudSlotHasRunningTask);
         // 本類並非 IDropSaveMachine：拆除時必須實際交網或交付獨立的 SDA 退料載體。
         for (CloudSlot cloud : cloudSlots.values()) {
-            cloud.published = false;
+            setCloudPublished(cloud, false);
             var internal = getInternalSlot(cloud.slot);
             if ((Object) this instanceof VirtualPatternBufferMachineAccess access)
                 access.gtShanhai$indexRefundSlot(internal, internal.getItemInventory(), internal.getFluidInventory());
@@ -1085,6 +1102,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
                 extendedSlotIndex.release("cloud/" + cloud.key, false);
             }
             cloudSlots.clear(); cloudBySlot.clear(); cloudSource = null;
+            cloudPublicationDirty = true;
             pendingCloudState = new CompoundTag();
         }
         if (hadCloudData && (cloudRestorePending || !cloudSlots.isEmpty())) {
@@ -1162,7 +1180,8 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
                 && held.getTag().contains(StellarCloudRecoveryState.ITEM_KEY,Tag.TAG_COMPOUND)) {
             if (!(player instanceof ServerPlayer server)) return net.minecraft.world.InteractionResult.SUCCESS;
             if (cloudSource != null || !cloudSlots.isEmpty() || cloudRestorePending || !buffer.isEmpty()
-                    || !configuredPatternSlots.isEmpty() || cloudHostWorking() || !level.mayInteract(server,pos)) {
+                    || !configuredPatternSlots.isEmpty() || !wildcardSlots.isEmpty()
+                    || cloudHostWorking() || !level.mayInteract(server,pos)) {
                 server.displayClientMessage(Component.translatable("gui.gt_shanhai.stellar_cloud.recovery_busy"),true);
                 return net.minecraft.world.InteractionResult.FAIL;
             }
@@ -1723,25 +1742,44 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     }
 
     public void refreshOutputMultiplierPatterns() {
+        refreshOutputMultiplierPatterns(null);
+    }
+
+    private void refreshOutputMultiplierPatterns(@Nullable IntPredicate needsRefresh) {
         if (isRemote() || refreshingOutputMultiplierPatterns) return;
         clearOutputMultiplierPatternCache();
         refreshingOutputMultiplierPatterns = true;
+        boolean normalPatternsChanged = false;
         try {
             for (int slot = 0; slot < getPatternInventory().getSlots(); slot++) {
-                if (!getPatternInventory().getStackInSlot(slot).isEmpty()) {
+                if (!getPatternInventory().getStackInSlot(slot).isEmpty()
+                        && (needsRefresh == null || needsRefresh.test(slot))) {
+                    normalPatternsChanged = true;
+                    removeSlotFromGTRecipeCache(slot);
                     onPatternChange(slot);
                 }
             }
-            onWildcardPatternInventoryChanged();
+            if (!wildcardPatterns.isEmpty() || wildcardBatchRebuildPending || hasWildcardMother()) {
+                refreshWildcardPatterns(false);
+            }
         } finally {
             // 父類逐槽更新會要求重建反向索引；連同快取失效一起合併，例外也不留下舊索引。
             refreshingOutputMultiplierPatterns = false;
             outputMultiplierPatternsRefreshNeeded = true;
-            reCalculatePatternSlotMap();
-            invalidateRecipeCaches();
-            RecipeTypePatternSearchHelper.clearPatternState(this);
+            if (normalPatternsChanged || needsRefresh == null) reCalculatePatternSlotMap();
+            if (needsRefresh == null) {
+                invalidateRecipeCaches();
+                RecipeTypePatternSearchHelper.clearPatternState(this);
+            }
         }
         outputMultiplierPatternsRefreshNeeded = publishedProductOutputsMissMultiplier();
+    }
+
+    private boolean hasWildcardMother() {
+        for (int slot = 0; slot < wildcardPatternInventory.getSlots(); slot++) {
+            if (!wildcardPatternInventory.getStackInSlot(slot).isEmpty()) return true;
+        }
+        return false;
     }
 
     @Override
@@ -1877,12 +1915,16 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         } else if (outputMultiplierHostSyncSubscription != null) {
             outputMultiplierHostSyncSubscription.unsubscribe();
             outputMultiplierHostSyncSubscription = null;
+            outputMultiplierConfirmationTick = Long.MIN_VALUE;
         }
     }
 
     private void pollOutputMultiplierHostState() {
         if (!outputMultiplierModeEnabled) return;
-        if (getOffsetTimer() % OUTPUT_MULTIPLIER_HOST_CHECK_TICKS != 0L) return;
+        long tick = getOffsetTimer();
+        boolean confirm = tick == outputMultiplierConfirmationTick;
+        if (!confirm && tick % OUTPUT_MULTIPLIER_HOST_CHECK_TICKS != 0L) return;
+        outputMultiplierConfirmationTick = Long.MIN_VALUE;
         OutputMultiplierResolver.HostSnapshot snapshot = OutputMultiplierResolver.resolveHostSnapshot(
                 getControllers(), getLevel(), getPos());
         long detected = clampOutputMultiplier(snapshot.maxMultiplier());
@@ -1896,13 +1938,14 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
             pendingDetectedHostOutputMultiplier = detected;
             pendingDetectedForgeRecipeTypeFingerprint = fingerprint;
         } else if (lastDetectedHostOutputMultiplier != Long.MIN_VALUE
-                && (detected != pendingDetectedHostOutputMultiplier
+                && (!confirm || detected != pendingDetectedHostOutputMultiplier
                 || fingerprint != pendingDetectedForgeRecipeTypeFingerprint)) {
             // 防抖：宿主倍率在模块工作↔空闲转换间会瞬时跳变（如增殖核心 idle=10 / working=1000），
             // 每次跳变都触发全量样板重编码（spark 实测单窗口累计 930ms+ 的尖峰热点）。
             // 除首次同步外，要求连续两次轮询读到同一新值才应用；交替翻转永不满足，彻底静音。
             pendingDetectedHostOutputMultiplier = detected;
             pendingDetectedForgeRecipeTypeFingerprint = fingerprint;
+            if (!confirm) outputMultiplierConfirmationTick = tick + 1L;
         } else {
             pendingDetectedHostOutputMultiplier = detected;
             lastDetectedHostOutputMultiplier = detected;
@@ -1914,8 +1957,9 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         if (detectedUniversal == lastDetectedUniversalHostOutputMultiplier) {
             pendingDetectedUniversalHostOutputMultiplier = detectedUniversal;
         } else if (lastDetectedUniversalHostOutputMultiplier != Long.MIN_VALUE
-                && detectedUniversal != pendingDetectedUniversalHostOutputMultiplier) {
+                && (!confirm || detectedUniversal != pendingDetectedUniversalHostOutputMultiplier)) {
             pendingDetectedUniversalHostOutputMultiplier = detectedUniversal;
+            if (!confirm) outputMultiplierConfirmationTick = tick + 1L;
         } else {
             pendingDetectedUniversalHostOutputMultiplier = detectedUniversal;
             lastDetectedUniversalHostOutputMultiplier = detectedUniversal;
@@ -1923,17 +1967,35 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         }
 
         if (hostStateChanged) {
+            int oldPriority = getPatternPriority();
             updateCachedHostOutputMultiplier(detected);
+            if (oldPriority != getPatternPriority()) needPatternSync = true;
         }
         if (universalStateChanged && getPatternOutputMultiplier() != detectedUniversal) {
-            applyOutputMultiplierSettings(true, detectedUniversal);
+            refreshChangedHostOutputMultiplierPatterns(detectedUniversal);
             return;
         }
         if (hostStateChanged) {
-            invalidateConfirmedPatternOutputMultipliers();
-            clearOutputMultiplierPatternCache();
-            refreshOutputMultiplierPatterns();
+            refreshChangedHostOutputMultiplierPatterns(getPatternOutputMultiplier());
         }
+    }
+
+    private void refreshChangedHostOutputMultiplierPatterns(long universalMultiplier) {
+        var previousOutputs = new Object2LongOpenHashMap<>(confirmedPatternOutputMultipliers);
+        var previousForge = new Object2LongOpenHashMap<>(confirmedPatternForgeMultipliers);
+        if (patternOutputMultiplier != universalMultiplier) {
+            int oldPriority = getPatternPriority();
+            patternOutputMultiplier = universalMultiplier;
+            if (oldPriority != getPatternPriority()) needPatternSync = true;
+            markDirty();
+        }
+        invalidateConfirmedPatternOutputMultipliers();
+        refreshOutputMultiplierPatterns(slot -> {
+            String type = PatternRecipeTypeHelper.readRecipeTypeId(getPatternInventory().getStackInSlot(slot));
+            return !previousOutputs.containsKey(type) || !previousForge.containsKey(type)
+                    || previousOutputs.getLong(type) != resolvePatternOutputMultiplier(type)
+                    || previousForge.getLong(type) != resolvePatternForgeMultiplier(type);
+        });
     }
 
     private int resolveForgeRecipeTypeFingerprint() {
@@ -2025,7 +2087,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     /** 通配展開槽不在父類 slot2PatternMap；一律以已解析公開 ID 防止庫存驅動串單。 */
     public boolean gtShanhai$wildcardSlotRejectsRecipe(int slot, GTRecipe recipe) {
         if (slot < maxPatternCount) return false;
-        GTRecipe resolved = gtShanhai$getPatternRecipe(slot);
+        GTRecipe resolved = gtShanhai$getPatternRecipe(slot, null);
         ResourceLocation candidateId = PatternSlotScopedRecipe.publicId(recipe);
         return resolved == null || candidateId == null
                 || !candidateId.equals(PatternSlotScopedRecipe.publicId(resolved));
@@ -2164,7 +2226,10 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         if (normalSlot != null) return normalSlot;
         if (wildcardPatternToSlot == null) return null;
         int slot = wildcardPatternToSlot.getInt(pattern);
-        return slot >= 0 ? slot : null;
+        if (slot < 0) return null;
+        // Some multiplied views share the same AE definition as their former output amounts.
+        IPatternDetails registered = wildcardPatterns.get(wildcardLocalIndex(slot));
+        return sameVisiblePattern(registered, pattern) ? slot : null;
     }
 
     @Override
@@ -2191,10 +2256,9 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         }
 
         int activeCount = 0;
-        for (int slotIndex = configuredPatternSlots.nextSetBit(0); slotIndex >= 0 && slotIndex < slotCount;
-                slotIndex = configuredPatternSlots.nextSetBit(slotIndex + 1)) {
-            MEPatternBufferPartMachineBase.InternalSlot internalSlot = getInternalSlot(slotIndex);
-            if (internalSlot.isActive() && !hasRecipeCacheInSlot(slotIndex)) {
+        for (int slotIndex = nextActiveSlotCandidate(0); slotIndex >= 0 && slotIndex < slotCount;
+                slotIndex = nextActiveSlotCandidate(slotIndex + 1)) {
+            if (isActiveSlot(slotIndex) && !hasRecipeCacheInSlot(slotIndex)) {
                 activeUncachedSlotsScratch[activeCount++] = slotIndex;
             }
         }
@@ -2217,15 +2281,28 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         }
 
         int activeCount = 0;
-        for (int slotIndex = configuredPatternSlots.nextSetBit(0); slotIndex >= 0 && slotIndex < slotCount;
-                slotIndex = configuredPatternSlots.nextSetBit(slotIndex + 1)) {
-            if (getInternalSlot(slotIndex).isActive()) {
+        for (int slotIndex = nextActiveSlotCandidate(0); slotIndex >= 0 && slotIndex < slotCount;
+                slotIndex = nextActiveSlotCandidate(slotIndex + 1)) {
+            if (isActiveSlot(slotIndex)) {
                 activeSlotsScratch[activeCount++] = slotIndex;
             }
         }
         return activeCount == 0
                 ? NO_ACTIVE_SLOTS
                 : Arrays.copyOf(activeSlotsScratch, activeCount);
+    }
+
+    private int nextActiveSlotCandidate(int start) {
+        int configured = configuredPatternSlots.nextSetBit(start);
+        int wildcard = activeWildcardSlots.nextSetBit(start);
+        if (configured < 0) return wildcard;
+        return wildcard < 0 ? configured : Math.min(configured, wildcard);
+    }
+
+    private boolean isActiveSlot(int slot) {
+        boolean active = getInternalSlot(slot).isActive();
+        if (!active) activeWildcardSlots.clear(slot);
+        return active;
     }
 
     @Override
@@ -2268,9 +2345,18 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         List<IPatternDetails> combined = new ArrayList<>(patterns.size() + wildcardPatterns.size() + cloudPublishedPatterns.size());
         combined.addAll(patterns);
         combined.addAll(wildcardPatterns);
-        for (IPatternDetails cloudPattern : cloudPublishedPatterns) {
-            Integer cloudSlot = cloudPatternToSlot.get(cloudPattern);
-            if (cloudSlot != null && cloudAccepts(cloudSlot)) combined.add(cloudPattern);
+        if (!cloudPublishedPatterns.isEmpty() && cloudEnabled && !retiredCloudSource
+                && cloudSource != null && getMainNode().isActive()) {
+            Set<String> types = currentCloudHostTypes();
+            Predicate<UUID> ownsEntry = cloudSource.checkOwnership(cloudExecutorId);
+            for (IPatternDetails cloudPattern : cloudPublishedPatterns) {
+                Integer index = cloudPatternToSlot.get(cloudPattern);
+                CloudSlot slot = index == null ? null : cloudSlotAt(index);
+                if (slot != null && slot.published && cloudSource.sourceId().equals(slot.source)
+                        && ownsEntry.test(slot.entry) && cloudHostAllows(slot, types)) {
+                    combined.add(cloudPattern);
+                }
+            }
         }
         return List.copyOf(combined);
     }
@@ -2867,6 +2953,8 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
                     && wildcardLocalIndex(index) >= 0) {
                 wildcardRecipeCache.put(index, recipe);
                 int localSlot = wildcardLocalIndex(index);
+                GTRecipe previous = wildcardResolvedRecipes.get(localSlot);
+                if (previous == null || !previous.id.equals(recipe.id)) cloudLocalRecipesDirty = true;
                 wildcardResolvedRecipes.set(localSlot, recipe);
                 ItemStack stack = wildcardPatternStacks.get(localSlot);
                 PatternRecipeTypeHelper.writeRecipeType(stack, recipe);
@@ -3011,29 +3099,21 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         for (int i = 0; i < wildcardMotherCircuits.length; i++) {
             ItemStack current = i < wildcardPatternInventory.getSlots()
                     ? wildcardPatternInventory.getStackInSlot(i) : ItemStack.EMPTY;
-            if (current.isEmpty() || clearChanged
-                    && !ItemStack.isSameItemSameTags(current, wildcardMotherIdentities[i])) {
+            boolean changed = !ItemStack.isSameItemSameTags(current, wildcardMotherIdentities[i]);
+            if (current.isEmpty() || clearChanged && changed) {
                 wildcardMotherCircuits[i] = 0;
             }
-            wildcardMotherIdentities[i] = current.copy();
+            if (changed) wildcardMotherIdentities[i] = current.copy();
         }
     }
 
     private void onWildcardPatternInventoryChanged() {
         if (loadingWildcardMothers || writingWildcardMother) return;
         rememberMotherIdentities(true);
-        cloudScannedRevision = Long.MIN_VALUE;
         if (rebuildingWildcardPatterns || isRemote() || getLevel() == null) return;
         markDirty();
         wildcardBatchRebuildPending = true;
         if (HostPatternMoverBatch.suppress(wildcardBatchRebuilder)) return;
-        rebuildingWildcardPatterns = true;
-        try {
-            refundWildcardSlots();
-            clearWildcardPatternData(true);
-        } finally {
-            rebuildingWildcardPatterns = false;
-        }
         refreshWildcardPatterns(false);
         wildcardBatchRebuildPending = false;
     }
@@ -3053,22 +3133,50 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         return WildcardPatternBridge.isWildcardPattern(stack) || SelectedRecipePattern.isPattern(stack);
     }
 
-    @Nullable
-    private IPatternDetails rememberWildcardPattern(Map<CompoundTag, ExpandedWildcardPattern> uniquePatterns,
-            IPatternDetails pattern, ItemStack patternStack, GTRecipe recipe, String assignedTypeId, int motherCircuit) {
-        if (pattern == null || patternStack == null || patternStack.isEmpty()) return null;
-        String storedRecipeId = PatternRecipeTypeHelper.readRecipeId(patternStack);
-        if (recipe != null) {
-            PatternRecipeTypeHelper.writeRecipeType(patternStack, recipe);
-            if (!storedRecipeId.isEmpty()) {
-                PatternRecipeTypeHelper.writeRecipeId(patternStack, storedRecipeId);
+    private List<WildcardBasePattern> expandWildcardMother(ItemStack wildcardStack) {
+        String assignedTypeId = PatternRecipeTypeHelper.readRecipeTypeId(wildcardStack);
+        List<WildcardBasePattern> base = new ArrayList<>();
+        if (SelectedRecipePattern.isPattern(wildcardStack)) {
+            for (SelectedRecipePattern.Expanded expanded : SelectedRecipePattern.expand(wildcardStack, getLevel())) {
+                GTRecipe recipe = expanded.recipe();
+                if (!assignedTypeId.isEmpty() && (recipe == null || recipe.recipeType == null
+                        || recipe.recipeType.registryName == null
+                        || !assignedTypeId.equals(recipe.recipeType.registryName.toString()))) continue;
+                base.add(createWildcardBase(expanded.pattern(), expanded.stack(), recipe));
+            }
+        } else {
+            for (IPatternDetails pattern : WildcardPatternBridge.expandPatterns(wildcardStack, getLevel())) {
+                ItemStack stack = pattern.getDefinition().toStack();
+                if (stack.isEmpty()) continue;
+                GTRecipe recipe = WildcardPatternRecipeTypeBinding.findRecipe(pattern, assignedTypeId);
+                if (!assignedTypeId.isEmpty() && recipe == null) continue;
+                base.add(createWildcardBase(pattern, stack, recipe));
             }
         }
+        return base;
+    }
+
+    private WildcardBasePattern createWildcardBase(IPatternDetails pattern, ItemStack stack, GTRecipe recipe) {
+        String storedRecipeId = PatternRecipeTypeHelper.readRecipeId(stack);
+        writeWildcardRecipe(stack, recipe, storedRecipeId);
+        return new WildcardBasePattern(pattern, stack, recipe, storedRecipeId,
+                PatternRecipeTypeHelper.readRecipeTypeId(stack));
+    }
+
+    private static void writeWildcardRecipe(ItemStack stack, GTRecipe recipe, String storedRecipeId) {
+        if (recipe == null) return;
+        PatternRecipeTypeHelper.writeRecipeType(stack, recipe);
+        if (!storedRecipeId.isEmpty()) PatternRecipeTypeHelper.writeRecipeId(stack, storedRecipeId);
+    }
+
+    @Nullable
+    private ExpandedWildcardPattern materializeWildcardPattern(WildcardBasePattern base, int motherCircuit) {
+        IPatternDetails pattern = base.pattern();
+        ItemStack patternStack = base.stack();
         if (motherCircuit != 0) {
             patternStack = patternStack.copy();
             patternStack.getOrCreateTag().putInt(EXPANDED_CIRCUIT_TAG, motherCircuit);
-            // Stamp before output-multiplier wrapping: decoding a scaled view afterwards would
-            // discard outputs that are represented by the wrapper instead of its item definition.
+            // Stamp before wrapping: decoding a scaled view afterwards would discard its adjusted outputs.
             pattern = PatternDetailsHelper.decodePattern(patternStack, getLevel());
             if (pattern == null || !AEItemKey.of(patternStack).equals(pattern.getDefinition())) {
                 throw new IllegalStateException("Explicit mother circuit identity was not preserved by decoder");
@@ -3082,141 +3190,210 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
                 || effectiveStack.getTag().getInt(EXPANDED_CIRCUIT_TAG) != motherCircuit)) {
             throw new IllegalStateException("Output multiplier discarded mother circuit identity");
         }
-        if (recipe != null) {
-            PatternRecipeTypeHelper.writeRecipeType(effectiveStack, recipe);
-            if (!storedRecipeId.isEmpty()) {
-                PatternRecipeTypeHelper.writeRecipeId(effectiveStack, storedRecipeId);
+        writeWildcardRecipe(effectiveStack, base.recipe(), base.storedRecipeId());
+        return new ExpandedWildcardPattern(effectivePattern, effectiveStack, base.recipe(), effectiveStack.serializeNBT().copy());
+    }
+
+    private WildcardMotherExpansion expandWildcardMother(WildcardMotherExpansion previous, ItemStack stack,
+            int circuit, long revision) {
+        boolean sameSource = previous != null && previous.revision() == revision
+                && ItemStack.isSameItemSameTags(previous.source(), stack);
+        List<WildcardBasePattern> base = sameSource ? previous.base() : expandWildcardMother(stack);
+        Set<String> types = sameSource ? previous.types() : new HashSet<>();
+        if (!sameSource) {
+            for (WildcardBasePattern pattern : base) types.add(pattern.recipeTypeId());
+        }
+        Map<String, WildcardMultiplier> multipliers = new HashMap<>();
+        if (outputMultiplierModeEnabled) {
+            for (String type : types) {
+                multipliers.put(type, new WildcardMultiplier(
+                        resolvePatternOutputMultiplier(type), resolvePatternForgeMultiplier(type)));
             }
         }
-        uniquePatterns.putIfAbsent(effectiveStack.serializeNBT(),
-                new ExpandedWildcardPattern(effectivePattern, effectiveStack, recipe, assignedTypeId));
-        return effectivePattern;
+        if (sameSource && circuit == previous.circuit() && multipliers.equals(previous.multipliers())) return previous;
+
+        List<ExpandedWildcardPattern> expanded = new ArrayList<>(base.size());
+        for (WildcardBasePattern pattern : base) {
+            ExpandedWildcardPattern effective = materializeWildcardPattern(pattern, circuit);
+            if (effective != null) expanded.add(effective);
+        }
+        return new WildcardMotherExpansion(stack.copy(), circuit, revision, base, types, multipliers, expanded);
     }
 
     private void refreshWildcardPatterns(boolean restorePersistedData) {
-        if (isRemote() || getLevel() == null) return;
+        if (isRemote() || getLevel() == null || rebuildingWildcardPatterns
+                || !restorePersistedData && wildcardPersistence.hasPending()) return;
         rebuildingWildcardPatterns = true;
         try {
-        clearWildcardPatternData(false);
-
-        Map<CompoundTag, ExpandedWildcardPattern> uniquePatterns = new LinkedHashMap<>();
-        for (int motherSlot = 0; motherSlot < wildcardSlotCount; motherSlot++) {
-            ItemStack wildcardStack = wildcardPatternInventory.getStackInSlot(motherSlot);
-            String assignedTypeId = PatternRecipeTypeHelper.readRecipeTypeId(wildcardStack);
-            if (SelectedRecipePattern.isPattern(wildcardStack)) {
-                for (SelectedRecipePattern.Expanded expanded : SelectedRecipePattern.expand(wildcardStack, getLevel())) {
-                    GTRecipe recipe = expanded.recipe();
-                    if (!assignedTypeId.isEmpty() && (recipe == null || recipe.recipeType == null
-                            || recipe.recipeType.registryName == null
-                            || !assignedTypeId.equals(recipe.recipeType.registryName.toString()))) {
-                        continue;
-                    }
-                    addWildcardPreview(motherSlot, rememberWildcardPattern(uniquePatterns,
-                            expanded.pattern(), expanded.stack(), recipe, assignedTypeId, gtShanhai$getWildcardMotherCircuit(motherSlot)));
-                }
-                continue;
+            long revision = DShanhaiRecipeModifierAPI.getPatternCacheRevision();
+            WildcardMotherExpansion[] mothers = wildcardMotherExpansions.clone();
+            boolean changed = restorePersistedData || wildcardCapacityLimited && extendedSlotIndex.hasFreeSlot();
+            for (int motherSlot = 0; motherSlot < mothers.length; motherSlot++) {
+                ItemStack stack = wildcardPatternInventory.getStackInSlot(motherSlot);
+                WildcardMotherExpansion previous = mothers[motherSlot];
+                mothers[motherSlot] = stack.isEmpty() ? null : expandWildcardMother(previous, stack,
+                        gtShanhai$getWildcardMotherCircuit(motherSlot), revision);
+                changed |= mothers[motherSlot] != previous;
             }
-            for (IPatternDetails pattern : WildcardPatternBridge.expandPatterns(wildcardStack, getLevel())) {
-                ItemStack patternStack = pattern.getDefinition().toStack();
-                if (patternStack.isEmpty()) continue;
-                GTRecipe recipe = WildcardPatternRecipeTypeBinding.findRecipe(pattern, assignedTypeId);
-                if (!assignedTypeId.isEmpty() && recipe == null) continue;
-                addWildcardPreview(motherSlot, rememberWildcardPattern(uniquePatterns,
-                        pattern, patternStack, recipe, assignedTypeId, gtShanhai$getWildcardMotherCircuit(motherSlot)));
-            }
-        }
-
-        for (ExpandedWildcardPattern expanded : uniquePatterns.values()) {
-            int localSlot = wildcardPatterns.size();
-            int globalSlot = allocateExtendedSlot("wildcard/" + localSlot);
-            MEPatternBufferPartMachineBase.InternalSlot internalSlot = getInternalSlot(globalSlot);
-            wildcardPatterns.add(expanded.pattern());
-            wildcardPatternStacks.add(expanded.stack());
-            wildcardResolvedRecipes.add(expanded.recipe());
-            wildcardAssignedRecipeTypeIds.add(expanded.assignedTypeId());
-            wildcardInternalSlots.add(internalSlot);
-            wildcardGlobalSlots.add(globalSlot);
-            wildcardLocalSlots.put(globalSlot, localSlot);
-            configuredPatternSlots.set(globalSlot);
-            wildcardPatternToSlot.put(expanded.pattern(), globalSlot);
-        }
-
-        if (restorePersistedData) {
-            Int2ReferenceMap<GTRecipe> restoredRecipes = new Int2ReferenceOpenHashMap<>();
-            wildcardPersistence.restore(0, wildcardPatternStacks, wildcardInternalSlots.size(),
-                    (slot, slotData) -> wildcardInternalSlots.get(slot).deserializeNBT(slotData),
-                    wildcardResolvedRecipes, restoredRecipes, this::refundPersistedWildcardSlots);
-            for (var restored : restoredRecipes.int2ReferenceEntrySet()) {
-                wildcardRecipeCache.put(wildcardGlobalSlots.get(restored.getIntKey()).intValue(), restored.getValue());
-            }
-        }
-        // Restoring InternalSlot NBT can reset its cache, so apply explicit configuration last.
-        for (int i = 0; i < wildcardPatternStacks.size(); i++) {
-            ItemStack stack = wildcardPatternStacks.get(i);
-            int circuit = stack.hasTag() ? normalizeMotherCircuit(stack.getTag().getInt(EXPANDED_CIRCUIT_TAG)) : 0;
-            if (circuit != 0) wildcardInternalSlots.get(i).getCacheManager().setCircuitCache(circuit);
-        }
-        RecipeTypePatternSearchHelper.clearPatternState(this);
-        needPatternSync = true;
+            if (changed) reconcileWildcardSlots(mothers, restorePersistedData);
+            wildcardRecipeRevision = revision;
         } finally {
             rebuildingWildcardPatterns = false;
         }
     }
 
-    private void refreshWildcardRecipeTypes() {
-        if (wildcardPatterns == null) return;
-        clearWildcardRecipeCache();
-        for (int i = 0; i < wildcardPatterns.size(); i++) {
-            String assignedTypeId = i < wildcardAssignedRecipeTypeIds.size()
-                    ? wildcardAssignedRecipeTypeIds.get(i) : "";
-            ItemStack stack = wildcardPatterns.get(i).getDefinition().toStack();
-            String storedRecipeId = PatternRecipeTypeHelper.readRecipeId(stack);
-            GTRecipe recipe = SelectedRecipePattern.hasRecipeId(stack)
-                    ? SelectedRecipePattern.recipeOf(stack, getLevel(), assignedTypeId)
-                    : WildcardPatternRecipeTypeBinding.findRecipe(wildcardPatterns.get(i), assignedTypeId);
-            wildcardResolvedRecipes.set(i, recipe);
-            if (recipe != null) {
-                PatternRecipeTypeHelper.writeRecipeType(stack, recipe);
-                if (!storedRecipeId.isEmpty()) {
-                    PatternRecipeTypeHelper.writeRecipeId(stack, storedRecipeId);
+    private void reconcileWildcardSlots(WildcardMotherExpansion[] mothers, boolean restorePersistedData) {
+        Map<CompoundTag, ExpandedWildcardPattern> desired = new LinkedHashMap<>();
+        for (WildcardMotherExpansion mother : mothers) {
+            if (mother == null) continue;
+            for (ExpandedWildcardPattern pattern : mother.expanded()) desired.putIfAbsent(pattern.key(), pattern);
+        }
+
+        Map<CompoundTag, WildcardSlot> retained = new HashMap<>();
+        for (var entry : wildcardSlots.entrySet()) {
+            ExpandedWildcardPattern next = desired.get(entry.getKey());
+            WildcardSlot slot = entry.getValue();
+            if (next != null && slot.expanded().sameExecution(next)) retained.put(entry.getKey(), slot);
+        }
+        // Quota is decided before touching installed slots. An over-capacity edit never evicts a valid retained slot.
+        int remaining = extendedSlotIndex.freeSlots() + wildcardSlots.size() - retained.size();
+        List<ExpandedWildcardPattern> added = new ArrayList<>(Math.min(remaining, desired.size() - retained.size()));
+        Set<CompoundTag> scheduled = new HashSet<>();
+        if (restorePersistedData && remaining < desired.size() - retained.size()) {
+            // Resume previously admitted orders first when the machine had more definitions than addresses.
+            for (CompoundTag key : wildcardPersistence.pendingPatternKeys()) {
+                if (remaining == 0) break;
+                ExpandedWildcardPattern pattern = desired.get(key);
+                if (pattern != null && !retained.containsKey(key) && scheduled.add(key)) {
+                    added.add(pattern);
+                    remaining--;
                 }
             }
-            wildcardPatternStacks.set(i, stack);
         }
-        RecipeTypePatternSearchHelper.clearPatternState(this);
-        needPatternSync = true;
+        for (ExpandedWildcardPattern pattern : desired.values()) {
+            if (remaining == 0) break;
+            if (retained.containsKey(pattern.key()) || scheduled.contains(pattern.key())) continue;
+            added.add(pattern);
+            remaining--;
+        }
+        boolean limited = retained.size() + added.size() < desired.size();
+        if (limited && !wildcardCapacityLimited) {
+            GTDishanhaiMod.LOGGER.warn("Stellar wildcard capacity reached at {}: publishing {} of {} expanded patterns",
+                    getPos(), retained.size() + added.size(), desired.size());
+        }
+        wildcardCapacityLimited = limited;
+
+        boolean removed = false;
+        for (var entry : wildcardSlots.entrySet()) {
+            if (retained.containsKey(entry.getKey())) continue;
+            WildcardSlot slot = entry.getValue();
+            refundWildcardSlot(getInternalSlot(slot.globalSlot()));
+            removeWildcardSlot(slot);
+            removed = true;
+        }
+        for (ExpandedWildcardPattern expanded : added) {
+            String identity = "wildcard/" + wildcardAddressSequence++;
+            int globalSlot = allocateExtendedSlot(identity);
+            applyWildcardCircuit(expanded.stack(), getInternalSlot(globalSlot));
+            retained.put(expanded.key(), new WildcardSlot(identity, globalSlot, expanded));
+        }
+
+        if (removed || !added.isEmpty() || restorePersistedData) {
+            wildcardSlots.clear();
+            for (CompoundTag key : desired.keySet()) {
+                WildcardSlot slot = retained.get(key);
+                if (slot != null) wildcardSlots.put(key, slot);
+            }
+            rebuildWildcardSlotViews();
+            if (restorePersistedData) restoreWildcardSlots();
+            if (removed || !added.isEmpty()) {
+                cloudLocalRecipesDirty = true;
+                needPatternSync = true;
+                RecipeTypePatternSearchHelper.invalidateActiveMarkedRecipeCache();
+            }
+        }
+        if (removed) {
+            if ((Object) this instanceof VirtualPatternBufferMachineAccess access) access.gtShanhai$invalidateRefundSlotIndex();
+        }
+        if ((removed || restorePersistedData) && !buffer.isEmpty()) AEUtils.reFunds(buffer, getMainNode().getGrid(), actionSource);
+
+        for (int motherSlot = 0; motherSlot < mothers.length; motherSlot++) {
+            if (mothers[motherSlot] == wildcardMotherExpansions[motherSlot]
+                    && !removed && added.isEmpty()) continue;
+            wildcardPreviewByMother.get(motherSlot).clear();
+            if (mothers[motherSlot] != null) {
+                for (ExpandedWildcardPattern pattern : mothers[motherSlot].expanded()) {
+                    WildcardSlot installed = retained.get(pattern.key());
+                    if (installed != null) addWildcardPreview(motherSlot, installed.expanded().pattern());
+                }
+            }
+        }
+        System.arraycopy(mothers, 0, wildcardMotherExpansions, 0, mothers.length);
+    }
+
+    private void rebuildWildcardSlotViews() {
+        wildcardPatterns.clear();
+        wildcardPatternStacks.clear();
+        wildcardResolvedRecipes.clear();
+        wildcardInternalSlots.clear();
+        wildcardGlobalSlots.clear();
+        wildcardLocalSlots.clear();
+        wildcardPatternToSlot.clear();
+        for (WildcardSlot slot : wildcardSlots.values()) {
+            int globalSlot = slot.globalSlot();
+            ExpandedWildcardPattern expanded = slot.expanded();
+            wildcardLocalSlots.put(globalSlot, wildcardPatterns.size());
+            wildcardPatterns.add(expanded.pattern());
+            wildcardPatternStacks.add(expanded.stack());
+            wildcardResolvedRecipes.add(wildcardRecipeCache.getOrDefault(globalSlot, expanded.recipe()));
+            var internal = getInternalSlot(globalSlot);
+            wildcardInternalSlots.add(internal);
+            wildcardGlobalSlots.add(globalSlot);
+            wildcardPatternToSlot.put(expanded.pattern(), globalSlot);
+        }
+    }
+
+    private void restoreWildcardSlots() {
+        Int2ReferenceMap<GTRecipe> restoredRecipes = new Int2ReferenceOpenHashMap<>();
+        wildcardPersistence.restore(0, wildcardPatternStacks, wildcardInternalSlots.size(), (local, data) -> {
+            var internal = wildcardInternalSlots.get(local);
+            internal.deserializeNBT(data);
+            applyWildcardCircuit(wildcardPatternStacks.get(local), internal);
+            activeWildcardSlots.set(wildcardGlobalSlots.get(local), internal.isActive());
+        }, wildcardResolvedRecipes, restoredRecipes, this::refundPersistedWildcardSlots);
+        for (var restored : restoredRecipes.int2ReferenceEntrySet()) {
+            wildcardRecipeCache.put(wildcardGlobalSlots.get(restored.getIntKey()).intValue(), restored.getValue());
+        }
+    }
+
+    private static void applyWildcardCircuit(ItemStack stack, MEPatternBufferPartMachineBase.InternalSlot internal) {
+        int circuit = stack.hasTag() ? normalizeMotherCircuit(stack.getTag().getInt(EXPANDED_CIRCUIT_TAG)) : 0;
+        if (circuit != 0) internal.getCacheManager().setCircuitCache(circuit);
+    }
+
+    private void removeWildcardSlot(WildcardSlot slot) {
+        int global = slot.globalSlot();
+        if (wildcardRemoveSlotFromMap != null) wildcardRemoveSlotFromMap.accept(global);
+        notifyProxySlotRemoved(global);
+        activeWildcardSlots.clear(global);
+        wildcardRecipeCache.remove(global);
+        gtShanhai$clearPatternSlotRuntimeSnapshot(global);
+        RecipeTypePatternSearchHelper.clearPatternSlotState(this, global);
+        extendedSlotIndex.release(slot.identity(), false);
     }
 
     private void clearWildcardPatternData(boolean clearPendingPersistence) {
-        if (wildcardPatterns != null) {
-            for (int localSlot = 0; localSlot < wildcardPatterns.size(); localSlot++) {
-                int globalSlot = wildcardGlobalSlots.get(localSlot);
-                if (wildcardRemoveSlotFromMap != null) wildcardRemoveSlotFromMap.accept(globalSlot);
-                notifyProxySlotRemoved(globalSlot);
-                configuredPatternSlots.clear(globalSlot);
-                gtShanhai$clearPatternSlotRuntimeSnapshot(globalSlot);
-                extendedSlotIndex.release("wildcard/" + localSlot, false);
-            }
-        }
-        wildcardGlobalSlots.clear();
-        wildcardLocalSlots.clear();
-        if (wildcardRecipeCache != null) wildcardRecipeCache.clear();
-        if (wildcardPatterns != null) wildcardPatterns.clear();
-        if (wildcardPreviewByMother != null) {
-            for (int motherSlot = 0; motherSlot < wildcardPreviewByMother.size(); motherSlot++) {
-                List<IPatternDetails> preview = wildcardPreviewByMother.get(motherSlot);
-                if (preview != null) preview.clear();
-            }
-        }
-        if (wildcardPatternStacks != null) wildcardPatternStacks.clear();
-        if (wildcardInternalSlots != null) wildcardInternalSlots.clear();
-        if (wildcardResolvedRecipes != null) wildcardResolvedRecipes.clear();
-        if (wildcardAssignedRecipeTypeIds != null) wildcardAssignedRecipeTypeIds.clear();
-        if (wildcardPatternToSlot != null) wildcardPatternToSlot.clear();
+        for (WildcardSlot slot : wildcardSlots.values()) removeWildcardSlot(slot);
+        wildcardSlots.clear();
+        rebuildWildcardSlotViews();
+        for (var preview : wildcardPreviewByMother) preview.clear();
+        Arrays.fill(wildcardMotherExpansions, null);
+        wildcardRecipeRevision = Long.MIN_VALUE;
+        wildcardCapacityLimited = false;
         if ((Object) this instanceof VirtualPatternBufferMachineAccess access) {
             access.gtShanhai$invalidateRefundSlotIndex();
         }
-        if (clearPendingPersistence && wildcardPersistence != null) wildcardPersistence.clearPending();
+        if (clearPendingPersistence) wildcardPersistence.clearPending();
         RecipeTypePatternSearchHelper.clearPatternState(this);
     }
 
@@ -3232,12 +3409,20 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     private void refundWildcardSlots() {
         if (wildcardInternalSlots == null) return;
         for (MEPatternBufferPartMachineBase.InternalSlot slot : wildcardInternalSlots) {
-            if ((Object) this instanceof VirtualPatternBufferMachineAccess access) {
-                access.gtShanhai$indexRefundSlot(slot, slot.getItemInventory(), slot.getFluidInventory());
-            }
-            refundSlot(slot.getItemInventory(), slot.getFluidInventory());
+            refundWildcardSlot(slot);
         }
         if (!buffer.isEmpty()) AEUtils.reFunds(buffer, getMainNode().getGrid(), actionSource);
+    }
+
+    private void refundWildcardSlot(MEPatternBufferPartMachineBase.InternalSlot slot) {
+        if (slot.getItemInventory().isEmpty() && slot.getFluidInventory().isEmpty()
+                && !VirtualPatternBufferSlotState.hasVirtualTargets(slot.getItemInventory())
+                && !VirtualPatternBufferSlotState.hasVirtualTargets(slot.getFluidInventory())
+                && VirtualPatternBufferSlotState.getVirtualCircuit(slot.getItemInventory()) < 0) return;
+        if ((Object) this instanceof VirtualPatternBufferMachineAccess access) {
+            access.gtShanhai$indexRefundSlot(slot, slot.getItemInventory(), slot.getFluidInventory());
+        }
+        refundSlot(slot.getItemInventory(), slot.getFluidInventory());
     }
 
     private void refundPersistedWildcardSlots(List<CompoundTag> slotDataList) {
@@ -3252,8 +3437,22 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         refundSlot(itemInventory, fluidInventory);
     }
 
-    private record ExpandedWildcardPattern(IPatternDetails pattern, ItemStack stack, GTRecipe recipe,
-                                           String assignedTypeId) {}
+    private record WildcardMultiplier(long output, long forge) {}
+
+    private record WildcardBasePattern(IPatternDetails pattern, ItemStack stack, GTRecipe recipe,
+            String storedRecipeId, String recipeTypeId) {}
+
+    private record WildcardMotherExpansion(ItemStack source, int circuit, long revision,
+            List<WildcardBasePattern> base, Set<String> types, Map<String, WildcardMultiplier> multipliers,
+            List<ExpandedWildcardPattern> expanded) {}
+
+    private record ExpandedWildcardPattern(IPatternDetails pattern, ItemStack stack, GTRecipe recipe, CompoundTag key) {
+        boolean sameExecution(ExpandedWildcardPattern other) {
+            return this == other || recipe == other.recipe && sameVisiblePattern(pattern, other.pattern);
+        }
+    }
+
+    private record WildcardSlot(String identity, int globalSlot, ExpandedWildcardPattern expanded) {}
 
     private int wildcardLocalIndex(int globalSlot) {
         return wildcardLocalSlots == null ? -1 : wildcardLocalSlots.getOrDefault(globalSlot, -1);
@@ -3261,10 +3460,14 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
 
     private int allocateExtendedSlot(String identity) {
         int relative = extendedSlotIndex.allocate(identity);
-        ensureExtendedSlot(relative);
-        // 空地址可重用，但不能繼承舊原件的虛擬材料、觸媒與電路快取。
-        extendedInternalSlots.set(relative, createExtendedSlot(maxPatternCount + relative));
-        return maxPatternCount + relative;
+        int global = maxPatternCount + relative;
+        if (relative < extendedInternalSlots.size()) {
+            // Reused addresses must not inherit the old material, catalysts or circuit cache.
+            extendedInternalSlots.set(relative, createExtendedSlot(global));
+        } else {
+            ensureExtendedSlot(relative);
+        }
+        return global;
     }
 
     private void ensureExtendedSlot(int relative) {
@@ -3276,9 +3479,18 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     private MEPatternBufferPartMachineBase.InternalSlot createExtendedSlot(int globalSlot) {
         var slot = new StellarPatternBufferInternalSlot(globalSlot);
         slot.setOnContentsChanged(() -> {
+            updateActiveWildcardSlot(globalSlot, slot);
             markDirty(); ((StellarWideBufferTrait) recipeHandler).notifyPatternListeners();
         });
         return slot;
+    }
+
+    private void updateActiveWildcardSlot(int globalSlot, MEPatternBufferPartMachineBase.InternalSlot slot) {
+        if (globalSlot < maxPatternCount || wildcardLocalIndex(globalSlot) < 0) return;
+        boolean active = slot.isActive();
+        if (active == activeWildcardSlots.get(globalSlot)) return;
+        activeWildcardSlots.set(globalSlot, active);
+        RecipeTypePatternSearchHelper.invalidateActiveMarkedRecipeCache();
     }
 
     private Int2ReferenceMap<GTRecipe> wildcardLocalRecipeCache() {
@@ -3332,9 +3544,16 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         if (slot == null || !slot.published || !cloudEnabled || retiredCloudSource
                 || cloudSource == null || !getMainNode().isActive() || !cloudSource.available()
                 || !cloudSource.sourceId().equals(slot.source) || !cloudSource.owns(cloudExecutorId, slot.entry)) return false;
+        return cloudHostAllows(slot, currentCloudHostTypes());
+    }
+
+    private boolean cloudHostAllows(CloudSlot slot, Set<String> hostTypes) {
         String type = slot.recipe == null || slot.recipe.recipeType.registryName == null ? ""
                 : slot.recipe.recipeType.registryName.toString();
-        return currentCloudHostTypes().stream().anyMatch(host -> RecipeTypeSharedSearchSets.isShared(host, type));
+        for (String host : hostTypes) {
+            if (RecipeTypeSharedSearchSets.isShared(host, type)) return true;
+        }
+        return false;
     }
 
     private boolean cloudHostWorking() {
@@ -3359,6 +3578,8 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     }
 
     private void updateCloudPublication() {
+        if (!cloudPublicationDirty) return;
+        cloudPublicationDirty = false;
         List<IPatternDetails> published = new ArrayList<>();
         cloudPatternToSlot.clear();
         for (CloudSlot slot : cloudSlots.values()) {
@@ -3377,8 +3598,14 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         }
     }
 
+    private void setCloudPublished(CloudSlot slot, boolean published) {
+        if (slot.published == published) return;
+        slot.published = published;
+        cloudPublicationDirty = true;
+    }
+
     private void drainRetiredCloudSlots(@Nullable String replacementSource) {
-        if (!(getLevel() instanceof ServerLevel level)) return;
+        if (cloudSlots.isEmpty() || !(getLevel() instanceof ServerLevel level)) return;
         var data = StellarCloudSavedData.get(level);
         String boundSource = cloudSource == null ? null : cloudSource.sourceId();
         var iterator = cloudSlots.values().iterator();
@@ -3410,6 +3637,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
             cloudBySlot.remove(slot.slot);
             extendedSlotIndex.release("cloud/" + slot.key, false);
             iterator.remove();
+            cloudPublicationDirty = true;
             cloudScannedRevision = Long.MIN_VALUE;
             markDirty();
         }
@@ -3436,9 +3664,13 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         if (isRemote() || getLevel() == null) return;
         gtShanhai$flushOverflow();
         if (getOffsetTimer() % 5 != 0) return;
-        if (wildcardBatchRebuildPending && !HostPatternMoverBatch.active()) {
+        boolean wildcardNeedsRefresh = wildcardBatchRebuildPending
+                || wildcardCapacityLimited && extendedSlotIndex.hasFreeSlot()
+                || wildcardRecipeRevision != DShanhaiRecipeModifierAPI.getPatternCacheRevision();
+        if (wildcardNeedsRefresh && !HostPatternMoverBatch.active()) {
             try {
-                onWildcardPatternInventoryChanged();
+                refreshWildcardPatterns(false);
+                wildcardBatchRebuildPending = false;
             } catch (RuntimeException failure) {
                 GTDishanhaiMod.LOGGER.warn("Wildcard batch rebuild retry failed at {}", getPos(), failure);
             }
@@ -3446,7 +3678,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         try {
             tickCloudPatternsChecked();
         } catch (RuntimeException failure) {
-            for (CloudSlot slot : cloudSlots.values()) slot.published = false;
+            for (CloudSlot slot : cloudSlots.values()) setCloudPublished(slot, false);
             updateCloudPublication();
             if (!cloudStatus.equals("gui.gt_shanhai.stellar_cloud.unavailable"))
                 com.dishanhai.gt_shanhai.GTDishanhaiMod.LOGGER.warn("Stellar cloud source unavailable at {}", getPos(), failure);
@@ -3456,6 +3688,10 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
 
     private void tickCloudPatternsChecked() {
         if (cloudRestorePending) return;
+        if (!cloudEnabled && cloudSlots.isEmpty() && cloudSource == null) {
+            cloudStatus = "gui.gt_shanhai.stellar_cloud.disabled";
+            return;
+        }
         String replacementSource = null;
         if (cloudSource == null && (cloudEnabled || !cloudSlots.isEmpty())) {
             StellarCloudSource resolved = retiredCloudSource ? null : StellarCloudLibraryMachine.resolve(this);
@@ -3474,11 +3710,10 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
                 }
             }
         }
-        Set<String> types = currentCloudHostTypes();
-        boolean available = cloudEnabled && !retiredCloudSource && !types.isEmpty()
-                && cloudSource != null && getMainNode().isActive() && cloudSource.available();
-        if (!available) {
-            for (CloudSlot slot : cloudSlots.values()) { slot.published = false; slot.retiring = true; }
+        Set<String> types = cloudEnabled && !retiredCloudSource && cloudSource != null
+                && getMainNode().isActive() && cloudSource.available() ? currentCloudHostTypes() : Set.of();
+        if (types.isEmpty()) {
+            for (CloudSlot slot : cloudSlots.values()) { setCloudPublished(slot, false); slot.retiring = true; }
             drainRetiredCloudSlots(replacementSource);
             updateCloudPublication();
             cloudStatus = !cloudSlots.isEmpty() ? "gui.gt_shanhai.stellar_cloud.draining"
@@ -3500,65 +3735,50 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
             multiplier = 31L * multiplier + resolvePatternOutputMultiplier(type);
             multiplier = 31L * multiplier + resolvePatternForgeMultiplier(type);
         }
-        if (revision != cloudScannedRevision || !types.equals(cloudHostTypes) || multiplier != cloudMultiplierFingerprint) {
-            cloudCandidates = candidates; cloudScanCursor = 0; cloudDesiredKeys.clear();
+        boolean sourceChanged = revision != cloudScannedRevision || !types.equals(cloudHostTypes)
+                || multiplier != cloudMultiplierFingerprint;
+        if (sourceChanged) {
+            cloudCandidates = candidates;
             cloudCompiledTemplates.clear();
-            cloudHostTypes = types; cloudScannedRevision = revision; cloudMultiplierFingerprint = multiplier;
+            cloudHostTypes = types;
+            cloudScannedRevision = revision;
+            cloudMultiplierFingerprint = multiplier;
         }
-        if (cloudScanCursor >= cloudCandidates.size() && getOffsetTimer() - cloudScanFinishedTick >= 100) {
-            cloudScanCursor = 0; cloudDesiredKeys.clear(); cloudScanFinishedTick = getOffsetTimer();
+        if (sourceChanged || cloudLocalRecipesDirty
+                || cloudScanCursor >= cloudCandidates.size() && getOffsetTimer() - cloudScanFinishedTick >= 100) {
+            cloudScanCursor = 0;
+            cloudTemplateCursor = 0;
+            cloudDesiredKeys.clear();
+            cloudScanFinishedTick = 0;
         }
-        int remaining = 8;
-        while (cloudScanCursor < cloudCandidates.size() && remaining-- > 0) {
-            StellarCloudSource.Entry entry = cloudCandidates.get(cloudScanCursor++);
-            List<StellarCloudPatterns.Template> templates = cloudCompiledTemplates.computeIfAbsent(entry.id(),
-                    ignored -> StellarCloudPatterns.compile(entry, getLevel(), types));
-            if (templates.isEmpty()) continue;
-            if (!extendedSlotIndex.hasFreeSlot() && cloudSlots.values().stream().noneMatch(slot -> slot.entry.equals(entry.id()))) continue;
-            if (!cloudSource.claim(cloudExecutorId, entry.id())) continue;
-            try {
-            for (var template : templates) {
-                if (localCloudDuplicate(template)) continue;
-                String key = cloudSource.sourceId() + "/" + entry.id() + "/" + template.recipe().recipeType.registryName + "/" + template.recipe().id;
-                CloudSlot slot = cloudSlots.get(key);
-                if (slot == null) {
-                    if (!extendedSlotIndex.hasFreeSlot()) continue;
-                    int index = allocateExtendedSlot("cloud/" + key);
-                    slot = new CloudSlot(key, cloudSource.sourceId(), entry.id(), index, template.stack(), entry.configuration());
-                    try {
-                        prepareCloudSlot(slot, template.recipe());
-                    } catch (RuntimeException invalid) {
-                        extendedSlotIndex.release("cloud/" + key, false); throw invalid;
-                    }
-                    cloudSlots.put(key, slot); cloudBySlot.put(index, slot);
-                    configuredPatternSlots.set(index);
-                    markDirty();
-                }
-                cloudDesiredKeys.add(key);
-                // 舊版無 ID 槽在載入時無法解析配方；只在來源再次通過 IO 驗證後補回內部身份。
-                if (slot.recipe == null && PatternRecipeTypeHelper.readRecipeId(slot.baseStack).isEmpty()
-                        && slot.configuration.equals(entry.configuration())
-                        && PatternRecipeTypeHelper.storedRecipeFitsPattern(slot.baseStack, getLevel(), template.recipe())) {
-                    slot.recipe = template.recipe();
-                    PatternRecipeTypeHelper.writeRecipeType(slot.baseStack, slot.recipe);
-                    slot.baseStack.getOrCreateTag().putString(PatternRecipeTypeHelper.TAG_RECIPE_ID, slot.recipe.id.toString());
-                    markDirty();
-                }
-                if (slot.fingerprint != cloudMultiplierFingerprint
-                        || !ItemStack.isSameItemSameTags(slot.baseStack, template.stack())
-                        || !slot.configuration.equals(entry.configuration())) {
-                    slot.published = false; slot.retiring = true;
-                } else { slot.published = slot.pattern != null; slot.retiring = false; }
+        if (cloudLocalRecipesDirty) rebuildLocalCloudRecipeIndex();
+
+        Predicate<UUID> ownsEntry = cloudSource.checkOwnership(cloudExecutorId);
+        for (int remaining = CLOUD_CANDIDATES_PER_POLL;
+                remaining > 0 && cloudScanCursor < cloudCandidates.size(); remaining--) {
+            StellarCloudSource.Entry entry = cloudCandidates.get(cloudScanCursor);
+            CloudCompilation compilation = cloudCompiledTemplates.computeIfAbsent(entry.id(),
+                    ignored -> new CloudCompilation(StellarCloudPatterns.compile(entry, getLevel(), types)));
+            StellarCloudPatterns.Template template;
+            if (cloudTemplateCursor < compilation.templates.size()) {
+                template = compilation.templates.get(cloudTemplateCursor++);
+            } else if (compilation.candidates.hasNext()) {
+                template = compilation.candidates.next();
+                if (template == null) continue;
+                compilation.templates.add(template);
+                cloudTemplateCursor++;
+            } else {
+                cloudScanCursor++;
+                cloudTemplateCursor = 0;
+                continue;
             }
-            } finally {
-                if (cloudSlots.values().stream().noneMatch(slot -> slot.entry.equals(entry.id())))
-                    cloudSource.release(cloudExecutorId, entry.id());
-            }
+            if (!localCloudDuplicate(template)) processCloudTemplate(entry, template, ownsEntry);
         }
         for (CloudSlot slot : cloudSlots.values()) {
-            if (!cloudSource.owns(cloudExecutorId, slot.entry)
+            if (!ownsEntry.test(slot.entry)
                     || cloudScanCursor >= cloudCandidates.size() && !cloudDesiredKeys.contains(slot.key)) {
-                slot.published = false; slot.retiring = true;
+                setCloudPublished(slot, false);
+                slot.retiring = true;
             }
         }
         drainRetiredCloudSlots(null);
@@ -3567,15 +3787,93 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         cloudStatus = "gui.gt_shanhai.stellar_cloud.connected";
     }
 
-    private boolean localCloudDuplicate(StellarCloudPatterns.Template template) {
-        String id = template.recipe().id.toString(), type = template.recipe().recipeType.registryName.toString();
-        for (int normal = 0; normal < getPatternInventory().getSlots(); normal++) {
-            ItemStack stack = getPatternInventory().getStackInSlot(normal);
-            if (id.equals(PatternRecipeTypeHelper.readRecipeId(stack)) && type.equals(PatternRecipeTypeHelper.readRecipeTypeId(stack))
-                    && PatternRecipeTypeHelper.storedRecipeFitsPattern(stack, getLevel(), template.recipe())) return true;
+    private void processCloudTemplate(StellarCloudSource.Entry entry, StellarCloudPatterns.Template template,
+            Predicate<UUID> ownsEntry) {
+        String key = cloudSource.sourceId() + "/" + entry.id() + "/" + template.recipe().recipeType.registryName
+                + "/" + template.recipe().id;
+        CloudSlot slot = cloudSlots.get(key);
+        if (slot == null && !extendedSlotIndex.hasFreeSlot()) return;
+        boolean alreadyOwned = ownsEntry.test(entry.id());
+        if (!alreadyOwned && !cloudSource.claim(cloudExecutorId, entry.id())) return;
+
+        if (slot == null) {
+            int index = allocateExtendedSlot("cloud/" + key);
+            slot = new CloudSlot(key, cloudSource.sourceId(), entry.id(), index, template.stack(), entry.configuration());
+            try {
+                prepareCloudSlot(slot, template.recipe());
+            } catch (RuntimeException invalid) {
+                extendedSlotIndex.release("cloud/" + key, false);
+                if (!alreadyOwned && cloudSlots.values().stream().noneMatch(other -> other.entry.equals(entry.id()))) {
+                    cloudSource.release(cloudExecutorId, entry.id());
+                }
+                throw invalid;
+            }
+            cloudSlots.put(key, slot);
+            cloudBySlot.put(index, slot);
+            cloudPublicationDirty = true;
+            configuredPatternSlots.set(index);
+            markDirty();
         }
-        for (GTRecipe recipe : wildcardResolvedRecipes) if (recipe != null && recipe.id.equals(template.recipe().id)) return true;
+        cloudDesiredKeys.add(key);
+        // Old slots with no saved recipe ID can bind only to a currently validated template.
+        if (slot.recipe == null && PatternRecipeTypeHelper.readRecipeId(slot.baseStack).isEmpty()
+                && slot.configuration.equals(entry.configuration())
+                && PatternRecipeTypeHelper.storedRecipeFitsPattern(slot.baseStack, getLevel(), template.recipe())) {
+            slot.recipe = template.recipe();
+            PatternRecipeTypeHelper.writeRecipeType(slot.baseStack, slot.recipe);
+            slot.baseStack.getOrCreateTag().putString(PatternRecipeTypeHelper.TAG_RECIPE_ID, slot.recipe.id.toString());
+            markDirty();
+        }
+        if (slot.fingerprint != cloudMultiplierFingerprint
+                || !ItemStack.isSameItemSameTags(slot.baseStack, template.stack())
+                || !slot.configuration.equals(entry.configuration())) {
+            setCloudPublished(slot, false);
+            slot.retiring = true;
+        } else {
+            setCloudPublished(slot, slot.pattern != null);
+            slot.retiring = false;
+        }
+    }
+
+    private void rebuildLocalCloudRecipeIndex() {
+        cloudLocalNormalRecipes.clear();
+        cloudLocalWildcardRecipes.clear();
+        for (int slot = configuredPatternSlots.nextSetBit(0); slot >= 0 && slot < maxPatternCount;
+                slot = configuredPatternSlots.nextSetBit(slot + 1)) {
+            ItemStack stack = getPatternInventory().getStackInSlot(slot);
+            String recipeId = PatternRecipeTypeHelper.readRecipeId(stack);
+            if (!recipeId.isEmpty()) {
+                var key = new CloudRecipeKey(PatternRecipeTypeHelper.readRecipeTypeId(stack), recipeId);
+                cloudLocalNormalRecipes.computeIfAbsent(key, ignored -> new ArrayList<>()).add(stack);
+            }
+        }
+        for (GTRecipe recipe : wildcardResolvedRecipes) {
+            if (recipe != null) cloudLocalWildcardRecipes.add(recipe.id);
+        }
+        cloudLocalRecipesDirty = false;
+    }
+
+    private boolean localCloudDuplicate(StellarCloudPatterns.Template template) {
+        GTRecipe recipe = template.recipe();
+        if (cloudLocalWildcardRecipes.contains(recipe.id)) return true;
+        var key = new CloudRecipeKey(recipe.recipeType.registryName.toString(), recipe.id.toString());
+        List<ItemStack> normal = cloudLocalNormalRecipes.get(key);
+        if (normal == null) return false;
+        for (ItemStack stack : normal) {
+            if (PatternRecipeTypeHelper.storedRecipeFitsPattern(stack, getLevel(), recipe)) return true;
+        }
         return false;
+    }
+
+    private record CloudRecipeKey(String type, String id) {}
+
+    private static final class CloudCompilation {
+        final java.util.Iterator<StellarCloudPatterns.Template> candidates;
+        final List<StellarCloudPatterns.Template> templates = new ArrayList<>();
+
+        CloudCompilation(java.util.Iterator<StellarCloudPatterns.Template> candidates) {
+            this.candidates = candidates;
+        }
     }
 
     private void prepareCloudSlot(CloudSlot slot, GTRecipe recipe) {
@@ -3641,6 +3939,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
                 configuredPatternSlots.clear(slot.slot); extendedSlotIndex.release("cloud/" + slot.key, false);
             }
             cloudSlots.clear(); cloudBySlot.clear(); cloudRestorePending = true;
+            cloudPublicationDirty = true;
             cloudStatus = "gui.gt_shanhai.stellar_cloud.unavailable";
             com.dishanhai.gt_shanhai.GTDishanhaiMod.LOGGER.warn("Quarantined persisted stellar cloud slots at {}", getPos(), invalid);
         }
@@ -3680,10 +3979,12 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
             slot.stack = effective; slot.fingerprint = paid.fingerprint();
             getInternalSlot(slot.slot).deserializeNBT(row.getCompound("inventory"));
             cloudSlots.put(key, slot); cloudBySlot.put(slot.slot, slot); configuredPatternSlots.set(slot.slot);
+            cloudPublicationDirty = true;
         }
         // 保留來源 binding；若來源暫不可用，仍能再次序列化所有執行材料。
         pendingCloudState.remove("slots");
         cloudRestorePending = false;
+        updateCloudPublication();
     }
 
     private String cloudUnavailableStatus() {

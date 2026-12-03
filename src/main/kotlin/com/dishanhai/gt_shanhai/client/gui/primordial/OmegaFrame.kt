@@ -4,6 +4,8 @@ import com.dishanhai.gt_shanhai.client.gui.recipe.EngineeringRecipePass
 import com.dishanhai.gt_shanhai.client.gui.recipe.RecipeSceneMotion
 import com.dishanhai.gt_shanhai.client.gui.starlifter.EngineeringMarks
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity.text
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineMachine
 import com.dishanhai.sh_better_ui.client.api.ShBetterUiApi
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
 import com.gregtechceu.gtceu.api.gui.fancy.FancyMachineUIWidget
@@ -39,7 +41,7 @@ class OmegaFrame(machine: IFancyUIProvider) : FancyMachineUIWidget(machine, WIDT
 
         @JvmStatic fun structureControl(label: Supplier<String>): IGuiTexture = OmegaSkin.structureControl(label)
 
-        @JvmStatic fun owns(screen: Screen?): Boolean = screen is OmegaArchive ||
+        @JvmStatic fun owns(screen: Screen?): Boolean = screen is OmegaArchive || screen is OmegaDiagnostics ||
             screen is ModularUIGuiContainer && screen.modularUI.mainGroup.widgets.firstOrNull() is OmegaFrame
 
         @JvmStatic fun ownsWidget(widget: Widget): Boolean = widget.gui?.mainGroup?.widgets?.firstOrNull() is OmegaFrame
@@ -47,6 +49,8 @@ class OmegaFrame(machine: IFancyUIProvider) : FancyMachineUIWidget(machine, WIDT
 
     private val background by lazy { RecipeSceneMotion() }
     private val inventoryLabel by lazy { text("inventory") }
+    internal val monitor = (machine as? PrimordialOmegaEngineMachine)
+        ?.takeIf { PrimordialIdentity.ENGINE == it.definition.id }?.let(::OmegaMonitor)
 
     init {
         setBackground(IGuiTexture.EMPTY)
@@ -54,6 +58,7 @@ class OmegaFrame(machine: IFancyUIProvider) : FancyMachineUIWidget(machine, WIDT
         sideTabsWidget.setTabHoverTexture(OmegaSkin.highlight)
         sideTabsWidget.setTabPressedTexture(OmegaSkin.selected)
         configuratorPanel.setTexture(OmegaSkin.panel)
+        monitor?.let(::addWidget)
     }
 
     internal fun openProtocols() {
@@ -101,7 +106,14 @@ class OmegaFrame(machine: IFancyUIProvider) : FancyMachineUIWidget(machine, WIDT
 }
 
 internal object OmegaSkin {
-    const val EDGE = 0xff785b36.toInt()
+    const val EDGE = 0xff705a3b.toInt()
+    const val FOUNDATION = 0xff181510.toInt()
+    const val PANEL = 0xff221d16.toInt()
+    const val ELEVATED = 0xff2d251b.toInt()
+    const val SECONDARY = 0xffa49c8d.toInt()
+    const val ENERGY = 0xff8edbfa.toInt()
+    const val WARNING = 0xffdbac59.toInt()
+    const val CRITICAL = 0xffc96954.toInt()
     private const val COPPER = 0xffb18a58.toInt()
     private const val ACTIVE = 0xff8bd7ff.toInt()
     private const val WELL = 0xff120f0d.toInt()

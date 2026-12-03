@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.client.guide
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveEngineeringSvg
+import com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog
 import com.dishanhai.uge.*
 import com.dishanhai.sh_better_ui.client.visual.DynamicSvg
 import net.minecraft.client.Minecraft
@@ -26,8 +27,9 @@ object GuideResources : SimplePreparableReloadListener<GuideBuild>() {
     private data class Vector(val hash: String, val scene: DynamicSvg?)
     private val vectors = mutableMapOf<GuideId, Vector>()
     private val previousVersions = linkedMapOf<GuideId, GuideDocument>()
-    private data class Images(val build: GuideBuild, val sizes: Map<GuideId, Pair<Int, Int>>)
-    @Volatile private var pendingImages: Images? = null
+    private data class PreparedAssets(val build: GuideBuild, val sizes: Map<GuideId, Pair<Int, Int>>,
+                                      val archives: List<EngineeringCatalog.Archive>)
+    @Volatile private var pendingAssets: PreparedAssets? = null
     private var imageSizes = emptyMap<GuideId, Pair<Int, Int>>()
 
     internal fun previousVersion(document: GuideId) = previousVersions[document]
@@ -154,7 +156,19 @@ object GuideResources : SimplePreparableReloadListener<GuideBuild>() {
         }
         val build = workspace.reload(files.values, language, listOf(language.substringBefore('_') + "_us"), themes)
             .copy(overrides = overrides.toMap())
-        pendingImages = Images(build, collectImages(build, resources))
+        val archives = resources.listResources("engineering/archives") { it.path.endsWith(".json") }
+            .toSortedMap().mapNotNull { (id, resource) ->
+                try {
+                    val archive = resource.openAsReader().use(EngineeringCatalog::readExtension)
+                    require(build.library.documents[GuideId.parse(archive.document)]?.publiclyReadable == true)
+                    require(GuideId.parse(archive.vector) in build.resources)
+                    archive
+                } catch (error: Exception) {
+                    GTDishanhaiMod.LOGGER.warn("Ignored invalid engineering archive {}", id, error)
+                    null
+                }
+            }
+        pendingAssets = PreparedAssets(build, collectImages(build, resources), archives)
         for (diagnostic in build.diagnostics) {
             val origin = diagnostic.origin
             val error = diagnostic.resolution
@@ -167,6 +181,7 @@ object GuideResources : SimplePreparableReloadListener<GuideBuild>() {
     }
 
     override fun apply(prepared: GuideBuild, resources: ResourceManager, profiler: ProfilerFiller) {
+        KnowledgeTypography.reload(resources)
         ArchiveEngineeringSvg.resetBackendFailure()
         vectors.entries.removeIf { (id, vector) ->
             (prepared.resources[id]?.hash != vector.hash).also { changed -> if (changed) vector.scene?.close() }
@@ -185,9 +200,12 @@ object GuideResources : SimplePreparableReloadListener<GuideBuild>() {
             previousVersions[id] = before
         }
         while (previousVersions.size > 24) previousVersions.remove(previousVersions.keys.first())
-        pendingImages?.takeIf { it.build === prepared }?.let {
+        pendingAssets?.takeIf { it.build === prepared }?.let {
             imageSizes = it.sizes
-            pendingImages = null
+            EngineeringCatalog.publishExtensions(it.archives) { archive ->
+                GTDishanhaiMod.LOGGER.warn("Ignored engineering identity conflict for {}", archive.id)
+            }
+            pendingAssets = null
         }
         latestBuild = prepared
     }

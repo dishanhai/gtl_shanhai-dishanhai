@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "category": "research",
+  "department": "financial_management",
+  "rarity": "unique",
+  "pool": "achievement",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_research",
+    "target": "invested"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.achievement_events.research_investor.title",
+    "content": "gt_shanhai.culture.event.achievement_events.research_investor.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/financial_management.svg",
+    "animation": "orbit",
+    "duration_ticks": 120
+  },
+  "probability": 1.0,
+  "actions": [
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/research_investor"
+    }
+  ],
+  "conditions": [
+    {
+      "type": "interaction_count",
+      "operator": ">=",
+      "value": 25
+    }
+  ]
+}

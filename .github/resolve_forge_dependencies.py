@@ -124,10 +124,44 @@ def resolve(api, project_properties):
                      f"SHBUI >= {mins['sh_better_ui_version']}, SHCLIB >= {mins['sh_common_lib_version']}")
 
 
+def select(api, project_properties, ui_ref="", common_ref=""):
+    if not ui_ref and not common_ref:
+        return resolve(api, project_properties)
+    if not all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref in (ui_ref, common_ref)):
+        raise ValueError("Replay requires both full SHBUI and SHCLIB commit SHAs")
+    return {"shbui_ref": ui_ref, "shbui_tag": "replay",
+            "shclib_ref": common_ref, "shclib_tag": "replay"}
+
+
+def select_for_build(api, project_properties, mode, replay, development):
+    if mode == "public":
+        if any(replay):
+            raise ValueError("Public release verification does not accept replay SHAs")
+        return resolve(api, project_properties)
+    if mode != "development":
+        raise ValueError(f"Unknown Forge dependency mode: {mode}")
+    if any(replay):
+        return select(api, project_properties, *replay)
+    if any(development):
+        return select(api, project_properties, *development)
+    try:
+        return resolve(api, project_properties)
+    except ValueError as error:
+        raise ValueError(f"{error}. For unreleased shared APIs, configure both repository "
+                         "variables GTSH_FORGE_SHBUI_REF and GTSH_FORGE_SHCLIB_REF "
+                         "with accessible full source SHAs.") from error
+
+
 def main():
     props = Path(sys.argv[1]).read_text(encoding="utf-8")
     forge = properties(props)["minecraft_version"]
-    selection = resolve(GitHub(os.environ.get("GH_TOKEN")), props)
+    api = GitHub(os.environ.get("GH_TOKEN"))
+    mode = os.environ.get("FORGE_DEPENDENCY_MODE") or "development"
+    selection = select_for_build(
+        api, props, mode,
+        (os.environ.get("SHBUI_REF", ""), os.environ.get("SHCLIB_REF", "")),
+        (os.environ.get("GTSH_FORGE_SHBUI_REF", ""), os.environ.get("GTSH_FORGE_SHCLIB_REF", "")),
+    )
     print(f"Forge {forge}: {selection['shbui_tag']} ({selection['shbui_ref']}); "
           f"{selection['shclib_tag']} ({selection['shclib_ref']})")
     if path := os.environ.get("GITHUB_OUTPUT"):

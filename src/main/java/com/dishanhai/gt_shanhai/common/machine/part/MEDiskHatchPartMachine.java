@@ -281,7 +281,16 @@ public class MEDiskHatchPartMachine extends MultiblockPartMachine
         }
     }
 
-    private record CellMount(MEStorage storage, boolean chunkStored) {}
+    private record CellMount(MEStorage storage, boolean chunkStored, SuperDiskArrayInventory array) {
+        CellMount(MEStorage storage, boolean chunkStored) {
+            this(storage, chunkStored, null);
+        }
+    }
+
+    @FunctionalInterface
+    public interface ConstructionMounts {
+        void mount(MEStorage storage, int priority, SuperDiskArrayInventory array);
+    }
 
     private static final class SlotRuntimeCache {
         private final ItemStack carrier;
@@ -432,15 +441,25 @@ public class MEDiskHatchPartMachine extends MultiblockPartMachine
 
     @Override
     public void mountInventories(IStorageMounts storageMounts) {
-        mountInventories(storageMounts, false);
+        visitMounts((mount, priority) -> storageMounts.mount(mount.storage(), priority));
     }
 
     /** Exposes the ME mounts whose state can be recovered from this block's chunk. */
     public void mountChunkStoredInventories(IStorageMounts storageMounts) {
-        mountInventories(storageMounts, true);
+        visitMounts((mount, priority) -> {
+            if (mount.chunkStored()) storageMounts.mount(mount.storage(), priority);
+        });
     }
 
-    private void mountInventories(IStorageMounts storageMounts, boolean chunkStoredOnly) {
+    public void mountConstructionInventories(ConstructionMounts storageMounts) {
+        visitMounts((mount, priority) -> {
+            if (mount.chunkStored() || mount.array() != null && mount.array().recoverableStorageId() != null) {
+                storageMounts.mount(mount.storage(), priority, mount.array());
+            }
+        });
+    }
+
+    private void visitMounts(java.util.function.ObjIntConsumer<CellMount> visitor) {
         reconcileSlotRuntimes();
         int mounted = 0;
         int slots = diskSlots.getSlots();
@@ -452,7 +471,7 @@ public class MEDiskHatchPartMachine extends MultiblockPartMachine
             mounted += runtime.mountedCount;
             int slotPriority = MEDiskHatchPriority.forSlot(priority, i);
             for (CellMount mount : runtime.mounts) {
-                if (!chunkStoredOnly || mount.chunkStored()) storageMounts.mount(mount.storage(), slotPriority);
+                visitor.accept(mount, slotPriority);
             }
         }
         if (LOGGER.isDebugEnabled()) {
@@ -570,12 +589,9 @@ public class MEDiskHatchPartMachine extends MultiblockPartMachine
         }
 
         // 挂载 SDA（过滤掉子载体物品）
-        if (carrierKeys.isEmpty()) {
-            runtime.mounts.add(new CellMount(new NormalizedFluidKeyStorage(sdaCell), false));
-        } else {
-            runtime.mounts.add(new CellMount(new NormalizedFluidKeyStorage(
-                    new FilteredMEStorage(sdaCell, carrierFilterState)), false));
-        }
+        MEStorage directStorage = carrierKeys.isEmpty() ? sdaCell : new FilteredMEStorage(sdaCell, carrierFilterState);
+        var array = sdaCell instanceof SuperDiskArrayInventory mountedArray ? mountedArray : null;
+        runtime.mounts.add(new CellMount(new NormalizedFluidKeyStorage(directStorage), false, array));
         runtime.mountedCount++;
 
         // 挂载 virtual_cells NBT 定义的虚拟磁盘

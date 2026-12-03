@@ -6,6 +6,7 @@ import com.dishanhai.gt_shanhai.common.machine.misc.ShopTerminalMachine;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 
 import snownee.jade.api.BlockAccessor;
@@ -15,6 +16,8 @@ import snownee.jade.api.ITooltip;
 import snownee.jade.api.config.IPluginConfig;
 import snownee.jade.api.ui.IElementHelper;
 
+import java.util.Locale;
+
 /**
  * 山海 AE 网络仓室通用 Jade 信息。
  */
@@ -22,6 +25,7 @@ public enum DShanhaiAENetworkInfoProvider implements IBlockComponentProvider, IS
     INSTANCE;
 
     private static final ResourceLocation UID = new ResourceLocation("gt_shanhai", "ae_network_info");
+    private static final String TEXT = "gt_shanhai.jade.ae_network.";
 
     @Override
     public ResourceLocation getUid() {
@@ -85,79 +89,66 @@ public enum DShanhaiAENetworkInfoProvider implements IBlockComponentProvider, IS
         boolean powered = data.getBoolean("powered");
         boolean active = data.getBoolean("active");
 
-        if (online && powered) {
-            tooltip.add(helper.text(Component.literal("§a设备在线")));
-        } else if (online) {
-            tooltip.add(helper.text(Component.literal("§e设备在线 §7(缺少 AE 能量)")));
-        } else {
-            tooltip.add(helper.text(Component.literal("§c设备离线")));
-        }
-
-        tooltip.add(helper.text(Component.literal("§7仓室类型: §e" + data.getString("kind"))));
-        tooltip.add(helper.text(Component.literal(active ? "§aAE 节点: 活跃" : "§8AE 节点: 未激活")));
+        line(tooltip, helper, !online ? "offline" : powered ? "online" : "unpowered");
+        line(tooltip, helper, "kind", accessor.getBlockState().getBlock().getName());
+        line(tooltip, helper, active ? "node_active" : "node_inactive");
 
         if (data.contains("slots")) {
-            var line = new StringBuilder("§b槽位: ");
-            if (data.contains("configured")) {
-                line.append("§f").append(data.getInt("configured")).append("/").append(data.getInt("slots"))
-                        .append(" §7已配置");
-            } else {
-                line.append("§f").append(data.getInt("slots")).append(" §7总槽位");
-            }
+            var slots = data.contains("configured")
+                    ? text("slots_configured", data.getInt("configured"), data.getInt("slots"))
+                    : text("slots_total", data.getInt("slots"));
             if (data.contains("stocked")) {
-                line.append(", §a").append(data.getInt("stocked")).append(" §7有库存");
+                slots.append(text("slots_stocked", data.getInt("stocked")));
             }
-            tooltip.add(helper.text(Component.literal(line.toString())));
+            tooltip.add(helper.text(slots));
         }
 
         if (data.contains("pendingSlots") || data.contains("jobs")) {
             int pending = data.getInt("pendingSlots");
             int jobs = data.getInt("jobs");
             if (pending > 0 || jobs > 0) {
-                tooltip.add(helper.text(Component.literal("§d请求: §f" + pending + " §7槽待补货, §f" + jobs + " §7个合成任务")));
+                line(tooltip, helper, "requests", pending, jobs);
             } else {
-                tooltip.add(helper.text(Component.literal("§7请求: §8暂无缺口")));
+                line(tooltip, helper, "no_requests");
             }
         }
 
         if (data.contains("outputMode") || data.contains("failedKeys") || data.contains("networkCooldown") || data.contains("flushBudget")) {
             if (data.contains("outputMode")) {
-                tooltip.add(helper.text(Component.literal("§d输出模式: §f" + data.getString("outputMode"))));
+                String mode = data.getString("outputMode");
+                String id = data.getString("outputModeId");
+                line(tooltip, helper, "output_mode", id.isEmpty() ? Component.literal(mode)
+                        : Component.translatableWithFallback("gt_shanhai.star_lifter.jade.output_mode." + id.toLowerCase(Locale.ROOT), mode));
             }
             if (data.contains("flushBudget")) {
-                tooltip.add(helper.text(Component.literal("§7刷写预算: §b" + data.getString("flushBudget"))));
+                line(tooltip, helper, "flush_budget", data.getString("flushBudget"));
             }
             int failedKeys = data.getInt("failedKeys");
             int cooldown = data.getInt("networkCooldown");
             if (failedKeys > 0 || cooldown > 0) {
-                tooltip.add(helper.text(Component.literal("§e输出冷却: §f" + failedKeys + " §7key, §f" + cooldown + " §7tick")));
+                line(tooltip, helper, "output_cooldown", failedKeys, cooldown);
             } else if (data.contains("failedKeys") || data.contains("networkCooldown")) {
-                tooltip.add(helper.text(Component.literal("§7输出冷却: §a无")));
+                line(tooltip, helper, "no_output_cooldown");
             }
-            tooltip.add(helper.text(Component.literal(data.getBoolean("cacheReady")
-                    ? "§7AE 服务缓存: §a已就绪"
-                    : "§7AE 服务缓存: §8未缓存")));
+            line(tooltip, helper, data.getBoolean("cacheReady") ? "cache_ready" : "cache_pending");
         }
 
         if (data.getBoolean("ftbqSubmitter")) {
-            tooltip.add(helper.text(Component.literal("§6FTBQ: §f" + data.getString("submitterStatus"))));
-            tooltip.add(helper.text(Component.literal("§7提交器: §b" + shortenUuid(data.getString("submitterId")))));
-            tooltip.add(helper.text(Component.literal("§7队伍: §b" + shortenUuid(data.getString("teamId"))
-                    + " §7领取: §b" + shortenUuid(data.getString("rewardPlayerId")))));
-            tooltip.add(helper.text(Component.literal("§7队列: §b" + data.getInt("queueSize")
-                    + " §7提交: §b" + data.getLong("lastSubmitted")
-                    + " §7奖励: §b" + data.getLong("lastClaimedRewards"))));
-            tooltip.add(helper.text(Component.literal(data.getBoolean("suppressToast")
-                    ? "§7完成提示: §a自动提交时屏蔽"
-                    : "§7完成提示: §e正常显示")));
-            tooltip.add(helper.text(Component.literal(data.getBoolean("claimOnlyQueued")
-                    ? "§7奖励领取: §a仅队列任务"
-                    : "§7奖励领取: §e全部任务")));
-            tooltip.add(helper.text(Component.literal("§7目标: §f" + data.getString("queueDetail"))));
+            line(tooltip, helper, "ftbq_status", data.getString("submitterStatus"));
+            line(tooltip, helper, "ftbq_id", shortenUuid(data.getString("submitterId")));
+            line(tooltip, helper, "ftbq_team", shortenUuid(data.getString("teamId")),
+                    shortenUuid(data.getString("rewardPlayerId")));
+            line(tooltip, helper, "ftbq_queue", data.getInt("queueSize"), data.getLong("lastSubmitted"),
+                    data.getLong("lastClaimedRewards"));
+            line(tooltip, helper, data.getBoolean("suppressToast") ? "ftbq_toast_suppressed" : "ftbq_toast_normal");
+            line(tooltip, helper, data.getBoolean("claimOnlyQueued") ? "ftbq_claim_queued" : "ftbq_claim_all");
+            line(tooltip, helper, "ftbq_target", data.getString("queueDetail"));
         }
 
         if (data.getBoolean("shopTerminal")) {
-            tooltip.add(helper.text(Component.literal("§6商店终端 §7绑定玩家: §b" + data.getString("boundPlayer"))));
+            String account = data.getString("boundPlayer");
+            line(tooltip, helper, "shop_account", "未绑定".equals(account)
+                    ? Component.translatable("gui.gt_shanhai.ftbq_submitter.unbound") : Component.literal(account));
         }
     }
 
@@ -176,8 +167,19 @@ public enum DShanhaiAENetworkInfoProvider implements IBlockComponentProvider, IS
         if (value != null && !value.isEmpty()) tag.putString(key, value);
     }
 
-    private static String shortenUuid(String text) {
-        if (text == null || text.isBlank() || "未绑定".equals(text) || "未生成".equals(text)) return text;
-        return text.length() <= 8 ? text : text.substring(0, 8);
+    static MutableComponent text(String key, Object... args) {
+        return Component.translatable(TEXT + key, args);
+    }
+
+    private static void line(ITooltip tooltip, IElementHelper helper, String key, Object... args) {
+        tooltip.add(helper.text(text(key, args)));
+    }
+
+    private static Component shortenUuid(String text) {
+        return switch (text) {
+            case "未绑定" -> Component.translatable("gui.gt_shanhai.ftbq_submitter.unbound");
+            case "未生成" -> text("ftbq_id_pending");
+            default -> Component.literal(text.length() <= 8 ? text : text.substring(0, 8));
+        };
     }
 }

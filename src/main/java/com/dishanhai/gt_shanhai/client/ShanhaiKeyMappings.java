@@ -32,6 +32,7 @@ public class ShanhaiKeyMappings {
     public static KeyMapping AE_TERMINAL_FAVORITE;
     public static KeyMapping OPEN_HOVERED_SHOP_ITEM;
     public static KeyMapping STELLAR_PREVIOUS_PAGE, STELLAR_NEXT_PAGE, STELLAR_RECIPE_PREVIEW;
+    public static KeyMapping TOOLTIP_VALUE_DETAILS, TOOLTIP_PREVIOUS_PAGE, TOOLTIP_NEXT_PAGE;
 
     @SubscribeEvent
     public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
@@ -51,11 +52,24 @@ public class ShanhaiKeyMappings {
                 KeyConflictContext.GUI, InputConstants.Type.KEYSYM,
                 org.lwjgl.glfw.GLFW.GLFW_KEY_S, CATEGORY);
         event.register(OPEN_HOVERED_SHOP_ITEM);
+        TOOLTIP_VALUE_DETAILS = tooltipKey(event, "tooltip_value_details", InputConstants.Type.MOUSE,
+                org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        TOOLTIP_PREVIOUS_PAGE = tooltipKey(event, "tooltip_previous_page", InputConstants.Type.KEYSYM,
+                org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP);
+        TOOLTIP_NEXT_PAGE = tooltipKey(event, "tooltip_next_page", InputConstants.Type.KEYSYM,
+                org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN);
         if (ModList.get().isLoaded("jade")) {
             STELLAR_PREVIOUS_PAGE = stellarKey(event, "stellar_previous_page", org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_BRACKET);
             STELLAR_NEXT_PAGE = stellarKey(event, "stellar_next_page", org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_BRACKET);
             STELLAR_RECIPE_PREVIEW = stellarKey(event, "stellar_recipe_preview", org.lwjgl.glfw.GLFW.GLFW_KEY_P);
         }
+    }
+
+    private static KeyMapping tooltipKey(RegisterKeyMappingsEvent event, String name, InputConstants.Type type, int key) {
+        var mapping = new KeyMapping("key." + GTDishanhaiMod.MOD_ID + "." + name, KeyConflictContext.GUI,
+                type, key, CATEGORY);
+        event.register(mapping);
+        return mapping;
     }
 
     private static KeyMapping stellarKey(RegisterKeyMappingsEvent event, String name, int key) {

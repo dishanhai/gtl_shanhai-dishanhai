@@ -90,6 +90,13 @@ public final class ForgeRecipeBinaryLoader {
         String pack = resource.sourcePackId();
         if (PROFILE) winnersByPack.merge(pack, 1, Integer::sum);
         boolean external = ENABLED && (pack.startsWith("file/") || pack.equals(DShanhaiRecipePackFinder.PACK_ID));
+        if (ENABLED && resource.source() instanceof EmbeddedRecipeResources binaryPack) {
+            long decoding = System.nanoTime();
+            var json = binaryPack.read(id);
+            embeddedHits++;
+            decodeNanos += System.nanoTime() - decoding;
+            return json;
+        }
         boolean own = embedded != null && resource.source() == ownPack;
         var shipped = own ? embedded.find(id.toString()) : null;
         if (shipped == null && !external) return parse(reader, original);

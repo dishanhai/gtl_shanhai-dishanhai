@@ -3,12 +3,6 @@ package com.dishanhai.gt_shanhai.client.gui.starlifter;
 import com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterItemSpecifications;
 import com.dishanhai.sh_better_ui.client.gui.display.BuiltInSvgIcons;
-import com.dishanhai.sh_better_ui.kernel.api.UiId;
-import com.dishanhai.sh_better_ui.kernel.api.richtext.ImageNode;
-import com.dishanhai.sh_better_ui.kernel.api.richtext.RichStyle;
-import com.dishanhai.sh_better_ui.kernel.api.richtext.RichText;
-import com.dishanhai.sh_better_ui.kernel.api.richtext.RichTextLayout;
-import com.google.gson.JsonParser;
 import com.mojang.blaze3d.font.GlyphInfo;
 import com.mojang.blaze3d.font.SheetGlyphInfo;
 import net.minecraft.client.gui.Font;
@@ -20,8 +14,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import org.junit.jupiter.api.Test;
 
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.function.Function;
@@ -63,7 +55,7 @@ class StarLifterDossierTest {
         try {
             for (var locale : List.of("zh_cn", "zh_tw", "en_us")) {
                 var translations = new HashMap<String, String>();
-                try (var stream = getClass().getResourceAsStream("/assets/gt_shanhai/lang/" + locale + ".json")) {
+                try (var stream = com.dishanhai.gt_shanhai.api.pack.TextAssetPack.openBuiltin("lang/" + locale + ".json")) {
                     assertNotNull(stream);
                     Language.loadFromJson(stream, translations::put);
                 }
@@ -90,6 +82,8 @@ class StarLifterDossierTest {
                     for (int width : new int[]{205, 344}) {
                         var dossier = new StarLifterDossier(font, width, 205, locale, name, part, 4);
                         assertTrue(dossier.fitsViewport, locale + " " + name + " width=" + width);
+                        int titleColumn = width - (dossier.preview ? 88 : 2 * StarLifterDossier.PAD + 4);
+                        assertTrue(font.width(dossier.wordmark) <= titleColumn - 16, locale + " " + name);
                         assertEquals(name, dossier.nameKey);
                         assertEquals(4, dossier.tier);
                         var title = new StringBuilder();
@@ -118,6 +112,41 @@ class StarLifterDossierTest {
                         assertTrue(page.metadataY() + footerHeight + StarLifterDossier.PAD <= viewportHeight, locale);
                     }
                 }
+                for (int width : new int[]{205, 344}) {
+                    var paged = new StarLifterDossier(font, width, 155, locale,
+                            StarLifterTooltipProfile.CONDUIT, 1, null, 1, footerHeight);
+                    var engineering = paged.pages[StarLifterDossier.ENGINEERING];
+                    assertTrue(engineering.length > 1, locale);
+                    for (var page : engineering) {
+                        int controls = 0;
+                        var footer = page.footer();
+                        for (int i = 0; i < footer.length; i++) {
+                            var span = footer[i];
+                            if (span.icon() < StarLifterDossier.CONTROL_TILE) continue;
+                            controls++;
+                            assertEquals(font.lineHeight + 1, span.iconSize(), locale);
+                            assertTrue(span.y() + span.iconSize() <= page.metadataY(), locale);
+                            if (i + 1 < footer.length && footer[i + 1].y() == span.y()) {
+                                assertTrue(span.x() + span.iconSize() <= footer[i + 1].x(), locale);
+                            }
+                        }
+                        assertEquals(3, controls, locale);
+                    }
+                    var rebound = new StarLifterDossier(font, width, 155, locale,
+                            StarLifterTooltipProfile.CONDUIT, 1, null, 1, footerHeight,
+                            new StarLifterDossier.Controls("J", false, "K", false, false));
+                    var reboundPages = rebound.pages[StarLifterDossier.ENGINEERING];
+                    assertTrue(reboundPages.length > 1, locale);
+                    for (var page : reboundPages) {
+                        var footer = new StringBuilder();
+                        java.util.Arrays.stream(page.footer()).filter(span -> span.text() != null)
+                                .forEach(span -> span.text().accept((index, style, cp) -> { footer.appendCodePoint(cp); return true; }));
+                        assertTrue(footer.toString().contains("J"));
+                        assertTrue(footer.toString().contains("K"));
+                        assertTrue(java.util.Arrays.stream(page.footer())
+                                .noneMatch(span -> span.icon() >= StarLifterDossier.CONTROL_TILE));
+                    }
+                }
             }
         } finally {
             Language.inject(originalLanguage);
@@ -139,37 +168,6 @@ class StarLifterDossierTest {
 
     private static String compact(String text) {
         return text.replaceAll("\\s+", "");
-    }
-
-    @Test
-    void localizedControlsStayInFlowAtBothWidths() throws Exception {
-        var metrics = new RichTextLayout.FontMetrics() {
-            @Override public int ascent() { return 7; }
-            @Override public int descent() { return 3; }
-            @Override public int width(String text) { return text.codePointCount(0, text.length()) * 6; }
-        };
-        for (String locale : List.of("zh_cn", "zh_tw", "en_us")) {
-            try (var stream = getClass().getResourceAsStream("/assets/gt_shanhai/lang/" + locale + ".json")) {
-                assertNotNull(stream);
-                var json = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
-                String format = json.get(StarLifterDossier.KEY + "pages.engineering").getAsString();
-                var builder = RichText.document(new UiId("gt_shanhai", "test/pages"));
-                StarLifterDossier.addPageControls(builder, format.formatted(1, 2, '\uE000', '\uE001', '\uE002'),
-                        RichStyle.EMPTY);
-                var document = builder.build();
-                var icons = document.nodes().stream().filter(ImageNode.class::isInstance).map(ImageNode.class::cast).toList();
-                assertEquals(List.of("visual_icons/mouse_wheel.svg", "visual_icons/key_page_up.svg",
-                        "visual_icons/key_page_down.svg"), icons.stream().map(icon -> icon.texture().path()).toList());
-                assertTrue(icons.stream().allMatch(icon -> !icon.altText().isBlank()));
-                for (int width : new int[]{48, 300}) {
-                    var lines = RichTextLayout.layout(document, width, metrics).lines();
-                    assertEquals(width == 300, lines.size() == 1);
-                    var fragments = lines.stream().flatMap(line -> line.fragments().stream()).toList();
-                    assertEquals(3, fragments.stream().filter(fragment -> fragment.node() instanceof ImageNode).count());
-                    assertTrue(fragments.stream().allMatch(fragment -> fragment.bounds().x() + fragment.bounds().width() <= width));
-                }
-            }
-        }
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.client.gui.shop;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.shop.ClientShopUiSettings;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -39,8 +40,8 @@ public final class ShopWizardCommand {
                 })
                 .then(Commands.literal("reset").executes(ctx -> {
                     ClientShopUiSettings.setSetupDone(false);
-                    ctx.getSource().sendSuccess(() -> Component.literal(
-                            "§a已清除商店初始化标记，下次打开商店会按新玩家再弹一次向导"), false);
+                    ctx.getSource().sendSuccess(() -> Component.translatable("gt_shanhai.shop.welcome.reset")
+                            .withStyle(ChatFormatting.GREEN), false);
                     return 1;
                 }))));
     }

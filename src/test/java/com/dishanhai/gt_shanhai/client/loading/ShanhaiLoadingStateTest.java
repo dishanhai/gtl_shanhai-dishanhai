@@ -1,10 +1,64 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
 import org.junit.jupiter.api.Test;
+import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** 山海：載入會話、真實計數與取消邊界。 */
 class ShanhaiLoadingStateTest {
+    @Test void stageProgressUsesOnlyTheSelectedActiveTaskAndRetainsSessionIdentity() {
+        var state = new ShanhaiLoadingState();
+        long first = state.begin(0);
+        state.complete(first, "recipes", "Recipes", "", 55_698);
+        state.update(first, "terrain", "Spawn", "", 18, 100);
+        state.update(first, "client", "Client", "", 0, -1);
+        var frame = state.snapshot(50, false);
+        assertEquals(first, frame.sessionId());
+        assertEquals("terrain", frame.stageTask().key());
+        assertEquals(.18f, frame.stageFraction());
+
+        state.completeExisting(first, "terrain");
+        assertEquals(-1, state.snapshot(60, false).stageFraction());
+        state.finish(100);
+        assertEquals(1, state.snapshot(100, false).stageFraction());
+        assertNotEquals(first, state.begin(200));
+    }
+
+    @Test void repeatedReadingsKeepTheOriginalStageClock() {
+        var clock = new AtomicLong(100);
+        var state = new ShanhaiLoadingState(clock::get);
+        state.begin(100);
+        clock.set(150);
+        state.update("terrain", "Spawn", "", 10, 100);
+        clock.set(180);
+        state.update("terrain", "Spawn", "", 10, 100);
+        clock.set(230);
+        state.update("terrain", "Spawn", "", 11, 100);
+        var frame = state.snapshot(250, false);
+        assertEquals(50, frame.stageTask().firstObservedMs());
+        assertEquals(130, frame.stageTask().lastChangedMs());
+        assertEquals(100, frame.stageElapsedMs());
+    }
+
+    @Test void fastWorldStagesDriveTheStarHarvesterWithoutWaitingForItsDemo() {
+        var state = new ShanhaiLoadingState();
+        state.begin(0);
+        state.update("data", "Data", "", 0, -1);
+        assertEquals(StarHarvesterMotion.State.INITIALIZING,
+                StarHarvesterMotion.worldState(state.snapshot(0, false)));
+        state.update("recipes", "Recipes", "", 12, 100);
+        assertEquals(StarHarvesterMotion.State.CALIBRATING,
+                StarHarvesterMotion.worldState(state.snapshot(50, false)));
+        state.phase(ShanhaiLoadingState.Phase.FINALIZING);
+        assertEquals(StarHarvesterMotion.State.HARVESTING,
+                StarHarvesterMotion.worldState(state.snapshot(80, false)));
+        state.finish(100);
+        var motion = new StarHarvesterMotion();
+        motion.updateWorld(100_000_000, new StarHarvesterSettings(), state.snapshot(100, false), true, true, 0, 0);
+        assertEquals(StarHarvesterMotion.State.FULL_POWER, motion.state);
+        assertEquals(1, motion.reveal);
+        assertEquals(0, motion.seconds);
+    }
     @Test void reconnectClearsPreviousWorldCountsAndHistory() {
         var state = new ShanhaiLoadingState();
         state.begin(1000L);

@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.item;
 
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
@@ -11,6 +12,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 import sun.misc.Unsafe;
@@ -22,6 +24,7 @@ import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -98,6 +101,33 @@ class SuperDiskArrayInventoryRekeyTest {
 
         assertEquals(Long.MAX_VALUE, visible.get(fluidLikeKey),
                 "AE2 long 视图必须对 BigInteger 超大数量做饱和输出");
+    }
+
+    @Test
+    void failedConstructionRestoresExactLargeBalanceInReverseDebitOrder() throws Exception {
+        var key = AEItemKey.of(Items.DRAGON_BREATH);
+        var other = AEItemKey.of(Items.COAL);
+        var initial = BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.valueOf(7));
+        Map<AEKey, BigInteger> amounts = new HashMap<>();
+        amounts.put(key, initial);
+        amounts.put(other, BigInteger.TWO);
+        var inventory = newInventory(amounts, initial.add(BigInteger.TWO), () -> {});
+        writeObjectField(inventory, "stack", new ItemStack(Items.STICK));
+        writeObjectField(inventory, "uuid", UUID.randomUUID());
+
+        var restoreFirst = inventory.captureAmountRestore(key);
+        assertEquals(1L, inventory.extract(key, 1L, Actionable.MODULATE, null));
+        var restoreSecond = inventory.captureAmountRestore(key);
+        assertEquals(1L, inventory.extract(key, 1L, Actionable.MODULATE, null));
+
+        restoreSecond.run();
+        assertEquals(initial.subtract(BigInteger.ONE), amounts.get(key));
+        restoreSecond.run();
+        assertEquals(initial.subtract(BigInteger.ONE), amounts.get(key));
+        restoreFirst.run();
+        assertEquals(initial, amounts.get(key));
+        assertEquals(BigInteger.TWO, amounts.get(other));
+        assertEquals(initial.add(BigInteger.TWO), readTotal(inventory));
     }
 
     private static SuperDiskArrayInventory newInventory(

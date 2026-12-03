@@ -1,20 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="#182435" fill-rule="evenodd">
-  <g id="central_axis">
-    <path d="M512 146 584 218 584 335 544 381 544 643 584 689 584 806 512 878 440 806 440 689 480 643 480 381 440 335 440 218Z"/>
-  </g>
-  <g id="module_left">
-    <path d="M150 316 303 163 408 163 408 269 347 269 257 359 257 665 347 755 408 755 408 861 303 861 150 708Z"/>
-  </g>
-  <g id="module_right">
-    <g transform="translate(1024 0) scale(-1 1)"><path d="M150 316 303 163 408 163 408 269 347 269 257 359 257 665 347 755 408 755 408 861 303 861 150 708Z"/></g>
-  </g>
-  <g id="modules">
-    <path d="M286 403 355 334 422 334 455 405 411 450 373 450 373 574 411 574 455 619 422 690 355 690 286 621Z M738 403 669 334 602 334 569 405 613 450 651 450 651 574 613 574 569 619 602 690 669 690 738 621Z"/>
-  </g>
-  <g id="core">
-    <path d="M512 419 605 512 512 605 419 512Z"/>
-  </g>
-  <g id="accent" fill="#445966">
-    <path d="M104 447 124 427 124 597 104 577Z M920 447 900 427 900 597 920 577Z"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<g id="structure" data-ink="#E2E9F0" fill="#E2E9F0" stroke="#E2E9F0" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M128 36L207.674 82L207.674 174L128 220L48.326 174L48.326 82Z" fill="none" stroke-width="9"/><path d="M57 89L128 49L199 89L128 131ZM57 89V166L128 207V131M199 89V166L128 207" fill="none" stroke-width="10"/></g>
+<g id="details" data-ink="#C4CFDA" fill="#C4CFDA" stroke="#C4CFDA" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M67 158L106 180M150 180L189 158M81 87l47-27 47 27" fill="none" stroke-width="3"/></g>
+<g id="accent" data-ink="#C4CFDA" fill="#C4CFDA" stroke="#C4CFDA" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M128 77L149 89L128 101L107 89Z" stroke-width="0" fill="#C4CFDA" stroke="none"/></g>
 </svg>

@@ -1,188 +1,198 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
-import com.dishanhai.gt_shanhai.GTDishanhaiMod
+import com.dishanhai.gt_shanhai.client.branding.BrandClient
+import com.dishanhai.gt_shanhai.client.renderer.preview.ObservatorySky
+import com.dishanhai.gt_shanhai.client.renderer.preview.StellarBackgroundRenderer
+import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
+import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalPreview
+import com.dishanhai.gt_shanhai.common.branding.BrandRegistry
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.ArchiveQuality
-import com.dishanhai.sh_better_ui.client.gui.scaled.Spring
-import com.mojang.blaze3d.pipeline.TextureTarget
-import com.mojang.blaze3d.platform.GlStateManager
-import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.vertex.BufferUploader
-import com.mojang.blaze3d.vertex.DefaultVertexFormat
-import com.mojang.blaze3d.vertex.Tesselator
-import com.mojang.blaze3d.vertex.VertexFormat
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StellarSceneOption
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
 import net.minecraft.client.gui.GuiGraphics
-import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.ShaderInstance
-import net.minecraft.resources.ResourceLocation
-import net.minecraftforge.api.distmarker.Dist
-import net.minecraftforge.client.event.RegisterShadersEvent
-import net.minecraftforge.eventbus.api.SubscribeEvent
-import net.minecraftforge.fml.common.Mod
-import org.lwjgl.opengl.GL11
-import org.lwjgl.opengl.GL30
-import java.io.IOException
-import kotlin.math.min
+import kotlin.math.exp
 
-@Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = [Dist.CLIENT], bus = Mod.EventBusSubscriber.Bus.MOD)
-internal class ArchiveBackground {
-    private val weights = Array(4) { Spring(Spring.STAGGER, if (it == 0) 1f else 0f) }
-    private val pointerX = Spring(Spring.SCROLL)
-    private val pointerY = Spring(Spring.SCROLL)
-    private var previous = 0L
-    private var sampleStart = 0L
-    private var average = 16.7
-    private var auto = ArchiveQuality.HIGH
-    private var cache: TextureTarget? = null
-    private var cacheShader: ShaderInstance? = null
-    private var cacheQuality: ArchiveQuality? = null
-    private var cacheTime = -1f
-    private val viewport = IntArray(4)
+internal class ArchiveBackground : AutoCloseable {
+    private val engineeringSky = StellarBackgroundRenderer()
+    val glass = StellarSceneGlass()
+    var glassReady = false
+        private set
+    private var sampledWidth = 0
+    private var sampledHeight = 0
+    private var sampledQuality: ArchiveQuality? = null
+    private var sampledExploring = false
+    private var sampledMoving = false
+    private var sampledContrast = false
+    private var sampledQuiet = 0f
+    private var sampledPage: StellarBackgroundRenderer.Page? = null
+    private var sampledLiveState: StarLifterVisualState? = null
+    private var sampledHeading = 0f
+    private var sampledReadable: StellarBackgroundRenderer.Readable? = null
+    private var engineeringVisible = false
+    private var linkedStudyVisible = false
+    private var markPending = false
+    private var markRetryUntil = 0L
+    private var lastDraw = 0L
+    private var seconds = 0f
+    private var viewX = 0f
+    private var viewY = 0f
 
-    fun select(page: Int, now: Long) {
-        cacheTime = -1f
-        weights.forEachIndexed { i, spring -> spring.setTarget(if (i == page) 1f else 0f, now) }
-    }
+    fun quality(requested: ArchiveQuality, pixels: Long): ArchiveQuality =
+        if (requested != ArchiveQuality.AUTO) requested
+        else if (pixels > 5_000_000) ArchiveQuality.MEDIUM else ArchiveQuality.HIGH
 
-    fun quality(requested: ArchiveQuality, now: Long, pixels: Long): ArchiveQuality {
-        if (requested != ArchiveQuality.AUTO) {
-            previous = 0
-            sampleStart = 0
-            return requested
-        }
-        if (previous == 0L) {
-            auto = if (shader == null || pixels > 5_000_000) ArchiveQuality.MEDIUM else ArchiveQuality.HIGH
-            sampleStart = now
-            average = 16.7
-        } else {
-            average += (min(100, now - previous) - average) * .045
-            if (now - sampleStart > 1800) {
-                val level = auto.ordinal
-                auto = when {
-                    average > 25 && level > 0 -> LEVELS[level - 1]
-                    average < 16 && shader != null && level < (if (pixels <= 3_000_000) 3 else 2) ->
-                        LEVELS[level + 1]
-                    else -> auto
-                }
-                sampleStart = now
-            }
-        }
-        previous = now
-        return auto
-    }
-
-    fun draw(g: GuiGraphics, w: Int, h: Int, mx: Int, my: Int, now: Long, quality: ArchiveQuality,
-             reduced: Boolean, enabled: Boolean, reveal: Float, clipped: Boolean = false) {
-        val active = shader
-        if (!enabled || active == null) {
+    fun draw(g: GuiGraphics, w: Int, h: Int, mx: Int, my: Int, quality: ArchiveQuality,
+             reduced: Boolean, enabled: Boolean, page: StellarBackgroundRenderer.Page,
+             state: StarLifterVisualState, tick: Double, heading: Float, quiet: Float,
+             readable: StellarBackgroundRenderer.Readable?, steady: Boolean, live: Boolean, now: Long,
+             exploring: Boolean = false) {
+        if (w <= 0 || h <= 0) return
+        if (!enabled) {
             close()
-            g.fillGradient(0, 0, w, h, ArchiveDesign.SPACE, ArchiveDesign.HEADER)
+            g.fillGradient(0, 0, w, h, NexusArchiveTheme.BACKGROUND, NexusArchiveTheme.READING_SURFACE)
             return
         }
-        for (track in weights) if (reduced) track.snap(track.target()) else track.update(now)
-        val moving = !reduced && quality.rate > 0
-        if (moving) {
-            pointerX.setTarget(mx.toFloat() / w - .5f, now)
-            pointerY.setTarget(my.toFloat() / h - .5f, now)
-        } else {
-            pointerX.snap(0f)
-            pointerY.snap(0f)
+
+        val preferences = UiPreferences.configured()
+        val contrast = preferences.highContrast()
+        val blur = if (preferences.useBackdropBlur()) StellarSceneOption.BLUR.current() else 0
+        val newGlass = steady && !contrast && quality > ArchiveQuality.LOW && blur > 0
+        val engineering = !contrast && quality != ArchiveQuality.LOW && page == StellarBackgroundRenderer.Page.CERTIFICATION
+        val linkedStudy = !contrast && quality != ArchiveQuality.LOW && live && steady
+        if (engineeringVisible && !engineering) engineeringSky.close()
+        if (linkedStudyVisible && !linkedStudy) StarLifterTerminalPreview.closeArchive()
+        engineeringVisible = engineering
+        linkedStudyVisible = linkedStudy
+        val moving = steady && !reduced && !contrast && quality != ArchiveQuality.LOW &&
+            (exploring || engineering || linkedStudy)
+        val liveState = state.takeIf { linkedStudy || engineering }
+        val activeHeading = if (liveState != null) heading else 0f
+        val engineeringReadable = readable.takeIf { engineering }
+        val refresh = !glassReady || sampledWidth != w || sampledHeight != h || sampledQuality != quality ||
+            sampledExploring != exploring || sampledMoving != moving || sampledContrast != contrast ||
+            sampledQuiet != quiet || sampledPage != page || sampledLiveState != liveState ||
+            sampledHeading != activeHeading || sampledReadable != engineeringReadable
+        if (newGlass && refresh) {
+            sampledWidth = w
+            sampledHeight = h
+            sampledQuality = quality
+            sampledExploring = exploring
+            sampledMoving = moving
+            sampledContrast = contrast
+            sampledQuiet = quiet
+            sampledPage = page
+            sampledLiveState = liveState
+            sampledHeading = activeHeading
+            sampledReadable = engineeringReadable
+            markRetryUntil = now + 1500L
         }
-        val time = if (moving) ((now % 240000) * quality.rate / 1000) / quality.rate.toFloat() else 0f
-        val transition = reveal < .999f || weights.any { !it.settled() }
-        val retain = !clipped && !transition && (!moving || quality != ArchiveQuality.MAX)
-        g.flush()
-        val old = RenderSystem.getShader()
-        val depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST)
-        RenderSystem.disableDepthTest()
-        try {
-            RenderSystem.setShader { active }
-            active.safeGetUniform("Scene").set(w.toFloat() / h, time, quality.ordinal.toFloat(), reveal)
-            active.safeGetUniform("Pointer").set(pointerX.value(), pointerY.value())
-            active.safeGetUniform("Weights").set(weights[0].value(), weights[1].value(), weights[2].value(), weights[3].value())
-            if (!retain) {
-                if (transition) cacheTime = -1f
-                active.safeGetUniform("Mode").set(0)
-                quad(g, w, h)
+        if (glassReady && !newGlass) glass.close()
+        glassReady = newGlass
+        updateCamera(w, h, mx, my, moving && exploring, now)
+
+        val drawSky = Runnable {
+            if (contrast) {
+                g.fill(0, 0, w, h, NexusArchiveTheme.BACKGROUND)
+                return@Runnable
+            }
+            if (engineering) {
+                engineeringSky.draw(g, 0, 0, w, h, mx, my, page, state, tick, heading, 1f, 1f, !moving,
+                    quiet, StellarBackgroundRenderer.ALL, quality.ordinal + 1, readable)
             } else {
-                val window = Minecraft.getInstance().window
-                val divisor = if (quality == ArchiveQuality.LOW || quality == ArchiveQuality.MEDIUM) 2 else 1
-                val fw = (window.width / divisor).coerceIn(1, 3840)
-                val fh = (window.height / divisor).coerceIn(1, 2160)
-                var frame = cache
-                val resize = frame == null || frame.width != fw || frame.height != fh
-                if (resize || cacheQuality != quality || cacheTime != time || cacheShader !== active) {
-                    val read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING)
-                    val draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING)
-                    GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport)
-                    try {
-                        if (resize) {
-                            frame?.destroyBuffers()
-                            frame = TextureTarget(fw, fh, false, Minecraft.ON_OSX)
-                            frame.setFilterMode(GL11.GL_LINEAR)
-                            cache = frame
-                        }
-                        requireNotNull(frame).bindWrite(true)
-                        active.safeGetUniform("Mode").set(1)
-                        quad(g, w, h)
-                        cacheTime = time
-                        cacheQuality = quality
-                        cacheShader = active
-                    } finally {
-                        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read)
-                        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw)
-                        GlStateManager._viewport(viewport[0], viewport[1], viewport[2], viewport[3])
-                    }
+                val darken = if (exploring) .22f else .87f
+                if (quality == ArchiveQuality.LOW ||
+                    !ObservatorySky.draw(g, w, h, seconds, viewX, viewY, darken, .55f, .66f, quality.ordinal)
+                ) {
+                    drawStaticSky(g, w, h)
                 }
-                active.safeGetUniform("Mode").set(2)
-                active.setSampler("ArchiveFrame", requireNotNull(frame).colorTextureId)
-                quad(g, w, h)
-                active.setSampler("ArchiveFrame", 0)
+                drawNetwork(g, w, h, if (exploring) .28f else .075f)
+                if (linkedStudy) StarLifterTerminalPreview.drawStudyBackdrop(g, w, h, state, heading, tick, !moving)
             }
-        } finally {
-            RenderSystem.setShader { old }
-            if (depth) RenderSystem.enableDepthTest()
+            val shade = (if (exploring) .15f else .48f) + quiet * .27f
+            g.fill(0, 0, w, h, ArchiveDesign.alpha(NexusArchiveTheme.BACKGROUND, shade))
+            drawPlaque(g, w, h, exploring)
         }
-    }
-
-    private fun quad(g: GuiGraphics, w: Int, h: Int) {
-        val buffer = Tesselator.getInstance().builder
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX)
-        val pose = g.pose().last().pose()
-        buffer.vertex(pose, 0f, 0f, 0f).uv(0f, 0f).endVertex()
-        buffer.vertex(pose, 0f, h.toFloat(), 0f).uv(0f, 1f).endVertex()
-        buffer.vertex(pose, w.toFloat(), h.toFloat(), 0f).uv(1f, 1f).endVertex()
-        buffer.vertex(pose, w.toFloat(), 0f, 0f).uv(1f, 0f).endVertex()
-        BufferUploader.drawWithShader(buffer.end())
-    }
-
-    fun close() {
-        val frame = cache ?: return
-        val read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING)
-        val draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING)
-        try {
-            frame.destroyBuffers()
-        } finally {
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read)
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw)
-        }
-        cache = null
-        cacheShader = null
-    }
-
-    companion object {
-        private val LEVELS = ArchiveQuality.values()
-        private var shader: ShaderInstance? = null
-
-        @SubscribeEvent
-        @JvmStatic
-        fun register(event: RegisterShadersEvent) {
-            shader = null
-            try {
-                event.registerShader(ShaderInstance(event.resourceProvider, ResourceLocation(GTDishanhaiMod.MOD_ID,
-                    "engineering_archive"), DefaultVertexFormat.POSITION_TEX)) { shader = it }
-            } catch (error: IOException) {
-                GTDishanhaiMod.LOGGER.warn("Unable to load engineering archive background", error)
+        if (glassReady) {
+            val budget = when (quality) {
+                ArchiveQuality.MEDIUM -> 640_000
+                ArchiveQuality.MAX -> 2_073_600
+                else -> 1_296_000
             }
+            val rate = if (moving) quality.rate else if (markPending && now < markRetryUntil) 12 else -1
+            glass.appearance(mx / w.toFloat(), my / h.toFloat(), false, contrast, now)
+            glass.drawScene(g, w, h, budget, blur, StellarSceneOption.DENSITY.current(), false,
+                state.spectrum(), state.engineeringTier(), now, rate, refresh, drawSky)
+        } else drawSky.run()
+    }
+
+    private fun updateCamera(w: Int, h: Int, mx: Int, my: Int, moving: Boolean, now: Long) {
+        val elapsed = if (lastDraw == 0L) 0L else (now - lastDraw).coerceIn(0L, 65L)
+        lastDraw = now
+        if (!moving) {
+            viewX = 0f
+            viewY = 0f
+            return
         }
+        val blend = (1.0 - exp(-elapsed / 190.0)).toFloat()
+        val x = (mx / w.toFloat() - .5f).coerceIn(-.5f, .5f) * .043f
+        val y = (my / h.toFloat() - .5f).coerceIn(-.5f, .5f) * .032f
+        viewX += (x - viewX) * blend
+        viewY += (y - viewY) * blend
+        seconds += elapsed / 1000f
+    }
+
+    private fun drawStaticSky(g: GuiGraphics, w: Int, h: Int) {
+        g.fillGradient(0, 0, w, h, NexusArchiveTheme.BACKGROUND, 0xff233047.toInt())
+        val ink = ResearchInk(g)
+        for (index in 0 until 26) {
+            val x = w * ((index * 37 + 11) % 101) / 101.0
+            val y = h * ((index * 23 + 12) % 83) / 106.0
+            ink.mark(x, y, if (index % 7 == 0) .66 else .36, 0x6b8fa5b8)
+        }
+        val deck = (h * .87f).toInt()
+        g.fillGradient(0, deck, w, h, 0xff27384b.toInt(), NexusArchiveTheme.BACKGROUND)
+        g.fill(0, deck, w, deck + 1, 0x9bc8ae85.toInt())
+    }
+
+    private fun drawNetwork(g: GuiGraphics, w: Int, h: Int, opacity: Float) {
+        val ink = ResearchInk(g)
+        val color = ArchiveDesign.alpha(NexusArchiveTheme.TECHNICAL, opacity)
+        val points = NETWORK
+        for ((from, to) in LINKS) {
+            val a = points[from]
+            val b = points[to]
+            ink.line(a.first * w, a.second * h, b.first * w, b.second * h, color, .65)
+        }
+        val node = ArchiveDesign.alpha(NexusArchiveTheme.CIVILIZATION, opacity * 1.55f)
+        for ((x, y) in points) ink.mark(x * w, y * h, .9, node)
+    }
+
+    private fun drawPlaque(g: GuiGraphics, w: Int, h: Int, exploring: Boolean) {
+        val span = minOf(w, h)
+        val side = (span * .10f).toInt().coerceIn(16, 52).coerceAtMost(span)
+        val top = (h * .76f).toInt().coerceAtMost(h - side)
+        val width = (side * 1.6f).toInt().coerceAtMost(w)
+        val x = ((w * .78f).toInt() - width / 2).coerceIn(0, w - width)
+        val left = x + (width - side) / 2
+        NexusArchiveTheme.surface(g, x, top, width, side, NexusArchiveTheme.Material.ARCHIVE_ALLOY)
+        markPending = !BrandClient.drawSignature(g, BrandRegistry.GROUP, BrandRegistry.Asset.MONOCHROME,
+            left.toFloat(), top + side * .1f, side.toFloat(), side * .8f, BrandClient.Tone.MONO_LIGHT,
+            if (exploring) .63f else .34f)
+    }
+
+    override fun close() {
+        engineeringSky.close()
+        glass.close()
+        StarLifterTerminalPreview.closeArchive()
+        glassReady = false
+        engineeringVisible = false
+        linkedStudyVisible = false
+        lastDraw = 0L
+    }
+
+    private companion object {
+        val NETWORK = arrayOf(.57 to .26, .67 to .21, .78 to .33, .90 to .26, .91 to .43,
+            .82 to .50, .70 to .39, .61 to .53)
+        val LINKS = arrayOf(0 to 1, 0 to 6, 1 to 2, 2 to 3, 2 to 4, 2 to 6, 3 to 4, 4 to 5, 5 to 6, 6 to 7)
     }
 }

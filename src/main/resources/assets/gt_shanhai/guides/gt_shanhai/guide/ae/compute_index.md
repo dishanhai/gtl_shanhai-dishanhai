@@ -22,7 +22,7 @@ item_ids:
 
 它不是普通输入仓，也不是物流口，而是直接把算力接进机器控制器内部的专用部件。接入后，<ItemLink id="gt_shanhai:logical_compute_hatch" /> 会稳定提供无限算力，让配方继续运行，不再被外置算力输入偶发的判定问题卡住。
 
-如果你用过 GTCEu 或 GTMThings 的算力输入仓室，见过明明已经补了算力却还是提示“算力不足”，那它就是为这种情况准备的。想要的是稳定、直接、不会莫名掉链子的算力供给，就用 <ItemLink id="gt_shanhai:logical_compute_hatch" />；想要物项转运、缓存、请求补货，就别把它当成仓室来理解。
+当 GTCEu 或 GTMThings 的算力输入仓室已有供给却仍报告算力不足时，可检查是否适用 <ItemLink id="gt_shanhai:logical_compute_hatch" />。该设备提供算力接口。物项转运、缓存和补货分别由物流设备处理。
 
 ## 适合场景
 

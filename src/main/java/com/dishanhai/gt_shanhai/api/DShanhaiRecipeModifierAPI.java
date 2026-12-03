@@ -13,15 +13,22 @@ import com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
 import com.dishanhai.gt_shanhai.common.recipe.RecipeOriginalSnapshotStore;
 import com.dishanhai.gt_shanhai.common.recipe.RecipeRebuildService;
+import com.dishanhai.gt_shanhai.common.recipe.EmbeddedRecipeResources;
+import com.dishanhai.gt_shanhai.common.recipe.editor.ShanhaiRecipeBase;
+import com.dishanhai.gt_shanhai.common.recipe.editor.ShanhaiRecipeEditorOps;
+import com.dishanhai.gt_shanhai.common.recipe.editor.ShanhaiRecipeFingerprint;
 import com.dishanhai.gt_shanhai.mixin.SlotCacheManagerAccessor;
+import com.google.gson.JsonParser;
 import com.lowdragmc.lowdraglib.side.fluid.FluidStack;
 
 import org.gtlcore.gtlcore.api.machine.trait.IRecipeCapabilityMachine;
 import org.gtlcore.gtlcore.api.machine.trait.MEPatternRecipeHandlePart;
 
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.server.ServerLifecycleHooks;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -48,6 +55,61 @@ public class DShanhaiRecipeModifierAPI {
     private static String patternCacheInvalidationBatchReason;
     private static final Map<String, Field> FIELD_LOOKUP_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, Method> METHOD_LOOKUP_CACHE = new ConcurrentHashMap<>();
+
+    /** IDs shipped in this GTSH build; pack scripts need not register them again. */
+    public static boolean hasMigratedKubeJsRecipe(String recipeId) {
+        return EmbeddedRecipeResources.migratedKubeJsRecipeIds().contains(recipeId);
+    }
+
+    /** Updates one live recipe using the same persistent override as the in-game editor. */
+    public static ShanhaiRecipeEditorOps.Result patchRecipe(String typeId, String recipeId, String json) {
+        var server = liveRecipeServer();
+        var recipe = RecipeRebuildService.editableOf(typeId, recipeId);
+        if (recipe == null && typeId != null && typeId.equals(RecipeRebuildService.captureLive(typeId, recipeId))) {
+            recipe = RecipeRebuildService.editableOf(typeId, recipeId);
+        }
+        var base = ShanhaiRecipeBase.from(recipe);
+        if (base == null) throw new IllegalArgumentException("Unknown GT recipe: " + typeId + " / " + recipeId);
+        var edit = new ShanhaiRecipeEditorOps.Edit(patchedRecipeBase(base, json), ShanhaiRecipeFingerprint.of(base));
+        return new ShanhaiRecipeEditorOps(RecipeRebuildService.defaultOverrideStore()).commit(edit, server);
+    }
+
+    static ShanhaiRecipeBase patchedRecipeBase(ShanhaiRecipeBase base, String json) {
+        var payload = base.payloadJson();
+        var patch = JsonParser.parseString(json).getAsJsonObject();
+        if (patch.size() == 0) throw new IllegalArgumentException("Empty recipe patch");
+        for (var field : patch.entrySet()) {
+            var value = field.getValue();
+            boolean valid = switch (field.getKey()) {
+                case "duration" -> value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()
+                        && value.getAsBigDecimal().intValueExact() > 0;
+                case "eut" -> value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()
+                        && value.getAsBigDecimal().longValueExact() > 0;
+                case "inputs", "outputs" -> value.isJsonObject();
+                case "conditions" -> value.isJsonArray();
+                default -> false;
+            };
+            if (!valid) {
+                throw new IllegalArgumentException("Invalid recipe patch field: " + field.getKey());
+            }
+            payload.add(field.getKey(), value);
+        }
+        return ShanhaiRecipeBase.fromPayload(payload);
+    }
+
+    /** Clears the live editor override and reapplies the current datapack and script baseline. */
+    public static ShanhaiRecipeEditorOps.Result clearRecipePatch(String typeId, String recipeId) {
+        var server = liveRecipeServer();
+        return new ShanhaiRecipeEditorOps(RecipeRebuildService.defaultOverrideStore()).rollback(typeId, recipeId, server);
+    }
+
+    private static MinecraftServer liveRecipeServer() {
+        var server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null || !server.isSameThread()) {
+            throw new IllegalStateException("Recipe patches must run on the active server thread");
+        }
+        return server;
+    }
 
     // ====== JS 回调 ======
 

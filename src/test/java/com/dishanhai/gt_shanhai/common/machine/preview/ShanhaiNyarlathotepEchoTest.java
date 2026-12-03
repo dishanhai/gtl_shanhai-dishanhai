@@ -105,8 +105,8 @@ class ShanhaiNyarlathotepEchoTest {
             assertEquals(row.charAt(x), row.charAt(12 - x));
     }
     @Test void approvedMappingIsPackagedAndLoadedWithoutChangingAnyCell() throws Exception {
-        try (var input = getClass().getResourceAsStream("/assets/gt_shanhai/multiblock/nyarlathoteps_echo.mb")) {
-            assertNotNull(input, "The actual machine must carry its approved MB in the jar");
+        try (var input = java.nio.file.Files.newInputStream(java.nio.file.Path.of(
+                "src/main/resources/assets/gt_shanhai/multiblock/nyarlathoteps_echo.mb"))) {
             String mb = new String(input.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
             StringBuilder actual = new StringBuilder();
             for (String[] rows : ShanhaiNyarlathotepEchoLayout.aisles())

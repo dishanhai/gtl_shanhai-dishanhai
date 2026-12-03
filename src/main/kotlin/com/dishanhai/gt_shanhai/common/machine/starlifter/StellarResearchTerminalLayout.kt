@@ -8,16 +8,25 @@ internal class StellarResearchTerminalLayout(left: Int, top: Int, paneWidth: Int
     val x = left + 6
     val y = top + 5
     val width = (paneWidth - 12).coerceAtLeast(1)
-    val compact = height < 165
+    private val fullNavHeight = if (width >= 330) 17 else 32
+    private val fullAccountingHeight = if (width >= 142) 47 else 27
+    val compact = height - (5 + 49 + fullNavHeight + 19 + fullAccountingHeight + 4) < 64
     val expandedActions = !compact && width >= 142
     val identitySize = if (compact) 24 else 33
     val navY = y + if (compact) 28 else 49
-    val bodyTop = navY + if (compact || width >= 330) 17 else 32
+    val bodyTop = navY + if (compact) 17 else fullNavHeight
     val primaryY = top + height - 19
     val secondaryY = primaryY - 16
-    val accountingY = primaryY - if (compact) 12 else if (expandedActions) 47 else 27
+    val accountingY = primaryY - if (compact) 12 else fullAccountingHeight
     val bodyBottom = maxOf(bodyTop + 1, accountingY - 4)
     val bodyWidth = if (document) minOf(width, 640) else width
+
+    companion object {
+        // Move the floating pane below the header gradually instead of losing a header's worth of space at once.
+        @JvmStatic
+        fun inspectorTop(screenHeight: Int, headerBottom: Int) =
+            (screenHeight - 198).coerceIn(6, headerBottom + 4)
+    }
 }
 
 internal class StellarEngineeringWorkspaceLayout(private val width: Int, private val height: Int,

@@ -326,12 +326,9 @@ public class DShanhaiMachines {
                 .register();
 
         PRIMORDIAL_VOID_INDUCTION_ARMATURE.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createUltimateRainbow("从真空量子涨落中提取零点能"));
-            tooltips.add(Component.literal("§b卡西米尔力在纳米间隙中呼吸，每一对虚粒子的湮灭都是能量的脉搏"));
-            tooltips.add(Component.literal("§b将这微弱的量子泡沫能量汇聚成足以扭曲时空的洪流"));
-            tooltips.add(Component.literal("§7需安装在引擎模块位"));
-            tooltips.add(Component.literal("§7配方类型：原初发电协议"));
-            tooltips.add(DShanhaiTextUtil.createUltimateRainbow("并行与线程随电路板等级增长"));
+            tooltips.add(Component.translatable("gt_shanhai.tooltip.primordial.void_induction.source").withStyle(ChatFormatting.AQUA));
+            tooltips.add(Component.translatable("gt_shanhai.tooltip.primordial.void_induction.connection").withStyle(ChatFormatting.GRAY));
+            tooltips.add(Component.translatable("gt_shanhai.tooltip.primordial.void_induction.circuit").withStyle(ChatFormatting.GRAY));
         });
 
         PRIMORDIAL_MASS_ENERGY_CORE = GTDishanhaiRegistration.REGISTRATE
@@ -347,14 +344,10 @@ public class DShanhaiMachines {
                 .register();
 
         PRIMORDIAL_MASS_ENERGY_CORE.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createUltimateRainbow("以质能方程将物质本身直接兑现为能量"));
-            tooltips.add(Component.literal("§b质量不是终点，是压缩到极致的能量——核心只是撬动这层压缩的杠杆"));
-            tooltips.add(Component.literal("§b与真空零点能截然不同的路径：不取巧于量子涨落，只依赖物质本身的当量"));
-            tooltips.add(Component.literal("§7需安装在引擎模块位"));
-            tooltips.add(Component.literal("§7不走配方系统，纯 Tick 驱动直接产电"));
-            tooltips.add(Component.literal("§b一半发电量自动广播给全服已加载的可受电 GTCEu 机器，另一半连同剩余部分写入无线电网"));
-            tooltips.add(Component.literal("§7UI 内三个按钮可切换输出模式：全电网 / 半网半广播（默认）/ 完全广播"));
-            tooltips.add(DShanhaiTextUtil.createUltimateRainbow("插入物质模块即产电，不消耗任何物品"));
+            tooltips.add(Component.translatable("gt_shanhai.tooltip.primordial.mass_energy.source").withStyle(ChatFormatting.AQUA));
+            tooltips.add(Component.translatable("gt_shanhai.tooltip.primordial.mass_energy.connection").withStyle(ChatFormatting.GRAY));
+            tooltips.add(Component.translatable("gt_shanhai.tooltip.primordial.mass_energy.distribution").withStyle(ChatFormatting.GRAY));
+            tooltips.add(Component.translatable("gt_shanhai.tooltip.primordial.mass_energy.mode").withStyle(ChatFormatting.GRAY));
         });
 
         PRIMORDIAL_BIOLOGICAL_CORE = GTDishanhaiRegistration.REGISTRATE
@@ -2305,23 +2298,13 @@ public class DShanhaiMachines {
     }
 
     private static void buildTooltip(ItemStack stack, List<Component> tooltips) {
-        tooltips.add(DShanhaiTextUtil.createMagicText("现实的底层规则在此被覆写，现实织线随矩阵脉冲重新编织"));
-        tooltips.add(DShanhaiTextUtil.createGoldenText("——万物皆可为输入，万象皆可为输出。"));
-        tooltips.add(Component.literal("§b无需追问因果是否仍旧成立，"
-                + "只需明白：改写常数，重构维度，"));
-        tooltips.add(Component.literal("§9让\"不可能\"从辞典中蒸发。"));
-        tooltips.add(DShanhaiTextUtil.createAuroraText("取消旧宇宙的只读属性，保存为属于你的新现实；"));
-        tooltips.add(DShanhaiTextUtil.createUltimateRainbow("大反冲降临此世，永恒由我们重写"));
-        tooltips.add(DShanhaiTextUtil.createUltimateRainbow("跨越世线的终极巨构，以世线波动干涉技术修改现实位面"));
-        tooltips.add(Component.literal("§7配方类型：组装机/深度化学扭曲仪/量子操纵者/大型化学反应釜/量子化现实重构/苦命鸳鸯"));
-        tooltips.add(Component.literal("§5搭载模块：世线剥离震荡发生器（提供配方：宇宙模拟 · 星核剥离 · 视界物质剥离）"));
-        tooltips.add(Component.literal(""));
-        tooltips.add(Component.literal("§a默认15倍配方输出，无视配方概率"));
-        tooltips.add(Component.literal("§f拥有")
-                .append(DShanhaiTextUtil.createUltimateRainbow("无限"))
-                .append(Component.literal("§f并行与"))
-                .append(DShanhaiTextUtil.createUltimateRainbow("无限"))
-                .append(Component.literal("§f线程，直接从电网取电")));
+        String key = "gt_shanhai.multiblock.spacetime_wave_matrix.tooltip.";
+        tooltips.add(Component.translatable(key + "0"));
+        tooltips.add(Component.translatable(key + "5"));
+        tooltips.add(Component.translatable(key + "module"));
+        tooltips.add(Component.translatable(key + "2"));
+        tooltips.add(Component.translatable(key + "3"));
+        tooltips.add(Component.translatable(key + "4"));
     }
 
     /** 山海：與原初引擎宿主黑名單共用配置，保留各模組既有的完整說明。 */
@@ -2335,15 +2318,8 @@ public class DShanhaiMachines {
 
     private static void buildTooltipPrimordial(ItemStack stack, List<Component> tooltips) {
         tooltips.add(PrimordialIdentity.designation());
-        tooltips.add(PrimordialIdentity.affiliation());
-        tooltips.add(PrimordialIdentity.text("lore.1").withStyle(ChatFormatting.GOLD));
-        tooltips.add(PrimordialIdentity.text("lore.2").withStyle(ChatFormatting.AQUA));
-        tooltips.add(PrimordialIdentity.text("lore.3").withStyle(ChatFormatting.GRAY));
-        tooltips.add(PrimordialIdentity.text("lore.4").withStyle(ChatFormatting.GRAY));
-        tooltips.add(Component.empty());
-        tooltips.add(PrimordialIdentity.text("craft_set").withStyle(ChatFormatting.GRAY));
-        tooltips.add(PrimordialIdentity.text("theoretical").withStyle(ChatFormatting.WHITE));
-        tooltips.add(PrimordialIdentity.text("engineering").withStyle(ChatFormatting.GOLD));
+        tooltips.add(PrimordialIdentity.text("tooltip.summary", PRIMORDIAL_OMEGA_ENGINE.getRecipeTypes().length)
+                .withStyle(ChatFormatting.GRAY));
     }
 
     private DShanhaiMachines() {}

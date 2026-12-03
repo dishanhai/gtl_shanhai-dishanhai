@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "category": "guixu",
+  "department": "horizon_research",
+  "rarity": "unique",
+  "pool": "achievement",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "guixu_operation",
+    "target": "engine_linked"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.achievement_events.guixu_engine_link.title",
+    "content": "gt_shanhai.culture.event.achievement_events.guixu_engine_link.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg",
+    "animation": "orbit",
+    "duration_ticks": 120
+  },
+  "probability": 1.0,
+  "actions": [
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/guixu_engine_link"
+    }
+  ]
+}

@@ -568,7 +568,7 @@ public final class DShanhaiConfig {
             builder.push("ae_storage_delta_cache");
             aeStorageDeltaCacheEnabled = builder
                     .comment("AE 网络库存增量刷新缓存优化（默认开启）",
-                             "true=仅当 NetworkStorage.insert/extract 记录到库存变化时才做全量重扫，其余 tick 跳过重扫（性能更好）",
+                             "true=普通 ME 元件网络少量变动时只重读变化条目，特殊存储或拓扑变化时重扫整网",
                              "false=关闭该优化，每次都强制全量重扫库存，保证 ME 输出仓室返回、取出物品、取出磁盘等",
                              "不经过 insert/extract 记录路径的变化也能被及时刷新（性能开销恢复为未优化前水平）")
                     .define("enabled", true);

@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.integration.jade.provider;
 
 import com.dishanhai.gt_shanhai.common.machine.part.DShanhaiMaintenanceHatchMachine;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -21,6 +22,7 @@ public enum HubInfoProvider implements IBlockComponentProvider, IServerDataProvi
     INSTANCE;
 
     private static final ResourceLocation UID = new ResourceLocation("gt_shanhai", "hub_info");
+    private static final String TEXT = "gt_shanhai.jade.hub.";
 
     @Override
     public ResourceLocation getUid() {
@@ -91,43 +93,49 @@ public enum HubInfoProvider implements IBlockComponentProvider, IServerDataProvi
         }
 
         float dur = data.getFloat("durMul");
-        tooltip.add(helper.text(Component.literal(String.format("§6耗时倍率: §f%.2fx §7[%.2f~%.2f]",
-                dur, 0.01f, 10000.0f))));
+        line(tooltip, helper, "duration", String.format("%.2f", dur), String.format("%.2f", 0.01f),
+                String.format("%.2f", 10000.0f));
 
         long par = data.getLong("parallel");
-        tooltip.add(helper.text(Component.literal("§e并行: §f" + (data.getBoolean("overdriver") ? "§d∞ MAX" : formatNum(par)))));
+        line(tooltip, helper, "parallel", data.getBoolean("overdriver") ? "§d∞ MAX" : formatNum(par));
 
         long thr = data.getLong("thread");
         boolean thrOn = data.getBoolean("threadOn");
         tooltip.add(helper.text(thrOn
                 ? Component.translatable("gt_shanhai.recipe_threads.cross_recipe_multiplier",
                         thr == Long.MAX_VALUE ? "∞ MAX" : formatNum(thr))
-                : Component.literal("§5跨配方线程: §8未启用")));
+                : Component.translatable(TEXT + "threads_disabled")));
 
         // 绕过状态一行
-        var bypassLine = new StringBuilder("§c绕过: ");
-        bypassLine.append(data.getBoolean("volt") ? "§a电" : "§7电");
-        bypassLine.append(data.getBoolean("temp") ? "§a温" : "§7温");
-        bypassLine.append(data.getBoolean("cond") ? "§a环" : "§7环");
-        bypassLine.append(data.getBoolean("research") ? "§a研" : "§7研");
-        if (data.getBoolean("chance")) bypassLine.append("§a率");
-        tooltip.add(helper.text(Component.literal(bypassLine.toString())));
+        var bypassLine = Component.translatable(TEXT + "bypass").withStyle(ChatFormatting.RED);
+        for (String field : new String[] {"volt", "temp", "cond", "research"}) {
+            bypassLine.append(" ").append(Component.translatable(TEXT + "bypass." + field)
+                    .withStyle(data.getBoolean(field) ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        }
+        if (data.getBoolean("chance")) {
+            bypassLine.append(" ").append(Component.translatable(TEXT + "bypass.chance").withStyle(ChatFormatting.GREEN));
+        }
+        tooltip.add(helper.text(bypassLine));
 
         // 电压等级
         int tier = data.getInt("energyTier");
         String tierName = tier == 15 ? "MAX+16" : tier == 14 ? "MAX" :
                 com.gregtechceu.gtceu.api.GTValues.VN[tier >= 0 && tier < com.gregtechceu.gtceu.api.GTValues.VN.length ? tier : 14];
-        tooltip.add(helper.text(Component.literal("§e电压: §f" + tierName)));
+        line(tooltip, helper, "voltage", tierName);
 
         // 产出倍率
         if (data.getBoolean("outUnlocked")) {
-            tooltip.add(helper.text(Component.literal("§d产出倍率: §f×" + String.format("%.1f", data.getFloat("outMul")))));
+            line(tooltip, helper, "output", String.format("%.1f", data.getFloat("outMul")));
         }
 
         // 线程增强物
         if (data.contains("boost")) {
-            tooltip.add(helper.text(Component.literal("§a线程增强: §f" + data.getString("boost") + "×" + data.getInt("boostCt"))));
+            line(tooltip, helper, "boost", data.getString("boost"), data.getInt("boostCt"));
         }
+    }
+
+    private static void line(ITooltip tooltip, IElementHelper helper, String key, Object... args) {
+        tooltip.add(helper.text(Component.translatable(TEXT + key, args)));
     }
 
     private static String formatNum(long n) {

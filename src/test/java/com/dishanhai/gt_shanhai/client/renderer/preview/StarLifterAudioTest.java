@@ -9,8 +9,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class StarLifterAudioTest {
     @Test
     void playsOneCuePerOperatingTransition() {
-        assertEquals("star_lifter.ignition", cue(IDLE, RUNNING));
-        assertEquals("star_lifter.ignition", cue(FAULT, HIGH_LOAD));
+        assertEquals("star_lifter.first_ignition", cue(IDLE, RUNNING));
+        var used = new StarLifterVisualState(RUNNING, 5, false).update(IDLE, 7, false, 1024);
+        assertEquals("star_lifter.ignition", StarLifterAudio.transition(
+                used, new StarLifterVisualState(HIGH_LOAD, 10, true)).getLocation().getPath());
+        assertEquals("star_lifter.overload_enter", cue(RUNNING, OVERLOAD));
+        assertEquals("star_lifter.stabilized", cue(OVERLOAD, RUNNING));
+        assertNull(cue(OVERLOAD, OVERLOAD));
         assertEquals("star_lifter.shutdown", cue(HIGH_LOAD, IDLE));
         assertEquals("star_lifter.fault", cue(RUNNING, FAULT));
         assertEquals("star_lifter.fault", cue(IDLE, FAULT));
@@ -18,6 +23,12 @@ class StarLifterAudioTest {
         assertNull(cue(HIGH_LOAD, RUNNING));
         assertNull(cue(FAULT, FAULT));
         assertNull(cue(FAULT, IDLE));
+    }
+
+    @Test
+    void playsShutdownWhenThePlayerDisablesAnOperatingController() {
+        assertEquals("star_lifter.shutdown", cue(HIGH_LOAD, DORMANT));
+        assertNull(cue(IDLE, DORMANT));
     }
 
     @Test

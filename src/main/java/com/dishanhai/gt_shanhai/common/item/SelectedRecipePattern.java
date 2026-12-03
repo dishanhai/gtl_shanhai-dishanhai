@@ -30,7 +30,9 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -451,14 +453,20 @@ public final class SelectedRecipePattern {
     }
 
     public static List<Expanded> expand(ItemStack bundle, @Nullable Level level) {
-        Contents contents = bundle == null ? null : read(bundle.getTag());
-        if (contents == null || level == null) return List.of();
         List<Expanded> expanded = new ArrayList<>();
-        for (String id : contents.recipes()) {
-            Expanded one = expandOne(id, contents, level);
+        var candidates = iterateExpansion(bundle, level);
+        while (candidates.hasNext()) {
+            Expanded one = candidates.next();
             if (one != null) expanded.add(one);
         }
         return expanded;
+    }
+
+    /** Each step examines one stored recipe ID, including IDs that no longer resolve. */
+    public static Iterator<Expanded> iterateExpansion(ItemStack bundle, @Nullable Level level) {
+        Contents contents = bundle == null ? null : read(bundle.getTag());
+        if (contents == null || level == null) return Collections.emptyIterator();
+        return contents.recipes().stream().map(id -> expandOne(id, contents, level)).iterator();
     }
 
     /** 只读配方内容取名，不编码样板。客户端终端搜索母槽时用，配方未同步到的条目直接略过。 */

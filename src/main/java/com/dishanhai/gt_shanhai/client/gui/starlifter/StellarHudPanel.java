@@ -211,11 +211,6 @@ public final class StellarHudPanel {
         }
     }
 
-    public void drawSignature(GuiGraphics gui, int x, int y) {
-        gui.fill(x + 6, y, x + width - 6, y + 1, color(palette.edge(), visualAlpha));
-        text(gui, readout.signature, x + 6, y + 3, SIGNATURE, visualAlpha);
-    }
-
     private int coldRail() { return bootBrand || bootDevice ? 39 : 16; }
 
     private static long owner(Snapshot value) { return value.controller() == null ? 0 : value.controller().asLong(); }
@@ -370,13 +365,13 @@ public final class StellarHudPanel {
         float right = w - left;
         float bottom = Math.max(3, h - (departing && bootSpatial ? (1 - presence) * 4 : 0));
         float fillAlpha = visualAlpha * opacity;
-        int border = color(palette.edge(), visualAlpha);
-        art.rect(0, 0, w, bottom, color(BACKGROUND, fillAlpha));
-        art.rect(1, 1, w - 1, Math.min(39, bottom), color(SURFACE, fillAlpha * .68f));
-        art.rect(left, 0, right, 1, border);
-        art.rect(left, bottom - 1, right, bottom, border);
-        art.rect(left, 1, left + 1, bottom - 1, color(palette.edge(), visualAlpha * open));
-        art.rect(right - 1, 1, right, bottom - 1, color(palette.edge(), visualAlpha * open));
+        var theme = com.dishanhai.gt_shanhai.client.gui.ShanhaiTooltips.material(
+                com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipTypes.TELEMETRY,
+                0xff000000 | palette.accent(), gui.guiWidth(), gui.guiHeight());
+        com.dishanhai.sh_better_ui.client.gui.tooltip.TooltipSurface.panel(gui,
+                new com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipPositionResolver.Rect(0, 0, w, Math.round(bottom)),
+                theme, fillAlpha);
+        art.rect(3, 3, w - 3, Math.min(39, bottom - 3), color(SURFACE, fillAlpha * .36f));
         boolean lock = bootSpatial && p < .29f && (acquisition || boot.policy() == StellarTerminalBoot.Policy.FAST);
         float inset = lock && !departing ? 11 * (1 - window(p, 0, .20f)) : 0;
         float locatorAlpha = lock ? .45f + .55f * window(p, 0, .13f) - .16f * window(p, .16f, .29f) : .84f;

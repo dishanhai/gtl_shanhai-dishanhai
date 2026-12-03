@@ -2,12 +2,39 @@ package com.dishanhai.gt_shanhai.client.renderer.hostfx;
 
 // Author: dishanhai
 import org.junit.jupiter.api.Test;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.util.FormattedCharSequence;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
+import java.util.HashMap;
 import java.util.List;
 import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** 山海：以實際繪圖模型驗證分頁與槽位資料對齊。 */
 class GuixuArPaginationTest {
+    private Language original;
+
+    @BeforeEach void loadTableTranslations() throws Exception {
+        original = Language.getInstance();
+        var values = new HashMap<String, String>();
+        try (var stream = com.dishanhai.gt_shanhai.api.pack.TextAssetPack.openBuiltin("lang/zh_cn.json")) {
+            assertNotNull(stream);
+            Language.loadFromJson(stream, values::put);
+        }
+        Language.inject(new Language() {
+            @Override public String getOrDefault(String key, String fallback) { return values.getOrDefault(key, fallback); }
+            @Override public boolean has(String key) { return values.containsKey(key); }
+            @Override public boolean isDefaultRightToLeft() { return false; }
+            @Override public FormattedCharSequence getVisualOrder(FormattedText text) { return original.getVisualOrder(text); }
+        });
+    }
+
+    @AfterEach void restoreLanguage() {
+        Language.inject(original);
+    }
+
     private HostFxGlassArModel.State state(int count) throws Exception {
         var state = new HostFxGlassArModel.State();
         state.installedModules = count;
@@ -60,7 +87,7 @@ class GuixuArPaginationTest {
     @Test void emptyListIsReportedAsEmptyInsteadOfMissingSync() throws Exception {
         var state = state(0);
         assertTrue(slots(state, 0).isEmpty());
-        assertTrue(HostFxGlassArModel.build(state).texts.stream().anyMatch(t -> t.text.equals("未安装模块")));
+        assertTrue(HostFxGlassArModel.build(state).texts.stream().anyMatch(t -> t.text.equals("未安装模组")));
     }
 
     @Test void onlyCountsAboveIntegerMaxAreShownAsInfinite() {
@@ -88,7 +115,7 @@ class GuixuArPaginationTest {
                     .filter(t -> t.zone == HostFxGlassArModel.Z_MODLIST && t.slot == 6)
                     .findFirst().orElseThrow().text;
             int remaining = (int) ((10_000 - time % 10_000 + 999) / 1_000);
-            assertTrue(header.contains(remaining + "s换页"), header);
+            assertTrue(header.contains(remaining + " 秒"), header);
             assertTrue(header.contains(time < 10_000 ? "1/2" : "2/2"), header);
         }
     }

@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "translations": {
+    "gt_shanhai.personnel.observatory.egg.emblem": {
+      "en_us": "Colleague, tapping the group emblem repeatedly will not increase your engineering budget.",
+      "zh_cn": "员工，集团标识不会因为被反复点击而提高您的工程预算。",
+      "zh_tw": "員工，集團標識不會因為被反覆點擊而提高您的工程預算。"
+    },
+    "gt_shanhai.personnel.observatory.egg.rest": {
+      "en_us": "There are no viewing tasks pending. Enjoy your time here.",
+      "zh_cn": "当前无待处理观景任务。请继续享受您的休息时间。",
+      "zh_tw": "目前沒有待處理的觀景任務。請繼續享受您的休息時間。"
+    },
+    "gt_shanhai.personnel.observatory.egg.projector": {
+      "en_us": "Observatory broadcast: Leave the star chart here. The next visitor may want to stay a little longer.",
+      "zh_cn": "观星台广播：星图留在这里。下一位来访者也许想多坐一会儿。",
+      "zh_tw": "觀星台廣播：星圖留在這裡。下一位來訪者也許想多坐一會兒。"
+    }
+  }
+}

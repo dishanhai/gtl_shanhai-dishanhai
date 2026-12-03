@@ -5,6 +5,7 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarEngineeringArch
 import com.dishanhai.uge.ContextKey
 import com.dishanhai.uge.GuideId
 import com.dishanhai.uge.KnowledgeIndex
+import com.dishanhai.uge.SemanticObjectRef
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity
 import com.lowdragmc.lowdraglib.gui.modular.ModularUIGuiContainer
 import com.lowdragmc.lowdraglib.gui.widget.TextFieldWidget
@@ -34,7 +35,8 @@ import com.dishanhai.gt_shanhai.client.guide.GuideContextApi.Type
 internal object KnowledgeAccessContextManager {
     internal data class Active(val generation: Long, val screen: Screen?, val target: Target,
                                val indexes: List<KnowledgeIndex>)
-    private data class Identity(val type: Type, val token: Any, val keys: Set<ContextKey>)
+    private data class LookupKey(val keys: Set<ContextKey>, val semantic: SemanticObjectRef?)
+    private data class Identity(val type: Type, val token: Any, val lookup: LookupKey)
     private data class WorldBlock(val position: net.minecraft.core.BlockPos, val state: Any, val blockEntity: Any?)
     private data class StackIdentity(val slot: Any, val item: Any, val count: Int, val tag: CompoundTag?) {
         fun matches(stack: ItemStack) = item === stack.item && count == stack.count && tag == stack.tag
@@ -48,8 +50,8 @@ internal object KnowledgeAccessContextManager {
     private var revision: Any? = null
     private var identity: Identity? = null
     private var active: Active? = null
-    private val lookupCache = object : LinkedHashMap<Set<ContextKey>, List<KnowledgeIndex>>(32, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Set<ContextKey>, List<KnowledgeIndex>>) = size > 128
+    private val lookupCache = object : LinkedHashMap<LookupKey, List<KnowledgeIndex>>(32, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LookupKey, List<KnowledgeIndex>>) = size > 128
     }
     val recipeSearchFocus = mutableListOf<BooleanSupplier>()
 
@@ -67,11 +69,13 @@ internal object KnowledgeAccessContextManager {
         library = newLibrary
         revision = newRevision
         val target = if (newScope != null) resolve(screen) else null
-        val newIdentity = target?.let { Identity(it.type, it.identity, it.keys) }
+        val newIdentity = target?.let { Identity(it.type, it.identity, LookupKey(it.keys, it.semantic)) }
         if (scopeChanged || indexChanged || identity != newIdentity) {
             generation++
             identity = newIdentity
-            active = target?.let { Active(generation, screen, it, lookupCache.getOrPut(it.keys) { GuideContextApi.lookup(it) }) }
+            active = if (target != null && newIdentity != null) {
+                Active(generation, screen, target, lookupCache.getOrPut(newIdentity.lookup) { GuideContextApi.lookup(target) })
+            } else null
         }
         return active
     }

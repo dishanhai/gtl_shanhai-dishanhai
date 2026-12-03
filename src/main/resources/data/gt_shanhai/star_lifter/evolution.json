@@ -4,15 +4,48 @@
   "energy_permille": [1000, 900, 750, 500],
   "research_permille": [1000, 2000, 4000, 8000],
   "node_synergy_percent": 5,
+  "strict_research_tasks": false,
+  "research_tasks": {
+    "gt_shanhai:network_research": {
+      "title": "gt_shanhai.star_lifter.evolution.task.network_research",
+      "condition": {"all_of": [{"research": "multi_ring_network"}, {"operating_stage": 3}]},
+      "bindings": {"stellar_core_matrix": "RECOMMENDED", "multi_ring_network": "VALIDATION"}
+    },
+    "gt_shanhai:ring_industry": {
+      "title": "gt_shanhai.star_lifter.evolution.task.ring_industry",
+      "condition": {"all_of": [{"task": "gt_shanhai:network_research"}, {"structure_stage": 4}]},
+      "bindings": {"stage_3": "PARALLEL", "fabrication_2": "VALIDATION"}
+    },
+    "gt_shanhai:experiment/parallel": {
+      "title": "gt_shanhai.star_lifter.evolution.experiment.protocol.parallel",
+      "condition": {"experiment": "parallel"},
+      "bindings": {"basic_parallel": "VALIDATION"}
+    },
+    "gt_shanhai:experiment/energy": {
+      "title": "gt_shanhai.star_lifter.evolution.experiment.protocol.energy",
+      "condition": {"experiment": "energy"},
+      "bindings": {"energy_coupling": "VALIDATION"}
+    },
+    "gt_shanhai:experiment/throughput": {
+      "title": "gt_shanhai.star_lifter.evolution.experiment.protocol.throughput",
+      "condition": {"experiment": "throughput"},
+      "bindings": {"curvature_computing": "VALIDATION"}
+    },
+    "gt_shanhai:experiment/stability": {
+      "title": "gt_shanhai.star_lifter.evolution.experiment.protocol.stability",
+      "condition": {"experiment": "stability"},
+      "bindings": {"ring_synchronization": "VALIDATION"}
+    }
+  },
   "star_types": [
-    {"id": "red_dwarf", "stage": 0, "minimum": "1000000000000000000000000", "maximum": "100000000000000000000000000", "research_factor": "1"},
-    {"id": "yellow_dwarf", "stage": 2, "minimum": "100000000000000000000000000", "maximum": "10000000000000000000000000000", "research_factor": "1000"},
-    {"id": "white_main_sequence", "stage": 4, "minimum": "10000000000000000000000000000", "maximum": "1000000000000000000000000000000", "research_factor": "1000000"},
-    {"id": "blue_giant", "stage": 6, "minimum": "1000000000000000000000000000000", "maximum": "1000000000000000000000000000000000", "research_factor": "1000000000"},
-    {"id": "red_supergiant", "stage": 8, "minimum": "1000000000000000000000000000000000", "maximum": "1000000000000000000000000000000000000", "research_factor": "1000000000000"},
-    {"id": "blue_supergiant", "stage": 10, "minimum": "1000000000000000000000000000000000000", "maximum": "1000000000000000000000000000000000000000", "research_factor": "1000000000000000"},
-    {"id": "supermassive", "stage": 12, "minimum": "1000000000000000000000000000000000000000", "maximum": "1000000000000000000000000000000000000000000000", "research_factor": "1000000000000000000"},
-    {"id": "universal_source", "stage": 14, "minimum": "1000000000000000000000000000000000000000000000", "maximum": "1000000000000000000000000000000000000000000000000000000000000", "research_factor": "1000000000000000000000"}
+    {"id": "red_dwarf", "stage": 0, "minimum": "2000000", "maximum": "6000000", "research_factor": "1"},
+    {"id": "yellow_dwarf", "stage": 2, "minimum": "20000000", "maximum": "60000000", "research_factor": "1000"},
+    {"id": "white_main_sequence", "stage": 4, "minimum": "200000000", "maximum": "600000000", "research_factor": "1000000"},
+    {"id": "blue_giant", "stage": 6, "minimum": "20000000000", "maximum": "60000000000", "research_factor": "1000000000"},
+    {"id": "red_supergiant", "stage": 8, "minimum": "2000000000000", "maximum": "6000000000000", "research_factor": "1000000000000"},
+    {"id": "blue_supergiant", "stage": 10, "minimum": "2000000000000000", "maximum": "6000000000000000", "research_factor": "1000000000000000"},
+    {"id": "supermassive", "stage": 12, "minimum": "2000000000000000000", "maximum": "6000000000000000000", "research_factor": "1000000000000000000"},
+    {"id": "universal_source", "stage": 14, "minimum": "2000000000000000000000", "maximum": "6000000000000000000000", "research_factor": "1000000000000000000000"}
   ],
   "stages": [
     {"tier": 1, "coverage": 0, "parallel": "64", "cost": "0", "connections": 1, "prerequisite": ""},
@@ -34,7 +67,7 @@
   "technologies": {
     "stage_1": {"stage": 0, "tier": 1, "cost": "10", "prerequisites": [], "effect": "parallel", "bonus": 2},
     "stage_2": {"stage": 1, "tier": 1, "cost": "100", "prerequisites": ["stage_1"], "effect": "parallel", "bonus": 2},
-    "stage_3": {"stage": 2, "tier": 1, "cost": "1000", "prerequisites": ["stage_2"], "effect": "parallel", "bonus": 2},
+    "stage_3": {"stage": 2, "tier": 1, "cost": "1000", "prerequisites": ["stage_2", "plasma_recovery", "matter_compression", "gravity_balance", "deep_prospecting"], "effect": "parallel", "bonus": 2},
     "fabrication_2": {"stage": 3, "tier": 1, "cost": "10000", "prerequisites": ["stage_3"], "effect": "fabrication", "bonus": 2},
     "stage_5": {"stage": 4, "tier": 2, "cost": "100000", "prerequisites": ["fabrication_2"], "effect": "parallel", "bonus": 2},
     "stage_6": {"stage": 5, "tier": 2, "cost": "1000000", "prerequisites": ["stage_5"], "effect": "parallel", "bonus": 2},

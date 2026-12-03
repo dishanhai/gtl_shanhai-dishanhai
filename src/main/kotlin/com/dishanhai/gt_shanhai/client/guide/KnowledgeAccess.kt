@@ -1,6 +1,8 @@
 package com.dishanhai.gt_shanhai.client.guide
 
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarEngineeringArchive
+import com.dishanhai.gt_shanhai.api.easteregg.EasterEggFormat.Event
+import com.dishanhai.gt_shanhai.client.culture.EasterEggClient
 import com.dishanhai.gt_shanhai.common.machine.starlifter.NexusCue
 import com.dishanhai.gt_shanhai.common.machine.starlifter.NexusSound
 import com.dishanhai.gt_shanhai.common.machine.starlifter.NexusSource
@@ -43,6 +45,7 @@ internal object KnowledgeAccess {
     val notebookKey = shortcut("notebook", KeyModifier.ALT, GLFW.GLFW_KEY_J)
     val backKey = shortcut("back", KeyModifier.ALT, GLFW.GLFW_KEY_LEFT)
     val forwardKey = shortcut("forward", KeyModifier.ALT, GLFW.GLFW_KEY_RIGHT)
+    val immersiveKey = shortcut("immersive", KeyModifier.NONE, GLFW.GLFW_KEY_F8)
 
     private fun shortcut(id: String, modifier: KeyModifier, key: Int) =
         KeyMapping("key.gt_shanhai.ukn_$id", KeyConflictContext.GUI, modifier,
@@ -54,7 +57,7 @@ internal object KnowledgeAccess {
     @JvmStatic fun register(event: RegisterKeyMappingsEvent) {
         event.register(guiKey)
         event.register(worldKey)
-        for (shortcut in listOf(searchKey, noteKey, notebookKey, backKey, forwardKey)) event.register(shortcut)
+        for (shortcut in listOf(searchKey, noteKey, notebookKey, backKey, forwardKey, immersiveKey)) event.register(shortcut)
     }
 
     @JvmStatic @SubscribeEvent fun observeKey(event: InputEvent.Key) {
@@ -191,39 +194,31 @@ internal object KnowledgeAccess {
     fun openDirect(destination: GuideDestination, replaceRoot: Boolean, source: NexusSource?): Boolean =
         StellarEngineeringArchive.openDirect(destination, replaceRoot, source)
 
-    fun recordVisit(destination: GuideDestination) {
+    fun recordVisit(destination: GuideDestination,
+                    workspaceProfile: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current()) {
         val key = destination.toString()
-        val history = Config.knowledgeHistory()
-        if (history.firstOrNull() != key) Config.knowledgeHistory((listOf(key) + history.filterNot { it == key }).take(128))
+        workspaceProfile.edit { it.withVisit(key) }
+        EasterEggClient.dispatch(Event.KNOWLEDGE, key)
     }
 
-    private fun readingKey(destination: GuideDestination, workspace: KnowledgeLayout, comparison: Boolean): String {
-        val prefix = when {
-            comparison -> "COMPARISON|"
-            workspace == KnowledgeLayout.STANDARD -> ""
-            else -> "${workspace.name}|"
+    private fun readingView(workspace: KnowledgeLayout, comparison: Boolean) = if (comparison) "COMPARISON" else workspace.name
+
+    fun readingPosition(destination: GuideDestination, workspace: KnowledgeLayout, comparison: Boolean = false,
+                        workspaceProfile: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current()): ReadingPosition? {
+        val match = NexusPersonalWorkspace.samePosition(destination.toString(), client.languageManager.selected,
+            readingView(workspace, comparison))
+        return workspaceProfile.state().positions.firstOrNull(match)?.let {
+            ReadingPosition(it.pixels, it.block, it.textHash, it.character, it.displacement)
         }
-        return "$prefix${client.languageManager.selected}|$destination="
     }
 
-    fun readingPosition(destination: GuideDestination, workspace: KnowledgeLayout, comparison: Boolean = false): ReadingPosition? {
-        val prefix = readingKey(destination, workspace, comparison)
-        val value = Config.knowledgeReadingOffsets().firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix) ?: return null
-        val parts = value.split('|', limit = 5)
-        val pixels = parts[0].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: return null
-        if (parts.size != 5) return ReadingPosition(pixels)
-        return ReadingPosition(pixels, parts[1].ifBlank { null }, parts[2].toIntOrNull(),
-            parts[3].toIntOrNull()?.coerceAtLeast(0) ?: 0, parts[4].toDoubleOrNull()?.takeIf(Double::isFinite) ?: 0.0)
-    }
-
-    fun remember(destination: GuideDestination, workspace: KnowledgeLayout, position: ReadingPosition, comparison: Boolean = false) {
-        if (!position.pixels.isFinite() || position.pixels < 0 || readingPosition(destination, workspace, comparison) == position) return
-        val key = readingKey(destination, workspace, comparison)
-        val offsets = Config.knowledgeReadingOffsets().filterNot { it.startsWith(key) }
-        val mark = position.block?.takeUnless { '|' in it }?.let {
-            "|${it}|${position.textHash ?: ""}|${position.character}|${position.displacement}"
-        }.orEmpty()
-        Config.knowledgeReadingOffsets((listOf(key + position.pixels + mark) + offsets).take(128))
+    fun remember(destination: GuideDestination, workspace: KnowledgeLayout, position: ReadingPosition, comparison: Boolean = false,
+                 workspaceProfile: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current(), progress: Float? = null) {
+        if (!position.pixels.isFinite() || position.pixels < 0) return
+        val record = NexusPersonalWorkspace.Position(destination.toString(), client.languageManager.selected,
+            readingView(workspace, comparison), position.pixels, position.block, position.textHash, position.character,
+            position.displacement, progress?.takeIf { it in 0f..1f })
+        workspaceProfile.edit { it.withPosition(record) }
     }
 
     fun text(key: String, vararg args: Any) = Component.translatable("gt_shanhai.ukn.$key", *args)

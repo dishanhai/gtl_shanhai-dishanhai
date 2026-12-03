@@ -49,8 +49,12 @@ public final class StarLifterInstallation {
         this.startTick = startTick;
         this.visual = isController() ? StarLifterVisualState.IDLE
                 : new StarLifterVisualState(StarLifterVisualState.Mode.RUNNING, startTick, false);
+        this.bounds = boundsAt(center, radius);
+    }
+
+    static AABB boundsAt(Vec3 center, float radius) {
         double extent = radius * (StarLifterGeometry.OUTER_RADIUS + .04);
-        this.bounds = new AABB(center.subtract(extent, extent, extent), center.add(extent, extent, extent));
+        return new AABB(center.subtract(extent, extent, extent), center.add(extent, extent, extent));
     }
 
     public String name() { return name; }
@@ -91,19 +95,17 @@ public final class StarLifterInstallation {
         return true;
     }
 
-    public boolean usesStaticStructure() {
+    public boolean usesOriginalMaterials() {
         return isController() && visual.engineeringTier() == 1;
     }
 
     public double ringTicks(double tick) {
         if (!isController()) return tick - startTick;
-        return usesStaticStructure() ? 0 : visual.ringTicks(tick) + (correction == null ? 0 : correction.sample(tick, false));
+        return visual.ringTicks(tick) + (correction == null ? 0 : correction.sample(tick, false));
     }
 
     void acceptVisual(StarLifterVisualState next, double tick) {
-        if (next.engineeringTier() == 1 || usesStaticStructure()) {
-            correction = null;
-        } else if (!visual.lifecycle().equals(next.lifecycle())) {
+        if (!visual.lifecycle().equals(next.lifecycle())) {
             double angle = ringTicks(tick) - next.ringTicks(tick);
             double speed = visual.ringSpeed(tick) - next.ringSpeed(tick)
                     + (correction == null ? 0 : correction.sample(tick, true));

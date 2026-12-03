@@ -373,7 +373,7 @@ public class SelectableRecipeTypeSetMachine extends GTLAddWirelessWorkableElectr
         refreshRecipeTypeSelection();
     }
 
-    private void replaceSelectedRecipeTypeNames(Set<String> next) {
+    protected final void replaceSelectedRecipeTypeNames(Set<String> next) {
         if (selectedRecipeTypeNames.equals(next)) {
             return;
         }

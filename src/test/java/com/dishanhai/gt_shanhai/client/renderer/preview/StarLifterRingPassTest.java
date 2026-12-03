@@ -43,7 +43,7 @@ class StarLifterRingPassTest {
                 StarLifterVisualState.FULL_RESERVE);
         installation.setVisual(running);
         assertTrue(LongStream.rangeClosed(START + 1, START + 2200)
-                .noneMatch(t -> StarLifterRingPass.crossing(installation, listener, t) != null));
+                .anyMatch(t -> StarLifterRingPass.crossing(installation, listener, t) != null));
         installation.setVisual(new StarLifterVisualState(running.mode(), running.since(), running.resonance(),
                 running.reserveLevel(), running.previousReserve(), running.reserveSince(), running.power(),
                 running.lifecycle(), running.telemetry(), 2, running.ring(), running.spectrum()));

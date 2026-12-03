@@ -4,6 +4,7 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog;
 import com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog.Product;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTierBlock;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -46,6 +47,8 @@ public final class EngineeringTooltip {
             event.getToolTip().add(Component.translatable(product.getTextKey()).withStyle(ChatFormatting.GRAY));
         }
         var brand = com.dishanhai.gt_shanhai.common.branding.BrandRegistry.forMachine(product.getItemKey());
-        if (brand != null) event.getToolTip().add(brand.affiliation().copy().withStyle(ChatFormatting.GRAY));
+        if (brand != null && !PrimordialIdentity.ENGINE.equals(product.getItemKey())) {
+            event.getToolTip().add(brand.affiliation().copy().withStyle(ChatFormatting.GRAY));
+        }
     }
 }

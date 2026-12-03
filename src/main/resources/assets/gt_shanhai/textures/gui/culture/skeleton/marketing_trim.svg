@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="544" viewBox="0 0 512 272">
+  <!-- Author: dishanhai. Each group occupies its own cell of the runtime atlas. -->
+  <defs>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff8bc"/><stop offset=".22" stop-color="#ffc84c"/>
+      <stop offset=".47" stop-color="#9b3506"/><stop offset=".57" stop-color="#ffe563"/>
+      <stop offset="1" stop-color="#a54a07"/>
+    </linearGradient>
+    <linearGradient id="iron" x2="0" y2="1">
+      <stop stop-color="#fff3a5"/><stop offset=".3" stop-color="#e77d10"/>
+      <stop offset=".6" stop-color="#6a1106"/><stop offset="1" stop-color="#ec8d18"/>
+    </linearGradient>
+    <linearGradient id="red" x2="0" y2="1">
+      <stop stop-color="#e75010"/><stop offset=".42" stop-color="#a51508"/>
+      <stop offset=".46" stop-color="#871004"/><stop offset="1" stop-color="#421008"/>
+    </linearGradient>
+    <radialGradient id="fog">
+      <stop stop-color="#aff839" stop-opacity=".39"/><stop offset=".46" stop-color="#6bbb24" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#468619" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g id="work_button">
+    <circle cx="56" cy="56" r="43" fill="#390503"/>
+    <circle cx="56" cy="56" r="41" fill="url(#iron)" stroke="#6b1c09" stroke-width="1.4"/>
+    <circle cx="56" cy="56" r="37.5" fill="#5e0c04" stroke="#fff09e" stroke-width=".8"/>
+    <circle cx="56" cy="56" r="35.5" fill="url(#gold)" stroke="#260303" stroke-width="1.3"/>
+    <circle cx="56" cy="56" r="30.9" fill="url(#red)" stroke="#891806" stroke-width="1.6"/>
+    <path d="M29 51Q34 27 55 27Q75 27 83 49M31 66Q57 83 81 66" fill="none" stroke="#ff9e38" stroke-width="1.2" opacity=".74"/>
+    <path d="M47 17l2 6m5-8v5m10-4-2 6M30 83l-4 4m56-8 5 4M19 49l6 1m69 0-6 1" fill="none" stroke="#fff09a"/>
+  </g>
+  <g id="outer_fire" transform="translate(112)">
+    <circle cx="56" cy="56" r="47" fill="none" stroke="#e53304" stroke-width="3" opacity=".66"/>
+    <path d="M14 78Q6 56 19 33Q14 45 21 49Q19 31 39 17Q34 25 41 25Q49 5 67 4Q56 11 65 18Q80 16 101 33L91 31Q103 43 106 58L99 52Q108 71 91 91L94 81Q81 98 65 103L69 97Q46 107 30 101L35 94Q23 94 14 78Z"
+          fill="none" stroke="#c82704" stroke-width="4" opacity=".7"/>
+    <path d="M12 71Q9 55 19 39Q15 52 23 52Q19 32 43 20Q37 26 42 28Q49 12 61 9
+             M67 19Q88 19 99 35Q90 30 88 34Q106 44 104 61M100 66Q99 77 91 87L93 78Q81 96 65 99
+             M53 100Q37 104 33 97L40 92Q25 96 14 76" fill="none" stroke="#ff8313" stroke-width="2.2"/>
+    <path d="M22 38l4-8 9-6M52 12l9-3m21 15 8 4m13 23 2 7m-16 30-10 6m-19 5-8 2m-30-9-6-7"
+          fill="none" stroke="#ffdc58" stroke-width="1.35"/>
+  </g>
+  <g id="inner_fire" transform="translate(224)">
+    <path d="M10 58Q7 31 32 18Q25 25 33 25Q48 15 57 12M72 14Q99 19 102 45L96 40Q99 50 102 60
+             M98 73Q87 98 63 100Q72 95 69 94Q53 105 36 95M31 93Q15 84 13 70" fill="none" stroke="#ffbd2b" stroke-width="2.3"/>
+    <path d="M12 47l2-9 8-8m17-10 9-5m30 1 10 5m11 44-3 9m-17 18-9 4m-21 2-11-3m-15-11-5-7"
+          fill="none" stroke="#fff0a0" stroke-width="1.1"/>
+  </g>
+  <g id="crown" transform="translate(340 0)">
+    <path d="M12 16L25 26 35 8 45 20 54 8 65 26 79 15 72 45 18 45Z" fill="url(#gold)" stroke="#581905" stroke-width="3"/>
+    <path d="M20 39L70 39 72 34Q45 38 18 34Z" fill="url(#iron)" stroke="#ffe26c"/>
+    <path d="M44 23l5 6-5 6-5-6Z" fill="#b20017" stroke="#ffca70"/>
+    <circle cx="12" cy="16" r="3" fill="#fff092"/><circle cx="79" cy="15" r="3" fill="#fff092"/>
+    <circle cx="35" cy="8" r="3" fill="#ffe472"/><circle cx="54" cy="8" r="3" fill="#ffe472"/>
+    <path d="M20 29l5 3m39 0 6-3" stroke="#fff2a0" fill="none"/>
+  </g>
+  <g id="stamp" transform="translate(434 0)">
+    <path d="M12 4H58L64 12V56L58 64H12L4 56V12Z" fill="#3c0105" stroke="#23020a" stroke-width="4"/>
+    <path d="M11 5H58L63 11V56L57 62H11L5 56V11Z" fill="url(#red)" stroke="url(#gold)" stroke-width="3"/>
+    <path d="M12 11H55L57 13V53L54 56H13L11 53V13Z" fill="none" stroke="#ff9852" stroke-width="1.1"/>
+    <path d="M9 18l10-10m39 0-6 8m5 40 5-7M7 50l8 9" stroke="#ffdd68" stroke-width="1.4"/>
+    <path d="M16 14l9 4-2 3 8 3M48 47l-2 7-7 3m-20-8-3 2" stroke="#620008" fill="none" opacity=".64"/>
+  </g>
+  <g id="equipment_frame" transform="translate(0 120)">
+    <path d="M10 2H165L173 10V140L165 148H10L2 140V10Z" fill="#130702" stroke="#321007" stroke-width="3"/>
+    <path d="M10 3H165L172 10V140L165 147H10L3 140V10Z" fill="none" stroke="url(#gold)" stroke-width="3"/>
+    <path d="M13 8H162L167 13V137L162 142H13L8 137V13Z" fill="url(#red)" fill-opacity=".29" stroke="#b26818" stroke-width=".9"/>
+    <path d="M4 25V12l9-8h17M171 25V12l-9-8h-17M4 128v10l9 8h17m141-18v10l-9 8h-17" fill="none" stroke="#fff1a2" stroke-width="1.8"/>
+    <path d="M3 25l7-8L15 7M172 25l-7-8-5-10M3 125l7 8 5 10m157-18-7 8-5 10" fill="none" stroke="#ff9117" stroke-width="1.5"/>
+    <path d="M83 5l4-3 4 3-4 4Zm0 139 4-4 4 4-4 4Z" fill="#e63b08" stroke="#ffd05a" stroke-width=".8"/>
+  </g>
+  <g id="wing" transform="translate(180 120)">
+    <path d="M101 82C75 71 38 76 13 46L1 6 27 29 52 30 75 52 104 62Z" fill="#581b06" stroke="#6f2b09" stroke-width="2"/>
+    <path d="M99 74C70 65 20 52 5 7Q20 27 48 28L84 54 102 65Z" fill="url(#gold)" stroke="#ffe786" stroke-width="1.2"/>
+    <path d="M97 77Q44 78 21 58L9 23Q30 54 62 52L99 69Z" fill="url(#iron)" stroke="#ffbf36" stroke-width="1.1"/>
+    <path d="M99 79Q54 88 33 75L22 52Q51 75 80 63L102 70Z" fill="url(#gold)" stroke="#ffcc44" stroke-width="1.1"/>
+    <path d="M98 83Q71 97 49 83L38 71Q63 83 88 70L103 75Z" fill="url(#iron)" stroke="#fff093" stroke-width="1"/>
+    <path d="M96 69Q49 58 22 28m73 45Q69 75 45 65m49 13Q74 85 62 81" fill="none" stroke="#ffffbb" stroke-width="1.45"/>
+  </g>
+  <g id="banner" transform="translate(294 120)">
+    <path d="M8 8H68V93L39 106 8 93Z" fill="#101a0c" stroke="#121d0c" stroke-width="4"/>
+    <path d="M8 8H68V93L39 106 8 93Z" fill="#263816" stroke="#606530" stroke-width="1.6"/>
+    <path d="M13 16H64V89L39 99 13 89Z" fill="#1b2811" stroke="#435528"/>
+    <g transform="translate(19 26) scale(.04)" fill="#78854a" fill-rule="evenodd">
+      <!-- Group compact mark, from branding/cosmos_union/group/mark-compact.svg. -->
+      <path d="M174.597 415.251 A351 351 0 0 1 427.085 171.426 L446.197 248.08 A272 272 0 0 0 250.537 437.027 Z M596.915 171.426 A351 351 0 0 1 852.574 427.085 L775.92 446.197 A272 272 0 0 0 577.803 248.08 Z M849.403 608.749 A351 351 0 0 1 596.915 852.574 L577.803 775.92 A272 272 0 0 0 773.463 586.973 Z M427.085 852.574 A351 351 0 0 1 174.597 608.749 L250.537 586.973 A272 272 0 0 0 446.197 775.92 Z"/>
+      <path d="M512 146 552 236 526 344 498 344 472 236Z M512 878 472 788 498 680 526 680 552 788Z M512 317 562 462 662 512 562 562 512 707 462 562 362 512 462 462Z"/>
+      <path d="M152 575 C241 633 627 580 797 476 C850 444 871 412 842 392 C916 419 879 485 803 536 C623 657 232 707 152 575Z"/>
+    </g>
+    <path d="M24 67h29m-22 6h15" fill="none" stroke="#65723f" stroke-width="1.6"/>
+    <path d="M5 6H72M17 7V1m42 6V1" fill="none" stroke="#74724a" stroke-width="3"/>
+  </g>
+  <ellipse id="fog_light" cx="440" cy="171" rx="71" ry="39" fill="url(#fog)"/>
+  <g id="glint" transform="translate(376 231)">
+    <path d="M20 0Q22 16 40 20Q22 22 20 40Q17 22 0 20Q17 17 20 0Z" fill="#ffb52a" fill-opacity=".72"/>
+    <path d="M20 4Q21 17 35 20Q21 21 20 36Q18 21 5 20Q18 18 20 4Z" fill="#fff7a8"/>
+  </g>
+  <g id="coin" transform="translate(431 231)">
+    <ellipse cx="16" cy="17" rx="13.3" ry="13.8" fill="#874006" stroke="#562201" stroke-width="2"/>
+    <ellipse cx="15" cy="15" rx="12.2" ry="12.5" fill="url(#gold)" stroke="#ffda53"/>
+    <ellipse cx="15" cy="15" rx="8.9" ry="9.5" fill="#b95a0e" stroke="#fff16a"/>
+    <path d="M15 8l5 7-5 7-5-7Z" fill="#ffe66e" stroke="#773407"/>
+  </g>
+</svg>

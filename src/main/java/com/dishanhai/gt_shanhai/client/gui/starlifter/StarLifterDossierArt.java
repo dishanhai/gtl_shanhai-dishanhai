@@ -25,8 +25,6 @@ import net.minecraft.server.packs.resources.PreparableReloadListener.Preparation
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -50,12 +48,7 @@ final class StarLifterDossierArt extends SimplePreparableReloadListener<StarLift
     private static final int ATLAS_HEIGHT = CONTROL_BOTTOM + 3 * CELL;
     private static final int COMPONENT_TILE = 20;
     private static final double TAU = 2 * Math.PI;
-    private static final float CAMERA_COS = .819152f, CAMERA_SIN = .573576f;
-    private static final OrbitSamples LOW = new OrbitSamples(24), STANDARD = new OrbitSamples(32),
-            FULL = new OrbitSamples(48);
-    private final Quaternionf rotation = new Quaternionf();
-    private final Vector3f uAxis = new Vector3f(), vAxis = new Vector3f();
-    private final float[][] orbits = new float[StarLifterGeometry.RINGS.size()][6];
+    private static final double[] PERIODS = {19, 26, 31, 38};
     private boolean ready;
     private final AtomicInteger outstanding = new AtomicInteger();
     private BufferBuilder batch;
@@ -63,21 +56,6 @@ final class StarLifterDossierArt extends SimplePreparableReloadListener<StarLift
     private int vertices;
     StarLifterItemSpecifications reference;
     record Prepared(NativeImage image, StarLifterItemSpecifications reference) {}
-
-    private record OrbitSamples(float[] cos, float[] sin, float[] midCos, float[] midSin) {
-        OrbitSamples(int segments) {
-            this(new float[segments + 1], new float[segments + 1], new float[segments], new float[segments]);
-            for (int j = 0; j <= segments; j++) {
-                double angle = TAU * j / segments;
-                cos[j] = (float) Math.cos(angle);
-                sin[j] = (float) Math.sin(angle);
-                if (j == segments) break;
-                double midpoint = TAU * (j + .5) / segments;
-                midCos[j] = (float) Math.cos(midpoint);
-                midSin[j] = (float) Math.sin(midpoint);
-            }
-        }
-    }
 
     boolean ready() {
         return ready;
@@ -186,6 +164,8 @@ final class StarLifterDossierArt extends SimplePreparableReloadListener<StarLift
     int end() {
         var shader = RenderSystem.getShader();
         int texture = RenderSystem.getShaderTexture(0);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(GameRenderer::getPositionColorTexShader);
         RenderSystem.setShaderTexture(0, ATLAS);
         try {
@@ -257,49 +237,51 @@ final class StarLifterDossierArt extends SimplePreparableReloadListener<StarLift
         rect(x - .55f, y - .55f, x + .55f, y + .55f, color, alpha);
     }
 
-    void preview(StarLifterTooltipProfile profile, float x, float y, float progress,
+    void headerLight(float width, int accent, float alpha, boolean contrast) {
+        float intensity = alpha * (contrast ? .34f : 1);
+        dot(width - 47, 31, 61, VIOLET, intensity * .20f);
+        dot(width - 40, 31, 54, accent, intensity * .26f);
+    }
+
+    void componentPreview(StarLifterTooltipProfile profile, float x, float y, float progress,
                  double time, int quality, float alpha, int mode, int page) {
         int color = profile.accent;
         float reveal = smooth(progress);
         float radius = 27;
-        if (profile == StarLifterTooltipProfile.CONTROLLER) {
-            star(x, y, time, quality, alpha, progress);
-        } else {
-            float cycle = (float) fract(time / profile.period);
-            float pulse = .5f - .5f * (float) Math.cos(cycle * TAU);
-            float size = 60;
-            float split = (1 - reveal) * 5;
-            int tile = COMPONENT_TILE + profile.symbol - 'B';
-            sprite(tile, x - size / 2, y - size / 2, size, size, color, alpha * (.22f + .69f * reveal));
-            switch (profile.motion) {
-                case ASSEMBLE -> {
-                    line(x - 18, y + split + 17, x + 19, y + split + 17, 1, color, alpha * (.30f + pulse * .28f));
-                    line(x - 12, y - split - 17, x + 13, y - split - 17, 1, color, alpha * .48f);
-                }
-                case FIELD -> {
-                    float d = (1 - reveal) * 6 + pulse * 3;
-                    sprite(CORNER, x - 22 - d, y - 18 - d, 12, 12, color, alpha * .55f);
-                    sprite(CORNER, x + 22 + d, y + 18 + d, -12, -12, color, alpha * .55f);
-                }
-                case CONVERGE -> {
-                    float d = (1 - (progress < 1 ? reveal : pulse)) * 16 + 2;
-                    node(x - d, y, color, alpha * .6f);
-                    node(x + d, y, color, alpha * .6f);
-                }
-                case ROUTE -> {
-                    float d = (progress < 1 ? reveal : cycle) * 2 - 1;
-                    float routeY = profile == StarLifterTooltipProfile.CONDUIT ? y - d * 8 + 3 : y - 5;
-                    node(x + d * 22, routeY, color, alpha * .85f);
-                    if (profile == StarLifterTooltipProfile.INTERFACE) node(x - d * 22, y + 5, color, alpha * .75f);
-                }
-                case SIGNAL -> {
-                    for (int i = 0; i < 3; i++) {
-                        float glow = .44f + .56f * (float) Math.cos((cycle + i / 3f) * TAU);
-                        node(x - 13 + 13 * i, y + (i == 1 ? 0 : 7), color, alpha * reveal * glow);
-                    }
-                }
-                default -> { }
+        float cycle = (float) fract(time / profile.period);
+        float pulse = .5f - .5f * (float) Math.cos(cycle * TAU);
+        float size = 60;
+        float split = (1 - reveal) * 5;
+        int tile = COMPONENT_TILE + profile.symbol - 'B';
+        sprite(tile, x - size / 2, y - size / 2, size, size, color, alpha * (.22f + .69f * reveal));
+        switch (profile.motion) {
+            case ASSEMBLE -> {
+                line(x - 18, y + split + 17, x + 19, y + split + 17, 1, color, alpha * (.30f + pulse * .28f));
+                line(x - 12, y - split - 17, x + 13, y - split - 17, 1, color, alpha * .48f);
             }
+            case FIELD -> {
+                float d = (1 - reveal) * 6 + pulse * 3;
+                sprite(CORNER, x - 22 - d, y - 18 - d, 12, 12, color, alpha * .55f);
+                sprite(CORNER, x + 22 + d, y + 18 + d, -12, -12, color, alpha * .55f);
+            }
+            case CONVERGE -> {
+                float d = (1 - (progress < 1 ? reveal : pulse)) * 16 + 2;
+                node(x - d, y, color, alpha * .6f);
+                node(x + d, y, color, alpha * .6f);
+            }
+            case ROUTE -> {
+                float d = (progress < 1 ? reveal : cycle) * 2 - 1;
+                float routeY = profile == StarLifterTooltipProfile.CONDUIT ? y - d * 8 + 3 : y - 5;
+                node(x + d * 22, routeY, color, alpha * .85f);
+                if (profile == StarLifterTooltipProfile.INTERFACE) node(x - d * 22, y + 5, color, alpha * .75f);
+            }
+            case SIGNAL -> {
+                for (int i = 0; i < 3; i++) {
+                    float glow = .44f + .56f * (float) Math.cos((cycle + i / 3f) * TAU);
+                    node(x - 13 + 13 * i, y + (i == 1 ? 0 : 7), color, alpha * reveal * glow);
+                }
+            }
+            default -> { }
         }
         if (mode != OVERVIEW) {
             float inset = mode == ENGINEERING ? 0 : 4;
@@ -317,70 +299,47 @@ final class StarLifterDossierArt extends SimplePreparableReloadListener<StarLift
         }
     }
 
-    private void star(float x, float y, double time, int quality, float alpha, float progress) {
-        for (int i = 0; i < orbits.length; i++) {
-            var ring = StarLifterGeometry.RINGS.get(i);
-            ring.orientation(86 + time * 20, rotation);
-            uAxis.set(1, 0, 0).rotate(rotation);
-            vAxis.set(0, 0, 1).rotate(rotation);
-            var basis = orbits[i];
-            project(uAxis, basis, 0);
-            project(vAxis, basis, 3);
-        }
-        rings(x, y, time, quality, alpha, progress, false);
-        float core = smooth((progress + .15f) * 1.7f);
-        float size = 36 + (quality == 0 ? 0 : 1.15f * (float) Math.sin(time * .84));
-        double spin = time * TAU / 39;
-        rotated(ART, x, y, size, size, (float) Math.cos(spin), (float) Math.sin(spin),
-                0xffffff, alpha * core);
-        rings(x, y, time, quality, alpha, progress, true);
-    }
-
-    private static void project(Vector3f axis, float[] basis, int offset) {
-        basis[offset] = axis.x;
-        basis[offset + 1] = -axis.y * CAMERA_COS + axis.z * CAMERA_SIN;
-        basis[offset + 2] = axis.y * CAMERA_SIN + axis.z * CAMERA_COS;
-    }
-
-    private void rings(float x, float y, double time, int quality, float alpha, float progress, boolean front) {
-        var samples = quality >= 3 ? FULL : quality == 2 ? STANDARD : LOW;
-        int segments = samples.midCos.length;
-        var rings = StarLifterGeometry.RINGS;
-        for (int i = 0; i < rings.size(); i++) {
-            var ring = rings.get(i);
-            var basis = orbits[i];
-            int color = i == StarLifterGeometry.OUTER_RING ? VIOLET : GOLD;
-            float reveal = smooth((progress - .08f * i) / (.72f - .08f * i));
-            int active = Math.round(reveal * segments);
-            float radius = 20.9f * (float) ring.radius();
-            for (int j = 0; j < active; j++) {
-                if (front != (samples.midCos[j] * basis[2] + samples.midSin[j] * basis[5] >= 0)) continue;
-                float ca = samples.cos[j], sa = samples.sin[j];
-                float cb = samples.cos[j + 1], sb = samples.sin[j + 1];
-                float ax = ca * basis[0] + sa * basis[3], ay = ca * basis[1] + sa * basis[4];
-                float bx = cb * basis[0] + sb * basis[3], by = cb * basis[1] + sb * basis[4];
-                line(x + radius * ax, y + radius * ay, x + radius * bx, y + radius * by,
-                        1.28f, color, alpha * (front ? .92f : .53f));
-                if (quality >= 2 && j % 4 != 3) {
-                    float rail = radius + (float) ring.width() * 9;
-                    line(x + rail * ax, y + rail * ay, x + rail * bx, y + rail * by,
-                            .97f, color, alpha * (front ? .53f : .29f));
-                }
-            }
-            if (reveal < .8f) continue;
-            int count = quality >= 3 ? 3 : 1;
-            for (int j = 0; j < count; j++) {
-                double a = TAU * (j / 3.0 + i * .17 + time / (11 + i * 3.7));
-                if (front != isFront(basis, a)) continue;
-                float c = (float) Math.cos(a), s = (float) Math.sin(a);
-                node(x + radius * (c * basis[0] + s * basis[3]), y + radius * (c * basis[1] + s * basis[4]),
-                        color, alpha * (front ? .96f : .48f));
-            }
+    void controllerPreview(float x, float y, double time, int quality, float alpha, float project) {
+        int detail = Math.max(0, quality - 1);
+        double phase = detail == 0 ? 0 : time;
+        float breath = (float) Math.sin(phase * TAU / 6.7);
+        float size = 69 * (1 + .026f * breath);
+        dot(x, y, 64, ORANGE, alpha * (.20f + .09f * project));
+        double spin = phase * TAU / 35;
+        rotated(ART, x, y, size * .61f, size * .61f, (float) Math.cos(spin), (float) Math.sin(spin),
+                0xffffff, alpha * (.72f + .12f * project + .045f * breath));
+        for (int ring = 0; ring < StarLifterGeometry.RINGS.size(); ring++) {
+            drawRing(ring, x, y, phase, detail, alpha);
         }
     }
 
-    private static boolean isFront(float[] basis, double a) {
-        return Math.cos(a) * basis[2] + Math.sin(a) * basis[5] >= 0;
+    private void drawRing(int index, float cx, float cy, double time, int quality, float alpha) {
+        var ring = StarLifterGeometry.RINGS.get(index);
+        float turn = (float) (time * TAU / PERIODS[index]);
+        double inclination = Math.toRadians(ring.heading() + ring.axisAzimuth() * .56 + index * 9 - 13)
+                + Math.sin(turn) * .24;
+        float cosine = (float) Math.cos(inclination), sine = (float) Math.sin(inclination);
+        float width = 34 + (float) (ring.radius() * 23);
+        float height = width * (.52f + .082f * (float) Math.sin(turn + index * .84));
+        rotated(RING, cx, cy, width, height, cosine, sine, index == 3 ? VIOLET : GOLD, alpha * .72f);
+        int count = quality == 2 ? 3 : quality == 1 ? 1 : 0;
+        double end = 3.3 + index * .48;
+        for (int i = 0; i < count; i++) {
+            double age = fract(time / (4.2 + .51 * index) + i * .109 + index * .217);
+            double t = Math.min(age / .27, 1);
+            double converge = Math.max(0, (age - .88) / .12);
+            double angle = end - 3.8 * (1 - age) + .13 * Math.sin(TAU * t);
+            float orbitX = width * .4297f * (float) Math.cos(angle);
+            float orbitY = height * .2266f * (float) Math.sin(angle);
+            float spread = .20f + .80f * (float) (t * t * (3 - 2 * t));
+            float x = cx + (orbitX * cosine - orbitY * sine) * spread * (1 - .07f * (float) converge);
+            float y = cy + (orbitX * sine + orbitY * cosine) * spread * (1 - .07f * (float) converge);
+            dot(x, y, i == 0 ? 5 : 3.2f, i == 0 ? CORE : GOLD, alpha * .84f * envelope(age));
+        }
+        float x = width * .4297f * (float) Math.cos(end - .12);
+        float y = height * .2266f * (float) Math.sin(end - .12);
+        float node = .44f + .26f * (float) Math.sin(time * TAU / (4.2 + .51 * index) + index * 1.36);
+        dot(cx + x * cosine - y * sine, cy + x * sine + y * cosine, 4.4f, GOLD, alpha * node);
     }
 
     private void node(float x, float y, int color, float alpha) {
@@ -460,4 +419,5 @@ final class StarLifterDossierArt extends SimplePreparableReloadListener<StarLift
     }
 
     private static double fract(double x) { return x - Math.floor(x); }
+    private static float envelope(double t) { return (float) Math.sin(Math.PI * t); }
 }

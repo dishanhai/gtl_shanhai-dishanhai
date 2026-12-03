@@ -1,17 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="#182435" fill-rule="evenodd">
-  <g id="central_axis">
-    <path d="M512 104 538 158 512 212 486 158Z M512 812 538 866 512 920 486 866Z"/>
-  </g>
-  <g id="outer_frame">
-    <path d="M157.911 436.736 A362 362 0 0 1 436.736 157.911 L446.924 205.84 A313 313 0 0 0 205.84 446.924 Z M587.264 157.911 A362 362 0 0 1 866.089 436.736 L818.16 446.924 A313 313 0 0 0 577.076 205.84 Z M866.089 587.264 A362 362 0 0 1 587.264 866.089 L577.076 818.16 A313 313 0 0 0 818.16 577.076 Z M436.736 866.089 A362 362 0 0 1 157.911 587.264 L205.84 577.076 A313 313 0 0 0 446.924 818.16 Z"/>
-  </g>
-  <g id="secondary_orbit">
-    <path d="M253.769 457.111 A264 264 0 0 1 457.111 253.769 L465.22 291.917 A225 225 0 0 0 291.917 465.22 Z M566.889 253.769 A264 264 0 0 1 770.231 457.111 L732.083 465.22 A225 225 0 0 0 558.78 291.917 Z M770.231 566.889 A264 264 0 0 1 566.889 770.231 L558.78 732.083 A225 225 0 0 0 732.083 558.78 Z M457.111 770.231 A264 264 0 0 1 253.769 566.889 L291.917 558.78 A225 225 0 0 0 465.22 732.083 Z"/>
-  </g>
-  <g id="accent" fill="#78613b">
-    <path d="M111 512 161 488 211 512 161 536Z M913 512 863 488 813 512 863 536Z M286 512 333 488 369 512 333 536Z M738 512 691 488 655 512 691 536Z"/>
-  </g>
-  <g id="core">
-    <circle cx="512" cy="512" r="107"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<g id="structure" data-ink="#E2E9F0" fill="#E2E9F0" stroke="#E2E9F0" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M157.048 38.601A94 94 0 0 1 157.048 217.399" fill="none" stroke-width="7"/><path d="M98.952 217.399A94 94 0 0 1 98.952 38.601" fill="none" stroke-width="7"/><circle cx="128" cy="128" r="57" fill="none" stroke-width="8"/></g>
+<g id="details" data-ink="#D8B47D" fill="#D8B47D" stroke="#D8B47D" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M195 128L229 128" fill="none" stroke-width="4"/><path d="M175.376 175.376L199.418 199.418" fill="none" stroke-width="4"/><path d="M128 195L128 229" fill="none" stroke-width="4"/><path d="M80.624 175.376L56.582 199.418" fill="none" stroke-width="4"/><path d="M61 128L27 128" fill="none" stroke-width="4"/><path d="M80.624 80.624L56.582 56.582" fill="none" stroke-width="4"/><path d="M128 61L128 27" fill="none" stroke-width="4"/><path d="M175.376 80.624L199.418 56.582" fill="none" stroke-width="4"/></g>
+<g id="accent" data-ink="#D8B47D" fill="#D8B47D" stroke="#D8B47D" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M128 82L135.654 109.522L160.527 95.473L146.478 120.346L174 128L146.478 135.654L160.527 160.527L135.654 146.478L128 174L120.346 146.478L95.473 160.527L109.522 135.654L82 128L109.522 120.346L95.473 95.473L120.346 109.522Z" stroke-width="0" fill="#D8B47D" stroke="none"/></g>
 </svg>

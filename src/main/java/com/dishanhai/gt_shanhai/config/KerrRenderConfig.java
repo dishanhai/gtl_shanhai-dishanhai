@@ -29,6 +29,12 @@ public final class KerrRenderConfig {
         }
     }
 
+    public record Effects(boolean rayTracing, boolean hdrSampling, boolean highResolutionSampling) {
+        public static final Effects DEFAULT = new Effects(false, false, false);
+
+        public boolean useHdrPasses() { return rayTracing && hdrSampling; }
+    }
+
     public enum Background { WORLD, STARS, DARK }
 
     public enum Quality {

@@ -40,7 +40,7 @@ item_ids:
 
 这一组里，<ItemLink id="gt_shanhai:quantum_computer" /> 是主机，<ItemLink id="gt_shanhai:quantum_computer_unit" />、<ItemLink id="gt_shanhai:quantum_crafting_storage" />、<ItemLink id="gt_shanhai:quantum_structure" /> 是支撑它成型和工作的部件。它们组合起来才是完整的量子计算体系。
 
-如果你只是想找一个能接 AE 的仓室，这里不是；如果你要搭终局量子合成池，这里才是入口。
+此节说明量子合成池的构建方式。一般 AE 输入与输出仓室见各自索引。
 
 <Column gap="2" fullWidth={true}>
 
@@ -104,7 +104,7 @@ item_ids:
 
 ### 使用建议
 
-* 如果你只是需要基础合成并发，放 2-3 个核心单元 + 1 个存储单元已经够起步。
+* 配置基础合成并发时，可从 2–3 个核心单元和 1 个存储单元开始。
 * 真正需要超大并发时，再堆叠多个并行处理器单元往上推线程。
 * 存储单元的 `∞` 容量适合极端复杂的合成树，普通场景下核心单元自带的 `256MB` 已经够用。
 * 外壳本身可以接线缆传频道，所以不必额外占用 ME 接口位。

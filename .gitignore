@@ -48,6 +48,9 @@ NUL
 *.log.gz
 *.txt
 *.py
+!/technical-docs/universe-united/gen_universe_ambience.py
+!/technical-docs/universe-united/gen_universe_scene_scores.py
+!/technical-docs/universe-united/gen_observatory_audio.py
 *.mb
 *.md
 *.json
@@ -58,12 +61,30 @@ Thumbs.db
 !/docs/guide/*.md
 !technical-docs/*.md
 !technical-docs/universe-united/*.md
+!technical-docs/universe-united/personnel/*.md
+!/technical-docs/universe-united/verification/observatory-phase3-20261203/REPORT.md
+!/technical-docs/universe-united/verification/observatory-phase3-20261203/*.txt
+!/technical-docs/universe-united/verification/observatory-phase3-20261203/performance-summary.json
+!/AGENTS.md
+!/.github/*check_guidance_text.py
+!/.github/*forge_candidate.py
+
+# 观星台正式验收复用离屏探针
+!/tools/
+/tools/*
+!/tools/preview/
+/tools/preview/*
+!/tools/preview/observatory_probe.py
+!/tools/qa/
+/tools/qa/*
+!/tools/qa/Record-VisualAcceptance.ps1
 
 # 但保留 src/ 内的所有资源文件
 !src/**/*.json
 !src/**/*.md
 !src/**/*.mb
 !src/**/*.txt
+!src/build/python/gen_stellar_research_report.py
 !src/test/python/generate_cosmic_clean_gravity_hatch_texture.py
 !src/test/python/generate_recipe_thread_hatch_texture.py
 !src/test/fixtures/recipe-bin/*.py
@@ -95,6 +116,8 @@ Thumbs.db
 !build.bat
 !gradlew
 !gradlew.bat
+!/gradle/wrapper/gradle-wrapper.jar
+!/gradle/wrapper/gradle-wrapper.properties
 !CLAUDE.md
 !README.md
 !pack.mcmeta

@@ -41,7 +41,8 @@ class BrandInspection {
         override fun getHeight() = 17
         override fun getWidth(font: Font) = font.width(brand.affiliation()) + 21
         override fun renderImage(font: Font, x: Int, y: Int, graphics: GuiGraphics) {
-            BrandClient.drawAnimated(graphics, brand, x.toFloat(), y.toFloat(), 16f, tooltipMotion.progress(id), 1f)
+            val mark = BrandRegistry.markForMachine(id) ?: brand
+            BrandClient.drawAnimated(graphics, mark, x.toFloat(), y.toFloat(), 16f, tooltipMotion.progress(id), 1f)
             graphics.drawString(font, brand.affiliation(), x + 20, y + 4, (0xff shl 24) or brand.highlight, false)
         }
     }
@@ -53,6 +54,8 @@ class BrandInspection {
         fun tooltip(event: RenderTooltipEvent.GatherComponents) {
             val id = ForgeRegistries.ITEMS.getKey(event.itemStack.item) ?: return
             val brand = BrandRegistry.forMachine(id) ?: return
+            if (id == com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity.ENGINE ||
+                com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog.product(id) != null) return
             // The dossier has its own header and uses the same brand renderer.
             if (com.dishanhai.gt_shanhai.client.gui.starlifter.StarLifterTooltip.hasDossier(event.itemStack)) return
             event.tooltipElements.add(Either.right(ItemPlate(id, brand)))

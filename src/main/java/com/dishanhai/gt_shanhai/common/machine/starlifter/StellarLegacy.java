@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
+import com.dishanhai.gt_shanhai.common.culture.CultureEvents;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.config.StellarLegacyServerConfig;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
@@ -199,12 +200,26 @@ final class StellarLegacy {
     private static void celebrate(ServerPlayer player, StellarLegacyRecord record) {
         award(player, record);
         player.sendSystemMessage(Component.translatable(TEXT + "received", sourceName(record.source()), dialogue(record)));
-        if (record.tier() != StellarLegacyReward.Tier.ASCENSION) return;
-        player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 65, 20));
-        player.connection.send(new ClientboundSetTitleTextPacket(Component.translatable(TEXT + "advancement.ascension")));
-        player.connection.send(new ClientboundSetSubtitleTextPacket(Component.translatable(TEXT + "parallel_limit",
-                String.format(java.util.Locale.ROOT, "%,d", record.afterCap()))));
-        player.serverLevel().playSound(null, player.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.8f, 1.6f);
+        if (record.tier() == StellarLegacyReward.Tier.ASCENSION) {
+            player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 65, 20));
+            player.connection.send(new ClientboundSetTitleTextPacket(Component.translatable(TEXT + "advancement.ascension")));
+            player.connection.send(new ClientboundSetSubtitleTextPacket(Component.translatable(TEXT + "parallel_limit",
+                    String.format(java.util.Locale.ROOT, "%,d", record.afterCap()))));
+            player.serverLevel().playSound(null, player.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.8f, 1.6f);
+        }
+        var device = record.controller().dimension().equals(player.serverLevel().dimension()) ? record.controller().pos() : null;
+        CultureEvents.emit(player, "stellar_legacy", cultureTarget(record), device, cultureReceipt(record));
+    }
+
+    private static String cultureTarget(StellarLegacyRecord record) {
+        return record.source().equals(VILLAGER) ? "villager" : "fumo";
+    }
+
+    private static Map<String, ?> cultureReceipt(StellarLegacyRecord record) {
+        return Map.of("tier", record.tier().name().toLowerCase(java.util.Locale.ROOT), "source", record.source().toString(),
+                "before_stage", record.previousStage(), "after_stage", record.grant().stage(),
+                "before_cap", record.beforeCap(), "after_cap", record.afterCap(),
+                "points", record.grant().points(), "unlocked", record.grant().technologies().size());
     }
 
     static Component sourceName(ResourceLocation id) {
@@ -235,8 +250,13 @@ final class StellarLegacy {
         var saved = StellarEvolutionSavedData.get(server);
         var record = saved.legacy(player.getUUID());
         if (record == null) return;
-        if (record.claimed()) award(player, record);
-        else if (saved.finishLegacy(server, player.getUUID())) celebrate(player, saved.legacy(player.getUUID()));
+        if (record.claimed()) {
+            award(player, record);
+            CultureEvents.restoreStellarLegacy(player, cultureTarget(record), record.controller().dimension().location(),
+                    record.gameTime(), cultureReceipt(record));
+        } else if (saved.finishLegacy(server, player.getUUID())) {
+            celebrate(player, saved.legacy(player.getUUID()));
+        }
     }
 
     @SubscribeEvent

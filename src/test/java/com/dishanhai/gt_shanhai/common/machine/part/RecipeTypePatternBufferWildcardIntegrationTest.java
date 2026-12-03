@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class RecipeTypePatternBufferWildcardIntegrationTest {
 
@@ -26,7 +27,7 @@ class RecipeTypePatternBufferWildcardIntegrationTest {
             "en_us.json");
 
     @Test
-    void wildcardPatternsUseFiveMotherSlotsAndDynamicStockingSlots() throws IOException {
+    void wildcardPatternsUsePagedMotherSlotsAndDynamicStockingSlots() throws IOException {
         String machine = Files.readString(MACHINE);
         String access = Files.readString(ACCESS);
         String search = Files.readString(SEARCH);
@@ -93,5 +94,40 @@ class RecipeTypePatternBufferWildcardIntegrationTest {
                         && enUs.contains("gui.gt_shanhai.wildcard_pattern_recipe_type")
                         && enUs.contains("gui.gt_shanhai.wildcard_pattern_auto"),
                 "通配符类型 UI 必须提供中英文文案");
+    }
+
+    @Test
+    void capacityIsDecidedBeforeRefundAndEquivalentSlotsAreRetained() throws IOException {
+        String machine = Files.readString(MACHINE);
+        int start = machine.indexOf("private void reconcileWildcardSlots(");
+        String reconcile = machine.substring(start, machine.indexOf("private void rebuildWildcardSlotViews()", start));
+        int identity = reconcile.indexOf("slot.expanded().sameExecution(next)");
+        int preflight = reconcile.indexOf("extendedSlotIndex.freeSlots() + wildcardSlots.size() - retained.size()");
+        int retain = reconcile.indexOf("if (retained.containsKey(entry.getKey())) continue;", preflight);
+        int refund = reconcile.indexOf("refundWildcardSlot(");
+        int release = reconcile.indexOf("removeWildcardSlot(slot)");
+        int allocate = reconcile.indexOf("allocateExtendedSlot(identity)");
+        assertTrue(identity >= 0 && identity < preflight && preflight < retain && retain < refund
+                && refund < release && release < allocate);
+        assertFalse(reconcile.contains("refundWildcardSlots()"));
+        assertFalse(reconcile.contains("clearPatternState(this)"));
+        assertTrue(machine.contains("wildcardCapacityLimited && extendedSlotIndex.hasFreeSlot()"));
+        assertTrue(machine.contains("sameSource ? previous.base() : expandWildcardMother(stack)"));
+    }
+
+    @Test
+    void cloudBudgetIncludesUnmatchedChildrenAndUsesAnIndexedLocalLookup() throws IOException {
+        String machine = Files.readString(MACHINE);
+        int start = machine.indexOf("for (int remaining = CLOUD_CANDIDATES_PER_POLL;");
+        String budget = machine.substring(start, machine.indexOf("drainRetiredCloudSlots(null)", start));
+        assertTrue(budget.contains("remaining--"));
+        assertTrue(budget.contains("template = compilation.candidates.next()"));
+        assertTrue(budget.contains("if (template == null) continue"));
+        assertTrue(budget.contains("cloudTemplateCursor = 0"));
+        int lookup = machine.indexOf("private boolean localCloudDuplicate(");
+        String duplicate = machine.substring(lookup, machine.indexOf("private record CloudRecipeKey", lookup));
+        assertTrue(duplicate.contains("cloudLocalWildcardRecipes.contains(recipe.id)"));
+        assertTrue(duplicate.contains("cloudLocalNormalRecipes.get(key)"));
+        assertFalse(duplicate.contains("getPatternInventory()"));
     }
 }

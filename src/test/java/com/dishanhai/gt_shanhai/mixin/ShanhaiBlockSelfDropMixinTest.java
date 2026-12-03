@@ -19,7 +19,7 @@ class ShanhaiBlockSelfDropMixinTest {
 
         assertTrue(config.contains("\"ShanhaiBlockSelfDropMixin\""));
         assertTrue(mixin.contains("@Mixin(BlockBehaviour.BlockStateBase.class)"));
-        assertTrue(mixin.contains("method = \"m_287290_\""),
+        assertTrue(mixin.contains("method = {\"m_287290_\", \"getDrops\"}"),
                 "1.20.1 的掉落入口是 BlockStateBase.getDrops(LootParams.Builder)，产线名 m_287290_");
         assertTrue(mixin.contains("remap = false"),
                 "无 refmap 时必须用 SRG 名 + remap = false");

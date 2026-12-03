@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<g id="structure" data-ink="#182432" fill="#182432" stroke="#182432" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M128 40L192 128L128 216L64 128Z" fill="none" stroke-width="8"/><path d="M24 156L58 89L104 70M232 100L198 167L152 186M33 171L67 181L96 169M223 85L189 75L160 87" fill="none" stroke-width="7"/></g>
+<g id="details" data-ink="#182432" fill="#182432" stroke="#182432" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M42 153L64 113M214 103L192 143M128 53V203M87 128H169" fill="none" stroke-width="2.8"/></g>
+<g id="accent" data-ink="#182432" fill="#182432" stroke="#182432" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M128 87L150 128L128 169L106 128Z" stroke-width="0" fill="#182432" stroke="none"/></g>
+</svg>

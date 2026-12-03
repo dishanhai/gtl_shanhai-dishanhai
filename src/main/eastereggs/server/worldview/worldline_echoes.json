@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "category": "narrative",
+  "department": "group",
+  "rarity": "unique",
+  "pool": "worldview_worldline_echoes",
+  "cooldown_ticks": 0,
+  "scope": "player",
+  "once": true,
+  "weight": 1,
+  "priority": 0,
+  "probability": 1,
+  "trigger": {
+    "type": "stellar_research",
+    "target": "invested"
+  },
+  "presentation": {
+    "type": "archive_only",
+    "title": "gt_shanhai.culture.worldview.worldline_echoes.title",
+    "content": "gt_shanhai.culture.worldview.available",
+    "icon": "gt_shanhai:guide/shared/blueprints/worldview/worldlines.svg"
+  },
+  "actions": [
+    {
+      "type": "unlock_archive",
+      "id": "gt_shanhai:archives/worldview/worldline_echoes"
+    }
+  ]
+}

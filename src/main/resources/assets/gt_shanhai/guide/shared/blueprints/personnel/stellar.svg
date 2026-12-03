@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">
+  <title>stellar</title>
+  <path d="M32 3 57 17v30L32 61 7 47V17Z" fill="#101b2a" fill-opacity=".94" stroke="#72cedb" stroke-width="1.3"/>
+  <circle cx="32" cy="32" r="28" fill="none" stroke="#72cedb" stroke-opacity=".45" stroke-width=".9" stroke-dasharray="14 8">
+    <animateTransform attributeName="transform" type="rotate" from="-48 32 32" to="0 32 32" dur="1.2s" fill="freeze"/>
+  </circle>
+  <path d="M20 32A12 12 0 1 0 44 32 12 12 0 0 0 20 32Z M16 47c-11 2-14-2-7-10s23-18 35-23 20-3 14 4c-3 4-8 8-13 11 M32 14V8m0 48v-6m-18-18H7m50 0h-7" fill="none" stroke="#f4d28e" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" opacity=".28">
+    <animate attributeName="opacity" from=".28" to="1" dur=".72s" fill="freeze"/>
+  </path>
+  <path d="M32 3v3m0 52v3M7 32h3m44 0h3" stroke="#f4d28e" stroke-width="1.2"/>
+</svg>

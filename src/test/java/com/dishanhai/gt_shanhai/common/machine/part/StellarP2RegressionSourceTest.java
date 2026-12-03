@@ -36,6 +36,7 @@ class StellarP2RegressionSourceTest {
         String machine = read("common/machine/part/RecipeTypePatternBufferPartMachine.java");
         String check = method(machine, "public boolean gtShanhai$wildcardSlotRejectsRecipe(");
         assertTrue(check.contains("slot < maxPatternCount"));
+        assertTrue(check.contains("gtShanhai$getPatternRecipe(slot, null)"));
         assertTrue(check.contains("PatternSlotScopedRecipe.publicId(recipe)"));
         assertTrue(check.contains("PatternSlotScopedRecipe.publicId(resolved)"));
         assertTrue(check.contains("resolved == null"));
@@ -78,7 +79,14 @@ class StellarP2RegressionSourceTest {
     void sparseSlotEnumerationAndTypeChecksAvoidFullNbtHashing() throws IOException {
         String machine = read("common/machine/part/RecipeTypePatternBufferPartMachine.java");
         String active = method(machine, "public int[] gtShanhai$getActiveSlots()");
-        assertTrue(active.contains("configuredPatternSlots.nextSetBit("));
+        assertTrue(active.contains("nextActiveSlotCandidate("));
+        String candidates = method(machine, "private int nextActiveSlotCandidate(int start)");
+        assertTrue(candidates.contains("configuredPatternSlots.nextSetBit("));
+        assertTrue(candidates.contains("activeWildcardSlots.nextSetBit("));
+        String add = method(machine, "public boolean gtShanhai$addToSlot(");
+        assertTrue(add.indexOf("updateActiveWildcardSlot(slot, internal)") > add.indexOf("internal.add(key, amount)"));
+        String restore = method(machine, "private void restoreWildcardSlots()");
+        assertTrue(restore.indexOf("activeWildcardSlots.set(") > restore.indexOf("internal.deserializeNBT(data)"));
         String change = method(machine, "protected void onPatternChange(int index)");
         assertTrue(change.contains("configuredPatternSlots.set(index, hasPatternInSlot(index))"));
         String refresh = method(machine, "private void rebuildConfiguredPatternSlots()");

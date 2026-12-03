@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "category": "stellar",
+  "department": "safety_inspection",
+  "rarity": "daily",
+  "pool": "stellar_machine",
+  "group": "stellar_machine",
+  "group_cooldown_ticks": 200,
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_machine",
+    "target": "overload"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.stellar.overload_repairs.title",
+    "content": "gt_shanhai.culture.event.stellar.overload_repairs.content",
+    "dismissible": true
+  }
+}

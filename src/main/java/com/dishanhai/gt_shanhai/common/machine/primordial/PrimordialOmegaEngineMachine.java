@@ -42,6 +42,7 @@ import com.lowdragmc.lowdraglib.gui.widget.SlotWidget;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
 import com.lowdragmc.lowdraglib.gui.widget.WidgetGroup;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
+import com.lowdragmc.lowdraglib.misc.ItemStackTransfer;
 import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame;
 import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaProtocols;
 
@@ -567,6 +568,10 @@ public class PrimordialOmegaEngineMachine extends CleanSelectableRecipeTypeSetMa
         return matterBonusLevel;
     }
 
+    protected ItemStackTransfer matterSlotStorage() {
+        return matterBonusSlot.storage;
+    }
+
     public boolean canControlStarRender() {
         return moduleSlotBonus() >= STAR_PANEL_MIN_MODULE_LEVEL;
     }
@@ -696,6 +701,18 @@ public class PrimordialOmegaEngineMachine extends CleanSelectableRecipeTypeSetMa
     public ModularUI createUI(Player player) {
         if (!PrimordialIdentity.ENGINE.equals(getDefinition().getId())) return super.createUI(player);
         return new ModularUI(OmegaFrame.WIDTH, OmegaFrame.HEIGHT, this, player).widget(new OmegaFrame(this));
+    }
+
+    public void restoreProtocolSelection(java.util.Set<String> previous, java.util.Set<String> expected) {
+        var current = java.util.Arrays.stream(getSelectedRecipeTypes())
+                .map(type -> type.registryName.toString()).collect(java.util.stream.Collectors.toSet());
+        if (!current.equals(expected)) return;
+        var next = new java.util.LinkedHashSet<String>();
+        for (var type : getAllSelectableRecipeTypes()) {
+            String id = type.registryName.toString();
+            if (previous.contains(id)) next.add(id);
+        }
+        replaceSelectedRecipeTypeNames(next);
     }
 
     @Override

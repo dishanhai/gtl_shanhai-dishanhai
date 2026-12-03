@@ -6,6 +6,9 @@ plugins {
 group = 'com.dishanhai'
 version = '1.0.0'
 base { archivesName = 'uge-neoforge-1.21.1' }
+if (providers.gradleProperty('shanhaiBuildDir').isPresent()) {
+    layout.buildDirectory.set(file(providers.gradleProperty('shanhaiBuildDir').get()))
+}
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 kotlin {
     jvmToolchain(21)

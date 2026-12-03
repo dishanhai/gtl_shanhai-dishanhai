@@ -9,6 +9,7 @@ import com.dishanhai.sh_better_ui.client.glass.GuiRect;
 import com.dishanhai.sh_better_ui.client.blur.GaussBlur;
 import com.dishanhai.sh_better_ui.kernel.api.richtext.RichTextLayout;
 import com.dishanhai.gt_shanhai.client.gui.shop.ShopTheme;
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -134,8 +135,16 @@ public final class ShanhaiLoadingRenderer {
                 }
                 centered(runs, text(complete ? "brand.protocol" : "brand.era"), width, layout.eraY(), size,
                         GenesisTheme.GOLD, opacity * BrandMotion.ramp(construction, .85f, .98f), atlas);
-                centered(runs, text("brand.creed"), width, layout.creedY(), size,
-                        GenesisTheme.MUTED, opacity * BrandMotion.ramp(construction, .91f, 1), atlas);
+                if (ShanhaiUiClientConfig.humanisticPrompts()) {
+                    centered(runs, ShanhaiLoadingText.translated("gt_shanhai.humanistic.message.future.short"),
+                            width, layout.creedY(), size,
+                            GenesisTheme.MUTED, opacity * BrandMotion.ramp(construction, .91f, 1), atlas);
+                }
+                int cultureY = layout.creedY() + size + 3;
+                if (cultureY + size < layout.stageTop()) {
+                    centered(runs, ShanhaiLoadingText.culture("forge"), width, cultureY, size,
+                            GenesisTheme.MUTED, opacity * BrandMotion.ramp(construction, .91f, 1), atlas);
+                }
                 if (settings.terminalInformation() && !complete && construction > .01f && construction < 1
                         && layout.stageTop() > layout.titleY() + size * 3) {
                     centered(runs, text("brand.phase." + visualStage.getLabel()), width, layout.titleY() + size * 2,
@@ -232,7 +241,7 @@ public final class ShanhaiLoadingRenderer {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             RenderSystem.setShaderColor(1, 1, 1, 1);
-            boolean harvester = StarHarvesterBackdrop.draw(Boolean.FALSE, reduceMotion, pageOffset != 0, opacity);
+            boolean harvester = StarHarvesterBackdrop.drawWorld(frame, reduceMotion, opacity);
             var panel = ShanhaiLoadingLayout.glassPanel(width, height, harvester);
             if (harvester) {
                 ShanhaiLoadingBackdrop.release();
@@ -263,21 +272,16 @@ public final class ShanhaiLoadingRenderer {
             add(text, text("world.subtitle"),
                     panel.x() + panel.padding(), panel.y() + 31, 9, GlassPalette.TEXT_MUTED);
             String badge = text("world.badge");
-            if (harvester) {
-                float brand = StarHarvesterBackdrop.brand();
-                if (brand > .015f) {
-                    String name = text("harvester.brand");
-                    int nameX = (width - width(name, 10, atlas)) / 2;
-                    add(text, name, Math.max(5, nameX), height - 13,
-                            10, alpha(GlassPalette.TEXT, brand));
-                }
-                badge = StarHarvesterBackdrop.caption();
-            }
             int badgeX = panel.x() + panel.width() - panel.padding() - width(badge, 9, atlas);
             if (badgeX > panel.x() + panel.padding() + width(text("title"), 18, atlas) + 8) {
                 add(text, badge, badgeX, panel.y() + 15, 9, GlassPalette.ACCENT);
             } else if (harvester) {
                 add(text, badge, panel.x() + panel.padding(), panel.y() + 43, 8, GlassPalette.ACCENT);
+            }
+            if (panel.contentTop() > panel.y() + 53 &&
+                    (!harvester || badgeX > panel.x() + panel.padding() + width(text("title"), 18, atlas) + 8)) {
+                add(text, fit(ShanhaiLoadingText.culture("world"), panel.width() - 2 * panel.padding(), 8, atlas),
+                        panel.x() + panel.padding(), panel.y() + 43, 8, GlassPalette.TEXT_MUTED);
             }
             if (panel.railWidth() > 0) {
                 int railX = panel.x() + panel.padding() + 10;
@@ -287,21 +291,32 @@ public final class ShanhaiLoadingRenderer {
                 add(text, text(frame.phase() == ShanhaiLoadingState.Phase.COMPLETED ? "done" : "working"),
                         railX, panel.contentTop() + 81, 9, GlassPalette.ACCENT);
             }
-            var details = WORLD_TEXT.prepare(frame.tasks(), mc.font, panel.contentWidth() - 16, frame.elapsedMs());
+            boolean technical = ShanhaiLoadingPreferences.worldDetails();
+            var details = WORLD_TEXT.prepare(frame.tasks(), mc.font, panel.contentWidth() - 16, frame.elapsedMs(), technical);
             int pages = Math.max(1, (details.size() + panel.rowCapacity() - 1) / panel.rowCapacity());
-            if (!manualPage) pageOffset = reduceMotion ? 0 : (int) (frame.elapsedMs() / 6000);
+            if (!manualPage) pageOffset = technical && !reduceMotion ? (int) (frame.elapsedMs() / 6000) : 0;
             int page = Math.floorMod(pageOffset, pages);
-            add(text, text("world.tasks"), panel.contentX() + 4, panel.contentTop() + 2, 9, GlassPalette.TEXT_HEAD);
-            String pageLabel = (page + 1) + " / " + pages;
-            add(text, pageLabel, panel.contentX() + panel.contentWidth() - width(pageLabel, 9, atlas) - 4,
-                    panel.contentTop() + 2, 9, GlassPalette.TEXT_MUTED);
+            var stage = frame.stageTask();
+            String heading = frame.phase() == ShanhaiLoadingState.Phase.COMPLETED ? text("outcome.ready")
+                    : stage == null ? text("preparing") : stage.label();
+            boolean paged = technical && pages > 1;
+            String reading = paged ? (page + 1) + " / " + pages
+                    : technical && frame.active() && stage != null ? WORLD_TEXT.stageDuration(frame.stageElapsedMs()) : "";
+            int readingWidth = width(reading, 9, atlas);
+            int headingWidth = panel.contentWidth() - readingWidth - 12;
+            add(text, mc.font.plainSubstrByWidth(heading, Math.max(1, headingWidth)), panel.contentX() + 4,
+                    panel.contentTop() + 2, 9, GenesisTheme.ORIGIN | 0xff000000);
+            if (!reading.isEmpty()) {
+                add(text, reading, panel.contentX() + panel.contentWidth() - readingWidth - 4,
+                        panel.contentTop() + 2, 9, GlassPalette.TEXT_MUTED);
+            }
             int barLeft = panel.x() + panel.padding(), barRight = panel.x() + panel.width() - panel.padding();
             int barY = panel.footerY() - 7;
-            float fraction = frame.phase() == ShanhaiLoadingState.Phase.COMPLETED ? 1 : frame.fraction();
+            float fraction = frame.stageFraction();
             BrandLoading.bar(graphics, BrandLoading.Theme.ENGINEERING, barLeft, barY, barRight - barLeft,
                     2, fraction, opacity, reduceMotion, frame.elapsedMs());
             add(text, WORLD_TEXT.duration(frame.elapsedMs()), barLeft, panel.footerY(), 9, GlassPalette.TEXT_HEAD);
-            String footer = text(pages > 1 ? "pages.hint" : "footer");
+            String footer = text(paged ? "pages.hint" : "footer");
             add(text, footer, barRight - width(footer, 9, atlas), panel.footerY(), 9, GlassPalette.TEXT_MUTED);
             graphics.flush();
             drawText(graphics, text, atlas, opacity);
@@ -386,7 +401,10 @@ public final class ShanhaiLoadingRenderer {
             RenderSystem.setShaderTexture(0, atlas.texture);
             BufferBuilder buffer = Tesselator.getInstance().getBuilder();
             buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-            for (var run : text) atlas.append(buffer, run.text(), run.x(), run.y(), run.size(), alpha(run.color(), opacity));
+            var window = Minecraft.getInstance().getWindow();
+            float scaleX = (float) Math.max(1, window.getWidth()) / window.getGuiScaledWidth();
+            float scaleY = (float) Math.max(1, window.getHeight()) / window.getGuiScaledHeight();
+            for (var run : text) atlas.append(buffer, run.text(), run.x(), run.y(), run.size(), alpha(run.color(), opacity), scaleX, scaleY);
             BufferUploader.drawWithShader(buffer.end());
             return;
         }

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "category": "guixu",
+  "department": "horizon_research",
+  "rarity": "rare",
+  "pool": "guixu_operation",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "guixu_operation",
+    "target": "black_hole"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.guixu.black_case.title",
+    "content": "gt_shanhai.culture.event.guixu.black_case.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg",
+    "animation": "archive",
+    "duration_ticks": 120
+  },
+  "actions": [
+    {
+      "type": "unlock_archive",
+      "id": "gt_shanhai:archives/missing_report"
+    }
+  ]
+}

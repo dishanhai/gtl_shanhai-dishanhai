@@ -104,6 +104,8 @@ internal class StellarOperatingHistory {
 
     fun newestFirst(): List<Entry> = entries.toList()
 
+    fun latest(): Entry? = entries.firstOrNull()
+
     companion object {
         private val histories = WeakHashMap<StarLifterControllerMachine, StellarOperatingHistory>()
 

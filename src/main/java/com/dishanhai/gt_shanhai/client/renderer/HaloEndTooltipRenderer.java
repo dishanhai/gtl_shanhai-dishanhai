@@ -1,13 +1,20 @@
 package com.dishanhai.gt_shanhai.client.renderer;
 
 import com.dishanhai.gt_shanhai.api.DShanhaiStyleRegistry;
+import com.dishanhai.gt_shanhai.client.gui.ShanhaiTooltips;
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
+import com.dishanhai.sh_better_ui.client.gui.scaled.GuiStateGuard;
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
+import com.dishanhai.sh_better_ui.client.gui.tooltip.TooltipSurface;
+import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipPositionResolver;
+import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipPositionResolver.Rect;
+import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipTypes;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.network.chat.Component;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
@@ -15,105 +22,38 @@ import org.joml.Matrix4f;
 import java.util.List;
 
 /**
- * 终末之环自定义 Tooltip — 圆角背景 + 彩虹光环旋转
- * 参考 ArcaneVortex FoxBladeTooltipRenderer + renderRingHalf
+ * The Ring's optional animation layers over UUK's native component renderer.
  */
 public class HaloEndTooltipRenderer {
 
     private static final ResourceLocation TARGET = new ResourceLocation("dishanhai", "halo_end");
-    private static final ResourceLocation BG_TEXTURE = new ResourceLocation("gt_shanhai", "textures/gui/halo_end_tooltip_bg.png");
-    private static final int CORNER = 16;
-    private static final int TEX_SIZE = 256;
-
     public static boolean shouldRender(ItemStack stack) {
         if (stack.isEmpty()) return false;
-        return net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem()).equals(TARGET);
+        return TARGET.equals(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem()));
     }
 
-    public static void render(GuiGraphics gui, ItemStack stack, int mouseX, int mouseY,
-                              List<Component> tooltipLines, Font font) {
-        if (tooltipLines == null || tooltipLines.isEmpty() || font == null) return;
-
-        // 计算尺寸
-        int maxLineW = 0;
-        int totalH = (tooltipLines.size() > 0) ? (tooltipLines.size() * 10) : 10;
-        for (Component c : tooltipLines) {
-            int w = font.width(c);
-            if (w > maxLineW) maxLineW = w;
+    public static void decorate(GuiGraphics gui, Font font, List<ClientTooltipComponent> rows, int mouseX, int mouseY,
+                                com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipTheme theme) {
+        if (!ShanhaiUiClientConfig.tooltipAnimation() || UiPreferences.configured().reducedMotion() || theme.cut() < 5) return;
+        int width = 0;
+        int height = rows.size() > 1 ? 2 : 0;
+        for (var row : rows) {
+            width = Math.max(width, row.getWidth(font));
+            height += row.getHeight();
         }
-        int padding = 8;
-        int bgW = maxLineW + padding * 2;
-        int bgH = totalH + padding * 2;
-
-        // 位置
-        int screenW = Minecraft.getInstance().getWindow().getGuiScaledWidth();
-        int screenH = Minecraft.getInstance().getWindow().getGuiScaledHeight();
-        int tx = mouseX + 12, ty = mouseY - 12;
-        if (tx + bgW > screenW) tx = mouseX - bgW - 8;
-        if (ty + bgH > screenH) ty = screenH - bgH - 4;
-        if (ty < 4) ty = 4;
-
-        long now = System.currentTimeMillis();
+        var bounds = TooltipPositionResolver.resolve(TooltipSurface.viewport(gui.guiWidth(), gui.guiHeight()),
+                new Rect(mouseX, mouseY, 1, 1), Math.max(theme.minimumWidth(), width + 2 * theme.padding()),
+                height + 2 * theme.padding(), List.of(), null).bounds();
         int[] colors = DShanhaiStyleRegistry.getRGB("ultimate");
-
-        PoseStack pose = gui.pose();
-        pose.pushPose();
-        pose.translate(0, 0, 800);
-
-        // === 1. 彩虹光环（四角弧形旋转） ===
-        renderAura(gui, tx, ty, tx + bgW, ty + bgH, now, colors);
-
-        // === 2. 底图背景（9-slice，16px 边框） ===
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        blitNineSliced(gui, BG_TEXTURE, tx, ty, bgW, bgH);
-
-        // === 3. 模糊内发光边框（叠加在底图上） ===
-        RoundedRectRenderer.GradientConfig gradient = new RoundedRectRenderer.GradientConfig(colors, 1.5f, RoundedRectRenderer.GradientConfig.GradientType.BORDER_CIRCULAR);
-        RoundedRectRenderer.renderRoundedRectBorder(gui, tx, ty, tx + bgW, ty + bgH,
-                8f, 8f, 8f, 8f, 1.5f, gradient, now);
-        RoundedRectRenderer.renderRoundedRect(gui, tx + 2, ty + 2, tx + bgW - 2, ty + bgH - 2,
-                7f, 7f, 7f, 7f,
-                new RoundedRectRenderer.GradientConfig(colors, 0.5f, RoundedRectRenderer.GradientConfig.GradientType.BORDER_CIRCULAR), now);
-
-        // === 5. 文本 ===
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        int lineY = ty + padding;
-        for (Component line : tooltipLines) {
-            int lineW = font.width(line);
-            int lineX = tx + (bgW - lineW) / 2;
-            font.drawInBatch(line, lineX, lineY, 0xFFFFFFFF, false,
-                    pose.last().pose(), gui.bufferSource(),
-                    Font.DisplayMode.NORMAL, 0xF000F0, 0);
-            lineY += font.lineHeight + 2;
+        if (colors.length == 0) return;
+        gui.pose().pushPose();
+        try {
+            gui.pose().translate(0, 0, 400);
+            GuiStateGuard.draw(() -> renderAura(gui, bounds.x(), bounds.y(), bounds.right(), bounds.bottom(),
+                    System.currentTimeMillis(), colors));
+        } finally {
+            gui.pose().popPose();
         }
-        pose.popPose();
-        RenderSystem.disableBlend();
-    }
-
-    // 注释号更新：1=光环 2=底图 3=底栏 4=发泡边框 5=文本
-
-    /** 9-slice 渲染 256x256 纹理，用于任意尺寸的 tooltip 背景 */
-    private static void blitNineSliced(GuiGraphics gui, ResourceLocation tex, int x, int y, int w, int h) {
-        int c = CORNER;
-        int tc = CORNER; // texture corner size
-        // 9-slice: 4 corners, 4 edges, 1 center
-        // Corners
-        gui.blit(tex, x,     y,     c, c,     0,      0,      tc, tc, TEX_SIZE, TEX_SIZE);
-        gui.blit(tex, x+w-c, y,     c, c,     TEX_SIZE-tc, 0, tc, tc, TEX_SIZE, TEX_SIZE);
-        gui.blit(tex, x,     y+h-c, c, c,     0,      TEX_SIZE-tc, tc, tc, TEX_SIZE, TEX_SIZE);
-        gui.blit(tex, x+w-c, y+h-c, c, c,     TEX_SIZE-tc, TEX_SIZE-tc, tc, tc, TEX_SIZE, TEX_SIZE);
-        // Top/bottom edges
-        gui.blit(tex, x+c,   y,     w-c*2, c, tc, 0, TEX_SIZE-tc*2, tc, TEX_SIZE, TEX_SIZE);
-        gui.blit(tex, x+c,   y+h-c, w-c*2, c, tc, TEX_SIZE-tc, TEX_SIZE-tc*2, tc, TEX_SIZE, TEX_SIZE);
-        // Left/right edges
-        gui.blit(tex, x,     y+c,   c, h-c*2, 0, tc, tc, TEX_SIZE-tc*2, TEX_SIZE, TEX_SIZE);
-        gui.blit(tex, x+w-c, y+c,   c, h-c*2, TEX_SIZE-tc, tc, tc, TEX_SIZE-tc*2, TEX_SIZE, TEX_SIZE);
-        // Center
-        gui.blit(tex, x+c,   y+c,   w-c*2, h-c*2, tc, tc, TEX_SIZE-tc*2, TEX_SIZE-tc*2, TEX_SIZE, TEX_SIZE);
     }
 
     /** 彩虹旋转光环 — 四角弧线随颜色流动 */

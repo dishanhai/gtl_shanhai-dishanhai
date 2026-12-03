@@ -1,56 +1,36 @@
 {
-  "lock": 0.9,
-  "exit": 0.94,
+  "lock": 0.88,
+  "exit": 0.91,
   "tracks": [
     {
-      "layer": "central_axis",
-      "start": 0.06,
-      "end": 0.29,
-      "reveal": "vertical",
-      "x": 0,
+      "layer": "structure",
+      "start": 0.0,
+      "end": 0.47,
+      "reveal": "center",
+      "x": 32,
       "y": 0,
       "rotation": 0,
-      "scale": 1
+      "scale": 1.06
+    },
+    {
+      "layer": "details",
+      "start": 0.057,
+      "end": 0.527,
+      "reveal": "center",
+      "x": -32,
+      "y": 0,
+      "rotation": 0,
+      "scale": 1.06
     },
     {
       "layer": "accent",
-      "start": 0.11,
-      "end": 0.4,
-      "reveal": "horizontal",
+      "start": 0.114,
+      "end": 0.584,
+      "reveal": "center",
       "x": 0,
       "y": 0,
       "rotation": 0,
-      "scale": 1.14
-    },
-    {
-      "layer": "core",
-      "start": 0.29,
-      "end": 0.62,
-      "reveal": "top",
-      "x": 0,
-      "y": 0,
-      "rotation": 0,
-      "scale": 1
-    },
-    {
-      "layer": "outer_frame",
-      "start": 0.42,
-      "end": 0.76,
-      "reveal": "vertical",
-      "x": 0,
-      "y": 0,
-      "rotation": 0,
-      "scale": 0.84
-    },
-    {
-      "layer": "primary_orbit",
-      "start": 0.52,
-      "end": 0.88,
-      "reveal": "horizontal",
-      "x": 0,
-      "y": 0,
-      "rotation": -23,
-      "scale": 1
+      "scale": 0.8
     }
   ]
 }

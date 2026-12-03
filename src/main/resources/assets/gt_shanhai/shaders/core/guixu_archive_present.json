@@ -1,0 +1,13 @@
+{
+  "blend": {"func": "add", "srcrgb": "srcalpha", "dstrgb": "1-srcalpha"},
+  "vertex": "gt_shanhai:guixu_archive_present",
+  "fragment": "gt_shanhai:guixu_archive_present",
+  "attributes": ["Position", "UV0"],
+  "samplers": [{"name": "BlackLayer"}, {"name": "WhiteLayer"}],
+  "uniforms": [
+    {"name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "LayerMask", "type": "float", "count": 2, "values": [0,0]},
+    {"name": "Opacity", "type": "float", "count": 1, "values": [1]}
+  ]
+}

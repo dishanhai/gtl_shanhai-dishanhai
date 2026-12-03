@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterVisualState.Mode.*;
+import static com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterVisualState.Mode.DORMANT;
 import static com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterVisualState.Mode.HIGH_LOAD;
 import static com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterVisualState.FULL_RESERVE;
 import static com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterLifecycle.Stage.*;
@@ -96,21 +97,19 @@ class StarLifterVisualStateTest {
     }
 
     @Test
-    void firstTierControllerKeepsItsRestPoseDuringWork() {
+    void firstTierControllerRotatesDuringWorkAndCoastsToAStop() {
         var installation = new StarLifterInstallation("controller:42", new Vec3(2, 30, 6), 68, 0, 100);
+        assertEquals(0, installation.ringTicks(149));
         var running = installation.visual().update(HIGH_LOAD, 150, false, FULL_RESERVE);
         installation.acceptVisual(running, 151.5);
-        assertTrue(installation.usesStaticStructure());
-        assertEquals(0, installation.ringTicks(151.5));
-        assertEquals(0, installation.ringTicks(500));
+        assertTrue(installation.ringTicks(500) > installation.ringTicks(151.5));
 
-        var upgraded = running.update(RUNNING, 500, false, FULL_RESERVE, 6, 0, 0, 2);
-        installation.acceptVisual(upgraded, 501);
-        assertFalse(installation.usesStaticStructure());
-        assertTrue(installation.ringTicks(600) > installation.ringTicks(501));
+        double phase = installation.ringTicks(500);
+        installation.acceptVisual(running.update(StarLifterVisualState.Mode.DORMANT, 500, false, FULL_RESERVE), 500);
+        assertEquals(phase, installation.ringTicks(500), 1e-9);
+        assertTrue(installation.ringTicks(501) > phase);
+        assertEquals(installation.ringTicks(1100), installation.ringTicks(1200), 1e-6);
 
-        installation.acceptVisual(running, 610);
-        assertEquals(0, installation.ringTicks(610));
         var preview = new StarLifterInstallation("preview", installation.center(), 68, 0, 100);
         assertEquals(500, preview.ringTicks(600));
     }
@@ -143,6 +142,30 @@ class StarLifterVisualStateTest {
             assertEquals(next.ringTicks(arrival + 74), installation.ringTicks(arrival + 74));
         } finally {
             buffer.release();
+            StarLifterWorld.clearClient();
+        }
+    }
+
+    @Test
+    void incrementalSnapshotNotifiesOfAReconstructedStarWhileTheMachineRemainsDormant() {
+        var dimension = new ResourceLocation("minecraft", "overworld");
+        var installation = new StarLifterInstallation("controller:42", new Vec3(2, 30, 6), 68, 0, 100);
+        var prior = installation.visual().update(DORMANT, 120, false, 0, 0, 0, 0, 4, 0, false, 2);
+        var reconstructed = prior.update(DORMANT, 130, false, FULL_RESERVE, 0, 0, 0, 4, 0, false, 9);
+        installation.setVisual(prior);
+        var transitions = new java.util.ArrayList<StarLifterVisualState>();
+        try {
+            StarLifterWorld.acceptSnapshot(dimension, List.of(installation));
+            StarLifterWorld.acceptVisuals(dimension, List.of(
+                    new StarLifterVisualPacket.Update(42, 100, reconstructed),
+                    new StarLifterVisualPacket.Update(42, 100, reconstructed)), 135,
+                    (changed, previous) -> {
+                        assertSame(installation, changed);
+                        assertEquals(reconstructed, changed.visual());
+                        transitions.add(previous);
+                    });
+            assertEquals(List.of(prior), transitions);
+        } finally {
             StarLifterWorld.clearClient();
         }
     }

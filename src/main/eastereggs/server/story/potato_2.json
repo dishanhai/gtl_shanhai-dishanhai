@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "category": "narrative",
+  "department": "safety_inspection",
+  "rarity": "unique",
+  "pool": "story_potato",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "guixu_operation",
+    "target": "black_hole"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.story.potato_2.title",
+    "content": "gt_shanhai.culture.event.story.potato_2.content",
+    "dismissible": true
+  },
+  "probability": 1.0,
+  "conditions": [
+    {
+      "type": "event_triggered",
+      "id": "gt_shanhai:story/potato_1"
+    }
+  ]
+}

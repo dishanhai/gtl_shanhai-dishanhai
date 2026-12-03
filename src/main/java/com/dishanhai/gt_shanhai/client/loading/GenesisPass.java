@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
+import com.dishanhai.gt_shanhai.client.renderer.ShaderProgramCache;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -38,9 +39,9 @@ final class GenesisPass {
     private final org.lwjgl.opengl.GLCapabilities context = org.lwjgl.opengl.GL.getCapabilities();
 
     private GenesisPass(Assets assets) {
-        screen = program(assets.screenVertex, assets.screenFragment);
+        screen = program("genesis-screen", assets.screenVertex, assets.screenFragment);
         try {
-            mesh = program(assets.strokeVertex, assets.strokeFragment);
+            mesh = program("genesis-stroke", assets.strokeVertex, assets.strokeFragment);
         } catch (RuntimeException failure) {
             glDeleteProgram(screen);
             throw failure;
@@ -48,7 +49,7 @@ final class GenesisPass {
         int vector = 0;
         if (assets.markVertices.length != 0) {
             try {
-                vector = program(assets.markVertex, assets.markFragment);
+                vector = program("genesis-mark", assets.markVertex, assets.markFragment);
             } catch (RuntimeException failure) {
                 org.apache.logging.log4j.LogManager.getLogger("gt_shanhai:loading").warn("Genesis vector shader failed", failure);
             }
@@ -374,34 +375,7 @@ final class GenesisPass {
         }
     }
 
-    private static int shader(int type, String source) {
-        int id = glCreateShader(type);
-        glShaderSource(id, source);
-        glCompileShader(id);
-        if (glGetShaderi(id, GL_COMPILE_STATUS) != GL_FALSE) return id;
-        String error = glGetShaderInfoLog(id);
-        glDeleteShader(id);
-        throw new IllegalStateException(error);
-    }
-
-    private static int program(String vertex, String fragment) {
-        int v = shader(GL_VERTEX_SHADER, vertex), f = 0;
-        try {
-            f = shader(GL_FRAGMENT_SHADER, fragment);
-            int id = glCreateProgram();
-            glAttachShader(id, v);
-            glAttachShader(id, f);
-            glBindAttribLocation(id, 0, "Position");
-            glBindAttribLocation(id, 1, "Edge");
-            glBindAttribLocation(id, 2, "Color");
-            glLinkProgram(id);
-            if (glGetProgrami(id, GL_LINK_STATUS) != GL_FALSE) return id;
-            String error = glGetProgramInfoLog(id);
-            glDeleteProgram(id);
-            throw new IllegalStateException(error);
-        } finally {
-            glDeleteShader(v);
-            if (f != 0) glDeleteShader(f);
-        }
+    private static int program(String slot, String vertex, String fragment) {
+        return ShaderProgramCache.graphics(slot, vertex, fragment, null, "Position", "Edge", "Color");
     }
 }

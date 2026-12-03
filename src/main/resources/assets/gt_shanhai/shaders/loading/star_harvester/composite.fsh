@@ -35,7 +35,8 @@ vec3 sceneAt(float depth) {
     vec2 direction = gradient / edge * pixel;
     vec3 a = texture(uScene, uv - direction).rgb;
     vec3 b = texture(uScene, uv + direction).rgb;
-    return mix(center, .5 * (a + b), uFeatures.z > 2 ? .47 : .37);
+    float coverage = smoothstep(.0018, .0035, edge);
+    return mix(center, .5 * (a + b), coverage * (uFeatures.z > 2 ? .47 : .37));
 }
 
 void main() {

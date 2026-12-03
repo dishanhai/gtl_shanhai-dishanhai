@@ -44,6 +44,7 @@ internal class OmegaArchive(
     private val types: Array<GTRecipeType>,
     private var page: ArchivePage,
     private val brand: BrandRegistry.Brand = BrandRegistry.IMAGINATION,
+    initialType: GTRecipeType? = null,
 ) : Screen(text("header")), PreviewHeaderBounds {
     companion object {
         @JvmStatic
@@ -62,7 +63,7 @@ internal class OmegaArchive(
     private var materialStrip: DraggableScrollableWidgetGroup? = null
     private var viewportWidth = 0
     private var viewportHeight = 0
-    private var craft = 0
+    private var craft = types.indexOf(initialType).coerceAtLeast(0)
     private var recipeIndex = 0
     private val theoryChapters = listOf("theory", "history", "protocol.1", "protocol.2", "protocol.3", "protocol.4", "protocol.5", "protocol.6")
     private var theoryPage = 0
@@ -76,6 +77,14 @@ internal class OmegaArchive(
     override fun init() {
         val done = font.width(CommonComponents.GUI_DONE).coerceAtLeast(40) + 14
         button(width - done - 6, 5, done, CommonComponents.GUI_DONE) { onClose() }
+        button(width - done - 92, 5, 82, text("knowledge_entry")) {
+            val anchor = when (page) {
+                ArchivePage.RECIPES -> types.getOrNull(craft)?.let(OmegaProtocol::find)?.path ?: "protocols"
+                ArchivePage.STRUCTURE -> "structure"
+                ArchivePage.THEORY -> "overview"
+            }
+            OmegaConsole.openGuide(anchor)
+        }
         val length = ((width - 12) / ArchivePage.entries.size).coerceAtMost(116)
         ArchivePage.entries.forEachIndexed { index, tab ->
             button(6 + index * length, 29, length - 2, text("page.${tab.key}")) {
@@ -270,8 +279,8 @@ internal class OmegaArchive(
         EngineeringRecipePass.drawPrimordial(g, 0, 0, width, height, motion, center, .62f)
         g.fill(0, 0, width, 48, OmegaConsole.PANEL)
         BrandClient.draw(g, brand, 6f, 3f, 22f)
-        OmegaConsole.fit(g, title, 33, 5, width - 108, OmegaConsole.GOLD)
-        OmegaConsole.fit(g, PrimordialIdentity.designation(), 33, 16, width - 108, OmegaConsole.WHITE)
+        OmegaConsole.fit(g, title, 33, 5, width - 186, OmegaConsole.GOLD)
+        OmegaConsole.fit(g, PrimordialIdentity.designation(), 33, 16, width - 186, OmegaConsole.WHITE)
         if (page == ArchivePage.RECIPES && recipe != null) {
             OmegaConsole.fit(g, Component.literal("${recipeIndex + 1} / ${shown.size}   ${recipe.id}"),
                 8, 94, width - 16, OmegaConsole.GOLD)

@@ -31,6 +31,8 @@ uniform vec4 Visibility; // visible ring bits, stellar detail, fixed control, co
 uniform vec2 CollectorAngle;
 uniform float CollectorRadius;
 uniform float StarRadius;
+uniform vec3 StreamSpectrum;
+uniform float CollectionFlux;
 uniform float PlasmaPhase;
 uniform int FogShape;
 
@@ -90,23 +92,6 @@ float portAngle(float index) {
     return sersAngle(int(index), CollectorAngle);
 }
 
-vec3 prominence(float t, float index, float edge, float axis, out float alpha) {
-    float azimuth = PlasmaPhase + index * GOLDEN_ANGLE;
-    float hemisphere = mod(index, 2.0) == 0.0 ? 1.0 : -1.0;
-    float latitude = hemisphere * (.20 + .14 * floor(index * .5));
-    vec3 ray = radial(azimuth) * cos(latitude) + UP * sin(latitude);
-    vec3 east = radial(azimuth + PI * .5);
-    vec3 across = .80 * east + (.60 * hemisphere) * cross(east, ray);
-    vec3 side = cross(across, ray);
-    float arch = max(0.0, sin(PI * t));
-    float lift = .073 + .026 * sin(4.0 * PlasmaPhase + index * 1.72) + .037 * Activity.y;
-    float angle = (t - .5) * (.34 + .045 * index);
-    vec3 direction = cos(angle) * ray + sin(angle) * across;
-    vec3 center = direction * (StarRadius - .003 + lift * arch)
-            + side * (.018 * arch * sin(TAU * t + 3.0 * PlasmaPhase + index));
-    alpha = arch * (.16 + .31 * peak(2.0 * TAU * t - 7.0 * PlasmaPhase + index));
-    return center + edge * (.002 + .007 * arch) * (axis == 0.0 ? side : direction);
-}
 
 vec3 extractionPoint(float t, float index, float filament) {
     float phase = index * GOLDEN_ANGLE;
@@ -341,13 +326,11 @@ void main() {
     float alpha = 0.0;
     vec3 tint = BLUE_WHITE;
     vec3 point = vec3(0.0);
-    if (family == 0 && Visibility.y > 0.0) {
-        point = prominence(t, index, edge, axis, alpha);
-    } else if (family == 9 && enabled(4) && Visibility.y > 0.0) {
+    if (family == 9 && enabled(4) && Visibility.y > 0.0 && Visibility.w > 0.0) {
         point = axisFlow(t, int(index), edge, alpha, tint);
-    } else if (family == 10 && enabled(2) && Visibility.y > 0.0 && (Rig.x > .01 || Rig.y > .35)) {
+    } else if (family == 10 && enabled(2) && Visibility.y > 0.0 && Visibility.w > 0.0 && (Rig.x > .01 || Rig.y > .35)) {
         point = fieldContour(t, int(index), edge, alpha, tint);
-    } else if (family == 11 && enabled(2) && Visibility.y > 0.0 && Wave.x < 1.0) {
+    } else if (family == 11 && enabled(2) && Visibility.y > 0.0 && Visibility.w > 0.0 && Wave.x < 1.0) {
         point = gravityWave(t, index, edge, alpha, tint);
     } else if (Visibility.w > 0.0) {
         if (family == 1 && ringVisible(0) && captureWake(index) > 0.0) {
@@ -379,6 +362,10 @@ void main() {
                         : vec3(.32, .87, 1.0);
         float engineered = step(2.0, EngineeringTier) * (.22 + .28 * Activity.x);
         tint = mix(tint, spectrum, engineered);
+    }
+    if ((family == 1 || family == 3 || family == 12) && Activity.z < .5) {
+        tint = mix(tint, StreamSpectrum, .53);
+        alpha *= CollectionFlux;
     }
     vertexColor = vec4(tint, Color.a * clamp(alpha, 0.0, 1.0));
     vertexDistance = fog_distance(ModelViewMat, point, FogShape);

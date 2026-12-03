@@ -1,0 +1,398 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:uge="urn:uge:svg" viewBox="0 0 240 124">
+  <defs>
+    <radialGradient id="field">
+      <stop stop-color="#233143" stop-opacity=".56"/>
+      <stop offset="1" stop-color="#080D17" stop-opacity=".20"/>
+    </radialGradient>
+  </defs>
+  <path d="M0 0h240v124H0Z" fill="url(#field)"/>
+  <g fill="none" stroke="#71869A" stroke-width=".68" opacity=".38" pointer-events="none">
+    <path d="M19 48Q14 29 38 23Q64 15 93 25Q113 32 107 46V82Q106 100 87 104Q64 111 35 103Q16 99 21 78Z"/>
+    <ellipse cx="64" cy="62" rx="36" ry="19" transform="rotate(-15 64 62)"/>
+    <path d="M64 8v108M6 62h112M132 62h96" stroke-dasharray="2 4"/>
+    <ellipse cx="64" cy="41" rx="18" ry="9"/>
+    <ellipse cx="64" cy="84" rx="18" ry="9"/>
+    <path d="M131 40Q136 23 176 24T222 43Q226 59 176 67Q139 70 131 55ZM132 79Q150 66 176 67Q217 66 226 83Q222 94 190 95"/>
+    <ellipse cx="179" cy="99" rx="15" ry="9"/>
+  </g>
+  <circle cx="64" cy="62" r="8.2" fill="#080D17" stroke="#D6B48A" stroke-width="1"/>
+  <ellipse cx="64" cy="62" rx="16" ry="4" transform="rotate(-22 64 62)" fill="none" stroke="#D6B48A" stroke-opacity=".58"/>
+  <path d="M72 62h35m-3-3 3 3-3 3" fill="none" stroke="#71869A" stroke-opacity=".42"/>
+  <rect x="109" y="58" width="8" height="8" rx="1" fill="#172434" stroke="#D6B48A" stroke-width=".8"/>
+  <path d="M117 62h14m-4-3 4 3-4 3" fill="none" stroke="#84CFE4" stroke-width=".8" opacity="0" uge:bind-opacity="link.ready"/>
+  <path d="M117 62h14" fill="none" stroke="#E4EDF5" stroke-dasharray="2 5" opacity="0" uge:bind-opacity="link.flow">
+    <animate attributeName="stroke-dashoffset" from="0" to="-14" dur="2s" repeatCount="indefinite"/>
+  </path>
+  <path d="M117 59l6 6m0-6-6 6" fill="none" stroke="#DB7F83" opacity="0" uge:bind-opacity="link.conflict"/>
+  <g id="slot-1" uge:bind-opacity="slot-1.visible">
+    <path pointer-events="none" d="M64 62H107V44" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-1.trace"/>
+    <rect pointer-events="none" x="102.5" y="39.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-1.selected"/>
+    <circle cx="107" cy="44" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M105.4 42.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.1.present"/>
+    <path pointer-events="none" d="M105.3 41.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.1.working"/>
+    <path pointer-events="none" d="M107 41.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.1.blocked"/>
+    <path pointer-events="none" d="M105.45 45.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.1.offline"/>
+  </g>
+  <g id="slot-2" uge:bind-opacity="slot-2.visible">
+    <path pointer-events="none" d="M64 62H107V56" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-2.trace"/>
+    <rect pointer-events="none" x="102.5" y="51.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-2.selected"/>
+    <circle cx="107" cy="56" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M105.4 54.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.2.present"/>
+    <path pointer-events="none" d="M105.3 53.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.2.working"/>
+    <path pointer-events="none" d="M107 53.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.2.blocked"/>
+    <path pointer-events="none" d="M105.45 57.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.2.offline"/>
+  </g>
+  <g id="slot-3" uge:bind-opacity="slot-3.visible">
+    <path pointer-events="none" d="M64 62H107V68" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-3.trace"/>
+    <rect pointer-events="none" x="102.5" y="63.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-3.selected"/>
+    <circle cx="107" cy="68" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M105.4 66.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.3.present"/>
+    <path pointer-events="none" d="M105.3 65.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.3.working"/>
+    <path pointer-events="none" d="M107 65.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.3.blocked"/>
+    <path pointer-events="none" d="M105.45 69.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.3.offline"/>
+  </g>
+  <g id="slot-4" uge:bind-opacity="slot-4.visible">
+    <path pointer-events="none" d="M64 62H107V80" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-4.trace"/>
+    <rect pointer-events="none" x="102.5" y="75.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-4.selected"/>
+    <circle cx="107" cy="80" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M105.4 78.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.4.present"/>
+    <path pointer-events="none" d="M105.3 77.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.4.working"/>
+    <path pointer-events="none" d="M107 77.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.4.blocked"/>
+    <path pointer-events="none" d="M105.45 81.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.4.offline"/>
+  </g>
+  <g id="slot-5" uge:bind-opacity="slot-5.visible">
+    <path pointer-events="none" d="M64 62H21V44" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-5.trace"/>
+    <rect pointer-events="none" x="16.5" y="39.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-5.selected"/>
+    <circle cx="21" cy="44" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M19.4 42.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.5.present"/>
+    <path pointer-events="none" d="M19.3 41.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.5.working"/>
+    <path pointer-events="none" d="M21 41.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.5.blocked"/>
+    <path pointer-events="none" d="M19.45 45.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.5.offline"/>
+  </g>
+  <g id="slot-6" uge:bind-opacity="slot-6.visible">
+    <path pointer-events="none" d="M64 62H21V56" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-6.trace"/>
+    <rect pointer-events="none" x="16.5" y="51.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-6.selected"/>
+    <circle cx="21" cy="56" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M19.4 54.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.6.present"/>
+    <path pointer-events="none" d="M19.3 53.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.6.working"/>
+    <path pointer-events="none" d="M21 53.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.6.blocked"/>
+    <path pointer-events="none" d="M19.45 57.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.6.offline"/>
+  </g>
+  <g id="slot-7" uge:bind-opacity="slot-7.visible">
+    <path pointer-events="none" d="M64 62H21V68" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-7.trace"/>
+    <rect pointer-events="none" x="16.5" y="63.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-7.selected"/>
+    <circle cx="21" cy="68" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M19.4 66.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.7.present"/>
+    <path pointer-events="none" d="M19.3 65.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.7.working"/>
+    <path pointer-events="none" d="M21 65.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.7.blocked"/>
+    <path pointer-events="none" d="M19.45 69.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.7.offline"/>
+  </g>
+  <g id="slot-8" uge:bind-opacity="slot-8.visible">
+    <path pointer-events="none" d="M64 62H21V80" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-8.trace"/>
+    <rect pointer-events="none" x="16.5" y="75.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-8.selected"/>
+    <circle cx="21" cy="80" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M19.4 78.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.8.present"/>
+    <path pointer-events="none" d="M19.3 77.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.8.working"/>
+    <path pointer-events="none" d="M21 77.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.8.blocked"/>
+    <path pointer-events="none" d="M19.45 81.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.8.offline"/>
+  </g>
+  <g id="slot-9" uge:bind-opacity="slot-9.visible">
+    <path pointer-events="none" d="M64 62H45V99" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-9.trace"/>
+    <rect pointer-events="none" x="40.5" y="94.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-9.selected"/>
+    <circle cx="45" cy="99" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M43.4 97.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.9.present"/>
+    <path pointer-events="none" d="M43.3 96.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.9.working"/>
+    <path pointer-events="none" d="M45 96.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.9.blocked"/>
+    <path pointer-events="none" d="M43.45 100.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.9.offline"/>
+  </g>
+  <g id="slot-10" uge:bind-opacity="slot-10.visible">
+    <path pointer-events="none" d="M64 62H58V99" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-10.trace"/>
+    <rect pointer-events="none" x="53.5" y="94.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-10.selected"/>
+    <circle cx="58" cy="99" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M56.4 97.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.10.present"/>
+    <path pointer-events="none" d="M56.3 96.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.10.working"/>
+    <path pointer-events="none" d="M58 96.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.10.blocked"/>
+    <path pointer-events="none" d="M56.45 100.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.10.offline"/>
+  </g>
+  <g id="slot-11" uge:bind-opacity="slot-11.visible">
+    <path pointer-events="none" d="M64 62H71V99" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-11.trace"/>
+    <rect pointer-events="none" x="66.5" y="94.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-11.selected"/>
+    <circle cx="71" cy="99" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M69.4 97.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.11.present"/>
+    <path pointer-events="none" d="M69.3 96.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.11.working"/>
+    <path pointer-events="none" d="M71 96.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.11.blocked"/>
+    <path pointer-events="none" d="M69.45 100.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.11.offline"/>
+  </g>
+  <g id="slot-12" uge:bind-opacity="slot-12.visible">
+    <path pointer-events="none" d="M64 62H84V99" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-12.trace"/>
+    <rect pointer-events="none" x="79.5" y="94.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-12.selected"/>
+    <circle cx="84" cy="99" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M82.4 97.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.12.present"/>
+    <path pointer-events="none" d="M82.3 96.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.12.working"/>
+    <path pointer-events="none" d="M84 96.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.12.blocked"/>
+    <path pointer-events="none" d="M82.45 100.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.12.offline"/>
+  </g>
+  <g id="slot-13" uge:bind-opacity="slot-13.visible">
+    <path pointer-events="none" d="M64 62H45V27" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-13.trace"/>
+    <rect pointer-events="none" x="40.5" y="22.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-13.selected"/>
+    <circle cx="45" cy="27" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M43.4 25.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.13.present"/>
+    <path pointer-events="none" d="M43.3 24.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.13.working"/>
+    <path pointer-events="none" d="M45 24.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.13.blocked"/>
+    <path pointer-events="none" d="M43.45 28.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.13.offline"/>
+  </g>
+  <g id="slot-14" uge:bind-opacity="slot-14.visible">
+    <path pointer-events="none" d="M64 62H58V27" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-14.trace"/>
+    <rect pointer-events="none" x="53.5" y="22.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-14.selected"/>
+    <circle cx="58" cy="27" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M56.4 25.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.14.present"/>
+    <path pointer-events="none" d="M56.3 24.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.14.working"/>
+    <path pointer-events="none" d="M58 24.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.14.blocked"/>
+    <path pointer-events="none" d="M56.45 28.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.14.offline"/>
+  </g>
+  <g id="slot-15" uge:bind-opacity="slot-15.visible">
+    <path pointer-events="none" d="M64 62H71V27" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-15.trace"/>
+    <rect pointer-events="none" x="66.5" y="22.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-15.selected"/>
+    <circle cx="71" cy="27" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M69.4 25.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.15.present"/>
+    <path pointer-events="none" d="M69.3 24.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.15.working"/>
+    <path pointer-events="none" d="M71 24.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.15.blocked"/>
+    <path pointer-events="none" d="M69.45 28.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.15.offline"/>
+  </g>
+  <g id="slot-16" uge:bind-opacity="slot-16.visible">
+    <path pointer-events="none" d="M64 62H84V27" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-16.trace"/>
+    <rect pointer-events="none" x="79.5" y="22.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-16.selected"/>
+    <circle cx="84" cy="27" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M82.4 25.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.16.present"/>
+    <path pointer-events="none" d="M82.3 24.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.16.working"/>
+    <path pointer-events="none" d="M84 24.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.16.blocked"/>
+    <path pointer-events="none" d="M82.45 28.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.16.offline"/>
+  </g>
+  <g id="slot-17" uge:bind-opacity="slot-17.visible">
+    <path pointer-events="none" d="M64 62H77V41" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-17.trace"/>
+    <rect pointer-events="none" x="72.5" y="36.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-17.selected"/>
+    <circle cx="77" cy="41" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M75.4 39.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.17.present"/>
+    <path pointer-events="none" d="M75.3 38.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.17.working"/>
+    <path pointer-events="none" d="M77 38.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.17.blocked"/>
+    <path pointer-events="none" d="M75.45 42.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.17.offline"/>
+  </g>
+  <g id="slot-18" uge:bind-opacity="slot-18.visible">
+    <path pointer-events="none" d="M64 62H51V41" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-18.trace"/>
+    <rect pointer-events="none" x="46.5" y="36.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-18.selected"/>
+    <circle cx="51" cy="41" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M49.4 39.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.18.present"/>
+    <path pointer-events="none" d="M49.3 38.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.18.working"/>
+    <path pointer-events="none" d="M51 38.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.18.blocked"/>
+    <path pointer-events="none" d="M49.45 42.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.18.offline"/>
+  </g>
+  <g id="slot-19" uge:bind-opacity="slot-19.visible">
+    <path pointer-events="none" d="M64 62H64V47" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-19.trace"/>
+    <rect pointer-events="none" x="59.5" y="42.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-19.selected"/>
+    <circle cx="64" cy="47" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M62.4 45.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.19.present"/>
+    <path pointer-events="none" d="M62.3 44.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.19.working"/>
+    <path pointer-events="none" d="M64 44.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.19.blocked"/>
+    <path pointer-events="none" d="M62.45 48.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.19.offline"/>
+  </g>
+  <g id="slot-20" uge:bind-opacity="slot-20.visible">
+    <path pointer-events="none" d="M64 62H64V35" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-20.trace"/>
+    <rect pointer-events="none" x="59.5" y="30.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-20.selected"/>
+    <circle cx="64" cy="35" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M62.4 33.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.20.present"/>
+    <path pointer-events="none" d="M62.3 32.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.20.working"/>
+    <path pointer-events="none" d="M64 32.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.20.blocked"/>
+    <path pointer-events="none" d="M62.45 36.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.20.offline"/>
+  </g>
+  <g id="slot-21" uge:bind-opacity="slot-21.visible">
+    <path pointer-events="none" d="M64 62H77V84" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-21.trace"/>
+    <rect pointer-events="none" x="72.5" y="79.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-21.selected"/>
+    <circle cx="77" cy="84" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M75.4 82.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.21.present"/>
+    <path pointer-events="none" d="M75.3 81.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.21.working"/>
+    <path pointer-events="none" d="M77 81.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.21.blocked"/>
+    <path pointer-events="none" d="M75.45 85.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.21.offline"/>
+  </g>
+  <g id="slot-22" uge:bind-opacity="slot-22.visible">
+    <path pointer-events="none" d="M64 62H51V84" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-22.trace"/>
+    <rect pointer-events="none" x="46.5" y="79.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-22.selected"/>
+    <circle cx="51" cy="84" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M49.4 82.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.22.present"/>
+    <path pointer-events="none" d="M49.3 81.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.22.working"/>
+    <path pointer-events="none" d="M51 81.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.22.blocked"/>
+    <path pointer-events="none" d="M49.45 85.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.22.offline"/>
+  </g>
+  <g id="slot-23" uge:bind-opacity="slot-23.visible">
+    <path pointer-events="none" d="M64 62H64V90" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-23.trace"/>
+    <rect pointer-events="none" x="59.5" y="85.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-23.selected"/>
+    <circle cx="64" cy="90" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M62.4 88.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.23.present"/>
+    <path pointer-events="none" d="M62.3 87.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.23.working"/>
+    <path pointer-events="none" d="M64 87.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.23.blocked"/>
+    <path pointer-events="none" d="M62.45 91.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.23.offline"/>
+  </g>
+  <g id="slot-24" uge:bind-opacity="slot-24.visible">
+    <path pointer-events="none" d="M64 62H64V78" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-24.trace"/>
+    <rect pointer-events="none" x="59.5" y="73.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-24.selected"/>
+    <circle cx="64" cy="78" r="3.3" fill="#0B1420" stroke="#71869A" stroke-width=".8"/>
+    <path pointer-events="none" d="M62.4 76.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.24.present"/>
+    <path pointer-events="none" d="M62.3 75.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.24.working"/>
+    <path pointer-events="none" d="M64 75.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.24.blocked"/>
+    <path pointer-events="none" d="M62.45 79.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.24.offline"/>
+  </g>
+  <g id="slot-25" uge:bind-opacity="slot-25.visible">
+    <path pointer-events="none" d="M77 62H130H144V39" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-25.trace"/>
+    <rect pointer-events="none" x="139.5" y="34.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-25.selected"/>
+    <path d="M144 35.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M142.4 37.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.25.present"/>
+    <path pointer-events="none" d="M142.3 36.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.25.working"/>
+    <path pointer-events="none" d="M144 36.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.25.blocked"/>
+    <path pointer-events="none" d="M142.45 40.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.25.offline"/>
+  </g>
+  <g id="slot-26" uge:bind-opacity="slot-26.visible">
+    <path pointer-events="none" d="M77 62H130H165V39" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-26.trace"/>
+    <rect pointer-events="none" x="160.5" y="34.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-26.selected"/>
+    <path d="M165 35.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M163.4 37.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.26.present"/>
+    <path pointer-events="none" d="M163.3 36.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.26.working"/>
+    <path pointer-events="none" d="M165 36.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.26.blocked"/>
+    <path pointer-events="none" d="M163.45 40.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.26.offline"/>
+  </g>
+  <g id="slot-27" uge:bind-opacity="slot-27.visible">
+    <path pointer-events="none" d="M77 62H130H186V39" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-27.trace"/>
+    <rect pointer-events="none" x="181.5" y="34.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-27.selected"/>
+    <path d="M186 35.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M184.4 37.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.27.present"/>
+    <path pointer-events="none" d="M184.3 36.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.27.working"/>
+    <path pointer-events="none" d="M186 36.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.27.blocked"/>
+    <path pointer-events="none" d="M184.45 40.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.27.offline"/>
+  </g>
+  <g id="slot-28" uge:bind-opacity="slot-28.visible">
+    <path pointer-events="none" d="M77 62H130H207V39" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-28.trace"/>
+    <rect pointer-events="none" x="202.5" y="34.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-28.selected"/>
+    <path d="M207 35.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M205.4 37.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.28.present"/>
+    <path pointer-events="none" d="M205.3 36.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.28.working"/>
+    <path pointer-events="none" d="M207 36.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.28.blocked"/>
+    <path pointer-events="none" d="M205.45 40.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.28.offline"/>
+  </g>
+  <g id="slot-29" uge:bind-opacity="slot-29.visible">
+    <path pointer-events="none" d="M77 62H130H144V54" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-29.trace"/>
+    <rect pointer-events="none" x="139.5" y="49.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-29.selected"/>
+    <path d="M144 50.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M142.4 52.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.29.present"/>
+    <path pointer-events="none" d="M142.3 51.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.29.working"/>
+    <path pointer-events="none" d="M144 51.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.29.blocked"/>
+    <path pointer-events="none" d="M142.45 55.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.29.offline"/>
+  </g>
+  <g id="slot-30" uge:bind-opacity="slot-30.visible">
+    <path pointer-events="none" d="M77 62H130H165V54" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-30.trace"/>
+    <rect pointer-events="none" x="160.5" y="49.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-30.selected"/>
+    <path d="M165 50.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M163.4 52.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.30.present"/>
+    <path pointer-events="none" d="M163.3 51.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.30.working"/>
+    <path pointer-events="none" d="M165 51.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.30.blocked"/>
+    <path pointer-events="none" d="M163.45 55.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.30.offline"/>
+  </g>
+  <g id="slot-31" uge:bind-opacity="slot-31.visible">
+    <path pointer-events="none" d="M77 62H130H186V54" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-31.trace"/>
+    <rect pointer-events="none" x="181.5" y="49.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-31.selected"/>
+    <path d="M186 50.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M184.4 52.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.31.present"/>
+    <path pointer-events="none" d="M184.3 51.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.31.working"/>
+    <path pointer-events="none" d="M186 51.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.31.blocked"/>
+    <path pointer-events="none" d="M184.45 55.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.31.offline"/>
+  </g>
+  <g id="slot-32" uge:bind-opacity="slot-32.visible">
+    <path pointer-events="none" d="M77 62H130H207V54" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-32.trace"/>
+    <rect pointer-events="none" x="202.5" y="49.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-32.selected"/>
+    <path d="M207 50.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M205.4 52.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.32.present"/>
+    <path pointer-events="none" d="M205.3 51.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.32.working"/>
+    <path pointer-events="none" d="M207 51.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.32.blocked"/>
+    <path pointer-events="none" d="M205.45 55.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.32.offline"/>
+  </g>
+  <g id="slot-33" uge:bind-opacity="slot-33.visible">
+    <path pointer-events="none" d="M77 62H130H144V69" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-33.trace"/>
+    <rect pointer-events="none" x="139.5" y="64.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-33.selected"/>
+    <path d="M144 65.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M142.4 67.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.33.present"/>
+    <path pointer-events="none" d="M142.3 66.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.33.working"/>
+    <path pointer-events="none" d="M144 66.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.33.blocked"/>
+    <path pointer-events="none" d="M142.45 70.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.33.offline"/>
+  </g>
+  <g id="slot-34" uge:bind-opacity="slot-34.visible">
+    <path pointer-events="none" d="M77 62H130H165V69" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-34.trace"/>
+    <rect pointer-events="none" x="160.5" y="64.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-34.selected"/>
+    <path d="M165 65.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M163.4 67.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.34.present"/>
+    <path pointer-events="none" d="M163.3 66.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.34.working"/>
+    <path pointer-events="none" d="M165 66.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.34.blocked"/>
+    <path pointer-events="none" d="M163.45 70.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.34.offline"/>
+  </g>
+  <g id="slot-35" uge:bind-opacity="slot-35.visible">
+    <path pointer-events="none" d="M77 62H130H186V69" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-35.trace"/>
+    <rect pointer-events="none" x="181.5" y="64.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-35.selected"/>
+    <path d="M186 65.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M184.4 67.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.35.present"/>
+    <path pointer-events="none" d="M184.3 66.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.35.working"/>
+    <path pointer-events="none" d="M186 66.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.35.blocked"/>
+    <path pointer-events="none" d="M184.45 70.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.35.offline"/>
+  </g>
+  <g id="slot-36" uge:bind-opacity="slot-36.visible">
+    <path pointer-events="none" d="M77 62H130H207V69" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-36.trace"/>
+    <rect pointer-events="none" x="202.5" y="64.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-36.selected"/>
+    <path d="M207 65.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M205.4 67.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.36.present"/>
+    <path pointer-events="none" d="M205.3 66.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.36.working"/>
+    <path pointer-events="none" d="M207 66.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.36.blocked"/>
+    <path pointer-events="none" d="M205.45 70.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.36.offline"/>
+  </g>
+  <g id="slot-37" uge:bind-opacity="slot-37.visible">
+    <path pointer-events="none" d="M77 62H130H144V84" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-37.trace"/>
+    <rect pointer-events="none" x="139.5" y="79.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-37.selected"/>
+    <path d="M144 80.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M142.4 82.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.37.present"/>
+    <path pointer-events="none" d="M142.3 81.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.37.working"/>
+    <path pointer-events="none" d="M144 81.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.37.blocked"/>
+    <path pointer-events="none" d="M142.45 85.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.37.offline"/>
+  </g>
+  <g id="slot-38" uge:bind-opacity="slot-38.visible">
+    <path pointer-events="none" d="M77 62H130H165V84" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-38.trace"/>
+    <rect pointer-events="none" x="160.5" y="79.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-38.selected"/>
+    <path d="M165 80.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M163.4 82.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.38.present"/>
+    <path pointer-events="none" d="M163.3 81.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.38.working"/>
+    <path pointer-events="none" d="M165 81.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.38.blocked"/>
+    <path pointer-events="none" d="M163.45 85.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.38.offline"/>
+  </g>
+  <g id="slot-39" uge:bind-opacity="slot-39.visible">
+    <path pointer-events="none" d="M77 62H130H186V84" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-39.trace"/>
+    <rect pointer-events="none" x="181.5" y="79.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-39.selected"/>
+    <path d="M186 80.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M184.4 82.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.39.present"/>
+    <path pointer-events="none" d="M184.3 81.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.39.working"/>
+    <path pointer-events="none" d="M186 81.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.39.blocked"/>
+    <path pointer-events="none" d="M184.45 85.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.39.offline"/>
+  </g>
+  <g id="slot-40" uge:bind-opacity="slot-40.visible">
+    <path pointer-events="none" d="M77 62H130H207V84" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-40.trace"/>
+    <rect pointer-events="none" x="202.5" y="79.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-40.selected"/>
+    <path d="M207 80.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#ACA1DF" stroke-width=".8"/>
+    <path pointer-events="none" d="M205.4 82.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.40.present"/>
+    <path pointer-events="none" d="M205.3 81.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.40.working"/>
+    <path pointer-events="none" d="M207 81.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.40.blocked"/>
+    <path pointer-events="none" d="M205.45 85.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.40.offline"/>
+  </g>
+  <g id="slot-41" uge:bind-opacity="slot-41.visible">
+    <path pointer-events="none" d="M77 62H130V99H179" fill="none" stroke="#84CFE4" stroke-width=".75" opacity="0" uge:bind-opacity="slot-41.trace"/>
+    <rect pointer-events="none" x="174.5" y="94.5" width="9" height="9" rx="1" fill="none" stroke="#E4EDF5" stroke-width="1.2" opacity="0" uge:bind-opacity="slot-41.selected"/>
+    <path d="M179 95.7l3.3 3.3l-3.3 3.3l-3.3 -3.3Z" fill="#0B1420" stroke="#D6B48A" stroke-width=".8"/>
+    <path pointer-events="none" d="M177.4 97.4h3.2v3.2h-3.2Z" fill="#E4EDF5" opacity="0" uge:bind-opacity="slot.41.present"/>
+    <path pointer-events="none" d="M177.3 96.8l4.2 2.2-4.2 2.2Z" fill="#84CFE4" opacity="0" uge:bind-opacity="slot.41.working"/>
+    <path pointer-events="none" d="M179 96.6v2.4m0 1.3v.55" fill="none" stroke="#DB7F83" stroke-width="1.1" opacity="0" uge:bind-opacity="slot.41.blocked"/>
+    <path pointer-events="none" d="M177.45 100.55l3.1-3.1" fill="none" stroke="#71869A" stroke-width=".9" opacity="0" uge:bind-opacity="slot.41.offline"/>
+  </g>
+
+</svg>
+

@@ -49,7 +49,7 @@ record StellarLegacyRecord(UUID player, UUID event, ResourceLocation source, Glo
         if (tag.getInt("Schema") != 1) throw new IllegalArgumentException("Unknown stellar legacy record schema");
         var grant = new StellarLegacyReward.Grant(tag.getInt("Stage"),
                 tag.getList("Technology", Tag.TAG_STRING).stream().map(Tag::getAsString).toList(),
-                StellarEvolutionSavedData.parseAmount(tag.getString("Points")));
+                StellarEvolutionSavedData.parseSavedAmount(tag.getString("Points")));
         return new StellarLegacyRecord(tag.getUUID("Player"), tag.getUUID("Event"), new ResourceLocation(tag.getString("Source")),
                 GlobalPos.CODEC.parse(NbtOps.INSTANCE, tag.get("SourcePosition")).result().orElseThrow(),
                 GlobalPos.CODEC.parse(NbtOps.INSTANCE, tag.get("Controller")).result().orElseThrow(),

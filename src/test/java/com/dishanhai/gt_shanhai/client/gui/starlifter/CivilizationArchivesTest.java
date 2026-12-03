@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.gui.starlifter;
 
+import com.dishanhai.gt_shanhai.api.pack.TextAssetPack;
 import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
@@ -82,7 +83,8 @@ class CivilizationArchivesTest {
     }
 
     private InputStreamReader resource(String path) {
-        var stream = getClass().getResourceAsStream("/assets/gt_shanhai/" + path);
+        var stream = path.startsWith("lang/") ? TextAssetPack.openBuiltin(path)
+                : getClass().getResourceAsStream("/assets/gt_shanhai/" + path);
         assertNotNull(stream, path);
         return new InputStreamReader(stream, UTF_8);
     }

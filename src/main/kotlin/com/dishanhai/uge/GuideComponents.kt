@@ -14,10 +14,11 @@ object GuideComponents {
         put(GuideId("uge", "fold"), GuideComponent(false, mapOf("id" to requiredText, "title" to requiredText)))
         put(GuideId("ukn", "archive-header"), GuideComponent(false, emptyMap()))
         put(GuideId("gt_shanhai", "engineering"), GuideComponent(false, mapOf("view" to requiredText)))
+        put(GuideId("gt_shanhai", "structure-preview"), GuideComponent(false, mapOf("machine" to requiredText)))
         put(GuideId("uge", "mindmap"), GuideComponent(false, mapOf("id" to requiredText, "title" to text,
             "layout" to text)))
         put(GuideId("uge", "flowchart"), GuideComponent(false, mapOf("id" to requiredText, "title" to text,
-            "direction" to text)))
+            "direction" to text, "layout" to text)))
         put(GuideId("uge", "interactive-demo"), GuideComponent(false, mapOf("id" to requiredText, "scenario" to requiredText)))
         put(GuideId("uge", "svg"), GuideComponent(false, mapOf("src" to requiredText, "title" to text)))
     }

@@ -13,7 +13,7 @@ item_ids:
 
 # 归墟超维度链接模块
 
-<ItemLink id="gt_shanhai:guixu_hyperdimensional_link_module" /> 是连接 <ItemLink id="gt_shanhai:guixu_vision_core" /> 与 <ItemLink id="gt_shanhai:primordial_omega_engine" /> 的跨维度桥接道具。通过它绑定后，归墟视界枢核会直接**远程接管**目标原始终焉引擎身上的全部 16 个模块位，并将归墟的全套主机增益共享过去，无需玩家拆除搬迁旧引擎产线。
+<ItemLink id="gt_shanhai:guixu_hyperdimensional_link_module" /> 是连接 <ItemLink id="gt_shanhai:guixu_vision_core" /> 与 <ItemLink id="gt_shanhai:primordial_omega_engine" /> 的跨维度链接模块。绑定后，归墟视界枢核接管目标引擎的 16 个模块位，并向其提供主机增益。原引擎生产线可留在原址。
 
 - **跨维度、无限距离接管**：只要归墟主机与目标原始终焉引擎所在区块均处于已加载状态，即可实时维持接管。
 - **扩容至 40 个模块槽**：归墟本机 24 槽（槽位 1～24）加上接管引擎的 16 槽（AR 全息屏槽位 25～40），单座归墟最多统合 **40 台原初模块**。

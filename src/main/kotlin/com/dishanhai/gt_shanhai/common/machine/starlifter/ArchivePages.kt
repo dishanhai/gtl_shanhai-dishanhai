@@ -1,7 +1,10 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
 import com.dishanhai.gt_shanhai.client.branding.BrandClient
+import com.dishanhai.gt_shanhai.client.branding.BrandAtlasScreen
+import com.dishanhai.gt_shanhai.client.branding.brandText
 import com.dishanhai.gt_shanhai.client.guide.GuideResources
+import com.dishanhai.gt_shanhai.client.guide.GuideStructureScreen
 import com.dishanhai.gt_shanhai.client.gui.starlifter.CivilizationArchives
 import com.dishanhai.gt_shanhai.client.gui.starlifter.EngineeringTooltip
 import com.dishanhai.gt_shanhai.client.gui.starlifter.StellarEngineeringArt
@@ -10,11 +13,15 @@ import com.dishanhai.gt_shanhai.common.branding.BrandRegistry.Brand
 import com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog
 import com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog.Certification
 import com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog.Product
+import com.dishanhai.gt_shanhai.common.machine.starlifter.EngineeringRecognition.Event
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig as Config
 import com.dishanhai.sh_better_ui.kernel.api.search.FacetedSearch
 import com.dishanhai.sh_better_ui.kernel.api.search.FacetedSearch.Facet
 import com.dishanhai.uge.ContextKey
+import com.dishanhai.uge.GuideDestination
+import com.dishanhai.uge.GuideDocument
 import com.dishanhai.uge.GuideId
+import com.dishanhai.uge.GuideRelation
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
@@ -33,18 +40,37 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
     private val events = mutableMapOf<Long, Block>()
     private val graphStart = D.now()
     private var eventWidth = -1
-    private val departments = BrandRegistry.all().filter { it.parent != null }
+    private val departments = BrandRegistry.departments()
     private var sortByName = false
     private enum class CatalogView { LIST, COMPACT, CARD, ENGINEERING }
     private var catalogView = CatalogView.LIST
+    private enum class GroupView { ORGANIZATION, PREREQUISITES, PRODUCTS }
+    private var groupView = GroupView.ORGANIZATION
+    private var recordRange: Long? = null
     private var productFilters = emptySet<Facet>()
     private var groupFilters = emptySet<Facet>()
     private var recordFilters = emptySet<Facet>()
     private var civilizationFilters = emptySet<Facet>()
+    private var previewedRecord: Long? = null
+    private var searchedRecord: Long? = null
+    private var previewedCivilization: String? = null
+    private val civilizationScale = CivilizationVisuals.Selection()
+    private val civilizationEntities = CivilizationVisuals.Selection()
 
     fun clearEventLayouts() = events.clear()
+    fun revealRecord(sequence: Long) {
+        searchedRecord = sequence
+        previewedRecord = null
+    }
+
+    fun clearRecordLocation() {
+        searchedRecord = null
+        previewedRecord = null
+    }
 
     fun main(): List<Block> = when (screen.page) {
+        Page.HOME -> screen.landingPage(false)
+        Page.PERSONAL -> screen.landingPage(true)
         Page.KNOWLEDGE -> screen.guide.body()
         Page.GROUP -> group()
         Page.PRODUCTS -> product()
@@ -57,18 +83,120 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
         Page.PRODUCTS -> productIndex()
         Page.RECORDS -> recordIndex()
         Page.CIVILIZATION -> civilizationIndex()
-        Page.GROUP -> emptyList()
+        Page.GROUP, Page.HOME, Page.PERSONAL -> emptyList()
     }
 
     private fun group(): List<Block> = buildList {
         val w = main.contentWidth
         val selected = screen.brand
-        add(heading("group-heading", D.ui("organization_map"), D.code(BrandRegistry.GROUP.en), w, D.CYAN))
+        add(heading("group-heading", D.ui("organization_map"), D.code(BrandRegistry.GROUP.en), w, D.BLUE))
+        val viewWidth = w / GroupView.entries.size
+        val views = GroupView.entries.mapIndexed { i, view ->
+            Action("group-view-$view", D.ui("group_view.${view.name.lowercase(Locale.ROOT)}"),
+                i * viewWidth, 0, viewWidth - 4, 24) {
+                groupView = view
+                screen.refresh()
+            }
+        }
+        add(Block("group-views", 32, views) { g, x, y, mx, my, now ->
+            for ((i, view) in views.withIndex()) main.hover(view, g, x, y, mx, my, now, D.BLUE,
+                GroupView.entries[i] == groupView, flatChrome = true)
+        })
+        if (selected == BrandRegistry.GROUP) {
+            add(control(main, "group-brand-atlas", brandText("atlas"), action = BrandAtlasScreen::open))
+            val declaration = GuideResources.library.documents[HumanisticDeclarationOpening.DOCUMENT]
+                ?.takeIf { it.publiclyReadable }
+            if (declaration != null) add(control(main, "group-humanistic-declaration", Component.literal(declaration.title)) {
+                screen.openGuideDocument(declaration.id)
+            })
+            if (screen.returningVisitor && Config.humanisticPrompts()) add(paragraph("group-return",
+                EngineeringRecognition.inline(Event.NEXUS_RETURN), w, D.MUTED))
+            add(control(main, "group-end-exploration", Component.translatable("gt_shanhai.humanistic.end_exploration"),
+                action = screen::endExploration))
+        }
+        if (groupView == GroupView.ORGANIZATION) {
+            addAll(organizationTopology(selected, w))
+        } else {
+            for (brand in listOf(BrandRegistry.GROUP) + departments) {
+                add(control(main, "department:${brand.id}", brand.affiliation(), selected == brand) { screen.selectBrand(brand) })
+            }
+        }
+        add(heading("department", selected.label(), D.code(selected.en), w, selected.inkArgb()))
+        add(paragraph("responsibility", if (selected == BrandRegistry.GROUP) D.text("organization.uug.history")
+            else D.ui("department." + selected.id), w))
+        val library = GuideResources.library
+        when (groupView) {
+            GroupView.ORGANIZATION -> Unit
+            GroupView.PREREQUISITES -> {
+                val dossiers = if (selected == BrandRegistry.GROUP) library.documents.values.filter(GuideDocument::publiclyReadable)
+                    else library.documentsForDepartment(GuideId("gt_shanhai", selected.id))
+                val relations = dossiers.sortedBy { it.title }.flatMap { document ->
+                    library.relatedDestinations(document.id, GuideRelation.PREREQUISITE).mapNotNull { destination ->
+                        library.preview(destination)?.let { Triple(document, destination, it.title) }
+                    }
+                }
+                val archives = EngineeringCatalog.archivesUsingTechnology(selected.id).mapNotNull { archive ->
+                    val destination = GuideDestination(GuideId.parse(archive.document))
+                    library.preview(destination)?.let { Triple(archive.id, destination, it.title) }
+                }
+                add(heading("department-prerequisites", D.ui("group_view.prerequisites"), null, w, D.BLUE))
+                if (relations.isEmpty() && archives.isEmpty()) add(paragraph("no-department-documents", D.ui("no_results"), w))
+                for ((document, destination, title) in relations) {
+                    add(control(main, "prerequisite-source:${document.id}:$destination", D.code(document.title)) {
+                        screen.openGuideDocument(document.id)
+                    })
+                    add(control(main, "prerequisite:${document.id}:$destination", D.code("↳ $title")) {
+                        screen.openGuideDocument(destination.document, destination.anchor.orEmpty())
+                    })
+                }
+                for ((number, destination, title) in archives) {
+                    add(control(main, number, Component.literal("$title · $number")) {
+                        screen.openGuideDocument(destination.document)
+                    })
+                }
+            }
+            GroupView.PRODUCTS -> {
+                val related = screen.products.filter { selected == BrandRegistry.GROUP || selected in productDepartments(it) }
+                val archives = when (selected) {
+                    BrandRegistry.GROUP -> EngineeringCatalog.archives()
+                    BrandRegistry.HEAVY_INDUSTRIES -> EngineeringCatalog.archivesMadeBy(EngineeringCatalog.HEAVY_INDUSTRIES)
+                    else -> emptyList()
+                }.mapNotNull { archive ->
+                    val destination = GuideDestination(GuideId.parse(archive.document))
+                    library.preview(destination)?.let { Triple(archive.id, destination, it.title) }
+                }
+                add(heading("department-products", D.ui("related_equipment"), null, w))
+                val entries = productEntries(related)
+                val model = ArchiveFacets(entries, entries, { productFacet(it, related) }, card = ::productPreview)
+                addAll(filterRows(main, model, groupFilters) { groupFilters = it; screen.refresh() })
+                val visible = model.search.results(groupFilters)
+                if (visible.isEmpty() && archives.isEmpty()) add(paragraph("no-department-products", D.ui("no_results"), w))
+                addAll(links(main, visible, "department-links"))
+                for ((number, destination, title) in archives) {
+                    add(control(main, number, Component.literal("$title · $number")) {
+                        screen.openGuideDocument(destination.document)
+                    })
+                }
+            }
+        }
+        val key = when (selected) {
+            BrandRegistry.GROUP -> "org_group"
+            BrandRegistry.HEAVY_INDUSTRIES -> "org_heavy_industries"
+            BrandRegistry.IMAGINATION -> "realization"
+            BrandRegistry.STELLAR -> "device_harvester"
+            BrandRegistry.RESOURCES -> "reserve"
+            BrandRegistry.ORBITAL -> "device_anchor"
+            else -> "era_infinity"
+        }
+        if (screen.hasEntry(key)) add(control(main, "civilization-link", D.ui("civilization_reference")) { screen.openCivilization(key) })
+    }
+
+    private fun organizationTopology(selected: Brand, w: Int): List<Block> = buildList {
         val wide = w >= 540
-        val graphWidth = if (wide) (w * .63).toInt() else w
-        val graphHeight = if (wide) 174 else 142
-        val branchHeight = if (wide) 33 else 27
-        val coreWidth = if (wide) 78 else 52
+        val graphWidth = if (wide) (w * .68).toInt() else w
+        val graphHeight = if (wide) (main.height - 136).coerceIn(174, 304) else 142
+        val branchHeight = if (wide) 36 else 28
+        val coreWidth = if (wide) 84 else 52
         val branchWidth = ((graphWidth - coreWidth) / 2 - 19).coerceIn(25, 158)
         val center = graphWidth / 2
         val core = Action("group-core", BrandRegistry.GROUP.affiliation(), center - coreWidth / 2,
@@ -84,6 +212,12 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
         add(Block("topology", graphHeight + 9, nodes.take(3) + core + nodes.drop(3)) { g, x, y, mx, my, now ->
             D.box(g, x, y, graphWidth, graphHeight, D.WELL)
             val art = StellarEngineeringArt.vector(g)
+            val within = mx in x until x + graphWidth && my in y until y + graphHeight && !screen.reducedMotion()
+            val gridX = if (within) ((mx - x - center) * 6f / graphWidth).toInt() else 0
+            val gridY = if (within) ((my - y - graphHeight / 2) * 6f / graphHeight).toInt() else 0
+            val grid = D.alpha(D.BLUE, .08f)
+            for (u in x + 16 + gridX until x + graphWidth - 8 step 32) g.fill(u, y + 8, u + 1, y + graphHeight - 8, grid)
+            for (v in y + 16 + gridY until y + graphHeight - 8 step 32) g.fill(x + 8, v, x + graphWidth - 8, v + 1, grid)
             for ((i, action) in nodes.withIndex()) {
                 val brand = departments[i]
                 val ink = brand.inkArgb()
@@ -93,7 +227,7 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
                 val targetX = x + action.left + if (i < 3) action.width else 0
                 val targetY = y + action.top + action.height / 2
                 val hinge = (fromX + targetX) / 2f
-                val strength = if (selected == brand) .85f else .27f + action.focus.value() * .46f
+                val strength = if (selected == brand) .90f else .22f + action.focus.value() * .50f
                 art.line(fromX.toFloat(), fromY.toFloat(), hinge, fromY.toFloat(), D.alpha(ink, strength * reveal))
                 art.line(hinge, fromY.toFloat(), hinge, fromY + (targetY - fromY) * reveal, D.alpha(ink, strength * reveal))
                 art.line(hinge, targetY.toFloat(), hinge + (targetX - hinge) * reveal, targetY.toFloat(), D.alpha(ink, strength * reveal))
@@ -127,7 +261,7 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             if (wide) {
                 val ax = x + graphWidth + 12
                 val sw = w - graphWidth - 12
-                D.box(g, ax, y, sw, graphHeight, D.WELL)
+                g.fill(ax + 2, y + 16, ax + 3, y + graphHeight - 16, D.LINE)
                 g.fill(ax + 12, y + 16, ax + 39, y + 18, D.GOLD)
                 D.label(g, font, motto, ax + 12, y + 28, sw - 23, D.GOLD)
                 var ry = y + 47
@@ -145,29 +279,6 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             add(paragraph("manifesto-1", D.text("archive.statement.1"), w))
             add(paragraph("manifesto-2", D.text("archive.statement.2"), w))
         }
-        add(heading("department", selected.label(), D.code(selected.en), w, selected.inkArgb()))
-        add(paragraph("responsibility", if (selected == BrandRegistry.GROUP) D.text("organization.uug.history")
-            else D.ui("department." + selected.id), w))
-        val related = screen.products.filter { selected == BrandRegistry.GROUP || selected in productDepartments(it) }
-        if (related.isNotEmpty()) {
-            add(heading("department-products", D.ui("related_equipment"), null, w))
-            val entries = productEntries(related)
-            val model = ArchiveFacets(entries, entries, { productFacet(it, related) }, ::productName)
-            addAll(filterRows(main, model, groupFilters) { groupFilters = it; screen.refresh() })
-            val visible = model.search.results(groupFilters)
-            if (visible.isEmpty()) add(paragraph("no-department-products", D.ui("no_results"), w))
-            addAll(links(main, visible.map { product -> product.model to { screen.openProduct(product) } }, "department-links"))
-        }
-        val key = when (selected) {
-            BrandRegistry.GROUP -> "org_group"
-            BrandRegistry.HEAVY_INDUSTRIES -> "org_heavy_industries"
-            BrandRegistry.IMAGINATION -> "realization"
-            BrandRegistry.STELLAR -> "device_harvester"
-            BrandRegistry.RESOURCES -> "reserve"
-            BrandRegistry.ORBITAL -> "device_anchor"
-            else -> "era_infinity"
-        }
-        if (screen.hasEntry(key)) add(control(main, "civilization-link", D.ui("civilization_reference")) { screen.openCivilization(key) })
     }
 
     private fun productDepartments(product: Product): Set<Brand> = buildSet {
@@ -213,7 +324,14 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
         else -> ArchiveFacets.Candidate(D.code(key.value()))
     }
 
-    private fun <T> filterRows(pane: ArchivePane, model: ArchiveFacets<T>, selected: Set<Facet>,
+    private fun productPreview(product: Product) = ArchiveFacets.Card(
+        productName(product), product.model,
+        EngineeringTooltip.classification(product), D.text("category.${product.category}"),
+        D.text("license.${product.license}"),
+        { screen.openProduct(product) }
+    )
+
+    private fun <T : Any> filterRows(pane: ArchivePane, model: ArchiveFacets<T>, selected: Set<Facet>,
                                apply: (Set<Facet>) -> Unit): List<Block> = buildList {
         if (model.isEmpty && selected.isEmpty()) return@buildList
         add(control(pane, "filters", ArchiveFacets.text("open", selected.size), selected.isNotEmpty()) {
@@ -235,7 +353,8 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             query.isEmpty() || it.model.lowercase(Locale.ROOT).contains(query) ||
                 productName(it).string.lowercase(Locale.ROOT).contains(query) || it.itemKey.path.lowercase(Locale.ROOT).contains(query)
         }
-        val model = ArchiveFacets(entries, queried, { productFacet(it, screen.products) }, ::productName)
+        val model = ArchiveFacets(entries, queried, { productFacet(it, screen.products) },
+            query.split(' ').filter { it.isNotBlank() }, ::productPreview)
         addAll(filterRows(index, model, productFilters) { productFilters = it; screen.refreshIndex() })
         val sort = Component.translatable("gt_shanhai.ukn.product.sort." + if (sortByName) "name" else "code")
         fun viewLabel(view: CatalogView) = Component.translatable("gt_shanhai.ukn.product.view.${view.name.lowercase(Locale.ROOT)}")
@@ -286,13 +405,16 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
     }
 
     private fun product(): List<Block> = buildList {
-        val p = screen.product
+        val p = screen.product ?: run {
+            add(paragraph("product-empty", D.ui("no_results"), main.contentWidth))
+            return@buildList
+        }
         val w = main.contentWidth
         val item = ForgeRegistries.ITEMS.getValue(p.itemKey)
         val name = productName(p)
         val nameLines = font.split(name, (w * .75f).toInt().coerceAtLeast(1))
         add(Block("product-plate", 34 + D.LEADING * nameLines.size, emptyList()) { g, x, y, _, _, _ ->
-            val emblem = BrandRegistry.forMachine(p.itemKey) ?: BrandRegistry.HEAVY_INDUSTRIES
+            val emblem = BrandRegistry.markForMachine(p.itemKey) ?: BrandRegistry.HEAVY_INDUSTRIES
             BrandClient.draw(g, emblem, (x + w - 21).toFloat(), y + 1f, 20f)
             for ((i, line) in nameLines.withIndex()) g.drawString(font, line, x, y + 2 + D.LEADING * i, D.TEXT, false)
             D.label(g, font, EngineeringTooltip.plate(p), x, y + 7 + D.LEADING * nameLines.size, w, D.GOLD)
@@ -307,7 +429,14 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             Config.SPEC.save()
             screen.refresh()
         })
+        val relations = EngineeringCatalog.productRelations(p)
         add(property("classification", "category", EngineeringTooltip.classification(p), w))
+        add(property("manufacturer", "manufacturer", Component.translatable(relations.manufacturer.textKey), w))
+        val series = Component.translatable(relations.series.textKey).append(" · ${relations.series.code}")
+        if (relations.seriesDivision != relations.manufacturer) {
+            series.append(" · ").append(Component.translatable(relations.seriesDivision.textKey))
+        }
+        add(property("series", "series", series, w))
         add(property("license", "license", D.text("license." + p.license), w))
         add(property("part-grade", "tier", D.code(p.technicalGrade.toString()), w))
         if (p == screen.controller) {
@@ -319,25 +448,31 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
         }
         if (item != null && p != screen.controller) add(property("part-description", "registry", D.code(key), w))
         add(paragraph("product-description", Component.translatable(p.textKey), w))
+        if (p != screen.controller) GuideStructureScreen.definition(key)?.let { definition ->
+            add(control(main, "product-live-structure", Component.translatable("gt_shanhai.ukn.product.open_structure")) {
+                GuideStructureScreen.open(definition)
+            })
+        }
         val library = GuideResources.library
         val id = GuideId(p.itemKey.namespace, p.itemKey.path)
         val dossiers = library.knowledge.candidates(listOf(ContextKey("item", id), ContextKey("block", id), ContextKey("machine", id)))
-        if (dossiers.isNotEmpty()) add(control(main, "product-dossier", Component.translatable("gt_shanhai.ukn.product.open_archive")) {
-            val entries = dossiers.mapNotNull { indexed ->
-                val destination = indexed.destination
-                val title = library.preview(destination)?.title ?: return@mapNotNull null
+            .map { it.destination } + relations.archives.map { GuideDestination(GuideId.parse(it.document)) }
+        val entries = dossiers.distinct().mapNotNull { destination ->
+            library.preview(destination)?.title?.let { title ->
                 Component.literal(title) to { screen.openGuideDocument(destination.document, destination.anchor.orEmpty()) }
             }
+        }
+        if (entries.isNotEmpty()) add(control(main, "product-dossier", Component.translatable("gt_shanhai.ukn.product.open_archive")) {
             if (entries.size == 1) entries.single().second()
-            else if (entries.isNotEmpty()) screen.openViewMenu(Component.translatable("gt_shanhai.ukn.product.open_archive"), entries)
+            else screen.openViewMenu(Component.translatable("gt_shanhai.ukn.product.open_archive"), entries)
         })
-        val related = EngineeringCatalog.related(p).filter { it in screen.products }
+        val related = relations.related.filter { it in screen.products }
         if (related.isNotEmpty()) {
             add(heading("dependencies", D.ui("related_equipment"), D.code(p.model), w))
-            addAll(links(main, related.map { relatedProduct -> relatedProduct.model to { screen.openProduct(relatedProduct) } },
+            addAll(links(main, related,
                 "product-links", true))
         }
-        if (screen.hasEntry("device_harvester")) {
+        if (p.project == "star_lifter" && screen.hasEntry("device_harvester")) {
             add(control(main, "engineering-reference", D.ui("civilization_reference")) { screen.openCivilization("device_harvester") })
         }
     }
@@ -361,55 +496,119 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
     private fun recordIndex(): List<Block> = buildList {
         add(heading("event-filters", D.ui("event_types"), null, index.contentWidth, D.GOLD))
         val (entries, queried) = recordEntries()
+        val terms = screen.queries[Page.RECORDS.ordinal].trim().split(' ').filter { it.isNotBlank() }
         val model = ArchiveFacets(entries, queried, { facet ->
             ArchiveFacets.Candidate(if (facet.dimension() == "event") D.ui("event.${facet.value()}") else D.ui("important"))
-        }, { it.text })
-        addAll(filterRows(index, model, recordFilters) { recordFilters = it; screen.refresh() })
-        add(control(index, "latest", D.ui("latest")) { main.jump(0.0) })
-        add(control(index, "oldest", D.ui("oldest")) { main.jump(Double.MAX_VALUE); screen.follow = false })
+        }, terms) { entry ->
+            val kind = D.ui("event.${entry.kind.key}")
+            ArchiveFacets.Card(kind, entry.sequence.toString(), entry.text,
+                D.ui("world_tick", screen.displayNumber(entry.worldTick)), ArchiveFacets.text("local_record"), {
+                    searchedRecord = null
+                    previewedRecord = entry.sequence
+                    screen.openedEvents.add(entry.sequence)
+                    screen.follow = false
+                    screen.refresh()
+                    main.jumpTo(entry.sequence)
+                }, D.GOLD)
+        }
+        addAll(filterRows(index, model, recordFilters) { recordFilters = it; clearRecordLocation(); screen.refresh() })
+        if (screen.hasRecordSource && screen.telemetry.ready) {
+            add(heading("record-time", D.ui("record_time"), null, index.contentWidth, D.GOLD))
+            for (duration in listOf(null, 1200L, 6000L)) {
+                val label = recordRangeLabel(duration)
+                add(control(index, "record-range:$duration", label, duration == recordRange) {
+                    recordRange = duration
+                    clearRecordLocation()
+                    screen.refresh()
+                    main.jump(0.0)
+                })
+            }
+            val visible = visibleEvents()
+            if (visible.isNotEmpty()) {
+                add(control(index, "latest", D.ui("latest")) { main.jumpTo(visible.first().sequence) })
+                add(control(index, "oldest", D.ui("oldest")) {
+                    screen.follow = false
+                    main.jumpTo(visible.last().sequence)
+                })
+            }
+        }
     }
 
     private fun recordEntries(): Pair<List<FacetedSearch.Entry<StellarOperatingHistory.Entry>>, List<FacetedSearch.Entry<StellarOperatingHistory.Entry>>> {
         val query = screen.queries[Page.RECORDS.ordinal].trim().lowercase(Locale.ROOT)
+        val minimumTick = recordRange?.let { duration -> screen.events.firstOrNull()?.worldTick?.minus(duration) }
         val entries = screen.events.map { entry -> FacetedSearch.Entry(entry, buildSet {
             add(Facet("event", entry.kind.key))
             if (entry.kind.priority) add(Facet("priority", "important"))
         }) }
         return entries to entries.filter { row ->
             val entry = row.value()
-            query.isEmpty() || entry.text.string.lowercase(Locale.ROOT).contains(query) ||
-                entry.worldTick.toString().contains(query) || entry.kind.key.contains(query)
+            (minimumTick == null || entry.worldTick >= minimumTick) &&
+                (query.isEmpty() || entry.text.string.lowercase(Locale.ROOT).contains(query) ||
+                    entry.worldTick.toString().contains(query) || entry.kind.key.contains(query))
         }
     }
+
+    private fun visibleEvents() = FacetedSearch(recordEntries().second).results(recordFilters)
 
     private fun records(): List<Block> = buildList {
         val w = main.contentWidth
         val snapshot = screen.telemetry
         add(heading("record-heading", D.text("archive.log"), D.ui("observation_scope"), w, D.GOLD))
-        if (!snapshot.ready) {
-            add(paragraph("pending", D.text("probe.pending"), w, D.GOLD))
+        if (!screen.hasRecordSource || !snapshot.ready) {
+            val status = if (screen.hasRecordSource) D.text("probe.pending") else D.ui("record_disconnected")
+            add(paragraph("pending", status, minOf(w, 320), D.GOLD))
             return@buildList
+        }
+        val milestones = screen.engineeringMilestones()
+        if (milestones.isNotEmpty()) {
+            add(paragraph("recognition-title", EngineeringRecognition.archiveTitle(), w, D.GOLD))
+            milestones.forEach { milestone ->
+                val event = milestone.event()
+                val lines = EngineeringRecognition.lines(event)
+                add(heading(event, lines[0], EngineeringRecognition.archiveTime(milestone.gameTick()), w, D.GOLD))
+                add(paragraph("recognition-$event-thanks", lines[1], w))
+                add(paragraph("recognition-$event-issuer", lines[2], w, D.MUTED))
+                val document = GuideResources.library.documents[HumanisticDeclarationOpening.DOCUMENT]
+                if (document?.publiclyReadable == true) {
+                    document.headings.firstOrNull { it.anchor == event.chapter() }?.let { chapter ->
+                        add(control(main, "recognition-$event-chapter", Component.literal(chapter.title)) {
+                            screen.openGuideDocument(document.id, chapter.anchor)
+                        })
+                    }
+                }
+            }
         }
         add(metrics(w, snapshot))
         if (snapshot.legacy) add(paragraph("legacy", D.text(if (snapshot.omega) "archive.omega_legacy" else "archive.legacy"), w, D.GOLD))
         val advanced = snapshot.grants().filter { it == Certification.SPATIAL_CONTROL || it == Certification.SINGULARITY_CLASS ||
             it == Certification.OMEGA_CLASS }
         for (grant in advanced) add(paragraph(grant, StellarEngineering.certification(grant), w, D.CYAN))
-        val visible = FacetedSearch(recordEntries().second).results(recordFilters)
-        if (visible.isEmpty()) add(paragraph("no-events", D.ui("no_results"), w))
+        val visible = visibleEvents().mapTo(hashSetOf()) { it.sequence }
+        val located = searchedRecord?.takeIf { key -> screen.events.any { it.sequence == key } }
+        val preview = previewedRecord?.takeIf { key -> screen.events.any { it.sequence == key } }
+        if (visible.isEmpty() && located == null && preview == null) add(paragraph("no-events",
+            D.ui(if (screen.events.isEmpty()) "record_empty" else "no_results"), w))
         if (eventWidth != w) {
             eventWidth = w
             events.clear()
         }
         events.keys.retainAll(screen.events.map { it.sequence }.toSet())
-        for (entry in visible) {
+        for (entry in screen.events.filter { it.sequence == located || it.sequence == preview || it.sequence in visible }) {
             val expanded = entry.sequence in screen.openedEvents
-            val existing = events[entry.sequence]
-            if (existing != null && (existing.height > 37) == expanded) add(existing)
-            else {
-                val block = event(entry, w, expanded)
-                events[entry.sequence] = block
-                add(block)
+            if (entry.sequence == located) {
+                val outside = entry.sequence !in visible
+                add(event(entry, w, expanded, if (outside) D.ui("record_search_outside", recordRangeLabel(),
+                    ArchiveFacets.text("open", recordFilters.size), screen.queries[Page.RECORDS.ordinal].trim().ifEmpty { "—" })
+                else D.ui("record_search_location")))
+            } else {
+                val existing = events[entry.sequence]
+                if (existing != null && (existing.height > 37) == expanded) add(existing)
+                else {
+                    val block = event(entry, w, expanded)
+                    events[entry.sequence] = block
+                    add(block)
+                }
             }
         }
     }
@@ -440,7 +639,10 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
 
     private fun stage(value: Int) = when { value < 0 -> "—"; value == 14 -> "Ω"; else -> "T$value" }
 
-    private fun event(entry: StellarOperatingHistory.Entry, w: Int, expanded: Boolean): Block {
+    private fun recordRangeLabel(duration: Long? = recordRange) = if (duration == null) D.ui("record_all_ticks")
+        else D.ui("record_recent_ticks", screen.displayNumber(duration))
+
+    private fun event(entry: StellarOperatingHistory.Entry, w: Int, expanded: Boolean, location: Component? = null): Block {
         val kind = D.ui("event." + entry.kind.key)
         val tick = D.ui("world_tick", screen.displayNumber(entry.worldTick))
         val ink = when {
@@ -449,7 +651,9 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             else -> D.CYAN
         }
         val lines = if (expanded) font.split(entry.text, (w - 28).coerceAtLeast(1)) else emptyList()
-        val h = if (expanded) 42 + lines.size * D.LEADING else 37
+        val locationLines = location?.let { font.split(it, (w - 28).coerceAtLeast(1)) }.orEmpty()
+        val locationHeight = if (locationLines.isEmpty()) 0 else locationLines.size * D.LEADING + 3
+        val h = locationHeight + if (expanded) 42 + lines.size * D.LEADING else 37
         val action = Action(entry.sequence, entry.text, 14, 0, w - 14, h - 4) {
             if (!screen.openedEvents.add(entry.sequence)) screen.openedEvents.remove(entry.sequence)
             screen.refresh()
@@ -462,11 +666,15 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             art.line(x + 4f, y.toFloat(), x + 4f, y + h.toFloat(), D.LINE)
             art.diamond(x + 4f, y + 12f, if (entry.kind.priority) 3f else 2f, D.alpha(ink, speed))
             val available = w - 28
+            locationLines.forEachIndexed { i, line ->
+                g.drawString(font, line, x + 21, y + 5 + i * D.LEADING, D.GOLD, false)
+            }
             val tickWidth = minOf(font.width(tick) + 3, available / 2)
-            D.label(g, font, kind, x + 21, y + 5, available - tickWidth, D.alpha(ink, speed))
-            D.label(g, font, tick, x + w - tickWidth - 5, y + 5, tickWidth, D.MUTED)
-            if (!expanded) D.label(g, font, entry.payload, x + 21, y + 18, available, D.TEXT)
-            else for ((i, line) in lines.withIndex()) g.drawString(font, line, x + 21, y + 18 + i * D.LEADING, D.TEXT, false)
+            val top = y + locationHeight
+            D.label(g, font, kind, x + 21, top + 5, available - tickWidth, D.alpha(ink, speed))
+            D.label(g, font, tick, x + w - tickWidth - 5, top + 5, tickWidth, D.MUTED)
+            if (!expanded) D.label(g, font, entry.payload, x + 21, top + 18, available, D.TEXT)
+            else for ((i, line) in lines.withIndex()) g.drawString(font, line, x + 21, top + 18 + i * D.LEADING, D.TEXT, false)
         }
     }
 
@@ -482,8 +690,22 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
                 else -> D.code(facet.value())
             }
             ArchiveFacets.Candidate(label)
-        }, { (chapter, entry) -> if (screen.telemetry.admits(entry)) Component.translatable(chapter.entryKey(entry)) else D.code(entry.code) })
-        addAll(filterRows(index, model, civilizationFilters) { civilizationFilters = it; screen.refresh() })
+        }) { (chapter, entry) ->
+            val permitted = screen.telemetry.admits(entry)
+            val key = chapter.entryKey(entry)
+            val gate = Component.translatable(CivilizationArchives.TEXT + "gate.${entry.gate.textKey}")
+            ArchiveFacets.Card(
+                if (permitted) Component.translatable(key) else D.code(entry.code), entry.code,
+                if (permitted) Component.translatable("$key.body") else gate,
+                Component.translatable(chapter.textKey),
+                if (permitted) ArchiveFacets.text("readable") else ArchiveFacets.text("locked"),
+                if (permitted) ({
+                    previewedCivilization = entry.key
+                    screen.openChapter(chapter, entry.key, true)
+                }) else null, if (permitted) D.VIOLET else D.GOLD
+            )
+        }
+        addAll(filterRows(index, model, civilizationFilters) { civilizationFilters = it; previewedCivilization = null; screen.refresh() })
         val matches = model.search.results(civilizationFilters).groupBy({ it.first }, { it.second })
         if (matches.isEmpty()) add(paragraph("no-chapters", D.ui("no_results"), index.contentWidth))
         for (candidate in screen.chapters) {
@@ -517,6 +739,13 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             g.fill(x, y, x + w, y + 2, D.LINE)
             g.fill(x, y, x + (w * main.progress).toInt(), y + 2, theme)
         })
+        add(paragraph("legacy-context", Component.translatable(CivilizationArchives.TEXT + "legacy_context"), w, D.MUTED))
+        val worldview = ArchiveGuidePage.WORLDVIEW_INDEX
+        if (GuideResources.library.documents[worldview]?.publiclyReadable == true) {
+            add(control(main, "mainline-archive", Component.translatable(CivilizationArchives.TEXT + "open_mainline")) {
+                screen.openGuideDocument(worldview, "overview")
+            })
+        }
         val visual = when (c.resource.path.substringAfterLast('/')) {
             "01_overview.json" -> "scope"
             "02_eras.json", "03_history.json" -> "evolution"
@@ -526,11 +755,19 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             "07_engineering.json", "08_frontier.json" -> "process"
             else -> null
         }
-        val entries = if (civilizationFilters.isEmpty()) c.entries else FacetedSearch(civilizationEntries())
-            .results(civilizationFilters).filter { it.first == c }.map { it.second }
+        val entries = if (civilizationFilters.isEmpty()) c.entries else {
+            val matching = FacetedSearch(civilizationEntries()).results(civilizationFilters)
+                .filter { it.first == c }.mapTo(hashSetOf()) { it.second.key }
+            c.entries.filter { it.key in matching || it.key == previewedCivilization }
+        }
         if (entries.isEmpty()) add(paragraph("no-civilization-entries", D.ui("no_results"), w))
         val readable = entries.filter(screen.telemetry::admits)
-        if (visual != null) {
+        val eraChapter = c.resource.path.substringAfterLast('/') == "02_eras.json"
+        val eras = if (eraChapter) entries.filter { it.key.startsWith("era_") } else emptyList()
+        if (eras.isNotEmpty()) {
+            add(heading("diagram-heading", D.ui("diagram.evolution"), null, w, theme))
+            add(CivilizationVisuals.timeline(main, font, c, eras, screen.telemetry::admits))
+        } else if (visual != null && !eraChapter) {
             val targets = when (visual) {
                 "scope" -> listOf("civilization", "realization").filter { key -> readable.any { it.key == key } }
                 "evolution" -> readable.map { it.key }.filter { it != "scale" }
@@ -560,11 +797,14 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
                 add(paragraph(entry.key + "-p" + i, D.code(para), w))
             }
             when (entry.key) {
+                "scale" -> add(CivilizationVisuals.scale(main, font, listOf("planetary", "stellar_system", "galactic",
+                    "galaxy_group", "universe", "multiverse", "superuniverse"), theme, civilizationScale))
                 "civilization" -> {
                     add(heading("scope-levels", D.ui("diagram.scope"), null, w, theme))
-                    add(sequence("scope-levels-values", listOf("universe", "multiverse", "superuniverse"), theme))
+                    add(CivilizationVisuals.scale(main, font, listOf("universe", "multiverse", "superuniverse"),
+                        theme, civilizationScale))
                     add(heading("entity-relations", D.ui("diagram.entities"), null, w, theme))
-                    add(sequence("entity-relations-values", listOf("matter", "information", "law"), theme, true))
+                    add(CivilizationVisuals.relationships(main, font, theme, civilizationEntities))
                 }
                 "realization" -> {
                     add(heading("realization-flow", D.ui("diagram.realization"), null, w, theme))
@@ -573,7 +813,9 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
                 }
             }
             if (entry.key == "device_harvester") {
-                add(control(main, "product-reference", D.code(screen.controller.model)) { screen.openProduct(screen.controller) })
+                screen.controller?.let { product ->
+                    add(control(main, "product-reference", D.code(product.model)) { screen.openProduct(product) })
+                }
             }
             if (entry.key in listOf("civilization", "era_fantasia", "realization", "org_group")) {
                 val reference = if (entry.key == "org_group") "org_heavy_industries" else if (entry.key == "realization") "tut" else "era_infinity"
@@ -613,7 +855,7 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
         })
     }
 
-    private fun sequence(id: String, keys: List<String>, ink: Int, branches: Boolean = false): Block {
+    private fun sequence(id: String, keys: List<String>, ink: Int): Block {
         val w = main.contentWidth
         val columns = minOf(keys.size, (w / 74).coerceAtLeast(1))
         val cell = w / columns
@@ -627,7 +869,7 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
                 val px = x + i % columns * cell + cell / 2f
                 val py = y + i / columns * stride + 11f
                 if (i > 0) {
-                    val previous = if (branches) 0 else i - 1
+                    val previous = i - 1
                     val ox = x + previous % columns * cell + cell / 2f
                     val oy = y + previous / columns * stride + 11f
                     if (oy == py) art.line(ox, oy, px, py, D.alpha(ink, .5f))
@@ -646,15 +888,17 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
         }
     }
 
-    private fun links(pane: ArchivePane, values: List<Pair<String, () -> Unit>>, id: String, relationship: Boolean = false): List<Block> {
+    private fun links(pane: ArchivePane, values: List<Product>, id: String, relationship: Boolean = false): List<Block> {
         val w = pane.contentWidth
-        val columns = (w / 96).coerceIn(1, 7)
+        val columns = (w / 136).coerceIn(1, 5)
         val cell = w / columns
         return values.chunked(columns).mapIndexed { row, links ->
-            val actions = links.mapIndexed { i, (model, run) ->
-                Action(model, D.code(model), i * cell + if (relationship) 2 else 0, if (relationship) 7 else 0, cell - 3, 21, run)
+            val actions = links.mapIndexed { i, product ->
+                val label = productName(product).copy().append("  ·  ").append(product.model)
+                Action(product.model, label, i * cell + if (relationship) 2 else 0, if (relationship) 7 else 0, cell - 3, 30,
+                    { screen.openProduct(product) }).also { it.tooltip = true }
             }
-            Block("$id-$row", if (relationship) 32 else 25, actions) { g, x, y, mx, my, now ->
+            Block("$id-$row", if (relationship) 41 else 34, actions) { g, x, y, mx, my, now ->
                 if (relationship) {
                     val art = StellarEngineeringArt.vector(g)
                     for (action in actions) {
@@ -663,7 +907,14 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
                         art.line(mid, y + 3f, mid, y + 8f, D.CYAN)
                     }
                 }
-                for (action in actions) pane.hover(action, g, x, y, mx, my, now)
+                for ((i, action) in actions.withIndex()) {
+                    pane.hover(action, g, x, y, mx, my, now, drawLabel = false)
+                    val product = links[i]
+                    val left = x + action.left + 6
+                    val top = y + action.top
+                    D.label(g, font, productName(product), left, top + 5, action.width - 12)
+                    D.label(g, font, D.code(product.model), left, top + 17, action.width - 12, D.MUTED, .9f)
+                }
             }
         }
     }

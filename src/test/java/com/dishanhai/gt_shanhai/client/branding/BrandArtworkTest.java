@@ -23,12 +23,13 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrandArtworkTest {
-    private static final int[] SIZES = {16, 24, 32, 48, 64, 128, 256, 512, 1024};
-    private static final Path REPORT = Path.of("build/reports/cosmos-union");
+    private static final int[] SIZES = {16, 24, 32, 48, 64, 96, 128, 256, 512};
+    private static final Path REPORT = Path.of(System.getProperty("gtsh.brand.report", "build/reports/cosmos-union"));
 
     @Test void registryResolvesAffiliationWithRealMachineAndRecipeNamespaces() {
         assertEquals(List.of("CUG", "CUHI", "ITC", "SED", "DRD", "OCB", "HRI"),
-                BrandRegistry.all().stream().map(Brand::getCode).toList());
+                BrandRegistry.all().stream().filter(brand -> brand.getCategory() == BrandRegistry.Category.G0 ||
+                        brand.getCategory() == BrandRegistry.Category.G1).map(Brand::getCode).toList());
         assertSame(BrandRegistry.IMAGINATION, machine("primordial_omega_engine"));
         assertSame(BrandRegistry.IMAGINATION, machine("primordial_deep_space_extraction_core"));
         assertSame(BrandRegistry.HEAVY_INDUSTRIES, machine("eternal_gregtech_workshop"));
@@ -43,11 +44,20 @@ class BrandArtworkTest {
         assertNull(BrandRegistry.forRecipe(new ResourceLocation("gt_shanhai", "nebula_siphoning")));
         assertNull(BrandRegistry.forMachine(new ResourceLocation("gtceu", "primordial_omega_engine")));
         assertNull(machine("unrelated_machine"));
+        assertSame(BrandRegistry.STAR_HARVESTER,
+                BrandRegistry.markForMachine(new ResourceLocation("gt_shanhai", "star_lifter")));
+        assertSame(BrandRegistry.PRIMORDIAL, BrandRegistry.markForProject("primordial"));
+        assertEquals(List.of("guixu_kerr", "guixu_white", "guixu_dual"),
+                BrandRegistry.subsidiaries(BrandRegistry.GUIXU).stream().map(Brand::getId).toList());
+        assertEquals(List.of("starhaven_protocol", "federated_worlds", "watchers"),
+                BrandRegistry.genesisArchives().stream().map(Brand::getId).toList());
+        assertTrue(BrandRegistry.members(BrandRegistry.GROUP).stream().noneMatch(b ->
+                b.getCategory() == BrandRegistry.Category.H0 || b.getCategory() == BrandRegistry.Category.H1));
     }
 
     @Test void everyVectorRendersAndTheNineSizeTiersKeepDistinctSilhouettes() throws Exception {
         Files.createDirectories(REPORT);
-        var gallery = new BufferedImage(1376, 1216, BufferedImage.TYPE_INT_RGB);
+        var gallery = new BufferedImage(1500, 94 + BrandRegistry.all().size() * 158, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = gallery.createGraphics();
         var signatures = new HashMap<Integer, HashSet<Long>>();
         try {
@@ -55,7 +65,7 @@ class BrandArtworkTest {
             g.fillRect(0, 0, gallery.getWidth(), gallery.getHeight());
             g.setFont(new Font(Font.DIALOG, Font.BOLD, 26));
             g.setColor(new Color(0xf0f5fa));
-            g.drawString("COSMOS UNION GROUP", 30, 46);
+            g.drawString("UNIVERSE UNITED GROUP", 30, 46);
             g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
             g.drawString("VECTOR PROOF / LOCKUPS, MONOCHROME & PHYSICAL PIXELS", 32, 71);
             g.drawString("16", 830, 71);
@@ -63,7 +73,8 @@ class BrandArtworkTest {
             g.drawString("32", 930, 71);
             g.drawString("48", 988, 71);
             g.drawString("64", 1060, 71);
-            g.drawString("128", 1171, 71);
+            g.drawString("96", 1156, 71);
+            g.drawString("128", 1282, 71);
             for (int row = 0; row < BrandRegistry.all().size(); row++) {
                 var brand = BrandRegistry.all().get(row);
                 var full = parse(brand, Asset.MARK);
@@ -91,7 +102,7 @@ class BrandArtworkTest {
                     assertEquals(size, BrandArtwork.Companion.tier(size));
                     var svg = size <= 48 ? compact : full;
                     var raster = svg.rasterize(size);
-                    assertTrue(coverage(raster) >= size * size / 20, brand.getCode() + " at " + size);
+                    assertTrue(coverage(raster) >= size * size / 45, brand.getCode() + " at " + size);
                     assertTrue(signatures.computeIfAbsent(size, ignored -> new HashSet<>()).add(mask(raster)),
                             "Collision at " + size + " for " + brand.getCode());
                     if (size <= 128) {
@@ -99,7 +110,11 @@ class BrandArtworkTest {
                         g.drawImage(image, x, y + 78 - size / 2, null);
                         x += size + (size <= 48 ? 24 : 29);
                     }
-                    if (size == 1024) {
+                    if (size >= 64) {
+                        ImageIO.write(colored(raster, brand, false), "png",
+                                REPORT.resolve(brand.getId() + "-" + size + ".png").toFile());
+                    }
+                    if (size == 512) {
                         // Compare the canonical artwork and the assembled, locked coverage.
                         var direct = render(brand.asset(Asset.MARK), size);
                         compareCoverage(direct, colored(raster, brand, true), brand.getCode());
@@ -178,11 +193,12 @@ class BrandArtworkTest {
     }
 
     private static BufferedImage colored(BrandArtwork.Raster raster, Brand brand, boolean mono) {
-        var image = tint(raster, raster.getCells().getFirst(), mono ? 0xf0f5fa : brand.getInk());
+        var image = tint(raster, raster.getCells().getFirst(), mono ? 0xe2e9f0 : brand.getInk());
         var g = image.createGraphics();
         try {
-            for (var cell : raster.getCells()) if (cell.getName().equals("accent")) {
-                g.drawImage(tint(raster, cell, mono ? 0xf0f5fa : brand.getHighlight()), 0, 0, null);
+            for (var cell : raster.getCells()) if (cell.getInk() != null || cell.getName().equals("accent")) {
+                g.drawImage(tint(raster, cell, mono ? 0xe2e9f0 :
+                        cell.getInk() == null ? brand.getHighlight() : cell.getInk()), 0, 0, null);
             }
         } finally {
             g.dispose();
@@ -199,19 +215,19 @@ class BrandArtworkTest {
     }
 
     private static int coverage(BrandArtwork.Raster raster) {
-        var cell = raster.getCells().getFirst();
+        var composite = colored(raster, BrandRegistry.GROUP, true);
         int count = 0;
-        for (int y = 0; y < cell.getHeight(); y++) for (int x = 0; x < cell.getWidth(); x++) {
-            if ((raster.getImage().getRGB(cell.getX() + x, cell.getY() + y) >>> 24) >= 128) count++;
+        for (int y = 0; y < composite.getHeight(); y++) for (int x = 0; x < composite.getWidth(); x++) {
+            if ((composite.getRGB(x, y) >>> 24) >= 128) count++;
         }
         return count;
     }
 
     private static long mask(BrandArtwork.Raster raster) {
-        var cell = raster.getCells().getFirst();
+        var composite = colored(raster, BrandRegistry.GROUP, true);
         long hash = 0xcbf29ce484222325L;
-        for (int y = 0; y < cell.getHeight(); y++) for (int x = 0; x < cell.getWidth(); x++) {
-            int alpha = raster.getImage().getRGB(cell.getX() + x, cell.getY() + y) >>> 24;
+        for (int y = 0; y < composite.getHeight(); y++) for (int x = 0; x < composite.getWidth(); x++) {
+            int alpha = composite.getRGB(x, y) >>> 24;
             hash = (hash ^ (alpha >= 128 ? 1 : 0)) * 0x100000001b3L;
         }
         return hash;

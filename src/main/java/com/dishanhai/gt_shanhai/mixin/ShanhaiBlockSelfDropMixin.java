@@ -33,7 +33,7 @@ import java.util.List;
 public class ShanhaiBlockSelfDropMixin {
 
     // 本项目无 refmap：BlockStateBase.getDrops 在产线是 m_287290_，必须 SRG 名 + remap=false。
-    @Inject(method = "m_287290_", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = {"m_287290_", "getDrops"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void gtShanhai$dropSelfWhenLootMissing(LootParams.Builder builder,
             CallbackInfoReturnable<List<ItemStack>> cir) {
         Block block = ((BlockState) (Object) this).getBlock();

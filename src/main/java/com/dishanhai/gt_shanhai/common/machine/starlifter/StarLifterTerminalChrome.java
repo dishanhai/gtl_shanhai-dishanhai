@@ -12,17 +12,16 @@ import org.gtlcore.gtlcore.api.machine.trait.ICheckPatternMachine;
 
 import static org.gtlcore.gtlcore.api.gui.GuiTextures.BATCH_PROCESSING_DISABLED;
 import static org.gtlcore.gtlcore.api.gui.GuiTextures.BATCH_PROCESSING_ENABLED;
+import static com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.*;
 
 /** 摘星控制终端左栏的底板与图标。 */
 public final class StarLifterTerminalChrome {
-    private static final int PANEL = 0xff1b2037, RULE = 0xff383e61, MUTED = 0xffadb5d6;
-    private static final int CYAN = 0xff8de3ec, VIOLET = 0xffc7adff, GOLD = 0xfff5d798;
-    private static final IGuiTexture TAB = plate(PANEL, RULE, false);
-    private static final IGuiTexture HOVER = plate(0xff323955, MUTED, false);
-    private static final IGuiTexture SELECTED = plate(0xff28344e, GOLD, true);
+    private static final IGuiTexture TAB = plate(SURFACE, RULE, false);
+    private static final IGuiTexture TAB_HOVER = plate(HOVER, MUTED, false);
+    private static final IGuiTexture SELECTED = plate(CHROME, GOLD, true);
     private static final IGuiTexture CONFIGURATOR = (graphics, mx, my, x, y, width, height) -> {
         if (Widget.isMouseOver(Math.round(x) + width - 24, Math.round(y), 24, 24, mx, my)) {
-            HOVER.draw(graphics, mx, my, x, y, width, height);
+            TAB_HOVER.draw(graphics, mx, my, x, y, width, height);
         } else {
             TAB.draw(graphics, mx, my, x, y, width, height);
         }
@@ -46,7 +45,7 @@ public final class StarLifterTerminalChrome {
 
     static void apply(VerticalTabsWidget tabs, ConfiguratorPanel configurators) {
         tabs.setTabTexture(TAB);
-        tabs.setTabHoverTexture(HOVER);
+        tabs.setTabHoverTexture(TAB_HOVER);
         tabs.setTabPressedTexture(SELECTED);
         configurators.setTexture(CONFIGURATOR);
         for (var tab : configurators.getTabs()) tab.setBackground(CONFIGURATOR);

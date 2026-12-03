@@ -24,7 +24,6 @@ final class StellarHudReadout {
 
     final Label state;
     final Label ownership;
-    final Label signature;
     final Label hint;
     final Label brand;
     final Label alert;
@@ -46,7 +45,6 @@ final class StellarHudReadout {
         state = label(font, member ? text("state.connected") : state(sample), width - 24);
         ownership = label(font, sample.controller() == null ? text("owner.none")
                 : text("owner.bound", coordinates(sample.controller())), width - 12);
-        signature = label(font, UuhiIdentity.signature(), width - 18);
         hint = label(font, text("details_hint", detailKey), width - 18);
         brand = label(font, UuhiIdentity.wordmark(UuhiIdentity.Scale.MICRO), 32);
         reserve = label(font, text("reserve"), width / 2);
@@ -101,7 +99,6 @@ final class StellarHudReadout {
             }
         }
         if (fullBrand) {
-            add(rows, font, width, UuhiIdentity.division(), null);
             add(rows, font, width, UuhiIdentity.text("engineering_platform"), null);
             for (var certification : StellarEngineering.certifications(sample.formed(), sample.batches(), -1, -1, "", false)) {
                 add(rows, font, width, Component.translatable(certification.getTextKey()), null);
@@ -110,7 +107,8 @@ final class StellarHudReadout {
         details = rows.toArray(Row[]::new);
         primary = overviewRows.toArray(Row[]::new);
         diagnostics = diagnosticRows.toArray(Row[]::new);
-        narration = String.join(". ", header.name.plain, header.purpose.plain, state.plain, signature.plain);
+        narration = String.join(". ", header.name.plain, header.purpose.plain, state.plain,
+                UuhiIdentity.signature().getString());
     }
 
     String narration(boolean detailed, boolean meters, boolean nativeCoreCoordinates) {

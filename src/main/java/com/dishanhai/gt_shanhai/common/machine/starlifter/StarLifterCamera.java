@@ -11,7 +11,7 @@ import static com.dishanhai.sh_better_ui.client.api.ShBetterUiApi.motion;
 import static com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation.BlendCurve.SMOOTHSTEP;
 
 /** The viewport owns the gesture. These tracks only own the presented camera pose. */
-final class StarLifterCamera {
+public final class StarLifterCamera {
     private static final float PITCH_LIMIT = 1.55f;
     static final float MIN_ZOOM = .62f, MAX_ZOOM = 4f;
     private static final double FRICTION = 8;

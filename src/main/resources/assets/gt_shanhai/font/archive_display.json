@@ -1,0 +1,18 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "sh_better_ui:sh_sans_ui_semibold.ttf",
+      "size": 32.0,
+      "oversample": 4.0,
+      "shift": [0.0, 18.0]
+    },
+    {
+      "type": "ttf",
+      "file": "sh_better_ui:sh_sans_ui.ttf",
+      "size": 32.0,
+      "oversample": 4.0,
+      "shift": [0.0, 18.0]
+    }
+  ]
+}

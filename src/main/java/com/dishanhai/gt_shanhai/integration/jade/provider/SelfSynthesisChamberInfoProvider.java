@@ -9,6 +9,10 @@ import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import appeng.api.inventories.InternalInventory;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
@@ -26,6 +30,7 @@ import java.util.List;
  */
 public enum SelfSynthesisChamberInfoProvider implements IBlockComponentProvider, IServerDataProvider<BlockAccessor> {
     INSTANCE;
+    private static final String TEXT = "gt_shanhai.jade.self_synthesis.";
 
     private static final ResourceLocation UID = new ResourceLocation("gt_shanhai", "self_synthesis_chamber_info");
     private static final String DATA_KEY = "selfSynthesisChamber";
@@ -68,7 +73,12 @@ public enum SelfSynthesisChamberInfoProvider implements IBlockComponentProvider,
             tag.putInt("filled", filled);
             tag.putInt("patterns", machine.getAvailablePatterns().size());
             tag.putString("group", SelfSynthesisUpload.DISPLAY_NAME);
-            tag.putString("types", joinTypeNames(machine.storedRecipeTypeIds()));
+            List<String> recipeTypes = machine.storedRecipeTypeIds();
+            tag.putString("types", joinTypeNames(recipeTypes));
+            ListTag visibleTypes = new ListTag();
+            recipeTypes.stream().limit(MAX_VISIBLE_TYPES).forEach(id -> visibleTypes.add(StringTag.valueOf(id)));
+            tag.put("typeIds", visibleTypes);
+            tag.putInt("hiddenTypes", Math.max(0, recipeTypes.size() - MAX_VISIBLE_TYPES));
             data.put(DATA_KEY, tag);
         } catch (Exception ignored) {
         }
@@ -83,37 +93,32 @@ public enum SelfSynthesisChamberInfoProvider implements IBlockComponentProvider,
         IElementHelper helper = IElementHelper.get();
         boolean online = data.getBoolean("online") || data.getBoolean("nodeOnline");
         boolean powered = data.getBoolean("powered");
-        tooltip.add(helper.text(Component.literal("§6§l自合成仓")));
-        if (online && powered) {
-            tooltip.add(helper.text(Component.literal("§a◆ 设备在线")));
-        } else if (online) {
-            tooltip.add(helper.text(Component.literal("§e◆ 设备在线 §7(缺少 AE 能量)")));
-        } else {
-            tooltip.add(helper.text(Component.literal("§c◆ 设备离线")));
+        tooltip.add(helper.text(Component.translatable("block.gt_shanhai.self_synthesis_chamber")
+                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
+        tooltip.add(helper.text(DShanhaiAENetworkInfoProvider.text(!online ? "offline" : powered ? "online" : "unpowered")));
+        tooltip.add(helper.text(DShanhaiAENetworkInfoProvider.text(data.getBoolean("active") ? "node_active" : "node_inactive")));
+        line(tooltip, helper, "patterns", data.getInt("filled"), data.getInt("slots"), data.getInt("patterns"));
+        line(tooltip, helper, data.getBoolean("busy") ? "returning" : "idle");
+        line(tooltip, helper, data.getBoolean("uploadReady") ? "upload_ready"
+                : data.getBoolean("hasEmpty") ? "upload_inactive" : "upload_full");
+        line(tooltip, helper, "group", Component.translatable(TEXT + "multiblock"));
+        if (data.contains("typeIds", Tag.TAG_LIST)) {
+            var types = Component.empty();
+            for (Tag typeId : data.getList("typeIds", Tag.TAG_STRING)) {
+                if (!types.getSiblings().isEmpty()) types.append(" / ");
+                String id = typeId.getAsString();
+                types.append(SelfSynthesisUpload.RECIPE_TYPE_ID.equals(id)
+                        ? Component.translatable(TEXT + "multiblock") : Component.literal(displayName(id)));
+            }
+            if (data.getInt("hiddenTypes") > 0) types.append(Component.translatable(TEXT + "additional_types", data.getInt("hiddenTypes")));
+            if (!types.getSiblings().isEmpty()) line(tooltip, helper, "types", types);
+        } else if (!data.getString("types").isEmpty()) {
+            line(tooltip, helper, "types", data.getString("types"));
         }
-        tooltip.add(helper.text(Component.literal(data.getBoolean("active")
-                ? "§a◆ AE 节点: 活跃"
-                : "§8◆ AE 节点: 未激活")));
-        tooltip.add(helper.text(Component.literal("§7◆ 样板: §f" + data.getInt("filled")
-                + "/" + data.getInt("slots")
-                + " §7有效 §f" + data.getInt("patterns"))));
-        tooltip.add(helper.text(Component.literal(data.getBoolean("busy")
-                ? "§e◆ 发配: 正在退回本网"
-                : "§a◆ 发配: 空闲")));
-        String upload;
-        if (data.getBoolean("uploadReady")) {
-            upload = "§a◆ 上传: 有空槽";
-        } else if (!data.getBoolean("hasEmpty")) {
-            upload = "§c◆ 上传: 样板已满";
-        } else {
-            upload = "§c◆ 上传: 节点未激活";
-        }
-        tooltip.add(helper.text(Component.literal(upload)));
-        tooltip.add(helper.text(Component.literal("§7◆ 分组: §d" + data.getString("group"))));
-        String types = data.getString("types");
-        if (types != null && !types.isEmpty()) {
-            tooltip.add(helper.text(Component.literal("§7◆ 样板类型: §f" + types)));
-        }
+    }
+
+    private static void line(ITooltip tooltip, IElementHelper helper, String key, Object... args) {
+        tooltip.add(helper.text(Component.translatable(TEXT + key, args)));
     }
 
     private static SelfSynthesisChamberPartMachine getMachine(BlockAccessor accessor) {

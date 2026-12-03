@@ -58,6 +58,7 @@ internal class StellarResearchCanvas {
     private var focusOnRefresh = true
     enum class Scope { ALL, LOCAL, STAGE, PREREQUISITES, AVAILABLE }
     var scope = Scope.ALL
+    var showAllLinks = false
     var statusFilter: Status? = null
     var graph = StellarResearchGraph(CompoundTag())
         private set
@@ -182,7 +183,7 @@ internal class StellarResearchCanvas {
     fun expandModules(boxes: Map<StellarResearchSystems.Module, ResearchArea>, now: Long) {
         if (boxes.isEmpty() || graph.nodes.size > 500 || StarLifterTerminalView.reducedMotion()) return
         moduleOrigins = buildMap {
-            for (node in graph.nodes) boxes[StellarResearchSystems.forEffect(node.tech.effect(), node.promotes)]?.let { put(node.id, it) }
+            for (node in graph.nodes) boxes[StellarResearchSystems.forEffect(node.effect, node.promotes)]?.let { put(node.id, it) }
         }
         moduleStarted = now
         moduleProgress = 0.0
@@ -208,11 +209,11 @@ internal class StellarResearchCanvas {
     fun researchPlan(): Plan {
         planned?.let { return it }
         val node = graph.byId[selected] ?: return Plan(emptySet(), emptyList(), BigInteger.ZERO)
-        val gates = graph.stages.filter { it.value > activeStage && it.value <= node.tech.stage() && it.value > 0 }
+        val gates = graph.stages.filter { it.value > activeStage && it.value <= node.stage && it.value > 0 }
         val technologies = buildSet {
             for (gate in gates) addAll(graph.ancestry(gate.prerequisite))
             addAll(path)
-            removeAll { level(it) > 0 && (it != selected || node.tech.growth() == 0) }
+            removeAll { level(it) > 0 && (it != selected || node.growth == 0) }
             if (status(node.id) == Status.CAPPED) remove(node.id)
         }
         val cost = technologies.fold(BigInteger.ZERO) { total, id -> total + cost(id) } +
@@ -220,11 +221,35 @@ internal class StellarResearchCanvas {
         return Plan(technologies, gates, cost).also { planned = it }
     }
 
-    fun refresh(evolution: CompoundTag, research: CompoundTag) {
+    private var certification: CompoundTag? = null
+    private var certificateStates = CompoundTag()
+    private var observedCertificate = ""
+    private var observedCertificateState: StellarEngineeringCertification.State? = null
+    private var certificatePulseAt = Long.MIN_VALUE
+
+    fun observeCertification(now: Long): StellarEngineeringCertification.State? {
+        val id = selected.takeIf { graph.byId[it]?.engineeringNode == true }.orEmpty()
+        val state = if (id.isEmpty()) null else certificate(id)
+        val changed = id == observedCertificate && state != observedCertificateState
+        if (id != observedCertificate) certificatePulseAt = Long.MIN_VALUE
+        if (changed && state == StellarEngineeringCertification.State.CERTIFIED) certificatePulseAt = now
+        observedCertificate = id
+        observedCertificateState = state
+        return state.takeIf { changed }
+    }
+
+    fun certificationPulse(id: String, now: Long): Double? =
+        if (id == observedCertificate && certificatePulseAt != Long.MIN_VALUE && now - certificatePulseAt in 0..900)
+            (now - certificatePulseAt) / 900.0 else null
+
+    @JvmOverloads
+    fun refresh(evolution: CompoundTag, research: CompoundTag, certificates: CompoundTag = EMPTY_CERTIFICATES) {
         if (!evolution.contains("research") || !research.contains("levels")) return
         val state = Requirements(evolution.getInt("stage"), evolution.getInt("operating"), evolution.getLong("parallelCap"),
             evolution.getLong("theoretical"), evolution.getString("research").toBigInteger())
-        if (requirements == state && research === researchSource) return
+        if (requirements == state && research === researchSource && certification === certificates) return
+        certification = certificates
+        certificateStates = certificates.getCompound("states")
         val nextLevels = research.getCompound("levels")
         if (research !== researchSource) {
             queued = research.getList("queue", Tag.TAG_COMPOUND.toInt()).mapTo(HashSet()) { (it as CompoundTag).getString("id") }
@@ -232,9 +257,10 @@ internal class StellarResearchCanvas {
         }
         if (requirements == null || nextLevels != levels) {
             levels = nextLevels
-            costs = graph.nodes.associate { node ->
-                node.id to if (node.tech.growth() == 0 && level(node.id) > 0) BigInteger.ZERO else node.tech.cost(level(node.id), 1)
-            }
+            costs = graph.nodes.mapNotNull { node ->
+                val tech = node.tech ?: return@mapNotNull null
+                node.id to if (node.growth == 0 && level(node.id) > 0) BigInteger.ZERO else tech.cost(level(node.id), 1)
+            }.toMap()
         }
         researchSource = research
         requirements = state
@@ -246,9 +272,9 @@ internal class StellarResearchCanvas {
         for (node in graph.nodes) {
             val stats = counts[node.branch.ordinal]
             stats[0]++
-            if (level(node.id) > 0 && node.tech.growth() == 0) stats[1]++
+            if (level(node.id) > 0 && node.growth == 0) stats[1]++
             if (status(node.id).available) stats[2]++
-            if (level(node.id) > 0) completed++
+            if (!node.engineeringNode && level(node.id) > 0) completed++
         }
         totals = StellarResearchGraph.Branch.entries.associateWith {
             val values = counts[it.ordinal]
@@ -285,7 +311,7 @@ internal class StellarResearchCanvas {
         selectedState?.let { return it }
         val node = graph.byId[selected] ?: return null
         val state = requirements ?: return null
-        val tech = node.tech
+        val tech = node.tech ?: return null
         val level = level(node.id)
         val cost = costs[node.id] ?: BigInteger.ZERO
         val status = status(node.id)
@@ -298,25 +324,38 @@ internal class StellarResearchCanvas {
     }
 
     fun status(id: String) = statuses[id] ?: Status.STAGE
-    fun level(id: String) = levels.getInt(id)
+    fun certificate(id: String): StellarEngineeringCertification.State =
+        StellarEngineeringCertification.State.entries[certificateStates.getByte(id).toInt()]
+    fun tasks(id: String) = researchSource?.getCompound("tasks")?.getList(id, Tag.TAG_COMPOUND.toInt()).orEmpty()
+        .filterIsInstance<CompoundTag>()
+    fun level(id: String) = if (certificateStates.contains(id)) {
+        if (certificate(id) == StellarEngineeringCertification.State.CERTIFIED) 1 else 0
+    } else levels.getInt(id)
     fun queued(id: String) = id in queued
     fun cost(id: String): BigInteger = costs[id] ?: BigInteger.ZERO
     fun statistics(branch: StellarResearchGraph.Branch) = totals[branch] ?: Triple(0, 0, 0)
 
     private fun status(node: StellarResearchGraph.Node, state: Requirements): Status = when {
-        node.tech.growth() == 0 && level(node.id) > 0 -> Status.COMPLETE
-        state.stage < node.tech.stage() -> Status.STAGE
-        state.operating < node.tech.stage() -> Status.STRUCTURE
-        node.tech.prerequisites().any { level(it) == 0 } -> Status.DEPENDENCIES
+        node.engineeringNode -> when (certificate(node.id)) {
+            StellarEngineeringCertification.State.CERTIFIED -> Status.COMPLETE
+            StellarEngineeringCertification.State.INVALIDATED, StellarEngineeringCertification.State.FAILED -> Status.STRUCTURE
+            StellarEngineeringCertification.State.AVAILABLE -> Status.AVAILABLE
+            else -> Status.STAGE
+        }
+        node.growth == 0 && level(node.id) > 0 -> Status.COMPLETE
+        state.stage < node.stage -> Status.STAGE
+        state.operating < node.stage -> Status.STRUCTURE
+        node.dependencies.any { level(it) == 0 } -> Status.DEPENDENCIES
+        tasks(node.id).any { it.getBoolean("blocking") } -> Status.DEPENDENCIES
         level(node.id) == Int.MAX_VALUE || useful(node, state) == 0 -> Status.CAPPED
         (costs[node.id] ?: BigInteger.ZERO) > state.balance -> Status.POINTS
-        node.tech.growth() == 0 -> Status.AVAILABLE
+        node.growth == 0 -> Status.AVAILABLE
         else -> Status.REPEATABLE
     }
 
     private fun useful(node: StellarResearchGraph.Node, state: Requirements) =
-        if (node.tech.growth() > 0 && node.tech.effect() == "parallel")
-            StellarEvolutionProgress.usefulParallelLevels(state.potential, state.cap, node.tech.bonus())
+        if (node.growth > 0 && node.effect == "parallel")
+            StellarEvolutionProgress.usefulParallelLevels(state.potential, state.cap, checkNotNull(node.tech).bonus())
         else Int.MAX_VALUE
 
     fun drawPreview(g: GuiGraphics, sx: Int, sy: Int, shift: Int, end: Int, mx: Int, my: Int, pending: String) {
@@ -529,6 +568,8 @@ internal class StellarResearchCanvas {
         return search.keyPressed(key, scan, modifiers)
     }
 
+    fun searchText(): String = search.value
+
     fun typed(codePoint: Char, modifiers: Int) = search.isFocused && search.charTyped(codePoint, modifiers)
 
     fun close() {
@@ -569,9 +610,9 @@ internal class StellarResearchCanvas {
         } else {
             val group = graph.nodes.filter { it.branch == value }
             if (group.isNotEmpty()) {
-                val target = group.firstOrNull { it.tech.stage() == activeStage && status(it.id).available }
-                    ?: group.firstOrNull { it.tech.stage() == activeStage }
-                    ?: group.minBy { kotlin.math.abs(it.tech.stage() - activeStage) }
+                val target = group.firstOrNull { it.stage == activeStage && status(it.id).available }
+                    ?: group.firstOrNull { it.stage == activeStage }
+                    ?: group.minBy { kotlin.math.abs(it.stage - activeStage) }
                 select(target.id)
                 camera.focus(target.x, target.y, RESEARCH_SCALE)
             }
@@ -587,8 +628,8 @@ internal class StellarResearchCanvas {
 
     fun focusResearch(immediate: Boolean = false, preferred: String = "") {
         val current = graph.stageNodes(activeStage)
-        val target = graph.byId[preferred] ?: current.firstOrNull { status(it.id).available && it.promotes == 0 }
-            ?: current.firstOrNull { status(it.id) == Status.POINTS && it.promotes == 0 }
+        val target = graph.byId[preferred] ?: current.firstOrNull { !it.engineeringNode && status(it.id).available && it.promotes == 0 }
+            ?: current.firstOrNull { !it.engineeringNode && status(it.id) == Status.POINTS && it.promotes == 0 }
             ?: graph.landmark(activeStage) ?: graph.byId[selected] ?: return
         if (preferred.isEmpty()) {
             branch = null
@@ -672,8 +713,8 @@ internal class StellarResearchCanvas {
         if (graph.view != StellarResearchGraph.View.ENGINEERING) return true
         return when (scope) {
             Scope.ALL -> true
-            Scope.LOCAL -> node.id in forward || node.id in graph.byId[selected]?.tech?.prerequisites().orEmpty()
-            Scope.STAGE -> node.tech.stage() == graph.byId[selected]?.tech?.stage()
+            Scope.LOCAL -> node.id in forward || node.id in graph.byId[selected]?.dependencies.orEmpty()
+            Scope.STAGE -> node.stage == graph.byId[selected]?.stage
             Scope.PREREQUISITES -> node.id in path
             Scope.AVAILABLE -> status(node.id).available
         }
@@ -697,11 +738,20 @@ internal class StellarResearchCanvas {
     }
 
     companion object {
+        private val EMPTY_CERTIFICATES = CompoundTag()
         private const val RESEARCH_SCALE = 1.28
         fun previewArea(bottom: Int) = ResearchArea(8.0, 61.0, 153.0, bottom.toDouble())
 
         fun name(id: String): Component =
-            Component.translatableWithFallback(StarLifterTerminal.TEXT + "evolution.tech." + id, id.replace('_', ' '))
+            if (id.substringAfterLast('_').toIntOrNull() != null &&
+                (id.startsWith("certification_") || id.startsWith("advancement_") || id.startsWith("permission_") || id.startsWith("cert_"))) {
+                val number = id.substringAfterLast('_').toInt()
+                val type = id.substringBeforeLast('_')
+                val rank = StellarEvolutionCommands.stageName(number)
+                if (type.startsWith("cert_")) Component.translatable(StarLifterTerminal.TEXT + "evolution.cert.role",
+                    Component.translatable(StarLifterTerminal.TEXT + "evolution.engineering.role." + type.removePrefix("cert_")), rank)
+                else Component.translatable(StarLifterTerminal.TEXT + "evolution.cert." + type, rank)
+            } else Component.translatableWithFallback(StarLifterTerminal.TEXT + "evolution.tech." + id, id.replace('_', ' '))
 
         fun label(key: String, vararg values: Any): Component =
             Component.translatable(StarLifterTerminal.TEXT + "evolution.tree." + key, *values)

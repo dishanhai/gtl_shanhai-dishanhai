@@ -28,6 +28,7 @@ internal class KnowledgeConnectionsScreen(private val entries: List<Entry>, head
     private var offset = 0
 
     override fun init() {
+        font = KnowledgeTypography.font
         val current = entries[entry]
         if (menu != null) {
             initMenu(current, menu)

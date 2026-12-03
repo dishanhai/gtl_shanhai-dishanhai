@@ -19,6 +19,8 @@ public final class ShanhaiLoadingPreferences {
     private static boolean startup = true;
     private static boolean world = true;
     private static boolean reduceMotion;
+    private static boolean worldDetails;
+    private static boolean announcementAnimation = true;
     private static boolean profiling = true;
     private static boolean sampling = true;
     private static boolean asyncWorldData = true;
@@ -33,6 +35,8 @@ public final class ShanhaiLoadingPreferences {
     static synchronized GenesisSettings genesis() { load(); return genesis; }
     public static synchronized boolean world() { load(); return world; }
     public static synchronized boolean reduceMotion() { load(); return reduceMotion; }
+    public static synchronized boolean worldDetails() { load(); return worldDetails; }
+    public static synchronized boolean announcementAnimation() { load(); return announcementAnimation; }
     public static synchronized boolean profiling() { load(); return profiling; }
     public static synchronized boolean sampling() { load(); return sampling; }
     public static synchronized boolean asyncWorldData() { load(); return asyncWorldData; }
@@ -65,6 +69,8 @@ public final class ShanhaiLoadingPreferences {
     public static synchronized void setStartup(boolean value) { load(); startup = value; save(); }
     public static synchronized void setWorld(boolean value) { load(); world = value; save(); }
     public static synchronized void setReduceMotion(boolean value) { load(); reduceMotion = value; save(); }
+    public static synchronized void setWorldDetails(boolean value) { load(); worldDetails = value; save(); }
+    public static synchronized void setAnnouncementAnimation(boolean value) { load(); announcementAnimation = value; save(); }
     public static synchronized void setProfiling(boolean value) { load(); profiling = value; save(); }
     public static synchronized void setSampling(boolean value) { load(); sampling = value; save(); }
     public static synchronized void setAsyncWorldData(boolean value) { load(); asyncWorldData = value; save(); }
@@ -81,6 +87,8 @@ public final class ShanhaiLoadingPreferences {
             startup = !json.has("startup") || json.get("startup").getAsBoolean();
             world = !json.has("world") || json.get("world").getAsBoolean();
             reduceMotion = json.has("reduceMotion") && json.get("reduceMotion").getAsBoolean();
+            worldDetails = json.has("worldDetails") && json.get("worldDetails").getAsBoolean();
+            announcementAnimation = !json.has("announcementAnimation") || json.get("announcementAnimation").getAsBoolean();
             profiling = !json.has("profiling") || json.get("profiling").getAsBoolean();
             sampling = !json.has("sampling") || json.get("sampling").getAsBoolean();
             asyncWorldData = !json.has("asyncWorldData") || json.get("asyncWorldData").getAsBoolean();
@@ -98,6 +106,8 @@ public final class ShanhaiLoadingPreferences {
             LogManager.getLogger("gt_shanhai:loading").warn("山海載入動畫設定讀取失敗，使用預設值", error);
             startup = world = true;
             reduceMotion = false;
+            worldDetails = false;
+            announcementAnimation = true;
             profiling = true;
             sampling = true;
             asyncWorldData = true;
@@ -113,6 +123,8 @@ public final class ShanhaiLoadingPreferences {
         json.addProperty("startup", startup);
         json.addProperty("world", world);
         json.addProperty("reduceMotion", reduceMotion);
+        json.addProperty("worldDetails", worldDetails);
+        json.addProperty("announcementAnimation", announcementAnimation);
         json.addProperty("profiling", profiling);
         json.addProperty("sampling", sampling);
         json.addProperty("asyncWorldData", asyncWorldData);

@@ -1,7 +1,9 @@
 #version 150
 
 #moj_import <fog.glsl>
-#moj_import <gt_shanhai:stellar_photosphere.glsl>
+#moj_import <gt_shanhai:stellar_radiance.glsl>
+#moj_import <gt_shanhai:stellar_plasma_field.glsl>
+#moj_import <gt_shanhai:stellar_corona.glsl>
 #moj_import <gt_shanhai:star_lifter_collectors.glsl>
 
 in vec3 localPosition;
@@ -9,30 +11,25 @@ in vec2 uv;
 in vec4 tint;
 in float vertexDistance;
 
+uniform sampler2D Blackbody;
 uniform vec3 EyeLocal;
 uniform float PlasmaPhase;
-uniform vec3 SurfaceDrift;
-uniform vec3 CoronaDrift;
-uniform vec4 Activity;
-uniform vec4 Rig, Wave, Nodes;
+uniform float StellarAge;
+uniform vec4 Activity, Rig, Wave, Nodes;
 uniform float EngineeringTier;
-uniform vec3 SpectralColor;
-uniform float SurfaceDetail;
+uniform vec4 StellarThermal, StellarConvection, StellarLimb, StellarMagnetism, StellarInspectionColor;
+uniform vec4 StellarContinuum, StellarLines;
+uniform float StellarLinear, SurfaceDetail;
+uniform float SurfaceRelief;
 uniform mat4 CollectorFrame;
 uniform float ContactAngle;
 uniform float ReserveFraction;
-uniform vec3 Field; // containment, stored EU, production progress
+uniform vec3 Field;
 uniform float ObservationExposure;
-uniform float FogStart;
-uniform float FogEnd;
+uniform float FogStart, FogEnd;
 uniform vec4 FogColor;
 
 out vec4 fragColor;
-
-vec3 expose(vec3 color) {
-    vec3 radiance = color * ObservationExposure;
-    return radiance / (1.0 + .52 * max(max(radiance.r, radiance.g), radiance.b));
-}
 
 float collectorHeating(vec3 local) {
     if (Activity.x <= .46) return 0.0;
@@ -52,95 +49,96 @@ float collectorHeating(vec3 local) {
     return (halo * .44 + ripple * .42) * wake * (1.0 + Activity.y * .32);
 }
 
-vec3 reserveColor(vec3 color) {
-    vec3 cooled = vec3(color.r * .83 + color.b * .09, color.g * .66, color.b * .94);
-    return mix(cooled, color, ReserveFraction);
+vec3 thermalEmission(float logTemperature) {
+    float release = smoothstep(.018, .16, logTemperature);
+    vec3 core = mix(StellarContinuum.rgb, vec3(1.0, .988, .954), release);
+    if (StellarThermal.x == 0.0) {
+        // Fictional continuum: overlapping white and gold components with their own field response.
+        return core * exp2(2.9 * logTemperature);
+    }
+    float logY;
+    // The visible continuum can form above the effective photosphere in an absorbing envelope.
+    vec3 rgb = stellarBlackbody(Blackbody, StellarThermal.x * exp2(logTemperature - StellarLimb.w), logY);
+    return mix(rgb * clamp(exp2((logY - StellarThermal.w) * .60), .48, 1.84),
+            core * exp2(2.9 * logTemperature), StellarContinuum.a);
 }
 
-float surfaceHeat(vec3 normal, out float coolLane) {
-    float spin = PlasmaPhase + .28 * normal.y;
-    vec3 field = normal;
-    field.xz = mat2(cos(spin), -sin(spin), sin(spin), cos(spin)) * field.xz;
-    float circulation = noise(field * 5.5 + .65 * SurfaceDrift);
-    vec3 cells = field * 21.0 + circulation * 3.3 + SurfaceDrift * .83;
-    float cell = noise(cells);
-    float lane = smoothstep(.16, .42, abs(cell - .5));
-    vec3 grains = field * 73.0 - 1.17 * SurfaceDrift + cell * 1.9;
-    float grainWidth = max(length(dFdx(grains)), length(dFdy(grains)));
-    float grainGain = (1.0 - smoothstep(.45, 1.22, grainWidth)) * smoothstep(0.0, .85, SurfaceDetail);
-    float grain = grainGain > .005 ? (noise(grains) - .5) * grainGain : 0.0;
-    float region = smoothstep(.53, .78, circulation) * (.58 + .42 * cos(5.0 * PlasmaPhase + field.x * 8.0));
-    coolLane = lane * (.48 + .52 * circulation);
-    return .28 + .39 * cell + .32 * circulation + .21 * grain + .12 * region - .19 * coolLane;
-}
+vec3 photosphere(vec3 n) {
+    float mu = clamp(dot(n, normalize(EyeLocal - localPosition)), 0.0, 1.0);
+    float lat = n.y;
+    float phase = PlasmaPhase;
+    float spin = mod(StellarAge * (.00604 - .00167 * lat * lat * StellarConvection.z), 6.28318530718);
+    vec3 p = n;
+    p.xz = mat2(cos(spin), -sin(spin), sin(spin), cos(spin)) * p.xz;
+    vec3 slowClock = vec3(cos(phase), sin(phase), sin(2.0 * phase));
+    vec3 fastClock = vec3(sin(4.0 * phase), cos(3.0 * phase), sin(5.0 * phase));
+    vec3 clock = mix(slowClock, fastClock, StellarConvection.w);
 
-vec3 photosphere() {
-    vec3 normal = normalize(localPosition);
-    float mu = max(0.0, dot(normal, normalize(EyeLocal - localPosition)));
-    vec3 local = mat3(CollectorFrame) * normal;
-    float contact = collectorHeating(local);
-    // A shallow tangent offset bends the near-limb convection layer around the active intakes.
-    vec3 axis = transpose(mat3(CollectorFrame)) * vec3(0.0, 1.0, 0.0);
-    float shear = Rig.y * pow(1.0 - mu, 3.0) * (contact * .045 + .014 * local.y);
-    vec3 lensedNormal = normalize(normal + (axis - normal * dot(axis, normal)) * shear);
-    float lane;
-    float heat = surfaceHeat(lensedNormal, lane);
-    float center = .55 + .45 * sqrt(mu);
-    float limb = pow(1.0 - mu, 5.0) * (.32 + heat * .32);
-    vec3 hot = mix(SpectralColor, vec3(1.0), smoothstep(.39, .83, heat) * .43);
-    float convection = (.14 + 1.80 * heat * heat) * center;
-    float activity = .81 + .15 * Field.x + .11 * Field.y + .03 * Field.z;
-    vec3 light = hot * convection + SpectralColor * (limb * (.84 - .32 * lane) + contact * (.24 + .28 * heat));
-    return expose(reserveColor(light * activity));
-}
-
-vec4 corona(vec2 p) {
-    float lengthSquared = dot(p, p);
-    if (lengthSquared < (.995 / 1.62) * (.995 / 1.62) || lengthSquared >= 1.0) discard;
-
-    float inverseLength = inversesqrt(lengthSquared);
-    float radius = (1.0 / inverseLength) * 1.62;
-    vec2 direction = p * inverseLength;
-    float altitude = radius - 1.0;
-    vec3 drift = CoronaDrift;
-    float clouds = noise(vec3(direction * 5.5, 0.0) + drift);
-    float shear = sin(9.0 * direction.x + 11.0 * altitude - 5.0 * PlasmaPhase) * exp(-10.0 * altitude);
-    vec2 curl = vec2(-direction.y, direction.x) * shear * (.16 + .44 * Activity.y);
-    float threads = noise(vec3(direction * (18.0 + 13.0 * altitude) + curl, 0.0) - 1.5 * drift);
-    float breath = .5 + .5 * sin(3.0 * PlasmaPhase + 2.0 * direction.x - direction.y);
-    float crest = .025 + .042 * clouds + .044 * threads + .016 * breath;
-    float limb = 1.0 - smoothstep(.004, crest, altitude);
-    float veil = exp(-altitude * (5.6 - 2.1 * clouds)) * (.23 + .16 * threads);
-    float wisps = exp(-altitude * 6.1) * smoothstep(.32, .83, clouds * .55 + threads * .45) * .33;
-    float fade = 1.0 - smoothstep(1.29, 1.62, radius);
-    float angle = atan(direction.y, direction.x);
-    float spiral = 8.0 * angle + altitude * (10.0 + 7.0 * clouds) - 3.0 * PlasmaPhase;
-    float plumes = pow(.5 + .5 * cos(spiral), 7.0) * smoothstep(.015, .075, altitude)
-            * exp(-altitude * 4.8) * (.35 + .65 * threads);
-    // Nested isocontours of one continuous field; derivative-bounded edges stay stable in the distance.
-    float shape = altitude + .016 * cos(angle * 4.0 + 2.0 * PlasmaPhase)
-            + .012 * Activity.y * sin(angle * 9.0 - 3.0 * PlasmaPhase);
-    float contourWidth = max(.005, fwidth(shape));
-    float charge = max(smoothstep(.48, .96, Rig.y), Rig.x * .6);
-    float boundary = 1.0 - smoothstep(contourWidth, 2.4 * contourWidth, abs(shape - .108 - .028 * charge));
-    float second = 1.0 - smoothstep(contourWidth, 2.8 * contourWidth, abs(shape - .220 - .047 * charge));
-    float rippleRadius = mix(.03, .36, smoothstep(.56, .85, Field.x));
-    float impulse = (1.0 - smoothstep(.79, .85, Field.x)) * smoothstep(.55, .61, Field.x);
-    float wave = 1.0 - smoothstep(.008, .034 + contourWidth, abs(shape - rippleRadius));
-    float fieldGlow = (.30 * boundary + .17 * second) * charge + wave * impulse * .22;
-    float opacity = min(.85, limb * .60 + veil * .63 + wisps * .70 + (.36 + .19 * Activity.y) * plumes + fieldGlow) * fade;
-    vec3 color = SpectralColor * (.52 + .45 * exp(-altitude * 9.0));
-    color = mix(color, mix(SpectralColor, vec3(1.0), .35), limb * .65);
-    color = mix(color, SpectralColor * .82, plumes);
-    color = mix(color, mix(SpectralColor, vec3(1.0), .4), clamp(fieldGlow * 1.45, 0.0, .65));
-    return vec4(reserveColor(color), opacity * mix(.76, .98, ReserveFraction));
+    float pixel = stellarFootprint(p);
+    vec4 circulation = stellarSimplex(p * 3.7 + slowClock * .38);
+    vec3 curl = cross(circulation.yzw, normalize(vec3(.26, .92, .29)));
+    vec3 advected = p + curl * (.053 * StellarConvection.z);
+    advected += .038 * vec3(sin(7.2 * p.y + 2.0 * p.z + clock.x),
+            sin(6.7 * p.z + 3.5 * p.x + clock.y), cos(8.1 * p.x + 2.2 * p.y + clock.z));
+    float macro = circulation.x * stellarBand(pixel * 3.7);
+    float scaled = StellarConvection.x;
+    vec3 convect = advected * scaled + clock * .55;
+    float footprint = stellarFootprint(convect);
+    float flow = stellarFbm(convect * vec3(.77, .52, .77), fastClock * .41, footprint * .72);
+    float cells = 0.0;
+    float cellGain = StellarConvection.y * smoothstep(.08, .28, StellarConvection.y) * stellarBand(footprint)
+            * (.65 + .35 * clamp(SurfaceDetail, 0.0, 1.0));
+    if (cellGain > .025) {
+        vec2 site = stellarCells(convect, clock);
+        float boundary = smoothstep(.02, .28 + .30 * footprint, site.y - site.x);
+        float upflow = 1.0 - smoothstep(.20, .84, site.x);
+        cells = (.56 * boundary + .44 * upflow - .54) * cellGain;
+    }
+    float grainPixel = footprint * 3.1;
+    float micro = 0.0;
+    float fine = stellarBand(grainPixel) * smoothstep(.08, 1.1, SurfaceDetail);
+    if (fine > .005) micro = .12 * stellarNoise(convect * 3.1 + fastClock + vec3(flow * .31)) * fine;
+    float belt = 1.0 - smoothstep(.20, .68, abs(p.y + .15 * flow));
+    float active = smoothstep(.45, .73, macro + .21 * flow) * belt * StellarMagnetism.w;
+    float contained = StellarMagnetism.z * sin(18.0 * p.y + 5.0 * p.z + 6.0 * flow)
+            * (.46 + .54 * cos(3.0 * phase + 4.0 * macro)) * stellarBand(pixel * 18.0);
+    float eventPhase = .5 + .5 * cos(5.0 * phase + (5.0 + 12.0 * StellarMagnetism.y) * macro);
+    float flare = active * pow(eventPhase, 7.0) * (1.0 + .20 * Activity.y);
+    float contact = collectorHeating(mat3(CollectorFrame) * n);
+    float thermal = .54 * macro + .72 * flow + 1.42 * cells + micro + .37 * contained
+            + 1.65 * flare - .32 * active + .28 * contact;
+    float temperature = StellarThermal.z * thermal - .073 * (1.0 - ReserveFraction);
+    float limb = 1.0 - StellarLimb.x * (1.0 - mu) - StellarLimb.y * (1.0 - mu) * (1.0 - mu);
+    vec3 spectrum = thermalEmission(temperature);
+    float rim = pow(1.0 - mu, 4.0) * StellarLimb.z;
+    spectrum += StellarLines.rgb * rim * (.66 + .34 * flow);
+    float contrast = 1.0 + .22 * macro + .21 * flow + .49 * cells + .14 * contained;
+    return spectrum * (StellarThermal.y * limb * contrast * mix(.68, 1.0, ReserveFraction))
+            + thermalEmission(.13 + temperature) * (.76 * flare + .13 * contact + .13 * Field.y * rim);
 }
 
 void main() {
-    if (uv.x < 1.0) {
-        fragColor = linear_fog(vec4(photosphere(), 1.0), vertexDistance, FogStart, FogEnd, FogColor);
+    bool surface = uv.x < 1.0;
+    float fog = linear_fog_fade(vertexDistance, FogStart, FogEnd);
+    float surfaceContact = 0.0;
+    vec4 light;
+    if (surface) {
+        vec3 photosphericLight = photosphere(normalize(localPosition));
+        photosphericLight = mix(photosphericLight, StellarInspectionColor.rgb * dot(photosphericLight, STELLAR_LUMA),
+                StellarInspectionColor.a);
+        light = vec4(mix(stellarDecode(FogColor.rgb), photosphericLight, fog), 1.0);
     } else {
-        fragColor = corona(vec2(uv.x - 2.0, uv.y) * 2.0 - 1.0) * tint;
-        fragColor.a *= linear_fog_fade(vertexDistance, FogStart, FogEnd) * ObservationExposure;
+        light = coronaVolume(localPosition.xy, surfaceContact) * fog * tint.a;
     }
+    vec3 radiance = light.rgb * ObservationExposure;
+    vec3 color = radiance;
+    if (StellarLinear < .5) {
+        vec3 mapped = stellarToneMap(radiance);
+        // The LDR destination photosphere has already gone through the exposure shoulder.
+        // Across that disk, approximate the remaining display headroom with a small linear increment.
+        color = mix(stellarEncode(mapped), mapped * .095, CoronaQuality.z < .5 ? surfaceContact : 0.0);
+        color = clamp(color + stellarDither(gl_FragCoord.xy)
+                * smoothstep(0.0, .025, dot(color, STELLAR_LUMA)) / 255.0, 0.0, 1.0);
+    }
+    fragColor = vec4(color, light.a);
 }

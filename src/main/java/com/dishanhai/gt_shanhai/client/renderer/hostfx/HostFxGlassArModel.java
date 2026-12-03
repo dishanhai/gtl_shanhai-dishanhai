@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuArStatus;
+import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreMachine.MonitorWork;
 
 /**
  * 山海歸墟 AR 的純 Java 內容模型：輸入快照，輸出文字與平面圖元。
@@ -166,6 +167,7 @@ public final class HostFxGlassArModel {
      * {@code GuixuVisionCoreMachine} 填一份；离线探针也填这个（⇒ 产品代码与判据用同一个入口）。
      */
     public static final class State {
+        MonitorWork work = MonitorWork.UNKNOWN;
         /** 山海：缺失狀態必須保持 UNKNOWN，不以客戶端預設值代替。 */
         public GuixuArStatus status = GuixuArStatus.UNKNOWN;
         /** 本幀依相機觀察側選定的唯一繪製面。 */
@@ -402,14 +404,20 @@ public final class HostFxGlassArModel {
         public final float y;
         public final String text;
         public final int argb;
+        public final float scale;
 
         Txt(int zone, int slot, float x, float y, String text, int argb) {
+            this(zone, slot, x, y, text, argb, 1);
+        }
+
+        Txt(int zone, int slot, float x, float y, String text, int argb, float scale) {
             this.zone = zone;
             this.slot = slot;
             this.x = x;
             this.y = y;
             this.text = text;
             this.argb = argb;
+            this.scale = scale;
         }
     }
 
@@ -842,7 +850,7 @@ public final class HostFxGlassArModel {
      * <p>🔴 <b>拿不到的数是 {@code --}</b>（{@link State} 里 {@code <0} / {@code null}），
      * 进度条也只画空槽，<b>不画一条满格的假进度</b>。
      */
-    private static void buildHost(State st, List<Prim> prims, List<Txt> texts) {
+    static void buildHost(State st, List<Prim> prims, List<Txt> texts) {
         final int z = Z_HOST;
         final HostFxGlassArPanel.Zone zo = HostFxGlassArPanel.ZONE_HOST;
         final float xa = px(zo.u + HostFxGlassArPanel.HOST_COL_A_U);

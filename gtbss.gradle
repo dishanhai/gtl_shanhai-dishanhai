@@ -7,7 +7,8 @@ def stageToolJava = tasks.register('stageGTStructureToolJava', Sync) {
         include 'com/dishanhai/gt_shanhai/api/structure/GTStructure.java',
                 'com/dishanhai/gt_shanhai/api/structure/GTStructureBinary.java',
                 'com/dishanhai/gt_shanhai/api/structure/GTStructureCache.java',
-                'com/dishanhai/gt_shanhai/api/structure/GTStructureNative.java'
+                'com/dishanhai/gt_shanhai/api/structure/GTStructureNative.java',
+                'com/dishanhai/gt_shanhai/api/structure/GTStructureMb.java'
     }
     into toolJava
 }
@@ -23,7 +24,8 @@ dependencies {
 }
 
 def resourcesRoot = file('src/main/resources')
-def structures = fileTree(resourcesRoot) { include 'assets/*/multiblock/**/*.json' }
+def structureSources = ['assets/*/multiblock/**/*.json', 'assets/*/multiblock/**/*.mb']
+def structures = fileTree(resourcesRoot) { include structureSources }
 def legacyStarLifter = 'assets/gtladditions/structures/multiblock/star_lifter.bin'
 def generated = layout.buildDirectory.dir('gtbss/resources')
 def nativeRoot = file('native/gtbss')
@@ -74,8 +76,6 @@ def compileStructures = tasks.register('compileGTStructures', JavaExec) {
     toolkit(delegate, 'compile')
     if (buildCli) dependsOn nativeBuild
     inputs.property('backend', backend)
-    inputs.files(fileTree(resourcesRoot) { include legacyStarLifter })
-            .withPathSensitivity(PathSensitivity.RELATIVE)
     if (compiler != null) inputs.file(compiler).withPathSensitivity(PathSensitivity.NONE)
     outputs.dir(generated)
     outputs.cacheIf { true }
@@ -119,7 +119,19 @@ tasks.named('check') { dependsOn verifyStructures }
 
 tasks.named('processResources') {
     dependsOn compileStructures
+    exclude(structureSources + legacyStarLifter)
     from(generated) { include '**/*.gtstructure.bin' }
+    doLast {
+        // Upgrading an already built checkout must not retain the previous runtime JSON copies.
+        delete fileTree(destinationDir) { include(structureSources + legacyStarLifter) }
+    }
+}
+tasks.withType(Jar).configureEach {
+    if (name in ['jar', 'devJar', 'sourcesJar']) exclude(structureSources + legacyStarLifter)
+}
+// The old GTL format is only a regression fixture, not a runtime resource.
+tasks.named('processTestResources') {
+    from(resourcesRoot) { include legacyStarLifter }
 }
 
 if (bundled) {
@@ -143,31 +155,6 @@ if (bundled) {
         from(nativeResources) {
             include "META-INF/gtbss/native/$platform-$arch/${library.get().asFile.name}",
                     "META-INF/gtbss/native/$platform-$arch/${library.get().asFile.name}.sha256"
-        }
-    }
-}
-
-def releaseMode = providers.gradleProperty('gtStructurePackaging').getOrElse('AUTO').toUpperCase(Locale.ROOT)
-if (!(releaseMode in ['AUTO', 'JSON_ONLY', 'JSON_AND_BIN', 'BIN_ONLY'])) {
-    throw new GradleException("Unknown gtStructurePackaging: $releaseMode")
-}
-def bundledStructures = ['assets/gt_shanhai/multiblock/primordial_omega_engine',
-                         'assets/gt_shanhai/multiblock/primordial_omega_engine_module',
-                         'assets/gt_shanhai/multiblock/guixu_vision_core']
-def migrated = ['assets/gt_shanhai/multiblock/aetherophasic_engine', 'assets/gt_shanhai/multiblock/star_lifter'] +
-        bundledStructures
-def bundledBinaries = bundledStructures.collect { it + '.gtstructure.bin' }
-tasks.named('jar') {
-    inputs.property('gtStructurePackaging', releaseMode)
-    exclude legacyStarLifter
-    if (releaseMode == 'JSON_ONLY') exclude '**/*.gtstructure.bin'
-    if (releaseMode == 'BIN_ONLY') migrated.each { exclude it + '.json' }
-    if (releaseMode == 'AUTO') {
-        def selection = generated.map { it.file('.auto-binary') }
-        inputs.file(selection)
-        exclude { item ->
-            item.path.endsWith('.gtstructure.bin') && !(item.path in bundledBinaries)
-                    && !selection.get().asFile.readLines('UTF-8').contains(item.path)
         }
     }
 }

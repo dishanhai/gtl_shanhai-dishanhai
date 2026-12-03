@@ -49,9 +49,9 @@ class GuixuArTextFaceTest {
         assertFalse(draw.contains("for (int face"), "同一觀察點不可同時提交正反字形");
         assertTrue(draw.contains("final int face = model.textFace"));
         assertTrue(draw.indexOf("textPlaneX(face)") < draw.indexOf("mulPose("));
-        assertTrue(draw.contains("HostFxGlassArPanel.faceOriginZ(face)"));
+        assertTrue(draw.contains("HostFxGlassArPanel.viewportZ(face, viewport)"));
         String geom = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/client/renderer/hostfx/HostFxGlassArDraw.java"));
-        assertTrue(geom.contains("HostFxGlassArPanel.faceOriginZ(model.textFace)"));
+        assertTrue(geom.contains("HostFxGlassArPanel.viewportZ(model.textFace, viewport)"));
     }
 
     @Test void faceSeparationMovesAlongTheWallNormalInsteadOfOnePixelAcrossTheGlyph() {

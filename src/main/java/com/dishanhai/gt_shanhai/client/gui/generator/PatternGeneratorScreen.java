@@ -26,7 +26,6 @@ import net.minecraft.nbt.TagParser;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.InteractionHand;
 import java.util.*;
 import java.util.function.Consumer;
@@ -51,7 +50,8 @@ public final class PatternGeneratorScreen extends ScaledScreen {
     private final List<GeneratorGhostSlot> ghosts=new ArrayList<>();
     private final Spring opening=new Spring(Spring.PANEL);
     private final Spring scroll=new Spring(Spring.SCROLL);
-    private final Spring tooltipOpening=new Spring(Spring.PANEL);
+    private final com.dishanhai.sh_better_ui.client.gui.tooltip.TooltipSession tooltipSession =
+            new com.dishanhai.sh_better_ui.client.gui.tooltip.TooltipSession();
     private final SpringTable<String> hover=new SpringTable<>(Spring.HOVER);
     private final SpringTable<String> selection=new SpringTable<>(Spring.HOVER);
     private final SpringTable<String> stagger=new SpringTable<>(Spring.STAGGER);
@@ -374,7 +374,7 @@ public final class PatternGeneratorScreen extends ScaledScreen {
     }
     private static boolean hit(double mx,double my,int x,int y,int w,int h) { return mx>=x && mx<x+w && my>=y && my<y+h; }
     private void setTooltip(String key,List<Component> value) {
-        if (!key.equals(tooltipKey)) { tooltipKey=key; tooltipOpening.snap(0); tooltipOpening.setTarget(1,now()); }
+        tooltipKey=key;
         tooltip=value;
     }
     @Override protected void renderTooltips(GuiGraphics g,int smx,int smy,int mx,int my) {
@@ -391,27 +391,29 @@ public final class PatternGeneratorScreen extends ScaledScreen {
                     topGraphics.fill(left,top+36,left+PANEL_W,top+PANEL_H-36,0x99101928);
                     dropdown.render(this,topGraphics,smx,smy,now(),reduced());
                 } finally { topGraphics.pose().popPose(); }
-            } else if (!tooltip.isEmpty()) drawTooltip(topGraphics,mx,my);
-            else { tooltipKey=""; tooltipOpening.snap(0); }
+            } else drawTooltip(topGraphics,mx,my);
         });
     }
     private void drawTooltip(GuiGraphics g,int mx,int my) {
-        var lines=new ArrayList<FormattedCharSequence>();
-        int maxWidth=Math.max(20,Math.min(360,width-20));
-        for (Component line:tooltip) lines.addAll(font.split(line,maxWidth));
-        int longest=lines.stream().mapToInt(font::width).max().orElse(20),fullHeight=lines.size()*font.lineHeight+10;
-        float fit=Math.min(1f,(height-12f)/Math.max(1,fullHeight));
-        int x=Math.max(4,Math.min(mx+12,width-Math.round((longest+12)*fit)-4));
-        int y=Math.max(4,Math.min(my+12,height-Math.round(fullHeight*fit)-4));
-        float open=spring(tooltipOpening,1,now());
-        g.pose().pushPose();
-        try {
-            g.pose().translate(x,y,600); g.pose().scale(fit,fit,1);
-            GuiRenderUtil.withPanelMotion(g,(longest+12)/2f,fullHeight/2f,open,()-> {
-                g.fill(0,0,longest+12,fullHeight,colors.PANEL_FILL); g.renderOutline(0,0,longest+12,fullHeight,colors.ACCENT);
-                int lineY=5; for (var line:lines) { g.drawString(font,line,6,lineY,colors.TEXT,false); lineY+=font.lineHeight; }
-            });
-        } finally { g.pose().popPose(); }
+        boolean reducedTooltip = reduced() || !com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.tooltipAnimation();
+        if (!minecraft.isWindowActive()) {
+            tooltipSession.clear();
+            return;
+        }
+        if (tooltip.isEmpty()) {
+            tooltipSession.hide(g, now(), reducedTooltip);
+            return;
+        }
+        var type = com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipTypes.ACTION;
+        var theme = com.dishanhai.gt_shanhai.client.gui.ShanhaiTooltips.material(type,
+                com.dishanhai.sh_better_ui.client.gui.tooltip.TooltipSurface.NEUTRAL_ACCENT, width, height);
+        var anchor = new com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipPositionResolver.Rect(mx, my, 1, 1);
+        if (!tooltipSession.show(g, font, tooltipKey, tooltip, () -> tooltip.stream()
+                .map(text -> new com.dishanhai.sh_better_ui.client.gui.tooltip.TooltipContent.Text(text,
+                        com.dishanhai.sh_better_ui.client.gui.tooltip.TooltipContent.Role.DESCRIPTION)).toList(),
+                anchor, List.of(), theme, now(), 0, reducedTooltip)) {
+            g.renderComponentTooltip(font, tooltip, mx, my);
+        }
     }
     @Override protected boolean universalMouseClicked(double mx,double my,int button) {
         if (dropdown!=null) { var popup=dropdown; dropdown=null; if (button==0) popup.click(mx,my); layoutRequested=true; return true; }

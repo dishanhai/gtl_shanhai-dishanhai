@@ -1,18 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="#182435" fill-rule="evenodd">
-  <g id="central_axis">
-    <path d="M512 95 535 136 512 167 489 136Z M512 929 489 888 512 857 535 888Z"/>
-  </g>
-  <g id="outer_frame">
-    <path d="M512 155 753 376 753 647 512 869 271 647 271 376Z M512 224 324 400 324 623 512 800 700 623 700 400Z"/>
-  </g>
-  <g id="core">
-    <path d="M512 326 660 472 626 604 512 710 398 604 364 472Z M512 401 427 484 512 542 597 484Z M488 580 418 532 437 588 488 633Z M536 580 606 532 587 588 536 633Z"/>
-  </g>
-  <g id="primary_orbit">
-    <path d="M129 507 C127 452 195 412 250 389 L250 437 C210 460 179 483 181 510 C183 537 206 561 250 594 L250 654 C181 609 130 558 129 507Z M895 517 C897 572 829 612 774 635 L774 587 C814 564 845 541 843 514 C841 487 818 463 774 430 L774 370 C843 415 894 466 895 517Z"/>
-  </g>
-  <g id="accent" fill="#3d6963">
-    <circle cx="152" cy="388" r="26"/>
-    <circle cx="872" cy="636" r="26"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<g id="structure" data-ink="#E2E9F0" fill="#E2E9F0" stroke="#E2E9F0" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M128 40L192 128L128 216L64 128Z" fill="none" stroke-width="8"/><path d="M24 156L58 89L104 70M232 100L198 167L152 186M33 171L67 181L96 169M223 85L189 75L160 87" fill="none" stroke-width="7"/></g>
+<g id="details" data-ink="#75C9BE" fill="#75C9BE" stroke="#75C9BE" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M42 153L64 113M214 103L192 143M128 53V203M87 128H169" fill="none" stroke-width="2.8"/></g>
+<g id="accent" data-ink="#75C9BE" fill="#75C9BE" stroke="#75C9BE" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M128 87L150 128L128 169L106 128Z" stroke-width="0" fill="#75C9BE" stroke="none"/></g>
 </svg>

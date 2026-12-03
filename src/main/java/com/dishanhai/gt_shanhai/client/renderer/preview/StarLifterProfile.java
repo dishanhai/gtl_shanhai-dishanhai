@@ -41,7 +41,8 @@ public final class StarLifterProfile implements AutoCloseable {
     private final long start;
     private long cpu, gpu = -1;
     private int beginQuery, endQuery;
-    private int draws, vertices, uploadBytes, framebuffers;
+    private int draws, vertices, uploadBytes, framebuffers, cacheHits, cacheMisses;
+    private long attachmentBytes;
 
     private StarLifterProfile(String stage, long start) {
         this.stage = stage;
@@ -51,7 +52,9 @@ public final class StarLifterProfile implements AutoCloseable {
     }
 
     public static StarLifterProfile begin(String stage, boolean gpu) {
-        if (scene == null || (frame % STAGE_STRIDE != 0 && !stage.equals("ResourceUpdate")) || !hasCapacity()) return null;
+        if (scene == null || !hasCapacity()) return null;
+        if (frame % STAGE_STRIDE != 0 && !stage.equals("ResourceUpdate")
+                && !stage.startsWith("Observatory.Target")) return null;
         String name = preview && !stage.equals("ResourceUpdate") ? "UIPreview." + stage : stage;
         var sample = new StarLifterProfile(name, System.nanoTime());
         if (gpu && PENDING.size() < MAX_PENDING && (GL.getCapabilities().OpenGL33 || GL.getCapabilities().GL_ARB_timer_query)) {
@@ -73,12 +76,24 @@ public final class StarLifterProfile implements AutoCloseable {
         }
     }
 
+    static void observatoryCache(int hits, int misses) {
+        try (var sample = begin("Observatory.SurfaceCache", false)) {
+            if (sample == null) return;
+            sample.cacheHits = hits;
+            sample.cacheMisses = misses;
+        }
+    }
+
     public static void mark(String stage) {
         if (scene != null && hasCapacity()) SAMPLES.add(new StarLifterProfile(stage, System.nanoTime()));
     }
 
     static void framebuffer(StarLifterProfile sample) {
         if (sample != null) sample.framebuffers++;
+    }
+
+    static void backgroundStorage(StarLifterProfile sample, long bytes) {
+        if (sample != null) sample.attachmentBytes = bytes;
     }
 
     static void previewStorage(int width, int height, int storageWidth, int storageHeight,
@@ -90,6 +105,7 @@ public final class StarLifterProfile implements AutoCloseable {
         if (scene != null && hasCapacity()) {
             var sample = new StarLifterProfile("StarLifterUI.TargetAllocation", System.nanoTime());
             sample.framebuffers = 1;
+            sample.attachmentBytes = attachmentBytes;
             SAMPLES.add(sample);
         }
     }
@@ -178,13 +194,14 @@ public final class StarLifterProfile implements AutoCloseable {
                          StandardOpenOption.CREATE, StandardOpenOption.WRITE, mode)) {
                 if (!wroteOutput) {
                     gpu.write("scene,metric,kind,ms\n");
-                    raw.write("scene,frame,stage,cpu_ns,gpu_ns,draws,vertices,triangles,upload_bytes,framebuffer_binds,epoch_ns\n");
+                    raw.write("scene,frame,stage,cpu_ns,gpu_ns,draws,vertices,triangles,upload_bytes,framebuffer_binds,epoch_ns,attachment_bytes,cache_hits,cache_misses\n");
                 }
                 for (var s : SAMPLES) {
                     if (s.gpu >= 0) gpu.write(s.sampleScene + ",StarLifter." + s.stage + ",pass," + s.gpu / 1_000_000.0 + "\n");
                     raw.write(s.sampleScene + "," + s.sampleFrame + "," + s.stage + "," + s.cpu + "," + s.gpu + ","
                             + s.draws + "," + s.vertices + "," + s.vertices / 2 + "," + s.uploadBytes + "," + s.framebuffers
-                            + "," + (s.start + EPOCH_OFFSET_NS) + "\n");
+                            + "," + (s.start + EPOCH_OFFSET_NS) + "," + s.attachmentBytes
+                            + "," + s.cacheHits + "," + s.cacheMisses + "\n");
                 }
             }
             wroteOutput = true;

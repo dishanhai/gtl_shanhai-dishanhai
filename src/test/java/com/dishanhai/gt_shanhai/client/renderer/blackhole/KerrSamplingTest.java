@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.blackhole;
 
+import com.dishanhai.gt_shanhai.config.KerrRenderConfig.Effects;
 import com.dishanhai.gt_shanhai.config.KerrRenderConfig.Quality;
 import org.junit.jupiter.api.Test;
 
@@ -7,6 +8,36 @@ import static com.dishanhai.gt_shanhai.config.KerrRenderConfig.Quality.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class KerrSamplingTest {
+    @Test
+    void archiveUpdatesOnlyOneBodyAndAlternatesWhenBothAreDue() {
+        assertEquals(0, GuixuArchiveOptics.pickLayer(false, false, true));
+        assertEquals(1, GuixuArchiveOptics.pickLayer(true, false, true));
+        assertEquals(2, GuixuArchiveOptics.pickLayer(false, true, false));
+        assertEquals(1, GuixuArchiveOptics.pickLayer(true, true, false));
+        assertEquals(2, GuixuArchiveOptics.pickLayer(true, true, true));
+    }
+
+    @Test
+    void heavyEffectsAreOptIn() {
+        var defaults = Effects.DEFAULT;
+        assertFalse(defaults.rayTracing());
+        assertFalse(defaults.hdrSampling());
+        assertFalse(defaults.highResolutionSampling());
+        assertFalse(defaults.useHdrPasses());
+        assertTrue(new Effects(true, true, false).useHdrPasses());
+        assertFalse(new Effects(false, true, true).useHdrPasses());
+    }
+
+    @Test
+    void reducedResolutionCapsInternalWorkAndRemovesSubpixelTracing() {
+        double area = 2560.0 * 1600;
+        var limited = new KerrSampling(1, .8, 4).limitResolution(area);
+        assertEquals(60_000, area * limited.traceScale() * limited.traceScale(), .01);
+        assertEquals(limited.traceScale(), limited.transferScale());
+        assertEquals(0, limited.subpixels());
+        assertEquals(0, new KerrSampling(.1, 0, 2).limitResolution(area).transferScale());
+    }
+
     @Test
     void directCacheDoesNotOscillateAroundSingleQualityBoundary() {
         assertEquals(2, KerrSampling.whiteDirectDivisor(ADAPTIVE, 480_000, 1));
@@ -68,6 +99,23 @@ class KerrSamplingTest {
         assertTrue(close.samples() > large.samples() && close.samples() <= 448);
         assertNull(low.diskDetail(1430, 670, 270, 2560, 1600, 5));
     }
+
+    @Test
+    void adaptivePressureReducesOnlyTheExtraDiskSamples() {
+        var plan = new KerrSampling(.08, .13, 2);
+        var full = plan.diskDetail(1430, 670, 270, 2560, 1600, 22, ADAPTIVE.scale);
+        var moderate = plan.diskDetail(1430, 670, 270, 2560, 1600, 22, .32);
+        var limited = plan.diskDetail(1430, 670, 270, 2560, 1600, 22, .13);
+        assertEquals(384, full.samples());
+        assertEquals(304, moderate.samples());
+        assertEquals(224, limited.samples());
+        assertEquals(full.x(), limited.x());
+        assertEquals(full.y(), limited.y());
+        assertEquals(full.side(), limited.side());
+        assertEquals(full.weight(), limited.weight());
+        assertEquals(full, plan.diskDetail(1430, 670, 270, 2560, 1600, 22));
+    }
+
     @Test
     void onlyBlackHoleCompatibilityBypassesTheGeodesicIntegrator() {
         for (Quality quality : Quality.values()) {

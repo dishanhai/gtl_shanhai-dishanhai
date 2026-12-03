@@ -1,4 +1,16 @@
 {
+  "archiveSchema": 1,
+  "archives": [
+    {"id":"ITC-GX-000","project":"guixu","document":"gt_shanhai:guixu","classification":"overview","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_mark.svg","recipes":[]},
+    {"id":"ITC-GX-001","project":"guixu","subject":"gt_shanhai:guixu_vision_core","document":"gt_shanhai:guixu_vision_core","classification":"core","quote":"gt_shanhai.multiblock.guixu_vision_core.tooltip.0","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_topology.svg","recipes":["gtceu:guixu_matter_decompression","gtceu:guixu_energy_extraction","gtceu:guixu_paradigm_simplification"]},
+    {"id":"ITC-GX-002","project":"guixu","subject":"gt_shanhai:guixu_penrose_containment_field","document":"gt_shanhai:guixu_penrose_containment_field","classification":"containment","quote":"gt_shanhai.guixu.archive.quote.containment","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_containment.svg","recipes":[]},
+    {"id":"ITC-GX-003","project":"guixu","subject":"gt_shanhai:guixu_hyperdimensional_link_module","document":"gt_shanhai:guixu_hyperdimensional_link","classification":"link","quote":"gt_shanhai.guixu.archive.quote.link","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_link.svg","recipes":[]},
+    {"id":"ITC-GX-004","project":"guixu","subject":"gt_shanhai:guixu_kerr_singularity_engine","document":"gt_shanhai:guixu_auxiliary","classification":"kerr","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_containment.svg","recipes":[]},
+    {"id":"ITC-GX-005","project":"guixu","subject":"gt_shanhai:guixu_star_lifting_module","document":"gt_shanhai:guixu_auxiliary","classification":"stellar","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_link.svg","recipes":[]},
+    {"id":"ITC-GX-006","project":"guixu","subject":"gt_shanhai:guixu_nyarlathotep_link_module","document":"gt_shanhai:guixu_auxiliary","classification":"echo","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_link.svg","recipes":[]},
+    {"id":"ITC-GX-007","project":"guixu","subject":"gt_shanhai:guixu_event_horizon_matrix","document":"gt_shanhai:guixu_auxiliary","classification":"matrix","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_containment.svg","recipes":[]},
+    {"id":"ITC-GX-008","project":"guixu","subject":"gt_shanhai:guixu_horizon_inversion_matrix","document":"gt_shanhai:guixu_auxiliary","classification":"inversion","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_containment.svg","recipes":[]}
+  ],
   "organizations": [
     {"code": "UUG"},
     {"code": "UUHI", "parent": "UUG"},

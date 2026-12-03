@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.integration.jade.provider;
 
 import com.dishanhai.gt_shanhai.common.machine.primordial.module.generator.PrimordialOmegaVoidInductionArmature;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -20,6 +21,7 @@ public enum PrimordialVoidInductionArmatureInfoProvider implements IBlockCompone
     INSTANCE;
 
     private static final ResourceLocation UID = new ResourceLocation("gt_shanhai", "primordial_void_induction_armature_info");
+    private static final String TEXT = "gt_shanhai.jade.primordial.armature.";
 
     @Override
     public ResourceLocation getUid() { return UID; }
@@ -70,66 +72,64 @@ public enum PrimordialVoidInductionArmatureInfoProvider implements IBlockCompone
         if (data == null || data.isEmpty()) return;
 
         var helper = IElementHelper.get();
-        tooltip.add(helper.text(Component.literal("§6§l原始真空零点能发生器")));
+        tooltip.add(helper.text(Component.translatable("block.gt_shanhai.primordial_void_induction_armature")
+                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
 
         if (!data.getBoolean("formed")) {
-            tooltip.add(helper.text(Component.literal("§c◆ 结构未成型")));
+            tooltip.add(helper.text(Component.translatable("gt_shanhai.jade.primordial.structure_unformed")));
             return;
         }
 
         if (data.getBoolean("hostConnected")) {
-            tooltip.add(helper.text(Component.literal("§a◆ 已连接主机")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "connected")));
         } else if (data.getBoolean("canWorkAlone")) {
-            tooltip.add(helper.text(Component.literal("§e◆ 独立运行")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "standalone")));
         } else {
-            tooltip.add(helper.text(Component.literal("§c◆ 未连接主机")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "disconnected")));
         }
 
-        tooltip.add(helper.text(Component.literal(data.getBoolean("hasGrid")
-                ? "§a◆ 无线电网: 已绑定"
-                : "§c◆ 无线电网: 未绑定")));
+        tooltip.add(helper.text(Component.translatable(TEXT + (data.getBoolean("hasGrid") ? "grid_bound" : "grid_unbound"))));
         if (!data.getBoolean("hasProxies")) {
-            tooltip.add(helper.text(Component.literal("§c◆ 仓室代理: 未就绪")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "proxy_unavailable")));
         }
 
         int circuit = data.getInt("circuit");
         if (circuit <= 0) {
-            tooltip.add(helper.text(Component.literal("§c◆ 未检测到编程电路")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "circuit_missing")));
         } else {
-            tooltip.add(helper.text(Component.literal("§b◆ 编程电路: §f" + circuit)));
-            tooltip.add(helper.text(Component.literal("§b◆ 实际并行: §f" + formatIntParallel(data.getInt("parallel")))));
-            tooltip.add(helper.text(Component.literal("§d◆ 每tick注入: §f" + data.getString("euPerTick") + " EU")));
-            tooltip.add(helper.text(Component.literal("§d◆ 单周期产能: §f" + data.getString("euPerCycle") + " EU")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "circuit", circuit)));
+            int parallel = data.getInt("parallel");
+            tooltip.add(helper.text(Component.translatable(TEXT + "parallel",
+                    parallel == Integer.MAX_VALUE ? Component.translatable(TEXT + "unlimited") : formatLong(parallel))));
+            tooltip.add(helper.text(Component.translatable(TEXT + "eu_per_tick", data.getString("euPerTick"))));
+            tooltip.add(helper.text(Component.translatable(TEXT + "eu_per_cycle", data.getString("euPerCycle"))));
         }
 
         if (data.contains("gridEu")) {
-            tooltip.add(helper.text(Component.literal("§3◆ 电网能源总量: §b" + data.getString("gridEu") + " EU")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "grid_energy", data.getString("gridEu"))));
         }
 
         long threadBoost = data.getLong("threadBoost");
         if (threadBoost > 0) {
-            tooltip.add(helper.text(Component.literal("§5◆ 跨配方线程: §f" + formatLong(threadBoost))));
+            tooltip.add(helper.text(Component.translatable(TEXT + "threads", formatLong(threadBoost))));
         }
 
         if (data.contains("moduleName")) {
-            String count = data.getInt("moduleCount") > 1 ? " §7×" + data.getInt("moduleCount") : "";
-            tooltip.add(helper.text(Component.literal("§d◇ 物质模块: " + data.getString("moduleName")
-                    + " §7Lv." + data.getInt("moduleLevel") + count)));
+            int count = data.getInt("moduleCount");
+            var module = Component.translatable(TEXT + "module", data.getString("moduleName"), data.getInt("moduleLevel"));
+            if (count > 1) module.append(Component.translatable(TEXT + "module_count", count));
+            tooltip.add(helper.text(module));
         } else {
-            tooltip.add(helper.text(Component.literal("§8◇ 物质模块: 未搭载")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "module_missing")));
         }
 
         if (data.getBoolean("working")) {
-            tooltip.add(helper.text(Component.literal("§a◆ 零点能提取中")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "extracting")));
         } else if (data.getBoolean("canStart")) {
-            tooltip.add(helper.text(Component.literal("§7◆ 待机 · 输入/输出条件未满足")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "waiting")));
         } else {
-            tooltip.add(helper.text(Component.literal("§c◆ 无法启动 · 检查主机连接/电路/结构")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "blocked")));
         }
-    }
-
-    private static String formatIntParallel(int n) {
-        return n >= Integer.MAX_VALUE ? "无限" : formatLong(n);
     }
 
     private static String formatLong(long n) {

@@ -58,7 +58,7 @@ internal object StellarResearchVectors {
                                 val nativeSources: Map<String, ByteArray> = emptyMap(),
                                 val parts: Map<String, List<StellarResearchSchematicParts.Part>> = emptyMap())
     private data class Assets(val icons: Prepared, val drawings: Prepared, val controls: Map<String, List<Stroke>>,
-                              val mark: Map<String, List<Stroke>>, val flow: ByteArray?)
+                              val mark: Map<String, List<Stroke>>, val flow: ByteArray?, val calibration: ByteArray?)
     private val icons = Sheet("research_icons", 8, 1, listOf(32, 64, 128, 256))
     private val drawings = Sheet("research_schematics", 4, 2, listOf(256, 512, 1024))
     private var iconIds = emptyMap<String, Int>()
@@ -117,7 +117,16 @@ internal object StellarResearchVectors {
                     GTDishanhaiMod.LOGGER.warn("Unable to load the stellar engineering seal", error)
                     emptyMap()
                 }
-                return Assets(prepareSheet(resources, profiler, icons), prepareSheet(resources, profiler, drawings), controls, mark, bytes)
+                val calibration = try {
+                    resources.open(location("textures/gui/star_lifter/stellar_calibration.svg")).use {
+                        it.readNBytes(16385).takeIf { data -> data.size <= 16384 }
+                    }
+                } catch (error: IOException) {
+                    GTDishanhaiMod.LOGGER.warn("Unable to read the stellar calibration scale", error)
+                    null
+                }
+                return Assets(prepareSheet(resources, profiler, icons), prepareSheet(resources, profiler, drawings),
+                    controls, mark, bytes, calibration)
             }
 
             override fun apply(prepared: Assets, resources: ResourceManager, profiler: ProfilerFiller) {
@@ -138,7 +147,7 @@ internal object StellarResearchVectors {
                 drawingIds = prepared.drawings.indices
                 drawingGeometry = prepared.drawings.geometry
                 drawingParts = prepared.drawings.parts
-                nativeSources = prepared.drawings.nativeSources
+                nativeSources = prepared.drawings.nativeSources + listOfNotNull(prepared.calibration?.let { "stellar_calibration" to it })
                 releaseWorkspace()
                 nativeUnavailable = false
                 nativeFailures.clear()
@@ -424,6 +433,18 @@ internal object StellarResearchVectors {
 
     private val FLOW_ACTIVE = mapOf("flow.active" to 1.0)
     private val FLOW_IDLE = mapOf("flow.active" to 0.0)
+
+    fun calibration(g: GuiGraphics, viewport: ResearchArea, seconds: Double, activity: Float, risk: Float, opacity: Float) {
+        val svg = vectorDrawing("stellar_calibration") ?: return
+        val width = minOf(viewport.width * .40, viewport.height * 1.3, 242.0).toFloat()
+        if (width < 54) return
+        val height = width / 3
+        val x = viewport.right.toFloat() - width - 9
+        val y = viewport.bottom.toFloat() - height - 8
+        svg.draw(g, seconds, x, y, width, height, viewport.left.toInt(), viewport.top.toInt(),
+            viewport.right.toInt(), viewport.bottom.toInt(), mapOf("optics.frame" to opacity,
+                "optics.signal" to activity.coerceIn(0f, 1f), "optics.risk" to risk.coerceIn(0f, 1f)))
+    }
 
     fun canExplode(id: String) = drawingGeometry[id]?.any { it.displacement != Displacement.NONE } == true
 

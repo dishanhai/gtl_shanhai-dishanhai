@@ -1,0 +1,132 @@
+package com.dishanhai.gt_shanhai.common.machine.starlifter
+
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarEngineeringCertification.State
+import com.google.gson.JsonParser
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.Tag
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+import java.math.BigInteger
+
+class StellarEngineeringCertificationTest {
+    private val rules = javaClass.getResourceAsStream("/data/gt_shanhai/star_lifter/evolution.json")!!.reader().use {
+        StellarEvolutionConfig.parse(JsonParser.parseReader(it).asJsonObject)
+    }
+
+    @Test
+    fun `stage protocol and every physical role must pass before promotion`() {
+        val required = rules.stages().indexOfFirst { it.tier() == 2 }
+        val gate = rules.stages()[required]
+        val integrated = rules.engineering().nodes.getValue("certification_$required")
+        val qualified = structure(gate.tier())
+        val dependencies = rules.technologies().getValue(gate.prerequisite()).prerequisites()
+        val withProtocol = progress(required - 1, *(dependencies + gate.prerequisite()).toTypedArray())
+        val missingProtocol = progress(required - 1)
+        val incomplete = structure(gate.tier(), StellarStructureTiers.Role.COMPUTE)
+        assertFalse(assess(missingProtocol, qualified).unlocked(integrated))
+        assertTrue(assess(withProtocol, incomplete).unlocked(integrated))
+        assertFalse(assess(withProtocol, incomplete).valid(integrated))
+        assertFalse(withProtocol.promote(rules, incomplete, withProtocol.revision()))
+        assertTrue(assess(withProtocol, qualified).valid(integrated))
+        assertTrue(withProtocol.promote(rules, qualified, withProtocol.revision()))
+        assertEquals(required, withProtocol.operatingStage(rules, qualified))
+        assertTrue(withProtocol.operatingStage(rules, incomplete) < required)
+        assertEquals(required, withProtocol.stage())
+        assertEquals(1, withProtocol.level(gate.prerequisite()))
+    }
+
+    @Test
+    fun `certification history survives damage and revalidation with saved project modes`() {
+        val node = rules.engineering().nodes.getValue("certification_0")
+        val history = CompoundTag()
+        val formed = assess(progress(0), structure(1))
+        val damaged = assess(progress(0), StellarStructureTiers(), false)
+        assertEquals(State.AVAILABLE, StellarEngineeringCertification.status(node, formed, history, null, 0))
+        val scan = StellarEngineeringCertification.Scan(node.id, 7, 10, false)
+        assertEquals(State.SCANNING, StellarEngineeringCertification.status(node, formed, history, scan, 10))
+        assertEquals(State.VERIFYING, StellarEngineeringCertification.status(node, formed, history, scan, 11))
+        StellarEngineeringCertification.appendRecord(history, formed.recorded(node, 22, 7, "passed"), true)
+        val restored = history.copy()
+        assertEquals(State.CERTIFIED, StellarEngineeringCertification.status(node, formed, restored, null, 22))
+        assertEquals(State.INVALIDATED, StellarEngineeringCertification.status(node, damaged, restored, null, 23))
+        StellarEngineeringCertification.appendRecord(restored, damaged.recorded(node, 36, 8, "stale"), false)
+        assertEquals(22L, restored.getCompound("passed").getLong("tick"))
+        assertEquals("stale", restored.getCompound("last").getString("reason"))
+        assertEquals(State.CERTIFIED, StellarEngineeringCertification.status(node, formed, restored, null, 38))
+        val project = StellarModernizationProject(2, 2, 50, null, 6, StellarModernizationProject.State.PAUSED, true)
+        assertEquals(project, StellarModernizationProject.load(project.save()))
+        assertFalse(StellarModernizationProject.load(project.save().apply { remove("UseAe") }).useAe)
+    }
+
+    @Test
+    fun `the same catalogue supports compound sensor and dependency conditions`() {
+        val data = JsonParser.parseString("""
+            {"engineering_certifications":{"test_cert":{"kind":"SYSTEM_CERTIFICATION","stage":0,
+              "condition":{"operator":"ALL","conditions":[
+                {"metric":"NODE","reference":"cert_foundation"},
+                {"operator":"AT_LEAST","minimum":2,"conditions":[
+                  {"metric":"ENERGY"},{"metric":"PARALLEL","target":4},
+                  {"operator":"NOT","conditions":[{"metric":"RESONANCE"}]}]},
+                {"operator":"ANY","conditions":[{"metric":"ENERGY"},{"metric":"PARALLEL","target":8}]}
+              ]}}}}
+        """).asJsonObject
+        val catalog = StellarEngineeringCertification.parse(data, rules)
+        val node = catalog.nodes.getValue("test_cert")
+        val inputs = StellarEngineeringCertification.Inputs(progress(0), structure(1), true, 4, true, false)
+        val assessment = StellarEngineeringCertification.Assessment(catalog, rules.stages(), inputs)
+        assertTrue(assessment.valid(node))
+        assertFalse(StellarEngineeringCertification.Assessment(catalog, rules.stages(),
+            inputs.copy(energy = false, resonance = true)).valid(node))
+        val energy = assessment.conditions(node).filterIsInstance<CompoundTag>().first { it.getString("metric") == "energy" }
+        assertEquals("1", energy.getString("current"))
+        val entry = data.getAsJsonObject("engineering_certifications").getAsJsonObject("test_cert")
+        for (reference in listOf("missing_node", "test_cert")) {
+            entry.add("condition", JsonParser.parseString("""{"metric":"NODE","reference":"$reference"}"""))
+            assertThrows(IllegalArgumentException::class.java) { StellarEngineeringCertification.parse(data, rules) }
+        }
+    }
+
+    @Test
+    fun `published graph includes native types and valid references`() {
+        val graph = StellarEvolutionTerminalData.graph(rules)
+        val nodes = graph.getList("nodes", Tag.TAG_COMPOUND.toInt()).filterIsInstance<CompoundTag>()
+        assertEquals(rules.technologies().size + rules.engineering().nodes.size, nodes.size)
+        assertEquals(StellarEngineeringCertification.Kind.entries.map { it.name }.toSet(), nodes.map { it.getString("kind") }.toSet())
+        val ids = nodes.map { it.getString("id") }.toSet()
+        assertTrue(nodes.all { node -> node.getList("dependencies", Tag.TAG_STRING.toInt()).all { it.asString in ids } })
+        assertFalse(nodes.first { it.getString("id") == "certification_0" }.contains("base"))
+    }
+
+    @Test
+    fun `focused view keeps the promotion spine and direct local engineering links`() {
+        val graph = StellarResearchGraph(StellarEvolutionTerminalData.graph(rules)).project(StellarResearchGraph.View.ENGINEERING)
+        val focused = graph.focusEdges("certification_14", 14)
+        assertTrue(focused.any { it.from.id == "cert_compute_14" && it.to.id == "certification_14" })
+        assertTrue(focused.none { it.from.id == "cert_foundation" && it.to.id != "certification_14" })
+        val guide = mutableListOf<StellarResearchGraph.Edge>()
+        graph.visibleGuidedEdges(graph.bounds, guide, focused)
+        assertTrue(guide.any { it.from.id == "certification_14" && it.to.id == "advancement_14" })
+        assertTrue(guide.none { it.from.id == "cert_foundation" && it.to.id == "cert_compute_14" })
+        assertTrue(guide.size < graph.allEdges().size / 3)
+        val foundation = graph.focusEdges("cert_foundation", 14)
+        assertTrue(foundation.size <= 12)
+        assertTrue(foundation.count { it.to.stage == 14 } >= 8)
+        val stellar = graph.project(StellarResearchGraph.View.STELLAR)
+        val distant = stellar.focusEdges("fabrication_2", 4, true)
+        assertTrue(distant.size <= 4)
+        stellar.visibleGuidedEdges(stellar.bounds, guide, distant)
+        assertTrue(guide.all { it.promotion || it in distant })
+    }
+
+    private fun assess(progress: StellarEvolutionProgress, structure: StellarStructureTiers, formed: Boolean = true) =
+        StellarEngineeringCertification.Assessment(rules.engineering(), rules.stages(),
+            StellarEngineeringCertification.Inputs(progress, structure, formed, 0, false, false))
+
+    private fun structure(tier: Int, deficient: StellarStructureTiers.Role? = null) = StellarStructureTiers().also {
+        for (role in StellarStructureTiers.Role.entries) it.add(role, if (role == deficient) tier - 1 else tier)
+    }
+
+    private fun progress(stage: Int, vararg technologies: String) = StellarEvolutionProgress(
+        StellarResearchLedger(BigInteger.TEN.pow(50), BigInteger.ZERO, BigInteger.ZERO),
+        stage, technologies.associateWith { 1 }, 0)
+}

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "category": "research",
+  "department": "imagination_technology",
+  "rarity": "unique",
+  "pool": "stellar_research",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 10,
+  "trigger": {
+    "type": "stellar_research",
+    "target": "tree_complete"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.research.tree_complete_primary.title",
+    "content": "gt_shanhai.culture.event.research.tree_complete_primary.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg",
+    "animation": "archive",
+    "duration_ticks": 120
+  },
+  "probability": 1.0,
+  "actions": [
+    {
+      "type": "unlock_archive",
+      "id": "gt_shanhai:archives/fixed_tree"
+    },
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/tree_completion"
+    }
+  ]
+}

@@ -1019,6 +1019,10 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
 
     @Override
     public com.lowdragmc.lowdraglib.gui.modular.ModularUI createUI(net.minecraft.world.entity.player.Player player) {
+        var archive = com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog.builtinArchive(getDefinition().getId());
+        if (archive != null && "guixu".equals(archive.getProject())) {
+            return com.dishanhai.gt_shanhai.client.gui.guixu.GuixuWorkbench.create(this, player);
+        }
         if (!PrimordialIdentity.isProjectDevice(getDefinition().getId())) return super.createUI(player);
         return new com.lowdragmc.lowdraglib.gui.modular.ModularUI(MAIN_PAGE_WIDTH, MAIN_PAGE_HEIGHT, this, player)
                 .widget(new com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame(this));

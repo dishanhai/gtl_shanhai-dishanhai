@@ -10,7 +10,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.math.BigInteger;
@@ -45,18 +44,6 @@ public abstract class GTLCoreInfinityCellOverflowGuardMixin {
         gtShanhai$resyncCounter(what, mode, cir.getReturnValue());
     }
 
-    @Redirect(method = "insert", at = @At(value = "INVOKE",
-            target = "Lappeng/api/stacks/KeyCounter;add(Lappeng/api/stacks/AEKey;J)V"), remap = false)
-    private void gtShanhai$replaceOverflowingInsert(KeyCounter counter, AEKey what, long amount) {
-        gtShanhai$setFromStoredMap(counter, what, amount);
-    }
-
-    @Redirect(method = "extract", at = @At(value = "INVOKE",
-            target = "Lappeng/api/stacks/KeyCounter;remove(Lappeng/api/stacks/AEKey;J)V"), remap = false)
-    private void gtShanhai$replaceOverflowingExtract(KeyCounter counter, AEKey what, long amount) {
-        gtShanhai$setFromStoredMap(counter, what, -amount);
-    }
-
     private void gtShanhai$resyncCounter(AEKey what, Actionable mode, long moved) {
         if (mode != Actionable.MODULATE || moved <= 0L) return;
         if (storedMap == null || lists == null) return;
@@ -67,15 +54,5 @@ public abstract class GTLCoreInfinityCellOverflowGuardMixin {
         }
         long clamped = total.compareTo(LONG_MAX) > 0 ? Long.MAX_VALUE : total.longValue();
         lists.set(what, clamped);
-    }
-
-    private void gtShanhai$setFromStoredMap(KeyCounter counter, AEKey what, long ignoredDelta) {
-        if (storedMap == null) return;
-        BigInteger total = storedMap.get(what);
-        if (total == null || total.signum() <= 0) {
-            counter.remove(what);
-            return;
-        }
-        counter.set(what, total.compareTo(LONG_MAX) > 0 ? Long.MAX_VALUE : total.longValue());
     }
 }

@@ -2,7 +2,7 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalPreview;
-import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalSky;
+import com.dishanhai.gt_shanhai.client.renderer.preview.StellarBackgroundRenderer;
 import com.dishanhai.sh_better_ui.client.gui.layout.AlignmentGeometry.Rect;
 import com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation;
 import com.dishanhai.sh_better_ui.client.gui.scaled.Spring;
@@ -30,6 +30,7 @@ public final class StarLifterFullscreen {
 
     private final Screen owner;
     private final StarLifterTerminalView terminal;
+    private final StellarBackgroundRenderer background = new StellarBackgroundRenderer();
     private final StarLifterCamera camera = new StarLifterCamera(.42f, .20f);
     private final InterruptibleAnimation expansion = motion().animation(Spring.PANEL, 0);
     private final StarLifterCamera.Pose original;
@@ -70,6 +71,7 @@ public final class StarLifterFullscreen {
         active = null;
         mode.camera.close();
         mode.expansion.close();
+        mode.background.close();
     }
 
     private static StarLifterFullscreen forScreen(Screen owner) {
@@ -233,18 +235,21 @@ public final class StarLifterFullscreen {
         float fade = closing ? blend * blend : 1;
         int veil = Math.round((.34f + blend * .44f) * fade * 255);
         if (veil > 0) graphics.fill(0, 0, width, height, veil << 24 | 0x0b1026);
-        StarLifterTerminalSky.draw(graphics, (int) presented.x(), (int) presented.y(),
-                (int) presented.width(), (int) presented.height(), 1, fade,
-                (float) Math.sin(camera.yaw()) * .022f, (float) Math.sin(camera.pitch()) * .018f);
         Control hover = closing ? null : hit(mouseX, mouseY);
         float viewWidth = (float) presented.width(), viewHeight = (float) presented.height();
         float x = !closing && hover == null && !camera.owns(GLFW.GLFW_MOUSE_BUTTON_LEFT)
                 ? (float) ((mouseX - presented.x()) / viewWidth) : -1;
         float y = (float) ((mouseY - presented.y()) / viewHeight);
         int observedRing = closing ? terminal.observationRing() : ring;
+        var view = terminal.fullObservation(partial, camera, observedRing, blend, viewWidth / viewHeight,
+                observedRing >= 0 ? 1 : 0);
+        background.draw(graphics, (int) presented.x(), (int) presented.y(), (int) viewWidth, (int) viewHeight,
+                mouseX, mouseY, StellarBackgroundRenderer.Page.OBSERVATION, view.visual(), view.gameTick(), view.heading(),
+                1, fade, reduced || terminal.observationPaused(), 0,
+                StellarBackgroundRenderer.STARS | StellarBackgroundRenderer.NEBULA, 4,
+                new StellarBackgroundRenderer.Readable(0, 0, width, 36));
         StarLifterTerminalPreview.draw(graphics, (float) presented.x(), (float) presented.y(), viewWidth, viewHeight,
-                terminal.fullObservation(partial, camera, observedRing, blend, viewWidth / viewHeight,
-                        observedRing >= 0 ? 1 : 0),
+                view,
                 null, x, y, true, width, height, width, height);
         if (closing && blend < .55f) return;
         float controls = closing ? StarLifterTerminal.phase(blend, .55f, .92f) : 1;

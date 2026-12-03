@@ -2,6 +2,8 @@ package com.dishanhai.gt_shanhai.client.renderer.hostfx;
 
 // Author: dishanhai
 import java.util.List;
+import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuArchiveReadouts;
+import com.dishanhai.gt_shanhai.config.GuixuClientConfig.MonitorLayout;
 import static com.dishanhai.gt_shanhai.client.renderer.hostfx.HostFxGlassArModel.*;
 import static com.dishanhai.gt_shanhai.client.renderer.hostfx.HostFxGlassArPanel.*;
 import static com.dishanhai.gt_shanhai.client.renderer.hostfx.HostFxGlassArPanel.px;
@@ -24,24 +26,54 @@ final class HostFxGlassArTouch {
         private boolean locked;
         private int selected;
         private long offset;
+        private long cycleMillis = MODLIST_PAGE_MILLIS;
+        private long holdSince = Long.MIN_VALUE;
+        private long delay;
 
         boolean locked() { return locked; }
 
         int page(long now, int count) {
             count = Math.max(1, count);
             if (locked) return selected = Math.min(selected, count - 1);
-            return (int) Math.floorMod(Math.floorDiv(now, MODLIST_PAGE_MILLIS) + offset, (long) count);
+            return (int) Math.floorMod(bucket(now) + offset, (long) count);
+        }
+
+        private long bucket(long now) {
+            return Math.floorDiv((holdSince == Long.MIN_VALUE ? now : holdSince) - delay, cycleMillis);
+        }
+
+        long remainingMillis(long now) {
+            return cycleMillis - Math.floorMod((holdSince == Long.MIN_VALUE ? now : holdSince) - delay, cycleMillis);
+        }
+
+        void cycleMillis(long millis, long now, int count) {
+            if (cycleMillis == millis) return;
+            int current = page(now, count);
+            cycleMillis = millis;
+            offset = current - bucket(now);
+        }
+
+        void pause(boolean pause, long now) {
+            if (pause && holdSince == Long.MIN_VALUE) holdSince = now;
+            else if (!pause && holdSince != Long.MIN_VALUE) {
+                delay += now - holdSince;
+                holdSince = Long.MIN_VALUE;
+            }
         }
 
         void toggle(long now, int count) {
             selected = page(now, count);
             locked = !locked;
-            if (!locked) offset = selected - Math.floorDiv(now, MODLIST_PAGE_MILLIS);
+            if (!locked) offset = selected - bucket(now);
         }
 
         void step(int delta, long now, int count) {
             selected = Math.floorMod(page(now, count) + delta, Math.max(1, count));
             locked = true;
+        }
+
+        void startAtOverview(long now) {
+            delay = now;
         }
     }
 
@@ -49,12 +81,17 @@ final class HostFxGlassArTouch {
 
     /** 射線為單位向量；反面沿相反牆邊起算，與字形矩陣一致。 */
     static Hit raycast(double x, double y, double z, double dx, double dy, double dz, double reach) {
+        return raycast(x, y, z, dx, dy, dz, reach, MonitorLayout.WIDE);
+    }
+
+    static Hit raycast(double x, double y, double z, double dx, double dy, double dz, double reach, MonitorLayout layout) {
         if (!Double.isFinite(x + y + z + dx + dy + dz + reach) || Math.abs(dx) < 1.0e-7) return null;
         int face = visibleTextFace((float) x);
         double distance = (textPlaneX(face) - x) / dx;
         if (distance < 0 || distance > reach) return null;
-        float u = (float) (face == 0 ? WALL_Z1 - z - dz * distance : z + dz * distance - WALL_Z0);
-        float v = (float) (WALL_Y1 - y - dy * distance);
+        float wallU = (float) (face == 0 ? WALL_Z1 - z - dz * distance : z + dz * distance - WALL_Z0);
+        float u = (wallU - viewportInsetU(layout)) / layout.widthScale;
+        float v = ((float) (WALL_Y1 - y - dy * distance) - viewportInsetV(layout)) / layout.heightScale;
         return u >= 0 && u <= WALL_W && v >= 0 && v <= WALL_H ? new Hit(distance, u, v) : null;
     }
 
@@ -104,5 +141,43 @@ final class HostFxGlassArTouch {
                         label, pages.locked() && action == 1 ? C_WARN : C_HEAD));
             }
         }
+    }
+
+    static final int REFRESH = 6;
+    static final int OPEN_TERMINAL = 7;
+    private static final Zone REFRESH_BUTTON = new Zone("refresh", 9.2F, 3.66F, 1.7F, .28F);
+    private static final Zone TERMINAL_BUTTON = new Zone("terminal", 18.4F, 3.66F, 2.7F, .28F);
+
+    static int monitorButtonAt(float u, float v, boolean production) {
+        if (REFRESH_BUTTON.contains(u, v, 0)) return REFRESH;
+        if (TERMINAL_BUTTON.contains(u, v, 0)) return OPEN_TERMINAL;
+        int button = buttonAt(u, v);
+        return button >= 3 && !production ? -1 : button;
+    }
+
+    static void buildControls(State state, List<Prim> prims, List<Txt> texts, int section) {
+        var pages = section == 0 ? state.infoPages : state.modulePages;
+        int zone = section == 0 ? Z_PHYS : Z_MODLIST;
+        for (int action = 0; action < 3; action++) {
+            String label = switch (action) {
+                case 0 -> "previous";
+                case 1 -> pages.locked() ? "unlock" : "lock";
+                default -> "next";
+            };
+            control(state, prims, texts, button(section, action), zone, section * 3 + action, label);
+        }
+        if (section == 0) {
+            control(state, prims, texts, REFRESH_BUTTON, zone, REFRESH, "refresh");
+            control(state, prims, texts, TERMINAL_BUTTON, zone, OPEN_TERMINAL, "terminal");
+        }
+    }
+
+    private static void control(State state, List<Prim> shapes, List<Txt> text, Zone box, int zone, int id, String key) {
+        rect(shapes, zone, "monitor.control", BLEND_ALPHA,
+                state.hoverButton == id ? 0xe0354b5e : 0xc0142333,
+                px(box.u), px(box.v), px(box.u1()), px(box.v1()));
+        String label = GuixuArchiveReadouts.text("industrial.control." + key).getString();
+        text.add(new Txt(zone, 150 + id, px(box.u) + 4, px(box.v) + 3,
+                HostFxGlassArModules.fitText(state, label, px(box.w) - 8), C_HEAD));
     }
 }

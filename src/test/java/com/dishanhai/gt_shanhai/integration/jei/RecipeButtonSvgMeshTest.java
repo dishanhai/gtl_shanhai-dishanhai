@@ -11,6 +11,23 @@ import org.junit.jupiter.api.Test;
 
 class RecipeButtonSvgMeshTest {
     @Test
+    void terminalStatusOrbitUsesTheProductionOutlineFormat() {
+        var mesh = RecipeButtonSvgMesh.loadResource("/assets/gt_shanhai/textures/gui/star_lifter/status_orbit.svg");
+        assertEquals(0xffffff, mesh.rgb());
+        assertTrue(mesh.quads().size() > 40);
+    }
+
+    @Test
+    void workbenchGlyphsUseTheTerminalMeshFormat() {
+        for (var name : List.of("overview", "star", "extraction", "link", "diagnostic", "power", "render",
+                "recipe", "archive", "inventory", "workbench_panels", "network_edge", "fullscreen", "close", "fit", "play", "pause", "chart",
+                "ring", "orthographic", "locate", "reset", "stellar_observation_ripple")) {
+            var mesh = RecipeButtonSvgMesh.loadResource("/assets/gt_shanhai/textures/gui/star_lifter/" + name + ".svg");
+            assertFalse(mesh.quads().isEmpty(), name);
+        }
+    }
+
+    @Test
     void sixToolbarIconsAreDistinctBoundedAndFrontFacing() {
         var names = List.of("quick_encode", "cloud_upload", "recipe_batch",
                 "bookmark", "byproduct_upload", "edit_recipe");

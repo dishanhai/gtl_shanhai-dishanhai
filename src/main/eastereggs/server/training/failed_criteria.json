@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "category": "training",
+  "department": "structure_certification",
+  "rarity": "daily",
+  "pool": "stellar_certification",
+  "group": "stellar_certification",
+  "group_cooldown_ticks": 200,
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_certification",
+    "target": "failed"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.training.failed_criteria.title",
+    "content": "gt_shanhai.culture.event.training.failed_criteria.content",
+    "dismissible": true
+  }
+}

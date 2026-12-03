@@ -44,9 +44,9 @@ final class ShanhaiLoadingRichText {
     private Font font;
     private Language language;
     private int width;
-    private long lastDurationTick = -1;
-    private Locale durationLocale;
-    private String lastDuration;
+    private boolean technical;
+    private final DurationReading elapsed = new DurationReading();
+    private final DurationReading activeStage = new DurationReading();
 
     static TextRun startupReading(float progress, boolean complete) {
         if (progress < 0) {
@@ -61,13 +61,14 @@ final class ShanhaiLoadingRichText {
         return lastReading;
     }
 
-    List<Row> prepare(List<ShanhaiLoadingState.Task> input, Font currentFont, int maxWidth, long now) {
+    List<Row> prepare(List<ShanhaiLoadingState.Task> input, Font currentFont, int maxWidth, long now, boolean showDetails) {
         var currentLanguage = Language.getInstance();
-        boolean reflow = font != currentFont || width != maxWidth || language != currentLanguage;
+        boolean reflow = font != currentFont || width != maxWidth || language != currentLanguage || technical != showDetails;
         if (!reflow && source == input) return rows;
         font = currentFont;
         language = currentLanguage;
         width = maxWidth;
+        technical = showDetails;
         var locale = locale();
         var result = new ArrayList<Row>();
         if (input.isEmpty()) {
@@ -80,7 +81,7 @@ final class ShanhaiLoadingRichText {
             if (reflow || previous == null || !previous.task().equals(task)) {
                 boolean sameTask = previous != null && previous.task().label().equals(task.label());
                 long appeared = sameTask && previous.task().done() == task.done() ? previous.appeared() : now;
-                String detail = task.detail();
+                String detail = technical ? task.detail() : "";
                 var detailRows = !reflow && sameTask && previous.task().detail().equals(detail)
                         ? previous.detail() : detail.isBlank() ? List.<Row>of() : layout(RichText.document(id("loading/detail"))
                         .text(detail, WORLD_THEME.get(SECONDARY)).build(), appeared - REVEAL_MS);
@@ -133,15 +134,10 @@ final class ShanhaiLoadingRichText {
     }
 
     String duration(long millis) {
-        long tick = millis / 100;
-        var locale = locale();
-        if (tick != lastDurationTick || !locale.equals(durationLocale)) {
-            lastDuration = RichTextValues.format(millis, "duration", locale);
-            lastDurationTick = tick;
-            durationLocale = locale;
-        }
-        return lastDuration;
+        return elapsed.format(millis);
     }
+
+    String stageDuration(long millis) { return activeStage.format(millis); }
 
     private static Locale locale() {
         return Locale.forLanguageTag(Minecraft.getInstance().options.languageCode.replace('_', '-'));
@@ -150,6 +146,23 @@ final class ShanhaiLoadingRichText {
     private static UiId id(String path) { return new UiId("cosmos", path); }
     private static RichStyle ink(int color) { return new RichStyle(color & 0xffffff, false, false, false, false, false, null); }
     private record TaskPresentation(ShanhaiLoadingState.Task task, List<Row> heading, List<Row> detail, long appeared) {}
+
+    private static final class DurationReading {
+        private long tick = -1;
+        private Locale previousLocale;
+        private String value;
+
+        String format(long millis) {
+            long timestamp = millis / 100;
+            var language = locale();
+            if (timestamp != tick || !language.equals(previousLocale)) {
+                value = RichTextValues.format(millis, "duration", language);
+                tick = timestamp;
+                previousLocale = language;
+            }
+            return value;
+        }
+    }
 
     record Row(NativeRichTextBlock block, int index, long appeared) {
         void draw(GuiGraphics graphics, int x, int y, long now, float opacity, boolean reduced) {

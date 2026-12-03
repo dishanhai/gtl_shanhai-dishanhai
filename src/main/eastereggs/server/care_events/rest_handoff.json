@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "category": "care",
+  "department": "human_resources",
+  "rarity": "daily",
+  "pool": "care",
+  "group": "care",
+  "group_cooldown_ticks": 24000,
+  "cooldown_ticks": 72000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_machine",
+    "target": "stopped"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.care_events.rest_handoff.title",
+    "content": "gt_shanhai.culture.event.care_events.rest_handoff.content",
+    "dismissible": true
+  }
+}

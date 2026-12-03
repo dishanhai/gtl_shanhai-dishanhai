@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.KnowledgeWidth
+import com.dishanhai.sh_better_ui.kernel.api.layout.WorkspaceColumns
 import kotlin.math.roundToInt
 
 internal object ArchiveLayout {
@@ -8,6 +9,50 @@ internal object ArchiveLayout {
     const val MIN_PANE = 112
     const val MAX_PANE = 360
     const val MIN_READER = 376
+
+    data class EraNode(val x: Int, val y: Int, val width: Int, val height: Int) {
+        val centerX get() = x + width / 2
+        val centerY get() = y + height / 2
+    }
+
+    data class EraEdge(val x: Int, val y: Int, val endX: Int, val endY: Int)
+
+    fun eraNodes(width: Int, count: Int): List<EraNode> {
+        val columns = (width / 128).coerceIn(1, 3)
+        val cell = width / columns
+        return List(count) { index ->
+            val row = index / columns
+            val slot = index % columns
+            val column = if (row % 2 == 0) slot else columns - 1 - slot
+            EraNode(column * cell + 11, 9 + row * 58, cell - 22, 36)
+        }
+    }
+
+    fun eraEdge(from: EraNode, to: EraNode): EraEdge = when {
+        from.y != to.y -> EraEdge(from.centerX, from.y + from.height + 2, to.centerX, to.y - 3)
+        from.x < to.x -> EraEdge(from.x + from.width + 2, from.centerY, to.x - 3, to.centerY)
+        else -> EraEdge(from.x - 2, from.centerY, to.x + to.width + 3, to.centerY)
+    }
+
+    data class FilterWorkbench(val left: Int, val span: Int, val top: Int, val footer: Int,
+                               val conditionWidth: Int, val conditionHeight: Int, val resultX: Int,
+                               val resultTop: Int, val resultWidth: Int, val resultHeight: Int, val tabbed: Boolean)
+
+    fun filterWorkbench(width: Int, height: Int): FilterWorkbench {
+        val span = (width - 16).coerceIn(1, 768)
+        val left = (width - span) / 2
+        val horizontal = span >= 500
+        val tabbed = !horizontal && height < 245
+        val top = if (height >= 245) 64 else 57
+        val footer = height - 27
+        val depth = footer - top - 6
+        val conditions = if (horizontal) (span * .43f).roundToInt() else span
+        val conditionHeight = if (horizontal || tabbed) depth else ((depth - GAP) * .46f).roundToInt().coerceAtLeast(1)
+        val resultTop = if (horizontal || tabbed) top else top + conditionHeight + GAP
+        return FilterWorkbench(left, span, top, footer, conditions, conditionHeight,
+            if (horizontal) left + conditions + GAP else left, resultTop,
+            if (horizontal) span - conditions - GAP else span, footer - resultTop - 6, tabbed)
+    }
 
     enum class Cover { EXPANDED, STANDARD, COMPACT }
 
@@ -32,12 +77,9 @@ internal object ArchiveLayout {
 
     fun panes(width: Int, navigation: Int, inspector: Int, interfaceScale: Float,
               readerWidth: Int = (300 * interfaceScale).roundToInt()): Panes {
-        val budget = width - readerWidth - GAP
         val minimum = (MIN_PANE * interfaceScale).roundToInt()
-        val left = if (navigation >= minimum && budget >= minimum) navigation.coerceAtMost(budget) else 0
-        val remaining = budget - left - if (left > 0) GAP else 0
-        val right = if (inspector >= minimum && remaining >= minimum) inspector.coerceAtMost(remaining) else 0
-        return Panes(left, right)
+        val columns = WorkspaceColumns.fit(width, navigation, inspector, minimum, readerWidth, GAP)
+        return Panes(columns.navigation(), columns.inspector())
     }
 
     fun contentWidth(available: Int, policy: KnowledgeWidth, preferred: KnowledgeWidth, readingLimit: Int, scale: Float): Int {

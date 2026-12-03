@@ -60,6 +60,30 @@ class StellarResearchStartupTest {
     }
 
     @Test
+    void onlyACompletedOrSkippedEntranceCountsAsSeen() {
+        try (var startup = new StellarResearchStartup()) {
+            startup.open(1000, true, false);
+            startup.collapse(1150);
+            startup.sample(1600);
+            assertEquals(StellarResearchStartup.State.CLOSED, startup.getState());
+            assertFalse(startup.getCompleted());
+
+            startup.open(2000, true, false);
+            assertEquals(StellarResearchStartup.Mode.PROTOCOL, startup.getMode());
+            startup.sample(3680);
+            startup.collapse(3700);
+            startup.sample(4100);
+            assertTrue(startup.getCompleted());
+
+            startup.reset();
+            startup.open(4200, true, false);
+            assertFalse(startup.getCompleted());
+            assertTrue(startup.skip());
+            assertTrue(startup.getCompleted());
+        }
+    }
+
+    @Test
     void usesSeparateFullFastAndReducedMotionDurations() {
         try (var startup = new StellarResearchStartup()) {
             startup.open(1000, true, false);

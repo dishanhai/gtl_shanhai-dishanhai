@@ -11,6 +11,7 @@ import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaArchive;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity;
 import com.dishanhai.gt_shanhai.client.gui.recipe.EngineeringRecipeCard;
 import com.dishanhai.gt_shanhai.client.gui.recipe.EngineeringRecipeScene;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarBatchReceipt;
 import com.dishanhai.gt_shanhai.client.gui.recipe.EngineeringRecipeTheme;
 import com.dishanhai.gt_shanhai.client.gui.starlifter.UuhiIdentity;
 import com.dishanhai.gt_shanhai.client.loading.BrandLoading;
@@ -42,6 +43,9 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
+import java.text.NumberFormat;
+import java.util.Locale;
+
 /** The fullscreen view has its own widgets and keeps the parent JEI page and scroll position. */
 public final class AdaptiveRecipePreview extends Screen {
     private static final int HEADER_HEIGHT = 30;
@@ -49,12 +53,15 @@ public final class AdaptiveRecipePreview extends Screen {
     private final GTRecipe recipe;
     private final EngineeringRecipeTheme engineering;
     private final Component stellarDevice;
+    private final StellarBatchReceipt receipt;
+    private final BatchLabels batchLabels;
     private final Rect2i stellarOrigin;
     private final long openedAt;
     private GTRecipeWrapper wrapper;
     private IRecipeLayoutDrawable<GTRecipeWrapper> layout;
     private IJeiRuntime layoutRuntime;
     private boolean failed;
+    private boolean showingReceipt;
     private Button retry;
     private final BrandRegistry.Brand recipeBrand;
     private final BrandPlayback brandMotion = new BrandPlayback(BrandPlayback.Use.ENGINEERING);
@@ -62,16 +69,19 @@ public final class AdaptiveRecipePreview extends Screen {
     private Rect2i[] panes = {};
 
     private AdaptiveRecipePreview(Screen parent, GTRecipe recipe, Component title) {
-        this(parent, recipe, title, null, null);
+        this(parent, recipe, title, null, null, null);
     }
 
-    private AdaptiveRecipePreview(Screen parent, GTRecipe recipe, Component title, Component stellarDevice, Rect2i stellarOrigin) {
+    private AdaptiveRecipePreview(Screen parent, GTRecipe recipe, Component title, Component stellarDevice,
+                                  Rect2i stellarOrigin, StellarBatchReceipt receipt) {
         super(title);
         this.parent = parent;
         this.recipe = recipe;
         engineering = EngineeringRecipeTheme.forType(recipe.recipeType);
         recipeBrand = BrandRegistry.forRecipe(recipe.recipeType.registryName);
         this.stellarDevice = stellarDevice;
+        this.receipt = receipt;
+        batchLabels = receipt == null ? null : BatchLabels.from(receipt);
         this.stellarOrigin = stellarOrigin;
         openedAt = stellarOrigin == null ? 0 : ShBetterUiApi.motion().nowMs();
         brandMotion.play(BrandLoading.now(), BrandLoading.reducedMotion() ? BrandPlayback.Motion.STATIC
@@ -81,10 +91,14 @@ public final class AdaptiveRecipePreview extends Screen {
     public static boolean available() { return JEIPlugin.jeiRuntime != null; }
 
     public static Screen openStellar(GTRecipe recipe, Component device, Rect2i origin) {
+        return openStellar(recipe, null, device, origin);
+    }
+
+    public static Screen openStellar(GTRecipe recipe, StellarBatchReceipt receipt, Component device, Rect2i origin) {
         var client = Minecraft.getInstance();
         if (!available()) return null;
         var preview = new AdaptiveRecipePreview(client.screen, recipe,
-                Component.translatable("gt_shanhai.star_lifter.jade.recipe_preview_title"), device, origin);
+                Component.translatable("gt_shanhai.star_lifter.jade.recipe_preview_title"), device, origin, receipt);
         client.setScreen(preview);
         return preview;
     }
@@ -140,8 +154,10 @@ public final class AdaptiveRecipePreview extends Screen {
         var helpers = runtime.getJeiHelpers();
         wrapper = new GTRecipeWrapper(recipe);
         var root = (WidgetGroup) wrapper.getWidget();
-        if (AdaptiveRecipeUI.hasAdaptiveCard(root)) {
-            AdaptiveRecipeUI.expand(root, recipe, width, height, headerHeight());
+        boolean adaptive = AdaptiveRecipeUI.hasAdaptiveCard(root);
+        showingReceipt = adaptive && receipt != null;
+        if (adaptive) {
+            AdaptiveRecipeUI.expand(root, recipe, width, height, headerHeight(), receipt);
             panes = AdaptiveRecipeUI.previewPanes(root);
             EngineeringRecipeCard.apply(recipe, root, null);
         } else {
@@ -198,7 +214,8 @@ public final class AdaptiveRecipePreview extends Screen {
         int header = headerHeight();
         graphics.fill(0, 0, width, header - 1, stellarDevice == null ? 0xb7111929 : 0xf5101d2a);
         graphics.fill(0, header - 1, width, header, stellarDevice == null ? 0xff485a73 : 0xff548dab);
-        var title = Language.getInstance().getVisualOrder(font.substrByWidth(getTitle(), Math.max(1, width - buttonGutter - 12)));
+        var heading = layout != null && showingReceipt ? batchLabels.title : getTitle();
+        var title = Language.getInstance().getVisualOrder(font.substrByWidth(heading, Math.max(1, width - buttonGutter - 12)));
         graphics.drawString(font, title, 10, stellarDevice == null ? 11 : 4, 0xfff2f5fc);
         if (stellarDevice != null) {
             var identity = UuhiIdentity.wordmark(UuhiIdentity.Scale.MICRO).copy().append(" · ").append(stellarDevice);
@@ -215,7 +232,21 @@ public final class AdaptiveRecipePreview extends Screen {
         else if (recipeBrand != null) BrandClient.drawIdentity(graphics, recipeBrand, 10, HEADER_HEIGHT - 1,
                 width - 20, brandMotion.progress(BrandLoading.now()));
         super.render(graphics, mouseX, mouseY, partialTick);
+        if (layout != null && showingReceipt) {
+            graphics.drawString(font, batchLabels.duration, 4, height - 23, 0xfff2f5fc);
+            graphics.drawString(font, batchLabels.energy, 4, height - 13, 0xfff2f5fc);
+        }
         if (layout != null) layout.drawOverlays(graphics, mouseX, mouseY);
+    }
+
+    private record BatchLabels(Component title, Component duration, Component energy) {
+        static BatchLabels from(StellarBatchReceipt receipt) {
+            var language = Minecraft.getInstance().getLanguageManager().getSelected();
+            var numbers = NumberFormat.getNumberInstance(Locale.forLanguageTag(language.replace('_', '-')));
+            return new BatchLabels(Component.translatable("gt_shanhai.star_lifter.jade.recipe_settled_title", numbers.format(receipt.parallel())),
+                    Component.translatable("gtceu.recipe.duration", numbers.format(receipt.duration() / 20.0)),
+                    Component.translatable("gtceu.recipe.total", numbers.format(receipt.energy())));
+        }
     }
 
     @Override

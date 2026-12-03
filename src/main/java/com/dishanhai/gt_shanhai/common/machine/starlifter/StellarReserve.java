@@ -1,13 +1,24 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 
+import static java.math.BigInteger.ONE;
 import static java.math.BigInteger.ZERO;
 
 /** A star's independent layers. Callers mutate this on the server thread. */
 final class StellarReserve {
     private static final List<Integer> DEFAULT_DEPTHS = List.of(10, 25, 35, 30);
+    private record DeployedRange(int minimumExponent, int maximumExponent) {}
+
+    private static final Map<String, DeployedRange> OLD_DEFAULTS = Map.of(
+            "red_dwarf", new DeployedRange(24, 26), "yellow_dwarf", new DeployedRange(26, 28),
+            "white_main_sequence", new DeployedRange(28, 30), "blue_giant", new DeployedRange(30, 33),
+            "red_supergiant", new DeployedRange(33, 36), "blue_supergiant", new DeployedRange(36, 39),
+            "supermassive", new DeployedRange(39, 45), "universal_source", new DeployedRange(45, 60));
     static final int DEPTHS = 4;
 
     private final List<BigInteger> original;
@@ -65,10 +76,38 @@ final class StellarReserve {
     List<BigInteger> originalLayers() { return original; }
     List<BigInteger> remainingLayers() { return List.of(remaining); }
 
+    static BigInteger naturalAmount(long seed, BigInteger minimum, BigInteger maximum) {
+        var range = maximum.subtract(minimum);
+        return minimum.add(new BigInteger(range.bitLength() + 32, new Random(seed)).mod(range));
+    }
+
+    StellarReserve rebalanceDefault(long seed, StellarEvolutionRules.StarType profile, List<Integer> depths) {
+        if (profile == null || total.compareTo(profile.maxReserve()) < 0) return this;
+        var old = OLD_DEFAULTS.get(profile.id());
+        if (old == null || !total.equals(naturalAmount(seed, BigInteger.TEN.pow(old.minimumExponent()),
+                BigInteger.TEN.pow(old.maximumExponent())))) return this;
+
+        var rebasedLayers = split(naturalAmount(seed, profile.minReserve(), profile.maxReserve()), depths);
+        var rest = new ArrayList<BigInteger>(DEPTHS);
+        for (int layer = 0; layer < DEPTHS; layer++) {
+            var originalSize = original.get(layer);
+            // Round up to preserve a layer that still contains harvestable material.
+            rest.add(originalSize.signum() == 0 ? ZERO
+                    : remaining[layer].multiply(rebasedLayers.get(layer)).add(originalSize.subtract(ONE)).divide(originalSize));
+        }
+        return new StellarReserve(rebasedLayers, rest);
+    }
+
     BigInteger accessible(int depth) {
         if (depth < 1 || depth > DEPTHS) throw new IllegalArgumentException("Invalid stellar depth");
         BigInteger amount = ZERO;
         for (int layer = 0; layer < depth; layer++) amount = amount.add(remaining[layer]);
+        return amount;
+    }
+
+    BigInteger initialAccessible(int depth) {
+        var amount = ZERO;
+        for (int layer = 0; layer < depth; layer++) amount = amount.add(original.get(layer));
         return amount;
     }
 

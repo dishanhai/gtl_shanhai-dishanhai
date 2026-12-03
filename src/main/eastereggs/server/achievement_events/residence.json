@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "category": "stellar",
+  "department": "stellar_engineering",
+  "rarity": "unique",
+  "pool": "achievement",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_environment",
+    "target": "residence"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.achievement_events.residence.title",
+    "content": "gt_shanhai.culture.event.achievement_events.residence.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg",
+    "animation": "orbit",
+    "duration_ticks": 120
+  },
+  "probability": 1.0,
+  "actions": [
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/residence"
+    }
+  ]
+}

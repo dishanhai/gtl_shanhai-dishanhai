@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "category": "guixu",
+  "department": "imagination_technology",
+  "rarity": "special",
+  "pool": "guixu_operation",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "guixu_operation",
+    "target": "nyarlathotep_linked"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.guixu.ny_linked_archive.title",
+    "content": "gt_shanhai.culture.event.guixu.ny_linked_archive.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg",
+    "animation": "archive",
+    "duration_ticks": 120
+  },
+  "actions": [
+    {
+      "type": "unlock_archive",
+      "id": "gt_shanhai:archives/cross_domain_acknowledgment"
+    }
+  ]
+}

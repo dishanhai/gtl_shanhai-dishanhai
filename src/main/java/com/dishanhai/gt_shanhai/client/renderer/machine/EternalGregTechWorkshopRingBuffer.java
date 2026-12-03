@@ -66,7 +66,15 @@ public final class EternalGregTechWorkshopRingBuffer {
     }
 
     private static String[][] loadPattern() throws Exception {
-        Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(EXTRA_PATTERN);
+        var resources = Minecraft.getInstance().getResourceManager();
+        var compiled = resources.getResource(new ResourceLocation(EXTRA_PATTERN.getNamespace(),
+                EXTRA_PATTERN.getPath().replace(".mb", com.dishanhai.gt_shanhai.api.structure.GTStructureBinary.EXTENSION)));
+        if (compiled.isPresent()) {
+            try (var stream = compiled.get().open()) {
+                return com.dishanhai.gt_shanhai.api.structure.GTStructureMb.read(stream);
+            }
+        }
+        Optional<Resource> resource = resources.getResource(EXTRA_PATTERN);
         if (resource.isEmpty()) {
             return null;
         }

@@ -29,6 +29,15 @@
   <g id="processing"><path d="M6 3h12M6 21h12M7 4v4l5 4-5 4v4m10-16v4l-5 4 5 4v4"/></g>
   <g id="complete"><path d="m4 12 5 5L20 6" data-explode="1 -1 .08"/></g>
   <g id="failed"><path d="M12 2 22 20H2zM12 8v5m0 2v2"/></g>
+  <g id="workbench_overview" stroke-width=".9"><path d="M1 13Q4 4 14 3M23 11Q20 20 10 21" data-motion="1"/><path d="M13 2h3m-8 20h3" data-explode="1 0 0"/></g>
+  <g id="workbench_star" stroke-width=".9"><path d="M4 7l3-3m10 0 3 3m0 10-3 3m-10 0-3-3" data-explode="0 0 .18"/><circle cx="12" cy="12" r="3" data-motion="2"/></g>
+  <g id="workbench_extraction" stroke-width=".9"><path d="M2 7l5 5-5 5m4-10 5 5-5 5m8-5h8" data-target="M6 7l5 5-5 5m4-10 5 5-5 5m6-5h6"/></g>
+  <g id="workbench_link" stroke-width=".9"><path d="M2 19l5-5m10-4 5-5M8 16l8-8" data-motion="1"/><circle cx="12" cy="12" r="2" data-motion="2"/></g>
+  <g id="workbench_diagnostic" stroke-width=".9"><path d="M3 8a10 10 0 0 1 18 0m0 8a10 10 0 0 1-18 0" data-motion="1"/><path d="M8 12h8" data-target="M3 12h18"/></g>
+  <g id="workbench_power" stroke-width=".9"><path d="M2 12h5l3-5 4 10 3-5h5" data-target="M2 12h5l3-2 4 4 3-2h5"/></g>
+  <g id="workbench_chart" stroke-width=".9"><path d="M3 19l5-6 5 2 7-10"/><circle cx="20" cy="5" r="2" data-motion="2"/></g>
+  <g id="workbench_archive" stroke-width=".9"><path d="M5 4h14M5 20h14M6 8h12m-12 4h12m-12 4h8" data-motion="1"/></g>
+  <g id="workbench_network" stroke-width=".9"><path d="M3 12h18M12 4v16" data-motion="1"/><circle cx="12" cy="12" r="3" data-motion="2"/></g>
   <g id="insignia">
     <path stroke-width=".8" d="M7 2H3L1 4v5m16-7h4l2 2v5M7 22H3l-2-2v-5m16 7h4l2-2v-5" data-explode="0 0 .12"/>
     <path stroke-width=".95" d="M3 9 8 4h8l5 5M3 15l5 5h8l5-5"

@@ -6,12 +6,16 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import it.unimi.dsi.fastutil.ints.Int2ReferenceMap;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -68,15 +72,17 @@ final class RecipeTypePatternWildcardPersistence {
             List<GTRecipe> resolvedRecipes, Int2ReferenceMap<GTRecipe> recipeCache,
             Consumer<List<CompoundTag>> refundDiscardedSlots) {
         if (pendingSlots.isEmpty()) return;
-        boolean[] used = new boolean[patternStacks.size()];
+        Map<PatternKey, ArrayDeque<Integer>> matches = new HashMap<>();
+        for (int slot = 0; slot < Math.min(internalSlotCount, patternStacks.size()); slot++) {
+            matches.computeIfAbsent(new PatternKey(patternStacks.get(slot)), ignored -> new ArrayDeque<>()).add(slot);
+        }
         List<CompoundTag> discarded = new ArrayList<>();
         for (PendingSlot pending : pendingSlots) {
-            int localSlot = findMatchingPattern(patternStacks, pending.pattern(), used);
-            if (localSlot < 0 || localSlot >= internalSlotCount) {
+            int localSlot = takeMatchingPattern(matches.get(new PatternKey(pending.pattern())), patternStacks, pending.pattern());
+            if (localSlot < 0) {
                 if (pending.slotData() != null) discarded.add(pending.slotData());
                 continue;
             }
-            used[localSlot] = true;
             if (pending.slotData() != null) {
                 restoreSlotData.accept(localSlot, pending.slotData());
             }
@@ -99,6 +105,10 @@ final class RecipeTypePatternWildcardPersistence {
         return !pendingSlots.isEmpty();
     }
 
+    List<CompoundTag> pendingPatternKeys() {
+        return pendingSlots.stream().map(slot -> slot.pattern().serializeNBT()).toList();
+    }
+
     /**
      * 恢复尚未执行（onLoad 后延迟 1 tick 的窗口内）时存档：内存列表还是空的，
      * 必须把未消费的 pendingSlots 原样回写，否则这次保存会把存档里的通配符槽数据抹掉。
@@ -115,11 +125,22 @@ final class RecipeTypePatternWildcardPersistence {
         if (!entries.isEmpty()) root.put(ROOT_KEY, entries);
     }
 
-    private static int findMatchingPattern(List<ItemStack> patterns, ItemStack expected, boolean[] used) {
-        for (int i = 0; i < patterns.size(); i++) {
-            if (!used[i] && ItemStack.isSameItemSameTags(patterns.get(i), expected)) return i;
+    private static int takeMatchingPattern(ArrayDeque<Integer> candidates, List<ItemStack> patterns, ItemStack expected) {
+        if (candidates == null) return -1;
+        // Forge may also compare capabilities. Keep exact equality inside the item and tag bucket.
+        var iterator = candidates.iterator();
+        while (iterator.hasNext()) {
+            int slot = iterator.next();
+            if (ItemStack.isSameItemSameTags(patterns.get(slot), expected)) {
+                iterator.remove();
+                return slot;
+            }
         }
         return -1;
+    }
+
+    private record PatternKey(Item item, CompoundTag tag) {
+        PatternKey(ItemStack stack) { this(stack.getItem(), stack.getTag()); }
     }
 
     private static ResourceLocation parseRecipeId(String value) {

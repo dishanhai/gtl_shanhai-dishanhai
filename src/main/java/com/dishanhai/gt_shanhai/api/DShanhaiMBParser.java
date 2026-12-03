@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.api;
 
+import com.dishanhai.gt_shanhai.api.structure.GTStructureBinary;
+import com.dishanhai.gt_shanhai.api.structure.GTStructureMb;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.pattern.FactoryBlockPattern;
 import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
@@ -295,10 +297,20 @@ public class DShanhaiMBParser {
     // 文件加载
     // ═══════════════════════════════════════════════════════════════
 
+    public static String[][] loadAisles(ResourceLocation path) {
+        return loadMB(path).toArray(String[][]::new);
+    }
+
     private static List<String[]> loadMB(ResourceLocation path) {
+        String file = "/assets/" + path.getNamespace()
+                + "/multiblock/" + path.getPath().replace("multiblock/", "");
+        try (InputStream binary = DShanhaiMBParser.class.getResourceAsStream(file + GTStructureBinary.EXTENSION)) {
+            if (binary != null) return new ArrayList<>(Arrays.asList(GTStructureMb.read(binary)));
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Failed to load compiled MB: " + path, failure);
+        }
         List<String[]> layers = new ArrayList<>();
-        String filePath = "/assets/" + path.getNamespace()
-                + "/multiblock/" + path.getPath().replace("multiblock/", "") + ".mb";
+        String filePath = file + ".mb";
         try (InputStream is = DShanhaiMBParser.class.getResourceAsStream(filePath)) {
             if (is == null) {
                 throw new FileNotFoundException("MB file not found: " + filePath);
