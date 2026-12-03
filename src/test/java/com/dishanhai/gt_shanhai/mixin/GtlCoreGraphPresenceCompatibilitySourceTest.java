@@ -1,12 +1,19 @@
 package com.dishanhai.gt_shanhai.mixin;
 
 import com.dishanhai.gt_shanhai.testutil.MixinConfigs;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GtlCoreGraphPresenceCompatibilitySourceTest {
@@ -52,6 +59,31 @@ class GtlCoreGraphPresenceCompatibilitySourceTest {
         String config = MixinConfigs.readAll();
         assertTrue(config.contains("\"GtlCoreGraphPresenceSummaryMixin\""));
         assertTrue(config.contains("\"GtlCoreGraphPresenceSummaryMixin$Legacy\""));
+    }
+
+    @Test
+    void stellarOrderWrapsTheProviderCallInThePinnedGraphAdapter() throws Exception {
+        var handler = Arrays.stream(GtlCoreGraphStellarOrderMixin.class.getDeclaredMethods())
+                .filter(method -> method.isAnnotationPresent(WrapOperation.class))
+                .findFirst().orElseThrow();
+        var wrapper = handler.getAnnotation(WrapOperation.class);
+        assertEquals(1, wrapper.require());
+        assertEquals("INVOKE", wrapper.at()[0].value());
+        String invocation = wrapper.at()[0].target();
+        var adapter = new ClassNode();
+        try (var input = getClass().getResourceAsStream(
+                "/org/gtlcore/gtlcore/integration/ae2/graph/GtlExecutionAdapter.class")) {
+            assertNotNull(input);
+            new ClassReader(input).accept(adapter, 0);
+        }
+        var selectors = Arrays.asList(wrapper.method());
+        long matchingCalls = adapter.methods.stream()
+                .filter(method -> selectors.contains(method.name + method.desc))
+                .flatMap(method -> Arrays.stream(method.instructions.toArray()))
+                .filter(MethodInsnNode.class::isInstance).map(MethodInsnNode.class::cast)
+                .filter(call -> invocation.equals("L" + call.owner + ";" + call.name + call.desc))
+                .count();
+        assertEquals(1, matchingCalls);
     }
 
     @Test

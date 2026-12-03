@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:uge="urn:uge:svg" viewBox="0 0 160 100">
+  <rect width="160" height="100" rx="4" fill="#080D16"/>
+  <g fill="#10243D" stroke="#63DDF5" stroke-width="1.6">
+    <path id="origin" d="M15 34L30 26L45 34V66L30 74L15 66Z"/>
+    <path id="target" d="M115 34L130 26L145 34V66L130 74L115 66Z" stroke="#B5A2EA"/>
+    <path d="M45 42L59 31H101L115 42M45 58L59 69H101L115 58" fill="none" stroke="#235D9C"/>
+  </g>
+  <path d="M45 50H115" fill="none" stroke="#B5A2EA" stroke-dasharray="4 5"/>
+  <path d="M45 50H115" fill="none" stroke="#63DDF5" opacity="0" uge:bind-opacity="link.ready" stroke-width="2" stroke-dasharray="5 4">
+    <animate attributeName="stroke-dashoffset" from="0" to="-18" dur="1.2s" repeatCount="indefinite"/>
+  </path>
+  <path d="M73 43L87 57M73 57L87 43" stroke="#EA5267" stroke-width="2" opacity="0" uge:bind-opacity="link.conflict"/>
+</svg>
+

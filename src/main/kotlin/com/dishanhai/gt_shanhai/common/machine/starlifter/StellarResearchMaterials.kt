@@ -94,7 +94,7 @@ internal object StellarResearchMaterials {
 
     fun nodeTile(node: StellarResearchGraph.Node) = when {
         node.promotes == 14 -> 3
-        node.promotes > 0 || node.tech.growth() > 0 -> 2
+        node.promotes > 0 || node.growth > 0 -> 2
         else -> 1
     }
 

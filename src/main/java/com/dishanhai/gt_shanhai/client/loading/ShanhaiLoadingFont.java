@@ -100,8 +100,9 @@ final class ShanhaiLoadingFont {
         return result * size / fontSize;
     }
 
-    void append(BufferBuilder buffer, String text, float x, float y, float size, int color) {
+    void append(BufferBuilder buffer, String text, float x, float y, float size, int color, float pixelScaleX, float pixelScaleY) {
         float scale = size / fontSize;
+        y = Math.round(y * pixelScaleY) / pixelScaleY;
         for (int offset = 0; offset < text.length();) {
             int codepoint = text.codePointAt(offset);
             int index = index(codepoint);
@@ -110,12 +111,13 @@ final class ShanhaiLoadingFont {
                 float top = (index / columns) * cell / (float) height;
                 float right = left + cell / (float) width;
                 float bottom = top + cell / (float) height;
-                float endX = x + cell * scale;
+                float startX = Math.round(x * pixelScaleX) / pixelScaleX;
+                float endX = startX + cell * scale;
                 float endY = y + cell * scale;
-                buffer.vertex(x, endY, 0).uv(left, bottom).color(color).endVertex();
+                buffer.vertex(startX, endY, 0).uv(left, bottom).color(color).endVertex();
                 buffer.vertex(endX, endY, 0).uv(right, bottom).color(color).endVertex();
                 buffer.vertex(endX, y, 0).uv(right, top).color(color).endVertex();
-                buffer.vertex(x, y, 0).uv(left, top).color(color).endVertex();
+                buffer.vertex(startX, y, 0).uv(left, top).color(color).endVertex();
             }
             x += advances[index] * scale;
             offset += Character.charCount(codepoint);

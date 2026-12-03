@@ -19,6 +19,8 @@ uniform int FogShape;
 
 out vec2 materialPoint;
 out float vertexDistance;
+out vec3 localPosition;
+out vec3 localView;
 flat out vec4 material; // finish, face, sampled grade, emitted gain
 flat out vec4 optic;    // bay ID, warning, upgrade scan, inspection plate
 flat out vec2 animationRing;
@@ -93,6 +95,8 @@ void main() {
     vec3 world = ringFrame(ring) * point;
     gl_Position = visible ? ProjMat * ModelViewMat * vec4(world, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
     vertexDistance = fog_distance(ModelViewMat, world, FogShape);
+    localPosition = world;
+    localView = -transpose(mat3(ModelViewMat)) * (ModelViewMat * vec4(world, 1.0)).xyz;
     // Use the component's local manufactured axes for its finish. The pivots never shear the pixel grid.
     vec3 facePoint = panel ? local : Position;
     int face = int(UV0.y);

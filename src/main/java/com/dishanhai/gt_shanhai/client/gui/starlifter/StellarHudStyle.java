@@ -9,7 +9,7 @@ import net.minecraft.util.Mth;
 
 final class StellarHudStyle {
     static final int BACKGROUND = 0x080f19, SURFACE = 0x101f30, EDGE = 0x29465b,
-            TEXT = 0xe3f5ff, SECONDARY = 0x8ba3b8, SIGNATURE = 0x7195ad, DATA = 0xc6edff, BLUE = 0x69cfff;
+            TEXT = 0xe3f5ff, SECONDARY = 0x8ba3b8, DATA = 0xc6edff, BLUE = 0x69cfff;
 
     static final long COLLAPSE = 175, VALUE = 150;
     static final int LINE = 12;

@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.common.item;
 
 import com.dishanhai.gt_shanhai.api.ae2.IExternallyPersistedStorage;
 import com.dishanhai.gt_shanhai.api.ae.DShanhaiAEKeyCodec;
+import com.dishanhai.gt_shanhai.api.ae.DShanhaiSdaContentStore;
 import com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData;
 
 import appeng.api.config.Actionable;
@@ -240,6 +241,30 @@ public class SuperDiskArrayInventory implements StorageCell, IExternallyPersiste
     @Override
     public double getIdleDrain() {
         return SuperDiskArrayItem.IDLE_DRAIN;
+    }
+
+    /** An owned, mounted disk whose balance has no separate pack export to update. */
+    public UUID recoverableStorageId() {
+        var tag = stack.getTag();
+        return saveProvider != null && tag != null && tag.getBoolean(TAG_RUNTIME_UUID)
+                && !DShanhaiSdaContentStore.hasStored(uuid) ? uuid : null;
+    }
+
+    /** Captures the exact live amount, including balances larger than AE's long view. */
+    public Runnable captureAmountRestore(AEItemKey key) {
+        BigInteger initial = amounts.getOrDefault(key, BigInteger.ZERO);
+        return () -> {
+            BigInteger current = amounts.getOrDefault(key, BigInteger.ZERO);
+            if (initial.equals(current)) return;
+            if (initial.signum() == 0) {
+                amounts.remove(key);
+            } else {
+                amounts.put(key, initial);
+            }
+            total = total.add(initial.subtract(current));
+            saveChanges();
+            persist();
+        };
     }
 
     @Override

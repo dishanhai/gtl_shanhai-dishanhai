@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "category": "entity",
+  "department": "imagination_technology",
+  "rarity": "daily",
+  "pool": "entity_interaction",
+  "group": "entity_interaction",
+  "group_cooldown_ticks": 200,
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "entity_interaction",
+    "target": "chicken"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.entity.chicken_scale.title",
+    "content": "gt_shanhai.culture.event.entity.chicken_scale.content",
+    "dismissible": true
+  }
+}

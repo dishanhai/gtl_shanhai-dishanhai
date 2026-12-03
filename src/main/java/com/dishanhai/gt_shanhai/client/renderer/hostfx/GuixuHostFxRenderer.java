@@ -143,16 +143,20 @@ public class GuixuHostFxRenderer extends WorkableCasingMachineRenderer {
     }
 
     private static void logDraw(boolean ships, boolean formedByController, boolean formedBySync,
-                                String hostFxLine, String auditLine) {
+                                GuixuVisionCoreMachine host, ClientLevel level, BlockPos pos, Direction facing) {
         final long now = System.currentTimeMillis();
         if (lastDrawMs != null && now - lastDrawMs < LOG_THROTTLE_MS) {
             return;
         }
         lastDrawMs = now;
+        final String auditLine = HostFxHideAudit.report(level, pos, facing)
+                + " | 对账 " + HostFxHide.lastReconcile()
+                + " | 藏块台账 " + HostFxHide.hiddenCount() + " 格 / "
+                + HostFxHide.hostCount() + " 台主机";
         GTDishanhaiMod.LOGGER.info(
                 "[SHANHAI-HOSTFX] draw ships={} formed(ctrl)={} formed(sync)={} | 视界 {} | 喂料 {} | 时钟 {}s"
                         + " | {} | {} | {} | {} | 审计 {} | {}",
-                ships, formedByController, formedBySync, hostFxLine, feedLine(),
+                ships, formedByController, formedBySync, host.hostFxParamsLine(), feedLine(),
                 String.format(java.util.Locale.ROOT, "%.2f", HostFxState.animSeconds()),
                 HostFxRingGroups.summary(),
                 HostFxDraw.stats(), HostFxGlassArText.stats(), HostFxGeometry.budget(), auditLine,
@@ -414,6 +418,15 @@ public class GuixuHostFxRenderer extends WorkableCasingMachineRenderer {
             final boolean stellarEndActive = stellarEndStart >= 0 && host.isHostFxEnabled();
             final double stellarEndSeconds = stellarEndActive
                     ? Math.max(0, (gameTick - stellarEndStart + (double) partialTick) / 20.0) : 0;
+            if (stellarEndActive) {
+                int phase = switch (GuixuStellarEnd.stageAt(stellarEndSeconds)) {
+                    case INFALL -> 0;
+                    case QUASAR, AFTERGLOW -> 1;
+                    case STRUCTURE -> 2;
+                };
+                com.dishanhai.gt_shanhai.client.guide.EngineeringScore.starsEnd(
+                        clientLevel, controllerPos, stellarEndStart, gameTick, phase);
+            }
             final boolean blackHoleVisible = clientLevel.hasChunkAt(controllerPos) && clientLevel.hasChunkAt(center)
                     && !GuixuAnnihilationFx.isPreviewing(clientLevel, controllerPos)
                     && BlackHoleTuning.withinChunkRenderDistance(cam.x, cam.z,
@@ -496,17 +509,12 @@ public class GuixuHostFxRenderer extends WorkableCasingMachineRenderer {
             //      只在【成型之后】出现 —— 本方法在成型闸门（①）与配置总开关（②）之后才会走到这里，
             //      不成型时上面已经 return 了 ⇒ 这里不需要再判一次（判两次反而会出现"两处口径不一致"）。
             //      ⚠️ 它自己开 immediate 缓冲并当场 endBatch（不依赖调用方的 flush 时机）。
-            HostFxGlassArText.render(poseStack, host, cx, cy, cz, facing, seconds);
+            HostFxGlassArText.render(poseStack, host, cx, cy, cz, facing, drawHorizon, whiteHole);
 
             // 🔴 "到底画了没有"的唯一判据：这一行（带计数与台账核对）。每 5 秒最多一条。
             //    2026-10-25 第十九改：这一行里【加上了玩家在面板里调的那 6 个值】
             //    —— 进游戏之后 grep `视界` 就能看到玩家调的值到底有没有传到客户端渲染侧。
-            logDraw(ships, formedByController, formedBySync,
-                    host.hostFxParamsLine(),
-                    HostFxHideAudit.report(clientLevel, controllerPos, facing)
-                            + " | 对账 " + HostFxHide.lastReconcile()
-                            + " | 藏块台账 " + HostFxHide.hiddenCount() + " 格 / "
-                            + HostFxHide.hostCount() + " 台主机");
+            logDraw(ships, formedByController, formedBySync, host, clientLevel, controllerPos, facing);
 
             // ⑧ 黑洞：把中心喂给既有渲染器（它自己负责吸积盘/光子环/透镜/兜底）
             if (blackHoleVisible) {

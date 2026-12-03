@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "category": "care",
+  "department": "stellar_engineering",
+  "rarity": "unique",
+  "pool": "care",
+  "group": "care",
+  "group_cooldown_ticks": 24000,
+  "cooldown_ticks": 72000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_machine",
+    "target": "maximum_stage"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.care_events.highest_care.title",
+    "content": "gt_shanhai.culture.event.care_events.highest_care.content",
+    "dismissible": true
+  },
+  "probability": 1.0
+}

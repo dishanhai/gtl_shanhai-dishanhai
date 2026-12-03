@@ -4,7 +4,8 @@ import com.dishanhai.gt_shanhai.client.branding.BrandClient;
 import com.dishanhai.gt_shanhai.common.branding.BrandRegistry;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.loading.BrandLoading;
-import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalSky;
+import com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingText;
+import com.dishanhai.gt_shanhai.client.renderer.preview.StellarBackgroundRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -40,6 +41,7 @@ public final class StellarBrandBoot {
     private static final Component SKIP = localized("boot.skip");
     private static final int BUTTON_WIDTH = 76, BUTTON_HEIGHT = 18, INSET = 9;
     private static StellarBrandBoot active;
+    private final StellarBackgroundRenderer background = new StellarBackgroundRenderer();
     private final String[] checks = new String[PROBES.length];
     private final int[] colors = new int[PROBES.length];
     private final Result[] states = new Result[PROBES.length];
@@ -71,6 +73,7 @@ public final class StellarBrandBoot {
         var boot = active;
         if (boot == null || boot.owner != event.getScreen()) return;
         if (!boot.submitted) {
+            boot.background.close();
             active = null;
             return;
         }
@@ -99,8 +102,13 @@ public final class StellarBrandBoot {
 
     @SubscribeEvent
     public static void closing(ScreenEvent.Closing event) {
-        if (active != null && active.owner == event.getScreen()) active = null;
+        if (active != null && active.owner == event.getScreen()) {
+            active.releaseBackground();
+            active = null;
+        }
     }
+
+    void releaseBackground() { background.close(); }
 
     private static boolean inside(int width, double x, double y) {
         return x >= width - INSET - BUTTON_WIDTH && x < width - INSET && y >= INSET && y < INSET + BUTTON_HEIGHT;
@@ -122,25 +130,43 @@ public final class StellarBrandBoot {
         int w = g.guiWidth(), h = g.guiHeight();
         float organization = phase(progress, .18f, .35f);
         float handoff = phase(progress, .65f, .85f);
-        StarLifterTerminalSky.brandTransition(g, w, h, phase(progress, 0, .19f), cover, organization);
+        var status = sync.group("status");
+        var level = Minecraft.getInstance().level;
+        background.draw(g, 0, 0, w, h, -1, -1, StellarBackgroundRenderer.Page.BOOT,
+                StarLifterVisualState.load(status), level == null ? 0 : level.getGameTime(), status.getFloat("heading"),
+                phase(progress, .07f, .70f), cover, StarLifterTerminalView.reducedMotion(), .56f * (1 - organization),
+                StellarBackgroundRenderer.ALL, 4, new StellarBackgroundRenderer.Readable(w * .25f, h * .12f, w * .75f, h * .94f));
         float size = Mth.lerp(handoff, Math.min(82, h * .28f), 16);
         float cx = Mth.lerp(handoff, w * .5f, ox + 14);
         float cy = Mth.lerp(handoff, (int) (h * .27f), oy + 13);
-        BrandClient.drawAnimated(g, BrandRegistry.GROUP, cx - size / 2, cy - size / 2, size,
-                phase(progress, .025f, .21f), cover * (1 - organization));
-        BrandClient.drawAnimated(g, BrandRegistry.STELLAR, cx - size / 2, cy - size / 2, size,
+        float separation = size * (.5f * organization);
+        BrandClient.drawAnimated(g, BrandRegistry.GROUP, cx - separation - size / 2, cy - size / 2, size,
+                phase(progress, .025f, .21f), cover);
+        BrandClient.drawAnimated(g, BrandRegistry.STAR_HARVESTER, cx + separation - size / 2, cy - size / 2, size,
                 phase(progress, .18f, .40f), cover * organization);
         int y = Math.round(cy + size * .5f) + 5;
-        if (organization < .99f) {
-            wordmark(g, BrandRegistry.GROUP, w / 2, y, cover * (1 - organization) * phase(progress, .12f, .22f), w - 16);
+        float wordmarkHandoff = .265f;
+        if (progress < wordmarkHandoff) {
+            float fade = phase(progress, .12f, .18f) * (1 - phase(progress, .18f, wordmarkHandoff));
+            wordmark(g, BrandRegistry.GROUP, w / 2, y, cover * fade, w - 16);
+        } else {
+            wordmark(g, BrandRegistry.STAR_HARVESTER, w / 2, y, cover * phase(progress, wordmarkHandoff, .35f), w - 16);
         }
-        if (organization > 0) wordmark(g, BrandRegistry.STELLAR, w / 2, y, cover * organization, w - 16);
         if (!sync.ready() && organization > .05f) {
             BrandLoading.draw(g, BrandLoading.Style.TERMINAL_LINK, BrandLoading.Theme.ENGINEERING,
                     w / 2 - 28, Math.max(5, Math.round(cy - size * .5f) - 8), 56, 5,
                     BrandLoading.UNKNOWN, cover * organization, StarLifterTerminalView.reducedMotion());
         }
-        if (progress > .37f) inspect(g, sync, w, h, y + 24, progress, cover);
+        float inspectStart = .37f;
+        if (progress > inspectStart) inspect(g, sync, w, h, y + 24, progress, cover);
+        float noteOpacity = cover * Math.min(phase(progress, .26f, .31f), 1 - phase(progress, .34f, inspectStart));
+        int noteColor = ink(SILVER, noteOpacity);
+        // Font treats alpha values below 4 as fully opaque.
+        if ((noteColor >>> 24) >= 4 && y + 33 < h) {
+            var font = Minecraft.getInstance().font;
+            var note = ShanhaiLoadingText.culture("terminal");
+            g.drawCenteredString(font, font.plainSubstrByWidth(note, w - 20), w / 2, y + 33, noteColor);
+        }
     }
 
     private static void wordmark(GuiGraphics g, BrandRegistry.Brand brand, int x, int y, float opacity, int max) {

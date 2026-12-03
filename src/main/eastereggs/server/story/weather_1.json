@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "category": "narrative",
+  "department": "stellar_engineering",
+  "rarity": "unique",
+  "pool": "story_weather",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_capture",
+    "target": "red_dwarf"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.story.weather_1.title",
+    "content": "gt_shanhai.culture.event.story.weather_1.content",
+    "dismissible": true
+  },
+  "probability": 1.0
+}

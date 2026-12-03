@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "gt_shanhai:interaction/observatory_emblem",
+      "category": "interaction",
+      "gate": "interaction",
+      "events": [
+        "personnel_tap"
+      ],
+      "actions": [
+        {
+          "type": "hint",
+          "value": "gt_shanhai.personnel.observatory.egg.emblem"
+        }
+      ],
+      "scope": "session",
+      "count": 5,
+      "window_ms": 4000,
+      "condition": {
+        "target": "observatory_emblem"
+      }
+    },
+    {
+      "id": "gt_shanhai:interaction/observatory_rest",
+      "category": "interaction",
+      "gate": "care",
+      "events": [
+        "personnel_tap"
+      ],
+      "actions": [
+        {
+          "type": "hint",
+          "value": "gt_shanhai.personnel.observatory.egg.rest"
+        }
+      ],
+      "scope": "session",
+      "count": 1,
+      "condition": {
+        "target": "observatory_rest"
+      }
+    },
+    {
+      "id": "gt_shanhai:interaction/observatory_projector",
+      "category": "interaction",
+      "gate": "interaction",
+      "events": [
+        "personnel_tap"
+      ],
+      "actions": [
+        {
+          "type": "hint",
+          "value": "gt_shanhai.personnel.observatory.egg.projector"
+        }
+      ],
+      "scope": "session",
+      "count": 7,
+      "window_ms": 18000,
+      "condition": {
+        "target": "observatory_projector"
+      }
+    }
+  ]
+}

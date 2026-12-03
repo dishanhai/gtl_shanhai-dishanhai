@@ -1,0 +1,39 @@
+{
+  "$schema": "ukn:schemas/knowledge_document",
+  "schemaVersion": 1,
+  "id": "gt_shanhai:humanistic_terms",
+  "title": "Group forms of address",
+  "department": "gt_shanhai:group",
+  "classification": "public",
+  "annotations": {
+    "gt_shanhai:terms/employee": {
+      "summary": "Form of address for members in induction, engineering and organizational practice.",
+      "targets": [
+        "doc:gt_shanhai:humanistic_declaration#labor",
+        "doc:gt_shanhai:civilization_values#labor"
+      ]
+    },
+    "gt_shanhai:terms/fellow_member": {
+      "summary": "Form of address for civilizational belonging and shared inquiry.",
+      "targets": [
+        "doc:gt_shanhai:humanistic_declaration#to-members",
+        "doc:gt_shanhai:civilization_values#inheritance"
+      ]
+    }
+  },
+  "content": [
+    {
+      "type": "heading",
+      "id": "terms",
+      "text": "Group forms of address"
+    },
+    {
+      "type": "paragraph",
+      "text": "Employee · Form of address for members in induction, engineering and organizational practice."
+    },
+    {
+      "type": "paragraph",
+      "text": "Fellow member · Form of address for civilizational belonging and shared inquiry."
+    }
+  ]
+}

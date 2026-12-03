@@ -75,15 +75,19 @@ def exercise(args):
                    f"-Dgtsh.recipeBin.native={str(args.native).lower()}",
                    f"-XX:StartFlightRecording=filename={name}.jfr,settings=profile,dumponexit=true"]
             argfile.write_text("\n".join([*jit, *options]) + "\n", encoding="utf-8")
-            write_json(config, {**common, "round": "startup"})
+            startup = {**common, "round": "startup", "machine": not args.pack_visibility}
+            write_json(config, startup)
             write_json(config.with_name("recipe-bin-qa-receipt.json"), {})
             with log.open("wb") as out, (instance / f"{name}.err").open("wb") as err:
                 started = time.monotonic()
                 process = subprocess.Popen([str(args.java.resolve()), "@" + str(argfile)], cwd=instance, stdout=out, stderr=err)
                 try:
-                    offset = wait_for(process, log, "[GTRB-QA] machine-pass")
-                    print(name, f"launch_to_machine_s={time.monotonic() - started:.3f}", flush=True)
-                    if args.require_jei:
+                    if args.pack_visibility:
+                        offset = wait_for(process, log, "[GTRB-QA] player-ready")
+                    else:
+                        offset = wait_for(process, log, "[GTRB-QA] machine-pass")
+                        print(name, f"launch_to_machine_s={time.monotonic() - started:.3f}", flush=True)
+                    if args.require_jei and not args.pack_visibility:
                         wait_for(process, log, "jei-pass round=startup", timeout=60)
                     if kind == "json" and args.behavior:
                         write_json(config, {**common, "round": "baseline-circuit", "circuit": True,
@@ -101,7 +105,21 @@ def exercise(args):
                     if args.pack_visibility:
                         disable_pack()
                         wait_for(process, log, "jei-pass round=builtin", timeout=120)
-                        reload("reenabled", "enable")
+                        if args.behavior:
+                            stage = reload("live-patch", "patch")
+                            wait_for(process, log, "live-patch duration=80", stage, timeout=60)
+                            stage = reload("live-rollback", "rollback")
+                            wait_for(process, log, "live-rollback duration=20", stage, timeout=60)
+                            stage = reload("script-remove", remove=True)
+                            write_json(config, {**common, "round": "script-removed", "remove": True})
+                            wait_for(process, log, "removed id absent from RecipeManager", stage, timeout=90)
+                            stage = reload("script-restore")
+                            write_json(config, {**common, "round": "script-restored", "output": "minecraft:gravel"})
+                            wait_for(process, log, "output=minecraft:gravel count=1 energyUsed=640", stage, timeout=90)
+                        stage = reload("reenabled", "enable")
+                        write_json(config, {**common, "round": "external"})
+                        wait_for(process, log, "output=minecraft:brick count=1 energyUsed=640", stage, timeout=90)
+                        wait_for(process, log, "jei-pass round=external", stage, timeout=120)
                         continue
                     if kind == "cold" or args.reloads == 0:
                         continue

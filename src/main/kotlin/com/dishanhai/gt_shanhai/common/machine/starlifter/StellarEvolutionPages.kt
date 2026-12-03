@@ -1,6 +1,5 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
-import com.dishanhai.gt_shanhai.common.block.DShanhaiBlocks
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalSync.Command.*
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.Minecraft
@@ -21,15 +20,10 @@ internal class StellarEvolutionPages(private val sync: StarLifterTerminalSync, p
         fun openEngineering()
         fun openResearchWorkspace()
         fun replayResearchWorkspace()
-        fun focusStructure(position: CompoundTag)
-        fun resetCamera()
         fun playSubmit()
     }
 
     val canvas = StellarResearchCanvas()
-    private var roleIndex = 0
-    var locating = false
-        private set
     private var legacyPosition = 0
     private var legacyStart = -1L
     private var starIndex = 0
@@ -42,12 +36,16 @@ internal class StellarEvolutionPages(private val sync: StarLifterTerminalSync, p
         val research = sync.group("evolutionResearch")
         val pending = sync.pendingResearch()
         canvas.initialize(sync.group("evolutionGraph"), state.getString("nextTechnology"))
-        canvas.refresh(state, research)
+        canvas.refresh(state, research, sync.group("evolutionCertification"))
         canvas.drawPreview(g, sx, sy, shift, 114 + growth, mx, my, pending)
         host.button(120, 47, 33, 12, StellarResearchCanvas.label("expand"), CYAN, false, true, host::openResearchWorkspace)
         host.button(157, 47, 57, 12, canvas.branch(), MUTED, false, true, canvas::cycleBranch)
         host.button(217, 47, 51, 12, label("engineering.title"), GOLD, false, true, host::openEngineering)
-        val node = canvas.selection() ?: return
+        val node = canvas.selection() ?: run {
+            if (canvas.graph.byId[canvas.selected]?.engineeringNode == true)
+                host.line(g, StellarResearchCanvas.name(canvas.selected), 158, 61, 109, GOLD)
+            return
+        }
         val tech = node.technology
         host.line(g, StellarResearchCanvas.name(node.id), 158, 61, 109, CYAN)
         val response = sync.response(EVOLUTION_RESEARCH)
@@ -88,68 +86,6 @@ internal class StellarEvolutionPages(private val sync: StarLifterTerminalSync, p
             tech.prerequisites().firstOrNull()?.let { parent ->
                 host.button(157, 128, 111, 12, StellarResearchCanvas.name(parent), VIOLET, false, true) { canvas.focus(parent) }
             }
-        }
-    }
-
-    fun upgradeRole(): CompoundTag = sync.group("evolutionEngineering").getList("roles", Tag.TAG_COMPOUND.toInt())
-        .getCompound(roleIndex)
-
-    fun engineering(g: GuiGraphics, growth: Int, mx: Int, my: Int) {
-        val detail = sync.group("evolutionEngineering")
-        host.panel(g, 154, 46, 117, 68 + growth)
-        if (!detail.contains("roles")) return
-        val role = upgradeRole()
-        host.line(g, label("engineering.target", StellarEvolutionCommands.stageName(detail.getInt("stage")),
-            detail.getInt("tier"), detail.getInt("coverage")), 158, 48, 109, CYAN)
-        host.button(157, 58, 110, 12, label("engineering.role.${role.getString("role")}"), GOLD, false, true) {
-            roleIndex = (roleIndex + 1) % StellarStructureTiers.Role.entries.size
-            if (locating) host.resetCamera()
-            locating = false
-        }
-        val count = role.getIntArray("counts")
-        if (count.size == 4) host.line(g, label("engineering.counts", count[0], count[1], count[2], count[3]), 159, 71, 109, BRIGHT)
-        host.line(g, label("engineering.deficit", role.getInt("coverage"), role.getInt("missing")), 159, 80, 109,
-            if (role.getInt("missing") == 0) CYAN else ALERT)
-        host.line(g, label("engineering.cost", detail.getString("cost")), 159, 89, 109, GOLD)
-        val manage = sync.group("evolution").getBoolean("canManage")
-        submit(157, 101, 53, label("promote"), EVOLUTION_PROMOTE, manage && detail.getBoolean("promote"))
-        submit(212, 101, 56, label("engineering.upgrade"), EVOLUTION_UPGRADE,
-            manage && role.getBoolean("upgrade"), amount = role.getInt("from"), pos = role.getLong("pos"))
-        if (role.contains("pos")) {
-            host.button(8, 46, 76, 11, Component.translatable(StarLifterTerminal.TEXT + "diagnostic.locate"), ALERT, locating, true) {
-                locating = !locating
-                if (locating) host.focusStructure(role) else host.resetCamera()
-            }
-            val from = role.getInt("from")
-            if (from in 1..3) {
-                val sample = when (role.getString("role").lowercase(Locale.ROOT)) {
-                    "controller", "compute" -> DShanhaiBlocks.STAR_LIFTER_TERMINAL.get()
-                    "parallel" -> DShanhaiBlocks.STAR_LIFTER_MANIFOLD.get()
-                    "network" -> DShanhaiBlocks.STAR_LIFTER_INTERFACE.get()
-                    "transfer" -> DShanhaiBlocks.STAR_LIFTER_SHELL.getValue(StarLifterGeometry.Surface.CONDUIT).get()
-                    "energy" -> DShanhaiBlocks.STAR_LIFTER_SHELL.getValue(StarLifterGeometry.Surface.SOCKET).get()
-                    "extraction" -> DShanhaiBlocks.STAR_LIFTER_SHELL.getValue(StarLifterGeometry.Surface.EXTRACTOR).get()
-                    else -> DShanhaiBlocks.STAR_LIFTER_INNER_LATCH.get()
-                }
-                val before = StellarMaterialTier.of(from)
-                val after = StellarMaterialTier.of(from + 1)
-                g.renderItem(before.model(sample), 88, 45)
-                g.renderItem(after.model(sample), 120, 45)
-                host.line(g, Component.literal("→"), 108, 49, 10, CYAN)
-                host.tooltip(88, 45, 48, 16, Component.translatable(StarLifterTerminal.TEXT + "material.compare",
-                    before.title(), after.title()))
-            }
-        }
-        val energy = detail.getInt("energy") / 10.0
-        val research = detail.getInt("research") / 10.0
-        if (mx in 154..270 && my in 70..99) {
-            val material = if (role.contains("material")) Component.translatable(role.getString("material")) else Component.literal("—")
-            host.tooltip(154, 70, 117, 30, label("engineering.projection", detail.getLong("parallel"),
-                energy, research, detail.getString("missingPoints"), material, role.getInt("available"), role.getInt("missing")))
-        }
-        if (growth >= 24) {
-            host.line(g, label("engineering.parallel", detail.getLong("parallel")), 159, 116, 109, CYAN)
-            host.line(g, label("engineering.factors", energy, research), 159, 125, 109, MUTED)
         }
     }
 
@@ -262,7 +198,8 @@ internal class StellarEvolutionPages(private val sync: StarLifterTerminalSync, p
         val type = star.getString("type")
         host.button(9, 49, 146, 11, label("network.selected", starIndex + 1, stars.size, label("network.type.$type")),
             if (star.getBoolean("available")) CYAN else ALERT, false, true) { starIndex = (starIndex + 1) % stars.size }
-        host.button(158, 49, 109, 11, label("network.connections", stars.size, data.getInt("connections")),
+        val connected = if (data.contains("connected")) data.getInt("connected") else stars.size
+        host.button(158, 49, 109, 11, label("network.connections", connected, data.getInt("connections")),
             CYAN, false, true) { Minecraft.getInstance().keyboardHandler.clipboard = id }
         val details = listOf("original", "remaining", "extracted", "accessible")
         for ((index, key) in details.withIndex()) {
@@ -301,12 +238,11 @@ internal class StellarEvolutionPages(private val sync: StarLifterTerminalSync, p
             host.tooltip(159, 86, 108, 10, label("network.buffer", data.getInt("outputKeys"), data.getString("outputUnits")))
         }
         if (growth >= 16) {
-            val recipes = data.getList("recipes", Tag.TAG_STRING.toInt()).map(Tag::getAsString)
             val recipe = data.getString("recipe")
+            val next = StarLifterTerminalSync.nextHarvestRecipe(data)
             val title = label("network.recipe", recipe)
-            if (recipes.size > 1) {
-                submit(9, 115, 258, title, EVOLUTION_RECIPE, status.getBoolean("canManage"),
-                    recipes[(recipes.indexOf(recipe) + 1) % recipes.size])
+            if (next.isNotEmpty()) {
+                submit(9, 115, 258, title, EVOLUTION_RECIPE, status.getBoolean("canManage"), next)
             } else {
                 host.line(g, title, 10, 116, 255, MUTED)
             }

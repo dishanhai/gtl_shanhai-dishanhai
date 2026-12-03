@@ -1,0 +1,276 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1320 1540" role="img" aria-labelledby="title desc">
+<title id="title">归墟工程工业交互设计稿</title>
+<desc id="desc">全息阵列保留中央实景，Jade 显示设备状态与诊断，终端保留拓扑及原生容器。所有状态仅为版式参照。</desc>
+<style>
+ .canvas{fill:#070D15}.glass{fill:#142333}.alloy{fill:#263D50}.raised{fill:#203447}.recess{fill:#08121D}
+ .rule{fill:none;stroke:#354B5E}.active{fill:#85D8EC}.horizon{fill:#B2A0DF}.gravity{fill:#DDB779}.white{fill:#D8E8F5}
+ .text{fill:#E1EAF2}.muted{fill:#A3B7C7}.danger{fill:#E17A80}
+ text{font:13px "Microsoft YaHei",sans-serif}.heading{font-weight:650;font-size:17px}.hero{font-weight:650;font-size:28px}
+</style>
+<!-- 空想技术中心正式小尺寸标志，取自 branding/cosmos_union/imagination_technology/mark-compact.svg。 -->
+<defs>
+  <symbol id="imagination-technology-mark" viewBox="0 0 96 96">
+    <g fill="none" stroke="#E2E9F0" stroke-linejoin="round" stroke-linecap="round" transform="scale(.375)">
+      <path d="M128 60L220 128L128 196L36 128Z" stroke-width="12.4"/>
+      <path d="M128 30L183 128L128 226L73 128Z" stroke-width="10.85"/>
+    </g>
+    <g transform="scale(.375)">
+      <path d="M128 97L150 128L128 159L106 128Z" fill="#B8A5D8"/>
+      <path d="M128 86L162 128L128 170L94 128Z" fill="none" stroke="#B8A5D8" stroke-width="2.3"/>
+    </g>
+  </symbol>
+</defs>
+<rect class="canvas" width="1320" height="1540"/>
+<use x="20" y="16" width="48" height="48" xlink:href="#imagination-technology-mark"/>
+<text class="hero text" x="78" y="39">归墟工程 · 工业交互设计稿</text>
+<text class="muted" x="78" y="62">寰宇联合集团 · 空想技术中心</text>
+<g id="world-overview" transform="translate(24 84)"><title>监控阵列 · 工程总览</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 46h110v112H12zM268 46h128v112H268z"/><path class="rule" d="M142 61v-13h24m60 0h24v13m0 81v13h-24m-60 0h-24v-13"/>
+<rect class="alloy" x="12" y="167" width="384" height="10"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">监控阵列 · 工程总览</text>
+<text class="text" x="22" y="64">结构与运行状态</text>
+<text class="muted" x="22" y="81">枢核容量 · 额外挂载</text>
+<text class="text" x="275" y="64">工作节点 · 实时耗能</text>
+<text class="muted" x="275" y="81">当前诊断</text>
+<text class="muted" x="150" y="106">世界实景</text>
+<text class="muted" x="15" y="176">上一页　锁定　下一页</text>
+<text class="muted" x="259" y="176">刷新读数　打开机器终端</text>
+</g></g>
+<g id="world-production" transform="translate(456 84)"><title>监控阵列 · 生产监控</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 46h110v112H12zM268 46h128v112H268z"/><path class="rule" d="M142 61v-13h24m60 0h24v13m0 81v13h-24m-60 0h-24v-13"/>
+<rect class="alloy" x="12" y="167" width="384" height="10"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">监控阵列 · 生产监控</text>
+<text class="text" x="22" y="64">执行中配方</text>
+<text class="muted" x="22" y="81">运行・等待・并行</text>
+<text class="text" x="275" y="64">主机及模组进度</text>
+<text class="muted" x="275" y="81">完成批次 · 消耗与发电</text>
+<text class="muted" x="150" y="106">世界实景</text>
+</g></g>
+<g id="world-observation" transform="translate(888 84)"><title>监控阵列 · 视界观测</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 46h110v112H12zM268 46h128v112H268z"/><path class="rule" d="M142 61v-13h24m60 0h24v13m0 81v13h-24m-60 0h-24v-13"/>
+<rect class="alloy" x="12" y="167" width="384" height="10"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">监控阵列 · 视界观测</text>
+<text class="text" x="22" y="64">实装观测模式</text>
+<text class="muted" x="22" y="81">黑洞阴影半径</text>
+<text class="text" x="275" y="64">遏制场状态</text>
+<text class="muted" x="275" y="81">供给与稳定度</text>
+<text class="muted" x="150" y="106">世界实景</text>
+</g></g>
+<g id="world-network" transform="translate(24 288)"><title>监控阵列 · 枢核网络</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 46h110v112H12zM268 46h128v112H268z"/><path class="rule" d="M142 61v-13h24m60 0h24v13m0 81v13h-24m-60 0h-24v-13"/>
+<rect class="alloy" x="12" y="167" width="384" height="10"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">监控阵列 · 枢核网络</text>
+<text class="text" x="22" y="64">本机 · 远端 · 回声</text>
+<text class="muted" x="22" y="81">容量与在线状态</text>
+<text class="text" x="275" y="64">实际绑定关系</text>
+<text class="muted" x="275" y="81">工作节点</text>
+<text class="muted" x="150" y="106">世界实景</text>
+</g></g>
+<g id="world-diagnostics" transform="translate(456 288)"><title>监控阵列 · 工程诊断</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 46h110v112H12zM268 46h128v112H268z"/><path class="rule" d="M142 61v-13h24m60 0h24v13m0 81v13h-24m-60 0h-24v-13"/>
+<rect class="alloy" x="12" y="167" width="384" height="10"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">监控阵列 · 工程诊断</text>
+<text class="text" x="22" y="64">当前问题</text>
+<text class="muted" x="22" y="81">运行影响</text>
+<text class="text" x="275" y="64">检查建议</text>
+<text class="muted" x="275" y="81">数据状态</text>
+<text class="muted" x="150" y="106">世界实景</text>
+</g></g>
+<g id="world-distance" transform="translate(888 288)"><title>监控阵列 · 远距离</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 46h384v95H12z"/><rect class="active" width="3" height="95" x="12" y="46"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">监控阵列 · 远距离</text>
+<text class="text" x="22" y="64">归墟工程 · 结构已成型</text>
+<text class="muted" x="22" y="81">待机</text>
+</g></g>
+<g id="jade-default" transform="translate(24 492)"><title>Jade · 默认</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 43h384v132H12z"/><rect class="active" x="12" y="43" width="3" height="132"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">Jade · 默认</text>
+<text class="text" x="22" y="64">归墟视界枢核</text>
+<text class="muted" x="22" y="81">结构已成型 · 待机</text>
+<text class="muted" x="22" y="98">枢核容量 · 当前耗能</text>
+<text class="muted" x="22" y="115">显示详情键 · 工程诊断</text>
+</g></g>
+<g id="jade-expanded" transform="translate(456 492)"><title>Jade · 展开</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 43h384v132H12z"/><rect class="active" x="12" y="43" width="3" height="132"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">Jade · 展开</text>
+<text class="text" x="22" y="64">归墟视界枢核</text>
+<text class="muted" x="22" y="81">结构已成型 · 运行受阻</text>
+<text class="muted" x="22" y="98">遏制场锁定</text>
+<text class="muted" x="22" y="115">游戏内真实剩余时间</text>
+<text class="muted" x="22" y="132">检查遏制场与供给</text>
+</g></g>
+<g id="item-tooltip" transform="translate(888 492)"><title>集团物品提示</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 43h384v132H12z"/><rect class="active" x="12" y="43" width="3" height="132"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">集团物品提示</text>
+<text class="text" x="22" y="64">物品名称</text>
+<text class="muted" x="22" y="81">登记的归属与用途</text>
+<text class="muted" x="22" y="98">详情键 · 技术规格</text>
+</g></g>
+<g id="action-tooltip" transform="translate(24 696)"><title>普通功能提示</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 43h384v132H12z"/><rect class="active" x="12" y="43" width="3" height="132"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">普通功能提示</text>
+<text class="text" x="22" y="64">全屏拓扑</text>
+<text class="muted" x="22" y="81">在独立视图查看枢核网络</text>
+</g></g>
+<g id="diagnostic-tooltip" transform="translate(456 696)"><title>工程诊断提示</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 43h384v132H12z"/><rect class="danger" x="12" y="43" width="3" height="132"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">工程诊断提示</text>
+<text class="text" x="22" y="64">等待运行条件</text>
+<text class="muted" x="22" y="81">检查资源与输出通道</text>
+<text class="muted" x="22" y="98">进一步定位需查看机器控制</text>
+</g></g>
+<g id="terminal" transform="translate(888 696)"><title>枢核主终端</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 44h84v130H12z"/><rect class="recess" x="105" y="44" width="291" height="90"/><path class="alloy" d="M105 143h291v31H105z"/>
+<path class="rule" d="M173 89h100m-50 0v-17m0 17v17"/><circle class="horizon" cx="223" cy="89" r="7"/><circle class="active" cx="173" cy="89" r="4"/><circle class="active" cx="273" cy="89" r="4"/>
+<rect class="recess" x="108" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="125" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="142" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="159" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="176" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="193" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="210" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="227" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="244" y="155" width="14" height="14" rx="2"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">枢核主终端</text>
+<text class="text" x="22" y="64">视界总览</text>
+<text class="muted" x="22" y="81">机器控制</text>
+<text class="muted" x="22" y="98">模组管理</text>
+<text class="muted" x="22" y="115">额外挂载</text>
+<text class="text" x="268" y="64">实时遥测</text>
+<text class="muted" x="268" y="81">工程工具 · 原生背包</text>
+</g></g>
+<g id="terminal-narrow" transform="translate(24 900)"><title>窄窗口终端</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 44h44v130H12z"/><rect class="recess" x="65" y="44" width="331" height="90"/><path class="alloy" d="M65 143h331v31H65z"/>
+<path class="rule" d="M173 89h100m-50 0v-17m0 17v17"/><circle class="horizon" cx="223" cy="89" r="7"/><circle class="active" cx="173" cy="89" r="4"/><circle class="active" cx="273" cy="89" r="4"/>
+<rect class="recess" x="68" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="85" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="102" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="119" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="136" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="153" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="170" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="187" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="204" y="155" width="14" height="14" rx="2"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">窄窗口终端</text>
+<text class="text" x="22" y="64">总览</text>
+<text class="muted" x="22" y="81">控制</text>
+<text class="muted" x="22" y="98">模组</text>
+<text class="muted" x="22" y="115">挂载</text>
+<text class="text" x="268" y="64">抽屉 · 运行遥测</text>
+<text class="muted" x="268" y="81">展开 · 玩家物品栏</text>
+</g></g>
+<g id="topology" transform="translate(456 900)"><title>全屏视界拓扑</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="rule" d="M42 83h221m-148 0 106 27"/>
+<circle class="horizon" cx="44" cy="83" r="5"/>
+<circle class="horizon" cx="112" cy="83" r="5"/>
+<circle class="horizon" cx="182" cy="83" r="5"/>
+<circle class="horizon" cx="250" cy="83" r="5"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">全屏视界拓扑</text>
+<text class="text" x="22" y="64">本机</text>
+<text class="muted" x="22" y="81">枢核</text>
+<text class="muted" x="22" y="98">远端</text>
+<text class="muted" x="22" y="115">回声</text>
+<text class="text" x="268" y="64">搜索与筛选</text>
+<text class="muted" x="268" y="81">节点详情 · 视角复位</text>
+</g></g>
+<g id="modules" transform="translate(888 900)"><title>模组管理</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 44h84v130H12z"/><rect class="recess" x="105" y="44" width="291" height="90"/><path class="alloy" d="M105 143h291v31H105z"/>
+<rect class="recess" x="108" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="125" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="142" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="159" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="176" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="193" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="210" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="227" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="244" y="155" width="14" height="14" rx="2"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">模组管理</text>
+<text class="text" x="22" y="64">本机 · 远端 · 回声</text>
+<text class="muted" x="22" y="81">按安装状态筛选</text>
+<text class="muted" x="22" y="98">设备位置与在线状态</text>
+<text class="text" x="268" y="64">原生组件槽</text>
+<text class="muted" x="268" y="81">玩家物品栏</text>
+</g></g>
+<g id="mounts" transform="translate(24 1104)"><title>额外挂载</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 44h84v130H12z"/><rect class="recess" x="105" y="44" width="291" height="90"/><path class="alloy" d="M105 143h291v31H105z"/>
+<rect class="recess" x="108" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="125" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="142" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="159" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="176" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="193" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="210" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="227" y="155" width="14" height="14" rx="2"/>
+<rect class="recess" x="244" y="155" width="14" height="14" rx="2"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">额外挂载</text>
+<text class="text" x="22" y="64">枢核组件</text>
+<text class="muted" x="22" y="81">空槽 · 有效物品 · 已安装</text>
+<text class="muted" x="22" y="98">槽位用途与限制</text>
+<text class="text" x="268" y="64">有效目标高亮</text>
+<text class="muted" x="268" y="81">玩家物品栏</text>
+</g></g>
+<g id="materials" transform="translate(456 1104)"><title>工业材质与控件</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 43h384v132H12z"/><rect class="active" x="12" y="43" width="3" height="132"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">工业材质与控件</text>
+<text class="text" x="22" y="64">深空玻璃</text>
+<text class="muted" x="22" y="81">视界合金</text>
+<text class="muted" x="22" y="98">全息投影</text>
+<text class="muted" x="22" y="115">凹陷槽位</text>
+<text class="text" x="268" y="64">按下 · 焦点 · 选中</text>
+<text class="muted" x="268" y="81">禁用 · 等待 · 失败</text>
+</g></g>
+<g id="background" transform="translate(888 1104)"><title>双视界背景分层</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<ellipse class="gravity" cx="89" cy="121" rx="54" ry="10"/><circle class="recess" cx="89" cy="121" r="23"/><ellipse class="white" cx="328" cy="121" rx="54" ry="10"/><circle class="white" cx="328" cy="121" r="19"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">双视界背景分层</text>
+<text class="text" x="22" y="64">维持黑洞与白洞的视觉区分</text>
+<text class="muted" x="22" y="81">低成本世界背景与深空色调</text>
+<text class="text" x="268" y="64">面板 · 控件 · 浮层</text>
+<text class="muted" x="268" y="81">文字区遮蔽</text>
+</g></g>
+<g id="empty-fault" transform="translate(24 1308)"><title>空状态及故障</title><g class="geometry">
+<path class="rule" d="M0 9 9 0h393l6 6v181H0z"/>
+<path class="glass" d="M12 43h384v132H12z"/><rect class="danger" x="12" y="43" width="3" height="132"/>
+</g><g class="typography">
+<text class="heading text" x="14" y="26">空状态及故障</text>
+<text class="text" x="22" y="64">等待数据 · 设备未加载</text>
+<text class="muted" x="22" y="81">无已装设备 · 数据已确认</text>
+<text class="text" x="268" y="64">等待资源或输出</text>
+<text class="muted" x="268" y="81">遏制场锁定 · 已核实</text>
+</g></g>
+</svg>

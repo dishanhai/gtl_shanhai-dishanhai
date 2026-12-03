@@ -2,14 +2,14 @@ package com.dishanhai.gt_shanhai.common.recipe;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.dishanhai.gt_shanhai.common.recipe.binary.RecipeBinaryArchive;
+import com.dishanhai.gt_shanhai.common.recipe.binary.RecipeBinarySchema;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.common.crafting.CraftingHelper;
 import net.minecraftforge.common.crafting.conditions.ICondition;
 import net.minecraftforge.fml.loading.FMLPaths;
 import org.junit.jupiter.api.Test;
 
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -69,11 +69,9 @@ class DShanhaiRecipeEnabledConditionTest {
         FMLPaths.loadAbsolutePaths(Path.of("build", "test-game-dir"));
         CraftingHelper.register(DShanhaiRecipeEnabledCondition.Serializer.INSTANCE);
 
-        try (InputStreamReader reader = new InputStreamReader(Objects.requireNonNull(
-                getClass().getResourceAsStream(
-                        "/data/gt_shanhai/recipes/assembler/test_placeholder/test_placeholder.json")),
-                StandardCharsets.UTF_8)) {
-            JsonObject recipe = JsonParser.parseReader(reader).getAsJsonObject();
+        try (var input = Objects.requireNonNull(getClass().getResourceAsStream("/data/gt_shanhai/recipe_binary/recipes.bin"))) {
+            var archive = RecipeBinaryArchive.decode(RecipeBinaryArchive.readBytes(input), RecipeBinarySchema.ADAPTER);
+            var recipe = archive.read(Objects.requireNonNull(archive.find("gt_shanhai:assembler/test_placeholder/test_placeholder")));
             assertFalse(CraftingHelper.processConditions(recipe, "conditions", ICondition.IContext.EMPTY));
         }
     }

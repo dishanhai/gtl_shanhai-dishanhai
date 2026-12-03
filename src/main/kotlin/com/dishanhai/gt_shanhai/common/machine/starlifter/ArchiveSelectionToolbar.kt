@@ -80,6 +80,14 @@ internal class ArchiveSelectionToolbar(private val screen: StellarEngineeringArc
         x >= it.x() && x < it.x() + it.width() && y >= it.y() && y < it.y() + visibleHeight
     } == true
 
+    fun trainingNoteBounds(): ResearchArea? {
+        val frame = bounds ?: return null
+        val control = buttons.firstOrNull { it.first.name == "note" }?.second ?: return null
+        if (control !in visibleButtons || visibleHeight < 4) return null
+        return ResearchArea(control.x.toDouble(), control.y.toDouble(), (control.x + control.width).toDouble(),
+            minOf(control.y + control.height, frame.y() + visibleHeight).toDouble())
+    }
+
     fun press(x: Double, y: Double, button: Int): Boolean {
         if (!contains(x, y)) return false
         pressed = visibleButtons.firstOrNull { it.mouseClicked(x, y, button) }

@@ -49,28 +49,27 @@ final class StarLifterStreams {
                            AbstractUniform engineeringTier, AbstractUniform rig, AbstractUniform wave, AbstractUniform waveFrame) {}
     private record Mesh(VertexBuffer buffer, int vertices) {}
     private static final Mesh[] MESHES = new Mesh[Quality.values().length];
+    private static final Mesh[] PARTICLES = new Mesh[Quality.values().length];
     private static final Matrix4f ORIENTATION = new Matrix4f();
     private static final Matrix4f MODEL_VIEW = new Matrix4f();
     private static final Quaternionf RING_ORIENTATION = new Quaternionf();
 
     enum Quality {
-        FAR(2, 8, 12, 10, 0, 0, 1, 6, 4, 0),
-        MEDIUM(4, 12, 12, 14, 0, 0, 2, 9, 6, 0),
-        NEAR(6, 16, 12, 18, 3, 12, 3, 12, 9, 8),
-        ULTRA(6, 18, 12, 21, 3, 15, 3, 15, 10, 12),
-        CINEMATIC(6, 22, 12, 24, 6, 18, 3, 18, 12, 16);
+        FAR(12, 10, 0, 0, 1, 6, 4, 0),
+        MEDIUM(12, 14, 0, 0, 2, 9, 6, 0),
+        NEAR(12, 18, 3, 12, 3, 12, 9, 8),
+        ULTRA(12, 21, 3, 15, 3, 15, 10, 12),
+        CINEMATIC(12, 24, 6, 18, 3, 18, 12, 16);
 
         private static final Quality[] TIERS = values();
 
         static Quality at(float detail) { return TIERS[Math.clamp((int) Math.ceil(detail), 0, 4)]; }
 
-        final int prominences, prominenceSteps, beams, beamSteps, filaments, filamentSteps;
+        final int beams, beamSteps, filaments, filamentSteps;
         final int couplings, couplingSteps, trackSteps, motes;
 
-        Quality(int prominences, int prominenceSteps, int beams, int beamSteps, int filaments, int filamentSteps,
+        Quality(int beams, int beamSteps, int filaments, int filamentSteps,
                 int couplings, int couplingSteps, int trackSteps, int motes) {
-            this.prominences = prominences;
-            this.prominenceSteps = prominenceSteps;
             this.beams = beams;
             this.beamSteps = beamSteps;
             this.filaments = filaments;
@@ -119,17 +118,22 @@ final class StarLifterStreams {
     }
 
     static void prepareMeshes() {
-        for (var quality : Quality.TIERS) mesh(quality);
+        for (var quality : Quality.TIERS) {
+            mesh(quality, false);
+            if (quality.motes > 0) mesh(quality, true);
+        }
     }
 
-    private static Mesh mesh(Quality quality) {
-        var mesh = MESHES[quality.ordinal()];
+    private static Mesh mesh(Quality quality, boolean particles) {
+        var cached = particles ? PARTICLES : MESHES;
+        var mesh = cached[quality.ordinal()];
         if (mesh != null) return mesh;
         try (var profile = StarLifterProfile.begin("ResourceUpdate", true)) {
             int[] vertices = {0};
-            var buffer = StarLifterRenderer.uploadMesh(FORMAT, builder -> vertices[0] = writeMesh(builder, quality));
+            var buffer = StarLifterRenderer.uploadMesh(FORMAT, builder -> vertices[0] = particles
+                    ? paths(builder, 7, 0, quality.motes, 1, 2, false) : writeMesh(builder, quality));
             mesh = new Mesh(buffer, vertices[0]);
-            MESHES[quality.ordinal()] = mesh;
+            cached[quality.ordinal()] = mesh;
             StarLifterProfile.draw(profile, 0, 0, mesh.vertices() * FORMAT.getVertexSize());
             return mesh;
         }
@@ -138,7 +142,10 @@ final class StarLifterStreams {
     static int draw(Matrix4f pose, Matrix4f projection, Quaternionf heading, double ticks,
                     StarLifterEffects.Activity activity, float detail, int ringMask, boolean stellar,
                     boolean fixed, boolean collection) {
-        var mesh = mesh(Quality.at(detail));
+        if (!collection) return 0;
+        var quality = Quality.at(detail);
+        var mesh = mesh(quality, false);
+        var particles = quality.motes > 0 && stellar && StarLifterFx.PARTICLES.enabled() ? mesh(quality, true) : null;
         var rings = StarLifterGeometry.RINGS;
         program.phase().set((float) StarLifterEffects.plasmaPhase(ticks));
         activity.apply(program.activity());
@@ -152,7 +159,14 @@ final class StarLifterStreams {
                 | (StarLifterFx.TRAILS.enabled() ? 16 : 0);
         program.detail().set(detail, modules);
         program.engineeringTier().set((float) activity.engineeringTier());
-        program.starRadius().set((float) (StarLifterGeometry.STAR_RADIUS * activity.stellarScale()));
+        var size = activity.radius();
+        var spectrum = activity.stellarProfile();
+        var light = spectrum.light();
+        program.starRadius().set((float) size.photosphereRadius());
+        program.shader().safeGetUniform("StreamSpectrum").set(light.x, light.y, light.z);
+        program.shader().safeGetUniform("CollectionFlux").set((float) Math.clamp(.46
+                + .38 * Math.sqrt(size.solidAngle(size.collectionRadius()) * spectrum.displayGain()), .46, 1.35));
+        program.shader().safeGetUniform("StellarLinear").set(StellarHdr.linearOutput() ? 1f : 0f);
         program.visibility().set(ringMask, stellar ? 1f : 0f, fixed ? 1f : 0f, collection ? 1f : 0f);
         program.heading().set(ORIENTATION.rotation(heading));
         for (int i = 0; i < rings.size(); i++) {
@@ -162,18 +176,28 @@ final class StarLifterStreams {
                 .rotate(rings.getFirst().orientation(activity.wavePhase(), RING_ORIENTATION)));
         LAYER.setupRenderState();
         try {
-            mesh.buffer().bind();
-            mesh.buffer().drawWithShader(MODEL_VIEW.set(RenderSystem.getModelViewMatrix()).mul(pose), projection, program.shader());
+            MODEL_VIEW.set(RenderSystem.getModelViewMatrix()).mul(pose);
+            try (var sample = StarLifterProfile.begin("CollectorCurves", true)) {
+                mesh.buffer().bind();
+                mesh.buffer().drawWithShader(MODEL_VIEW, projection, program.shader());
+                StarLifterProfile.draw(sample, 1, mesh.vertices(), 0);
+            }
+            if (particles != null) {
+                try (var sample = StarLifterProfile.begin("CollectorParticles", true)) {
+                    particles.buffer().bind();
+                    particles.buffer().drawWithShader(MODEL_VIEW, projection, program.shader());
+                    StarLifterProfile.draw(sample, 1, particles.vertices(), 0);
+                }
+            }
         } finally {
             VertexBuffer.unbind();
             LAYER.clearRenderState();
         }
-        return mesh.vertices();
+        return mesh.vertices() + (particles == null ? 0 : particles.vertices());
     }
 
     private static int writeMesh(BufferBuilder builder, Quality quality) {
-        int vertices = paths(builder, 0, 0, quality.prominences, quality.prominenceSteps, 2, true);
-        vertices += paths(builder, 1, 0, quality.beams, quality.beamSteps, 2, true);
+        int vertices = paths(builder, 1, 0, quality.beams, quality.beamSteps, 2, true);
         for (int ring = 0; ring < StarLifterGeometry.RINGS.size(); ring++) {
             int first = ring * 4;
             if (quality == Quality.FAR) {
@@ -189,7 +213,6 @@ final class StarLifterStreams {
         vertices += paths(builder, 5, 0, quality.ordinal() >= Quality.NEAR.ordinal() ? 8 : 4,
                 quality.trackSteps, 1, true);
         vertices += paths(builder, 6, 0, quality.couplings * 2, quality.couplingSteps, 1, true);
-        vertices += paths(builder, 7, 0, quality.motes, 1, 2, false);
         vertices += paths(builder, 8, 0, StarLifterGeometry.RINGS.size() * 6, 1, 1, true);
         vertices += paths(builder, 9, 0, 4, quality.beamSteps, 1, true);
         vertices += paths(builder, 10, 0, 2 + quality.ordinal(), 32, 1, true);
@@ -232,6 +255,10 @@ final class StarLifterStreams {
             if (MESHES[i] != null) {
                 MESHES[i].buffer().close();
                 MESHES[i] = null;
+            }
+            if (PARTICLES[i] != null) {
+                PARTICLES[i].buffer().close();
+                PARTICLES[i] = null;
             }
         }
     }

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "category": "guixu",
+  "department": "imagination_technology",
+  "rarity": "daily",
+  "pool": "guixu_operation",
+  "group": "guixu_operation",
+  "group_cooldown_ticks": 200,
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "guixu_operation",
+    "target": "annihilation"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.guixu.annihilation_quote.title",
+    "content": "gt_shanhai.culture.event.guixu.annihilation_quote.content",
+    "dismissible": true
+  }
+}

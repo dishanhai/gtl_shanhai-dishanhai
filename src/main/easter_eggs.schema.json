@@ -1,0 +1,1520 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GTSH Easter Egg Configuration Compiler v1",
+  "description": "适用于 src/main/eastereggs 下的 EECC 配置。server 子目录使用既有文化事件记录。",
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 192
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "side": {
+          "type": "string",
+          "enum": [
+            "client",
+            "server"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "interaction",
+            "terminal",
+            "exploration",
+            "research",
+            "narrative",
+            "seasonal",
+            "hidden",
+            "meta"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "screen",
+            "session",
+            "player",
+            "world",
+            "server",
+            "local"
+          ]
+        },
+        "gate": {
+          "type": "string",
+          "enum": [
+            "none",
+            "interaction",
+            "rare",
+            "care",
+            "opening",
+            "interactions_only"
+          ]
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "star",
+                  "ring",
+                  "emblem",
+                  "remark",
+                  "disabled",
+                  "page",
+                  "orbit",
+                  "locked",
+                  "reserve",
+                  "scan",
+                  "adjust",
+                  "rejected",
+                  "observation",
+                  "terminal_join",
+                  "idle",
+                  "archive",
+                  "terminal_close",
+                  "hover",
+                  "hold",
+                  "key",
+                  "personnel_tap",
+                  "knowledge",
+                  "local_interaction",
+                  "opening_ready",
+                  "opening_emblem",
+                  "emblem_hint",
+                  "disabled_repeat",
+                  "player_join",
+                  "onboarding",
+                  "research",
+                  "machine",
+                  "certification",
+                  "item",
+                  "environment",
+                  "entity",
+                  "game_time",
+                  "discovery"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "STAR",
+                  "RING",
+                  "EMBLEM",
+                  "REMARK",
+                  "DISABLED",
+                  "PAGE",
+                  "ORBIT",
+                  "LOCKED",
+                  "RESERVE",
+                  "SCAN",
+                  "ADJUST",
+                  "REJECTED",
+                  "OBSERVATION",
+                  "TERMINAL_JOIN",
+                  "IDLE",
+                  "ARCHIVE",
+                  "TERMINAL_CLOSE",
+                  "HOVER",
+                  "HOLD",
+                  "KEY",
+                  "PERSONNEL_TAP",
+                  "KNOWLEDGE",
+                  "LOCAL_INTERACTION",
+                  "OPENING_READY",
+                  "OPENING_EMBLEM",
+                  "EMBLEM_HINT",
+                  "DISABLED_REPEAT",
+                  "PLAYER_JOIN",
+                  "ONBOARDING",
+                  "RESEARCH",
+                  "MACHINE",
+                  "CERTIFICATION",
+                  "ITEM",
+                  "ENVIRONMENT",
+                  "ENTITY",
+                  "GAME_TIME",
+                  "DISCOVERY"
+                ]
+              }
+            ]
+          },
+          "maxItems": 16,
+          "minItems": 1
+        },
+        "interrupts": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "star",
+                  "ring",
+                  "emblem",
+                  "remark",
+                  "disabled",
+                  "page",
+                  "orbit",
+                  "locked",
+                  "reserve",
+                  "scan",
+                  "adjust",
+                  "rejected",
+                  "observation",
+                  "terminal_join",
+                  "idle",
+                  "archive",
+                  "terminal_close",
+                  "hover",
+                  "hold",
+                  "key",
+                  "personnel_tap",
+                  "knowledge",
+                  "local_interaction",
+                  "opening_ready",
+                  "opening_emblem",
+                  "emblem_hint",
+                  "disabled_repeat",
+                  "player_join",
+                  "onboarding",
+                  "research",
+                  "machine",
+                  "certification",
+                  "item",
+                  "environment",
+                  "entity",
+                  "game_time",
+                  "discovery"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "STAR",
+                  "RING",
+                  "EMBLEM",
+                  "REMARK",
+                  "DISABLED",
+                  "PAGE",
+                  "ORBIT",
+                  "LOCKED",
+                  "RESERVE",
+                  "SCAN",
+                  "ADJUST",
+                  "REJECTED",
+                  "OBSERVATION",
+                  "TERMINAL_JOIN",
+                  "IDLE",
+                  "ARCHIVE",
+                  "TERMINAL_CLOSE",
+                  "HOVER",
+                  "HOLD",
+                  "KEY",
+                  "PERSONNEL_TAP",
+                  "KNOWLEDGE",
+                  "LOCAL_INTERACTION",
+                  "OPENING_READY",
+                  "OPENING_EMBLEM",
+                  "EMBLEM_HINT",
+                  "DISABLED_REPEAT",
+                  "PLAYER_JOIN",
+                  "ONBOARDING",
+                  "RESEARCH",
+                  "MACHINE",
+                  "CERTIFICATION",
+                  "ITEM",
+                  "ENVIRONMENT",
+                  "ENTITY",
+                  "GAME_TIME",
+                  "DISCOVERY"
+                ]
+              }
+            ]
+          },
+          "maxItems": 16,
+          "minItems": 0
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 1
+        },
+        "distinct": {
+          "type": "boolean"
+        },
+        "reset_on_target": {
+          "type": "boolean"
+        },
+        "sliding_gap": {
+          "type": "boolean"
+        },
+        "window_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000,
+          "default": 5000
+        },
+        "probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": -1000,
+          "maximum": 1000,
+          "default": 0
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 1
+        },
+        "cooldown_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        },
+        "record": {
+          "type": "boolean"
+        },
+        "group": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.:/-]{1,192}$"
+        },
+        "group_cooldown_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+            "maxLength": 192
+          },
+          "maxItems": 16,
+          "minItems": 0
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+            "maxLength": 192
+          },
+          "maxItems": 16,
+          "minItems": 0
+        },
+        "condition": {
+          "$ref": "#/$defs/condition"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/action"
+          },
+          "maxItems": 16,
+          "minItems": 1
+        },
+        "notes": {
+          "type": "string",
+          "description": "开发备注，由编译器丢弃。"
+        }
+      },
+      "required": [
+        "id",
+        "category",
+        "events",
+        "actions"
+      ],
+      "additionalProperties": false
+    },
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "all": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "maxItems": 16,
+              "minItems": 0
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "any": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "maxItems": 16,
+              "minItems": 0
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/condition"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string",
+              "pattern": "^[a-z0-9_.:/-]{1,192}$"
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "number_at_least": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9223372036854775807
+            }
+          },
+          "required": [
+            "number_at_least"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "number_is": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9223372036854775807
+            }
+          },
+          "required": [
+            "number_is"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "attribute": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_.:/-]{1,192}$"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "attribute"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "discovered": {
+              "type": "string",
+              "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+              "maxLength": 192
+            }
+          },
+          "required": [
+            "discovered"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "action": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "response",
+            "local_response",
+            "note",
+            "cue",
+            "hint",
+            "personnel_sound",
+            "opening",
+            "server_message"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.:/-]{1,192}$"
+        },
+        "delay_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "personnel_sound",
+                  "opening"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "value"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "value"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "cue"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "string",
+                "enum": [
+                  "stellar",
+                  "rings",
+                  "emblem"
+                ]
+              },
+              "delay_ms": {
+                "const": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "reply": {
+      "type": "object",
+      "properties": {
+        "archive": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 192
+        },
+        "achievement": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "maxLength": 192
+        },
+        "title": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.:/-]{1,192}$"
+        },
+        "content": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.:/-]{1,192}$"
+        },
+        "department": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.:/-]{1,192}$"
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 1
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "definition": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "department": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "scene": {
+      "type": "object",
+      "properties": {
+        "logo_clicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "logo_max_gap_ms": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 30000
+        },
+        "timeline_ms": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400000
+            },
+            "equipment": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400000
+            },
+            "skeletons": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400000
+            },
+            "dance": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400000
+            },
+            "button": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400000
+            },
+            "signal_cut": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400000
+            },
+            "correction": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400000
+            },
+            "voice": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400000
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "required": [
+            "title",
+            "equipment",
+            "skeletons",
+            "dance",
+            "button",
+            "signal_cut",
+            "correction",
+            "voice"
+          ],
+          "additionalProperties": false
+        },
+        "idle_rewards": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 11,
+          "minItems": 11
+        },
+        "kill_rewards": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 10
+        },
+        "slogans": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 8
+        },
+        "tooltip": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 5
+        },
+        "correction": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 7,
+          "minItems": 7
+        },
+        "notices": {
+          "type": "object",
+          "required": [
+            "complaint",
+            "wages",
+            "dismissal",
+            "false_gear",
+            "false_rate",
+            "withdrawal",
+            "stare",
+            "stamp",
+            "reward",
+            "reclaim",
+            "chair",
+            "jackpot"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "complaint": {
+              "type": "object",
+              "required": [
+                "priority",
+                "cooldown_ms",
+                "limit",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "cooldown_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000
+                }
+              }
+            },
+            "wages": {
+              "type": "object",
+              "required": [
+                "priority",
+                "cooldown_ms",
+                "limit",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "cooldown_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000
+                }
+              }
+            },
+            "dismissal": {
+              "type": "object",
+              "required": [
+                "priority",
+                "cooldown_ms",
+                "limit",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "cooldown_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000
+                }
+              }
+            },
+            "false_gear": {
+              "type": "object",
+              "required": [
+                "priority",
+                "cooldown_ms",
+                "limit",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "cooldown_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000
+                }
+              }
+            },
+            "false_rate": {
+              "type": "object",
+              "required": [
+                "priority",
+                "cooldown_ms",
+                "limit",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "cooldown_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000
+                }
+              }
+            },
+            "withdrawal": {
+              "type": "object",
+              "required": [
+                "priority",
+                "cooldown_ms",
+                "limit",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "cooldown_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000
+                }
+              }
+            },
+            "stare": {
+              "type": "object",
+              "required": [
+                "priority",
+                "cooldown_ms",
+                "limit",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "cooldown_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000
+                }
+              }
+            },
+            "stamp": {
+              "type": "object",
+              "required": [
+                "priority",
+                "cooldown_ms",
+                "limit",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "cooldown_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000
+                }
+              }
+            },
+            "reward": {
+              "type": "object",
+              "required": [
+                "priority",
+                "cooldown_ms",
+                "limit",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "cooldown_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000
+                }
+              }
+            },
+            "reclaim": {
+              "type": "object",
+              "required": [
+                "priority",
+                "cooldown_ms",
+                "limit",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "cooldown_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000
+                }
+              }
+            },
+            "chair": {
+              "type": "object",
+              "required": [
+                "priority",
+                "cooldown_ms",
+                "limit",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "cooldown_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000
+                }
+              }
+            },
+            "jackpot": {
+              "type": "object",
+              "required": [
+                "priority",
+                "cooldown_ms",
+                "limit",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "priority": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "cooldown_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000
+                }
+              }
+            }
+          }
+        },
+        "pulses": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": [
+              "notice",
+              "trigger",
+              "threshold"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "notice": {
+                "enum": [
+                  "complaint",
+                  "wages",
+                  "dismissal",
+                  "false_gear",
+                  "false_rate",
+                  "withdrawal",
+                  "stare",
+                  "stamp",
+                  "reward",
+                  "reclaim",
+                  "chair",
+                  "jackpot"
+                ]
+              },
+              "trigger": {
+                "enum": [
+                  "click",
+                  "hover",
+                  "idle",
+                  "sequence",
+                  "random"
+                ]
+              },
+              "threshold": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 120000
+              },
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "logo_clicks",
+        "logo_max_gap_ms",
+        "timeline_ms",
+        "idle_rewards",
+        "kill_rewards",
+        "slogans",
+        "tooltip",
+        "correction",
+        "notices",
+        "pulses"
+      ],
+      "additionalProperties": false
+    },
+    "document": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entry"
+          },
+          "maxItems": 4096,
+          "minItems": 0
+        },
+        "notes": {
+          "type": "string",
+          "description": "开发备注，由编译器丢弃。"
+        },
+        "responses": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/reply"
+            },
+            "maxItems": 128,
+            "minItems": 1
+          }
+        },
+        "definitions": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/definition"
+          }
+        },
+        "translations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "en_us": {
+                "type": "string"
+              },
+              "zh_cn": {
+                "type": "string"
+              },
+              "zh_tw": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "en_us",
+              "zh_cn",
+              "zh_tw"
+            ],
+            "patternProperties": {
+              "^[a-z]{2,3}_[a-z0-9]{2,8}$": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "maxProperties": 32
+          }
+        },
+        "scene": {
+          "$ref": "#/$defs/scene"
+        }
+      },
+      "required": [
+        "schema_version"
+      ],
+      "additionalProperties": false
+    },
+    "cultureRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "id": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "department": {
+          "type": "string"
+        },
+        "rarity": {
+          "enum": [
+            "common",
+            "uncommon",
+            "epic",
+            "daily",
+            "special",
+            "rare",
+            "very_rare",
+            "legendary",
+            "fantasy",
+            "unique"
+          ]
+        },
+        "pool": {
+          "type": "string"
+        },
+        "cooldown_ticks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 51840000
+        },
+        "scope": {
+          "enum": [
+            "player",
+            "device",
+            "world"
+          ]
+        },
+        "once": {
+          "type": "boolean"
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0.0001,
+          "maximum": 10000
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": -1000,
+          "maximum": 1000
+        },
+        "group": {
+          "type": "string"
+        },
+        "group_cooldown_ticks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 51840000
+        },
+        "probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "notes": {
+          "type": "string"
+        },
+        "trigger": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "enum": [
+                "stellar_machine",
+                "guixu_operation",
+                "stellar_research",
+                "stellar_capture",
+                "stellar_certification",
+                "stellar_legacy",
+                "entity_interaction",
+                "employee_care",
+                "stellar_environment"
+              ]
+            },
+            "target": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        "presentation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "enum": [
+                "terminal_notification",
+                "fullscreen",
+                "chat",
+                "archive_only"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            },
+            "icon": {
+              "type": "string"
+            },
+            "animation": {
+              "type": "string"
+            },
+            "sound": {
+              "type": "string"
+            },
+            "dismissible": {
+              "type": "boolean"
+            },
+            "duration_ticks": {
+              "type": "integer",
+              "minimum": 20,
+              "maximum": 600
+            }
+          },
+          "required": [
+            "type",
+            "title",
+            "content"
+          ]
+        },
+        "conditions": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "attribute",
+                  "event_triggered",
+                  "event_missing",
+                  "interaction_count",
+                  "dimension",
+                  "date"
+                ]
+              },
+              "key": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "operator": {
+                "enum": [
+                  "==",
+                  "!=",
+                  "<",
+                  "<=",
+                  ">",
+                  ">="
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "scope": {
+                "enum": [
+                  "player",
+                  "device",
+                  "world"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        },
+        "actions": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "unlock_archive",
+                  "unlock_achievement"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ]
+          }
+        }
+      },
+      "required": [
+        "schema_version",
+        "department",
+        "trigger",
+        "presentation"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/document"
+    },
+    {
+      "$ref": "#/$defs/cultureRecord"
+    }
+  ]
+}

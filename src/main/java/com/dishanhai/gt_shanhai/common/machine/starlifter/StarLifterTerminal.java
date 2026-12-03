@@ -1,7 +1,6 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalPreview;
-import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalSky;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterEntrance;
 import com.dishanhai.sh_better_ui.compat.ldlib.GlassPanelTexture;
@@ -32,6 +31,7 @@ import static com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimatio
 final class StarLifterTerminal extends WidgetGroup {
     static final int WIDTH = 276, HEIGHT = 140;
     static final String TEXT = "gt_shanhai.star_lifter.terminal.";
+    enum InventoryBay { EXPANDED, HOTBAR, COLLAPSED }
 
     StarLifterTerminal(StarLifterControllerMachine machine, Frame frame) {
         super(0, 0, WIDTH, HEIGHT);
@@ -52,7 +52,8 @@ final class StarLifterTerminal extends WidgetGroup {
         private InterruptibleAnimation inventoryMotion, entrance;
         private int inventorySpace;
         private float inventoryExtent;
-        private boolean inventoryExpanded = true, slotsAvailable = true;
+        private InventoryBay inventoryBay = InventoryBay.EXPANDED;
+        private boolean slotsAvailable = true, hotbarOnly;
         private StarLifterEntrance entranceMode = StarLifterEntrance.OFF;
         private boolean pendingEntrance;
         private boolean entrancePrimed;
@@ -81,17 +82,22 @@ final class StarLifterTerminal extends WidgetGroup {
         private void registerClientClose() {
             StarLifterTerminalDeparture.clear();
             inventoryMotion = motion().animation(Spring.PANEL, 0);
-            inventoryExpanded = ShanhaiUiClientConfig.starLifterInventoryExpanded();
-            if (!inventoryExpanded && getPlayerInventory() != null) inventoryMotion.snapTo(getPlayerInventory().getSize().height);
+            inventoryBay = ShanhaiUiClientConfig.starLifterInventoryExpanded() ? InventoryBay.EXPANDED : InventoryBay.COLLAPSED;
+            if (getPlayerInventory() != null) inventoryMotion.snapTo(inventoryTarget(inventoryBay));
             entrance = motion().animation(Spring.PANEL, 1);
             entranceMode = StarLifterEntrance.current();
             if (entranceMode == StarLifterEntrance.FIRST && !firstOpen) entranceMode = StarLifterEntrance.QUICK;
             pendingEntrance = entranceMode != StarLifterEntrance.OFF && !StarLifterTerminalView.reducedMotion();
             firstOpen = false;
+            StarLifterTerminalDisplay.opened(this);
             updateChromeInput();
             getGui().registerCloseListener(() -> {
+                com.dishanhai.gt_shanhai.client.culture.TerminalPersonality.closed(motion().nowMs());
+                StarLifterTerminalDisplay.closed(this);
                 boolean fullscreen = StarLifterFullscreen.isActive(getGui().getModularUIGui())
-                        || StellarResearchOverlay.isActive(getGui().getModularUIGui());
+                        || StellarResearchOverlay.isActive(getGui().getModularUIGui())
+                        || StarLifterTerminalDisplay.isActive(getGui().getModularUIGui());
+                StarLifterTerminalDisplay.closeFor(getGui().getModularUIGui());
                 StarLifterFullscreen.closeFor(getGui().getModularUIGui());
                 StellarResearchOverlay.closeFor(getGui().getModularUIGui());
                 float priorOpening = entrance(motion().nowMs());
@@ -109,6 +115,22 @@ final class StarLifterTerminal extends WidgetGroup {
         @Override
         @OnlyIn(Dist.CLIENT)
         public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+            var workbench = StarLifterTerminalDisplay.workbench(this);
+            if (workbench != null) {
+                workbench.draw(graphics, mouseX, mouseY, partialTicks);
+                var inventory = getPlayerInventory();
+                if (inventory != null && inventory.isVisible()) {
+                    var area = workbench.inventoryArea();
+                    graphics.enableScissor(area.getX(), area.getY(), area.getRight(), area.getBottom());
+                    try {
+                        inventory.drawInBackground(graphics, slotsAvailable ? mouseX : -1, slotsAvailable ? mouseY : -1, partialTicks);
+                        graphics.flush();
+                    } finally {
+                        graphics.disableScissor();
+                    }
+                }
+                return;
+            }
             int x = getPosition().x, y = getPosition().y;
             int width = getSize().width, height = getSize().height;
             boolean main = getCurrentPage() == getMainPage();
@@ -123,9 +145,9 @@ final class StarLifterTerminal extends WidgetGroup {
                 try (var profile = StarLifterTerminalPreview.profile("LayoutTransition")) {
                     layoutInventory();
                 }
-                drawShell(graphics, x, y, width, height, opening);
+                drawShell(graphics, x, y, width, height, mouseX, mouseY, partialTicks, opening);
             } else {
-                graphics.fill(x, y, x + width, y + height, 0xff151526);
+                graphics.fill(x, y, x + width, y + height, StellarTerminalPresentation.SURFACE);
             }
             var inventory = getPlayerInventory();
             boolean clipInventory = main && inventory != null && inventory.isVisible()
@@ -160,7 +182,7 @@ final class StarLifterTerminal extends WidgetGroup {
                 int edge = Mth.lerpInt(phase(opening, fullEntrance() ? .87f : .54f, 1), top, y + height);
                 graphics.enableScissor(x, top, x + width, edge);
                 try {
-                    inventory.drawInBackground(graphics, -1, -1, partialTicks);
+                    inventory.drawInBackground(graphics, slotsAvailable ? mouseX : -1, slotsAvailable ? mouseY : -1, partialTicks);
                 } finally {
                     graphics.flush();
                     graphics.disableScissor();
@@ -168,12 +190,85 @@ final class StarLifterTerminal extends WidgetGroup {
             }
         }
 
+        @Override
         @OnlyIn(Dist.CLIENT)
-        private void drawShell(GuiGraphics g, int x, int y, int width, int height, float opening) {
-            float load = view == null ? 0 : view.engineeringLoad();
+        public void drawInForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+            var workbench = StarLifterTerminalDisplay.workbench(this);
+            if (workbench == null) {
+                super.drawInForeground(graphics, mouseX, mouseY, partialTicks);
+            } else {
+                var inventory = getPlayerInventory();
+                if (inventory != null && inventory.isActive()) inventory.drawInForeground(graphics, mouseX, mouseY, partialTicks);
+                workbench.drawTooltip(graphics, mouseX, mouseY);
+            }
+        }
+
+        @OnlyIn(Dist.CLIENT)
+        void layoutWorkbenchInventory(WorkbenchArea area, boolean open, boolean active) {
+            var inventory = getPlayerInventory();
+            if (inventory == null) return;
+            boolean visible = open && area.getHeight() > 0 && area.getWidth() >= inventory.getSizeWidth();
+            boolean interactive = visible && active && area.getHeight() >= inventory.getSizeHeight();
+            if (visible) {
+                var position = getPosition();
+                int x = area.getX() + (area.getWidth() - inventory.getSizeWidth()) / 2 - position.x;
+                int extra = area.getHeight() - inventory.getSizeHeight();
+                int y = area.getY() + (extra < 0 ? extra : extra / 2) - position.y;
+                if (inventory.getSelfPositionX() != x || inventory.getSelfPositionY() != y) inventory.setSelfPosition(x, y);
+            }
+            inventory.setVisible(visible).setActive(interactive);
+            if (hotbarOnly) {
+                for (int i = 0; i < inventorySlots.size(); i++) {
+                    var slot = inventorySlots.get(i);
+                    slot.setVisible(true);
+                    slot.setActive(false);
+                    if (i < 9) slot.setSelfPositionY(inventory.getSizeHeight() - 23);
+                }
+                hotbarOnly = false;
+                slotsAvailable = false;
+            }
+            setSlotsAvailable(interactive);
+        }
+
+        @OnlyIn(Dist.CLIENT)
+        void restoreWorkbenchInventory() { layoutInventory(); }
+
+        @OnlyIn(Dist.CLIENT)
+        StarLifterTerminalView workbenchView() { return view; }
+
+        @Override
+        public boolean mouseClicked(double x, double y, int button) {
+            if (StarLifterTerminalDisplay.workbench(this) == null) return super.mouseClicked(x, y, button);
+            var inventory = getPlayerInventory();
+            return inventory != null && inventory.isActive() && inventory.mouseClicked(x, y, button);
+        }
+
+        @Override
+        public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+            if (StarLifterTerminalDisplay.workbench(this) == null) return super.mouseDragged(x, y, button, dx, dy);
+            var inventory = getPlayerInventory();
+            return inventory != null && inventory.isActive() && inventory.mouseDragged(x, y, button, dx, dy);
+        }
+
+        @Override
+        public boolean mouseReleased(double x, double y, int button) {
+            if (StarLifterTerminalDisplay.workbench(this) == null) return super.mouseReleased(x, y, button);
+            var inventory = getPlayerInventory();
+            return inventory != null && inventory.isActive() && inventory.mouseReleased(x, y, button);
+        }
+
+        @Override
+        public boolean keyPressed(int key, int scan, int modifiers) {
+            if (StarLifterTerminalDisplay.workbench(this) == null) return super.keyPressed(key, scan, modifiers);
+            var inventory = getPlayerInventory();
+            return inventory != null && inventory.isActive() && inventory.keyPressed(key, scan, modifiers);
+        }
+
+        @OnlyIn(Dist.CLIENT)
+        private void drawShell(GuiGraphics g, int x, int y, int width, int height, int mx, int my, float partial, float opening) {
             if (opening >= 1 || entranceMode == StarLifterEntrance.MINIMAL) {
-                StarLifterTerminalSky.engineering(g, x, y, width, height, opening, 1, StarLifterTerminalSky.Surface.STELLAR, load);
-                g.renderOutline(x, y, width, height, 0xff3a4263);
+                if (view != null) view.drawBackground(g, x, y, width, height, mx, my, partial, opening, 1);
+                g.renderOutline(x, y, width, height, StellarTerminalPresentation.RULE);
                 return;
             }
             int cx = x + width / 2, cy = y + 74;
@@ -185,8 +280,7 @@ final class StarLifterTerminal extends WidgetGroup {
             int bottom = Mth.lerpInt(vertical, cy + 12, y + height);
             g.enableScissor(left, top, right, bottom);
             try {
-                StarLifterTerminalSky.engineering(g, x, y, width, height, phase(opening, .04f, .36f), 1,
-                        StarLifterTerminalSky.Surface.STELLAR, load * phase(opening, .55f, .9f));
+                if (view != null) view.drawBackground(g, x, y, width, height, mx, my, partial, opening, 1);
                 g.flush();
             } finally {
                 g.disableScissor();
@@ -212,7 +306,7 @@ final class StarLifterTerminal extends WidgetGroup {
 
         int inventorySpace() { return inventorySpace; }
 
-        boolean inventoryExpanded() { return inventoryExpanded; }
+        InventoryBay inventoryBay() { return inventoryBay; }
         float inventoryExtent() { return inventoryExtent; }
         float inventoryTarget() { return inventoryMotion.target(); }
         int inventoryHeight() { return getPlayerInventory() == null ? 0 : getPlayerInventory().getSize().height; }
@@ -220,6 +314,12 @@ final class StarLifterTerminal extends WidgetGroup {
         boolean quickEntrance() { return entranceMode == StarLifterEntrance.QUICK; }
         boolean minimalEntrance() { return entranceMode == StarLifterEntrance.MINIMAL; }
         boolean acceptsInventoryInput() { return entrance == null || !pendingEntrance && !entrance.running(); }
+        boolean locksEntrance() {
+            return entrance != null && entranceMode != StarLifterEntrance.MINIMAL && getCurrentPage() == getMainPage()
+                    && !StarLifterTerminalView.reducedMotion() && !acceptsInventoryInput();
+        }
+        boolean allowsBootPointer(double x, double y) { return view != null && view.overBootSkip(x, y); }
+        void scrollBoot(double x, double y, double delta) { if (view != null) view.scrollBoot(x, y, delta); }
         void attach(StarLifterTerminalView view) { this.view = view; }
         float entrance(long now) { return entrance == null ? 1 : entrance.sample(now, StarLifterTerminalView.reducedMotion()); }
 
@@ -250,8 +350,7 @@ final class StarLifterTerminal extends WidgetGroup {
 
         @OnlyIn(Dist.CLIENT)
         private void updateChromeInput() {
-            boolean lock = getCurrentPage() == getMainPage() && !StarLifterTerminalView.reducedMotion()
-                    && entranceMode != StarLifterEntrance.MINIMAL && !acceptsInventoryInput();
+            boolean lock = locksEntrance();
             if (!lock) {
                 for (var widget : lockedChrome) widget.setActive(true);
                 lockedChrome.clear();
@@ -328,19 +427,33 @@ final class StarLifterTerminal extends WidgetGroup {
 
         @OnlyIn(Dist.CLIENT)
         void toggleInventory() {
-            setInventoryExpanded(!inventoryExpanded, true);
+            setInventoryBay(switch (inventoryBay) {
+                case EXPANDED -> InventoryBay.HOTBAR;
+                case HOTBAR -> InventoryBay.COLLAPSED;
+                case COLLAPSED -> InventoryBay.EXPANDED;
+            }, true);
         }
 
         @OnlyIn(Dist.CLIENT)
-        boolean setInventoryExpanded(boolean expanded, boolean remember) {
+        boolean setInventoryBay(InventoryBay bay, boolean remember) {
             if (inventoryMotion == null || inventoryOrigin == null) return false;
-            if (inventoryExpanded == expanded) return true;
+            if (inventoryBay == bay) return true;
             if (!checkInventoryIdle()) return false;
-            inventoryExpanded = expanded;
-            if (remember) ShanhaiUiClientConfig.setStarLifterInventoryExpanded(expanded);
+            inventoryBay = bay;
+            if (remember && bay != InventoryBay.HOTBAR) {
+                ShanhaiUiClientConfig.setStarLifterInventoryExpanded(bay == InventoryBay.EXPANDED);
+            }
             setSlotsAvailable(false);
-            inventoryMotion.animateTo(inventoryExpanded ? 0 : getPlayerInventory().getSize().height, motion().nowMs());
+            inventoryMotion.animateTo(inventoryTarget(bay), motion().nowMs());
             return true;
+        }
+
+        private int inventoryTarget(InventoryBay bay) {
+            return switch (bay) {
+                case EXPANDED -> 0;
+                case HOTBAR -> inventoryHeight() - 27;
+                case COLLAPSED -> inventoryHeight();
+            };
         }
 
         @OnlyIn(Dist.CLIENT)
@@ -363,10 +476,20 @@ final class StarLifterTerminal extends WidgetGroup {
             inventoryExtent = Mth.clamp(inventoryMotion.sample(motion().nowMs(), StarLifterTerminalView.reducedMotion()),
                     0, inventory.getSize().height);
             int space = Math.round(inventoryExtent);
-            if (space != inventorySpace) {
-                inventorySpace = space;
-                inventory.setSelfPosition(new Position(inventoryOrigin.x, inventoryOrigin.y + space));
+            inventorySpace = space;
+            int y = inventoryOrigin.y + space;
+            if (y != inventory.getSelfPosition().y) inventory.setSelfPosition(new Position(inventoryOrigin.x, y));
+            boolean onlyHotbar = inventoryBay == InventoryBay.HOTBAR;
+            if (onlyHotbar || hotbarOnly) {
+                for (int i = 0; i < inventorySlots.size(); i++) {
+                    var slot = inventorySlots.get(i);
+                    if (i < 9) {
+                        int row = inventory.getSize().height - 23 - (onlyHotbar ? space : 0);
+                        if (row != slot.getSelfPosition().y) slot.setSelfPositionY(row);
+                    } else if (hotbarOnly != onlyHotbar) slot.setVisible(!onlyHotbar);
+                }
             }
+            hotbarOnly = onlyHotbar;
             boolean visible = space < inventory.getSize().height;
             boolean interactable = visible && !inventoryMotion.running() && acceptsInventoryInput();
             inventory.setVisible(visible).setActive(interactable);
@@ -377,7 +500,7 @@ final class StarLifterTerminal extends WidgetGroup {
         private void setSlotsAvailable(boolean available) {
             if (available == slotsAvailable) return;
             slotsAvailable = available;
-            for (var slot : inventorySlots) slot.setActive(available);
+            for (var slot : inventorySlots) slot.setActive(available && slot.isVisible());
         }
 
         @Override
@@ -411,11 +534,17 @@ final class StarLifterTerminal extends WidgetGroup {
                 if (button.getBackgroundTexture() instanceof TextTexture label) label.setColor(0xffc7cdec);
             }
             if (getPlayerInventory() != null) {
-                var skin = new StarLifterInventorySkin();
+                var skin = new StarLifterInventorySkin(() -> StarLifterTerminalDisplay.workbench(this) != null);
                 getPlayerInventory().setBackground(skin.panel());
                 getPlayerInventory().setSlotBackground(skin.slot());
                 inventorySlots = getPlayerInventory().getWidgetsByType(SlotWidget.class);
-                for (var slot : inventorySlots) slot.setDrawHoverOverlay(false);
+                for (int i = 0; i < inventorySlots.size(); i++) {
+                    var slot = inventorySlots.get(i);
+                    slot.setDrawHoverOverlay(false);
+                    slot.setVisible(true);
+                    if (i < 9) slot.setSelfPositionY(getPlayerInventory().getSize().height - 23);
+                }
+                hotbarOnly = false;
                 inventoryOrigin = getPlayerInventory().getSelfPosition();
                 inventorySpace = 0;
                 setSlotsAvailable(true);

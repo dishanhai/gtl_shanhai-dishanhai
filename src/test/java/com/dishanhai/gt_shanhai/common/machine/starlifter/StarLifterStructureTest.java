@@ -10,8 +10,8 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,9 +24,9 @@ class StarLifterStructureTest {
 
     @Test
     void jsonMatchesTheGtlBinaryAndUsesOnlyDefinedPredicates() throws Exception {
-        try (var stream = getClass().getResourceAsStream("/assets/gt_shanhai/multiblock/star_lifter.json")) {
-            assertNotNull(stream);
-            var json = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
+        var source = Path.of("src/main/resources/assets/gt_shanhai/multiblock/star_lifter.json");
+        try (var reader = Files.newBufferedReader(source)) {
+            var json = JsonParser.parseReader(reader).getAsJsonObject();
             var aisles = json.getAsJsonArray("aisles");
             var binary = StructureResourceLoader.INSTANCE.loadAisles$gtladditions(LEGACY_RESOURCE,
                     StarLifterStructure.ID);

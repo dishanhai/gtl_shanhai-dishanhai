@@ -25,7 +25,7 @@ import java.util.function.Supplier;
  *
  * <p>偏好页只放最影响观感的几项：界面主题（点选即刻整页预览）、减少动效、商店音效、记住选取与搜索。
  * 「完成」把选择存进 {@link ClientShopUiSettings} 并记下已完成；「跳过」/ESC 只记已完成，不改任何设置。
- * 之后可在「商店设置」底栏的「新手引导」重看。</p>
+ * 之后可在「商店设置」底栏的「商店导览」重看。</p>
  */
 public class ShopWelcomeScreen extends ShopScaledScreen {
 
@@ -43,35 +43,18 @@ public class ShopWelcomeScreen extends ShopScaledScreen {
     private static final int THEMES_PER_PAGE = 3;
     private static final int THEME_NAV_W = 28;
 
-    private static final String[] PAGE_TITLES = {"欢迎来到山海商店", "钱包、货币与银行", "背包、AE 与设置"};
-    private static final String[][][] PAGE_ITEMS = {
-            {
-                    {"看详情与购买", "左键点商品卡片，右侧展开详情；改好次数再点确认。顶部「购买 / 出售」页签切换方向。"},
-                    {"购物车", "Ctrl+左键把商品加进购物车，顶栏「购物车」里可以改数量、一次结算。"},
-                    {"右键菜单与收藏", "右键商品可以收藏，顶栏「★收藏」只看收藏。搜索词和选中的商品关店后可以记住。"},
-                    {"周期限购与限时特惠", "限购商品会写明本周期已购、剩余次数和刷新倒计时；限时特惠会显示折扣和剩余时间。"},
-            },
-            {
-                    {"货币中心", "把背包里的货币存进钱包，或按汇率换成另一种币，也能和星火互转。"},
-                    {"兑换中心", "按兑换条目付出物品、流体或星火，换取另一侧；可以正向，也可以反向。"},
-                    {"银会中心", "购买永久会员折扣（一次买断，不会过期）；银行页可以办理定期存款和贷款。"},
-                    {"充值全部", "顶栏一键把背包里的货币全部存进钱包余额。"},
-            },
-            {
-                    {"精妙背包", "开启后，扣款和交货优先走身上穿戴的精妙背包。"},
-                    {"AE 模式", "开启后，交易优先走已绑定的在线 AE 网络；没有绑定在线的商店终端或 FTBQ 提交器时开不了。"},
-                    {"商店设置", "卡片大小、获取预览模式、动效、音效和主题随时可以改；设置页底栏的「新手引导」可以重看本引导。"},
-            },
+    private static final String TEXT = "gt_shanhai.shop.welcome.";
+    private static final String[] PAGE_TITLES = {"browse", "wallet", "settings"};
+    private static final String[][] PAGE_ITEMS = {
+            {"purchase", "cart", "favorites", "limits"},
+            {"currency", "exchange", "membership", "deposit"},
+            {"backpack", "ae", "options"},
     };
     private static final int PAGE_ACCESS = PAGE_ITEMS.length;
     private static final int PAGE_SETUP = PAGE_ITEMS.length + 1;
     private static final int PAGE_COUNT = PAGE_ITEMS.length + 2;
 
-    private static final String[] TOGGLE_HINTS = {
-            "§7按钮不缩放、不抖、不走流光，也不画点击波纹；成交结果的颜色闪保留",
-            "§7点击、步进连发与成交结果的提示音，跟随原版主音量",
-            "§7关店再打开时还原上次的搜索词和选中的商品",
-    };
+    private static final String[] TOGGLES = {"motion", "sounds", "remember"};
 
     private final Supplier<Screen> next;
     /** 预览（测试命令）：结束时不写「已完成」标记，其余照常。 */
@@ -100,7 +83,7 @@ public class ShopWelcomeScreen extends ShopScaledScreen {
     }
 
     public ShopWelcomeScreen(Supplier<Screen> next, boolean preview) {
-        super(Component.literal("商店初始化"));
+        super(Component.translatable(TEXT + "title"));
         this.next = next;
         this.preview = preview;
         this.targetWidth = TARGET_W;
@@ -219,8 +202,8 @@ public class ShopWelcomeScreen extends ShopScaledScreen {
         themeEdited = true;
     }
 
-    private int wrappedLines(String text) {
-        return Math.max(1, this.font.split(Component.literal(text), contentW()).size());
+    private int wrappedLines(Component text) {
+        return Math.max(1, this.font.split(text, contentW()).size());
     }
 
     private int toggleRowsTop() { return themeNavY() + BTN_H + 6; }
@@ -228,7 +211,9 @@ public class ShopWelcomeScreen extends ShopScaledScreen {
     /** 第 i 个开关按钮的 Y：每行 = 按钮 + 换行后的说明 + 间距。 */
     private int toggleY(int i) {
         int y = toggleRowsTop();
-        for (int k = 0; k < i; k++) y += BTN_H + wrappedLines(TOGGLE_HINTS[k]) * 10 + 8;
+        for (int k = 0; k < i; k++) {
+            y += BTN_H + wrappedLines(Component.translatable(TEXT + TOGGLES[k] + ".hint")) * 10 + 8;
+        }
         return y;
     }
 
@@ -254,8 +239,9 @@ public class ShopWelcomeScreen extends ShopScaledScreen {
         t.rootPanel(g, left, top, panelWidth, panelHeight,
                 left + 5, top + HEADER_H, panelWidth - 10, panelHeight - HEADER_H - 5);
         int head = t.glass ? GlassPalette.TEXT_HEAD : GOLD;
-        g.drawString(this.font, "商店初始化", left + 10, top + 7, head, !t.glass);
-        String pageNo = availabilityOnly ? "商店启用" : (page + 1) + " / " + PAGE_COUNT;
+        g.drawString(this.font, getTitle(), left + 10, top + 7, head, !t.glass);
+        Component pageNo = availabilityOnly ? Component.translatable(TEXT + "access")
+                : Component.translatable(TEXT + "page", page + 1, PAGE_COUNT);
         g.drawString(this.font, pageNo, left + panelWidth - 10 - this.font.width(pageNo), top + 7,
                 t.glass ? GlassPalette.TEXT_MUTED : GRAY, !t.glass);
 
@@ -270,18 +256,20 @@ public class ShopWelcomeScreen extends ShopScaledScreen {
         int accent = t.glass ? GlassPalette.ACCENT : GOLD;
         int body = t.glass ? GlassPalette.TEXT : WHITE;
         int y = contentTop();
-        g.drawString(this.font, PAGE_TITLES[page], contentX(), y, accent, !t.glass);
+        g.drawString(this.font, Component.translatable(TEXT + PAGE_TITLES[page]), contentX(), y, accent, !t.glass);
         y += 16;
-        for (String[] item : PAGE_ITEMS[page]) {
-            g.drawString(this.font, item[0], contentX(), y, t.glass ? GlassPalette.TEXT_HEAD : GOLD, !t.glass);
+        for (String item : PAGE_ITEMS[page]) {
+            Component title = Component.translatable(TEXT + item + ".title");
+            g.drawString(this.font, title, contentX(), y, t.glass ? GlassPalette.TEXT_HEAD : GOLD, !t.glass);
             y += 11;
-            y = drawWrapped(g, item[1], contentX() + 6, y, contentW() - 6, body, !t.glass) + 7;
+            y = drawWrapped(g, Component.translatable(TEXT + item + ".body"),
+                    contentX() + 6, y, contentW() - 6, body, !t.glass) + 7;
         }
     }
 
     private void drawSetupPage(GuiGraphics g, ShopTheme t, int mx, int my) {
         int accent = t.glass ? GlassPalette.ACCENT : GOLD;
-        g.drawString(this.font, "先选几个偏好（之后都能在「商店设置」里改，只存在这台客户端）",
+        g.drawString(this.font, Component.translatable(TEXT + "preferences"),
                 contentX(), contentTop(), accent, !t.glass);
         var choices = ShopTheme.choices();
         var visible = visibleThemes(choices);
@@ -299,16 +287,14 @@ public class ShopWelcomeScreen extends ShopScaledScreen {
             g.drawCenteredString(this.font, pageLabel, left + panelWidth / 2, y + 4, accent);
         }
 
-        String[] labels = {
-                reduceMotion ? "§a减少动效: 开" : "§8减少动效: 关",
-                uiSounds ? "§a商店音效: 开" : "§8商店音效: 关",
-                rememberView ? "§a记住选取与搜索: 开" : "§8记住选取与搜索: 关",
-        };
-        for (int i = 0; i < labels.length; i++) {
+        boolean[] enabled = {reduceMotion, uiSounds, rememberView};
+        for (int i = 0; i < TOGGLES.length; i++) {
             int y = toggleY(i);
-            drawBtn(g, t, contentX(), y, contentW(), BTN_H, labels[i], mx, my);
-            drawWrapped(g, TOGGLE_HINTS[i], contentX(), y + BTN_H + 3, contentW(),
-                    t.glass ? GlassPalette.TEXT_MUTED : WHITE, !t.glass);
+            String key = TOGGLES[i];
+            String label = (enabled[i] ? "§a" : "§8") + toggleLabel(key, enabled[i]);
+            drawBtn(g, t, contentX(), y, contentW(), BTN_H, label, mx, my);
+            drawWrapped(g, Component.translatable(TEXT + key + ".hint"),
+                    contentX(), y + BTN_H + 3, contentW(), t.glass ? GlassPalette.TEXT_MUTED : GRAY, !t.glass);
         }
     }
 
@@ -316,25 +302,23 @@ public class ShopWelcomeScreen extends ShopScaledScreen {
 
     private void drawAvailabilityPage(GuiGraphics g, ShopTheme t, int mx, int my) {
         int body = t.glass ? GlassPalette.TEXT : WHITE;
-        g.drawString(this.font, availabilityOnly
-                        ? focusGlobalSetting ? "开启全局商店配置（OP）" : "开启个人商店配置"
-                        : "选择是否启用山海商店", contentX(), contentTop(),
+        String heading = availabilityOnly ? (focusGlobalSetting ? "access.global" : "access.personal") : "access";
+        g.drawString(this.font, Component.translatable(TEXT + heading), contentX(), contentTop(),
                 t.glass ? GlassPalette.ACCENT : GOLD, !t.glass);
         drawBtn(g, t, contentX(), accessY(0), contentW(), BTN_H,
-                personalDisabled ? "§c个人禁用商店: 开" : "§a个人禁用商店: 关", mx, my);
-        drawWrapped(g, "仅影响这台客户端，保存到本机 config；其他玩家不受影响。",
+                (personalDisabled ? "§c" : "§a") + toggleLabel("access.personal_disabled", personalDisabled), mx, my);
+        drawWrapped(g, Component.translatable(TEXT + "access.personal_hint"),
                 contentX(), accessY(0) + BTN_H + 4, contentW(), body, !t.glass);
         if (ClientShopAvailability.canConfigureGlobal()) {
             drawBtn(g, t, contentX(), accessY(1), contentW(), BTN_H,
-                    globalDisabled ? "§c全局禁用商店: 开" : "§a全局禁用商店: 关", mx, my);
-            drawWrapped(g, "仅 OP 可配置。保存到服务端 config，所有玩家（含 OP）停止使用商店。",
+                    (globalDisabled ? "§c" : "§a") + toggleLabel("access.global_disabled", globalDisabled), mx, my);
+            drawWrapped(g, Component.translatable(TEXT + "access.global_hint"),
                     contentX(), accessY(1) + BTN_H + 4, contentW(), body, !t.glass);
         } else {
-            drawWrapped(g, "全局状态：" + (ClientShopAvailability.globalDisabled() ? "已禁用" : "已启用")
-                            + "。只有 OP 可以修改。",
-                    contentX(), accessY(1), contentW(), body, !t.glass);
+            String status = ClientShopAvailability.globalDisabled() ? "access.global_off" : "access.global_on";
+            drawWrapped(g, Component.translatable(TEXT + status), contentX(), accessY(1), contentW(), body, !t.glass);
         }
-        drawWrapped(g, "禁用后可用 /shanhai shopwizard 重新启用。全局禁用优先于个人设置。",
+        drawWrapped(g, Component.translatable(TEXT + "access.restore", "/shanhai shopwizard"),
                 contentX(), accessY(2), contentW(), body, !t.glass);
     }
 
@@ -370,11 +354,20 @@ public class ShopWelcomeScreen extends ShopScaledScreen {
 
     private void drawFooter(GuiGraphics g, ShopTheme t, int mx, int my) {
         int y = footerY();
-        drawBtn(g, t, skipX(), y, 60, BTN_H, "§7跳过", mx, my);
+        drawBtn(g, t, skipX(), y, 60, BTN_H, "§7" + Component.translatable(TEXT + "skip").getString(), mx, my);
         operationGuideButton.render(g, mx, my, 0f);
-        if (page > 0 && !availabilityOnly) drawBtn(g, t, prevX(), y, 60, BTN_H, "§e上一页", mx, my);
-        drawBtn(g, t, nextX(), y, nextW(), BTN_H, awaitingGlobalSave ? "§7保存中"
-                : availabilityOnly || page == PAGE_COUNT - 1 ? "§a完成" : "§b下一页", mx, my);
+        if (page > 0 && !availabilityOnly) {
+            drawBtn(g, t, prevX(), y, 60, BTN_H, "§e" + Component.translatable(TEXT + "previous").getString(), mx, my);
+        }
+        String advanceLabel = awaitingGlobalSave ? "§7" + Component.translatable(TEXT + "saving").getString()
+                : availabilityOnly || page == PAGE_COUNT - 1 ? "§a" + Component.translatable("gui.done").getString()
+                : "§b" + Component.translatable(TEXT + "next").getString();
+        drawBtn(g, t, nextX(), y, nextW(), BTN_H, advanceLabel, mx, my);
+    }
+
+    private static String toggleLabel(String key, boolean enabled) {
+        Component state = Component.translatable(enabled ? "options.on" : "options.off");
+        return Component.translatable(TEXT + key + ".label", state).getString();
     }
 
     private void drawBtn(GuiGraphics g, ShopTheme t, int x, int y, int w, int h, String label, int mx, int my) {
@@ -384,8 +377,8 @@ public class ShopWelcomeScreen extends ShopScaledScreen {
     }
 
     /** 按宽度换行逐行画，返回画完后的下一行 Y；放不下就往下占行，不截断。 */
-    private int drawWrapped(GuiGraphics g, String text, int x, int y, int w, int color, boolean shadow) {
-        List<FormattedCharSequence> lines = this.font.split(Component.literal(text), w);
+    private int drawWrapped(GuiGraphics g, Component text, int x, int y, int w, int color, boolean shadow) {
+        List<FormattedCharSequence> lines = this.font.split(text, w);
         for (FormattedCharSequence line : lines) {
             g.drawString(this.font, line, x, y, color, shadow);
             y += 10;
@@ -444,7 +437,7 @@ public class ShopWelcomeScreen extends ShopScaledScreen {
                 themePage++;
                 return true;
             }
-            for (int i = 0; i < TOGGLE_HINTS.length; i++) {
+            for (int i = 0; i < TOGGLES.length; i++) {
                 if (GuiRenderUtil.isHovering(mx, my, contentX(), toggleY(i), contentW(), BTN_H)) {
                     switch (i) {
                         case 0 -> reduceMotion = !reduceMotion;

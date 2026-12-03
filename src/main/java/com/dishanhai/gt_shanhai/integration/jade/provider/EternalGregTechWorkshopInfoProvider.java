@@ -5,6 +5,7 @@ import com.dishanhai.gt_shanhai.common.machine.misc.workshop.EternalGregTechWork
 import com.dishanhai.gt_shanhai.common.machine.misc.workshop.EternalGregTechWorkshopModuleState;
 import com.dishanhai.gt_shanhai.common.machine.misc.workshop.EternalGregTechWorkshopModuleType;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -24,6 +25,7 @@ public enum EternalGregTechWorkshopInfoProvider implements IBlockComponentProvid
     INSTANCE;
 
     private static final ResourceLocation UID = new ResourceLocation("gt_shanhai", "eternal_gregtech_workshop_info");
+    private static final String TEXT = "gt_shanhai.jade.workshop.";
 
     @Override
     public ResourceLocation getUid() {
@@ -155,115 +157,97 @@ public enum EternalGregTechWorkshopInfoProvider implements IBlockComponentProvid
     }
 
     private static void appendHostTooltip(ITooltip tooltip, IElementHelper helper, CompoundTag data) {
-        tooltip.add(helper.text(Component.literal("§6§l永恒格雷工坊")));
+        tooltip.add(helper.text(Component.translatable("block.gt_shanhai.eternal_gregtech_workshop")
+                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
         if (!data.getBoolean("formed")) {
-            tooltip.add(helper.text(Component.literal("§c◆ 结构未成型")));
+            tooltip.add(helper.text(Component.translatable("gt_shanhai.jade.structure.unformed")));
             return;
         }
 
-        tooltip.add(helper.text(Component.literal("§a◆ 结构已成型")));
-        tooltip.add(helper.text(Component.literal("§e◆ 等级: §f" + data.getInt("machineTier")
-                + " §7/ 模块等级: §f" + data.getInt("moduleTier"))));
-        tooltip.add(helper.text(Component.literal(data.getBoolean("working") ? "§a◆ 状态: 运行中" : "§7◆ 状态: 待机")));
-        tooltip.add(helper.text(Component.literal("§b◆ 运行时间: §f" + formatRunTimeHours(data.getLong("runTime")))));
-        tooltip.add(helper.text(Component.literal("§b◆ 累计配方: §f" + formatLong(data.getLong("recipesProcessed")))));
-        tooltip.add(helper.text(Component.literal("§b◆ 累计EU: §f" + data.getString("powerConsumed"))));
-        tooltip.add(helper.text(Component.literal("§d◆ 模块连接: §f" + data.getInt("connectedModules")
-                + "§7/" + data.getInt("maxConnectedModules"))));
-        tooltip.add(helper.text(Component.literal("§5◆ 引力子碎片: §f" + data.getInt("gravitonShardsAvailable")
-                + " §7可用 / §f" + data.getInt("gravitonShardsEarned")
-                + " §7获得 / §f" + data.getInt("gravitonShardsDeposited")
-                + " §7回存 / §f" + data.getInt("gravitonShardsEjected")
-                + " §7弹出 / §f" + data.getInt("gravitonShardsSpent") + " §7花费")));
-        tooltip.add(helper.text(Component.literal("§5◆ 当前升级: §f" + data.getString("currentUpgrade")
-                + " §7(" + data.getString("upgradeDesc") + ")"
-                + (data.getBoolean("currentUpgradeActive") ? " §a已激活" : " §8未激活"))));
-        tooltip.add(helper.text(Component.literal("§7  效果: §f" + data.getString("upgradeEffect")
-                + " §7| 碎片: §b" + data.getInt("activeUpgrades"))));
-        tooltip.add(helper.text(Component.literal("§6◆ 里程碑: §c功率 " + data.getInt("powerMilestone")
-                + " §d配方 " + data.getInt("recipeMilestone")
-                + " §9燃料 " + data.getInt("fuelMilestone")
-                + " §a结构 " + data.getInt("structureMilestone"))));
-        tooltip.add(helper.text(Component.literal(data.getBoolean("renderActive") ? "§a◆ 渲染: 已启用" : "§8◆ 渲染: 未启用")));
-        tooltip.add(helper.text(Component.literal("§6◆ 燃料累计: §f" + data.getLong("fuelConsumed")
-                + " §7| 本次 " + data.getLong("lastFuelConsumption")
-                + " §7| 当前 " + data.getLong("currentFuelConsumption")
-                + " §7| 类型 " + data.getInt("fuelType")
-                + " " + data.getString("fuelName")
-                + " §7| 因子 " + data.getInt("fuelFactor")
-                + " §7| 计数 " + data.getLong("fuelMilestonePoints")
-                + " §7| 权重 x" + data.getLong("fuelMilestoneWeight"))));
-        tooltip.add(helper.text(Component.literal("§b◆ 实际增益: EU §f" + formatMultiplier(data.getDouble("effectiveEutDiscount"))
-                + " §7| 时长 §f" + formatMultiplier(data.getDouble("effectiveDurationModifier")))));
-        tooltip.add(helper.text(Component.literal("§d◆ 实际并行: §f" + formatParallel(data.getInt("effectiveParallel"))
-                + " §7| 最大EU §f" + formatLong(data.getLong("effectiveMaxUseEUt"))
-                + " §7| 热量 §f" + data.getInt("effectiveHeat"))));
+        tooltip.add(helper.text(Component.translatable("gt_shanhai.jade.structure.formed")));
+        line(tooltip, helper, "levels", data.getInt("machineTier"), data.getInt("moduleTier"));
+        line(tooltip, helper, data.getBoolean("working") ? "running" : "idle");
+        line(tooltip, helper, "runtime", formatRunTimeHours(data.getLong("runTime")));
+        line(tooltip, helper, "recipes", formatLong(data.getLong("recipesProcessed")));
+        line(tooltip, helper, "energy_consumed", data.getString("powerConsumed"));
+        line(tooltip, helper, "module_connections", data.getInt("connectedModules"), data.getInt("maxConnectedModules"));
+        line(tooltip, helper, "shards", data.getInt("gravitonShardsAvailable"), data.getInt("gravitonShardsEarned"),
+                data.getInt("gravitonShardsDeposited"), data.getInt("gravitonShardsEjected"), data.getInt("gravitonShardsSpent"));
+        String upgradeId = data.getString("currentUpgrade");
+        String upgradeKey = "fog.upgrade." + upgradeId.toLowerCase(Locale.ROOT);
+        line(tooltip, helper, "upgrade", upgradeId, Component.translatableWithFallback(upgradeKey, data.getString("upgradeDesc")),
+                Component.translatable(TEXT + (data.getBoolean("currentUpgradeActive") ? "upgrade_active" : "upgrade_inactive")));
+        line(tooltip, helper, "upgrade_effect", Component.translatableWithFallback(upgradeKey + ".effect", data.getString("upgradeEffect")),
+                data.getInt("activeUpgrades"));
+        line(tooltip, helper, "milestones", data.getInt("powerMilestone"), data.getInt("recipeMilestone"),
+                data.getInt("fuelMilestone"), data.getInt("structureMilestone"));
+        line(tooltip, helper, data.getBoolean("renderActive") ? "render_active" : "render_inactive");
+        int fuel = data.getInt("fuelType");
+        line(tooltip, helper, "fuel", data.getLong("fuelConsumed"), data.getLong("lastFuelConsumption"),
+                data.getLong("currentFuelConsumption"), fuel,
+                Component.translatableWithFallback(TEXT + "fuel_type." + fuel, data.getString("fuelName")),
+                data.getInt("fuelFactor"), data.getLong("fuelMilestonePoints"), data.getLong("fuelMilestoneWeight"));
+        effectiveModifiers(tooltip, helper, data);
 
         CompoundTag modules = data.getCompound("modules");
         for (EternalGregTechWorkshopModuleType type : EternalGregTechWorkshopModuleType.values()) {
             CompoundTag state = modules.getCompound(type.id());
             if (state == null || state.isEmpty() || !state.getBoolean("connected")) {
-                tooltip.add(helper.text(Component.literal("§8◇ " + moduleLabel(type) + ": 未连接")));
+                line(tooltip, helper, "module_unlinked", moduleLabel(type.id()));
             } else {
-                tooltip.add(helper.text(Component.literal("§b◇ " + moduleLabel(type)
-                        + ": " + (state.getBoolean("working") ? "§a运行中" : "§a已连接")
-                        + " §7Lv." + state.getInt("level")
-                        + " §7并行 " + state.getInt("parallel"))));
+                line(tooltip, helper, "module_linked", moduleLabel(type.id()),
+                        Component.translatable(TEXT + (state.getBoolean("working") ? "module_working" : "module_attached")),
+                        state.getInt("level"), state.getInt("parallel"));
             }
         }
     }
 
     private static void appendModuleTooltip(ITooltip tooltip, IElementHelper helper, CompoundTag data) {
-        tooltip.add(helper.text(Component.literal("§6§l永恒格雷工坊模块")));
+        tooltip.add(helper.text(Component.translatable(TEXT + "module_title").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
         if (!data.getBoolean("formed")) {
-            tooltip.add(helper.text(Component.literal("§c◆ 结构未成型")));
+            tooltip.add(helper.text(Component.translatable("gt_shanhai.jade.structure.unformed")));
             return;
         }
 
-        tooltip.add(helper.text(Component.literal("§a◆ 结构已成型")));
-        tooltip.add(helper.text(Component.literal("§e◆ 模块类型: §f" + moduleLabel(data.getString("moduleType")))));
-        tooltip.add(helper.text(Component.literal("§e◆ 模块等级: §f" + data.getInt("moduleLevel"))));
-        tooltip.add(helper.text(Component.literal(data.getBoolean("connected") ? "§a◆ 已连接主机" : "§c◆ 未连接主机")));
-        tooltip.add(helper.text(Component.literal("§e◆ 配方类型: §f" + data.getInt("activeRecipeType")
-                + "§7/" + data.getInt("recipeTypeCount")
-                + " §f" + data.getString("activeRecipeTypeName"))));
-        tooltip.add(helper.text(Component.literal("§6◆ 配方诊断: §f" + data.getString("lastRecipeStatus"))));
+        tooltip.add(helper.text(Component.translatable("gt_shanhai.jade.structure.formed")));
+        line(tooltip, helper, "module_type", moduleLabel(data.getString("moduleType")));
+        line(tooltip, helper, "module_level", data.getInt("moduleLevel"));
+        line(tooltip, helper, data.getBoolean("connected") ? "host_linked" : "host_unlinked");
+        line(tooltip, helper, "recipe_type", data.getInt("activeRecipeType"), data.getInt("recipeTypeCount"),
+                data.getString("activeRecipeTypeName"));
+        line(tooltip, helper, "recipe_diagnostics", data.getString("lastRecipeStatus"));
         if (!data.getString("lastRecipeId").isEmpty()) {
-            tooltip.add(helper.text(Component.literal("§7◆ 最近配方: " + data.getString("lastRecipeType")
-                    + " / " + data.getString("lastRecipeId"))));
+            line(tooltip, helper, "latest_recipe", data.getString("lastRecipeType"), data.getString("lastRecipeId"));
         }
         if (data.contains("hostX")) {
-            tooltip.add(helper.text(Component.literal("§7◆ 主机坐标: "
-                    + data.getInt("hostX") + ", " + data.getInt("hostY") + ", " + data.getInt("hostZ"))));
+            line(tooltip, helper, "host_coords", data.getInt("hostX"), data.getInt("hostY"), data.getInt("hostZ"));
         }
         if (data.contains("hostDimension")) {
-            tooltip.add(helper.text(Component.literal("§7◆ 主机维度: " + data.getString("hostDimension"))));
+            line(tooltip, helper, "host_dimension", data.getString("hostDimension"));
         }
-        tooltip.add(helper.text(Component.literal("§b◆ EU折扣: §f" + data.getDouble("eutDiscount")
-                + " §7| 时长系数: §f" + data.getDouble("durationModifier"))));
-        tooltip.add(helper.text(Component.literal("§d◆ 最大并行: §f" + data.getInt("parallel")
-                + " §7| 热量: §f" + data.getInt("heat"))));
-        tooltip.add(helper.text(Component.literal("§b◆ 实际增益: EU §f" + formatMultiplier(data.getDouble("effectiveEutDiscount"))
-                + " §7| 时长 §f" + formatMultiplier(data.getDouble("effectiveDurationModifier")))));
-        tooltip.add(helper.text(Component.literal("§d◆ 实际并行: §f" + formatParallel(data.getInt("effectiveParallel"))
-                + " §7| 最大EU §f" + formatLong(data.getLong("effectiveMaxUseEUt"))
-                + " §7| 热量 §f" + data.getInt("effectiveHeat"))));
-        tooltip.add(helper.text(Component.literal(data.getBoolean("working") ? "§a◆ 状态: 运行中" : "§7◆ 状态: 待机")));
+        line(tooltip, helper, "base_multipliers", data.getDouble("eutDiscount"), data.getDouble("durationModifier"));
+        line(tooltip, helper, "base_limits", data.getInt("parallel"), data.getInt("heat"));
+        effectiveModifiers(tooltip, helper, data);
+        line(tooltip, helper, data.getBoolean("working") ? "running" : "idle");
     }
 
-    private static String moduleLabel(EternalGregTechWorkshopModuleType type) {
-        return moduleLabel(type.id());
+    private static void effectiveModifiers(ITooltip tooltip, IElementHelper helper, CompoundTag data) {
+        line(tooltip, helper, "effective_multipliers", formatMultiplier(data.getDouble("effectiveEutDiscount")),
+                formatMultiplier(data.getDouble("effectiveDurationModifier")));
+        line(tooltip, helper, "effective_limits", formatParallel(data.getInt("effectiveParallel")),
+                formatLong(data.getLong("effectiveMaxUseEUt")), data.getInt("effectiveHeat"));
     }
 
-    private static String moduleLabel(String id) {
-        if ("fusion".equals(id)) return "聚变模块";
-        if ("eye_of_harmony".equals(id)) return "创世之眼模块";
-        if ("extra".equals(id)) return "额外模块";
-        return id;
+    private static Component moduleLabel(String id) {
+        return Component.translatableWithFallback(TEXT + "module." + id, id);
+    }
+
+    private static void line(ITooltip tooltip, IElementHelper helper, String key, Object... args) {
+        tooltip.add(helper.text(Component.translatable(TEXT + key, args)));
     }
 
     private static String formatRunTimeHours(long ticks) {
-        return String.format(Locale.ROOT, "%.2fh", ticks / 72000.0D);
+        return String.format(Locale.ROOT, "%.2f", ticks / 72000.0D);
     }
 
     private static String formatMultiplier(double value) {

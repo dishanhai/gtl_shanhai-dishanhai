@@ -6,6 +6,13 @@ public final class ShanhaiNyarlathotepHatchLayout {
 
     public static String withLocalHatches(String mb) {
         String[][] slices = mb.lines().map(line -> line.split(",", -1)).toArray(String[][]::new);
+        markLocalHatches(slices);
+        StringBuilder mapped = new StringBuilder(mb.length());
+        for (String[] slice : slices) mapped.append(String.join(",", slice)).append('\n');
+        return mapped.toString();
+    }
+
+    static void markLocalHatches(String[][] slices) {
         int controllerX = -1, controllerY = -1, controllerZ = -1;
         for (int z = 0; z < slices.length; z++) {
             for (int y = 0; y < slices[z].length; y++) {
@@ -30,8 +37,5 @@ public final class ShanhaiNyarlathotepHatchLayout {
             slices[controllerZ][y] = new String(row);
         }
         if (marked != 20) throw new IllegalArgumentException("Expected 20 controller-local molecular casings, found " + marked);
-        StringBuilder mapped = new StringBuilder(mb.length());
-        for (String[] slice : slices) mapped.append(String.join(",", slice)).append('\n');
-        return mapped.toString();
     }
 }

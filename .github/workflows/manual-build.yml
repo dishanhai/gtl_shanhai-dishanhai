@@ -2,6 +2,20 @@ name: Build GTSH (Manual)
 
 on:
   workflow_dispatch:
+    inputs:
+      dependency_mode:
+        description: 'Build development sources or check public releases'
+        type: choice
+        options: [development, public]
+        default: development
+      shbui_ref:
+        description: 'Replay with a full SH-Better-UI commit SHA'
+        required: false
+        type: string
+      shclib_ref:
+        description: 'Replay with a full SH-Common-Lib commit SHA'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -9,3 +23,7 @@ permissions:
 jobs:
   build:
     uses: ./.github/workflows/build.yml
+    with:
+      dependency_mode: ${{ inputs.dependency_mode }}
+      shbui_ref: ${{ inputs.shbui_ref }}
+      shclib_ref: ${{ inputs.shclib_ref }}

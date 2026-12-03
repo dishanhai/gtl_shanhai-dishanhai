@@ -141,10 +141,10 @@ class StellarCloudLibraryStructureTest {
         assertTrue(parserCalled);
         assertTrue(constants.containsAll(List.of("gt_shanhai", "cloud_pattern_library")));
         try (var input = getClass().getResourceAsStream(
-                "/assets/gt_shanhai/multiblock/cloud_pattern_library.mb")) {
+                "/assets/gt_shanhai/multiblock/cloud_pattern_library.gtstructure.bin")) {
             assertNotNull(input);
-            String packaged = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-            assertEquals(layers().stream().map(layer -> String.join(",", layer)).toList(), packaged.lines().toList());
+            var packaged = com.dishanhai.gt_shanhai.api.structure.GTStructureMb.read(input);
+            assertTrue(java.util.Arrays.deepEquals(layers().toArray(String[][]::new), packaged));
         }
     }
 

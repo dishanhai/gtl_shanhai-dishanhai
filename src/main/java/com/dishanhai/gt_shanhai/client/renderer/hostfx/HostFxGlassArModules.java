@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.client.renderer.hostfx;
 // Author: dishanhai
 import java.util.List;
 import static com.dishanhai.gt_shanhai.client.renderer.hostfx.HostFxGlassArModel.*;
+import static com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuArchiveReadouts.text;
 
 /** 山海：模組表內容、完整分頁與欄內排版；不讀世界、不接觸 GPU。 */
 final class HostFxGlassArModules {
@@ -16,14 +17,14 @@ final class HostFxGlassArModules {
         final int total = slots == null ? 0 : slots.length;
         final int pages = HostFxGlassArTouch.modulePageCount(st);
         final int page = st.modulePages.page(st.modulePageTimeMillis, pages);
-        final long remainingMillis = HostFxGlassArPanel.MODLIST_PAGE_MILLIS
-                - Math.floorMod(st.modulePageTimeMillis, HostFxGlassArPanel.MODLIST_PAGE_MILLIS);
+        final long remainingMillis = st.modulePages.remainingMillis(st.modulePageTimeMillis);
         final long remainingSeconds = (remainingMillis + 999L) / 1_000L;
         // ── 表头（一列一个 Txt，和数据行同一套 u 偏移） ─────────────────────────────
         final float yh = px(zo.v + HostFxGlassArPanel.MODLIST_HEAD_V0);
-        final String[] head = {"槽", "模块", "进度", "耗能EU/t", "并行", "线程",
-                pages > 1 ? "物品 · " + (page + 1) + "/" + pages + "页 · "
-                        + (st.modulePages.locked() ? "已锁定" : remainingSeconds + "s换页") : "物品"};
+        final String[] head = {table("slot"), table("module"), table("progress"), table("power"),
+                table("parallel"), table("threads"), pages == 1 ? table("items")
+                : st.modulePages.locked() ? table("locked_page", page + 1, pages)
+                : table("timed_page", page + 1, pages, remainingSeconds)};
         final float[] hu = {
                 HostFxGlassArPanel.MOD_SLOT_U, HostFxGlassArPanel.MOD_NAME_U,
                 HostFxGlassArPanel.MOD_BAR_U, HostFxGlassArPanel.MOD_EU_U,
@@ -31,19 +32,16 @@ final class HostFxGlassArModules {
                 HostFxGlassArPanel.MOD_OUT_U,
         };
         for (int c = 0; c < head.length; c++) {
-            texts.add(new Txt(z, c, px(zo.u + hu[c]), yh, head[c], C_HEAD));
+            float next = c + 1 == hu.length ? zo.w - HostFxGlassArPanel.ZONE_PAD : hu[c + 1];
+            texts.add(new Txt(z, c, px(zo.u + hu[c]), yh, fitText(st, head[c], px(next - hu[c]) - 3), C_HEAD));
         }
-        // 山海：兩段說明並排，留在表格底部安全邊界內。
         texts.add(new Txt(z, 102, px(zo.u + HostFxGlassArPanel.MOD_SLOT_U), px(HostFxGlassArPanel.MOD_NOTE_V),
-                "物品按ID汇总；流体与NBT明细", C_DIM));
-        texts.add(new Txt(z, 103, px(zo.u + HostFxGlassArPanel.MOD_NOTE_SECOND_U), px(HostFxGlassArPanel.MOD_NOTE_V),
-                "以配方／输出仓为准", C_DIM));
+                fitText(st, table("scope"), px(zo.w - .24F)), C_DIM));
         // ── 数据行 ─────────────────────────────────────────────────────────────────
         if (slots == null || slots.length == 0) {
             texts.add(new Txt(z, 100, px(zo.u + HostFxGlassArPanel.MOD_SLOT_U),
                     px(zo.v + HostFxGlassArPanel.MODLIST_ROW_V0),
-                    installed == 0 ? "未安装模块" : installed < 0 ? "模块列表 --（等伺服同步）"
-                            : "模块列表 --（槽位位图未到）", C_DIM));
+                    installed == 0 ? table("empty") : text("synchronizing").getString(), C_DIM));
             return;
         }
         final int start = page * HostFxGlassArPanel.MODLIST_ROWS;
@@ -120,10 +118,14 @@ final class HostFxGlassArModules {
             }
         }
         if (st.moduleNamesUnavailable || st.moduleNames == null || r < 0 || r >= st.moduleNames.length) {
-            return "槽#" + slot;
+            return table("slot_number", slot);
         }
         final String n = st.moduleNames[r];
-        return n == null || n.isEmpty() ? "槽#" + slot : n;
+        return n == null || n.isEmpty() ? table("slot_number", slot) : n;
+    }
+
+    private static String table(String key, Object... args) {
+        return text("industrial.table." + key, args).getString();
     }
 
     private static int reasonWidth(State st, int reason, String label) {

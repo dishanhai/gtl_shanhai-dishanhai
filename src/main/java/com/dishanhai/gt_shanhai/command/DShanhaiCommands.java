@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.command;
 
+import appeng.api.stacks.AEKey;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
@@ -31,14 +32,21 @@ import net.minecraftforge.network.PacketDistributor;
 
 import java.io.FileOutputStream;
 import java.io.FileWriter;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
@@ -47,6 +55,9 @@ import com.dishanhai.gt_shanhai.api.DShanhaiGTRecipeQuery;
 import com.dishanhai.gt_shanhai.api.DShanhaiMaterialCounter;
 import com.dishanhai.gt_shanhai.api.DShanhaiRecipeEngine;
 import com.dishanhai.gt_shanhai.api.DShanhaiRecipeModifierAPI;
+import com.dishanhai.gt_shanhai.api.ae.DShanhaiSdaContentStore;
+import com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData;
+import com.dishanhai.gt_shanhai.api.pack.TextAssetPack;
 import com.dishanhai.gt_shanhai.common.machine.part.RecipeTypePatternBufferPartMachine;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuBlackHolePreview;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuHostGeometry;
@@ -1703,25 +1714,8 @@ public class DShanhaiCommands {
             source.sendSuccess(msg("§7[山海] 未在 config/ftbquests/quests/chapters/ 中找到 SDA UUID"), false);
             return 0;
         }
-        com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData data =
-                com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData.get(source.getServer());
-        int exported = 0;
-        int empty = 0;
-        for (java.util.UUID uuid : questUuids) {
-            java.util.Map<appeng.api.stacks.AEKey, java.math.BigInteger> amounts =
-                    data.readCellBigAmounts(uuid);
-            if (amounts.isEmpty()) {
-                // world/data 里该 UUID 无内容，跳过，不能删已有文件
-                empty++;
-                continue;
-            }
-            com.dishanhai.gt_shanhai.api.ae.DShanhaiSdaContentStore.persist(uuid, amounts);
-            exported++;
-        }
-        source.sendSuccess(msg("§b[山海] 任务导出完成 §7共扫描 §f" + questUuids.size()
-                + " §7个 UUID：§a" + exported + " §b个有内容已导出"
-                + (empty > 0 ? "§7，" + empty + " 个为空（已跳过）" : "")), false);
-        return exported > 0 ? 1 : 0;
+        var data = DShanhaiVirtualCellSavedData.get(source.getServer());
+        return exportSdaBatch(source, "quests", questUuids, data::readCellBigAmounts, DShanhaiSdaContentStore::tryPersist);
     }
 
     /**
@@ -1736,24 +1730,8 @@ public class DShanhaiCommands {
             source.sendSuccess(msg("§7[山海] 未在 config/gt_shanhai/shop/shop.json 中找到 SDA UUID"), false);
             return 0;
         }
-        com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData data =
-                com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData.get(source.getServer());
-        int exported = 0;
-        int empty = 0;
-        for (java.util.UUID uuid : shopUuids) {
-            java.util.Map<appeng.api.stacks.AEKey, java.math.BigInteger> amounts =
-                    data.readCellBigAmounts(uuid);
-            if (amounts.isEmpty()) {
-                empty++;
-                continue;
-            }
-            com.dishanhai.gt_shanhai.api.ae.DShanhaiSdaContentStore.persist(uuid, amounts);
-            exported++;
-        }
-        source.sendSuccess(msg("§b[山海] 商店导出完成 §7共扫描 §f" + shopUuids.size()
-                + " §7个 UUID：§a" + exported + " §b个有内容已导出"
-                + (empty > 0 ? "§7，" + empty + " 个为空（已跳过）" : "")), false);
-        return exported > 0 ? 1 : 0;
+        var data = DShanhaiVirtualCellSavedData.get(source.getServer());
+        return exportSdaBatch(source, "shop", shopUuids, data::readCellBigAmounts, DShanhaiSdaContentStore::tryPersist);
     }
 
     /**
@@ -1766,28 +1744,31 @@ public class DShanhaiCommands {
      * 任务、手搓等一切来源，天然比按来源过滤更完整。</p>
      */
     private static int execSdaExportAll(CommandSourceStack source) {
-        com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData data =
-                com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData.get(source.getServer());
+        var data = DShanhaiVirtualCellSavedData.get(source.getServer());
         java.util.List<String[]> cells = data.listSdaCells();
         if (cells.isEmpty()) {
             source.sendSuccess(msg("§7[山海] world/data 中暂无 SDA 单元"), false);
             return 0;
         }
+        var uuids = cells.stream().map(cell -> UUID.fromString(cell[0])).toList();
+        return exportSdaBatch(source, "all", uuids, data::readCellBigAmounts, DShanhaiSdaContentStore::tryPersist);
+    }
+
+    static int exportSdaBatch(CommandSourceStack source, String scope, Iterable<UUID> uuids,
+                              Function<UUID, Map<AEKey, BigInteger>> read,
+                              BiPredicate<UUID, Map<AEKey, BigInteger>> write) {
         int exported = 0;
-        for (String[] cell : cells) {
-            java.util.UUID uuid;
-            try {
-                uuid = java.util.UUID.fromString(cell[0]);
-            } catch (Exception ex) {
-                continue;
-            }
-            java.util.Map<appeng.api.stacks.AEKey, java.math.BigInteger> amounts = data.readCellBigAmounts(uuid);
-            if (amounts.isEmpty()) continue;
-            com.dishanhai.gt_shanhai.api.ae.DShanhaiSdaContentStore.persist(uuid, amounts);
-            exported++;
+        int empty = 0;
+        int failed = 0;
+        for (UUID uuid : uuids) {
+            var amounts = read.apply(uuid);
+            if (amounts.isEmpty()) empty++;
+            else if (write.test(uuid, amounts)) exported++;
+            else failed++;
         }
-        source.sendSuccess(msg("§b[山海] 全部导出完成 §7共 §f" + cells.size()
-                + " §7个 SDA 单元，§a" + exported + " §b个已导出/刷新 → §7kubejs/data/sda_uuid_store/"), false);
+        var summary = sdaMessage("batch", sdaMessage("scope." + scope), exported + empty + failed, exported, empty, failed);
+        if (failed > 0) source.sendFailure(summary);
+        else source.sendSuccess(() -> summary, false);
         return exported > 0 ? 1 : 0;
     }
 
@@ -1813,14 +1794,40 @@ public class DShanhaiCommands {
             return 0;
         }
         java.util.UUID uuid = tag.getUUID(com.dishanhai.gt_shanhai.common.item.SuperDiskArrayInventory.TAG_UUID);
-        com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData data =
-                com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData.get(source.getServer());
-        java.util.Map<appeng.api.stacks.AEKey, java.math.BigInteger> amounts =
-                data.readCellBigAmounts(uuid);
-        com.dishanhai.gt_shanhai.api.ae.DShanhaiSdaContentStore.persist(uuid, amounts);
-        source.sendSuccess(msg("§b[山海] SDA 已导出 §7" + uuid.toString().substring(0, 8)
-                + "… §b共 §f" + amounts.size() + " §b种物品 → §7kubejs/data/sda_uuid_store/"), false);
+        var data = DShanhaiVirtualCellSavedData.get(source.getServer());
+        return exportHeldSda(source, uuid, data.readCellBigAmounts(uuid), DShanhaiSdaContentStore::tryPersist);
+    }
+
+    static int exportHeldSda(CommandSourceStack source, UUID uuid, Map<AEKey, BigInteger> amounts,
+                             BiPredicate<UUID, Map<AEKey, BigInteger>> write) {
+        if (amounts.isEmpty()) {
+            source.sendFailure(sdaMessage("empty", uuid.toString()));
+            return 0;
+        }
+        if (!write.test(uuid, amounts)) {
+            source.sendFailure(sdaMessage("export_failed", uuid.toString()));
+            return 0;
+        }
+        source.sendSuccess(() -> sdaMessage("exported", uuid.toString(), amounts.size()), false);
         return 1;
+    }
+
+    private static Component sdaMessage(String suffix, Object... args) {
+        String key = "gt_shanhai.command.sda." + suffix;
+        return Component.translatableWithFallback(key, SdaLanguage.ENGLISH.get(key).getAsString(), args);
+    }
+
+    private static class SdaLanguage {
+        private static final JsonObject ENGLISH = load();
+
+        private static JsonObject load() {
+            // 发行包的语言档案由客户端资源包展开，专服控制台需要内置英文回退。
+            try (var reader = new InputStreamReader(TextAssetPack.openBuiltin("lang/en_us.json"), StandardCharsets.UTF_8)) {
+                return GSON.fromJson(reader, JsonObject.class);
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            }
+        }
     }
 
     /**
@@ -1846,8 +1853,10 @@ public class DShanhaiCommands {
         java.util.UUID uuid = tag.getUUID(com.dishanhai.gt_shanhai.common.item.SuperDiskArrayInventory.TAG_UUID);
         boolean had = com.dishanhai.gt_shanhai.api.ae.DShanhaiSdaContentStore.hasStored(uuid);
         if (had) {
-            com.dishanhai.gt_shanhai.api.ae.DShanhaiSdaContentStore.persist(uuid,
-                    java.util.Collections.emptyMap()); // 写空→触发删除文件
+            if (!DShanhaiSdaContentStore.tryPersist(uuid, Map.of())) {
+                source.sendFailure(sdaMessage("remove_failed", uuid.toString()));
+                return 0;
+            }
             source.sendSuccess(msg("§b[山海] 已移除 SDA 导出 §7" + uuid.toString().substring(0, 8) + "…"), false);
         } else {
             source.sendSuccess(msg("§7[山海] 该 SDA 未导出，无需移除"), false);

@@ -23,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 
 import java.io.IOException;
@@ -31,18 +32,24 @@ import java.io.IOException;
 final class StarLifterEffects {
     private static final double TAU = Math.PI * 2.0;
     static final int PLASMA_PERIOD = 1040;
-    private static final int[] SPECTRAL_COLORS = {0xb0d1ff, 0xff6126, 0xffba5c, 0xe8edff, 0x6699ff,
-            0xff401a, 0x5796ff, 0xc28aff, 0xffd6b5, 0xb0ebd4};
-    private record Plasma(ShaderInstance shader, AbstractUniform phase, AbstractUniform eye, AbstractUniform surfaceDrift,
-                          AbstractUniform coronaDrift, AbstractUniform coronaPose, AbstractUniform coronaAlpha,
+    private record Plasma(ShaderInstance shader, AbstractUniform phase, AbstractUniform eye,
                           AbstractUniform activity, AbstractUniform collectorFrame, AbstractUniform stellarScale,
-                          AbstractUniform reserveFraction, AbstractUniform observationExposure, AbstractUniform field,
-                          AbstractUniform spectralColor) {}
+                          AbstractUniform reserveFraction, AbstractUniform observationExposure, AbstractUniform field) {}
 
     record Activity(float ignition, float load, float fault, float resonance, float reserveFraction,
                     double ringTicks, float energy, float progress, float recovery, float engineeringTier,
                     float scan, float curvature, float wave, int waveNode, double wavePhase, int nodeFaults, float standby,
-                    long nodeAnchor, float nodeBlend, int spectrum, StarLifterMaterialRender.Reconstruction reconstruction) {
+                    long nodeAnchor, float nodeBlend, int spectrum, StarLifterMaterialRender.Reconstruction reconstruction,
+                    StellarRadiusController.Snapshot radiusState, StellarSpectrum.Profile interpolatedSpectrum) {
+        Activity(float ignition, float load, float fault, float resonance, float reserveFraction, double ringTicks,
+                 float energy, float progress, float recovery, float engineeringTier, float scan, float curvature,
+                 float wave, int waveNode, double wavePhase, int nodeFaults, float standby, long nodeAnchor,
+                 float nodeBlend, int spectrum, StarLifterMaterialRender.Reconstruction reconstruction) {
+            this(ignition, load, fault, resonance, reserveFraction, ringTicks, energy, progress, recovery, engineeringTier,
+                    scan, curvature, wave, waveNode, wavePhase, nodeFaults, standby, nodeAnchor, nodeBlend,
+                    spectrum, reconstruction, null, null);
+        }
+
         static Activity at(StarLifterVisualState state, double gameTick, double ringTicks, StarLifterInstallation installation) {
             float charge = state.charge(gameTick);
             float fault = state.protection(gameTick);
@@ -58,20 +65,32 @@ final class StarLifterEffects {
         }
 
         Activity withoutOperations() { return new Activity(0, 0, 0, 0, reserveFraction, ringTicks, 0, 0, 0,
-                engineeringTier, 0, 0, 1, -1, wavePhase, nodeFaults, 0, nodeAnchor, nodeBlend, spectrum, reconstruction); }
+                engineeringTier, 0, 0, 1, -1, wavePhase, nodeFaults, 0, nodeAnchor, nodeBlend, spectrum,
+                reconstruction, radiusState, interpolatedSpectrum); }
 
-        float stellarScale() { return StarLifterGeometry.photosphereScale(reserveFraction); }
-
-        int spectralColor() {
-            // The observed star wins. The tier sample uses G-type, white main sequence and O-type spectra.
-            int index = spectrum != 0 ? spectrum : switch (Math.round(engineeringTier)) {
-                case 2 -> 2;
-                case 3 -> 3;
-                case 4 -> 4;
-                default -> 0;
-            };
-            return SPECTRAL_COLORS[index];
+        Activity withRadius(StellarRadiusController.Snapshot size) {
+            return new Activity(ignition, load, fault, resonance, reserveFraction, ringTicks, energy, progress, recovery,
+                    engineeringTier, scan, curvature, wave, waveNode, wavePhase, nodeFaults, standby, nodeAnchor, nodeBlend,
+                    spectrum, reconstruction, size.withDisplayScale(StarLifterGeometry.photosphereScale(reserveFraction)),
+                    StellarSpectrum.mix(size.spectralWeights()));
         }
+
+        StellarRadiusController.Snapshot radius() {
+            return radiusState != null ? radiusState : StellarRadiusController.settled(spectrum, Math.round(engineeringTier), ringTicks)
+                    .withDisplayScale(StarLifterGeometry.photosphereScale(reserveFraction));
+        }
+
+        StellarSpectrum.Profile stellarProfile() {
+            return interpolatedSpectrum != null ? interpolatedSpectrum : StellarSpectrum.profile(spectrum, Math.round(engineeringTier));
+        }
+
+        float photosphereRadius() {
+            return (float) radius().photosphereRadius();
+        }
+
+        float stellarScale() { return photosphereRadius() / (float) StarLifterGeometry.STAR_RADIUS; }
+
+        int spectralColor() { return StarLifterEffects.spectralColor(spectrum, Math.round(engineeringTier)); }
 
         void apply(AbstractUniform uniform) { uniform.set(ignition * reconstruction.fieldGain(), load, fault, resonance); }
         void applyRig(AbstractUniform uniform) { uniform.set(scan, curvature * reconstruction.fieldGain(), recovery, standby); }
@@ -83,9 +102,38 @@ final class StarLifterEffects {
         }
     }
 
+    static int spectralColor(int spectrum, int tier) {
+        return StellarSpectrum.displayColor(spectrum, tier);
+    }
+
+    static void illuminate(ShaderInstance shader, Activity activity) {
+        var spectrum = activity.stellarProfile();
+        var light = spectrum.light();
+        var radius = activity.radius();
+        shader.safeGetUniform("StellarLight").set(light.x, light.y, light.z, (float) radius.photosphereRadius());
+        shader.safeGetUniform("StellarReceiver").set(StellarSpectrum.compressedRadiance(radius.spectralWeights()) * spectrum.displayGain(),
+                (float) radius.radiationRadius(), activity.ignition());
+        StellarCoronaSystem.illuminate(shader, radius);
+        shader.safeGetUniform("StellarLinear").set(StellarHdr.linearOutput() ? 1f : 0f);
+    }
+
+    static void occluders(ShaderInstance shader, Activity activity, Quaternionf heading, int meshRing) {
+        var rings = StarLifterGeometry.RINGS;
+        Quaternionf local = null;
+        if (meshRing >= 0) local = rings.get(meshRing).orientation(activity.ringTicks()).conjugate();
+        var normal = new Vector3f();
+        var frame = new Quaternionf();
+        for (int i = 0; i < 3; i++) {
+            rings.get(i).orientation(activity.ringTicks(), frame).transform(normal.set(0, 1, 0));
+            if (local != null) local.transform(normal);
+            if (heading != null) heading.transform(normal);
+            shader.safeGetUniform("StellarOccluder" + i).set(normal.x, normal.y, normal.z, (float) rings.get(i).radius());
+        }
+    }
+
     private static Plasma plasma;
     private static VertexBuffer corona;
-    private static final Matrix4f BILLBOARD = new Matrix4f();
+    private static final Matrix4f CORONA_MODEL_VIEW = new Matrix4f();
     private static final Matrix4f COLLECTOR_FRAME = new Matrix4f();
 
     private static final MultiBufferSource.BufferSource BUFFERS =
@@ -94,7 +142,8 @@ final class StarLifterEffects {
             new RenderStateShard.TransparencyStateShard("shanhai_star_lifter_blend",
                     () -> {
                         RenderSystem.enableBlend();
-                        RenderSystem.defaultBlendFunc();
+                        RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA,
+                                GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
                     },
                     () -> {
                         RenderSystem.disableBlend();
@@ -107,18 +156,18 @@ final class StarLifterEffects {
 
     static void registerShader(RegisterShadersEvent event) {
         plasma = null;
+        StellarSpectrum.reload(event.getResourceProvider());
+        StellarRadiusController.reload(event.getResourceProvider());
+        CoronaProfile.reload(event.getResourceProvider());
         try {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                     new ResourceLocation(GTDishanhaiMod.MOD_ID, "star_lifter_plasma"),
                     DefaultVertexFormat.POSITION_TEX_COLOR), shader -> {
                 shader.safeGetUniform("ContactAngle").set((float) (StarLifterGeometry.collectorFaceAngle(0) - .11));
                 plasma = new Plasma(shader, shader.safeGetUniform("PlasmaPhase"), shader.safeGetUniform("EyeLocal"),
-                        shader.safeGetUniform("SurfaceDrift"), shader.safeGetUniform("CoronaDrift"),
-                        shader.safeGetUniform("CoronaPose"), shader.safeGetUniform("CoronaAlpha"),
                         shader.safeGetUniform("Activity"), shader.safeGetUniform("CollectorFrame"),
                         shader.safeGetUniform("StellarScale"), shader.safeGetUniform("ReserveFraction"),
-                        shader.safeGetUniform("ObservationExposure"), shader.safeGetUniform("Field"),
-                        shader.safeGetUniform("SpectralColor"));
+                        shader.safeGetUniform("ObservationExposure"), shader.safeGetUniform("Field"));
             });
         } catch (IOException | RuntimeException error) {
             GTDishanhaiMod.LOGGER.warn("摘星者星面着色器加载失败", error);
@@ -134,7 +183,8 @@ final class StarLifterEffects {
                 256, false, false, RenderType.CompositeState.builder()
                         .setShaderState(new RenderStateShard.ShaderStateShard(() -> plasma == null ? null : plasma.shader()))
                         .setTransparencyState(PLASMA_BLEND)
-                        .setDepthTestState(new RenderStateShard.DepthTestStateShard("lequal", GL11.GL_LEQUAL))
+                        .setDepthTestState(new RenderStateShard.DepthTestStateShard(
+                                depthWrite ? "lequal" : "always", depthWrite ? GL11.GL_LEQUAL : GL11.GL_ALWAYS))
                         .setWriteMaskState(new RenderStateShard.WriteMaskStateShard(true, depthWrite))
                         .setCullState(new RenderStateShard.CullStateShard(depthWrite))
                         .createCompositeState(false));
@@ -156,15 +206,28 @@ final class StarLifterEffects {
 
     static void drawPlasma(VertexBuffer surface, Matrix4f pose, Matrix4f projection, Vec3 eye,
                            Vec3 cameraUp, Quaternionf heading, double ticks, Activity activity, float exposure, float detail) {
+        drawPlasma(surface, pose, projection, eye, cameraUp, heading, ticks, activity, exposure, detail, true, true);
+    }
+
+    static void drawPlasma(VertexBuffer surface, Matrix4f pose, Matrix4f projection, Vec3 eye,
+                           Vec3 cameraUp, Quaternionf heading, double ticks, Activity activity, float exposure, float detail,
+                           boolean surfaceVisible, boolean atmosphereVisible) {
+        drawPlasma(surface, pose, projection, eye, heading, ticks, activity, exposure, detail, surfaceVisible,
+                atmosphereVisible, 0, 0);
+    }
+
+    static void drawPlasma(VertexBuffer surface, Matrix4f pose, Matrix4f projection, Vec3 eye,
+                           Quaternionf heading, double ticks, Activity activity, float exposure, float detail,
+                           boolean surfaceVisible, boolean atmosphereVisible, int ringMask, long seed) {
         float phase = (float) plasmaPhase(ticks);
-        float sin2 = (float) Math.sin(2 * phase);
         plasma.phase().set(phase);
+        plasma.shader().safeGetUniform("StellarAge").set((float) ticks);
         plasma.eye().set((float) eye.x, (float) eye.y, (float) eye.z);
-        plasma.surfaceDrift().set((float) Math.sin(3 * phase), (float) Math.cos(3 * phase), sin2);
         float stellarScale = activity.stellarScale();
         plasma.stellarScale().set(stellarScale);
         plasma.reserveFraction().set(activity.reserveFraction());
-        plasma.observationExposure().set(exposure);
+        plasma.observationExposure().set(exposure * (CoronaInspector.exposure > 0 && !StellarHdr.linearOutput()
+                ? CoronaInspector.exposure : 1));
         plasma.field().set(StarLifterFx.CONTAINMENT.enabled() ? activity.ignition() * activity.reconstruction().fieldGain() : 0,
                 activity.energy(), activity.progress());
         activity.apply(plasma.activity());
@@ -172,54 +235,45 @@ final class StarLifterEffects {
         activity.applyWave(plasma.shader().safeGetUniform("Wave"));
         activity.applyNodes(plasma.shader().safeGetUniform("Nodes"));
         plasma.shader().safeGetUniform("EngineeringTier").set(activity.engineeringTier());
-        int spectral = activity.spectralColor();
-        plasma.spectralColor().set((spectral >> 16) / 255f, (spectral >> 8 & 255) / 255f, (spectral & 255) / 255f);
+        activity.stellarProfile().apply(plasma.shader());
+        var inspection = plasma.shader().safeGetUniform("StellarInspectionColor");
+        var commonSpectrum = CoronaInspector.spectrum;
+        if (commonSpectrum == null) inspection.set(1f, 1f, 1f, 0f);
+        else inspection.set(commonSpectrum[0], commonSpectrum[1], commonSpectrum[2], 1f);
+        plasma.shader().safeGetUniform("StellarLinear").set(StellarHdr.linearOutput() ? 1f : 0f);
+        var size = activity.radius();
+        float radius = (float) size.photosphereRadius();
+        plasma.shader().safeGetUniform("SurfaceRelief").set((float) size.radiusPerturbation() / radius);
         plasma.shader().safeGetUniform("SurfaceDetail").set(Math.clamp(detail, 0, 2));
         if (activity.ignition() > .46f || activity.fault() > 0 || activity.curvature() > 0) {
             plasma.collectorFrame().set(COLLECTOR_FRAME.rotation(heading)
                     .rotate(StarLifterGeometry.RINGS.get(StarLifterGeometry.COLLECTOR).orientation(activity.ringTicks())).transpose());
         }
-        PHOTOSPHERE.setupRenderState();
-        try (var profile = StarLifterProfile.begin("StellarSurface", true)) {
-            surface.bind();
-            surface.drawWithShader(pose, projection, plasma.shader());
-            StarLifterProfile.draw(profile, 1, 6 * 16 * 16 * 4, 0);
-        } finally {
-            VertexBuffer.unbind();
-            PHOTOSPHERE.clearRenderState();
+        if (surfaceVisible) {
+            PHOTOSPHERE.setupRenderState();
+            try (var profile = StarLifterProfile.begin("StellarSurface", true)) {
+                surface.bind();
+                surface.drawWithShader(pose, projection, plasma.shader());
+                StarLifterProfile.draw(profile, 1, 6 * 16 * 16 * 4, 0);
+            } finally {
+                VertexBuffer.unbind();
+                PHOTOSPHERE.clearRenderState();
+            }
         }
 
-        double distance = eye.length();
-        double radius = StarLifterGeometry.STAR_RADIUS * stellarScale;
-        if (distance <= radius * 1.15) return;
-        try (var profile = StarLifterProfile.begin("StellarCorona", true)) {
-            plasma.coronaDrift().set((float) Math.cos(2 * phase), sin2, (float) Math.cos(phase));
-            drawCorona(pose, eye, cameraUp, distance, radius);
-            StarLifterProfile.draw(profile, 1, 4, 0);
-        }
-    }
-
-    private static void drawCorona(Matrix4f pose, Vec3 eye, Vec3 cameraUp, double distance, double radius) {
-        Vec3 sight = eye.scale(1.0 / distance);
-        // 在星球的切圆平面绘制日冕，近看时也与星缘重合。
-        double tangentOffset = radius * radius / distance;
-        double tangentRadius = Math.sqrt(radius * radius - tangentOffset * tangentOffset);
-        Vec3 center = sight.scale(tangentOffset);
-        Vec3 right = cameraUp.cross(sight).normalize().scale(tangentRadius * 1.62);
-        Vec3 up = sight.cross(right);
-        int alpha = (int) (255 * Math.min(1, (distance / radius - 1.15) / 0.32));
-        BILLBOARD.set((float) right.x, (float) right.y, (float) right.z, 0,
-                (float) up.x, (float) up.y, (float) up.z, 0, 0, 0, 1, 0,
-                (float) center.x, (float) center.y, (float) center.z, 1).mulLocal(pose);
-        plasma.coronaPose().set(BILLBOARD);
-        plasma.coronaAlpha().set(alpha / 255.0f);
+        if (!atmosphereVisible || !CoronaInspector.visible) return;
+        CORONA_MODEL_VIEW.set(RenderSystem.getModelViewMatrix()).mul(pose);
+        if (!StellarCoronaSystem.bind(plasma.shader(), CORONA_MODEL_VIEW, projection, heading, ticks,
+                activity, size, ringMask, seed, detail, surfaceVisible)) return;
         prepareCorona();
         CORONA.setupRenderState();
-        try {
+        try (var profile = StarLifterProfile.begin("CoronaVolume", true)) {
             corona.bind();
-            corona.drawWithShader(RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(), plasma.shader());
+            corona.drawWithShader(CORONA_MODEL_VIEW, projection, plasma.shader());
+            StarLifterProfile.draw(profile, 1, 4, 0);
         } finally {
             VertexBuffer.unbind();
+            plasma.shader().setSampler("CoronaSceneDepth", null);
             CORONA.clearRenderState();
         }
     }
@@ -238,6 +292,8 @@ final class StarLifterEffects {
     }
 
     static void release() {
+        StellarSpectrum.release();
+        CoronaDepth.release();
         if (corona != null) {
             corona.close();
             corona = null;

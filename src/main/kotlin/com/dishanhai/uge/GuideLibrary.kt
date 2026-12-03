@@ -1,5 +1,6 @@
 package com.dishanhai.uge
 
+import com.dishanhai.sh_better_ui.client.gui.search.SearchIndex
 import com.dishanhai.sh_better_ui.kernel.api.richtext.BindingText
 import com.dishanhai.sh_better_ui.kernel.api.richtext.RichTextGraphemes
 import java.text.Normalizer
@@ -54,6 +55,7 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
                 textThemes: Map<GuideId, GuideTextTheme> = emptyMap()) : this(documents, textThemes, null)
 
     data class Result(val id: GuideId, val anchor: String, val title: String, val excerpt: String)
+    data class SearchResults(val hits: List<Result>, val matchingDocuments: Set<GuideId>)
     data class Link(val reference: ResourceReference, val destinations: List<GuideDestination>)
     data class Backlink(val source: GuideDestination, val label: String, val relation: GuideRelation?)
     data class Citation(val title: String, val author: String?, val year: String?, val locator: String?) {
@@ -64,8 +66,8 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
                           val citation: Citation? = null) {
         fun display() = listOfNotNull(summary, citation?.display()).joinToString("\n")
     }
-    private class Indexed(val result: Result, val title: String, val names: String, val text: String,
-                          val spelling: String, val excerptSource: String) {
+    private class Indexed(val result: Result, val title: String, val ids: List<String>, val aliases: List<String>,
+                          val tags: List<String>, val text: String, val spelling: String, val excerptSource: String) {
         val grams = grams(text)
     }
     private data class SearchDocument(val document: GuideDocument, val pages: List<Indexed>)
@@ -78,7 +80,15 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
                 ?: SearchDocument(doc, sections(doc)))
         }
     private val pages = searchDocuments.values.flatMap(SearchDocument::pages)
-    private val excerpts = pages.associate { GuideDestination(it.result.id, it.result.anchor.ifEmpty { null }) to it.result }
+    private val labels by lazy {
+        SearchIndex(pages.map { page ->
+            SearchIndex.Entry(page, page.result.title.ifBlank { page.result.id.toString() },
+                (listOf(page.result.id.toString()) + page.ids).distinct(), page.aliases, "", page.tags)
+        })
+    }
+    private val departments = searchDocuments.values.map(SearchDocument::document)
+        .groupBy { it.metadata["department"] as? String ?: "" }
+    private val destinations = pages.associateBy { GuideDestination(it.result.id, it.result.anchor.ifEmpty { null }) }
     val knowledge = KnowledgeLookup(documents.values.filter(GuideDocument::publiclyReadable).flatMap { it.indexes })
     private val links = java.util.concurrent.ConcurrentHashMap<LinkKey, kotlin.Result<Link>>()
     private val annotations = documents.values.asSequence().filter(GuideDocument::publiclyReadable).flatMap { doc ->
@@ -168,6 +178,10 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
         annotationsFor(target).flatMap { reverse[SemanticObjectRef(ResourceReference.Type.ANNOTATION, it.id)].orEmpty() })
         .distinct()
     internal fun relationsFrom(document: GuideId): List<Relation> = outgoing[document].orEmpty()
+    fun documentsForDepartment(department: GuideId): List<GuideDocument> = departments[department.toString()].orEmpty()
+
+    fun relatedDestinations(document: GuideId, kind: GuideRelation): List<GuideDestination> =
+        relationsFrom(document).filter { it.kind == kind && canOpen(it.destination) }.map(Relation::destination)
     fun annotation(id: GuideId): String? = annotations[id]?.display()
     fun annotationDetails(id: GuideId): Annotation? = annotations[id]
     fun annotationsFor(target: SemanticObjectRef): List<Annotation> = annotationsByTarget[target].orEmpty()
@@ -184,7 +198,7 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
                 .filter { canOpen(it) && direct.add(it) }.map { KnowledgeIndex(key, it, "backlink", Int.MIN_VALUE) }
         }.take(3).toList()
     }
-    fun preview(destination: GuideDestination): Result? = excerpts[destination]
+    fun preview(destination: GuideDestination): Result? = destinations[destination]?.result
     fun searchEntries(): List<Result> = pages.map(Indexed::result)
 
     @JvmOverloads
@@ -306,25 +320,46 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
 
     fun search(raw: String, limit: Int = 30): List<Result> = search(raw, limit, spelling = true)
 
-    internal fun searchExact(raw: String, limit: Int = 30): List<Result> = search(raw, limit, spelling = false)
-
-    private fun search(raw: String, limit: Int, spelling: Boolean): List<Result> {
-        val query = normalize(raw.take(96))
-        if (query.isEmpty() || limit == 0) return emptyList()
+    /** Shared by reader entry points. Build the phonetic index on its first background query per snapshot. */
+    fun searchPublic(raw: String, limit: Int = 30, documents: Set<GuideId>? = null,
+                     registeredNumberMatch: GuideDestination? = null): SearchResults {
+        val input = raw.take(96)
+        val query = normalize(input)
+        if (query.isEmpty() || limit <= 0) return SearchResults(emptyList(), emptySet())
         val terms = query.split(' ')
-        val order = compareByDescending<Indexed> {
-            when {
-                query == it.title || query == it.result.id.toString() -> 4
-                it.title.startsWith(query) -> 3
-                query in it.title -> 2
-                query in it.names -> 1
-                else -> 0
-            }
-        }.thenBy { it.result.id }.thenBy { it.result.anchor }
-        val exact = exactCandidates(terms).filter { page -> terms.all { it in page.text } }
+        val labelMatches = labels.search(input).mapTo(hashSetOf()) { it.value() }
+        val registered = destinations[registeredNumberMatch]
+        val matches = matchingExact(terms).toMutableSet().apply {
+            addAll(labelMatches)
+            if (registered != null) add(registered)
+        }
+        val scoped = matches.asSequence().filter { documents == null || it.result.id in documents }
+            .sortedWith(searchOrder(query, terms, labelMatches, registered)).take(limit).map { hit(it, terms) }.toList()
+        val hits = scoped.ifEmpty { searchScoped(input, limit, documents) }
+        return SearchResults(hits, matches.mapTo(linkedSetOf()) { it.result.id } + hits.map { it.id })
+    }
+
+    internal fun searchExact(raw: String, limit: Int = 30, documents: Set<GuideId>? = null): List<Result> =
+        search(raw, limit, spelling = false, documents)
+
+    internal fun searchScoped(raw: String, limit: Int, documents: Set<GuideId>?): List<Result> =
+        search(raw, limit, spelling = true, documents)
+
+    internal fun searchExactDocuments(raw: String): Set<GuideId> {
+        val query = normalize(raw.take(96))
+        if (query.isEmpty()) return emptySet()
+        return matchingExact(query.split(' ')).mapTo(hashSetOf()) { it.result.id }
+    }
+
+    private fun search(raw: String, limit: Int, spelling: Boolean, documents: Set<GuideId>? = null): List<Result> {
+        val query = normalize(raw.take(96))
+        if (query.isEmpty() || limit <= 0) return emptyList()
+        val terms = query.split(' ')
+        val order = searchOrder(query, terms)
+        fun includes(page: Indexed) = documents == null || page.result.id in documents
+        val exact = matchingExact(terms).filter(::includes)
             .sortedWith(order).take(limit).toList()
-        fun hit(page: Indexed) = page.result.copy(excerpt = searchExcerpt(page.excerptSource, terms))
-        if (!spelling || exact.size == limit) return exact.map(::hit)
+        if (!spelling || exact.size == limit) return exact.map { hit(it, terms) }
 
         val found = exact.mapTo(hashSetOf()) { it.result }
         val corrected = terms.indices.asSequence().flatMap { typo ->
@@ -334,10 +369,31 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
             spellingKeys(word).flatMap { spellingPostings[it].orEmpty().asSequence() }
                 .distinctBy(Keyword::word).filter { isSingleTypo(word, it.word) }
                 .flatMap { it.pages.asSequence() }.filter { page -> other.all { it in pages[page].text } }
-        }.distinct().map { pages[it] }.filter { it.result !in found }
+        }.distinct().map { pages[it] }.filter { includes(it) && it.result !in found }
             .sortedWith(order).take(limit - exact.size)
-        return (exact.asSequence() + corrected).map(::hit).toList()
+        return (exact.asSequence() + corrected).map { hit(it, terms) }.toList()
     }
+
+    private fun hit(page: Indexed, terms: List<String>): Result =
+        page.result.copy(excerpt = searchExcerpt(page.excerptSource, terms))
+
+    private fun searchOrder(query: String, terms: List<String>, labelMatches: Set<Indexed> = emptySet(),
+                            registered: Indexed? = null) =
+        compareBy<Indexed> {
+            when {
+                query == it.title -> 0
+                it === registered -> 1
+                query in it.ids -> 2
+                query in it.aliases -> 3
+                it.title.startsWith(query) -> 4
+                terms.all { term -> term in it.title } -> 5
+                it in labelMatches || it.aliases.any { name -> terms.all { term -> term in name } } -> 6
+                else -> 7
+            }
+        }.thenBy { it.result.id }.thenBy { it.result.anchor }
+
+    private fun matchingExact(terms: List<String>): Sequence<Indexed> =
+        exactCandidates(terms).filter { page -> terms.all { it in page.text } }
 
     private fun exactCandidates(terms: List<String>): Sequence<Indexed> {
         val keys = terms.flatMap { term ->
@@ -351,20 +407,25 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
     }
 
     private fun sections(document: GuideDocument): List<Indexed> = buildList {
-        val names = normalize(buildString {
-            append(document.title).append(' ').append(document.id)
-            for (field in listOf("tags", "aliases", "department", "knowledge_level", "archive")) {
-                val value = document.metadata[field]
-                if (value is List<*>) append(' ').append(value.filterIsInstance<String>().joinToString(" "))
-                else if (value is String) append(' ').append(value)
-            }
-        })
         var anchor = ""
         var title = document.title
         val body = StringBuilder()
         val semanticKeys = linkedSetOf<String>()
         val indexesByAnchor = document.indexes.groupBy { it.destination.anchor.orEmpty() }
-        val department = document.metadata["department"] as? String ?: ""
+        val department = (document.metadata["department"] as? String)?.let(::normalize).orEmpty()
+        val aliases = ((document.metadata["aliases"] as? List<*>)?.filterIsInstance<String>().orEmpty() +
+            listOf(department, department.substringAfter(':'))).map(::normalize).filter(String::isNotBlank).distinct()
+        val tags = ((document.metadata["tags"] as? List<*>)?.filterIsInstance<String>().orEmpty() +
+            listOfNotNull(document.metadata["knowledge_level"] as? String)).map(::normalize).distinct()
+        val archive = (document.metadata["archive"] as? String)?.let(::normalize)
+        val rootIds = listOfNotNull(document.id.toString(), archive)
+        fun indexed(anchor: String, title: String, excerpt: String, ids: List<String>, names: List<String>, kind: String,
+                    keys: String = ""): Indexed {
+            val fields = "${normalize(title)} $anchor ${ids.joinToString(" ")} ${names.joinToString(" ")} $keys"
+            val text = normalize("$fields ${if (kind == "document") tags.joinToString(" ") else ""} $excerpt")
+            return Indexed(Result(document.id, anchor, title, excerpt.take(180)), normalize(title), ids, names,
+                tags + kind, text, normalize("$fields $department"), excerpt)
+        }
         fun parameter(key: String) {
             if (key.isBlank()) return
             body.append(' ').append(key).append(' ')
@@ -372,12 +433,10 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
         }
         fun flush() {
             val excerpt = body.toString().trim()
-            val ids = indexesByAnchor[anchor].orEmpty()
-                .joinToString(" ") { it.key.target.toString() }
-            val label = if (anchor.isEmpty()) names else "$title $anchor"
-            add(Indexed(Result(document.id, anchor, title, excerpt.take(180)), normalize(title), names,
-                normalize("$label $ids $excerpt ${semanticKeys.joinToString(" ")}"),
-                normalize("$label $ids $department ${semanticKeys.joinToString(" ")}"), excerpt))
+            val ids = indexesByAnchor[anchor].orEmpty().map { it.key.target.toString() }
+            val keys = semanticKeys.joinToString(" ")
+            add(if (anchor.isEmpty()) indexed(anchor, title, excerpt, (rootIds + ids).distinct(), aliases, "document", keys)
+                else indexed(anchor, title, excerpt, ids, emptyList(), "section", keys))
             body.clear()
             semanticKeys.clear()
         }
@@ -405,8 +464,7 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
         for (graph in document.graphs.values) {
             val heading = graph.title.ifBlank { graph.id }
             val summary = graph.nodes.joinToString(" · ") { it.title }
-            add(Indexed(Result(document.id, graph.id, heading, summary.take(180)), normalize(heading), names,
-                normalize("$heading ${graph.id} $summary"), normalize("$heading ${graph.id} $department"), summary))
+            add(indexed(graph.id, heading, summary, emptyList(), emptyList(), "graph"))
         }
     }
 

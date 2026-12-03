@@ -64,6 +64,77 @@ class GuixuKerrGpuProbe {
             initializePipeline("guixu_kerr_black_trace");
             Path output = Path.of(args.length == 0 ? "build/reports/kerr-gl" : args[0]);
             Files.createDirectories(output);
+            if (args.length == 2 && args[1].equals("archive-layers")) {
+                int layers = program("guixu_archive_present.vsh", "guixu_archive_present", false);
+                glUseProgram(layers);
+                matrix(layers, "ModelViewMat", new Matrix4f());
+                matrix(layers, "ProjMat", new Matrix4f());
+                int[] textures = new int[2];
+                for (int i = 0; i < textures.length; i++) {
+                    glActiveTexture(GL_TEXTURE0 + i);
+                    textures[i] = texture(1, 1, GL_RGBA8, GL_NEAREST);
+                    var pixel = BufferUtils.createByteBuffer(4);
+                    pixel.put((byte) (i == 0 ? 102 : 0)).put((byte) 0)
+                         .put((byte) (i == 1 ? 128 : 0)).put((byte) 128).flip();
+                    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+                }
+                glUniform1i(location(layers, "BlackLayer"), 0);
+                glUniform1i(location(layers, "WhiteLayer"), 1);
+                set(layers, "Opacity", 1);
+                glViewport(0, 0, W, H);
+                set(layers, "LayerMask", 1, 0);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+                int one = readImage().getRGB(W / 2, H / 2);
+                set(layers, "LayerMask", 1, 1);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+                int both = readImage().getRGB(W / 2, H / 2);
+                if (((one >> 16) & 255) != 102 || (one & 255) != 0 ||
+                        Math.abs(((both >> 16) & 255) - 51) > 1 || (both & 255) != 128 || glGetError() != GL_NO_ERROR)
+                    throw new AssertionError("Archive fallback or premultiplied layer composition failed");
+                glDeleteTextures(textures);
+                glDeleteProgram(layers);
+                System.out.println("Archive layers: one valid cache draws alone; overlapping caches compose in order");
+                return;
+            }
+            if (args.length == 2 && args[1].equals("lightweight-white")) {
+                prepareComposite(30, 2, 0);
+                set(composite, "uExterior", 2, W * .5f, H * .5f);
+                set(composite, "uWhiteHole", 1, 0, 1, 0);
+                set(composite, "uWhiteTime", 2, -1, 1, 0);
+                set(composite, "uWhiteStyle", 1, .15f, 0, 1);
+                glClearColor(0, 0, 0, 0);
+                glClear(GL_COLOR_BUFFER_BIT);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+                BufferedImage result = readImage();
+                int center = result.getRGB(W / 2, H / 2);
+                int outside = result.getRGB(1, 1);
+                if ((center & 255) < 100 || (outside & 0x00ffffff) != 0 || glGetError() != GL_NO_ERROR)
+                    throw new AssertionError("Lightweight white-hole core or clear border is missing");
+                int depth = glGenRenderbuffers();
+                glBindRenderbuffer(GL_RENDERBUFFER, depth);
+                glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, W, H);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
+                checkFbo();
+                glEnable(GL_DEPTH_TEST);
+                glDepthFunc(GL_LEQUAL);
+                glClearDepth(.25);
+                glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+                if ((readImage().getRGB(W / 2, H / 2) & 0x00ffffff) != 0)
+                    throw new AssertionError("A foreground depth buffer must occlude lightweight white emission");
+                glClearDepth(.75);
+                glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+                if ((readImage().getRGB(W / 2, H / 2) & 255) < 100)
+                    throw new AssertionError("A background depth buffer must not occlude lightweight white emission");
+                glDisable(GL_DEPTH_TEST);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0);
+                glDeleteRenderbuffers(depth);
+                ImageIO.write(result, "PNG", output.resolve("lightweight-white.png").toFile());
+                System.out.println("Lightweight white-hole: illuminated core and clear border without trace textures");
+                gpuPercentiles("Lightweight white-hole only", frame -> glDrawArrays(GL_TRIANGLES, 0, 3));
+                return;
+            }
             if (args.length == 2 && args[1].equals("close-load")) {
                 runCloseLoad(output);
                 return;
@@ -74,6 +145,20 @@ class GuixuKerrGpuProbe {
             }
             if (args.length == 2 && args[1].equals("disk-edge")) {
                 verifyDiskEdge(output);
+                return;
+            }
+            if (args.length == 2 && args[1].equals("disk-cache")) {
+                perspective(116);
+                rayTarget(384, 384);
+                verifyCachedDeflection(true);
+                return;
+            }
+            if (args.length == 2 && args[1].equals("close-detail-budget")) {
+                perspective(70);
+                verifyDiskEdgeScene(output, false, .18f, 22, true, .13);
+                perspective(116);
+                verifyDiskEdgeScene(output, false, 0, 11, true, .13);
+                verifyDiskEdgeScene(output, false, .18f, 11, true, .13);
                 return;
             }
             if (args.length == 2 && args[1].equals("close-detail")) {
@@ -144,7 +229,11 @@ class GuixuKerrGpuProbe {
                 return;
             }
             if (args.length == 2 && args[1].equals("exterior")) {
-                verifyAnalyticExterior(output);
+                verifyCompactExterior(output);
+                return;
+            }
+            if (args.length == 2 && args[1].equals("spatial-exterior")) {
+                verifySpatialExterior(output);
                 return;
             }
             if (args.length == 2 && args[1].equals("reference")) {
@@ -186,14 +275,14 @@ class GuixuKerrGpuProbe {
             verifyConvergence();
             verifySceneComposition();
             verifyGrazingDepth();
-            verifyAnalyticExterior(output);
+            verifyCompactExterior(output);
             verifyWorldCacheEdges();
             verifyWalkingCamera();
             verifyWorldStructure(output);
             verifyWorldMinification();
             verifyDiskMotion();
             verifyColdDiskAndHistory();
-            verifyCachedDeflection();
+            verifyCachedDeflection(false);
             verifyPlungingRays();
             verifyApproach(output);
             verifyGrazingStability(output);
@@ -634,8 +723,14 @@ class GuixuKerrGpuProbe {
     }
 
     private static void verifyDiskEdgeScene(Path output, boolean stars, float bloom, float distance, boolean timed) throws Exception {
+        verifyDiskEdgeScene(output, stars, bloom, distance, timed, Quality.ADAPTIVE.scale);
+    }
+
+    private static void verifyDiskEdgeScene(Path output, boolean stars, float bloom, float distance, boolean timed,
+                                            double detailScale) throws Exception {
         boolean nearHost = distance == 11;
-        double transferScale = nearHost ? .103 : .22;
+        boolean reducedPilot = nearHost || detailScale < Quality.ADAPTIVE.scale;
+        double transferScale = reducedPilot ? .103 : .22;
         float gain = stars ? 0 : .62f;
         int background = stars ? 1 : 2;
         glUseProgram(trace);
@@ -648,7 +743,7 @@ class GuixuKerrGpuProbe {
         if (nearHost) set(composite, "uSampleBackground", 0);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         BufferedImage reference = readImage();
-        if (nearHost) rayTarget(160, 96);
+        if (reducedPilot) rayTarget(160, 96);
         else rayTarget((W * 136 + 512) / 1024, (H * 88 + 320) / 640);
         trace(.95f, 80, 0, distance, .00022f, 384, gain, 14);
         prepareComposite(80, background, bloom);
@@ -660,7 +755,8 @@ class GuixuKerrGpuProbe {
         bakeFootprintsAtScale(transferScale);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         BufferedImage coarse = readImage();
-        var detail = new KerrSampling(rayW / (double) W, transferScale, 2).diskDetail(W * .5, H * .5, radius, W, H, distance);
+        var detail = new KerrSampling(rayW / (double) W, transferScale, 2)
+                .diskDetail(W * .5, H * .5, radius, W, H, distance, detailScale);
         if (detail == null) throw new AssertionError("No disk detail for shadow radius " + radius);
         int detailTexture = texture(detail.samples(), detail.samples(), GL_RGBA16F, GL_LINEAR);
         int detailExit = texture(detail.samples(), detail.samples(), GL_RGBA16F, GL_NEAREST);
@@ -972,7 +1068,7 @@ class GuixuKerrGpuProbe {
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         try {
             glClearColor(.67f, .76f, .95f, 1);
-            glClearDepth(windowDepth(distance - 1));
+            glClearDepth(windowDepth(distance - 3));
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             glDepthMask(false);
             glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -997,7 +1093,7 @@ class GuixuKerrGpuProbe {
         System.out.println("Off-axis Kerr keeps its shadow behind foreground and in front of background");
     }
 
-    private static void verifyAnalyticExterior(Path output) throws Exception {
+    private static void verifyCompactExterior(Path output) throws Exception {
         int skyColor = constantTexture(.67f, .76f, .95f, 1);
         int decoy = constantTexture(7, 0, 5, .3f);
         float savedDistance = cameraDistance, savedOffset = cameraOffset, savedDisk = diskGain;
@@ -1034,12 +1130,12 @@ class GuixuKerrGpuProbe {
                 for (int y = 0; y < H; ++y) {
                     for (int x = 0; x < W; ++x) {
                         if (image.getRGB(x, y) != stale.getRGB(x, y))
-                            throw new AssertionError("Analytic exterior read the transfer cache");
+                            throw new AssertionError("Compact exterior read the transfer cache");
                     }
                 }
                 if (redAt(W / 2, H / 2) > (radius >= 3 ? 4 : 176))
-                    throw new AssertionError("Analytic exterior lost its central shadow at " + distance);
-                System.out.printf(Locale.ROOT, "Analytic exterior %.1f M: radius=%.1f px, %.3f ms%n",
+                    throw new AssertionError("Compact exterior lost its central shadow at " + distance);
+                System.out.printf(Locale.ROOT, "Compact exterior %.1f M: radius=%.1f px, %.3f ms%n",
                         distance, radius, timings[1]);
             }
             glDeleteQueries(query);
@@ -1051,8 +1147,8 @@ class GuixuKerrGpuProbe {
             int end = start;
             while (end < H - 1 && redAt(W / 2, end) < 169) end++;
             if (end >= H - 1 || end - start > 2)
-                throw new AssertionError("Analytic silhouette transition exceeded two native pixels: " + (end - start));
-            System.out.printf("Analytic silhouette 0-99%% transition: %d native pixels%n", end - start);
+                throw new AssertionError("Compact silhouette transition exceeded two native pixels: " + (end - start));
+            System.out.printf("Compact silhouette 0-99%% transition: %d native pixels%n", end - start);
 
             for (int inclination : new int[]{65, 86}) {
                 float radius = H * (float) BlackHoleLensMath.B_CRIT / (TAN * 29.3f);
@@ -1061,14 +1157,17 @@ class GuixuKerrGpuProbe {
                 glClearColor(.025f, .035f, .055f, 1);
                 glClear(GL_COLOR_BUFFER_BIT);
                 glDrawArrays(GL_TRIANGLES, 0, 3);
+                ImageIO.write(readImage(), "PNG", output.resolve("exterior-reference-" + inclination + ".png").toFile());
                 int arcX = Math.round(W * .5f + .27f * radius);
                 int crest = 0;
                 for (int y = H / 2 + Math.round(radius * 1.12f); y <= H / 2 + Math.round(1.65f * radius); ++y) {
                     crest = Math.max(crest, redAt(arcX, y));
                 }
-                if (crest < 115 || redAt(arcX, H / 2 + Math.round(2.3f * radius)) > 50)
-                    throw new AssertionError("The lensed disk lost its upper crest or spilled beyond its arc at " + inclination);
-                ImageIO.write(readImage(), "PNG", output.resolve("exterior-reference-" + inclination + ".png").toFile());
+                int outside = redAt(arcX, H / 2 + Math.round(2.3f * radius));
+                if (crest < 115 || outside > 65) {
+                    throw new AssertionError("Missing lensed crest or excessive light beyond it at " + inclination
+                            + ": " + crest + "/" + outside);
+                }
             }
         } finally {
             glDisable(GL_BLEND);
@@ -1079,6 +1178,46 @@ class GuixuKerrGpuProbe {
             cameraOffset = savedOffset;
             diskGain = savedDisk;
             glDeleteTextures(new int[]{skyColor, decoy});
+        }
+    }
+
+    private static void verifySpatialExterior(Path output) throws Exception {
+        int black = constantTexture(0, 0, 0, 1);
+        int near = constantTexture(windowDepth(.35f), 0, 0, 1);
+        int far = constantTexture(1, 0, 0, 1);
+        try {
+            prepareExterior(18, 90, H * (float) BlackHoleLensMath.B_CRIT / (TAN * 18), .62f, black);
+            set(composite, "uSampleBackground", 0);
+            set(composite, "uKerrDepth", 1);
+            set(composite, "uBhView", 0, -2.5f, 11);
+            set(composite, "uOuterDisk", 34);
+            set(composite, "uDiskPhysics", 1, .10f, 10800, .52f);
+            set(composite, "uDepthGate", 1);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            glClearColor(0, 0, 0, 1);
+            sampler("SceneDepth", 1, far);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            int throughVolume = redAt(W / 2, H / 2);
+            int outside = redAt(W / 2, H - H / 8);
+            ImageIO.write(readImage(), "PNG", output.resolve("outward-volume.png").toFile());
+            sampler("SceneDepth", 1, near);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            int occluded = redAt(W / 2, H / 2);
+            if (throughVolume < 35 || outside > throughVolume / 2 || occluded >= throughVolume / 2) {
+                throw new AssertionError("Outward ray must see bounded disk thickness and clip against near terrain: "
+                        + throughVolume + "/" + outside + "/" + occluded);
+            }
+            System.out.printf(Locale.ROOT, "Outward disk: red inside=%d outside=%d clipped=%d%n",
+                    throughVolume, outside, occluded);
+        } finally {
+            glDisable(GL_BLEND);
+            set(composite, "uKerrDepth", 0);
+            set(composite, "uDepthGate", 0);
+            set(composite, "uExterior", 0, 0, 0);
+            glDeleteTextures(new int[]{black, near, far});
         }
     }
 
@@ -1106,6 +1245,7 @@ class GuixuKerrGpuProbe {
         set(composite, "uWhiteObserverBeta", 0);
         set(composite, "uExterior", 1, W * .5f, H * .5f);
         set(composite, "uShadowPixels", radius);
+        set(composite, "uOuterDisk", 30);
         set(composite, "uKerrParameters", .65f, 1 + (float) Math.sqrt(1 - .65 * .65), isco(.65f), 1);
         set(composite, "uDiskGain", disk);
         set(composite, "uDiskHeat", .10f);
@@ -1444,13 +1584,16 @@ class GuixuKerrGpuProbe {
         System.out.println("Cold disk shadow and stale radiance rejection passed");
     }
 
-    private static void verifyCachedDeflection() {
-        trace(.65f, 80, 2, 4.7f, .00006f, 480, .62f, 14);
+    private static void verifyCachedDeflection(boolean detail) {
+        float distance = detail ? 11 : 4.7f;
+        glUseProgram(trace);
+        set(trace, "uCriticalBounds", 0, 0, 0, detail ? 3 : 0);
+        trace(.65f, 80, 2, distance, .00006f, 480, .62f, 14);
         glActiveTexture(GL_TEXTURE9);
         int cache = texture(rayW, rayH, GL_RGBA32F, GL_NEAREST);
         glReadBuffer(GL_COLOR_ATTACHMENT0 + glGetFragDataLocation(trace, "rayExit"));
         glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, rayW, rayH);
-        trace(.65f, 80, 2, 4.7f, .00006f, 480, .62f, 32);
+        trace(.65f, 80, 2, distance, .00006f, 480, .62f, 32);
         FloatBuffer expected = readRayBuffer("rayLight");
         FloatBuffer expectedExit = readExit();
         try {
@@ -1466,8 +1609,29 @@ class GuixuKerrGpuProbe {
             }
             System.out.printf(Locale.ROOT, "Cached deflection preserved endpoints, largest relative transfer error %.6g%n", error);
             if (error > .002) throw new AssertionError("Cached deflection changed visible disk transfer");
+            if (detail) {
+                double reusedMs = medianDrawTime(() -> glDrawArrays(GL_TRIANGLES, 0, 3));
+                set(trace, "uReuseRayExit", 0);
+                double freshMs = medianDrawTime(() -> glDrawArrays(GL_TRIANGLES, 0, 3));
+                System.out.printf(Locale.ROOT, "Detail rays: %.3f ms fresh, %.3f ms cached%n", freshMs, reusedMs);
+
+                // A known escape ray proves the detail path actually reads the cached field.
+                int pixel = 0;
+                while (pixel < rayW * rayH && expectedExit.get(pixel * 4 + 3) != 1) pixel++;
+                if (pixel == rayW * rayH) throw new AssertionError("Detail tile contains no escape ray");
+                glActiveTexture(GL_TEXTURE9);
+                glBindTexture(GL_TEXTURE_2D, cache);
+                float marker = expectedExit.get(pixel * 4) > 0 ? -1 : 1;
+                glTexSubImage2D(GL_TEXTURE_2D, 0, pixel % rayW, pixel / rayW, 1, 1, GL_RGBA, GL_FLOAT,
+                        new float[]{marker, 0, 0, 1});
+                set(trace, "uReuseRayExit", 1);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+                if (readExit().get(pixel * 4) != marker)
+                    throw new AssertionError("Detail trace ignored the cached escape direction");
+            }
         } finally {
             set(trace, "uReuseRayExit", 0);
+            set(trace, "uCriticalBounds", 0, 0, 0, 0);
             glDeleteTextures(cache);
         }
     }

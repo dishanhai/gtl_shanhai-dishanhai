@@ -17,7 +17,7 @@ public class CompoundTagBypassMixin {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("gt_shanhai:temp");
 
     // 本项目无 refmap：CompoundTag.getInt 在产线是 m_128451_，必须 SRG 名 + remap=false。
-    @Inject(method = "m_128451_", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = {"m_128451_", "getInt"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void gtShanhai$bypassTemp(String key, CallbackInfoReturnable<Integer> cir) {
         if (!DShanhaiTempBypass.isActive()) return;
         if (key.contains("temp") || key.contains("Temp") || key.contains("ebf") || key.contains("blast")) {

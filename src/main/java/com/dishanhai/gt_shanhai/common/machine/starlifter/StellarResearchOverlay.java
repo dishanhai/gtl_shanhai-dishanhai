@@ -25,7 +25,7 @@ import java.util.Map;
 public final class StellarResearchOverlay {
     record Controller(ResourceKey<Level> dimension, BlockPos position) {}
     private record Session(Screen owner, StarLifterTerminalView terminal, StellarResearchWorkspace workspace,
-                           Controller controller) {}
+                           Controller controller, boolean firstVisit) {}
     private static Session active;
     private static ClientPacketListener connection;
     private static boolean playedProtocol;
@@ -45,7 +45,8 @@ public final class StellarResearchOverlay {
         if (owner == null || client.screen != owner || StarLifterFullscreen.isActive(owner)) return false;
         if (active != null) {
             if (active.owner != owner || active.workspace != workspace || !workspace.getClosing()) return false;
-            workspace.begin(terminal.researchDock(), replay, false);
+            if (active.firstVisit && workspace.startupCompleted()) playedProtocol = true;
+            workspace.begin(terminal.researchDock(), replay, active.firstVisit && !playedProtocol);
             return true;
         }
         if (connection != client.getConnection()) {
@@ -55,10 +56,10 @@ public final class StellarResearchOverlay {
         }
         var view = VIEWS.get(controller);
         if (view != null) workspace.restoreView(view);
-        workspace.begin(terminal.researchDock(), replay, !playedProtocol);
-        if (!replay) playedProtocol = true;
-        active = new Session(owner, terminal, workspace, controller);
-        terminal.researchSubscription(true);
+        boolean firstVisit = !replay && !playedProtocol;
+        workspace.begin(terminal.researchDock(), replay, firstVisit);
+        active = new Session(owner, terminal, workspace, controller, firstVisit);
+        terminal.refreshEvolutionSubscription();
         return true;
     }
 
@@ -67,13 +68,19 @@ public final class StellarResearchOverlay {
         if (session == null) return;
         active = null;
         reopenPressed = false;
+        if (session.firstVisit && session.workspace.startupCompleted()) playedProtocol = true;
         var view = session.workspace.savedView();
         if (view != null) VIEWS.put(session.controller, view);
-        session.terminal.researchSubscription(false);
         session.workspace.returned();
+        session.terminal.refreshEvolutionSubscription();
     }
 
     public static boolean isActive(Screen screen) { return forScreen(screen) != null; }
+
+    public static StellarResearchWorkspace audioWorkspace(Screen screen) {
+        var session = forScreen(screen);
+        return session == null ? null : session.workspace;
+    }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void hideHud(RenderGuiEvent.Pre event) {
@@ -96,7 +103,9 @@ public final class StellarResearchOverlay {
     @SubscribeEvent
     public static void finishHiddenClose(TickEvent.ClientTickEvent event) {
         var session = active;
-        if (event.phase != TickEvent.Phase.END || session == null || !session.workspace.getClosing()) return;
+        if (event.phase != TickEvent.Phase.END || session == null) return;
+        session.workspace.trainingTick();
+        if (!session.workspace.getClosing()) return;
         session.workspace.frame(session.terminal.researchDock());
         if (session.workspace.finished()) closeFor(session.owner);
     }

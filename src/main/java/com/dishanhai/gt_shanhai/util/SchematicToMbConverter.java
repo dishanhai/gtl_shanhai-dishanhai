@@ -72,40 +72,7 @@ public class SchematicToMbConverter {
             mb.append(String.join(",", zSlices)).append("\n");
         }
 
-        // 直接输出 BHCStructure.java
-        StringBuilder java = new StringBuilder();
-        java.append("package com.dishanhai.gt_shanhai.common.machine.structure;\n\n");
-        java.append("import com.dishanhai.gt_shanhai.api.DShanhaiMBParser;\n");
-        java.append("import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;\n");
-        java.append("import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;\n");
-        java.append("import com.gregtechceu.gtceu.api.pattern.BlockPattern;\n");
-        java.append("import com.gregtechceu.gtceu.api.pattern.Predicates;\n");
-        java.append("import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;\n");
-        java.append("import net.minecraft.world.level.block.Block;\n");
-        java.append("import net.minecraftforge.registries.ForgeRegistries;\n");
-        java.append("import net.minecraft.resources.ResourceLocation;\n\n");
-        java.append("public class BHCStructure {\n");
-        java.append("    private static Block b(String id) { return ForgeRegistries.BLOCKS.getValue(new ResourceLocation(id)); }\n");
-        java.append("    private static final Block A=b(\"gtceu:high_power_casing\"),B=b(\"gtlcore:dimensionally_transcendent_casing\"),C=b(\"kubejs:dimensional_bridge_casing\"),D=b(\"kubejs:dimensional_stability_casing\"),E=b(\"gtlcore:dimension_injection_casing\"),F=b(\"kubejs:spacetime_compression_field_generator\"),G=b(\"gtlcore:molecular_casing\"),H=b(\"gtceu:me_extended_export_buffer\"),I=b(\"gtceu:me_dual_hatch_stock_part_machine\"),J=b(\"kubejs:dimension_creation_casing\"),K=b(\"kubejs:create_aggregatione_core\"),L=b(\"gt_shanhai:active_neutron_casing\"),M=b(\"gtlcore:create_casing\");\n");
-        java.append("    public static BlockPattern createPattern(MultiblockMachineDefinition d) {\n");
-        java.append("        return DShanhaiMBParser.parseRaw(DATA, ch -> switch (ch) {\n");
-        java.append("            case 'A' -> Predicates.blocks(A).or(Predicates.abilities(PartAbility.INPUT_ENERGY).setPreviewCount(1)).or(Predicates.abilities(PartAbility.IMPORT_ITEMS).setPreviewCount(1)).or(Predicates.abilities(PartAbility.EXPORT_ITEMS).setPreviewCount(1)).or(Predicates.abilities(PartAbility.IMPORT_FLUIDS).setPreviewCount(1)).or(Predicates.abilities(PartAbility.EXPORT_FLUIDS).setPreviewCount(1));\n");
-        java.append("            case 'B' -> Predicates.blocks(B); case 'C' -> Predicates.blocks(C); case 'D' -> Predicates.blocks(D); case 'E' -> Predicates.blocks(E);\n");
-        java.append("            case 'F' -> Predicates.blocks(F).or(Predicates.abilities(PartAbility.IMPORT_FLUIDS).setPreviewCount(1));\n");
-        java.append("            case 'G' -> Predicates.blocks(G); case 'H' -> Predicates.blocks(H).or(Predicates.abilities(PartAbility.EXPORT_ITEMS).setPreviewCount(1));\n");
-        java.append("            case 'I' -> Predicates.blocks(I).or(Predicates.abilities(PartAbility.IMPORT_ITEMS).setPreviewCount(1)).or(Predicates.abilities(PartAbility.EXPORT_ITEMS).setPreviewCount(1));\n");
-        java.append("            case 'J' -> Predicates.blocks(J); case 'K' -> Predicates.blocks(K); case 'L' -> Predicates.blocks(L); case 'M' -> Predicates.blocks(M);\n");
-        java.append("            case '~' -> Predicates.controller(Predicates.blocks(d.getBlock())); default -> Predicates.any();\n");
-        java.append("        }, RelativeDirection.FRONT, RelativeDirection.RIGHT, RelativeDirection.UP);\n");
-        java.append("    }\n");
-        java.append("    private static final String DATA = \"\"\"\n");
-        for (String line : mb.toString().split("\n")) {
-            java.append("            ").append(line).append("\n");
-        }
-        java.append("      \"\"\";\n");
-        java.append("}\n");
-
-        Files.writeString(Path.of(outputPath), java.toString());
+        Files.writeString(Path.of(outputPath), mb.toString());
         System.out.println("\nWritten to: " + outputPath);
         System.out.println("Layers: " + mb.toString().split("\n").length);
     }

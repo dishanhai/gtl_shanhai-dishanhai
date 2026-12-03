@@ -129,7 +129,11 @@ public final class EngineeringRecipeScene {
         float reveal = PAGE.identity();
         if (reveal < .02f) return;
         var brand = theme.brand();
-        BrandClient.drawAnimated(graphics, brand, x, y, compact ? 15 : 19, reveal, .92f * reveal);
+        int icon = compact ? 15 : 19;
+        if (!com.dishanhai.gt_shanhai.client.gui.guixu.GuixuVisual.processIcon(graphics, theme.scene(),
+                reduced ? 0 : PAGE.getPhase() * 64.0, x, y, icon, icon)) {
+            BrandClient.drawAnimated(graphics, brand, x, y, icon, reveal, .92f * reveal);
+        }
         if (!compact) BrandClient.drawAnimated(graphics, BrandRegistry.GROUP, x, y + 21, 19, reveal, .92f * reveal);
         int offset = compact ? 18 : 25;
         if (width <= offset) return;

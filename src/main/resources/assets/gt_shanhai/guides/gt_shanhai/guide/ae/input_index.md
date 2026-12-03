@@ -39,7 +39,7 @@ item_ids:
 
 <ItemLink id="gt_shanhai:input_dual_hatch" /> 则是一个组合型输入点，物品和流体一起管理，省空间，也更适合复杂多方块。它还能通过数据棒复制和粘贴配置，适合重复铺同类机器时直接复用。
 
-<ItemLink id="gt_shanhai:big_tag_filter_stock_bus" /> 不只是普通输入总线，它是按标签批量筛选库存的工具。你想按“矿物”“材料族”“某一类通用副产物”去拉货时，它比逐个物品配置更顺手，尤其适合种类很多的流水线。
+<ItemLink id="gt_shanhai:big_tag_filter_stock_bus" /> 支持按标签批量筛选库存。矿物、材料族或通用副产物可按适用标签配置，便于维护多品类生产线。
 
 ## 详细功能
 
@@ -104,10 +104,10 @@ item_ids:
 
 ## 使用顺序
 
-1. 先确认你要的是物品输入、流体输入，还是两种一起喂。
+1. 确认设备需要物品输入、流体输入或两者。
 2. 只吃物品就选输入总线，只吃流体就选输入仓。
 3. 物品和流体都要，就直接上 <ItemLink id="gt_shanhai:input_dual_hatch" />。
-4. 如果你是按标签批量拉货，优先看 <ItemLink id="gt_shanhai:big_tag_filter_stock_bus" />。
+4. 按标签批量提取库存时，使用 <ItemLink id="gt_shanhai:big_tag_filter_stock_bus" />。
 
 ## 适合场景
 

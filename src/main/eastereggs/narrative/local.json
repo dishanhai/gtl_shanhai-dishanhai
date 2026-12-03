@@ -1,0 +1,899 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "gt_shanhai:narrative/handbook/constants",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/constants"
+        }
+      ],
+      "condition": {
+        "target": "handbook/constants"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/attendance",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/attendance"
+        }
+      ],
+      "condition": {
+        "target": "handbook/attendance"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/substitute",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/substitute"
+        }
+      ],
+      "condition": {
+        "target": "handbook/substitute"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/kitchen",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/kitchen"
+        }
+      ],
+      "condition": {
+        "target": "handbook/kitchen"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/storage",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/storage"
+        }
+      ],
+      "condition": {
+        "target": "handbook/storage"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/encounter",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/encounter"
+        }
+      ],
+      "condition": {
+        "target": "handbook/encounter"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/genesis",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/genesis"
+        }
+      ],
+      "condition": {
+        "target": "handbook/genesis"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/sampling",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/sampling"
+        }
+      ],
+      "condition": {
+        "target": "handbook/sampling"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/negative",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/negative"
+        }
+      ],
+      "condition": {
+        "target": "handbook/negative"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/causality",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/causality"
+        }
+      ],
+      "condition": {
+        "target": "handbook/causality"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/overtime",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/overtime"
+        }
+      ],
+      "condition": {
+        "target": "handbook/overtime"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/support",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/support"
+        }
+      ],
+      "condition": {
+        "target": "handbook/support"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/dignity",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/dignity"
+        }
+      ],
+      "condition": {
+        "target": "handbook/dignity"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/withdrawal",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/withdrawal"
+        }
+      ],
+      "condition": {
+        "target": "handbook/withdrawal"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/credit",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/credit"
+        }
+      ],
+      "condition": {
+        "target": "handbook/credit"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/amendment",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/amendment"
+        }
+      ],
+      "condition": {
+        "target": "handbook/amendment"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/pause",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/pause"
+        }
+      ],
+      "condition": {
+        "target": "handbook/pause"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/clock",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/clock"
+        }
+      ],
+      "condition": {
+        "target": "handbook/clock"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/minutes",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/minutes"
+        }
+      ],
+      "condition": {
+        "target": "handbook/minutes"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/guests",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/guests"
+        }
+      ],
+      "condition": {
+        "target": "handbook/guests"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/duration",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/duration"
+        }
+      ],
+      "condition": {
+        "target": "handbook/duration"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/personal_space",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/personal_space"
+        }
+      ],
+      "condition": {
+        "target": "handbook/personal_space"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/rated_power",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/rated_power"
+        }
+      ],
+      "condition": {
+        "target": "handbook/rated_power"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/asset",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/asset"
+        }
+      ],
+      "condition": {
+        "target": "handbook/asset"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/receipts",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/receipts"
+        }
+      ],
+      "condition": {
+        "target": "handbook/receipts"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/handbook/checklist",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "knowledge"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "handbook/checklist"
+        }
+      ],
+      "condition": {
+        "target": "handbook/checklist"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/training_skipped",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "local_interaction"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "training_skipped"
+        }
+      ],
+      "condition": {
+        "target": "training_skipped"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/training_mistake",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "local_interaction"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "training_mistake"
+        }
+      ],
+      "condition": {
+        "target": "training_mistake"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/training_graduated",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "local_interaction"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "training_graduated"
+        }
+      ],
+      "condition": {
+        "target": "training_graduated"
+      }
+    },
+    {
+      "id": "gt_shanhai:narrative/training_retry_after_skip",
+      "category": "narrative",
+      "gate": "interactions_only",
+      "events": [
+        "local_interaction"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "training_retry_after_skip"
+        }
+      ],
+      "condition": {
+        "target": "training_retry_after_skip"
+      }
+    }
+  ],
+  "responses": {
+    "handbook/constants": [
+      {
+        "department": "legal",
+        "title": "gt_shanhai.culture.local_event.handbook_constants.title",
+        "content": "gt_shanhai.culture.local_event.handbook_constants.content",
+        "archive": "gt_shanhai:culture/local/reference_constant"
+      }
+    ],
+    "handbook/attendance": [
+      {
+        "department": "human_resources",
+        "title": "gt_shanhai.culture.local_event.handbook_attendance.title",
+        "content": "gt_shanhai.culture.local_event.handbook_attendance.content"
+      }
+    ],
+    "handbook/substitute": [
+      {
+        "department": "legal",
+        "title": "gt_shanhai.culture.local_event.handbook_substitute.title",
+        "content": "gt_shanhai.culture.local_event.handbook_substitute.content"
+      }
+    ],
+    "handbook/kitchen": [
+      {
+        "department": "logistics",
+        "title": "gt_shanhai.culture.local_event.handbook_kitchen.title",
+        "content": "gt_shanhai.culture.local_event.handbook_kitchen.content",
+        "archive": "gt_shanhai:culture/local/potato_memo"
+      }
+    ],
+    "handbook/storage": [
+      {
+        "department": "records_management",
+        "title": "gt_shanhai.culture.local_event.handbook_storage.title",
+        "content": "gt_shanhai.culture.local_event.handbook_storage.content"
+      }
+    ],
+    "handbook/encounter": [
+      {
+        "department": "imagination_technology",
+        "title": "gt_shanhai.culture.local_event.handbook_encounter.title",
+        "content": "gt_shanhai.culture.local_event.handbook_encounter.content"
+      }
+    ],
+    "handbook/genesis": [
+      {
+        "department": "legal",
+        "title": "gt_shanhai.culture.local_event.handbook_genesis.title",
+        "content": "gt_shanhai.culture.local_event.handbook_genesis.content"
+      }
+    ],
+    "handbook/sampling": [
+      {
+        "department": "imagination_technology",
+        "title": "gt_shanhai.culture.local_event.handbook_sampling.title",
+        "content": "gt_shanhai.culture.local_event.handbook_sampling.content"
+      }
+    ],
+    "handbook/negative": [
+      {
+        "department": "records_management",
+        "title": "gt_shanhai.culture.local_event.handbook_negative.title",
+        "content": "gt_shanhai.culture.local_event.handbook_negative.content"
+      }
+    ],
+    "handbook/causality": [
+      {
+        "department": "records_management",
+        "title": "gt_shanhai.culture.local_event.handbook_causality.title",
+        "content": "gt_shanhai.culture.local_event.handbook_causality.content",
+        "archive": "gt_shanhai:culture/local/causal_appendix"
+      }
+    ],
+    "handbook/overtime": [
+      {
+        "department": "human_resources",
+        "title": "gt_shanhai.culture.local_event.handbook_overtime.title",
+        "content": "gt_shanhai.culture.local_event.handbook_overtime.content"
+      }
+    ],
+    "handbook/support": [
+      {
+        "department": "safety_inspection",
+        "title": "gt_shanhai.culture.local_event.handbook_support.title",
+        "content": "gt_shanhai.culture.local_event.handbook_support.content"
+      }
+    ],
+    "handbook/dignity": [
+      {
+        "department": "human_resources",
+        "title": "gt_shanhai.culture.local_event.handbook_dignity.title",
+        "content": "gt_shanhai.culture.local_event.handbook_dignity.content"
+      }
+    ],
+    "handbook/withdrawal": [
+      {
+        "department": "human_resources",
+        "title": "gt_shanhai.culture.local_event.handbook_withdrawal.title",
+        "content": "gt_shanhai.culture.local_event.handbook_withdrawal.content"
+      }
+    ],
+    "handbook/credit": [
+      {
+        "department": "culture_development",
+        "title": "gt_shanhai.culture.local_event.handbook_credit.title",
+        "content": "gt_shanhai.culture.local_event.handbook_credit.content"
+      }
+    ],
+    "handbook/amendment": [
+      {
+        "department": "culture_development",
+        "title": "gt_shanhai.culture.local_event.handbook_amendment.title",
+        "content": "gt_shanhai.culture.local_event.handbook_amendment.content"
+      }
+    ],
+    "handbook/pause": [
+      {
+        "department": "culture_development",
+        "title": "gt_shanhai.culture.local_event.handbook_pause.title",
+        "content": "gt_shanhai.culture.local_event.handbook_pause.content"
+      }
+    ],
+    "handbook/clock": [
+      {
+        "department": "records_management",
+        "title": "gt_shanhai.culture.local_event.handbook_clock.title",
+        "content": "gt_shanhai.culture.local_event.handbook_clock.content",
+        "archive": "gt_shanhai:culture/local/meeting_clock"
+      }
+    ],
+    "handbook/minutes": [
+      {
+        "department": "records_management",
+        "title": "gt_shanhai.culture.local_event.handbook_minutes.title",
+        "content": "gt_shanhai.culture.local_event.handbook_minutes.content"
+      }
+    ],
+    "handbook/guests": [
+      {
+        "department": "culture_development",
+        "title": "gt_shanhai.culture.local_event.handbook_guests.title",
+        "content": "gt_shanhai.culture.local_event.handbook_guests.content"
+      }
+    ],
+    "handbook/duration": [
+      {
+        "department": "financial_management",
+        "title": "gt_shanhai.culture.local_event.handbook_duration.title",
+        "content": "gt_shanhai.culture.local_event.handbook_duration.content"
+      }
+    ],
+    "handbook/personal_space": [
+      {
+        "department": "logistics",
+        "title": "gt_shanhai.culture.local_event.handbook_personal_space.title",
+        "content": "gt_shanhai.culture.local_event.handbook_personal_space.content"
+      }
+    ],
+    "handbook/rated_power": [
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.handbook_rated_power.title",
+        "content": "gt_shanhai.culture.local_event.handbook_rated_power.content"
+      }
+    ],
+    "handbook/asset": [
+      {
+        "department": "financial_management",
+        "title": "gt_shanhai.culture.local_event.handbook_asset.title",
+        "content": "gt_shanhai.culture.local_event.handbook_asset.content"
+      }
+    ],
+    "handbook/receipts": [
+      {
+        "department": "financial_management",
+        "title": "gt_shanhai.culture.local_event.handbook_receipts.title",
+        "content": "gt_shanhai.culture.local_event.handbook_receipts.content"
+      }
+    ],
+    "handbook/checklist": [
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.handbook_checklist.title",
+        "content": "gt_shanhai.culture.local_event.handbook_checklist.content"
+      }
+    ],
+    "training_skipped": [
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_skip_entry.title",
+        "content": "gt_shanhai.culture.local_event.training_skip_entry.content",
+        "achievement": "gt_shanhai:culture/local/training_choice"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_skip_choice.title",
+        "content": "gt_shanhai.culture.local_event.training_skip_choice.content",
+        "achievement": "gt_shanhai:culture/local/training_choice"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_skip_scope.title",
+        "content": "gt_shanhai.culture.local_event.training_skip_scope.content",
+        "achievement": "gt_shanhai:culture/local/training_choice"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_skip_help.title",
+        "content": "gt_shanhai.culture.local_event.training_skip_help.content",
+        "achievement": "gt_shanhai:culture/local/training_choice"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_skip_record.title",
+        "content": "gt_shanhai.culture.local_event.training_skip_record.content",
+        "achievement": "gt_shanhai:culture/local/training_choice"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_skip_agency.title",
+        "content": "gt_shanhai.culture.local_event.training_skip_agency.content",
+        "achievement": "gt_shanhai:culture/local/training_choice"
+      }
+    ],
+    "training_mistake": [
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_mistake_current.title",
+        "content": "gt_shanhai.culture.local_event.training_mistake_current.content"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_mistake_material.title",
+        "content": "gt_shanhai.culture.local_event.training_mistake_material.content"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_mistake_position.title",
+        "content": "gt_shanhai.culture.local_event.training_mistake_position.content"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_mistake_order.title",
+        "content": "gt_shanhai.culture.local_event.training_mistake_order.content"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_mistake_scope.title",
+        "content": "gt_shanhai.culture.local_event.training_mistake_scope.content"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_mistake_device.title",
+        "content": "gt_shanhai.culture.local_event.training_mistake_device.content"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_mistake_pause.title",
+        "content": "gt_shanhai.culture.local_event.training_mistake_pause.content"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_mistake_readings.title",
+        "content": "gt_shanhai.culture.local_event.training_mistake_readings.content"
+      }
+    ],
+    "training_graduated": [
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_graduated_receipt.title",
+        "content": "gt_shanhai.culture.local_event.training_graduated_receipt.content",
+        "archive": "gt_shanhai:culture/local/induction_record",
+        "achievement": "gt_shanhai:culture/local/training_graduated"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_graduated_source.title",
+        "content": "gt_shanhai.culture.local_event.training_graduated_source.content",
+        "archive": "gt_shanhai:culture/local/induction_record",
+        "achievement": "gt_shanhai:culture/local/training_graduated"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_graduated_reference.title",
+        "content": "gt_shanhai.culture.local_event.training_graduated_reference.content",
+        "archive": "gt_shanhai:culture/local/induction_record",
+        "achievement": "gt_shanhai:culture/local/training_graduated"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_graduated_feedback.title",
+        "content": "gt_shanhai.culture.local_event.training_graduated_feedback.content",
+        "archive": "gt_shanhai:culture/local/induction_record",
+        "achievement": "gt_shanhai:culture/local/training_graduated"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_graduated_people.title",
+        "content": "gt_shanhai.culture.local_event.training_graduated_people.content",
+        "archive": "gt_shanhai:culture/local/induction_record",
+        "achievement": "gt_shanhai:culture/local/training_graduated"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_graduated_manual.title",
+        "content": "gt_shanhai.culture.local_event.training_graduated_manual.content",
+        "archive": "gt_shanhai:culture/local/induction_record",
+        "achievement": "gt_shanhai:culture/local/training_graduated"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_graduated_practice.title",
+        "content": "gt_shanhai.culture.local_event.training_graduated_practice.content",
+        "archive": "gt_shanhai:culture/local/induction_record",
+        "achievement": "gt_shanhai:culture/local/training_graduated"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_graduated_choice.title",
+        "content": "gt_shanhai.culture.local_event.training_graduated_choice.content",
+        "archive": "gt_shanhai:culture/local/induction_record",
+        "achievement": "gt_shanhai:culture/local/training_graduated"
+      }
+    ],
+    "training_retry_after_skip": [
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_retry_revisit.title",
+        "content": "gt_shanhai.culture.local_event.training_retry_revisit.content",
+        "archive": "gt_shanhai:culture/local/training_second_route",
+        "achievement": "gt_shanhai:culture/local/training_returned"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_retry_lookup.title",
+        "content": "gt_shanhai.culture.local_event.training_retry_lookup.content",
+        "archive": "gt_shanhai:culture/local/training_second_route",
+        "achievement": "gt_shanhai:culture/local/training_returned"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_retry_next.title",
+        "content": "gt_shanhai.culture.local_event.training_retry_next.content",
+        "archive": "gt_shanhai:culture/local/training_second_route",
+        "achievement": "gt_shanhai:culture/local/training_returned"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_retry_choice.title",
+        "content": "gt_shanhai.culture.local_event.training_retry_choice.content",
+        "archive": "gt_shanhai:culture/local/training_second_route",
+        "achievement": "gt_shanhai:culture/local/training_returned"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_retry_build.title",
+        "content": "gt_shanhai.culture.local_event.training_retry_build.content",
+        "archive": "gt_shanhai:culture/local/training_second_route",
+        "achievement": "gt_shanhai:culture/local/training_returned"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_retry_meter.title",
+        "content": "gt_shanhai.culture.local_event.training_retry_meter.content",
+        "archive": "gt_shanhai:culture/local/training_second_route",
+        "achievement": "gt_shanhai:culture/local/training_returned"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_retry_evidence.title",
+        "content": "gt_shanhai.culture.local_event.training_retry_evidence.content",
+        "archive": "gt_shanhai:culture/local/training_second_route",
+        "achievement": "gt_shanhai:culture/local/training_returned"
+      },
+      {
+        "department": "heavy_industries",
+        "title": "gt_shanhai.culture.local_event.training_retry_pause.title",
+        "content": "gt_shanhai.culture.local_event.training_retry_pause.content",
+        "archive": "gt_shanhai:culture/local/training_second_route",
+        "achievement": "gt_shanhai:culture/local/training_returned"
+      }
+    ]
+  }
+}

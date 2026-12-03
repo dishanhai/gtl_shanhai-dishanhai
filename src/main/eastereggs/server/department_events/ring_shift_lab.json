@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "category": "department",
+  "department": "stellar_engineering",
+  "rarity": "special",
+  "pool": "department",
+  "group": "department",
+  "group_cooldown_ticks": 4800,
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_machine",
+    "target": "ring_started"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.department_events.ring_shift_lab.title",
+    "content": "gt_shanhai.culture.event.department_events.ring_shift_lab.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg",
+    "animation": "orbit",
+    "duration_ticks": 120
+  }
+}

@@ -22,6 +22,111 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StellarEvolutionTest {
     @Test
+    void personnelProjectionKeepsAccountEvidenceIsolatedAcrossWorldReload() throws Exception {
+        var rules = defaults();
+        var dimension = ResourceKey.create(Registries.DIMENSION, new ResourceLocation("minecraft", "overworld"));
+        var first = GlobalPos.of(dimension, new BlockPos(1, 64, 0));
+        var second = GlobalPos.of(dimension, new BlockPos(2, 64, 0));
+        var employee = UUID.randomUUID();
+        var oldEmployee = UUID.randomUUID();
+        var data = new StellarEvolutionSavedData();
+        var certified = data.claim(first, first, employee, 7, 0, rules);
+        data.claim(second, second, oldEmployee, 7, 0, rules);
+        var nodes = new CompoundTag();
+        var result = new CompoundTag();
+        result.put("passed", new CompoundTag());
+        nodes.put("cert_foundation", result);
+        nodes.put("cert_power", new CompoundTag());
+        certified.certifications.put("Nodes", nodes);
+
+        var saved = data.save(new CompoundTag());
+        var sites = saved.getList("Sites", 10);
+        sites.getCompound(0).putLong("Sequence", 1);
+        sites.getCompound(0).putInt("HighestSettledStage", rules.stages().size() - 1);
+        sites.getCompound(1).putLong("Sequence", 1);
+        var reopened = StellarEvolutionSavedData.load(saved);
+        var current = reopened.personnelEvidence(employee, rules);
+        assertEquals(first, current.site());
+        assertTrue(current.started());
+        assertTrue(current.finalStageSettled());
+        assertEquals(java.util.Set.of("cert_foundation"), current.certifications());
+
+        var migrated = reopened.personnelEvidence(oldEmployee, rules);
+        assertEquals(second, migrated.site());
+        assertTrue(migrated.started());
+        assertFalse(migrated.finalStageSettled());
+        assertTrue(migrated.certifications().isEmpty());
+        assertNull(reopened.personnelEvidence(UUID.randomUUID(), rules));
+    }
+
+    @Test
+    void newHomeReserveHasRoomForEarlyResearchAfterMaximumDefaultLegacyUse() throws Exception {
+        var rules = defaults();
+        var dimension = ResourceKey.create(Registries.DIMENSION, new ResourceLocation("minecraft", "overworld"));
+        for (int index = 0; index < 16; index++) {
+            var position = GlobalPos.of(dimension, new BlockPos(index, 64, 0));
+            var data = new StellarEvolutionSavedData();
+            var site = data.claim(position, position, UUID.randomUUID(), 7, 144_000, rules);
+            var reserve = data.star(site.home).reserve();
+            assertTrue(reserve.original().compareTo(BigInteger.valueOf(2_000_000)) >= 0);
+            assertTrue(reserve.original().compareTo(BigInteger.valueOf(6_000_000)) < 0);
+            assertEquals(BigInteger.valueOf(144_000), reserve.extracted());
+            assertTrue(reserve.accessible(1).compareTo(BigInteger.valueOf(50_000)) > 0);
+        }
+        for (int index = 1; index < rules.starTypes().size(); index++) {
+            assertTrue(rules.starTypes().get(index).minReserve().compareTo(rules.starTypes().get(index - 1).maxReserve()) > 0);
+        }
+        assertTrue(rules.starTypes().getLast().minReserve().compareTo(BigInteger.valueOf(Long.MAX_VALUE)) > 0);
+    }
+
+    @Test
+    void legacyDefaultStarMigrationPreservesLayersAndLeavesCustomAndArtificialStarsIntact() throws Exception {
+        var rules = defaults();
+        var oldTypes = new java.util.ArrayList<>(rules.starTypes());
+        oldTypes.set(0, new StellarEvolutionRules.StarType("red_dwarf", 0, BigInteger.TEN.pow(24), BigInteger.TEN.pow(26), ONE));
+        var oldRules = new StellarEvolutionRules(rules.tiers(), rules.depths(), rules.stages(), rules.technologies(),
+                rules.energyPermille(), rules.researchPermille(), oldTypes, rules.nodeSynergyPercent());
+        var dimension = ResourceKey.create(Registries.DIMENSION, new ResourceLocation("minecraft", "overworld"));
+        var position = GlobalPos.of(dimension, new BlockPos(23, 64, 25));
+        var owner = UUID.randomUUID();
+        var data = new StellarEvolutionSavedData();
+        var site = data.claim(position, position, owner, 12, 0, oldRules);
+        var before = data.star(site.home).reserve();
+        before.extract(1, before.accessible(1));
+        before.extract(2, before.accessible(2).divide(BigInteger.TWO));
+        data.progress(owner).ledger().credit(StellarResearchLedger.SCALE);
+
+        var tag = data.save(new CompoundTag());
+        var allStars = tag.getList("Stars", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        var custom = allStars.getCompound(0).copy();
+        UUID customId = UUID.randomUUID();
+        custom.putUUID("Id", customId);
+        custom.putLong("Seed", custom.getLong("Seed") + 1);
+        allStars.add(custom);
+        var artificial = allStars.getCompound(0).copy();
+        UUID artificialId = UUID.randomUUID();
+        artificial.putUUID("Id", artificialId);
+        artificial.putBoolean("Artificial", true);
+        allStars.add(artificial);
+
+        var loaded = StellarEvolutionSavedData.load(tag);
+        assertEquals(1, loaded.rebalanceNaturalReserves(rules));
+        var migrated = loaded.star(site.home).reserve();
+        assertTrue(migrated.original().compareTo(BigInteger.valueOf(6_000_000)) < 0);
+        assertEquals(ZERO, migrated.accessible(1));
+        assertTrue(migrated.accessible(2).subtract(migrated.originalLayers().get(1).divide(BigInteger.TWO)).abs()
+                .compareTo(ONE) <= 0);
+        assertEquals(migrated.originalLayers().subList(2, 4), migrated.remainingLayers().subList(2, 4));
+        assertEquals(before.original(), loaded.star(customId).reserve().original());
+        assertEquals(before.original(), loaded.star(artificialId).reserve().original());
+        assertEquals(ONE, loaded.progress(owner).ledger().available());
+
+        var reopened = StellarEvolutionSavedData.load(loaded.save(new CompoundTag()));
+        assertEquals(0, reopened.rebalanceNaturalReserves(rules));
+        assertEquals(migrated.remainingLayers(), reopened.star(site.home).reserve().remainingLayers());
+    }
+
+    @Test
     void legacyStarIndexMigratesToStableIdEvenWhenProfilesAreReordered() throws Exception {
         var original = defaults();
         var reordered = new java.util.ArrayList<>(original.starTypes());
@@ -52,7 +157,7 @@ class StellarEvolutionTest {
         assertEquals(Integer.MAX_VALUE, star.requiredStage(new StellarEvolutionRules(original.tiers(),
                 original.depths(), original.stages(), original.technologies())));
         var saved = data.save(new CompoundTag());
-        assertEquals(2, saved.getInt("Schema"));
+        assertEquals(3, saved.getInt("Schema"));
         assertEquals("yellow_dwarf", StellarEvolutionSavedData.load(saved).star(id).typeId());
     }
 
@@ -73,7 +178,7 @@ class StellarEvolutionTest {
         var firstRole = fourth.getList("roles", 10).getCompound(0);
         assertEquals(firstRole.getIntArray("counts")[3], firstRole.getInt("qualified"));
         var progress = new StellarEvolutionProgress(new StellarResearchLedger(BigInteger.TEN.pow(40), ZERO, ZERO),
-                13, Map.of("stage_14", 1), 6);
+                13, Map.of("stage_13", 1, "stage_14", 1), 6);
         assertFalse(progress.promote(rules, structure(3), 6));
         assertTrue(progress.promotions().isEmpty());
         assertTrue(progress.promote(rules, structure(4), 6));
@@ -100,17 +205,61 @@ class StellarEvolutionTest {
     }
 
     @Test
-    void defaultTwelveRequiresTwelvePromotionTechnologiesAndTierFourToOperate() throws Exception {
+    void t3ProtocolAndPromotionRequireEveryT2BranchTechnology() throws Exception {
+        var rules = defaults();
+        var tiers = structure(1);
+        var advancement = rules.engineering().getNodes().get(StellarEngineeringCertification.INSTANCE.promotionId(3));
+        var requirements = List.of("plasma_recovery", "matter_compression", "gravity_balance", "deep_prospecting");
+        for (String missing : requirements) {
+            var levels = new java.util.HashMap<>(Map.of("stage_1", 1, "stage_2", 1, "energy_coupling", 1,
+                    "stellar_extraction", 1, "ring_synchronization", 1, "reserve_prospecting", 1));
+            requirements.stream().filter(id -> !id.equals(missing)).forEach(id -> levels.put(id, 1));
+            var budget = BigInteger.valueOf(16_000);
+            var fresh = new StellarEvolutionProgress(new StellarResearchLedger(budget, ZERO, ZERO), 2, levels, 0);
+            assertEquals(0, fresh.research(rules, tiers, "stage_3", 1, 0), missing);
+
+            levels.put("stage_3", 1);
+            var existing = new StellarEvolutionProgress(new StellarResearchLedger(budget, ZERO, ZERO), 2, levels, 0);
+            assertFalse(new StellarEngineeringCertification.Assessment(rules.engineering(), rules.stages(),
+                    new StellarEngineeringCertification.Inputs(existing, tiers, true, 1, true, true)).valid(advancement));
+            var inherited = StellarLegacyReward.plan(StellarLegacyReward.Tier.HIGH, rules, existing, new java.util.Random(17));
+            assertEquals(3, inherited.stage());
+            assertEquals(List.of(missing), inherited.technologies());
+            assertFalse(existing.promote(rules, tiers, 0), missing);
+            assertEquals(2, existing.stage());
+            assertEquals(budget, existing.ledger().available());
+            assertEquals(0, existing.revision());
+            assertTrue(existing.promotions().isEmpty());
+            var alreadyPromoted = new StellarEvolutionProgress(new StellarResearchLedger(), 3, levels, 0);
+            assertEquals(3, alreadyPromoted.operatingStage(rules, tiers));
+            assertEquals(1, existing.research(rules, tiers, missing, 1, 0));
+            assertEquals(1, existing.level("stage_3"));
+            assertTrue(new StellarEngineeringCertification.Assessment(rules.engineering(), rules.stages(),
+                    new StellarEngineeringCertification.Inputs(existing, tiers, true, 1, true, true)).valid(advancement));
+            assertTrue(existing.promote(rules, tiers, existing.revision()));
+            assertEquals(3, existing.stage());
+            assertEquals(BigInteger.valueOf(1000), existing.ledger().available());
+        }
+    }
+
+    @Test
+    void defaultTwelveRequiresPromotionResearchAndTierFourToOperate() throws Exception {
         var rules = defaults();
         var progress = new StellarEvolutionProgress(new StellarResearchLedger(BigInteger.TEN.pow(40), ZERO, ZERO),
                 0, Map.of(), 0);
         var tiers = structure(4);
         for (int target = 1; target <= 12; target++) {
+            if (target == 3) {
+                for (String foundation : List.of("energy_coupling", "stellar_extraction", "ring_synchronization",
+                        "reserve_prospecting", "plasma_recovery", "matter_compression", "gravity_balance", "deep_prospecting")) {
+                    assertEquals(1, progress.research(rules, tiers, foundation, 1, progress.revision()));
+                }
+            }
             var technology = rules.stages().get(target).prerequisite();
             assertEquals(1, progress.research(rules, tiers, technology, 1, progress.revision()));
             assertTrue(progress.promote(rules, tiers, progress.revision()));
         }
-        assertEquals(12, progress.technologies().size());
+        assertEquals(20, progress.technologies().size());
         assertEquals(12, progress.stage());
         assertEquals(12, progress.operatingStage(rules, tiers));
         assertEquals(3, progress.operatingStage(rules, structure(1)));
@@ -268,6 +417,30 @@ class StellarEvolutionTest {
     }
 
     @Test
+    void personnelQueueReceiptDistinguishesAnObsoleteOrderFromPaidResearch() throws Exception {
+        var rules = defaults();
+        var progress = new StellarEvolutionProgress(new StellarResearchLedger(BigInteger.TEN, ZERO, ZERO), 0, Map.of(), 0);
+        var tiers = structure(1);
+        progress.restoreQueue(new StellarEvolutionProgress.ResearchOrder("removed_technology", 1));
+        progress.restoreQueue(new StellarEvolutionProgress.ResearchOrder("basic_parallel", 1));
+
+        var obsolete = progress.processQueueWithReceipt(rules, tiers, null);
+        assertTrue(obsolete.changed());
+        assertNull(obsolete.technology());
+        assertEquals(ZERO, progress.ledger().spent());
+
+        var settled = progress.processQueueWithReceipt(rules, tiers, null);
+        assertTrue(settled.changed());
+        assertEquals("basic_parallel", settled.technology());
+        assertEquals(1, progress.level(settled.technology()));
+        assertEquals(BigInteger.valueOf(5), progress.ledger().spent());
+
+        var empty = progress.processQueueWithReceipt(rules, tiers, null);
+        assertFalse(empty.changed());
+        assertNull(empty.technology());
+    }
+
+    @Test
     void legacyWeightsAndT0AscensionKeepResearchSeparateFromOperatingStage() throws Exception {
         var rules = defaults();
         var tiers = StellarLegacyReward.Tier.values();
@@ -377,6 +550,51 @@ class StellarEvolutionTest {
     }
 
     @Test
+    void normalHatchesQualifyAsTierOneNetworkButCannotBeUpgraded() throws Exception {
+        var rules = defaults();
+        var tiers = new StellarStructureTiers();
+        for (var role : StellarStructureTiers.Role.values()) {
+            if (role != StellarStructureTiers.Role.NETWORK) tiers.add(role, 4);
+        }
+        assertFalse(tiers.certifies(rules.stages().getFirst()));
+        tiers.markNetworkHatch();
+        assertTrue(tiers.certifies(rules.stages().getFirst()));
+        assertFalse(tiers.certifies(rules.stages().get(4)));
+        assertEquals(0, tiers.total(StellarStructureTiers.Role.NETWORK));
+        assertArrayEquals(new int[] {0}, tiers.upgradeCounts(StellarStructureTiers.Role.NETWORK, 2, 50));
+    }
+
+    @Test
+    void newControllerOwnerKeepsSeparateProgressAtTheSamePosition() throws Exception {
+        var rules = defaults();
+        var position = GlobalPos.of(net.minecraft.world.level.Level.OVERWORLD, new BlockPos(12, 64, 12));
+        var oldOwner = UUID.randomUUID();
+        var newOwner = UUID.randomUUID();
+        var data = new StellarEvolutionSavedData();
+        var oldSite = data.claim(position, position, oldOwner, 42, 17, rules);
+        oldSite.stock.depositEnergy(11);
+        var prior = data.save(new CompoundTag());
+        prior.putInt("Schema", 2);
+        assertEquals(oldOwner, StellarEvolutionSavedData.load(prior).site(position).owner);
+
+        var newSite = data.claim(position, position, newOwner, 42, 0, rules);
+        assertNotNull(newSite);
+        assertNotSame(oldSite, newSite);
+        assertEquals(oldSite.home, newSite.home);
+        assertEquals(BigInteger.valueOf(17), data.star(newSite.home).reserve().extracted());
+        var oldDiscovery = data.discover(oldSite, 0, 0, 42, rules);
+        var newDiscovery = data.discover(newSite, 0, 0, 42, rules);
+        assertNotNull(oldDiscovery);
+        assertNotNull(newDiscovery);
+        assertNotEquals(oldDiscovery, newDiscovery);
+        assertSame(oldSite, data.claim(position, position, oldOwner, 42, 0, rules));
+
+        var loaded = StellarEvolutionSavedData.load(data.save(new CompoundTag()));
+        assertEquals(BigInteger.valueOf(11), loaded.claim(position, position, oldOwner, 42, 0, rules).stock.energy());
+        assertEquals(ZERO, loaded.claim(position, position, newOwner, 42, 0, rules).stock.energy());
+    }
+
+    @Test
     void bundledRulesReachOmegaAndRetainSavedOwnersAndStarReserves() throws Exception {
         var rules = defaults();
         assertEquals(15, rules.stages().size());
@@ -395,7 +613,12 @@ class StellarEvolutionTest {
         data.progress(owner).ledger().credit(amount.multiply(StellarResearchLedger.SCALE).add(ONE));
         var old = StellarEvolutionSavedData.load(data.save(new CompoundTag()));
         assertFalse(old.progress(owner).queuePaused());
+        assertEquals(ZERO, old.progress(owner).queueReserve());
+        assertNull(old.site(first).modernization);
         assertTrue(data.progress(owner).setQueuePaused(true, data.progress(owner).revision()));
+        assertTrue(data.progress(owner).setQueueReserve(BigInteger.TEN.pow(35), data.progress(owner).revision()));
+        site.modernization = new StellarModernizationProject(4, 2, 50, null, 123,
+                StellarModernizationProject.State.PAUSED);
         site.stock.depositEnergy(Long.MAX_VALUE);
         site.stock.depositEnergy(Long.MAX_VALUE);
         site.progress = 80;
@@ -410,14 +633,238 @@ class StellarEvolutionTest {
         assertEquals(amount, reload.progress(owner).ledger().available());
         assertEquals(ONE, reload.progress(owner).ledger().remainder());
         assertTrue(reload.progress(owner).queuePaused());
+        assertEquals(BigInteger.TEN.pow(35), reload.progress(owner).queueReserve());
+        assertEquals(site.modernization, reload.site(first).modernization);
         assertFalse(reload.canConnect(site.home, UUID.randomUUID(), 0, rules));
     }
 
+    @Test
+    void optionalBindingsPreserveResearchAndStrictBindingsGateBothPurchasesAndQueue() throws Exception {
+        var json = defaultJson();
+        json.add("research_tasks", JsonParser.parseString("""
+                {"example:observatory": {"condition": {"earned_srp": "500000"},
+                  "bindings": {"basic_parallel": "PREREQUISITE"}}}
+                """));
+        var technology = "basic_parallel";
+        var relaxed = StellarEvolutionConfig.parse(json);
+        var cost = relaxed.technologies().get(technology).baseCost();
+        var built = structure(1);
+        var optional = new StellarEvolutionProgress(new StellarResearchLedger(cost, ZERO, ZERO), 0, Map.of(), 0);
+        assertEquals(1, optional.research(relaxed, built, technology, 1, 0));
+
+        json.addProperty("strict_research_tasks", true);
+        var strict = StellarEvolutionConfig.parse(json);
+        var progress = new StellarEvolutionProgress(new StellarResearchLedger(cost, ZERO, ZERO), 0, Map.of(), 0);
+        assertEquals(0, progress.research(strict, built, technology, 1, 0));
+        assertTrue(progress.changeQueue(strict, technology, 1, false, 0));
+        assertFalse(progress.processQueue(strict, built));
+        assertEquals(cost, progress.ledger().available());
+        progress.ledger().credit(BigInteger.valueOf(500_000).multiply(StellarResearchLedger.SCALE));
+        assertTrue(progress.processQueue(strict, built));
+        assertEquals(1, progress.level(technology));
+        assertEquals(cost, progress.ledger().spent());
+    }
+
+    @Test
+    void rejectsTaskCyclesAcrossResearchAndItsPromotionStage() throws Exception {
+        var json = defaultJson();
+        json.addProperty("strict_research_tasks", true);
+        json.add("research_tasks", JsonParser.parseString("""
+                {"example:future": {"condition": {"stage": 1},
+                  "bindings": {"stage_1": "PREREQUISITE"}}}
+                """));
+        assertThrows(IllegalArgumentException.class, () -> StellarEvolutionConfig.parse(json));
+    }
+
+    @Test
+    void strictExperimentTaskRequiresACompletedRunAtTheExecutingSite() throws Exception {
+        var json = defaultJson();
+        json.addProperty("strict_research_tasks", true);
+        json.add("research_tasks", JsonParser.parseString("""
+                {"example:measured_energy": {"condition": {"experiment": "energy"},
+                  "bindings": {"basic_parallel": "PREREQUISITE"}}}
+                """));
+        var rules = StellarEvolutionConfig.parse(json);
+        var progress = new StellarEvolutionProgress(new StellarResearchLedger(BigInteger.TEN, ZERO, ZERO),
+                0, Map.of("energy_coupling", 1), 0);
+        var built = structure(1);
+        var experiments = new StellarExperimentBook();
+        assertTrue(experiments.start(StellarExperimentBook.Protocol.ENERGY, "gt_shanhai:harvest"));
+        assertEquals(0, progress.research(rules, built, "basic_parallel", 1, 0, experiments));
+        assertTrue(progress.changeQueue(rules, "basic_parallel", 1, false, 0));
+        assertFalse(progress.processQueue(rules, built, experiments));
+        for (int tick : List.of(4, 8)) {
+            experiments.advance(tick, 1, 1);
+            experiments.settle(tick, 1, BigInteger.TEN, ONE, ZERO, ZERO);
+        }
+        assertFalse(progress.processQueue(rules, built, new StellarExperimentBook()));
+        assertTrue(progress.processQueue(rules, built, StellarExperimentBook.load(experiments.save())));
+        assertEquals(1, progress.level("basic_parallel"));
+        json.getAsJsonObject("research_tasks").getAsJsonObject("example:measured_energy")
+                .getAsJsonObject("bindings").addProperty("energy_coupling", "PREREQUISITE");
+        assertThrows(IllegalArgumentException.class, () -> StellarEvolutionConfig.parse(json));
+    }
+
+    @Test
+    void composedTaskCanLinkMultipleTechnologiesAndUseDifferentPaths() throws Exception {
+        var json = defaultJson();
+        json.add("research_tasks", JsonParser.parseString("""
+                {"example:network": {"condition": {"conditional": [
+                    {"research": "stage_1"},
+                    {"at_least": {"count": 2, "of": [
+                        {"stage": 0}, {"any_of": [{"research": "basic_parallel"}, {"earned_srp": "10"}]},
+                        {"not": {"stage": 1}}
+                    ]}},
+                    {"earned_srp": "1000"}
+                  ]}, "bindings": {"stage_1": "UNLOCK", "basic_parallel": "VALIDATION"}}}
+                """));
+        var rules = StellarEvolutionConfig.parse(json);
+        var research = new StellarEvolutionProgress(new StellarResearchLedger(BigInteger.TEN, ZERO, ZERO), 0, Map.of(), 0);
+        var built = structure(1);
+        var history = new CompoundTag();
+        assertTrue(rules.tasks().observe(rules, research, built, history, 1));
+        assertFalse(history.contains("example:network"));
+        assertEquals(1, research.research(rules, built, "stage_1", 1, 0));
+        assertTrue(rules.tasks().observe(rules, research, built, history, 2));
+        assertEquals(2L, history.getLong("example:network"));
+        var projection = rules.tasks().snapshot(rules, research, built, history);
+        assertTrue(projection.getList("stage_1", net.minecraft.nbt.Tag.TAG_COMPOUND).stream()
+                .map(CompoundTag.class::cast).anyMatch(row -> row.getString("id").equals("example:network")));
+        assertTrue(projection.getList("basic_parallel", net.minecraft.nbt.Tag.TAG_COMPOUND).stream()
+                .map(CompoundTag.class::cast).anyMatch(row -> row.getString("id").equals("example:network")));
+    }
+
+    @Test
+    void structureTaskHistorySurvivesDegradationAndReload() throws Exception {
+        var rules = defaults();
+        assertEquals(67, rules.technologies().size());
+        assertEquals(8, rules.technologies().values().stream().filter(tech -> tech.growth() > 0).count());
+        var dimension = ResourceKey.create(Registries.DIMENSION, new ResourceLocation("minecraft", "overworld"));
+        var position = GlobalPos.of(dimension, new BlockPos(16, 64, 16));
+        var owner = UUID.randomUUID();
+        var data = new StellarEvolutionSavedData();
+        var site = data.claim(position, position, owner, 51, 0, rules);
+        var progress = data.progress(owner);
+        var built = structure(2);
+        assertTrue(rules.tasks().observe(rules, progress, built, site.taskHistory, 42));
+        assertFalse(rules.tasks().observe(rules, progress, built, site.taskHistory, 43));
+        var loaded = StellarEvolutionSavedData.load(data.save(new CompoundTag()));
+        var history = loaded.site(position).taskHistory;
+        assertEquals(42L, history.getLong("gt_shanhai:certification/4"));
+        var rows = rules.tasks().snapshot(rules, loaded.progress(owner), structure(1), history)
+                .getList("fabrication_2", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        var row = rows.stream().map(CompoundTag.class::cast)
+                .filter(entry -> entry.getString("id").equals("gt_shanhai:certification/4")).findFirst().orElseThrow();
+        assertTrue(row.getBoolean("completed"));
+        assertFalse(row.getBoolean("live"));
+        assertFalse(row.getBoolean("blocking"));
+    }
+
+    @Test
+    void materialForecastChargesEveryIntermediateTierAndHonorsMinimumCoverage() {
+        var snapshot = structure(1);
+        snapshot.add(StellarStructureTiers.Role.PARALLEL, 3);
+        snapshot.add(StellarStructureTiers.Role.PARALLEL, 1);
+        var stage = new StellarEvolutionRules.Stage(4, 66, 64, ZERO, 1, "");
+        assertArrayEquals(new int[]{1, 1, 2}, snapshot.upgradeMaterials(StellarStructureTiers.Role.PARALLEL, stage));
+        var minimum = new StellarEvolutionRules.Stage(3, 0, 64, ZERO, 1, "");
+        assertArrayEquals(new int[]{1, 1, 0}, snapshot.upgradeMaterials(StellarStructureTiers.Role.ENERGY, minimum));
+        assertTrue(snapshot.upgraded(3, 0).certifies(minimum));
+        assertEquals(1, snapshot.missing(StellarStructureTiers.Role.ENERGY, minimum));
+    }
+
+    @Test
+    void upgradePlanningFillsTheCoverageGapFromEligibleComponents() {
+        var role = StellarStructureTiers.Role.PARALLEL;
+        var built = new StellarStructureTiers();
+        built.change(role, 1, 2);
+        built.change(role, 2, 2);
+        built.change(role, 3, 1);
+
+        assertArrayEquals(new int[]{0, 2}, built.upgradeCounts(role, 3, 60));
+        assertArrayEquals(new int[]{2, 0}, built.upgradeCounts(role, 3, 60, new int[]{2, 0}));
+        assertArrayEquals(new int[]{1, 1}, built.upgradeCounts(role, 3, 60, new int[]{2, 1}));
+    }
+
+    @Test
+    void autoResearchKeepsAnExactReserveButManualResearchCanUseIt() throws Exception {
+        var rules = defaults();
+        var research = new StellarEvolutionProgress(new StellarResearchLedger(BigInteger.valueOf(10), ZERO, ZERO),
+                0, Map.of(), 0);
+        var built = structure(1);
+        assertTrue(research.changeQueue(rules, "basic_parallel", 1, false, 0));
+        assertFalse(research.setQueueReserve(BigInteger.valueOf(6), 0));
+        assertTrue(research.setQueueReserve(BigInteger.valueOf(6), research.revision()));
+        assertFalse(research.processQueue(rules, built));
+        assertEquals(BigInteger.valueOf(10), research.ledger().available());
+        assertEquals(1, research.research(rules, built, "basic_parallel", 1, research.revision()));
+        assertEquals(BigInteger.valueOf(5), research.ledger().available());
+        assertEquals(BigInteger.valueOf(6), research.queueReserve());
+    }
+
+    @Test
+    void modernizationGrowsOnlyAfterAFullCommitAndCapsAt512() {
+        int batch = 16;
+        for (int next : new int[]{32, 64, 128, 256, 512, 512}) {
+            batch = StellarEvolutionRuntime.nextUpgradeBatch(batch, batch);
+            assertEquals(next, batch);
+        }
+        assertEquals(16, StellarEvolutionRuntime.nextUpgradeBatch(512, 511));
+        assertEquals(16, StellarEvolutionRuntime.nextUpgradeBatch(512, 0));
+    }
+
+    @Test
+    void modernizationProjectsKeepTheirRoleStageAndProgressAcrossSaveAndPause() {
+        var stage = new StellarEvolutionRules.Stage(3, 75, 64, ZERO, 1, "");
+        var project = new StellarModernizationProject(8, 3, 75, StellarStructureTiers.Role.NETWORK,
+                0, StellarModernizationProject.State.ACTIVE);
+        assertTrue(project.matches(stage));
+        assertFalse(project.matches(new StellarEvolutionRules.Stage(3, 90, 64, ZERO, 1, "")));
+        assertTrue(project.isComplete(structure(3), stage));
+        assertFalse(project.isComplete(structure(2), stage));
+        var paused = project.advance(16).withState(StellarModernizationProject.State.PAUSED);
+        var restored = StellarModernizationProject.load(paused.save());
+        assertEquals(paused, restored);
+        assertEquals(16L, restored.getSteps());
+    }
+
+    @Test
+    void anExpiredProjectPreservesProgressAndCanBeReplaced() throws Exception {
+        var rules = defaults();
+        var owner = UUID.randomUUID();
+        var position = GlobalPos.of(net.minecraft.world.level.Level.OVERWORLD, BlockPos.ZERO);
+        var data = new StellarEvolutionSavedData();
+        var site = data.claim(position, position, owner, 42, 0, rules);
+        var project = new StellarModernizationProject(8, 3, 75, null, 42, StellarModernizationProject.State.PAUSED);
+        assertTrue(project.matches(rules.stages()));
+        assertFalse(project.matches(rules.stages().subList(0, 8)));
+        site.modernization = project.withState(StellarModernizationProject.State.EXPIRED);
+
+        var ledger = data.save(new CompoundTag());
+        var saved = ledger.getList("Sites", net.minecraft.nbt.Tag.TAG_COMPOUND)
+                .getCompound(0).getCompound("Modernization");
+        assertEquals("PAUSED", saved.getString("State"));
+        assertTrue(saved.getBoolean("Expired"));
+        var restored = StellarEvolutionSavedData.load(ledger).site(position, owner);
+        assertEquals(site.modernization, restored.modernization);
+        assertEquals("EXPIRED", restored.modernization.save().getString("State"));
+
+        var progress = new StellarEvolutionProgress(new StellarResearchLedger(), 3, Map.of(), 0);
+        assertTrue(StellarEvolutionCommands.changeProject(restored, progress, rules, structure(1),
+                StellarEvolutionCommands.ProjectAction.START, null));
+        assertNotEquals(project.getId(), restored.modernization.getId());
+        assertEquals(StellarModernizationProject.State.ACTIVE, restored.modernization.getState());
+    }
+
     private static StellarEvolutionRules defaults() throws Exception {
+        return StellarEvolutionConfig.parse(defaultJson());
+    }
+
+    private static com.google.gson.JsonObject defaultJson() throws Exception {
         try (var input = new InputStreamReader(java.util.Objects.requireNonNull(
                 StellarEvolutionTest.class.getResourceAsStream("/data/gt_shanhai/star_lifter/evolution.json")),
                 StandardCharsets.UTF_8)) {
-            return StellarEvolutionConfig.parse(JsonParser.parseReader(input).getAsJsonObject());
+            return JsonParser.parseReader(input).getAsJsonObject();
         }
     }
 

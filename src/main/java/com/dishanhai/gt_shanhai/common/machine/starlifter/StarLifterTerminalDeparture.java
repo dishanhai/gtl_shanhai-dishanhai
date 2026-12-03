@@ -2,8 +2,8 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalPreview;
+import com.dishanhai.gt_shanhai.client.renderer.preview.StellarBackgroundRenderer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.Mth;
 import net.minecraftforge.api.distmarker.Dist;
@@ -28,24 +28,25 @@ public final class StarLifterTerminalDeparture {
             int bottom = Mth.lerpInt(t, y + height, centerY);
             return new Bounds(left, top, right - left, bottom - top);
         }
-
-        void fill(GuiGraphics g, int color) { g.fill(x, y, x + width, y + height, color); }
     }
 
     record Brand(StellarBrandBoot boot, StarLifterTerminalSync sync, int x, int y, float progress) {}
-    private record Departure(ClientLevel level, long start, Bounds shell, Bounds viewport, boolean preview, Brand brand) {}
+    private record Departure(ClientLevel level, long start, Bounds shell, Bounds viewport, boolean preview, Brand brand,
+                             StarLifterVisualState visual, StellarBackgroundRenderer background) {}
 
     private StarLifterTerminalDeparture() {}
 
-    static boolean begin(Bounds shell, Bounds viewport, boolean preview, Brand brand) {
+    static boolean begin(Bounds shell, Bounds viewport, boolean preview, Brand brand, StarLifterVisualState visual) {
         var level = Minecraft.getInstance().level;
         if (level == null) return false;
-        active = new Departure(level, motion().nowMs(), shell, viewport, preview, brand);
+        active = new Departure(level, motion().nowMs(), shell, viewport, preview, brand, visual, new StellarBackgroundRenderer());
         return true;
     }
 
     static void clear() {
         if (active == null) return;
+        active.background.close();
+        if (active.brand != null) active.brand.boot.releaseBackground();
         active = null;
         StarLifterTerminalPreview.closeFrame();
     }
@@ -79,7 +80,10 @@ public final class StarLifterTerminalDeparture {
         int cx = viewport.x + viewport.width / 2, cy = viewport.y + viewport.height / 2;
         float vanishing = StarLifterTerminal.phase(elapsed, .12f, 1);
         var shell = state.shell.contract(cx, cy, vanishing);
-        shell.fill(g, Math.round(171 * (1 - vanishing)) << 24 | 0x11172a);
+        var page = state.preview ? StellarBackgroundRenderer.Page.TERMINAL_MONITOR : StellarBackgroundRenderer.Page.TERMINAL;
+        state.background.draw(g, shell.x, shell.y, shell.width, shell.height, -1, -1,
+                page, state.visual, state.level.getGameTime(), 0, 1 - vanishing,
+                .74f * (1 - vanishing), false, vanishing, StellarBackgroundRenderer.ALL, 2, null);
         g.renderOutline(shell.x, shell.y, shell.width, shell.height, Math.round(195 * (1 - vanishing)) << 24 | 0x597594);
         float retreat = StarLifterTerminal.phase(elapsed, 0, .86f);
         var image = viewport.contract(cx, cy, retreat);

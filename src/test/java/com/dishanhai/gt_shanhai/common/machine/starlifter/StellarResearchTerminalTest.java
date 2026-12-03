@@ -96,6 +96,24 @@ class StellarResearchTerminalTest {
     }
 
     @Test
+    void inspectorRetainsReadingRoomWhenTheWindowGrows() {
+        int previousTop = 6;
+        int previousHeight = 0;
+        for (int screenHeight = 122; screenHeight <= 320; screenHeight++) {
+            int top = StellarResearchTerminalLayout.inspectorTop(screenHeight, 64);
+            int paneHeight = screenHeight - 29 - top;
+            var panel = new StellarResearchTerminalLayout(6, top, 214, paneHeight, false);
+            int bodyHeight = panel.getBodyBottom() - panel.getBodyTop();
+            assertTrue(top - previousTop <= 1);
+            assertTrue(paneHeight >= previousHeight);
+            assertTrue(bodyHeight >= Math.min(64, paneHeight - 85));
+            assertTrue(panel.getBodyBottom() < panel.getAccountingY());
+            previousTop = top;
+            previousHeight = paneHeight;
+        }
+    }
+
+    @Test
     void narrowLayoutLeavesScrollableContentAndKeepsExecutionInsideThePane() {
         var compact = new StellarResearchTerminalLayout(6, 68, 142, 114, false);
         assertTrue(compact.getBodyBottom() > compact.getBodyTop());

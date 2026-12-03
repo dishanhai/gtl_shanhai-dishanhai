@@ -42,6 +42,7 @@ public final class ShopAeNetwork {
     }
 
     private static final List<Provider> PROVIDERS = new CopyOnWriteArrayList<>();
+    private static final List<Provider> STELLAR_CHECKERS = new CopyOnWriteArrayList<>();
     private static final List<MEDiskHatchPartMachine> DISK_HATCHES = new CopyOnWriteArrayList<>();
 
     public static void register(Provider provider) {
@@ -66,6 +67,20 @@ public final class ShopAeNetwork {
      */
     public static boolean hasBoundNetwork(ServerPlayer player) {
         return findBoundStorage(player) != null;
+    }
+
+    public static void registerStellarChecker(Provider provider) {
+        if (!STELLAR_CHECKERS.contains(provider)) STELLAR_CHECKERS.add(provider);
+    }
+
+    public static void unregisterStellarChecker(Provider provider) {
+        STELLAR_CHECKERS.remove(provider);
+    }
+
+    /** Existing terminal bindings and dedicated FTBQ checkers may supply an explicitly authorized stellar project. */
+    public static List<Provider> stellarProviders(ServerPlayer player) {
+        return java.util.stream.Stream.concat(PROVIDERS.stream(), STELLAR_CHECKERS.stream())
+                .filter(provider -> provider.isOnline() && provider.servesPlayer(player)).toList();
     }
 
     /** 遍历所有已注册的绑定源，返回第一个在线且匹配该玩家的 AE 网络存储（无则 null）。 */

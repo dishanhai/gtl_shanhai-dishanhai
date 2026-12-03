@@ -6,7 +6,8 @@
   "mixins": [
     "RecipeBinaryKubeJsProfileMixin",
     "Ae2wtlibTerminalRegistrationMixin",
-    "StarLifterRadiumCollisionMixin"
+    "StarLifterRadiumCollisionMixin",
+    "FtbQuestNexusCheckerStellarSupplyMixin"
   ],
   "client": [
     "StellarJadeRecipeOutputMixin"

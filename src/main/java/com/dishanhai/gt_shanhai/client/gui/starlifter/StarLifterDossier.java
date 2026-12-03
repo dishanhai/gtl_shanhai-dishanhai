@@ -36,17 +36,25 @@ final class StarLifterDossier {
             SHIFT = 12, CTRL = 13, ARCHIVE = 14, PAGE = 15;
     static final int CONTROL_TILE = 16;
     static final int MATERIAL_MARK = 40;
-    static final int KEYCAP_SIZE = 13;
     static final List<String> CONTROL_SVGS = List.of("key_page_up", "key_page_down", "mouse_wheel");
     private static final List<UiId> CONTROL_IMAGES = CONTROL_SVGS.stream()
             .map(name -> new UiId("sh_better_ui", "visual_icons/" + name + ".svg")).toList();
-    private static final char FIRST_CONTROL = '\uE000', LAST_CONTROL = '\uE002';
     static final int HEADER = 62, PAD = 10;
     static final int OVERVIEW = 0, ENGINEERING = 1, PROJECT = 2;
 
-    record Span(int x, int y, int icon, FormattedCharSequence text, int color, boolean heading) {}
+    record Span(int x, int y, int icon, int iconSize, FormattedCharSequence text, int color, boolean heading) {}
     record Page(Span[] spans, Span[] footer, int footerY, int metadataY, int height) {}
-    private record Row(String text, int icon, int color, boolean heading, int gap) {}
+    private record Row(String text, int icon, int color, boolean heading, int gap, boolean pagination) {
+        Row(String text, int icon, int color, boolean heading, int gap) {
+            this(text, icon, color, heading, gap, false);
+        }
+    }
+    record Controls(String previous, boolean defaultPrevious, String next, boolean defaultNext, boolean wheel) {
+        static Controls defaults() {
+            return new Controls(Component.translatable("key.keyboard.page.up").getString(), true,
+                    Component.translatable("key.keyboard.page.down").getString(), true, true);
+        }
+    }
     private record Line(List<Span> spans, int height) {}
 
     final Font font;
@@ -59,12 +67,13 @@ final class StarLifterDossier {
     final float titleScale;
     final boolean fitsViewport;
     final FormattedCharSequence subtitle;
-    final int subtitleWidth;
     final FormattedCharSequence wordmark, label;
     final int textWidth;
-    final boolean preview, englishInFooter;
+    final boolean preview;
+    private final String departmentDetails;
     private final RichTextLayout.FontMetrics metrics;
     private final NumberFormat numbers;
+    final Controls controls;
 
     StarLifterDossier(Font font, int width, int height, String locale, String nameKey, String partKey, int tier) {
         this(font, width, height, locale, StarLifterTooltipProfile.find(
@@ -73,7 +82,13 @@ final class StarLifterDossier {
 
     StarLifterDossier(Font font, int width, int height, String locale, StarLifterTooltipProfile profile,
                      int tier, StarLifterItemSpecifications reference, int attribution, int footerHeight) {
+        this(font, width, height, locale, profile, tier, reference, attribution, footerHeight, Controls.defaults());
+    }
+
+    StarLifterDossier(Font font, int width, int height, String locale, StarLifterTooltipProfile profile,
+                     int tier, StarLifterItemSpecifications reference, int attribution, int footerHeight, Controls controls) {
         this.font = font;
+        this.controls = controls;
         this.profile = profile;
         this.width = width;
         viewportHeight = height;
@@ -98,27 +113,32 @@ final class StarLifterDossier {
         var english = Component.translatable(nameKey + ".dossier.english");
         subtitle = (english.getString().equals(Component.translatable(nameKey).getString())
                 ? Component.translatable(KEY + "series") : english).getVisualOrderText();
-        subtitleWidth = font.width(subtitle);
         String localBrand = UuhiIdentity.name().getString();
         String englishBrand = BrandRegistry.STELLAR.getEn();
-        var bilingualBrand = Component.literal(localBrand + "  /  " + englishBrand);
+        String departmentCode = BrandRegistry.STELLAR.getCode();
+        var shortBrand = UuhiIdentity.name().copy().append(" · ").append(departmentCode);
         label = product == null ? Component.translatable(KEY + "series").getVisualOrderText()
                 : EngineeringTooltip.plate(product).getVisualOrderText();
-        int headerWidth = Math.max(font.width(label), Math.max(titleWidth, subtitleWidth));
+        int headerWidth = Math.max(font.width(label), Math.max(titleWidth, font.width(subtitle)));
         preview = height >= 148 && width >= headerWidth + 94;
-        textWidth = width - (preview ? 88 : 2 * PAD + 4);
-        englishInFooter = !localBrand.equals(englishBrand) && font.width(bilingualBrand) > textWidth - 12 && height >= 188;
-        wordmark = (!localBrand.equals(englishBrand) && font.width(bilingualBrand) <= textWidth - 12
-                ? bilingualBrand : UuhiIdentity.name()).getVisualOrderText();
-        titleScale = Math.min(partKey == null ? 1.45f : 1.26f, (float) textWidth / Math.max(1, titleWidth));
+        int titleColumn = width - (preview ? 88 : 2 * PAD + 4);
+        textWidth = width - 2 * PAD - 4;
+        boolean compactMark = font.width(shortBrand) > titleColumn - 16;
+        wordmark = (compactMark ? Component.literal(departmentCode) : shortBrand).getVisualOrderText();
+        departmentDetails = compactMark ? localBrand
+                : localBrand.equals(englishBrand) ? "" : englishBrand;
+        titleScale = Math.min(partKey == null ? 1.60f : 1.30f, (float) titleColumn / Math.max(1, titleWidth));
 
         if (partKey != null) {
             var material = StellarMaterialTier.of(tier);
-            pages[OVERVIEW] = paginate(List.of(
-                    partRow(partKey, "role", STAR, profile.accent, true, 4),
-                    partRow(partKey, "overview", 0, BODY, false, 5),
-                    partRow("", StellarTierBlock.TIER_TOOLTIP_KEY, MATERIAL_MARK + tier, material.color, false, 0,
-                            material.title())), OVERVIEW);
+            var overview = new ArrayList<Row>();
+            var role = partRow(partKey, "role", STAR, profile.accent, true, 4);
+            String displayedName = Component.translatable(nameKey).getString().toLowerCase(Locale.ROOT);
+            if (!displayedName.contains(role.text().toLowerCase(Locale.ROOT))) overview.add(role);
+            overview.add(partRow(partKey, "overview", 0, BODY, false, 5));
+            overview.add(partRow("", StellarTierBlock.TIER_TOOLTIP_KEY, MATERIAL_MARK + tier, material.color, false, 0,
+                    material.title()));
+            pages[OVERVIEW] = paginate(overview, OVERVIEW);
             var engineering = new ArrayList<Row>();
             engineering.add(row("part.engineering", BUILD, profile.accent, true, 4));
             engineering.add(partRow(partKey, "engineering", ROUTE, BODY, false, 4));
@@ -255,11 +275,15 @@ final class StarLifterDossier {
     }
 
     private List<Line> wrap(Row row) {
+        return wrap(row, false);
+    }
+
+    private List<Line> wrap(Row row, boolean wheel) {
         var doc = RichText.document(new UiId("gt_shanhai", "star_lifter/dossier"));
         if (row.icon != 0) doc.image(new UiId("gt_shanhai", "star_lifter/icon_" + row.icon), 12, 9, "");
         var style = new RichStyle(null, row.heading, false, false, false, false, null);
-        if (row.icon == PAGE) addPageControls(doc, row.text, style);
-        else doc.text(row.text, style);
+        doc.text(row.text, style);
+        if (row.pagination) addPageControls(doc, style, wheel);
         int hangingIndent = row.icon == 0 ? 0 : 12;
         var boxes = RichTextLayout.layout(doc.build(), width - 2 * PAD - hangingIndent, metrics).lines();
         var lines = new ArrayList<Line>(boxes.size());
@@ -271,11 +295,12 @@ final class StarLifterDossier {
                 if (fragment.node() instanceof ImageNode image) {
                     int control = CONTROL_IMAGES.indexOf(image.texture());
                     int tile = control < 0 ? row.icon : CONTROL_TILE + control;
-                    spans.add(new Span(x, fragment.bounds().y() - box.y(), tile, null, row.color, false));
+                    int size = control < 0 ? 9 : fragment.bounds().height();
+                    spans.add(new Span(x, fragment.bounds().y() - box.y(), tile, size, null, row.color, false));
                 } else if (fragment.node() instanceof TextRun run) {
                     var text = Component.literal(fragment.text()).setStyle(RichTextComponents.nativeStyle(run.style()));
                     spans.add(new Span(x, box.baseline() - metrics.ascent() - box.y(),
-                            0, text.getVisualOrderText(), row.color, row.heading && i == 0));
+                            0, 0, text.getVisualOrderText(), row.color, row.heading && i == 0));
                 }
             }
             int spacing = i == boxes.size() - 1 ? row.gap + (row.heading ? 3 : 0) : 0;
@@ -284,33 +309,35 @@ final class StarLifterDossier {
         return lines;
     }
 
-    // Translation placeholders can place control images anywhere in the sentence.
-    static void addPageControls(RichText.Builder doc, String text, RichStyle style) {
-        int start = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char code = text.charAt(i);
-            if (code < FIRST_CONTROL || code > LAST_CONTROL) continue;
-            if (start < i) doc.text(text.substring(start, i), style);
-            String alt = Component.translatable(switch (code - FIRST_CONTROL) {
-                case 0 -> "key.keyboard.page.up";
-                case 1 -> "key.keyboard.page.down";
-                default -> KEY + "pages.wheel";
-            }).getString();
-            doc.image(CONTROL_IMAGES.get(code - FIRST_CONTROL), KEYCAP_SIZE, KEYCAP_SIZE, alt);
-            start = i + 1;
+    private void addPageControls(RichText.Builder doc, RichStyle style, boolean wheel) {
+        addKey(doc, style, controls.previous, controls.defaultPrevious, 0);
+        addKey(doc, style, controls.next, controls.defaultNext, 1);
+        if (wheel) {
+            doc.text(Component.translatable(KEY + "wheel_modifier", Component.translatable("key.keyboard.left.shift")).getString(), style);
+            int side = metrics.ascent() + metrics.descent();
+            doc.image(CONTROL_IMAGES.get(2), side, side, Component.translatable(KEY + "pages.wheel").getString());
         }
-        if (start < text.length()) doc.text(text.substring(start), style);
     }
 
-    private static Row pageRow(String key, String current, String total) {
-        return row(key, PAGE, MUTED, false, 0, current, total, FIRST_CONTROL,
-                (char) (FIRST_CONTROL + 1), LAST_CONTROL);
+    private void addKey(RichText.Builder doc, RichStyle style, String label, boolean defaultBinding, int icon) {
+        if (label.isEmpty()) return;
+        if (defaultBinding) {
+            int side = metrics.ascent() + metrics.descent();
+            doc.image(CONTROL_IMAGES.get(icon), side, side, label);
+        } else {
+            doc.text(Component.translatable(KEY + "bound_key", label).getString(), style);
+        }
+    }
+
+    private static Row pageRow(String current, String total) {
+        return new Row(Component.translatable(KEY + "page_index", current, total).getString(), PAGE, MUTED, false, 0, true);
     }
 
     private Page[] paginate(List<Row> rows, int mode) {
         var hints = new ArrayList<Row>();
-        if (englishInFooter) hints.add(new Row(BrandRegistry.STELLAR.getEn(), 0, MUTED, false, 0));
-        hints.add(new Row(UuhiIdentity.signature().getString(), 0, MUTED, false, 0));
+        if (mode == PROJECT && viewportHeight >= 160 && !departmentDetails.isEmpty()) {
+            hints.add(new Row(departmentDetails, 0, MUTED, false, 0));
+        }
         if (attribution != 0 && viewportHeight >= 150) hints.add(new Row(
                 attribution == 1 ? DShanhaiAttributionAPI.addedText() : DShanhaiAttributionAPI.modifiedText(),
                 0, MUTED, false, 0));
@@ -318,11 +345,11 @@ final class StarLifterDossier {
             hints.add(row("shift", SHIFT, MUTED, false, 0));
             hints.add(row("ctrl", CTRL, MUTED, false, 0));
         }
-        String pageHint = mode == ENGINEERING ? "pages.engineering" : "pages";
-        int hintHeight = Math.max(footerHeight, viewportHeight >= 185 ? 3 * (font.lineHeight + 2) : 0);
+        boolean allowWheel = controls.wheel && mode == ENGINEERING;
+        int hintHeight = footerHeight;
         for (var hint : hints) for (var line : wrap(hint)) hintHeight += line.height;
         int available = viewportHeight - HEADER - hintHeight - 2 * PAD;
-        int pageHintHeight = wrap(pageRow(pageHint, "000", "000")).stream()
+        int pageHintHeight = wrap(pageRow("000", "000"), allowWheel).stream()
                 .mapToInt(Line::height).sum();
         var sections = new ArrayList<List<Line>>();
         var section = new ArrayList<Line>();
@@ -369,7 +396,7 @@ final class StarLifterDossier {
             y = footerY;
             for (var hint : hints) y = append(footer, wrap(hint), y);
             if (result.length > 1) {
-                y = append(footer, wrap(pageRow(pageHint, n(i + 1), n(result.length))), y);
+                y = append(footer, wrap(pageRow(n(i + 1), n(result.length)), allowWheel), y);
             }
             result[i] = new Page(spans.toArray(Span[]::new), footer.toArray(Span[]::new),
                     footerY, y, y + footerHeight + PAD);
@@ -380,7 +407,7 @@ final class StarLifterDossier {
     private static int append(List<Span> out, List<Line> lines, int y) {
         for (var line : lines) {
             for (var span : line.spans) {
-                out.add(new Span(span.x, y + span.y, span.icon, span.text, span.color, span.heading));
+                out.add(new Span(span.x, y + span.y, span.icon, span.iconSize, span.text, span.color, span.heading));
             }
             y += line.height;
         }

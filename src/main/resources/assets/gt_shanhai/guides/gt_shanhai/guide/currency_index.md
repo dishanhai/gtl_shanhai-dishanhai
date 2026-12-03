@@ -96,8 +96,8 @@ item_ids:
 * <ItemLink id="dishanhai:stupid_coin" />：蠢民币
 * <ItemLink id="dishanhai:sadbapycat_token" />：SadBapyCat 代币
 
-> 如果你在找“图鉴里能兑换什么”，就按上面这份清单认。\
-> 如果你在找“怎么获得”，再去看原初铸币工厂或 FTBQ 任务自动化。
+> 兑换项目见上方清单。\
+> 获取方式参见原初铸币工厂或 FTBQ 自动提交指引。
 
 </Column>
 

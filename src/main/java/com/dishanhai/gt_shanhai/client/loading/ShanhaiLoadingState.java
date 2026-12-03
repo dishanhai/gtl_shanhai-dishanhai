@@ -22,6 +22,7 @@ public final class ShanhaiLoadingState {
     private long finished = -1;
     private Phase phase = Phase.IDLE;
     private List<Task> taskView = List.of();
+    private Task stageTask;
     private boolean dirty;
 
     public ShanhaiLoadingState() { this(() -> System.nanoTime() / 1_000_000); }
@@ -53,29 +54,31 @@ public final class ShanhaiLoadingState {
     public synchronized void update(long owner, String key, String label, String detail, int current, int total) {
         if (!phase.waiting() || owner != session) return;
         int count = total > 0 ? Math.min(Math.max(0, current), total) : Math.max(0, current);
-        put(key, new Task(label, detail, count, total > 0 ? total : -1, false));
+        put(key, label, detail, count, total > 0 ? total : -1, false);
     }
 
     public synchronized void complete(long owner, String key, String label, String detail, int count) {
         if (!phase.waiting() || owner != session) return;
-        put(key, new Task(label, detail, Math.max(0, count), count < 0 ? -1 : count, true));
+        put(key, label, detail, Math.max(0, count), count < 0 ? -1 : count, true);
     }
 
-    private void put(String key, Task task) {
+    private void put(String key, String label, String detail, int current, int total, boolean done) {
         var previous = tasks.get(key);
-        if (!task.equals(previous)) {
-            tasks.put(key, task);
-            journal.task(clock.getAsLong() - started, previous, task);
-            dirty = true;
-        }
+        if (previous != null && done == previous.done() && current == previous.current()
+                && total == previous.total() && label.equals(previous.label()) && detail.equals(previous.detail())) return;
+        long observed = Math.max(0, clock.getAsLong() - started);
+        var timed = new Task(key, label, detail, current, total, done,
+                previous == null ? observed : previous.firstObservedMs(), observed);
+        tasks.put(key, timed);
+        journal.task(observed, previous, timed);
+        dirty = true;
     }
 
     public synchronized void completeExisting(long owner, String key) {
         if (!phase.waiting() || owner != session) return;
         Task task = tasks.get(key);
         if (task != null && !task.done()) {
-            put(key, new Task(task.label(), task.detail(),
-                    task.total() > 0 ? task.total() : task.current(), task.total(), true));
+            put(key, task.label(), task.detail(), task.total() > 0 ? task.total() : task.current(), task.total(), true);
         }
     }
 
@@ -104,21 +107,62 @@ public final class ShanhaiLoadingState {
                 : Math.max(0f, Math.min(1f, 1f - (now - finished) / 350f));
         if (dirty) {
             taskView = List.copyOf(tasks.values());
+            stageTask = selectStage(taskView);
             dirty = false;
         }
-        return new Frame(phase, Math.max(0, (finished >= 0 ? finished : now) - started), opacity, taskView);
+        return new Frame(session, phase, Math.max(0, (finished >= 0 ? finished : now) - started), opacity, taskView, stageTask);
     }
 
-    public record Task(String label, String detail, int current, int total, boolean done) {
+    private static Task selectStage(List<Task> tasks) {
+        Task selected = null;
+        int highest = -1;
+        for (Task task : tasks) {
+            if (task.done()) continue;
+            int priority = switch (task.key()) {
+                case "chunks", "terrain" -> 3;
+                case "sync", "structures", "recipes" -> 2;
+                case "data", "connect" -> 1;
+                default -> 0;
+            };
+            if (priority > highest) {
+                highest = priority;
+                selected = task;
+            }
+        }
+        return selected;
+    }
+
+    public record Task(String key, String label, String detail, int current, int total, boolean done,
+                       long firstObservedMs, long lastChangedMs) {
+        public Task(String key, String label, String detail, int current, int total, boolean done) {
+            this(key, label, detail, current, total, done, 0, 0);
+        }
+
+        public Task(String label, String detail, int current, int total, boolean done) {
+            this(label, label, detail, current, total, done);
+        }
+
         public float fraction() { return done ? 1f : total <= 0 ? -1f : Math.max(0f, Math.min(1f, (float) current / total)); }
     }
 
-    public record Frame(Phase phase, long elapsedMs, float opacity, List<Task> tasks) {
+    public record Frame(long sessionId, Phase phase, long elapsedMs, float opacity, List<Task> tasks, Task stageTask) {
+        public Frame(Phase phase, long elapsedMs, float opacity, List<Task> tasks) {
+            this(0, phase, elapsedMs, opacity, tasks, selectStage(tasks));
+        }
+
         public Frame(boolean active, long elapsedMs, float opacity, List<Task> tasks) {
             this(active ? Phase.LOADING : Phase.IDLE, elapsedMs, opacity, tasks);
         }
 
         public boolean active() { return phase.waiting(); }
+
+        /** The active stage's own measuring unit. World work has no declared overall total. */
+        public float stageFraction() {
+            if (phase == Phase.COMPLETED) return 1;
+            return active() && stageTask != null ? stageTask.fraction() : -1;
+        }
+
+        public long stageElapsedMs() { return stageTask == null ? 0 : Math.max(0, elapsedMs - stageTask.firstObservedMs()); }
 
         /** Weighted count ratio. Unknown active work leaves the aggregate indeterminate. */
         public float fraction() {

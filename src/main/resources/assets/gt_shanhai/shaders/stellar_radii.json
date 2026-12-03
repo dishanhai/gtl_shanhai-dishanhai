@@ -1,0 +1,42 @@
+{
+  "legacy": {
+    "physicalRadius": 1250000, "displayRatio": 0.84, "chromosphereRatio": 0.017,
+    "prominenceRatio": 0.22, "radiationRatio": 2.40, "perturbation": 0.0025, "perturbationPeriod": 370
+  },
+  "red_dwarf": {
+    "physicalRadius": 175000, "displayRatio": 0.35, "chromosphereRatio": 0.016,
+    "prominenceRatio": 0.30, "radiationRatio": 2.24, "perturbation": 0.0035, "perturbationPeriod": 184
+  },
+  "yellow_dwarf": {
+    "physicalRadius": 695700, "displayRatio": 0.46, "chromosphereRatio": 0.017,
+    "prominenceRatio": 0.31, "radiationRatio": 2.65, "perturbation": 0.0025, "perturbationPeriod": 310
+  },
+  "white_main_sequence": {
+    "physicalRadius": 1400000, "displayRatio": 0.54, "chromosphereRatio": 0.015,
+    "prominenceRatio": 0.20, "radiationRatio": 2.75, "perturbation": 0.0015, "perturbationPeriod": 390
+  },
+  "blue_giant": {
+    "physicalRadius": 5600000, "displayRatio": 0.64, "chromosphereRatio": 0.016,
+    "prominenceRatio": 0.11, "radiationRatio": 2.96, "perturbation": 0.0018, "perturbationPeriod": 260
+  },
+  "red_supergiant": {
+    "physicalRadius": 470000000, "displayRatio": 0.78, "chromosphereRatio": 0.027,
+    "prominenceRatio": 0.28, "radiationRatio": 2.74, "perturbation": 0.027, "perturbationPeriod": 820
+  },
+  "blue_supergiant": {
+    "physicalRadius": 23500000, "displayRatio": 0.73, "chromosphereRatio": 0.023,
+    "prominenceRatio": 0.08, "radiationRatio": 3.22, "perturbation": 0.0023, "perturbationPeriod": 330
+  },
+  "supermassive": {
+    "physicalRadius": 31000000, "displayRatio": 0.83, "chromosphereRatio": 0.028,
+    "prominenceRatio": 0.25, "radiationRatio": 3.35, "perturbation": 0.014, "perturbationPeriod": 215
+  },
+  "universal_source": {
+    "physicalRadius": 125000000, "displayRatio": 0.88, "chromosphereRatio": 0.021,
+    "prominenceRatio": 0.24, "radiationRatio": 3.23, "perturbation": 0.0017, "perturbationPeriod": 970
+  },
+  "artificial": {
+    "physicalRadius": 1250000, "displayRatio": 0.72, "chromosphereRatio": 0.020,
+    "prominenceRatio": 0.21, "radiationRatio": 2.55, "perturbation": 0.0020, "perturbationPeriod": 450
+  }
+}

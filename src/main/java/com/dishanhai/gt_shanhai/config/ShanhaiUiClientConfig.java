@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.config;
 
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterBootTimeline;
+import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipTypes.Density;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 import java.util.List;
@@ -9,18 +10,32 @@ import java.util.EnumMap;
 /** 山海：本機 UI 外觀偏好。 */
 public final class ShanhaiUiClientConfig {
     public static final ForgeConfigSpec SPEC;
+    private static final ForgeConfigSpec.BooleanValue THIRD_PARTY_TOOLTIPS, TOOLTIP_ANIMATION;
+    private static final ForgeConfigSpec.EnumValue<Density> TOOLTIP_DENSITY;
     private static final ForgeConfigSpec.BooleanValue CLEAR_GLASS, STELLAR_GLASS;
     private static final ForgeConfigSpec.EnumValue<StarLifterMotion> STAR_LIFTER_MOTION;
     private static final ForgeConfigSpec.IntValue STAR_LIFTER_TOOLTIP_BOOT;
     private static final ForgeConfigSpec.EnumValue<StarLifterEntrance> STAR_LIFTER_ENTRANCE;
     private static final ForgeConfigSpec.EnumValue<StarLifterLight> STAR_LIFTER_LIGHT;
     private static final ForgeConfigSpec.EnumValue<StarLifterFxQuality> STAR_LIFTER_FX_QUALITY;
+    private static final ForgeConfigSpec.EnumValue<StellarBackgroundQuality> STELLAR_BACKGROUND_QUALITY;
+    private static final ForgeConfigSpec.BooleanValue STELLAR_BACKGROUND_REDUCED;
     private static final ForgeConfigSpec.BooleanValue MATERIAL_MOTION, MATERIAL_UPGRADE, MATERIAL_DISTORTION;
     private static final ForgeConfigSpec.DoubleValue MATERIAL_GLOW, MATERIAL_SPEED;
     private static final ForgeConfigSpec.EnumValue<StarLifterMaterialQuality> MATERIAL_QUALITY;
-    private static final ForgeConfigSpec.BooleanValue STAR_LIFTER_INVENTORY;
+    private static final ForgeConfigSpec.BooleanValue STAR_LIFTER_INVENTORY, STAR_LIFTER_WORKBENCH_INVENTORY;
+    private static final ForgeConfigSpec.EnumValue<WorkbenchMode> WORKBENCH_MODE;
+    private static final ForgeConfigSpec.EnumValue<WorkbenchNavigation> WORKBENCH_NAVIGATION;
+    private static final ForgeConfigSpec.IntValue WORKBENCH_INSPECTOR_WIDTH;
+    private static final ForgeConfigSpec.ConfigValue<String> WORKBENCH_PAGE_LAYOUTS;
     private static final ForgeConfigSpec.EnumValue<ResearchQuality> RESEARCH_QUALITY;
-    private static final ForgeConfigSpec.DoubleValue RESEARCH_VOLUME, RESEARCH_MOTION, ENGINEERING_VOLUME;
+    private static final ForgeConfigSpec.DoubleValue RESEARCH_VOLUME, RESEARCH_MOTION, ENGINEERING_VOLUME, GUIXU_VOLUME;
+    private static final ForgeConfigSpec.EnumValue<GuixuRenderProfile> GUIXU_RENDER_PROFILE;
+    private static final ForgeConfigSpec.BooleanValue GUIXU_MEMORIAL_MUTED, GUIXU_MEMORIAL_BACKDROP;
+    private static final ForgeConfigSpec.IntValue GUIXU_MEMORIAL_TEXT_SCALE;
+    private static final ForgeConfigSpec.DoubleValue GUIXU_MEMORIAL_LINES, GUIXU_MEMORIAL_LIGHT, GUIXU_MEMORIAL_HALO,
+            GUIXU_MEMORIAL_MUSIC, GUIXU_MEMORIAL_EFFECTS;
+    private static final ForgeConfigSpec.EnumValue<GuixuMemorialQuality> GUIXU_MEMORIAL_QUALITY;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> RESEARCH_FAVORITES;
     private static final ForgeConfigSpec.EnumValue<ArchiveQuality> ARCHIVE_QUALITY;
     private static final ForgeConfigSpec.IntValue KNOWLEDGE_HOLD;
@@ -44,12 +59,20 @@ public final class ShanhaiUiClientConfig {
     private static final ForgeConfigSpec.EnumValue<NexusOpening> NEXUS_OPENING;
     private static final ForgeConfigSpec.IntValue NEXUS_VECTOR, NEXUS_BLUR, NEXUS_VOLUME;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> NEXUS_ACCOUNTS;
+    private static final ForgeConfigSpec.BooleanValue DECLARATION_AUTOPLAY;
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> DECLARATION_VISITS;
     private record LayoutPanes(ForgeConfigSpec.IntValue navigation, ForgeConfigSpec.IntValue inspector) {}
     private static final EnumMap<KnowledgeLayout, LayoutPanes> LAYOUT_PANES = new EnumMap<>(KnowledgeLayout.class);
     private static final ForgeConfigSpec.BooleanValue KNOWLEDGE_CONTENTS, KNOWLEDGE_COMPACT;
+    private static final ForgeConfigSpec.BooleanValue HUMANISTIC_PROMPTS;
+    static final CultureDisplayConfig CULTURE;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> KNOWLEDGE_FAVORITES, KNOWLEDGE_HISTORY,
             KNOWLEDGE_DEFAULTS, KNOWLEDGE_READING_OFFSETS;
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> PRODUCT_FAVORITES, PRODUCT_HISTORY;
+
+    public static boolean thirdPartyTooltips() { return SPEC.isLoaded() && THIRD_PARTY_TOOLTIPS.get(); }
+    public static boolean tooltipAnimation() { return !SPEC.isLoaded() || TOOLTIP_ANIMATION.get(); }
+    public static Density tooltipDensity() { return SPEC.isLoaded() ? TOOLTIP_DENSITY.get() : Density.ENGINEERING; }
 
     public enum KnowledgeWorldKey { BINDING, SHIFT_D, D }
     public enum KnowledgeHintMode { FULL, MINIMAL, HOLD_ONLY, HIDDEN }
@@ -58,6 +81,24 @@ public final class ShanhaiUiClientConfig {
     public enum KnowledgeWidth { AUTO, READING, STANDARD, WIDE, FULL_WIDTH }
     public enum KnowledgeMotion { OFF, REDUCED, BALANCED, IMMERSIVE }
     public enum NexusOpening { AUTO, FULL, QUICK, OFF }
+    public enum GuixuMemorialQuality { LOW, MEDIUM, HIGH, AUTO, STATIC }
+
+    public enum GuixuRenderProfile {
+        FULL(true, true, true), BALANCED(true, false, true), LOW(true, false, true), PERFORMANCE(false, false, true),
+        LOW_MOTION(true, false, false);
+
+        private final boolean backdrop, animateBackdrop, animateControls;
+
+        GuixuRenderProfile(boolean backdrop, boolean animateBackdrop, boolean animateControls) {
+            this.backdrop = backdrop;
+            this.animateBackdrop = animateBackdrop;
+            this.animateControls = animateControls;
+        }
+
+        public boolean hasBackdrop() { return backdrop; }
+        public boolean animatesBackdrop() { return animateBackdrop; }
+        public boolean animatesControls() { return animateControls; }
+    }
 
     public static NexusOpening nexusOpening() { return NEXUS_OPENING.get(); }
     public static void setNexusOpening(NexusOpening value) { NEXUS_OPENING.set(value); }
@@ -69,6 +110,22 @@ public final class ShanhaiUiClientConfig {
     public static void setNexusVolume(int value) { NEXUS_VOLUME.set(value); }
     public static List<String> nexusAccounts() { return List.copyOf(NEXUS_ACCOUNTS.get()); }
     public static void setNexusAccounts(List<String> values) { NEXUS_ACCOUNTS.set(List.copyOf(values)); }
+    public static boolean declarationAutoplay() { return !SPEC.isLoaded() || DECLARATION_AUTOPLAY.get(); }
+    public static void setDeclarationAutoplay(boolean value) {
+        DECLARATION_AUTOPLAY.set(value);
+        SPEC.save();
+    }
+    public static boolean recordDeclarationFirstVisit(String account) {
+        if (!SPEC.isLoaded()) return false;
+        var visits = DECLARATION_VISITS.get();
+        if (visits.contains(account)) return false;
+        var updated = new java.util.ArrayList<String>(visits.size() + 1);
+        updated.add(account);
+        updated.addAll(visits);
+        DECLARATION_VISITS.set(List.copyOf(updated));
+        SPEC.save();
+        return true;
+    }
 
     public static final int DEFAULT_READING_ZOOM = 100;
     public static final int MIN_READING_ZOOM = 70;
@@ -140,6 +197,8 @@ public final class ShanhaiUiClientConfig {
     public static void setKnowledgeContents(boolean value) { KNOWLEDGE_CONTENTS.set(value); }
     public static boolean knowledgeCompact() { return KNOWLEDGE_COMPACT.get(); }
     public static void setKnowledgeCompact(boolean value) { KNOWLEDGE_COMPACT.set(value); }
+    public static boolean humanisticPrompts() { return !SPEC.isLoaded() || HUMANISTIC_PROMPTS.get(); }
+    public static void setHumanisticPrompts(boolean value) { HUMANISTIC_PROMPTS.set(value); }
     public static boolean knowledgeBindingMigrated() { return KNOWLEDGE_BINDING_MIGRATED.get(); }
     public static void finishKnowledgeBindingMigration() {
         KNOWLEDGE_WORLD_KEY.set(KnowledgeWorldKey.BINDING);
@@ -211,6 +270,64 @@ public final class ShanhaiUiClientConfig {
 
     public static float researchVolume() { return RESEARCH_VOLUME.get().floatValue(); }
     public static float engineeringVolume() { return ENGINEERING_VOLUME.get().floatValue(); }
+
+    public static void setEngineeringVolume(double volume) {
+        ENGINEERING_VOLUME.set(Math.clamp(volume, 0, 1));
+        SPEC.save();
+    }
+    public static float guixuVolume() { return GUIXU_VOLUME.get().floatValue(); }
+    public static GuixuRenderProfile guixuRenderProfile() { return GUIXU_RENDER_PROFILE.get(); }
+
+    public static void cycleGuixuRenderProfile() {
+        var profiles = GuixuRenderProfile.values();
+        GUIXU_RENDER_PROFILE.set(profiles[(guixuRenderProfile().ordinal() + 1) % profiles.length]);
+        SPEC.save();
+    }
+    public static boolean guixuMemorialMuted() { return SPEC.isLoaded() && GUIXU_MEMORIAL_MUTED.get(); }
+    public static void setGuixuMemorialMuted(boolean value) {
+        GUIXU_MEMORIAL_MUTED.set(value);
+        SPEC.save();
+    }
+    public static boolean guixuMemorialBackdrop() { return !SPEC.isLoaded() || GUIXU_MEMORIAL_BACKDROP.get(); }
+    public static void setGuixuMemorialBackdrop(boolean value) {
+        GUIXU_MEMORIAL_BACKDROP.set(value);
+        SPEC.save();
+    }
+    public static int guixuMemorialTextScale() { return SPEC.isLoaded() ? GUIXU_MEMORIAL_TEXT_SCALE.get() : 100; }
+    public static void setGuixuMemorialTextScale(int percent) {
+        GUIXU_MEMORIAL_TEXT_SCALE.set(percent);
+        SPEC.save();
+    }
+    public static GuixuMemorialQuality guixuMemorialQuality() {
+        return SPEC.isLoaded() ? GUIXU_MEMORIAL_QUALITY.get() : GuixuMemorialQuality.AUTO;
+    }
+    public static void setGuixuMemorialQuality(GuixuMemorialQuality quality) {
+        GUIXU_MEMORIAL_QUALITY.set(quality);
+        SPEC.save();
+    }
+    public static double guixuMemorialLineSpacing() { return SPEC.isLoaded() ? GUIXU_MEMORIAL_LINES.get() : 1.7; }
+    public static double guixuMemorialLight() { return SPEC.isLoaded() ? GUIXU_MEMORIAL_LIGHT.get() : 1; }
+    public static double guixuMemorialHalo() { return SPEC.isLoaded() ? GUIXU_MEMORIAL_HALO.get() : 1; }
+    public static double guixuMemorialMusic() { return SPEC.isLoaded() ? GUIXU_MEMORIAL_MUSIC.get() : 1; }
+    public static double guixuMemorialEffects() { return SPEC.isLoaded() ? GUIXU_MEMORIAL_EFFECTS.get() : .5; }
+    public static void cycleGuixuMemorialLineSpacing() {
+        double current = GUIXU_MEMORIAL_LINES.get();
+        GUIXU_MEMORIAL_LINES.set(current >= 1.85 ? 1.55 : Math.min(1.85, current + .15));
+        SPEC.save();
+    }
+    public static void cycleGuixuMemorialLight() { cycleMemorialVolume(GUIXU_MEMORIAL_LIGHT); }
+    public static void cycleGuixuMemorialHalo() { cycleMemorialVolume(GUIXU_MEMORIAL_HALO); }
+    public static void cycleGuixuMemorialMusic() { cycleMemorialVolume(GUIXU_MEMORIAL_MUSIC); }
+    public static void cycleGuixuMemorialEffects() { cycleMemorialVolume(GUIXU_MEMORIAL_EFFECTS); }
+
+    private static void cycleMemorialVolume(ForgeConfigSpec.DoubleValue setting) {
+        setting.set(nextQuarter(setting.get()));
+        SPEC.save();
+    }
+    public static void cycleGuixuVolume() {
+        GUIXU_VOLUME.set(nextQuarter(GUIXU_VOLUME.get()));
+        SPEC.save();
+    }
 
     public static void cycleEngineeringVolume() {
         ENGINEERING_VOLUME.set(nextQuarter(ENGINEERING_VOLUME.get()));
@@ -297,6 +414,106 @@ public final class ShanhaiUiClientConfig {
         public static StarLifterFxQuality current() { return STAR_LIFTER_FX_QUALITY.get(); }
     }
 
+    public enum WorkbenchEffect {
+        VECTOR_MOTION(true), POINTER_REFLECTION(true), BUTTON_ELASTICITY(true), SCENE_RESPONSE(true),
+        GLASS_REFRACTION(true), HIGH_CONTRAST(false);
+
+        private final boolean initial;
+        private ForgeConfigSpec.BooleanValue value;
+
+        WorkbenchEffect(boolean initial) { this.initial = initial; }
+
+        public boolean enabled() { return value.get(); }
+
+        public void toggle() {
+            value.set(!enabled());
+            SPEC.save();
+        }
+    }
+
+    public enum StellarBackgroundQuality {
+        MINIMAL, LOW, MEDIUM, HIGH, ULTRA, ADAPTIVE;
+
+        public static StellarBackgroundQuality current() { return STELLAR_BACKGROUND_QUALITY.get(); }
+
+        public static void set(StellarBackgroundQuality quality) {
+            STELLAR_BACKGROUND_QUALITY.set(quality);
+            SPEC.save();
+        }
+    }
+
+    public static boolean stellarBackgroundReducedMotion() { return STELLAR_BACKGROUND_REDUCED.get(); }
+
+    public enum WorkbenchMode {
+        STANDARD, IMMERSIVE, PROFESSIONAL;
+
+        public static WorkbenchMode current() { return WORKBENCH_MODE.get(); }
+
+        public void save() {
+            WORKBENCH_MODE.set(this);
+            SPEC.save();
+        }
+    }
+
+    public enum WorkbenchNavigation {
+        AUTO, EXPANDED, COMPACT;
+
+        public static WorkbenchNavigation current() { return WORKBENCH_NAVIGATION.get(); }
+
+        public void save() {
+            WORKBENCH_NAVIGATION.set(this);
+            SPEC.save();
+        }
+    }
+
+    public enum StellarSceneOption {
+        BLUR(0, 50, 100, 150), DENSITY(75, 100, 125), ZOOM(75, 100, 125, 150),
+        STELLAR_SIZE(55, 75, 100), FRAME_CAP(0, 20, 30, 60), BLOOM(0, 1),
+        BRIGHTNESS(30, 60, 80, 100, 125), RING_FRAMING(0, 25, 50, 75, 100),
+        ANIMATION(0, 25, 50, 75, 100), INVENTORY_DENSITY(80, 100, 125, 150);
+
+        private final int[] choices;
+        private ForgeConfigSpec.IntValue value;
+        private Integer preview;
+
+        StellarSceneOption(int... choices) { this.choices = choices; }
+
+        public int current() { return preview == null ? value.get() : preview; }
+        public int minimum() { return choices[0]; }
+        public int maximum() { return choices[choices.length - 1]; }
+
+        public void preview(int selected) { preview = selected; }
+        public void cancelPreview() { preview = null; }
+
+        public void save(int selected) {
+            cancelPreview();
+            value.set(selected);
+            SPEC.save();
+        }
+
+        public void cycle() {
+            int current = current();
+            for (int choice : choices) {
+                if (choice > current) {
+                    value.set(choice);
+                    SPEC.save();
+                    return;
+                }
+            }
+            value.set(choices[0]);
+            SPEC.save();
+        }
+
+        private void define(ForgeConfigSpec.Builder builder, String key, int initial) {
+            value = builder.defineInRange(key, initial, choices[0], choices[choices.length - 1]);
+        }
+    }
+
+    public static void setStellarBackgroundReducedMotion(boolean reduced) {
+        STELLAR_BACKGROUND_REDUCED.set(reduced);
+        SPEC.save();
+    }
+
     public enum StarLifterMaterialQuality { OFF, LOW, MEDIUM, HIGH, ULTRA }
 
     public static boolean starLifterMaterialMotion() { return MATERIAL_MOTION.get(); }
@@ -312,6 +529,11 @@ public final class ShanhaiUiClientConfig {
         private ForgeConfigSpec.BooleanValue value;
 
         public boolean enabled() { return value.get(); }
+
+        public void toggle() {
+            value.set(!enabled());
+            SPEC.save();
+        }
     }
 
     public enum StellarHudMode {
@@ -374,6 +596,11 @@ public final class ShanhaiUiClientConfig {
 
     static {
         var builder = new ForgeConfigSpec.Builder();
+        builder.push("tooltip");
+        THIRD_PARTY_TOOLTIPS = builder.define("styleThirdParty", false);
+        TOOLTIP_ANIMATION = builder.define("animation", true);
+        TOOLTIP_DENSITY = builder.defineEnum("maximumDensity", Density.ENGINEERING);
+        builder.pop();
         builder.push("knowledge");
         KNOWLEDGE_HOLD = builder.defineInRange("holdMillis", 450, 150, 2000);
         KNOWLEDGE_WORLD_KEY = builder.defineEnum("worldKey", KnowledgeWorldKey.BINDING);
@@ -398,8 +625,11 @@ public final class ShanhaiUiClientConfig {
         NEXUS_BLUR = builder.defineInRange("nexusBlurPercent", 25, 0, 100);
         NEXUS_VOLUME = builder.defineInRange("nexusVolumePercent", 45, 0, 100);
         NEXUS_ACCOUNTS = builder.defineListAllowEmpty(List.of("nexusAccounts"), List.of(), value -> value instanceof String);
+        DECLARATION_AUTOPLAY = builder.define("declarationAutoplay", true);
+        DECLARATION_VISITS = builder.defineListAllowEmpty(List.of("declarationVisits"), List.of(), value -> value instanceof String);
         KNOWLEDGE_CONTENTS = builder.define("contentsOpen", true);
         KNOWLEDGE_COMPACT = builder.define("compactNavigation", false);
+        HUMANISTIC_PROMPTS = builder.define("humanisticPrompts", true);
         KNOWLEDGE_UI_SCALE = builder.defineInRange("interfaceScalePercent", 100, 100, 150);
         KNOWLEDGE_READING_ZOOM = builder.defineInRange("readingZoomPercent", DEFAULT_READING_ZOOM, MIN_READING_ZOOM, MAX_READING_ZOOM);
         KNOWLEDGE_LINE_SPACING = builder.defineInRange("lineSpacing", 4, 0, 12);
@@ -444,7 +674,29 @@ public final class ShanhaiUiClientConfig {
         STAR_LIFTER_ENTRANCE = builder.defineEnum("entrance", StarLifterEntrance.FIRST);
         STAR_LIFTER_LIGHT = builder.defineEnum("observationLight", StarLifterLight.NORMAL);
         STAR_LIFTER_INVENTORY = builder.define("inventoryExpanded", true);
+        STAR_LIFTER_WORKBENCH_INVENTORY = builder.define("workbenchInventoryPinned", false);
+        WORKBENCH_MODE = builder.defineEnum("workbenchMode", WorkbenchMode.STANDARD);
+        WORKBENCH_NAVIGATION = builder.defineEnum("workbenchNavigation", WorkbenchNavigation.AUTO);
+        WORKBENCH_INSPECTOR_WIDTH = builder.defineInRange("workbenchInspectorWidth", 0, 0, 520);
+        WORKBENCH_PAGE_LAYOUTS = builder.define("workbenchPageLayouts", "");
         STAR_LIFTER_FX_QUALITY = builder.defineEnum("effectsQuality", StarLifterFxQuality.ADAPTIVE);
+        builder.push("background");
+        STELLAR_BACKGROUND_QUALITY = builder.defineEnum("quality", StellarBackgroundQuality.ADAPTIVE);
+        STELLAR_BACKGROUND_REDUCED = builder.define("reducedMotion", false);
+        for (var option : WorkbenchEffect.values()) {
+            option.value = builder.define("workbench." + option.name().toLowerCase(java.util.Locale.ROOT), option.initial);
+        }
+        StellarSceneOption.BLUR.define(builder, "glassBlur", 100);
+        StellarSceneOption.DENSITY.define(builder, "glassDensity", 100);
+        StellarSceneOption.ZOOM.define(builder, "sceneZoom", 100);
+        StellarSceneOption.STELLAR_SIZE.define(builder, "stellarSize", 100);
+        StellarSceneOption.FRAME_CAP.define(builder, "sceneFps", 0);
+        StellarSceneOption.BLOOM.define(builder, "sceneBloom", 1);
+        StellarSceneOption.BRIGHTNESS.define(builder, "sceneBrightness", 100);
+        StellarSceneOption.RING_FRAMING.define(builder, "sceneRingFraming", 50);
+        StellarSceneOption.ANIMATION.define(builder, "sceneAnimation", 100);
+        StellarSceneOption.INVENTORY_DENSITY.define(builder, "inventoryGlassDensity", 100);
+        builder.pop();
         builder.push("materials");
         MATERIAL_MOTION = builder.define("dynamic", true);
         MATERIAL_UPGRADE = builder.define("upgradeTransition", true);
@@ -454,6 +706,17 @@ public final class ShanhaiUiClientConfig {
         MATERIAL_QUALITY = builder.defineEnum("animationQuality", StarLifterMaterialQuality.HIGH);
         builder.pop();
         ENGINEERING_VOLUME = builder.defineInRange("engineeringVolume", 0.75, 0.0, 1.0);
+        GUIXU_VOLUME = builder.defineInRange("guixuVolume", 0.75, 0.0, 1.0);
+        GUIXU_RENDER_PROFILE = builder.defineEnum("guixuRenderProfile", GuixuRenderProfile.BALANCED);
+        GUIXU_MEMORIAL_MUTED = builder.define("guixuMemorialMuted", false);
+        GUIXU_MEMORIAL_BACKDROP = builder.define("guixuMemorialBackdrop", true);
+        GUIXU_MEMORIAL_TEXT_SCALE = builder.defineInRange("guixuMemorialTextScalePercent", 100, 85, 135);
+        GUIXU_MEMORIAL_QUALITY = builder.defineEnum("guixuMemorialQuality", GuixuMemorialQuality.AUTO);
+        GUIXU_MEMORIAL_LINES = builder.defineInRange("guixuMemorialLineSpacing", 1.7, 1.55, 1.85);
+        GUIXU_MEMORIAL_LIGHT = builder.defineInRange("guixuMemorialBackgroundLight", 1.0, 0.0, 1.0);
+        GUIXU_MEMORIAL_HALO = builder.defineInRange("guixuMemorialHalo", 1.0, 0.0, 1.0);
+        GUIXU_MEMORIAL_MUSIC = builder.defineInRange("guixuMemorialMusicVolume", 1.0, 0.0, 1.0);
+        GUIXU_MEMORIAL_EFFECTS = builder.defineInRange("guixuMemorialEffectsVolume", 0.5, 0.0, 1.0);
         builder.push("research");
         RESEARCH_QUALITY = builder.defineEnum("quality", ResearchQuality.AUTO);
         RESEARCH_VOLUME = builder.defineInRange("volume", 0.65, 0.0, 1.0);
@@ -495,12 +758,93 @@ public final class ShanhaiUiClientConfig {
         builder.pop();
         builder.pop();
         builder.pop();
+        CULTURE = new CultureDisplayConfig(builder);
         SPEC = builder.build();
     }
 
     private ShanhaiUiClientConfig() {}
 
     public static boolean starLifterInventoryExpanded() { return STAR_LIFTER_INVENTORY.get(); }
+
+    public static boolean starLifterWorkbenchInventoryPinned() { return STAR_LIFTER_WORKBENCH_INVENTORY.get(); }
+    public static int workbenchInspectorWidth() { return WORKBENCH_INSPECTOR_WIDTH.get(); }
+    public static String workbenchPageLayouts() { return WORKBENCH_PAGE_LAYOUTS.get(); }
+
+    public static void saveWorkbenchInspectorWidth(int width) {
+        WORKBENCH_INSPECTOR_WIDTH.set(width);
+        SPEC.save();
+    }
+
+    public static void saveWorkbenchPageLayouts(String layouts) {
+        WORKBENCH_PAGE_LAYOUTS.set(layouts);
+        SPEC.save();
+    }
+
+    public static void setStarLifterWorkbenchInventoryPinned(boolean pinned) {
+        STAR_LIFTER_WORKBENCH_INVENTORY.set(pinned);
+        SPEC.save();
+    }
+
+    public static void applyStarLifterWorkbenchPreset(int level) {
+        STAR_LIFTER_FX_QUALITY.set(switch (level) {
+            case 0 -> StarLifterFxQuality.LOW;
+            case 1 -> StarLifterFxQuality.MEDIUM;
+            case 2 -> StarLifterFxQuality.HIGH;
+            case 3 -> StarLifterFxQuality.ULTRA;
+            default -> StarLifterFxQuality.ADAPTIVE;
+        });
+        STELLAR_BACKGROUND_QUALITY.set(switch (level) {
+            case 0 -> StellarBackgroundQuality.LOW;
+            case 1 -> StellarBackgroundQuality.MEDIUM;
+            case 2 -> StellarBackgroundQuality.HIGH;
+            case 3 -> StellarBackgroundQuality.ULTRA;
+            default -> StellarBackgroundQuality.ADAPTIVE;
+        });
+        if (level < 4) {
+            STAR_LIFTER_MOTION.set(level == 0 ? StarLifterMotion.MINIMAL : level == 3 ? StarLifterMotion.FULL : StarLifterMotion.STANDARD);
+            MATERIAL_QUALITY.set(StarLifterMaterialQuality.values()[level + 1]);
+            StellarSceneOption.BLUR.value.set(level == 0 ? 50 : level == 3 ? 150 : 100);
+            StellarSceneOption.BLOOM.value.set(level == 0 ? 0 : 1);
+            StellarSceneOption.FRAME_CAP.value.set(level == 0 ? 30 : 0);
+        }
+        SPEC.save();
+    }
+
+    public static void resetStarLifterWorkbenchSettings(int group) {
+        switch (group) {
+            case 0 -> {
+                reset(STAR_LIFTER_ENTRANCE);
+                reset(STAR_LIFTER_WORKBENCH_INVENTORY);
+                reset(WORKBENCH_MODE);
+                reset(WORKBENCH_NAVIGATION);
+                reset(WORKBENCH_INSPECTOR_WIDTH);
+                reset(WORKBENCH_PAGE_LAYOUTS);
+            }
+            case 1 -> { reset(StarLifterVisual.PREVIEW.value); reset(StarLifterVisual.PREVIEW_MOTION.value); reset(STAR_LIFTER_LIGHT); }
+            case 2 -> {
+                reset(StarLifterVisual.WORLD_STELLAR_EFFECT.value);
+                reset(StarLifterVisual.WORLD_COLLECTORS.value);
+                reset(StarLifterVisual.WORLD_DETAIL.value);
+            }
+            case 3 -> { for (var option : StarLifterFx.values()) reset(option.value); }
+            case 4 -> {
+                reset(STELLAR_BACKGROUND_QUALITY);
+                reset(STELLAR_BACKGROUND_REDUCED);
+                for (var option : StellarSceneOption.values()) reset(option.value);
+            }
+            case 5 -> {
+                reset(STAR_LIFTER_MOTION);
+                reset(StarLifterVisual.TERMINAL_MOTION.value);
+                for (var option : WorkbenchEffect.values()) reset(option.value);
+            }
+            case 6 -> reset(ENGINEERING_VOLUME);
+            case 7 -> { reset(STAR_LIFTER_FX_QUALITY); reset(MATERIAL_QUALITY); }
+            default -> throw new IllegalArgumentException("Unknown Star Lifter workbench settings group: " + group);
+        }
+        SPEC.save();
+    }
+
+    private static <T> void reset(ForgeConfigSpec.ConfigValue<T> setting) { setting.set(setting.getDefault()); }
 
     public static void setStarLifterInventoryExpanded(boolean expanded) {
         STAR_LIFTER_INVENTORY.set(expanded);

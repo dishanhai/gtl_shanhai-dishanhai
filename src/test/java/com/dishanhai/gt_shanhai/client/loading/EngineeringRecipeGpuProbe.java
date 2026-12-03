@@ -159,6 +159,15 @@ public final class EngineeringRecipeGpuProbe {
             measure("4k-adaptive-low", uniforms, ultra, ultra, 6, report);
             measure("primordial-1080p", uniforms, full, full, 7, report);
             measure("primordial-4k-low", uniforms, ultra, ultra, 8, report);
+            measure("guixu-previous-kerr-1080p", uniforms, full, full, 9, report);
+            measure("guixu-decompression-1080p", uniforms, full, full, 10, report);
+            measure("guixu-extraction-1080p", uniforms, full, full, 11, report);
+            measure("guixu-paradigm-1080p", uniforms, full, full, 12, report);
+            for (int scene = 5; scene <= 7; scene++) {
+                motion.sample(1800L + 1900L * scene, scene, null, true, 0, 0, .6f);
+                uniforms.draw(full, motion, 2, true, true, 1);
+                ImageIO.write(read(full.width, full.height), "png", REPORT.resolve("guixu-scene-" + scene + ".png").toFile());
+            }
             renderSamples(uniforms, regular, full, portrait, wide);
             renderStellarLayouts(uniforms, feedback);
             renderPrimordial(uniforms, full);
@@ -198,7 +207,8 @@ public final class EngineeringRecipeGpuProbe {
         try {
             for (int i = 0; i < FRAMES; i++) {
                 boolean alternate = i / 24 % 2 != 0;
-                int theme = scenario >= 7 ? 4 : scenario == 1 ? i / 23 % 4 : scenario % 4;
+                int theme = scenario >= 10 ? scenario - 5 : scenario == 9 ? 2 : scenario >= 7 ? 4
+                        : scenario == 1 ? i / 23 % 4 : scenario % 4;
                 long now = 1L + i * 16L + (scenario == 0 ? i / 78 * 1800L : 0);
                 long start = System.nanoTime();
                 motion.sample(now, theme, scenario == 1 && alternate ? "b" : "a", scenario == 5,

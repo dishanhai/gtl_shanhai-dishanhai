@@ -342,7 +342,9 @@ public final class DevContentExport {
     private static Map<String, String> loadZh(String namespace) {
         for (String lang : LANG_FILES) {
             String resource = "assets/" + namespace + "/lang/" + lang + ".json";
-            try (InputStream stream = DevContentExport.class.getClassLoader().getResourceAsStream(resource)) {
+            try (InputStream stream = namespace.equals("gt_shanhai")
+                    ? com.dishanhai.gt_shanhai.api.pack.TextAssetPack.openBuiltin("lang/" + lang + ".json")
+                    : DevContentExport.class.getClassLoader().getResourceAsStream(resource)) {
                 if (stream == null) continue;
                 JsonObject root = JsonParser.parseReader(
                         new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();

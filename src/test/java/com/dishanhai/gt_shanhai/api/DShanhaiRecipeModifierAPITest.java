@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.api;
 
+import com.dishanhai.gt_shanhai.common.recipe.editor.ShanhaiRecipeBase;
 import net.minecraftforge.fml.loading.FMLPaths;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class DShanhaiRecipeModifierAPITest {
@@ -18,6 +20,22 @@ public class DShanhaiRecipeModifierAPITest {
     @BeforeAll
     static void initializeForgePaths() {
         FMLPaths.loadAbsolutePaths(Path.of("build", "test-game-dir"));
+    }
+
+    @Test
+    void livePatchOnlyChangesRequestedFields() {
+        var base = ShanhaiRecipeBase.simple("gtceu:assembler", "gt_shanhai:fixture", 20, 32, 2);
+        var patched = DShanhaiRecipeModifierAPI.patchedRecipeBase(base, "{\"duration\":80,\"eut\":64}");
+        assertEquals(80, patched.duration());
+        assertEquals(64L, patched.eut());
+        assertEquals(20, base.duration());
+        assertEquals(base.inputs(), patched.inputs());
+        assertEquals(base.outputs(), patched.outputs());
+        assertEquals(base.recipeId(), patched.recipeId());
+        assertThrows(IllegalArgumentException.class, () -> DShanhaiRecipeModifierAPI.patchedRecipeBase(base,
+                "{\"recipeId\":\"gt_shanhai:other\"}"));
+        assertThrows(ArithmeticException.class, () -> DShanhaiRecipeModifierAPI.patchedRecipeBase(base,
+                "{\"duration\":2147483648}"));
     }
 
     @Test

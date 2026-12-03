@@ -1,0 +1,124 @@
+package com.dishanhai.gt_shanhai.common.machine.starlifter
+
+import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalPreview
+import com.dishanhai.gt_shanhai.client.renderer.preview.StellarBackgroundRenderer
+import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterMotion
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterVisual
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StellarSceneOption
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.WorkbenchEffect
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.util.Mth
+import net.minecraft.world.phys.Vec3
+import org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT
+import org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_MIDDLE
+import kotlin.math.exp
+
+/** Page composition follows the live model. The same camera space is used for optical sampling and picking. */
+internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalView) : AutoCloseable {
+    enum class Framing(val yaw: Float, val pitch: Float, val zoom: Float, val exposure: Float,
+                       val stellar: Float = 0f, val perspective: Float = 0f) {
+        OVERVIEW(0f, 0f, 1f, 1f), STAR(0f, 0f, 1.65f, 1f, .80f),
+        EXTRACTION(.20f, .22f, 1.08f, .79f), LINK(.71f, .28f, 1.28f, .58f, perspective = .25f),
+        DIAGNOSTIC(0f, 0f, 1f, .73f), POWER(-.28f, .38f, 1.18f, .48f),
+        RENDER(0f, 0f, 1.30f, .82f), NETWORK(.60f, .36f, 1.14f, .42f),
+    }
+
+    val glass = StellarSceneGlass()
+    private val sky = StellarBackgroundRenderer()
+    private val camera = StarLifterCamera()
+    private val pose = FloatArray(9)
+    private val goal = FloatArray(pose.size)
+    private var lastFrame = 0L
+    private var framing: Framing? = null
+    private var frozen: Pair<Double, Double>? = null
+    private var previousStage: StarLifterLifecycle.Stage? = null
+    private var previousSpectrum = -1
+    private var showingModel = false
+
+    fun draw(g: GuiGraphics, width: Int, height: Int, workspace: WorkbenchArea, mx: Int, my: Int,
+             partial: Float, tick: Double, now: Long, page: Framing, observer: StarLifterCamera?,
+             still: Boolean, reduced: Boolean, ring: Int, isolated: Boolean, separation: Float,
+             transparency: Float, standard: Boolean, fault: Vec3?, visual: StarLifterVisualState, heading: Float,
+             professional: Boolean, interactivePointer: Boolean, idleMillis: Long, panelsInteractive: Boolean) {
+        if (width <= 0 || height <= 0) return
+        val fit = observer ?: camera
+        fit.advance(now, reduced)
+        val manual = observer != null
+        val diagnostic = page == Framing.DIAGNOSTIC
+        // Forge sends off-screen mouse coordinates to the terminal while the archive covers it.
+        val pointerInScene = mx in 0 until width && my in 0 until height
+        val strength = if (still || fault != null || !pointerInScene) 0f
+            else StellarSceneOption.ANIMATION.current() / 100f * if (professional) .38f else 1f
+        val parallaxX = if (pointerInScene) (mx.toFloat() / width - .5f) * .042f * strength else 0f
+        val parallaxY = if (pointerInScene) (my.toFloat() / height - .5f) * .034f * strength else 0f
+        val showModel = terminal.workbenchSync().ready() && StarLifterVisual.PREVIEW.enabled()
+        val previewChanged = showingModel != showModel
+        if (previewChanged && !showModel) StarLifterTerminalPreview.closeFullscreen()
+        showingModel = showModel
+        val ringFraming = (StellarSceneOption.RING_FRAMING.current() - 50) / 50f
+        val framingScale = when (page) {
+            Framing.DIAGNOSTIC -> (minOf(workspace.width, workspace.height).toFloat() / minOf(width, height)).coerceIn(.05f, 1f)
+            Framing.RENDER -> minOf(workspace.width.toFloat() / width * 1.55f, workspace.height.toFloat() / height * 1.40f).coerceIn(.22f, 1f)
+            else -> 1f
+        }
+        goal[0] = (if (manual) fit.yaw() else page.yaw) + parallaxX
+        goal[1] = (if (manual) fit.pitch() else page.pitch) + parallaxY + if (diagnostic) 0f else ringFraming * .28f
+        goal[2] = fit.zoom() * page.zoom * framingScale * StellarSceneOption.ZOOM.current() / 100f
+        goal[3] = (workspace.x + workspace.width * .5f) / width - .5f + fit.panX() * workspace.width / width
+        goal[4] = (workspace.y + workspace.height * (if (diagnostic) .5f else .51f)) / height - .5f + fit.panY() * workspace.height / height
+        goal[5] = page.exposure * StellarSceneOption.BRIGHTNESS.current() / 100f * if (professional) .67f else 1f
+        goal[6] = page.stellar
+        goal[7] = if (diagnostic) 0f else (page.perspective + ringFraming * .22f).coerceAtLeast(0f)
+        goal[8] = if (diagnostic) .65f else .15f
+        val dragging = fit.owns(GLFW_MOUSE_BUTTON_LEFT) || fit.owns(GLFW_MOUSE_BUTTON_MIDDLE)
+        val blend = if (lastFrame == 0L || reduced || dragging) 1f else (1 - exp(-.012 * (now - lastFrame).coerceIn(0, 100))).toFloat()
+        for (i in pose.indices) pose[i] = Mth.lerp(blend, pose[i], goal[i])
+        lastFrame = now
+
+        val window = Minecraft.getInstance().window
+        val rank = sky.qualityRank(now, window.width * window.height.toLong())
+        val budget = when (rank) { 0, 1 -> 480_000; 2 -> 920_000; 3 -> 1_440_000; else -> 2_300_000 }
+        val quality = when (rank) { 0, 1 -> StarLifterMotion.MINIMAL; 2, 3 -> StarLifterMotion.STANDARD; else -> StarLifterMotion.FULL }
+        val aspect = width.toFloat() / height
+        val view = if (showModel) terminal.workbenchObservation(partial, fit, ring, false, isolated, aspect) else null
+        if (!still || !showModel) frozen = null
+        else if (view != null && frozen == null) frozen = view.ticks() to view.ringTicks()
+        val stage = visual.stage(tick)
+        val refresh = previewChanged || framing != page || previousStage != stage || previousSpectrum != visual.spectrum()
+        framing = page
+        previousStage = stage
+        previousSpectrum = visual.spectrum()
+        glass.appearance(mx.toFloat() / width, my.toFloat() / height,
+            panelsInteractive && mx in 0 until width && my in 0 until height && idleMillis < 5_000 &&
+                !reduced && WorkbenchEffect.POINTER_REFLECTION.enabled(), WorkbenchEffect.HIGH_CONTRAST.enabled(), now)
+        val cap = StellarSceneOption.FRAME_CAP.current()
+        val idleCap = if (idleMillis >= 180_000 && (cap == 0 || cap > 30)) 30 else cap
+        glass.drawScene(g, width, height, budget, StellarSceneOption.BLUR.current(), StellarSceneOption.DENSITY.current(),
+            rank >= 3 && WorkbenchEffect.GLASS_REFRACTION.enabled(), visual.spectrum(), visual.engineeringTier(), now, idleCap, refresh, true) {
+            g.fill(0, 0, width, height, StellarTerminalPresentation.SPACE)
+            sky.draw(g, 0, 0, width, height, mx, my, StellarBackgroundRenderer.Page.OBSERVATION, visual, tick, heading,
+                pose[5].coerceAtMost(1f), .88f, still, pose[8], StellarBackgroundRenderer.STARS or StellarBackgroundRenderer.NEBULA, rank, null, now)
+            if (view != null) {
+                val composed = view.workbench(pose[0], pose[1], pose[2], pose[3], pose[4], pose[6], pose[5], pose[7],
+                    frozen?.first ?: view.ticks(), frozen?.second ?: view.ringTicks(), quality)
+                    .structurePresentation(standard, separation, transparency)
+                val inside = workspace.contains(mx.toDouble(), my.toDouble())
+                StarLifterTerminalPreview.drawWorkbench(g, width, height, composed, fault,
+                    if (inside && manual && interactivePointer) mx.toFloat() / width else -1f, my.toFloat() / height,
+                    budget, StellarSceneOption.STELLAR_SIZE.current() / 100f, StellarSceneOption.BLOOM.current() != 0)
+            }
+        }
+        if (view != null) {
+            StarLifterTerminalPreview.drawWorkbenchDiagnostics(g, workspace.x, workspace.y, workspace.width, workspace.height)
+        }
+    }
+
+    override fun close() {
+        glass.close()
+        sky.close()
+        camera.close()
+        StarLifterTerminalPreview.closeFullscreen()
+    }
+}

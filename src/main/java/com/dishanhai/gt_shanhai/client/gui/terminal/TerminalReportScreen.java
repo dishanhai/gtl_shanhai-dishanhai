@@ -10,6 +10,7 @@ import com.dishanhai.gt_shanhai.client.gui.scaled.*;
 import com.dishanhai.sh_better_ui.client.blur.GaussBlur;
 import com.dishanhai.gt_shanhai.client.ShanhaiStructureHighlightClient;
 import com.dishanhai.gt_shanhai.client.gui.shop.ShopUiSounds;
+import com.dishanhai.gt_shanhai.client.personnel.PersonnelTraining;
 import com.dishanhai.gt_shanhai.network.ShanhaiStructureHighlightPacket;
 import com.dishanhai.gt_shanhai.network.StellarWarningDismissPacket;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalReport;
@@ -433,8 +434,13 @@ public final class TerminalReportScreen extends ScaledScreen {
                         ui.button(g, "exp." + rowIndex, bx, rowY + row.btnY(), w, btnH(), expandLabel(row), Math.max(1, w - 12), true, mx, my, null);
                         bx += w + BTN_GAP;
                     }
-                    if (row.boxable())
+                    if (row.boxable()) {
                         ui.button(g, "box." + rowIndex, bx, rowY + row.btnY(), btnW(boxLabel()), btnH(), boxLabel(), Math.max(1, btnW(boxLabel()) - 12), true, mx, my, null);
+                        if (appear >= .98f && isStructureFault(row.group())
+                                && "structure_fault".equals(PersonnelTraining.next())) {
+                            g.renderOutline(bx, rowY + row.btnY(), btnW(boxLabel()), btnH(), 0xff9de6ef);
+                        }
+                    }
                     if (row.group().dismissable())
                         ui.button(g, "dismiss." + rowIndex, dismissX(), rowY + row.btnY(), 18, btnH(),
                                 Component.literal("×"), 12, true, mx, my, null);
@@ -603,10 +609,23 @@ public final class TerminalReportScreen extends ScaledScreen {
         for (int i = 0; i < shown; i++) markers.add(new ShanhaiStructureHighlightPacket.Marker(positions.get(i), color));
         ShanhaiStructureHighlightClient.highlightAsync(mc.level.dimension(),
                 System.currentTimeMillis() + BOX_SECONDS * 1000L, Collections.unmodifiableList(markers));
+        if (shown > 0 && isStructureFault(group)) PersonnelTraining.observe("structure_fault");
         mc.player.displayClientMessage(shown < positions.size()
                 ? tr("boxes_capped", shown, positions.size(), BOX_SECONDS)
                 : tr("boxes_shown", shown, BOX_SECONDS), true);
         onClose();
+    }
+
+    private boolean isStructureFault(Group group) {
+        if (report.type() != ShanhaiTerminalReport.Type.SCAN
+                || !(report.categories().get(group.category()).label().getContents() instanceof TranslatableContents kind)) {
+            return false;
+        }
+        return switch (kind.getKey()) {
+            case PREFIX + "kind.place", PREFIX + "kind.replace", PREFIX + "kind.force_replace",
+                 PREFIX + "kind.blocked", PREFIX + "kind.manual" -> true;
+            default -> false;
+        };
     }
     private void dragTo(double my) {
         int range = Math.max(1, listHeight - thumbHeight());

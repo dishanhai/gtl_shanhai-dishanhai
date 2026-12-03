@@ -20,7 +20,7 @@ final class AetherophasicEngineLayout {
     final char controllerSymbol;
     final char hatchSymbol;
 
-    private AetherophasicEngineLayout(GTStructure structure) {
+    AetherophasicEngineLayout(GTStructure structure) {
         var root = structure.metadata();
         if (root.get("format_version").getAsInt() != 1) {
             throw new IllegalArgumentException("Unsupported aetherophasic structure format");

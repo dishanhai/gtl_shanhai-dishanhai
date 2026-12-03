@@ -40,7 +40,10 @@ public final class ShanhaiLoadingLayout {
         int width = Math.max(1, Math.min(760, guiWidth - margin * 2));
         int height = Math.max(1, Math.min(440, guiHeight - margin * 2));
         boolean side = showArtwork && guiWidth >= 370 && (long) guiWidth * 10 >= (long) guiHeight * 14;
-        if (side) width = Math.min(width, Math.max(215, Math.round(guiWidth * .46f)));
+        if (side) {
+            width = Math.min(width, Math.min(460, Math.max(215, Math.round(guiWidth * .38f))));
+            height = Math.min(height, Math.max(178, Math.round(guiHeight * .68f)));
+        }
         int x = side ? margin : (guiWidth - width) / 2, y = (guiHeight - height) / 2;
         int padding = width >= 560 ? 18 : 12;
         int rail = width >= 560 ? 128 : 0;

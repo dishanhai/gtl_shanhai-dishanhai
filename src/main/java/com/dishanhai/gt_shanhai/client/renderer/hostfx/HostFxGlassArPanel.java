@@ -1,6 +1,11 @@
 package com.dishanhai.gt_shanhai.client.renderer.hostfx;
 
+import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuMonitorWall;
+import com.dishanhai.gt_shanhai.config.GuixuClientConfig.MonitorLayout;
+
 import java.util.Locale;
+
+import static com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuHostGeometry.RING_Y;
 
 /**
  * 归墟视界枢核 · <b>玻璃 AR 面板的版式（版式 C · 左侧图列 + 右侧运行信息栏）</b> —— 纯排版/几何，
@@ -82,20 +87,20 @@ public final class HostFxGlassArPanel {
     // ═══════════════════════════════════════════════════════════════════════════════════
 
     /** 玻璃墙所在生成器 x（单层）。 */
-    public static final int CELL_X = 64;
+    public static final int CELL_X = GuixuMonitorWall.CELL_X;
     /** 玻璃墙生成器 y 范围（4 层）。 */
-    public static final int CELL_Y0 = 21;
-    public static final int CELL_Y1 = 24;
+    public static final int CELL_Y0 = GuixuMonitorWall.CELL_Y0;
+    public static final int CELL_Y1 = GuixuMonitorWall.CELL_Y1;
     /** 玻璃墙生成器 z 范围（22 列）。 */
-    public static final int CELL_Z0 = -10;
-    public static final int CELL_Z1 = 11;
+    public static final int CELL_Z0 = GuixuMonitorWall.CELL_Z0;
+    public static final int CELL_Z1 = GuixuMonitorWall.CELL_Z1;
 
     // ═══════════════════════════════════════════════════════════════════════════════════
     //  本地坐标（= 生成器 − 环心格，见类注释）
     // ═══════════════════════════════════════════════════════════════════════════════════
 
     /** <b>朝环心那一面</b>的本地 x = 63.5（房间在 +X 那侧）。 */
-    public static final float FACE_LOCAL_X = 63.5F;
+    public static final float FACE_LOCAL_X = CELL_X - .5F;
     /** 山海：投影離玻璃外表面 0.12 格，顯示與觸控都在玻璃碰撞箱之前。 */
     public static final float TEXT_OFFSET = 0.120F;
     /**
@@ -107,11 +112,11 @@ public final class HostFxGlassArPanel {
      */
     public static final float GEOM_OFFSET = 0.012F;
     /** 窗口净高：[{@link #WALL_Y0}, {@link #WALL_Y1}]。 */
-    public static final float WALL_Y0 = 10.5F;
-    public static final float WALL_Y1 = 14.5F;
+    public static final float WALL_Y0 = CELL_Y0 - RING_Y - .5F;
+    public static final float WALL_Y1 = CELL_Y1 - RING_Y + .5F;
     /** 窗口净宽：[{@link #WALL_Z0}, {@link #WALL_Z1}]。 */
-    public static final float WALL_Z0 = -10.5F;
-    public static final float WALL_Z1 = 11.5F;
+    public static final float WALL_Z0 = CELL_Z0 - .5F;
+    public static final float WALL_Z1 = CELL_Z1 + .5F;
     /** 窗口中心（y = 12.5、z = 0.5）。 */
     public static final float CENTER_Y = (WALL_Y0 + WALL_Y1) * 0.5F;
     public static final float CENTER_Z = (WALL_Z0 + WALL_Z1) * 0.5F;
@@ -448,6 +453,15 @@ public final class HostFxGlassArPanel {
     }
 
     public static float faceOriginZ(int face) { return face == 0 ? WALL_Z1 : WALL_Z0; }
+
+    static float viewportInsetU(MonitorLayout layout) { return (1 - layout.widthScale) * WALL_W / 2; }
+    static float viewportInsetV(MonitorLayout layout) { return (1 - layout.heightScale) * WALL_H / 2; }
+
+    static float viewportZ(int face, MonitorLayout layout) {
+        return faceOriginZ(face) + (face == 0 ? -1 : 1) * viewportInsetU(layout);
+    }
+
+    static float viewportY(MonitorLayout layout) { return WALL_Y1 - viewportInsetV(layout); }
 
     public static float faceYaw(int face) { return face == 0 ? 90.0F : -90.0F; }
 

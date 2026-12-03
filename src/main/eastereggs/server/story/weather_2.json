@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "category": "narrative",
+  "department": "imagination_technology",
+  "rarity": "unique",
+  "pool": "story_weather",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_research",
+    "target": "experiment_completed"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.story.weather_2.title",
+    "content": "gt_shanhai.culture.event.story.weather_2.content",
+    "dismissible": true
+  },
+  "probability": 1.0,
+  "conditions": [
+    {
+      "type": "event_triggered",
+      "id": "gt_shanhai:story/weather_1"
+    },
+    {
+      "type": "attribute",
+      "key": "protocol",
+      "operator": "==",
+      "value": "energy"
+    }
+  ]
+}

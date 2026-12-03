@@ -24,6 +24,7 @@
     "FluidHelperTooltipMixin",
     "JEIAESearchPrefixMixin",
     "JEIGuiRuntimeGuardMixin",
+    "JEIStarLifterDisplayInputMixin",
     "JEICopyShortcutMixin",
     "JEIRecipeGuiInfinityCellMixin",
     "JeiCheatInputHandlerAccessor",

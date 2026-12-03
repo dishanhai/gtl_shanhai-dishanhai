@@ -68,8 +68,9 @@ class GuixuFunctionsTest {
     void modulePageReadsOnlyLoadedChunksAndUsesTheCurrentGuiPlayer() throws Exception {
         String page = Files.readString(ROOT.resolve("common/machine/primordial/guixu/GuixuControlPanels.java"));
         assertTrue(page.indexOf("!level.hasChunkAt(pos)") < page.indexOf("MetaMachine.getMachine(level, pos)"));
-        assertTrue(page.contains("page.getGui().entityPlayer instanceof ServerPlayer player"));
-        assertTrue(page.contains(".textSupplier(remote ? null : this::details).setMaxWidthLimit(216)"));
+        assertTrue(page.contains("detail.getGui().entityPlayer instanceof ServerPlayer player"));
+        assertTrue(page.contains("detail.textSupplier(host.isRemote() ? null"));
+        assertTrue(page.contains("locate(player, workbench.getSelectedModule())"));
         assertFalse(page.contains(".getChunk("));
     }
 

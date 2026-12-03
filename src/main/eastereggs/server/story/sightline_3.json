@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "category": "narrative",
+  "department": "horizon_research",
+  "rarity": "unique",
+  "pool": "story_sightline",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "guixu_operation",
+    "target": "white_hole"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.story.sightline_3.title",
+    "content": "gt_shanhai.culture.event.story.sightline_3.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg",
+    "animation": "archive",
+    "duration_ticks": 120
+  },
+  "probability": 1.0,
+  "actions": [
+    {
+      "type": "unlock_archive",
+      "id": "gt_shanhai:archives/observation_angle"
+    },
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/observation_angle"
+    }
+  ],
+  "conditions": [
+    {
+      "type": "event_triggered",
+      "id": "gt_shanhai:story/sightline_2"
+    }
+  ]
+}

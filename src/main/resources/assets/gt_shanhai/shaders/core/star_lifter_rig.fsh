@@ -2,6 +2,8 @@
 #moj_import <fog.glsl>
 #moj_import <gt_shanhai:stellar_material.glsl>
 #moj_import <gt_shanhai:stellar_animation.glsl>
+#moj_import <gt_shanhai:stellar_radiance.glsl>
+#moj_import <gt_shanhai:stellar_irradiance.glsl>
 
 uniform sampler2D Sampler0, MaterialSprites;
 uniform float FogStart, FogEnd;
@@ -11,12 +13,15 @@ uniform vec3 MaterialTimeline;
 
 in vec2 materialPoint;
 in float vertexDistance;
+in vec3 localPosition;
+in vec3 localView;
 flat in vec4 material;
 flat in vec4 optic;
 flat in vec2 animationRing;
 out vec4 fragColor;
 
 void main() {
+    vec3 normal = normalize(cross(dFdx(localPosition), dFdy(localPosition)));
     int role = int(material.x), face = int(material.y);
     float light = face == 3 ? 1.18 : face == 2 ? .62 : face == 0 || face == 5 ? 1.04 : .81;
     vec2 dx = dFdx(materialPoint), dy = dFdy(materialPoint);
@@ -59,5 +64,7 @@ void main() {
         signal = fine * MaterialOptions.x * signal + mask.a * optic.z * .27;
     }
     vec3 color = mix(metal * light, energy, min(.72, signal));
-    fragColor = linear_fog(vec4(color, 1.0), vertexDistance, FogStart, FogEnd, FogColor);
+    color = stellarReceiver(color, localPosition, normal, localView, material.w);
+    vec3 fog = StellarLinear > .5 ? stellarDecode(FogColor.rgb) : FogColor.rgb;
+    fragColor = linear_fog(vec4(color, 1.0), vertexDistance, FogStart, FogEnd, vec4(fog, FogColor.a));
 }

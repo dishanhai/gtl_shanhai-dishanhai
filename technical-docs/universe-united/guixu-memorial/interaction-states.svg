@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1293" viewBox="0 0 1480 1293" role="img" aria-labelledby="title description">
+<title id="title">归墟纪念档案 · 状态、材质与操作</title><desc id="description">档案状态、无障碍、按钮、背景分层、动画帧及工程终端入口。</desc>
+<defs>
+  <linearGradient id="space" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#080c14"/><stop offset="1" stop-color="#101a2b"/></linearGradient>
+  <radialGradient id="dust"><stop stop-color="#5c5278" stop-opacity=".30"/><stop offset="1" stop-color="#21394c" stop-opacity="0"/></radialGradient>
+  <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#263247" stop-opacity=".95"/><stop offset="1" stop-color="#121a28" stop-opacity=".96"/></linearGradient>
+  <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#8295b0" stroke-opacity=".17"/></pattern>
+  <pattern id="stars" width="181" height="131" patternUnits="userSpaceOnUse" fill="#c4cee1" fill-opacity=".56"><circle cx="8" cy="9" r=".6"/><circle cx="33" cy="74" r=".8"/><circle cx="77" cy="24" r="1"/><circle cx="118" cy="85" r=".6"/><circle cx="160" cy="56" r=".7"/><circle cx="55" cy="121" r=".55"/><circle cx="144" cy="10" r=".5"/><circle cx="104" cy="113" r="1.1"/></pattern>
+  <g id="field"><rect width="700" height="400" rx="10" fill="url(#space)"/><rect width="700" height="400" rx="10" fill="url(#stars)"/><ellipse cx="416" cy="174" rx="298" ry="149" transform="rotate(-15 416 174)" fill="url(#dust)"/></g>
+  <g id="orbit" fill="none" stroke="#aca0c1" stroke-opacity=".36"><ellipse rx="110" ry="39" transform="rotate(-24)"/><ellipse rx="104" ry="32" transform="rotate(-24)"/><ellipse rx="91" ry="25" transform="rotate(-24)"/><ellipse rx="133" ry="58" stroke="#82b7cb" stroke-opacity=".23" transform="rotate(15)"/><circle r="54" stroke-dasharray="2 7"/><path d="M-141 0H141M0-75V75" stroke-opacity=".18"/></g>
+  <style>
+    text{font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#e7eaf2;font-size:15px}
+    .sheet{fill:#080c14;stroke:#344153}.panel{fill:url(#glass);stroke:#344153}.paper{fill:#131c29;stroke:#344153}.drawer{fill:#202a39;stroke:#65718a}
+    .board{font-size:32px;font-weight:650;letter-spacing:1px}.display{font-size:34px;font-weight:600;letter-spacing:2px}.heading{font-size:23px;font-weight:600}
+    .body{font-size:16px}.small{font-size:12px;fill:#e7eaf2}.muted,.legend{font-size:13px;fill:#abb5c6}.legend{letter-spacing:1px}
+    .gold{fill:#c3aa80}.cyan{fill:#9bcddd}.accent{fill:#c6bce2}.warning{fill:#e3bd9e}.white{fill:#fff}
+    .rule{stroke:#48556a}.vertical{stroke:#b7acd6;stroke-width:2}.button{fill:#202a39;stroke:#56647a}
+    .selected{fill:#2c2a40;stroke:#665b82}.focus{fill:#2c2a40;stroke:#ddd2f5;stroke-width:2}.hover{fill:#344155;stroke:#8c9ab0}.pressed{fill:#111826;stroke:#665b82}
+    .contrast{fill:#000;stroke:#fff}.contrastFocus{fill:#000;stroke:#ffe0a0;stroke-width:2}.data{fill:#a0cfe0}
+  </style>
+</defs>
+<rect width="1480" height="1293" fill="#090d16"/>
+<text x="32" y="52" class="board">归墟纪念档案 · 状态、材质与操作</text>
+<text x="32" y="79" class="legend">视觉稿 · 所有记录与界面读数均为设计占位</text>
+<text x="32" y="116" class="legend">11  四种档案状态</text>
+<g transform="translate(32 130)">
+<rect x="0" y="0" width="345" height="99" rx="10" class="panel"/>
+<text x="16" y="32" class="accent">预览</text>
+<text x="16" y="59" class="small">主动查看史馆介绍与可用章节。</text>
+<text x="16" y="82" class="small">查看记录</text>
+</g>
+<g transform="translate(389 130)">
+<rect x="0" y="0" width="345" height="99" rx="10" class="panel"/>
+<text x="16" y="32" class="muted">未归档</text>
+<text x="16" y="59" class="small">现存记录可查阅，尚未正式收藏。</text>
+<text x="16" y="82" class="small">查看时间线</text>
+</g>
+<g transform="translate(746 130)">
+<rect x="0" y="0" width="345" height="99" rx="10" class="panel"/>
+<text x="16" y="32" class="gold">已归档</text>
+<text x="16" y="59" class="small">存在可以核验的收藏回执。</text>
+<text x="16" y="82" class="small">查看证据详情</text>
+</g>
+<g transform="translate(1103 130)">
+<rect x="0" y="0" width="345" height="99" rx="10" class="panel"/>
+<text x="16" y="32" class="warning">数据不可用</text>
+<text x="16" y="59" class="small">保留章节，并显示具体原因。</text>
+<text x="16" y="82" class="small">重新读取</text>
+</g>
+<text x="32" y="257" class="legend">12  高对比</text>
+<g transform="translate(32 270)">
+<rect x="0" y="0" width="450" height="300" rx="10" class="sheet"/>
+<rect x="0" y="0" width="450" height="300" rx="10" class="contrast"/>
+<text x="20" y="40" class="heading white">档案证据</text>
+<line x1="20" y1="58" x2="430" y2="58" class="rule"/>
+<rect x="20" y="72" width="410" height="148" rx="10" class="contrast"/>
+<text x="35" y="102" class="body">数据不可用</text>
+<text x="35" y="135" class="body">当前存档没有可供查阅的归墟记录。</text>
+<rect x="20" y="245" width="90" height="28" rx="5" class="contrastFocus"/>
+<text x="30" y="264" class="small">返回</text>
+<text x="126" y="264" class="white">键盘焦点清晰可见</text>
+</g>
+<text x="515" y="257" class="legend">13  低动态</text>
+<g transform="translate(515 270)">
+<rect x="0" y="0" width="450" height="300" rx="10" class="sheet"/>
+<text x="20" y="40" class="heading">阅读设置</text>
+<text x="20" y="70" class="small">直接显示正文</text>
+<text x="20" y="94" class="small">关闭背景视差与开场，保留手动星图操作。</text>
+<rect x="20" y="114" width="410" height="112" rx="10" class="paper"/>
+<use href="#orbit" transform="translate(225 170) scale(0.65)"/>
+<rect x="20" y="245" width="110" height="28" rx="5" class="focus"/>
+<text x="30" y="264" class="small">减少动效：开</text>
+<rect x="141" y="245" width="108" height="28" rx="5" class="button"/>
+<text x="151" y="264" class="small">背景：开</text>
+</g>
+<text x="998" y="257" class="legend">14  按钮与微交互</text>
+<g transform="translate(998 270)">
+<rect x="0" y="0" width="450" height="300" rx="10" class="sheet"/>
+<text x="20" y="40" class="heading">章目反馈</text>
+<rect x="20" y="65" width="72" height="28" rx="5" class="button"/>
+<text x="30" y="84" class="small">默认</text>
+<rect x="102" y="65" width="72" height="28" rx="5" class="hover"/>
+<text x="112" y="84" class="small">悬停</text>
+<rect x="184" y="65" width="72" height="28" rx="5" class="pressed"/>
+<text x="194" y="84" class="small">按下</text>
+<rect x="266" y="65" width="72" height="28" rx="5" class="selected"/>
+<text x="276" y="84" class="small">选中</text>
+<rect x="348" y="65" width="72" height="28" rx="5" class="focus"/>
+<text x="358" y="84" class="small">焦点</text>
+<text x="20" y="125" class="body">控件边界固定，焦点框独立可见。</text>
+<text x="20" y="154" class="body">证据引用获取焦点后具备同等信息。</text>
+<text x="20" y="183" class="body">Esc 关闭临时层并恢复原焦点。</text>
+<rect x="20" y="230" width="410" height="44" rx="10" class="drawer"/>
+<text x="34" y="257" class="cyan">关联证据 · 来源与时间</text>
+</g>
+<text x="32" y="615" class="legend">15  深空背景分层</text>
+<g transform="translate(32 629)">
+<rect x="0" y="0" width="700" height="272" rx="10" class="sheet"/>
+<line x1="20" y1="25" x2="57" y2="25" class="rule"/>
+<text x="72" y="30" class="small">L0 深空底色</text>
+<line x1="20" y1="53" x2="57" y2="53" class="rule"/>
+<text x="72" y="58" class="small">L1 静态星海</text>
+<line x1="20" y1="81" x2="57" y2="81" class="rule"/>
+<text x="72" y="86" class="small">L2 星云与尘埃</text>
+<line x1="20" y1="109" x2="57" y2="109" class="rule"/>
+<text x="72" y="114" class="small">L3 归墟概念轮廓</text>
+<line x1="20" y1="137" x2="57" y2="137" class="rule"/>
+<text x="72" y="142" class="small">L4 测绘线</text>
+<line x1="20" y1="165" x2="57" y2="165" class="vertical"/>
+<text x="72" y="170" class="small">L5 阅读保护</text>
+<line x1="20" y1="193" x2="57" y2="193" class="vertical"/>
+<text x="72" y="198" class="small">L6 共享玻璃材质</text>
+<line x1="20" y1="221" x2="57" y2="221" class="vertical"/>
+<text x="72" y="226" class="small">L7 界面正文</text>
+<rect x="292" y="17" width="389" height="234" rx="10" class="panel"/>
+<rect x="300" y="25" width="373" height="218" rx="8" fill="url(#stars)"/>
+<use href="#orbit" transform="translate(488 120) scale(1.05)"/>
+<rect x="317" y="180" width="339" height="47" rx="10" class="paper"/>
+<text x="332" y="209" class="small">正文区域叠加稳定阅读底色</text>
+</g>
+<text x="748" y="615" class="legend">16  归墟终端独立入口</text>
+<g transform="translate(748 629)">
+<rect x="0" y="0" width="700" height="272" rx="10" class="sheet"/>
+<text x="20" y="38" class="heading">归墟视界枢核</text>
+<rect x="20" y="55" width="354" height="135" rx="10" class="paper"/>
+<rect x="386" y="55" width="294" height="135" rx="10" class="paper"/>
+<use href="#orbit" transform="translate(195 121) scale(0.7)"/>
+<text x="406" y="87" class="accent">运行遥测</text>
+<text x="406" y="115" class="small">设备结构、模块与操作区</text>
+<text x="406" y="138" class="small">继续使用工程终端路线。</text>
+<rect x="20" y="209" width="126" height="28" rx="5" class="button"/>
+<text x="30" y="228" class="small">全屏拓扑</text>
+<rect x="153" y="209" width="126" height="28" rx="5" class="button"/>
+<text x="163" y="228" class="small">知识中枢</text>
+<rect x="286" y="209" width="126" height="28" rx="5" class="button"/>
+<text x="296" y="228" class="small">约束场</text>
+<rect x="419" y="209" width="126" height="28" rx="5" class="button"/>
+<text x="429" y="228" class="small">跨维度链接</text>
+<rect x="552" y="209" width="126" height="28" rx="5" class="focus"/>
+<text x="562" y="228" class="small">归墟纪念档案</text>
+</g>
+<text x="32" y="949" class="legend">17  开场关键帧 · 可跳过</text>
+<g transform="translate(32 964)">
+<rect x="0" y="0" width="1416" height="294" rx="10" class="sheet"/>
+<g transform="translate(20 20)">
+<rect x="0" y="0" width="335" height="200" rx="10" class="panel"/>
+<rect width="335" height="200" rx="10" fill="url(#stars)" opacity="0.22"/>
+
+
+
+<text x="0" y="227" class="accent">空间建立</text>
+<text x="0" y="251" class="small">0–250 ms</text>
+</g>
+<g transform="translate(367 20)">
+<rect x="0" y="0" width="335" height="200" rx="10" class="panel"/>
+<rect width="335" height="200" rx="10" fill="url(#stars)" opacity="0.44"/>
+
+<text x="21" y="47" class="heading">归墟纪念档案</text>
+
+<text x="0" y="227" class="accent">史馆显现</text>
+<text x="0" y="251" class="small">180–550 ms</text>
+</g>
+<g transform="translate(714 20)">
+<rect x="0" y="0" width="335" height="200" rx="10" class="panel"/>
+<rect width="335" height="200" rx="10" fill="url(#stars)" opacity="0.64"/>
+<use href="#orbit" transform="translate(167 110) scale(0.75)"/>
+<text x="21" y="47" class="heading">归墟纪念档案</text>
+
+<text x="0" y="227" class="accent">工程轮廓</text>
+<text x="0" y="251" class="small">300–850 ms</text>
+</g>
+<g transform="translate(1061 20)">
+<rect x="0" y="0" width="335" height="200" rx="10" class="panel"/>
+<rect width="335" height="200" rx="10" fill="url(#stars)" opacity="1"/>
+<use href="#orbit" transform="translate(167 110) scale(0.75)"/>
+<text x="21" y="47" class="heading">归墟纪念档案</text>
+<rect x="21" y="149" width="105" height="28" rx="5" class="focus"/>
+<text x="31" y="168" class="small">进入正文</text>
+<text x="0" y="227" class="accent">交互稳定</text>
+<text x="0" y="251" class="small">550–1200 ms</text>
+</g>
+</g>
+</svg>

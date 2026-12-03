@@ -1,10 +1,12 @@
 package com.dishanhai.gt_shanhai.integration.jade.provider;
 
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineMachine;
+import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreMachine;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity;
 import com.dishanhai.gt_shanhai.client.branding.BrandInspection;
 import com.dishanhai.gt_shanhai.client.gui.starlifter.EngineeringMarks;
 import com.dishanhai.gt_shanhai.common.machine.primordial.OmegaTelemetry;
+import com.dishanhai.gt_shanhai.common.machine.primordial.OmegaPrecision;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -60,7 +62,8 @@ public enum PrimordialOmegaEngineInfoProvider implements IBlockComponentProvider
         try {
             if (accessor == null || accessor.getBlockEntity() == null) return;
             if (!(accessor.getBlockEntity() instanceof com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity mbe)) return;
-            if (!(mbe.getMetaMachine() instanceof PrimordialOmegaEngineMachine engine)) return;
+            if (!(mbe.getMetaMachine() instanceof PrimordialOmegaEngineMachine engine)
+                    || engine instanceof GuixuVisionCoreMachine) return;
 
             if (PrimordialIdentity.ENGINE.equals(engine.getDefinition().getId())) {
                 data.put(DATA, OmegaTelemetry.capture(engine));
@@ -84,35 +87,38 @@ public enum PrimordialOmegaEngineInfoProvider implements IBlockComponentProvider
     public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
         if (accessor == null || accessor.getBlockEntity() == null) return;
         if (!(accessor.getBlockEntity() instanceof com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity mbe)) return;
-        if (!(mbe.getMetaMachine() instanceof PrimordialOmegaEngineMachine)) return;
+        if (!(mbe.getMetaMachine() instanceof PrimordialOmegaEngineMachine)
+                || mbe.getMetaMachine() instanceof GuixuVisionCoreMachine) return;
 
         var data = accessor.getServerData().getCompound(DATA);
         if (data.isEmpty() || isOmega(accessor)) return;
 
         var helper = IElementHelper.get();
-        tooltip.add(helper.text(Component.literal("§6§l原初引擎")));
+        tooltip.add(helper.text(Component.translatable("block.gt_shanhai.primordial_omega_engine")
+                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
 
         if (!data.getBoolean("formed")) {
-            tooltip.add(helper.text(Component.literal("§c◆ 结构未成型")));
+            tooltip.add(helper.text(Component.translatable("gt_shanhai.jade.primordial.structure_unformed")));
             return;
         }
 
         int moduleCount = data.getInt("moduleCount");
         if (data.getBoolean("hasModules") && moduleCount > 0) {
-            tooltip.add(helper.text(Component.literal("§b◆ 已连接模块: §f" + moduleCount + " §7个")));
+            tooltip.add(helper.text(PrimordialIdentity.text("connected_modules", moduleCount)));
         } else {
-            tooltip.add(helper.text(Component.literal("§8◆ 未连接模块")));
+            tooltip.add(helper.text(Component.translatable("gt_shanhai.jade.primordial.modules_missing")));
         }
 
-        tooltip.add(helper.text(Component.literal(data.getBoolean("working") ? "§a◆ 状态: 运行中" : "§7◆ 状态: 待机")));
+        tooltip.add(helper.text(Component.translatable(data.getBoolean("working")
+                ? "gt_shanhai.jade.primordial.running" : "gt_shanhai.jade.primordial.standby")));
 
         if (data.getBoolean("overdriver")) {
-            tooltip.add(helper.text(Component.literal("§d◆ 超限模式 · 已激活")));
+            tooltip.add(helper.text(Component.translatable("gt_shanhai.jade.primordial.overdrive")));
         }
 
         int outputMultiplier = data.getInt("outputMultiplier");
         if (outputMultiplier > 1) {
-            tooltip.add(helper.text(Component.literal("§6☆ 产出倍率: §f×" + outputMultiplier)));
+            tooltip.add(helper.text(Component.translatable("gt_shanhai.jade.primordial.output_multiplier", outputMultiplier)));
         }
     }
 
@@ -149,8 +155,8 @@ public enum PrimordialOmegaEngineInfoProvider implements IBlockComponentProvider
             names.append(PrimordialIdentity.text("craft." + protocols.getString(i)));
         }
         tooltip.add(PrimordialIdentity.text("active_protocols", protocols.isEmpty() ? PrimordialIdentity.text("no_protocols") : names), UID);
-        tooltip.add(PrimordialIdentity.text("grid_draw", snapshot.getString("draw")), UID);
-        tooltip.add(PrimordialIdentity.text("grid_balance", snapshot.contains("balance") ? snapshot.getString("balance") : "—"), UID);
+        tooltip.add(PrimordialIdentity.text("grid_draw", OmegaPrecision.fromCopy(snapshot.getByteArray("draw")).compact()), UID);
+        tooltip.add(PrimordialIdentity.text("grid_balance", OmegaPrecision.fromCopy(snapshot.getByteArray("balance")).compact()), UID);
         tooltip.add(PrimordialIdentity.text("modifiers", factor(snapshot.getDouble("energyFactor")),
                 factor(snapshot.getDouble("timeFactor"))), UID);
         if (expanded) {
@@ -185,15 +191,17 @@ public enum PrimordialOmegaEngineInfoProvider implements IBlockComponentProvider
         private static Theme create() {
             var theme = new Theme();
             theme.id = UID;
-            theme.backgroundColor = 0x14100d;
-            theme.borderColor[0] = 0xffb28a55;
-            theme.borderColor[1] = 0xff8a673f;
-            theme.borderColor[2] = 0xff29496b;
-            theme.borderColor[3] = 0xff554332;
-            theme.titleColor = 0xffe2c58b;
-            theme.normalColor = 0xffe0f1ff;
+            var material = com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipTheme.material(
+                    com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipTypes.Density.ENGINEERING, 0xffb899d4, false);
+            theme.backgroundColor = material.background() & 0xffffff;
+            theme.borderColor[0] = material.accent();
+            theme.borderColor[1] = material.edge();
+            theme.borderColor[2] = material.edge();
+            theme.borderColor[3] = material.edge();
+            theme.titleColor = material.title();
+            theme.normalColor = material.body();
             theme.squareBorder = true;
-            theme.opacity = .95f;
+            theme.opacity = (material.background() >>> 24) / 255f;
             return theme;
         }
     }
@@ -221,7 +229,7 @@ public enum PrimordialOmegaEngineInfoProvider implements IBlockComponentProvider
             label = PrimordialIdentity.text("state." + state);
             size = new Vec2(Minecraft.getInstance().font.width(label) + 20, 15);
             color = switch (state) {
-                case "unformed", "low_power", "fault" -> 0xffff9b7d;
+                case "unformed", "low_power", "fault", "blocked", "low_resources" -> 0xffff9b7d;
                 case "running", "loaded" -> 0xff92dfff;
                 default -> 0xffe2c58b;
             };

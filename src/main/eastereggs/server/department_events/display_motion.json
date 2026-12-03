@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "category": "department",
+  "department": "information_technology",
+  "rarity": "special",
+  "pool": "department",
+  "group": "department",
+  "group_cooldown_ticks": 4800,
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "guixu_operation",
+    "target": "white_hole"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.department_events.display_motion.title",
+    "content": "gt_shanhai.culture.event.department_events.display_motion.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/information_technology.svg",
+    "animation": "orbit",
+    "duration_ticks": 120
+  }
+}

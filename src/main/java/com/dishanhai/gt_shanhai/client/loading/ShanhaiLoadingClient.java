@@ -19,6 +19,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ReloadInstance;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderGuiEvent;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.event.TickEvent;
@@ -67,6 +68,7 @@ public final class ShanhaiLoadingClient {
     private static boolean pumping;
     private static boolean renderFailed;
     private static boolean sawTerrain;
+    private static boolean playerJoined;
 
     private ShanhaiLoadingClient() {}
 
@@ -247,6 +249,8 @@ public final class ShanhaiLoadingClient {
     private static void startSession() {
         WORLD.begin(Util.getMillis());
         sawTerrain = false;
+        playerJoined = false;
+        renderFailed = false;
         lastWaitingFrame = 0;
         ShanhaiLoadingRenderer.resetPage();
     }
@@ -336,13 +340,29 @@ public final class ShanhaiLoadingClient {
                 WORLD.completeExisting(WORLD.session(), "terrain");
                 WORLD.complete(WORLD.session(), "connect", text("connect"), text("connect.ready"), -1);
             }
-        } else if (next != null && !isLoadingScreen(next)) {
-            // 錯誤畫面、取消返回、重新選服：立即放行原畫面，清除舊會話。
-            Phase result = next instanceof DisconnectedScreen ? Phase.FAILED : Phase.CANCELLED;
+        } else if (WORLD.active() && next != null && !isLoadingScreen(next)) {
+            Minecraft client = Minecraft.getInstance();
+            Phase result = next instanceof DisconnectedScreen ? Phase.FAILED
+                    : worldArrived(client) ? Phase.COMPLETED : Phase.CANCELLED;
             WORLD.end(Util.getMillis(), result);
-            if (Minecraft.getInstance().getOverlay() == null) ShanhaiLoadingRenderer.releaseBackdrop();
-            ShanhaiLoadingProfiler.finishWorld(result == Phase.FAILED ? "failed" : "cancelled");
+            if (client.getOverlay() == null) ShanhaiLoadingRenderer.releaseBackdrop();
+            ShanhaiLoadingProfiler.finishWorld(result == Phase.FAILED ? "failed" : result == Phase.COMPLETED ? "ready" : "cancelled");
         }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerJoin(ClientPlayerNetworkEvent.LoggingIn event) {
+        if (WORLD.active()) playerJoined = true;
+    }
+
+    private static boolean worldArrived(Minecraft client) {
+        return playerJoined && client.level != null && client.player != null;
+    }
+
+    public static boolean entryPresentationReady() {
+        if (WORLD.active() || startupOwner != null) return false;
+        return !ShanhaiLoadingPreferences.world()
+                || WORLD.snapshot(Util.getMillis(), BrandLoading.reducedMotion()).opacity() <= .02f;
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -369,7 +389,8 @@ public final class ShanhaiLoadingClient {
 
     @SubscribeEvent
     public static void onScroll(ScreenEvent.MouseScrolled.Pre event) {
-        if (!WORLD.active() || !isLoadingScreen(event.getScreen()) || !ShanhaiLoadingPreferences.world()) return;
+        if (!WORLD.active() || !isLoadingScreen(event.getScreen()) || !ShanhaiLoadingPreferences.world()
+                || !ShanhaiLoadingPreferences.worldDetails()) return;
         ShanhaiLoadingRenderer.scroll(event.getScrollDelta() < 0 ? 1 : -1);
         event.setCanceled(true);
     }
@@ -382,7 +403,7 @@ public final class ShanhaiLoadingClient {
             endStartup(startupResult.waiting() ? Phase.CANCELLED : startupResult);
         }
         if (!WORLD.active()) return;
-        if (sawTerrain && mc.level != null && mc.player != null && mc.screen == null && mc.getOverlay() == null) {
+        if ((sawTerrain || playerJoined) && mc.level != null && mc.player != null && mc.screen == null && mc.getOverlay() == null) {
             WORLD.finish(Util.getMillis());
             ShanhaiLoadingProfiler.finishWorld("ready");
         }

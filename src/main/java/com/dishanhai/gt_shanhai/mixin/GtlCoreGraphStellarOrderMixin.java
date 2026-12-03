@@ -6,13 +6,14 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.CraftingLink;
 import com.dishanhai.gt_shanhai.common.machine.part.StellarPatternCraftingContext;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
 
 /** 山海：圖合成 CPU 下發樣板時帶上 AE 訂單，告警才能在發出後繼續判定完成或取消。 */
 @Pseudo
@@ -23,10 +24,11 @@ public abstract class GtlCoreGraphStellarOrderMixin {
     @Shadow
     private org.gtlcore.gtlcore.integration.ae2.graph.GraphCpuHost host;
 
-    @Redirect(method = "push", at = @At(value = "INVOKE",
+    @WrapOperation(method = "lambda$push$2(J)Ljava/lang/Boolean;", at = @At(value = "INVOKE",
             target = "Lappeng/api/networking/crafting/ICraftingProvider;pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z"),
-            remap = false)
-    private boolean gtShanhai$pushPatternWithGraphOrder(ICraftingProvider provider, IPatternDetails details, KeyCounter[] inputs) {
+            require = 1, remap = false)
+    private boolean gtShanhai$pushPatternWithGraphOrder(ICraftingProvider provider, IPatternDetails details,
+                                                         KeyCounter[] inputs, Operation<Boolean> original) {
         Integer playerId = null;
         if (host != null && host.source() != null) {
             var player = host.source().player().orElse(null);
@@ -40,7 +42,7 @@ public abstract class GtlCoreGraphStellarOrderMixin {
         StellarPatternCraftingContext.pushOrder(new StellarPatternCraftingContext.Order(
                 link, null, () -> 0L, playerId, cpu));
         try {
-            return provider.pushPattern(details, inputs);
+return original.call(provider, details, inputs);
         } finally {
             StellarPatternCraftingContext.pop();
         }

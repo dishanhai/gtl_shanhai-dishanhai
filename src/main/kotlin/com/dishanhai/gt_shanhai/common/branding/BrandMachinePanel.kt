@@ -15,16 +15,18 @@ object BrandMachinePanel {
     /** Reserve space above the existing widget tree on both sides of the LDLib UI. */
     @JvmStatic fun attach(content: Widget, id: ResourceLocation): Widget {
         val brand = BrandRegistry.forMachine(id) ?: return content
+        val mark = BrandRegistry.markForMachine(id) ?: brand
         val width = content.size.width
         val panel = WidgetGroup(0, 0, width, content.size.height + HEADER)
         content.setSelfPosition(0, HEADER)
         panel.addWidget(content)
-        panel.addWidget(Plate(width, brand).setClientSideWidget())
+        panel.addWidget(Plate(width, brand, mark).setClientSideWidget())
         return panel
     }
 
-    private class Plate(width: Int, private val brand: BrandRegistry.Brand) : Widget(0, 0, width, HEADER) {
-        private val motion = BrandPlayback(BrandPlayback.Use.TERMINAL)
+    private class Plate(width: Int, private val brand: BrandRegistry.Brand,
+                        private val mark: BrandRegistry.Brand) : Widget(0, 0, width, HEADER) {
+        private val motion = BrandPlayback(BrandPlayback.Use.DAILY)
         private var started = false
 
         override fun drawInBackground(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTicks: Float) {
@@ -38,7 +40,17 @@ object BrandMachinePanel {
             val x = positionX
             val y = positionY
             g.fill(x, y, x + size.width, y + HEADER, 0xf0080e17.toInt())
-            BrandClient.drawIdentity(g, brand, x + 3, y + 1, size.width - 6, motion.progress(now))
+            val progress = motion.progress(now)
+            val side = 16f
+            BrandClient.drawMark(g, BrandRegistry.GROUP, x + 3f, y + 1f, side, progress, 1f,
+                BrandClient.Tone.INDUSTRIAL, false)
+            BrandClient.drawMark(g, mark, x + 23f, y + 1f, side, progress, 1f,
+                BrandClient.Tone.INDUSTRIAL, false)
+            val font = net.minecraft.client.Minecraft.getInstance().font
+            val labels = brand.label().copy()
+            if (mark != brand) labels.append(" · ").append(mark.label())
+            if (size.width > 51) g.drawString(font, font.plainSubstrByWidth(labels.string, size.width-46),
+                x + 43, y + 6, 0xffc4cfda.toInt(), false)
         }
     }
 }

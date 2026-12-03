@@ -6,6 +6,18 @@ import static com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingState.Phase.
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrandMotionTest {
+    @Test void broadcastCloseStartsAtItsCurrentVisibleState() {
+        var transition = new LoadingSurfaceTransition(0);
+        transition.target(100, 1, 240);
+        float entering = transition.value(180);
+        assertTrue(entering > 0 && entering < 1);
+        transition.target(180, 0, 160);
+        assertEquals(entering, transition.value(180));
+        assertTrue(transition.value(210) < entering);
+        assertEquals(0, transition.value(340));
+        transition.target(340, 1, 0);
+        assertEquals(1, transition.value(340));
+    }
     @Test void phaseChangesPreserveRealCountsAndUnknownParallelWork() {
         var session = new ShanhaiLoadingState();
         assertEquals(IDLE, session.snapshot(0, false).phase());

@@ -9,6 +9,8 @@ import com.gregtechceu.gtceu.api.data.RotationState;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
+import com.gregtechceu.gtceu.api.pattern.BlockPattern;
+import net.minecraft.server.level.ServerLevel;
 import com.lowdragmc.lowdraglib.syncdata.annotation.DescSynced;
 import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
@@ -41,6 +43,11 @@ public final class AetherophasicEnginePreviewMachine extends WorkableElectricMul
     }
 
     @Override
+    public BlockPattern getPattern() {
+        return AetherophasicStructureReload.pattern(getLevel() instanceof ServerLevel);
+    }
+
+    @Override
     protected RecipeLogic createRecipeLogic(Object... args) {
         return new TransitionLogic(this);
     }
@@ -54,6 +61,9 @@ public final class AetherophasicEnginePreviewMachine extends WorkableElectricMul
     public void addDisplayText(List<Component> textList) {
         super.addDisplayText(textList);
         textList.add(Component.translatable(PREFIX + "dimensions"));
+        if (lastCompletionTick >= 0) {
+            textList.add(Component.translatable(PREFIX + "settled_at", lastCompletionTick));
+        }
     }
 
     @Override
@@ -79,7 +89,7 @@ public final class AetherophasicEnginePreviewMachine extends WorkableElectricMul
     public static MultiblockMachineDefinition register() {
         var casing = new ResourceLocation("gt_shanhai", "block/aetherophasic_casing");
         var overlay = new ResourceLocation("gtceu", "block/multiblock/fusion_reactor");
-        return GTDishanhaiRegistration.REGISTRATE
+        var definition = GTDishanhaiRegistration.REGISTRATE
                 .multiblock(ID, AetherophasicEnginePreviewMachine::new)
                 .rotationState(RotationState.NON_Y_AXIS)
                 .tier(GTValues.OpV)
@@ -90,8 +100,11 @@ public final class AetherophasicEnginePreviewMachine extends WorkableElectricMul
                 .hasTESR(true)
                 .tooltips(Component.translatable(PREFIX + "tooltip.0"),
                         Component.translatable(PREFIX + "tooltip.1"),
-                        Component.translatable(PREFIX + "tooltip.2"))
+                        Component.translatable(PREFIX + "tooltip.2"),
+                        Component.translatable(PREFIX + "tooltip.3"))
                 .register();
+        AetherophasicStructureReload.bind(definition);
+        return definition;
     }
 
     private static final class TransitionLogic extends MultipleRecipesLogic {

@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.primordial.guixu;
 
+import com.dishanhai.gt_shanhai.common.culture.CultureEvents;
+
 import com.google.common.primitives.Ints;
 import com.dishanhai.gt_shanhai.common.heat.ShanhaiHeatGate;
 import com.dishanhai.gt_shanhai.common.heat.ShanhaiHeatSources;
@@ -130,8 +132,13 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
     public static final byte REASON_BLOCKED = 4;
     @DescSynced
     private byte[] hostModReason = sentinelBytes(SNAP_SLOTS);
+    private final GuixuEngineeringJournal engineeringJournal = new GuixuEngineeringJournal();
+    @DescSynced
+    private int engineeringAudioState = -1;
 
     public byte[] hostModReason() { return hostModReason; }
+    public GuixuEngineeringJournal getEngineeringJournal() { return engineeringJournal; }
+    public int getEngineeringAudioState() { return engineeringAudioState; }
 
     /**
      * {@link #matterLevelOverride()} 的<b>客户端镜像</b>（渲染/抬头在客户端，槽里的物品到不了那边）。
@@ -268,6 +275,24 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
     private long[] hostArStatus = new long[0];
 
     public long[] hostArStatus() { return hostArStatus; }
+
+    @DescSynced
+    private long[] hostMonitorWork = new long[0];
+    @DescSynced
+    private String hostMonitorRecipe = "";
+    @DescSynced
+    private long hostMonitorUpdatedTick = -1;
+
+    public record MonitorWork(long running, long waiting, long batches, long parallel, long completed,
+                              long mounts, String recipe, long updatedTick) {
+        public static final MonitorWork UNKNOWN = new MonitorWork(-1, -1, -1, -1L, -1L, -1, "", -1L);
+    }
+
+    public MonitorWork readMonitorWork() {
+        if (hostMonitorWork.length != 6) return MonitorWork.UNKNOWN;
+        return new MonitorWork(hostMonitorWork[0], hostMonitorWork[1], hostMonitorWork[2],
+                hostMonitorWork[3], hostMonitorWork[4], hostMonitorWork[5], hostMonitorRecipe, hostMonitorUpdatedTick);
+    }
 
     @DescSynced
     private byte[] hostModProgressPct = sentinelBytes(SNAP_SLOTS);
@@ -440,7 +465,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
     private int powerRingFill = 0;
 
     /** 原始終焉引擎的模組位數；AR 遠端槽固定排在本機 24 槽之後。 */
-    private static final int LINKED_ENGINE_MODULE_SLOTS = 16;
+    public static final int LINKED_ENGINE_MODULE_SLOTS = 16;
     public static final int SNAP_SLOTS = GuixuHostGeometry.SLOT_COUNT + LINKED_ENGINE_MODULE_SLOTS + 1;
 
     public static final int OUT_PER_MODULE = 2;
@@ -952,10 +977,25 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
         final int installedNow = hostModuleCountAuthoritative();
         final int kindsNow = kinds.size();
         final int production = getRecipeOutputMultiplier();
-        final long[] arStatus = captureArStatus(modules).toWire();
+        var threadMonitor = ((GuixuVisionCoreRecipeLogic) getRecipeLogic()).getRecipeThreadMonitor();
+        int mounts = 0;
+        for (int i = 0; i < EXTRA_MOUNT_SLOT_COUNT; i++) {
+            if (!getExtraMountStack(i).isEmpty()) mounts++;
+        }
+        final long[] monitorWork = {threadMonitor.getInt("running"), threadMonitor.getInt("waiting"),
+                threadMonitor.getInt("executionBatches"), threadMonitor.getLong("runningParallel"),
+                threadMonitor.getLong("completedBatches"), mounts};
+        final String monitorRecipe = threadMonitor.getString("recipe");
+        final GuixuArStatus captured = captureArStatus(modules);
+        final long[] arStatus = captured.toWire();
+        final int audioState = getLevel() == null ? -1
+                : GuixuEngineeringTelemetry.sampleJournal(this, getLevel().getGameTime(), captured);
         final boolean changed =
                 installedNow != hostInstalledModules
+                        || audioState != engineeringAudioState
                         || !java.util.Arrays.equals(arStatus, hostArStatus)
+                        || !java.util.Arrays.equals(monitorWork, hostMonitorWork)
+                        || !monitorRecipe.equals(hostMonitorRecipe)
                         || production != hostProductionMultiplier
                         || hostParallel != hostRecipeParallel
                         || hostPct != hostRecipeProgressPct
@@ -990,7 +1030,11 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
         }
 
         hostInstalledModules = installedNow;
+        engineeringAudioState = audioState;
         hostArStatus = arStatus;
+        hostMonitorWork = monitorWork;
+        hostMonitorRecipe = monitorRecipe;
+        hostMonitorUpdatedTick = getLevel().getGameTime();
         hostProductionMultiplier = production;
         hostRecipeProgressPct = hostPct;
         hostRecipeRemainSec = hostRemain;
@@ -1039,7 +1083,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
         GuixuPenroseContainmentModule field = getEffectiveContainment();
         return GuixuArStatus.capture(operationStateId, activeModuleCount, getRecipeLogic().isWorkingEnabled(),
                 getContainmentLockSeconds(), field == null ? null : field.field(),
-                hasEngineLink() ? (engineLinkReady ? 2 : 1) : 0,
+                GuixuEngineeringTelemetry.engineLinkSnapshot(this),
                 hasNyarlathotepLink() ? (nyarlathotepLinkReady ? 2 : 1) : 0, local, remote, echo);
     }
 
@@ -1527,6 +1571,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
     @Override
     public void onLoad() {
         super.onLoad();
+        if (isRemote()) com.dishanhai.gt_shanhai.client.gui.guixu.GuixuWorldAudio.track(this);
         if (matrixPressure == GuixuEventHorizonMatrix.FAILURE) queueMatrixDetonation();
         else if (!isRemote() && isMatrixArmed()) subscribeMatrix();
         nyarlathotepLinkLoaded = true;
@@ -1541,8 +1586,38 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
     }
 
     @Override
+    public com.lowdragmc.lowdraglib.gui.modular.ModularUI createUI(net.minecraft.world.entity.player.Player player) {
+        return com.dishanhai.gt_shanhai.client.gui.guixu.GuixuWorkbench.create(this, player);
+    }
+
+    @Override
+    public Widget createMainPage(FancyMachineUIWidget widget) {
+        if (widget instanceof com.dishanhai.gt_shanhai.client.gui.guixu.GuixuWorkbench workbench) {
+            return workbench.overview(this, matterSlotStorage(), levelOverrideSlot.storage, extraMountSlots.storage);
+        }
+        return super.createMainPage(widget);
+    }
+
+    @Override
     protected void attachCleanSideTabs(TabsWidget tabs) {
         super.attachCleanSideTabs(tabs);
+        tabs.attachSubTab(new IFancyUIProvider() {
+            @Override public Component getTitle() {
+                return com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuArchiveReadouts.text("workbench.machine");
+            }
+            @Override public IGuiTexture getTabIcon() { return new ItemStackTexture(Items.COMPARATOR); }
+            @Override public Widget createMainPage(FancyMachineUIWidget widget) {
+                Widget nativePage = GuixuVisionCoreMachine.super.createMainPage(widget);
+                return widget instanceof com.dishanhai.gt_shanhai.client.gui.guixu.GuixuWorkbench workbench
+                        ? workbench.machineControls(nativePage) : nativePage;
+            }
+            @Override public void attachConfigurators(com.gregtechceu.gtceu.api.gui.fancy.ConfiguratorPanel panel) {
+                GuixuVisionCoreMachine.this.attachConfigurators(panel);
+            }
+            @Override public void attachTooltips(com.gregtechceu.gtceu.api.gui.fancy.TooltipsPanel panel) {
+                GuixuVisionCoreMachine.this.attachTooltips(panel);
+            }
+        });
         tabs.attachSubTab(GuixuControlPanels.modules(this));
         tabs.attachSubTab(new ExtraMountPageProvider());
     }
@@ -1570,9 +1645,15 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
         }
         int next = GuixuOperationState.resolve(working, generating, blocked).ordinal();
         if (operationStateId != next || activeModuleCount != active) {
+            boolean wasWorking = operationStateId == GuixuOperationState.PROCESSING.ordinal()
+                    || operationStateId == GuixuOperationState.GENERATING.ordinal();
             operationStateId = next;
             activeModuleCount = active;
             notifyBlockUpdate();
+            if (working && !wasWorking && !hostWhiteHole && getLevel() instanceof ServerLevel level) {
+                CultureEvents.emitNearby(level, getPos(), 32, "guixu_operation", "black_hole",
+                        java.util.Map.of("generating", generating, "active_modules", active));
+            }
         }
     }
 
@@ -1681,9 +1762,15 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
     }
 
     private final class ExtraMountPageProvider implements IFancyUIProvider {
-        @Override public Component getTitle() { return Component.literal("额外挂载"); }
+        @Override public Component getTitle() {
+            return GuixuArchiveReadouts.text("workbench.mount.title");
+        }
         @Override public IGuiTexture getTabIcon() { return new ItemStackTexture(Items.HOPPER); }
         @Override public Widget createMainPage(FancyMachineUIWidget widget) {
+            if (widget instanceof com.dishanhai.gt_shanhai.client.gui.guixu.GuixuWorkbench) {
+                return new com.dishanhai.gt_shanhai.client.gui.guixu.GuixuMountPage(
+                        GuixuVisionCoreMachine.this, extraMountSlots.storage);
+            }
             WidgetGroup page = new WidgetGroup(0, 0, 176, 104);
             page.setBackground(GuiTextures.BACKGROUND_INVERSE);
             page.addWidget(new LabelWidget(8, 8, "主机额外挂载槽"));
@@ -1800,6 +1887,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
                 "hostShipDownDegPerSec", "hostBlackHoleRadiusTenths", "hostLensEnabled", "hostArMaskEnabled",
                 "hostLegacyBlackHole", "hostWhiteHole", "hostWhiteHoleUnlocked", "hostOuterStarsEnabled", "hostNebulaEnabled",
                 "hostModuleMask", "hostModMachineItems", "hostProductionMultiplier", "hostArStatus", "hostModProgressPct", "hostModEuPerTick", "hostModParallel", "hostModThreads",
+                "engineeringAudioState", "hostMonitorWork", "hostMonitorRecipe", "hostMonitorUpdatedTick",
                 "hostModRemainSec", "hostSnapSeq", "hostRecipeProgressPct", "hostRecipeRemainSec",
                 "hostRecipeParallel", "hostRecipeThreads", "hostEuPerTick", "hostTotalOutputCount",
                 "hostTotalOutputKinds", "hostTotalEuUsedPerTick", "hostTotalEuGenPerTick", "hostModuleEuPerTick", "hostInstalledModules",
@@ -2307,6 +2395,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
             GuixuNyarlathotepLink.unlinkHost(this);
             unlinkEngine();
             matrixFootprint.detonate(level, burst);
+            CultureEvents.emitNearby(level, burst.center(), 32, "guixu_operation", "annihilation", java.util.Map.of());
         }));
     }
 

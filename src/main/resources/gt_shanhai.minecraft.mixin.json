@@ -25,7 +25,6 @@
     "KerrBlockOutlineMixin",
     "RecipeEditorPickerHoldMixin",
     "WobbleFontMixin",
-    "ComponentWrapFcsNormalizeMixin",
-    "GuiGraphicsCustomTooltipMixin"
+    "ComponentWrapFcsNormalizeMixin"
   ]
 }

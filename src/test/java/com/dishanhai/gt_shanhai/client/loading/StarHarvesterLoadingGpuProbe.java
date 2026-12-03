@@ -6,6 +6,8 @@ import org.lwjgl.system.MemoryUtil;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -18,7 +20,8 @@ import static org.lwjgl.opengl.GL33C.*;
 /** Runs the actual loading passes, materials and state clock. Timings exclude readback and image encoding. */
 public final class StarHarvesterLoadingGpuProbe {
     private static final Path ROOT = Path.of("src/main/resources/assets/gt_shanhai");
-    private static final Path REPORT = Path.of("build/reports/star-harvester-loading");
+    private static final Path REPORT = Path.of(System.getProperty("harvester.report", "build/reports/star-harvester-loading"));
+    private static final String COMPOSITE = System.getProperty("harvester.composite", "");
     private static final int FRAMES = Integer.getInteger("harvester.frames", 100);
     private static final int SOAK_SECONDS = Integer.getInteger("harvester.soakSeconds", 0);
     private static float stressSink;
@@ -41,7 +44,7 @@ public final class StarHarvesterLoadingGpuProbe {
             results.append("heapMiB=").append(Runtime.getRuntime().maxMemory() / (1024 * 1024)).append('\n');
             results.append("case,resolution,frames,gpuP50,gpuP95,gpuP99,submitP95,submitP99,frameP95,frameP99\n");
             int vramBefore = freeVram();
-            try (var output = new Surface(); var theme = new StarHarvesterPass(name -> Files.newInputStream(ROOT.resolve(name)))) {
+            try (var output = new Surface(); var theme = new StarHarvesterPass(StarHarvesterLoadingGpuProbe::resource)) {
                 for (var quality : StarHarvesterSettings.Quality.values()) {
                     var cfg = configuration(quality);
                     benchmark(results, output, theme, cfg, 1280, 720, quality.name(), false, false);
@@ -68,13 +71,27 @@ public final class StarHarvesterLoadingGpuProbe {
                 if (freeVram() >= 0) results.append("freeVramKiBWhileResident=").append(freeVram()).append('\n');
             }
             for (int i = 0; i < 10; i++) {
-                try (var output = new Surface(); var theme = new StarHarvesterPass(name -> Files.newInputStream(ROOT.resolve(name)))) {
+                try (var output = new Surface(); var theme = new StarHarvesterPass(StarHarvesterLoadingGpuProbe::resource)) {
                     int width = 320 + 16 * i, height = 240 + 8 * i;
                     output.resize(width, height);
                     var cfg = configuration(StarHarvesterSettings.Quality.ADAPTIVE);
                     var motion = new StarHarvesterMotion();
                     motion.update(1, cfg, null, 0, 1, false, true, 0, 0);
-                    theme.draw(cfg, motion, 1, width, height, false, true, true, 1);
+                    glPixelStorei(GL_UNPACK_ROW_LENGTH, 64);
+                    glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, 96);
+                    glPixelStorei(GL_UNPACK_SKIP_ROWS, 12);
+                    try {
+                        theme.draw(cfg, motion, 1, width, height, false, true, true, 1);
+                        if (glGetInteger(GL_UNPACK_ROW_LENGTH) != 64 || glGetInteger(GL_UNPACK_IMAGE_HEIGHT) != 96
+                                || glGetInteger(GL_UNPACK_SKIP_ROWS) != 12) {
+                            throw new AssertionError("Star Harvester did not restore texture unpack state");
+                        }
+                        if (glGetError() != GL_NO_ERROR) throw new AssertionError("Star Harvester GL upload error");
+                    } finally {
+                        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+                        glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, 0);
+                        glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+                    }
                     assertGlState(output.id, width, height);
                 }
             }
@@ -87,6 +104,12 @@ public final class StarHarvesterLoadingGpuProbe {
             glfwDestroyWindow(context);
             glfwTerminate();
         }
+    }
+
+    private static InputStream resource(String name) throws IOException {
+        var path = !COMPOSITE.isEmpty() && name.equals("shaders/loading/star_harvester/composite.fsh")
+                ? Path.of(COMPOSITE) : ROOT.resolve(name);
+        return Files.newInputStream(path);
     }
 
     private static StarHarvesterSettings configuration(StarHarvesterSettings.Quality quality) {

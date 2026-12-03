@@ -13,15 +13,17 @@ import static org.lwjgl.opengl.GL33.*;
 /** Multisampled color/depth storage and a preview-only sampler for the existing block atlas. */
 final class StarLifterPreviewSamples {
     private int framebuffer, color, depth, sampler, samples, mipLevels;
+    private boolean linear;
 
-    void resize(int width, int height, int requestedSamples) {
+    void resize(int width, int height, int requestedSamples, boolean linear) {
         releaseAttachments();
+        this.linear = linear;
         if (requestedSamples < 2) return;
         int previous = glGetInteger(GL_RENDERBUFFER_BINDING);
         framebuffer = glGenFramebuffers();
         GlStateManager._glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         try {
-            color = attach(width, height, requestedSamples, GL_RGBA8, GL_COLOR_ATTACHMENT0);
+            color = attach(width, height, requestedSamples, linear ? GL_RGBA16F : GL_RGBA8, GL_COLOR_ATTACHMENT0);
             depth = attach(width, height, requestedSamples, GL_DEPTH_COMPONENT24, GL_DEPTH_ATTACHMENT);
             samples = glGetRenderbufferParameteri(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES);
             if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) releaseAttachments();
@@ -41,7 +43,7 @@ final class StarLifterPreviewSamples {
     boolean multisampled() { return framebuffer != 0; }
     int samples() { return samples; }
     int mipLevels() { return mipLevels; }
-    long attachmentBytes(int width, int height) { return 8L * width * height * samples; }
+    long attachmentBytes(int width, int height) { return (linear ? 12L : 8L) * width * height * samples; }
     static boolean hasSamplerObjects() {
         return GL.getCapabilities().OpenGL33 || GL.getCapabilities().GL_ARB_sampler_objects;
     }

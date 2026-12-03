@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "category": "guixu",
+  "department": "horizon_research",
+  "rarity": "daily",
+  "pool": "guixu_operation",
+  "group": "guixu_operation",
+  "group_cooldown_ticks": 200,
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "guixu_operation",
+    "target": "black_hole"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.guixu.black_sample.title",
+    "content": "gt_shanhai.culture.event.guixu.black_sample.content",
+    "dismissible": true
+  }
+}

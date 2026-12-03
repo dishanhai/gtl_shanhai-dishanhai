@@ -1,0 +1,21 @@
+{
+  "blend": {"func":"add","srcrgb":"srcalpha","dstrgb":"1-srcalpha","srcalpha":"one","dstalpha":"1-srcalpha"},
+  "vertex": "gt_shanhai:stellar_scene_glass",
+  "fragment": "gt_shanhai:stellar_scene_glass",
+  "attributes": ["Position", "UV0"],
+  "samplers": [{"name": "Scene"}, {"name": "Soft"}, {"name": "Dense"}],
+  "uniforms": [
+    {"name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "Mode", "type": "int", "count": 1, "values": [0]},
+    {"name": "Texel", "type": "float", "count": 2, "values": [0,0]},
+    {"name": "OutputSize", "type": "float", "count": 2, "values": [1,1]},
+    {"name": "PanelSize", "type": "float", "count": 2, "values": [1,1]},
+    {"name": "Corner", "type": "float", "count": 1, "values": [0]},
+    {"name": "Pointer", "type": "float", "count": 4, "values": [0,0,0,0]},
+    {"name": "Optics", "type": "float", "count": 4, "values": [0,0,0,0]},
+    {"name": "Tint", "type": "float", "count": 3, "values": [0,0,0]},
+    {"name": "Spectrum", "type": "float", "count": 3, "values": [0,0,0]},
+    {"name": "Surface", "type": "float", "count": 3, "values": [0,0,1]}
+  ]
+}

@@ -33,8 +33,7 @@ import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.List;
@@ -230,11 +229,11 @@ public final class ShanhaiNyarlathotepInstabilityRenderer extends WorkableCasing
     private static ShanhaiInstabilityGeometry geometry() {
         if (!loadAttempted) {
             loadAttempted = true;
-            try (var input = ShanhaiNyarlathotepInstabilityRenderer.class.getResourceAsStream(
-                    "/assets/gt_shanhai/multiblock/nyarlathoteps_tentacle.mb")) {
-                if (input == null) throw new IOException("Missing Nyarlathotep MB resource");
-                geometry = ShanhaiInstabilityGeometry.fromMb(new String(input.readAllBytes(), StandardCharsets.UTF_8));
-            } catch (IOException | IllegalArgumentException error) {
+            try {
+                geometry = ShanhaiInstabilityGeometry.fromAisles(
+                        com.dishanhai.gt_shanhai.api.DShanhaiMBParser.loadAisles(
+                                new net.minecraft.resources.ResourceLocation(GTDishanhaiMod.MOD_ID, "nyarlathoteps_tentacle")));
+            } catch (UncheckedIOException | IllegalArgumentException error) {
                 GTDishanhaiMod.LOGGER.error("[山海不穩定特效] 結構錨點載入失敗", error);
             }
         }

@@ -1,9 +1,8 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
+import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
 import com.dishanhai.sh_better_ui.client.api.ShBetterUiApi.materials
-import com.dishanhai.sh_better_ui.client.api.ShBetterUiApi.motion
-import com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation.BlendCurve.SMOOTHSTEP
-import com.dishanhai.sh_better_ui.client.gui.scaled.Spring
+import com.dishanhai.sh_better_ui.kernel.api.MicroInteractionEngine
 import net.minecraft.client.gui.GuiGraphics
 
 /** The workspace owns input and action permissions. This class owns the shared visual transitions. */
@@ -18,66 +17,30 @@ internal class StellarResearchControls {
         AVAILABLE(true, 0xf726434b.toInt(), 0xffa7d9d9.toInt(), .72f),
         PROCESSING(false, 0xf51a343f.toInt(), 0xff7ec5d6.toInt(), .64f),
         COMPLETED(false, 0xf12a302e.toInt(), 0xffdec18c.toInt(), 1f),
-        FAILED(true, 0xf2392b2c.toInt(), 0xfff5aa91.toInt(), .4f)
+        FAILED(true, 0xf2392b2c.toInt(), 0xfff5aa91.toInt(), .4f);
+
+        val style = MicroInteractionEngine.Style(plate, accent, opening)
     }
 
-    private class Transition(initial: State, var seen: Int) {
-        private val animation = motion().animation(Spring.PANEL, 1f)
-        private var target = initial
-        private var fromPlate = initial.plate
-        private var fromAccent = initial.accent
-        private var fromOpening = initial.opening
-        var plate = initial.plate
-            private set
-        var accent = initial.accent
-            private set
-        var opening = initial.opening
-            private set
+    data class Feedback(val emphasis: Float, val press: Float, val activation: Float)
 
-        fun update(state: State, now: Long, still: Boolean, duration: Long) {
-            var progress = animation.sample(now, still)
-            if (target != state) {
-                fromPlate = mix(fromPlate, target.plate, progress)
-                fromAccent = mix(fromAccent, target.accent, progress)
-                fromOpening += (target.opening - fromOpening) * progress
-                target = state
-                animation.snapTo(if (still) 1f else 0f)
-                if (!still) animation.blendTo(1f, now, 0, duration, SMOOTHSTEP)
-                progress = animation.value()
-            }
-            plate = mix(fromPlate, target.plate, progress)
-            accent = mix(fromAccent, target.accent, progress)
-            opening = fromOpening + (target.opening - fromOpening) * progress
-        }
-
-        fun close() = animation.close()
-    }
-
-    private val transitions = HashMap<String, Transition>()
-    private var frame = 0
+    private val engine = MicroInteractionEngine<String>()
     private var now = 0L
     private var quality = 0
     private var still = false
     private var speed = 1f
 
     fun begin(now: Long, quality: Int, still: Boolean, speed: Float) {
-        frame++
         this.now = now
         this.quality = quality
         this.still = still
         this.speed = speed
+        engine.beginFrame(now, still || quality == 0)
     }
 
-    fun end() {
-        transitions.values.removeIf {
-            if (it.seen >= frame - 1) false else { it.close(); true }
-        }
-    }
+    fun end() = engine.endFrame()
 
-    fun clear() {
-        transitions.values.forEach(Transition::close)
-        transitions.clear()
-    }
+    fun clear() = engine.close()
 
     fun state(enabled: Boolean, marked: Boolean, hovered: Boolean, focused: Boolean, pressed: Boolean, status: State): State = when {
         status == State.PROCESSING || status == State.COMPLETED || status == State.FAILED -> status
@@ -90,13 +53,12 @@ internal class StellarResearchControls {
     }
 
     fun draw(g: GuiGraphics, id: String, x: Int, y: Int, width: Int, height: Int, state: State,
-             focused: Boolean, pressed: Boolean, marked: Boolean, progress: Float?, quiet: Boolean): Int {
+             focused: Boolean, pressed: Boolean, marked: Boolean, progress: Float?, quiet: Boolean,
+             glass: StellarSceneGlass? = null): Int {
         val theme = materials().theme()
-        val transition = transitions.getOrPut(id) { Transition(state, frame) }
-        transition.seen = frame
         val reduced = still || quality == 0
-        transition.update(state, now, reduced, ((if (pressed) 90 else 175) / speed.coerceAtLeast(.25f)).toLong())
-        val accent = theme.accent(transition.accent)
+        val transition = animate(id, state, pressed)
+        val accent = theme.accent(transition.accent())
         val right = x + width
         val bottom = y + height
         if (quiet) {
@@ -104,18 +66,27 @@ internal class StellarResearchControls {
             if (focused) g.fill(x, y + 1, x + 1, bottom - 1, accent)
             return 4
         }
-        val plate = theme.controlFill(transition.plate, .08f)
-        g.fill(x, y, right - 3, bottom, plate)
-        g.fill(right - 3, y + 1, right - 1, bottom, plate)
-        g.fill(right - 1, y + 3, right, bottom, plate)
-        val border = theme.border(0xff374e5c.toInt())
-        g.fill(x, y, right - 3, y + 1, border)
-        g.fill(x, bottom - 1, right, bottom, border)
-        if (state != State.IDLE && state != State.DISABLED || marked)
-            g.fill(x, y + 1, x + 1, bottom - 1, accent)
-        if (marked || focused) {
-            val length = (width * if (focused) 1f else .22f + transition.opening * .40f).toInt()
-            g.fill(x, bottom - 1, x + length, bottom, accent)
+        if (glass != null) {
+            val material = StellarSceneGlass.Material.CLEAR
+            val shape = StellarSceneGlass.geometry(x, y, width, height, material)
+            glass.panel(g, shape, material, emphasis(transition))
+            if (marked) shape.border(g, .75f, accent)
+            if (focused && net.minecraft.client.Minecraft.getInstance().lastInputType.isKeyboard)
+                shape.outline(g, .5f, .85f, accent)
+        } else {
+            val plate = theme.controlFill(transition.fill(), .08f)
+            g.fill(x, y, right - 3, bottom, plate)
+            g.fill(right - 3, y + 1, right - 1, bottom, plate)
+            g.fill(right - 1, y + 3, right, bottom, plate)
+            val border = theme.border(0xff374e5c.toInt())
+            g.fill(x, y, right - 3, y + 1, border)
+            g.fill(x, bottom - 1, right, bottom, border)
+            if (state != State.IDLE && state != State.DISABLED || marked)
+                g.fill(x, y + 1, x + 1, bottom - 1, accent)
+            if (marked || focused) {
+                val length = (width * if (focused) 1f else .22f + transition.emphasis() * .40f).toInt()
+                g.fill(x, bottom - 1, x + length, bottom, accent)
+            }
         }
         if (progress != null) {
             val end = x + 1 + ((width - 2) * progress.coerceIn(0f, 1f)).toInt()
@@ -128,8 +99,21 @@ internal class StellarResearchControls {
         val icon = icon(id, state)
         val size = minOf(height - 3, 12)
         if (width >= 14 && StellarResearchVectors.control(g, icon, x + 3.0 + if (pressed) 1 else 0,
-                y + (height - size) * .5, size.toDouble(), accent, transition.opening.toDouble())) return size + 6
+                y + (height - size) * .5, size.toDouble(), accent, transition.emphasis().toDouble())) return size + 6
         return 4
+    }
+
+    fun feedback(id: String, state: State, pressed: Boolean): Feedback {
+        val transition = animate(id, state, pressed)
+        return Feedback(emphasis(transition), transition.press(), transition.emphasis())
+    }
+
+    private fun emphasis(transition: MicroInteractionEngine.Control) =
+        transition.emphasis() * .55f - .06f - .20f * transition.press()
+
+    private fun animate(id: String, state: State, pressed: Boolean): MicroInteractionEngine.Control {
+        val duration = if (pressed) 55 else if (state == State.HOVER) 140 else 205
+        return engine.sample(id, state.style, pressed, (duration / speed.coerceAtLeast(.25f)).toLong())
     }
 
     private fun icon(id: String, state: State): String = when {
@@ -174,16 +158,6 @@ internal class StellarResearchControls {
     companion object {
         private val locate = setOf("home", "fit", "next", "current_stage", "locate_prerequisite")
 
-        fun mix(from: Int, to: Int, progress: Float): Int {
-            if (progress >= 1f || from == to) return to
-            if (progress <= 0f) return from
-            var color = 0
-            for (shift in 0..24 step 8) {
-                val a = from ushr shift and 255
-                val b = to ushr shift and 255
-                color = color or ((a + ((b - a) * progress).toInt()) shl shift)
-            }
-            return color
-        }
+        fun mix(from: Int, to: Int, progress: Float) = MicroInteractionEngine.mixArgb(from, to, progress)
     }
 }

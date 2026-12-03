@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:uge="urn:uge" viewBox="0 0 480 260">
+  <g uge:bind-opacity="opening.opacity"><g opacity="0">
+    <animate attributeName="opacity" from="0" to="1" begin="340ms" dur="980ms" fill="freeze"/>
+    <path d="M10 211C106 211 168 178 240 164s143-22 230-11M18 232c108-5 169-30 230-44s150-24 214-16"
+          fill="none" stroke="#7db4c8" stroke-opacity=".18" stroke-width=".8"/>
+    <g fill="#a4cce0" opacity=".64">
+      <circle cx="32" cy="79" r="1"/><circle cx="65" cy="114" r=".7"/>
+      <circle cx="88" cy="65" r="1.1"/><circle cx="118" cy="100" r=".8"/>
+      <circle cx="156" cy="71" r=".9"/><circle cx="192" cy="46" r=".65"/>
+      <circle cx="293" cy="66" r=".7"/><circle cx="318" cy="104" r="1.1"/>
+      <circle cx="359" cy="53" r=".7"/><circle cx="399" cy="81" r="1"/>
+      <circle cx="426" cy="108" r=".8"/><circle cx="450" cy="65" r="1"/>
+      <circle cx="47" cy="181" r=".8"/><circle cx="104" cy="164" r="1"/>
+      <circle cx="368" cy="178" r=".8"/><circle cx="428" cy="202" r="1"/>
+    </g>
+    <path d="M61 176c20-22 41-37 65-47m228 2c29 10 49 25 64 44"
+          fill="none" stroke="#b1c9e2" stroke-width="1" stroke-dasharray="86 86" stroke-dashoffset="86">
+      <animate attributeName="stroke-dashoffset" from="86" to="0" begin="620ms" dur="1020ms" fill="freeze"/>
+    </path>
+  </g></g>
+</svg>

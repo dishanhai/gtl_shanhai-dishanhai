@@ -67,8 +67,8 @@ public final class EngineeringRecipeCard implements IGuiTexture {
         Widget inputPane = null, outputPane = null;
         for (var widget : root.getWidgetsByType(Widget.class)) {
             IngredientIO io;
-            if (widget instanceof ProgressWidget progress && theme == EngineeringRecipeTheme.PRIMORDIAL) {
-                progress.setProgressTexture(new RouteArrow(progress));
+            if (widget instanceof ProgressWidget progress && (theme == EngineeringRecipeTheme.PRIMORDIAL || theme.scene() >= 5)) {
+                progress.setProgressTexture(new RouteArrow(progress, theme.scene()));
                 continue;
             } else if (widget instanceof SlotWidget slot) {
                 io = slot.getIngredientIO();
@@ -117,11 +117,14 @@ public final class EngineeringRecipeCard implements IGuiTexture {
         skin.destinationY = outY;
     }
 
-    private record RouteArrow(ProgressWidget widget) implements IGuiTexture {
+    private record RouteArrow(ProgressWidget widget, int scene) implements IGuiTexture {
         @Override
         public void draw(GuiGraphics graphics, int mouseX, int mouseY, float x, float y, int width, int height) {
             float side = Math.min(width, height);
             float left = x + (width - side) / 2, top = y + (height - side) / 2;
+            if (com.dishanhai.gt_shanhai.client.gui.guixu.GuixuVisual.processIcon(graphics, scene,
+                    EngineeringRecipeScene.reduced(graphics) ? 0 : widget.getLastProgressValue() * 2,
+                    Math.round(left), Math.round(top), Math.round(side), Math.round(side))) return;
             EngineeringMarks.OMEGA_TRANSFER.draw(graphics, left, top, side, 1, .42f);
             EngineeringMarks.OMEGA_TRANSFER.draw(graphics, left, top, side, (float) widget.getLastProgressValue(), 1f);
         }

@@ -1,14 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="#182435" fill-rule="evenodd">
-  <g id="outer_frame">
-    <path d="M174.597 415.251 A351 351 0 0 1 427.085 171.426 L446.197 248.08 A272 272 0 0 0 250.537 437.027 Z M596.915 171.426 A351 351 0 0 1 852.574 427.085 L775.92 446.197 A272 272 0 0 0 577.803 248.08 Z M849.403 608.749 A351 351 0 0 1 596.915 852.574 L577.803 775.92 A272 272 0 0 0 773.463 586.973 Z M427.085 852.574 A351 351 0 0 1 174.597 608.749 L250.537 586.973 A272 272 0 0 0 446.197 775.92 Z"/>
-  </g>
-  <g id="central_axis">
-    <path d="M512 146 552 236 526 344 498 344 472 236Z M512 878 472 788 498 680 526 680 552 788Z"/>
-  </g>
-  <g id="core">
-    <path d="M512 317 562 462 662 512 562 562 512 707 462 562 362 512 462 462Z"/>
-  </g>
-  <g id="primary_orbit">
-    <path d="M152 575 C241 633 627 580 797 476 C850 444 871 412 842 392 C916 419 879 485 803 536 C623 657 232 707 152 575Z"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+<g id="positive_boundary" data-ink="#7FA9C6" fill="#7FA9C6" stroke="#7FA9C6" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><path d="M156.652 34.282A98 98 0 0 1 156.652 221.718" fill="none" stroke-width="16"/></g>
+<g id="negative_boundary" data-ink="#9C8ABB" fill="#9C8ABB" stroke="#9C8ABB" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><path d="M99.348 221.718A98 98 0 0 1 99.348 34.282" fill="none" stroke-width="16"/></g>
+<g id="law_frame" data-ink="#E2E9F0" fill="#E2E9F0" stroke="#E2E9F0" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><path d="M128 78L193 128L128 178L63 128Z" fill="none" stroke-width="9"/></g>
+<g id="axis_and_nodes" data-ink="#E2E9F0" fill="#E2E9F0" stroke="#E2E9F0" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><path d="M128 15L136 28L128 41L120 28Z" stroke-width="0" fill="#E2E9F0" stroke="none"/><path d="M128 215L136 228L128 241L120 228Z" stroke-width="0" fill="#E2E9F0" stroke="none"/></g>
+<g id="accent" data-ink="#D5B77B" fill="#D5B77B" stroke="#D5B77B" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><path d="M128 80L134.123 113.218L161.941 94.059L142.782 121.877L176 128L142.782 134.123L161.941 161.941L134.123 142.782L128 176L121.877 142.782L94.059 161.941L113.218 134.123L80 128L113.218 121.877L94.059 94.059L121.877 113.218Z" stroke-width="0" fill="#D5B77B" stroke="none"/></g>
 </svg>

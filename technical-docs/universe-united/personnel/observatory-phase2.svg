@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1000" viewBox="0 0 1280 1000" role="img" aria-labelledby="title desc">
+  <title id="title">寰宇联合集团深空观星台第二阶段构图</title>
+  <desc id="desc">观星台正视剖分，标出远场、合金拱梁、侧翼、透明护栏、地板和全息投影仪。</desc>
+  <defs>
+    <linearGradient id="ceiling" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#12202c"/><stop offset=".54" stop-color="#070b11"/><stop offset="1" stop-color="#53667a"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#7991a5"/><stop offset=".48" stop-color="#162533"/><stop offset="1" stop-color="#080d17"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="1" y2="0" gradientUnits="objectBoundingBox">
+      <stop stop-color="#594027"/><stop offset=".52" stop-color="#aa8c68"/><stop offset="1" stop-color="#6c472b"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#4d93c8" stop-opacity=".36"/><stop offset=".66" stop-color="#557f9c" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#4291bd" stop-opacity=".42"/>
+    </linearGradient>
+    <linearGradient id="beam" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#5d9dc6" stop-opacity=".14"/><stop offset="1" stop-color="#5d9dc6" stop-opacity=".64"/>
+    </linearGradient>
+    <radialGradient id="star" cx=".43" cy=".39" r=".59">
+      <stop stop-color="#92d5f6"/><stop offset=".39" stop-color="#4173b4"/><stop offset="1" stop-color="#0c162e"/>
+    </radialGradient>
+    <clipPath id="aperture">
+      <path d="M71 270Q257 93 610 94Q981 92 1209 270Q1190 404 1210 581Q645 761 70 580Q92 405 71 270Z"/>
+    </clipPath>
+  </defs>
+  <rect width="1280" height="810" fill="#070e18"/>
+  <g clip-path="url(#aperture)">
+    <path d="M80 295C404 83 619 431 1220 448" fill="none" stroke="#486b86" opacity=".20" stroke-width="61"/>
+    <g transform="translate(968 351) rotate(27)">
+      <ellipse rx="227" ry="54" fill="none" stroke="#406b9b" stroke-width="2"/>
+      <ellipse rx="184" ry="78" fill="none" stroke="#477ca9" stroke-width="2"/>
+      <circle r="119" fill="url(#star)" stroke="#5688ad" stroke-width="3"/>
+    </g>
+    <g fill="#bbc4da" opacity=".75"><circle cx="264" cy="236" r="2"/><circle cx="400" cy="418" r="2"/>
+      <circle cx="299" cy="338" r="3"/><circle cx="640" cy="203" r="2"/><circle cx="723" cy="294" r="1.5"/>
+      <circle cx="188" cy="482" r="1.6"/><circle cx="570" cy="317" r="1.2"/></g>
+  </g>
+  <path d="M0 0H1280V295L1204 280Q980 94 640 100Q285 94 76 280L0 295Z" fill="url(#ceiling)"/>
+  <path d="M27 259Q256 70 640 76Q1027 70 1253 259" fill="none" stroke="#090d14" stroke-width="24"/>
+  <path d="M27 259Q256 70 640 76Q1027 70 1253 259" fill="none" stroke="url(#gold)" stroke-width="2.5"/>
+  <path d="M60 287Q267 95 640 100Q1010 95 1220 287" fill="none" stroke="url(#edge)" stroke-width="24"/>
+  <path d="M54 546Q640 729 1226 546L1237 612Q640 786 43 612Z" fill="url(#glass)"/>
+  <path d="M54 546Q640 729 1226 546" fill="none" stroke="#365e7a" stroke-width="7"/>
+  <path d="M0 602Q640 785 1280 602V810H0Z" fill="url(#ceiling)"/>
+  <path d="M0 602Q640 785 1280 602" fill="none" stroke="url(#edge)" stroke-width="14"/>
+  <path d="M360 810L537 714M920 810L743 714" fill="none" stroke="#0b0f17" stroke-width="14"/>
+  <path d="M360 810L537 714M920 810L743 714" fill="none" stroke="url(#gold)" stroke-width="2"/>
+  <path d="M0 283L76 260Q118 401 83 533Q67 642 94 810H0ZM1280 283L1204 260Q1162 401 1197 533Q1213 642 1186 810H1280Z"
+    fill="url(#edge)" stroke="#263748" stroke-width="7"/>
+  <g fill="#080e18"><path d="M59 350h11v24H57ZM65 399h11v24H63ZM64 448h11v24H62Z"/>
+    <path d="M1221 350h-11v24h13ZM1215 399h-11v24h13ZM1216 448h-11v24h13Z"/></g>
+  <rect x="603" y="40" width="74" height="34" rx="4" fill="url(#edge)" stroke="#657281"/>
+  <image href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIGZpbGw9IiMxODI0MzUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+DQogIDxnIGlkPSJvdXRlcl9mcmFtZSI+DQogICAgPHBhdGggZD0iTTE3NC41OTcgNDE1LjI1MSBBMzUxIDM1MSAwIDAgMSA0MjcuMDg1IDE3MS40MjYgTDQzOC40NTYgMjE3LjAzIEEzMDQgMzA0IDAgMCAwIDIxOS43NzYgNDI4LjIwNiBaIE01OTYuOTE1IDE3MS40MjYgQTM1MSAzNTEgMCAwIDEgODUyLjU3NCA0MjcuMDg1IEw4MDYuOTcgNDM4LjQ1NiBBMzA0IDMwNCAwIDAgMCA1ODUuNTQ0IDIxNy4wMyBaIE04NDkuNDAzIDYwOC43NDkgQTM1MSAzNTEgMCAwIDEgNTk2LjkxNSA4NTIuNTc0IEw1ODUuNTQ0IDgwNi45NyBBMzA0IDMwNCAwIDAgMCA4MDQuMjI0IDU5NS43OTQgWiBNNDI3LjA4NSA4NTIuNTc0IEEzNTEgMzUxIDAgMCAxIDE3NC41OTcgNjA4Ljc0OSBMMjE5Ljc3NiA1OTUuNzk0IEEzMDQgMzA0IDAgMCAwIDQzOC40NTYgODA2Ljk3IFoiLz4NCiAgPC9nPg0KICA8ZyBpZD0ic2Vjb25kYXJ5X29yYml0Ij4NCiAgICA8cGF0aCBkPSJNNDY4IDIwNCBDMzg0IDI1MCAzMzggMzQwIDMyNCA0MDggTDM2MyA0MDMgQzM4MiAzMjAgNDIxIDI1NiA0NjggMjI3WiBNNTU2IDgyMCBDNjQwIDc3NCA2ODYgNjg0IDcwMCA2MTYgTDY2MSA2MjEgQzY0MiA3MDQgNjAzIDc2OCA1NTYgNzk3WiIvPg0KICA8L2c+DQogIDxnIGlkPSJjZW50cmFsX2F4aXMiPg0KICAgIDxwYXRoIGQ9Ik01MTIgMTA0IDUzOCAxNTggNTEyIDIxMiA0ODYgMTU4WiBNNTEyIDgxMiA1MzggODY2IDUxMiA5MjAgNDg2IDg2NloiLz4NCiAgPC9nPg0KICA8ZyBpZD0iY29yZSI+DQogICAgPHBhdGggZD0iTTUxMiAzNDkgNTQ5IDQ3NSA2MzggNTEyIDU0OSA1NDkgNTEyIDY3NSA0NzUgNTQ5IDM4NiA1MTIgNDc1IDQ3NVoiLz4NCiAgPC9nPg0KICA8ZyBpZD0icHJpbWFyeV9vcmJpdCI+DQogICAgPHBhdGggZD0iTTEyOCA1NjMgQzE5NiA2MzAgNTkwIDU4OCA3ODUgNDc0IEM4MzggNDQzIDg2MyA0MTAgODQ2IDM4NyBDOTE3IDQxNSA4ODQgNDc5IDgwMSA1MzAgQzYwMiA2NTMgMjA5IDY5MyAxMjggNTYzWiIvPg0KICA8L2c+DQogIDxnIGlkPSJhY2NlbnQiIGZpbGw9IiM3Mjc4N2MiPg0KICAgIDxwYXRoIGQ9Ik0yOTIgNDg2IEM0MDggNDMwIDU1NiAzOTEgNzAwIDM3NyBMNjc2IDQxMCBDNTI4IDQzMiAzOTkgNDY5IDMwNiA1MTFaIi8+DQogIDwvZz4NCjwvc3ZnPg0K" x="628" y="44" width="24" height="24"/>
+  <rect x="508" y="703" width="264" height="45" rx="13" fill="#080c14" stroke="#465663"/>
+  <ellipse cx="640" cy="719" rx="111" ry="20" fill="url(#ceiling)" stroke="url(#gold)" stroke-width="2"/>
+  <ellipse cx="640" cy="701" rx="105" ry="20" fill="url(#edge)"/>
+  <ellipse cx="640" cy="701" rx="66" ry="12" fill="#264c72"/>
+  <path d="M574 700L526 515H754L706 700Z" fill="url(#beam)"/>
+  <g fill="none" stroke="#8ec8ec" transform="translate(640 568)">
+    <circle r="49" fill="#294d72" fill-opacity=".64" stroke-width="2"/>
+    <ellipse rx="84" ry="29" transform="rotate(23)" stroke-width="2"/>
+    <ellipse rx="91" ry="27" transform="rotate(-27)" stroke-width="2"/>
+    <path d="M-47 0H47M-40-25H40M-40 25H40M0-49V49" stroke-opacity=".56"/>
+  </g>
+  <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="16" fill="#d8e8f3">
+    <g stroke="#8ea8bc" fill="none" stroke-width="1">
+      <path d="M473 27H555L597 57"/><path d="M158 121h105l45-27"/><path d="M152 384h-38l-38 18"/>
+      <path d="M137 592h115l33 17"/><path d="M524 771h100l22-35"/>
+      <path d="M886 701h-80l-55-14"/><path d="M738 266h-90l-67 59"/>
+    </g>
+    <text x="350" y="33">嵌入式集团金属铭牌</text>
+    <text x="148" y="144">钛合金曲拱与隐藏导光</text>
+    <text x="157" y="389">分段承力件与连接</text>
+    <text x="145" y="615">光学复合玻璃与护栏</text>
+    <text x="432" y="777">嵌入式投影检修槽</text>
+    <text x="891" y="706">碳基合金铺装与接缝</text>
+    <text x="678" y="249">远场尘埃与恒星活动</text>
+  </g>
+  <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+    <rect y="810" width="1280" height="190" fill="#0c1521"/>
+    <text x="58" y="852" fill="#d8e6ee" font-size="19">观景层</text>
+    <g fill="#afc2d0" font-size="16">
+      <text x="60" y="900">自然观景</text><text x="60" y="934">宇宙、舱室、寄语与投影</text>
+      <text x="452" y="900">科学观测</text><text x="452" y="934">窗口坐标、光谱档案、局部轨道</text>
+      <text x="844" y="900">深度沉浸</text><text x="844" y="934">保留宇宙及舱室光学表面</text>
+    </g>
+    <path d="M418 876V954M809 876V954" stroke="#344757"/>
+  </g>
+</svg>

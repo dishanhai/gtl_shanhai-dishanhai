@@ -35,6 +35,7 @@ public final class PrimordialRecipeThreadsOverlay implements JadeTooltipCollecte
         if (!(accessor instanceof BlockAccessor block)
                 || !block.getServerData().contains(PrimordialRecipeThreadsProvider.getDataKey())) return;
         List<IElement> elements = extractThreadElements(tooltip);
+        if (GuixuEnergyTelemetryProvider.hasCoreSummary(block) && !block.showDetails()) return;
         if (!elements.isEmpty()) pending = new Pending(tooltip, elements, block.getLevel(), block.getPosition());
     }
 

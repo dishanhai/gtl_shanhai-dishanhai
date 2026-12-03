@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "category": "entity",
+  "department": "culture_development",
+  "rarity": "unique",
+  "pool": "legacy_villager",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_legacy",
+    "target": "villager"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.entity.villager_singularity.title",
+    "content": "gt_shanhai.culture.event.entity.villager_singularity.content",
+    "dismissible": true
+  },
+  "probability": 1.0,
+  "conditions": [
+    {
+      "type": "attribute",
+      "key": "tier",
+      "operator": "==",
+      "value": "singularity"
+    }
+  ]
+}

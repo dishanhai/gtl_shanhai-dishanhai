@@ -13,6 +13,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,9 +23,13 @@ final class StellarEvolutionConfig extends SimplePreparableReloadListener<Stella
     private static final ResourceLocation FILE = new ResourceLocation(GTDishanhaiMod.MOD_ID, "star_lifter/evolution.json");
     private static volatile Configuration current;
     record Configuration(StellarEvolutionRules rules, java.util.Map<ResourceLocation, Integer> harvestRecipes,
-                         List<String> legacyStarTypes) {}
+                         List<String> legacyStarTypes, byte[] source) {}
 
     static StellarEvolutionRules current() { return current == null ? null : current.rules(); }
+    static byte[] trainingSource(StellarEvolutionRules rules) {
+        var configuration = current;
+        return configuration == null || configuration.rules() != rules ? new byte[0] : configuration.source();
+    }
     static java.util.Map<ResourceLocation, Integer> harvestRecipes() { return current.harvestRecipes(); }
 
     static List<String> legacyStarTypes() {
@@ -42,7 +47,8 @@ final class StellarEvolutionConfig extends SimplePreparableReloadListener<Stella
         try (var reader = manager.openAsReader(FILE)) {
             var json = JsonParser.parseReader(reader).getAsJsonObject();
             var rules = parse(json);
-            return new Configuration(rules, parseHarvests(json, rules.stages().size()), legacyStarTypes(json));
+            var source = json.toString().getBytes(StandardCharsets.UTF_8);
+            return new Configuration(rules, parseHarvests(json, rules.stages().size()), legacyStarTypes(json), source);
         } catch (IOException | RuntimeException failure) {
             throw new IllegalStateException("Invalid stellar evolution settings in " + FILE, failure);
         }
@@ -107,8 +113,10 @@ final class StellarEvolutionConfig extends SimplePreparableReloadListener<Stella
                     StellarEvolutionSavedData.parseAmount(type.get("maximum").getAsString()),
                     StellarEvolutionSavedData.parseAmount(type.get("research_factor").getAsString())));
         }
-        return new StellarEvolutionRules(tiers, depths, stages, technologies, energy, research, starTypes,
+        var rules = new StellarEvolutionRules(tiers, depths, stages, technologies, energy, research, starTypes,
                 integer(data, "node_synergy_percent"));
+        if (data.has("engineering_certifications")) rules = rules.withEngineering(StellarEngineeringCertification.parse(data, rules));
+        return rules.withTasks(StellarResearchTasks.parse(data, rules));
     }
 
     private static int integer(JsonObject object, String key) {

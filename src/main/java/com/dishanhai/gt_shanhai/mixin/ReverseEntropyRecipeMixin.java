@@ -15,7 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ReverseEntropyRecipeMixin {
 
     // 本项目无 refmap：RecipeManager.apply 在产线是 m_5787_，必须 SRG 名 + remap=false。
-    @Inject(method = "m_5787_(Ljava/util/Map;Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)V",
+    @Inject(method = {"m_5787_(Ljava/util/Map;Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)V",
+            "apply(Ljava/util/Map;Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)V"},
             at = @At("TAIL"), remap = false)
     private void gtShanhai$installReverseEntropyRecipes(CallbackInfo ci) {
         PrimordialReverseEntropyRecipes.install((RecipeManager) (Object) this);

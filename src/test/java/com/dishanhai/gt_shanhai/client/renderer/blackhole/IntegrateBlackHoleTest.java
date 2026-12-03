@@ -147,13 +147,14 @@ class IntegrateBlackHoleTest {
     }
 
     @Test
-    void onlyTheExteriorLensWithAnEnabledDepthGateCopiesDepth() throws Exception {
+    void exteriorDepthCopiesAlsoSupportObjectOnlyVolumeClipping() throws Exception {
         String source = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/client/renderer/"
                 + "blackhole/BlackHoleLensRenderer.java"));
         String backgroundCopy = source.substring(source.indexOf("private static boolean copyBackground("),
                 source.indexOf("private static void drainGlErrors("));
         assertFalse(backgroundCopy.contains("copyDepthRect("), "The interior shares the color copy");
-        assertTrue(source.contains("copyScene = copyWorld || (whiteWorld && depthOk)"));
+        assertTrue(source.contains("copyScene = copyWorld || depthOk"));
+        assertTrue(source.contains("compactBlack && BlackHoleTuning.depthGate()"));
         int gatedCopy = source.indexOf("if (copyScene && depthOk && (whiteWorld || BlackHoleTuning.depthGate()) && ensureDepthTexture()) {");
         assertTrue(gatedCopy >= 0, "Only valid world depth may be copied for lens sampling");
         assertTrue(source.substring(gatedCopy, source.indexOf('}', gatedCopy))
@@ -174,14 +175,14 @@ class IntegrateBlackHoleTest {
     }
 
     @Test
-    void disabledLensUsesTheAnimatedExteriorWithoutCopyingTheBackground() throws Exception {
+    void disabledLensUsesTheAnimatedExteriorWithoutCopyingSceneColor() throws Exception {
         Path renderer = Path.of("src/main/java/com/dishanhai/gt_shanhai/client/renderer/blackhole/BlackHoleLensRenderer.java");
         Path shaders = Path.of("src/main/resources/assets/gt_shanhai/shaders/core");
         String source = Files.readString(renderer);
         String fragment = Files.readString(shaders.resolve("guixu_blackhole.fsh"));
         String program = Files.readString(shaders.resolve("guixu_blackhole.json"));
         assertTrue(source.contains("drawExterior(g, f, depthOk, sampleBackground)"));
-        assertTrue(source.contains("copyWorld = sampleBackground &&"));
+        assertTrue(source.contains("&& sampleBackground &&"));
         assertTrue(source.contains("copyScene && !ensureBgTexture("));
         assertTrue(source.contains("copyScene && !copyBackground(g, main, f, copyWorld)"));
         assertTrue(source.contains("shader.setSampler(\"SceneColor\", copyWorld ? bgTexId : null)"));

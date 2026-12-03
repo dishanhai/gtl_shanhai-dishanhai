@@ -1,0 +1,250 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" role="img">
+<title>全域知识中枢 · 首页</title>
+<desc>知识入口、继续阅读、知识分类与个人空间。</desc>
+<defs>
+<style>
+.title,.h2,.label,.body,.small,.micro,.hero,.section,.meta,.en{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+.hero{font-size:53px;font-weight:600;letter-spacing:2px}.title{font-size:40px;font-weight:600;letter-spacing:1px}
+.h2{font-size:27px;font-weight:600}.section{font-size:20px;font-weight:600}.label{font-size:16px;font-weight:500}
+.body{font-size:16px}.small{font-size:13px}.micro{font-size:11px;letter-spacing:.4px}
+.meta,.en{font-family:"IBM Plex Mono","Consolas",monospace;font-size:12px;letter-spacing:.6px}
+.title,.section,.hero,.h2,.label,.body{fill:#dce7ef}.small,.micro,.meta,.en{fill:#a2b4c6}
+</style>
+<radialGradient id="nebula"><stop stop-color="#927b9c" stop-opacity=".45"/><stop offset=".41" stop-color="#526989" stop-opacity=".24"/><stop offset="1" stop-color="#253950" stop-opacity="0"/></radialGradient>
+<radialGradient id="sun"><stop stop-color="#fff0c7"/><stop offset=".12" stop-color="#e1b582" stop-opacity=".7"/><stop offset=".39" stop-color="#b48061" stop-opacity=".19"/><stop offset="1" stop-color="#d1aa8d" stop-opacity="0"/></radialGradient>
+<radialGradient id="planet" cx=".42" cy=".02" r=".94"><stop stop-color="#7896a6" stop-opacity=".58"/><stop offset=".3" stop-color="#40536d"/><stop offset=".75" stop-color="#101929"/><stop offset="1" stop-color="#080f1b"/></radialGradient>
+<linearGradient id="alloy" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#3f4d62"/><stop offset=".37" stop-color="#1d293c"/><stop offset="1" stop-color="#101827"/></linearGradient>
+<linearGradient id="rail" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#1a2a3d"/><stop offset="1" stop-color="#101a2b"/></linearGradient>
+<linearGradient id="paper" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#172737"/><stop offset="1" stop-color="#111d2c"/></linearGradient>
+<linearGradient id="heroShade"><stop stop-color="#0a1320" stop-opacity=".97"/><stop offset=".60" stop-color="#09111c" stop-opacity=".74"/><stop offset="1" stop-color="#09111c" stop-opacity=".04"/></linearGradient>
+<pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#90b6c7" stroke-opacity=".11"/></pattern>
+<symbol id="group-mark" viewBox="0 0 96 96">
+<g id="positive_boundary" data-ink="#7FA9C6" fill="#7FA9C6" stroke="#7FA9C6" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><path d="M156.652 34.282A98 98 0 0 1 156.652 221.718" fill="none" stroke-width="16"/></g>
+<g id="negative_boundary" data-ink="#9C8ABB" fill="#9C8ABB" stroke="#9C8ABB" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><path d="M99.348 221.718A98 98 0 0 1 99.348 34.282" fill="none" stroke-width="16"/></g>
+<g id="law_frame" data-ink="#E2E9F0" fill="#E2E9F0" stroke="#E2E9F0" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><path d="M128 78L193 128L128 178L63 128Z" fill="none" stroke-width="9"/></g>
+<g id="axis_and_nodes" data-ink="#E2E9F0" fill="#E2E9F0" stroke="#E2E9F0" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><path d="M128 15L136 28L128 41L120 28Z" stroke-width="0" fill="#E2E9F0" stroke="none"/><path d="M128 215L136 228L128 241L120 228Z" stroke-width="0" fill="#E2E9F0" stroke="none"/></g>
+<g id="accent" data-ink="#D5B77B" fill="#D5B77B" stroke="#D5B77B" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><path d="M128 80L134.123 113.218L161.941 94.059L142.782 121.877L176 128L142.782 134.123L161.941 161.941L134.123 142.782L128 176L121.877 142.782L94.059 161.941L113.218 134.123L80 128L113.218 121.877L94.059 94.059L121.877 113.218Z" stroke-width="0" fill="#D5B77B" stroke="none"/></g>
+</symbol>
+</defs>
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#09111c" stroke="none" opacity="1"/>
+<ellipse cx="810" cy="355" rx="745" ry="312" fill="url(#nebula)" stroke="none" opacity="1" transform="rotate(-16 810 355)"/>
+<ellipse cx="658" cy="305" rx="441" ry="119" fill="url(#nebula)" stroke="none" opacity="0.79" transform="rotate(-15 658 305)"/>
+<circle cx="1143" cy="233" r="1.45" fill="#cadbe9" stroke="none" opacity="0.28"/>
+<circle cx="1429" cy="535" r="0.72" fill="#cadbe9" stroke="none" opacity="0.61"/>
+<circle cx="1068" cy="320" r="0.72" fill="#cadbe9" stroke="none" opacity="0.31"/>
+<circle cx="286" cy="188" r="0.72" fill="#cadbe9" stroke="none" opacity="0.49"/>
+<circle cx="1028" cy="528" r="0.72" fill="#cadbe9" stroke="none" opacity="0.38"/>
+<circle cx="158" cy="546" r="0.72" fill="#cadbe9" stroke="none" opacity="0.2"/>
+<circle cx="720" cy="88" r="0.72" fill="#cadbe9" stroke="none" opacity="0.41"/>
+<circle cx="1252" cy="376" r="0.72" fill="#cadbe9" stroke="none" opacity="0.47"/>
+<circle cx="1125" cy="110" r="0.72" fill="#cadbe9" stroke="none" opacity="0.16"/>
+<circle cx="1306" cy="75" r="0.72" fill="#cadbe9" stroke="none" opacity="0.39"/>
+<circle cx="942" cy="574" r="0.72" fill="#cadbe9" stroke="none" opacity="0.35"/>
+<circle cx="19" cy="224" r="0.72" fill="#cadbe9" stroke="none" opacity="0.5"/>
+<circle cx="753" cy="521" r="0.72" fill="#cadbe9" stroke="none" opacity="0.33"/>
+<circle cx="1280" cy="272" r="0.72" fill="#cadbe9" stroke="none" opacity="0.3"/>
+<circle cx="1194" cy="720" r="0.72" fill="#cadbe9" stroke="none" opacity="0.59"/>
+<circle cx="1170" cy="410" r="0.72" fill="#cadbe9" stroke="none" opacity="0.44"/>
+<circle cx="60" cy="631" r="0.72" fill="#cadbe9" stroke="none" opacity="0.18"/>
+<circle cx="1285" cy="686" r="1.45" fill="#cadbe9" stroke="none" opacity="0.5"/>
+<circle cx="885" cy="383" r="0.72" fill="#cadbe9" stroke="none" opacity="0.48"/>
+<circle cx="992" cy="610" r="0.72" fill="#cadbe9" stroke="none" opacity="0.31"/>
+<circle cx="1307" cy="368" r="0.72" fill="#cadbe9" stroke="none" opacity="0.37"/>
+<circle cx="1030" cy="269" r="0.72" fill="#cadbe9" stroke="none" opacity="0.2"/>
+<circle cx="426" cy="565" r="0.72" fill="#cadbe9" stroke="none" opacity="0.47"/>
+<circle cx="1283" cy="349" r="0.72" fill="#cadbe9" stroke="none" opacity="0.5"/>
+<circle cx="698" cy="532" r="0.72" fill="#cadbe9" stroke="none" opacity="0.29"/>
+<circle cx="1091" cy="182" r="0.72" fill="#cadbe9" stroke="none" opacity="0.49"/>
+<circle cx="1331" cy="729" r="0.72" fill="#cadbe9" stroke="none" opacity="0.53"/>
+<circle cx="1091" cy="270" r="0.72" fill="#cadbe9" stroke="none" opacity="0.6"/>
+<circle cx="393" cy="188" r="0.72" fill="#cadbe9" stroke="none" opacity="0.37"/>
+<circle cx="1427" cy="492" r="0.72" fill="#cadbe9" stroke="none" opacity="0.56"/>
+<circle cx="65" cy="215" r="0.72" fill="#cadbe9" stroke="none" opacity="0.41"/>
+<circle cx="297" cy="360" r="0.72" fill="#cadbe9" stroke="none" opacity="0.37"/>
+<circle cx="637" cy="245" r="0.72" fill="#cadbe9" stroke="none" opacity="0.58"/>
+<circle cx="362" cy="611" r="0.72" fill="#cadbe9" stroke="none" opacity="0.47"/>
+<circle cx="629" cy="670" r="1.45" fill="#cadbe9" stroke="none" opacity="0.5"/>
+<circle cx="484" cy="393" r="0.72" fill="#cadbe9" stroke="none" opacity="0.24"/>
+<circle cx="177" cy="498" r="0.72" fill="#cadbe9" stroke="none" opacity="0.45"/>
+<circle cx="1072" cy="614" r="0.72" fill="#cadbe9" stroke="none" opacity="0.47"/>
+<circle cx="1037" cy="233" r="0.72" fill="#cadbe9" stroke="none" opacity="0.49"/>
+<circle cx="270" cy="70" r="0.72" fill="#cadbe9" stroke="none" opacity="0.23"/>
+<circle cx="798" cy="698" r="0.72" fill="#cadbe9" stroke="none" opacity="0.17"/>
+<circle cx="1224" cy="395" r="0.72" fill="#cadbe9" stroke="none" opacity="0.33"/>
+<circle cx="463" cy="124" r="0.72" fill="#cadbe9" stroke="none" opacity="0.28"/>
+<circle cx="931" cy="710" r="0.72" fill="#cadbe9" stroke="none" opacity="0.28"/>
+<circle cx="137" cy="366" r="0.72" fill="#cadbe9" stroke="none" opacity="0.44"/>
+<circle cx="907" cy="640" r="0.72" fill="#cadbe9" stroke="none" opacity="0.35"/>
+<circle cx="787" cy="195" r="0.72" fill="#cadbe9" stroke="none" opacity="0.58"/>
+<circle cx="48" cy="638" r="0.72" fill="#cadbe9" stroke="none" opacity="0.36"/>
+<circle cx="663" cy="291" r="0.72" fill="#cadbe9" stroke="none" opacity="0.18"/>
+<circle cx="1222" cy="202" r="0.72" fill="#cadbe9" stroke="none" opacity="0.16"/>
+<circle cx="1342" cy="74" r="0.72" fill="#cadbe9" stroke="none" opacity="0.16"/>
+<circle cx="759" cy="244" r="1.45" fill="#cadbe9" stroke="none" opacity="0.51"/>
+<circle cx="525" cy="285" r="0.72" fill="#cadbe9" stroke="none" opacity="0.5"/>
+<circle cx="8" cy="365" r="0.72" fill="#cadbe9" stroke="none" opacity="0.59"/>
+<circle cx="1204" cy="73" r="0.72" fill="#cadbe9" stroke="none" opacity="0.46"/>
+<circle cx="145" cy="429" r="0.72" fill="#cadbe9" stroke="none" opacity="0.23"/>
+<circle cx="1317" cy="178" r="0.72" fill="#cadbe9" stroke="none" opacity="0.42"/>
+<circle cx="103" cy="385" r="0.72" fill="#cadbe9" stroke="none" opacity="0.4"/>
+<circle cx="330" cy="555" r="0.72" fill="#cadbe9" stroke="none" opacity="0.25"/>
+<circle cx="1318" cy="400" r="0.72" fill="#cadbe9" stroke="none" opacity="0.47"/>
+<circle cx="742" cy="92" r="0.72" fill="#cadbe9" stroke="none" opacity="0.6"/>
+<circle cx="545" cy="707" r="0.72" fill="#cadbe9" stroke="none" opacity="0.35"/>
+<circle cx="776" cy="374" r="0.72" fill="#cadbe9" stroke="none" opacity="0.25"/>
+<circle cx="254" cy="259" r="0.72" fill="#cadbe9" stroke="none" opacity="0.44"/>
+<circle cx="528" cy="370" r="0.72" fill="#cadbe9" stroke="none" opacity="0.34"/>
+<circle cx="1423" cy="631" r="0.72" fill="#cadbe9" stroke="none" opacity="0.52"/>
+<circle cx="839" cy="625" r="0.72" fill="#cadbe9" stroke="none" opacity="0.51"/>
+<circle cx="129" cy="364" r="0.72" fill="#cadbe9" stroke="none" opacity="0.51"/>
+<circle cx="1252" cy="657" r="1.45" fill="#cadbe9" stroke="none" opacity="0.38"/>
+<circle cx="343" cy="568" r="0.72" fill="#cadbe9" stroke="none" opacity="0.24"/>
+<circle cx="768" cy="253" r="0.72" fill="#cadbe9" stroke="none" opacity="0.19"/>
+<circle cx="474" cy="185" r="0.72" fill="#cadbe9" stroke="none" opacity="0.23"/>
+<circle cx="630" cy="467" r="0.72" fill="#cadbe9" stroke="none" opacity="0.52"/>
+<circle cx="1016" cy="651" r="0.72" fill="#cadbe9" stroke="none" opacity="0.31"/>
+<circle cx="462" cy="146" r="0.72" fill="#cadbe9" stroke="none" opacity="0.22"/>
+<circle cx="1224" cy="605" r="0.72" fill="#cadbe9" stroke="none" opacity="0.58"/>
+<circle cx="1372" cy="328" r="0.72" fill="#cadbe9" stroke="none" opacity="0.21"/>
+<circle cx="417" cy="251" r="0.72" fill="#cadbe9" stroke="none" opacity="0.42"/>
+<circle cx="829" cy="559" r="0.72" fill="#cadbe9" stroke="none" opacity="0.24"/>
+<circle cx="1409" cy="455" r="0.72" fill="#cadbe9" stroke="none" opacity="0.19"/>
+<circle cx="136" cy="497" r="0.72" fill="#cadbe9" stroke="none" opacity="0.25"/>
+<circle cx="261" cy="153" r="0.72" fill="#cadbe9" stroke="none" opacity="0.37"/>
+<circle cx="922" cy="437" r="0.72" fill="#cadbe9" stroke="none" opacity="0.46"/>
+<circle cx="570" cy="214" r="0.72" fill="#cadbe9" stroke="none" opacity="0.31"/>
+<circle cx="532" cy="676" r="0.72" fill="#cadbe9" stroke="none" opacity="0.42"/>
+<circle cx="574" cy="503" r="1.45" fill="#cadbe9" stroke="none" opacity="0.56"/>
+<circle cx="632" cy="88" r="0.72" fill="#cadbe9" stroke="none" opacity="0.31"/>
+<circle cx="154" cy="501" r="0.72" fill="#cadbe9" stroke="none" opacity="0.43"/>
+<circle cx="443" cy="100" r="0.72" fill="#cadbe9" stroke="none" opacity="0.37"/>
+<circle cx="314" cy="200" r="0.72" fill="#cadbe9" stroke="none" opacity="0.59"/>
+<circle cx="160" cy="251" r="0.72" fill="#cadbe9" stroke="none" opacity="0.22"/>
+<circle cx="1055" cy="327" r="0.72" fill="#cadbe9" stroke="none" opacity="0.21"/>
+<circle cx="1295" cy="504" r="0.72" fill="#cadbe9" stroke="none" opacity="0.4"/>
+<circle cx="238" cy="477" r="0.72" fill="#cadbe9" stroke="none" opacity="0.56"/>
+<circle cx="703" cy="319" r="0.72" fill="#cadbe9" stroke="none" opacity="0.2"/>
+<circle cx="255" cy="518" r="0.72" fill="#cadbe9" stroke="none" opacity="0.6"/>
+<circle cx="1208" cy="346" r="0.72" fill="#cadbe9" stroke="none" opacity="0.49"/>
+<circle cx="259" cy="63" r="0.72" fill="#cadbe9" stroke="none" opacity="0.37"/>
+<circle cx="504" cy="339" r="65" fill="url(#sun)" stroke="none" opacity="1"/>
+<circle cx="504" cy="339" r="2.05" fill="#fff0c7" stroke="none" opacity="1"/>
+<circle cx="1102" cy="781" r="345" fill="url(#planet)" stroke="none" opacity="1"/>
+<path d="M761 732A345 345 0 0 1 1440 716" fill="none" stroke="#7f99af" opacity="0.46"/>
+<path d="M800 671Q1103 613 1424 647" fill="none" stroke="#617e98" opacity="0.37"/>
+<path d="M779 711Q1114 666 1440 699" fill="none" stroke="#70859c" opacity="0.31"/>
+<path d="M822 234L955 189" fill="none" stroke="#78ccd4" opacity="0.24"/>
+<path d="M822 234L1008 351" fill="none" stroke="#78ccd4" opacity="0.24"/>
+<path d="M955 189L1119 297" fill="none" stroke="#78ccd4" opacity="0.24"/>
+<path d="M1119 297L1296 234" fill="none" stroke="#78ccd4" opacity="0.24"/>
+<path d="M1119 297L1310 387" fill="none" stroke="#78ccd4" opacity="0.24"/>
+<path d="M1119 297L1008 351" fill="none" stroke="#78ccd4" opacity="0.24"/>
+<path d="M1296 234L1310 387" fill="none" stroke="#78ccd4" opacity="0.24"/>
+<path d="M1310 387L1181 450" fill="none" stroke="#78ccd4" opacity="0.24"/>
+<path d="M1181 450L1008 351" fill="none" stroke="#78ccd4" opacity="0.24"/>
+<path d="M1008 351L878 477" fill="none" stroke="#78ccd4" opacity="0.24"/>
+<circle cx="822" cy="234" r="3.6" fill="#b5a4dc" stroke="none" opacity="0.73"/>
+<circle cx="822" cy="234" r="10" fill="none" stroke="#7895af" opacity="0.34"/>
+<circle cx="955" cy="189" r="3.6" fill="#b5a4dc" stroke="none" opacity="0.73"/>
+<circle cx="955" cy="189" r="10" fill="none" stroke="#7895af" opacity="0.34"/>
+<circle cx="1119" cy="297" r="3.6" fill="#b5a4dc" stroke="none" opacity="0.73"/>
+<circle cx="1119" cy="297" r="10" fill="none" stroke="#7895af" opacity="0.34"/>
+<circle cx="1296" cy="234" r="3.6" fill="#b5a4dc" stroke="none" opacity="0.73"/>
+<circle cx="1296" cy="234" r="10" fill="none" stroke="#7895af" opacity="0.34"/>
+<circle cx="1310" cy="387" r="3.6" fill="#b5a4dc" stroke="none" opacity="0.73"/>
+<circle cx="1310" cy="387" r="10" fill="none" stroke="#7895af" opacity="0.34"/>
+<circle cx="1181" cy="450" r="3.6" fill="#b5a4dc" stroke="none" opacity="0.73"/>
+<circle cx="1181" cy="450" r="10" fill="none" stroke="#7895af" opacity="0.34"/>
+<circle cx="1008" cy="351" r="3.6" fill="#b5a4dc" stroke="none" opacity="0.73"/>
+<circle cx="1008" cy="351" r="10" fill="none" stroke="#7895af" opacity="0.34"/>
+<circle cx="878" cy="477" r="3.6" fill="#b5a4dc" stroke="none" opacity="0.73"/>
+<circle cx="878" cy="477" r="10" fill="none" stroke="#7895af" opacity="0.34"/>
+<path d="M0 0H1440V118L1216 92 1006 67 720 54 434 67 224 92 0 118Z" fill="url(#alloy)" stroke="none" opacity="1"/>
+<path d="M0 105L224 79 434 54 720 41 1006 54 1216 79 1440 105" fill="none" stroke="#a99a83" opacity="0.55"/>
+<path d="M0 119L224 93 434 68 720 55 1006 68 1216 93 1440 119" fill="none" stroke="#879cac" opacity="0.65"/>
+<path d="M0 101l78-9 53 553L0 766Z" fill="url(#alloy)" stroke="none" opacity="1"/>
+<path d="M1440 101l-78-9-53 553 131 121Z" fill="url(#alloy)" stroke="none" opacity="1"/>
+<path d="M78 92l53 553M1362 92l-53 553" fill="none" stroke="#83a1b8" opacity="0.58"/>
+<path d="M0 774L130 674 348 732 720 770 1092 732 1310 674 1440 774V900H0Z" fill="url(#alloy)" stroke="none" opacity="1"/>
+<path d="M0 775L130 675 348 733 720 771 1092 733 1310 675 1440 775" fill="none" stroke="#d2b68a" opacity="0.74"/>
+<path d="M150 900L448 760M505 900L602 770M935 900L838 770M1290 900L992 760" fill="none" stroke="#7b8b9c" opacity="0.38"/>
+<rect x="0" y="0" width="1440" height="60" rx="0" fill="#122132" stroke="none" opacity="0.94"/>
+<path d="M0 59L1440 59" fill="none" stroke="#567086" opacity="0.77"/>
+<use href="#group-mark" x="22" y="13" width="33" height="33" opacity="1"/>
+<text x="69" y="37" class="section" text-anchor="start">全域知识中枢</text>
+<rect x="550" y="12" width="378" height="36" rx="5" fill="#24384b" stroke="#465c71" opacity="1"/>
+<circle cx="570" cy="29" r="6" fill="none" stroke="#a2b4c6" opacity="1"/>
+<path d="M575 34L579 38" fill="none" stroke="#a2b4c6" opacity="1"/>
+<text x="590" y="35" class="small" text-anchor="start">搜索档案、组织与工程</text>
+<text x="909" y="34" class="meta" text-anchor="end">Ctrl K</text>
+<text x="1147" y="36" class="small" text-anchor="start">历史</text>
+<text x="1206" y="36" class="small" text-anchor="start">收藏</text>
+<text x="1265" y="36" class="small" text-anchor="start">设置</text>
+<text x="1324" y="36" class="small" text-anchor="start">关闭</text>
+<path d="M1395 24l11 11m0-11l-11 11" fill="none" stroke="#a2b4c6" opacity="1"/>
+<rect x="18" y="72" width="216" height="785" rx="7" fill="url(#rail)" stroke="none" opacity="0.95"/>
+<path d="M233 75v779" fill="none" stroke="#657e92" opacity="0.43"/>
+<text x="258" y="100" class="small" text-anchor="start">全域知识中枢 / 首页</text>
+<path d="M258 113L1109 113" fill="none" stroke="#59758d" opacity="0.58"/>
+<rect x="1130" y="72" width="291" height="785" rx="7" fill="url(#rail)" stroke="none" opacity="0.92"/>
+<path d="M1130 75v779" fill="none" stroke="#657e92" opacity="0.49"/>
+<rect x="0" y="873" width="1440" height="27" rx="0" fill="#142131" stroke="none" opacity="0.96"/>
+<path d="M0 873L1440 873" fill="none" stroke="#435b70" opacity="1"/>
+<text x="24" y="891" class="micro" text-anchor="start">本地档案</text>
+<text x="1403" y="891" class="micro" text-anchor="end">标准模式</text>
+<rect x="29" y="124" width="191" height="39" rx="4" fill="#26374a" stroke="none" opacity="1"/>
+<rect x="29" y="125" width="2" height="37" rx="0" fill="#c8ae85" stroke="none" opacity="1"/>
+<path d="M2 10l8-7 8 7m-2-1v9H4V9m4 9v-5h4v5" transform="translate(45 133)" fill="none" stroke="#c8ae85" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="79" y="148" class="label" text-anchor="start" style="fill:#c8ae85">首页</text>
+<path d="M5 2h7l4 4v12H5zM12 2v5h4M8 10h5m-5 4h5" transform="translate(45 182)" fill="none" stroke="#91aabd" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="79" y="197" class="label" text-anchor="start">技术档案</text>
+<path d="M8 2h4v4H8zm-4 12h4v4H4zm8 0h4v4h-4zM10 6v5m-4 3v-3h8v3" transform="translate(45 231)" fill="none" stroke="#91aabd" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="79" y="246" class="label" text-anchor="start">集团组织</text>
+<path d="M10 2l7 4v8l-7 4-7-4V6zm0 8v8m0-8l7-4m-7 4L3 6" transform="translate(45 280)" fill="none" stroke="#91aabd" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="79" y="295" class="label" text-anchor="start">产品与工程</text>
+<path d="M10 5v5l4 2m-4-10a8 8 0 1 0 8 8 8 8 0 0 0-8-8z" transform="translate(45 329)" fill="none" stroke="#91aabd" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="79" y="344" class="label" text-anchor="start">历史与记录</text>
+<path d="M2 9c3-5 13-5 16 2-3 5-13 5-16-2zm8-7a8 8 0 1 0 8 8 8 8 0 0 0-8-8z" transform="translate(45 378)" fill="none" stroke="#91aabd" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="79" y="393" class="label" text-anchor="start">文明档案</text>
+<path d="M10 2l2.4 5 5.6.8-4 4 .9 5.6-4.9-2.7-5 2.7.9-5.6-3.9-4 5.5-.8z" transform="translate(45 427)" fill="none" stroke="#91aabd" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="79" y="442" class="label" text-anchor="start">个人知识空间</text>
+<text x="1154" y="106" class="label" text-anchor="start">个人知识空间</text>
+<rect x="250" y="124" width="865" height="333" rx="7" fill="url(#heroShade)" stroke="none" opacity="1"/>
+<text x="285" y="175" class="label" text-anchor="start" style="fill:#c8ae85">寰宇联合集团</text>
+<text x="285" y="248" class="hero" text-anchor="start">全域知识中枢</text>
+<text x="287" y="281" class="en" text-anchor="start">Universal Knowledge Nexus</text>
+<path d="M287 318L367 318" fill="none" stroke="#c8ae85" opacity="0.65"/>
+<text x="285" y="355" class="label" text-anchor="start" style="fill:#c8ae85">继续阅读</text><text x="285" y="377" class="small" text-anchor="start">文明历史与世界线  /  宇宙与旧秩序</text>
+<rect x="285" y="391" width="131" height="32" rx="5" fill="#24384b" stroke="#766a5a" opacity="1"/>
+<text x="308" y="412" class="small" text-anchor="start">打开档案  →</text>
+<rect x="250" y="470" width="865" height="387" rx="7" fill="url(#paper)" stroke="none" opacity="0.96"/>
+<text x="285" y="514" class="h2" text-anchor="start">浏览知识分类</text>
+<path d="M287 545L1080 545" fill="none" stroke="#354659" opacity="1"/>
+<path d="M5 2h7l4 4v12H5zM12 2v5h4M8 10h5m-5 4h5" transform="translate(292 557)" fill="none" stroke="#78ccd4" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="328" y="573" class="label" text-anchor="start">技术档案</text>
+<text x="1075" y="573" class="label" text-anchor="end" style="fill:#78ccd4">→</text>
+<path d="M287 601L1080 601" fill="none" stroke="#354659" opacity="1"/>
+<path d="M8 2h4v4H8zm-4 12h4v4H4zm8 0h4v4h-4zM10 6v5m-4 3v-3h8v3" transform="translate(292 613)" fill="none" stroke="#8eade4" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="328" y="629" class="label" text-anchor="start">集团组织</text>
+<text x="1075" y="629" class="label" text-anchor="end" style="fill:#8eade4">→</text>
+<path d="M287 657L1080 657" fill="none" stroke="#354659" opacity="1"/>
+<path d="M10 2l7 4v8l-7 4-7-4V6zm0 8v8m0-8l7-4m-7 4L3 6" transform="translate(292 669)" fill="none" stroke="#83ccb1" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="328" y="685" class="label" text-anchor="start">产品与工程</text>
+<text x="1075" y="685" class="label" text-anchor="end" style="fill:#83ccb1">→</text>
+<path d="M287 713L1080 713" fill="none" stroke="#354659" opacity="1"/>
+<path d="M10 5v5l4 2m-4-10a8 8 0 1 0 8 8 8 8 0 0 0-8-8z" transform="translate(292 725)" fill="none" stroke="#ddbb80" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="328" y="741" class="label" text-anchor="start">历史与记录</text>
+<text x="1075" y="741" class="label" text-anchor="end" style="fill:#ddbb80">→</text>
+<path d="M287 769L1080 769" fill="none" stroke="#354659" opacity="1"/>
+<path d="M2 9c3-5 13-5 16 2-3 5-13 5-16-2zm8-7a8 8 0 1 0 8 8 8 8 0 0 0-8-8z" transform="translate(292 781)" fill="none" stroke="#b5a4dc" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="328" y="797" class="label" text-anchor="start">文明档案</text>
+<text x="1075" y="797" class="label" text-anchor="end" style="fill:#b5a4dc">→</text>
+<path d="M1153 132L1398 132" fill="none" stroke="#354659" opacity="1"/>
+<text x="1154" y="153" class="label" text-anchor="start" style="fill:#c8ae85">最近阅读</text><text x="1154" y="175" class="small" text-anchor="start">文明历史与世界线</text>
+<path d="M1153 208L1398 208" fill="none" stroke="#354659" opacity="1"/>
+<text x="1154" y="229" class="label" text-anchor="start">继续探索</text><text x="1154" y="251" class="small" text-anchor="start">正反宇宙拓扑图</text>
+<path d="M1153 284L1398 284" fill="none" stroke="#354659" opacity="1"/>
+<text x="1154" y="305" class="label" text-anchor="start">收藏</text><text x="1154" y="327" class="small" text-anchor="start">查看已收藏档案</text>
+<path d="M1153 360L1398 360" fill="none" stroke="#354659" opacity="1"/>
+<text x="1154" y="381" class="label" text-anchor="start">集团公告</text><text x="1154" y="403" class="small" text-anchor="start">打开公告中心</text>
+</svg>

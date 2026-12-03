@@ -1,20 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:uge="urn:uge:svg" width="480" height="240" viewBox="0 0 480 240">
   <rect width="480" height="240" fill="#0f2233"/>
-  <path d="M32 72H448M32 168H448M48 120H432" fill="none" stroke="#304a60" stroke-dasharray="5 7"/>
-  <path d="M57 79H423V161H57Z" fill="#163249" stroke="#739eb3" stroke-width="2"/>
-  <path d="M57 96H423M57 144H423M81 79V161M399 79V161" fill="none" stroke="#739eb3" stroke-width="2"/>
-  <g id="magnetic-coupling">
-    <path
-        d="M217 85H263L277 102V138L263 155H217L203 138V102Z"
-        fill="#42675f" stroke="#a0e2bc" stroke-width="3"/>
-    <path d="M214 105H266M214 119H266M214 133H266" stroke="#a0e2bc" stroke-width="2"/>
+  <g uge:bind-opacity="ukn.enter_structure">
+    <path d="M32 72H448M32 168H448M48 120H432" fill="none" stroke="#304a60" stroke-dasharray="5 7"/>
+    <path d="M57 79H423V161H57Z" fill="#163249" stroke="#739eb3" stroke-width="2"/>
+    <path d="M57 96H423M57 144H423M81 79V161M399 79V161" fill="none" stroke="#739eb3" stroke-width="2"/>
   </g>
-  <path pointer-events="none" d="M217 85H263L277 102V138L263 155H217L203 138V102Z"
-        fill="none" stroke="#eac182" stroke-width="2" stroke-dasharray="11 9" opacity=".85">
-    <animate attributeName="stroke-dashoffset" from="0" to="-20" dur="3s" repeatCount="indefinite"/>
-  </path>
-  <path d="M82 183V204M398 183V204M82 194H398M82 194L93 190M82 194L93 198M398 194L387 190M398 194L387 198"
-        fill="none" stroke="#608da1"/>
+  <g uge:bind-opacity="ukn.enter_details">
+    <g id="magnetic-coupling">
+      <path d="M217 85H263L277 102V138L263 155H217L203 138V102Z"
+            fill="#42675f" stroke="#a0e2bc" stroke-width="3"/>
+      <path d="M214 105H266M214 119H266M214 133H266" stroke="#a0e2bc" stroke-width="2"/>
+    </g>
+    <path pointer-events="none" d="M217 85H263L277 102V138L263 155H217L203 138V102Z"
+          fill="none" stroke="#eac182" stroke-width="2" stroke-dasharray="11 9" opacity=".85">
+      <animate attributeName="stroke-dashoffset" from="0" to="-20" dur="3s" repeatCount="indefinite"/>
+    </path>
+  </g>
+  <g uge:bind-opacity="ukn.enter_notes" pointer-events="none">
+    <path d="M263 84L295 51H416" fill="none" stroke="#eac182" stroke-width="1.2"/>
+    <rect x="304" y="29" width="112" height="22" rx="4" fill="#182c39" stroke="#608da1"/>
+    <path aria-label="UUHI-STC-011" fill="none" stroke="#eac182" stroke-width="1.15" stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M312 35v6l2 2h2l2-2v-6 M320 35v6l2 2h2l2-2v-6
+             M328 35v8m0-4h6m0-4v8 M336 35h6m-3 0v8m-3 0h6 M344 39h6
+             M358 35h-6v4h6v4h-6 M360 35h6m-3 0v8 M374 35h-6v8h6 M376 39h6
+             M384 35h6v8h-6z M392 37l3-2v8m-3 0h6 M400 37l3-2v8m-3 0h6"/>
+  </g>
   <path pointer-events="none" d="M84 120H194M286 120H396" fill="none" stroke="#72d9ff"
         stroke-width="2" stroke-dasharray="10 8" opacity="0" uge:bind-opacity="stellar.running">
     <animate attributeName="stroke-dashoffset" from="0" to="-18" dur="1.5s" repeatCount="indefinite"/>

@@ -23,7 +23,7 @@ internal data class BrandAnimation(val lock: Float, val exit: Float, val tracks:
 
 /** Explicit playback belongs to an open screen or active tooltip. A change of direction keeps the playhead. */
 class BrandPlayback(private val use: Use) {
-    enum class Use(val millis: Int) { INSPECTION(300), TERMINAL(900), ENGINEERING(1650), STARTUP(2700) }
+    enum class Use(val millis: Int) { INSPECTION(300), TERMINAL(900), ENGINEERING(1650), STARTUP(2700), DAILY(260) }
     enum class Motion(val rate: Float) { FULL(1f), SHORT(1.5f), STATIC(0f) }
 
     private var anchor = 0L

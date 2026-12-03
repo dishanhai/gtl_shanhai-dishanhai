@@ -149,7 +149,7 @@ final class GuixuStellarEnd {
                 glow);
     }
 
-    private static Stage stageAt(double seconds) {
+    static Stage stageAt(double seconds) {
         if (seconds < QUASAR_ENTRY_SECONDS) return Stage.INFALL;
         if (seconds < QUASAR_CAPTURE_SECONDS) return Stage.QUASAR;
         if (seconds < STRUCTURE_START_SECONDS) return Stage.AFTERGLOW;

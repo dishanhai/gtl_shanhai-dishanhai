@@ -1,0 +1,317 @@
+{
+  "schema_version": 1,
+  "archives": [
+    {
+      "id": "gt_shanhai:worldview_index",
+      "category": "ORIGIN",
+      "source": "GTSH_EXTENSION",
+      "worldline": "common",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_worldlines",
+        "gt_shanhai:worldview_cosmology",
+        "gt_shanhai:worldview_union_origin"
+      ],
+      "illustrations": [
+        "guide/shared/blueprints/worldview/worldlines.svg",
+        "guide/shared/blueprints/worldview/cosmology.svg"
+      ]
+    },
+    {
+      "id": "gt_shanhai:worldview_cosmology",
+      "category": "COSMOLOGY",
+      "source": "USER_CANON",
+      "worldline": "common",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_old_order",
+        "gt_shanhai:worldview_continuity_inference",
+        "gt_shanhai:worldview_hope_barrier"
+      ],
+      "illustrations": [
+        "guide/shared/blueprints/worldview/cosmology.svg",
+        "guide/shared/blueprints/worldview/bridge_gate.svg",
+        "guide/shared/blueprints/worldview/continuity.svg"
+      ]
+    },
+    {
+      "id": "gt_shanhai:worldview_old_order",
+      "category": "COUNCIL",
+      "source": "USER_CANON",
+      "worldline": "common",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_cosmology",
+        "gt_shanhai:worldview_correctors",
+        "gt_shanhai:worldview_gate_and_bridge"
+      ],
+      "illustrations": [
+        "guide/shared/blueprints/worldview/old_order.svg"
+      ]
+    },
+    {
+      "id": "gt_shanhai:worldview_technology_eras",
+      "category": "CIVILIZATION",
+      "source": "USER_CANON",
+      "worldline": "common",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_worldlines",
+        "gt_shanhai:worldview_starfire"
+      ],
+      "illustrations": [
+        "guide/shared/blueprints/worldview/technology_eras.svg",
+        "guide/shared/blueprints/worldview/blue_star.svg"
+      ]
+    },
+    {
+      "id": "gt_shanhai:worldview_worldlines",
+      "category": "WORLDLINE",
+      "source": "USER_CANON",
+      "worldline": "common",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_great_rip",
+        "gt_shanhai:worldview_genesis",
+        "gt_shanhai:worldview_great_recoil",
+        "gt_shanhai:worldview_bridge_and_gate",
+        "gt_shanhai:worldview_gate_and_bridge",
+        "gt_shanhai:worldview_starfire",
+        "gt_shanhai:worldview_union_origin"
+      ],
+      "illustrations": [
+        "guide/shared/blueprints/worldview/worldlines.svg"
+      ]
+    },
+    {
+      "id": "gt_shanhai:worldview_great_rip",
+      "category": "WORLDLINE",
+      "source": "USER_CANON",
+      "worldline": "great_rip",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_worldlines",
+        "gt_shanhai:worldview_open_questions"
+      ],
+      "illustrations": []
+    },
+    {
+      "id": "gt_shanhai:worldview_genesis",
+      "category": "WORLDLINE",
+      "source": "USER_CANON",
+      "worldline": "genesis",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_worldlines",
+        "gt_shanhai:worldview_technology_eras"
+      ],
+      "illustrations": []
+    },
+    {
+      "id": "gt_shanhai:worldview_great_recoil",
+      "category": "WORLDLINE",
+      "source": "ORIGINAL_SOURCE",
+      "worldline": "great_recoil",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_worldlines",
+        "gt_shanhai:worldview_technology_eras",
+        "gt_shanhai:worldview_dawn_statement"
+      ],
+      "illustrations": []
+    },
+    {
+      "id": "gt_shanhai:worldview_bridge_and_gate",
+      "category": "WORLDLINE",
+      "source": "USER_CANON",
+      "worldline": "bridge_and_gate",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_worldlines",
+        "gt_shanhai:worldview_starfire"
+      ],
+      "illustrations": []
+    },
+    {
+      "id": "gt_shanhai:worldview_gate_and_bridge",
+      "category": "WORLDLINE",
+      "source": "USER_CANON",
+      "worldline": "gate_and_bridge",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_worldlines",
+        "gt_shanhai:worldview_old_order"
+      ],
+      "illustrations": []
+    },
+    {
+      "id": "gt_shanhai:worldview_correctors",
+      "category": "CORRECTOR",
+      "source": "ORIGINAL_SOURCE",
+      "worldline": "starfire",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_dawn_statement",
+        "gt_shanhai:worldview_old_order",
+        "gt_shanhai:worldview_starfire"
+      ],
+      "illustrations": []
+    },
+    {
+      "id": "gt_shanhai:worldview_dawn_statement",
+      "category": "CORRECTOR",
+      "source": "FACTION_STATEMENT",
+      "worldline": "starfire",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_correctors",
+        "gt_shanhai:worldview_great_recoil"
+      ],
+      "illustrations": []
+    },
+    {
+      "id": "gt_shanhai:worldview_starfire",
+      "category": "STARFIRE",
+      "source": "ORIGINAL_SOURCE",
+      "worldline": "starfire",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_correctors",
+        "gt_shanhai:worldview_hope_barrier",
+        "gt_shanhai:worldview_counteraction_era"
+      ],
+      "illustrations": [
+        "guide/shared/blueprints/worldview/starfire.svg"
+      ]
+    },
+    {
+      "id": "gt_shanhai:worldview_hope_barrier",
+      "category": "HOPE",
+      "source": "ORIGINAL_SOURCE",
+      "worldline": "starfire",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_starfire",
+        "gt_shanhai:worldview_counteraction_era",
+        "gt_shanhai:worldview_cosmology"
+      ],
+      "illustrations": [
+        "guide/shared/blueprints/worldview/hope_barrier.svg"
+      ]
+    },
+    {
+      "id": "gt_shanhai:worldview_counteraction_era",
+      "category": "ORIGIN",
+      "source": "ORIGINAL_SOURCE",
+      "worldline": "starfire",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_hope_barrier",
+        "gt_shanhai:worldview_commonwealth",
+        "gt_shanhai:worldview_union_origin"
+      ],
+      "illustrations": []
+    },
+    {
+      "id": "gt_shanhai:worldview_commonwealth",
+      "category": "CIVILIZATION",
+      "source": "GTSH_EXTENSION",
+      "worldline": "universal_union",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_counteraction_era",
+        "gt_shanhai:worldview_union_origin",
+        "gt_shanhai:worldview_charter"
+      ],
+      "illustrations": [
+        "guide/shared/blueprints/worldview/commonwealth.svg"
+      ]
+    },
+    {
+      "id": "gt_shanhai:worldview_union_origin",
+      "category": "ORIGIN",
+      "source": "GTSH_EXTENSION",
+      "worldline": "universal_union",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_commonwealth",
+        "gt_shanhai:worldview_charter",
+        "gt_shanhai:worldview_infinite_evolution",
+        "gt_shanhai:star_lifter",
+        "gt_shanhai:guixu",
+        "gt_shanhai:primordial_omega_engine",
+        "gt_shanhai:aetherophasic_engine"
+      ],
+      "illustrations": [
+        "guide/shared/blueprints/worldview/engineering.svg"
+      ]
+    },
+    {
+      "id": "gt_shanhai:worldview_charter",
+      "category": "CHARTER",
+      "source": "GTSH_EXTENSION",
+      "worldline": "universal_union",
+      "access": "public",
+      "related": [
+        "gt_shanhai:humanistic_declaration",
+        "gt_shanhai:civilization_values",
+        "gt_shanhai:worldview_infinite_evolution"
+      ],
+      "illustrations": []
+    },
+    {
+      "id": "gt_shanhai:worldview_infinite_evolution",
+      "category": "CHARTER",
+      "source": "GTSH_EXTENSION",
+      "worldline": "universal_union",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_charter",
+        "gt_shanhai:worldview_union_origin"
+      ],
+      "illustrations": [
+        "guide/shared/blueprints/worldview/infinite_evolution.svg"
+      ]
+    },
+    {
+      "id": "gt_shanhai:worldview_open_questions",
+      "category": "RESEARCH",
+      "source": "UNKNOWN",
+      "worldline": "common",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_great_rip",
+        "gt_shanhai:worldview_cosmology",
+        "gt_shanhai:worldview_continuity_inference"
+      ],
+      "illustrations": []
+    },
+    {
+      "id": "gt_shanhai:worldview_continuity_inference",
+      "category": "RESEARCH",
+      "source": "DERIVED_INFERENCE",
+      "worldline": "common",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_cosmology",
+        "gt_shanhai:worldview_open_questions"
+      ],
+      "illustrations": [
+        "guide/shared/blueprints/worldview/continuity.svg"
+      ]
+    },
+    {
+      "id": "gt_shanhai:worldview_transmissions",
+      "category": "TRANSMISSION",
+      "source": "GTSH_EXTENSION",
+      "worldline": "universal_union",
+      "access": "public",
+      "related": [
+        "gt_shanhai:worldview_worldlines",
+        "gt_shanhai:worldview_hope_barrier",
+        "gt_shanhai:worldview_index"
+      ],
+      "illustrations": []
+    }
+  ]
+}

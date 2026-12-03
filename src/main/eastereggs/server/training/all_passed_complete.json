@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "category": "training",
+  "department": "structure_certification",
+  "rarity": "unique",
+  "pool": "stellar_certification",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 10,
+  "trigger": {
+    "type": "stellar_certification",
+    "target": "all_passed"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.training.all_passed_complete.title",
+    "content": "gt_shanhai.culture.event.training.all_passed_complete.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/structure_certification.svg",
+    "animation": "archive",
+    "duration_ticks": 120
+  },
+  "probability": 1.0,
+  "actions": [
+    {
+      "type": "unlock_archive",
+      "id": "gt_shanhai:archives/all_certifications"
+    },
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/all_certifications"
+    }
+  ]
+}

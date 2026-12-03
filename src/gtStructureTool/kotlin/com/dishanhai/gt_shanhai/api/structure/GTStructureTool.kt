@@ -21,16 +21,16 @@ object GTStructureTool {
         val mode = args[0]
         val root = Path.of(args[1])
         val inputs = sources(root)
-        check(inputs.isNotEmpty()) { "No multiblock JSON in $root" }
+        check(inputs.isNotEmpty()) { "No multiblock sources in $root" }
         when (mode) {
             "compile" -> compile(root, Path.of(args[2]), inputs, args[3], args.getOrNull(4))
             "validate" -> inputs.forEach { source(it) }
             "verify" -> {
                 val output = Path.of(args[2])
                 inputs.forEach { verify(it, target(root, output, it)) }
-                println("GTBSS verified ${inputs.size} structures, including every JSON field and grid row")
+                println("GTBSS verified ${inputs.size} structures, including every metadata field and grid row")
             }
-            "analyze", "benchmark", "nativeProbe" -> report(inputs, mode, args.getOrNull(2))
+            "analyze", "benchmark", "nativeProbe" -> report(inputs.filter { it.extension == "json" }, mode, args.getOrNull(2))
             else -> error("Unknown GTBSS task $mode")
         }
     }
@@ -39,7 +39,7 @@ object GTStructureTool {
         paths.filter { file ->
             val path = file.relativeTo(root)
             path.nameCount >= 4 && path.getName(2).toString() == "multiblock"
-                && file.extension == "json" && file.isRegularFile()
+                && file.extension in setOf("json", "mb") && file.isRegularFile()
         }.sorted().toList()
     }
 
@@ -51,6 +51,7 @@ object GTStructureTool {
         val marker = output.resolve(".compiler")
         val sameCompiler = marker.isRegularFile() && Files.readString(marker) == compilerKey
         val destinations = inputs.map { target(root, output, it) }.toSet()
+        check(destinations.size == inputs.size) { "Duplicate multiblock ID across .mb and .json sources" }
         Files.walk(output).use { paths ->
             paths.filter { it.isRegularFile() && it.fileName.toString().endsWith(GTStructureBinary.EXTENSION) }
                 .filter { !sameCompiler || it !in destinations }
@@ -60,21 +61,27 @@ object GTStructureTool {
             val process = ProcessBuilder(nativeCli, "compile-all", root.toString(), output.toString())
                 .inheritIO().start()
             check(process.waitFor() == 0) { "GTBSS Rust batch failed" }
-            inputs.forEach { verify(it, target(root, output, it)) }
-        } else {
-            val workers = Runtime.getRuntime().availableProcessors().coerceIn(1, minOf(inputs.size, 4))
+            inputs.filter { it.extension == "json" }.forEach { verify(it, target(root, output, it)) }
+        }
+        val jvmInputs = if (nativeCli == null) inputs else inputs.filter { it.extension == "mb" }
+        if (jvmInputs.isNotEmpty()) {
+            val workers = Runtime.getRuntime().availableProcessors().coerceIn(1, minOf(jvmInputs.size, 4))
             val compiled = Executors.newFixedThreadPool(workers).use { executor ->
-                executor.invokeAll(inputs.map { input ->
+                executor.invokeAll(jvmInputs.map { input ->
                     Callable {
                         contextual(input) {
                             val file = target(root, output, input)
-                            val json = read(input, GTStructureBinary.MAX_SOURCE_BYTES)
-                            val fingerprint = GTStructureBinary.fingerprint(json)
+                            val source = read(input, GTStructureBinary.MAX_SOURCE_BYTES)
+                            val fingerprint = GTStructureBinary.fingerprint(source)
                             if (sameCompiler && file.isRegularFile() && valid(file, fingerprint)) {
                                 return@contextual 0
                             }
-                            val parsed = GTStructureBinary.parse(json)
-                            val bytes = GTStructureBinary.encode(parsed, fingerprint, GTStructureBinary.Compression.NONE)
+                            val parsed = parse(input, source)
+                            val raw = GTStructureBinary.encode(parsed, fingerprint, GTStructureBinary.Compression.NONE)
+                            val bytes = if (input.extension == "mb") {
+                                val deflated = GTStructureBinary.encode(parsed, fingerprint, GTStructureBinary.Compression.DEFLATE)
+                                minOf(raw, deflated, compareBy(::zipSize))
+                            } else raw
                             checkEqual(parsed, GTStructureBinary.decode(bytes, fingerprint))
                             atomicWrite(file, bytes)
                             1
@@ -82,28 +89,29 @@ object GTStructureTool {
                     }
                 }).sumOf { it.get() }
             }
-            println("GTBSS JVM structures=${inputs.size} compiled=$compiled workers=$workers")
+            println("GTBSS JVM structures=${jvmInputs.size} compiled=$compiled workers=$workers")
         }
-        val legacyPath = "assets/gtladditions/structures/multiblock/star_lifter.bin"
-        val old = root.resolve(legacyPath)
-        val starLifter = "assets/gt_shanhai/multiblock/star_lifter" + GTStructureBinary.EXTENSION
-        val replacement = output.resolve(starLifter)
-        val retain = old.isRegularFile() && replacement.isRegularFile() &&
-            zipCost(starLifter, Files.readAllBytes(replacement)) < zipCost(legacyPath, Files.readAllBytes(old))
-        Files.writeString(output.resolve(".auto-binary"), if (retain) "$starLifter\n" else "")
         Files.writeString(marker, compilerKey)
     }
 
     private fun verify(input: Path, binary: Path) = contextual(input) {
-        val json = read(input, GTStructureBinary.MAX_SOURCE_BYTES)
+        val source = read(input, GTStructureBinary.MAX_SOURCE_BYTES)
         val result = GTStructureBinary.decode(read(binary, GTStructureBinary.MAX_BINARY_BYTES),
-            GTStructureBinary.fingerprint(json))
-        checkEqual(GTStructureBinary.parse(json), result)
+            GTStructureBinary.fingerprint(source))
+        checkEqual(parse(input, source), result)
+        if (input.extension == "mb") {
+            val original = source.toString(Charsets.UTF_8).lineSequence().filter { it.isNotEmpty() }
+                .map { it.split(',').toTypedArray() }.toList().toTypedArray()
+            check(original.contentDeepEquals(GTStructureMb.layers(result))) { "MB rows or layer lengths changed" }
+        }
     }
 
     private fun source(input: Path) = contextual(input) {
-        GTStructureBinary.parse(read(input, GTStructureBinary.MAX_SOURCE_BYTES))
+        parse(input, read(input, GTStructureBinary.MAX_SOURCE_BYTES))
     }
+
+    private fun parse(input: Path, bytes: ByteArray): GTStructure =
+        if (input.extension == "mb") GTStructureMb.parse(bytes) else GTStructureBinary.parse(bytes)
 
     private fun checkEqual(expected: GTStructure, actual: GTStructure) {
         check(expected.metadata() == actual.metadata()) { "metadata mismatch" }
@@ -202,7 +210,4 @@ object GTStructureTool {
         }
         return entry.compressedSize
     }
-
-    private fun zipCost(path: String, bytes: ByteArray): Long =
-        zipSize(bytes) + path.toByteArray(Charsets.UTF_8).size * 2 + 92
 }

@@ -1,5 +1,8 @@
 package com.dishanhai.gt_shanhai.client.renderer.hostfx;
 
+import com.dishanhai.gt_shanhai.config.GuixuClientConfig.MonitorLayout;
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
+import net.minecraft.core.BlockPos;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
@@ -11,6 +14,8 @@ import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.capability.recipe.IRecipeHandler;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.config.GuixuClientConfig;
+import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.dishanhai.gt_shanhai.common.machine.ParallelPowerBudget;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreMachine;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuArStatus;
@@ -27,6 +32,7 @@ import net.minecraft.world.level.Level;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -99,7 +105,10 @@ public final class HostFxGlassArText {
     public static final int REBUILD_EVERY_TICKS = 1;
 
     /** 机器读数缓存（<b>每 tick</b> 刷新；{@link HostFxState} 那 6 个值每帧现读）。 */
-    private static final HostFxReadingCache READINGS = new HostFxReadingCache();
+    private static final int CACHE_CAPACITY = 16;
+    private static final LinkedHashMap<GuixuVisionCoreMachine, HostFxReadingCache> HOST_READINGS =
+            new LinkedHashMap<>(CACHE_CAPACITY + 1, .75F, true);
+    private static HostFxReadingCache READINGS = new HostFxReadingCache();
     private static HostFxGlassArModel.State STATE = READINGS.state;
     /** "从未建过 / 读不到 tick"的哨兵。<b>绝不可参与减法</b>（见 {@link #rebuildReadingsIfStale} 的注释）。 */
     private static final long NEVER = Long.MIN_VALUE;
@@ -141,8 +150,6 @@ public final class HostFxGlassArText {
     private static HostFxGlassArModel.Model lastModel;
     /** 上一帧提交的文字行数（0 = 没画）。 */
     private static int lastTexts;
-    /** 启动自检的结果（{@code null} = 通过；否则是那一行）。 */
-    private static String selfCheckFail;
     /** 已经打过的自检结论（同一条只打一次，避免刷屏；不会掩盖新问题）。 */
     private static final Set<String> WARNED = new LinkedHashSet<>();
     /** 上一帧的量（日志用）。 */
@@ -156,13 +163,13 @@ public final class HostFxGlassArText {
 
     /** 换维度/复位。 */
     public static void reset() {
-        READINGS.clear();
+        HOST_READINGS.clear();
+        READINGS = new HostFxReadingCache();
         STATE = READINGS.state;
         lastModel = null;
         lastTexts = 0;
         lastPrims = 0;
         lastQuads = 0;
-        selfCheckFail = null;
         WARNED.clear();
         rebuildCalls = 0;
         tickSkips = 0;
@@ -172,6 +179,14 @@ public final class HostFxGlassArText {
         // 換世界才清繪圖佇列；切換主機只作廢讀數，保留本幀已捕獲的面板。
         HostFxGlassArDeferred.reset();
         HostFxGlassArInput.reset();
+    }
+
+    static void refresh(GuixuVisionCoreMachine host) {
+        var readings = HOST_READINGS.get(host);
+        if (readings != null) {
+            readings.lastBuildTick = NEVER;
+            readings.monitorKey = null;
+        }
     }
 
     /** 一行摘要（渲染器每 5 秒那条 {@code draw} 日志里带；进游戏 grep {@code 玻璃AR} 就能看到判据读数）。 */
@@ -200,7 +215,7 @@ public final class HostFxGlassArText {
                 + " 环角=" + String.format(java.util.Locale.ROOT, "%.1f", m.ringAngleDeg) + "°"
                 + " 舰角=+" + String.format(java.util.Locale.ROOT, "%.1f", m.shipUpAngleDeg)
                 + "/" + String.format(java.util.Locale.ROOT, "%.1f", m.shipDownAngleDeg) + "°"
-                + " | 自检=" + (selfCheckFail == null ? "ok" : selfCheckFail)
+                + " | LOD=" + READINGS.detail
                 // 🔴 2026-10-25 第二十七改：长期判据（每 5 秒一行，比 5 行的探针更长久）——
                 //    60 fps 下 重建:跳过 ≈ 1:2；重建数应与"服务端 progress# 的增量"同量级。
                 + " | 读数重建=" + rebuildCalls + "次（每tick一次） 同tick跳过=" + tickSkips + "帧";
@@ -211,11 +226,12 @@ public final class HostFxGlassArText {
      *
      * @param cx,cy,cz 环心相对控制器的坐标（与三组烘焙同一个枢轴）
      * @param facing   主机朝向（{@link HostFxRingTransforms#pivot} 用它套 yaw）
-     * @param seconds  世界时间（秒）—— <b>刻意不用</b>（见类注释：动效只认 {@link HostFxState#animSeconds()}）
+     * @param horizonVisible 本帧实际启用的视界渲染
+     * @param whiteHole      本帧视界的渲染类型
      * @return 提交的文字行数
      */
     public static int render(PoseStack poseStack, GuixuVisionCoreMachine host,
-                             float cx, float cy, float cz, Direction facing, float seconds) {
+                             float cx, float cy, float cz, Direction facing, boolean horizonVisible, boolean whiteHole) {
         lastTexts = 0;
         if (host == null || poseStack == null) {
             return 0;
@@ -224,13 +240,33 @@ public final class HostFxGlassArText {
         if (mc == null || mc.font == null) {
             return 0;
         }
-        final Font font = mc.font;
-        if (READINGS.selectHost(host)) {
-            STATE = READINGS.state;
-            selfCheckFail = null;
+        final var camera = mc.gameRenderer.getMainCamera().getPosition();
+        final var local = HostFxBlackHole.cameraLocal(facing, camera.x, camera.y, camera.z, host.getPos());
+        final int face = HostFxGlassArPanel.visibleTextFace(local[0]);
+        final var viewport = GuixuClientConfig.displayLayout();
+        final double distance = HostFxGlassMonitor.distance(local, face, viewport);
+        final int limit = GuixuClientConfig.displayDistance();
+        if (distance > limit + 0.5) {
+            var cached = HOST_READINGS.get(host);
+            if (cached != null) cached.detail = HostFxGlassMonitor.Detail.HIDDEN;
+            return 0;
+        }
+        READINGS = HOST_READINGS.computeIfAbsent(host, ignored -> new HostFxReadingCache());
+        if (HOST_READINGS.size() > CACHE_CAPACITY) HOST_READINGS.pollFirstEntry();
+        STATE = READINGS.state;
+        double fov = Math.toRadians(mc.options.fov().get()) * 0.5;
+        double pixels = mc.getWindow().getHeight() * HostFxGlassArPanel.INK_PX * HostFxGlassArPanel.PIXEL
+                * viewport.heightScale / (2 * Math.tan(fov) * Math.max(0.25, distance));
+        final var oldDetail = READINGS.detail;
+        READINGS.detail = HostFxGlassMonitor.detail(oldDetail, distance, pixels, limit, GuixuClientConfig.displayAdaptive());
+        if (READINGS.detail == HostFxGlassMonitor.Detail.HIDDEN) return 0;
+        if (READINGS.detail != oldDetail && READINGS.detail == HostFxGlassMonitor.Detail.FULL) {
+            READINGS.lastBuildTick = NEVER;
         }
         // ① 机器读数（每 tick 缓存 = 20 次/秒）——只有这部分是"贵"的（要遍历能力代理）
-        rebuildReadingsIfStale(host);
+        try (var ignored = StarLifterProfile.begin("GuixuMonitor.Readings", false)) {
+            rebuildReadingsIfStale(host);
+        }
         // ①.5 🔴 2026-10-25 第二十五改：每 20 tick 一行客户端探针（前 5 行）——
         //      "同步到底通没通"的判据，与①的取数解耦（它直接读机器上的 @DescSynced 镜像）。
         probeRuntimeSnapshot(host);
@@ -252,25 +288,37 @@ public final class HostFxGlassArText {
         // ③ 🔴 唯一的时钟：关特效时它自己冻结（不是传 0）
         STATE.animSeconds = HostFxSwitch.spinSeconds();
         STATE.modulePageTimeMillis = System.nanoTime() / 1_000_000L;
-        final var camera = mc.gameRenderer.getMainCamera().getPosition();
-        STATE.textFace = HostFxGlassArPanel.visibleTextFace(HostFxBlackHole.cameraLocal(
-                facing, camera.x, camera.y, camera.z, host.getPos())[0]);
-        HostFxGlassArInput.rendered(host, STATE);
-
-        final HostFxGlassArModel.Model model = HostFxGlassArModel.build(STATE);
+        STATE.textFace = face;
+        long now = STATE.modulePageTimeMillis;
+        var previous = READINGS.monitor;
+        if (READINGS.viewport != viewport || previous != null && previous.textFace != face
+                || UiPreferences.configured().reducedMotion()) {
+            READINGS.fadingMonitor = null;
+        } else if (previous != null && oldDetail != READINGS.detail && oldDetail != HostFxGlassMonitor.Detail.HIDDEN) {
+            READINGS.fadingMonitor = previous;
+            READINGS.fadeUntil = now + 140;
+        }
+        READINGS.viewport = viewport;
+        if (now >= READINGS.fadeUntil) READINGS.fadingMonitor = null;
+        int page = HostFxGlassArInput.rendered(host, STATE, READINGS.detail);
+        var language = net.minecraft.locale.Language.getInstance();
+        int moduleCount = HostFxGlassArTouch.modulePageCount(STATE);
+        double opacity = Math.min(.97, GuixuClientConfig.displayOpacity()
+                + .14 * Math.max(READINGS.backgroundLight / 15.0, horizonVisible && whiteHole ? .75 : 0));
+        var key = new MonitorKey(READINGS.lastBuildTick, READINGS.detail, page, face, STATE.hoverButton,
+                STATE.infoPages.locked(), STATE.modulePages.locked(), STATE.modulePages.page(STATE.modulePageTimeMillis, moduleCount),
+                STATE.modulePages.remainingMillis(STATE.modulePageTimeMillis) / 1000,
+                STATE.arMask, STATE.fxOn, horizonVisible, whiteHole, opacity, language);
+        if (!key.equals(READINGS.monitorKey)) {
+            try (var ignored = StarLifterProfile.begin("GuixuMonitor.Layout", false)) {
+                READINGS.monitor = HostFxGlassMonitor.build(STATE, READINGS.detail, page, horizonVisible, whiteHole,
+                        host.getPos().toShortString(), opacity);
+            }
+            READINGS.monitorKey = key;
+        }
+        final HostFxGlassArModel.Model model = READINGS.monitor;
         lastModel = model;
         lastPrims = model.prims.size();
-
-        // ④ 启动自检（一次 WARN 就够；同一个结论不重复打）
-        if (selfCheckFail == null) {
-            selfCheckFail = HostFxGlassArPanel.selfCheck(measure(font, model));
-            if (selfCheckFail == null) {
-                logOnce("ok", "[SHANHAI-HOSTFX] glass_ar_measured ok 判据：{}", HostFxGlassArPanel.stats());
-            } else {
-                logOnce(selfCheckFail, "[SHANHAI-HOSTFX] glass_ar_mismatch {} | {}",
-                        selfCheckFail, HostFxGlassArPanel.stats());
-            }
-        }
 
         // ⑤/⑥ 🔴 2026-10-25 第二十二改：**这里不再当场画**，只把这一帧的模型与矩阵存起来。
         //
@@ -279,11 +327,16 @@ public final class HostFxGlassArText {
         //    于是被弯折、遮罩也盖不住黑洞（用户 2026-10-25 两条原话）。
         //    处置见 {@link HostFxGlassArDeferred}：透镜画完之后用同一份矩阵把同一批顶点提交一遍，
         //    位置逐像素不变、只是时机挪到透镜之上；深度缓冲此刻还没被清 ⇒ 方块遮挡照旧。
-        HostFxGlassArDeferred.capture(poseStack, model, cx, cy, cz, facing);
+        float fade = READINGS.fadingMonitor == null ? 0 : (READINGS.fadeUntil - now) / 140F;
+        HostFxGlassArDeferred.capture(poseStack, model, READINGS.fadingMonitor, fade, viewport, cx, cy, cz, facing, distance);
         lastQuads = 0;
         lastTexts = 0;
         return 0;
     }
+
+    private record MonitorKey(long tick, HostFxGlassMonitor.Detail detail, int page, int face, int hover,
+                              boolean locked, boolean moduleLocked, int modulePage, long moduleSeconds,
+                              boolean mask, boolean effects, boolean horizon, boolean white, double opacity, Object language) {}
 
     /** {@link HostFxGlassArDeferred} 提交完之后回填"到底交了多少"（日志/判据的唯一来源）。 */
     static void noteDeferredFlush(int quads, int texts) {
@@ -298,7 +351,9 @@ public final class HostFxGlassArText {
      * （透镜之后），但它必须与几何用<b>同一个</b> {@code PoseStack}，所以这里不自己建栈。
      */
     static int drawTexts(PoseStack poseStack, Font font, HostFxGlassArModel.Model model,
-                                 float cx, float cy, float cz, Direction facing) {
+                         MonitorLayout viewport,
+                         float cx, float cy, float cz, Direction facing, float alpha) {
+        if (alpha < .016F) return 0;
         // 山海：掃描只在全息邊框移動，文字保持固定亮度與清晰筆畫。
         int drawn = 0;
         final int face = model.textFace;
@@ -306,18 +361,24 @@ public final class HostFxGlassArText {
         try {
             HostFxRingTransforms.pivot(poseStack, cx, cy, cz, facing);
             poseStack.translate(HostFxGlassArPanel.textPlaneX(face),
-                    HostFxGlassArPanel.WALL_Y1, HostFxGlassArPanel.faceOriginZ(face));
+                    HostFxGlassArPanel.viewportY(viewport), HostFxGlassArPanel.viewportZ(face, viewport));
             poseStack.mulPose(Axis.YP.rotationDegrees(HostFxGlassArPanel.faceYaw(face)));
             final float s = HostFxGlassArPanel.PIXEL;
-            poseStack.scale(s, -s, -s);
+            poseStack.scale(s * viewport.widthScale, -s * viewport.heightScale, -s);
             final Matrix4f m = poseStack.last().pose();
+            final Matrix4f scaled = new Matrix4f();
+            final double brightness = GuixuClientConfig.displayBrightness();
             final MultiBufferSource.BufferSource buffers =
                     MultiBufferSource.immediate(Tesselinator());
             try {
                 for (HostFxGlassArModel.Txt txt : model.texts) {
                     if (txt.text == null || txt.text.isEmpty()) continue;
                     // 只提交相機可見面的單份字形，反面不再疊加在同一筆畫上。
-                    font.drawInBatch(txt.text, txt.x, txt.y, txt.argb, false, m, buffers,
+                    var matrix = txt.scale == 1 ? m : scaled.set(m).translate(txt.x, txt.y, 0).scale(txt.scale, txt.scale, 1);
+                    int a = Math.round((txt.argb >>> 24) * alpha);
+                    if (a < 4) continue;
+                    int color = dim(a << 24 | txt.argb & 0x00ffffff, brightness);
+                    font.drawInBatch(txt.text, txt.scale == 1 ? txt.x : 0, txt.scale == 1 ? txt.y : 0, color, false, matrix, buffers,
                             Font.DisplayMode.NORMAL, 0, LIGHT_FULL);
                     drawn++;
                 }
@@ -332,46 +393,16 @@ public final class HostFxGlassArText {
         return drawn;
     }
 
+    private static int dim(int argb, double brightness) {
+        return argb & 0xff000000
+                | (int) (((argb >> 16) & 255) * brightness) << 16
+                | (int) (((argb >> 8) & 255) * brightness) << 8
+                | (int) ((argb & 255) * brightness);
+    }
+
     /** {@code Tesselator.getInstance().getBuilder()}（单独抽出来只是为了让 {@link #drawTexts} 读着不吵）。 */
     private static com.mojang.blaze3d.vertex.BufferBuilder Tesselinator() {
         return Tesselator.getInstance().getBuilder();
-    }
-
-    // ═══════════════════════════════════════════════════════════════════════════════════
-    //  自检用的实测宽度（用 font.width，不是估的）
-    // ═══════════════════════════════════════════════════════════════════════════════════
-
-    private static HostFxGlassArPanel.Widths measure(Font font, HostFxGlassArModel.Model model) {
-        final HostFxGlassArPanel.Widths w = new HostFxGlassArPanel.Widths();
-        for (HostFxGlassArModel.Txt t : model.texts) {
-            final int px = font.width(t.text);
-            switch (t.zone) {
-                case HostFxGlassArModel.Z_READ -> {
-                    final int col = t.slot / HostFxGlassArPanel.READ_ROWS;
-                    if (col >= 0 && col < w.readCol.length) {
-                        w.readCol[col] = Math.max(w.readCol[col], px);
-                    }
-                }
-                case HostFxGlassArModel.Z_PHYS -> w.phys = Math.max(w.phys, px);
-                case HostFxGlassArModel.Z_HOST -> {
-                    // 左列 = slot 0..HOST_ROWS-1；右列 = HOST_ROWS..2*HOST_ROWS-1
-                    if (t.slot < HostFxGlassArPanel.HOST_ROWS) {
-                        w.hostA = Math.max(w.hostA, px);
-                    } else {
-                        w.hostB = Math.max(w.hostB, px);
-                    }
-                }
-                case HostFxGlassArModel.Z_MODLIST -> {
-                    // 表头（slot 0..6）与"…还有 N 个"（100/101）不参与；数据行是 200+
-                    if (t.slot >= 200) {
-                        w.modRows = Math.max(w.modRows, px);
-                    }
-                }
-                default -> {
-                }
-            }
-        }
-        return w;
     }
 
     private static void logOnce(String key, String fmt, Object... args) {
@@ -414,7 +445,8 @@ public final class HostFxGlassArText {
         //      **服务端多久把 progress 写一变**决定 —— 那条已单独修成每 tick
         //      （GuixuVisionCoreMachine#refreshProgressTick，见该方法的注释）。
         final long tick = gameTick(host);
-        if (tick != NEVER && READINGS.lastBuildTick != NEVER && tick - READINGS.lastBuildTick < REBUILD_EVERY_TICKS) {
+        if (tick != NEVER && READINGS.lastBuildTick != NEVER && tick >= READINGS.lastBuildTick
+                && tick - READINGS.lastBuildTick < READINGS.detail.refreshTicks) {
             // 同一个 tick 内：复用上一次重建的读数。
             // 🔴 几何 / 角度 / 呼吸相位**不在这里**（它们在 render() 里每帧重算，见类注释 §三种"能动"的东西）
             //    ⇒ "面板还在转吗"与这条闸门无关，画面照旧是逐帧流畅的。
@@ -422,6 +454,13 @@ public final class HostFxGlassArText {
             return;
         }
         READINGS.lastBuildTick = tick;                      // 读不到 tick 时写回 NEVER ⇒ 下一帧照建（退化成每帧）
+        var level = host.getLevel();
+        if (level != null) {
+            var center = HostFxGeometry.localToWorld(host.getPos(), host.getFrontFacing(), HostFxGlassArPanel.CELL_X,
+                    HostFxGlassArPanel.CENTER_Y, HostFxGlassArPanel.CENTER_Z);
+            var glass = BlockPos.containing(center[0], center[1], center[2]);
+            READINGS.backgroundLight = level.getMaxLocalRawBrightness(glass);
+        }
         rebuildCalls++;
         if (rebuildCalls <= 3) {
             GTDishanhaiMod.LOGGER.info("[SHANHAI-HOSTSNAP] client rebuild enter #{} tick={}"
@@ -838,6 +877,7 @@ public final class HostFxGlassArText {
             STATE.totalEuGenPerTick = host.hostTotalEuGenPerTick();
             STATE.installedModules = host.hostInstalledModules();
             STATE.status = GuixuArStatus.fromWire(host.hostArStatus());
+            STATE.work = host.readMonitorWork();
             // 2026-10-25 第二十三改：能源仓 / 动力仓（与 addDisplayText 那两行同一来源）
             STATE.energyInStored = host.hostEnergyInStored();
             STATE.energyInCapacity = host.hostEnergyInCapacity();
@@ -972,6 +1012,7 @@ public final class HostFxGlassArText {
 
     /** 把快照相关的 State 字段全部置成"未知"（面板画 {@code --}）。 */
     private static void unknownSnapshot() {
+        STATE.work = GuixuVisionCoreMachine.MonitorWork.UNKNOWN;
         STATE.status = GuixuArStatus.UNKNOWN;
         STATE.modProgressPct = null;
         STATE.modEuPerTick = null;

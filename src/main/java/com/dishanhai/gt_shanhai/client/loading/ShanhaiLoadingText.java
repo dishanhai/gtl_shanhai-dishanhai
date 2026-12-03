@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
+import com.dishanhai.gt_shanhai.client.culture.CultureCatalog;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
@@ -21,6 +22,13 @@ public final class ShanhaiLoadingText {
         return translated("gui.gt_shanhai.loading." + suffix, args);
     }
 
+    public static String culture(String scene) {
+        String key = CultureCatalog.loadingKey(scene);
+        if (key == null) return "";
+        String value = translated(key);
+        return value.equals(key) ? "" : value;
+    }
+
     static String translated(String key, Object... args) {
         if (I18n.exists(key)) return Component.translatable(key, args).getString();
         Minecraft mc = Minecraft.getInstance();
@@ -34,7 +42,7 @@ public final class ShanhaiLoadingText {
     private static synchronized JsonObject bundled(String language) {
         return EARLY_LANGUAGES.computeIfAbsent(language, code -> {
             if (!code.matches("[a-z_]+")) return new JsonObject();
-            try (var input = ShanhaiLoadingText.class.getResourceAsStream("/assets/gt_shanhai/lang/" + code + ".json")) {
+            try (var input = com.dishanhai.gt_shanhai.api.pack.TextAssetPack.openBuiltin("lang/" + code + ".json")) {
                 if (input == null) return new JsonObject();
                 try (var reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
                     return JsonParser.parseReader(reader).getAsJsonObject();

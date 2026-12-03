@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.integration.jade.provider;
 
 import com.dishanhai.gt_shanhai.common.machine.misc.MatterCopierMachine;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
+import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -16,6 +17,7 @@ public enum MatterCopierInfoProvider implements IBlockComponentProvider, IServer
     INSTANCE;
 
     private static final ResourceLocation UID = new ResourceLocation("gt_shanhai", "matter_copier_info");
+    private static final String TEXT = "gt_shanhai.jade.matter_copier.";
 
     @Override
     public ResourceLocation getUid() {
@@ -47,14 +49,26 @@ public enum MatterCopierInfoProvider implements IBlockComponentProvider, IServer
         if (data == null || data.isEmpty()) return;
 
         IElementHelper helper = IElementHelper.get();
-        tooltip.add(helper.text(Component.literal("§b§l物质定增")));
-        tooltip.add(helper.text(Component.literal(data.getBoolean("formed") ? "§a◆ 结构已成型" : "§c◆ 结构未成型")));
-        tooltip.add(helper.text(Component.literal("§7◆ 模式: §f" + (data.getBoolean("itemMode") ? "物品" : "流体"))));
-        tooltip.add(helper.text(Component.literal("§7◆ 原型: §f" + data.getString("prototype"))));
-        tooltip.add(helper.text(Component.literal("§7◆ 单次复制: §f" + formatLong(data.getLong("copyAmount")))));
-        tooltip.add(helper.text(Component.literal("§7◆ 批次上限: §f" + formatLong(data.getLong("maxOutputPerTick")))));
-        tooltip.add(helper.text(Component.literal("§7◆ 无线电网: §f" + data.getString("wireless"))));
-        tooltip.add(helper.text(Component.literal("§7◆ 状态: §f" + data.getString("status"))));
+        tooltip.add(helper.text(Component.translatable("block.gt_shanhai.matter_copier")
+                .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)));
+        tooltip.add(helper.text(Component.translatable("gt_shanhai.jade.structure."
+                + (data.getBoolean("formed") ? "formed" : "unformed"))));
+        boolean item = data.getBoolean("itemMode");
+        line(tooltip, helper, item ? "item_mode" : "fluid_mode");
+        line(tooltip, helper, "prototype", data.getString("prototype"));
+        line(tooltip, helper, item ? "copy_items" : "copy_fluids", formatLong(data.getLong("copyAmount")));
+        line(tooltip, helper, item ? "limit_items" : "limit_fluids", formatLong(data.getLong("maxOutputPerTick")));
+        if (data.contains("wirelessBound")) {
+            line(tooltip, helper, !data.getBoolean("wirelessBound") ? "wireless_unbound"
+                    : data.getBoolean("wirelessOnline") ? "wireless_bound" : "wireless_unpowered");
+        } else {
+            line(tooltip, helper, "wireless", data.getString("wireless"));
+        }
+        line(tooltip, helper, "status", data.getString("status"));
+    }
+
+    private static void line(ITooltip tooltip, IElementHelper helper, String key, Object... args) {
+        tooltip.add(helper.text(Component.translatable(TEXT + key, args)));
     }
 
     private static MatterCopierMachine getMachine(BlockAccessor accessor) {

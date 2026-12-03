@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "category": "care",
+  "department": "stellar_engineering",
+  "rarity": "rare",
+  "pool": "personnel",
+  "group": "personnel_care",
+  "group_cooldown_ticks": 1200,
+  "cooldown_ticks": 72000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 4,
+  "probability": 1.0,
+  "trigger": {
+    "type": "employee_care",
+    "target": "personnel_stellar_complete"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.personnel.care.title",
+    "content": "gt_shanhai.personnel.care.stellar_complete",
+    "dismissible": true
+  }
+}

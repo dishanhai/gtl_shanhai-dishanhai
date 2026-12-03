@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.blackhole;
 
+import com.dishanhai.gt_shanhai.client.renderer.ShaderProgramCache;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
@@ -117,27 +118,7 @@ final class WhiteHoleParticleGrid implements AutoCloseable {
     }
 
     private int program(String resource) throws IOException {
-        String code = source.load(resource);
-        int shader = glCreateShader(GL_COMPUTE_SHADER);
-        try {
-            glShaderSource(shader, code);
-            glCompileShader(shader);
-            if (glGetShaderi(shader, GL_COMPILE_STATUS) == GL_FALSE) {
-                throw new IllegalStateException(resource + ": " + glGetShaderInfoLog(shader));
-            }
-            int program = glCreateProgram();
-            glAttachShader(program, shader);
-            glLinkProgram(program);
-            if (glGetProgrami(program, GL_LINK_STATUS) == GL_FALSE) {
-                String log = glGetProgramInfoLog(program);
-                glDeleteProgram(program);
-                throw new IllegalStateException(resource + ": " + log);
-            }
-            glDetachShader(program, shader);
-            return program;
-        } finally {
-            glDeleteShader(shader);
-        }
+        return ShaderProgramCache.compute("white-hole-" + resource, source.load(resource));
     }
 
     private static int uniform(int program, String name) {

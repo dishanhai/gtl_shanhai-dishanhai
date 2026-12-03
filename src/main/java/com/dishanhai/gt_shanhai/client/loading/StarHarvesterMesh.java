@@ -67,7 +67,7 @@ final class StarHarvesterMesh implements AutoCloseable {
             data.flip();
             materials = glGenTextures();
             glBindTexture(GL_TEXTURE_2D_ARRAY, materials);
-            glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_SRGB8_ALPHA8, TILE, TILE, slices, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+            uploadArray(data, slices);
             glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
             glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -75,6 +75,20 @@ final class StarHarvesterMesh implements AutoCloseable {
             glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
         } finally {
             MemoryUtil.memFree(data);
+        }
+    }
+
+    private static void uploadArray(java.nio.ByteBuffer data, int slices) {
+        // Minecraft atlas and glyph uploads can leave strides and offsets for a different image.
+        int[] names = {GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH, GL_UNPACK_IMAGE_HEIGHT,
+                GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, GL_UNPACK_SKIP_IMAGES};
+        int[] previous = new int[names.length];
+        for (int i = 0; i < names.length; i++) previous[i] = glGetInteger(names[i]);
+        try {
+            for (int i = 0; i < names.length; i++) glPixelStorei(names[i], i == 0 ? 1 : 0);
+            glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_SRGB8_ALPHA8, TILE, TILE, slices, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+        } finally {
+            for (int i = 0; i < names.length; i++) glPixelStorei(names[i], previous[i]);
         }
     }
 

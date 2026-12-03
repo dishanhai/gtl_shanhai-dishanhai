@@ -274,7 +274,8 @@ public class ShopSettingsScreen extends ShopScaledScreen {
                 saveError == null ? GOLD : 0xFFFF7777, true);
         appearanceButton.render(g, mx, my, pt);
         drawBtn(g, left + 12, top + panelHeight - 22, 60, 14, "§c取消", mx, my);
-        drawBtn(g, guideBtnX(), top + panelHeight - 22, GUIDE_BTN_W, 14, "§b新手引导", mx, my);
+        drawBtn(g, guideBtnX(), top + panelHeight - 22, GUIDE_BTN_W, 14,
+                "§b" + Component.translatable("gt_shanhai.shop.welcome.title").getString(), mx, my);
         drawBtn(g, left + panelWidth - 12 - 70, top + panelHeight - 22, 70, 14, "§a确认保存", mx, my);
 
     }
@@ -489,7 +490,7 @@ public class ShopSettingsScreen extends ShopScaledScreen {
 
     private static final int GUIDE_BTN_W = 70;
 
-    /** 底栏居中的「新手引导」：夹在左边「取消」和右边「确认保存」之间。 */
+    /** 底栏居中的「商店导览」：夹在左边「取消」和右边「确认保存」之间。 */
     private int guideBtnX() { return left + (panelWidth - GUIDE_BTN_W) / 2; }
 
     private int viewTop() { return top + HEADER_H; }

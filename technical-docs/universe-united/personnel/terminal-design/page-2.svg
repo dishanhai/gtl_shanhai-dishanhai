@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 570" role="img" aria-labelledby="title">
+  <title id="title">员工档案</title>
+  <defs>
+    <linearGradient id="credential">
+      <stop stop-color="#203c4c" />
+      <stop offset="1" stop-color="#101c29" />
+    </linearGradient>
+  </defs>
+  <g font-family="Microsoft YaHei UI, Noto Sans CJK SC, sans-serif">
+    <rect x="0" y="0" width="960" height="570" rx="0" fill="#080f19" stroke="#080f19" />
+    <circle cx="71" cy="19" r="1.5" fill="#56758e" />
+    <circle cx="208" cy="186" r="1" fill="#56758e" />
+    <circle cx="345" cy="353" r="1" fill="#56758e" />
+    <circle cx="482" cy="520" r="1" fill="#56758e" />
+    <circle cx="619" cy="117" r="1" fill="#56758e" />
+    <circle cx="756" cy="284" r="1.5" fill="#56758e" />
+    <circle cx="893" cy="451" r="1" fill="#56758e" />
+    <circle cx="70" cy="48" r="1" fill="#56758e" />
+    <circle cx="207" cy="215" r="1" fill="#56758e" />
+    <circle cx="344" cy="382" r="1" fill="#56758e" />
+    <circle cx="481" cy="549" r="1.5" fill="#56758e" />
+    <circle cx="618" cy="146" r="1" fill="#56758e" />
+    <circle cx="755" cy="313" r="1" fill="#56758e" />
+    <circle cx="892" cy="480" r="1" fill="#56758e" />
+    <circle cx="69" cy="77" r="1" fill="#56758e" />
+    <circle cx="206" cy="244" r="1.5" fill="#56758e" />
+    <circle cx="343" cy="411" r="1" fill="#56758e" />
+    <circle cx="480" cy="8" r="1" fill="#56758e" />
+    <circle cx="617" cy="175" r="1" fill="#56758e" />
+    <circle cx="754" cy="342" r="1" fill="#56758e" />
+    <circle cx="891" cy="509" r="1.5" fill="#56758e" />
+    <circle cx="68" cy="106" r="1" fill="#56758e" />
+    <circle cx="205" cy="273" r="1" fill="#56758e" />
+    <circle cx="342" cy="440" r="1" fill="#56758e" />
+    <circle cx="479" cy="37" r="1" fill="#56758e" />
+    <circle cx="616" cy="204" r="1.5" fill="#56758e" />
+    <circle cx="753" cy="371" r="1" fill="#56758e" />
+    <circle cx="890" cy="538" r="1" fill="#56758e" />
+    <circle cx="67" cy="135" r="1" fill="#56758e" />
+    <circle cx="204" cy="302" r="1" fill="#56758e" />
+    <circle cx="341" cy="469" r="1.5" fill="#56758e" />
+    <circle cx="478" cy="66" r="1" fill="#56758e" />
+    <circle cx="615" cy="233" r="1" fill="#56758e" />
+    <circle cx="752" cy="400" r="1" fill="#56758e" />
+    <circle cx="889" cy="567" r="1" fill="#56758e" />
+    <circle cx="66" cy="164" r="1.5" fill="#56758e" />
+    <circle cx="203" cy="331" r="1" fill="#56758e" />
+    <circle cx="340" cy="498" r="1" fill="#56758e" />
+    <circle cx="477" cy="95" r="1" fill="#56758e" />
+    <circle cx="614" cy="262" r="1" fill="#56758e" />
+    <circle cx="751" cy="429" r="1.5" fill="#56758e" />
+    <circle cx="888" cy="26" r="1" fill="#56758e" />
+    <circle cx="65" cy="193" r="1" fill="#56758e" />
+    <circle cx="202" cy="360" r="1" fill="#56758e" />
+    <circle cx="339" cy="527" r="1" fill="#56758e" />
+    <circle cx="476" cy="124" r="1.5" fill="#56758e" />
+    <circle cx="613" cy="291" r="1" fill="#56758e" />
+    <circle cx="750" cy="458" r="1" fill="#56758e" />
+    <circle cx="887" cy="55" r="1" fill="#56758e" />
+    <circle cx="64" cy="222" r="1" fill="#56758e" />
+    <circle cx="201" cy="389" r="1.5" fill="#56758e" />
+    <circle cx="338" cy="556" r="1" fill="#56758e" />
+    <circle cx="475" cy="153" r="1" fill="#56758e" />
+    <circle cx="612" cy="320" r="1" fill="#56758e" />
+    <circle cx="749" cy="487" r="1" fill="#56758e" />
+    <circle cx="830" cy="240" r="155" fill="none" stroke="#203c4c" opacity=".6" />
+    <ellipse cx="830" cy="240" rx="165" ry="66.65" fill="none" stroke="#203c4c" opacity=".7" transform="rotate(-28 830 240)" />
+    <path d="M823 240h14m-7 -7v14" stroke="#203c4c" />
+    <rect x="28" y="20" width="904" height="530" rx="14" fill="#0d1926" stroke="#2b4655" />
+    <circle cx="60" cy="58" r="14" fill="none" stroke="#66dde1" opacity=".6" />
+    <ellipse cx="60" cy="58" rx="24" ry="6.02" fill="none" stroke="#66dde1" opacity=".7" transform="rotate(-28 60 58)" />
+    <path d="M53 58h14m-7 -7v14" stroke="#66dde1" />
+    <text x="87" y="47" fill="#66dde1" font-size="14">寰宇联合集团</text>
+    <text x="87" y="77" fill="#e5eff7" font-size="28">员工档案</text>
+    <text x="708" y="73" fill="#a1b8ca" font-size="14">身份与档案状态</text>
+    <path d="M47 130L911 130" fill="none" stroke="#2b4655" />
+    <path d="M47 501L911 501" fill="none" stroke="#2b4655" />
+    <rect x="48" y="510" width="136" height="36" rx="7" fill="#203c4c" stroke="#66dde1" />
+    <text x="60" y="534" fill="#e5eff7" font-size="15">无障碍与显示</text>
+    <rect x="193" y="510" width="108" height="36" rx="7" fill="#203c4c" stroke="#66dde1" />
+    <text x="205" y="534" fill="#e5eff7" font-size="15">返回游戏</text>
+    <text x="55" y="115" fill="#a1b8ca" font-size="16">入职认证</text>
+    <text x="166" y="115" fill="#66dde1" font-size="16">员工档案</text>
+    <path d="M165 125L241 125" fill="none" stroke="#66dde1" />
+    <text x="277" y="115" fill="#a1b8ca" font-size="16">实操培训</text>
+    <text x="388" y="115" fill="#a1b8ca" font-size="16">工程履历</text>
+    <text x="499" y="115" fill="#a1b8ca" font-size="16">终端服务</text>
+    <rect x="48" y="145" width="852" height="111" rx="10" fill="url(#credential)" stroke="#c5af78" />
+    <circle cx="835" cy="200" r="39" fill="none" stroke="#c5af78" opacity=".6" />
+    <ellipse cx="835" cy="200" rx="49" ry="16.77" fill="none" stroke="#c5af78" opacity=".7" transform="rotate(-28 835 200)" />
+    <path d="M828 200h14m-7 -7v14" stroke="#c5af78" />
+    <rect x="66" y="177" width="46" height="46" rx="5" fill="#203c4c" stroke="#4a6578" />
+    <text x="130" y="176" fill="#c5af78" font-size="16">员工电子凭证</text>
+    <text x="130" y="203" fill="#e5eff7" font-size="20">游戏内称谓</text>
+    <text x="130" y="228" fill="#a1b8ca" font-size="14">员工编号 · 签发回执</text>
+    <text x="48" y="286" fill="#a1b8ca" font-size="18">首次接入 · 培训进度 · 同步状态</text>
+    <rect x="48" y="312" width="278" height="60" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="64" y="338" fill="#e5eff7" font-size="17">培训中心</text>
+    <rect x="334" y="312" width="278" height="60" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="350" y="338" fill="#e5eff7" font-size="17">员工年度报告</text>
+    <rect x="620" y="312" width="278" height="60" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="636" y="338" fill="#e5eff7" font-size="17">荣誉殿堂</text>
+    <rect x="48" y="380" width="278" height="60" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="64" y="406" fill="#e5eff7" font-size="17">文明编年史</text>
+    <rect x="334" y="380" width="278" height="60" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="350" y="406" fill="#e5eff7" font-size="17">工程履历</text>
+    <rect x="620" y="380" width="278" height="60" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="636" y="406" fill="#e5eff7" font-size="17">私人笔记</text>
+  </g>
+</svg>

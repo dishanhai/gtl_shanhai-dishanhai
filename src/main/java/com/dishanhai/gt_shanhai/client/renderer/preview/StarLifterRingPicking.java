@@ -27,14 +27,31 @@ final class StarLifterRingPicking {
     record Hit(int ring, StarLifterGeometry.Surface surface, float distance) {}
 
     static Hit hit(Vector3f origin, Vector3f direction, StarLifterTerminalPreview.View view) {
-        float radius = (float) StarLifterGeometry.OUTER_RADIUS + .02f + Math.abs(view.ringOffset(0));
-        if (!Intersectionf.intersectRaySphere(origin, direction, new Vector3f(), radius * radius, INTERSECTION)) return null;
+        var size = StellarRadiusController.settled(view.visual().spectrum(), view.visual().engineeringTier(), view.gameTick());
+        return hit(origin, direction, view,
+                size.photosphereRadius() * StarLifterGeometry.photosphereScale(view.visual().reserveFraction(view.gameTick())));
+    }
+
+    static Hit hit(Vector3f origin, Vector3f direction, StarLifterTerminalPreview.View view, float star) {
+        return pickTarget(origin, direction, view, star, false);
+    }
+
+    static Hit target(Vector3f origin, Vector3f direction, StarLifterTerminalPreview.View view, float star) {
+        return pickTarget(origin, direction, view, star, true);
+    }
+
+    private static Hit pickTarget(Vector3f origin, Vector3f direction, StarLifterTerminalPreview.View view,
+                                  float star, boolean includeStar) {
+        float radius = view.structureRadius();
+        var center = new Vector3f();
+        boolean seesStar = Intersectionf.intersectRaySphere(origin, direction, center, star * star, INTERSECTION);
+        float starDistance = seesStar ? (INTERSECTION.x >= 0 ? INTERSECTION.x : INTERSECTION.y) : Float.POSITIVE_INFINITY;
+        if (view.starOnly() || !Intersectionf.intersectRaySphere(origin, direction, center, radius * radius, INTERSECTION)) {
+            return includeStar && seesStar ? new Hit(-1, StarLifterGeometry.Surface.STELLAR, starDistance) : null;
+        }
         float start = Math.max(0, INTERSECTION.x);
         float end = INTERSECTION.y;
-        float star = (float) StarLifterGeometry.STAR_RADIUS
-                * StarLifterGeometry.photosphereScale(view.visual().reserveFraction(view.gameTick()));
-        float nearest = Intersectionf.intersectRaySphere(origin, direction, new Vector3f(), star * star, INTERSECTION)
-                ? INTERSECTION.x : end;
+        float nearest = Math.min(starDistance, end);
         var heading = new Quaternionf().rotateY((float) Math.toRadians(-view.heading()));
         heading.transform(origin);
         heading.transform(direction);
@@ -43,7 +60,7 @@ final class StarLifterRingPicking {
         for (int index = 0; index < StarLifterGeometry.RINGS.size(); index++) {
             if (view.isolate() && index != view.ring()) continue;
             var rotation = StarLifterGeometry.RINGS.get(index).orientation(view.ringTicks()).conjugate();
-            var localOrigin = rotation.transform(new Vector3f(origin).add(0, -view.ringOffset(index), 0));
+            var localOrigin = rotation.transform(view.ringCenter(index, new Vector3f()).negate().add(origin));
             var localDirection = rotation.transform(new Vector3f(direction));
             for (var sector : Meshes.RINGS.get(index)) {
                 if (!Intersectionf.intersectRayAab(localOrigin, localDirection, sector.min, sector.max, INTERSECTION)
@@ -58,8 +75,9 @@ final class StarLifterRingPicking {
                 }
             }
         }
-        return hit < 0 || !view.isolate() && fixedBefore(origin, direction, start, nearest)
-                ? null : new Hit(hit, surface, nearest);
+        if (hit < 0 && (!includeStar || !seesStar)) return null;
+        if (!view.isolate() && fixedBefore(origin, direction, start, hit >= 0 ? nearest : Math.min(end, starDistance))) return null;
+        return hit >= 0 ? new Hit(hit, surface, nearest) : new Hit(-1, StarLifterGeometry.Surface.STELLAR, starDistance);
     }
 
     private static boolean fixedBefore(Vector3f origin, Vector3f direction, float start, float end) {

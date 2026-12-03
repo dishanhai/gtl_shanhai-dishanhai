@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.config;
 
 import com.dishanhai.gt_shanhai.api.structure.GTStructureResources;
+import com.dishanhai.gt_shanhai.config.CultureDisplayConfig;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig.ConfigValues.RecipeTypePatternSwitchMode;
@@ -53,6 +54,19 @@ public final class DShanhaiConfigScreen {
                 .setTooltip(Component.translatable("config.gt_shanhai.ui.clear_glass.tooltip"))
                 .setSaveConsumer(com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig::setClearGlass).build());
         knowledgeOptions(builder, e);
+        cultureOptions(builder, e);
+        var stellar = builder.getOrCreateCategory(Component.translatable("config.gt_shanhai.stellar_background"));
+        var quality = ShanhaiUiClientConfig.StellarBackgroundQuality.current();
+        stellar.addEntry(e.startEnumSelector(Component.translatable("config.gt_shanhai.stellar_background.quality"),
+                        ShanhaiUiClientConfig.StellarBackgroundQuality.class, quality)
+                .setDefaultValue(ShanhaiUiClientConfig.StellarBackgroundQuality.ADAPTIVE)
+                .setEnumNameProvider(value -> Component.translatable("config.gt_shanhai.stellar_background.quality."
+                        + value.name().toLowerCase(Locale.ROOT)))
+                .setSaveConsumer(ShanhaiUiClientConfig.StellarBackgroundQuality::set).build());
+        stellar.addEntry(e.startBooleanToggle(Component.translatable("config.gt_shanhai.stellar_background.reduced_motion"),
+                        ShanhaiUiClientConfig.stellarBackgroundReducedMotion())
+                .setDefaultValue(false)
+                .setSaveConsumer(ShanhaiUiClientConfig::setStellarBackgroundReducedMotion).build());
 
         // 山海雙階段載入：獨立 client 設定，在啟動 reload 前即可讀取。
         ConfigCategory loading = builder.getOrCreateCategory(Component.literal("山海载入动画"));
@@ -82,7 +96,7 @@ public final class DShanhaiConfigScreen {
         loading.addEntry(e.startBooleanToggle(Component.literal("启动初始化动画"),
                 com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences.startup())
                 .setDefaultValue(true).setSaveConsumer(com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences::setStartup)
-                .setTooltip(tip("显示 Forge 初始化工作与实际资源加载进度", "不接管模组加载前的 Forge 独立早期窗口")).build());
+                .setTooltip(tip("显示 Forge 初始化工作与实际资源加载进度", "装入寰宇初启服务并在 Forge 配置中选用后，也应用于独立早期窗口")).build());
         loading.addEntry(e.startBooleanToggle(Component.literal("进入世界动画"),
                 com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences.world())
                 .setDefaultValue(true).setSaveConsumer(com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences::setWorld)
@@ -91,6 +105,12 @@ public final class DShanhaiConfigScreen {
                 com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences.reduceMotion())
                 .setDefaultValue(false).setSaveConsumer(com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences::setReduceMotion)
                 .setTooltip(tip("停止星点闪烁、环流与进度游标运动，保留工作详情与真实数字")).build());
+        loading.addEntry(e.startBooleanToggle(Component.translatable("gui.gt_shanhai.config.loading.world_details"),
+                ShanhaiLoadingPreferences.worldDetails()).setDefaultValue(false)
+                .setSaveConsumer(ShanhaiLoadingPreferences::setWorldDetails).build());
+        loading.addEntry(e.startBooleanToggle(Component.translatable("gui.gt_shanhai.config.loading.announcement_animation"),
+                ShanhaiLoadingPreferences.announcementAnimation()).setDefaultValue(true)
+                .setSaveConsumer(ShanhaiLoadingPreferences::setAnnouncementAnimation).build());
 
         // ===== 特大号标签过滤总线 =====
         ConfigCategory tagBus = builder.getOrCreateCategory(Component.literal("标签过滤总线"));
@@ -544,11 +564,43 @@ public final class DShanhaiConfigScreen {
                 .setDefaultValue(true).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeContents).build());
         category.addEntry(e.startBooleanToggle(knowledge("settings.compact"), ShanhaiUiClientConfig.knowledgeCompact())
                 .setDefaultValue(false).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeCompact).build());
+        category.addEntry(e.startBooleanToggle(knowledge("settings.humanistic_prompts"), ShanhaiUiClientConfig.humanisticPrompts())
+                .setDefaultValue(true).setTooltip(knowledge("settings.humanistic_prompts_help"))
+                .setSaveConsumer(ShanhaiUiClientConfig::setHumanisticPrompts).build());
         category.addEntry(e.startIntSlider(knowledge("settings.motion"), ShanhaiUiClientConfig.knowledgeMotionSpeed(), 0, 200)
                 .setDefaultValue(100).setSaveConsumer(ShanhaiUiClientConfig::setKnowledgeMotionSpeed).build());
     }
 
     private static Component knowledge(String key) { return Component.translatable("gt_shanhai.ukn." + key); }
+
+    private static void cultureOptions(ConfigBuilder builder, ConfigEntryBuilder entries) {
+        var options = CultureDisplayConfig.get();
+        var category = builder.getOrCreateCategory(Component.translatable("gt_shanhai.culture.ui.title"));
+        cultureToggle(category, entries, "humor", options.humor(), options::setHumor);
+        cultureToggle(category, entries, "announcements", options.announcements(), options::setAnnouncements);
+        cultureToggle(category, entries, "care", options.carePreference(), options::setCare);
+        cultureToggle(category, entries, "interactions", options.interactions(), options::setInteractions);
+        cultureToggle(category, entries, "sounds", options.sounds(), options::setSounds);
+        cultureToggle(category, entries, "fullscreen", options.fullscreen(), options::setFullscreen);
+        cultureToggle(category, entries, "replay", options.replay(), options::setReplay);
+        category.addEntry(entries.startIntSlider(culture("frequency"), options.intervalSeconds(), 2, 300)
+                .setDefaultValue(10).setSaveConsumer(options::setIntervalSeconds).build());
+        category.addEntry(entries.startIntSlider(culture("volume"), options.volumePercent(), 0, 100)
+                .setDefaultValue(35).setSaveConsumer(options::setVolumePercent).build());
+        category.addEntry(entries.startIntSlider(culture("rarity"), options.minimumRarity(), 0, 6)
+                .setDefaultValue(0).setSaveConsumer(options::setMinimumRarity).build());
+        category.addEntry(entries.startEnumSelector(culture("motion"), CultureDisplayConfig.Motion.class, options.motion())
+                .setDefaultValue(CultureDisplayConfig.Motion.FULL)
+                .setEnumNameProvider(value -> culture("motion." + value.name().toLowerCase(Locale.ROOT)))
+                .setSaveConsumer(options::setMotion).build());
+    }
+
+    private static void cultureToggle(ConfigCategory category, ConfigEntryBuilder entries, String key, boolean value,
+                                      java.util.function.Consumer<Boolean> save) {
+        category.addEntry(entries.startBooleanToggle(culture(key), value).setDefaultValue(true).setSaveConsumer(save).build());
+    }
+
+    private static Component culture(String key) { return Component.translatable("gt_shanhai.culture.ui.preference." + key); }
 
     private static void backgroundOptions(ConfigBuilder builder, ConfigEntryBuilder entries, ConfigCategory loading) {
         var settings = ShanhaiLoadingPreferences.background().copy();

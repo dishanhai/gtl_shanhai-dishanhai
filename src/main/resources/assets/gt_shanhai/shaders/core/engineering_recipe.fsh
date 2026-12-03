@@ -160,6 +160,26 @@ vec3 engineering(int scene, vec2 p, float r, float phi, float t, float pixel, fl
     if (scene == 1) return section(p, r, phi, t, pixel, quality);
     if (scene == 2) return kerr(p, r, phi, t, pixel, quality);
     if (scene == 3) return whiteOutlet(p, r, phi, t, pixel, quality);
+    if (scene == 5) {
+        vec2 block = abs(turn(p, .78));
+        float layer = max(block.x, block.y);
+        float shell = line(layer - .08, pixel, pixel) + line(layer - .142, pixel, pixel) + line(layer - .208, pixel, pixel);
+        float expansion = line(layer - (.08 + .13 * (.5 - .5 * cos(t * 5.0))), pixel, pixel);
+        return SILVER * shell * .44 + vec3(.58, .46, .83) * expansion * .65;
+    }
+    if (scene == 6) {
+        vec2 axis = turn(p, -.42);
+        float jet = line(axis.y - .028 * sin(axis.x * 18.0), .006, pixel)
+            * smoothstep(.02, .09, axis.x) * (1.0 - smoothstep(.19, .34, axis.x));
+        return kerr(p, r, phi, t, pixel, quality) * .66 + vec3(.92, .76, .46) * jet * .66;
+    }
+    if (scene == 7) {
+        vec2 a = abs(p);
+        float path = smoothstep(-.21, -.18, p.x) * (1.0 - smoothstep(.19, .23, p.x));
+        float branches = line(a.y - clamp(-p.x * .6, 0.0, .08), pixel * 1.1, pixel);
+        float core = line(max(a.x, a.y) - .023, pixel, pixel);
+        return vec3(.38, .43, .81) * branches * path * .78 + CYAN * core * .5;
+    }
     return vec3(0);
 }
 
@@ -185,7 +205,7 @@ void main() {
         fragColor = vec4(primordialMechanism(p, uv, world, pixel, t, q), 1.0);
         return;
     }
-    float kerrWeight = dot(Themes, vec4(equal(SceneIds, ivec4(2))));
+    float kerrWeight = dot(Themes, vec4(equal(SceneIds, ivec4(2)))) + dot(Themes, vec4(equal(SceneIds, ivec4(6))));
     float whiteWeight = dot(Themes, vec4(equal(SceneIds, ivec4(3))));
     float harvestWeight = dot(Themes, vec4(equal(SceneIds, ivec4(0))));
     float bend = kerrWeight * .009 - whiteWeight * .006 + harvestWeight * .003;

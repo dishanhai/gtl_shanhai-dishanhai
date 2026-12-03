@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 700" role="img" aria-labelledby="title">
+  <title id="title">深空公共观测设施舱体与光学投影台</title>
+  <defs>
+    <linearGradient id="alloy" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#313748"/><stop offset=".52" stop-color="#151b25"/><stop offset="1" stop-color="#414556"/>
+    </linearGradient>
+    <radialGradient id="sky" cx=".76" cy=".38" r=".64">
+      <stop stop-color="#1d3152"/><stop offset=".34" stop-color="#0e1928"/><stop offset="1" stop-color="#060b13"/>
+    </radialGradient>
+    <radialGradient id="star">
+      <stop stop-color="#f5faff"/><stop offset=".74" stop-color="#dae9ff"/><stop offset="1" stop-color="#7da6d3"/>
+    </radialGradient>
+    <linearGradient id="optics" x2="0" y2="1">
+      <stop stop-color="#549abc" stop-opacity=".06"/><stop offset="1" stop-color="#80c9e4" stop-opacity=".26"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1120v700H0z"/>
+  <path fill="none" stroke="#5c89b1" stroke-opacity=".17" stroke-width="16"
+        d="M70 430Q310 215 613 359T1118 264"/>
+  <g fill="#bed4e5">
+    <circle cx="179" cy="306" r="2"/><circle cx="312" cy="241" r="1.2"/><circle cx="201" cy="388" r="1"/>
+    <circle cx="499" cy="291" r="2.2"/><circle cx="526" cy="395" r="1.4"/><circle cx="585" cy="210" r="1"/>
+    <circle cx="705" cy="467" r="1.6"/><circle cx="993" cy="362" r="1"/><circle cx="864" cy="163" r="2.2"/>
+  </g>
+  <circle cx="841" cy="317" r="128" fill="#80b4fa" fill-opacity=".10"/>
+  <circle cx="841" cy="317" r="109" fill="url(#star)"/>
+  <path fill="url(#alloy)" d="M0 0h1120v223C947 99 763 86 560 86S160 102 0 223Z"/>
+  <path fill="#292e3b" d="M0 255c183-145 377-152 560-152s377 7 560 152v-31C956 96 762 79 560 79S164 96 0 224Z"/>
+  <path fill="url(#alloy)" d="M0 225l83-34c-36 117-43 200-16 352L0 612Zm1120 0-83-34c36 117 43 200 16 352l67 69Z"/>
+  <path fill="#0b111a" d="M19 363q11-18 28-20l-6 91-22 9zm1082 0q-11-18-28-20l6 91 22 9z"/>
+  <path fill="#9c7f60" d="M502 34h116l7 8v24H495V42Z"/>
+  <path fill="#231e21" d="M506 42h108v16H506z"/>
+  <text x="560" y="54" text-anchor="middle" fill="#e0cfb6" font-family="sans-serif" font-size="12">寰宇联合集团</text>
+  <path fill="#181e28" d="M0 538q560 163 1120 0v162H0Z"/>
+  <path d="M0 538q560 163 1120 0" stroke="#485269" stroke-width="10" fill="none"/>
+  <path d="M0 527q560 159 1120 0" stroke="#89a5be" stroke-opacity=".34" stroke-width="2" fill="none"/>
+  <path d="m293 700 201-77m333 77-201-77" fill="none" stroke="#11161d" stroke-width="3"/>
+  <ellipse cx="560" cy="640" rx="111" ry="24" fill="#080c12"/>
+  <path d="M467 612h186v22q-93 48-186 0Z" fill="url(#alloy)"/>
+  <ellipse cx="560" cy="612" rx="93" ry="22" fill="#344355"/>
+  <ellipse cx="560" cy="610" rx="64" ry="13" fill="#0a141d" stroke="#7795aa" stroke-width="2"/>
+  <path d="m509 606-18-108h138l-18 108Z" fill="url(#optics)"/>
+  <circle cx="560" cy="504" r="31" fill="#658ba3" fill-opacity=".30" stroke="#88b1c5"/>
+  <ellipse cx="560" cy="504" rx="49" ry="13" transform="rotate(-18 560 504)" fill="none" stroke="#88b1c5" stroke-opacity=".72"/>
+  <g fill="none" stroke="#8dabc0" stroke-opacity=".8">
+    <path d="M171 92h58l62 43"/><path d="M155 452H95l-59-51"/><path d="M731 596h-53l-43 19"/>
+    <path d="M735 658h-73l-37-23"/>
+  </g>
+  <g fill="#bdcfdb" font-family="sans-serif" font-size="17">
+    <text x="154" y="84">主承力梁</text><text x="164" y="458">检修舱盖</text>
+    <text x="743" y="603">光学阵列与发射腔</text><text x="747" y="665">陶瓷复合平台</text>
+  </g>
+</svg>

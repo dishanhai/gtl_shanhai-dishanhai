@@ -55,6 +55,7 @@ public final class RecipeBinaryArchive {
 
     public Record find(String id) { return records.get(id); }
     public int size() { return records.size(); }
+    public java.util.Collection<Record> records() { return records.values(); }
 
     public JsonObject read(Record record) throws IOException {
         ByteBuffer input = bytes.duplicate().position(record.start()).limit(record.end());

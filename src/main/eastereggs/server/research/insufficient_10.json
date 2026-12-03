@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "category": "research",
+  "department": "imagination_technology",
+  "rarity": "unique",
+  "pool": "stellar_research",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 10,
+  "trigger": {
+    "type": "stellar_research",
+    "target": "insufficient"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.research.insufficient_10.title",
+    "content": "gt_shanhai.culture.event.research.insufficient_10.content",
+    "dismissible": true
+  },
+  "probability": 1.0,
+  "conditions": [
+    {
+      "type": "interaction_count",
+      "operator": "==",
+      "value": 10
+    }
+  ]
+}

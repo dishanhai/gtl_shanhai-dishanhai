@@ -1,0 +1,940 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "gt_shanhai:terminal/stellar_touch",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "STAR"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_stellar_touch"
+        },
+        {
+          "type": "cue",
+          "value": "stellar"
+        }
+      ],
+      "scope": "session",
+      "interrupts": [
+        "RING",
+        "PAGE"
+      ],
+      "count": 7,
+      "window_ms": 5000,
+      "priority": 90,
+      "cooldown_ms": 600000
+    },
+    {
+      "id": "gt_shanhai:terminal/internal",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "EMBLEM"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_internal"
+        },
+        {
+          "type": "cue",
+          "value": "emblem"
+        }
+      ],
+      "scope": "session",
+      "count": 5,
+      "window_ms": 5000,
+      "priority": 85,
+      "cooldown_ms": 600000
+    },
+    {
+      "id": "gt_shanhai:terminal/rings",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "RING"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_rings"
+        },
+        {
+          "type": "cue",
+          "value": "rings"
+        }
+      ],
+      "scope": "session",
+      "count": 4,
+      "distinct": true,
+      "window_ms": 12000,
+      "priority": 80,
+      "cooldown_ms": 600000
+    },
+    {
+      "id": "gt_shanhai:terminal/remark",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "REMARK"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_remark"
+        }
+      ],
+      "scope": "session",
+      "priority": 40,
+      "cooldown_ms": 300000
+    },
+    {
+      "id": "gt_shanhai:terminal/disabled",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "DISABLED"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_disabled"
+        }
+      ],
+      "scope": "session",
+      "count": 9,
+      "probability": 0.33,
+      "window_ms": 10000,
+      "cooldown_ms": 300000
+    },
+    {
+      "id": "gt_shanhai:terminal/page",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "PAGE"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_page"
+        }
+      ],
+      "scope": "session",
+      "count": 9,
+      "probability": 0.33,
+      "window_ms": 10000,
+      "cooldown_ms": 300000
+    },
+    {
+      "id": "gt_shanhai:terminal/orbit",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "ORBIT"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_orbit"
+        }
+      ],
+      "scope": "session",
+      "count": 6,
+      "probability": 0.33,
+      "window_ms": 10000,
+      "cooldown_ms": 300000
+    },
+    {
+      "id": "gt_shanhai:terminal/locked",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "LOCKED"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_locked"
+        }
+      ],
+      "scope": "session",
+      "count": 5,
+      "probability": 0.33,
+      "window_ms": 10000,
+      "cooldown_ms": 300000
+    },
+    {
+      "id": "gt_shanhai:terminal/reserve",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "RESERVE"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_reserve"
+        }
+      ],
+      "scope": "session",
+      "count": 5,
+      "probability": 0.33,
+      "window_ms": 45000,
+      "cooldown_ms": 300000
+    },
+    {
+      "id": "gt_shanhai:terminal/scan",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "SCAN"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_scan"
+        }
+      ],
+      "scope": "session",
+      "count": 4,
+      "probability": 0.33,
+      "window_ms": 45000,
+      "cooldown_ms": 300000
+    },
+    {
+      "id": "gt_shanhai:terminal/adjust",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "ADJUST"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_adjust"
+        }
+      ],
+      "scope": "session",
+      "count": 7,
+      "probability": 0.33,
+      "window_ms": 10000,
+      "cooldown_ms": 300000
+    },
+    {
+      "id": "gt_shanhai:terminal/rejected",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "REJECTED"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_rejected"
+        }
+      ],
+      "scope": "session",
+      "count": 3,
+      "probability": 0.33,
+      "window_ms": 45000,
+      "cooldown_ms": 300000
+    },
+    {
+      "id": "gt_shanhai:terminal/sequence",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "STAR",
+        "EMBLEM",
+        "REMARK"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_sequence"
+        }
+      ],
+      "scope": "local",
+      "limit": 1,
+      "record": true,
+      "aliases": [
+        "gt_shanhai:culture/local/terminal/sequence"
+      ],
+      "window_ms": 18000,
+      "priority": 75,
+      "cooldown_ms": 60000
+    },
+    {
+      "id": "gt_shanhai:terminal/deep_space",
+      "category": "terminal",
+      "gate": "rare",
+      "events": [
+        "OBSERVATION"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_deep_space"
+        }
+      ],
+      "scope": "local",
+      "limit": 1,
+      "record": true,
+      "aliases": [
+        "gt_shanhai:culture/local/terminal/deep_space"
+      ],
+      "probability": 0.001,
+      "cooldown_ms": 3600000,
+      "priority": 10
+    },
+    {
+      "id": "gt_shanhai:terminal/star_reply",
+      "category": "terminal",
+      "gate": "rare",
+      "events": [
+        "OBSERVATION"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_star_reply"
+        },
+        {
+          "type": "cue",
+          "value": "stellar"
+        }
+      ],
+      "scope": "local",
+      "limit": 1,
+      "record": true,
+      "aliases": [
+        "gt_shanhai:culture/local/terminal/star_reply"
+      ],
+      "probability": 0.0005,
+      "cooldown_ms": 3600000,
+      "priority": 11
+    },
+    {
+      "id": "gt_shanhai:terminal/center_note",
+      "category": "terminal",
+      "gate": "rare",
+      "events": [
+        "OBSERVATION"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_center_note"
+        }
+      ],
+      "scope": "local",
+      "limit": 1,
+      "record": true,
+      "aliases": [
+        "gt_shanhai:culture/local/terminal/center_note"
+      ],
+      "probability": 0.0001,
+      "cooldown_ms": 3600000,
+      "priority": 12
+    },
+    {
+      "id": "gt_shanhai:terminal/lost_log",
+      "category": "terminal",
+      "gate": "rare",
+      "events": [
+        "OBSERVATION"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_lost_log"
+        }
+      ],
+      "scope": "local",
+      "limit": 1,
+      "record": true,
+      "aliases": [
+        "gt_shanhai:culture/local/terminal/lost_log"
+      ],
+      "probability": 5e-05,
+      "cooldown_ms": 3600000,
+      "priority": 13
+    },
+    {
+      "id": "gt_shanhai:terminal/traveler",
+      "category": "terminal",
+      "gate": "rare",
+      "events": [
+        "OBSERVATION"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_traveler"
+        }
+      ],
+      "scope": "local",
+      "limit": 1,
+      "record": true,
+      "aliases": [
+        "gt_shanhai:culture/local/terminal/traveler"
+      ],
+      "probability": 1e-05,
+      "cooldown_ms": 3600000,
+      "priority": 14
+    },
+    {
+      "id": "gt_shanhai:terminal/future",
+      "category": "terminal",
+      "gate": "rare",
+      "events": [
+        "OBSERVATION"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_future"
+        }
+      ],
+      "scope": "local",
+      "limit": 1,
+      "record": true,
+      "aliases": [
+        "gt_shanhai:culture/local/terminal/future"
+      ],
+      "probability": 1e-06,
+      "cooldown_ms": 3600000,
+      "priority": 15
+    },
+    {
+      "id": "gt_shanhai:terminal/welcome",
+      "category": "terminal",
+      "gate": "care",
+      "events": [
+        "TERMINAL_JOIN"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_welcome"
+        }
+      ],
+      "scope": "local",
+      "limit": 1,
+      "record": true,
+      "aliases": [
+        "gt_shanhai:culture/local/terminal/welcome"
+      ],
+      "cooldown_ms": 60000
+    },
+    {
+      "id": "gt_shanhai:terminal/rest",
+      "category": "terminal",
+      "gate": "care",
+      "events": [
+        "IDLE"
+      ],
+      "actions": [
+        {
+          "type": "response",
+          "value": "stellar_rest"
+        }
+      ],
+      "scope": "session",
+      "cooldown_ms": 3600000
+    },
+    {
+      "id": "gt_shanhai:terminal/emblem_hint_1",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "emblem_hint"
+      ],
+      "actions": [
+        {
+          "type": "hint",
+          "value": "gt_shanhai.culture.terminal.logo.1"
+        }
+      ],
+      "condition": {
+        "number_is": 1
+      }
+    },
+    {
+      "id": "gt_shanhai:terminal/emblem_hint_3",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "emblem_hint"
+      ],
+      "actions": [
+        {
+          "type": "hint",
+          "value": "gt_shanhai.culture.terminal.logo.3"
+        }
+      ],
+      "condition": {
+        "number_is": 3
+      }
+    },
+    {
+      "id": "gt_shanhai:terminal/emblem_hint_5",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "emblem_hint"
+      ],
+      "actions": [
+        {
+          "type": "hint",
+          "value": "gt_shanhai.culture.terminal.logo.5"
+        }
+      ],
+      "condition": {
+        "number_is": 5
+      }
+    },
+    {
+      "id": "gt_shanhai:terminal/emblem_hint_10",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "emblem_hint"
+      ],
+      "actions": [
+        {
+          "type": "hint",
+          "value": "gt_shanhai.culture.terminal.logo.10"
+        }
+      ],
+      "condition": {
+        "number_is": 10
+      }
+    },
+    {
+      "id": "gt_shanhai:terminal/emblem_hint_15",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "emblem_hint"
+      ],
+      "actions": [
+        {
+          "type": "hint",
+          "value": "gt_shanhai.culture.terminal.logo.15"
+        }
+      ],
+      "condition": {
+        "number_is": 15
+      }
+    },
+    {
+      "id": "gt_shanhai:terminal/emblem_hint_20",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "emblem_hint"
+      ],
+      "actions": [
+        {
+          "type": "hint",
+          "value": "gt_shanhai.culture.terminal.logo.20"
+        }
+      ],
+      "condition": {
+        "number_is": 20
+      }
+    },
+    {
+      "id": "gt_shanhai:terminal/emblem_hint_25",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "emblem_hint"
+      ],
+      "actions": [
+        {
+          "type": "hint",
+          "value": "gt_shanhai.culture.terminal.logo.25"
+        },
+        {
+          "type": "local_response",
+          "value": "logo_25"
+        }
+      ],
+      "condition": {
+        "number_is": 25
+      }
+    },
+    {
+      "id": "gt_shanhai:terminal/closure_3",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "terminal_close"
+      ],
+      "actions": [
+        {
+          "type": "note",
+          "value": "gt_shanhai.culture.terminal.close.3"
+        }
+      ],
+      "scope": "session",
+      "condition": {
+        "number_is": 3
+      }
+    },
+    {
+      "id": "gt_shanhai:terminal/closure_5",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "terminal_close"
+      ],
+      "actions": [
+        {
+          "type": "note",
+          "value": "gt_shanhai.culture.terminal.close.5"
+        },
+        {
+          "type": "local_response",
+          "value": "close_5"
+        }
+      ],
+      "scope": "session",
+      "condition": {
+        "number_is": 5
+      }
+    },
+    {
+      "id": "gt_shanhai:terminal/restricted_control",
+      "category": "terminal",
+      "gate": "interactions_only",
+      "events": [
+        "disabled_repeat"
+      ],
+      "actions": [
+        {
+          "type": "local_response",
+          "value": "disabled_20"
+        }
+      ],
+      "condition": {
+        "number_is": 20
+      }
+    },
+    {
+      "id": "gt_shanhai:terminal/hover_intro",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "hover"
+      ],
+      "actions": [
+        {
+          "type": "hint",
+          "value": "gt_shanhai.culture.terminal.hover"
+        },
+        {
+          "type": "local_response",
+          "value": "hover_logo"
+        }
+      ],
+      "priority": 1,
+      "condition": {
+        "number_at_least": 3000
+      },
+      "limit": 1
+    },
+    {
+      "id": "gt_shanhai:terminal/hover_hint",
+      "category": "terminal",
+      "gate": "interaction",
+      "events": [
+        "hover"
+      ],
+      "actions": [
+        {
+          "type": "hint",
+          "value": "gt_shanhai.culture.terminal.hover"
+        }
+      ],
+      "condition": {
+        "number_at_least": 3000
+      }
+    }
+  ],
+  "responses": {
+    "stellar_stellar_touch": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_stellar_touch_1.title",
+        "content": "gt_shanhai.culture.local_event.stellar_stellar_touch_1.content",
+        "weight": 3
+      },
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_stellar_touch_2.title",
+        "content": "gt_shanhai.culture.local_event.stellar_stellar_touch_2.content",
+        "weight": 2
+      },
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_stellar_touch_3.title",
+        "content": "gt_shanhai.culture.local_event.stellar_stellar_touch_3.content"
+      },
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_stellar_touch_4.title",
+        "content": "gt_shanhai.culture.local_event.stellar_stellar_touch_4.content"
+      }
+    ],
+    "stellar_internal": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_internal_1.title",
+        "content": "gt_shanhai.culture.local_event.stellar_internal_1.content",
+        "archive": "gt_shanhai:culture/local/stellar_internal_1"
+      },
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_internal_2.title",
+        "content": "gt_shanhai.culture.local_event.stellar_internal_2.content",
+        "archive": "gt_shanhai:culture/local/stellar_internal_2"
+      },
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_internal_3.title",
+        "content": "gt_shanhai.culture.local_event.stellar_internal_3.content",
+        "archive": "gt_shanhai:culture/local/stellar_internal_3"
+      },
+      {
+        "department": "imagination_technology",
+        "title": "gt_shanhai.culture.local_event.stellar_internal_4.title",
+        "content": "gt_shanhai.culture.local_event.stellar_internal_4.content",
+        "archive": "gt_shanhai:culture/local/stellar_internal_4"
+      },
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_internal_5.title",
+        "content": "gt_shanhai.culture.local_event.stellar_internal_5.content",
+        "archive": "gt_shanhai:culture/local/stellar_internal_5"
+      },
+      {
+        "department": "imagination_technology",
+        "title": "gt_shanhai.culture.local_event.stellar_internal_6.title",
+        "content": "gt_shanhai.culture.local_event.stellar_internal_6.content",
+        "archive": "gt_shanhai:culture/local/stellar_internal_6"
+      }
+    ],
+    "stellar_rings": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_rings_1.title",
+        "content": "gt_shanhai.culture.local_event.stellar_rings_1.content"
+      },
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_rings_2.title",
+        "content": "gt_shanhai.culture.local_event.stellar_rings_2.content"
+      },
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_rings_3.title",
+        "content": "gt_shanhai.culture.local_event.stellar_rings_3.content"
+      }
+    ],
+    "stellar_remark": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_remark_1.title",
+        "content": "gt_shanhai.culture.local_event.stellar_remark_1.content"
+      },
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_remark_2.title",
+        "content": "gt_shanhai.culture.local_event.stellar_remark_2.content"
+      },
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_remark_3.title",
+        "content": "gt_shanhai.culture.local_event.stellar_remark_3.content"
+      },
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_remark_4.title",
+        "content": "gt_shanhai.culture.local_event.stellar_remark_4.content"
+      },
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_remark_5.title",
+        "content": "gt_shanhai.culture.local_event.stellar_remark_5.content"
+      }
+    ],
+    "stellar_disabled": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_disabled.title",
+        "content": "gt_shanhai.culture.local_event.stellar_disabled.content"
+      }
+    ],
+    "stellar_page": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_page.title",
+        "content": "gt_shanhai.culture.local_event.stellar_page.content"
+      }
+    ],
+    "stellar_orbit": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_orbit.title",
+        "content": "gt_shanhai.culture.local_event.stellar_orbit.content"
+      }
+    ],
+    "stellar_locked": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_locked.title",
+        "content": "gt_shanhai.culture.local_event.stellar_locked.content"
+      }
+    ],
+    "stellar_reserve": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_reserve.title",
+        "content": "gt_shanhai.culture.local_event.stellar_reserve.content"
+      }
+    ],
+    "stellar_scan": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_scan.title",
+        "content": "gt_shanhai.culture.local_event.stellar_scan.content"
+      }
+    ],
+    "stellar_adjust": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_adjust.title",
+        "content": "gt_shanhai.culture.local_event.stellar_adjust.content"
+      }
+    ],
+    "stellar_rejected": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_rejected.title",
+        "content": "gt_shanhai.culture.local_event.stellar_rejected.content"
+      }
+    ],
+    "stellar_sequence": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_sequence.title",
+        "content": "gt_shanhai.culture.local_event.stellar_sequence.content",
+        "archive": "gt_shanhai:culture/local/stellar_sequence"
+      }
+    ],
+    "stellar_deep_space": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_deep_space.title",
+        "content": "gt_shanhai.culture.local_event.stellar_deep_space.content",
+        "archive": "gt_shanhai:culture/local/stellar_deep_space"
+      }
+    ],
+    "stellar_star_reply": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_star_reply.title",
+        "content": "gt_shanhai.culture.local_event.stellar_star_reply.content",
+        "archive": "gt_shanhai:culture/local/stellar_star_reply"
+      }
+    ],
+    "stellar_center_note": [
+      {
+        "department": "imagination_technology",
+        "title": "gt_shanhai.culture.local_event.stellar_center_note.title",
+        "content": "gt_shanhai.culture.local_event.stellar_center_note.content",
+        "archive": "gt_shanhai:culture/local/stellar_center_note"
+      }
+    ],
+    "stellar_lost_log": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_lost_log.title",
+        "content": "gt_shanhai.culture.local_event.stellar_lost_log.content",
+        "archive": "gt_shanhai:culture/local/stellar_lost_log"
+      }
+    ],
+    "stellar_traveler": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_traveler.title",
+        "content": "gt_shanhai.culture.local_event.stellar_traveler.content",
+        "archive": "gt_shanhai:culture/local/stellar_traveler"
+      }
+    ],
+    "stellar_future": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_future.title",
+        "content": "gt_shanhai.culture.local_event.stellar_future.content",
+        "archive": "gt_shanhai:culture/local/stellar_future"
+      }
+    ],
+    "stellar_welcome": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_welcome.title",
+        "content": "gt_shanhai.culture.local_event.stellar_welcome.content"
+      }
+    ],
+    "stellar_rest": [
+      {
+        "department": "stellar_engineering",
+        "title": "gt_shanhai.culture.local_event.stellar_rest.title",
+        "content": "gt_shanhai.culture.local_event.stellar_rest.content"
+      }
+    ],
+    "logo_25": [
+      {
+        "department": "information_technology",
+        "title": "gt_shanhai.culture.local_event.logo_25.title",
+        "content": "gt_shanhai.culture.local_event.logo_25.content",
+        "archive": "gt_shanhai:culture/local/emblem_record",
+        "achievement": "gt_shanhai:culture/local/do_not_click"
+      }
+    ],
+    "hover_logo": [
+      {
+        "department": "culture_development",
+        "title": "gt_shanhai.culture.local_event.hover_logo.title",
+        "content": "gt_shanhai.culture.local_event.hover_logo.content",
+        "achievement": "gt_shanhai:culture/local/patient_observer"
+      }
+    ],
+    "close_5": [
+      {
+        "department": "human_resources",
+        "title": "gt_shanhai.culture.local_event.close_5.title",
+        "content": "gt_shanhai.culture.local_event.close_5.content",
+        "achievement": "gt_shanhai:culture/local/closed_terminal"
+      }
+    ],
+    "disabled_20": [
+      {
+        "department": "information_technology",
+        "title": "gt_shanhai.culture.local_event.disabled_20.title",
+        "content": "gt_shanhai.culture.local_event.disabled_20.content",
+        "archive": "gt_shanhai:culture/local/disabled_button",
+        "achievement": "gt_shanhai:culture/local/disabled_control_experiment"
+      }
+    ]
+  }
+}

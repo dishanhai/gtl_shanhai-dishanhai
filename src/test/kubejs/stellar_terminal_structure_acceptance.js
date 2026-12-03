@@ -1,0 +1,177 @@
+// Run only in a disposable copy of the SHDT-TierRoundTrip Forge save.
+;(function () {
+    var Mc = Java.loadClass('net.minecraft.client.Minecraft')
+    var Display = Java.loadClass('com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalDisplay')
+    var Overlay = Java.loadClass('com.dishanhai.gt_shanhai.common.machine.starlifter.StellarResearchOverlay')
+    var Preview = Java.loadClass('com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalPreview')
+    var Pos = Java.loadClass('net.minecraft.core.BlockPos')
+    var Vec = Java.loadClass('net.minecraft.world.phys.Vec3')
+    var Direction = Java.loadClass('net.minecraft.core.Direction')
+    var Hit = Java.loadClass('net.minecraft.world.phys.BlockHitResult')
+    var Hand = Java.loadClass('net.minecraft.world.InteractionHand')
+    var Shot = Java.loadClass('net.minecraft.client.Screenshot')
+    var Part = Java.loadClass('com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalPreview$GuidePart')
+    var Surface = Java.loadClass('com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry$Surface')
+    var Blur = Java.loadClass('com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig$StellarSceneOption').BLUR
+    var baseline = false
+    var step = 0, next = 0, deadline = 0, screen, terminal, workbench, scene, workspace, desk
+
+    function field(receiver, name) {
+        var member = receiver.getClass().getDeclaredField(name)
+        member.setAccessible(true)
+        return member.get(receiver)
+    }
+    function call(receiver, name, argument) {
+        var arity = argument == null ? 0 : 1
+        for (var method of receiver.getClass().getDeclaredMethods()) {
+            if (String(method.getName()).split('$')[0] !== name || method.getParameterCount() !== arity) continue
+            method.setAccessible(true)
+            return arity === 0 ? method.invoke(receiver) : method.invoke(receiver, argument)
+        }
+        throw new Error('Missing method ' + name)
+    }
+    function check(result, label) {
+        if (!result && !baseline) throw new Error(label)
+        console.info('[STC-STRUCTURE] ' + (result ? 'PASS ' : 'BASELINE ') + label)
+    }
+    function click(workshop, input, id) {
+        var list = field(workshop, workshop === workbench ? 'buttons' : 'actions')
+        for (var button of list) {
+            if (String(field(button, 'id')) !== id) continue
+            if (workshop === workbench && !field(button, 'visible')) continue
+            var area = field(button, 'area')
+            var x = workshop === workbench ? area.getX() + area.getWidth() / 2 : area.getCx()
+            var y = workshop === workbench ? area.getY() + area.getHeight() / 2 : area.getCy()
+            if (workshop === workbench) {
+                input.mouseClicked(x, y, 0)
+                input.mouseReleased(x, y, 0)
+            } else {
+                input.pointer(Math.round(x), Math.round(y))
+                input.press(x, y, 0)
+                input.release(x, y, 0)
+            }
+            return true
+        }
+        return false
+    }
+    function capture(client, label) {
+        Shot.grab(client.gameDirectory, label + '.png', client.getMainRenderTarget(), () => {})
+    }
+
+    ClientEvents.tick(() => {
+        var client = Mc.getInstance()
+        if (step < 0 || !client.level || !client.player) return
+        var now = Date.now()
+        if (!next) { next = now + 2500; deadline = now + 110000 }
+        if (now < next) return
+        var delay = 500
+        try {
+            if (now > deadline) throw new Error('Timed out at step ' + step)
+            switch (step) {
+                case 0:
+                    if (client.screen != null) client.screen.onClose()
+                    client.gameMode.useItemOn(client.player, Hand.MAIN_HAND,
+                        new Hit(new Vec(603, 204.5, 514.5), Direction.EAST, new Pos(602, 204, 514), false))
+                    break
+                case 1:
+                    if (client.screen == null || !client.screen.getMenu) return
+                    screen = client.screen
+                    for (var widget of screen.getMenu().getModularUI().getFlatWidgetCollection()) {
+                        if (String(widget.getClass().getName()).endsWith('StarLifterTerminalView')) terminal = widget
+                    }
+                    if (!terminal) return
+                    if (Display.bootLocked(screen)) screen.keyPressed(256, 0, 0)
+                    break
+                case 2:
+                    if (Display.bootLocked(screen)) return
+                    var origin = terminal.getPosition()
+                    screen.mouseClicked(origin.x + 260, origin.y + 9, 0)
+                    screen.mouseReleased(origin.x + 260, origin.y + 9, 0)
+                    if (!Display.isActive(screen)) return
+                    workbench = Display.workbench(screen)
+                    scene = field(workbench, 'scene')
+                    Blur.save(100)
+                    delay = 1100
+                    break
+                case 3:
+                    if (!click(workbench, screen, 'nav.extraction')) return
+                    break
+                case 4:
+                    capture(client, 'extraction-glass')
+                    if (!click(workbench, screen, 'knowledge')) return
+                    delay = 140
+                    break
+                case 5:
+                    if (client.screen === screen) return
+                    var pose = field(scene, 'pose')
+                    check(Math.abs(pose[0]) < 3 && Math.abs(pose[1]) < 3, 'Archive underlay camera yaw=' + pose[0] + ', pitch=' + pose[1])
+                    capture(client, 'knowledge-opening')
+                    client.screen.onClose()
+                    break
+                case 6:
+                    if (client.screen !== screen || !click(workbench, screen, 'nav.overview')) return
+                    break
+                case 7:
+                    if (!click(workbench, screen, 'camera.pause')) return
+                    delay = 600
+                    break
+                case 8:
+                    capture(client, 'structure-opaque')
+                    if (!click(workbench, screen, 'camera.translucent')) return
+                    delay = 800
+                    break
+                case 9:
+                    capture(client, 'structure-transparent')
+                    if (!click(workbench, screen, 'camera.translucent') || !click(workbench, screen, 'camera.explode')) return
+                    delay = 800
+                    break
+                case 10:
+                    capture(client, 'structure-exploded')
+                    if (!baseline) {
+                        var star = Preview.workbenchStellarCenter()
+                        for (var ring = 0; ring < 4; ring++) {
+                            var anchor = null
+                            for (var surface of Surface.values()) {
+                                anchor = Preview.guideAnchor(new Part(ring, surface))
+                                if (anchor != null) break
+                            }
+                            check(anchor != null && (anchor.x < star.x) === (ring % 2 === 0) && (anchor.y < star.y) === (ring < 2),
+                                'Separated ring ' + (ring + 1) + ' has a visible surface and matching picking in its quadrant')
+                        }
+                    }
+                    if (!click(workbench, screen, 'training')) return
+                    break
+                case 11:
+                    if (!Overlay.isActive(screen)) return
+                    workspace = field(terminal, 'researchWorkspace')
+                    desk = call(workspace, 'getTrainingDesk')
+                    var course = field(desk, 'course')
+                    if (course == null) return
+                    call(desk, 'beginGuided', course.getById().get('promotion'))
+                    break
+                case 12:
+                    if (!click(desk, workspace, 'diagnostics')) return
+                    break
+                case 13:
+                    capture(client, 'promotion-before-scan')
+                    if (!click(desk, workspace, 'scan')) return
+                    check(String(field(desk, 'scanned')) === 'true', 'Guided promotion records an actual structure scan')
+                    break
+                case 14:
+                    if (!click(desk, workspace, 'find_fault')) return
+                    check(String(field(desk, 'locate')) === 'true', 'Scanned fault can be located in the practice structure')
+                    capture(client, 'promotion-located')
+                    console.info('[STC-STRUCTURE] COMPLETE')
+                    step = -1
+                    client.stop()
+                    return
+            }
+            step++
+            next = now + delay
+        } catch (error) {
+            console.error('[STC-STRUCTURE] FAIL step ' + step + ' ' + error)
+            step = -1
+            client.stop()
+        }
+    })
+})()

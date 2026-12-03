@@ -643,8 +643,16 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
         }
         @Override public boolean owns(UUID executor, UUID entry) {
             var catalog = catalog();
-            var row = catalog == null ? null : catalog.entry(entry);
-            return available() && bindRuntime(executor) && row != null && !row.withdrawRequested() && catalog.owns(executor, entry);
+            return catalog != null && available() && bindRuntime(executor) && owns(catalog, executor, entry);
+        }
+        @Override public java.util.function.Predicate<UUID> checkOwnership(UUID executor) {
+            var catalog = catalog();
+            if (catalog == null || !available() || !bindRuntime(executor)) return entry -> false;
+            return entry -> owns(catalog, executor, entry);
+        }
+        private static boolean owns(StellarCloudCatalog catalog, UUID executor, UUID entry) {
+            var row = catalog.entry(entry);
+            return row != null && !row.withdrawRequested() && catalog.owns(executor, entry);
         }
         @Override public void release(UUID executor, UUID entry) {
             var catalog = catalog();

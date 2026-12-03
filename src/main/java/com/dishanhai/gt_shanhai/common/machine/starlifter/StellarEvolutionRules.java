@@ -7,9 +7,10 @@ import java.util.Set;
 
 import static java.math.BigInteger.ONE;
 
-record StellarEvolutionRules(List<Long> tiers, List<Integer> depths, List<Stage> stages,
+public record StellarEvolutionRules(List<Long> tiers, List<Integer> depths, List<Stage> stages,
                              Map<String, Technology> technologies, List<Integer> energyPermille,
-                             List<Integer> researchPermille, List<StarType> starTypes, int nodeSynergyPercent) {
+                             List<Integer> researchPermille, List<StarType> starTypes, int nodeSynergyPercent,
+                             StellarResearchTasks tasks, StellarEngineeringCertification.Catalog engineering) {
     static final int MAX_CONNECTIONS = 256;
 
     StarType starType(String id) {
@@ -24,7 +25,24 @@ record StellarEvolutionRules(List<Long> tiers, List<Integer> depths, List<Stage>
                 List.of(new StarType("red_dwarf", 0, BigInteger.TEN.pow(24), BigInteger.TEN.pow(26), ONE)), 5);
     }
 
-    StellarEvolutionRules {
+    StellarEvolutionRules(List<Long> tiers, List<Integer> depths, List<Stage> stages, Map<String, Technology> technologies,
+                          List<Integer> energyPermille, List<Integer> researchPermille, List<StarType> starTypes,
+                          int nodeSynergyPercent) {
+        this(tiers, depths, stages, technologies, energyPermille, researchPermille, starTypes,
+                nodeSynergyPercent, StellarResearchTasks.EMPTY, StellarEngineeringCertification.generate(stages, technologies, List.of()));
+    }
+
+    StellarEvolutionRules withTasks(StellarResearchTasks tasks) {
+        return new StellarEvolutionRules(tiers, depths, stages, technologies, energyPermille, researchPermille,
+                starTypes, nodeSynergyPercent, tasks, engineering);
+    }
+
+    StellarEvolutionRules withEngineering(StellarEngineeringCertification.Catalog catalog) {
+        return new StellarEvolutionRules(tiers, depths, stages, technologies, energyPermille, researchPermille,
+                starTypes, nodeSynergyPercent, tasks, catalog);
+    }
+
+    public StellarEvolutionRules {
         tiers = List.copyOf(tiers);
         depths = List.copyOf(depths);
         stages = List.copyOf(stages);
@@ -69,13 +87,14 @@ record StellarEvolutionRules(List<Long> tiers, List<Integer> depths, List<Stage>
                 throw new IllegalArgumentException("Unreachable or decreasing stellar stage: " + i);
             }
         }
+        var validated = new java.util.HashSet<String>();
         for (var entry : technologies.entrySet()) {
             var tech = entry.getValue();
             if (!entry.getKey().matches("[a-z][a-z0-9_]{0,63}") || tech.stage() >= stages.size()
                     || tech.tier() > stages.get(tech.stage()).tier()) {
                 throw new IllegalArgumentException("Unreachable stellar technology: " + entry.getKey());
             }
-            validateDependencies(entry.getKey(), technologies, new java.util.HashSet<>(), new java.util.HashSet<>());
+            validateDependencies(entry.getKey(), technologies, new java.util.HashSet<>(), validated);
         }
     }
 
@@ -104,8 +123,8 @@ record StellarEvolutionRules(List<Long> tiers, List<Integer> depths, List<Stage>
         visited.add(id);
     }
 
-    record Stage(int tier, int coverage, long parallel, BigInteger cost, int connections, String prerequisite) {
-        Stage {
+    public record Stage(int tier, int coverage, long parallel, BigInteger cost, int connections, String prerequisite) {
+        public Stage {
             if (tier < 1 || tier > 4 || coverage < 0 || coverage > 100 || parallel <= 0 || cost.signum() < 0
                     || connections <= 0 || connections > MAX_CONNECTIONS) {
                 throw new IllegalArgumentException("Invalid stellar stage");
@@ -113,9 +132,9 @@ record StellarEvolutionRules(List<Long> tiers, List<Integer> depths, List<Stage>
         }
     }
 
-    record Technology(int stage, int tier, BigInteger baseCost, List<String> prerequisites,
+    public record Technology(int stage, int tier, BigInteger baseCost, List<String> prerequisites,
                       int growth, String effect, int bonus) {
-        Technology {
+        public Technology {
             prerequisites = List.copyOf(prerequisites);
             if (stage < 0 || stage > 14 || tier < 1 || tier > 4 || baseCost.signum() <= 0
                     || growth < 0 || growth == 1 || growth > 100 || !EFFECTS.contains(effect)

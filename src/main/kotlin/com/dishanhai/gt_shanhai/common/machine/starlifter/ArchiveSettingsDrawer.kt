@@ -1,17 +1,22 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig as Config
+import com.dishanhai.gt_shanhai.client.guide.KnowledgeTypography
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.ArchiveEffect
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.ArchiveQuality
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.KnowledgeLayout
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.KnowledgeMotion
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.KnowledgeWidth
 import com.dishanhai.sh_better_ui.client.api.ShBetterUiApi.motion
+import com.dishanhai.sh_better_ui.client.gui.display.GraphicDisplayLayout.Bounds
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiSlider
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiTextField
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import net.minecraftforge.client.ForgeHooksClient
+import org.lwjgl.glfw.GLFW
 import java.util.Locale
 import kotlin.math.roundToInt
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveDesign as D
@@ -20,7 +25,8 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveDesign as D
 internal class ArchiveSettingsDrawer(
     private val selectLayout: (KnowledgeLayout) -> Unit,
     private val refreshArchive: () -> Unit,
-    private val openKeys: () -> Unit
+    private val openKeys: () -> Unit,
+    private val fullscreen: () -> Boolean
 ) : Screen(D.ui("settings")) {
     private val reveal = motion().layeredMotion(280, 220)
     private var closing = false
@@ -33,6 +39,7 @@ internal class ArchiveSettingsDrawer(
     private var progress = 0f
 
     override fun init() {
+        font = KnowledgeTypography.font
         span = (width - 12).coerceIn(40, 316)
         pane = ArchivePane(font, title, { D.CYAN }, flat = true)
         search = D.field(font, 0, 31, span - 20, 18, text("search")).also {
@@ -100,24 +107,22 @@ internal class ArchiveSettingsDrawer(
         fun number(id: String, value: Int, low: Int, high: Int, step: Int, unit: String,
                    apply: (Int) -> Unit) {
             val label = text(id)
-            row(id, label, Component.literal("$value$unit"), false) { h ->
-                listOf(-1, 1).mapIndexed { i, direction ->
-                    ArchivePane.Action("$id:$direction", Component.literal(if (i == 0) "−" else "+"),
-                        w - 39 + i * 20, 1, 19, h - 2) {
-                        val next = (value + direction * step).coerceIn(low, high)
-                        if (next != value) { apply(next); Config.SPEC.save(); refreshRows(true) }
-                    }
-                }
+            choice(id, label, Component.literal("$value$unit")) {
+                ForgeHooksClient.pushGuiLayer(minecraft, SliderScreen(label, value, low, high, step, unit, apply) {
+                    refreshRows(true)
+                })
             }
         }
         fun effect(key: String, effect: ArchiveEffect) =
             choice(key, text(key), text(if (effect.enabled()) "on" else "off"), effect.enabled()) { effect.toggle() }
         group("workspace")
-        for (layout in KnowledgeLayout.entries) {
+        for (layout in KnowledgeLayout.entries.filter { it != KnowledgeLayout.FULLSCREEN }) {
             val key = layout.name.lowercase(Locale.ROOT)
             choice("layout:$key", Component.translatable("gt_shanhai.ukn.layout.$key"),
                 selected = Config.knowledgeLayout() == layout) { selectLayout(layout) }
         }
+        choice("fullscreen", Component.translatable("gt_shanhai.ukn.graph.fullscreen"),
+            text(if (fullscreen()) "on" else "off"), fullscreen()) { selectLayout(KnowledgeLayout.FULLSCREEN) }
         group("typography")
         val widthMode = Config.knowledgeWidth()
         choice("width", text("width"), Component.translatable("gt_shanhai.ukn.width.${widthMode.name.lowercase(Locale.ROOT)}")) {
@@ -234,4 +239,58 @@ internal class ArchiveSettingsDrawer(
     }
 
     private fun text(key: String) = Component.translatable("gt_shanhai.ukn.drawer.$key")
+
+    private class SliderScreen(title: Component, private var value: Int, private val low: Int,
+                               private val high: Int, private val step: Int, private val unit: String,
+                               private val preview: (Int) -> Unit, private val refresh: () -> Unit) : Screen(title) {
+        private lateinit var slider: UiSlider
+        private var panelWidth = 0
+        private var left = 0
+        private var top = 0
+
+        override fun init() {
+            font = KnowledgeTypography.font
+            if (::slider.isInitialized) slider.cancelEdit()
+            panelWidth = minOf(292, width - 24)
+            left = (width - panelWidth) / 2
+            top = (height - 98) / 2
+            slider = UiSlider(Bounds(left + 12, top + 34, panelWidth - 24, 22),
+                low, high, step, value, UiPreferences.configured(),
+                { next -> title.copy().append("  $next$unit") },
+                { next -> preview(next) })
+            slider.setOnCommit({ next ->
+                value = next
+                Config.SPEC.save()
+            }, { prior -> preview(prior) })
+            addRenderableWidget(slider)
+            addRenderableWidget(D.button(font, left + panelWidth - 90, top + 66, 78, 20,
+                Component.translatable("gui.done"), action = ::onClose))
+            setInitialFocus(slider)
+        }
+
+        override fun render(g: GuiGraphics, mx: Int, my: Int, partial: Float) {
+            g.fill(0, 0, width, height, 0x88080e19.toInt())
+            D.box(g, left - 4, top + 4, panelWidth + 8, 98, 0x94000000.toInt(), radius = 10f)
+            D.box(g, left, top, panelWidth, 98, D.HEADER, D.LINE, 8f)
+            D.label(g, font, title, left + 12, top + 13, panelWidth - 24, D.TEXT, 1.12f)
+            super.render(g, mx, my, partial)
+        }
+
+        override fun keyPressed(key: Int, scan: Int, modifiers: Int): Boolean {
+            if (key == GLFW.GLFW_KEY_ESCAPE && slider.isEditing) {
+                slider.cancelEdit()
+                return true
+            }
+            return super.keyPressed(key, scan, modifiers)
+        }
+
+        override fun onClose() {
+            slider.cancelEdit()
+            ForgeHooksClient.popGuiLayer(minecraft)
+            refresh()
+        }
+
+        override fun removed() { slider.cancelEdit() }
+        override fun isPauseScreen() = false
+    }
 }

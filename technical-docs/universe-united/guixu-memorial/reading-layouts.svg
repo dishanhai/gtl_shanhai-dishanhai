@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="970" viewBox="0 0 1480 970" role="img" aria-labelledby="title description">
+<title id="title">归墟纪念档案 · 阅读空间</title><desc id="description">封面、宽屏、全屏及窄窗比例图。</desc>
+<defs>
+  <linearGradient id="space" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#080c14"/><stop offset="1" stop-color="#101a2b"/></linearGradient>
+  <radialGradient id="dust"><stop stop-color="#5c5278" stop-opacity=".30"/><stop offset="1" stop-color="#21394c" stop-opacity="0"/></radialGradient>
+  <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#263247" stop-opacity=".95"/><stop offset="1" stop-color="#121a28" stop-opacity=".96"/></linearGradient>
+  <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#8295b0" stroke-opacity=".17"/></pattern>
+  <pattern id="stars" width="181" height="131" patternUnits="userSpaceOnUse" fill="#c4cee1" fill-opacity=".56"><circle cx="8" cy="9" r=".6"/><circle cx="33" cy="74" r=".8"/><circle cx="77" cy="24" r="1"/><circle cx="118" cy="85" r=".6"/><circle cx="160" cy="56" r=".7"/><circle cx="55" cy="121" r=".55"/><circle cx="144" cy="10" r=".5"/><circle cx="104" cy="113" r="1.1"/></pattern>
+  <g id="field"><rect width="700" height="400" rx="10" fill="url(#space)"/><rect width="700" height="400" rx="10" fill="url(#stars)"/><ellipse cx="416" cy="174" rx="298" ry="149" transform="rotate(-15 416 174)" fill="url(#dust)"/></g>
+  <g id="orbit" fill="none" stroke="#aca0c1" stroke-opacity=".36"><ellipse rx="110" ry="39" transform="rotate(-24)"/><ellipse rx="104" ry="32" transform="rotate(-24)"/><ellipse rx="91" ry="25" transform="rotate(-24)"/><ellipse rx="133" ry="58" stroke="#82b7cb" stroke-opacity=".23" transform="rotate(15)"/><circle r="54" stroke-dasharray="2 7"/><path d="M-141 0H141M0-75V75" stroke-opacity=".18"/></g>
+  <style>
+    text{font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#e7eaf2;font-size:15px}
+    .sheet{fill:#080c14;stroke:#344153}.panel{fill:url(#glass);stroke:#344153}.paper{fill:#131c29;stroke:#344153}.drawer{fill:#202a39;stroke:#65718a}
+    .board{font-size:32px;font-weight:650;letter-spacing:1px}.display{font-size:34px;font-weight:600;letter-spacing:2px}.heading{font-size:23px;font-weight:600}
+    .body{font-size:16px}.small{font-size:12px;fill:#e7eaf2}.muted,.legend{font-size:13px;fill:#abb5c6}.legend{letter-spacing:1px}
+    .gold{fill:#c3aa80}.cyan{fill:#9bcddd}.accent{fill:#c6bce2}.warning{fill:#e3bd9e}.white{fill:#fff}
+    .rule{stroke:#48556a}.vertical{stroke:#b7acd6;stroke-width:2}.button{fill:#202a39;stroke:#56647a}
+    .selected{fill:#2c2a40;stroke:#665b82}.focus{fill:#2c2a40;stroke:#ddd2f5;stroke-width:2}.hover{fill:#344155;stroke:#8c9ab0}.pressed{fill:#111826;stroke:#665b82}
+    .contrast{fill:#000;stroke:#fff}.contrastFocus{fill:#000;stroke:#ffe0a0;stroke-width:2}.data{fill:#a0cfe0}
+  </style>
+</defs>
+<rect width="1480" height="970" fill="#090d16"/>
+<text x="32" y="52" class="board">归墟纪念档案 · 阅读空间</text>
+<text x="32" y="79" class="legend">视觉稿 · 所有记录与界面读数均为设计占位</text>
+<text x="32" y="116" class="legend">01  史馆封面</text>
+<g transform="translate(32 130)">
+<rect x="0" y="0" width="700" height="400" rx="10" class="sheet"/>
+<use href="#field"/>
+<use href="#orbit" transform="translate(503 220) scale(1.35)"/>
+<rect x="117" y="71" width="466" height="257" rx="10" class="panel"/>
+<text x="148" y="110" class="muted">◇ 寰宇联合集团 · 空想技术中心</text>
+<text x="148" y="157" class="display">归墟纪念档案</text>
+<text x="148" y="188" class="accent">深空工程史馆</text>
+<line x1="148" y1="201" x2="553" y2="201" class="rule"/>
+<text x="148" y="230" class="body">我们曾向深空提出问题，</text>
+<text x="148" y="254" class="body">也将答案留给后来者。</text>
+<rect x="148" y="275" width="104" height="28" rx="5" class="focus"/>
+<text x="158" y="294" class="small">进入正文</text>
+<rect x="260" y="275" width="107" height="28" rx="5" class="button"/>
+<text x="270" y="294" class="small">继续阅读</text>
+<text x="451" y="295" class="gold">未归档</text>
+</g>
+<text x="748" y="116" class="legend">02  宽屏 · 三栏</text>
+<g transform="translate(748 130)">
+<rect x="0" y="0" width="700" height="400" rx="10" class="sheet"/>
+<text x="17" y="31" class="heading">◇ 归墟纪念档案</text>
+<text x="17" y="53" class="muted">深空工程史馆</text>
+<rect x="548" y="18" width="62" height="28" rx="5" class="button"/>
+<text x="558" y="37" class="small">设置</text>
+<rect x="618" y="18" width="65" height="28" rx="5" class="button"/>
+<text x="628" y="37" class="small">关闭</text>
+<line x1="16" y1="66" x2="684" y2="66" class="rule"/>
+<rect x="16" y="78" width="116" height="279" rx="10" class="panel"/>
+<rect x="22" y="94" width="104" height="28" rx="4" class="selected"/>
+<line x1="24" y1="98" x2="24" y2="118" class="vertical"/>
+<text x="32" y="113" class="small">工程概览</text>
+
+
+<text x="32" y="145" class="small">历史时间线</text>
+
+
+<text x="32" y="177" class="small">参与记录</text>
+
+
+<text x="32" y="209" class="small">档案证据</text>
+
+
+<text x="32" y="241" class="small">工程致谢</text>
+<rect x="141" y="78" width="206" height="279" rx="10" class="panel"/>
+<use href="#orbit" transform="translate(244 168) scale(0.61)"/>
+<text x="153" y="104" class="small">概念空间示意</text>
+<rect x="356" y="78" width="328" height="279" rx="10" class="paper"/>
+<text x="375" y="112" class="heading">工程概览</text>
+<line x1="375" y1="125" x2="665" y2="125" class="rule"/>
+<text x="375" y="151" class="small">工程背景</text>
+<text x="375" y="176" class="small">归墟是寰宇联合集团</text>
+<text x="375" y="201" class="small">向未知边界的一次提问。</text>
+<text x="375" y="226" class="small">当前记录 · 未归档</text>
+<text x="18" y="385" class="muted">深空工程史馆</text>
+<text x="595" y="385" class="small">上一章 / 下一章</text>
+</g>
+<text x="32" y="577" class="legend">03  全屏 · 扩展空间与阅读留白</text>
+<g transform="translate(32 591)">
+<rect x="0" y="0" width="980" height="342" rx="10" class="sheet"/>
+<rect width="980" height="342" rx="10" fill="url(#space)"/>
+<rect width="980" height="342" rx="10" fill="url(#stars)"/>
+<ellipse cx="515" cy="145" rx="373" ry="115" fill="url(#dust)"/>
+<use href="#orbit" transform="translate(133 167) scale(.82)"/>
+<rect x="160" y="27" width="791" height="282" rx="10" class="panel"/>
+<text x="188" y="65" class="heading">◇ 深空工程史馆</text>
+<rect x="804" y="44" width="122" height="28" rx="5" class="button"/>
+<text x="814" y="63" class="small">退出沉浸模式</text>
+<line x1="189" y1="82" x2="924" y2="82" class="rule"/>
+<rect x="189" y="96" width="103" height="184" rx="10" class="paper"/>
+<text x="201" y="123" class="small">工程概览</text>
+<text x="201" y="150" class="small">历史时间线</text>
+<text x="201" y="177" class="small">参与记录</text>
+<text x="201" y="204" class="small">档案证据</text>
+<text x="201" y="231" class="small">工程致谢</text>
+<rect x="302" y="96" width="274" height="184" rx="10" class="panel"/>
+<use href="#orbit" transform="translate(439 179) scale(0.88)"/>
+<text x="319" y="255" class="muted">概念空间示意</text>
+<rect x="586" y="96" width="339" height="184" rx="10" class="paper"/>
+<text x="606" y="128" class="heading">工程概览</text>
+<text x="606" y="163" class="small">屏幕空间扩展后，正文保持可读行宽。</text>
+<text x="606" y="187" class="small">退出时保留章节、证据和阅读位置。</text>
+</g>
+<text x="1030" y="577" class="legend">04  窄窗 · 目录与星图抽屉</text>
+<g transform="translate(1030 591)">
+<rect x="0" y="0" width="418" height="342" rx="10" class="sheet"/>
+<text x="17" y="31" class="heading">◇ 归墟纪念档案</text>
+<text x="17" y="53" class="muted">深空工程史馆</text>
+<rect x="266" y="18" width="62" height="28" rx="5" class="button"/>
+<text x="276" y="37" class="small">设置</text>
+<rect x="336" y="18" width="65" height="28" rx="5" class="button"/>
+<text x="346" y="37" class="small">关闭</text>
+<line x1="16" y1="66" x2="402" y2="66" class="rule"/>
+<rect x="16" y="109" width="386" height="190" rx="10" class="paper"/>
+<rect x="16" y="74" width="72" height="28" rx="5" class="button"/>
+<text x="26" y="93" class="small">目录</text>
+<rect x="96" y="74" width="85" height="28" rx="5" class="button"/>
+<text x="106" y="93" class="small">展开星图</text>
+<text x="30" y="142" class="heading">历史时间线</text>
+<text x="30" y="172" class="small">当前分卷可查阅的记录</text>
+<text x="30" y="196" class="small">将在此处随档案读取结果显示。</text>
+<text x="18" y="327" class="muted">深空工程史馆</text>
+<text x="313" y="327" class="small">上一章 / 下一章</text>
+</g>
+</svg>

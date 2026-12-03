@@ -19,6 +19,7 @@ import com.gregtechceu.gtceu.api.recipe.RecipeHelper;
 import com.gregtechceu.gtceu.api.recipe.content.Content;
 import com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient;
 import com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient;
+import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.ItemBusPartMachine;
 import com.gregtechceu.gtceu.integration.ae2.machine.MEOutputBusPartMachine;
@@ -45,6 +46,13 @@ import java.util.Map;
 record StellarHarvestRecipe(GTRecipe source, StellarBatchLedger.Recipe<AEKey> settlement,
                             List<Content> catalysts) {
     static final ResourceLocation ID = new ResourceLocation("gt_shanhai", "stellar_deconstruction/stellar_harvest");
+
+    private static final class OutputTransfer {
+        // Buffered resources are already settled and need no production-recipe context.
+        private static final GTRecipe RECIPE = new GTRecipe(GTRecipeTypes.DUMMY_RECIPES,
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                List.of(), List.of(), new net.minecraft.nbt.CompoundTag(), 1, false);
+    }
 
     static StellarHarvestRecipe compile(GTRecipe recipe) {
         if (!recipe.conditions.isEmpty() || !recipe.tickOutputs.isEmpty() || !recipe.ingredientActions.isEmpty()
@@ -93,7 +101,16 @@ record StellarHarvestRecipe(GTRecipe source, StellarBatchLedger.Recipe<AEKey> se
                 Map.of(ItemRecipeCapability.CAP, catalysts), Map.of(), false, source, true).isSuccess();
     }
 
-    long move(StarLifterControllerMachine machine, IO direction, AEKey key, long requested, StellarPortJournal journal) {
+    long moveInput(StarLifterControllerMachine machine, AEKey key, long requested, StellarPortJournal journal) {
+        return move(machine, IO.IN, key, requested, journal, source);
+    }
+
+    static long moveOutput(StarLifterControllerMachine machine, AEKey key, long requested, StellarPortJournal journal) {
+        return move(machine, IO.OUT, key, requested, journal, OutputTransfer.RECIPE);
+    }
+
+    private static long move(StarLifterControllerMachine machine, IO direction, AEKey key, long requested,
+                             StellarPortJournal journal, GTRecipe source) {
         if (requested <= 0) return 0;
         long buffered = direction == IO.OUT ? bufferAeOutput(machine, key, requested, journal)
                 : drainAeInput(machine, key, requested, journal);
@@ -103,13 +120,13 @@ record StellarHarvestRecipe(GTRecipe source, StellarBatchLedger.Recipe<AEKey> se
         if (key instanceof AEItemKey item) {
             long size = Math.min(remaining, 4096);
             Ingredient content = SizedIngredient.create(item.toStack((int) size));
-            List<Ingredient> left = transfer(machine, direction, ItemRecipeCapability.CAP, content, journal);
+            List<Ingredient> left = transfer(machine, direction, ItemRecipeCapability.CAP, content, journal, source);
             moved = size - left.stream().mapToLong(StellarHarvestRecipe::itemRemainder).sum();
         } else if (key instanceof AEFluidKey fluid) {
             long size = Math.min(remaining, Integer.MAX_VALUE);
             var stack = fluid.toStack(1);
             var content = FluidIngredient.of(FluidStack.create(stack.getFluid(), size, stack.getTag()));
-            moved = size - transfer(machine, direction, FluidRecipeCapability.CAP, content, journal).stream()
+            moved = size - transfer(machine, direction, FluidRecipeCapability.CAP, content, journal, source).stream()
                     .mapToLong(FluidIngredient::getAmount).sum();
         } else {
             return buffered;
@@ -195,9 +212,9 @@ record StellarHarvestRecipe(GTRecipe source, StellarBatchLedger.Recipe<AEKey> se
         return part instanceof FluidHatchPartMachine || direction == IO.IN && part instanceof CreativeInputHatchPartMachine;
     }
 
-    private <T> List<T> transfer(StarLifterControllerMachine controller, IO direction,
-                                 com.gregtechceu.gtceu.api.capability.recipe.RecipeCapability<T> capability, T ingredient,
-                                 StellarPortJournal journal) {
+    private static <T> List<T> transfer(StarLifterControllerMachine controller, IO direction,
+                                        com.gregtechceu.gtceu.api.capability.recipe.RecipeCapability<T> capability, T ingredient,
+                                        StellarPortJournal journal, GTRecipe source) {
         List<T> left = new java.util.ArrayList<>(List.of(ingredient));
         for (var part : controller.getParts()) {
             // Stocking ports withdraw directly from the grid and cannot issue a chunk-local receipt.

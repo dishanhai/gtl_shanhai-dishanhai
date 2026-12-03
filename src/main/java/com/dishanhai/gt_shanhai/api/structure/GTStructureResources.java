@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.api.structure;
 
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraftforge.fml.loading.FMLPaths;
 
@@ -32,12 +33,13 @@ public final class GTStructureResources {
     public static GTStructure load(ResourceLocation id, ResourceManager resources) throws IOException {
         String path = "multiblock/" + id.getPath();
         String asset = "/assets/" + id.getNamespace() + "/" + path;
-        var override = resources == null ? null : resources.getResource(
-                new ResourceLocation(id.getNamespace(), path + ".json")).orElse(null);
+        var override = override(id, resources);
+        boolean externalBinary = override != null && override.binary();
         var config = DShanhaiConfig.COMMON;
-        try (var source = override == null ? GTStructureResources.class.getResourceAsStream(asset + ".json") : override.open();
+        try (var source = override == null ? GTStructureResources.class.getResourceAsStream(asset + ".json")
+                     : externalBinary ? null : override.resource().open();
              var binary = override == null ? GTStructureResources.class.getResourceAsStream(
-                     asset + GTStructureBinary.EXTENSION) : null) {
+                     asset + GTStructureBinary.EXTENSION) : externalBinary ? override.resource().open() : null) {
             byte[] json = source == null ? null : GTStructureCache.read(source, GTStructureBinary.MAX_SOURCE_BYTES);
             var policy = new GTStructureCache.Policy(value(config.gtStructuresBinary),
                     value(config.gtStructuresCompile), value(config.gtStructuresCachePositions),
@@ -45,8 +47,34 @@ public final class GTStructureResources {
                     (long) value(config.gtStructuresCacheDisk) << 20);
             return Cache.INSTANCE.load(json, binary, policy);
         } catch (IOException error) {
-            throw new IOException("GT structure " + id + " (" + path + ".json): " + error.getMessage(), error);
+            String origin = override == null ? "built-in"
+                    : override.resource().sourcePackId() + "/" + path + (externalBinary ? GTStructureBinary.EXTENSION : ".json");
+            throw new IOException("GT structure " + id + " (" + origin + "): " + error.getMessage(), error);
         }
+    }
+
+    /** Read the selected external BIN with an explicit budget, without opening the packaged baseline. */
+    public static byte[] readBinaryOverride(ResourceLocation id, ResourceManager resources, int maxBytes) throws IOException {
+        var override = override(id, resources);
+        if (override == null || !override.binary()) return null;
+        try (var stream = override.resource().open()) {
+            return GTStructureCache.read(stream, maxBytes);
+        }
+    }
+
+    private record PackOverride(Resource resource, boolean binary) {}
+
+    private static PackOverride override(ResourceLocation id, ResourceManager resources) {
+        if (resources == null) return null;
+        String path = "multiblock/" + id.getPath();
+        var json = resources.getResource(new ResourceLocation(id.getNamespace(), path + ".json")).orElse(null);
+        var binary = resources.getResource(new ResourceLocation(id.getNamespace(), path + GTStructureBinary.EXTENSION)).orElse(null);
+        if (binary == null) return json == null ? null : new PackOverride(json, false);
+        if (json == null || binary.sourcePackId().equals(json.sourcePackId())) return new PackOverride(binary, true);
+        // ResourceManager exposes packs from lowest to highest priority. Compare across both formats.
+        var packs = resources.listPacks().map(pack -> pack.packId()).toList();
+        return packs.lastIndexOf(binary.sourcePackId()) >= packs.lastIndexOf(json.sourcePackId())
+                ? new PackOverride(binary, true) : new PackOverride(json, false);
     }
 
     public static GTStructureCache.Statistics statistics() {

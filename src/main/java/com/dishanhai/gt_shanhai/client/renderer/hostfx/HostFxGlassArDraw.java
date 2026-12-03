@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.hostfx;
 
+import com.dishanhai.gt_shanhai.config.GuixuClientConfig.MonitorLayout;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -140,10 +141,11 @@ public final class HostFxGlassArDraw {
      * @return 提交的四边形数（0 = 没画）
      */
     public static int render(PoseStack poseStack, float cx, float cy, float cz, Direction facing,
-                             HostFxGlassArModel.Model model) {
+                             HostFxGlassArModel.Model model,
+                             MonitorLayout viewport, float alpha) {
         lastQuads = 0;
         lastBatches = 0;
-        if (poseStack == null || model == null || model.prims.isEmpty()) {
+        if (poseStack == null || model == null || model.prims.isEmpty() || alpha <= 0) {
             return 0;
         }
         poseStack.pushPose();
@@ -151,15 +153,15 @@ public final class HostFxGlassArDraw {
             HostFxRingTransforms.pivot(poseStack, cx, cy, cz, facing);
             // 墙面帧原点 = 房间里的左上角 ⇒ 本地 (y = WALL_Y1, z = WALL_Z1)
             poseStack.translate(HostFxGlassArPanel.geomPlaneX(model.textFace),
-                    HostFxGlassArPanel.WALL_Y1, HostFxGlassArPanel.faceOriginZ(model.textFace));
+                    HostFxGlassArPanel.viewportY(viewport), HostFxGlassArPanel.viewportZ(model.textFace, viewport));
             poseStack.mulPose(Axis.YP.rotationDegrees(HostFxGlassArPanel.faceYaw(model.textFace)));
             final float s = HostFxGlassArPanel.PIXEL;
-            poseStack.scale(s, -s, -s);
+            poseStack.scale(s * viewport.widthScale, -s * viewport.heightScale, -s);
             final Matrix4f m = poseStack.last().pose();
             // ① alpha 层先画（阴影/实体要吃在发光件底下）
-            lastQuads += emitLayer(alphaLayer(), m, model, HostFxGlassArModel.BLEND_ALPHA);
+            lastQuads += emitLayer(alphaLayer(), m, model, HostFxGlassArModel.BLEND_ALPHA, alpha);
             // ② 加性层后画（发光件叠在上面）
-            lastQuads += emitLayer(addLayer(), m, model, HostFxGlassArModel.BLEND_ADD);
+            lastQuads += emitLayer(addLayer(), m, model, HostFxGlassArModel.BLEND_ADD, alpha);
         } finally {
             poseStack.popPose();
         }
@@ -174,7 +176,7 @@ public final class HostFxGlassArDraw {
      * 不复用同一个 source 画两条层：{@code getBuffer} 会按层的顶点格式重新 {@code begin}，
      * 前一批没 end 掉的顶点会被吞掉（"画了但没出现"这类静默失败在本工程是红线）。
      */
-    private static int emitLayer(RenderType layer, Matrix4f m, HostFxGlassArModel.Model model, int blend) {
+    private static int emitLayer(RenderType layer, Matrix4f m, HostFxGlassArModel.Model model, int blend, float alpha) {
         int n = 0;
         for (HostFxGlassArModel.Prim p : model.prims) {
             if (p.blend == blend) {
@@ -195,7 +197,7 @@ public final class HostFxGlassArDraw {
                 final float r = p.r() / 255.0F;
                 final float g = p.g() / 255.0F;
                 final float b = p.b() / 255.0F;
-                final float a = p.a() / 255.0F;
+                final float a = p.a() * alpha / 255.0F;
                 final float[] xy = p.xy;
                 vc.vertex(m, xy[0], xy[1], 0.0F).color(r, g, b, a).endVertex();
                 vc.vertex(m, xy[2], xy[3], 0.0F).color(r, g, b, a).endVertex();

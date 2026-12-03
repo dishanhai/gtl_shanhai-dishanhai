@@ -3,6 +3,8 @@ package com.dishanhai.gt_shanhai.client;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiAE2Blocks;
 import com.dishanhai.gt_shanhai.common.item.SuperDiskArrayItem;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.EngineeringRecognition;
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.dishanhai.gt_shanhai.client.ae.AeTerminalFavorites;
 import com.dishanhai.gt_shanhai.mixin.AeTerminalFavoritesScreenAccessor;
 
@@ -71,12 +73,10 @@ public class ClientInit {
         MinecraftForge.EVENT_BUS.addListener(com.dishanhai.gt_shanhai.client.shop.ShopItemHotkey::onClientTick);
         MinecraftForge.EVENT_BUS.addListener(com.dishanhai.gt_shanhai.client.shop.CurrencyItemHotkey::onItemTooltip);
         MinecraftForge.EVENT_BUS.addListener(com.dishanhai.gt_shanhai.client.shop.CurrencyItemHotkey::onClientTick);
-        // 山海：先接管商店 tooltip，避免外部模组提前绘制不同主题的边框。
-        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST,
-                com.dishanhai.gt_shanhai.client.gui.shop.ShopGlassTooltip::onTooltipPre);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST,
-                com.dishanhai.gt_shanhai.client.gui.StellarGlassTooltip::onTooltipPre);
-        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, ClientInit::onFtbqSubmitterTooltipPre);
+                com.dishanhai.gt_shanhai.client.gui.ShanhaiTooltips::gather);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST,
+                com.dishanhai.gt_shanhai.client.gui.ShanhaiTooltips::render);
         // 山海：消费端只登记画面；独立库负责唯一 Post 事件、预热、关闭与资源重载。
         com.dishanhai.sh_better_ui.client.blur.GaussBlur.allowScreen(
                 screen -> screen instanceof com.dishanhai.gt_shanhai.client.gui.shop.ShopScreen
@@ -103,15 +103,11 @@ public class ClientInit {
     }
 
     private static void onClientChatReceived(ClientChatReceivedEvent event) {
-        event.setMessage(JeiChatLinkHelper.makeLinks(event.getMessage()));
-    }
-
-    /** 山海：提交器长文本 tooltip 与根板共用商店玻璃，不影响其他机器。 */
-    private static void onFtbqSubmitterTooltipPre(net.minecraftforge.client.event.RenderTooltipEvent.Pre event) {
-        if (Minecraft.getInstance().screen instanceof com.lowdragmc.lowdraglib.gui.modular.ModularUIGuiContainer screen
-                && screen.modularUI.holder instanceof com.dishanhai.gt_shanhai.common.machine.misc.FtbqAeSubmitterMachine) {
-            com.dishanhai.sh_better_ui.client.glass.GlassTooltip.render(event);
+        if (!ShanhaiUiClientConfig.humanisticPrompts() && EngineeringRecognition.isInline(event.getMessage())) {
+            event.setCanceled(true);
+            return;
         }
+        event.setMessage(JeiChatLinkHelper.makeLinks(event.getMessage()));
     }
 
     private static void onMouseButtonPressed(ScreenEvent.MouseButtonPressed.Pre event) {
@@ -150,6 +146,7 @@ public class ClientInit {
     /** 不允许跨服务器复用旧商店数据：目录 + 钱包/购物车/收藏/银行/花费预览/AE余额全部清空，
      *  否则切存档后、下一次同步到达前会短暂展示上一个存档的余额/账目（财务数字尤其扎眼）。 */
     private static void onClientLoggingOut(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        com.dishanhai.gt_shanhai.common.machine.aetherophasic.AetherophasicStructureReload.clearClient();
         com.dishanhai.gt_shanhai.client.shop.ClientShopJeiMode.reset();
         com.dishanhai.gt_shanhai.client.shop.ClientShopCatalog.clear();
         com.dishanhai.gt_shanhai.client.shop.ClientWalletAccount.clear();

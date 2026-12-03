@@ -9,6 +9,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
 
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -36,6 +37,10 @@ public class DShanhaiVirtualCellSavedData extends SavedData {
                 DShanhaiVirtualCellSavedData::load,
                 DShanhaiVirtualCellSavedData::new,
                 DATA_NAME);
+    }
+
+    public static Path dataFile(Path directory) {
+        return directory.resolve(DATA_NAME + ".dat");
     }
 
     public static DShanhaiVirtualCellSavedData load(CompoundTag tag) {
@@ -208,8 +213,7 @@ public class DShanhaiVirtualCellSavedData extends SavedData {
             // 只刷新已显式导出过的 UUID，不自动创建新文件
             if (!DShanhaiSdaContentStore.hasStored(entry.getKey())) continue;
             Map<AEKey, java.math.BigInteger> amounts = readCellBigAmounts(entry.getKey());
-            if (!amounts.isEmpty()) {
-                DShanhaiSdaContentStore.persist(entry.getKey(), amounts);
+            if (!amounts.isEmpty() && DShanhaiSdaContentStore.tryPersist(entry.getKey(), amounts)) {
                 count++;
             }
         }

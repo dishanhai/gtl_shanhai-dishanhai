@@ -16,11 +16,11 @@ class StellarCloudPatternsCompileSourceTest {
     @Test
     void derivedRecipeIdentityIsPersistedIndependentlyOfPlayerEncodingPreference() throws IOException {
         String source = Files.readString(SOURCE);
-        String append = source.substring(source.indexOf("private static void append("));
+        String append = source.substring(source.indexOf("private static Template createTemplate("));
         int validation = append.indexOf("storedRecipeFitsPattern(original, level, recipe)");
         int copy = append.indexOf("original.copyWithCount(1)");
         int identity = append.indexOf("putString(PatternRecipeTypeHelper.TAG_RECIPE_ID, recipe.id.toString())");
-        int publish = append.indexOf("result.add(new Template(stack, pattern, recipe))");
+        int publish = append.indexOf("return new Template(stack, pattern, recipe)");
         assertTrue(validation >= 0 && validation < copy && copy < identity && identity < publish,
                 "雲端派生副本須在 IO 驗證後寫入已驗證的 recipe.id，才能由 baseStack 重載");
         assertFalse(append.contains("PatternRecipeTypeHelper.writeRecipeId("),
@@ -43,7 +43,7 @@ class StellarCloudPatternsCompileSourceTest {
     @Test
     void sharedTypeExpansionPreservesTaggedDomainAndAmbiguityRejection() throws IOException {
         String source = Files.readString(SOURCE);
-        assertTrue(source.contains("if (type.isEmpty())"), "僅無類型原件可展開搜尋範圍");
+        assertTrue(source.contains("type.isEmpty() ? sharedTypes : Set.of(type)"), "僅無類型原件可展開搜尋範圍");
         assertTrue(source.contains("!matched.id.equals(candidate.id)) return null"),
                 "多個已授權類型匹配到不同配方 ID 時仍須拒絕歧義");
         assertTrue(source.contains("types.stream().noneMatch(host -> RecipeTypeSharedSearchSets.isShared(host, type))"),

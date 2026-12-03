@@ -71,7 +71,9 @@ public final class StarLifterWorld {
                     if (Double.isFinite(tick)) installation.acceptVisual(update.visual(), tick);
                     else installation.setVisual(update.visual());
                     if (update.materials() != null) installation.setMaterials(update.materials());
-                    if (prior.mode() != update.visual().mode()) transitioned.accept(installation, prior);
+                    if (prior.mode() != update.visual().mode() || prior.spectrum() != update.visual().spectrum()) {
+                        transitioned.accept(installation, prior);
+                    }
                     break;
                 }
             }

@@ -3,7 +3,6 @@ package com.dishanhai.gt_shanhai.common.machine.primordial;
 import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
-import com.gtladd.gtladditions.utils.CommonUtils;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -16,11 +15,15 @@ public final class OmegaTelemetry {
     private OmegaTelemetry() {}
 
     public static CompoundTag capture(PrimordialOmegaEngineMachine engine) {
+        return capture(engine, false);
+    }
+
+    public static CompoundTag capture(PrimordialOmegaEngineMachine engine, boolean terminal) {
         var logic = (PrimordialOmegaEngineRecipeLogic) engine.getRecipeLogic();
         var threads = logic.getRecipeThreadSnapshot();
         var formed = engine.isFormed();
         var balance = engine.getGridBalanceForDisplay();
-        var power = logic.getRecipeThreadDisplay(0, 0);
+        var work = logic.getRecipeThreadDisplay(0, terminal ? 5 : 0, true);
         var reason = logic.getWaitingReasonForDisplay();
         var value = new CompoundTag();
         String state = PrimordialIdentity.state(formed, threads.enabled(), threads.running(), threads.active(),
@@ -32,14 +35,18 @@ public final class OmegaTelemetry {
             if (reason != null && reason.getContents() instanceof TranslatableContents content
                     && content.getKey().equals("gt_shanhai.machine.primordial_myriad_proliferation_core.link_locked")) {
                 state = "fault";
-            } else if (logic.getRecipeStatus() == RecipeResult.FAIL_NO_ENOUGH_EU_IN
-                    || logic.getWorkingStatus() == RecipeResult.FAIL_NO_ENOUGH_EU_IN) {
+            } else if (matches(logic, reason, RecipeResult.FAIL_NO_ENOUGH_EU_IN)) {
                 state = "low_power";
+            } else if (PrimordialThreadedRecipeLogic.isOutputWait(reason) || matches(logic, reason, RecipeResult.FAIL_OUTPUT)) {
+                state = "blocked";
+            } else if (matches(logic, reason, RecipeResult.FAIL_INPUT)
+                    || matches(logic, reason, RecipeResult.FAIL_LACK_FLUID)) {
+                state = "low_resources";
             }
         }
         value.putString("state", state);
         value.putBoolean("formed", formed);
-        if (reason != null && (state.equals("waiting") || state.equals("fault"))) {
+        if (reason != null && formed && threads.enabled() && !state.equals("idle")) {
             value.putString("reason", Component.Serializer.toJson(reason));
         }
         value.putInt("running", threads.running());
@@ -47,11 +54,11 @@ public final class OmegaTelemetry {
         value.putLong("configured", engine.getParallelRecipeThreadCount());
         value.putLong("parallel", formed ? logic.getRunningInputParallel() : 0);
         value.putLong("done", threads.completedBatches());
-        value.putString("draw", power.getString("consumption"));
-        value.putString("supply", power.getString("production"));
+        value.putByteArray("draw", work.getByteArray("consumption"));
+        value.putByteArray("supply", work.getByteArray("production"));
         value.putDouble("energyFactor", logic.energyFactorForDisplay());
         value.putDouble("timeFactor", logic.timeFactorForDisplay());
-        if (balance != null) value.putString("balance", CommonUtils.formatBigIntegerFixed(balance));
+        if (balance != null) value.putByteArray("balance", balance.toByteArray());
 
         var caps = engine.getCapabilitiesProxy();
         if (formed) {
@@ -64,8 +71,21 @@ public final class OmegaTelemetry {
         var enabled = new ListTag();
         for (var type : engine.getSelectedRecipeTypes()) enabled.add(StringTag.valueOf(type.registryName.getPath()));
         value.put("protocols", enabled);
+        if (terminal) {
+            value.put("runningProtocols", work.getList("runningProtocols", 8));
+            value.put("blockedProtocols", work.getList("blockedProtocols", 8));
+            value.put("tasks", work.getList("threads", 10));
+            value.putInt("executionBatches", work.getInt("executionBatches"));
+            value.putInt("waiting", work.getInt("waiting"));
+        }
         return value;
     }
+
+    private static boolean matches(PrimordialOmegaEngineRecipeLogic logic, Component reason, RecipeResult status) {
+        return status.equals(logic.getRecipeStatus()) || status.equals(logic.getWorkingStatus())
+                || reason != null && reason.equals(status.reason());
+    }
+
 
     private static int count(java.util.Collection<?> ports) {
         return ports == null ? 0 : ports.size();

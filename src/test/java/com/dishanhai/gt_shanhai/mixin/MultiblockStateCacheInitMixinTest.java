@@ -61,17 +61,8 @@ class MultiblockStateCacheInitMixinTest {
     }
 
     private static int aisleCount(String name) throws Exception {
-        String file = "/assets/gt_shanhai/multiblock/" + name + ".mb";
-        try (InputStream is = MultiblockStateCacheInitMixinTest.class.getResourceAsStream(file)) {
-            assertNotNull(is, "missing multiblock resource: " + file);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
-            String line;
-            int layers = 0;
-            while ((line = reader.readLine()) != null) {
-                if (line.isEmpty()) continue;
-                layers++;
-            }
-            return layers;
+        try (var stream = Files.lines(MB_DIR.resolve(name + ".mb"))) {
+            return Math.toIntExact(stream.filter(line -> !line.isEmpty()).count());
         }
     }
 

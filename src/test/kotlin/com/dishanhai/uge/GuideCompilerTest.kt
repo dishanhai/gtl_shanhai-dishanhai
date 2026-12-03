@@ -4,6 +4,9 @@ import com.dishanhai.gt_shanhai.client.guide.GuideResources
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.invariantSeparatorsPathString
 
 class GuideCompilerTest {
     private val id = GuideId.parse("gt_shanhai:star_lifter")
@@ -104,14 +107,14 @@ class GuideCompilerTest {
     }
 
     @Test fun migratedResourcesCompileWithMatchingSections() {
-        val expected = listOf("overview", "structure", "materials", "magnetic-coupling", "process", "energy",
-            "research", "telemetry", "records", "civilization")
+        val expected = listOf("overview", "history", "structure", "materials", "magnetic-coupling", "process", "energy",
+            "research", "orientation", "telemetry", "records", "civilization")
         for (locale in listOf("en_us", "zh_cn", "zh_tw")) {
-            val source = checkNotNull(javaClass.getResourceAsStream("/assets/gt_shanhai/guide/documents/$locale/star_lifter.md"))
+            val source = checkNotNull(com.dishanhai.gt_shanhai.api.pack.TextAssetPack.openBuiltin("guide/documents/$locale/star_lifter.md"))
                 .bufferedReader().use { it.readText() }
             val document = GuideResources.compiler().compile(id, source)
             assertTrue(document.diagnostics.isEmpty(), "$locale: ${document.diagnostics}")
-            assertEquals(expected, document.headings.map { it.anchor })
+            assertEquals(expected, document.headings.map { it.anchor }, locale)
             assertEquals("UUHI-STC-001", document.metadata["archive"])
             val bindings = flatten(document.body).flatMap { node ->
                 if (node.component == GuideId("uge", "value")) listOf((node.arguments["value"] as GuideValue.Text).value)
@@ -119,7 +122,7 @@ class GuideCompilerTest {
                     ?.map { it.source().path() }.orEmpty()
             }.toSet()
             assertEquals(setOf("stellar.state", "stellar.reserve", "stellar.parallel", "stellar.batches", "stellar.research"), bindings)
-            assertEquals(setOf("stellar_knowledge", "stellar_operation", "stellar_power"), document.graphs.keys)
+            assertEquals(setOf("stellar_knowledge", "stellar_operation", "stellar_evolution_operation", "stellar_power"), document.graphs.keys)
             assertTrue(document.hasAnchor("stellar_capture_demo"))
             assertEquals(8, document.graphs.getValue("stellar_knowledge").nodes.size)
             assertTrue(document.graphs.getValue("stellar_operation").nodes.any { it.decision })
@@ -131,6 +134,40 @@ class GuideCompilerTest {
             assertTrue(library.canOpen(GuideDestination(id, "stellar_operation")))
             assertEquals("materials", library.knowledge.candidates(listOf(
                 ContextKey("block", GuideId.parse("gt_shanhai:star_lifter_beam")))).single().destination.anchor)
+        }
+    }
+
+    @Test fun humanisticArchivesLoadThroughLocalizedGuideWorkspace() {
+        val assets = Path.of("src/main/resources/assets/gt_shanhai")
+        val resources = Files.walk(assets.resolve("guide")).use { files ->
+            files.filter { Files.isRegularFile(it) && it.fileName.toString().substringAfterLast('.') in setOf("json", "md", "svg") }
+                .map { GuideResource(GuideId("gt_shanhai", assets.relativize(it).invariantSeparatorsPathString),
+                    "source", Files.readAllBytes(it)) }.toList()
+        }
+        val declaration = GuideId.parse("gt_shanhai:humanistic_declaration")
+        val values = GuideId.parse("gt_shanhai:civilization_values")
+        val employee = GuideId.parse("gt_shanhai:terms/employee")
+        val workspace = GuideWorkspace(GuideResources.compiler())
+        for ((locale, query) in mapOf("zh_cn" to "尊严", "zh_tw" to "尊嚴", "en_us" to "dignity")) {
+            val result = workspace.reload(resources, locale)
+            val diagnostics = result.diagnostics.filter {
+                val file = it.origin?.resource?.path?.substringAfterLast('/')
+                file == "humanistic_declaration.md" || file == "civilization_values.md" || file == "humanistic_terms.json"
+            }
+            assertTrue(diagnostics.isEmpty(), "$locale: $diagnostics")
+            val library = result.library
+            val document = library.documents.getValue(declaration)
+            assertEquals(locale, document.origin!!.resource.path.split('/')[2])
+            assertEquals(listOf("declaration-cover", "themes", "theme-life", "theme-knowledge", "theme-dignity",
+                "theme-responsibility", "theme-civilization", "theme-future", "preamble", "life", "freedom", "knowledge", "labor", "failure",
+                "technology", "civilization", "time", "history", "future", "to-members", "reading-note", "references"),
+                document.headings.map { it.anchor })
+            assertEquals(6, flatten(document.body).count { it.component == GuideId("uge", "svg") })
+            assertEquals(13, library.documents.getValue(values).headings.size)
+            assertTrue(library.canOpen(GuideDestination(declaration, "technology")))
+            assertTrue(library.canOpen(GuideDestination(values, "responsibility")))
+            assertTrue(library.search(query).any { it.id == values })
+            assertEquals(2, library.annotationDetails(employee)?.targets?.size)
         }
     }
 

@@ -20,6 +20,8 @@ public enum ModuleBaseInfoProvider implements IBlockComponentProvider, IServerDa
     INSTANCE;
 
     private static final ResourceLocation UID = new ResourceLocation("gt_shanhai", "module_base_info");
+    private static final String ARMATURE = "gt_shanhai.jade.primordial.armature.";
+    private static final String TEXT = "gt_shanhai.jade.primordial.module_base.";
 
     @Override
     public ResourceLocation getUid() { return UID; }
@@ -91,22 +93,20 @@ public enum ModuleBaseInfoProvider implements IBlockComponentProvider, IServerDa
         var helper = IElementHelper.get();
 
         // 主机连接状态
-        if (data.getBoolean("hostConnected")) {
-            tooltip.add(helper.text(Component.literal("§a◆ 已连接主机")));
-        } else {
-            String status = data.getBoolean("canWorkAlone") ? "§e◆ 独立运行" : "§c◆ 未连接主机";
-            tooltip.add(helper.text(Component.literal(status)));
-        }
+        String connection = data.getBoolean("hostConnected") ? "connected"
+                : data.getBoolean("canWorkAlone") ? "standalone" : "disconnected";
+        tooltip.add(helper.text(Component.translatable(ARMATURE + connection)));
 
         // 物质模块
         if (data.contains("moduleName")) {
             String name = data.getString("moduleName");
             int level = data.getInt("moduleLevel");
             int count = data.getInt("moduleCount");
-            String cntStr = count > 1 ? " §7×" + count : "";
-            tooltip.add(helper.text(Component.literal("§d◇ " + name + " §7Lv." + level + cntStr)));
+            var module = Component.translatable(ARMATURE + "module", name, level);
+            if (count > 1) module.append(Component.translatable(ARMATURE + "module_count", count));
+            tooltip.add(helper.text(module));
         } else {
-            tooltip.add(helper.text(Component.literal("§8◇ 未搭载物质模块")));
+            tooltip.add(helper.text(Component.translatable(ARMATURE + "module_missing")));
         }
 
         // 线程倍率
@@ -116,29 +116,28 @@ public enum ModuleBaseInfoProvider implements IBlockComponentProvider, IServerDa
                     formatNum(multiplier))));
         }
         if (data.getBoolean("overdriver")) {
-            tooltip.add(helper.text(Component.literal("§d∞ 超限模式已激活")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "overdrive")));
         }
         if (data.getBoolean("darkEnergyMultiplier")) {
-            tooltip.add(helper.text(Component.literal("§b暗能量倍增器: §fEU消耗 -50%")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "dark_energy")));
         }
         if (data.getBoolean("annihilationCore")) {
-            tooltip.add(helper.text(Component.literal(data.getBoolean("annihilationStable")
-                    ? "§c湮灭核心: §f耗时 -90%, 高级模块稳定"
-                    : "§c湮灭核心: §f耗时 -90%, 产物湮灭 1%")));
+            tooltip.add(helper.text(Component.translatable(TEXT + (data.getBoolean("annihilationStable")
+                    ? "annihilation_stable" : "annihilation_loss"))));
         }
         if (data.getBoolean("hyperstableBlackHoleSeed")) {
-            tooltip.add(helper.text(Component.literal("§d超稳态黑洞种子: §f输出堵塞时吞噬溢出产物")));
+            tooltip.add(helper.text(Component.translatable(TEXT + "hyperstable_seed")));
         }
 
         // 产出倍率（万物增殖核心）
         int outputMultiplier = data.getInt("outputMultiplier");
         if (outputMultiplier > 1) {
-            tooltip.add(helper.text(Component.literal("§6☆ 产出倍率: §f×" + outputMultiplier)));
+            tooltip.add(helper.text(Component.translatable("gt_shanhai.jade.primordial.output_multiplier", outputMultiplier)));
         }
 
         // 电网电力详情
         if (data.contains("gridEu")) {
-            tooltip.add(helper.text(Component.literal("§3电网能源总量: §b" + data.getString("gridEu") + " EU")));
+            tooltip.add(helper.text(Component.translatable(ARMATURE + "grid_energy", data.getString("gridEu"))));
         }
 
         // 条件错误

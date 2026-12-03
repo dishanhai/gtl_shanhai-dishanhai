@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:uge="urn:uge:svg" viewBox="0 0 160 100">
+  <g fill="none" stroke-width="2.7">
+    <ellipse cx="59" cy="53" rx="41" ry="16" transform="rotate(-33 59 53)" stroke="#63DDF5"/>
+    <circle cx="59" cy="53" r="12" stroke="#235D9C"/>
+    <path d="M55 55C77 75 105 31 137 37M129 28L140 37L130 45" stroke="#f1d396"/>
+    <path d="M55 55C77 75 105 31 137 37" stroke="#D9DFE8" stroke-dasharray="6 7"><animate attributeName="stroke-dashoffset" from="0" to="-26" dur="1.5s" repeatCount="indefinite"/></path>
+  </g>
+</svg>
+

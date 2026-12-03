@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LocalPlayer.class)
 public class RecipeEditorPickerHoldMixin {
 
-    @Inject(method = "m_6915_", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = {"m_6915_", "closeContainer"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void gtShanhai$holdRecipeEditor(CallbackInfo ci) {
         if (ShanhaiRecipeStackPickerBridge.holding()) ci.cancel();
     }

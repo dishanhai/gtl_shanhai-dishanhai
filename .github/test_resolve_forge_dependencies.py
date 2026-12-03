@@ -40,6 +40,29 @@ class FakeGitHub:
 
 
 class ResolveTests(TestCase):
+    def test_development_pins_precede_public_release_lookup(self):
+        pins = ("a" * 40, "b" * 40)
+        selection = resolver.select_for_build(None, PROPS, "development", ("", ""), pins)
+        self.assertEqual(pins[0], selection["shbui_ref"])
+        replay = ("c" * 40, "d" * 40)
+        self.assertEqual(replay[0], resolver.select_for_build(
+            None, PROPS, "development", replay, pins)["shbui_ref"])
+
+    def test_public_mode_checks_releases_even_if_development_is_pinned(self):
+        api = FakeGitHub([ui("1.0.14")], [common("0.4.1")])
+        pair = resolver.select_for_build(api, PROPS, "public", ("", ""), ("a" * 40, "b" * 40))
+        self.assertEqual("SHBUI-v1.0.14", pair["shbui_tag"])
+
+    def test_replay_uses_exact_refs_without_consulting_releases(self):
+        selection = resolver.select(None, PROPS, "a" * 40, "b" * 40)
+        self.assertEqual("a" * 40, selection["shbui_ref"])
+        self.assertEqual("b" * 40, selection["shclib_ref"])
+
+    def test_replay_requires_both_full_commit_shas(self):
+        for ui_ref, common_ref in (("a" * 40, ""), ("master", "b" * 40)):
+            with self.assertRaisesRegex(ValueError, "both full"):
+                resolver.select(None, PROPS, ui_ref, common_ref)
+
     def test_selects_highest_compatible_stable_forge_pair(self):
         api = FakeGitHub([
             ui("1.0.14"), ui("1.9.0"), ui("1.10.0"), ui("2.0.0"),

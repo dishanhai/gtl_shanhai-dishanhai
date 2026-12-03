@@ -26,6 +26,10 @@ public final class StarLifterAudio {
     private static final double RANGE = 120;
     private static final double STAR_RANGE = 108;
     private static final SoundEvent IGNITION = sound("ignition");
+    private static final SoundEvent FIRST_IGNITION = sound("first_ignition");
+    private static final SoundEvent OVERLOAD = sound("overload_enter");
+    private static final SoundEvent STABILIZED = sound("stabilized");
+    private static final SoundEvent PHASE = sound("stellar_phase_transition");
     private static final SoundEvent HUM = sound("hum");
     private static final SoundEvent ROTATION = sound("rotation");
     private static final SoundEvent STAR = sound("stellar_resonance");
@@ -49,7 +53,7 @@ public final class StarLifterAudio {
         for (var next : after) {
             if (!next.isController()) continue;
             var prior = before.stream().filter(old -> old.name().equals(next.name())).findFirst().orElse(null);
-            onVisual(game, next, prior == null ? StarLifterVisualState.IDLE : prior.visual());
+            if (prior != null && prior.startTick() == next.startTick()) onVisual(game, next, prior.visual());
         }
     }
 
@@ -57,15 +61,22 @@ public final class StarLifterAudio {
         if (game.player == null || game.player.getEyePosition().distanceToSqr(installation.center()) >= RANGE * RANGE) return;
         var state = installation.visual();
         long age = game.level.getGameTime() - state.since();
-        if (age < -20 || age > 25) return;
         var cue = transition(prior, state);
+        if (cue != PHASE && (age < -20 || age > 25)) return;
         if (cue != null) play(game, cue, installation.center());
     }
     static SoundEvent transition(StarLifterVisualState before, StarLifterVisualState after) {
-        if (before.mode() == after.mode()) return null;
-        if (after.mode() == StarLifterVisualState.Mode.FAULT) return FAULT;
-        if (!before.extracting() && after.extracting()) return IGNITION;
-        if (before.extracting() && !after.extracting()) return SHUTDOWN;
+        var old = before.mode();
+        var next = after.mode();
+        if (old != next) {
+            if (next == StarLifterVisualState.Mode.FAULT) return FAULT;
+            if (next == StarLifterVisualState.Mode.OVERLOAD) return OVERLOAD;
+            if (old == StarLifterVisualState.Mode.OVERLOAD && after.extracting()) return STABILIZED;
+            if (!before.extracting() && after.extracting()) return before.ignited() ? IGNITION : FIRST_IGNITION;
+            if (before.extracting() && (next == StarLifterVisualState.Mode.IDLE
+                    || next == StarLifterVisualState.Mode.DORMANT)) return SHUTDOWN;
+        }
+        if (before.spectrum() != 0 && after.spectrum() != 0 && before.spectrum() != after.spectrum()) return PHASE;
         return null;
     }
 

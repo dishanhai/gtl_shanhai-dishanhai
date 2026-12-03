@@ -256,7 +256,7 @@ public final class RecipeTypePatternSearchHelper {
         invalidateActiveMarkedRecipeCache();
     }
 
-    private static void invalidateActiveMarkedRecipeCache() {
+    public static void invalidateActiveMarkedRecipeCache() {
         patternStateRevision++;
         synchronized (ACTIVE_MARKED_RECIPE_CACHE) {
             ACTIVE_MARKED_RECIPE_CACHE.clear();

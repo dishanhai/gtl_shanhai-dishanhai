@@ -42,8 +42,8 @@ class ShopAvailabilitySourceTest {
     @Test
     void wizardOffersPersonalControlToEveryoneAndGlobalControlOnlyToOps() throws Exception {
         String wizard = read("client/gui/shop/ShopWelcomeScreen.java");
-        assertTrue(wizard.contains("个人禁用商店"));
-        assertTrue(wizard.contains("全局禁用商店"));
+        assertTrue(wizard.contains("toggleLabel(\"access.personal_disabled\", personalDisabled)"));
+        assertTrue(wizard.contains("toggleLabel(\"access.global_disabled\", globalDisabled)"));
         assertTrue(wizard.contains("ClientShopAvailability.canConfigureGlobal()"));
         assertTrue(wizard.contains("ClientShopUiSettings.setShopDisabled("));
         assertTrue(wizard.contains("ShopAvailabilityPacket.update("));

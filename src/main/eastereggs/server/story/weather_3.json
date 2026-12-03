@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "category": "narrative",
+  "department": "records_management",
+  "rarity": "unique",
+  "pool": "story_weather",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_machine",
+    "target": "settled"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.story.weather_3.title",
+    "content": "gt_shanhai.culture.event.story.weather_3.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg",
+    "animation": "archive",
+    "duration_ticks": 120
+  },
+  "probability": 1.0,
+  "actions": [
+    {
+      "type": "unlock_archive",
+      "id": "gt_shanhai:archives/weather_column"
+    },
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/weather_column"
+    }
+  ],
+  "conditions": [
+    {
+      "type": "event_triggered",
+      "id": "gt_shanhai:story/weather_2"
+    }
+  ]
+}

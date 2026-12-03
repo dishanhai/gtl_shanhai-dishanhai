@@ -1,0 +1,25 @@
+{
+  "blend": {"func":"add","srcrgb":"srcalpha","dstrgb":"1-srcalpha","srcalpha":"one","dstalpha":"1-srcalpha"},
+  "vertex": "gt_shanhai:stellar_background",
+  "fragment": "gt_shanhai:stellar_background",
+  "attributes": ["Position", "UV0"],
+  "samplers": [],
+  "uniforms": [
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Scene","type":"float","count":4,"values":[1,0,1,1]},
+    {"name":"Theme","type":"float","count":4,"values":[0.75,0.29,0.78,0.6]},
+    {"name":"Optics","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"Stellar","type":"float","count":4,"values":[1,0.82,0.54,1]},
+    {"name":"Operations","type":"float","count":4,"values":[0,0,0,1]},
+    {"name":"Telemetry","type":"float","count":4,"values":[0,0,1,0]},
+    {"name":"NodeOpening","type":"float","count":4,"values":[1048575,1048575,1048575,1]},
+    {"name":"Interlock","type":"int","count":1,"values":[0]},
+    {"name":"Collector","type":"float","count":4,"values":[0.544,0.39,0.524,12]},
+    {"name":"RingU","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"RingV","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Display","type":"int","count":4,"values":[3,31,0,0]},
+    {"name":"Readability","type":"float","count":4,"values":[2,2,2,2]},
+    {"name":"Failure","type":"float","count":4,"values":[0,0,0,0]}
+  ]
+}

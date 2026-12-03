@@ -1,6 +1,6 @@
 package com.dishanhai.gt_shanhai.api.ae;
 
-import com.dishanhai.gt_shanhai.api.ae.DShanhaiAEKeyCodec;
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 
 import appeng.api.stacks.AEKey;
 
@@ -14,11 +14,11 @@ import net.minecraft.nbt.TagParser;
 
 import java.io.File;
 import java.io.FileReader;
-import java.io.FileWriter;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -56,18 +56,26 @@ public final class DShanhaiSdaContentStore {
     /**
      * 把 SDA 内容持久化到 kubejs/data/sda_uuid_store/<uuid>.json。
      * 内容为空时删除对应文件（避免留下空壳）。
-     * 静默忽略 IO 异常，不阻断游戏流程。
+     * 写入失败记入日志，游戏流程继续使用世界存档。
      */
     public static void persist(UUID uuid, Map<AEKey, BigInteger> amounts) {
-        if (uuid == null) return;
-        try {
-            Path dir = Path.of(STORE_DIR);
-            File file = dir.resolve(uuid.toString() + ".json").toFile();
+        tryPersist(uuid, amounts);
+    }
 
+    /** 报告导出文件是否已成功替换，或空内容对应的文件是否已清除。 */
+    public static boolean tryPersist(UUID uuid, Map<AEKey, BigInteger> amounts) {
+        return tryPersist(Path.of(STORE_DIR), uuid, amounts);
+    }
+
+    static boolean tryPersist(Path dir, UUID uuid, Map<AEKey, BigInteger> amounts) {
+        if (uuid == null) return false;
+        Path file = dir.resolve(uuid + ".json");
+        Path temp = null;
+        try {
             // 内容为空 → 删除文件（清理，避免领取者还原出空盘覆盖已有内容）
             if (amounts == null || amounts.isEmpty()) {
-                if (file.exists()) file.delete();
-                return;
+                Files.deleteIfExists(file);
+                return true;
             }
 
             Files.createDirectories(dir);
@@ -84,13 +92,25 @@ public final class DShanhaiSdaContentStore {
                 e.addProperty("amount", entry.getValue().toString());
                 entries.add(e);
             }
+            if (entries.isEmpty()) return false;
             root.add("entries", entries);
 
-            try (FileWriter w = new FileWriter(file, StandardCharsets.UTF_8)) {
+            temp = Files.createTempFile(dir, "sda-", ".tmp");
+            try (var w = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
                 GSON.toJson(root, w);
             }
-        } catch (Exception ignored) {
-            // 持久化失败不影响游戏，内容仍在 world/data
+            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        } catch (Exception error) {
+            if (temp != null) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (Exception cleanup) {
+                    error.addSuppressed(cleanup);
+                }
+            }
+            GTDishanhaiMod.LOGGER.warn("Unable to persist SDA export {}", file, error);
+            return false;
         }
     }
 

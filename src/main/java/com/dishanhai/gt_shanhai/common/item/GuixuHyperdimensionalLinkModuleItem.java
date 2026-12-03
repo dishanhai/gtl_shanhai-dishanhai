@@ -1,8 +1,12 @@
 package com.dishanhai.gt_shanhai.common.item;
 
+import com.dishanhai.gt_shanhai.common.culture.CultureEvents;
+import com.dishanhai.gt_shanhai.common.personnel.PersonnelService;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineMachine;
+import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuArchiveReadouts;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuEngineLink;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreMachine;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.EngineeringRecognition;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 
@@ -14,6 +18,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -24,6 +29,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 归墟超维度链接模块：右键已成型归墟视界枢核记录，再右键原始终焉引擎完成绑定。
@@ -58,22 +64,25 @@ public class GuixuHyperdimensionalLinkModuleItem extends Item {
             if (machine instanceof GuixuVisionCoreMachine guixu && guixu.hasEngineLink()) {
                 if (!level.isClientSide) {
                     guixu.unlinkEngine();
+                    if (!guixu.hasEngineLink() && player instanceof ServerPlayer employee) {
+                        CultureEvents.emit(employee, "guixu_operation", "link_removed", clickedPos, Map.of("link", "engine"));
+                    }
                 }
-                send(player, level, "已解除归墟超维度链接，模组已归还原引擎", ChatFormatting.YELLOW);
+                send(player, level, ChatFormatting.YELLOW, "unlinked");
             } else {
                 clearBinding(stack);
-                send(player, level, "已清除归墟链接记录", ChatFormatting.YELLOW);
+                send(player, level, ChatFormatting.YELLOW, "cleared");
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
         if (machine instanceof GuixuVisionCoreMachine guixu) {
             if (!guixu.isFormed()) {
-                send(player, level, "目标归墟视界枢核未成型", ChatFormatting.RED);
+                send(player, level, ChatFormatting.RED, "host_unformed");
                 return InteractionResult.sidedSuccess(level.isClientSide);
             }
             storeBinding(stack, level, guixu.getPos());
-            send(player, level, "已记录归墟视界枢核: " + guixu.getPos().toShortString(), ChatFormatting.GREEN);
+            send(player, level, ChatFormatting.GREEN, "recorded", guixu.getPos().toShortString());
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
@@ -90,12 +99,12 @@ public class GuixuHyperdimensionalLinkModuleItem extends Item {
     private InteractionResult bindEngine(Level level, Player player, ItemStack stack, PrimordialOmegaEngineMachine engine) {
         InteractionResult result = InteractionResult.sidedSuccess(level.isClientSide);
         if (!engine.isFormed()) {
-            send(player, level, "目标原始终焉引擎未成型", ChatFormatting.RED);
+            send(player, level, ChatFormatting.RED, "engine_unformed");
             return result;
         }
         CompoundTag binding = getBinding(stack);
         if (binding == null) {
-            send(player, level, "未记录归墟主机，先右键已成型归墟视界枢核", ChatFormatting.RED);
+            send(player, level, ChatFormatting.RED, "host_required");
             return result;
         }
         // 客户端没有其他维度的世界：校验与绑定都只在服务端做，客户端只负责吞掉这次点击
@@ -107,24 +116,24 @@ public class GuixuHyperdimensionalLinkModuleItem extends Item {
         ServerLevel hostLevel = hostDim == null ? null
                 : level.getServer().getLevel(ResourceKey.create(Registries.DIMENSION, hostDim));
         if (hostLevel != null && !hostLevel.hasChunkAt(hostPos)) {
-            send(player, level, "记录的归墟主机所在区块未加载", ChatFormatting.RED);
+            send(player, level, ChatFormatting.RED, "host_unloaded");
             return result;
         }
         if (hostLevel == null || !(getMachine(hostLevel, hostPos) instanceof GuixuVisionCoreMachine guixu)
                 || !guixu.isFormed()) {
-            send(player, level, "记录的归墟主机不存在或未成型", ChatFormatting.RED);
+            send(player, level, ChatFormatting.RED, "host_unavailable");
             return result;
         }
         if (guixu.isLinkedTo(GuixuEngineLink.dimensionOf(level), engine.getPos())) {
-            send(player, level, "该引擎已绑定到这台归墟主机", ChatFormatting.YELLOW);
+            send(player, level, ChatFormatting.YELLOW, "already_linked");
             return result;
         }
         if (guixu.hasEngineLink()) {
-            send(player, level, "这台归墟主机已绑定了一台引擎，先潜行右键主机解除", ChatFormatting.RED);
+            send(player, level, ChatFormatting.RED, "host_occupied");
             return result;
         }
         if (guixu.isEngineClaimedByOther(engine)) {
-            send(player, level, "该引擎的模组已被另一台归墟主机接管", ChatFormatting.RED);
+            send(player, level, ChatFormatting.RED, "engine_claimed");
             return result;
         }
         guixu.linkEngine(engine);
@@ -133,27 +142,23 @@ public class GuixuHyperdimensionalLinkModuleItem extends Item {
         } else {
             stack.shrink(1);
         }
-        send(player, level, "已绑定原始终焉引擎 " + engine.getPos().toShortString() + " 到归墟主机", ChatFormatting.GREEN);
+        send(player, level, ChatFormatting.GREEN, "linked", engine.getPos().toShortString());
+        if (guixu.isLinkedTo(GuixuEngineLink.dimensionOf(level), engine.getPos())) {
+            player.sendSystemMessage(EngineeringRecognition.inline(EngineeringRecognition.Event.GUIXU_LINK));
+            if (player instanceof ServerPlayer employee) {
+                PersonnelService.recordMilestone(employee, "guixu_engine_linked");
+                CultureEvents.emit(employee, "guixu_operation", "engine_linked", engine.getPos(), Map.of());
+            }
+        }
         return result;
     }
 
     @Override
     public void appendHoverText(ItemStack stack, Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.literal("纵使诸天相隔，万象仍归于一墟").withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC));
-        tooltip.add(Component.literal("跨维度接管原始终焉引擎及其全部 16 个模块位").withStyle(ChatFormatting.LIGHT_PURPLE));
-        tooltip.add(Component.literal("归墟本机 24 槽 + 远端引擎 16 槽，共统合 40 个模块位").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.literal("共享归墟增产、等级复写、额外挂载与遏制场增益").withStyle(ChatFormatting.AQUA));
-        tooltip.add(Component.literal("接管后，远端引擎上的受限高阶模块可接入归墟运行").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.literal("跨维度、不限距离；双方须已成型且区块已加载").withStyle(ChatFormatting.YELLOW));
-        tooltip.add(Component.literal("一对一链接：每台归墟最多接管一台引擎，引擎不可重复绑定").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.literal("右键归墟视界枢核记录，再右键原始终焉引擎完成绑定").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.literal("绑定成功：生存模式消耗 1 个；创造模式仅清除记录").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.literal("潜行右键已绑定的归墟：解除链接，模组归还原引擎").withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.literal("解绑不返还链接模块；潜行右键其他方块清除记录").withStyle(ChatFormatting.DARK_GRAY));
         CompoundTag binding = getBinding(stack);
         if (binding != null) {
-            tooltip.add(Component.literal("已记录: " + binding.getString(KEY_DIMENSION) + " ["
-                    + binding.getInt(KEY_X) + ", " + binding.getInt(KEY_Y) + ", " + binding.getInt(KEY_Z) + "]")
+            tooltip.add(GuixuArchiveReadouts.text("address", binding.getString(KEY_DIMENSION),
+                    binding.getInt(KEY_X), binding.getInt(KEY_Y), binding.getInt(KEY_Z)).copy()
                     .withStyle(ChatFormatting.LIGHT_PURPLE));
         }
     }
@@ -194,9 +199,9 @@ public class GuixuHyperdimensionalLinkModuleItem extends Item {
         }
     }
 
-    private static void send(Player player, Level level, String message, ChatFormatting color) {
+    private static void send(Player player, Level level, ChatFormatting color, String key, Object... args) {
         if (!level.isClientSide) {
-            player.displayClientMessage(Component.literal(message).withStyle(color), true);
+            player.displayClientMessage(Component.translatable("gt_shanhai.guixu.link." + key, args).withStyle(color), true);
         }
     }
 }

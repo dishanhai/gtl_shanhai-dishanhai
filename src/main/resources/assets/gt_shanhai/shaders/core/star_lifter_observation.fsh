@@ -2,6 +2,8 @@
 
 #moj_import <gt_shanhai:stellar_material.glsl>
 #moj_import <gt_shanhai:stellar_animation.glsl>
+#moj_import <gt_shanhai:stellar_radiance.glsl>
+#moj_import <gt_shanhai:stellar_irradiance.glsl>
 
 uniform sampler2D Sampler0;
 uniform sampler2D MaterialCells;
@@ -12,6 +14,8 @@ uniform float RingSweep;
 uniform float MaterialSweep;
 uniform float SelectionSweep;
 uniform float Engineering;
+uniform float StructureTransparency;
+uniform int StructureDepthOnly;
 uniform float MaterialTier;
 uniform vec4 MaterialTimeline;
 uniform vec4 MaterialMotion;
@@ -32,6 +36,7 @@ uniform vec4 FogColor;
 in vec2 texCoord;
 in vec3 viewNormal;
 in vec3 localPosition;
+in vec3 localView;
 in float faceTone;
 in float cameraDistance;
 flat in vec3 surfaceNormal;
@@ -79,6 +84,10 @@ vec2 maskUv() {
 }
 
 void main() {
+    if (WorldSurface == 0 && StructureDepthOnly != 0) {
+        fragColor = vec4(0.0);
+        return;
+    }
     vec3 n = normalize(viewNormal);
     float key = max(dot(n, normalize(vec3(-.42, .58, .70))), 0.0);
     float fill = max(dot(n, normalize(vec3(.72, -.29, .63))), 0.0);
@@ -102,7 +111,6 @@ void main() {
     }
 
     float radial = length(localPosition.xz);
-    float angularFootprint = length(fwidth(localPosition.xz)) / max(radial * TAU, .1);
     vec2 dx = dFdx(texCoord), dy = dFdy(texCoord);
     vec2 uv = texCoord;
     if (!fixedSurface) uv = ringTile(angular, radial, dx, dy);
@@ -179,18 +187,14 @@ void main() {
         float mid = horizontal ? (product == 4 ? .0 : .408 * RingSection.y)
                 : (product == 4 ? .12 : .385) * RingSection.z;
         float across = (section - mid) * MetricScale;
-        float lanePixel = (floor(across * 16.0) + .5) / 16.0;
-        float seam = abs(fract(angular * 60.0 + .5) - .5);
+        float trackFootprint = fwidth(across);
         if (rails && grade < 1.5) {
-            float paired = .075 * step(1.5, grade);
-            float track = abs(abs(lanePixel) - paired);
-            float gate = grade > 2.5 ? mix(.48, 1.0, smoothstep(.09, .18, seam)) : 1.0;
-            float bridge = grade > 3.5 ? stellarStroke(seam, .075, angularFootprint * 60.0)
-                    * (1.0 - smoothstep(paired, paired + .04, abs(lanePixel))) : 0.0;
-            float groove = stellarStroke(track, .081, gradient.y) * gate;
-            display = mix(display, display * .42, max(groove, bridge) * .80);
-            display += stellarAlloy(grade) * .12 * stellarStroke(abs(track - .070), .027, gradient.y);
-            mask = vec4(1.0, 1.0, 1.0, max(stellarStroke(track, .043, gradient.y) * gate, bridge * .65));
+            float pixelTrack = abs((floor(across * 16.0) + .5) / 16.0);
+            float track = mix(pixelTrack, abs(across), smoothstep(.015625, .0625, trackFootprint));
+            float groove = stellarStroke(track, .081, trackFootprint);
+            display = mix(display, display * .42, groove * .80);
+            display += stellarAlloy(grade) * .12 * stellarStroke(abs(track - .070), .027, trackFootprint);
+            mask = vec4(1.0, 1.0, 1.0, stellarStroke(track, .043, trackFootprint));
         } else if (product >= 3 && product <= 6 && footprint < .60 && quality > .5) {
             mask = stellarTile(Sampler0, MaterialSprites, ivec2(2 * plate, int(grade) + 3), uv, dx, dy);
             mask.a *= 1.0 - smoothstep(.14, .60, footprint);
@@ -233,6 +237,7 @@ void main() {
     }
     if (WorldSurface != 0) {
         float fog = smoothstep(FogStart, max(FogEnd, FogStart + .01), cameraDistance) * FogColor.a;
+        display = stellarReceiver(display, localPosition, normalize(surfaceNormal), localView, float(product == 6));
         fragColor = vec4(mix(display, FogColor.rgb, fog), alpha);
         return;
     }
@@ -258,6 +263,7 @@ void main() {
         float pulse = (1.0 - smoothstep(.016, .10, separation)) * sin(SelectionSweep * 3.14159265);
         display = mix(display, vec3(.60, .90, 1.0), pulse * (.23 + .19 * edge));
     }
+    display = stellarReceiver(display, localPosition, normalize(surfaceNormal), localView, float(product == 6));
     if (RingSweep < 1.0) {
         float front = RingSweep * 1.30;
         float arrived = 1.0 - smoothstep(front - .055, front + .025, azimuth);
@@ -267,6 +273,7 @@ void main() {
         display = mix(display, vec3(.36, .83, .96), pulse * .62);
         fragColor = vec4(display * alpha, alpha);
     } else {
-        fragColor = vec4(display, 1.0);
+        float coverage = 1.0 - StructureTransparency * mix(.75, .28, edge);
+        fragColor = vec4(display * coverage, coverage);
     }
 }

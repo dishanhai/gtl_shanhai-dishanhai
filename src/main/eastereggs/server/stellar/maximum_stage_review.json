@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "category": "stellar",
+  "department": "stellar_engineering",
+  "rarity": "unique",
+  "pool": "stellar_machine",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 10,
+  "trigger": {
+    "type": "stellar_machine",
+    "target": "maximum_stage"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.stellar.maximum_stage_review.title",
+    "content": "gt_shanhai.culture.event.stellar.maximum_stage_review.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg",
+    "animation": "archive",
+    "duration_ticks": 120
+  },
+  "probability": 1.0,
+  "actions": [
+    {
+      "type": "unlock_archive",
+      "id": "gt_shanhai:archives/final_ring"
+    },
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/stellar_completion"
+    }
+  ]
+}

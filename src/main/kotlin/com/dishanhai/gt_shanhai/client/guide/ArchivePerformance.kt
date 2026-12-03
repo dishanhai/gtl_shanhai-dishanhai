@@ -7,7 +7,7 @@ import java.util.Locale
 import kotlin.math.ceil
 
 object ArchivePerformance {
-    internal enum class Stage { FRAME_CPU, PAGE_LAYOUT, TEXT_LAYOUT, MODEL, SVG }
+    internal enum class Stage { FRAME_CPU, PAGE_LAYOUT, TEXT_LAYOUT, MODEL, SVG, GRAPH }
 
     private class Sample {
         val buffer = LongArray(512)

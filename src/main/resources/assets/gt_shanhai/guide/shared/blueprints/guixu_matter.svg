@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:uge="urn:uge:svg" viewBox="0 0 160 100">
+  <g fill="none" stroke="#B5A2EA" stroke-width="2.7">
+    <path d="M25 50L47 25L80 38L113 25L135 50L113 75L80 62L47 75Z" stroke="#D9DFE8"/>
+    <path d="M48 50L63 35L80 40L97 35L112 50L97 65L80 60L63 65Z"/>
+    <path d="M68 50L80 43L92 50L80 57Z" stroke="#D9DFE8"/>
+    <path d="M80 50H130M80 50H30" stroke-dasharray="6 8"><animate attributeName="stroke-dashoffset" from="0" to="-28" dur="1.8s" repeatCount="indefinite"/></path>
+  </g>
+</svg>
+

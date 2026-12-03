@@ -12,20 +12,21 @@ internal class NexusSequence(private val cue: (NexusCue) -> Unit) : AutoCloseabl
     enum class State { CLOSED, ACTIVATING, EXPANDING, REVEALING, INTERACTIVE, SUSPENDING }
 
     enum class Access(val duration: Long, private val edits: IntArray? = null) {
-        FIRST_ACCESS(3800),
-        SESSION_FIRST_ACCESS(1800, intArrayOf(0, 150, 510, 780, 1040, 1490, 1800)),
-        QUICK_ACCESS(250),
-        DIRECT_ACCESS(280),
-        VERSION_UPGRADE(3000, intArrayOf(0, 280, 730, 1530, 1920, 2610, 3000)),
+        FIRST_ACCESS(2100),
+        FULL_ACCESS(2100),
+        SESSION_FIRST_ACCESS(360),
+        QUICK_ACCESS(360),
+        DIRECT_ACCESS(360),
+        VERSION_UPGRADE(820, intArrayOf(0, 84, 165, 261, 366, 647, 820)),
         REDUCED_MOTION(80),
         DISABLED(0);
 
-        val cinematic get() = this == FIRST_ACCESS || edits != null
+        val cinematic get() = this == FIRST_ACCESS || this == FULL_ACCESS || edits != null
 
         /** Each cut has its own length. Shorter sequences preserve the poses and edit the beats. */
         fun filmTime(progress: Float): Float {
             val elapsed = progress * duration
-            val cuts = edits ?: return elapsed
+            val cuts = if (this == FIRST_ACCESS || this == FULL_ACCESS) FULL_CUT else edits ?: return elapsed
             val index = (1 until cuts.size).firstOrNull { elapsed <= cuts[it] } ?: return FILM.last().toFloat()
             return mix(FILM[index - 1].toFloat(), FILM[index].toFloat(),
                 (elapsed - cuts[index - 1]) / (cuts[index] - cuts[index - 1]))
@@ -91,7 +92,7 @@ internal class NexusSequence(private val cue: (NexusCue) -> Unit) : AutoCloseabl
         frame = if (mode.cinematic) cinematic(0f) else quick(0f, anchored)
         when (mode) {
             Access.DIRECT_ACCESS -> cue(NexusCue.ARCHIVE_TRANSITION)
-            Access.QUICK_ACCESS -> cue(NexusCue.QUICK_OPEN)
+            Access.QUICK_ACCESS, Access.SESSION_FIRST_ACCESS -> cue(NexusCue.QUICK_OPEN)
             else -> Unit
         }
     }
@@ -190,6 +191,7 @@ internal class NexusSequence(private val cue: (NexusCue) -> Unit) : AutoCloseabl
     override fun close() = track.close()
 
     companion object {
+        private val FULL_CUT = intArrayOf(0, 180, 450, 950, 1350, 1800, 2100)
         private val FILM = intArrayOf(0, 450, 1150, 1850, 2600, 3350, 3800)
         private val BEATS = arrayOf(NexusCue.ACTIVATION, NexusCue.LOGO, NexusCue.NETWORK, NexusCue.IDENTITY, NexusCue.SPATIAL_EXPAND)
         private val OPENING = setOf(State.ACTIVATING, State.EXPANDING, State.REVEALING)
@@ -201,7 +203,7 @@ internal class NexusSequence(private val cue: (NexusCue) -> Unit) : AutoCloseabl
             disabled || policy == NexusOpening.OFF -> Access.DISABLED
             reduced -> Access.REDUCED_MOTION
             direct -> Access.DIRECT_ACCESS
-            policy == NexusOpening.FULL -> Access.FIRST_ACCESS
+            policy == NexusOpening.FULL -> Access.FULL_ACCESS
             policy == NexusOpening.QUICK -> Access.QUICK_ACCESS
             confirmed == null -> Access.FIRST_ACCESS
             version != null && confirmed != version -> Access.VERSION_UPGRADE

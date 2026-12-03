@@ -2,7 +2,7 @@
   "$schema": "ukn:schemas/knowledge_document",
   "schemaVersion": 1,
   "id": "gt_shanhai:star_lifter_components",
-  "title": "Star Lifter Components",
+  "title": "Star Harvester Components",
   "department": "gt_shanhai:heavy_industries",
   "knowledgeLevel": "K3",
   "classification": "public",

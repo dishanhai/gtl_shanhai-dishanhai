@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
+import com.dishanhai.gt_shanhai.client.renderer.ShaderProgramCache;
 import com.dishanhai.gt_shanhai.client.renderer.blackhole.CompactHdrPostProcessing;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
 import org.joml.Matrix3f;
@@ -338,12 +339,12 @@ final class StarHarvesterPass implements AutoCloseable {
 
     private void initialize() throws IOException {
         String fullScreen = shader("fullscreen.vsh");
-        nebulaProgram = new Program(fullScreen, shader("nebula.fsh"), false);
-        sceneProgram = new Program(fullScreen, shader("scene.fsh"), false);
-        ringProgram = new Program(shader("ring.vsh"), shader("ring.fsh"), true);
-        filamentProgram = new Program(shader("filament.vsh"), shader("filament.fsh"), false);
-        volumeProgram = new Program(fullScreen, shader("volume.fsh"), false);
-        compositeProgram = new Program(fullScreen, shader("composite.fsh"), false);
+        nebulaProgram = new Program("harvester-nebula", fullScreen, shader("nebula.fsh"), false);
+        sceneProgram = new Program("harvester-scene", fullScreen, shader("scene.fsh"), false);
+        ringProgram = new Program("harvester-ring", shader("ring.vsh"), shader("ring.fsh"), true);
+        filamentProgram = new Program("harvester-filament", shader("filament.vsh"), shader("filament.fsh"), false);
+        volumeProgram = new Program("harvester-volume", fullScreen, shader("volume.fsh"), false);
+        compositeProgram = new Program("harvester-composite", fullScreen, shader("composite.fsh"), false);
         sceneProgram.use();
         sceneProgram.i("uNebula", 0);
         ringProgram.use();
@@ -502,40 +503,14 @@ final class StarHarvesterPass implements AutoCloseable {
         private final int id;
         private final Map<String, Integer> uniforms = new HashMap<>();
 
-        Program(String vertex, String fragment, boolean mesh) throws IOException {
-            int vs = compile(GL_VERTEX_SHADER, vertex), fs = 0, program = 0;
+        Program(String slot, String vertex, String fragment, boolean mesh) throws IOException {
             try {
-                fs = compile(GL_FRAGMENT_SHADER, fragment);
-                program = glCreateProgram();
-                glAttachShader(program, vs);
-                glAttachShader(program, fs);
-                if (mesh) {
-                    glBindAttribLocation(program, 0, "aPosition");
-                    glBindAttribLocation(program, 1, "aNormal");
-                    glBindAttribLocation(program, 2, "aUv");
-                    glBindAttribLocation(program, 3, "aPart");
-                }
-                glBindFragDataLocation(program, 0, "color");
-                glLinkProgram(program);
-                if (glGetProgrami(program, GL_LINK_STATUS) == GL_FALSE) throw new IOException(glGetProgramInfoLog(program));
-                id = program;
-            } catch (IOException | RuntimeException error) {
-                glDeleteProgram(program);
-                throw error;
-            } finally {
-                glDeleteShader(fs);
-                glDeleteShader(vs);
+                id = mesh
+                        ? ShaderProgramCache.graphics(slot, vertex, fragment, "color", "aPosition", "aNormal", "aUv", "aPart")
+                        : ShaderProgramCache.graphics(slot, vertex, fragment, "color");
+            } catch (IllegalStateException error) {
+                throw new IOException(error.getMessage(), error);
             }
-        }
-
-        private static int compile(int type, String code) throws IOException {
-            int shader = glCreateShader(type);
-            glShaderSource(shader, code);
-            glCompileShader(shader);
-            if (glGetShaderi(shader, GL_COMPILE_STATUS) != GL_FALSE) return shader;
-            String log = glGetShaderInfoLog(shader);
-            glDeleteShader(shader);
-            throw new IOException(log);
         }
 
         void use() { glUseProgram(id); }

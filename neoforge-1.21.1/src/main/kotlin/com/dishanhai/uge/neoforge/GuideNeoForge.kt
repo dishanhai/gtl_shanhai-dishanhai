@@ -1,6 +1,10 @@
 package com.dishanhai.uge.neoforge
 
 import com.dishanhai.uge.*
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
+import com.dishanhai.sh_better_ui.client.gui.tooltip.TooltipSurface
+import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipTheme
+import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipTypes.Density
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.logging.LogUtils
 import net.minecraft.client.Minecraft
@@ -14,7 +18,9 @@ import net.neoforged.bus.api.IEventBus
 import net.neoforged.fml.common.Mod
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent
+import net.neoforged.neoforge.client.event.RenderTooltipEvent
 import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.bus.api.EventPriority
 import java.io.IOException
 import java.util.Locale
 
@@ -24,6 +30,18 @@ class GuideNeoForge(bus: IEventBus) {
     init {
         bus.addListener(::registerReload)
         NeoForge.EVENT_BUS.addListener(::registerCommands)
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, ::tooltip)
+    }
+
+    private fun tooltip(event: RenderTooltipEvent.Pre) {
+        val screen = Minecraft.getInstance().screen ?: return
+        if (!screen.javaClass.name.startsWith("com.dishanhai.uge.neoforge.")) return
+        val theme = TooltipTheme.material(Density.LIGHT, TooltipSurface.NEUTRAL_ACCENT,
+            UiPreferences.configured().highContrast())
+        if (TooltipSurface.renderNative(event.graphics, event.font, event.components, event.screenWidth,
+                event.screenHeight, event.x, event.y, event.tooltipPositioner, theme, emptyList())) {
+            event.isCanceled = true
+        }
     }
 
     private fun registerReload(event: RegisterClientReloadListenersEvent) {
@@ -32,7 +50,7 @@ class GuideNeoForge(bus: IEventBus) {
 
     private fun registerCommands(event: RegisterClientCommandsEvent) {
         event.dispatcher.register(Commands.literal("ukn")
-            .executes { open(it.source::sendFailure, "gt_shanhai:star_lifter") }
+            .executes { open(it.source::sendFailure, null) }
             .then(Commands.argument("document", StringArgumentType.greedyString()).executes {
                 open(it.source::sendFailure, StringArgumentType.getString(it, "document"))
             }))
@@ -41,19 +59,26 @@ class GuideNeoForge(bus: IEventBus) {
                 .executes { inspect(StringArgumentType.getString(it, "resource")); 1 })))
     }
 
-    private fun open(failure: (Component) -> Unit, value: String): Int {
-        val id = runCatching { GuideId.parse(value.substringBefore('#')) }.getOrElse {
-            failure(Component.translatable("gt_shanhai.ukn.invalid_id", value))
+    private fun open(failure: (Component) -> Unit, value: String?): Int {
+        val destination = value?.let {
+            val id = runCatching { GuideId.parse(value.substringBefore('#')) }.getOrElse {
+                failure(Component.translatable("gt_shanhai.ukn.invalid_id", value))
+                return 0
+            }
+            GuideDestination(id, value.substringAfter('#', "").ifBlank { null })
+        }
+        val library = Resources.build?.library
+        if (library == null) {
+            failure(Component.translatable("gt_shanhai.ukn.unavailable"))
             return 0
         }
-        val destination = GuideDestination(id, value.substringAfter('#', "").ifBlank { null })
-        val library = Resources.build?.library
-        if (library == null || !library.canOpen(destination)) {
+        if (destination != null && !library.canOpen(destination)) {
             failure(Component.translatable("gt_shanhai.ukn.missing", value))
             return 0
         }
+        val route = destination?.let(NexusRoute::Archive) ?: NexusRoute.Home
         val client = Minecraft.getInstance()
-        client.execute { client.setScreen(NeoGuideScreen(client.screen, library, destination)) }
+        client.execute { client.setScreen(NeoGuideScreen(client.screen, library, route)) }
         return 1
     }
 

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:uge="urn:uge:svg" viewBox="0 0 16 16">
+  <path d="M8 1L10 4L15 8L10 12L8 15L6 12L1 8L6 4Z" fill="none" stroke="#DCE7F5"/>
+  <circle cx="8" cy="8" r="2.6" fill="none" stroke="#78CFE4"/>
+  <ellipse cx="8" cy="8" rx="4.6" ry="1.65" fill="none" stroke="#78CFE4" stroke-width=".55" opacity=".50">
+    <animateTransform attributeName="transform" type="rotate" from="-18 8 8" to="342 8 8" dur="16s" repeatCount="indefinite"/>
+  </ellipse>
+</svg>
+

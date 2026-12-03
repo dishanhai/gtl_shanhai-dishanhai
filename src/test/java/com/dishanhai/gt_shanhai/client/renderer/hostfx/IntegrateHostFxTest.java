@@ -84,7 +84,8 @@ class IntegrateHostFxTest {
             assertTrue(x >= 0 && x + line.codePointCount(0, line.length()) * 9 <= 1100);
             assertTrue(y >= 0 && y + 8 <= 200, "說明文字必須留在22×4格AR面板內");
         }
-        assertEquals(java.util.List.of("物品按ID汇总；流体与NBT明细", "以配方／输出仓为准"), notes);
+        assertEquals(java.util.List.of(com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuArchiveReadouts
+                .text("industrial.table.scope").getString()), notes);
     }
 
     @Test

@@ -1,4 +1,46 @@
 {
+  "star_lifter.first_ignition": {"sounds": [{"name": "gt_shanhai:star_lifter/first_ignition", "attenuation_distance": 120}]},
+  "star_lifter.overload_enter": {"sounds": [{"name": "gt_shanhai:star_lifter/overload_enter", "attenuation_distance": 120}]},
+  "star_lifter.stabilized": {"sounds": [{"name": "gt_shanhai:star_lifter/stabilized", "attenuation_distance": 120}]},
+  "star_lifter.stellar_phase_transition": {"sounds": [{"name": "gt_shanhai:star_lifter/stellar_phase_transition", "attenuation_distance": 120}]},
+  "universe_score.aetherophasic_active": {"sounds": [{"name": "gt_shanhai:universe_score/aetherophasic_active", "stream": true}]},
+  "universe_score.aetherophasic_await": {"sounds": [{"name": "gt_shanhai:universe_score/aetherophasic_await", "stream": true}]},
+  "universe_score.aetherophasic_resolve": {"sounds": [{"name": "gt_shanhai:universe_score/aetherophasic_resolve"}]},
+  "universe_score.hall_of_honors": {"sounds": [{"name": "gt_shanhai:universe_score/hall_of_honors", "stream": true}]},
+  "universe_score.stars_end_active": {"sounds": [{"name": "gt_shanhai:universe_score/stars_end_active", "stream": true}]},
+  "universe_score.stars_end_await": {"sounds": [{"name": "gt_shanhai:universe_score/stars_end_await", "stream": true}]},
+  "universe_score.stars_end_resolve": {"sounds": [{"name": "gt_shanhai:universe_score/stars_end_resolve"}]},
+  "universe_score.archive": {
+    "sounds": [{"name":"gt_shanhai:universe_score/archive","stream":true}]
+  },
+  "universe_score.stellar_research": {
+    "sounds": [{"name":"gt_shanhai:universe_score/stellar_research","stream":true}]
+  },
+  "universe_score.guixu": {
+    "sounds": [{"name":"gt_shanhai:universe_score/guixu","stream":true}]
+  },
+  "universe_score.guixu_memorial": {
+    "sounds": [{"name":"gt_shanhai:universe_score/guixu_memorial","stream":true}]
+  },
+  "universe_score.stellar_terminal": {
+    "sounds": [{"name":"gt_shanhai:universe_score/stellar_terminal","stream":true}]
+  },
+  "universe_ambience.archive": { "sounds": [{ "name": "gt_shanhai:universe_ambience/archive", "stream": true }] },
+  "universe_ambience.stellar_research": { "sounds": [{ "name": "gt_shanhai:universe_ambience/stellar_research", "stream": true }] },
+  "universe_ambience.guixu": { "sounds": [{ "name": "gt_shanhai:universe_ambience/guixu", "stream": true }] },
+  "universe_ambience.training": { "sounds": [{ "name": "gt_shanhai:universe_ambience/training", "stream": true }] },
+  "universe_ambience.practice": { "sounds": [{ "name": "gt_shanhai:universe_ambience/practice", "stream": true }] },
+  "universe_ambience.certification": { "sounds": [{ "name": "gt_shanhai:universe_ambience/certification", "stream": true }] },
+  "universe_ambience.civilization": { "sounds": [{ "name": "gt_shanhai:universe_ambience/civilization", "stream": true }] },
+  "universe_ambience.primordial": { "sounds": [{ "name": "gt_shanhai:universe_ambience/primordial", "stream": true }] },
+  "omega.hover": { "sounds": [{ "name": "gt_shanhai:omega/hover", "preload": true }] },
+  "omega.navigate": { "sounds": [{ "name": "gt_shanhai:omega/navigate", "preload": true }] },
+  "omega.enable": { "sounds": [{ "name": "gt_shanhai:omega/enable", "preload": true }] },
+  "omega.disable": { "sounds": [{ "name": "gt_shanhai:omega/disable", "preload": true }] },
+  "omega.start": { "sounds": [{ "name": "gt_shanhai:omega/start", "preload": true }] },
+  "omega.stop": { "sounds": [{ "name": "gt_shanhai:omega/stop", "preload": true }] },
+  "omega.complete": { "sounds": [{ "name": "gt_shanhai:omega/complete", "preload": true }] },
+  "omega.warning": { "sounds": [{ "name": "gt_shanhai:omega/warning", "preload": true }] },
   "nexus.activation": { "sounds": [{ "name": "gt_shanhai:nexus/activation", "preload": true }] },
   "nexus.logo": { "sounds": [{ "name": "gt_shanhai:nexus/logo", "preload": true }] },
   "nexus.network": { "sounds": [{ "name": "gt_shanhai:nexus/network", "preload": true }] },
@@ -180,5 +222,306 @@
   "star_lifter.ui.research.legacy": {
     "subtitle": "gt_shanhai.subtitle.star_lifter.ui.research.legacy",
     "sounds": ["gt_shanhai:star_lifter/ui/research/legacy"]
+  },
+  "guixu.boot": {
+    "sounds": [
+      "gt_shanhai:guixu/boot"
+    ]
+  },
+  "guixu.select": {
+    "sounds": [
+      "gt_shanhai:guixu/select"
+    ]
+  },
+  "guixu.linked": {
+    "sounds": [
+      "gt_shanhai:guixu/linked"
+    ]
+  },
+  "guixu.release": {
+    "sounds": [
+      "gt_shanhai:guixu/release"
+    ]
+  },
+  "guixu.warning": {
+    "sounds": [
+      "gt_shanhai:guixu/warning"
+    ]
+  },
+  "guixu.collapse": {
+    "sounds": [
+      "gt_shanhai:guixu/collapse"
+    ]
+  },
+  "guixu.field_open": {
+    "sounds": [
+      "gt_shanhai:guixu/field_open"
+    ]
+  },
+  "guixu.field_close": {
+    "sounds": [
+      "gt_shanhai:guixu/field_close"
+    ]
+  },
+  "guixu.tier": {
+    "sounds": [
+      "gt_shanhai:guixu/tier"
+    ]
+  },
+  "guixu.hum": {
+    "sounds": [
+      "gt_shanhai:guixu/hum"
+    ]
+  },
+  "guixu.field_hum": {
+    "sounds": [
+      "gt_shanhai:guixu/field_hum"
+    ]
+  },
+  "guixu.lock": {
+    "subtitle": "gt_shanhai.subtitle.guixu.lock",
+    "sounds": [
+      "gt_shanhai:guixu/lock"
+    ]
+  },
+  "guixu.address": {
+    "subtitle": "gt_shanhai.subtitle.guixu.address",
+    "sounds": [
+      "gt_shanhai:guixu/address"
+    ]
+  },
+  "guixu.conflict": {
+    "subtitle": "gt_shanhai.subtitle.guixu.conflict",
+    "sounds": [
+      "gt_shanhai:guixu/conflict"
+    ]
+  },
+  "guixu.interrupted": {
+    "subtitle": "gt_shanhai.subtitle.guixu.interrupted",
+    "sounds": [
+      "gt_shanhai:guixu/interrupted"
+    ]
+  },
+  "guixu.supply": {
+    "subtitle": "gt_shanhai.subtitle.guixu.supply",
+    "sounds": [
+      "gt_shanhai:guixu/supply"
+    ]
+  },
+  "guixu.recovered": {
+    "subtitle": "gt_shanhai.subtitle.guixu.recovered",
+    "sounds": [
+      "gt_shanhai:guixu/recovered"
+    ]
+  },
+  "guixu.installed": {
+    "subtitle": "gt_shanhai.subtitle.guixu.installed",
+    "sounds": ["gt_shanhai:guixu/linked"]
+  },
+  "guixu.removed": {
+    "subtitle": "gt_shanhai.subtitle.guixu.removed",
+    "sounds": ["gt_shanhai:guixu/release"]
+  },
+  "guixu.completed": {
+    "subtitle": "gt_shanhai.subtitle.guixu.completed",
+    "sounds": ["gt_shanhai:guixu/recovered"]
+  },
+  "guixu.start": {
+    "subtitle": "gt_shanhai.subtitle.guixu.start",
+    "sounds": ["gt_shanhai:guixu/boot"]
+  },
+  "guixu.archive": {
+    "subtitle": "gt_shanhai.subtitle.guixu.archive",
+    "sounds": ["gt_shanhai:guixu/address"]
+  },
+  "culture.daily": {
+    "subtitle": "gt_shanhai.culture.subtitle.daily",
+    "sounds": ["gt_shanhai:culture/daily"]
+  },
+  "culture.interaction": {
+    "subtitle": "gt_shanhai.culture.subtitle.interaction",
+    "sounds": ["gt_shanhai:culture/interaction"]
+  },
+  "culture.rare": {
+    "subtitle": "gt_shanhai.culture.subtitle.rare",
+    "sounds": ["gt_shanhai:culture/rare"]
+  },
+  "culture.archive": {
+    "subtitle": "gt_shanhai.culture.subtitle.archive",
+    "sounds": ["gt_shanhai:culture/archive"]
+  },
+  "culture.department": {
+    "subtitle": "gt_shanhai.culture.subtitle.department",
+    "sounds": ["gt_shanhai:culture/department"]
+  },
+  "culture.imagination": {
+    "subtitle": "gt_shanhai.culture.subtitle.imagination",
+    "sounds": ["gt_shanhai:culture/imagination"]
+  },
+  "universe_score.onboarding_ceremony": {
+    "sounds": [{"name": "gt_shanhai:universe_score/onboarding_ceremony", "stream": true}]
+  },
+  "universe_score.onboarding_wait": {
+    "sounds": [{"name": "gt_shanhai:universe_score/onboarding_wait_loop", "stream": true}]
+  },
+  "universe_ambience.observatory": {
+    "sounds": [{"name": "gt_shanhai:universe_ambience/observatory_room", "stream": true}]
+  },
+  "universe_ambience.observatory_score_a": {
+    "sounds": [{"name": "gt_shanhai:universe_ambience/observatory_score_a", "stream": true}]
+  },
+  "universe_ambience.observatory_score_b": {
+    "sounds": [{"name": "gt_shanhai:universe_ambience/observatory_score_b", "stream": true}]
+  },
+  "universe_ambience.observatory_projector": {
+    "sounds": ["gt_shanhai:universe_ambience/observatory_projector"]
+  },
+  "universe_ambience.observatory_science": {
+    "sounds": ["gt_shanhai:universe_ambience/observatory_science"]
+  },
+  "brand.starfire_epic": {
+    "sounds": [{ "name": "gt_shanhai:brand/starfire_epic", "stream": true }]
+  },
+  "brand.starfire_standard": {
+    "sounds": [{ "name": "gt_shanhai:brand/starfire_standard", "stream": true }]
+  },
+  "brand.starfire_engineering": {
+    "sounds": [{ "name": "gt_shanhai:brand/starfire_engineering", "stream": true }]
+  },
+  "personnel.boot": {
+    "subtitle": "gt_shanhai.personnel.sounds.boot",
+    "sounds": ["gt_shanhai:personnel/boot"]
+  },
+  "personnel.identity_verified": {
+    "subtitle": "gt_shanhai.personnel.sounds.identity_verified",
+    "sounds": ["gt_shanhai:personnel/identity_verified"]
+  },
+  "personnel.archive_created": {
+    "subtitle": "gt_shanhai.personnel.sounds.archive_created",
+    "sounds": ["gt_shanhai:personnel/archive_created"]
+  },
+  "personnel.credential_issued": {
+    "subtitle": "gt_shanhai.personnel.sounds.credential_issued",
+    "sounds": ["gt_shanhai:personnel/credential_issued"]
+  },
+  "personnel.terminal_initialized": {
+    "subtitle": "gt_shanhai.personnel.sounds.terminal_initialized",
+    "sounds": ["gt_shanhai:personnel/terminal_initialized"]
+  },
+  "personnel.onboarding_completed": {
+    "subtitle": "gt_shanhai.personnel.sounds.onboarding_completed",
+    "sounds": ["gt_shanhai:personnel/onboarding_completed"]
+  },
+  "personnel.training_step": {"sounds": ["gt_shanhai:personnel/training_step"]},
+  "personnel.training_retry": {"sounds": ["gt_shanhai:personnel/training_retry"]},
+  "personnel.training_complete": {
+    "subtitle": "gt_shanhai.personnel.sounds.training_complete",
+    "sounds": ["gt_shanhai:personnel/receipt_01"]
+  },
+  "personnel.honor_received": {"sounds": ["gt_shanhai:personnel/honor_received"]},
+  "personnel.honor_replay": {"sounds": ["gt_shanhai:personnel/honor_replay"]},
+  "personnel.report_chapter": {"sounds": ["gt_shanhai:personnel/report_chapter"]},
+  "culture.care": {
+    "subtitle": "gt_shanhai.culture.subtitle.care",
+    "sounds": ["gt_shanhai:culture/care"]
+  },
+  "culture.scene_01.01": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/01", "stream": true}
+    ]
+  },
+  "culture.scene_01.02": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/02", "stream": true}
+    ]
+  },
+  "culture.scene_01.03": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/03", "stream": true}
+    ]
+  },
+  "culture.scene_01.04": {
+    "sounds": [
+      {
+        "name": "gt_shanhai:culture/scene_01/04",
+        "stream": true
+      }
+    ]
+  },
+  "culture.scene_01.09": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/09", "stream": true}
+    ]
+  },
+  "culture.scene_01.10": {
+    "sounds": ["gt_shanhai:culture/scene_01/10"]
+  },
+  "culture.scene_01.11": {
+    "sounds": ["gt_shanhai:culture/scene_01/11"]
+  },
+  "culture.scene_01.12": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/12", "stream": true}
+    ]
+  },
+  "culture.scene_01.05_zh_cn": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/05_zh_cn", "stream": true}
+    ]
+  },
+  "culture.scene_01.06_zh_cn": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/06_zh_cn", "stream": true}
+    ]
+  },
+  "culture.scene_01.07_zh_cn": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/07_zh_cn", "stream": true}
+    ]
+  },
+  "culture.scene_01.08_zh_cn": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/08_zh_cn", "stream": true}
+    ]
+  },
+  "culture.scene_01.05_zh_tw": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/05_zh_tw", "stream": true}
+    ]
+  },
+  "culture.scene_01.06_zh_tw": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/06_zh_tw", "stream": true}
+    ]
+  },
+  "culture.scene_01.07_zh_tw": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/07_zh_tw", "stream": true}
+    ]
+  },
+  "culture.scene_01.08_zh_tw": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/08_zh_tw", "stream": true}
+    ]
+  },
+  "culture.scene_01.05_en_us": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/05_en_us", "stream": true}
+    ]
+  },
+  "culture.scene_01.06_en_us": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/06_en_us", "stream": true}
+    ]
+  },
+  "culture.scene_01.07_en_us": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/07_en_us", "stream": true}
+    ]
+  },
+  "culture.scene_01.08_en_us": {
+    "sounds": [
+      {"name": "gt_shanhai:culture/scene_01/08_en_us", "stream": true}
+    ]
   }
 }

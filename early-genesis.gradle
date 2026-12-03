@@ -1,0 +1,36 @@
+// Author: dishanhai
+// Forge discovers this JAR in the SERVICE layer before it opens the game mod layer.
+sourceSets {
+    earlyGenesis
+    genesisAssets {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+}
+
+dependencies {
+    earlyGenesisCompileOnly("net.minecraftforge:fmlloader:${minecraft_version}-${forge_version}") { transitive = false }
+    earlyGenesisCompileOnly("net.minecraftforge:fmlearlydisplay:${minecraft_version}-${forge_version}") { transitive = false }
+    ['lwjgl', 'lwjgl-glfw', 'lwjgl-opengl'].each { name -> earlyGenesisCompileOnly("org.lwjgl:${name}:3.3.1") }
+    genesisAssetsCompileOnly 'com.google.code.gson:gson:2.10'
+    genesisAssetsRuntimeOnly 'com.github.weisj:jsvg:2.2.0'
+}
+
+def earlyAssets = layout.buildDirectory.dir('generated/early-genesis')
+tasks.register('compileEarlyGenesisAssets', JavaExec) {
+    dependsOn tasks.named('genesisAssetsClasses')
+    classpath = sourceSets.genesisAssets.runtimeClasspath
+    mainClass = 'com.dishanhai.gt_shanhai.client.loading.CompileEarlyGenesisAssets'
+    args earlyAssets.get().asFile.absolutePath
+    inputs.files(sourceSets.main.output, sourceSets.genesisAssets.output).withPropertyName('generatorAndSourceAssets')
+    outputs.dir earlyAssets
+}
+
+tasks.register('earlyGenesisJar', Jar) {
+    dependsOn tasks.named('compileEarlyGenesisAssets')
+    archiveBaseName = 'gt_shanhai-early-genesis'
+    from sourceSets.earlyGenesis.output
+    from earlyAssets
+    manifest.attributes('Automatic-Module-Name': 'com.dishanhai.earlygenesis')
+}
+tasks.named('build') { dependsOn 'earlyGenesisJar' }

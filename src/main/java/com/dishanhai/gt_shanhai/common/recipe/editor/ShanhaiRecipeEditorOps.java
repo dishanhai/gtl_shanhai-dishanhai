@@ -314,7 +314,8 @@ public final class ShanhaiRecipeEditorOps {
         if (recipeId == null || recipeId.isEmpty()) return invalidResult();
         String type = recipeTypeId == null ? "" : recipeTypeId;
         Optional<ShanhaiRecipeOverrideStore.Entry> existing =
-                type.isEmpty() ? store.find(recipeId) : store.find(type, recipeId);
+                type.isEmpty() ? store.find(recipeId)
+                        : store.find(type, recipeId).filter(entry -> type.equals(entry.recipeTypeId()));
         if (existing.isEmpty()) {
             return new Result(Result.Status.VALIDATION_ERROR, "override-not-found", REVISION.get());
         }

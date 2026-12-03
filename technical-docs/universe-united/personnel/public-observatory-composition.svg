@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
+  <title id="title">寰宇联合集团深空观星台构图</title>
+  <desc id="desc">从远处星云到前景的弧形观景舱。右侧行星与卫星，底部中央全息星图。</desc>
+  <defs>
+    <linearGradient id="sky" x2=".9" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#070a15"/>
+      <stop offset=".55" stop-color="#172031"/>
+      <stop offset="1" stop-color="#050c1b"/>
+    </linearGradient>
+    <radialGradient id="nebula">
+      <stop stop-color="#b2788a" stop-opacity=".39"/>
+      <stop offset=".73" stop-color="#576584" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#67668b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#1b2028"/>
+      <stop offset=".64" stop-color="#343b44"/>
+      <stop offset=".89" stop-color="#545c61"/>
+      <stop offset="1" stop-color="#16202b"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="1" x2="0" y2="0">
+      <stop stop-color="#121922"/>
+      <stop offset="1" stop-color="#3b454e"/>
+    </linearGradient>
+    <radialGradient id="body" cx=".23" cy=".22" r=".74">
+      <stop stop-color="#a7c0cd"/>
+      <stop offset=".42" stop-color="#4c8195"/>
+      <stop offset=".72" stop-color="#12334f"/>
+      <stop offset="1" stop-color="#0b1422"/>
+    </radialGradient>
+    <linearGradient id="projection" x1="0" y1="1" x2="0" y2="0">
+      <stop stop-color="#81e4f5" stop-opacity=".36"/>
+      <stop offset="1" stop-color="#63b8dc" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="limb"><circle cx="986" cy="344" r="207"/></clipPath>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1280V720H0z"/>
+  <ellipse cx="472" cy="304" rx="510" ry="119" fill="url(#nebula)" transform="rotate(17 472 304)"/>
+  <g fill="#c6d7ef" opacity=".72">
+    <circle cx="282" cy="269" r="2.7"/><circle cx="463" cy="387" r="1.3"/>
+    <circle cx="689" cy="254" r="1.1"/><circle cx="732" cy="407" r="1.5"/>
+    <circle cx="299" cy="358" r="1.5"/><circle cx="409" cy="238" r="1"/>
+    <circle cx="206" cy="412" r="1.1"/><circle cx="556" cy="281" r="1.4"/>
+    <circle cx="658" cy="331" r="1.2"/><circle cx="819" cy="183" r="1.2"/>
+    <circle cx="634" cy="198" r=".9"/><circle cx="164" cy="274" r="1.1"/>
+  </g>
+  <circle cx="986" cy="344" r="210" fill="#4282a7" opacity=".52"/>
+  <circle cx="986" cy="344" r="207" fill="url(#body)"/>
+  <g clip-path="url(#limb)" fill="none">
+    <path d="M871 182Q873 240 938 265T982 319Q962 342 893 321Q834 310 779 336M809 370Q857 353 909 370T963 463" stroke="#889d7d" stroke-width="39" opacity=".38"/>
+    <path d="M876 215Q962 254 991 293M798 325Q882 288 951 332T1006 387M845 400Q885 371 932 419" stroke="#bac6d1" stroke-width="8" opacity=".24"/>
+  </g>
+  <circle cx="789" cy="237" r="20" fill="#8b8a81"/>
+  <path d="M790 218a20 20 0 1 1 -17 28q20 10 17-28" fill="#343a41"/>
+  <path d="M0 480Q640 632 1280 480V569Q640 683 0 569Z" fill="#8db7d5" opacity=".12"/>
+  <path d="M0 480Q640 632 1280 480" fill="none" stroke="#8cabbf" stroke-width="3" opacity=".6"/>
+  <path d="M0 533Q640 730 1280 533V720H0Z" fill="url(#floor)"/>
+  <path d="M0 533Q640 730 1280 533" fill="none" stroke="#657582" stroke-width="10"/>
+  <path d="M640 630L579 720M640 630L705 720M436 614L287 720M834 614L1012 720" fill="none" stroke="#0e131b" stroke-width="4"/>
+  <path d="M490 662L421 720M790 662L859 720" fill="none" stroke="#aa875d" stroke-width="3"/>
+  <path d="M0 0H1280V269Q1072 194 956 125Q640 34 324 125Q208 194 0 269Z" fill="url(#metal)"/>
+  <path d="M0 191L114 167L80 427L125 554L0 594Z" fill="url(#metal)"/>
+  <path d="M1280 191L1166 167L1200 427L1155 554L1280 594Z" fill="url(#metal)"/>
+  <path d="M0 269Q208 194 324 125Q640 34 956 125Q1072 194 1280 269" fill="none" stroke="#697880" opacity=".68" stroke-width="3"/>
+  <circle cx="640" cy="42" r="28" fill="#1c242c" stroke="#917451" stroke-width="2"/>
+  <path d="M628 47l12-16 12 16-12 6z" fill="none" stroke="#cfad7e" stroke-width="2"/>
+  <path d="M431 58h72M777 58h72" stroke="#9b8260" stroke-width="4" stroke-linecap="round"/>
+  <path d="M617 634L573 477H707L663 634Z" fill="url(#projection)"/>
+  <path d="M549 629v14q91 34 182 0v-14Z" fill="#141f29"/>
+  <ellipse cx="640" cy="629" rx="91" ry="20" fill="#3d4955" stroke="#6a8491" stroke-width="2"/>
+  <ellipse cx="640" cy="627" rx="33" ry="8" fill="#70c5d9"/>
+  <circle cx="640" cy="513" r="44" fill="#3e9db6" opacity=".37"/>
+  <g fill="none" stroke="#76c3d3" stroke-width="1.7" opacity=".66">
+    <ellipse cx="640" cy="513" rx="76" ry="21" transform="rotate(-25 640 513)"/>
+    <ellipse cx="640" cy="513" rx="71" ry="22" transform="rotate(62 640 513)"/>
+    <circle cx="640" cy="513" r="44"/>
+    <path d="M605 495L683 520L650 555L611 525Z"/>
+  </g>
+  <g fill="#a5e0ee"><circle cx="605" cy="495" r="3"/><circle cx="683" cy="520" r="3"/><circle cx="650" cy="555" r="2.5"/></g>
+  <text x="398" y="206" fill="#e0e6ed" opacity=".85" font-size="17" font-family="sans-serif" text-anchor="middle">群星之外，仍有人同行。</text>
+</svg>

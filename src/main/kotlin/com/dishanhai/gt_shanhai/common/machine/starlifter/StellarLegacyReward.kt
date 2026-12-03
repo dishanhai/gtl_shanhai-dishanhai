@@ -47,10 +47,11 @@ internal object StellarLegacyReward {
             Tier.ASCENSION -> rules.stages().lastIndex
         }).coerceAtLeast(current)
         val unlocked = linkedSetOf<String>()
+        val visited = HashSet<String>()
         fun include(id: String) {
-            if (progress.level(id) > 0 || id in unlocked) return
+            if (!visited.add(id)) return
             rules.technologies().getValue(id).prerequisites().forEach(::include)
-            unlocked += id
+            if (progress.level(id) == 0) unlocked += id
         }
         for (stage in current + 1..target) include(rules.stages()[stage].prerequisite())
         if (tier == Tier.ASCENSION) {

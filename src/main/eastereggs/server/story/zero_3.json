@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "category": "narrative",
+  "department": "records_management",
+  "rarity": "unique",
+  "pool": "story_zero",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "guixu_operation",
+    "target": "engine_linked"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.story.zero_3.title",
+    "content": "gt_shanhai.culture.event.story.zero_3.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg",
+    "animation": "archive",
+    "duration_ticks": 120
+  },
+  "probability": 1.0,
+  "actions": [
+    {
+      "type": "unlock_archive",
+      "id": "gt_shanhai:archives/employee_zero"
+    },
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/employee_zero"
+    }
+  ],
+  "conditions": [
+    {
+      "type": "event_triggered",
+      "id": "gt_shanhai:story/zero_2"
+    }
+  ]
+}

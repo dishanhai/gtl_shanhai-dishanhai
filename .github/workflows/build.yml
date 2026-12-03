@@ -7,6 +7,16 @@ on:
   pull_request:
     branches: [master]
   workflow_call:
+    inputs:
+      dependency_mode:
+        type: string
+        default: development
+      shbui_ref:
+        type: string
+        default: ''
+      shclib_ref:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -29,10 +39,25 @@ jobs:
           path: GTSH
           persist-credentials: false
 
-      - name: Resolve latest compatible Forge releases
+      - name: Check GTSH guidance resources
+        working-directory: GTSH
+        run: |
+          python3 -B -m unittest discover -s .github -p 'test_check_guidance_text.py'
+          python3 -B .github/check_guidance_text.py
+
+      - name: Check Forge candidate packaging
+        working-directory: GTSH
+        run: python3 -B -m unittest discover -s .github -p 'test_forge_candidate.py'
+
+      - name: Select Forge dependencies
         id: libraries
         env:
           GH_TOKEN: ${{ github.token }}
+          SHBUI_REF: ${{ inputs.shbui_ref }}
+          SHCLIB_REF: ${{ inputs.shclib_ref }}
+          FORGE_DEPENDENCY_MODE: ${{ inputs.dependency_mode }}
+          GTSH_FORGE_SHBUI_REF: ${{ vars.GTSH_FORGE_SHBUI_REF }}
+          GTSH_FORGE_SHCLIB_REF: ${{ vars.GTSH_FORGE_SHCLIB_REF }}
         working-directory: GTSH
         run: |
           python3 -B -m unittest discover -s .github -p 'test_resolve_forge_dependencies.py'
@@ -61,16 +86,6 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Install verified Gradle 8.8
-        run: |
-          curl --fail --silent --show-error --location --retry 3 \
-            https://services.gradle.org/distributions/gradle-8.8-bin.zip \
-            --output "$RUNNER_TEMP/gradle-8.8-bin.zip"
-          printf '%s  %s\n' a4b4158601f8636cdeeab09bd76afb640030bb5b144aafe261a5e8af027dc612 \
-            "$RUNNER_TEMP/gradle-8.8-bin.zip" | sha256sum --check
-          unzip -q "$RUNNER_TEMP/gradle-8.8-bin.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-8.8/bin" >> "$GITHUB_PATH"
-
       - name: Install the Rust WebAssembly target
         run: rustup target add wasm32-unknown-unknown
 
@@ -78,26 +93,30 @@ jobs:
         working-directory: GTSH
         run: |
           cargo test --locked --manifest-path native/gtbss/Cargo.toml --features jni
-          gradle --no-daemon --console=plain -PgtStructureBackend=FULL_NATIVE verifyGTStructures probeGTStructureNative
+          bash gradlew --no-daemon --console=plain -PgtStructureBackend=FULL_NATIVE verifyGTStructures probeGTStructureNative
 
-      - name: Build the Forge mod and verify the runtime JAR
+      - name: Build, test and verify the Forge runtime JARs
+        id: forge_build
         run: bash GTSH/.github/build-forge.sh
 
       - name: Upload Forge mod JAR
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: gt-shanhai-forge-1.20.1
-          path: GTSH/build/ci-artifacts/*.jar
+          name: gt-shanhai-forge-1.20.1-regression-passed
+          path: GTSH/build/ci-artifacts/
           if-no-files-found: error
           retention-days: 14
 
-      - name: Run GTSH regression tests
-        id: regression
-        working-directory: GTSH
-        run: gradle --no-daemon --console=plain check
+      - name: Upload Forge original-resources JAR
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: gt-shanhai-forge-1.20.1-original-resources-regression-passed
+          path: GTSH/build/ci-original-artifacts/
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload failed regression report
-        if: failure() && steps.regression.conclusion == 'failure'
+        if: failure() && steps.forge_build.conclusion == 'failure'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: gt-shanhai-regression-report

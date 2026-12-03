@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <circle cx="80" cy="80" r="65" fill="none" stroke="#476f85" stroke-opacity=".52" stroke-width="1"/>
+  <circle cx="80" cy="80" r="46" fill="none" stroke="#8cbace" stroke-opacity=".55" stroke-width="1.2"/>
+  <path d="M34 80a46 46 0 0 1 92 0" fill="none" stroke="#8bdeed" stroke-width="2.3"
+        stroke-dasharray="145" stroke-dashoffset="145">
+    <animate attributeName="stroke-dashoffset" from="145" to="0" dur="680ms" fill="freeze"/>
+  </path>
+  <path d="M15 80a65 65 0 0 0 130 0" fill="none" stroke="#eac182" stroke-width="1.5"
+        stroke-dasharray="205" stroke-dashoffset="205">
+    <animate attributeName="stroke-dashoffset" from="205" to="0" begin="180ms" dur="1170ms" fill="freeze"/>
+  </path>
+  <path d="m80 47 29 17v32l-29 17-29-17V64z M80 47v66m-29-49 58 32m0-32L51 96"
+        fill="none" stroke="#b9e1ec" stroke-width="2" opacity=".25">
+    <animate attributeName="opacity" from=".25" to=".95" begin="220ms" dur="540ms" fill="freeze"/>
+  </path>
+  <circle cx="80" cy="80" r="3" fill="#eac182"/>
+  <circle cx="80" cy="15" r="2" fill="#a8d7ef"/>
+  <circle cx="145" cy="80" r="2" fill="#eac182"/>
+</svg>

@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "category": "guixu",
+  "department": "imagination_technology",
+  "rarity": "very_rare",
+  "pool": "guixu_operation",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "guixu_operation",
+    "target": "black_hole"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.guixu.annihilation_day.title",
+    "content": "gt_shanhai.culture.event.guixu.annihilation_day.content",
+    "dismissible": true,
+    "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg",
+    "animation": "archive",
+    "duration_ticks": 120
+  },
+  "actions": [
+    {
+      "type": "unlock_archive",
+      "id": "gt_shanhai:archives/tomorrow_resignation"
+    },
+    {
+      "type": "unlock_achievement",
+      "id": "gt_shanhai:achievements/tomorrow_memo"
+    }
+  ],
+  "conditions": [
+    {
+      "type": "interaction_count",
+      "operator": ">=",
+      "value": 3
+    }
+  ]
+}

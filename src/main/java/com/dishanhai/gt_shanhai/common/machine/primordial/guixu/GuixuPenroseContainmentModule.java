@@ -45,6 +45,16 @@ public class GuixuPenroseContainmentModule extends PrimordialOmegaEngineModuleBa
     private static boolean missingSpacetimeWarned;
 
     private final GuixuContainmentField field = new GuixuContainmentField();
+    private long supplySampleTick = Long.MIN_VALUE;
+    private boolean supplySatisfied;
+
+    /** Null until the active field has made a recent, real drain attempt. */
+    public Boolean recentSpacetimeSupply() {
+        var level = getLevel();
+        if (level == null || field.status() != GuixuContainmentField.Status.CONTAINED
+                || supplySampleTick == Long.MIN_VALUE || level.getGameTime() - supplySampleTick > 20) return null;
+        return supplySatisfied;
+    }
     private TickableSubscription containmentSubs;
 
     public GuixuPenroseContainmentModule(IMachineBlockEntity holder, Object... args) {
@@ -147,6 +157,8 @@ public class GuixuPenroseContainmentModule extends PrimordialOmegaEngineModuleBa
         long need = field.requiredSpacetime();
         if (matrix) need = GuixuEventHorizonMatrix.spacetimeCost(need);
         boolean supplied = need > 0L && drainSpacetime(need);
+        supplySampleTick = getLevel().getGameTime();
+        supplySatisfied = supplied;
         GuixuContainmentField.Event event = field.tickSecond(supplied);
         if (event == GuixuContainmentField.Event.DESTABILIZED) {
             LOGGER.info("[SHANHAI-CONTAINMENT] 遏制场 @{} 失稳", getPos());

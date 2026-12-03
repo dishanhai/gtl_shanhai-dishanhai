@@ -659,6 +659,9 @@ class PrimordialThreadedRecipeLogicTest {
         tick(logic, 0);
         logic.outputAvailable = false;
         tick(logic, 1);
+        var terminal = logic.getRecipeThreadDisplay(0, 5, true);
+        assertEquals("gt_shanhai:blocked", terminal.getList("blockedProtocols", 8).getString(0));
+        assertTrue(terminal.getList("runningProtocols", 8).isEmpty());
         CompoundTag view = display(logic);
         assertEquals(1, view.getInt("waiting"));
         assertEquals("0", view.getString("consumption"));
@@ -728,6 +731,24 @@ class PrimordialThreadedRecipeLogicTest {
         assertEquals(4, view.getList("threads", 10).size());
         assertEquals(8L, view.getList("threads", 10).getCompound(0).getLong("index"));
         assertEquals(8, logic.getRecipeThreadDisplay(0, Integer.MAX_VALUE).getList("threads", 10).size());
+    }
+
+    @Test void terminalSnapshotKeepsExactPowerAndOnlyMarksRunningRecipeTypes() throws Exception {
+        Probe logic = probe();
+        BigInteger draw = BigInteger.TEN.pow(315).add(BigInteger.ONE);
+        logic.pending.add(new WirelessGTRecipe(recipe("terminal_running", 100), draw.negate()));
+        tick(logic, 0);
+        tick(logic, 1);
+
+        var terminal = logic.getRecipeThreadDisplay(0, 5, true);
+        assertEquals(draw, OmegaPrecision.fromCopy(terminal.getByteArray("consumption")).value());
+        assertEquals("gt_shanhai:terminal_running", terminal.getList("runningProtocols", 8).getString(0));
+        assertEquals(1, terminal.getList("threads", 10).size());
+
+        logic.setWorkingEnabled(false);
+        var paused = logic.getRecipeThreadDisplay(0, 5, true);
+        assertTrue(paused.getList("runningProtocols", 8).isEmpty());
+        assertEquals(BigInteger.ZERO, OmegaPrecision.fromCopy(paused.getByteArray("consumption")).value());
     }
 
     @Test void hugeEnergySnapshotStaysBoundedAndLocaleIndependent() throws Exception {

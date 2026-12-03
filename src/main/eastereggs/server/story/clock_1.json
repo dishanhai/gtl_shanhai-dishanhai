@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "category": "narrative",
+  "department": "information_technology",
+  "rarity": "unique",
+  "pool": "story_clock",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "guixu_operation",
+    "target": "nyarlathotep_linked"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.story.clock_1.title",
+    "content": "gt_shanhai.culture.event.story.clock_1.content",
+    "dismissible": true
+  },
+  "probability": 1.0
+}

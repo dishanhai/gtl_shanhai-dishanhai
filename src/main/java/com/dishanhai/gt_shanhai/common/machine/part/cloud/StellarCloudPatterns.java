@@ -19,37 +19,52 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 /** 山海：只編譯庫原件的派生視圖，原件與其倍率／配方身份保持不變。 */
 public final class StellarCloudPatterns {
     private StellarCloudPatterns() {}
     public record Template(ItemStack stack, IPatternDetails pattern, GTRecipe recipe) {}
-    public static List<Template> compile(StellarCloudSource.Entry entry, Level level, Set<String> hostTypes) {
-        if (hostTypes.isEmpty()) return List.of();
-        List<Template> result = new ArrayList<>();
+    /** Each step spends one candidate from the tick budget, even if it produces no template. */
+    public static Iterator<Template> compile(StellarCloudSource.Entry entry, Level level, Set<String> hostTypes) {
+        if (hostTypes.isEmpty()) return Collections.emptyIterator();
         ItemStack original = entry.original();
         if (SelectedRecipePattern.isPattern(original)) {
-            for (var child : SelectedRecipePattern.expand(original, level))
-                append(result, child.stack(), child.pattern(), child.recipe(), hostTypes, level);
-        } else if (WildcardPatternBridge.isWildcardPattern(original)) {
-            for (var pattern : WildcardPatternBridge.expandPatterns(original, level)) {
-                ItemStack stack = pattern.getDefinition().toStack();
-                append(result, stack, pattern, resolve(stack, pattern, level, entry, hostTypes), hostTypes, level);
-            }
-        } else {
-            IPatternDetails pattern = PatternDetailsHelper.decodePattern(original, level);
-            if (pattern != null) append(result, original, pattern, resolve(original, pattern, level, entry, hostTypes), hostTypes, level);
+            return compileCandidates(SelectedRecipePattern.iterateExpansion(original, level),
+                    child -> createTemplate(child.stack(), child.pattern(), child.recipe(), hostTypes, level));
         }
-        return result;
+        GenericStack[] catalysts = readCatalysts(entry);
+        if (WildcardPatternBridge.isWildcardPattern(original)) {
+            Set<String> types = sharedTypes(hostTypes);
+            return compileCandidates(WildcardPatternBridge.iterateExpansion(original, level), pattern -> {
+                ItemStack stack = pattern.getDefinition().toStack();
+                return createTemplate(stack, pattern, resolve(stack, pattern, level, catalysts, types), hostTypes, level);
+            });
+        }
+        return compileCandidates(List.of(original).iterator(), stack -> {
+            IPatternDetails pattern = PatternDetailsHelper.decodePattern(stack, level);
+            if (pattern == null) return null;
+            Set<String> types = PatternRecipeTypeHelper.readRecipeTypeId(stack).isEmpty() ? sharedTypes(hostTypes) : hostTypes;
+            return createTemplate(stack, pattern, resolve(stack, pattern, level, catalysts, types), hostTypes, level);
+        });
     }
-    private static GTRecipe resolve(ItemStack stack, IPatternDetails pattern, Level level,
-            StellarCloudSource.Entry entry, Set<String> hostTypes) {
-        String type = PatternRecipeTypeHelper.readRecipeTypeId(stack), id = PatternRecipeTypeHelper.readRecipeId(stack);
-        if (!id.isEmpty()) return PatternRecipeTypeHelper.resolveRecipeForPattern(level, type, id);
-        if (!(pattern instanceof AEProcessingPattern processing)) return null;
+
+    private static <T> Iterator<Template> compileCandidates(Iterator<T> inputs, Function<T, Template> compile) {
+        return new Iterator<>() {
+            @Override public boolean hasNext() { return inputs.hasNext(); }
+            @Override public Template next() {
+                T candidate = inputs.next();
+                return candidate == null ? null : compile.apply(candidate);
+            }
+        };
+    }
+
+    private static GenericStack[] readCatalysts(StellarCloudSource.Entry entry) {
         List<GenericStack> catalysts = new ArrayList<>();
         var rows = entry.configuration().getList("stellarCloudCatalysts", Tag.TAG_COMPOUND);
         for (int i = 0; i < rows.size(); i++) {
@@ -60,21 +75,30 @@ public final class StellarCloudPatterns {
             ItemStack circuit = IntCircuitBehaviour.stack(entry.configuration().getInt("circuit"));
             if (!circuit.isEmpty()) catalysts.add(new GenericStack(AEItemKey.of(circuit), 1));
         }
+        return catalysts.toArray(GenericStack[]::new);
+    }
+
+    private static Set<String> sharedTypes(Set<String> hostTypes) {
+        Set<String> candidateTypes = new LinkedHashSet<>(hostTypes);
+        for (var candidate : GTRegistries.RECIPE_TYPES) {
+            if (candidate.registryName == null) continue;
+            String candidateType = candidate.registryName.toString();
+            if (hostTypes.stream().anyMatch(host -> RecipeTypeSharedSearchSets.isShared(host, candidateType)))
+                candidateTypes.add(candidateType);
+        }
+        return candidateTypes;
+    }
+
+    private static GTRecipe resolve(ItemStack stack, IPatternDetails pattern, Level level,
+            GenericStack[] catalysts, Set<String> sharedTypes) {
+        String type = PatternRecipeTypeHelper.readRecipeTypeId(stack), id = PatternRecipeTypeHelper.readRecipeId(stack);
+        if (!id.isEmpty()) return PatternRecipeTypeHelper.resolveRecipeForPattern(level, type, id);
+        if (!(pattern instanceof AEProcessingPattern processing)) return null;
         GTRecipe matched = null;
-        Set<String> candidateTypes = new LinkedHashSet<>();
-        if (type.isEmpty()) {
-            candidateTypes.addAll(hostTypes);
-            for (var candidate : GTRegistries.RECIPE_TYPES) {
-                if (candidate.registryName == null) continue;
-                String candidateType = candidate.registryName.toString();
-                if (hostTypes.stream().anyMatch(host -> RecipeTypeSharedSearchSets.isShared(host, candidateType)))
-                    candidateTypes.add(candidateType);
-            }
-        } else candidateTypes.add(type);
-        for (String candidateType : candidateTypes) {
+        for (String candidateType : type.isEmpty() ? sharedTypes : Set.of(type)) {
             GTRecipe candidate = VirtualPatternEncodingHelper.findMatchingRecipeForPattern(
                     processing.getSparseInputs(), processing.getSparseOutputs(), candidateType,
-                    catalysts.toArray(GenericStack[]::new));
+                    catalysts);
             if (candidate == null || candidate.recipeType == null || candidate.recipeType.registryName == null
                     || !PatternRecipeTypeHelper.areRecipeTypeIdsEquivalent(
                             candidateType, candidate.recipeType.registryName.toString())) continue;
@@ -83,16 +107,16 @@ public final class StellarCloudPatterns {
         }
         return matched;
     }
-    private static void append(List<Template> result, ItemStack original, IPatternDetails pattern,
+    private static Template createTemplate(ItemStack original, IPatternDetails pattern,
             GTRecipe recipe, Set<String> types, Level level) {
-        if (recipe == null || recipe.recipeType == null || recipe.recipeType.registryName == null) return;
+        if (recipe == null || recipe.recipeType == null || recipe.recipeType.registryName == null) return null;
         String type = recipe.recipeType.registryName.toString();
-        if (types.stream().noneMatch(host -> RecipeTypeSharedSearchSets.isShared(host, type))) return;
-        if (!PatternRecipeTypeHelper.storedRecipeFitsPattern(original, level, recipe)) return;
+        if (types.stream().noneMatch(host -> RecipeTypeSharedSearchSets.isShared(host, type))) return null;
+        if (!PatternRecipeTypeHelper.storedRecipeFitsPattern(original, level, recipe)) return null;
         ItemStack stack = original.copyWithCount(1);
         PatternRecipeTypeHelper.writeRecipeType(stack, recipe);
         // 派生身份供 baseStack 重載使用，不受玩家編碼偏好影響。
         stack.getOrCreateTag().putString(PatternRecipeTypeHelper.TAG_RECIPE_ID, recipe.id.toString());
-        result.add(new Template(stack, pattern, recipe));
+        return new Template(stack, pattern, recipe);
     }
 }

@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GTLCoreInfinityCellOverflowGuardSourceTest {
@@ -25,8 +26,7 @@ class GTLCoreInfinityCellOverflowGuardSourceTest {
         assertTrue(source.contains("method = \"extract\""));
         assertTrue(source.contains("lists.remove(what)"));
         assertTrue(source.contains("storedMap.get(what)"));
-        assertTrue(source.contains("KeyCounter;add(Lappeng/api/stacks/AEKey;J)V"));
-        assertTrue(source.contains("KeyCounter;remove(Lappeng/api/stacks/AEKey;J)V"));
+        assertFalse(source.contains("@Redirect"));
         assertTrue(source.contains("lists.set(what, clamped)"));
     }
 
@@ -40,8 +40,7 @@ class GTLCoreInfinityCellOverflowGuardSourceTest {
         assertTrue(source.contains("Long.MAX_VALUE"));
         assertTrue(source.contains("method = \"insert\""));
         assertTrue(source.contains("method = \"extract\""));
-        assertTrue(source.contains("KeyCounter;set(Lappeng/api/stacks/AEKey;J)V"));
-        assertTrue(source.contains("method = \"loadCellItems\""));
-        assertTrue(source.contains("replaceTruncatedLoadedAmount"));
+        assertTrue(source.contains("lists.set(what,"));
+        assertFalse(source.contains("@Redirect"));
     }
 }

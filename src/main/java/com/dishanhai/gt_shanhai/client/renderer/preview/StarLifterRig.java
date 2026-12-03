@@ -200,6 +200,8 @@ final class StarLifterRig {
             shader.safeGetUniform("MaterialTimeline").set(timeline.from(), timeline.tier(), timeline.age());
             shader.safeGetUniform("MetricScale").set(radius / 2);
             motion.bind(shader);
+            StarLifterEffects.illuminate(shader, activity);
+            StarLifterEffects.occluders(shader, activity, heading, -1);
             shader.setSampler("Sampler0", atlas);
             shader.setSampler("MaterialSprites", sprites);
             activity.apply(shader.safeGetUniform("Activity"));

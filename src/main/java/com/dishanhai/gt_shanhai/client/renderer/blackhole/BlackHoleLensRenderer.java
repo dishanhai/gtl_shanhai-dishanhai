@@ -934,7 +934,7 @@ public final class BlackHoleLensRenderer {
             f.inside = f.dist <= f.insideThr;
         } else {
             captureKerrGeometry(f, worldSeconds, referenceRs, dx, dy, dz, camera);
-            if (mode == RenderMode.KERR && f.kerr.quality() != KerrRenderConfig.Quality.COMPATIBILITY) {
+            if (mode == RenderMode.KERR) {
                 // Bounds are in Schwarzschild radii (2 M). Include the disk atmosphere
                 // and a margin for lensed rays before clipping the screen rectangle.
                 lensRange = Math.max(lensRange, .55 * f.kerr.value(OUTER_RADIUS)
@@ -1007,7 +1007,9 @@ public final class BlackHoleLensRenderer {
         final float[] bhView = new float[3];
         BlackHoleLensMath.toView(f.view, center, f.camPos, bhView);
         f.bhView = bhView;                              // ← 着色器的 uBhView 直接取它（相机空间）
-        if (f.mode == RenderMode.KERR) return captureKerrVolume(f, event, lensRange * rs0, shadowR);
+        if (f.mode == RenderMode.KERR) {
+            return captureKerrVolume(f, event, lensRange * rs0, shadowR);
+        }
         // Inside the emitting volume a visible arc may extend behind the camera
         // even when its centre is off screen. Trace the complete field of view.
         if (!f.legacyBlackHole && (whiteDemo || f.dist <= rs0 * lensRange)) {
@@ -2039,8 +2041,27 @@ public final class BlackHoleLensRenderer {
             return false;
         }
         final boolean whiteWorld = f.usesWhiteWorldPrimary();
-        final boolean copyWorld = sampleBackground && (f.legacyBlackHole || f.kerr.worldSky() > 0.0F);
-        final boolean copyScene = copyWorld || (whiteWorld && depthOk);
+        final boolean lightweightWhite = !f.legacyBlackHole && f.white.mix() > 0
+                && !GuixuClientConfig.opticsEffects().rayTracing();
+        if (lightweightWhite) {
+            // See drawWhiteExterior: the glow and jets are zero outside this radius.
+            double extent = 3 * Math.max(f.screenR, 1) + 2;
+            double left = Math.max(f.rectX0, Math.floor(f.holeScreen[0] - extent));
+            double bottom = Math.max(f.rectY0, Math.floor(f.holeScreen[1] - extent));
+            double right = Math.min(f.rectX0 + f.rectW, Math.ceil(f.holeScreen[0] + extent));
+            double top = Math.min(f.rectY0 + f.rectH, Math.ceil(f.holeScreen[1] + extent));
+            if (right <= left || top <= bottom) return true;
+            f.rectX0 = left;
+            f.rectY0 = bottom;
+            f.rectW = right - left;
+            f.rectH = top - bottom;
+        }
+        final boolean copyWorld = !lightweightWhite && sampleBackground && (f.legacyBlackHole || f.kerr.worldSky() > 0.0F);
+        final boolean compactBlack = f.mode == RenderMode.KERR && f.white.mix() == 0
+                && (!GuixuClientConfig.opticsEffects().rayTracing() || f.kerr.quality() == KerrRenderConfig.Quality.COMPATIBILITY);
+        // Copy depth for volumetric foreground clipping even in object-only mode.
+        final boolean copyScene = copyWorld || depthOk
+                && (!lightweightWhite && whiteWorld || compactBlack && BlackHoleTuning.depthGate());
         if (copyScene && !ensureBgTexture(g, (int) Math.ceil(f.rectW), (int) Math.ceil(f.rectH))) {
             return false;
         }
@@ -2146,7 +2167,7 @@ public final class BlackHoleLensRenderer {
                 KERR_PASS.resolveFootprints(main, shader, f);
             }
             // Volumetric white emission clips at the copied depth for each ray.
-            drawLensQuad(f, depthOk && !(whiteWorld && gate), gate);
+            drawLensQuad(f, depthOk && !(whiteWorld && gate), gate, lightweightWhite && whiteWorld);
             if (depthOk && GuixuStellarEndRenderer.hasDeferredBodies(renderFrameSerial)) {
                 writeCapturedDepth(f, shader);
             }
@@ -2240,12 +2261,13 @@ public final class BlackHoleLensRenderer {
      *                <b>无遮挡透镜版</b>（用户口径：「不要为此伪造遮挡」，这里只是"不假装有遮挡"）
      * @param gate    采样侧深度门是否真的启用（{@code uDepthGate}），只进日志
      */
-    private static void drawLensQuad(Frame f, boolean depthOk, boolean gate) {
+    private static void drawLensQuad(Frame f, boolean depthOk, boolean gate, boolean flatWhite) {
         final float x0 = (float) (f.rectX0 / f.screenW * 2.0D - 1.0D);
         final float x1 = (float) ((f.rectX0 + f.rectW) / f.screenW * 2.0D - 1.0D);
         final float y0 = (float) (f.rectY0 / f.screenH * 2.0D - 1.0D);
         final float y1 = (float) ((f.rectY0 + f.rectH) / f.screenH * 2.0D - 1.0D);
-        final float z = (float) f.holeScreen[2];
+        // Match the previous white shader's 1e-5 window-depth tolerance.
+        final float z = (float) (f.holeScreen[2] - (flatWhite ? 2e-5 : 0));
         final RenderType type = lensType(depthOk);
         // ① 显式把写入门设一遍（幂等；不依赖 RenderType 的 DrawState 有没有被别处改掉）
         RenderSystem.enableDepthTest();
@@ -2503,11 +2525,11 @@ public final class BlackHoleLensRenderer {
             transferPass = pass;
             safeGetUniform("uTransferPass").set((float) pass);
         }
-        private ExteriorShader(ResourceLocation id) throws IOException {
+        ExteriorShader(ResourceLocation id) throws IOException {
             super(Minecraft.getInstance().getResourceManager(), id, DefaultVertexFormat.POSITION);
         }
 
-        private void setSampleBackground(boolean sampleBackground) {
+        void setSampleBackground(boolean sampleBackground) {
             safeGetUniform("uSampleBackground").set(sampleBackground ? 1.0F : 0.0F);
         }
 

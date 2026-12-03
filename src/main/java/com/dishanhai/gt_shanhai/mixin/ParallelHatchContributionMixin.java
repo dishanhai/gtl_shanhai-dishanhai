@@ -15,24 +15,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * 并行/线程/电压覆写 Mixin。
- * <p>
- * 并行覆写提供两种模式（由配置文件 {@code parallel_override.forceMode} 控制）：
- * <ul>
- *   <li><b>精准覆写（默认 false）</b>：仅在 @Mixin 列表的已知类上生效，
- *       以 {@code @At("HEAD")} 强制覆写 {@code getMaxParallel()} 返回值，
- *       直接返回维护仓并行值，而非累加。</li>
- *   <li><b>全面覆写（true）</b>：扩大覆写范围，对所有实现了
- *       {@link IMultiController} 并定义了 {@code getMaxParallel()} 的机器
- *       强制生效，突破内部并行锁定（如纳米核心的 8192 限制）。</li>
- * </ul>
- */
+/** 维护仓及并行部件对各设备已声明方法的覆写。 */
 @Mixin(value = {
-        com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine.class,
         org.gtlcore.gtlcore.common.machine.multiblock.electric.WorkableElectricMultipleRecipesMachine.class,
         org.gtlcore.gtlcore.common.machine.multiblock.electric.CoilWorkableElectricMultipleRecipesMultiblockMachine.class,
-        com.gtladd.gtladditions.api.machine.multiblock.GTLAddWorkableElectricMultipleRecipesMachine.class,
         com.gtladd.gtladditions.api.machine.multiblock.GTLAddCoilWorkableElectricMultipleRecipesMultiblockMachine.class,
         com.dishanhai.gt_shanhai.common.machine.spacetime.SpacetimeWaveMatrixMachine.class,
         com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineMachine.class,
@@ -130,89 +116,75 @@ public class ParallelHatchContributionMixin {
                 || part instanceof DShanhaiDivergenceEngineMachine;
     }
 
-    /**
-     * 检测是否为由主机供应并行的模块机器。
-     * <p>
-     * 本 Mixin 目标列表里所有带 {@code getHost()} 的机器（primordial 模块、gtladditions
-     * 的 AdvancedSpaceElevatorModuleMachine / DimensionFocusInfinityCraftingArray）都实现了
-     * {@link IModularMachineModule}，直接走接口即可——原先的
-     * {@code getClass().getMethod("getHost")} 对占绝大多数的非模块机器每次都要抛
-     * NoSuchMethodException，而本方法位于 getAdditionalThread 的配方组装路径上。
-     */
-    private static boolean gtShanhai$isModuleMachine(IMultiController controller) {
-        return controller instanceof IModularMachineModule<?, ?> module && module.getHost() != null;
-    }
-
     private static boolean gtShanhai$isGTLAddExternalMachine(IMultiController controller) {
         // ...controller.mutable. 本身就以 ...controller. 开头，无需单独再判一次
         return controller.getClass().getName()
                 .startsWith("com.gtladd.gtladditions.common.machine.multiblock.controller.");
     }
 
-    // ========== 线程注入（RETURN 累加模式） ==========
+    @Mixin(value = {
+            com.dishanhai.gt_shanhai.common.machine.spacetime.SpacetimeWaveMatrixMachine.class,
+            com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineMachine.class,
+            com.dishanhai.gt_shanhai.common.machine.misc.ProxyExecutorMachine.class,
+    }, remap = false)
+    public static class Threads {
+        @Inject(method = "getAdditionalThread", at = @At("RETURN"), cancellable = true, require = 1)
+        private void gtShanhai$addHatchThreads(CallbackInfoReturnable<Integer> cir) {
+            try {
+                if (!((Object) this instanceof IMultiController controller)) return;
+                if (controller instanceof IModularMachineModule<?, ?> module && module.getHost() != null) return;
+                if (!controller.isFormed()) return;
 
-    @Inject(method = "getAdditionalThread", at = @At("RETURN"), cancellable = true, require = 0)
-    private void gtShanhai$addHatchThreads(CallbackInfoReturnable<Integer> cir) {
-        try {
-            if (!((Object) this instanceof IMultiController controller)) return;
-            // 模块机器跳过线程注入
-            if (gtShanhai$isModuleMachine(controller)) return;
-            if (!controller.isFormed()) return;
-
-            long extra = 0;
-            for (IMultiPart part : controller.getParts()) {
-                if (part instanceof com.gtladd.gtladditions.api.machine.feature.IThreadModifierPart tp) {
-                    int t = tp.getThreadCount();
-                    if (t > 0) extra += t;
+                long extra = 0;
+                for (IMultiPart part : controller.getParts()) {
+                    if (part instanceof com.gtladd.gtladditions.api.machine.feature.IThreadModifierPart tp) {
+                        int t = tp.getThreadCount();
+                        if (t > 0) extra += t;
+                    }
                 }
-            }
 
-            if (extra > 0) {
-                int original = cir.getReturnValue();
-                long total = (long) original + extra;
-                int result = total > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) total;
-                cir.setReturnValue(result);
+                if (extra > 0) {
+                    int original = cir.getReturnValue();
+                    long total = (long) original + extra;
+                    int result = total > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) total;
+                    cir.setReturnValue(result);
+                }
+            } catch (Exception e) {
+                LoggerFactory.getLogger("gt_shanhai:parallel").error("[getAdditionalThread] 异常", e);
             }
-        } catch (Exception e) {
-            LOG.error("[getAdditionalThread] 异常", e);
         }
     }
 
-    // ========== 电压注入——让维护仓提供过场电压 ==========
-
-    @Inject(method = "getMaxVoltage", at = @At("RETURN"), cancellable = true, require = 0)
-    private void gtShanhai$overrideMaxVoltage(CallbackInfoReturnable<Long> cir) {
-        try {
-            if (!((Object) this instanceof IMultiController controller)) return;
-            if (!controller.isFormed()) return;
-            long maxVoltage = 0;
-            for (IMultiPart part : controller.getParts()) {
-                if (part instanceof IMaintenanceBypassPart bp && bp.isVoltageBypassEnabled()) {
-                    long v = bp.getBypassVoltage();
-                    if (v > maxVoltage) maxVoltage = v;
+    @Mixin(value = {
+            com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine.class,
+            com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineMachine.class,
+            com.dishanhai.gt_shanhai.common.machine.primordial.module.core.PrimordialBiologicalCore.class,
+            com.dishanhai.gt_shanhai.common.machine.primordial.module.furnace.PrimordialChaoticEphemeralDeconstructionCrystallizationFurnace.class,
+            com.dishanhai.gt_shanhai.common.machine.stripping.WorldLineStrippingOscillationGenerator.class,
+            com.dishanhai.gt_shanhai.common.machine.primordial.module.core.PrimordialMatterRecombinatorCore.class,
+            com.dishanhai.gt_shanhai.common.machine.primordial.module.matrix.PrimordialCausalWeavingMatrix.class,
+            com.dishanhai.gt_shanhai.common.machine.primordial.module.core.PrimordialSingularityInversionCore.class,
+            com.dishanhai.gt_shanhai.common.machine.primordial.module.generator.PrimordialOmegaVoidInductionArmature.class,
+            com.dishanhai.gt_shanhai.common.machine.misc.ZeroPhotonCondenserMachine.class,
+            com.gtladd.gtladditions.common.machine.multiblock.controller.mutable.MutableFusionReactorMachine.class,
+    }, remap = false)
+    public static class Voltage {
+        @Inject(method = {"getMaxVoltage", "getOverclockVoltage"}, at = @At("RETURN"), cancellable = true, require = 1)
+        private void gtShanhai$overrideMaintenanceVoltage(CallbackInfoReturnable<Long> cir) {
+            try {
+                if (!((Object) this instanceof IMultiController controller)) return;
+                if (!controller.isFormed()) return;
+                long maxVoltage = 0;
+                for (IMultiPart part : controller.getParts()) {
+                    if (part instanceof IMaintenanceBypassPart bp && bp.isVoltageBypassEnabled()) {
+                        long v = bp.getBypassVoltage();
+                        if (v > maxVoltage) maxVoltage = v;
+                    }
                 }
-            }
-            if (maxVoltage > 0) {
-                cir.setReturnValue(maxVoltage);
-            }
-        } catch (Exception ignored) {}
-    }
-
-    @Inject(method = "getOverclockVoltage", at = @At("RETURN"), cancellable = true, require = 0)
-    private void gtShanhai$overrideOverclockVoltage(CallbackInfoReturnable<Long> cir) {
-        try {
-            if (!((Object) this instanceof IMultiController controller)) return;
-            if (!controller.isFormed()) return;
-            long maxVoltage = 0;
-            for (IMultiPart part : controller.getParts()) {
-                if (part instanceof IMaintenanceBypassPart bp && bp.isVoltageBypassEnabled()) {
-                    long v = bp.getBypassVoltage();
-                    if (v > maxVoltage) maxVoltage = v;
+                if (maxVoltage > 0) {
+                    cir.setReturnValue(maxVoltage);
                 }
-            }
-            if (maxVoltage > 0) {
-                cir.setReturnValue(maxVoltage);
-            }
-        } catch (Exception ignored) {}
+            } catch (Exception ignored) {}
+        }
     }
 }

@@ -1,18 +1,25 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
+import com.dishanhai.gt_shanhai.client.personnel.PersonnelTraining
+import com.dishanhai.gt_shanhai.common.personnel.TrainingRuntime
+
 import appeng.api.stacks.AEFluidKey
 import com.gregtechceu.gtceu.api.recipe.GTRecipe
+import com.dishanhai.gt_shanhai.client.branding.BrandClient
 import com.dishanhai.gt_shanhai.client.guide.GuideResources
+import com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog
 import com.dishanhai.gt_shanhai.client.guide.ArchivePerformance
 import com.dishanhai.gt_shanhai.client.guide.GuideNoteEditor
 import com.dishanhai.gt_shanhai.client.guide.GuidePrivateNotes
 import com.dishanhai.gt_shanhai.client.guide.GuideNotebookScreen
+import com.dishanhai.gt_shanhai.client.guide.NexusPersonalWorkspace
 import com.dishanhai.gt_shanhai.client.guide.GuideRevisionScreen
+import com.dishanhai.gt_shanhai.client.guide.GuideSvgScreen
 import com.dishanhai.gt_shanhai.client.guide.KnowledgeConnectionsScreen
 import com.dishanhai.gt_shanhai.common.branding.BrandRegistry
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
 import com.dishanhai.sh_better_ui.client.gui.scaled.Spring
-import com.dishanhai.sh_better_ui.client.gui.search.SearchIndex
+import com.dishanhai.sh_better_ui.client.gui.display.GraphicDisplayLayout.Bounds
 import com.dishanhai.sh_better_ui.client.visual.NativeRichTextBlock
 import com.dishanhai.sh_better_ui.client.visual.RichTextComponents
 import com.dishanhai.sh_better_ui.kernel.api.UiId
@@ -59,7 +66,7 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
     private val selectedView = mutableMapOf<GuideId, String>()
     private var indicatorDocument: GuideId? = null
     private var library = GuideResources.library
-    private var searchIndex = makeSearchIndex(library)
+    private var sourceBuild = GuideResources.latestBuild
     private var selected = initial
     private var readings = screen.guideReadings()
     private val font get() = screen.archiveFont
@@ -67,14 +74,18 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
     val document get() = library.documents[selected]
     var query = ""
         private set
-    private val queries = ArrayDeque<String>()
+    private var searchScope: GuideId? = null
+    private val personalWorkspace = NexusPersonalWorkspace.current()
+    private var personalRevision = -1L
     private data class SearchHit(val result: GuideLibrary.Result, val note: GuideNote? = null) {
         val key: Any get() = note?.id ?: (result.id to result.anchor)
     }
     private var results = emptyList<SearchHit>()
-    private var knownNotes = GuidePrivateNotes.all()
-    private var notesLoading = GuidePrivateNotes.loading()
+    private var facetResultIds = emptySet<GuideId>()
+    private var knownNotes = GuidePrivateNotes.all(personalWorkspace)
+    private var notesLoading = GuidePrivateNotes.loading(personalWorkspace)
     private var visibleHits = emptyList<SearchHit>()
+    private var commandHits = emptyList<StellarEngineeringArchive.WorkspaceHit>()
     private var activeHit: Any? = null
     private var searchAt: Long? = null
     private var searchTask: CompletableFuture<*>? = null
@@ -141,8 +152,9 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
         return true
     }
 
-    fun search(text: String) {
-        if (query == text) return
+    fun search(text: String, documentScope: GuideId? = null) {
+        if (query == text && searchScope == documentScope) return
+        searchScope = documentScope
         updateSearch(text)
     }
 
@@ -151,35 +163,47 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
         query = text
         generation++
         results = emptyList()
+        facetResultIds = emptySet()
         visibleHits = emptyList()
+        commandHits = emptyList()
         activeHit = null
         searchAt = if (text.isBlank()) null else Util.getMillis() + 125
         searching = searchAt != null
     }
 
     fun searchKey(direction: Int): Boolean {
-        if (visibleHits.isEmpty()) return searching
-        val index = visibleHits.indexOfFirst { it.key == activeHit }
-        if (direction == 0) openHit(visibleHits[index.coerceAtLeast(0)])
+        val keys = visibleHits.map { it.key } + commandHits.map { it.key }
+        if (keys.isEmpty()) return searching
+        val index = keys.indexOf(activeHit)
+        if (direction == 0) {
+            val selected = index.coerceAtLeast(0)
+            if (selected < visibleHits.size) openHit(visibleHits[selected])
+            else commandHits[selected - visibleHits.size].open()
+        }
         else {
-            val next = if (index < 0 && direction < 0) visibleHits.lastIndex
-                else (index + direction).coerceIn(0, visibleHits.lastIndex)
-            activeHit = visibleHits[next].key
-            screen.index.reveal(visibleHits[next].key)
+            val next = if (index < 0 && direction < 0) keys.lastIndex else (index + direction).coerceIn(0, keys.lastIndex)
+            activeHit = keys[next]
+            screen.index.reveal(keys[next])
         }
         return true
     }
 
     private fun openHit(hit: SearchHit) {
         val result = hit.result
-        if (hit.note != null) jumpNote(hit.note) else navigate(result.id, result.anchor)
+        if (hit.note != null) jumpNote(hit.note) else {
+            navigate(result.id, result.anchor)
+            if (document?.id == result.id && result.id.toString() == TrainingRuntime.KNOWLEDGE_DOCUMENT) {
+                PersonnelTraining.observe("knowledge_search")
+            }
+        }
     }
 
-    private fun searchNotes(snapshot: GuideLibrary, notes: List<GuideNote>, text: String): List<SearchHit> {
+    private fun searchNotes(snapshot: GuideLibrary, notes: List<GuideNote>, text: String, documentScope: GuideId?): List<SearchHit> {
         fun normalize(value: String) = Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
         val terms = normalize(text).trim().split(whitespace).filter(String::isNotBlank)
         return notes.asSequence().sortedByDescending { it.modifiedAt }.mapNotNull { note ->
             val id = GuideId.parse(note.document)
+            if (documentScope != null && id != documentScope) return@mapNotNull null
             val doc = snapshot.documents[id]?.takeIf(GuideDocument::publiclyReadable) ?: return@mapNotNull null
             val excerpt = listOf(note.body, note.excerpt, note.reference.orEmpty(), note.tags.orEmpty().joinToString(" "),
                 note.bodyMarks.orEmpty().mapNotNull { it.explanation }.joinToString(" ")).filter(String::isNotBlank)
@@ -190,7 +214,7 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             val anchor = note.anchor.orEmpty()
             val title = doc.headings.firstOrNull { it.anchor == anchor }?.title ?: doc.title
             SearchHit(GuideLibrary.Result(id, anchor, title, searchExcerpt(hit, terms)), note)
-        }.take(12).toList()
+        }.toList()
     }
 
     fun close() {
@@ -203,33 +227,15 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
     fun rememberQuery() {
         val value = query.trim()
         if (value.isEmpty()) return
-        queries.remove(value)
-        queries.addFirst(value)
-        if (queries.size > 8) queries.removeLast()
-    }
-
-    private fun makeSearchIndex(snapshot: GuideLibrary) = lazy {
-        SearchIndex(snapshot.searchEntries().map { result ->
-            val doc = snapshot.documents.getValue(result.id)
-            val dept = doc.metadata["department"]?.toString().orEmpty()
-            val category = when {
-                result.anchor.isEmpty() -> "document"
-                result.anchor in doc.graphs -> "graph"
-                else -> "section"
-            }
-            val aliases = (doc.metadata["aliases"] as? List<*>)?.filterIsInstance<String>().orEmpty()
-            val ids = listOf(result.id.toString()) + doc.indexes.filter { it.destination.anchor.orEmpty() == result.anchor }
-                .map { it.key.target.toString() }
-            SearchIndex.Entry(result, result.title.ifBlank { result.id.toString() }, ids,
-                aliases, dept, listOfNotNull(category, doc.metadata["knowledge_level"]?.toString()))
-        })
+        personalWorkspace.edit { it.copy(queries = (listOf(value) + it.queries.filterNot(value::equals)).take(8)) }
     }
 
     fun poll(visible: Boolean): Boolean {
-        val reloaded = GuideResources.library !== library
+        val build = GuideResources.latestBuild
+        val reloaded = sourceBuild !== build
         if (reloaded) {
+            sourceBuild = build
             library = GuideResources.library
-            searchIndex = makeSearchIndex(library)
             measured.clear()
             navigation = navigationGroups()
             materialBlocks = null
@@ -238,8 +244,21 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             if (comparePane == null) screen.refreshGuideIndex()
         }
         if (!visible) return reloaded
-        val privateNotesChanged = GuidePrivateNotes.all() !== knownNotes || notesLoading != GuidePrivateNotes.loading()
-        if (privateNotesChanged) annotationsChanged()
+        val nextRevision = personalWorkspace.revision()
+        if (personalRevision != nextRevision) {
+            personalRevision = nextRevision
+            if (comparePane == null && (listMode != ListMode.TREE || screen.commandSearch && query.isBlank()))
+                screen.refreshGuideIndex()
+        }
+        val privateNotesChanged = GuidePrivateNotes.all(personalWorkspace) !== knownNotes ||
+            notesLoading != GuidePrivateNotes.loading(personalWorkspace)
+        if (privateNotesChanged) {
+            annotationsChanged()
+            if (query.isNotBlank()) {
+                updateSearch(query)
+                if (comparePane == null) screen.refreshGuideIndex()
+            }
+        }
         val latest = screen.guideReadings()
         val recipeChanged = recipeBlocks?.let { it.first !== registeredRecipe() } ?: false
         val contrast = UiPreferences.configured().highContrast()
@@ -254,34 +273,46 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             searchAt = null
             val ticket = generation
             val snapshot = library
-            val labels = searchIndex
             val text = query
-            val notes = GuidePrivateNotes.all()
+            val notes = GuidePrivateNotes.all(personalWorkspace)
+            val documentScope = searchScope
+            val allowed = documentScope?.let(::setOf) ?: if (filters.isEmpty()) null else {
+                facets()
+                FacetedSearch(facetEntries).results(filters).mapTo(hashSetOf()) { it.id }
+            }
             val client = Minecraft.getInstance()
             val task = CompletableFuture.supplyAsync({
-                val personal = searchNotes(snapshot, notes, text)
-                val exact = snapshot.searchExact(text, 30 - personal.size)
+                val notesMatched = searchNotes(snapshot, notes, text, documentScope)
+                val personal = notesMatched.asSequence()
+                    .filter { allowed == null || it.result.id in allowed }.take(12).toList()
+                val exact = snapshot.searchExact(text, 30 - personal.size, allowed)
                 fun combine(public: List<GuideLibrary.Result>): List<SearchHit> {
-                    val hits = public.distinctBy { it.id to it.anchor }.take(30 - personal.size).map { SearchHit(it) }
+                    val hits = public.asSequence().distinctBy { it.id to it.anchor }
+                        .take(30 - personal.size).map { SearchHit(it) }.toList()
                     return hits.take(3) + personal + hits.drop(3)
                 }
                 val early = combine(exact)
-                if (early.size < 30 && early.isNotEmpty()) client.execute {
+                if (early.isNotEmpty()) client.execute {
                     if (ticket == generation && searching && comparePane == null) {
                         results = early
                         screen.refreshGuideIndex()
                     }
                 }
-                if (early.size == 30) early else {
-                    val more = labels.value.search(text).map { it.value() }
-                    val corrected = if (exact.isEmpty() && personal.isEmpty() && more.isEmpty()) snapshot.search(text) else emptyList()
-                    combine(exact + more + corrected)
-                }
+                val registered = EngineeringCatalog.archiveByNumber(Normalizer.normalize(text.trim(), Normalizer.Form.NFKC))
+                    ?.let { GuideDestination(GuideId.parse(it.document)) }
+                val public = snapshot.searchPublic(text, 30 - personal.size, allowed, registered)
+                val hits = combine(public.hits)
+                val documents = public.matchingDocuments.filterTo(mutableSetOf()) { documentScope == null || it == documentScope }
+                notesMatched.mapTo(documents) { it.result.id }
+                hits to documents
             }, Util.backgroundExecutor())
             searchTask = task
             task.whenCompleteAsync({ matches, error ->
                 if (ticket == generation) {
-                    if (error == null) results = matches
+                    if (error == null) {
+                        results = matches.first
+                        facetResultIds = matches.second
+                    }
                     searching = false
                     if (comparePane == null) screen.refreshGuideIndex()
                 }
@@ -299,11 +330,12 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
     private data class FacetInputs(val library: GuideLibrary, val favorites: List<String>, val notes: List<GuideNote>)
     private var facetInputs: FacetInputs? = null
     private var facetHits: List<SearchHit>? = null
+    private var facetDocuments: Set<GuideId> = emptySet()
     private var facetEntries = emptyList<FacetedSearch.Entry<GuideDocument>>()
     private var facetModel: ArchiveFacets<GuideDocument>? = null
 
     private fun facets(): ArchiveFacets<GuideDocument> {
-        val inputs = FacetInputs(library, Config.knowledgeFavorites(), GuidePrivateNotes.all())
+        val inputs = FacetInputs(library, personalWorkspace.state().favorites, GuidePrivateNotes.all(personalWorkspace))
         if (inputs != facetInputs) {
             facetInputs = inputs
             val favorites = inputs.favorites.mapTo(hashSetOf()) { it.substringBefore('#') }
@@ -316,35 +348,70 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             facetModel = null
         }
         val hits = results.takeIf { query.isNotBlank() }
-        if (facetHits === hits) facetModel?.let { return it }
+        if (facetHits === hits && facetDocuments === facetResultIds) facetModel?.let { return it }
         facetHits = hits
-        val resultIds = results.mapTo(hashSetOf()) { it.result.id }
-        val queried = if (hits == null) facetEntries else facetEntries.filter { it.value().id in resultIds }
-        return ArchiveFacets(facetEntries, queried, { ArchiveFacets.describeDocument(it) }) { Component.literal(it.title) }
+        facetDocuments = facetResultIds
+        val queried = if (hits == null) facetEntries else {
+            val ids = results.mapTo(facetResultIds.toHashSet()) { it.result.id }
+            facetEntries.filter { it.value().id in ids }
+        }
+        val terms = query.trim().split(whitespace).filter { it.isNotEmpty() }
+        val hitsByDocument = results.filter { it.note == null }.groupBy { it.result.id }
+        return ArchiveFacets(facetEntries, queried, { ArchiveFacets.describeDocument(it) }, terms) { doc ->
+            val hit = hitsByDocument[doc.id]?.firstOrNull()?.result
+            val excerpt = hit?.excerpt?.takeIf { it.isNotBlank() }
+                ?: (doc.metadata["summary"] as? String)?.takeIf { it.isNotBlank() }
+                ?: (doc.metadata["subtitle"] as? String)?.takeIf { it.isNotBlank() }
+                ?: library.preview(GuideDestination(doc.id, null))?.excerpt?.takeIf { it.isNotBlank() }
+                ?: doc.body.asSequence().filter { it.kind == GuideKind.PARAGRAPH }
+                    .map(GuideNode::plainText).firstOrNull { it.isNotBlank() }?.take(190).orEmpty()
+            val department = doc.metadata["department"]?.toString()?.substringAfter(':')?.let(BrandRegistry::find)
+            val number = (doc.metadata["archive"] as? String)?.takeIf { it.isNotBlank() } ?: doc.id.toString()
+            ArchiveFacets.Card(Component.literal(doc.title), number, Component.literal(excerpt),
+                department?.label() ?: text("document"), ArchiveFacets.text("public_access"),
+                { navigate(doc.id, hit?.anchor.orEmpty()) })
+        }
             .also { facetModel = it }
+    }
+
+    private fun applyFilters(next: Set<Facet>) {
+        filters = next
+        if (query.isNotBlank()) updateSearch(query)
+        screen.refreshGuideIndex()
     }
 
     fun index(): List<Block> = buildList {
         val pane = screen.index
-        val facets = facets()
-        val visible = facets.search.results(filters).mapTo(hashSetOf()) { it.id }
-        if (!screen.commandSearch && query.isBlank()) add(navigationRow(pane, "notebook", text("notes.workspace"),
+        val documentScope = searchScope
+        val facets = if (documentScope == null) facets() else null
+        val visible = facets?.search?.results(filters)?.mapTo(hashSetOf()) { it.id } ?: setOfNotNull(documentScope)
+        if (documentScope == null && !screen.commandSearch && query.isBlank()) add(navigationRow(pane, "notebook", text("notes.workspace"),
             0, icon = "ukn_document", run = ::openNotebook))
-        if (!facets.isEmpty || filters.isNotEmpty()) add(navigationRow(pane, "facets", ArchiveFacets.text("open", filters.size),
-            0, { filters.isNotEmpty() }, "ukn_settings") {
-            facets.open(filters) { filters = it; screen.refreshGuideIndex() }
-        })
-        for (facet in filters) add(navigationRow(pane, facet, ArchiveFacets.text("remove", facets.describe(facet).name), 0) {
-            filters = filters - facet
-            screen.refreshGuideIndex()
-        })
-        if (filters.isNotEmpty()) add(navigationRow(pane, "facets-reset", ArchiveFacets.text("clear"), 0) {
-            filters = emptySet()
-            screen.refreshGuideIndex()
-        })
+        if (documentScope == null && !screen.commandSearch && query.isBlank() && listMode == ListMode.TREE) {
+            val declaration = library.documents[HumanisticDeclarationOpening.DOCUMENT]?.takeIf { it.publiclyReadable }
+            if (declaration != null) add(navigationRow(pane, "humanistic-declaration", Component.literal(declaration.title),
+                0, { document?.id == declaration.id }, "ukn_document") { navigate(declaration.id, "") })
+            val history = library.documents[WORLDVIEW_INDEX]?.takeIf { it.publiclyReadable }
+            if (history != null) add(navigationRow(pane, "worldview-index", Component.literal(history.title),
+                0, { document?.id == history.id }, "ukn_document") { navigate(history.id, "") })
+        }
+        if (facets != null) {
+            if (!facets.isEmpty || filters.isNotEmpty()) add(navigationRow(pane, "facets", ArchiveFacets.text("open", filters.size),
+                0, { filters.isNotEmpty() }, "ukn_settings") {
+                facets.open(filters, ::applyFilters)
+            })
+            for (facet in filters) add(navigationRow(pane, facet, ArchiveFacets.text("remove", facets.describe(facet).name), 0) {
+                applyFilters(filters - facet)
+            })
+            if (filters.isNotEmpty()) add(navigationRow(pane, "facets-reset", ArchiveFacets.text("clear"), 0) {
+                applyFilters(emptySet())
+            })
+        }
         val controls = size
         if (query.isNotBlank()) {
-            visibleHits = results.filter { it.result.id in visible }
+            commandHits = if (documentScope == null && screen.commandSearch) screen.workspaceHits(query) else emptyList()
+            val scope = if (documentScope == null && screen.commandSearch) screen.workspaceScope(query) else null
+            visibleHits = if (scope == null) results.filter { it.result.id in visible } else emptyList()
             val terms = query.trim().split(whitespace)
             for (hit in visibleHits) {
                 val result = hit.result
@@ -354,15 +421,22 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
                     else department?.label()?.string ?: text("document").string
                 add(navigationRow(pane, hit.key, highlight(result.title, terms), 0, { activeHit == hit.key },
                     if (hit.note == null) "ukn_document" else "ukn_note") { openHit(hit) })
-                val context = listOfNotNull(category, doc.metadata["knowledge_level"]?.toString(),
+                val context = listOfNotNull(category, doc.metadata["knowledge_level"]?.toString(), doc.metadata["archive"]?.toString(),
                     doc.title.takeUnless { it == result.title }, result.id.toString()).distinct().joinToString("  ·  ")
                 add(paragraph("context:${hit.key}", highlight(context, terms), pane.contentWidth, ink = D.MUTED, gap = 3))
                 if (result.excerpt.isNotBlank())
                     add(paragraph("excerpt:${hit.key}", highlight(result.excerpt, terms), pane.contentWidth, ink = D.BODY, gap = 9))
             }
-            if (visibleHits.isEmpty()) {
-                add(paragraph("query-status", if (searching) text("searching") else D.ui("no_results"), pane.contentWidth))
-                if (searching) repeat(3) { row ->
+            for (hit in commandHits) {
+                add(navigationRow(pane, hit.key, highlight(hit.label.string, terms), 0,
+                    { activeHit == hit.key }, hit.icon, run = hit.open))
+                add(paragraph("workspace:${hit.key}", highlight(hit.summary.string, terms),
+                    pane.contentWidth, ink = D.MUTED, gap = 9))
+            }
+            if (visibleHits.isEmpty() && commandHits.isEmpty()) {
+                val pending = searching && scope == null
+                add(paragraph("query-status", if (pending) text("searching") else D.ui("no_results"), pane.contentWidth))
+                if (pending) repeat(3) { row ->
                     add(Block("query-pending:$row", 28, emptyList()) { g, x, y, _, _, _ ->
                         val span = pane.contentWidth
                         D.box(g, x + 2, y + 3, span * (7 - row) / 10, 7, D.LINE, radius = 2f)
@@ -370,16 +444,21 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
                     })
                 }
             }
+        } else if (documentScope != null) {
+            library.preview(GuideDestination(documentScope))?.let {
+                add(paragraph("search-current-document", Component.literal(it.title), pane.contentWidth, ink = D.MUTED))
+            }
         } else if (screen.commandSearch) {
+            val personal = personalWorkspace.state()
             add(paragraph("search-help", text("navigation.search_filters"), pane.contentWidth, ink = D.MUTED, gap = 12))
-            if (queries.isNotEmpty()) add(paragraph("search-history", text("navigation.search_history"), pane.contentWidth, ink = D.GOLD))
-            for (entry in queries) {
+            if (personal.queries.isNotEmpty()) add(paragraph("search-history", text("navigation.search_history"), pane.contentWidth, ink = D.GOLD))
+            for (entry in personal.queries) {
                 add(navigationRow(pane, "query:$entry", Component.literal(entry), 0) {
                     screen.setGuideQuery(entry)
                 })
             }
-            if (Config.knowledgeHistory().isNotEmpty()) add(paragraph("recent", text("selector.history"), pane.contentWidth, ink = D.GOLD))
-            for (raw in Config.knowledgeHistory().take(7)) {
+            if (personal.recent.isNotEmpty()) add(paragraph("recent", text("selector.history"), pane.contentWidth, ink = D.GOLD))
+            for (raw in personal.recent.take(7)) {
                 val id = runCatching { GuideId.parse(raw.substringBefore('#')) }.getOrNull() ?: continue
                 val anchor = raw.substringAfter('#', "")
                 val dest = GuideDestination(id, anchor.ifEmpty { null })
@@ -388,7 +467,7 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             }
         } else if (listMode != ListMode.TREE) {
             val favorites = listMode == ListMode.FAVORITES
-            val entries = if (favorites) Config.knowledgeFavorites().asReversed() else Config.knowledgeHistory()
+            val entries = personalWorkspace.state().let { if (favorites) it.favorites.asReversed() else it.recent }
             val mode = if (favorites) "favorites" else "history"
             add(navigationRow(pane, "tree", Component.literal("‹  ").append(text("selector.$mode")), 0) {
                 listMode = ListMode.TREE
@@ -432,14 +511,12 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
 
     private fun openDocumentMenu(doc: GuideDocument) {
         val target = GuideDestination(doc.id, null)
-        val favorite = target.toString() in Config.knowledgeFavorites()
+        val favorite = target.toString() in personalWorkspace.state().favorites
         screen.openViewMenu(Component.literal(doc.title), listOf(
             text("document") to { navigate(doc.id, "") },
             text("navigation.compare") to { screen.openComparedDocument(doc.id) },
             text(if (favorite) "selector.remove_favorite" else "selector.add_favorite") to {
-                val favorites = Config.knowledgeFavorites()
-                Config.knowledgeFavorites(if (favorite) favorites.filterNot { it == target.toString() }
-                    else (favorites + target.toString()).takeLast(128))
+                personalWorkspace.toggleFavorite(target.toString())
                 screen.refreshGuideIndex()
             }))
     }
@@ -457,32 +534,22 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
         return output.append(source.substring(end))
     }
 
+    private val collapsedInspector = mutableSetOf("notes", "related", "metadata")
+
     fun contents(): List<Block> = buildList {
         val doc = document ?: return@buildList
         val pane = screen.contents
-        add(navigationRow(pane, "notebook", text("notes.workspace"), 0, icon = "ukn_document", run = ::openNotebook))
-        val notes = GuidePrivateNotes.forDocument(doc.id.toString())
-        if (GuidePrivateNotes.loading()) {
-            val span = pane.contentWidth
-            add(Block("notes-pending", D.CONTROL * 2, emptyList()) { g, x, y, _, _, _ ->
-                g.fill(x + 5, y + 7, x + span * 3 / 5, y + 13, D.LINE)
-                g.fill(x + 5, y + 7 + D.CONTROL, x + span * 4 / 5, y + 13 + D.CONTROL, D.LINE)
+        fun group(id: String, key: String, body: () -> Unit) {
+            val expanded = id !in collapsedInspector
+            val actionId = "inspector:$id"
+            val spring = branchMotion.getOrPut(actionId) { Spring(Spring.INDICATOR, if (expanded) 1f else 0f) }
+            val target = if (expanded) 1f else 0f
+            if (spring.target() != target) spring.setTarget(target, D.now())
+            add(navigationRow(pane, actionId, text(key), 0, branch = spring) {
+                if (!collapsedInspector.add(id)) collapsedInspector.remove(id)
+                screen.refreshGuideContents()
             })
-        }
-        if (notes.isNotEmpty()) {
-            val selection = screen.main.selectedBlocks().mapTo(hashSetOf()) { it.id }
-            val current = notes.any { noteLocations[it.id] in selection }
-            add(paragraph("private", text(if (current) "navigation.selected_notes" else "notes.title"), pane.contentWidth, ink = D.GOLD))
-            for (note in notes.sortedByDescending { noteLocations[it.id] in selection }) {
-                val body = note.body.ifBlank { note.excerpt }.lineSequence().firstOrNull().orEmpty()
-                val label = if (noteLocations[note.id] == null) text("notes.orphan").copy().append(" · $body")
-                    else Component.literal(body)
-                val row = navigationRow(pane, "private:${note.id}", label, 0, icon = "ukn_note") {
-                    if (!screen.revealGuideAnnotation(noteLocations[note.id] ?: note.id)) editNote(note, true)
-                }
-                row.actions.single().context = { editNote(note, noteLocations[note.id] == null) }
-                add(row)
-            }
+            if (expanded) body()
         }
         add(paragraph("toc", text("navigation.contents"), pane.contentWidth, ink = D.MUTED, gap = 8))
         for (heading in doc.headings) {
@@ -490,24 +557,51 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             add(navigationRow(pane, heading.anchor, Component.literal(heading.title),
                 (heading.level - 2).coerceIn(0, 2), { heading.anchor == currentHeading }) { screen.jumpGuideHeading(heading.anchor) })
         }
+        group("notes", "notes.title") {
+            add(navigationRow(pane, "notebook", text("notes.workspace"), 0, icon = "ukn_document", run = ::openNotebook))
+            val notes = GuidePrivateNotes.forDocument(doc.id.toString(), personalWorkspace)
+            if (GuidePrivateNotes.loading(personalWorkspace)) {
+                val span = pane.contentWidth
+                add(Block("notes-pending", D.CONTROL * 2, emptyList()) { g, x, y, _, _, _ ->
+                    g.fill(x + 5, y + 7, x + span * 3 / 5, y + 13, D.LINE)
+                    g.fill(x + 5, y + 7 + D.CONTROL, x + span * 4 / 5, y + 13 + D.CONTROL, D.LINE)
+                })
+            }
+            if (notes.isNotEmpty()) {
+                val selection = screen.main.selectedBlocks().mapTo(hashSetOf()) { it.id }
+                val current = notes.any { noteLocations[it.id] in selection }
+                add(paragraph("private", text(if (current) "navigation.selected_notes" else "notes.title"), pane.contentWidth, ink = D.GOLD))
+                for (note in notes.sortedByDescending { noteLocations[it.id] in selection }) {
+                    val body = note.body.ifBlank { note.excerpt }.lineSequence().firstOrNull().orEmpty()
+                    val label = if (noteLocations[note.id] == null) text("notes.orphan").copy().append(" · $body")
+                        else Component.literal(body)
+                    val row = navigationRow(pane, "private:${note.id}", label, 0, icon = "ukn_note") {
+                        if (!screen.revealGuideAnnotation(noteLocations[note.id] ?: note.id)) editNote(note, true)
+                    }
+                    row.actions.single().context = { editNote(note, noteLocations[note.id] == null) }
+                    add(row)
+                }
+            }
+        }
         val backlinks = library.backlinks(SemanticObjectRef(ResourceReference.Type.DOCUMENT, doc.id))
             .map { it.source }.distinct().filter { it.document != doc.id && library.canOpen(it) }
-        if (backlinks.isNotEmpty()) add(paragraph("backlinks", text("connections.backlinks"), pane.contentWidth, ink = D.MUTED))
-        for (dest in backlinks) {
-            val label = library.documents.getValue(dest.document).title
-            add(navigationRow(pane, dest, Component.literal(label), 0) { navigate(dest.document, dest.anchor.orEmpty()) })
-        }
-        val related = library.relationsFrom(doc.id).filter { library.canOpen(it.destination) }
-            .distinctBy { it.destination }
-        for ((dependency, entries) in related.groupBy { it.kind == GuideRelation.PREREQUISITE }) {
-            add(paragraph("related:$dependency", text(if (dependency) "navigation.dependencies" else "navigation.related"),
-                pane.contentWidth, ink = D.MUTED))
-            for (entry in entries) {
-                val dest = entry.destination
-                val title = library.preview(dest)?.title ?: library.documents.getValue(dest.document).title
-                add(navigationRow(pane, "related:$dest", Component.literal(title), 0, icon = "ukn_document") {
-                    navigate(dest.document, dest.anchor.orEmpty())
-                })
+        val related = library.relationsFrom(doc.id).filter { library.canOpen(it.destination) }.distinctBy { it.destination }
+        if (backlinks.isNotEmpty() || related.isNotEmpty()) group("related", "navigation.related") {
+            if (backlinks.isNotEmpty()) add(paragraph("backlinks", text("connections.backlinks"), pane.contentWidth, ink = D.MUTED))
+            for (dest in backlinks) {
+                val label = library.documents.getValue(dest.document).title
+                add(navigationRow(pane, dest, Component.literal(label), 0) { navigate(dest.document, dest.anchor.orEmpty()) })
+            }
+            for ((dependency, entries) in related.groupBy { it.kind == GuideRelation.PREREQUISITE }) {
+                add(paragraph("related:$dependency", text(if (dependency) "navigation.dependencies" else "navigation.related"),
+                    pane.contentWidth, ink = D.MUTED))
+                for (entry in entries) {
+                    val dest = entry.destination
+                    val title = library.preview(dest)?.title ?: library.documents.getValue(dest.document).title
+                    add(navigationRow(pane, "related:$dest", Component.literal(title), 0, icon = "ukn_document") {
+                        navigate(dest.document, dest.anchor.orEmpty())
+                    })
+                }
             }
         }
         if (doc.graphs.isNotEmpty()) {
@@ -523,25 +617,37 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
                 ForgeHooksClient.pushGuiLayer(Minecraft.getInstance(), GuideRevisionScreen(previous, doc))
             })
         }
-        add(paragraph("document-metadata", text("navigation.metadata"), pane.contentWidth, ink = D.MUTED))
-        add(paragraph(null, Component.literal(doc.id.toString()), pane.contentWidth))
-        for (entry in ArchiveFacets.documentFacets(doc)) {
-            val label = ArchiveFacets.describeDocument(entry).name
-            add(paragraph("metadata:$entry", ArchiveFacets.text("dimension.${entry.dimension()}").copy()
-                .append("  ·  ").append(label), pane.contentWidth, ink = D.MUTED))
+        group("metadata", "navigation.metadata") {
+            add(paragraph(null, Component.literal(doc.id.toString()), pane.contentWidth))
+            for (entry in ArchiveFacets.documentFacets(doc)) {
+                val label = ArchiveFacets.describeDocument(entry).name
+                add(paragraph("metadata:$entry", ArchiveFacets.text("dimension.${entry.dimension()}").copy()
+                    .append("  ·  ").append(label), pane.contentWidth, ink = D.MUTED))
+            }
         }
     }
 
     fun trackSection() {
-        val active = document?.headings?.lastOrNull { it.level <= 4 && screen.main.isPast(it.anchor) }?.anchor
+        val active = document?.let { doc ->
+            doc.headings.lastOrNull {
+                it.level <= 4 && screen.main.isPast(HumanisticDeclarationOpening.readingAnchor(doc.id, it.anchor))
+            }?.anchor
+        }
         if (active == currentHeading) return
         currentHeading = active
-        if (active != null) screen.contents.reveal(active)
+        if (active != null && !screen.contents.isFocused) screen.contents.reveal(active)
     }
 
     private fun navigate(id: GuideId, anchor: String) {
         if (comparePane == null) screen.openGuideDocument(id, anchor) else screen.openComparedDocument(id, anchor)
         if (anchor.isNotEmpty() && document?.id == id) openAdvanced(anchor)
+    }
+
+    fun isTrainingDocument() = document?.id?.toString() == TrainingRuntime.KNOWLEDGE_DOCUMENT
+
+    fun trainingAction(step: String): ResearchArea? {
+        if (!isTrainingDocument()) return null
+        return reader.actionBounds { it.trainingStep == step }
     }
 
     private fun navigationRow(pane: ArchivePane, id: Any, label: Component, depth: Int,
@@ -595,7 +701,7 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
         val authoredMargins = doc.body.asSequence().flatMap(::walk)
             .filter { it.component == GuideCompiler.ANNOTATION && argument(it, "placement") == "margin" }
             .groupBy { argument(it, "target").removePrefix("#").ifBlank { null } }
-        val notes = GuidePrivateNotes.forDocument(doc.id.toString())
+        val notes = GuidePrivateNotes.forDocument(doc.id.toString(), personalWorkspace)
         personalMarks = notes.associateBy(::privateMark)
         val noteNodes = mutableMapOf<Any, MutableList<GuideNote>>()
         val noteRanges = java.util.IdentityHashMap<GuideNode, MutableList<Pair<IntRange, GuideNote>>>()
@@ -673,7 +779,9 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
         val leading = Config.knowledgeLineSpacing()
         val theme = DEFAULT_THEME.overlay(library.textTheme(doc, highContrast))
         val values = listOf("stellar.reserve", "stellar.batches", "stellar.parallel", "stellar.research", "stellar.state", "stellar.running")
-            .mapNotNull { field -> reading(field)?.let { field to it } }.toMap()
+            .mapNotNull { field -> reading(field)?.let { field to it } }.toMap() +
+            if (doc.id.namespace == "gt_shanhai" && doc.id.path.startsWith("guixu"))
+                com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuArchiveReadouts.knowledgeValues else emptyMap()
         val locale = numberLocale()
         val unavailable = text("unavailable").string
         if (staticWidth != dataWidth) {
@@ -720,8 +828,20 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             fun center(from: Int, blockWidth: Int) {
                 for (i in from until size) this[i].left = (fullWidth - marginWidth - blockWidth) / 2
             }
+            fun declarationControls() {
+                if (doc.id != HumanisticDeclarationOpening.DOCUMENT || comparePane != null) return
+                val enabled = Config.declarationAutoplay()
+                add(control(reader, "declaration-replay", HumanisticDeclarationOpening.text("opening_replay"),
+                    width = coverWidth, run = screen::replayDeclarationOpening))
+                add(control(reader, "declaration-autoplay", HumanisticDeclarationOpening.text(
+                    if (enabled) "opening_auto_on" else "opening_auto_off"), enabled, coverWidth) {
+                    Config.setDeclarationAutoplay(!enabled)
+                    refreshBody()
+                })
+            }
             if (doc.body.none { it.component?.toString() == "ukn:archive-header" }) {
                 add(header(doc, "archive-header:${doc.id}", coverWidth))
+                declarationControls()
                 views(doc, coverWidth)?.let(::add)
             }
             attach(0, null, blockWidth = coverWidth)
@@ -810,6 +930,7 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
                     GuideKind.COMPONENT -> when (component) {
                         "ukn:archive-header" -> {
                             add(header(doc, id, blockWidth))
+                            declarationControls()
                             views(doc, blockWidth)?.let(::add)
                         }
                         "uge:callout" -> {
@@ -850,6 +971,13 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
                             if (registeredRecipe() != null) add(control(reader, id, text("capture.title"), width = blockWidth) { openAdvanced(id) })
                             else add(paragraph(id, text("capture.unavailable"), blockWidth, ink = D.MUTED))
                         }
+                        "gt_shanhai:structure-preview" -> {
+                            com.dishanhai.gt_shanhai.client.guide.GuideStructureScreen.definition(argument(node, "machine"))?.let { definition ->
+                                add(control(reader, id, Component.translatable("gt_shanhai.guixu.archive.structure_preview"), width = blockWidth) {
+                                    com.dishanhai.gt_shanhai.client.guide.GuideStructureScreen.open(definition)
+                                })
+                            }
+                        }
                         "gt_shanhai:engineering" -> {
                             val view = argument(node, "view")
                             if (view == "materials") addAll(materialBlocks ?: materials(blockWidth).also { materialBlocks = it })
@@ -860,8 +988,11 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
                             }
                             else {
                                 val action = screen.guideView(view)
-                                if (action != null) add(control(reader, id, text("view.$view"), width = blockWidth, run = action))
-                                else if (view == "records" || view == "research") add(paragraph(id, text("onsite"), blockWidth, ink = D.MUTED))
+                                val label = if (view == "guixu_memorial")
+                                    Component.translatable("gt_shanhai.guixu.memorial.title") else text("view.$view")
+                                if (action != null) add(control(reader, id, label, width = blockWidth, run = action))
+                                else if (view in setOf("records", "research", "orientation"))
+                                    add(paragraph(id, text("onsite"), blockWidth, ink = D.MUTED))
                             }
                         }
                         else -> node.children.forEach { renderChild(it) }
@@ -893,18 +1024,19 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
 
     fun openNotebook() {
         ForgeHooksClient.pushGuiLayer(Minecraft.getInstance(), GuideNotebookScreen(::jumpNote,
-            { screen.openGuideDocument(it.document, it.anchor.orEmpty()) }, ::annotationsChanged))
+            { screen.openGuideDocument(it.document, it.anchor.orEmpty()) }, ::annotationsChanged, workspace = personalWorkspace))
     }
 
     private fun jumpNote(note: GuideNote) {
         val id = GuideId.parse(note.document)
-        if (comparePane == null) screen.openGuideDocument(id, note.anchor.orEmpty()) else screen.openComparedDocument(id, note.anchor.orEmpty())
+        val anchor = note.anchor?.takeIf { library.canOpen(GuideDestination(id, it)) }.orEmpty()
+        if (comparePane == null) screen.openGuideDocument(id, anchor) else screen.openComparedDocument(id, anchor)
         if (selected == id) reader.jumpTo(noteLocations[note.id] ?: note.id)
     }
 
     private fun annotationsChanged() {
-        knownNotes = GuidePrivateNotes.all()
-        notesLoading = GuidePrivateNotes.loading()
+        knownNotes = GuidePrivateNotes.all(personalWorkspace)
+        notesLoading = GuidePrivateNotes.loading(personalWorkspace)
         if (query.isNotBlank()) updateSearch(query)
         refreshBody()
         screen.refreshGuideIndex()
@@ -977,7 +1109,8 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             body = "", type = type, reference = reference)).copy(document = doc.id.toString(), anchor = anchor,
             node = null, quote = null, revision = documentRevision(doc), ranges = ranges.takeIf { it.isNotEmpty() })
         if (prior == null && type != GuideNoteType.NOTE && type != GuideNoteType.REFERENCE) {
-            GuidePrivateNotes.update(note, false) { saved ->
+            GuidePrivateNotes.update(note, false, personalWorkspace) { saved ->
+                if (NexusPersonalWorkspace.current().scope != personalWorkspace.scope) return@update
                 if (saved) annotationsChanged()
                 else Minecraft.getInstance().player?.displayClientMessage(text("notes.error"), true)
             }
@@ -990,12 +1123,12 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             if (!orphan) null else { {
                 reassociating = note
                 Minecraft.getInstance().player?.displayClientMessage(text("notes.select"), true)
-            } }))
+            } }, workspace = personalWorkspace))
     }
 
     internal fun resumeDraft() {
         val doc = document ?: return
-        GuideNoteEditor.resume(doc.id.toString(), ::annotationsChanged)?.let {
+        GuideNoteEditor.resume(doc.id.toString(), ::annotationsChanged, personalWorkspace)?.let {
             ForgeHooksClient.pushGuiLayer(Minecraft.getInstance(), it)
         }
     }
@@ -1028,8 +1161,9 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
     private fun header(document: GuideDocument, id: Any, width: Int): Block {
         val department = BrandRegistry.find(document.metadata["department"]?.toString()?.substringAfter(':').orEmpty())
             ?: BrandRegistry.GROUP
+        val declaration = document.id == HumanisticDeclarationOpening.DOCUMENT
         val iconId = document.metadata["icon"]?.toString()?.let(ResourceLocation::tryParse)
-            ?: screen.controller.itemKey.takeIf { document.id == StellarEngineeringArchive.STAR_LIFTER }
+            ?: screen.controller?.itemKey?.takeIf { document.id == StellarEngineeringArchive.STAR_LIFTER }
         val icon = iconId?.let(ForgeRegistries.ITEMS::getValue)?.defaultInstance?.takeUnless { it.isEmpty }
         val cover = document.metadata["cover"]?.toString()?.let(ResourceLocation::tryParse)?.takeIf {
             it.path.startsWith("textures/") && it.path.endsWith(".png") && Minecraft.getInstance().resourceManager.getResource(it).isPresent
@@ -1042,10 +1176,13 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
         val expanded = mode == ArchiveLayout.Cover.EXPANDED
         val budget = ArchiveLayout.coverBudget(reader.height, mode)
         val coverWidth = if (compact) 0 else minOf((width * .37f).roundToInt(), budget * 2)
-        val textLeft = if (icon == null) 10 else 39
+        val textLeft = if (icon == null && !declaration) 10 else 39
         val textWidth = (width - textLeft - coverWidth - 8).coerceAtLeast(1)
-        val titleScale = (if (compact) D.BODY_SIZE * 1.8f else D.COVER_SIZE) * readingScale / font.lineHeight
-        val title = font.split(Component.literal(document.title), (textWidth / titleScale).toInt().coerceAtLeast(1))
+        val preferredTitleScale = (if (compact) D.BODY_SIZE * 1.8f else D.COVER_SIZE) * readingScale / font.lineHeight
+        val titleText = Component.literal(document.title)
+        val titleScale = if (declaration) (textWidth.toFloat() / font.width(titleText).coerceAtLeast(1))
+            .coerceIn(preferredTitleScale * .8f, preferredTitleScale) else preferredTitleScale
+        val title = font.split(titleText, (textWidth / titleScale).toInt().coerceAtLeast(1))
         val tag = document.metadata["subtitle"]?.toString().orEmpty()
         val code = document.metadata["designation"]?.toString().orEmpty()
         val fields = listOfNotNull(document.metadata["archive"], document.metadata["revision"], document.metadata["knowledge_level"])
@@ -1056,9 +1193,13 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
         }
         val nameHeight = ceil(title.size * font.lineHeight * titleScale).toInt()
         val titleTop = if (compact) 7 else if (expanded) 23 else 16
-        val showCode = !compact && code.isNotEmpty()
-        val showTag = !compact && tag.isNotEmpty()
-        val metadataTop = titleTop + nameHeight + 3 + (if (showCode) 10 else 0) + (if (showTag) 11 else 0)
+        val showCode = (!compact || declaration) && code.isNotEmpty()
+        val showTag = (!compact || declaration) && tag.isNotEmpty()
+        val designationLines = if (declaration && showCode) font.split(Component.literal(code), textWidth) else emptyList()
+        val tagLines = if (declaration && showTag) font.split(Component.literal(tag), textWidth) else emptyList()
+        val codeHeight = if (showCode) 10 * designationLines.size.coerceAtLeast(1) else 0
+        val tagHeight = if (showTag) 11 * tagLines.size.coerceAtLeast(1) else 0
+        val metadataTop = titleTop + nameHeight + 3 + codeHeight + tagHeight
         val details = if (document.id in expandedMetadata) {
             val values = listOfNotNull(document.metadata["organization"]?.toString(), department.label().string,
                 document.metadata["updated"]?.toString() ?: document.metadata["updated_at"]?.toString(),
@@ -1067,7 +1208,10 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             font.split(label, (width - textLeft - 16).coerceAtLeast(1)).take(4)
         } else emptyList()
         val baseHeight = maxOf(metadataTop + 19, if (expanded) budget else if (compact) 0 else minOf(budget, 76))
-        val lineY = baseHeight + if (details.isEmpty()) 0 else details.size * (font.lineHeight + 2) + 7
+        val quote = if (declaration) font.split(Component.translatable("gt_shanhai.humanistic.message.future.short"),
+            (width - textLeft - 16).coerceAtLeast(1)) else emptyList()
+        val quoteTop = baseHeight + if (details.isEmpty()) 0 else details.size * (font.lineHeight + 2) + 7
+        val lineY = quoteTop + if (quote.isEmpty()) 0 else quote.size * (font.lineHeight + 2) + 6
         coverHeight = lineY
         val hue = when (style) {
             Cover.OBSERVATION, Cover.IMAGINARY -> D.VIOLET
@@ -1081,18 +1225,47 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
         ).onEach { it.tooltip = true }
         val showMetadata = Action("cover-metadata", text("navigation.metadata"), textLeft, metadataTop - 3,
             (textWidth - if (coverWidth == 0) 0 else 8).coerceAtLeast(1), 16) {
-            if (!expandedMetadata.add(document.id)) expandedMetadata.remove(document.id)
+            val opened = expandedMetadata.add(document.id)
+            if (!opened) expandedMetadata.remove(document.id)
             refreshBody()
-        }.also { it.tooltip = true }
-        return Block(id, lineY + 4, preview + showMetadata) { g, x, y, mx, my, now ->
+            if (opened && document.id.toString() == TrainingRuntime.KNOWLEDGE_DOCUMENT) {
+                PersonnelTraining.observe("knowledge_expand")
+            }
+        }.also {
+            it.tooltip = true
+            if (document.id.toString() == TrainingRuntime.KNOWLEDGE_DOCUMENT) it.trainingStep = "knowledge_expand"
+        }
+        var coverStarted: Long? = null
+        val blockId = if (declaration) HumanisticDeclarationOpening.COVER_BLOCK else id
+        return Block(blockId, lineY + 4, preview + showMetadata) { g, x, y, mx, my, now ->
             val collapse = coverCollapse
             val secondary = (1 - collapse * 1.6f).coerceAtLeast(0f)
             g.fillGradient(x, y, x + width, y + lineY, D.alpha(0xff172a3e.toInt(), .95f * secondary),
                 D.alpha(D.SPACE, .45f * secondary))
+            if (declaration && secondary > 0f && Config.ArchiveEffect.VECTOR.enabled()) {
+                val clip = screen.nexusClip(reader)
+                val left = maxOf(x, clip?.x()?.toInt() ?: x)
+                val right = minOf(x + width, clip?.right()?.toInt() ?: x + width)
+                val top = maxOf(y, reader.y, clip?.y()?.toInt() ?: y)
+                val bottom = minOf(y + lineY, reader.y + reader.height, clip?.bottom()?.toInt() ?: y + lineY)
+                if (right > left && bottom > top) {
+                    GuideResources.vector(HumanisticDeclarationOpening.ART)?.let { art ->
+                        val started = coverStarted ?: now.also { coverStarted = it }
+                        val end = art.duration().takeIf(Double::isFinite) ?: 1.7
+                        val time = if (screen.reducedMotion()) end else ((now - started) / 1000.0).coerceIn(0.0, end)
+                        val ratio = art.aspectRatio().toFloat()
+                        val artWidth = minOf(width * .52f, lineY * ratio)
+                        val artHeight = artWidth / ratio
+                        art.draw(g, time, x + width - artWidth, y + (lineY - artHeight) / 2f,
+                            artWidth, artHeight, left, top, right, bottom, DECLARATION_ART_BINDINGS)
+                    }
+                }
+            }
             g.fill(x, y, x + width, y + 1, D.alpha(hue, .72f * secondary))
             if (!compact) D.label(g, font, department.label(), x + 10, y + 5, width - coverWidth - 20,
                 D.alpha(D.MUTED, secondary), .88f)
-            if (icon != null) {
+            if (declaration) BrandClient.draw(g, department, x + 9f, y + titleTop + 1f, 23f)
+            else if (icon != null) {
                 D.box(g, x + 9, y + titleTop + 1, 23, 23, D.WELL, D.LINE)
                 g.renderItem(icon, x + 12, y + titleTop + 4)
             }
@@ -1120,16 +1293,26 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             g.pose().popPose()
             var cursor = y + titleTop + nameHeight + 3
             if (showCode) {
-                D.label(g, font, Component.literal(code), x + textLeft, cursor, textWidth, D.alpha(D.MUTED, secondary), .88f)
-                cursor += 10
+                if (declaration) designationLines.forEachIndexed { index, line ->
+                    g.drawString(font, line, x + textLeft, cursor + index * 10, D.alpha(D.MUTED, secondary), false)
+                } else D.label(g, font, Component.literal(code), x + textLeft, cursor, textWidth, D.alpha(D.MUTED, secondary), .88f)
+                cursor += codeHeight
             }
-            if (showTag) D.label(g, font, Component.literal(tag), x + textLeft, cursor, textWidth, D.alpha(D.BODY, secondary), .94f)
+            if (showTag) {
+                if (declaration) tagLines.forEachIndexed { index, line ->
+                    g.drawString(font, line, x + textLeft, cursor + index * 11, D.alpha(D.BODY, secondary), false)
+                } else D.label(g, font, Component.literal(tag), x + textLeft, cursor, textWidth, D.alpha(D.BODY, secondary), .94f)
+            }
             reader.hover(showMetadata, g, x, y, mx, my, now, drawLabel = false, flatChrome = true)
             val metadataLabel = badge.copy().append(if (details.isEmpty()) "  ›" else "  ⌄")
             D.label(g, font, metadataLabel, x + textLeft + 2, y + metadataTop,
                 textWidth - 2, D.alpha(D.GOLD, 1 - collapse), .88f)
             details.forEachIndexed { index, line ->
                 g.drawString(font, line, x + textLeft, y + baseHeight + 4 + index * (font.lineHeight + 2), D.MUTED, false)
+            }
+            quote.forEachIndexed { index, line ->
+                g.drawString(font, line, x + textLeft, y + quoteTop + index * (font.lineHeight + 2),
+                    D.alpha(D.BODY, secondary), false)
             }
             g.fill(x, y + lineY, x + width, y + lineY + 1, D.LINE)
         }
@@ -1165,11 +1348,19 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             if (doc.body.asSequence().flatMap(::walk).any { it.component?.toString() == "gt_shanhai:engineering" && argument(it, "view") == "structure" }) {
                 screen.guideView("structure")?.let { entry("structure", text("category.engineering"), it) }
             }
-            for ((kind, key) in listOf(GraphDocument.Layout.RADIAL to "category.mindmap", GraphDocument.Layout.LAYERED to "category.process")) {
-                val views = doc.graphs.values.filter { it.layout == kind }.map { graph ->
+            val graphGroups = doc.graphs.values.groupBy { graph ->
+                when (graph.kind) {
+                    GraphDocument.Kind.MINDMAP -> "mindmap"
+                    GraphDocument.Kind.ARCHIVE -> "workspace"
+                    else -> "process"
+                }
+            }
+            for ((icon, key) in listOf("mindmap" to "category.mindmap", "process" to "category.process",
+                "workspace" to "navigation.graphs")) {
+                val views = graphGroups[icon].orEmpty().map { graph ->
                     Component.literal(graph.title) to { screen.openGraph(doc.id, graph) }
                 }
-                if (views.isNotEmpty()) choices(if (kind == GraphDocument.Layout.RADIAL) "mindmap" else "process", text(key), views)
+                if (views.isNotEmpty()) choices(icon, text(key), views)
             }
             val demos = doc.body.asSequence().flatMap(::walk).filter { it.component?.toString() == "uge:interactive-demo" }.mapNotNull { demo ->
                 if (argument(demo, "scenario") == "gt_shanhai:stellar_capture" && registeredRecipe() != null) {
@@ -1237,7 +1428,8 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
         val height = (width / 3).coerceIn(88, 190)
         val viewportHeight = height - 26
         val state = screen.vectorView(source)
-        val action = Action(id, label, 0, viewportHeight, width, 24) { screen.openVector(source, part) }
+        var origin: GuideSvgScreen.Origin? = null
+        val action = Action(id, label, 0, viewportHeight, width, 24) { screen.openVector(source, part, origin) }
         return Block(id, height + 12, listOf(action)) { g, x, y, mx, my, now ->
             val pane = reader
             val clip = screen.nexusClip(pane)
@@ -1251,14 +1443,17 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
                 val fitHeight = fitWidth / (scene?.aspectRatio() ?: 1.0)
                 val paintedWidth = fitWidth * state.zoom
                 val paintedHeight = fitHeight * state.zoom
+                val imageX = x + (width - paintedWidth) / 2 + state.panX
+                val imageY = y + (viewportHeight - paintedHeight) / 2 + state.panY
                 val time = if (scene?.animated() == true) state.playback.sample(screen.reducedMotion()) else 0.0
                 g.fill(x, top, x + width, bottom, D.WELL)
-                val painted = scene?.draw(g, time, (x + (width - paintedWidth) / 2 + state.panX).toFloat(),
-                    (y + (viewportHeight - paintedHeight) / 2 + state.panY).toFloat(), paintedWidth.toFloat(),
+                val painted = scene?.draw(g, time, imageX.toFloat(), imageY.toFloat(), paintedWidth.toFloat(),
                     paintedHeight.toFloat(), left, top, right, bottom, readings.vectorBindings()) ?: false
+                origin = if (painted) GuideSvgScreen.Origin(GuideSvgScreen.Drawing(imageX, imageY, paintedWidth, paintedHeight),
+                    Bounds(left, top, right - left, bottom - top), screen.width, screen.height) else null
                 if (!painted) D.label(g, font, text("connections.unavailable"), x + 8, top + 8, width - 16, D.GOLD)
-            }
-            pane.hover(action, g, x, y, mx, my, now, flatChrome = true)
+            } else origin = null
+            pane.hover(action, g, x, y, mx, my, now, flatChrome = false)
         }
     }
 
@@ -1269,7 +1464,7 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
         for (symbol in listOf('~') + ('B'..'M')) {
             val count = StarLifterStructure.templateCount(symbol)
             if (count == 0) continue
-            val item = if (symbol == '~') ForgeRegistries.ITEMS.getValue(screen.controller.itemKey)
+            val item = if (symbol == '~') screen.controller?.itemKey?.let(ForgeRegistries.ITEMS::getValue)
                 else StarLifterStructure.expectedBlock(symbol).asItem()
             val stack = item?.defaultInstance ?: continue
             val label = text("material.row", stack.hoverName, screen.displayNumber(count.toLong()))
@@ -1320,7 +1515,7 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
 
     private fun destination(action: GuideTextAction, origin: GuideResourceOrigin?): (() -> Unit)? = when (action.type) {
         GuideTextAction.Type.LINK, GuideTextAction.Type.DOCUMENT -> destination(action.target, origin)
-        GuideTextAction.Type.MODEL -> if (action.target == screen.controller.itemKey.toString()) screen.guideView("structure") else null
+        GuideTextAction.Type.MODEL -> if (action.target == screen.controller?.itemKey?.toString()) screen.guideView("structure") else null
         GuideTextAction.Type.DEMO -> if (action.target in document?.componentAnchors.orEmpty())
             ({ openAdvanced(action.target); Unit }) else null
     }
@@ -1358,7 +1553,11 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
                     reader.jumpTo(anchor, 0)
                     Unit
                 }
-            } else { { navigate(entry.document, anchor) } }
+            } else { {
+                val related = isTrainingDocument() && entry.document.toString() == TRAINING_RELATED_DOCUMENT
+                navigate(entry.document, anchor)
+                if (related && document?.id == entry.document) PersonnelTraining.observe("knowledge_link")
+            } }
         }
         if (link.destinations.size > 1 && ref.id != null) {
             val key = runCatching { ContextKey(ref.type.protocol, ref.id) }.getOrNull() ?: return null
@@ -1366,7 +1565,7 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
             return { ForgeHooksClient.pushGuiLayer(Minecraft.getInstance(),
                 KnowledgeSelector(GuideContextApi.Target(Component.literal(ref.id.toString()), setOf(key)), entries)) }
         }
-        if (ref.type == ResourceReference.Type.MODEL && ref.id?.toString() == screen.controller.itemKey.toString()) {
+        if (ref.type == ResourceReference.Type.MODEL && ref.id != null && ref.id.toString() == screen.controller?.itemKey?.toString()) {
             return screen.guideView("structure")
         }
         if (ref.type == ResourceReference.Type.DEMO && ref.id?.namespace == selected.namespace &&
@@ -1436,15 +1635,21 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
                 val link = mark.action?.let { destination(it, mark.origin) }
                 val privateNotes = mark.references.mapNotNull { personalMarks[it.id] }
                 val semantic = mark.references.mapNotNull { library.annotationDetails(it.id) }
-                if (privateNotes.size == 1 && link == null) {
+                val hasConnections = semantic.any { it.targets.isNotEmpty() || it.citation != null } || semantic.size > 1
+                if (privateNotes.isEmpty()) {
+                    if (hasConnections) ({ screen.showConnections(semantic, link) }) else link
+                } else if (privateNotes.size == 1 && link == null && !hasConnections) {
                     { editNote(privateNotes.single()) }
-                } else if (privateNotes.isNotEmpty() && link == null) {
-                    { screen.openViewMenu(text("notes.title"), privateNotes.map { note ->
+                } else {
+                    val notes = privateNotes.map { note ->
                         Component.literal(note.body.ifBlank { note.excerpt }.lineSequence().first().take(90)) to { editNote(note) }
-                    }) }
-                } else if (semantic.any { it.targets.isNotEmpty() || it.citation != null } || semantic.size > 1) {
-                    { screen.showConnections(semantic, link) }
-                } else link
+                    }
+                    if (hasConnections) ({ screen.showConnections(semantic, link, notes) })
+                    else ({
+                        val entries = if (link == null) notes else listOf(KnowledgeConnectionsScreen.text("follow") to link) + notes
+                        screen.openViewMenu(text("notes.title"), entries)
+                    })
+                }
             }
             for (row in block.layout().lines()) for (fragment in row.fragments()) {
                 val mark = content.annotations[fragment.node().id()] ?: continue
@@ -1454,7 +1659,11 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
                 val label = (fragment.node() as? TextRun)?.text?.let(Component::literal) ?: Component.literal(mark.action?.target.orEmpty())
                 if (visibleWidth > 0) add(Action(listOf(id, fragment.node().id(), fragment.textOffset()), label,
                     left + (box.x() * scale).roundToInt(), top + (box.y() * scale).roundToInt(),
-                    ceil(visibleWidth * scale).toInt(), ceil(box.height() * scale).toInt(), invoke))
+                    ceil(visibleWidth * scale).toInt(), ceil(box.height() * scale).toInt(), invoke).also {
+                    if (isTrainingDocument() && mark.action?.target?.startsWith("doc:$TRAINING_RELATED_DOCUMENT") == true) {
+                        it.trainingStep = "knowledge_link"
+                    }
+                })
             }
         }
     }
@@ -1506,18 +1715,21 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
     private fun argument(node: GuideNode, key: String) = (node.arguments[key] as? GuideValue.Text)?.value.orEmpty()
     private fun text(key: String, vararg args: Any) = Component.translatable("gt_shanhai.ukn.$key", *args)
 
-    private companion object {
-        val containers = setOf(GuideKind.RICH_TEXT, GuideKind.BULLETS, GuideKind.ORDERED, GuideKind.QUOTE,
+    companion object {
+        private const val TRAINING_RELATED_DOCUMENT = "gt_shanhai:civilization_values"
+        val WORLDVIEW_INDEX = GuideId("gt_shanhai", "worldview_index")
+        private val DECLARATION_ART_BINDINGS = mapOf("opening.opacity" to .62f)
+        private val containers = setOf(GuideKind.RICH_TEXT, GuideKind.BULLETS, GuideKind.ORDERED, GuideKind.QUOTE,
             GuideKind.LIST_ITEM, GuideKind.TABLE, GuideKind.FOOTNOTE)
-        val DEFAULT_THEME = GuideTextTheme(mapOf("accent" to (D.CYAN and 0xffffff)), emptyMap())
-        val prose = setOf(GuideKind.PARAGRAPH, GuideKind.HEADING, GuideKind.CODE_BLOCK)
-        val TEXT_THEME = mapOf(
+        private val DEFAULT_THEME = GuideTextTheme(mapOf("accent" to (D.CYAN and 0xffffff)), emptyMap())
+        private val prose = setOf(GuideKind.PARAGRAPH, GuideKind.HEADING, GuideKind.CODE_BLOCK)
+        private val TEXT_THEME = mapOf(
             UiId("cosmos", "text.primary") to ink(D.BODY),
             UiId("cosmos", "text.secondary") to ink(D.MUTED),
             UiId("cosmos", "state.active") to ink(D.CYAN),
             UiId("cosmos", "state.warning") to ink(D.GOLD),
             UiId("cosmos", "protocol.fantasia") to ink(D.GOLD)
         )
-        fun ink(color: Int) = RichStyle(color and 0xffffff, false, false, false, false, false, null)
+        private fun ink(color: Int) = RichStyle(color and 0xffffff, false, false, false, false, false, null)
     }
 }

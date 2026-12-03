@@ -31,11 +31,12 @@ public final class ShanhaiInstabilityGeometry {
     }
 
     public static ShanhaiInstabilityGeometry fromMb(String mb) {
-        List<String> lines = mb.lines().toList();
-        if (lines.size() != 49) throw new IllegalArgumentException("Expected 49 MB slices");
-        String[][] volume = new String[49][];
+        return fromAisles(mb.lines().map(line -> line.split(",", -1)).toArray(String[][]::new));
+    }
+
+    public static ShanhaiInstabilityGeometry fromAisles(String[][] volume) {
+        if (volume.length != 49) throw new IllegalArgumentException("Expected 49 MB slices");
         for (int z = 0; z < 49; z++) {
-            volume[z] = lines.get(z).split(",", -1);
             if (volume[z].length != 48) throw new IllegalArgumentException("Expected 48 MB rows");
             for (String row : volume[z]) {
                 if (row.length() != 165) throw new IllegalArgumentException("Expected 165 MB columns");

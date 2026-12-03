@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "category": "research",
+  "department": "financial_management",
+  "rarity": "daily",
+  "pool": "stellar_research",
+  "group": "stellar_research",
+  "group_cooldown_ticks": 200,
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_research",
+    "target": "invested"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.research.invested_compare.title",
+    "content": "gt_shanhai.culture.event.research.invested_compare.content",
+    "dismissible": true
+  }
+}

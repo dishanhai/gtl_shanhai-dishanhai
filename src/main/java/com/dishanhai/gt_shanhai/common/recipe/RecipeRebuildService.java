@@ -514,7 +514,7 @@ public final class RecipeRebuildService {
         return DShanhaiRecipeModifierAPI.overrideRecipeIdsFor(recipeTypeId);
     }
 
-    private static ShanhaiRecipeOverrideStore defaultOverrideStore() {
+    public static ShanhaiRecipeOverrideStore defaultOverrideStore() {
         return new ShanhaiRecipeOverrideStore(
                 com.dishanhai.gt_shanhai.config.ShanhaiConfigPaths.ensureParent(
                         com.dishanhai.gt_shanhai.config.ShanhaiConfigPaths.recipeOverrides()));

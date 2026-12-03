@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "category": "narrative",
+  "department": "stellar_engineering",
+  "rarity": "unique",
+  "pool": "story_receipt",
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_machine",
+    "target": "recovered"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.story.receipt_2.title",
+    "content": "gt_shanhai.culture.event.story.receipt_2.content",
+    "dismissible": true
+  },
+  "probability": 1.0,
+  "conditions": [
+    {
+      "type": "event_triggered",
+      "id": "gt_shanhai:story/receipt_1"
+    }
+  ]
+}

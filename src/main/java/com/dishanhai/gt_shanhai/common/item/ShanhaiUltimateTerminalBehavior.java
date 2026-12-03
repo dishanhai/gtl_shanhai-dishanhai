@@ -194,6 +194,7 @@ public final class ShanhaiUltimateTerminalBehavior implements IInteractionItem, 
                 reportModulePositions(player, plan);
             } else {
                 reportPlan(player, plan);
+                com.dishanhai.gt_shanhai.common.personnel.TrainingRuntime.scanned(player);
             }
         } catch (RuntimeException e) {
             player.sendSystemMessage(Component.literal("§c[山海终端] 结构读取失败: " + e.getMessage()));

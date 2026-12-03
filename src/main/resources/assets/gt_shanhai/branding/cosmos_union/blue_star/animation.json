@@ -1,0 +1,56 @@
+{
+  "lock": 0.88,
+  "exit": 0.91,
+  "tracks": [
+    {
+      "layer": "boundary",
+      "start": 0.0,
+      "end": 0.47,
+      "reveal": "sweep",
+      "x": 32,
+      "y": 0,
+      "rotation": 0,
+      "scale": 1.06
+    },
+    {
+      "layer": "planet",
+      "start": 0.057,
+      "end": 0.527,
+      "reveal": "center",
+      "x": -32,
+      "y": 0,
+      "rotation": 0,
+      "scale": 1.06
+    },
+    {
+      "layer": "meridians",
+      "start": 0.114,
+      "end": 0.584,
+      "reveal": "center",
+      "x": 32,
+      "y": 0,
+      "rotation": 0,
+      "scale": 1.06
+    },
+    {
+      "layer": "trajectory",
+      "start": 0.171,
+      "end": 0.641,
+      "reveal": "center",
+      "x": -32,
+      "y": 0,
+      "rotation": 0,
+      "scale": 1.06
+    },
+    {
+      "layer": "accent",
+      "start": 0.228,
+      "end": 0.698,
+      "reveal": "center",
+      "x": 0,
+      "y": 0,
+      "rotation": 0,
+      "scale": 0.8
+    }
+  ]
+}

@@ -16,6 +16,23 @@ public final class GuixuClientConfig {
     private static final ForgeConfigSpec.EnumValue<KerrRenderConfig.Quality> KERR_QUALITY;
     private static final ForgeConfigSpec.EnumValue<KerrRenderConfig.Background> KERR_BACKGROUND;
     private static final ForgeConfigSpec.BooleanValue KERR_REVERSE_DISK;
+    private static final ForgeConfigSpec.BooleanValue RAY_TRACING, HDR_SAMPLING, HIGH_RESOLUTION_SAMPLING;
+    private static final ForgeConfigSpec.BooleanValue DISPLAY_ADAPTIVE, DISPLAY_CYCLE;
+    private static final ForgeConfigSpec.IntValue DISPLAY_DISTANCE, DISPLAY_CYCLE_SECONDS;
+    private static final ForgeConfigSpec.DoubleValue DISPLAY_OPACITY, DISPLAY_BRIGHTNESS;
+    private static final ForgeConfigSpec.EnumValue<MonitorLayout> DISPLAY_LAYOUT;
+
+    public enum MonitorLayout {
+        WIDE(1, 1), COMPACT(.8F, .8F), PANORAMIC(1, .84F);
+
+        public final float widthScale;
+        public final float heightScale;
+
+        MonitorLayout(float widthScale, float heightScale) {
+            this.widthScale = widthScale;
+            this.heightScale = heightScale;
+        }
+    }
     static {
         var builder = new ForgeConfigSpec.Builder();
         builder.push("hostfx");
@@ -35,6 +52,22 @@ public final class GuixuClientConfig {
         KERR_QUALITY = builder.defineEnum("quality", KerrRenderConfig.Quality.ADAPTIVE);
         KERR_BACKGROUND = builder.defineEnum("background", KerrRenderConfig.Background.WORLD);
         KERR_REVERSE_DISK = builder.define("reverse_disk", false);
+        var effects = KerrRenderConfig.Effects.DEFAULT;
+        RAY_TRACING = builder.comment("Enable numerical light tracing for Guixu black holes, white holes and archive previews.")
+                .define("ray_tracing", effects.rayTracing());
+        HDR_SAMPLING = builder.comment("Enable bloom pyramid and white-hole exposure metering. Requires ray_tracing.")
+                .define("hdr_sampling", effects.hdrSampling());
+        HIGH_RESOLUTION_SAMPLING = builder.comment("Enable high-resolution trace/detail sampling and larger archive previews.")
+                .define("high_resolution_sampling", effects.highResolutionSampling());
+        builder.pop().push("monitor");
+        DISPLAY_ADAPTIVE = builder.define("adaptiveLod", true);
+        DISPLAY_DISTANCE = builder.defineInRange("distance", 48, 8, 128);
+        DISPLAY_OPACITY = builder.defineInRange("opacity", 0.72, 0.2, 0.95);
+        DISPLAY_BRIGHTNESS = builder.defineInRange("brightness", 1.0, 0.6, 1.0);
+        DISPLAY_CYCLE = builder.define("autoCycle", true);
+        DISPLAY_CYCLE_SECONDS = builder.defineInRange("cycleSeconds", 14, 5, 120);
+        DISPLAY_LAYOUT = builder.comment("Projection viewport within the observation wall.")
+                .defineEnum("layout", MonitorLayout.WIDE);
         builder.pop();
         SPEC = builder.build();
     }
@@ -55,5 +88,16 @@ public final class GuixuClientConfig {
     public static KerrRenderConfig.Background kerrBackground() {
         return SPEC.isLoaded() ? KERR_BACKGROUND.get() : KerrRenderConfig.Background.WORLD;
     }
+    public static KerrRenderConfig.Effects opticsEffects() {
+        return SPEC.isLoaded() ? new KerrRenderConfig.Effects(RAY_TRACING.get(), HDR_SAMPLING.get(), HIGH_RESOLUTION_SAMPLING.get())
+                : KerrRenderConfig.Effects.DEFAULT;
+    }
     public static boolean kerrReverseDisk() { return SPEC.isLoaded() && KERR_REVERSE_DISK.get(); }
+    public static boolean displayAdaptive() { return !SPEC.isLoaded() || DISPLAY_ADAPTIVE.get(); }
+    public static int displayDistance() { return SPEC.isLoaded() ? DISPLAY_DISTANCE.get() : 48; }
+    public static double displayOpacity() { return SPEC.isLoaded() ? DISPLAY_OPACITY.get() : 0.72; }
+    public static double displayBrightness() { return SPEC.isLoaded() ? DISPLAY_BRIGHTNESS.get() : 1.0; }
+    public static boolean displayCycle() { return !SPEC.isLoaded() || DISPLAY_CYCLE.get(); }
+    public static long displayCycleMillis() { return 1000L * (SPEC.isLoaded() ? DISPLAY_CYCLE_SECONDS.get() : 14); }
+    public static MonitorLayout displayLayout() { return SPEC.isLoaded() ? DISPLAY_LAYOUT.get() : MonitorLayout.WIDE; }
 }

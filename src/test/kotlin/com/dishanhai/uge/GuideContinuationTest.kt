@@ -77,6 +77,45 @@ class GuideContinuationTest {
         assertEquals(GuideId("test", "changed"), first.searchExact("torus").single().id)
     }
 
+    @Test fun `search scopes exact and corrected matches before taking the requested limit`() {
+        val compiler = GuideCompiler(emptyMap())
+        val accepted = GuideId("test", "zz_selected")
+        val ids = (1..35).map { GuideId("test", "other_$it") } + accepted
+        val library = GuideLibrary(ids.associateWith { id -> compiler.compile(id, "# Plasma\n\nResearch telescope.") })
+        assertEquals(30, library.searchExact("plasma").size)
+        assertFalse(library.searchExact("plasma").any { it.id == accepted })
+        assertEquals(accepted, library.searchExact("plasma", 1, setOf(accepted)).single().id)
+        assertEquals(accepted, library.searchScoped("plamsa", 1, setOf(accepted)).single().id)
+        assertEquals(ids.toSet(), library.searchExactDocuments("telescope"))
+        assertTrue(library.searchExact("plasma", 1, emptySet()).isEmpty())
+    }
+
+    @Test fun `public search distinguishes archive numbers aliases pinyin and body references`() {
+        val compiler = GuideCompiler(emptyMap())
+        val article = GuideId("test", "archive")
+        val reference = GuideId("test", "reference")
+        val restricted = GuideId("test", "restricted")
+        val department = GuideId("test", "research")
+        val owner = compiler.compile(article, "# 铁锭\n\nMaterial specification").copy(metadata = mapOf(
+            "archive" to "TST-005", "aliases" to listOf("Foundry ingot", "RI"), "department" to department.toString()))
+        val mention = compiler.compile(reference, "# Reference\n\nTST-005, Foundry ingot and comparison measurements")
+        val concealed = compiler.compile(restricted, "# 铁锭\n\nTST-005").copy(metadata =
+            owner.metadata + ("classification" to "restricted"))
+        val library = GuideLibrary(listOf(owner, mention, concealed).associateBy(GuideDocument::id))
+
+        assertEquals(article, library.searchPublic("ＴＳＴ－００５", 1).hits.single().id)
+        assertEquals(article, library.searchPublic("Foundry ingot", 1).hits.single().id)
+        assertEquals(article, library.searchPublic("tieding", 1).hits.single().id)
+        val scoped = library.searchPublic("tst-005", 1, setOf(reference))
+        assertEquals(reference, scoped.hits.single().id)
+        assertEquals(setOf(article, reference), scoped.matchingDocuments)
+        assertTrue(library.searchPublic("tieding", 1, setOf(restricted)).hits.isEmpty())
+        assertEquals(article, library.searchPublic("alt-0001", 1, registeredNumberMatch =
+            GuideDestination(article)).hits.single().id)
+        assertTrue(library.searchPublic("alt-0002", 1, registeredNumberMatch = GuideDestination(restricted)).hits.isEmpty())
+        assertEquals(listOf(article), library.documentsForDepartment(department).map(GuideDocument::id))
+    }
+
     @Test fun `bindings share IDs across media and appear in inspector with reusable source provenance`() {
         val main = GuideId.parse("test:main")
         val annotation = GuideId.parse("test:terms/joint")

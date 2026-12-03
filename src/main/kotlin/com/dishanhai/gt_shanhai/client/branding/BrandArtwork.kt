@@ -25,10 +25,11 @@ import kotlin.math.roundToInt
 internal class BrandArtwork private constructor(
     private val viewWidth: Float,
     private val viewHeight: Float,
-    private val layers: List<Pair<String, SVGDocument>>,
+    private val layers: List<Layer>,
     val animation: BrandAnimation?
 ) {
-    data class Cell(val name: String, val x: Int, val y: Int, val width: Int, val height: Int)
+    private data class Layer(val id: String, val vector: SVGDocument, val ink: Int?)
+    data class Cell(val name: String, val x: Int, val y: Int, val width: Int, val height: Int, val ink: Int?)
     data class Raster(val image: BufferedImage, val cells: List<Cell>, val animation: BrandAnimation?)
 
     fun fitLongSide(width: Float, height: Float): Float =
@@ -41,7 +42,7 @@ internal class BrandArtwork private constructor(
         val columns = minOf(layers.size, 3)
         val rows = (layers.size + columns - 1) / columns
         val image = BufferedImage((width + 2) * columns, (height + 2) * rows, BufferedImage.TYPE_INT_ARGB)
-        val cells = layers.mapIndexed { index, (name, svg) ->
+        val cells = layers.mapIndexed { index, (name, svg, ink) ->
             val x = 1 + index % columns * (width + 2)
             val y = 1 + index / columns * (height + 2)
             val graphics = image.createGraphics()
@@ -54,7 +55,7 @@ internal class BrandArtwork private constructor(
             } finally {
                 graphics.dispose()
             }
-            Cell(name, x, y, width, height)
+            Cell(name, x, y, width, height, ink)
         }
         return Raster(image, cells, animation)
     }
@@ -62,7 +63,7 @@ internal class BrandArtwork private constructor(
     companion object {
         const val PRIMARY = "_primary"
         const val ACCENT = "accent"
-        private val SIZES = intArrayOf(16, 24, 32, 48, 64, 128, 256, 512, 1024, 2048)
+        private val SIZES = intArrayOf(16, 24, 32, 48, 64, 96, 128, 256, 512, 1024, 2048)
         fun tier(physical: Float): Int =
             SIZES.firstOrNull { it >= ceil(physical) } ?: SIZES.last()
 
@@ -99,10 +100,10 @@ internal class BrandArtwork private constructor(
                 return requireNotNull(SVGLoader().load(ByteArrayInputStream(output.toString().toByteArray()), null, resourcePolicy))
             }
             val layers = buildList {
-                val main = children.filterNot { layered && it.id() == ACCENT }
-                add(PRIMARY to document(main))
+                val main = children.filterNot { layered && (it.id() == ACCENT || it.hasAttribute("data-ink")) }
+                add(Layer(PRIMARY, document(main), null))
                 if (layered) {
-                    require(view == listOf(0f, 0f, 1024f, 1024f))
+                    require(view[0] == 0f && view[1] == 0f && view[2] == view[3])
                     require(children.size in 2..8 && children.all { it.localName == "g" && it.id().isNotBlank() })
                     val ids = children.map { it.id() }
                     require(ids.distinct().size == ids.size && PRIMARY !in ids)
@@ -113,7 +114,13 @@ internal class BrandArtwork private constructor(
                     require(tracks.all { it.start >= 0 && it.end <= animation.lock &&
                         it.start < it.end && it.reveal in reveals && it.scale.isFinite() && it.scale > 0 &&
                         it.x.isFinite() && it.y.isFinite() && it.rotation.isFinite() })
-                    for (part in children) add(part.id() to document(listOf(part)))
+                    for (part in children) {
+                        val ink = part.getAttribute("data-ink").takeIf(String::isNotEmpty)?.let {
+                            require(it.matches(Regex("#[0-9a-fA-F]{6}")))
+                            it.substring(1).toInt(16)
+                        }
+                        add(Layer(part.id(), document(listOf(part)), ink))
+                    }
                 }
             }
             return BrandArtwork(view[2], view[3], layers, animation)

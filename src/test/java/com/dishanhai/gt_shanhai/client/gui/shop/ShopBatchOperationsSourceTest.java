@@ -200,18 +200,14 @@ class ShopBatchOperationsSourceTest {
     }
 
     @Test
-    void glassThemeOwnsTooltipAndCardFlightLook() throws Exception {
-        String tip = source("client/gui/shop/ShopGlassTooltip.java");
+    void tooltipUsesSharedMaterialAndCardsKeepTheirLocalTheme() throws Exception {
+        String tip = source("client/gui/ShanhaiTooltips.java");
         String init = source("client/ClientInit.java");
         String screen = source("client/gui/shop/ShopScreen.java");
-        assertTrue(tip.contains("ShopTheme.current()") && tip.contains("theme.tooltipPanel(")
-                        && tip.contains("theme.rootPanel(") && !tip.contains("&& ShopTheme.current().glass")
-                        && tip.contains("event.setCanceled(true)"),
-                "商店三种主题的 tooltip 均须使用对应主题边框，玻璃继续复用共用材质");
-        assertTrue(tip.contains("getTooltipPositioner()") && tip.contains("c.renderText(") && tip.contains("c.renderImage("),
-                "更换边框仍须保留原定位器、文字及图片组件");
-        assertTrue(init.replace("\r\n", "\n").contains("addListener(EventPriority.HIGHEST,\n                com.dishanhai.gt_shanhai.client.gui.shop.ShopGlassTooltip::onTooltipPre)"),
-                "商店须先接管绘制，避免其他模组提前画出彩色 tooltip 框");
+        assertTrue(tip.contains("fromProject(screen)") && init.contains("ShanhaiTooltips::render"));
+        assertTrue(tip.contains("TooltipSurface.renderNative") && tip.contains("event.getComponents()")
+                        && tip.contains("event.getTooltipPositioner()") && tip.contains("event.setCanceled(true)"),
+                "商店提示须把原定位器和原生组件交给 UUK");
         assertTrue(screen.contains("theme.controlBackdrop(g, rx, ry, rw, rh, fade);"),
                 "玻璃主题的飞行卡片要先糊掉下面再画实一点的底，否则整块透明");
         assertTrue(screen.contains("// 不登记请求"),
@@ -250,9 +246,9 @@ class ShopBatchOperationsSourceTest {
                 "完成、跳过、ESC 都要记下已完成，否则每次开店都弹");
         assertTrue(wizard.contains("setShopTheme(") && wizard.contains("setFeedbackPrefs(") && wizard.contains("setRememberShopView("),
                 "向导的偏好页应写入界面主题、动效音效和记住选取");
-        assertTrue(wizard.contains("PAGE_ITEMS") && wizard.contains("货币中心") && wizard.contains("AE 模式"),
+        assertTrue(wizard.contains("PAGE_ITEMS") && wizard.contains("\"currency\"") && wizard.contains("\"ae\""),
                 "向导应有功能介绍页");
-        assertTrue(settings.contains("new ShopWelcomeScreen(") && settings.contains("新手引导"),
+        assertTrue(settings.contains("new ShopWelcomeScreen(") && settings.contains("gt_shanhai.shop.welcome.title"),
                 "商店设置里应能重看向导");
     }
 

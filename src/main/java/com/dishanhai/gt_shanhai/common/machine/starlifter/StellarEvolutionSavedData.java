@@ -2,6 +2,8 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import appeng.api.stacks.AEKey;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData;
+import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -13,7 +15,11 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.storage.DimensionDataStorage;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraftforge.event.server.ServerAboutToStartEvent;
@@ -31,8 +37,10 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static java.math.BigInteger.ZERO;
@@ -40,19 +48,21 @@ import static java.math.BigInteger.ZERO;
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
 public final class StellarEvolutionSavedData extends SavedData {
     private static final String DATA_ID = "gt_shanhai_stellar_evolution";
-    private static final int SCHEMA = 2;
+    private static final int SCHEMA = 3;
     private static final List<String> LEGACY_STAR_TYPES = List.of("red_dwarf", "yellow_dwarf",
             "white_main_sequence", "blue_giant", "red_supergiant", "blue_supergiant", "supermassive",
             "universal_source");
-    private static final int MAX_DECIMAL_DIGITS = 4096;
+    private static final int MAX_INPUT_DIGITS = 4096;
     private static final String PORT_COMMIT = "PendingPortChunks";
 
     private final Map<UUID, StellarEvolutionProgress> owners = new LinkedHashMap<>();
-    private final Map<GlobalPos, Site> sites = new LinkedHashMap<>();
+    private final Map<GlobalPos, Map<UUID, Site>> sites = new LinkedHashMap<>();
+    private final Map<UUID, Map<GlobalPos, Site>> sitesByOwner = new LinkedHashMap<>();
     private final Map<UUID, Star> stars = new LinkedHashMap<>();
     private final Map<UUID, StellarLegacyRecord> legacy = new LinkedHashMap<>();
     private CompoundTag pendingPorts;
     private boolean unavailable;
+    private boolean checkedNaturalReserves;
 
     enum Commit { ACTIVATE, TRANSFER, UPGRADE, RESEARCH }
 
@@ -61,27 +71,143 @@ public final class StellarEvolutionSavedData extends SavedData {
     }
 
     static StellarEvolutionSavedData get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(StellarEvolutionSavedData::load,
-                StellarEvolutionSavedData::new, DATA_ID);
+        var data = loadLedger(server.overworld().getDataStorage(), ledgerFile(server));
+        if (!data.checkedNaturalReserves && data.pendingPorts == null && !data.unavailable && canMutate()) {
+            var rules = StellarEvolutionConfig.current();
+            if (rules != null) {
+                int changed = data.rebalanceNaturalReserves(rules);
+                data.checkedNaturalReserves = true;
+                if (changed > 0) GTDishanhaiMod.LOGGER.info("Rebalanced reserves of {} natural stars", changed);
+            }
+        }
+        return data;
+    }
+
+    static StellarEvolutionSavedData loadLedger(DimensionDataStorage storage, Path file) {
+        return storage.computeIfAbsent(StellarEvolutionSavedData::load, () -> {
+            // Forge returns null both for a missing file and after a load error.
+            if (!Files.notExists(file)) {
+                throw new IllegalStateException("Could not load existing stellar ledger: " + file);
+            }
+            return new StellarEvolutionSavedData();
+        }, DATA_ID);
+    }
+
+    public record PersonnelEvidence(Set<String> technologies, Set<String> certifications, Set<Integer> certifiedTiers, int tier,
+                                    GlobalPos site, boolean started, boolean finalStageSettled,
+                                    boolean researchComplete, boolean legacyClaimed) {}
+
+    /** Reads account progress and committed site receipts without loading any chunks or changing research. */
+    public static PersonnelEvidence personnelEvidence(MinecraftServer server, UUID owner) {
+        var data = server.overworld().getDataStorage().get(StellarEvolutionSavedData::load, DATA_ID);
+        if (data == null || data.unavailable) return null;
+        return data.personnelEvidence(owner, StellarEvolutionConfig.current());
+    }
+
+    PersonnelEvidence personnelEvidence(UUID owner, StellarEvolutionRules rules) {
+        var research = progress(owner);
+        var legacy = legacy(owner);
+        if (research == null && legacy == null) return null;
+        var technologies = new LinkedHashSet<String>();
+        int tier = 0;
+        if (rules != null && research != null) {
+            for (var id : rules.technologies().keySet()) if (research.level(id) > 0) technologies.add(id);
+            tier = rules.stages().get(Math.min(research.stage(), rules.stages().size() - 1)).tier();
+        }
+        var certifications = new LinkedHashSet<String>();
+        var certifiedTiers = new LinkedHashSet<Integer>();
+        GlobalPos site = null;
+        boolean started = false;
+        boolean finalStageSettled = false;
+        int highestStage = -1;
+        long highestSequence = -1;
+        for (var entry : sitesByOwner.getOrDefault(owner, Map.of()).entrySet()) {
+            var owned = entry.getValue();
+            long sequence = owned.stock.sequence();
+            if (owned.highestSettledStage > highestStage
+                    || owned.highestSettledStage == highestStage && sequence > highestSequence) {
+                site = entry.getKey();
+                highestStage = owned.highestSettledStage;
+                highestSequence = sequence;
+            }
+            started |= sequence > 0;
+            finalStageSettled |= sequence > 0 && rules != null
+                    && owned.highestSettledStage == rules.stages().size() - 1;
+            for (int candidate = 1; candidate <= 4; candidate++) {
+                if (owned.certifications.contains(Integer.toString(candidate), Tag.TAG_COMPOUND)) {
+                    certifiedTiers.add(candidate);
+                }
+            }
+            if (rules == null) continue;
+            var records = owned.certifications.getCompound("Nodes");
+            for (var id : records.getAllKeys()) {
+                var node = rules.engineering().getNodes().get(id);
+                if (node != null && records.getCompound(id).contains("passed", Tag.TAG_COMPOUND)
+                        && (node.getKind() == StellarEngineeringCertification.Kind.STRUCTURE_CERTIFICATION
+                        || node.getKind() == StellarEngineeringCertification.Kind.SYSTEM_CERTIFICATION)) {
+                    certifications.add(id);
+                }
+            }
+        }
+        return new PersonnelEvidence(Set.copyOf(technologies), Set.copyOf(certifications), Set.copyOf(certifiedTiers),
+                tier, site, started,
+                finalStageSettled, rules != null && research != null && StellarCulture.treeComplete(rules, research),
+                legacy != null && legacy.claimed());
+    }
+
+    private void putSite(GlobalPos position, Site site) {
+        sites.computeIfAbsent(position, ignored -> new LinkedHashMap<>()).put(site.owner, site);
+        sitesByOwner.computeIfAbsent(site.owner, ignored -> new LinkedHashMap<>()).put(position, site);
+    }
+
+    public static StarLifterControllerMachine nearbyPersonnelTerminal(ServerPlayer player, String certification) {
+        var level = player.serverLevel();
+        var data = level.getServer().overworld().getDataStorage().get(StellarEvolutionSavedData::load, DATA_ID);
+        if (data == null || data.unavailable || player.isSpectator() || player.containerMenu != player.inventoryMenu) {
+            return null;
+        }
+        StarLifterControllerMachine nearest = null;
+        double distance = Double.POSITIVE_INFINITY;
+        for (var entry : data.sitesByOwner.getOrDefault(player.getUUID(), Map.of()).entrySet()) {
+            var position = entry.getKey();
+            if (position.dimension() != level.dimension()) continue;
+            double candidate = player.distanceToSqr(Vec3.atCenterOf(position.pos()));
+            if (candidate >= distance || candidate > 64 || !level.hasChunkAt(position.pos())) continue;
+            var certificates = entry.getValue().certifications.getCompound("Nodes");
+            if (!certification.isEmpty() && !certificates.getCompound(certification).contains("passed", Tag.TAG_COMPOUND)) {
+                continue;
+            }
+            if (MetaMachine.getMachine(level, position.pos()) instanceof StarLifterControllerMachine machine
+                    && machine.canManageEvolution(player, entry.getValue().owner)) {
+                nearest = machine;
+                distance = candidate;
+            }
+        }
+        return nearest;
     }
 
     @SubscribeEvent
     public static void recoverPorts(ServerAboutToStartEvent event) throws IOException {
         var server = event.getServer();
         var destination = ledgerFile(server);
-        if (!Files.exists(destination)) return;
+        if (Files.notExists(destination)) return;
         var root = NbtIo.readCompressed(destination.toFile());
         var data = root.getCompound("data");
         if (!data.contains(PORT_COMMIT, Tag.TAG_COMPOUND)) return;
-        var pending = data.getCompound(PORT_COMMIT);
-        var dimension = ResourceKey.create(Registries.DIMENSION, new ResourceLocation(pending.getString("Dimension")));
-        var chunks = pending.getList("Chunks", Tag.TAG_COMPOUND);
-        if (chunks.isEmpty() && !pending.hasUUID("Player") && !pending.contains("WirelessEnergy", Tag.TAG_COMPOUND)) throw new IOException("Empty stellar transfer commit");
-        if (!chunks.isEmpty()) {
-            var directory = DimensionType.getStorageFolder(dimension, server.getWorldPath(LevelResource.ROOT)).resolve("region");
-            StellarPortJournal.writeBeforeWorldLoad(directory, chunks);
+        try {
+            load(data);
+        } catch (RuntimeException failure) {
+            throw new IOException("Could not load stellar ledger before port recovery: " + destination, failure);
         }
+        var pending = data.getCompound(PORT_COMMIT);
+        var groups = pendingChunks(pending);
+        if (groups.isEmpty() && !pending.hasUUID("Player") && !pending.contains("WirelessEnergy", Tag.TAG_COMPOUND)
+                && !pending.contains("VirtualCells", Tag.TAG_COMPOUND)) {
+            throw new IOException("Empty stellar transfer commit");
+        }
+        recoverChunkAfterImages(server.getWorldPath(LevelResource.ROOT), groups);
         writeWirelessAfterImage(destination, pending);
+        writeVirtualCellsAfterImage(destination.getParent(), pending);
         writePlayerAfterImage(server.getWorldPath(LevelResource.ROOT), pending);
         if (pending.getBoolean("SingleplayerOwner")) {
             // The server can already hold level.dat's old embedded player tag.
@@ -93,7 +219,37 @@ public final class StellarEvolutionSavedData extends SavedData {
         }
         data.remove(PORT_COMMIT);
         writeAtomic(destination, root);
-        GTDishanhaiMod.LOGGER.info("Recovered {} stellar port chunk(s) in {}", chunks.size(), dimension.location());
+        int count = groups.values().stream().mapToInt(ListTag::size).sum();
+        GTDishanhaiMod.LOGGER.info("Recovered {} stellar port chunk(s) across {} dimension(s)", count, groups.size());
+    }
+
+    static Map<ResourceKey<Level>, ListTag> pendingChunks(CompoundTag pending) throws IOException {
+        var groups = new LinkedHashMap<ResourceKey<Level>, ListTag>();
+        if (pending.contains("ChunkDimensions", Tag.TAG_LIST)) {
+            for (var entry : pending.getList("ChunkDimensions", Tag.TAG_COMPOUND)) {
+                readChunkGroup(groups, (CompoundTag) entry);
+            }
+        } else {
+            readChunkGroup(groups, pending);
+        }
+        return groups;
+    }
+
+    static void recoverChunkAfterImages(Path world, Map<ResourceKey<Level>, ListTag> groups) throws IOException {
+        for (var group : groups.entrySet()) {
+            var directory = DimensionType.getStorageFolder(group.getKey(), world).resolve("region");
+            StellarPortJournal.writeBeforeWorldLoad(directory, group.getValue());
+        }
+    }
+
+    private static void readChunkGroup(Map<ResourceKey<Level>, ListTag> groups, CompoundTag group) throws IOException {
+        var chunks = group.getList("Chunks", Tag.TAG_COMPOUND);
+        if (chunks.isEmpty()) return;
+        var id = ResourceLocation.tryParse(group.getString("Dimension"));
+        if (id == null || id.getPath().isEmpty()
+                || groups.putIfAbsent(ResourceKey.create(Registries.DIMENSION, id), chunks) != null) {
+            throw new IOException("Invalid stellar port chunk dimension: " + group.getString("Dimension"));
+        }
     }
 
     void commit(ServerLevel level, Commit kind) {
@@ -106,17 +262,18 @@ public final class StellarEvolutionSavedData extends SavedData {
         boolean durable = false;
         try {
             if (movement != null) {
-                var chunks = movement.snapshot(level);
+                var chunks = movement.snapshot();
                 var wireless = movement.snapshotWireless(level);
-                if (chunks.isEmpty() && wireless == null && movement.hasPortReceipt()) {
+                var virtualCells = movement.snapshotVirtualCells(level);
+                if (chunks.isEmpty() && wireless == null && virtualCells == null && movement.hasPortReceipt()) {
                     throw new IllegalStateException("Stellar port transfer has no persisted receipt");
                 }
                 var player = movement.player();
-                if (!chunks.isEmpty() || wireless != null || player != null) {
+                if (!chunks.isEmpty() || wireless != null || virtualCells != null || player != null) {
                     pendingPorts = new CompoundTag();
-                    pendingPorts.putString("Dimension", level.dimension().location().toString());
-                    pendingPorts.put("Chunks", chunks);
+                    pendingPorts.put("ChunkDimensions", chunks);
                     if (wireless != null) pendingPorts.put("WirelessEnergy", wireless);
+                    if (virtualCells != null) pendingPorts.put("VirtualCells", virtualCells);
                     if (player != null) {
                         pendingPorts.putUUID("Player", player.getUUID());
                         pendingPorts.put("PlayerData", player.saveWithoutId(new CompoundTag()));
@@ -162,15 +319,22 @@ public final class StellarEvolutionSavedData extends SavedData {
 
     private void finishPorts(ServerLevel level) throws IOException {
         var pending = pendingPorts;
-        var chunks = pending.getList("Chunks", Tag.TAG_COMPOUND);
-        if (!chunks.isEmpty()) StellarPortJournal.writeLive(level, chunks);
+        for (var group : pendingChunks(pending).entrySet()) {
+            var target = level.getServer().getLevel(group.getKey());
+            if (target == null) throw new IOException("Stellar port dimension unavailable: " + group.getKey().location());
+            StellarPortJournal.writeLive(target, group.getValue());
+        }
         var destination = ledgerFile(level.getServer());
         writeWirelessAfterImage(destination, pending);
+        writeVirtualCellsAfterImage(destination.getParent(), pending);
         writePlayerAfterImage(level.getServer().getWorldPath(LevelResource.ROOT), pending);
-        // Keep the redo record until the changed chunks, player and wireless energy data are durable.
+        // Keep the redo record until all changed stores are durable.
         pendingPorts = null;
         try {
             saveAtomic(destination);
+            if (pending.contains("VirtualCells")) {
+                DShanhaiVirtualCellSavedData.get(level.getServer()).setDirty(false);
+            }
         } catch (IOException | RuntimeException failure) {
             pendingPorts = pending;
             throw failure;
@@ -182,6 +346,15 @@ public final class StellarEvolutionSavedData extends SavedData {
             // GTMThings stores its wireless accounts in the overworld data directory.
             writeAtomic(ledger.resolveSibling("gtceu_wireless_energy.dat"), pending.getCompound("WirelessEnergy"));
         }
+    }
+
+    static void writeVirtualCellsAfterImage(Path directory, CompoundTag pending) throws IOException {
+        if (!pending.contains("VirtualCells")) return;
+        var snapshot = pending.getCompound("VirtualCells");
+        if (!snapshot.contains("DataVersion", Tag.TAG_INT) || !snapshot.contains("data", Tag.TAG_COMPOUND)) {
+            throw new IOException("Missing stellar virtual cell after-image");
+        }
+        writeAtomic(DShanhaiVirtualCellSavedData.dataFile(directory), snapshot);
     }
 
     record Star(UUID id, UUID owner, String typeId, long seed, boolean artificial, StellarReserve reserve) {
@@ -202,6 +375,10 @@ public final class StellarEvolutionSavedData extends SavedData {
         final ArrayList<UUID> targets;
         final StellarBatchLedger<AEKey> stock;
         CompoundTag certifications = new CompoundTag();
+        CompoundTag taskHistory = new CompoundTag();
+        StellarModernizationProject modernization;
+        StellarExperimentBook experiments = new StellarExperimentBook();
+        BigInteger energyBudget = ZERO;
         int controllerTier = 1;
         int progress;
         int exportCursor;
@@ -212,6 +389,8 @@ public final class StellarEvolutionSavedData extends SavedData {
         net.minecraft.resources.ResourceLocation harvestRecipe = StellarHarvestRecipe.ID;
         long lastParallel;
         String lastLimit = "request";
+        CompoundTag lastHarvest = new CompoundTag();
+        int highestSettledStage = -1;
 
         Site(UUID owner, UUID home, StellarBatchLedger<AEKey> stock) {
             this.owner = owner;
@@ -222,7 +401,14 @@ public final class StellarEvolutionSavedData extends SavedData {
         }
     }
 
-    Site site(GlobalPos pos) { return sites.get(pos); }
+    Site site(GlobalPos pos) {
+        var local = sites.get(pos);
+        return local == null || local.size() != 1 ? null : local.values().iterator().next();
+    }
+
+    Site site(GlobalPos pos, UUID owner) {
+        return owner == null ? site(pos) : sitesByOwner.getOrDefault(owner, Map.of()).get(pos);
+    }
     Star star(UUID id) { return stars.get(id); }
     StellarEvolutionProgress progress(UUID owner) { return owners.get(owner); }
     StellarLegacyRecord legacy(UUID player) { return legacy.get(player); }
@@ -306,8 +492,8 @@ public final class StellarEvolutionSavedData extends SavedData {
     }
 
     Site claim(GlobalPos position, GlobalPos center, UUID owner, long worldSeed, long legacySpent, StellarEvolutionRules rules) {
-        var existing = sites.get(position);
-        if (existing != null) return existing.owner.equals(owner) ? existing : null;
+        var existing = site(position, owner);
+        if (existing != null) return existing;
         var id = UUID.nameUUIDFromBytes((center.dimension().location() + ":" + center.pos().asLong())
                 .getBytes(StandardCharsets.UTF_8));
         stars.computeIfAbsent(id, ignored -> {
@@ -317,13 +503,13 @@ public final class StellarEvolutionSavedData extends SavedData {
         });
         owners.computeIfAbsent(owner, ignored -> new StellarEvolutionProgress());
         var site = new Site(owner, id, new StellarBatchLedger<>());
-        sites.put(position, site);
+        putSite(position, site);
         setDirty();
         return site;
     }
 
     UUID discover(Site site, int slot, int stage, long worldSeed, StellarEvolutionRules rules) {
-        var id = UUID.nameUUIDFromBytes((site.home + ":survey:" + slot).getBytes(StandardCharsets.UTF_8));
+        var id = siteStarId(site, "survey", slot);
         var existing = stars.get(id);
         if (existing != null) return stage >= existing.requiredStage(rules) ? id : null;
         int type = slot % rules.starTypes().size();
@@ -331,6 +517,12 @@ public final class StellarEvolutionSavedData extends SavedData {
         stars.put(id, generate(id, site.owner, type, worldSeed, rules));
         setDirty();
         return id;
+    }
+
+    private UUID siteStarId(Site site, String purpose, int slot) {
+        String home = site.home.toString();
+        if (!stars.get(site.home).owner().equals(site.owner)) home += ":" + site.owner;
+        return UUID.nameUUIDFromBytes((home + ":" + purpose + ":" + slot).getBytes(StandardCharsets.UTF_8));
     }
 
     boolean canConnect(UUID id, UUID owner, int stage, StellarEvolutionRules rules) {
@@ -341,11 +533,22 @@ public final class StellarEvolutionSavedData extends SavedData {
     private static Star generate(UUID id, UUID owner, int type, long worldSeed, StellarEvolutionRules rules) {
         var profile = rules.starTypes().get(type);
         long seed = worldSeed ^ id.getMostSignificantBits() ^ id.getLeastSignificantBits();
-        var random = new java.util.Random(seed);
-        var minimum = profile.minReserve();
-        var range = profile.maxReserve().subtract(minimum);
-        var spread = new BigInteger(range.bitLength() + 32, random).mod(range);
-        return new Star(id, owner, profile.id(), seed, false, new StellarReserve(minimum.add(spread), rules.depths()));
+        var amount = StellarReserve.naturalAmount(seed, profile.minReserve(), profile.maxReserve());
+        return new Star(id, owner, profile.id(), seed, false, new StellarReserve(amount, rules.depths()));
+    }
+
+    int rebalanceNaturalReserves(StellarEvolutionRules rules) {
+        int changed = 0;
+        for (var entry : stars.entrySet()) {
+            var star = entry.getValue();
+            if (star.artificial()) continue;
+            var reserve = star.reserve().rebalanceDefault(star.seed(), rules.starType(star.typeId()), rules.depths());
+            if (reserve == star.reserve()) continue;
+            entry.setValue(new Star(star.id(), star.owner(), star.typeId(), star.seed(), false, reserve));
+            changed++;
+        }
+        if (changed > 0) setDirty();
+        return changed;
     }
 
     UUID createArtificial(Site site, int slot, UUID reconstruct, BigInteger units, StellarEvolutionRules rules,
@@ -353,10 +556,9 @@ public final class StellarEvolutionSavedData extends SavedData {
         if (units.signum() <= 0) return null;
         var research = progress(site.owner);
         var previous = reconstruct == null ? null : stars.get(reconstruct);
-        if (reconstruct != null && (previous == null || !previous.owner().equals(site.owner)
+        if (reconstruct != null && (previous == null || !previous.owner().equals(site.owner) && !reconstruct.equals(site.home)
                 || previous.reserve().remaining().signum() != 0)) return null;
-        UUID id = previous == null ? UUID.nameUUIDFromBytes((site.home + ":artificial:" + slot)
-                .getBytes(StandardCharsets.UTF_8)) : previous.id();
+        UUID id = previous == null ? siteStarId(site, "artificial", slot) : previous.id();
         if (previous == null && stars.containsKey(id)) return null;
         var materialCost = new LinkedHashMap<AEKey, BigInteger>();
         var multiplier = units.multiply(StellarEvolutionProgress.MAX_YIELD_MULTIPLIER).add(BigInteger.ONE);
@@ -372,7 +574,8 @@ public final class StellarEvolutionSavedData extends SavedData {
             for (int i = 0; i < StellarReserve.DEPTHS; i++) combined.add(historical.get(i).add(original.get(i)));
             original = combined;
         }
-        var star = new Star(id, site.owner, "artificial", previous == null ? id.getLeastSignificantBits() : previous.seed(),
+        var star = new Star(id, previous == null ? site.owner : previous.owner(), "artificial",
+                previous == null ? id.getLeastSignificantBits() : previous.seed(),
                 true, new StellarReserve(original, newLayers.remainingLayers()));
         site.stock.invest(materialCost, energyCost);
         research.ledger().spend(researchCost);
@@ -382,15 +585,19 @@ public final class StellarEvolutionSavedData extends SavedData {
     }
 
     static BigInteger parseAmount(String value) {
-        if (value.isEmpty() || value.length() > MAX_DECIMAL_DIGITS
-                || !value.chars().allMatch(c -> c >= '0' && c <= '9')) {
+        if (value.length() > MAX_INPUT_DIGITS) throw new IllegalArgumentException("Invalid stellar amount");
+        return parseSavedAmount(value);
+    }
+
+    static BigInteger parseSavedAmount(String value) {
+        if (value.isEmpty() || !value.chars().allMatch(c -> c >= '0' && c <= '9')) {
             throw new IllegalArgumentException("Invalid stellar amount");
         }
         return new BigInteger(value);
     }
 
-    private static BigInteger amount(CompoundTag tag, String key) {
-        return tag.contains(key, Tag.TAG_STRING) ? parseAmount(tag.getString(key)) : ZERO;
+    static BigInteger amount(CompoundTag tag, String key) {
+        return tag.contains(key, Tag.TAG_STRING) ? parseSavedAmount(tag.getString(key)) : ZERO;
     }
 
     private static String readStarType(CompoundTag star, int schema) {
@@ -406,13 +613,13 @@ public final class StellarEvolutionSavedData extends SavedData {
 
     static StellarEvolutionSavedData load(CompoundTag tag) {
         int schema = tag.getInt("Schema");
-        if (schema != 1 && schema != SCHEMA) throw new IllegalArgumentException("Unknown stellar evolution schema");
+        if (schema < 1 || schema > SCHEMA) throw new IllegalArgumentException("Unknown stellar evolution schema");
         var data = new StellarEvolutionSavedData();
         if (tag.contains(PORT_COMMIT, Tag.TAG_COMPOUND)) data.pendingPorts = tag.getCompound(PORT_COMMIT);
         for (Tag entry : tag.getList("Stars", Tag.TAG_COMPOUND)) {
             var star = (CompoundTag) entry;
-            var original = star.getList("Original", Tag.TAG_STRING).stream().map(value -> parseAmount(value.getAsString())).toList();
-            var remaining = star.getList("Remaining", Tag.TAG_STRING).stream().map(value -> parseAmount(value.getAsString())).toList();
+            var original = star.getList("Original", Tag.TAG_STRING).stream().map(value -> parseSavedAmount(value.getAsString())).toList();
+            var remaining = star.getList("Remaining", Tag.TAG_STRING).stream().map(value -> parseSavedAmount(value.getAsString())).toList();
             var id = star.getUUID("Id");
             boolean artificial = star.getBoolean("Artificial");
             String typeId = artificial ? "artificial" : readStarType(star, schema);
@@ -428,6 +635,7 @@ public final class StellarEvolutionSavedData extends SavedData {
             var progress = new StellarEvolutionProgress(ledger, owner.getInt("Stage"), levels, owner.getLong("Revision"));
             progress.restorePromotions(owner.getCompound("Promotions"));
             progress.restoreQueuePause(owner.getBoolean("QueuePaused"));
+            progress.restoreQueueReserve(amount(owner, "QueueReserve"));
             for (var value : owner.getList("Queue", Tag.TAG_COMPOUND)) {
                 var order = (CompoundTag) value;
                 progress.restoreQueue(new StellarEvolutionProgress.ResearchOrder(order.getString("Id"), order.getInt("Levels")));
@@ -446,6 +654,18 @@ public final class StellarEvolutionSavedData extends SavedData {
                     amount(saved, "Energy"), saved.getLong("Sequence"));
             var site = new Site(owner, home, stock);
             site.certifications = saved.getCompound("Certifications");
+            var taskHistory = saved.getCompound("ResearchTasks");
+            if (!taskHistory.isEmpty()) {
+                if (taskHistory.getInt("Version") != 1) throw new IllegalArgumentException("Unknown stellar task history version");
+                site.taskHistory = taskHistory.getCompound("Completed");
+            }
+            if (saved.contains("Modernization", Tag.TAG_COMPOUND)) {
+                site.modernization = StellarModernizationProject.load(saved.getCompound("Modernization"));
+            }
+            if (saved.contains("Experiments", Tag.TAG_COMPOUND)) {
+                site.experiments = StellarExperimentBook.load(saved.getCompound("Experiments"));
+            }
+            site.energyBudget = amount(saved, "EnergyBudget");
             var targets = saved.getList("Targets", Tag.TAG_COMPOUND);
             if (targets.size() > StellarEvolutionRules.MAX_CONNECTIONS) throw new IllegalArgumentException("Oversized stellar network");
             if (!targets.isEmpty()) site.targets.clear();
@@ -467,14 +687,18 @@ public final class StellarEvolutionSavedData extends SavedData {
             }
             site.lastParallel = saved.getLong("LastParallel");
             site.lastLimit = saved.getString("LastLimit");
+            site.lastHarvest = saved.getCompound("LastHarvest");
+            if (saved.contains("HighestSettledStage", Tag.TAG_INT)) {
+                site.highestSettledStage = saved.getInt("HighestSettledStage");
+            }
             if (site.progress < 0 || site.userLimit < 0 || site.lastParallel < 0) throw new IllegalArgumentException("Invalid stellar runtime values");
-            data.sites.put(pos, site);
+            data.putSite(pos, site);
         }
         for (var raw : tag.getList("Legacy", Tag.TAG_COMPOUND)) {
             var record = StellarLegacyRecord.load((CompoundTag) raw);
             data.legacy.put(record.player(), record);
         }
-        if (schema == 1) data.setDirty();
+        if (schema < SCHEMA) data.setDirty();
         return data;
     }
 
@@ -517,17 +741,27 @@ public final class StellarEvolutionSavedData extends SavedData {
             }
             saved.put("Queue", queue);
             if (research.queuePaused()) saved.putBoolean("QueuePaused", true);
+            if (research.queueReserve().signum() > 0) saved.putString("QueueReserve", research.queueReserve().toString());
             savedOwners.add(saved);
         });
         tag.put("Owners", savedOwners);
         var savedSites = new ListTag();
-        sites.forEach((pos, site) -> {
+        sites.forEach((position, local) -> local.values().forEach(site -> {
             var saved = new CompoundTag();
-            saved.put("Position", GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, pos).result().orElseThrow());
+            saved.put("Position", GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, position).result().orElseThrow());
             saved.putUUID("Owner", site.owner);
             saved.putUUID("Home", site.home);
             saved.putInt("ControllerTier", site.controllerTier);
             if (!site.certifications.isEmpty()) saved.put("Certifications", site.certifications);
+            if (!site.taskHistory.isEmpty()) {
+                var tasks = new CompoundTag();
+                tasks.putInt("Version", 1);
+                tasks.put("Completed", site.taskHistory);
+                saved.put("ResearchTasks", tasks);
+            }
+            if (site.modernization != null) saved.put("Modernization", site.modernization.saveForLedger());
+            if (site.experiments.hasData()) saved.put("Experiments", site.experiments.save());
+            if (site.energyBudget.signum() > 0) saved.putString("EnergyBudget", site.energyBudget.toString());
             saved.putInt("Progress", site.progress);
             saved.putLong("UserLimit", site.userLimit);
             saved.putBoolean("RequireFullBatch", site.requireFullBatch);
@@ -536,6 +770,8 @@ public final class StellarEvolutionSavedData extends SavedData {
             saved.putString("HarvestRecipe", site.harvestRecipe.toString());
             saved.putLong("LastParallel", site.lastParallel);
             saved.putString("LastLimit", site.lastLimit);
+            if (!site.lastHarvest.isEmpty()) saved.put("LastHarvest", site.lastHarvest);
+            if (site.highestSettledStage >= 0) saved.putInt("HighestSettledStage", site.highestSettledStage);
             saved.putLong("Sequence", site.stock.sequence());
             saved.putString("Energy", site.stock.energy().toString());
             saveStock(saved, "Inputs", site.stock.inputs());
@@ -548,7 +784,7 @@ public final class StellarEvolutionSavedData extends SavedData {
             }
             saved.put("Targets", targets);
             savedSites.add(saved);
-        });
+        }));
         tag.put("Sites", savedSites);
         var records = new ListTag();
         legacy.values().forEach(record -> records.add(record.save()));
@@ -562,7 +798,7 @@ public final class StellarEvolutionSavedData extends SavedData {
         tag.put(key, list);
     }
 
-    private static Map<AEKey, BigInteger> readStock(CompoundTag tag, String name) {
+    static Map<AEKey, BigInteger> readStock(CompoundTag tag, String name) {
         var amounts = new LinkedHashMap<AEKey, BigInteger>();
         for (Tag entry : tag.getList(name, Tag.TAG_COMPOUND)) {
             var stock = (CompoundTag) entry;
@@ -573,7 +809,7 @@ public final class StellarEvolutionSavedData extends SavedData {
         return amounts;
     }
 
-    private static void saveStock(CompoundTag tag, String name, Map<AEKey, BigInteger> stock) {
+    static void saveStock(CompoundTag tag, String name, Map<AEKey, BigInteger> stock) {
         var list = new ListTag();
         stock.forEach((key, amount) -> {
             var entry = new CompoundTag();

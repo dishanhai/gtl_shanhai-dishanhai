@@ -46,6 +46,25 @@ class GTStructureTest {
     }
 
     @Test
+    void bundledStructuresLoadWithoutSourceJson() throws IOException {
+        var root = Path.of("src/main/resources/assets/gt_shanhai/multiblock");
+        try (var files = Files.walk(root)) {
+            var sources = files.filter(Files::isRegularFile)
+                    .filter(path -> path.toString().endsWith(".json")).toList();
+            assertFalse(sources.isEmpty());
+            for (var source : sources) {
+                String relative = root.relativize(source).toString().replace('\\', '/');
+                String path = relative.substring(0, relative.length() - ".json".length());
+                String resource = "/assets/gt_shanhai/multiblock/" + path;
+                assertNull(GTStructureResources.class.getResource(resource + ".json"), resource);
+                assertNotNull(GTStructureResources.class.getResource(resource + GTStructureBinary.EXTENSION), resource);
+                var layout = GTStructureResources.load(new ResourceLocation("gt_shanhai", path));
+                assertTrue(layout.positions() > 0, resource);
+            }
+        }
+    }
+
+    @Test
     void variablePaletteWidthsAndSparseRowsRoundTrip() throws IOException {
         var random = new Random(17);
         for (int symbols : new int[]{1, 2, 5, 17, 33, 65, 129, 257}) {
@@ -132,6 +151,45 @@ class GTStructureTest {
             assertEquals(".~ ", GTStructureResources.load(id, resources).row(0, 0));
             assertEquals(" .~", earlier.row(0, 0));
         }
+    }
+
+    @Test
+    void reloadUsesPackPriorityAcrossFormatsAndChecksExternalBinary() throws IOException {
+        var id = new ResourceLocation("gt_shanhai", "aetherophasic_engine");
+        var ready = CompletableFuture.completedFuture(Unit.INSTANCE);
+        var higherJson = pack("top-json", ". ~");
+        byte[] binary = GTStructureBinary.compile(json(" .~"));
+        var lowerBin = binaryPack("lower-bin", binary);
+        try (var resources = new ReloadableResourceManager(PackType.SERVER_DATA)) {
+            resources.createReload(Runnable::run, Runnable::run, ready, List.of(lowerBin, higherJson)).done().join();
+            assertEquals(". ~", GTStructureResources.load(id, resources).row(0, 0));
+            assertNull(GTStructureResources.readBinaryOverride(id, resources, binary.length));
+
+            resources.createReload(Runnable::run, Runnable::run, ready,
+                    List.of(pack("lower-json", ". ~"), binaryPack("top-bin", binary))).done().join();
+            assertEquals(" .~", GTStructureResources.load(id, resources).row(0, 0));
+            assertArrayEquals(binary, GTStructureResources.readBinaryOverride(id, resources, binary.length));
+            assertThrows(IOException.class,
+                    () -> GTStructureResources.readBinaryOverride(id, resources, binary.length - 1));
+
+            byte[] corrupt = binary.clone();
+            corrupt[corrupt.length - 1] ^= 1;
+            resources.createReload(Runnable::run, Runnable::run, ready,
+                    List.of(binaryPack("corrupt-bin", corrupt))).done().join();
+            assertThrows(IOException.class, () -> GTStructureResources.load(id, resources));
+
+            resources.createReload(Runnable::run, Runnable::run, ready, List.of()).done().join();
+            assertNull(GTStructureResources.readBinaryOverride(id, resources, binary.length));
+            assertEquals(87, GTStructureResources.load(id, resources).depth());
+        }
+    }
+
+    private PathPackResources binaryPack(String name, byte[] data) throws IOException {
+        Path root = temporary.resolve(name);
+        Path file = root.resolve("data/gt_shanhai/multiblock/aetherophasic_engine" + GTStructureBinary.EXTENSION);
+        Files.createDirectories(file.getParent());
+        Files.write(file, data);
+        return new PathPackResources(name, root, false);
     }
 
     private PathPackResources pack(String name, String row) throws IOException {

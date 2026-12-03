@@ -147,14 +147,15 @@ class PatternRecipeIdStrictMatchSourceTest {
     @Test
     void wildcardInferenceDoesNotForgeAStoredRecipeId() throws IOException {
         String machine = Files.readString(MACHINE);
-        int start = machine.indexOf("private IPatternDetails rememberWildcardPattern(");
+        int start = machine.indexOf("private WildcardBasePattern createWildcardBase(");
         int end = machine.indexOf("private void refreshWildcardPatterns(", start);
         assertTrue(start >= 0 && end > start, "應找到通配展開樣板建立入口");
         String remember = machine.substring(start, end);
-        assertTrue(remember.contains("String storedRecipeId = PatternRecipeTypeHelper.readRecipeId(patternStack)"));
+        assertTrue(remember.contains("String storedRecipeId = PatternRecipeTypeHelper.readRecipeId(stack)"));
         assertTrue(remember.contains("if (!storedRecipeId.isEmpty())"),
                 "強匹配不能把通配輸入推斷出的 ID 偽裝成來源樣板已保存的 ID");
-        assertFalse(remember.contains("writeRecipeId(patternStack, recipe.id.toString())"));
+        assertTrue(remember.contains("PatternRecipeTypeHelper.writeRecipeId(stack, storedRecipeId)"));
+        assertFalse(remember.contains("writeRecipeId(stack, recipe.id.toString())"));
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import net.minecraft.client.Minecraft;
+import net.minecraft.Util;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
@@ -26,6 +27,7 @@ enum StarLifterTerminalSounds {
 
     private final SoundEvent sound;
     private final float volume;
+    private long playedAt = -1000;
 
     StarLifterTerminalSounds(String name, float volume) {
         sound = SoundEvent.createVariableRangeEvent(new ResourceLocation(GTDishanhaiMod.MOD_ID, "star_lifter.ui." + name));
@@ -38,7 +40,11 @@ enum StarLifterTerminalSounds {
 
     void play() {
         float gain = ShanhaiUiClientConfig.engineeringVolume();
-        if (gain > 0) Minecraft.getInstance().getSoundManager().play(instance());
+        long time = Util.getMillis();
+        if (gain > 0 && time - playedAt >= 90) {
+            playedAt = time;
+            Minecraft.getInstance().getSoundManager().play(instance());
+        }
     }
 
     SimpleSoundInstance instance() {

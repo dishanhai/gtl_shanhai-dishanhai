@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "category": "care",
+  "department": "structure_certification",
+  "rarity": "unique",
+  "pool": "care",
+  "group": "care",
+  "group_cooldown_ticks": 24000,
+  "cooldown_ticks": 72000,
+  "scope": "player",
+  "once": true,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_certification",
+    "target": "all_passed"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.care_events.certified_care.title",
+    "content": "gt_shanhai.culture.event.care_events.certified_care.content",
+    "dismissible": true
+  },
+  "probability": 1.0
+}

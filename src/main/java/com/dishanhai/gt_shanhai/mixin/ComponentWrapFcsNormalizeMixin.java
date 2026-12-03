@@ -24,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(value = ComponentRenderUtils.class, remap = false)
 public class ComponentWrapFcsNormalizeMixin {
 
-    @ModifyVariable(method = "m_94005_", at = @At("HEAD"), argsOnly = true, remap = false, require = 0)
+    @ModifyVariable(method = {"m_94005_", "wrapComponents"}, at = @At("HEAD"), argsOnly = true, remap = false, require = 0)
     private static FormattedText gtShanhai$normalizeFcs(FormattedText text) {
         if (!(text instanceof Component comp)) return text;
         try {

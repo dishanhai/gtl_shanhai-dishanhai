@@ -1,23 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1968.7276 512">
 <title>视界研究院 / Horizon Research Institute</title>
-<g id="symbol" fill="#182435" transform="translate(0 24) scale(0.4531)">
+<g id="symbol" fill="#182435" transform="translate(0 24) scale(1.8125)">
 <g fill-rule="evenodd">
-  <g id="central_axis">
-    <path d="M512 104 538 158 512 212 486 158Z M512 812 538 866 512 920 486 866Z"/>
-  </g>
-  <g id="outer_frame">
-    <path d="M104 512 C229 338 400 225 512 225 C624 225 795 338 920 512 C770 396 624 290 512 290 C400 290 254 396 104 512Z M104 512 C254 628 400 734 512 734 C624 734 770 628 920 512 C795 686 624 799 512 799 C400 799 229 686 104 512Z"/>
-  </g>
-  <g id="core">
-    <path d="M278 512 C380 480 417 367 512 367 C607 367 644 480 746 512 C644 544 607 657 512 657 C417 657 380 544 278 512Z M404 512 C458 489 471 427 512 427 C553 427 566 489 620 512 C566 535 553 597 512 597 C471 597 458 535 404 512Z"/>
-  </g>
-  <g id="primary_orbit">
-    <path d="M181 512 C260 467 321 412 369 391 C325 441 290 497 247 512 C290 527 325 583 369 633 C321 612 260 557 181 512Z M843 512 C764 467 703 412 655 391 C699 441 734 497 777 512 C734 527 699 583 655 633 C703 612 764 557 843 512Z"/>
-  </g>
-  <g id="accent" fill="#55577b">
-    <path d="M512 308 520 324 552 332 520 340 512 356 504 340 472 332 504 324Z"/>
-    <path d="M512 668 520 684 552 692 520 700 512 716 504 700 472 692 504 684Z"/>
-  </g>
+<g id="structure" data-ink="#E2E9F0" fill="#E2E9F0" stroke="#E2E9F0" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M36 84L88 46Q128 82 168 46L220 84M36 172L88 210Q128 174 168 210L220 172" fill="none" stroke-width="8"/><path d="M52 128Q128 17 204 128Q128 239 52 128Z" fill="none" stroke-width="6"/></g>
+<g id="details" data-ink="#A4A8ED" fill="#A4A8ED" stroke="#A4A8ED" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><path d="M38 102L28 128L38 154M218 102L228 128L218 154" fill="none" stroke-width="4"/></g>
+<g id="accent" data-ink="#A4A8ED" fill="#A4A8ED" stroke="#A4A8ED" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(1)"><circle cx="128" cy="128" r="30" fill="none" stroke-width="6"/><path d="M128 107L141 128L128 149L115 128Z" stroke-width="0" fill="#A4A8ED" stroke="none"/></g>
 </g>
 </g>
 <g id="wordmark_zh" fill="#182435" transform="translate(510 119) scale(1)">

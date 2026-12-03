@@ -12,10 +12,10 @@ import java.util.function.LongUnaryOperator;
 import static java.math.BigInteger.ZERO;
 
 /** Aggregated, synchronous settlement between inventories owned by the same saved data. */
-final class StellarBatchLedger<K> {
+public final class StellarBatchLedger<K> {
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
 
-    enum Limit { REQUEST, INPUT, OUTPUT, ENERGY, RESERVE, SEQUENCE }
+    public enum Limit { REQUEST, INPUT, OUTPUT, ENERGY, RESERVE, SEQUENCE }
 
     record Recipe<K>(Map<K, BigInteger> inputs, Map<K, BigInteger> outputs, BigInteger energy,
                      BigInteger reserve, BigInteger researchRate, BigInteger outputUnits) {
@@ -25,8 +25,8 @@ final class StellarBatchLedger<K> {
         }
 
         Recipe {
-            inputs = Map.copyOf(inputs);
-            outputs = Map.copyOf(outputs);
+            inputs = Collections.unmodifiableMap(new LinkedHashMap<>(inputs));
+            outputs = Collections.unmodifiableMap(new LinkedHashMap<>(outputs));
             if (!positiveAmounts(inputs) || !positiveAmounts(outputs) || outputs.isEmpty()
                     || !outputUnits.equals(total(outputs)) || energy.signum() <= 0 || reserve.signum() <= 0
                     || researchRate.signum() < 0) {

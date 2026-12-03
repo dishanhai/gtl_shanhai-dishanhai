@@ -12,6 +12,7 @@ var gtrbOriginalEnergy = 0
 var gtrbMachineStarted = 0
 var gtrbRound = ''
 var gtrbCommand = ''
+var gtrbPlayerReady = false
 
 ServerEvents.recipes(event => {
     var mode = JsonIO.read(gtrbConfig)
@@ -41,6 +42,10 @@ ServerEvents.tick(event => {
     var server = event.server
     var player = server.players[0]
     if (!player) return
+    if (!gtrbPlayerReady) {
+        gtrbPlayerReady = true
+        console.info('[GTRB-QA] player-ready')
+    }
     if (mode.command && gtrbCommand !== mode.round) {
         gtrbCommand = mode.round
         var receipt = 'kubejs/config/recipe-bin-qa-receipt.json'
@@ -49,6 +54,17 @@ ServerEvents.tick(event => {
         JsonIO.write(receipt, { round: mode.round })
         if (mode.command === 'clientScripts') {
             server.runCommandSilent(`execute as ${player.username} at @s run kubejs reload client_scripts`)
+            return
+        }
+        if (mode.command === 'patch' || mode.command === 'rollback') {
+            var type = 'gtceu:assembler'
+            var result = mode.command === 'patch'
+                ? RecipeModAPI.patchRecipe(type, gtrbFixture, '{"duration":80}')
+                : RecipeModAPI.clearRecipePatch(type, gtrbFixture)
+            gtrbCheck(String(result.status()) === 'SUCCESS', String(result))
+            var duration = RecipeModAPI.findLookupRecipeById(type, gtrbFixture).duration
+            console.info(`[GTRB-QA] reload round=${mode.round} error=null`)
+            console.info(`[GTRB-QA] live-${mode.command} duration=${duration}`)
             return
         }
         var started = Date.now()

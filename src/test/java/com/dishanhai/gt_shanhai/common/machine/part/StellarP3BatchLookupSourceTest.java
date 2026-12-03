@@ -24,7 +24,7 @@ class StellarP3BatchLookupSourceTest {
     @Test
     void multiplierBatchDefersWholeTableWorkAndRestoresTheFlagOnFailure() throws IOException {
         String machine = read("common/machine/part/RecipeTypePatternBufferPartMachine.java");
-        String refresh = method(machine, "public void refreshOutputMultiplierPatterns()");
+        String refresh = method(machine, "private void refreshOutputMultiplierPatterns(@Nullable IntPredicate needsRefresh)");
         assertTrue(refresh.contains("refreshingOutputMultiplierPatterns = true;"));
         assertTrue(refresh.contains("finally {"));
         assertTrue(refresh.indexOf("refreshingOutputMultiplierPatterns = false;") > refresh.indexOf("finally {"));

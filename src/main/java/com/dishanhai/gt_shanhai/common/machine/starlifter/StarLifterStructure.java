@@ -168,12 +168,20 @@ public final class StarLifterStructure {
 
     static void forEachFunctionalBlock(BlockPos controller, Direction front,
                                        java.util.function.BiConsumer<BlockPos, StellarStructureTiers.Role> visitor) {
+        visitFunctionalBlocks(controller, front, (position, role) -> {
+            visitor.accept(position, role);
+            return false;
+        });
+    }
+
+    static void visitFunctionalBlocks(BlockPos controller, Direction front,
+                                      java.util.function.BiPredicate<BlockPos, StellarStructureTiers.Role> stop) {
         var right = front.getClockWise();
         for (var block : Layout.FUNCTIONAL_BLOCKS) {
             int x = block.x - Layout.CONTROLLER.getX();
             int z = block.z - Layout.CONTROLLER.getZ();
-            visitor.accept(controller.offset(x * front.getStepX() + z * right.getStepX(),
-                    block.y - Layout.CONTROLLER.getY(), x * front.getStepZ() + z * right.getStepZ()), role(block.symbol));
+            if (stop.test(controller.offset(x * front.getStepX() + z * right.getStepX(),
+                    block.y - Layout.CONTROLLER.getY(), x * front.getStepZ() + z * right.getStepZ()), role(block.symbol))) return;
         }
     }
 

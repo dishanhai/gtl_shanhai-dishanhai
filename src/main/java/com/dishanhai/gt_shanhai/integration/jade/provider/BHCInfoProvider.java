@@ -20,6 +20,7 @@ public enum BHCInfoProvider implements IBlockComponentProvider, IServerDataProvi
     INSTANCE;
 
     private static final ResourceLocation UID = new ResourceLocation("gt_shanhai", "bhc_info");
+    private static final String TEXT = "gt_shanhai.jade.containment.";
 
     @Override public ResourceLocation getUid() { return UID; }
 
@@ -64,19 +65,20 @@ public enum BHCInfoProvider implements IBlockComponentProvider, IServerDataProvi
         var bar = new StringBuilder();
         for (int i = 0; i < barLen; i++) bar.append(i < filled ? "§a|" : "§8|");
 
-        tooltip.add(helper.text(Component.literal("§7稳定度: §e" + String.format("%.1f", stability) + "% " + bar)));
+        tooltip.add(helper.text(Component.translatable(TEXT + "stability", String.format("%.1f", stability), bar.toString())));
 
-        String statusText = switch (status) {
-            case 2 -> "§a黑洞活跃 · 时空催化×" + costMod;
-            case 3 -> "§c⚠ 失稳 · 倍率×" + costMod;
-            case 4 -> burst ? ("§d超稳态黑洞 · 时空催化×" + costMod) : "§d超稳态黑洞 · 不衰减";
-            default -> "§8黑洞关闭";
+        Component statusText = switch (status) {
+            case 2 -> Component.translatable(TEXT + "active", costMod);
+            case 3 -> Component.translatable(TEXT + "unstable", costMod);
+            case 4 -> burst ? Component.translatable(TEXT + "hyperstable_catalyzing", costMod)
+                    : Component.translatable(TEXT + "hyperstable");
+            default -> Component.translatable(TEXT + "offline");
         };
-        tooltip.add(helper.text(Component.literal(statusText)));
+        tooltip.add(helper.text(statusText));
 
         // 催化爆冲进度条: counter/30
-        String prog = burst ? ("§6§l爆冲 [" + counter + "/30] " + progressBar(counter, 30)) : "§7催化爆冲: §8OFF";
-        tooltip.add(helper.text(Component.literal(prog)));
+        tooltip.add(helper.text(burst ? Component.translatable(TEXT + "burst", counter, 30, progressBar(counter, 30))
+                : Component.translatable(TEXT + "burst_off")));
     }
 
     private static String progressBar(int val, int max) {

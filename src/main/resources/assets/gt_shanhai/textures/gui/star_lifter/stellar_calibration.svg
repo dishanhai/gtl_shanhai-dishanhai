@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:uge="urn:uge" viewBox="0 0 240 80">
+  <defs>
+    <clipPath id="measurement-window"><path d="M18 8H222L232 18V63L221 72H18L8 62V18Z"/></clipPath>
+    <linearGradient id="cold-trace" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#6CC9E9" stop-opacity="0"/>
+      <stop offset=".62" stop-color="#6CC9E9"/>
+      <stop offset="1" stop-color="#DCEEFF" stop-opacity=".2"/>
+    </linearGradient>
+    <linearGradient id="risk-trace" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#FBD18A" stop-opacity="0"/>
+      <stop offset="1" stop-color="#FBD18A"/>
+    </linearGradient>
+  </defs>
+  <g id="calibration" uge:bind-opacity="optics.frame" opacity=".24" fill="none" stroke-width=".8">
+    <g clip-path="url(#measurement-window)">
+      <path id="measurement-axis" d="M0 54H240M120 0V75M24 50v8m24-6v4m24-6v8m24-6v4m48-4v8m24-6v4m24-6v8m24-6v4" stroke="#617F96"/>
+      <path id="wavefront" d="M8 62C76 62 97 24 120 24S172 62 232 62" stroke="#6CC9E9" stroke-opacity=".42"/>
+      <g id="observed-signal" opacity="0" uge:bind-opacity="optics.signal">
+        <path d="M8 62C76 62 97 24 120 24S172 62 232 62" stroke="url(#cold-trace)" stroke-dasharray="8 18">
+          <animate attributeName="stroke-dashoffset" from="0" to="-26" dur="6s" repeatCount="indefinite"/>
+        </path>
+        <circle r="2.3" fill="#DCEEFF">
+          <animateMotion path="M8 62C76 62 97 24 120 24S172 62 232 62" dur="22s" repeatCount="indefinite"/>
+        </circle>
+      </g>
+      <path id="field-risk" d="M119 22C141 22 169 62 226 62" stroke="url(#risk-trace)" opacity="0" uge:bind-opacity="optics.risk"/>
+    </g>
+    <path id="calibration-origin" d="M116 54h8m-4-4v8M118 24h4m-2-2v4" stroke="#DCEEFF"/>
+  </g>
+</svg>

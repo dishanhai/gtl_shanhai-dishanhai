@@ -1,0 +1,231 @@
+{
+  "schema_version": 1,
+  "scene": {
+    "logo_clicks": 114,
+    "logo_max_gap_ms": 4500,
+    "timeline_ms": {
+      "title": 180,
+      "equipment": 500,
+      "skeletons": 1500,
+      "dance": 2500,
+      "button": 3500,
+      "signal_cut": 340,
+      "correction": 14000,
+      "voice": [
+        3000,
+        7600,
+        12200,
+        16900
+      ]
+    },
+    "idle_rewards": [
+      "idle_1",
+      "idle_2",
+      "idle_3",
+      "idle_4",
+      "idle_5",
+      "idle_6",
+      "idle_7",
+      "reward_1",
+      "reward_2",
+      "reward_3",
+      "reward_4"
+    ],
+    "kill_rewards": [
+      "kill_1",
+      "kill_2",
+      "kill_3",
+      "kill_4",
+      "kill_5",
+      "kill_6",
+      "reward_5",
+      "reward_6",
+      "reward_7",
+      "reward_8"
+    ],
+    "slogans": [
+      "slogan_1",
+      "slogan_2",
+      "slogan_3",
+      "slogan_4",
+      "slogan_5",
+      "slogan_6",
+      "slogan_7",
+      "slogan_8"
+    ],
+    "tooltip": [
+      "gear_1",
+      "gear_2",
+      "gear_3",
+      "gear_4",
+      "gear_5"
+    ],
+    "correction": [
+      "correction_1",
+      "correction_2",
+      "correction_3",
+      "correction_4",
+      "correction_5",
+      "correction_sign",
+      "correction_footer"
+    ],
+    "notices": {
+      "complaint": {
+        "priority": 3,
+        "cooldown_ms": 12000,
+        "limit": 2,
+        "duration_ms": 2200
+      },
+      "wages": {
+        "priority": 4,
+        "cooldown_ms": 18000,
+        "limit": 2,
+        "duration_ms": 2200
+      },
+      "dismissal": {
+        "priority": 7,
+        "cooldown_ms": 6000,
+        "limit": 2,
+        "duration_ms": 2200
+      },
+      "false_gear": {
+        "priority": 3,
+        "cooldown_ms": 12000,
+        "limit": 2,
+        "duration_ms": 2200
+      },
+      "false_rate": {
+        "priority": 4,
+        "cooldown_ms": 16000,
+        "limit": 2,
+        "duration_ms": 2200
+      },
+      "withdrawal": {
+        "priority": 10,
+        "cooldown_ms": 0,
+        "limit": 1,
+        "duration_ms": 920
+      },
+      "stare": {
+        "priority": 6,
+        "cooldown_ms": 10000,
+        "limit": 2,
+        "duration_ms": 2200
+      },
+      "stamp": {
+        "priority": 5,
+        "cooldown_ms": 15000,
+        "limit": 2,
+        "duration_ms": 2200
+      },
+      "reward": {
+        "priority": 5,
+        "cooldown_ms": 4000,
+        "limit": 4,
+        "duration_ms": 1150
+      },
+      "reclaim": {
+        "priority": 6,
+        "cooldown_ms": 4000,
+        "limit": 4,
+        "duration_ms": 1550
+      },
+      "chair": {
+        "priority": 5,
+        "cooldown_ms": 6000,
+        "limit": 2,
+        "duration_ms": 1450
+      },
+      "jackpot": {
+        "priority": 9,
+        "cooldown_ms": 0,
+        "limit": 1,
+        "duration_ms": 2280
+      }
+    },
+    "pulses": [
+      {
+        "notice": "complaint",
+        "trigger": "click",
+        "threshold": 3,
+        "probability": 1
+      },
+      {
+        "notice": "wages",
+        "trigger": "click",
+        "threshold": 5,
+        "probability": 1
+      },
+      {
+        "notice": "stare",
+        "trigger": "click",
+        "threshold": 10,
+        "probability": 1
+      },
+      {
+        "notice": "complaint",
+        "trigger": "click",
+        "threshold": 13,
+        "probability": 1
+      },
+      {
+        "notice": "stare",
+        "trigger": "click",
+        "threshold": 20,
+        "probability": 1
+      },
+      {
+        "notice": "false_gear",
+        "trigger": "hover",
+        "threshold": 1450,
+        "probability": 1
+      },
+      {
+        "notice": "wages",
+        "trigger": "idle",
+        "threshold": 26000,
+        "probability": 1
+      },
+      {
+        "notice": "false_rate",
+        "trigger": "sequence",
+        "threshold": 3,
+        "probability": 1
+      },
+      {
+        "notice": "false_rate",
+        "trigger": "random",
+        "threshold": 1,
+        "probability": 0.23
+      }
+    ]
+  },
+  "entries": [
+    {
+      "id": "gt_shanhai:hidden/ready",
+      "category": "hidden",
+      "gate": "opening",
+      "events": [
+        "opening_ready"
+      ],
+      "actions": [
+        {
+          "type": "opening"
+        }
+      ]
+    },
+    {
+      "id": "gt_shanhai:hidden/emblem",
+      "category": "hidden",
+      "gate": "opening",
+      "events": [
+        "opening_emblem"
+      ],
+      "actions": [
+        {
+          "type": "opening"
+        }
+      ]
+    }
+  ]
+}

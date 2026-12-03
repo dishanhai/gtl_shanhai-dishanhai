@@ -1,0 +1,10 @@
+{
+  "type": "gtceu:stellar_deconstruction",
+  "duration": 24,
+  "data": {"channel": "gt_shanhai.stellar_deconstruction.stellar_harvest"},
+  "outputs": {
+    "item": [{"content": {"type": "gtceu:sized", "count": 2, "ingredient": {"item": "minecraft:iron_ingot"}}}],
+    "fluid": [{"content": {"amount": 5, "value": [{"fluid": "minecraft:water"}]}}]
+  },
+  "tickInputs": {"eu": [{"content": 64}]}
+}

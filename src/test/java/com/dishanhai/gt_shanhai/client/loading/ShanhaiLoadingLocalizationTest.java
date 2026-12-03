@@ -4,6 +4,8 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -26,13 +28,20 @@ class ShanhaiLoadingLocalizationTest {
         var resources = Path.of("src/main/resources/assets/gt_shanhai");
         String glyphs = JsonParser.parseString(Files.readString(resources.resolve("textures/gui/loading/shanhai_loading_font.json")))
                 .getAsJsonObject().get("characters").getAsString();
-        for (String locale : new String[]{"zh_cn", "en_us"}) {
+        var startupKeys = new HashSet<>(Set.of("gt_shanhai.humanistic.message.future.short",
+                "gt_shanhai.engineering.organization.uug", "gt_shanhai.engineering.organization.uug.secondary"));
+        var culture = JsonParser.parseString(Files.readString(resources.resolve("culture/catalog.json"))).getAsJsonObject();
+        culture.getAsJsonObject("loading").getAsJsonArray("forge").forEach(key -> startupKeys.add(key.getAsString()));
+        for (String locale : new String[]{"zh_cn", "zh_tw", "en_us"}) {
             var language = JsonParser.parseString(Files.readString(resources.resolve("lang/" + locale + ".json"))).getAsJsonObject();
+            for (String key : startupKeys) assertTrue(language.has(key), locale + ": " + key);
             for (var entry : language.entrySet()) {
-                if (!entry.getKey().startsWith("gui.gt_shanhai.loading.") || entry.getKey().contains(".report.")
-                        || entry.getKey().contains(".kind.") || entry.getKey().contains(".outcome.")) continue;
+                String key = entry.getKey();
+                boolean loadingLabel = key.startsWith("gui.gt_shanhai.loading.") && !key.contains(".report.")
+                        && !key.contains(".kind.") && !key.contains(".outcome.");
+                if (!loadingLabel && !startupKeys.contains(key)) continue;
                 entry.getValue().getAsString().codePoints().filter(c -> !Character.isWhitespace(c)).forEach(c ->
-                        assertTrue(glyphs.indexOf(c) >= 0, entry.getKey() + ": " + Character.toString(c)));
+                        assertTrue(glyphs.indexOf(c) >= 0, () -> locale + ": " + key + ": " + Character.toString(c)));
             }
         }
     }

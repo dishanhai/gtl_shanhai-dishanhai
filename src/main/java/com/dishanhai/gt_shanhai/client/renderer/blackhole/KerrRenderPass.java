@@ -1,6 +1,8 @@
 package com.dishanhai.gt_shanhai.client.renderer.blackhole;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.config.GuixuClientConfig;
+import com.dishanhai.gt_shanhai.config.KerrRenderConfig.Effects;
 import com.dishanhai.gt_shanhai.config.KerrRenderConfig.Quality;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -17,6 +19,7 @@ import org.lwjgl.opengl.GL;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Objects;
 
 import static com.dishanhai.gt_shanhai.config.KerrRenderConfig.Parameter.*;
 import static org.lwjgl.opengl.GL33C.*;
@@ -32,7 +35,7 @@ final class KerrRenderPass implements AutoCloseable {
     private final Target whiteBloomSource = new Target();
     private final Target whiteOptical = new Target();
     private final WhiteDirectTargets whiteDirect = new WhiteDirectTargets();
-    private final Target diskDetail = new Target(false, GL_RGBA32F);
+    private final Target[] diskDetails = {new Target(false, GL_RGBA32F), new Target(false, GL_RGBA32F)};
     private final CompactHdrPostProcessing diskHighlights = new CompactHdrPostProcessing();
     private final KerrThinDisk disk = new KerrThinDisk();
     private final Target criticalRadii = new Target(true, GL_RGBA16F, GL_RGBA32F);
@@ -55,6 +58,7 @@ final class KerrRenderPass implements AutoCloseable {
     private int width, height, completedPasses;
     private boolean particleAtlasActive;
     private float exteriorWeight;
+    private Effects effects = Effects.DEFAULT;
     private int adaptiveRecoverySamples;
     private long lastExposureTimestamp;
     private KerrSampling sampling;
@@ -66,6 +70,8 @@ final class KerrRenderPass implements AutoCloseable {
     private boolean whiteCacheUnavailable;
     private boolean criticalRadiiReady;
     private int blackFieldHits;
+    private KerrSampling.DiskDetail lastDiskDetail;
+    private int diskDetailIndex, diskRayReuses;
     private boolean reuseBlackField, transferReady;
     private int lastBloom, lastDiskBloom;
 
@@ -76,6 +82,8 @@ final class KerrRenderPass implements AutoCloseable {
         reuseBlackField = false;
         Quality quality = settings.quality();
         int steps = settings.value(STEPS) >= 1 ? (int) Math.round(settings.value(STEPS)) : settings.steps();
+        if (!effects.highResolutionSampling()) steps = Math.min(steps, 320);
+        float bloomStrength = effects.useHdrPasses() ? settings.f(BLOOM) : 0f;
         float tolerance = (float) (settings.tolerance() / settings.value(ACCURACY));
         float rectX = (float) frame.rectX0, rectY = (float) frame.rectY0;
         float rectWidth = (float) frame.rectW, rectHeight = (float) frame.rectH;
@@ -86,10 +94,9 @@ final class KerrRenderPass implements AutoCloseable {
         composite.safeGetUniform("uSkyMix").set(settings.worldSky(), settings.starsSky(), settings.darkSky());
         composite.safeGetUniform("uWhiteHostSky").set(frame.usesWhiteWorldPrimary() && !frame.whitePreview ? 1f : 0f);
         if (exteriorWeight >= 1f) {
-            // The analytic image is drawn directly into the production framebuffer.
+            // Compatibility rendering integrates gas directly in the production framebuffer.
             main.bindWrite(false);
-            composite.safeGetUniform("uDisplay").set(settings.f(EXPOSURE), settings.f(BLOOM));
-            invalidateHistory();
+            composite.safeGetUniform("uDisplay").set(settings.f(EXPOSURE), bloomStrength);
             lastExposureTimestamp = 0;
             particleAtlasActive = false;
             completedPasses++;
@@ -114,7 +121,7 @@ final class KerrRenderPass implements AutoCloseable {
         int directH = (int) Math.ceil(frame.rectY0 + frame.rectH) - directY;
         double distance = 2 * frame.dist / frame.rsBlocks;
         int directDivisor = worldPrimary
-                ? KerrSampling.whiteDirectDivisor(quality, (double) directW * directH, whiteDirectDivisor)
+                ? KerrSampling.whiteDirectDivisor(effects.highResolutionSampling() ? quality : Quality.LOW, (double) directW * directH, whiteDirectDivisor)
                 : 1;
         whiteDirectDivisor = directDivisor;
         int directWidth = KerrSampling.whiteDirectExtent(directW, directDivisor);
@@ -134,12 +141,18 @@ final class KerrRenderPass implements AutoCloseable {
         boolean lowBudget = quality == Quality.ADAPTIVE || quality == Quality.LOW;
         boolean needsDirection = !black || sampleBackground && (settings.worldSky() > 0 || settings.starsSky() > 0);
         boolean activeDisk = diskGain > 0 && settings.f(ACCRETION) > 0 && settings.f(EMISSIVITY) * settings.diskFade() > 0;
+        double detailScale = quality == Quality.ADAPTIVE ? adaptiveScale : Quality.ADAPTIVE.scale;
+        var detail = effects.highResolutionSampling() && lowBudget && black && (needsDirection || activeDisk) && frame.forwardDist > 0
+                ? sampling.diskDetail(frame.holeScreen[0], frame.holeScreen[1], frame.screenR,
+                        frame.screenW, frame.screenH, distance, detailScale)
+                : null;
+        boolean sameDiskDetail = Objects.equals(detail, lastDiskDetail);
         boolean sameGeometry = black && history != null && history.matchesBlackCamera(frame, axis, equatorialX, steps, tolerance);
         boolean samePilot = sameGeometry && previous.width == width && previous.height == height
                 && history.needsDirection == needsDirection;
         float jitter = worldPrimary ? 0 : black
                 ? (float) KerrSampling.blackHoleJitter(sampling.transferScale(), distance) : 1;
-        boolean reuseBlack = lowBudget && jitter == 0 && samePilot
+        boolean reuseBlack = lowBudget && jitter == 0 && samePilot && sameDiskDetail
                 && history.matchesBlackLight(frame, sampling, diskGain, activeDisk);
         if (reuseWhite || reuseBlack) target = previous;
         if (reuseBlack) timedAdaptive = false;
@@ -158,7 +171,7 @@ final class KerrRenderPass implements AutoCloseable {
 
         double exposureDelta = lastExposureTimestamp != 0 ? (frame.stampNanos - lastExposureTimestamp) * 1e-9 : 0;
         lastExposureTimestamp = frame.stampNanos;
-        boolean autoExposure = frame.white.mix() > 0 && frame.white.automaticExposure();
+        boolean autoExposure = effects.useHdrPasses() && frame.white.mix() > 0 && frame.white.automaticExposure();
         float exposure;
         int textureUnit = glGetInteger(GL_ACTIVE_TEXTURE);
         try {
@@ -203,7 +216,13 @@ final class KerrRenderPass implements AutoCloseable {
                 shader.safeGetUniform("uCriticalBounds").set(0f, 0f, 0f, 0f);
                 shader.setSampler("CriticalRadii", null);
                 drawTriangle(shader);
-                drawCriticalStrip(composite, frame, diskGain, whiteSkyRays, sameGeometry);
+                if (effects.highResolutionSampling()) {
+                    drawCriticalStrip(composite, frame, diskGain, whiteSkyRays, sameGeometry);
+                } else {
+                    composite.safeGetUniform("uCriticalBounds").set(0f, 0f, 0f, 0f);
+                    composite.setSampler("CriticalRadii", null);
+                    composite.setSampler("CriticalLight", null);
+                }
                 if (whiteOptics) {
                     // Filter the broad secondary image once at pilot resolution.
                     // The critical strip still supplies the narrow optical detail.
@@ -229,13 +248,13 @@ final class KerrRenderPass implements AutoCloseable {
             composite.setSampler("DiskDetail", whiteOptics ? whiteOptical.light : null);
             composite.safeGetUniform("uRayJitter").set(jitterX / width, jitterY / height);
             int bloomSource = target.light;
-            if (worldPrimary && frame.white.debugMode() == 0 && settings.f(BLOOM) > 0) {
+            if (worldPrimary && frame.white.debugMode() == 0 && bloomStrength > 0) {
                 composite.setSampler("RayBloom", target.light);
                 drawWhiteLayer(composite, whiteBloomSource, WHITE_BLOOM_SOURCE_PASS);
                 bloomSource = whiteBloomSource.light;
             }
             if (!reuseBlack) {
-                lastBloom = settings.f(BLOOM) > 0 || autoExposure
+                lastBloom = bloomStrength > 0 || autoExposure
                         ? (black ? hdr.drawKerr(target.light, width, height, exposure)
                                 : hdr.draw(target.light, bloomSource, width, height, exposure)) : 0;
             }
@@ -246,22 +265,30 @@ final class KerrRenderPass implements AutoCloseable {
             composite.setSampler("RayBloom", bloom != 0 ? bloom : rawHostBloom ? bloomSource : null);
             composite.safeGetUniform("uRayBloomLod").set(bloom != 0 ? (float) hdr.lastLevel() : rawHostBloom ? -1f : 0f,
                     bloomBias);
-            var detail = lowBudget && black && (needsDirection || activeDisk) && frame.forwardDist > 0
-                    ? sampling.diskDetail(frame.holeScreen[0], frame.holeScreen[1], frame.screenR,
-                            frame.screenW, frame.screenH, 2 * frame.dist / frame.rsBlocks)
-                    : null;
+            Target diskDetail = diskDetails[diskDetailIndex];
             if (detail != null) {
                 if (!reuseBlack) {
+                    boolean reuseDetailRays = sameGeometry && needsDirection && history.needsDirection && sameDiskDetail;
+                    int cachedExit = diskDetail.exit;
+                    if (reuseDetailRays) {
+                        // Read the previous direction field while writing radiance to the other target.
+                        diskDetailIndex ^= 1;
+                        diskDetail = diskDetails[diskDetailIndex];
+                    }
                     diskDetail.bind(detail.samples(), detail.samples(), attachmentLight, attachmentExit);
                     RenderSystem.viewport(0, 0, detail.samples(), detail.samples());
+                    shader.safeGetUniform("uReuseRayExit").set(reuseDetailRays ? 1f : 0f);
+                    shader.setSampler("CachedRayExit", reuseDetailRays ? cachedExit : null);
                     shader.safeGetUniform("uCriticalBounds").set(0f, 0f, 0f, 3f);
                     shader.safeGetUniform("uTraceRect").set((float) detail.x(), (float) detail.y(), (float) detail.side(), (float) detail.side());
                     shader.safeGetUniform("uTraceSize").set((float) detail.samples(), (float) detail.samples());
                     drawTriangle(shader);
+                    lastDiskDetail = detail;
+                    if (reuseDetailRays) diskRayReuses++;
                 }
                 composite.safeGetUniform("uDiskDetailRect").set((float) detail.x(), (float) detail.y(), (float) detail.side(), detail.weight());
                 if (!reuseBlack) {
-                    lastDiskBloom = settings.f(BLOOM) > 0
+                    lastDiskBloom = bloomStrength > 0
                             ? diskHighlights.drawKerr(diskDetail.light, detail.samples(), detail.samples(), exposure) : 0;
                 }
                 int glow = lastDiskBloom;
@@ -269,6 +296,7 @@ final class KerrRenderPass implements AutoCloseable {
                 composite.safeGetUniform("uDiskBloomLod").set(glow != 0 ? (float) diskHighlights.lastLevel() : 0f,
                         glow != 0 ? diskHighlights.lodBias(detail.samples(), detail.samples(), detail.side(), detail.side(), frame.screenH) : 0f);
             } else {
+                lastDiskDetail = null;
                 composite.safeGetUniform("uDiskDetailRect").set(0f, 0f, 1f, 0f);
                 composite.setSampler("DiskDetailBloom", null);
             }
@@ -285,7 +313,7 @@ final class KerrRenderPass implements AutoCloseable {
 
         composite.setSampler("RayExit", target.exit);
         composite.setSampler("PixelTransfer", target.light);
-        composite.safeGetUniform("uDisplay").set(exposure, settings.f(BLOOM));
+        composite.safeGetUniform("uDisplay").set(exposure, bloomStrength);
         boolean useHistory = !worldPrimary && (frame.white.mix() != 0 || jitter > 0)
                 && history != null && !reuseExit && !reuseBlack && history.needsDirection == needsDirection
                 && history.canReproject(frame, axis, settings);
@@ -541,7 +569,13 @@ final class KerrRenderPass implements AutoCloseable {
         cpuStartNanos = System.nanoTime();
         KerrControls.Frame settings = frame.kerr;
         double distance = 2 * frame.dist / frame.rsBlocks;
-        exteriorWeight = frame.whiteDemo ? 0f : KerrSampling.exteriorWeight(settings.quality(), frame.white.mix());
+        Effects requested = GuixuClientConfig.opticsEffects();
+        if (!effects.equals(requested)) {
+            invalidateHistory();
+            effects = requested;
+        }
+        exteriorWeight = !effects.rayTracing() ? (frame.white.mix() > 0 ? 2f : 1f)
+                : frame.whiteDemo ? 0f : KerrSampling.exteriorWeight(settings.quality(), frame.white.mix());
         if (exteriorWeight < 1f) selectTrace(frame.white.mix() == 0);
         if (timer == 0 && (GL.getCapabilities().OpenGL33 || GL.getCapabilities().GL_ARB_timer_query)) timer = glGenQueries();
         boolean adaptive = settings.quality() == Quality.ADAPTIVE && exteriorWeight < 1f;
@@ -554,6 +588,7 @@ final class KerrRenderPass implements AutoCloseable {
             sampling = KerrSampling.plan(settings.quality(), settings.renderScale(), adaptiveScale,
                     area, shadowFraction, distance, frame.screenR, frame.white.mix());
             if (frame.usesWhiteWorldPrimary()) sampling = sampling.forWhiteHost(settings.quality(), area, distance);
+            if (!effects.highResolutionSampling()) sampling = sampling.limitResolution(area);
         }
         timing = timer != 0 && !timerPending && glGetQueryi(GL_TIME_ELAPSED, GL_CURRENT_QUERY) == 0;
         if (timing) {
@@ -594,13 +629,16 @@ final class KerrRenderPass implements AutoCloseable {
     }
 
     String status() {
-        String path = exteriorWeight >= 1f ? "L0 analytic" : String.format(Locale.ROOT, "GRRT trace=%dx%d", width, height);
-        return String.format(Locale.ROOT, "%s gpu=%s cpu=%.2fms frames=%d%s%s%s%s", path,
+        String path = exteriorWeight == 1f ? "L0 volume" : exteriorWeight > 1f ? "L0 analytic"
+                : String.format(Locale.ROOT, "GRRT trace=%dx%d", width, height);
+        return String.format(Locale.ROOT, "%s gpu=%s cpu=%.2fms frames=%d%s%s%s%s%s%s", path,
                 gpuMilliseconds == 0 ? "pending" : String.format(Locale.ROOT, "%.2fms", gpuMilliseconds),
                 cpuMilliseconds, completedPasses, particleAtlasActive ? " +particles" : "",
                 whiteDirectReady ? " whiteDirect=" + whiteDirect.active().width + "x" + whiteDirect.active().height : "",
                 whiteCacheHits > 0 ? " whiteReuse=" + whiteCacheHits : "",
-                blackFieldHits > 0 ? " blackReuse=" + blackFieldHits : "");
+                blackFieldHits > 0 ? " blackReuse=" + blackFieldHits : "",
+                lastDiskDetail != null ? " diskGrid=" + lastDiskDetail.samples() : "",
+                diskRayReuses > 0 ? " diskRayReuse=" + diskRayReuses : "");
     }
 
     void invalidateHistory() {
@@ -609,6 +647,7 @@ final class KerrRenderPass implements AutoCloseable {
         whiteDirectDivisor = 1;
         whiteReuseFrames = 0;
         criticalRadiiReady = false;
+        lastDiskDetail = null;
         reuseBlackField = transferReady = false;
     }
 
@@ -619,6 +658,7 @@ final class KerrRenderPass implements AutoCloseable {
         completedPasses = 0;
         whiteCacheHits = 0;
         blackFieldHits = 0;
+        diskRayReuses = 0;
         whiteDirect.close();
         gpuMilliseconds = cpuMilliseconds = 0;
         adaptiveScale = Quality.ADAPTIVE.scale;
@@ -650,7 +690,7 @@ final class KerrRenderPass implements AutoCloseable {
         whiteBloomSource.close();
         whiteOptical.close();
         whiteDirect.close();
-        diskDetail.close();
+        for (Target detail : diskDetails) detail.close();
         diskHighlights.close();
         criticalRadii.close();
         criticalLight.close();
@@ -662,6 +702,7 @@ final class KerrRenderPass implements AutoCloseable {
         sample = jitterPhase = completedPasses = 0;
         whiteCacheHits = 0;
         blackFieldHits = 0;
+        diskDetailIndex = diskRayReuses = 0;
         if (timer != 0) glDeleteQueries(timer);
         timer = 0;
         timerPending = false;

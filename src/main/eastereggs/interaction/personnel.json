@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "gt_shanhai:interaction/personnel_credential",
+      "category": "interaction",
+      "gate": "interaction",
+      "events": [
+        "personnel_tap"
+      ],
+      "actions": [
+        {
+          "type": "note",
+          "value": "gt_shanhai.personnel.egg.credential"
+        },
+        {
+          "type": "personnel_sound"
+        }
+      ],
+      "group": "personnel_taps",
+      "group_cooldown_ms": 120000,
+      "count": 5,
+      "window_ms": 4000,
+      "sliding_gap": true,
+      "condition": {
+        "target": "credential"
+      },
+      "scope": "session"
+    },
+    {
+      "id": "gt_shanhai:interaction/personnel_identity",
+      "category": "interaction",
+      "gate": "interaction",
+      "events": [
+        "personnel_tap"
+      ],
+      "actions": [
+        {
+          "type": "note",
+          "value": "gt_shanhai.personnel.egg.identity"
+        },
+        {
+          "type": "personnel_sound"
+        }
+      ],
+      "group": "personnel_taps",
+      "group_cooldown_ms": 120000,
+      "count": 3,
+      "window_ms": 4000,
+      "sliding_gap": true,
+      "condition": {
+        "target": "identity"
+      },
+      "scope": "session"
+    },
+    {
+      "id": "gt_shanhai:interaction/personnel_restricted",
+      "category": "interaction",
+      "gate": "interaction",
+      "events": [
+        "personnel_tap"
+      ],
+      "actions": [
+        {
+          "type": "note",
+          "value": "gt_shanhai.personnel.egg.restricted"
+        },
+        {
+          "type": "personnel_sound"
+        }
+      ],
+      "group": "personnel_taps",
+      "group_cooldown_ms": 120000,
+      "count": 2,
+      "window_ms": 4000,
+      "sliding_gap": true,
+      "condition": {
+        "target": "restricted"
+      },
+      "scope": "session"
+    }
+  ]
+}

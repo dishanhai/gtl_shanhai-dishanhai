@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 328">
+  <path d="M58 172H157M157 65V281M157 65H299M157 117H299M157 171H299M157 281H299M321 117H440M321 171H440M321 281H440"
+        fill="none" stroke="#94adca" stroke-width="2" stroke-linecap="round"/>
+  <path d="M321 65C374 65 376 24 310 24H92C60 24 44 67 44 149"
+        fill="none" stroke="#b7a3de" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 7"/>
+  <path d="m39 143 5 8 5-8" fill="none" stroke="#b7a3de" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M157 172V225H715" fill="none" stroke="#f2cd85" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m431 112 8 5-8 5m0 44 8 5-8 5m0 100 8 5-8 5"
+        fill="none" stroke="#94adca" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m370 220 8 5-8 5m118-10 8 5-8 5m118-10 8 5-8 5"
+        fill="none" stroke="#f2cd85" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44 161l11 11-11 11-11-11Zm266-104 8 8-8 8-8-8Zm0 52 8 8-8 8-8-8Zm0 54 8 8-8 8-8-8Zm0 110 8 8-8 8-8-8Z"
+        fill="#101e32" stroke="#c5d6e7" stroke-width="2"/>
+  <path d="m310 215 10 10-10 10-10-10Zm136 0 10 10-10 10-10-10Zm118 0 10 10-10 10-10-10Zm118 0 10 10-10 10-10-10Z"
+        fill="#132035" stroke="#f2cd85" stroke-width="2.4"/>
+  <circle cx="715" cy="225" r="13" fill="#132035" stroke="#f2cd85" stroke-width="2.4"/>
+  <circle cx="715" cy="225" r="4" fill="#f2cd85"/>
+  <circle cx="157" cy="172" r="5" fill="#f2cd85"/>
+  <circle cx="449" cy="117" r="5" fill="#c5d6e7"/>
+  <circle cx="449" cy="171" r="5" fill="#c5d6e7"/>
+  <circle cx="449" cy="281" r="5" fill="#c5d6e7"/>
+</svg>

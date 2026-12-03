@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "category": "stellar",
+  "department": "imagination_technology",
+  "rarity": "daily",
+  "pool": "stellar_capture",
+  "group": "stellar_capture",
+  "group_cooldown_ticks": 200,
+  "cooldown_ticks": 3000,
+  "scope": "player",
+  "once": false,
+  "weight": 1.0,
+  "priority": 0,
+  "trigger": {
+    "type": "stellar_capture",
+    "target": "universal_source"
+  },
+  "presentation": {
+    "type": "terminal_notification",
+    "title": "gt_shanhai.culture.event.stellar.universal_source_boundary.title",
+    "content": "gt_shanhai.culture.event.stellar.universal_source_boundary.content",
+    "dismissible": true
+  }
+}

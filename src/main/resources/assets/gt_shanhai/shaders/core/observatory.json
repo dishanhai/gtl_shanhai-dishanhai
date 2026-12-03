@@ -1,0 +1,11 @@
+{
+  "vertex": "gt_shanhai:observatory",
+  "fragment": "gt_shanhai:observatory",
+  "attributes": ["Position", "UV0"],
+  "uniforms": [
+    {"name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "Scene", "type": "float", "count": 4, "values": [1,0,0,0]},
+    {"name": "Camera", "type": "float", "count": 4, "values": [0,0,0,0]}
+  ]
+}

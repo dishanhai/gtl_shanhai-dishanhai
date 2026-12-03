@@ -1,5 +1,8 @@
 package com.dishanhai.gt_shanhai.integration.jade.provider;
 
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
 import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
@@ -16,9 +19,11 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 
+import java.math.BigInteger;
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Indexed views of the synced recipe definition. Only the current page resolves icons or measures text. */
 final class StellarRecipeGrid {
@@ -104,6 +109,32 @@ final class StellarRecipeGrid {
         }
     }
 
+    record Settled(List<Map.Entry<AEKey, BigInteger>> items,
+                   List<Map.Entry<AEKey, BigInteger>> fluids) implements Entries {
+        Settled(Map<AEKey, BigInteger> outputs) {
+            this(outputs.entrySet().stream().filter(entry -> entry.getKey() instanceof AEItemKey).toList(),
+                    outputs.entrySet().stream().filter(entry -> entry.getKey() instanceof AEFluidKey).toList());
+        }
+
+        @Override public int itemCount() { return items.size(); }
+        @Override public int fluidCount() { return fluids.size(); }
+
+        @Override
+        public Cell cell(int index, boolean detailed, Font font, int textWidth, NumberFormat numbers) {
+            if (index < items.size()) {
+                var entry = items.get(index);
+                var item = ((AEItemKey) entry.getKey()).toStack(1);
+                return cellWithText(font, textWidth, item, FluidStack.empty(), item.getHoverName(),
+                        "×" + numbers.format(entry.getValue()));
+            }
+            var entry = fluids.get(index - items.size());
+            var stack = ((AEFluidKey) entry.getKey()).toStack(1);
+            var fluid = FluidStack.create(stack.getFluid(), 1, stack.getTag());
+            return cellWithText(font, textWidth, ItemStack.EMPTY, fluid, fluid.getDisplayName(),
+                    numbers.format(entry.getValue()) + " mB");
+        }
+    }
+
     private static Cell cellWithText(Font font, int width, ItemStack item, FluidStack fluid, Component name, String count) {
         float countScale = Math.min(1f, (float) width / Math.max(1, font.width(count)));
         return new Cell(item, fluid, fit(font, name, width), count, countScale, name.getString() + " " + count);
@@ -117,12 +148,20 @@ final class StellarRecipeGrid {
                 recipe.getInputContents(FluidRecipeCapability.CAP), recipe.getTickInputContents(FluidRecipeCapability.CAP));
     }
 
-    static Cell[] page(Entries entries, int first, int count, int cellWidth, boolean detailed, Font font, Locale locale) {
+    static Cell[] page(Entries entries, int first, int count, int cellWidth, boolean detailed, Font font, Locale locale,
+                       boolean summary) {
         var cells = new Cell[count];
         var format = detailed ? NumberFormat.getIntegerInstance(locale)
                 : NumberFormat.getCompactNumberInstance(Locale.ROOT, NumberFormat.Style.SHORT);
         if (!detailed) format.setMaximumFractionDigits(2);
-        for (int i = 0; i < count; i++) cells[i] = entries.cell(first + i, detailed, font, cellWidth - 20, format);
+        for (int i = 0; i < count; i++) {
+            int index = first + i;
+            // Reserve one slot for fluid when the item list fills the entire summary.
+            if (summary && i == count - 1 && count > 1 && index < entries.itemCount() && entries.fluidCount() > 0) {
+                index = entries.itemCount();
+            }
+            cells[i] = entries.cell(index, detailed, font, cellWidth - 20, format);
+        }
         return cells;
     }
 

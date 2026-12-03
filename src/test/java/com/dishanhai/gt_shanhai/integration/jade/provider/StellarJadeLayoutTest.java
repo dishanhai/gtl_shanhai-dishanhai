@@ -16,6 +16,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StellarJadeLayoutTest {
     @Test
+    void productionOutputPageIsSharedByTheJadePreviewAndFullscreen() throws Exception {
+        var source = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/com/dishanhai/gt_shanhai/integration/jade/provider/StellarJadeProvider.java"));
+        assertTrue(source.contains("addOutputSummary(sections,"));
+        assertFalse(source.contains("addRecipePages(sections, batch,"));
+        assertTrue(source.contains("openStellar(displayed.recipe, displayed.receipt,"));
+    }
+
+    @Test
     void hidesOnlyTheLegacyRecipeWarningForEvolution() {
         var diagnostic = new ResourceLocation("gtl_enhancedcore", "machine_diagnostic");
         var noRecipe = Component.translatable("gtl_enhancedcore.diagnostic.no_recipe");
@@ -79,7 +88,11 @@ class StellarJadeLayoutTest {
         };
         int perPage = 9;
         int last = (StellarJadeLayout.pages(ingredients.size(), perPage) - 1) * perPage;
-        StellarRecipeGrid.page(ingredients, last, ingredients.size() - last, 80, true, null, Locale.ROOT);
+        StellarRecipeGrid.page(ingredients, last, ingredients.size() - last, 80, true, null, Locale.ROOT, false);
         assertEquals(List.of(1017, 1018, 1019, 1020, 1021, 1022, 1023), resolved);
+
+        resolved.clear();
+        StellarRecipeGrid.page(ingredients, 0, 3, 80, false, null, Locale.ROOT, true);
+        assertEquals(List.of(0, 1, 1000), resolved);
     }
 }

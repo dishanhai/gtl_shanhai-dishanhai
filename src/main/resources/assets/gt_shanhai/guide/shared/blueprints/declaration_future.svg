@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 220">
+  <path d="M32 110H105M395 110H468M250 15V32M250 189V205" fill="none" stroke="#45627c" stroke-width="1.5"/>
+  <ellipse cx="250" cy="110" rx="162" ry="76" fill="none" stroke="#dab3ed" stroke-width="1.5" opacity=".36" transform="rotate(-12 250 110)"/>
+  <path d="M250 58L260 105L308 116L260 127L250 174L239 127L192 116L239 105Z M167 66H182M174.5 58V74 M327 161H343M335 153V169 M294 66H302M298 62V70" fill="none" stroke="#dab3ed" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g><animateTransform attributeName="transform" type="rotate" values="0 250 110;360 250 110" dur="36s" repeatCount="indefinite"/>
+    <circle cx="250" cy="31" r="3" fill="#dab3ed"/>
+  </g>
+</svg>

@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.blackhole;
 
+import com.dishanhai.gt_shanhai.client.renderer.ShaderProgramCache;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
@@ -180,26 +181,7 @@ public final class CompactHdrPostProcessing implements AutoCloseable {
     }
 
     private void initialize() throws IOException {
-        int vertex = compile(GL_VERTEX_SHADER, "vsh");
-        try {
-            int fragment = compile(GL_FRAGMENT_SHADER, "fsh");
-            try {
-                program = glCreateProgram();
-                glAttachShader(program, vertex);
-                glAttachShader(program, fragment);
-                glBindFragDataLocation(program, 0, "outBright");
-                glLinkProgram(program);
-                if (glGetProgrami(program, GL_LINK_STATUS) == GL_FALSE) {
-                    throw new IllegalStateException(glGetProgramInfoLog(program));
-                }
-                glDetachShader(program, vertex);
-                glDetachShader(program, fragment);
-            } finally {
-                glDeleteShader(fragment);
-            }
-        } finally {
-            glDeleteShader(vertex);
-        }
+        program = ShaderProgramCache.graphics("compact-bright", source.load("vsh"), source.load("fsh"), "outBright");
         int lightLocation = glGetUniformLocation(program, "uLight");
         int meterLightLocation = glGetUniformLocation(program, "uMeterLight");
         exposureLocation = glGetUniformLocation(program, "uExposure");
@@ -214,19 +196,6 @@ public final class CompactHdrPostProcessing implements AutoCloseable {
         vao = glGenVertexArrays();
         framebuffer = glGenFramebuffers();
         highlights = glGenTextures();
-    }
-
-    private int compile(int type, String extension) throws IOException {
-        String code = source.load(extension);
-        int shader = glCreateShader(type);
-        glShaderSource(shader, code);
-        glCompileShader(shader);
-        if (glGetShaderi(shader, GL_COMPILE_STATUS) == GL_FALSE) {
-            String error = glGetShaderInfoLog(shader);
-            glDeleteShader(shader);
-            throw new IllegalStateException("bright_pass." + extension + ": " + error);
-        }
-        return shader;
     }
 
     private static boolean fitsBloomGrid(int requested, int allocated) {

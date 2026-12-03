@@ -9,7 +9,9 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
@@ -34,6 +36,8 @@ import java.util.function.Consumer;
 public final class AetherophasicEngineRenderer extends WorkableCasingMachineRenderer {
     private static final RenderType STELLAR_SURFACE = plasmaLayer("shanhai_aetherophasic_surface", false);
     private static final RenderType CORONA = plasmaLayer("shanhai_aetherophasic_corona", true);
+    private static final RenderType INDUSTRIAL_PLATE = RenderType.entityCutoutNoCull(new ResourceLocation(
+            GTDishanhaiMod.MOD_ID, "textures/branding/aetherophasic_engine_plate.png"));
     private static ShaderInstance surfaceShader;
     private static ShaderInstance coronaShader;
 
@@ -88,21 +92,30 @@ public final class AetherophasicEngineRenderer extends WorkableCasingMachineRend
                        MultiBufferSource buffers, int packedLight, int packedOverlay) {
         var client = Minecraft.getInstance();
         var level = blockEntity.getLevel();
-        if (surfaceShader == null || coronaShader == null || level == null || level != client.level
+        if (!(level instanceof net.minecraft.client.multiplayer.ClientLevel clientLevel) || level != client.level
                 || !(blockEntity instanceof IMachineBlockEntity holder)
-                || !(holder.getMetaMachine() instanceof AetherophasicEnginePreviewMachine machine)
-                || !machine.isFormed()) return;
+                || !(holder.getMetaMachine() instanceof AetherophasicEnginePreviewMachine machine)) return;
 
         BlockPos controller = blockEntity.getBlockPos();
         Direction front = machine.getFrontFacing();
+        Vec3 eye = client.gameRenderer.getMainCamera().getPosition();
+        Vec3 fromController = eye.subtract(Vec3.atCenterOf(controller));
+        double facingDistance = fromController.x * front.getStepX() + fromController.z * front.getStepZ();
+        if (fromController.lengthSqr() < 20 * 20 && facingDistance > .5) {
+            drawPlate(poses, buffers.getBuffer(INDUSTRIAL_PLATE), front, packedLight, packedOverlay);
+        }
+        if (!machine.isFormed()) return;
         Direction roll = machine.getUpwardsFacing();
         boolean flipped = machine.isFlipped();
         BlockPos center = stellarCenter(controller, front, roll, flipped);
-        Vec3 camera = client.gameRenderer.getMainCamera().getPosition().subtract(Vec3.atCenterOf(center));
+        Vec3 camera = eye.subtract(Vec3.atCenterOf(center));
         double time = level.getGameTime() + (double) partialTick;
         double seconds = time / 20;
         double progress = machine.getRecipeLogic().isWorking() ? machine.getVisualProgress() : 0;
         long lastCompletionTick = machine.getLastCompletionTick();
+        com.dishanhai.gt_shanhai.client.guide.EngineeringScore.aether(clientLevel, controller,
+                level.getGameTime(), machine.getRecipeLogic().isWorking(), lastCompletionTick);
+        if (surfaceShader == null || coronaShader == null) return;
         double completionAge = lastCompletionTick < 0 ? -1 : time - lastCompletionTick;
         poses.pushPose();
         try {
@@ -121,6 +134,27 @@ public final class AetherophasicEngineRenderer extends WorkableCasingMachineRend
         } finally {
             poses.popPose();
         }
+    }
+
+    private static void drawPlate(PoseStack poses, VertexConsumer buffer, Direction front, int light, int overlay) {
+        poses.pushPose();
+        try {
+            poses.translate(.5, .5, .5);
+            poses.mulPose(Axis.YP.rotationDegrees(-front.toYRot()));
+            var pose = poses.last();
+            plateVertex(buffer, pose, -.45f, -.13f, 0, 0, light, overlay);
+            plateVertex(buffer, pose, -.45f, -.42f, 0, 1, light, overlay);
+            plateVertex(buffer, pose,  .12f, -.42f, 1, 1, light, overlay);
+            plateVertex(buffer, pose,  .12f, -.13f, 1, 0, light, overlay);
+        } finally {
+            poses.popPose();
+        }
+    }
+
+    private static void plateVertex(VertexConsumer buffer, PoseStack.Pose pose, float x, float y,
+                                    float u, float v, int light, int overlay) {
+        buffer.vertex(pose.pose(), x, y, .502f).color(255, 255, 255, 255).uv(u, v)
+                .overlayCoords(overlay).uv2(light).normal(pose.normal(), 0, 0, 1).endVertex();
     }
 
     static BlockPos stellarCenter(BlockPos controller, Direction front, Direction up, boolean flipped) {

@@ -50,9 +50,10 @@ public enum NineIndustrialInfoProvider implements IBlockComponentProvider, IServ
 
         if (machine.isFormed()) {
             int mode = data.getInt("mode");
-            String name = data.getString("name");
             // 只显示水浒传大类名，配方列表由标准 GTCEu Jade 展示
-            tooltip.add(helper.text(Component.literal("§6§l" + name + " §7[" + mode + "/35]")));
+            Component name = Component.translatableWithFallback("gtceu.recipe_type.nine_industrial_mode_" + mode,
+                    data.getString("name"));
+            tooltip.add(helper.text(Component.translatable("gt_shanhai.jade.nine_industrial.mode", name, mode, 35)));
         }
     }
 }

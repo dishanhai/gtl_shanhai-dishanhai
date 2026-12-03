@@ -5,6 +5,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /** 山海：庫原件的唯讀視圖與權威租約；執行材料仍由星律保存。 */
 public interface StellarCloudSource {
@@ -14,6 +15,7 @@ public interface StellarCloudSource {
     List<Entry> candidates(Set<String> recipeTypes);
     boolean claim(UUID executorId, UUID entryId);
     boolean owns(UUID executorId, UUID entryId);
+    Predicate<UUID> checkOwnership(UUID executorId);
     void release(UUID executorId, UUID entryId);
     boolean available();
     default CompoundTag saveBinding() { return new CompoundTag(); }

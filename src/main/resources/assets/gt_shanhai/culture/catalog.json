@@ -1,0 +1,2703 @@
+{
+  "schema_version": 1,
+  "departments": [
+    {
+      "id": "group",
+      "title": "gt_shanhai.culture.department.group",
+      "content": "gt_shanhai.culture.department.group.content",
+      "signature": "gt_shanhai.culture.department.group.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/group.svg",
+      "color": "#C8D3DE",
+      "announcement_template": "gt_shanhai.culture.department.group.announcement_template",
+      "research_template": "gt_shanhai.culture.department.group.research_template"
+    },
+    {
+      "id": "heavy_industries",
+      "title": "gt_shanhai.culture.department.heavy_industries",
+      "content": "gt_shanhai.culture.department.heavy_industries.content",
+      "signature": "gt_shanhai.culture.department.heavy_industries.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/heavy_industries.svg",
+      "color": "#83ACC4",
+      "announcement_template": "gt_shanhai.culture.department.heavy_industries.announcement_template",
+      "research_template": "gt_shanhai.culture.department.heavy_industries.research_template"
+    },
+    {
+      "id": "stellar_engineering",
+      "title": "gt_shanhai.culture.department.stellar_engineering",
+      "content": "gt_shanhai.culture.department.stellar_engineering.content",
+      "signature": "gt_shanhai.culture.department.stellar_engineering.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg",
+      "color": "#E6BA72",
+      "announcement_template": "gt_shanhai.culture.department.stellar_engineering.announcement_template",
+      "research_template": "gt_shanhai.culture.department.stellar_engineering.research_template"
+    },
+    {
+      "id": "imagination_technology",
+      "title": "gt_shanhai.culture.department.imagination_technology",
+      "content": "gt_shanhai.culture.department.imagination_technology.content",
+      "signature": "gt_shanhai.culture.department.imagination_technology.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg",
+      "color": "#C2A8F1",
+      "announcement_template": "gt_shanhai.culture.department.imagination_technology.announcement_template",
+      "research_template": "gt_shanhai.culture.department.imagination_technology.research_template"
+    },
+    {
+      "id": "financial_management",
+      "title": "gt_shanhai.culture.department.financial_management",
+      "content": "gt_shanhai.culture.department.financial_management.content",
+      "signature": "gt_shanhai.culture.department.financial_management.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/financial_management.svg",
+      "color": "#D5C887",
+      "announcement_template": "gt_shanhai.culture.department.financial_management.announcement_template",
+      "research_template": "gt_shanhai.culture.department.financial_management.research_template"
+    },
+    {
+      "id": "human_resources",
+      "title": "gt_shanhai.culture.department.human_resources",
+      "content": "gt_shanhai.culture.department.human_resources.content",
+      "signature": "gt_shanhai.culture.department.human_resources.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/human_resources.svg",
+      "color": "#E7B39E",
+      "announcement_template": "gt_shanhai.culture.department.human_resources.announcement_template",
+      "research_template": "gt_shanhai.culture.department.human_resources.research_template"
+    },
+    {
+      "id": "safety_inspection",
+      "title": "gt_shanhai.culture.department.safety_inspection",
+      "content": "gt_shanhai.culture.department.safety_inspection.content",
+      "signature": "gt_shanhai.culture.department.safety_inspection.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/safety_inspection.svg",
+      "color": "#E6958F",
+      "announcement_template": "gt_shanhai.culture.department.safety_inspection.announcement_template",
+      "research_template": "gt_shanhai.culture.department.safety_inspection.research_template"
+    },
+    {
+      "id": "legal",
+      "title": "gt_shanhai.culture.department.legal",
+      "content": "gt_shanhai.culture.department.legal.content",
+      "signature": "gt_shanhai.culture.department.legal.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/legal.svg",
+      "color": "#A6BCE2",
+      "announcement_template": "gt_shanhai.culture.department.legal.announcement_template",
+      "research_template": "gt_shanhai.culture.department.legal.research_template"
+    },
+    {
+      "id": "structure_certification",
+      "title": "gt_shanhai.culture.department.structure_certification",
+      "content": "gt_shanhai.culture.department.structure_certification.content",
+      "signature": "gt_shanhai.culture.department.structure_certification.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/structure_certification.svg",
+      "color": "#89BDD5",
+      "announcement_template": "gt_shanhai.culture.department.structure_certification.announcement_template",
+      "research_template": "gt_shanhai.culture.department.structure_certification.research_template"
+    },
+    {
+      "id": "information_technology",
+      "title": "gt_shanhai.culture.department.information_technology",
+      "content": "gt_shanhai.culture.department.information_technology.content",
+      "signature": "gt_shanhai.culture.department.information_technology.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/information_technology.svg",
+      "color": "#80C7D4",
+      "announcement_template": "gt_shanhai.culture.department.information_technology.announcement_template",
+      "research_template": "gt_shanhai.culture.department.information_technology.research_template"
+    },
+    {
+      "id": "logistics",
+      "title": "gt_shanhai.culture.department.logistics",
+      "content": "gt_shanhai.culture.department.logistics.content",
+      "signature": "gt_shanhai.culture.department.logistics.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/logistics.svg",
+      "color": "#9CCA98",
+      "announcement_template": "gt_shanhai.culture.department.logistics.announcement_template",
+      "research_template": "gt_shanhai.culture.department.logistics.research_template"
+    },
+    {
+      "id": "records_management",
+      "title": "gt_shanhai.culture.department.records_management",
+      "content": "gt_shanhai.culture.department.records_management.content",
+      "signature": "gt_shanhai.culture.department.records_management.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg",
+      "color": "#A6A8DF",
+      "announcement_template": "gt_shanhai.culture.department.records_management.announcement_template",
+      "research_template": "gt_shanhai.culture.department.records_management.research_template"
+    },
+    {
+      "id": "culture_development",
+      "title": "gt_shanhai.culture.department.culture_development",
+      "content": "gt_shanhai.culture.department.culture_development.content",
+      "signature": "gt_shanhai.culture.department.culture_development.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/culture_development.svg",
+      "color": "#D5ADD7",
+      "announcement_template": "gt_shanhai.culture.department.culture_development.announcement_template",
+      "research_template": "gt_shanhai.culture.department.culture_development.research_template"
+    },
+    {
+      "id": "horizon_research",
+      "title": "gt_shanhai.culture.department.horizon_research",
+      "content": "gt_shanhai.culture.department.horizon_research.content",
+      "signature": "gt_shanhai.culture.department.horizon_research.signature",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg",
+      "color": "#A4A8ED",
+      "announcement_template": "gt_shanhai.culture.department.horizon_research.announcement_template",
+      "research_template": "gt_shanhai.culture.department.horizon_research.research_template"
+    }
+  ],
+  "slogans": [
+    {
+      "id": "gt_shanhai:slogans/knowledge/source",
+      "department": "culture_development",
+      "category": "knowledge",
+      "title": "gt_shanhai.culture.slogans.knowledge.source.title",
+      "content": "gt_shanhai.culture.slogans.knowledge.source.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/knowledge/copies",
+      "department": "culture_development",
+      "category": "knowledge",
+      "title": "gt_shanhai.culture.slogans.knowledge.copies.title",
+      "content": "gt_shanhai.culture.slogans.knowledge.copies.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/knowledge/versions",
+      "department": "culture_development",
+      "category": "knowledge",
+      "title": "gt_shanhai.culture.slogans.knowledge.versions.title",
+      "content": "gt_shanhai.culture.slogans.knowledge.versions.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/knowledge/notes",
+      "department": "culture_development",
+      "category": "knowledge",
+      "title": "gt_shanhai.culture.slogans.knowledge.notes.title",
+      "content": "gt_shanhai.culture.slogans.knowledge.notes.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/knowledge/question",
+      "department": "culture_development",
+      "category": "knowledge",
+      "title": "gt_shanhai.culture.slogans.knowledge.question.title",
+      "content": "gt_shanhai.culture.slogans.knowledge.question.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/knowledge/glossary",
+      "department": "culture_development",
+      "category": "knowledge",
+      "title": "gt_shanhai.culture.slogans.knowledge.glossary.title",
+      "content": "gt_shanhai.culture.slogans.knowledge.glossary.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/knowledge/dissent",
+      "department": "culture_development",
+      "category": "knowledge",
+      "title": "gt_shanhai.culture.slogans.knowledge.dissent.title",
+      "content": "gt_shanhai.culture.slogans.knowledge.dissent.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/knowledge/listening",
+      "department": "culture_development",
+      "category": "knowledge",
+      "title": "gt_shanhai.culture.slogans.knowledge.listening.title",
+      "content": "gt_shanhai.culture.slogans.knowledge.listening.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/engineering/margin",
+      "department": "culture_development",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.slogans.engineering.margin.title",
+      "content": "gt_shanhai.culture.slogans.engineering.margin.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/engineering/switch",
+      "department": "culture_development",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.slogans.engineering.switch.title",
+      "content": "gt_shanhai.culture.slogans.engineering.switch.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/engineering/evidence",
+      "department": "culture_development",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.slogans.engineering.evidence.title",
+      "content": "gt_shanhai.culture.slogans.engineering.evidence.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/engineering/inspection",
+      "department": "culture_development",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.slogans.engineering.inspection.title",
+      "content": "gt_shanhai.culture.slogans.engineering.inspection.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/engineering/handover",
+      "department": "culture_development",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.slogans.engineering.handover.title",
+      "content": "gt_shanhai.culture.slogans.engineering.handover.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/engineering/repair",
+      "department": "culture_development",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.slogans.engineering.repair.title",
+      "content": "gt_shanhai.culture.slogans.engineering.repair.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/engineering/label",
+      "department": "culture_development",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.slogans.engineering.label.title",
+      "content": "gt_shanhai.culture.slogans.engineering.label.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/engineering/slack",
+      "department": "culture_development",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.slogans.engineering.slack.title",
+      "content": "gt_shanhai.culture.slogans.engineering.slack.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/science/control",
+      "department": "culture_development",
+      "category": "science",
+      "title": "gt_shanhai.culture.slogans.science.control.title",
+      "content": "gt_shanhai.culture.slogans.science.control.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/science/null",
+      "department": "culture_development",
+      "category": "science",
+      "title": "gt_shanhai.culture.slogans.science.null.title",
+      "content": "gt_shanhai.culture.slogans.science.null.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/science/fork",
+      "department": "culture_development",
+      "category": "science",
+      "title": "gt_shanhai.culture.slogans.science.fork.title",
+      "content": "gt_shanhai.culture.slogans.science.fork.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/science/sample",
+      "department": "culture_development",
+      "category": "science",
+      "title": "gt_shanhai.culture.slogans.science.sample.title",
+      "content": "gt_shanhai.culture.slogans.science.sample.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/science/proposal",
+      "department": "culture_development",
+      "category": "science",
+      "title": "gt_shanhai.culture.slogans.science.proposal.title",
+      "content": "gt_shanhai.culture.slogans.science.proposal.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/science/peer",
+      "department": "culture_development",
+      "category": "science",
+      "title": "gt_shanhai.culture.slogans.science.peer.title",
+      "content": "gt_shanhai.culture.slogans.science.peer.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/science/scale",
+      "department": "culture_development",
+      "category": "science",
+      "title": "gt_shanhai.culture.slogans.science.scale.title",
+      "content": "gt_shanhai.culture.slogans.science.scale.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/science/model",
+      "department": "culture_development",
+      "category": "science",
+      "title": "gt_shanhai.culture.slogans.science.model.title",
+      "content": "gt_shanhai.culture.slogans.science.model.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/accounting/receipt",
+      "department": "culture_development",
+      "category": "accounting",
+      "title": "gt_shanhai.culture.slogans.accounting.receipt.title",
+      "content": "gt_shanhai.culture.slogans.accounting.receipt.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/accounting/units",
+      "department": "culture_development",
+      "category": "accounting",
+      "title": "gt_shanhai.culture.slogans.accounting.units.title",
+      "content": "gt_shanhai.culture.slogans.accounting.units.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/accounting/time",
+      "department": "culture_development",
+      "category": "accounting",
+      "title": "gt_shanhai.culture.slogans.accounting.time.title",
+      "content": "gt_shanhai.culture.slogans.accounting.time.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/accounting/uncertainty",
+      "department": "culture_development",
+      "category": "accounting",
+      "title": "gt_shanhai.culture.slogans.accounting.uncertainty.title",
+      "content": "gt_shanhai.culture.slogans.accounting.uncertainty.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/accounting/common",
+      "department": "culture_development",
+      "category": "accounting",
+      "title": "gt_shanhai.culture.slogans.accounting.common.title",
+      "content": "gt_shanhai.culture.slogans.accounting.common.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/accounting/future_invoice",
+      "department": "culture_development",
+      "category": "accounting",
+      "title": "gt_shanhai.culture.slogans.accounting.future_invoice.title",
+      "content": "gt_shanhai.culture.slogans.accounting.future_invoice.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/accounting/acceptance",
+      "department": "culture_development",
+      "category": "accounting",
+      "title": "gt_shanhai.culture.slogans.accounting.acceptance.title",
+      "content": "gt_shanhai.culture.slogans.accounting.acceptance.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/accounting/prototype",
+      "department": "culture_development",
+      "category": "accounting",
+      "title": "gt_shanhai.culture.slogans.accounting.prototype.title",
+      "content": "gt_shanhai.culture.slogans.accounting.prototype.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/lab_life/meal",
+      "department": "culture_development",
+      "category": "lab_life",
+      "title": "gt_shanhai.culture.slogans.lab_life.meal.title",
+      "content": "gt_shanhai.culture.slogans.lab_life.meal.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/lab_life/seat",
+      "department": "culture_development",
+      "category": "lab_life",
+      "title": "gt_shanhai.culture.slogans.lab_life.seat.title",
+      "content": "gt_shanhai.culture.slogans.lab_life.seat.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/lab_life/water",
+      "department": "culture_development",
+      "category": "lab_life",
+      "title": "gt_shanhai.culture.slogans.lab_life.water.title",
+      "content": "gt_shanhai.culture.slogans.lab_life.water.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/lab_life/coat",
+      "department": "culture_development",
+      "category": "lab_life",
+      "title": "gt_shanhai.culture.slogans.lab_life.coat.title",
+      "content": "gt_shanhai.culture.slogans.lab_life.coat.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/lab_life/quiet",
+      "department": "culture_development",
+      "category": "lab_life",
+      "title": "gt_shanhai.culture.slogans.lab_life.quiet.title",
+      "content": "gt_shanhai.culture.slogans.lab_life.quiet.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/lab_life/break",
+      "department": "culture_development",
+      "category": "lab_life",
+      "title": "gt_shanhai.culture.slogans.lab_life.break.title",
+      "content": "gt_shanhai.culture.slogans.lab_life.break.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/lab_life/name",
+      "department": "culture_development",
+      "category": "lab_life",
+      "title": "gt_shanhai.culture.slogans.lab_life.name.title",
+      "content": "gt_shanhai.culture.slogans.lab_life.name.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/lab_life/workload",
+      "department": "culture_development",
+      "category": "lab_life",
+      "title": "gt_shanhai.culture.slogans.lab_life.workload.title",
+      "content": "gt_shanhai.culture.slogans.lab_life.workload.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/safety/adjacent",
+      "department": "culture_development",
+      "category": "safety",
+      "title": "gt_shanhai.culture.slogans.safety.adjacent.title",
+      "content": "gt_shanhai.culture.slogans.safety.adjacent.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/safety/inspection",
+      "department": "culture_development",
+      "category": "safety",
+      "title": "gt_shanhai.culture.slogans.safety.inspection.title",
+      "content": "gt_shanhai.culture.slogans.safety.inspection.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/safety/return",
+      "department": "culture_development",
+      "category": "safety",
+      "title": "gt_shanhai.culture.slogans.safety.return.title",
+      "content": "gt_shanhai.culture.slogans.safety.return.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/safety/stop",
+      "department": "culture_development",
+      "category": "safety",
+      "title": "gt_shanhai.culture.slogans.safety.stop.title",
+      "content": "gt_shanhai.culture.slogans.safety.stop.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/safety/limits",
+      "department": "culture_development",
+      "category": "safety",
+      "title": "gt_shanhai.culture.slogans.safety.limits.title",
+      "content": "gt_shanhai.culture.slogans.safety.limits.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/safety/proof",
+      "department": "culture_development",
+      "category": "safety",
+      "title": "gt_shanhai.culture.slogans.safety.proof.title",
+      "content": "gt_shanhai.culture.slogans.safety.proof.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/safety/inventory",
+      "department": "culture_development",
+      "category": "safety",
+      "title": "gt_shanhai.culture.slogans.safety.inventory.title",
+      "content": "gt_shanhai.culture.slogans.safety.inventory.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/safety/reset",
+      "department": "culture_development",
+      "category": "safety",
+      "title": "gt_shanhai.culture.slogans.safety.reset.title",
+      "content": "gt_shanhai.culture.slogans.safety.reset.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/coexistence/permission",
+      "department": "culture_development",
+      "category": "coexistence",
+      "title": "gt_shanhai.culture.slogans.coexistence.permission.title",
+      "content": "gt_shanhai.culture.slogans.coexistence.permission.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/coexistence/languages",
+      "department": "culture_development",
+      "category": "coexistence",
+      "title": "gt_shanhai.culture.slogans.coexistence.languages.title",
+      "content": "gt_shanhai.culture.slogans.coexistence.languages.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/coexistence/shared",
+      "department": "culture_development",
+      "category": "coexistence",
+      "title": "gt_shanhai.culture.slogans.coexistence.shared.title",
+      "content": "gt_shanhai.culture.slogans.coexistence.shared.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/coexistence/heritage",
+      "department": "culture_development",
+      "category": "coexistence",
+      "title": "gt_shanhai.culture.slogans.coexistence.heritage.title",
+      "content": "gt_shanhai.culture.slogans.coexistence.heritage.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/coexistence/exchange",
+      "department": "culture_development",
+      "category": "coexistence",
+      "title": "gt_shanhai.culture.slogans.coexistence.exchange.title",
+      "content": "gt_shanhai.culture.slogans.coexistence.exchange.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/coexistence/observation",
+      "department": "culture_development",
+      "category": "coexistence",
+      "title": "gt_shanhai.culture.slogans.coexistence.observation.title",
+      "content": "gt_shanhai.culture.slogans.coexistence.observation.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/coexistence/withdrawal",
+      "department": "culture_development",
+      "category": "coexistence",
+      "title": "gt_shanhai.culture.slogans.coexistence.withdrawal.title",
+      "content": "gt_shanhai.culture.slogans.coexistence.withdrawal.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/coexistence/testimony",
+      "department": "culture_development",
+      "category": "coexistence",
+      "title": "gt_shanhai.culture.slogans.coexistence.testimony.title",
+      "content": "gt_shanhai.culture.slogans.coexistence.testimony.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/terminal/status",
+      "department": "culture_development",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.slogans.terminal.status.title",
+      "content": "gt_shanhai.culture.slogans.terminal.status.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/terminal/clock",
+      "department": "culture_development",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.slogans.terminal.clock.title",
+      "content": "gt_shanhai.culture.slogans.terminal.clock.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/terminal/sound",
+      "department": "culture_development",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.slogans.terminal.sound.title",
+      "content": "gt_shanhai.culture.slogans.terminal.sound.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/terminal/close",
+      "department": "culture_development",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.slogans.terminal.close.title",
+      "content": "gt_shanhai.culture.slogans.terminal.close.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/terminal/reading",
+      "department": "culture_development",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.slogans.terminal.reading.title",
+      "content": "gt_shanhai.culture.slogans.terminal.reading.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/terminal/message",
+      "department": "culture_development",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.slogans.terminal.message.title",
+      "content": "gt_shanhai.culture.slogans.terminal.message.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/terminal/optional",
+      "department": "culture_development",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.slogans.terminal.optional.title",
+      "content": "gt_shanhai.culture.slogans.terminal.optional.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/terminal/source",
+      "department": "culture_development",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.slogans.terminal.source.title",
+      "content": "gt_shanhai.culture.slogans.terminal.source.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/civilization/choice",
+      "department": "culture_development",
+      "category": "civilization",
+      "title": "gt_shanhai.culture.slogans.civilization.choice.title",
+      "content": "gt_shanhai.culture.slogans.civilization.choice.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/civilization/work",
+      "department": "culture_development",
+      "category": "civilization",
+      "title": "gt_shanhai.culture.slogans.civilization.work.title",
+      "content": "gt_shanhai.culture.slogans.civilization.work.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/civilization/patience",
+      "department": "culture_development",
+      "category": "civilization",
+      "title": "gt_shanhai.culture.slogans.civilization.patience.title",
+      "content": "gt_shanhai.culture.slogans.civilization.patience.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/civilization/home",
+      "department": "culture_development",
+      "category": "civilization",
+      "title": "gt_shanhai.culture.slogans.civilization.home.title",
+      "content": "gt_shanhai.culture.slogans.civilization.home.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/civilization/memories",
+      "department": "culture_development",
+      "category": "civilization",
+      "title": "gt_shanhai.culture.slogans.civilization.memories.title",
+      "content": "gt_shanhai.culture.slogans.civilization.memories.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/civilization/future",
+      "department": "culture_development",
+      "category": "civilization",
+      "title": "gt_shanhai.culture.slogans.civilization.future.title",
+      "content": "gt_shanhai.culture.slogans.civilization.future.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/civilization/failure",
+      "department": "culture_development",
+      "category": "civilization",
+      "title": "gt_shanhai.culture.slogans.civilization.failure.title",
+      "content": "gt_shanhai.culture.slogans.civilization.failure.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/civilization/questions",
+      "department": "culture_development",
+      "category": "civilization",
+      "title": "gt_shanhai.culture.slogans.civilization.questions.title",
+      "content": "gt_shanhai.culture.slogans.civilization.questions.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/daily/paperwork",
+      "department": "culture_development",
+      "category": "daily",
+      "title": "gt_shanhai.culture.slogans.daily.paperwork.title",
+      "content": "gt_shanhai.culture.slogans.daily.paperwork.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/daily/clocks",
+      "department": "culture_development",
+      "category": "daily",
+      "title": "gt_shanhai.culture.slogans.daily.clocks.title",
+      "content": "gt_shanhai.culture.slogans.daily.clocks.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/daily/mug",
+      "department": "culture_development",
+      "category": "daily",
+      "title": "gt_shanhai.culture.slogans.daily.mug.title",
+      "content": "gt_shanhai.culture.slogans.daily.mug.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/daily/delivery",
+      "department": "culture_development",
+      "category": "daily",
+      "title": "gt_shanhai.culture.slogans.daily.delivery.title",
+      "content": "gt_shanhai.culture.slogans.daily.delivery.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/daily/meeting",
+      "department": "culture_development",
+      "category": "daily",
+      "title": "gt_shanhai.culture.slogans.daily.meeting.title",
+      "content": "gt_shanhai.culture.slogans.daily.meeting.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/daily/boots",
+      "department": "culture_development",
+      "category": "daily",
+      "title": "gt_shanhai.culture.slogans.daily.boots.title",
+      "content": "gt_shanhai.culture.slogans.daily.boots.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/daily/soup",
+      "department": "culture_development",
+      "category": "daily",
+      "title": "gt_shanhai.culture.slogans.daily.soup.title",
+      "content": "gt_shanhai.culture.slogans.daily.soup.content"
+    },
+    {
+      "id": "gt_shanhai:slogans/daily/address",
+      "department": "culture_development",
+      "category": "daily",
+      "title": "gt_shanhai.culture.slogans.daily.address.title",
+      "content": "gt_shanhai.culture.slogans.daily.address.content"
+    }
+  ],
+  "announcements": [
+    {
+      "id": "gt_shanhai:announcements/administration/reference_time",
+      "department": "group",
+      "category": "administration",
+      "title": "gt_shanhai.culture.announcements.administration.reference_time.title",
+      "content": "gt_shanhai.culture.announcements.administration.reference_time.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/administration/badge_renewal",
+      "department": "group",
+      "category": "administration",
+      "title": "gt_shanhai.culture.announcements.administration.badge_renewal.title",
+      "content": "gt_shanhai.culture.announcements.administration.badge_renewal.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/administration/delegation",
+      "department": "group",
+      "category": "administration",
+      "title": "gt_shanhai.culture.announcements.administration.delegation.title",
+      "content": "gt_shanhai.culture.announcements.administration.delegation.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/administration/visitors",
+      "department": "group",
+      "category": "administration",
+      "title": "gt_shanhai.culture.announcements.administration.visitors.title",
+      "content": "gt_shanhai.culture.announcements.administration.visitors.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/administration/meetings",
+      "department": "group",
+      "category": "administration",
+      "title": "gt_shanhai.culture.announcements.administration.meetings.title",
+      "content": "gt_shanhai.culture.announcements.administration.meetings.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/research/negative_results",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.announcements.research.negative_results.title",
+      "content": "gt_shanhai.culture.announcements.research.negative_results.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/research/first_causes",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.announcements.research.first_causes.title",
+      "content": "gt_shanhai.culture.announcements.research.first_causes.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/research/training_data",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.announcements.research.training_data.title",
+      "content": "gt_shanhai.culture.announcements.research.training_data.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/research/parallel_requirements",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.announcements.research.parallel_requirements.title",
+      "content": "gt_shanhai.culture.announcements.research.parallel_requirements.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/research/reproduce",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.announcements.research.reproduce.title",
+      "content": "gt_shanhai.culture.announcements.research.reproduce.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/engineering/ring_maintenance",
+      "department": "heavy_industries",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.announcements.engineering.ring_maintenance.title",
+      "content": "gt_shanhai.culture.announcements.engineering.ring_maintenance.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/engineering/port_labels",
+      "department": "heavy_industries",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.announcements.engineering.port_labels.title",
+      "content": "gt_shanhai.culture.announcements.engineering.port_labels.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/engineering/charts",
+      "department": "heavy_industries",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.announcements.engineering.charts.title",
+      "content": "gt_shanhai.culture.announcements.engineering.charts.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/engineering/wrench",
+      "department": "heavy_industries",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.announcements.engineering.wrench.title",
+      "content": "gt_shanhai.culture.announcements.engineering.wrench.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/engineering/reserve_readings",
+      "department": "stellar_engineering",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.announcements.engineering.reserve_readings.title",
+      "content": "gt_shanhai.culture.announcements.engineering.reserve_readings.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/safety/stellar_lunch",
+      "department": "safety_inspection",
+      "category": "safety",
+      "title": "gt_shanhai.culture.announcements.safety.stellar_lunch.title",
+      "content": "gt_shanhai.culture.announcements.safety.stellar_lunch.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/safety/horizon_storage",
+      "department": "safety_inspection",
+      "category": "safety",
+      "title": "gt_shanhai.culture.announcements.safety.horizon_storage.title",
+      "content": "gt_shanhai.culture.announcements.safety.horizon_storage.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/safety/stop_route",
+      "department": "safety_inspection",
+      "category": "safety",
+      "title": "gt_shanhai.culture.announcements.safety.stop_route.title",
+      "content": "gt_shanhai.culture.announcements.safety.stop_route.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/safety/disagreement",
+      "department": "safety_inspection",
+      "category": "safety",
+      "title": "gt_shanhai.culture.announcements.safety.disagreement.title",
+      "content": "gt_shanhai.culture.announcements.safety.disagreement.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/finance/timeshift",
+      "department": "financial_management",
+      "category": "finance",
+      "title": "gt_shanhai.culture.announcements.finance.timeshift.title",
+      "content": "gt_shanhai.culture.announcements.finance.timeshift.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/finance/actual_budget",
+      "department": "financial_management",
+      "category": "finance",
+      "title": "gt_shanhai.culture.announcements.finance.actual_budget.title",
+      "content": "gt_shanhai.culture.announcements.finance.actual_budget.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/finance/emeraldrate",
+      "department": "financial_management",
+      "category": "finance",
+      "title": "gt_shanhai.culture.announcements.finance.emeraldrate.title",
+      "content": "gt_shanhai.culture.announcements.finance.emeraldrate.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/finance/station_project",
+      "department": "financial_management",
+      "category": "finance",
+      "title": "gt_shanhai.culture.announcements.finance.station_project.title",
+      "content": "gt_shanhai.culture.announcements.finance.station_project.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/care/quiet_workspace",
+      "department": "human_resources",
+      "category": "care",
+      "title": "gt_shanhai.culture.announcements.care.quiet_workspace.title",
+      "content": "gt_shanhai.culture.announcements.care.quiet_workspace.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/care/rest_policy",
+      "department": "human_resources",
+      "category": "care",
+      "title": "gt_shanhai.culture.announcements.care.rest_policy.title",
+      "content": "gt_shanhai.culture.announcements.care.rest_policy.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/care/credit_preferences",
+      "department": "human_resources",
+      "category": "care",
+      "title": "gt_shanhai.culture.announcements.care.credit_preferences.title",
+      "content": "gt_shanhai.culture.announcements.care.credit_preferences.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/care/retirement",
+      "department": "human_resources",
+      "category": "care",
+      "title": "gt_shanhai.culture.announcements.care.retirement.title",
+      "content": "gt_shanhai.culture.announcements.care.retirement.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/exchange/local_names",
+      "department": "culture_development",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.announcements.exchange.local_names.title",
+      "content": "gt_shanhai.culture.announcements.exchange.local_names.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/exchange/permissions",
+      "department": "culture_development",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.announcements.exchange.permissions.title",
+      "content": "gt_shanhai.culture.announcements.exchange.permissions.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/exchange/village_archive",
+      "department": "culture_development",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.announcements.exchange.village_archive.title",
+      "content": "gt_shanhai.culture.announcements.exchange.village_archive.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/exchange/fumo_archive",
+      "department": "culture_development",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.announcements.exchange.fumo_archive.title",
+      "content": "gt_shanhai.culture.announcements.exchange.fumo_archive.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/history/file_disappearance",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.announcements.history.file_disappearance.title",
+      "content": "gt_shanhai.culture.announcements.history.file_disappearance.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/history/meeting_time",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.announcements.history.meeting_time.title",
+      "content": "gt_shanhai.culture.announcements.history.meeting_time.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/history/change_notes",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.announcements.history.change_notes.title",
+      "content": "gt_shanhai.culture.announcements.history.change_notes.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/history/early_ring",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.announcements.history.early_ring.title",
+      "content": "gt_shanhai.culture.announcements.history.early_ring.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/special/canteen",
+      "department": "logistics",
+      "category": "special",
+      "title": "gt_shanhai.culture.announcements.special.canteen.title",
+      "content": "gt_shanhai.culture.announcements.special.canteen.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/special/alternate_delivery",
+      "department": "logistics",
+      "category": "special",
+      "title": "gt_shanhai.culture.announcements.special.alternate_delivery.title",
+      "content": "gt_shanhai.culture.announcements.special.alternate_delivery.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/special/emblem_review",
+      "department": "information_technology",
+      "category": "special",
+      "title": "gt_shanhai.culture.announcements.special.emblem_review.title",
+      "content": "gt_shanhai.culture.announcements.special.emblem_review.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/special/display",
+      "department": "information_technology",
+      "category": "special",
+      "title": "gt_shanhai.culture.announcements.special.display.title",
+      "content": "gt_shanhai.culture.announcements.special.display.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/special/reading_circle",
+      "department": "culture_development",
+      "category": "special",
+      "title": "gt_shanhai.culture.announcements.special.reading_circle.title",
+      "content": "gt_shanhai.culture.announcements.special.reading_circle.content"
+    },
+    {
+      "id": "gt_shanhai:announcements/administration/unclear_property",
+      "department": "legal",
+      "category": "administration",
+      "title": "gt_shanhai.culture.announcements.administration.unclear_property.title",
+      "content": "gt_shanhai.culture.announcements.administration.unclear_property.content"
+    }
+  ],
+  "handbook": [
+    {
+      "id": "gt_shanhai:handbook/constants",
+      "department": "legal",
+      "category": "scope",
+      "title": "gt_shanhai.culture.handbook.constants.title",
+      "content": "gt_shanhai.culture.handbook.constants.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/attendance",
+      "department": "legal",
+      "category": "scope",
+      "title": "gt_shanhai.culture.handbook.attendance.title",
+      "content": "gt_shanhai.culture.handbook.attendance.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/substitute",
+      "department": "legal",
+      "category": "scope",
+      "title": "gt_shanhai.culture.handbook.substitute.title",
+      "content": "gt_shanhai.culture.handbook.substitute.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/kitchen",
+      "department": "legal",
+      "category": "scope",
+      "title": "gt_shanhai.culture.handbook.kitchen.title",
+      "content": "gt_shanhai.culture.handbook.kitchen.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/storage",
+      "department": "legal",
+      "category": "scope",
+      "title": "gt_shanhai.culture.handbook.storage.title",
+      "content": "gt_shanhai.culture.handbook.storage.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/encounter",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.handbook.encounter.title",
+      "content": "gt_shanhai.culture.handbook.encounter.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/genesis",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.handbook.genesis.title",
+      "content": "gt_shanhai.culture.handbook.genesis.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/sampling",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.handbook.sampling.title",
+      "content": "gt_shanhai.culture.handbook.sampling.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/negative",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.handbook.negative.title",
+      "content": "gt_shanhai.culture.handbook.negative.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/causality",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.handbook.causality.title",
+      "content": "gt_shanhai.culture.handbook.causality.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/overtime",
+      "department": "human_resources",
+      "category": "rights",
+      "title": "gt_shanhai.culture.handbook.overtime.title",
+      "content": "gt_shanhai.culture.handbook.overtime.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/support",
+      "department": "human_resources",
+      "category": "rights",
+      "title": "gt_shanhai.culture.handbook.support.title",
+      "content": "gt_shanhai.culture.handbook.support.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/dignity",
+      "department": "human_resources",
+      "category": "rights",
+      "title": "gt_shanhai.culture.handbook.dignity.title",
+      "content": "gt_shanhai.culture.handbook.dignity.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/withdrawal",
+      "department": "human_resources",
+      "category": "rights",
+      "title": "gt_shanhai.culture.handbook.withdrawal.title",
+      "content": "gt_shanhai.culture.handbook.withdrawal.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/credit",
+      "department": "human_resources",
+      "category": "rights",
+      "title": "gt_shanhai.culture.handbook.credit.title",
+      "content": "gt_shanhai.culture.handbook.credit.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/amendment",
+      "department": "culture_development",
+      "category": "meetings",
+      "title": "gt_shanhai.culture.handbook.amendment.title",
+      "content": "gt_shanhai.culture.handbook.amendment.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/pause",
+      "department": "culture_development",
+      "category": "meetings",
+      "title": "gt_shanhai.culture.handbook.pause.title",
+      "content": "gt_shanhai.culture.handbook.pause.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/clock",
+      "department": "culture_development",
+      "category": "meetings",
+      "title": "gt_shanhai.culture.handbook.clock.title",
+      "content": "gt_shanhai.culture.handbook.clock.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/minutes",
+      "department": "culture_development",
+      "category": "meetings",
+      "title": "gt_shanhai.culture.handbook.minutes.title",
+      "content": "gt_shanhai.culture.handbook.minutes.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/guests",
+      "department": "culture_development",
+      "category": "meetings",
+      "title": "gt_shanhai.culture.handbook.guests.title",
+      "content": "gt_shanhai.culture.handbook.guests.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/duration",
+      "department": "financial_management",
+      "category": "finance",
+      "title": "gt_shanhai.culture.handbook.duration.title",
+      "content": "gt_shanhai.culture.handbook.duration.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/personal_space",
+      "department": "financial_management",
+      "category": "finance",
+      "title": "gt_shanhai.culture.handbook.personal_space.title",
+      "content": "gt_shanhai.culture.handbook.personal_space.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/rated_power",
+      "department": "financial_management",
+      "category": "finance",
+      "title": "gt_shanhai.culture.handbook.rated_power.title",
+      "content": "gt_shanhai.culture.handbook.rated_power.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/asset",
+      "department": "financial_management",
+      "category": "finance",
+      "title": "gt_shanhai.culture.handbook.asset.title",
+      "content": "gt_shanhai.culture.handbook.asset.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/receipts",
+      "department": "financial_management",
+      "category": "finance",
+      "title": "gt_shanhai.culture.handbook.receipts.title",
+      "content": "gt_shanhai.culture.handbook.receipts.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/checklist",
+      "department": "heavy_industries",
+      "category": "operations",
+      "title": "gt_shanhai.culture.handbook.checklist.title",
+      "content": "gt_shanhai.culture.handbook.checklist.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/module",
+      "department": "heavy_industries",
+      "category": "operations",
+      "title": "gt_shanhai.culture.handbook.module.title",
+      "content": "gt_shanhai.culture.handbook.module.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/handback",
+      "department": "heavy_industries",
+      "category": "operations",
+      "title": "gt_shanhai.culture.handbook.handback.title",
+      "content": "gt_shanhai.culture.handbook.handback.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/prototype",
+      "department": "heavy_industries",
+      "category": "operations",
+      "title": "gt_shanhai.culture.handbook.prototype.title",
+      "content": "gt_shanhai.culture.handbook.prototype.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/position",
+      "department": "heavy_industries",
+      "category": "operations",
+      "title": "gt_shanhai.culture.handbook.position.title",
+      "content": "gt_shanhai.culture.handbook.position.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/effect",
+      "department": "safety_inspection",
+      "category": "safety",
+      "title": "gt_shanhai.culture.handbook.effect.title",
+      "content": "gt_shanhai.culture.handbook.effect.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/continuity",
+      "department": "safety_inspection",
+      "category": "safety",
+      "title": "gt_shanhai.culture.handbook.continuity.title",
+      "content": "gt_shanhai.culture.handbook.continuity.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/isolation",
+      "department": "safety_inspection",
+      "category": "safety",
+      "title": "gt_shanhai.culture.handbook.isolation.title",
+      "content": "gt_shanhai.culture.handbook.isolation.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/alarm",
+      "department": "safety_inspection",
+      "category": "safety",
+      "title": "gt_shanhai.culture.handbook.alarm.title",
+      "content": "gt_shanhai.culture.handbook.alarm.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/incident",
+      "department": "safety_inspection",
+      "category": "safety",
+      "title": "gt_shanhai.culture.handbook.incident.title",
+      "content": "gt_shanhai.culture.handbook.incident.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/delivery",
+      "department": "logistics",
+      "category": "coordination",
+      "title": "gt_shanhai.culture.handbook.delivery.title",
+      "content": "gt_shanhai.culture.handbook.delivery.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/substitution",
+      "department": "logistics",
+      "category": "coordination",
+      "title": "gt_shanhai.culture.handbook.substitution.title",
+      "content": "gt_shanhai.culture.handbook.substitution.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/returns",
+      "department": "logistics",
+      "category": "coordination",
+      "title": "gt_shanhai.culture.handbook.returns.title",
+      "content": "gt_shanhai.culture.handbook.returns.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/changes",
+      "department": "logistics",
+      "category": "coordination",
+      "title": "gt_shanhai.culture.handbook.changes.title",
+      "content": "gt_shanhai.culture.handbook.changes.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/availability",
+      "department": "logistics",
+      "category": "coordination",
+      "title": "gt_shanhai.culture.handbook.availability.title",
+      "content": "gt_shanhai.culture.handbook.availability.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/history",
+      "department": "records_management",
+      "category": "archives",
+      "title": "gt_shanhai.culture.handbook.history.title",
+      "content": "gt_shanhai.culture.handbook.history.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/access",
+      "department": "records_management",
+      "category": "archives",
+      "title": "gt_shanhai.culture.handbook.access.title",
+      "content": "gt_shanhai.culture.handbook.access.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/missing",
+      "department": "records_management",
+      "category": "archives",
+      "title": "gt_shanhai.culture.handbook.missing.title",
+      "content": "gt_shanhai.culture.handbook.missing.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/copies",
+      "department": "records_management",
+      "category": "archives",
+      "title": "gt_shanhai.culture.handbook.copies.title",
+      "content": "gt_shanhai.culture.handbook.copies.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/redacted",
+      "department": "records_management",
+      "category": "archives",
+      "title": "gt_shanhai.culture.handbook.redacted.title",
+      "content": "gt_shanhai.culture.handbook.redacted.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/labels",
+      "department": "information_technology",
+      "category": "systems",
+      "title": "gt_shanhai.culture.handbook.labels.title",
+      "content": "gt_shanhai.culture.handbook.labels.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/exit",
+      "department": "information_technology",
+      "category": "systems",
+      "title": "gt_shanhai.culture.handbook.exit.title",
+      "content": "gt_shanhai.culture.handbook.exit.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/sync",
+      "department": "information_technology",
+      "category": "systems",
+      "title": "gt_shanhai.culture.handbook.sync.title",
+      "content": "gt_shanhai.culture.handbook.sync.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/reproduce",
+      "department": "information_technology",
+      "category": "systems",
+      "title": "gt_shanhai.culture.handbook.reproduce.title",
+      "content": "gt_shanhai.culture.handbook.reproduce.content"
+    },
+    {
+      "id": "gt_shanhai:handbook/privacy",
+      "department": "information_technology",
+      "category": "systems",
+      "title": "gt_shanhai.culture.handbook.privacy.title",
+      "content": "gt_shanhai.culture.handbook.privacy.content"
+    }
+  ],
+  "archives": [
+    {
+      "id": "gt_shanhai:archives/final_ring",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "gt_shanhai.culture.archives.final_ring.title",
+      "content": "gt_shanhai.culture.archives.final_ring.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/observatory_reserve",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "gt_shanhai.culture.archives.observatory_reserve.title",
+      "content": "gt_shanhai.culture.archives.observatory_reserve.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/ring_shift",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "gt_shanhai.culture.archives.ring_shift.title",
+      "content": "gt_shanhai.culture.archives.ring_shift.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/recovered_receipt",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "gt_shanhai.culture.archives.recovered_receipt.title",
+      "content": "gt_shanhai.culture.archives.recovered_receipt.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/weather_column",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "gt_shanhai.culture.archives.weather_column.title",
+      "content": "gt_shanhai.culture.archives.weather_column.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/white_address",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "gt_shanhai.culture.archives.white_address.title",
+      "content": "gt_shanhai.culture.archives.white_address.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/cross_domain_acknowledgment",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "gt_shanhai.culture.archives.cross_domain_acknowledgment.title",
+      "content": "gt_shanhai.culture.archives.cross_domain_acknowledgment.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/missing_report",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "gt_shanhai.culture.archives.missing_report.title",
+      "content": "gt_shanhai.culture.archives.missing_report.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/tomorrow_resignation",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "eecc.06d8e46e1e551480",
+      "content": "gt_shanhai.culture.archives.tomorrow_resignation.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/observation_angle",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "gt_shanhai.culture.archives.observation_angle.title",
+      "content": "gt_shanhai.culture.archives.observation_angle.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/twin_clocks",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "gt_shanhai.culture.archives.twin_clocks.title",
+      "content": "gt_shanhai.culture.archives.twin_clocks.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/fixed_tree",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.archives.fixed_tree.title",
+      "content": "gt_shanhai.culture.archives.fixed_tree.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/reverse_research",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.archives.reverse_research.title",
+      "content": "gt_shanhai.culture.archives.reverse_research.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/all_certifications",
+      "department": "structure_certification",
+      "category": "training",
+      "title": "gt_shanhai.culture.archives.all_certifications.title",
+      "content": "gt_shanhai.culture.archives.all_certifications.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/structure_certification.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/villager_ascension",
+      "department": "culture_development",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.archives.villager_ascension.title",
+      "content": "gt_shanhai.culture.archives.villager_ascension.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/culture_development.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/emerald_agreement",
+      "department": "culture_development",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.archives.emerald_agreement.title",
+      "content": "gt_shanhai.culture.archives.emerald_agreement.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/culture_development.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/fumo_transfer",
+      "department": "imagination_technology",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.archives.fumo_transfer.title",
+      "content": "gt_shanhai.culture.archives.fumo_transfer.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/fumo_ascension",
+      "department": "imagination_technology",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.archives.fumo_ascension.title",
+      "content": "gt_shanhai.culture.archives.fumo_ascension.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/employee_zero",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.archives.employee_zero.title",
+      "content": "gt_shanhai.culture.archives.employee_zero.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/universe_boundary",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.archives.universe_boundary.title",
+      "content": "gt_shanhai.culture.archives.universe_boundary.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/potato_incident",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.archives.potato_incident.title",
+      "content": "gt_shanhai.culture.archives.potato_incident.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg"
+    },
+    {
+      "id": "gt_shanhai:archives/continuity_drill",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.archives.continuity_drill.title",
+      "content": "gt_shanhai.culture.archives.continuity_drill.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg"
+    },
+    {
+      "id": "gt_shanhai:culture/local/emblem_record",
+      "department": "information_technology",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.culture.local.emblem_record.title",
+      "content": "gt_shanhai.culture.culture.local.emblem_record.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/information_technology.svg"
+    },
+    {
+      "id": "gt_shanhai:culture/local/disabled_button",
+      "department": "information_technology",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.culture.local.disabled_button.title",
+      "content": "gt_shanhai.culture.culture.local.disabled_button.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/information_technology.svg"
+    },
+    {
+      "id": "gt_shanhai:culture/local/reference_constant",
+      "department": "legal",
+      "category": "history",
+      "title": "gt_shanhai.culture.culture.local.reference_constant.title",
+      "content": "gt_shanhai.culture.culture.local.reference_constant.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/legal.svg"
+    },
+    {
+      "id": "gt_shanhai:culture/local/potato_memo",
+      "department": "logistics",
+      "category": "history",
+      "title": "gt_shanhai.culture.culture.local.potato_memo.title",
+      "content": "gt_shanhai.culture.culture.local.potato_memo.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/logistics.svg"
+    },
+    {
+      "id": "gt_shanhai:culture/local/causal_appendix",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.culture.local.causal_appendix.title",
+      "content": "gt_shanhai.culture.culture.local.causal_appendix.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg"
+    },
+    {
+      "id": "gt_shanhai:culture/local/meeting_clock",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.culture.local.meeting_clock.title",
+      "content": "gt_shanhai.culture.culture.local.meeting_clock.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg"
+    },
+    {
+      "id": "gt_shanhai:culture/local/induction_record",
+      "department": "heavy_industries",
+      "category": "training",
+      "title": "gt_shanhai.culture.culture.local.induction_record.title",
+      "content": "gt_shanhai.culture.culture.local.induction_record.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/heavy_industries.svg"
+    },
+    {
+      "id": "gt_shanhai:culture/local/training_second_route",
+      "department": "heavy_industries",
+      "category": "training",
+      "title": "gt_shanhai.culture.culture.local.training_second_route.title",
+      "content": "gt_shanhai.culture.culture.local.training_second_route.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/heavy_industries.svg"
+    }
+  ],
+  "achievements": [
+    {
+      "id": "gt_shanhai:achievements/stellar_completion",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "gt_shanhai.culture.achievements.stellar_completion.title",
+      "content": "gt_shanhai.culture.achievements.stellar_completion.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg",
+      "rarity": "legendary"
+    },
+    {
+      "id": "gt_shanhai:achievements/ring_shift",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "gt_shanhai.culture.achievements.ring_shift.title",
+      "content": "gt_shanhai.culture.achievements.ring_shift.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg",
+      "rarity": "rare"
+    },
+    {
+      "id": "gt_shanhai:achievements/recovered_receipt",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "gt_shanhai.culture.achievements.recovered_receipt.title",
+      "content": "gt_shanhai.culture.achievements.recovered_receipt.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg",
+      "rarity": "rare"
+    },
+    {
+      "id": "gt_shanhai:achievements/weather_column",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "gt_shanhai.culture.achievements.weather_column.title",
+      "content": "gt_shanhai.culture.achievements.weather_column.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg",
+      "rarity": "special"
+    },
+    {
+      "id": "gt_shanhai:achievements/tomorrow_memo",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "gt_shanhai.culture.achievements.tomorrow_memo.title",
+      "content": "gt_shanhai.culture.achievements.tomorrow_memo.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg",
+      "rarity": "very_rare"
+    },
+    {
+      "id": "gt_shanhai:achievements/twin_clocks",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "gt_shanhai.culture.achievements.twin_clocks.title",
+      "content": "gt_shanhai.culture.achievements.twin_clocks.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg",
+      "rarity": "rare"
+    },
+    {
+      "id": "gt_shanhai:achievements/observation_angle",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "gt_shanhai.culture.achievements.observation_angle.title",
+      "content": "gt_shanhai.culture.achievements.observation_angle.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg",
+      "rarity": "rare"
+    },
+    {
+      "id": "gt_shanhai:achievements/reverse_research",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.achievements.reverse_research.title",
+      "content": "gt_shanhai.culture.achievements.reverse_research.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg",
+      "rarity": "special"
+    },
+    {
+      "id": "gt_shanhai:achievements/tree_completion",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.achievements.tree_completion.title",
+      "content": "gt_shanhai.culture.achievements.tree_completion.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg",
+      "rarity": "legendary"
+    },
+    {
+      "id": "gt_shanhai:achievements/all_certifications",
+      "department": "structure_certification",
+      "category": "training",
+      "title": "gt_shanhai.culture.achievements.all_certifications.title",
+      "content": "gt_shanhai.culture.achievements.all_certifications.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/structure_certification.svg",
+      "rarity": "epic"
+    },
+    {
+      "id": "gt_shanhai:achievements/bounded_budget",
+      "department": "records_management",
+      "category": "history",
+      "title": "eecc.30e9fe60ec07517e",
+      "content": "gt_shanhai.culture.achievements.bounded_budget.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg",
+      "rarity": "rare"
+    },
+    {
+      "id": "gt_shanhai:achievements/employee_zero",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.achievements.employee_zero.title",
+      "content": "gt_shanhai.culture.achievements.employee_zero.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg",
+      "rarity": "very_rare"
+    },
+    {
+      "id": "gt_shanhai:achievements/potato_incident",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.achievements.potato_incident.title",
+      "content": "gt_shanhai.culture.achievements.potato_incident.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg",
+      "rarity": "rare"
+    },
+    {
+      "id": "gt_shanhai:achievements/continuity_drill",
+      "department": "records_management",
+      "category": "history",
+      "title": "gt_shanhai.culture.achievements.continuity_drill.title",
+      "content": "gt_shanhai.culture.achievements.continuity_drill.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/records_management.svg",
+      "rarity": "rare"
+    },
+    {
+      "id": "gt_shanhai:achievements/emerald_agreement",
+      "department": "culture_development",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.achievements.emerald_agreement.title",
+      "content": "gt_shanhai.culture.achievements.emerald_agreement.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/culture_development.svg",
+      "rarity": "rare"
+    },
+    {
+      "id": "gt_shanhai:achievements/villager_ascension",
+      "department": "culture_development",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.achievements.villager_ascension.title",
+      "content": "gt_shanhai.culture.achievements.villager_ascension.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/culture_development.svg",
+      "rarity": "legendary"
+    },
+    {
+      "id": "gt_shanhai:achievements/fumo_ascension",
+      "department": "imagination_technology",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.achievements.fumo_ascension.title",
+      "content": "gt_shanhai.culture.achievements.fumo_ascension.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg",
+      "rarity": "fantasy"
+    },
+    {
+      "id": "gt_shanhai:culture/local/do_not_click",
+      "department": "information_technology",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.culture.local.do_not_click.title",
+      "content": "gt_shanhai.culture.culture.local.do_not_click.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/information_technology.svg",
+      "rarity": "special"
+    },
+    {
+      "id": "gt_shanhai:culture/local/disabled_control_experiment",
+      "department": "information_technology",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.culture.local.disabled_control_experiment.title",
+      "content": "gt_shanhai.culture.culture.local.disabled_control_experiment.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/information_technology.svg",
+      "rarity": "special"
+    },
+    {
+      "id": "gt_shanhai:culture/local/patient_observer",
+      "department": "culture_development",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.culture.local.patient_observer.title",
+      "content": "gt_shanhai.culture.culture.local.patient_observer.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/culture_development.svg",
+      "rarity": "special"
+    },
+    {
+      "id": "gt_shanhai:culture/local/closed_terminal",
+      "department": "human_resources",
+      "category": "terminal",
+      "title": "gt_shanhai.culture.culture.local.closed_terminal.title",
+      "content": "gt_shanhai.culture.culture.local.closed_terminal.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/human_resources.svg",
+      "rarity": "daily"
+    },
+    {
+      "id": "gt_shanhai:culture/local/training_choice",
+      "department": "heavy_industries",
+      "category": "training",
+      "title": "gt_shanhai.culture.culture.local.training_choice.title",
+      "content": "gt_shanhai.culture.culture.local.training_choice.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/heavy_industries.svg",
+      "rarity": "daily"
+    },
+    {
+      "id": "gt_shanhai:culture/local/training_graduated",
+      "department": "heavy_industries",
+      "category": "training",
+      "title": "gt_shanhai.culture.culture.local.training_graduated.title",
+      "content": "gt_shanhai.culture.culture.local.training_graduated.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/heavy_industries.svg",
+      "rarity": "special"
+    },
+    {
+      "id": "gt_shanhai:culture/local/training_returned",
+      "department": "heavy_industries",
+      "category": "training",
+      "title": "gt_shanhai.culture.culture.local.training_returned.title",
+      "content": "gt_shanhai.culture.culture.local.training_returned.content",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/heavy_industries.svg",
+      "rarity": "special"
+    },
+    {
+      "id": "gt_shanhai:achievements/residence",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.3d0d2dc90003506c",
+      "content": "eecc.375207c231568321",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/site_death",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.88058861d2d2a7df",
+      "content": "eecc.84eef2adfb5cebe7",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/first_promotion",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.dbe7585c97eda9af",
+      "content": "eecc.2920acfcbc4f266e",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/fourth_phase",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.295c20f665565093",
+      "content": "eecc.a82f5c04f255bce5",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/eighth_phase",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.0d956cac76f5671c",
+      "content": "eecc.b4f265a91852b43f",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/reserve_half",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.e04c8a21f5498523",
+      "content": "eecc.bea1b8a1c676e033",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/reserve_tenth",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.9cc025cbd04816c4",
+      "content": "eecc.7a8ccfb51096290c",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/artificial_first",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.c37072b22a65fc21",
+      "content": "eecc.7a53b56601ddc478",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/artificial_reconstructed",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.3fb294dff8ac8453",
+      "content": "eecc.cbd037acae5520f3",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/yellow_capture",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.6f146f8da2c88e9c",
+      "content": "eecc.19927f090a5b8927",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/source_capture",
+      "department": "imagination_technology",
+      "category": "stellar",
+      "title": "eecc.0ba4e4d9a02c0026",
+      "content": "eecc.519202940649135b",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/parallel_peak",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.222c441919f14b4c",
+      "content": "eecc.568818ac9293095d",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/heat_death_stop",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.6c0f2980fe12cf89",
+      "content": "eecc.f181a3f57e4ee02e",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/ring_component",
+      "department": "stellar_engineering",
+      "category": "stellar",
+      "title": "eecc.5d56663b53fdd04a",
+      "content": "eecc.699e8ff5608ab739",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/stellar_engineering.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/restocked",
+      "department": "logistics",
+      "category": "stellar",
+      "title": "eecc.639599f790cb5b1c",
+      "content": "eecc.b8a5d2b7de77057e",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/logistics.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/guixu_engine_link",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "eecc.1f41f6693580149a",
+      "content": "eecc.94f96b2a42b3e354",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/guixu_link_cross",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "eecc.20e1ca1ee85d3891",
+      "content": "eecc.eea2034f888fc943",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/guixu_link_release",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "eecc.7e3ed651ea7010a4",
+      "content": "eecc.5a2051411f71ac09",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/white_horizon",
+      "department": "horizon_research",
+      "category": "guixu",
+      "title": "eecc.9a87adf0d6ab6b59",
+      "content": "eecc.f046ff1b818bf32a",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/horizon_research.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/proof_parallel",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "eecc.14fa4a66dde035b2",
+      "content": "eecc.55bacee5a84004ce",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/proof_energy",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "eecc.28f71204f5c79f7b",
+      "content": "eecc.ec14c5065ef80e3a",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/proof_throughput",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "eecc.a314d0ddb738734b",
+      "content": "eecc.6151dec2bab7d8c9",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/proof_stability",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "eecc.66377a3b65173e15",
+      "content": "eecc.1a51db2032077a79",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/villager_share",
+      "department": "culture_development",
+      "category": "entity",
+      "title": "eecc.68afdcaf25f60fd9",
+      "content": "eecc.3ed6d196b0ddc783",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/culture_development.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/fumo_adviser",
+      "department": "imagination_technology",
+      "category": "entity",
+      "title": "eecc.7f4ae0d03ba0c8b2",
+      "content": "eecc.f3806389edff5e09",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/imagination_technology.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/cat_inspector",
+      "department": "logistics",
+      "category": "entity",
+      "title": "eecc.dabb0449d7a7763f",
+      "content": "eecc.754d350d8a331fb3",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/logistics.svg"
+    },
+    {
+      "id": "gt_shanhai:achievements/research_investor",
+      "department": "financial_management",
+      "category": "research",
+      "title": "eecc.34cafe9dc9426ad8",
+      "content": "eecc.e1394a3ad0125c5d",
+      "rarity": "special",
+      "icon": "gt_shanhai:guide/shared/blueprints/culture/departments/financial_management.svg"
+    }
+  ],
+  "hidden_research": [
+    {
+      "id": "gt_shanhai:hidden_research/null_experiment",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.hidden_research.null_experiment.title",
+      "content": "gt_shanhai.culture.hidden_research.null_experiment.content",
+      "requires_archive": "gt_shanhai:archives/reverse_research"
+    },
+    {
+      "id": "gt_shanhai:hidden_research/reverse_methods",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.hidden_research.reverse_methods.title",
+      "content": "gt_shanhai.culture.hidden_research.reverse_methods.content",
+      "requires_archive": "gt_shanhai:culture/local/causal_appendix"
+    },
+    {
+      "id": "gt_shanhai:hidden_research/fumo_cognition",
+      "department": "imagination_technology",
+      "category": "research",
+      "title": "gt_shanhai.culture.hidden_research.fumo_cognition.title",
+      "content": "gt_shanhai.culture.hidden_research.fumo_cognition.content",
+      "requires_archive": "gt_shanhai:archives/fumo_transfer"
+    },
+    {
+      "id": "gt_shanhai:hidden_research/administrative_scale",
+      "department": "legal",
+      "category": "administration",
+      "title": "gt_shanhai.culture.hidden_research.administrative_scale.title",
+      "content": "gt_shanhai.culture.hidden_research.administrative_scale.content"
+    },
+    {
+      "id": "gt_shanhai:hidden_research/time_attendance",
+      "department": "legal",
+      "category": "administration",
+      "title": "gt_shanhai.culture.hidden_research.time_attendance.title",
+      "content": "gt_shanhai.culture.hidden_research.time_attendance.content",
+      "requires_archive": "gt_shanhai:culture/local/meeting_clock"
+    },
+    {
+      "id": "gt_shanhai:hidden_research/relationships",
+      "department": "culture_development",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.hidden_research.relationships.title",
+      "content": "gt_shanhai.culture.hidden_research.relationships.content"
+    },
+    {
+      "id": "gt_shanhai:hidden_research/emerald_economics",
+      "department": "culture_development",
+      "category": "exchange",
+      "title": "gt_shanhai.culture.hidden_research.emerald_economics.title",
+      "content": "gt_shanhai.culture.hidden_research.emerald_economics.content",
+      "requires_archive": "gt_shanhai:archives/emerald_agreement"
+    },
+    {
+      "id": "gt_shanhai:hidden_research/time_design",
+      "department": "human_resources",
+      "category": "care",
+      "title": "gt_shanhai.culture.hidden_research.time_design.title",
+      "content": "gt_shanhai.culture.hidden_research.time_design.content"
+    },
+    {
+      "id": "gt_shanhai:hidden_research/canteen_design",
+      "department": "logistics",
+      "category": "engineering",
+      "title": "gt_shanhai.culture.hidden_research.canteen_design.title",
+      "content": "gt_shanhai.culture.hidden_research.canteen_design.content",
+      "requires_archive": "gt_shanhai:archives/potato_incident"
+    }
+  ],
+  "care": [
+    {
+      "id": "gt_shanhai:care/rest/star_wait",
+      "department": "human_resources",
+      "category": "rest",
+      "title": "gt_shanhai.culture.care.rest.star_wait.title",
+      "content": "gt_shanhai.culture.care.rest.star_wait.content"
+    },
+    {
+      "id": "gt_shanhai:care/rest/workstation",
+      "department": "human_resources",
+      "category": "rest",
+      "title": "gt_shanhai.culture.care.rest.workstation.title",
+      "content": "gt_shanhai.culture.care.rest.workstation.content"
+    },
+    {
+      "id": "gt_shanhai:care/rest/pace",
+      "department": "human_resources",
+      "category": "rest",
+      "title": "gt_shanhai.culture.care.rest.pace.title",
+      "content": "gt_shanhai.culture.care.rest.pace.content"
+    },
+    {
+      "id": "gt_shanhai:care/rest/interval",
+      "department": "human_resources",
+      "category": "rest",
+      "title": "gt_shanhai.culture.care.rest.interval.title",
+      "content": "gt_shanhai.culture.care.rest.interval.content"
+    },
+    {
+      "id": "gt_shanhai:care/rest/relief",
+      "department": "human_resources",
+      "category": "rest",
+      "title": "gt_shanhai.culture.care.rest.relief.title",
+      "content": "gt_shanhai.culture.care.rest.relief.content"
+    },
+    {
+      "id": "gt_shanhai:care/resilience/retry",
+      "department": "human_resources",
+      "category": "resilience",
+      "title": "gt_shanhai.culture.care.resilience.retry.title",
+      "content": "gt_shanhai.culture.care.resilience.retry.content"
+    },
+    {
+      "id": "gt_shanhai:care/resilience/failed",
+      "department": "human_resources",
+      "category": "resilience",
+      "title": "gt_shanhai.culture.care.resilience.failed.title",
+      "content": "gt_shanhai.culture.care.resilience.failed.content"
+    },
+    {
+      "id": "gt_shanhai:care/resilience/quiet_review",
+      "department": "human_resources",
+      "category": "resilience",
+      "title": "gt_shanhai.culture.care.resilience.quiet_review.title",
+      "content": "gt_shanhai.culture.care.resilience.quiet_review.content"
+    },
+    {
+      "id": "gt_shanhai:care/resilience/selection",
+      "department": "human_resources",
+      "category": "resilience",
+      "title": "gt_shanhai.culture.care.resilience.selection.title",
+      "content": "gt_shanhai.culture.care.resilience.selection.content"
+    },
+    {
+      "id": "gt_shanhai:care/resilience/scope",
+      "department": "human_resources",
+      "category": "resilience",
+      "title": "gt_shanhai.culture.care.resilience.scope.title",
+      "content": "gt_shanhai.culture.care.resilience.scope.content"
+    },
+    {
+      "id": "gt_shanhai:care/dignity/voices",
+      "department": "culture_development",
+      "category": "dignity",
+      "title": "gt_shanhai.culture.care.dignity.voices.title",
+      "content": "gt_shanhai.culture.care.dignity.voices.content"
+    },
+    {
+      "id": "gt_shanhai:care/dignity/experience",
+      "department": "culture_development",
+      "category": "dignity",
+      "title": "gt_shanhai.culture.care.dignity.experience.title",
+      "content": "gt_shanhai.culture.care.dignity.experience.content"
+    },
+    {
+      "id": "gt_shanhai:care/dignity/work",
+      "department": "culture_development",
+      "category": "dignity",
+      "title": "gt_shanhai.culture.care.dignity.work.title",
+      "content": "gt_shanhai.culture.care.dignity.work.content"
+    },
+    {
+      "id": "gt_shanhai:care/dignity/know",
+      "department": "culture_development",
+      "category": "dignity",
+      "title": "gt_shanhai.culture.care.dignity.know.title",
+      "content": "gt_shanhai.culture.care.dignity.know.content"
+    },
+    {
+      "id": "gt_shanhai:care/dignity/name",
+      "department": "culture_development",
+      "category": "dignity",
+      "title": "gt_shanhai.culture.care.dignity.name.title",
+      "content": "gt_shanhai.culture.care.dignity.name.content"
+    },
+    {
+      "id": "gt_shanhai:care/freedom/exit",
+      "department": "human_resources",
+      "category": "freedom",
+      "title": "gt_shanhai.culture.care.freedom.exit.title",
+      "content": "gt_shanhai.culture.care.freedom.exit.content"
+    },
+    {
+      "id": "gt_shanhai:care/freedom/reading",
+      "department": "human_resources",
+      "category": "freedom",
+      "title": "gt_shanhai.culture.care.freedom.reading.title",
+      "content": "gt_shanhai.culture.care.freedom.reading.content"
+    },
+    {
+      "id": "gt_shanhai:care/freedom/side_path",
+      "department": "human_resources",
+      "category": "freedom",
+      "title": "gt_shanhai.culture.care.freedom.side_path.title",
+      "content": "gt_shanhai.culture.care.freedom.side_path.content"
+    },
+    {
+      "id": "gt_shanhai:care/freedom/choice",
+      "department": "human_resources",
+      "category": "freedom",
+      "title": "gt_shanhai.culture.care.freedom.choice.title",
+      "content": "gt_shanhai.culture.care.freedom.choice.content"
+    },
+    {
+      "id": "gt_shanhai:care/freedom/discussion",
+      "department": "human_resources",
+      "category": "freedom",
+      "title": "gt_shanhai.culture.care.freedom.discussion.title",
+      "content": "gt_shanhai.culture.care.freedom.discussion.content"
+    },
+    {
+      "id": "gt_shanhai:care/heritage/source",
+      "department": "records_management",
+      "category": "heritage",
+      "title": "gt_shanhai.culture.care.heritage.source.title",
+      "content": "gt_shanhai.culture.care.heritage.source.content"
+    },
+    {
+      "id": "gt_shanhai:care/heritage/shared_work",
+      "department": "records_management",
+      "category": "heritage",
+      "title": "gt_shanhai.culture.care.heritage.shared_work.title",
+      "content": "gt_shanhai.culture.care.heritage.shared_work.content"
+    },
+    {
+      "id": "gt_shanhai:care/heritage/unfinished",
+      "department": "records_management",
+      "category": "heritage",
+      "title": "gt_shanhai.culture.care.heritage.unfinished.title",
+      "content": "gt_shanhai.culture.care.heritage.unfinished.content"
+    },
+    {
+      "id": "gt_shanhai:care/heritage/archived",
+      "department": "records_management",
+      "category": "heritage",
+      "title": "gt_shanhai.culture.care.heritage.archived.title",
+      "content": "gt_shanhai.culture.care.heritage.archived.content"
+    },
+    {
+      "id": "gt_shanhai:care/heritage/next_shift",
+      "department": "records_management",
+      "category": "heritage",
+      "title": "gt_shanhai.culture.care.heritage.next_shift.title",
+      "content": "gt_shanhai.culture.care.heritage.next_shift.content"
+    },
+    {
+      "id": "gt_shanhai:care/future/stars",
+      "department": "culture_development",
+      "category": "future",
+      "title": "gt_shanhai.culture.care.future.stars.title",
+      "content": "gt_shanhai.culture.care.future.stars.content"
+    },
+    {
+      "id": "gt_shanhai:care/future/uncertain",
+      "department": "culture_development",
+      "category": "future",
+      "title": "gt_shanhai.culture.care.future.uncertain.title",
+      "content": "gt_shanhai.culture.care.future.uncertain.content"
+    },
+    {
+      "id": "gt_shanhai:care/future/room",
+      "department": "culture_development",
+      "category": "future",
+      "title": "gt_shanhai.culture.care.future.room.title",
+      "content": "gt_shanhai.culture.care.future.room.content"
+    },
+    {
+      "id": "gt_shanhai:care/future/limits",
+      "department": "culture_development",
+      "category": "future",
+      "title": "gt_shanhai.culture.care.future.limits.title",
+      "content": "gt_shanhai.culture.care.future.limits.content"
+    },
+    {
+      "id": "gt_shanhai:care/future/curiosity",
+      "department": "culture_development",
+      "category": "future",
+      "title": "gt_shanhai.culture.care.future.curiosity.title",
+      "content": "gt_shanhai.culture.care.future.curiosity.content"
+    },
+    {
+      "id": "gt_shanhai:care/ethics/consent",
+      "department": "culture_development",
+      "category": "ethics",
+      "title": "gt_shanhai.culture.care.ethics.consent.title",
+      "content": "gt_shanhai.culture.care.ethics.consent.content"
+    },
+    {
+      "id": "gt_shanhai:care/ethics/withdraw",
+      "department": "culture_development",
+      "category": "ethics",
+      "title": "gt_shanhai.culture.care.ethics.withdraw.title",
+      "content": "gt_shanhai.culture.care.ethics.withdraw.content"
+    },
+    {
+      "id": "gt_shanhai:care/ethics/impact",
+      "department": "culture_development",
+      "category": "ethics",
+      "title": "gt_shanhai.culture.care.ethics.impact.title",
+      "content": "gt_shanhai.culture.care.ethics.impact.content"
+    },
+    {
+      "id": "gt_shanhai:care/ethics/method",
+      "department": "culture_development",
+      "category": "ethics",
+      "title": "gt_shanhai.culture.care.ethics.method.title",
+      "content": "gt_shanhai.culture.care.ethics.method.content"
+    },
+    {
+      "id": "gt_shanhai:care/ethics/safety",
+      "department": "culture_development",
+      "category": "ethics",
+      "title": "gt_shanhai.culture.care.ethics.safety.title",
+      "content": "gt_shanhai.culture.care.ethics.safety.content"
+    },
+    {
+      "id": "gt_shanhai:care/farewell/welcome",
+      "department": "human_resources",
+      "category": "farewell",
+      "title": "gt_shanhai.culture.care.farewell.welcome.title",
+      "content": "gt_shanhai.culture.care.farewell.welcome.content"
+    },
+    {
+      "id": "gt_shanhai:care/farewell/goodbye",
+      "department": "human_resources",
+      "category": "farewell",
+      "title": "gt_shanhai.culture.care.farewell.goodbye.title",
+      "content": "gt_shanhai.culture.care.farewell.goodbye.content"
+    },
+    {
+      "id": "gt_shanhai:care/farewell/visits",
+      "department": "human_resources",
+      "category": "farewell",
+      "title": "gt_shanhai.culture.care.farewell.visits.title",
+      "content": "gt_shanhai.culture.care.farewell.visits.content"
+    },
+    {
+      "id": "gt_shanhai:care/farewell/end",
+      "department": "human_resources",
+      "category": "farewell",
+      "title": "gt_shanhai.culture.care.farewell.end.title",
+      "content": "gt_shanhai.culture.care.farewell.end.content"
+    },
+    {
+      "id": "gt_shanhai:care/farewell/starlight",
+      "department": "human_resources",
+      "category": "farewell",
+      "title": "gt_shanhai.culture.care.farewell.starlight.title",
+      "content": "gt_shanhai.culture.care.farewell.starlight.content"
+    },
+    {
+      "id": "gt_shanhai:care/responsibility/change",
+      "department": "heavy_industries",
+      "category": "responsibility",
+      "title": "gt_shanhai.culture.care.responsibility.change.title",
+      "content": "gt_shanhai.culture.care.responsibility.change.content"
+    },
+    {
+      "id": "gt_shanhai:care/responsibility/stop",
+      "department": "heavy_industries",
+      "category": "responsibility",
+      "title": "gt_shanhai.culture.care.responsibility.stop.title",
+      "content": "gt_shanhai.culture.care.responsibility.stop.content"
+    },
+    {
+      "id": "gt_shanhai:care/responsibility/verify",
+      "department": "heavy_industries",
+      "category": "responsibility",
+      "title": "gt_shanhai.culture.care.responsibility.verify.title",
+      "content": "gt_shanhai.culture.care.responsibility.verify.content"
+    },
+    {
+      "id": "gt_shanhai:care/responsibility/responsible",
+      "department": "heavy_industries",
+      "category": "responsibility",
+      "title": "gt_shanhai.culture.care.responsibility.responsible.title",
+      "content": "gt_shanhai.culture.care.responsibility.responsible.content"
+    },
+    {
+      "id": "gt_shanhai:care/responsibility/repair",
+      "department": "heavy_industries",
+      "category": "responsibility",
+      "title": "gt_shanhai.culture.care.responsibility.repair.title",
+      "content": "gt_shanhai.culture.care.responsibility.repair.content"
+    },
+    {
+      "id": "gt_shanhai:care/labor/support",
+      "department": "culture_development",
+      "category": "labor",
+      "title": "gt_shanhai.culture.care.labor.support.title",
+      "content": "gt_shanhai.culture.care.labor.support.content"
+    },
+    {
+      "id": "gt_shanhai:care/labor/completed",
+      "department": "culture_development",
+      "category": "labor",
+      "title": "gt_shanhai.culture.care.labor.completed.title",
+      "content": "gt_shanhai.culture.care.labor.completed.content"
+    },
+    {
+      "id": "gt_shanhai:care/labor/workshop",
+      "department": "culture_development",
+      "category": "labor",
+      "title": "gt_shanhai.culture.care.labor.workshop.title",
+      "content": "gt_shanhai.culture.care.labor.workshop.content"
+    },
+    {
+      "id": "gt_shanhai:care/labor/precision",
+      "department": "culture_development",
+      "category": "labor",
+      "title": "gt_shanhai.culture.care.labor.precision.title",
+      "content": "gt_shanhai.culture.care.labor.precision.content"
+    },
+    {
+      "id": "gt_shanhai:care/labor/thanks",
+      "department": "culture_development",
+      "category": "labor",
+      "title": "gt_shanhai.culture.care.labor.thanks.title",
+      "content": "gt_shanhai.culture.care.labor.thanks.content"
+    }
+  ],
+  "civilization": [
+    {
+      "id": "gt_shanhai:civilization/knowledge/first_light",
+      "department": "culture_development",
+      "category": "knowledge",
+      "title": "gt_shanhai.culture.civilization.knowledge.first_light.title",
+      "content": "gt_shanhai.culture.civilization.knowledge.first_light.content"
+    },
+    {
+      "id": "gt_shanhai:civilization/knowledge/dissent",
+      "department": "culture_development",
+      "category": "knowledge",
+      "title": "gt_shanhai.culture.civilization.knowledge.dissent.title",
+      "content": "gt_shanhai.culture.civilization.knowledge.dissent.content"
+    },
+    {
+      "id": "gt_shanhai:civilization/heritage/authors",
+      "department": "records_management",
+      "category": "heritage",
+      "title": "gt_shanhai.culture.civilization.heritage.authors.title",
+      "content": "gt_shanhai.culture.civilization.heritage.authors.content"
+    },
+    {
+      "id": "gt_shanhai:civilization/heritage/archivist",
+      "department": "records_management",
+      "category": "heritage",
+      "title": "gt_shanhai.culture.civilization.heritage.archivist.title",
+      "content": "gt_shanhai.culture.civilization.heritage.archivist.content"
+    },
+    {
+      "id": "gt_shanhai:civilization/heritage/zero",
+      "department": "records_management",
+      "category": "heritage",
+      "title": "gt_shanhai.culture.civilization.heritage.zero.title",
+      "content": "gt_shanhai.culture.civilization.heritage.zero.content",
+      "requires_archive": "gt_shanhai:archives/employee_zero"
+    },
+    {
+      "id": "gt_shanhai:civilization/ethics/consent",
+      "department": "culture_development",
+      "category": "ethics",
+      "title": "gt_shanhai.culture.civilization.ethics.consent.title",
+      "content": "gt_shanhai.culture.civilization.ethics.consent.content"
+    },
+    {
+      "id": "gt_shanhai:civilization/ethics/private",
+      "department": "culture_development",
+      "category": "ethics",
+      "title": "gt_shanhai.culture.civilization.ethics.private.title",
+      "content": "gt_shanhai.culture.civilization.ethics.private.content"
+    },
+    {
+      "id": "gt_shanhai:civilization/ethics/choices",
+      "department": "culture_development",
+      "category": "ethics",
+      "title": "gt_shanhai.culture.civilization.ethics.choices.title",
+      "content": "gt_shanhai.culture.civilization.ethics.choices.content",
+      "requires_archive": "gt_shanhai:archives/continuity_drill"
+    },
+    {
+      "id": "gt_shanhai:civilization/labor/highest_phase",
+      "department": "stellar_engineering",
+      "category": "labor",
+      "title": "gt_shanhai.culture.civilization.labor.highest_phase.title",
+      "content": "gt_shanhai.culture.civilization.labor.highest_phase.content",
+      "requires_archive": "gt_shanhai:archives/final_ring"
+    },
+    {
+      "id": "gt_shanhai:civilization/labor/shift",
+      "department": "stellar_engineering",
+      "category": "labor",
+      "title": "gt_shanhai.culture.civilization.labor.shift.title",
+      "content": "gt_shanhai.culture.civilization.labor.shift.content",
+      "requires_archive": "gt_shanhai:archives/ring_shift"
+    },
+    {
+      "id": "gt_shanhai:civilization/freedom/pause",
+      "department": "culture_development",
+      "category": "freedom",
+      "title": "gt_shanhai.culture.civilization.freedom.pause.title",
+      "content": "gt_shanhai.culture.civilization.freedom.pause.content"
+    },
+    {
+      "id": "gt_shanhai:civilization/freedom/ending",
+      "department": "culture_development",
+      "category": "freedom",
+      "title": "gt_shanhai.culture.civilization.freedom.ending.title",
+      "content": "gt_shanhai.culture.civilization.freedom.ending.content"
+    },
+    {
+      "id": "gt_shanhai:civilization/future/limits",
+      "department": "imagination_technology",
+      "category": "future",
+      "title": "gt_shanhai.culture.civilization.future.limits.title",
+      "content": "gt_shanhai.culture.civilization.future.limits.content",
+      "requires_archive": "gt_shanhai:archives/fixed_tree"
+    },
+    {
+      "id": "gt_shanhai:civilization/future/sky",
+      "department": "imagination_technology",
+      "category": "future",
+      "title": "gt_shanhai.culture.civilization.future.sky.title",
+      "content": "gt_shanhai.culture.civilization.future.sky.content"
+    },
+    {
+      "id": "gt_shanhai:civilization/coexistence/exchange",
+      "department": "culture_development",
+      "category": "coexistence",
+      "title": "gt_shanhai.culture.civilization.coexistence.exchange.title",
+      "content": "gt_shanhai.culture.civilization.coexistence.exchange.content",
+      "requires_archive": "gt_shanhai:archives/emerald_agreement"
+    }
+  ],
+  "loading": {
+    "forge": [
+      "gt_shanhai.culture.loading.forge.lockfile",
+      "gt_shanhai.culture.loading.forge.dependencies",
+      "gt_shanhai.culture.loading.forge.gravity",
+      "gt_shanhai.culture.loading.forge.heap",
+      "gt_shanhai.culture.loading.forge.jvm",
+      "gt_shanhai.culture.loading.forge.entropy",
+      "gt_shanhai.culture.loading.forge.classloader",
+      "gt_shanhai.culture.loading.forge.coercion",
+      "gt_shanhai.culture.loading.forge.checksum",
+      "gt_shanhai.culture.loading.forge.adapter",
+      "gt_shanhai.culture.loading.forge.version",
+      "gt_shanhai.culture.loading.forge.registration",
+      "gt_shanhai.culture.loading.forge.report",
+      "gt_shanhai.culture.loading.forge.texture",
+      "gt_shanhai.culture.loading.forge.modules"
+    ],
+    "world": [
+      "gt_shanhai.culture.loading.world.last_world",
+      "gt_shanhai.culture.loading.world.borders",
+      "gt_shanhai.culture.loading.world.beds",
+      "gt_shanhai.culture.loading.world.weather",
+      "gt_shanhai.culture.loading.world.pressure",
+      "gt_shanhai.culture.loading.world.grass",
+      "gt_shanhai.culture.loading.world.portal",
+      "gt_shanhai.culture.loading.world.villager",
+      "gt_shanhai.culture.loading.world.moonrise",
+      "gt_shanhai.culture.loading.world.vehicles",
+      "gt_shanhai.culture.loading.world.ocean",
+      "gt_shanhai.culture.loading.world.sense",
+      "gt_shanhai.culture.loading.world.seed",
+      "gt_shanhai.culture.loading.world.departure"
+    ],
+    "update": [
+      "gt_shanhai.culture.loading.update.notes",
+      "gt_shanhai.culture.loading.update.mail",
+      "gt_shanhai.culture.loading.update.maintenance",
+      "gt_shanhai.culture.loading.update.draft",
+      "gt_shanhai.culture.loading.update.archive",
+      "gt_shanhai.culture.loading.update.citation",
+      "gt_shanhai.culture.loading.update.translation",
+      "gt_shanhai.culture.loading.update.clock",
+      "gt_shanhai.culture.loading.update.audit",
+      "gt_shanhai.culture.loading.update.ink",
+      "gt_shanhai.culture.loading.update.post",
+      "gt_shanhai.culture.loading.update.line",
+      "gt_shanhai.culture.loading.update.paper",
+      "gt_shanhai.culture.loading.update.fix"
+    ],
+    "terminal": [
+      "gt_shanhai.culture.loading.terminal.card",
+      "gt_shanhai.culture.loading.terminal.logo",
+      "gt_shanhai.culture.loading.terminal.cursor",
+      "gt_shanhai.culture.loading.terminal.display",
+      "gt_shanhai.culture.loading.terminal.manual",
+      "gt_shanhai.culture.loading.terminal.back",
+      "gt_shanhai.culture.loading.terminal.clock",
+      "gt_shanhai.culture.loading.terminal.silence",
+      "gt_shanhai.culture.loading.terminal.operator",
+      "gt_shanhai.culture.loading.terminal.light",
+      "gt_shanhai.culture.loading.terminal.screen",
+      "gt_shanhai.culture.loading.terminal.routing",
+      "gt_shanhai.culture.loading.terminal.controls",
+      "gt_shanhai.culture.loading.terminal.status"
+    ],
+    "research": [
+      "gt_shanhai.culture.loading.research.hypothesis",
+      "gt_shanhai.culture.loading.research.branches",
+      "gt_shanhai.culture.loading.research.fork",
+      "gt_shanhai.culture.loading.research.null",
+      "gt_shanhai.culture.loading.research.variance",
+      "gt_shanhai.culture.loading.research.queue",
+      "gt_shanhai.culture.loading.research.peer",
+      "gt_shanhai.culture.loading.research.budget",
+      "gt_shanhai.culture.loading.research.parallel",
+      "gt_shanhai.culture.loading.research.sample",
+      "gt_shanhai.culture.loading.research.orphan",
+      "gt_shanhai.culture.loading.research.units",
+      "gt_shanhai.culture.loading.research.query",
+      "gt_shanhai.culture.loading.research.graph"
+    ],
+    "knowledge": [
+      "gt_shanhai.culture.loading.knowledge.version",
+      "gt_shanhai.culture.loading.knowledge.index",
+      "gt_shanhai.culture.loading.knowledge.notes",
+      "gt_shanhai.culture.loading.knowledge.paper",
+      "gt_shanhai.culture.loading.knowledge.public",
+      "gt_shanhai.culture.loading.knowledge.marks",
+      "gt_shanhai.culture.loading.knowledge.citation",
+      "gt_shanhai.culture.loading.knowledge.privacy",
+      "gt_shanhai.culture.loading.knowledge.redaction",
+      "gt_shanhai.culture.loading.knowledge.classification",
+      "gt_shanhai.culture.loading.knowledge.lost",
+      "gt_shanhai.culture.loading.knowledge.contributions",
+      "gt_shanhai.culture.loading.knowledge.reading",
+      "gt_shanhai.culture.loading.knowledge.retained"
+    ],
+    "first_join": [
+      "gt_shanhai.culture.loading.first_join.welcome",
+      "gt_shanhai.culture.loading.first_join.orientation",
+      "gt_shanhai.culture.loading.first_join.pass",
+      "gt_shanhai.culture.loading.first_join.mentor",
+      "gt_shanhai.culture.loading.first_join.training",
+      "gt_shanhai.culture.loading.first_join.rights",
+      "gt_shanhai.culture.loading.first_join.badge",
+      "gt_shanhai.culture.loading.first_join.resource",
+      "gt_shanhai.culture.loading.first_join.bench",
+      "gt_shanhai.culture.loading.first_join.access",
+      "gt_shanhai.culture.loading.first_join.glossary",
+      "gt_shanhai.culture.loading.first_join.rest",
+      "gt_shanhai.culture.loading.first_join.detour",
+      "gt_shanhai.culture.loading.first_join.name",
+      "gt_shanhai.culture.loading.first_join.options"
+    ]
+  }
+}

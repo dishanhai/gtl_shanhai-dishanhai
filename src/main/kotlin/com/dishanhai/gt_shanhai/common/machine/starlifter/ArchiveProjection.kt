@@ -22,10 +22,12 @@ import org.lwjgl.glfw.GLFW
 import java.util.Locale
 import kotlin.math.roundToInt
 
-internal class ArchiveProjection(private val font: Font, private val controller: Product,
-                                 private val quality: () -> ArchiveQuality, private val reduced: () -> Boolean) :
+internal class ArchiveProjection(private val font: Font, private val controller: Product?,
+                                 private val quality: () -> ArchiveQuality, private val reduced: () -> Boolean,
+                                 private val accent: () -> Int) :
     AbstractWidget(0, 0, 0, 0, ArchiveDesign.ui("projection")) {
     var nexusClip: Rect? = null
+    data class DisplayMode(val blueprint: Boolean = false, val section: Boolean = false)
     private val camera = StarLifterCamera(-.48f, .46f).also {
         val zoom = Config.knowledgeModelZoom().toFloat()
         if (zoom != 1f) it.setZoom(zoom, ArchiveDesign.now())
@@ -66,7 +68,7 @@ internal class ArchiveProjection(private val font: Font, private val controller:
     private var isolate = false
     private var size = 0
     private var scan = 0L
-    private var part = ForgeRegistries.ITEMS.getValue(controller.itemKey)?.defaultInstance
+    private var part = controller?.itemKey?.let(ForgeRegistries.ITEMS::getValue)?.defaultInstance
     private var readout: net.minecraft.network.chat.Component = ArchiveDesign.ui("model")
     private var current = controller
     var onGuidePart: ((StarLifterTerminalPreview.GuidePart) -> Boolean)? = null
@@ -129,12 +131,18 @@ internal class ArchiveProjection(private val font: Font, private val controller:
 
     fun moving() = viewport.any { !it.settled() }
 
-    fun isController() = current == controller
+    fun isController() = controller != null && current == controller
     fun blueprintAvailable() = !ArchiveEngineeringSvg.unavailable
     fun isBlueprint() = design
     fun isSection() = design && section
     fun isPerspective() = perspective.target() == 1f
     fun isExploded() = explosion.target() == 1f
+    fun displayMode() = DisplayMode(design, section)
+    fun restoreDisplay(mode: DisplayMode) {
+        if (design != mode.blueprint) showBlueprint(mode.blueprint)
+        if (section != mode.section) toggleSection()
+    }
+
     fun showBlueprint(enabled: Boolean) {
         design = enabled
         if (enabled) ArchiveEngineeringSvg.request()
@@ -321,6 +329,7 @@ internal class ArchiveProjection(private val font: Font, private val controller:
     }
 
     override fun renderWidget(g: GuiGraphics, mx: Int, my: Int, partial: Float) {
+        val product = current ?: return
         val now = ArchiveDesign.now()
         if (moving()) advanceBounds(now)
         if (zoomSaveDue != 0L && now >= zoomSaveDue) saveZoom()
@@ -331,15 +340,17 @@ internal class ArchiveProjection(private val font: Font, private val controller:
         val viewportHeight = (height - 42).coerceAtLeast(1)
         size = viewportHeight
         val viewportWidth = width - 4
-        ArchiveDesign.box(g, x, y, width, height, ArchiveDesign.WELL, if (isFocused) ArchiveDesign.CYAN else 0)
+        val ink = accent()
+        ArchiveDesign.box(g, x, y, width, height, ArchiveDesign.WELL, if (isFocused) ink else ArchiveDesign.LINE)
         val title = when {
             !isController() || !design -> readout
             section -> Component.translatable("gt_shanhai.ukn.projection.section")
             else -> ArchiveDesign.ui("blueprint")
         }
         ArchiveDesign.label(g, font, title,
-            x + 9, y + 8, width - 18, ArchiveDesign.CYAN)
+            x + 9, y + 8, width - 18, ink)
         if (viewportWidth <= 0 || viewportHeight <= 4) return
+        g.fill(x + 8, viewportTop - 1, x + width - 8, viewportTop, ArchiveDesign.alpha(ink, .23f))
         for (track in tracks) {
             if (reduced) track.snap(track.target()) else track.update(now)
         }
@@ -348,11 +359,11 @@ internal class ArchiveProjection(private val font: Font, private val controller:
         try {
             val middleX = x + width / 2
             val middleY = viewportTop + viewportHeight / 2
-            val grid = 0x202e6575
-            for (dx in x + (middleX - x) % 18..x + width step 18) {
+            val grid = ArchiveDesign.alpha(ink, .11f)
+            for (dx in x + (middleX - x) % 24..x + width step 24) {
                 g.fill(dx, viewportTop, dx + 1, viewportTop + viewportHeight, grid)
             }
-            for (dy in viewportTop + (middleY - viewportTop) % 18..viewportTop + viewportHeight step 18) {
+            for (dy in viewportTop + (middleY - viewportTop) % 24..viewportTop + viewportHeight step 24) {
                 g.fill(x, dy, x + width, dy + 1, grid)
             }
             if (isController() && !design && drawModel(g, x + 2, viewportTop, viewportWidth, viewportHeight,
@@ -410,7 +421,7 @@ internal class ArchiveProjection(private val font: Font, private val controller:
         val hoveredPart = vectorHover.takeIf { design }
         val selectedPart = guidePart
         val bottomLabel = when {
-            !isController() -> ArchiveDesign.code(current.model)
+            !isController() -> ArchiveDesign.code(product.model)
             hoveredPart != null -> surfaceLabel(hoveredPart)
             design && selectedPart != null -> if (guideLabel.string.isEmpty()) surfaceLabel(selectedPart) else guideLabel
             ring >= 0 -> ArchiveDesign.ui("selected_ring", ring + 1, (StarLifterGeometry.RINGS[ring].radius() *

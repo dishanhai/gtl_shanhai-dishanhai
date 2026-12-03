@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
+import com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData;
 import com.dishanhai.gt_shanhai.mixin.replay.ShanhaiChunkStorageAccessor;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.hepdd.gtmthings.api.misc.WirelessEnergyManager;
@@ -28,8 +29,9 @@ import java.util.UUID;
 final class StellarPortJournal implements AutoCloseable {
     private final LinkedHashMap<BlockEntity, CompoundTag> before = new LinkedHashMap<>();
     private final LinkedHashMap<UUID, BigInteger> wirelessBefore = new LinkedHashMap<>();
-    private final LinkedHashSet<ChunkPos> changedBlocks = new LinkedHashSet<>();
+    private final LinkedHashMap<ServerLevel, LinkedHashSet<ChunkPos>> changedBlocks = new LinkedHashMap<>();
     private final ArrayList<Runnable> rollback = new ArrayList<>();
+    private final ArrayList<Runnable> virtualCellRollback = new ArrayList<>();
     private ServerPlayer player;
     private boolean checkpoint;
     private boolean portReceipt;
@@ -40,12 +42,14 @@ final class StellarPortJournal implements AutoCloseable {
     void portReceipt() { checkpoint = portReceipt = true; }
     boolean hasPortReceipt() { return portReceipt; }
 
-    void watchUpgrade(ServerPlayer player, BlockPos changedBlock, Runnable restore) {
-        this.player = player;
-        if (changedBlock != null) changedBlocks.add(new ChunkPos(changedBlock));
+    void watchUpgrade(ServerLevel level, ServerPlayer player, BlockPos changedBlock, Runnable restore) {
+        if (player != null) this.player = player;
+        if (changedBlock != null) recordChunk(level, changedBlock);
         rollback.add(restore);
         checkpoint();
     }
+
+    void undoLastUpgrade() { rollback.removeLast().run(); }
 
     ServerPlayer player() { return player; }
 
@@ -58,11 +62,27 @@ final class StellarPortJournal implements AutoCloseable {
     }
 
     void recordChunkSource(BlockEntity entity) {
-        changedBlocks.add(new ChunkPos(entity.getBlockPos()));
+        recordChunk((ServerLevel) entity.getLevel(), entity.getBlockPos());
+    }
+
+    private void recordChunk(ServerLevel level, BlockPos position) {
+        changedBlocks.computeIfAbsent(level, ignored -> new LinkedHashSet<>()).add(new ChunkPos(position));
     }
 
     void watchWireless(UUID account) {
         wirelessBefore.computeIfAbsent(account, WirelessEnergyManager::getUserEU);
+    }
+
+    void watchVirtualCell(Runnable restore) {
+        virtualCellRollback.add(restore);
+    }
+
+    CompoundTag snapshotVirtualCells(ServerLevel level) {
+        if (virtualCellRollback.isEmpty()) return null;
+        var snapshot = new CompoundTag();
+        snapshot.put("data", DShanhaiVirtualCellSavedData.get(level.getServer()).save(new CompoundTag()));
+        snapshot.putInt("DataVersion", net.minecraft.SharedConstants.getCurrentVersion().getDataVersion().getVersion());
+        return snapshot;
     }
 
     CompoundTag snapshotWireless(ServerLevel level) {
@@ -75,19 +95,25 @@ final class StellarPortJournal implements AutoCloseable {
         return snapshot;
     }
 
-    ListTag snapshot(ServerLevel level) {
-        var positions = new LinkedHashSet<>(changedBlocks);
+    ListTag snapshot() {
         before.forEach((entity, old) -> {
             if (old.equals(entity.saveWithFullMetadata())) return;
             entity.setChanged();
-            positions.add(new ChunkPos(entity.getBlockPos()));
+            recordChunkSource(entity);
         });
         var snapshots = new ListTag();
-        for (var pos : positions) {
-            var chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
-            if (chunk == null) throw new IllegalStateException("Stellar port chunk unloaded during transfer: " + pos);
-            snapshots.add(ChunkSerializer.write(level, chunk));
-        }
+        changedBlocks.forEach((level, positions) -> {
+            var chunks = new ListTag();
+            for (var pos : positions) {
+                var chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
+                if (chunk == null) throw new IllegalStateException("Stellar port chunk unloaded during transfer: " + pos);
+                chunks.add(ChunkSerializer.write(level, chunk));
+            }
+            var group = new CompoundTag();
+            group.putString("Dimension", level.dimension().location().toString());
+            group.put("Chunks", chunks);
+            snapshots.add(group);
+        });
         return snapshots;
     }
 
@@ -99,6 +125,7 @@ final class StellarPortJournal implements AutoCloseable {
     public void close() {
         if (committed) return;
         for (int i = rollback.size() - 1; i >= 0; i--) rollback.get(i).run();
+        for (var restore : virtualCellRollback.reversed()) restore.run();
         // Two differently bound terminals can debit the same team account.
         wirelessBefore.reversed().forEach(WirelessEnergyManager::setUserEU);
         before.forEach((entity, old) -> {

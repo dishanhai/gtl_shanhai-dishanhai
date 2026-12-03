@@ -5,6 +5,7 @@ import com.dishanhai.gt_shanhai.client.branding.BrandClient;
 import com.dishanhai.gt_shanhai.client.branding.BrandInspection;
 import com.dishanhai.gt_shanhai.common.branding.BrandRegistry;
 import com.dishanhai.gt_shanhai.common.branding.BrandRegistry.Brand;
+import com.dishanhai.gt_shanhai.common.machine.aetherophasic.AetherophasicEnginePreviewMachine;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import net.minecraft.client.Minecraft;
@@ -22,7 +23,7 @@ import snownee.jade.api.ui.Element;
 public enum PrimordialJadeIdentity implements IBlockComponentProvider {
     INSTANCE;
 
-    private static final ResourceLocation ID = new ResourceLocation("gt_shanhai", "primordial_identity");
+    static final ResourceLocation ID = new ResourceLocation("gt_shanhai", "primordial_identity");
 
     @Override public ResourceLocation getUid() { return ID; }
 
@@ -34,9 +35,17 @@ public enum PrimordialJadeIdentity implements IBlockComponentProvider {
         Brand brand = BrandRegistry.forMachine(id);
         if (brand == null && role == null) return;
         if (brand == null) brand = BrandRegistry.IMAGINATION;
-        tooltip.add(new Plate(accessor, brand));
+        Brand mark = BrandRegistry.markForMachine(id);
+        tooltip.add(new Plate(accessor, brand, mark == null ? brand : mark));
         if (PrimordialIdentity.ENGINE.equals(id)) {
             tooltip.add(PrimordialIdentity.text("institute").append(" · ").append(PrimordialIdentity.designation()));
+            tooltip.add(Component.translatable("gt_shanhai.engineering.jade.primordial_omega_engine"));
+        } else if (id != null && "gt_shanhai".equals(id.getNamespace())) {
+            switch (id.getPath()) {
+                case "guixu_vision_core", "guixu_kerr_singularity_engine", "guixu_penrose_containment_field",
+                     AetherophasicEnginePreviewMachine.ID ->
+                        tooltip.add(Component.translatable("gt_shanhai.engineering.jade." + id.getPath()));
+            }
         }
         if (role != null) tooltip.add(role);
     }
@@ -49,8 +58,8 @@ public enum PrimordialJadeIdentity implements IBlockComponentProvider {
         private final Component text;
         private final Vec2 size;
 
-        Plate(BlockAccessor accessor, Brand brand) {
-            hover = new Hover(accessor.getLevel(), accessor.getPosition().asLong(), brand);
+        Plate(BlockAccessor accessor, Brand brand, Brand mark) {
+            hover = new Hover(accessor.getLevel(), accessor.getPosition().asLong(), mark);
             text = brand.affiliation();
             size = new Vec2(Minecraft.getInstance().font.width(text) + 25, 18);
         }

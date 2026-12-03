@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import static org.lwjgl.opengl.GL33.*;
 import static org.lwjgl.glfw.GLFW.*;
@@ -87,6 +88,12 @@ public final class StarLifterMaterialGpuProbe {
                 if (legacy != capture("tier-1-original-running")) {
                     throw new AssertionError("The original tier-one material animates during operation");
                 }
+                glUniform1f(program.location("StructureTransparency"), 1);
+                draw(mesh);
+                if (legacy == capture("tier-1-transparent")) throw new AssertionError("Structure coverage is unchanged");
+                glUniform1f(program.location("StructureTransparency"), 0);
+                draw(mesh);
+                if (legacy != capture("tier-1-opacity-restored")) throw new AssertionError("Opaque coverage was not restored");
                 glUniform1i(program.location("LegacySurface"), 0);
                 glUniform4f(program.location("MaterialMotion"), 0, 0, 0, 0);
                 int prior = 0;
@@ -323,6 +330,7 @@ public final class StarLifterMaterialGpuProbe {
     }
 
     private static final class Program implements AutoCloseable {
+        private static final Pattern INCLUDE = Pattern.compile("#moj_import <gt_shanhai:([^>]+)>");
         private final int id;
 
         private Program(Path vsh, Path fsh) throws IOException {
@@ -351,16 +359,26 @@ public final class StarLifterMaterialGpuProbe {
         }
 
         private static int compile(int type, Path source) throws IOException {
-            String glsl = Files.readString(source);
-            String include = "#moj_import <gt_shanhai:stellar_material.glsl>";
-            if (glsl.contains(include)) glsl = glsl.replace(include, Files.readString(SHADERS.resolve("include/stellar_material.glsl")));
-            include = "#moj_import <gt_shanhai:stellar_animation.glsl>";
-            if (glsl.contains(include)) glsl = glsl.replace(include, Files.readString(SHADERS.resolve("include/stellar_animation.glsl")));
+            String glsl = expandIncludes(source, new java.util.HashSet<>());
             int shader = glCreateShader(type);
             glShaderSource(shader, glsl);
             glCompileShader(shader);
             if (glGetShaderi(shader, GL_COMPILE_STATUS) == GL_FALSE) throw new AssertionError(source + "\n" + glGetShaderInfoLog(shader));
             return shader;
+        }
+
+        private static String expandIncludes(Path source, java.util.Set<String> included) throws IOException {
+            String glsl = Files.readString(source);
+            var imports = INCLUDE.matcher(glsl);
+            var expanded = new StringBuilder();
+            int offset = 0;
+            while (imports.find()) {
+                expanded.append(glsl, offset, imports.start());
+                String name = imports.group(1);
+                if (included.add(name)) expanded.append(expandIncludes(SHADERS.resolve("include").resolve(name), included));
+                offset = imports.end();
+            }
+            return expanded.append(glsl, offset, glsl.length()).toString();
         }
 
         private int location(String name) { return glGetUniformLocation(id, name); }

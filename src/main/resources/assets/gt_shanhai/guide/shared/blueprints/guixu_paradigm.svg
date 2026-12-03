@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:uge="urn:uge:svg" viewBox="0 0 160 100">
+  <g fill="none" stroke="#B5A2EA" stroke-width="2.7">
+    <path d="M23 24H52L74 50H116M23 50H74M23 76H52L74 50M116 40L134 50L116 60Z"/>
+    <path d="M23 24H52L74 50H116 M23 76H52L74 50" stroke="#63DDF5" stroke-width="1.6" stroke-dasharray="4 6"><animate attributeName="stroke-dashoffset" from="0" to="-20" dur="2s" repeatCount="indefinite"/></path>
+    <circle cx="23" cy="24" r="4"/><circle cx="23" cy="50" r="4"/><circle cx="23" cy="76" r="4"/><circle cx="74" cy="50" r="5"/>
+  </g>
+</svg>
+

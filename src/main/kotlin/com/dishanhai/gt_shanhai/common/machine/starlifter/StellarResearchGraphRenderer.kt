@@ -12,9 +12,12 @@ import com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation.Blend
 import com.dishanhai.sh_better_ui.client.gui.scaled.Spring
 import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.RenderType
 import net.minecraft.locale.Language
+import net.minecraft.network.chat.Component
 import org.joml.Matrix4f
 import kotlin.math.PI
 import kotlin.math.cos
@@ -39,6 +42,9 @@ internal class StellarResearchGraphRenderer {
     private var lastPath: Set<String> = emptySet()
     private var lastSignals: Set<String> = emptySet()
     private var lastPending = ""
+    private var lastGuided = false
+    private var lastFocus = ""
+    private var lastFocusStage = -1
     private val selectionGlow = motion().springTable<String>(Spring.HOVER)
     private val pathMotion = motion().animation(Spring.PANEL, 1f)
     private var selectedPath: Set<String> = emptySet()
@@ -74,6 +80,8 @@ internal class StellarResearchGraphRenderer {
         val scale = camera.pose.scale
         val lod = camera.lod
         val overview = lod < .58 && canvas.graph.nodes.size > 100
+        val distant = scale < .19
+        val guided = !canvas.showAllLinks
         val morphing = canvas.morphing && canvas.graph.nodes.size <= 500
         val startup = show?.startup
         val reveal = startup?.graph ?: 1.0
@@ -89,7 +97,7 @@ internal class StellarResearchGraphRenderer {
         fun offset(progress: Double) = if (fadeOnly) 0.0 else (1 - progress) * 4
         fun opacity(color: Int, progress: Double) = alpha(color, ((color ushr 24) * progress).roundToInt())
         val visible = camera.visible(view).expand(40 / scale)
-        val pathIds = if (canvas.pathEnabled) canvas.visualPath else emptySet()
+        val pathIds = if (canvas.pathEnabled && !guided) canvas.visualPath else emptySet()
         if (selectedPath !== pathIds || selectedId != canvas.selected) {
             outgoingPath = selectedPath
             selectedPath = pathIds
@@ -99,18 +107,31 @@ internal class StellarResearchGraphRenderer {
         }
         val pathMix = pathMotion.sample(now, reduced).coerceIn(0f, 1f)
         if (pathMix >= 1f) outgoingPath = emptySet()
+        val focusStage = minOf(canvas.activeStage + 1, canvas.graph.stages.lastIndex.coerceAtLeast(0))
         if (lastGraph !== canvas.graph || visible != lastVisible || overview != lastOverview || lastMorphing != morphing ||
-            overview && (lastPath !== pathIds || lastSignals !== energized || pending != lastPending)) {
+            guided != lastGuided || guided && (lastFocus != canvas.selected || lastFocusStage != focusStage) ||
+            (overview || guided) && (lastPath !== pathIds || lastSignals !== energized || pending != lastPending)) {
             StarLifterProfile.begin("stellar.research.visible_query", false).use {
                 if (morphing) {
                     nodes.clear()
                     nodes.addAll(canvas.graph.nodes)
                     edges.clear()
-                    edges.addAll(canvas.graph.allEdges())
+                    if (!guided) edges.addAll(canvas.graph.allEdges())
+                    else {
+                        edges.addAll(canvas.graph.allEdges().filter(StellarResearchGraph.Edge::guide))
+                        edges.addAll(canvas.graph.focusEdges(canvas.selected, focusStage, distant).filterNot(StellarResearchGraph.Edge::guide))
+                    }
                 } else {
                     canvas.graph.visibleNodes(visible, nodes)
-                    canvas.graph.visibleEdges(visible, edges, overview)
-                    if (overview) canvas.graph.addEmphasizedEdges(visible, edges, pathIds + outgoingPath + energized + listOf(pending))
+                    if (guided) {
+                        val focus = canvas.graph.focusEdges(canvas.selected, focusStage, distant)
+                        canvas.graph.visibleGuidedEdges(visible, edges, focus)
+                        if (energized.isNotEmpty() || pending.isNotEmpty())
+                            canvas.graph.addEmphasizedEdges(visible, edges, energized + pending, true)
+                    } else {
+                        canvas.graph.visibleEdges(visible, edges, overview)
+                        if (overview) canvas.graph.addEmphasizedEdges(visible, edges, pathIds + outgoingPath + energized + pending)
+                    }
                 }
             }
             lastGraph = canvas.graph
@@ -120,6 +141,9 @@ internal class StellarResearchGraphRenderer {
             lastPath = pathIds
             lastSignals = energized
             lastPending = pending
+            lastGuided = guided
+            lastFocus = canvas.selected
+            lastFocusStage = focusStage
         }
         val hover = canvas.hit(mx, my)?.id
         if (hover.orEmpty() != hovered) {
@@ -139,10 +163,11 @@ internal class StellarResearchGraphRenderer {
             names.clear()
             language = currentLanguage
         }
-        g.drawManaged {
+        g.flush()
+        try {
             var ink = ResearchInk(g)
             if (budget != null) StellarResearchStartupArt.grid(ink, view, camera, startup, light)
-            if (reveal <= 0.0) return@drawManaged
+            if (reveal <= 0.0) return
             for ((index, radius) in canvas.graph.orbits.withIndex()) {
                 if (radius == 0.0) continue
                 val x = camera.screenX(view, 0.0)
@@ -174,14 +199,15 @@ internal class StellarResearchGraphRenderer {
                     leaving -> 1f - pathMix
                     else -> 0f
                 }
-                val active = canvas.level(edge.from.id) > 0 && (!revealing || edge.from.id !in targets || edge.from.tech.stage() <= stageReveal)
+                val active = canvas.level(edge.from.id) > 0 && (!revealing || edge.from.id !in targets || edge.from.stage <= stageReveal)
                 val completed = active && canvas.level(edge.to.id) > 0 &&
-                        (!revealing || edge.to.id !in targets || edge.to.tech.stage() <= stageReveal)
+                        (!revealing || edge.to.id !in targets || edge.to.stage <= stageReveal)
                 val signal = edge.to.id == pending || edge.to.id in energized && phase != null &&
-                        (!revealing || edge.to.tech.stage() <= stageReveal) &&
+                        (!revealing || edge.to.stage <= stageReveal) &&
                         (phase >= Beat.CONVERGE || !unlock) &&
                         (!unlock || edge.to.id in targets || phase >= Beat.REVEAL)
-                if (overview && pathWeight <= 0f && !edge.principal && !edge.promotion && !signal) continue
+                val selectedLink = edge.from.id == canvas.selected || edge.to.id == canvas.selected
+                if (overview && !guided && pathWeight <= 0f && !edge.principal && !edge.promotion && !signal) continue
                 val link = if (reveal >= 1.0 || fadeOnly) 1.0 else {
                     val parent = StellarResearchStartup.nodeDelay(edge.from, canvas.graph, view,
                         canvas.screenX(edge.from), canvas.screenY(edge.from))
@@ -192,17 +218,28 @@ internal class StellarResearchGraphRenderer {
                 }
                 val extent = if (link >= 1.0) edge.x.lastIndex.toDouble() else edge.position(link)
                 if (extent <= 0.0) continue
+                val engineering = edge.from.engineeringNode || edge.to.engineeringNode
+                val advancement = edge.to.kind == StellarEngineeringCertification.Kind.STAGE_ADVANCEMENT ||
+                        edge.to.kind == StellarEngineeringCertification.Kind.OPERATION_PERMISSION
+                val affected = engineering && (canvas.certificate(edge.from.id) == StellarEngineeringCertification.State.INVALIDATED ||
+                        canvas.certificate(edge.to.id) == StellarEngineeringCertification.State.INVALIDATED)
                 val baseColor = when {
                     signal -> alpha(edge.to.branch.color, 225)
-                    edge.promotion -> if (completed) 0xffebcc88.toInt() else 0xffa8926b.toInt()
+                    guided && !selectedLink -> if (affected) 0x63ed886d else 0x7cb5a380
+                    affected -> 0xdded886d.toInt()
+                    advancement || edge.promotion -> if (completed) 0xffebcc88.toInt() else 0xffa8926b.toInt()
+                    engineering && completed -> 0xc276d795.toInt()
+                    engineering && edge.from.engineeringNode -> 0x967ad4dd.toInt()
+                    engineering -> 0xa7b2a2ee.toInt()
                     completed -> 0x9a66e5e1.toInt()
                     active -> alpha(edge.from.branch.color, 113)
                     else -> 0x65566e91
                 }
-                val tinted = if (!signal && pathWeight > 0f) StellarResearchControls.mix(baseColor,
+                val tinted = if (!affected && !signal && pathWeight > 0f) StellarResearchControls.mix(baseColor,
                     if (active) 0xff9ce7fa.toInt() else 0xffedb888.toInt(), pathWeight) else baseColor
                 val color = if (fadeOnly) opacity(tinted, reveal) else tinted
-                val dashed = !edge.promotion && (!active || edge.crossBranch) && pathWeight <= 0f && !signal && lod >= .5
+                val dashed = (!guided || selectedLink) && !edge.promotion && !advancement &&
+                        (affected || !active || edge.crossBranch) && pathWeight <= 0f && !signal && lod >= .5
                 val dashTravel = if (dashed && active && flowing && !light) (time * 16) % 8 else 0.0
                 for (i in 0 until kotlin.math.ceil(extent).toInt()) {
                     val x = canvas.edgeX(edge, i)
@@ -213,14 +250,17 @@ internal class StellarResearchGraphRenderer {
                     ink.edge(view, x, y, ex, ey, color, if (edge.promotion) 1.45 else .85 + .6 * pathWeight, dashed,
                         if (dashed) dashTravel - edge.distanceAt(i) * scale else 0.0)
                 }
-                if (extent == edge.x.lastIndex.toDouble() && (edge.promotion || lod >= .83 && (path || active || !overview))) {
+                if (extent == edge.x.lastIndex.toDouble() && (!guided || selectedLink || signal) &&
+                    (edge.promotion || lod >= .83 && (path || active || !overview))) {
                     val i = edge.x.lastIndex
                     val x = canvas.edgeX(edge, i)
                     val y = canvas.edgeY(edge, i)
                     if (view.contains(x, y)) ink.arrow(x, y, x - canvas.edgeX(edge, i - 1), y - canvas.edgeY(edge, i - 1), color)
                 }
-                if ((flowing || signal && !reduced) && active && motes < moteLimit && !fadeOnly) {
-                    val f = if (signal && wave >= 0) wave else if (startup != null && link < 1.0) link else
+                val certificationPulse = if (!reduced && engineering) canvas.certificationPulse(edge.from.id, now) else null
+                if ((flowing && (!guided || selectedLink && !distant) || certificationPulse != null || signal && !reduced) &&
+                    active && motes < moteLimit && !fadeOnly) {
+                    val f = certificationPulse ?: if (signal && wave >= 0) wave else if (startup != null && link < 1.0) link else
                         (time * (if (signal) 1.5 else .33 + edge.from.branch.ordinal * .025) +
                                 (edge.to.id.hashCode() and 31) * .0625) % 1
                     val sample = edge.position(f)
@@ -232,7 +272,8 @@ internal class StellarResearchGraphRenderer {
                     val x = ax + (canvas.edgeX(edge, b) - ax) * (sample - a)
                     val y = ay + (canvas.edgeY(edge, b) - ay) * (sample - a)
                     if (view.contains(x, y)) {
-                        ink.fill(DIAMOND, x, y, if (signal) 2.7 else 1.65, alpha(edge.to.branch.color, 225))
+                        ink.fill(DIAMOND, x, y, if (signal || certificationPulse != null) 2.7 else 1.65,
+                            if (certificationPulse == null) alpha(edge.to.branch.color, 225) else 0xff90f0b8.toInt())
                         motes++
                     }
                 }
@@ -266,7 +307,7 @@ internal class StellarResearchGraphRenderer {
                     val tint = when {
                         selected -> 0xff2a526d.toInt()
                         node.id == pending -> 0xff424556.toInt()
-                        revealing && node.tech.stage() > stageReveal -> 0xff19263a.toInt()
+                        revealing && node.stage > stageReveal -> 0xff19263a.toInt()
                         node.id in energized && wave >= 0 -> 0xff3f5873.toInt()
                         canvas.level(node.id) > 0 || canvas.status(node.id).available -> 0xff234153.toInt()
                         else -> 0xff1c2c42.toInt()
@@ -290,7 +331,7 @@ internal class StellarResearchGraphRenderer {
                 if (progress <= 0.0) continue
                 val y = baseY + offset(progress)
                 val selected = node.id == canvas.selected
-                val shown = !revealing || node.id !in targets || node.tech.stage() <= stageReveal
+                val shown = !revealing || node.id !in targets || node.stage <= stageReveal
                 val stagedUnlock = unlock || legacy && kind != Kind.ASCENSION
                 val unlocked = !stagedUnlock || node.id !in targets || phase == null || phase >= Beat.REVEAL
                 val highlighted = selected || node.id == hover || node.id == pending ||
@@ -306,6 +347,14 @@ internal class StellarResearchGraphRenderer {
                         status == StellarResearchCanvas.Status.DEPENDENCIES
                 val relevant = !canvas.pathEnabled || node.id in pathIds || node.id in canvas.forward || highlighted
                 val color = when {
+                    node.engineeringNode -> when (canvas.certificate(node.id)) {
+                        StellarEngineeringCertification.State.CERTIFIED -> 0xff74e1a3.toInt()
+                        StellarEngineeringCertification.State.SCANNING, StellarEngineeringCertification.State.VERIFYING,
+                        StellarEngineeringCertification.State.REVALIDATING -> 0xff72dfeb.toInt()
+                        StellarEngineeringCertification.State.INVALIDATED, StellarEngineeringCertification.State.FAILED -> 0xffef9571.toInt()
+                        StellarEngineeringCertification.State.LOCKED -> 0xff7185a1.toInt()
+                        else -> node.branch.color
+                    }
                     selected -> 0xffffe7af.toInt()
                     complete -> 0xffefd39a.toInt()
                     status.available -> 0xff79d6ea.toInt()
@@ -361,6 +410,11 @@ internal class StellarResearchGraphRenderer {
                         if (light) .8 else 1.15)
                 }
                 if (progress < .74) continue
+                if (node.engineeringNode && radius >= 6) {
+                    ink.outline(HEX, x, y, radius * .78, alpha(color, 150), .8)
+                    if (selected && !reduced && canvas.certificate(node.id) in SCANNING)
+                        ink.outline(CIRCLE, x, y, radius * 1.14, alpha(color, 190), 1.0, time * 2.0, 12)
+                }
                 if (node.promotes == 14 && radius >= 6) {
                     ink.outline(CIRCLE, x, y, radius * 1.16, alpha(color, 132), .85, if (reduced) 0.0 else time * .25, 22)
                     if (lod > 1.1) ink.outline(OCTAGON, x, y, radius * .69, alpha(color, 105), .85,
@@ -373,7 +427,7 @@ internal class StellarResearchGraphRenderer {
                         ink.outline(HEX, x, y, ring * .83, alpha(0xfffff1ce.toInt(), (205 * charge).toInt()), 1.1, time * 1.5)
                     }
                 }
-                if (node.tech.growth() > 0 && lod > .85) {
+                if (node.growth > 0 && lod > .85) {
                     val marks = 4 + (canvas.level(node.id) % 25)
                     ink.outline(CIRCLE, x, y, radius + 2, alpha(color, 128), .8, if (reduced) 0.4 else time * .14, marks)
                 }
@@ -387,8 +441,8 @@ internal class StellarResearchGraphRenderer {
                             ink.line(x - 4, markY, x - 1, markY + 2, seal, 1.0)
                             ink.line(x - 1, markY + 2, x + 4, markY - 2, seal, 1.0)
                         }
-                        StellarResearchCanvas.Status.STRUCTURE -> for (i in 0 until node.tech.tier()) {
-                            val markX = x - (node.tech.tier() - 1) * 1.6 + i * 3.2
+                        StellarResearchCanvas.Status.STRUCTURE -> for (i in 0 until node.tier) {
+                            val markX = x - (node.tier - 1) * 1.6 + i * 3.2
                             ink.line(markX, markY, markX, markY + 3, 0xffeeb88c.toInt(), .9)
                         }
                         StellarResearchCanvas.Status.POINTS -> ink.outline(DIAMOND, x, markY, 2.6, 0xffd1af71.toInt(), .8)
@@ -423,6 +477,16 @@ internal class StellarResearchGraphRenderer {
             }
             if (instanced) instances.draw(g, StellarResearchMaterials.textureId())
             g.flush()
+            val pose = g.pose().last().pose()
+            val textBuffer = g.bufferSource()
+            fun drawCaption(text: Component, x: Int, y: Int, color: Int, shadow: Boolean) {
+                font.drawInBatch(text, x.toFloat(), y.toFloat(), color, shadow, pose, textBuffer,
+                    Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT)
+            }
+            fun drawCaption(text: String, x: Int, y: Int, color: Int, shadow: Boolean) {
+                font.drawInBatch(text, x.toFloat(), y.toFloat(), color, shadow, pose, textBuffer,
+                    Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT, font.isBidirectional)
+            }
             if (reveal > .6 && lod < 1.25 && scale > .10) {
                 for ((index, radius) in canvas.graph.orbits.withIndex()) {
                     if (radius <= 0.0) continue
@@ -430,7 +494,7 @@ internal class StellarResearchGraphRenderer {
                     val y = camera.screenY(view, -radius * .572).roundToInt()
                     if (view.contains(x.toDouble(), y.toDouble())) {
                         val caption = StellarResearchCanvas.label("orbit.$index")
-                        g.drawString(font, caption, x + 3, y - 11, opacity(0xbd8db2ce.toInt(), reveal), false)
+                        drawCaption(caption, x + 3, y - 11, opacity(0xbd8db2ce.toInt(), reveal), false)
                     }
                 }
             }
@@ -439,7 +503,7 @@ internal class StellarResearchGraphRenderer {
                 val y = camera.screenY(view, sin(branch.angle) * labelRadius)
                 if (view.contains(x, y)) {
                     val title = StellarResearchCanvas.label("branch." + branch.name.lowercase(java.util.Locale.ROOT))
-                    if (scale >= .10) g.drawString(font, title, x.roundToInt() - font.width(title) / 2, y.roundToInt() + 5,
+                    if (scale >= .10) drawCaption(title, x.roundToInt() - font.width(title) / 2, y.roundToInt() + 5,
                         alpha(branch.color, ((1.12 - lod) * 300).toInt().coerceIn(5, 220)), false)
                 }
             }
@@ -456,10 +520,10 @@ internal class StellarResearchGraphRenderer {
                     val caption = if (font.width(heading) + 6 < stageSpacing) heading else
                         net.minecraft.network.chat.Component.literal(stageName)
                     val color = if (canvas.activeStage == stage.value) 0xfff0d39e.toInt() else 0xff94bbd3.toInt()
-                    g.drawString(font, caption, x - font.width(caption) / 2, y, color, true)
+                    drawCaption(caption, x - font.width(caption) / 2, y, color, true)
                     if (scale >= .66 && stage.value > 0 && (stage.value % 4 == 0 || stage.value == 14)) {
                         val gate = StellarResearchCanvas.label("route.gate", stage.coverage)
-                        g.drawString(font, gate, x - font.width(gate) / 2, y + 11, color, false)
+                        drawCaption(gate, x - font.width(gate) / 2, y + 11, color, false)
                     }
                 }
             }
@@ -482,19 +546,19 @@ internal class StellarResearchGraphRenderer {
                 val title = names.getOrPut(node.id) { StellarResearchCanvas.name(node.id).string }
                 val available = if (emphasize) 190 else (scale * 105).roundToInt().coerceIn(47, 190)
                 val name = if (font.width(title) <= available) title else font.plainSubstrByWidth(title, available - 6) + "…"
-                val cost = lod > 2.08 && canvas.status(node.id) != StellarResearchCanvas.Status.COMPLETE
+                val cost = !node.engineeringNode && lod > 2.08 && canvas.status(node.id) != StellarResearchCanvas.Status.COMPLETE
                 val half = font.width(name) / 2
                 val bounds = ResearchArea(x - half - 2.0, y - 1.0, x + half + 2.0, y + if (cost) 20.0 else 10.0)
                 if (labels.any(bounds::overlaps)) return
                 labels.add(bounds)
-                g.drawString(font, name, x - half, y, alpha(0xffdae9f8.toInt(), textAlpha), true)
+                drawCaption(name, x - half, y, alpha(0xffdae9f8.toInt(), textAlpha), true)
                 if (cost) {
                     val amount = StellarResearchWorkspace.compact(canvas.cost(node.id))
-                    g.drawString(font, amount, x - font.width(amount) / 2, y + 10, 0xffa7c2d8.toInt(), false)
+                    drawCaption(amount, x - font.width(amount) / 2, y + 10, 0xffa7c2d8.toInt(), false)
                 }
-                if (canvas.graph.view == StellarResearchGraph.View.ENGINEERING && node.tech.prerequisites().size > 1) {
+                if (!node.engineeringNode && canvas.graph.view == StellarResearchGraph.View.ENGINEERING && node.dependencies.size > 1) {
                     val gate = StellarResearchCanvas.label("route.and")
-                    g.drawString(font, gate, x - font.width(gate) / 2, y - (node.radius * scale * 2).roundToInt() - 14,
+                    drawCaption(gate, x - font.width(gate) / 2, y - (node.radius * scale * 2).roundToInt() - 14,
                         0xffb7d6e7.toInt(), false)
                 }
             }
@@ -502,6 +566,8 @@ internal class StellarResearchGraphRenderer {
             if (hoverNode !== selectedNode) hoverNode?.let(::title)
             for (node in nodes) if (node !== selectedNode && node !== hoverNode) title(node)
             }
+        } finally {
+            g.flush()
         }
     }
 
@@ -546,7 +612,7 @@ internal class StellarResearchGraphRenderer {
                 if ((cycle + i / 4.0) % 1 < .55)
                     ink.outline(HEX, x + r * cos(angle), y + r * sin(angle), 3.1, color, .85)
             }
-            StellarResearchGraph.Branch.CORE -> {
+            StellarResearchGraph.Branch.CORE, StellarResearchGraph.Branch.CERTIFICATION -> {
                 ink.outline(OCTAGON, x, y, r, color, 1.0, time * .31)
                 ink.outline(HEX, x, y, r * .72, color, .8, -time * .48)
             }
@@ -559,7 +625,7 @@ internal class StellarResearchGraphRenderer {
         val top = y - r * .63
         val bottom = y + r * .43
         when (branch) {
-            StellarResearchGraph.Branch.CORE -> {
+            StellarResearchGraph.Branch.CORE, StellarResearchGraph.Branch.CERTIFICATION -> {
                 ink.outline(DIAMOND, x, y - r * .12, r * .72, c, 1.05)
                 ink.fill(DIAMOND, x, y - r * .12, r * .28, c)
             }
@@ -605,9 +671,13 @@ internal class StellarResearchGraphRenderer {
         private val DIAMOND = points(4, 0.0)
         internal val CIRCLE = points(36, 0.0)
 
+        private val SCANNING = setOf(StellarEngineeringCertification.State.SCANNING,
+            StellarEngineeringCertification.State.VERIFYING, StellarEngineeringCertification.State.REVALIDATING)
+
         private fun shape(node: StellarResearchGraph.Node) = when {
+            node.engineeringNode -> HEX
             node.promotes == 14 -> CIRCLE
-            node.promotes > 0 || node.tech.growth() > 0 -> OCTAGON
+            node.promotes > 0 || node.growth > 0 -> OCTAGON
             else -> HEX
         }
 
@@ -645,6 +715,22 @@ internal class ResearchInk(g: GuiGraphics) {
     }
     private val buffer: VertexConsumer = g.bufferSource().getBuffer(RenderType.gui())
     private val matrix: Matrix4f = g.pose().last().pose()
+
+    fun rect(left: Int, top: Int, right: Int, bottom: Int, color: Int) {
+        vertex(right.toDouble(), bottom.toDouble(), color)
+        vertex(right.toDouble(), top.toDouble(), color)
+        vertex(left.toDouble(), top.toDouble(), color)
+        vertex(left.toDouble(), bottom.toDouble(), color)
+    }
+
+    fun rectOutline(x: Int, y: Int, width: Int, height: Int, color: Int) {
+        rect(x, y, x + width, y + 1, color)
+        rect(x, y + height - 1, x + width, y + height, color)
+        if (height > 2) {
+            rect(x, y + 1, x + 1, y + height - 1, color)
+            rect(x + width - 1, y + 1, x + width, y + height - 1, color)
+        }
+    }
 
     fun mark(x: Double, y: Double, size: Double, color: Int) {
         vertex(x + size, y - size, color)

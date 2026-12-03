@@ -13,7 +13,11 @@ public final class ShanhaiSaveEditText {
     }
 
     public static String text(String key) {
+        return text(key, new Object[0]);
+    }
+
+    public static String text(String key, Object... args) {
         return key == null || !key.startsWith("gt_shanhai.saveedit.")
-                ? key : resolver.apply(key, new Object[0]);
+                ? key : resolver.apply(key, args);
     }
 }

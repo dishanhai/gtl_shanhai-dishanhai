@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.primordial.guixu;
 
+import com.dishanhai.gt_shanhai.client.gui.guixu.GuixuModulePage;
+import com.dishanhai.gt_shanhai.client.gui.guixu.GuixuWorkbench;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineModuleBase;
 import com.dishanhai.gt_shanhai.network.ShanhaiStructureHighlightPacket;
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
@@ -58,49 +60,61 @@ public final class GuixuControlPanels {
         private final SlotInfo[] cache = new SlotInfo[GuixuHostGeometry.SLOT_COUNT];
 
         private ModulePanel(GuixuVisionCoreMachine host) { this.host = host; }
-        @Override public Component getTitle() { return Component.literal("模组管理"); }
+        @Override public Component getTitle() { return GuixuArchiveReadouts.text("workbench.modules"); }
         @Override public IGuiTexture getTabIcon() { return new ItemStackTexture(Items.END_CRYSTAL); }
 
         @Override
         public Widget createMainPage(FancyMachineUIWidget widget) {
-            WidgetGroup page = new WidgetGroup(0, 0, 344, 220);
+            if (widget instanceof GuixuWorkbench workbench) {
+                var detail = new ComponentPanelWidget(4, 3, lines -> details(lines, workbench.getSelectedModule()));
+                detail.textSupplier(host.isRemote() ? null : lines -> details(lines, workbench.getSelectedModule()));
+                return new GuixuModulePage(host, workbench, detail, click -> {
+                    if (!click.isRemote && detail.getGui() != null
+                            && detail.getGui().entityPlayer instanceof ServerPlayer player) {
+                        locate(player, workbench.getSelectedModule());
+                    }
+                });
+            }
+            WidgetGroup page = new WidgetGroup(0, 0, 244, 107);
             page.setBackground(GuiTextures.BACKGROUND_INVERSE);
             page.addWidget(new LabelWidget(6, 5, "§6外环模组 1–16"));
-            page.addWidget(new LabelWidget(6, 116, "§b上柱 17–20"));
-            page.addWidget(new LabelWidget(6, 158, "§d下柱 21–24"));
+            page.addWidget(new LabelWidget(6, 48, "§b上柱"));
+            page.addWidget(new LabelWidget(74, 48, "§d下柱"));
             for (int i = 0; i < GuixuHostGeometry.SLOT_COUNT; i++) {
                 int slot = i;
-                int x = 6 + i % 4 * 23;
-                int y = i < 16 ? 24 + i / 4 * 22 : (i < 20 ? 131 : 173);
-                ButtonWidget button = new ButtonWidget(x, y, 21, 19, GuiTextures.BUTTON,
+                int x = 6 + i % 8 * 17;
+                int y = i < 16 ? 17 + i / 8 * 15 : 60;
+                ButtonWidget button = new ButtonWidget(x, y, 16, 14, GuiTextures.BUTTON,
                         click -> selected = slot);
-                button.setHoverBorderTexture(1, 0xFF99CCFF);
                 page.addWidget(button);
-                page.addWidget(new LabelWidget(x + 3, y + 6,
+                page.addWidget(new LabelWidget(x + 2, y + 3,
                         () -> info(slot).color + (selected == slot ? "§l" : "") + (slot + 1)));
             }
-            page.addWidget(new LabelWidget(6, 202, "§7点选槽位查看完整资料"));
+            page.addWidget(new LabelWidget(6, 84, "§7点选槽位查看完整资料"));
             boolean remote = host.isRemote();
-            var details = new DraggableScrollableWidgetGroup(112, 5, 226, 186);
+            var details = new DraggableScrollableWidgetGroup(145, 4, 95, 79);
             details.setBackground(GuiTextures.DISPLAY);
             details.setYScrollBarWidth(4);
-            details.addWidget(new ComponentPanelWidget(4, 4, this::details)
-                    .textSupplier(remote ? null : this::details).setMaxWidthLimit(216));
+            details.addWidget(new ComponentPanelWidget(4, 4, lines -> details(lines, selected))
+                    .textSupplier(remote ? null : lines -> details(lines, selected)).setMaxWidthLimit(84));
             page.addWidget(details);
-            page.addWidget(new ButtonWidget(240, 198, 96, 17,
+            page.addWidget(new ButtonWidget(145, 87, 95, 16,
                     new GuiTextureGroup(GuiTextures.BUTTON, new TextTexture("定位所选模组", -1)), click -> {
                         if (!click.isRemote && page.getGui() != null
                                 && page.getGui().entityPlayer instanceof ServerPlayer player) {
-                            if (host.getLevel() != player.level()) return;
-                            SlotInfo info = info(selected);
-                            ShanhaiStructureHighlightPacket.sendTo(player, player.level().dimension(),
-                                    System.currentTimeMillis() + 15000,
-                                    List.of(new ShanhaiStructureHighlightPacket.Marker(info.pos, 0x66CCFF)));
-                            player.displayClientMessage(Component.literal("模组 " + (selected + 1)
-                                    + "：" + info.pos.toShortString() + "（定位 15 秒）"), false);
+                            locate(player, selected);
                         }
                     }));
             return page;
+        }
+
+        private void locate(ServerPlayer player, int slot) {
+            if (host.getLevel() != player.level()) return;
+            BlockPos pos = host.getModuleScanPositions()[slot];
+            ShanhaiStructureHighlightPacket.sendTo(player, player.level().dimension(),
+                    System.currentTimeMillis() + 15000,
+                    List.of(new ShanhaiStructureHighlightPacket.Marker(pos, 0x84CFE4)));
+            player.displayClientMessage(GuixuArchiveReadouts.text("workbench.module.located", slot + 1, pos.toShortString()), false);
         }
 
         private SlotInfo info(int index) {
@@ -115,23 +129,23 @@ public final class GuixuControlPanels {
 
         private SlotInfo inspect(BlockPos pos) {
             var level = host.getLevel();
-            if (host.isRemote()) return SlotInfo.empty(pos, "同步中", "§7");
-            if (level == null || !level.hasChunkAt(pos)) return SlotInfo.empty(pos, "区块未载入", "§8");
+            if (host.isRemote()) return SlotInfo.empty(pos, "workbench.pending", "§7");
+            if (level == null || !level.hasChunkAt(pos)) return SlotInfo.empty(pos, "locate.unloaded", "§8");
             MetaMachine machine = MetaMachine.getMachine(level, pos);
             if (!(machine instanceof PrimordialOmegaEngineModuleBase module)) {
-                return SlotInfo.empty(pos, level.isEmptyBlock(pos) ? "空槽" : "非相容模组", "§7");
+                return SlotInfo.empty(pos, level.isEmptyBlock(pos) ? "workbench.module.empty" : "workbench.module.incompatible", "§7");
             }
             var logic = module.getRecipeLogic();
             boolean linked = host.isFormed() && module.getHost() == host && host.getModuleSet().contains(module);
-            String status = !module.isFormed() ? "模组未成型" : !linked ? "未连接本主机"
-                    : !logic.isWorkingEnabled() ? "已停用" : logic.isWorking() ? "工作中"
-                    : GuixuVisionCoreMachine.isBlocked(logic) ? "等待资源／输出" : "待机";
+            String status = !module.isFormed() ? "workbench.module.unformed" : !linked ? "workbench.module.unlinked"
+                    : !logic.isWorkingEnabled() ? "operation.disabled" : logic.isWorking() ? "slot.active"
+                    : GuixuVisionCoreMachine.isBlocked(logic) ? "slot.blocked" : "slot.idle";
             String color = !module.isFormed() || !linked ? "§c" : logic.isWorking() ? "§a"
                     : GuixuVisionCoreMachine.isBlocked(logic) ? "§e" : "§7";
             RecipeResult result = ((IRecipeStatus) logic).getWorkingStatus();
             if (result == null || result.isSuccess()) result = ((IRecipeStatus) logic).getRecipeStatus();
             Component reason = result != null && !result.isSuccess() && result.reason() != null
-                    ? result.reason() : Component.literal("无");
+                    ? result.reason() : Component.empty();
             if (logic.isWaiting() && !logic.getFancyTooltip().isEmpty()) {
                 var waiting = Component.empty();
                 for (Component line : logic.getFancyTooltip()) waiting.append(line).append("；");
@@ -142,18 +156,18 @@ public final class GuixuControlPanels {
                     module.getCurrentParallel(), logic.getProgress(), logic.getMaxProgress(), reason);
         }
 
-        private void details(List<Component> text) {
+        private void details(List<Component> text, int selected) {
             SlotInfo info = info(selected);
-            text.add(Component.literal("§6槽位 " + (selected + 1) + "｜" + GuixuVisionCoreMachine.slotLabel(selected)));
-            text.add(Component.literal("座标：" + info.pos.toShortString()));
-            text.add(Component.literal(info.color + info.status));
-            text.add(info.name);
+            text.add(GuixuArchiveReadouts.text(info.status));
+            text.add(GuixuArchiveReadouts.text("workbench.module.position", info.pos.toShortString()));
             if (info.id.isEmpty()) return;
-            text.add(Component.literal("ID：" + info.id));
-            text.add(Component.literal("有效等级：Lv." + info.level));
-            text.add(Component.literal("目前并行上限：" + info.parallel));
-            text.add(Component.literal("进度：" + info.progress + " / " + info.duration + " tick"));
-            text.add(Component.literal("原因：").append(info.reason));
+            text.add(info.name);
+            text.add(Component.literal(info.id));
+            text.add(GuixuArchiveReadouts.text("workbench.module.level", info.level));
+            text.add(GuixuArchiveReadouts.text("workbench.module.parallel", info.parallel));
+            text.add(GuixuArchiveReadouts.text("workbench.module.progress", info.progress, info.duration));
+            if (!info.reason.getString().isEmpty())
+                text.add(GuixuArchiveReadouts.text("workbench.module.reason", info.reason));
         }
     }
 

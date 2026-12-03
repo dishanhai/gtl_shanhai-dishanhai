@@ -1,14 +1,18 @@
 package com.dishanhai.gt_shanhai.client.renderer.hostfx;
 
+import com.dishanhai.gt_shanhai.config.GuixuClientConfig.MonitorLayout;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.core.Direction;
 
 import org.joml.Matrix4f;
+import java.util.Arrays;
+import java.util.Comparator;
 
 /**
  * 归墟视界枢核 · <b>玻璃 AR 面板 + 灰色遮罩的"延迟提交"队列</b>（2026-10-25 第二十二改）。
@@ -77,17 +81,26 @@ public final class HostFxGlassArDeferred {
     /** 读数的新鲜度上限（纳秒）。1 帧在 20 fps 下是 50 ms，这里给 4 帧余量。 */
     public static final long STALE_NANOS = 200_000_000L;
 
-    /** 待提交的模型（{@code null} = 没有）。 */
-    private static HostFxGlassArModel.Model model;
-    /** 当帧 {@code PoseStack.last().pose()} 的拷贝（相机相对的世界矩阵）。 */
-    private static final Matrix4f POSE = new Matrix4f();
-    /** 当帧 {@code RenderSystem.getModelViewMatrix()} 的拷贝（顶点着色器还要再乘它）。 */
-    private static final Matrix4f MODELVIEW = new Matrix4f();
-    private static float cx;
-    private static float cy;
-    private static float cz;
-    private static Direction facing;
-    private static long stampNanos;
+    private static final int MAX_PANELS = 16;
+    private static final Pending[] QUEUE = new Pending[MAX_PANELS];
+    private static final Comparator<Pending> BACK_TO_FRONT = Comparator.comparingDouble((Pending p) -> p.distance).reversed();
+    private static int count;
+
+    private static final class Pending {
+        final Matrix4f pose = new Matrix4f();
+        final Matrix4f modelView = new Matrix4f();
+        final PoseStack stack = new PoseStack();
+        HostFxGlassArModel.Model model;
+        HostFxGlassArModel.Model fadingModel;
+        float fade;
+        MonitorLayout viewport;
+        float cx;
+        float cy;
+        float cz;
+        Direction facing;
+        double distance;
+        long stampNanos;
+    }
 
     /** 统计（进 {@code [SHANHAI-HOSTFX] draw} 那一行）。 */
     private static long captured;
@@ -107,31 +120,56 @@ public final class HostFxGlassArDeferred {
      * @param f         主机朝向
      */
     public static void capture(PoseStack poseStack, HostFxGlassArModel.Model m,
-                               float ccx, float ccy, float ccz, Direction f) {
+                               HostFxGlassArModel.Model fading, float fade,
+                               MonitorLayout viewport,
+                               float ccx, float ccy, float ccz, Direction f, double distance) {
         if (poseStack == null || m == null || f == null) {
             return;
         }
-        model = m;
-        POSE.set(poseStack.last().pose());
-        MODELVIEW.set(RenderSystem.getModelViewMatrix());
-        cx = ccx;
-        cy = ccy;
-        cz = ccz;
-        facing = f;
-        stampNanos = System.nanoTime();
+        final int slot;
+        if (count == MAX_PANELS) {
+            int farthest = 0;
+            for (int i = 1; i < count; i++) if (QUEUE[i].distance > QUEUE[farthest].distance) farthest = i;
+            dropped++;
+            if (distance >= QUEUE[farthest].distance) return;
+            slot = farthest;
+        } else {
+            slot = count++;
+        }
+        var entry = QUEUE[slot];
+        if (entry == null) QUEUE[slot] = entry = new Pending();
+        entry.model = m;
+        entry.fadingModel = fading;
+        entry.fade = fade;
+        entry.viewport = viewport;
+        entry.pose.set(poseStack.last().pose());
+        entry.modelView.set(RenderSystem.getModelViewMatrix());
+        entry.cx = ccx;
+        entry.cy = ccy;
+        entry.cz = ccz;
+        entry.facing = f;
+        entry.distance = distance;
+        entry.stampNanos = System.nanoTime();
         captured++;
     }
 
     /** 有没有待提交的东西（日志/判据用）。 */
     public static boolean pending() {
-        return model != null;
+        return count != 0;
     }
 
     /** 换维度/复位：把待提交的读数丢掉（不留跨维度的残渣）。 */
     public static void reset() {
-        model = null;
-        stampNanos = 0L;
+        clear();
         staleWarned = false;
+    }
+
+    private static void clear() {
+        for (int i = 0; i < count; i++) {
+            QUEUE[i].model = null;
+            QUEUE[i].fadingModel = null;
+        }
+        count = 0;
     }
 
     /**
@@ -146,24 +184,10 @@ public final class HostFxGlassArDeferred {
      * @return 是否真的提交了一份
      */
     public static boolean flushAfterLens() {
-        final HostFxGlassArModel.Model m = model;
-        if (m == null) {
-            return false;
-        }
-        if (System.nanoTime() - stampNanos > STALE_NANOS) {
-            model = null;
-            dropped++;
-            if (!staleWarned) {
-                staleWarned = true;
-                GTDishanhaiMod.LOGGER.info("[SHANHAI-HOSTFX] glass_ar_stale drop=1 why=读数超过 {}ms 没等到透镜的 flush"
-                        + "（暂停/切屏/渲染被截断时会这样；AR 本帧不画，下一帧照常）", STALE_NANOS / 1_000_000L);
-            }
-            return false;
-        }
-        model = null;                                   // 先取走：就算下面抛异常也不会重复画
-        final Minecraft mc = Minecraft.getInstance();
-        final Font font = mc == null ? null : mc.font;
+        if (count == 0) return false;
+        final Font font = Minecraft.getInstance().font;
         if (font == null) {
+            clear();
             return false;
         }
         // 🔴 modelview 必须与 TESR 那一帧【同一份】：顶点是按当帧矩阵算出来的，
@@ -171,31 +195,58 @@ public final class HostFxGlassArDeferred {
         //    在本调用前后成对 push/pop，绝不把 Lens 之后的全局状态带歪。
         final PoseStack mvStack = RenderSystem.getModelViewStack();
         mvStack.pushPose();
+        var now = System.nanoTime();
+        long quads = 0, texts = 0;
+        boolean drew = false;
         try {
-            mvStack.last().pose().set(MODELVIEW);
-            RenderSystem.applyModelViewMatrix();
-
-            final PoseStack ps = new PoseStack();
-            ps.last().pose().set(POSE);
-
-            final int quads = HostFxGlassArDraw.render(ps, cx, cy, cz, facing, m);
-            final int texts = HostFxGlassArText.drawTexts(ps, font, m, cx, cy, cz, facing);
-
+            Arrays.sort(QUEUE, 0, count, BACK_TO_FRONT);
+            for (int i = 0; i < count; i++) {
+                var entry = QUEUE[i];
+                if (now - entry.stampNanos > STALE_NANOS) {
+                    dropped++;
+                    if (!staleWarned) {
+                        staleWarned = true;
+                        GTDishanhaiMod.LOGGER.info("[SHANHAI-HOSTFX] glass_ar_stale (> {} ms)", STALE_NANOS / 1_000_000L);
+                    }
+                    continue;
+                }
+                mvStack.last().pose().set(entry.modelView);
+                RenderSystem.applyModelViewMatrix();
+                entry.stack.last().pose().set(entry.pose);
+                try (var ignored = StarLifterProfile.begin("GuixuMonitor.Geometry", true)) {
+                    if (entry.fadingModel != null) {
+                        quads += HostFxGlassArDraw.render(entry.stack, entry.cx, entry.cy, entry.cz, entry.facing,
+                                entry.fadingModel, entry.viewport, entry.fade);
+                    }
+                    quads += HostFxGlassArDraw.render(entry.stack, entry.cx, entry.cy, entry.cz, entry.facing,
+                            entry.model, entry.viewport, 1 - entry.fade);
+                }
+                try (var ignored = StarLifterProfile.begin("GuixuMonitor.Text", true)) {
+                    if (entry.fadingModel != null) {
+                        texts += HostFxGlassArText.drawTexts(entry.stack, font, entry.fadingModel, entry.viewport,
+                                entry.cx, entry.cy, entry.cz, entry.facing, entry.fade);
+                    }
+                    texts += HostFxGlassArText.drawTexts(entry.stack, font, entry.model, entry.viewport,
+                            entry.cx, entry.cy, entry.cz, entry.facing, 1 - entry.fade);
+                }
+                flushed++;
+                drew = true;
+            }
             lastQuads = quads;
             lastTexts = texts;
-            flushed++;
-            HostFxGlassArText.noteDeferredFlush(quads, texts);
+            HostFxGlassArText.noteDeferredFlush((int) quads, (int) texts);
         } finally {
+            clear();
             mvStack.popPose();
             RenderSystem.applyModelViewMatrix();
         }
-        return true;
+        return drew;
     }
 
     /** 一行摘要（进渲染器每 5 秒那条 {@code draw} 日志）。 */
     public static String stats() {
         return "AR延迟 捕获=" + captured + " 提交=" + flushed + " 丢弃=" + dropped
-                + " 待提交=" + (model != null ? "是" : "否")
+                + " 待提交=" + count
                 + " 四边形=" + lastQuads + " 文字=" + lastTexts;
     }
 }

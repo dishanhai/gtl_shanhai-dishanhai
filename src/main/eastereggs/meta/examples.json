@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "notes": "示例配置默认停用。请从真实事件选择目标、条件和作用域，并为发布文案提供三语。",
+  "entries": [
+    {
+      "id": "gt_shanhai:meta/example_client",
+      "enabled": false,
+      "category": "meta",
+      "events": [
+        "knowledge"
+      ],
+      "scope": "local",
+      "condition": {
+        "all": [
+          {
+            "target": "example"
+          },
+          {
+            "not": {
+              "number_is": 0
+            }
+          }
+        ]
+      },
+      "limit": 1,
+      "record": true,
+      "actions": [
+        {
+          "type": "note",
+          "value": "gt_shanhai.eecc.example"
+        }
+      ]
+    },
+    {
+      "id": "gt_shanhai:meta/example_server",
+      "enabled": false,
+      "side": "server",
+      "category": "seasonal",
+      "scope": "world",
+      "events": [
+        "game_time"
+      ],
+      "condition": {
+        "all": [
+          {
+            "attribute": {
+              "key": "dimension",
+              "value": "minecraft:overworld"
+            }
+          },
+          {
+            "number_at_least": 12000
+          }
+        ]
+      },
+      "cooldown_ms": 60000,
+      "actions": [
+        {
+          "type": "server_message",
+          "value": "gt_shanhai.eecc.example",
+          "delay_ms": 1000
+        }
+      ]
+    }
+  ],
+  "translations": {
+    "gt_shanhai.eecc.example": {
+      "en_us": "The observation window is open.",
+      "zh_cn": "观测窗口已开启。",
+      "zh_tw": "觀測視窗已開啟。"
+    }
+  }
+}

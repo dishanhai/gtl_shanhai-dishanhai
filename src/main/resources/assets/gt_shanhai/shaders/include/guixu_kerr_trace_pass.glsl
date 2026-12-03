@@ -9,6 +9,13 @@ uniform vec4 uCriticalBounds; // projected centre, radius search or strip width,
 out vec4 rayLight;
 out vec4 rayExit;
 
+vec4 traceWithCachedExit(vec2 px, float toleranceCap, out vec4 light) {
+    vec4 cached = uReuseRayExit > .5 ? texelFetch(CachedRayExit, ivec2(gl_FragCoord.xy), 0) : vec4(0.0);
+    bool reuseExit = cached.w == 1.0;
+    vec4 traced = tracePixel(px, uTransferOnly > .5 || reuseExit, toleranceCap, light);
+    return reuseExit ? cached : traced;
+}
+
 void main() {
     if (uCriticalBounds.w == 3.0) {
         vec2 uv = gl_FragCoord.xy / uTraceSize;
@@ -23,7 +30,7 @@ void main() {
             // The shadow, first lensed arcs and independent foreground edge
             // use the original tolerance. Farther out the disk varies more slowly.
             float toleranceCap = mix(.000006, .000035, smoothstep(.72, 1.0, tileRadius));
-            rayExit = tracePixel(px, uTransferOnly > .5, toleranceCap, rayLight);
+            rayExit = traceWithCachedExit(px, toleranceCap, rayLight);
         }
         return;
     }
@@ -65,10 +72,7 @@ void main() {
         return;
     }
 #endif
-    vec4 cached = uReuseRayExit > 0.5 ? texelFetch(CachedRayExit, ivec2(gl_FragCoord.xy), 0) : vec4(0.0);
-    bool reuseExit = cached.w == 1.0;
-    rayExit = tracePixel(px, transferOnly || reuseExit, rayLight);
-    if (reuseExit) rayExit = cached;
+    rayExit = traceWithCachedExit(px, uIntegration.x, rayLight);
 #ifdef KERR_FULL_CAPTURE
     rayLight.a = capturedAt(px);
 #endif

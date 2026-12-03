@@ -12,6 +12,7 @@ class StellarCloudSlotCapacityTest {
         for (int address = 0; address < 65536; address++)
             assertEquals(address, index.allocate("entry/" + address));
         assertEquals(65536, index.extent());
+        assertEquals(0, index.freeSlots());
         assertThrows(IllegalStateException.class, () -> index.allocate("overflow"));
         assertEquals(65536, index.extent());
         assertEquals(0, index.allocate("entry/0"));
@@ -24,7 +25,9 @@ class StellarCloudSlotCapacityTest {
         for (int address = 0; address < 65536; address++) index.allocate("entry/" + address);
         assertThrows(IllegalStateException.class, () -> index.allocate("overflow"));
         assertTrue(index.release("entry/12345", false));
+        assertEquals(1, index.freeSlots());
         assertEquals(12345, index.allocate("overflow"));
+        assertEquals(0, index.freeSlots());
         assertEquals(65535, index.allocate("entry/65535"));
         assertFalse(index.restore("collision", 12345));
     }
@@ -33,6 +36,9 @@ class StellarCloudSlotCapacityTest {
     void restoredBoundaryAcceptsTheLastValidAddressAndRejectsTheNext() {
         StellarCloudSlotIndex index = new StellarCloudSlotIndex();
         assertTrue(index.restore("last", 65535));
+        assertEquals(65535, index.freeSlots());
+        assertTrue(index.restore("last", 65535));
+        assertEquals(65535, index.freeSlots());
         assertEquals(65535, index.allocate("last"));
         assertEquals(65536, index.extent());
         assertFalse(index.restore("outside", 65536));

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+<g id="boundary" data-ink="#7FA9C6" fill="#7FA9C6" stroke="#7FA9C6" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><path d="M37.79 95.166A96 96 0 0 1 198.21 62.528" fill="none" stroke-width="10"/><path d="M215.006 168.571A96 96 0 0 1 46.587 178.872" fill="none" stroke-width="10"/></g>
+<g id="planet" data-ink="#E2E9F0" fill="#E2E9F0" stroke="#E2E9F0" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><circle cx="120" cy="132" r="57" fill="none" stroke-width="12"/><path d="M64 132h112M120 76Q74 131 120 188Q168 130 120 76" fill="none" stroke-width="9"/></g>
+<g id="accent" data-ink="#D5B77B" fill="#D5B77B" stroke="#D5B77B" stroke-width="0" stroke-linejoin="round" stroke-linecap="round" transform="scale(0.375)"><path d="M191 38L197.364 57.636L217 64L197.364 70.364L191 90L184.636 70.364L165 64L184.636 57.636Z" stroke-width="0" fill="#D5B77B" stroke="none"/></g>
+</svg>
