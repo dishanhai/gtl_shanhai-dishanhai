@@ -16,7 +16,7 @@ class PrimordialSixfoldResourceDependencyTest {
     private static final Path MODS_TOML = Path.of("src", "main", "resources", "META-INF", "mods.toml");
 
     @Test
-    void gtlExtendIsAMandatoryEarlierLoadingDependency() throws Exception {
+    void gtlExtendIsAnOptionalEarlierLoadingDependency() throws Exception {
         List<Map<String, String>> dependencies = parseDependencyBlocks(Files.readAllLines(MODS_TOML));
         List<Map<String, String>> gtlExtendDependencies = dependencies.stream()
                 .filter(dependency -> "gtl_extend".equals(dependency.get("modId")))
@@ -24,7 +24,7 @@ class PrimordialSixfoldResourceDependencyTest {
 
         assertEquals(1, gtlExtendDependencies.size(), "gtl_extend 依赖必须且只能声明一次");
         Map<String, String> dependency = gtlExtendDependencies.get(0);
-        assertEquals("true", dependency.get("mandatory"));
+        assertEquals("false", dependency.get("mandatory"));
         assertEquals("[0,)", dependency.get("versionRange"));
         assertEquals("AFTER", dependency.get("ordering"));
         assertEquals("BOTH", dependency.get("side"));
