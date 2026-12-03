@@ -46,7 +46,7 @@ description="Shanhai's private stash - Spacetime Wave Matrix"
     side="BOTH"
 [[mods.dependencies]]
     modId="gtl_extend"
-    mandatory=true
+    mandatory=false
     versionRange="[0,)"
     ordering="AFTER"
     side="BOTH"
