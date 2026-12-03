@@ -47,7 +47,7 @@ Gradle 将编译产物接入 `processResources`，开发环境保留 JSON。编�
 
 `gtStructureBackend` 支持 `JVM_ONLY`、`BUILD_NATIVE`、`RUNTIME_NATIVE`、`FULL_NATIVE` 和 `AUTO`。自动构建使用 JVM 编译结构，配置 `gtStructureNativeCli` 后使用该 Rust CLI。自摘星者知识中枢版本起，`AUTO` 在受支持的主机上也打包本机 JNI 库供工程蓝图使用。CI 发布使用 `BUILD_NATIVE`，只在构建期运行 Rust。运行期模式按 OS 与 CPU 匹配构建主机对应的库和 SHA‑256。随包库提取到按平台、ABI 和散列区分的缓存目录，复用前校验文件内容。也支持通过 `-Dgtbss.native.path=<本地库路径>` 使用可选原生库。Linux CI 增加 Rust 测试和 JNI 互读任务，本地实测平台为 Windows x86‑64。
 
-`gtStructurePackaging` 支持 `AUTO`、`JSON_ONLY`、`JSON_AND_BIN` 和 `BIN_ONLY`。默认 AUTO 保留 JSON 降级源，内置两份原初 BIN 和一份归墟 BIN。摘星者以完整 ZIP 条目成本比较新 BIN 和旧 GTL BIN，以太相引擎保留 JSON，并在首次使用时编译到磁盘缓存。`BIN_ONLY` 移除五份已迁移的 JSON。
+结构 JSON 和 GTNH 文本 `.mb` 保留在源码的 `src/main/resources/assets/<命名空间>/multiblock/`，不复制到运行资源，也不进入开发、发布或源码 JAR。Gradle 自动发现两种输入，按相同资源 ID 生成 `.gtstructure.bin`。不写中间 JSON。MB 的空格、空行段和不等长切片保持原样；JVM 编译器负责 MB 桥接，Rust CLI 路径继续负责 JSON。模型、配方和语言 JSON 不受影响。摘星者的旧 GTL BIN 只作为测试对照。
 
 Rust CLI 提供 `compile`、`compile-all`、`verify`、`inspect`、`analyze` 和 `benchmark`。批处理默认最多四个线程，接受一个线程数参数，并按最大源文件估算并发内存上限。CLI 的 `verify` 检查头部、源指纹及 CRC。Gradle 的 `verifyGTStructures` 还用正式 JVM 读者核对完整元数据及每一行。
 
@@ -87,6 +87,6 @@ Windows x86‑64 的 Rust CLI 批量测量使用 2 份真实结构和 298 份合
 ## 当前边界
 
 - 上述微基准针对首批两份 JSON。跨结构全局池和带方向语义的多轴变换尚未验证收益。LZ4、Zstd、SIMD 和原生驻留缓存暂未启用。
-- 数据包覆盖入口支持链接调用者使用新快照。两台已注册主机的图案、预览和已成型世界状态尚无通用热替换协议。
+- 数据包支持 `data/<命名空间>/multiblock/<路径>.gtstructure.bin`。装载优先级跨格式一致，同一数据包内优先 BIN。实时成型与客户端图案同步目前接入以太相引擎：以 `data/gt_shanhai/multiblock/aetherophasic_engine.gtstructure.bin` 覆盖后执行 `/reload`；先校验并构建图案，坏包保留当前版本，移除覆盖恢复内置版。已加载且成型的控制器进入 GT 重检，客户端后续打开的结构预览读取新图案。其他机器尚未接入在线重连，不会自动换图案。
 - 完整整合包两次尝试 `/reload` 均在 KubeJS 配方处理阶段触发集成服务器看门狗，未取得重载完成结果。现场日志保存于 `tmp/gtbss-forge-qa/bin-only-first-game.log` 和 `bin-only-reload-game.log`。
 - 未运行独立服务器、完整机器成型与失效、JEI/EMI 实机渲染对照或整服 GC 基准。

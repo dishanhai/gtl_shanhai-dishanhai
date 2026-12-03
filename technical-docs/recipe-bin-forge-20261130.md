@@ -140,3 +140,24 @@ GTL 的关闭优化样本中，全部 55,697 个资源的 JSON 解析耗时 0.33
 JNI 直接对发布归档做完整校验时，运行中的 JVM 向 Rust 单次复制 85,037 字节，校验结果与 JVM CRC 一致。另起 JVM 指向缺失 DLL，0 次 JNI 调用下校验并重建了相同的 242 条记录。整合包计时用 JVM 默认路径，`jniCalls=0`。
 
 使用 [RecipeBinaryJfr.java](../src/test/fixtures/recipe-bin/RecipeBinaryJfr.java) 读取应用关闭组的 19 秒窗口和首次编译组的 21 秒窗口，均覆盖扫描、配方脚本及发布。JFR 采样分配权重合计为 21.14 和 20.88 GB，GC 次数为 19 和 20，暂停累计为 609 和 514 ms，GC 后堆峰值约 3.68 和 3.74 GB。缓存命中样本的一次性进程读数是 6.06 GB 工作集、7.11 GB 私有提交。内存未形成同阶段多轮对照，无法据此判断改善。
+
+## 发布包去重（2026-12-01）
+
+构建先按现有白名单将内置配方编译到 GTRB，再解码逐条比较。只有通过校验的配方会列入构建排除清单：默认发行包仅保留对应 BIN，未支持的序列化器和原料继续保留 JSON。发给 Forge 和 KubeJS 的资源 ID 不变；BIN 由低优先级内置数据包提供，数据包可以按原优先级覆盖；脚本仍能修改或删除配方。不启用二进制加速时，资源读取器在内存中提供等价的 JSON。
+
+原始资源版保留构建输入中的配方 JSON，不打包配方 BIN，可用于对照。
+
+### 在线修改
+
+已加载的 GT 配方可从服务端 KubeJS 回调调用 `RecipeModAPI.patchRecipe`，无需重新构建 JAR 或重载全部数据包。改动写入现有配方编辑器的覆盖文件，只刷新目标配方并通知客户端。`clearRecipePatch` 清除该覆盖，恢复当前数据包和 KubeJS 脚本共同提供的基线。普通的 `ServerEvents.recipes` 仍可用来替换或删除配方。
+
+```js
+const type = 'gtceu:assembler'
+const id = 'gt_shanhai:assembler/material_manipulation/assembler_gravel'
+RecipeModAPI.patchRecipe(type, id, JSON.stringify({ duration: 80, eut: 32 }))
+// RecipeModAPI.clearRecipePatch(type, id)
+```
+
+可改字段：`duration`（刻）、`eut`（正的 EU/t）、`inputs`、`outputs`、`conditions`。未提供的字段保持原值；提供的输入、输出表和条件列表按整字段替换。脚本应在配方加载完成后的服务端线程上调用，不要在配方注册回调中重复写覆盖。
+
+Forge 实机回归：内置配方命中 242 条；装配机和 JEI 均读到 BIN 的碎石产出。在线改方将耗时从 20 改到 80 刻，清除覆盖后恢复 20 刻。KubeJS 删除后配方离开 RecipeManager，清除删除规则后装配机再次成功生产。启用同 ID 外部数据包后，KubeJS 将数据包的黏土产出改为砖，装配机与 JEI 均显示砖。两种 JAR 构建通过，60 项配方相关测试通过；配方区的 ZIP 压缩负载从 251,700 降至 204,767 字节。

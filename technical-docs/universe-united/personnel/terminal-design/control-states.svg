@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 270" role="img" aria-labelledby="title">
+  <title id="title">操作反馈状态示意</title>
+  <defs>
+    <linearGradient id="credential">
+      <stop stop-color="#203c4c" />
+      <stop offset="1" stop-color="#101c29" />
+    </linearGradient>
+  </defs>
+  <g font-family="Microsoft YaHei UI, Noto Sans CJK SC, sans-serif">
+    <rect x="0" y="0" width="960" height="270" rx="0" fill="#080f19" stroke="#080f19" />
+    <text x="32" y="47" fill="#a1b8ca" font-size="16">默认</text>
+    <rect x="32" y="65" width="206" height="40" rx="8" fill="#142532" stroke="#a1b8ca" />
+    <text x="46" y="90" fill="#e5eff7" font-size="16">签发员工凭证</text>
+    <text x="264" y="47" fill="#66dde1" font-size="16">悬停</text>
+    <rect x="264" y="65" width="206" height="40" rx="8" fill="#203c4c" stroke="#66dde1" />
+    <text x="278" y="90" fill="#e5eff7" font-size="16">签发员工凭证</text>
+    <text x="496" y="47" fill="#66dde1" font-size="16">按压</text>
+    <rect x="496" y="65" width="206" height="40" rx="8" fill="#172d3b" stroke="#66dde1" />
+    <text x="510" y="90" fill="#e5eff7" font-size="16">签发员工凭证</text>
+    <text x="728" y="47" fill="#c5af78" font-size="16">键盘焦点</text>
+    <rect x="728" y="65" width="206" height="40" rx="8" fill="#203c4c" stroke="#c5af78" />
+    <text x="742" y="90" fill="#e5eff7" font-size="16">签发员工凭证</text>
+    <text x="32" y="160" fill="#a1b8ca" font-size="16">加载</text>
+    <rect x="32" y="178" width="206" height="40" rx="8" fill="#142532" stroke="#a1b8ca" />
+    <text x="46" y="203" fill="#e5eff7" font-size="16">等待服务端回执</text>
+    <text x="264" y="160" fill="#79cdb3" font-size="16">成功</text>
+    <rect x="264" y="178" width="206" height="40" rx="8" fill="#15352e" stroke="#79cdb3" />
+    <text x="278" y="203" fill="#e5eff7" font-size="16">凭证已签发</text>
+    <text x="496" y="160" fill="#e58484" font-size="16">失败</text>
+    <rect x="496" y="178" width="206" height="40" rx="8" fill="#32242f" stroke="#e58484" />
+    <text x="510" y="203" fill="#e5eff7" font-size="16">打开诊断</text>
+    <text x="728" y="160" fill="#506677" font-size="16">禁用</text>
+    <rect x="728" y="178" width="206" height="40" rx="8" fill="#0c1620" stroke="#506677" />
+    <text x="742" y="203" fill="#e5eff7" font-size="16">等待前置条件</text>
+  </g>
+</svg>

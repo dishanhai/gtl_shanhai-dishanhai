@@ -1,10 +1,14 @@
 # 三语术语与终端文案
 
+正式称谓、歧义词、内部标识和适用场景以[世界观与术语](WORLDVIEW_TERMINOLOGY.md)为准。新增与修改文案按[叙事与写作规范](NARRATIVE_STYLE_GUIDE.md)查核使用情境。
+
 | 简体中文 | 繁體中文 | English |
 | --- | --- | --- |
 | 寰宇联合文明统合体 | 寰宇聯合文明統合體 | Universe United Civilization |
 | 寰宇联合集团 | 寰宇聯合集團 | Universe United Group |
 | 寰宇联合重工 | 寰宇聯合重工 | Universe United Heavy Industries |
+| 寰宇联合集团·空想技术中心 | 寰宇聯合集團·空想技術中心 | Imagination Technology Center |
+| 恒星工程部 | 恆星工程部 | Stellar Engineering Department |
 | 寰宇联合基础理论研究院 | 寰宇聯合基礎理論研究院 | Universe United Institute of Fundamental Theories |
 | 寰宇联合文明档案馆 | 寰宇聯合文明檔案館 | Universe United Civilization Archive |
 | 寰宇联合超域工程局 | 寰宇聯合超域工程局 | Universe United Transdomain Engineering Bureau |
@@ -27,6 +31,15 @@
 | 无限理论 | 無限理論 | Infinity Theory |
 | 规律域 | 規律域 | Law Domain |
 | 摘星者 | 摘星者 | Star Harvester |
+| 摘星工程 | 摘星工程 | Project Star Harvester |
+| 星环 | 星環 | Stellar Ring |
+| 归墟工程 | 歸墟工程 | Project Guixu |
+| 科技树 | 科技樹 | Technology Tree |
+| 结构认证 | 結構認證 | Structural Certification |
+| 全域知识中枢 | 全域知識中樞 | Universal Knowledge Nexus |
+| 以太相引擎 | 以太相引擎 | Aetherophasic Engine |
+| 员工／新入职员工 | 員工／新入職員工 | Employee / New Employee |
+| 联合者 | 聯合者 | Fellow member |
 | 恒星解构〔设备〕 | 恆星解構〔設備〕 | Stellar Deconstructor |
 | 恒星解构〔工段〕 | 恆星解構〔工段〕 | Stellar Deconstruction |
 | 视界逆转工程 | 視界逆轉工程 | Horizon Inversion Project |

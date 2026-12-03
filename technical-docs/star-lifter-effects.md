@@ -2,6 +2,8 @@
 
 现行采集环、运行状态和曲率方案见 [摘星者恒星采集环系统（SERS）](star-lifter-sers.md)。本文保留之前的运行特效方案和性能基线。
 
+全屏终端的物体点击由实际显示的预览相机与深度感知几何拾取决定。星环点击触发现有环体扫描。恒星点击显示自动退出的光球观测标记。个人观测和文化通知使用终端事件，启动、采集、停机与错误仍由真实运行状态和回执驱动。[终端深化专案](stellar-terminal-depth-20261201.md)
+
 ## Rust 动力学与实时特效
 
 Java 21 / Forge 1.20.1 通过现有控制器、网络与渲染入口接入 Rust。Gradle 将 `src/main/rust/star_lifter.rs` 编译为 WebAssembly，再使用 Chicory 预编译为 JVM 字节码。发布 JAR 包含模块和 Chicory 运行库。客户端与独立服务端使用同一实现，运行时无需安装 Rust。[Chicory 构建期编译文档](https://chicory.dev/docs/usage/build-time-compiler/)

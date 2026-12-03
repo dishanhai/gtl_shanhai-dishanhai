@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" role="img"><title>归墟·双视界｜归墟纪念档案</title><g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<defs>
+ <radialGradient id="warm"><stop stop-color="#D6B48A" stop-opacity=".55"/><stop offset="1" stop-color="#080D17" stop-opacity="0"/></radialGradient>
+ <radialGradient id="cold"><stop stop-color="#E4EDF5"/><stop offset=".27" stop-color="#84CFE4" stop-opacity=".66"/><stop offset="1" stop-color="#080D17" stop-opacity="0"/></radialGradient>
+ <linearGradient id="shade"><stop stop-color="#080D17" stop-opacity="0"/><stop offset=".19" stop-color="#080D17" stop-opacity=".86"/><stop offset=".81" stop-color="#080D17" stop-opacity=".86"/><stop offset="1" stop-color="#080D17" stop-opacity="0"/></linearGradient>
+</defs>
+<rect x="0" y="0" width="1200" height="760" rx="0" fill="#080D17" fill-opacity="1"/>
+<ellipse cx="251" cy="394" rx="315" ry="193" fill="url(#warm)"/>
+<ellipse cx="950" cy="367" rx="312" ry="195" fill="url(#cold)"/>
+<g fill="none" transform="rotate(-16 251 394)" stroke="#D6B48A" opacity=".7">
+ <ellipse cx="251" cy="394" rx="166" ry="39" stroke-width="2"/><ellipse cx="251" cy="394" rx="203" ry="59" opacity=".48"/>
+</g><circle cx="251" cy="394" r="62" fill="#080D17" stroke="#D6B48A"/>
+<g fill="none" transform="rotate(-16 950 367)" stroke="#84CFE4" opacity=".7">
+ <ellipse cx="950" cy="367" rx="142" ry="42"/><ellipse cx="950" cy="367" rx="103" ry="31"/>
+ <path d="M818 373Q901 300 1101 322M814 411Q967 443 1095 354"/>
+</g>
+<circle cx="58" cy="256" r="1" fill="#E4EDF5"/><circle cx="327" cy="131" r="1" fill="#E4EDF5"/><circle cx="476" cy="293" r="1" fill="#E4EDF5"/><circle cx="695" cy="182" r="1" fill="#E4EDF5"/><circle cx="810" cy="111" r="1" fill="#E4EDF5"/><circle cx="1088" cy="234" r="1" fill="#E4EDF5"/><circle cx="728" cy="520" r="1" fill="#E4EDF5"/><circle cx="165" cy="552" r="1" fill="#E4EDF5"/><circle cx="992" cy="602" r="1" fill="#E4EDF5"/><circle cx="1140" cy="525" r="1" fill="#E4EDF5"/>
+<rect x="43" y="41" width="103" height="36" rx="6" fill="#172434" fill-opacity="1" stroke="#526B80"/><text x="94.5" y="64" fill="#E4EDF5" font-size="15" text-anchor="middle">返回</text><rect x="944" y="41" width="103" height="36" rx="6" fill="#172434" fill-opacity="1" stroke="#526B80"/><text x="995.5" y="64" fill="#E4EDF5" font-size="15" text-anchor="middle">阅读设置</text><rect x="1057" y="41" width="103" height="36" rx="6" fill="#172434" fill-opacity="1" stroke="#526B80"/><text x="1108.5" y="64" fill="#E4EDF5" font-size="15" text-anchor="middle">音频</text><rect x="330" y="168" width="540" height="412" rx="0" fill="url(#shade)" fill-opacity="1"/><text x="600" y="232" fill="#A1B2C3" font-size="22" text-anchor="middle">寰宇联合集团</text><text x="600" y="274" fill="#84CFE4" font-size="17" text-anchor="middle">空想技术中心 · 工程史馆</text><path d="M561 308L639 308" stroke="#D6B48A" stroke-opacity=".66"/><text x="600" y="368" fill="#E4EDF5" font-size="43" text-anchor="middle">归墟纪念档案</text><text x="600" y="409" fill="#A1B2C3" font-size="16" text-anchor="middle">等待档案数据</text><rect x="514" y="484" width="172" height="36" rx="6" fill="#20384B" fill-opacity="1" stroke="#526B80"/><text x="600.0" y="507" fill="#84CFE4" font-size="15" text-anchor="middle">进入档案</text></g></svg>

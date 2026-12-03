@@ -1,0 +1,225 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" role="img"><title>全域知识中枢 V2 · 历史与收藏</title>
+<defs><radialGradient id="sky" cx="70%" cy="20%" r="86%"><stop stop-color="#71d7de" stop-opacity=".14"/><stop offset="1" stop-color="#080e19" stop-opacity="0"/></radialGradient><radialGradient id="core"><stop stop-color="#fff3b6"/><stop offset=".27" stop-color="#dfac62" stop-opacity=".78"/><stop offset="1" stop-color="#dfac62" stop-opacity="0"/></radialGradient><linearGradient id="glass" x2="0%" y2="100%" gradientUnits="objectBoundingBox"><stop stop-color="#17283f" stop-opacity=".93"/><stop offset="1" stop-color="#0b1422" stop-opacity=".98"/></linearGradient><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" stroke="#71d7de" stroke-opacity=".10" fill="none"/></pattern><filter id="shadow" x="-.2" y="-.2" width="1.4" height="1.5"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-opacity=".5"/></filter></defs>
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#080e19" stroke="none" opacity="1"/>
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="url(#sky)" stroke="none" opacity="1"/>
+<circle cx="83" cy="0" r="1" fill="#c9e2ff" opacity="0.4"/>
+<circle cx="296" cy="136" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="509" cy="318" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="722" cy="546" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="935" cy="820" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1148" cy="240" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1361" cy="606" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="134" cy="118" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="347" cy="576" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="560" cy="180" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="773" cy="730" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="986" cy="426" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1199" cy="168" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1412" cy="856" r="0.55" fill="#c9e2ff" opacity="0.4"/>
+<circle cx="185" cy="690" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="398" cy="570" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="611" cy="496" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="824" cy="468" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1037" cy="486" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1250" cy="550" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="23" cy="660" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="236" cy="816" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="449" cy="118" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="662" cy="366" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="875" cy="660" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1088" cy="100" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1301" cy="486" r="0.55" fill="#c9e2ff" opacity="0.4"/>
+<circle cx="74" cy="18" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="287" cy="496" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="500" cy="120" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="713" cy="690" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="926" cy="406" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1139" cy="168" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1352" cy="876" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="125" cy="730" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="338" cy="630" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="551" cy="576" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="764" cy="568" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="977" cy="606" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1190" cy="690" r="0.55" fill="#c9e2ff" opacity="0.4"/>
+<circle cx="1403" cy="820" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="176" cy="96" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="389" cy="318" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="602" cy="586" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="815" cy="0" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1028" cy="360" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1241" cy="766" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="14" cy="318" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="227" cy="816" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="440" cy="460" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="653" cy="150" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="866" cy="786" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1079" cy="568" r="0.55" fill="#c9e2ff" opacity="0.4"/>
+<circle cx="1292" cy="396" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="65" cy="270" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="278" cy="190" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="491" cy="156" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="704" cy="168" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="917" cy="226" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1130" cy="330" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1343" cy="480" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="116" cy="676" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="329" cy="18" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="542" cy="306" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="755" cy="640" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="968" cy="120" r="0.55" fill="#c9e2ff" opacity="0.4"/>
+<circle cx="1181" cy="546" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1394" cy="118" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="167" cy="636" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="380" cy="300" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="593" cy="10" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="806" cy="666" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1019" cy="468" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1232" cy="316" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="5" cy="210" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="218" cy="150" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="431" cy="136" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="644" cy="168" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="857" cy="246" r="0.55" fill="#c9e2ff" opacity="0.4"/>
+<circle cx="1070" cy="370" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1283" cy="540" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="56" cy="756" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="269" cy="118" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="482" cy="426" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="695" cy="780" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="908" cy="280" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1121" cy="726" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1334" cy="318" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="107" cy="856" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="320" cy="540" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="533" cy="270" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="746" cy="46" r="0.55" fill="#c9e2ff" opacity="0.4"/>
+<circle cx="959" cy="768" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1172" cy="636" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1385" cy="550" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="158" cy="510" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="371" cy="516" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="584" cy="568" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="797" cy="666" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1010" cy="810" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1223" cy="100" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1436" cy="336" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="209" cy="618" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="422" cy="46" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="635" cy="420" r="0.55" fill="#c9e2ff" opacity="0.4"/>
+<circle cx="848" cy="840" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1061" cy="406" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1274" cy="18" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="47" cy="576" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="260" cy="280" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="473" cy="30" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="686" cy="726" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="899" cy="568" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1112" cy="456" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1325" cy="390" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="98" cy="370" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="311" cy="396" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="524" cy="468" r="1" fill="#c9e2ff" opacity="0.4"/>
+<circle cx="737" cy="586" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="950" cy="750" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1163" cy="60" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1376" cy="316" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="149" cy="618" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="362" cy="66" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="575" cy="460" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="788" cy="0" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1001" cy="486" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1214" cy="118" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1427" cy="696" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="200" cy="420" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="413" cy="190" r="0.55" fill="#c9e2ff" opacity="0.4"/>
+<circle cx="626" cy="6" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="839" cy="768" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1052" cy="676" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="1265" cy="630" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="38" cy="630" r="1" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="251" cy="676" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="464" cy="768" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="677" cy="6" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<circle cx="890" cy="190" r="0.55" fill="#c9e2ff" opacity="0.13"/>
+<rect x="0" y="0" width="1440" height="106" rx="0" fill="#101a29" stroke="none" opacity="0.92"/>
+<path d="M24 60L1416 60" stroke="#283a52" opacity="1" stroke-dasharray=""/>
+<path d="M0 106L1440 106" stroke="#283a52" opacity="1" stroke-dasharray=""/>
+<path d="M24 28L38 19L52 28V44L38 53L24 44ZM29 41L38 26L47 41Z" fill="none" stroke="#71d7de" stroke-width="2"/>
+<text x="65" y="40" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="23" font-weight="650" text-anchor="start">全域知识中枢</text>
+<rect x="1092" y="16" width="136" height="34" rx="6" fill="#101a29" stroke="#283a52" opacity="1"/>
+<text x="1160.0" y="38" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" font-weight="500" text-anchor="middle">搜索    Ctrl+K</text>
+<rect x="1240" y="16" width="76" height="34" rx="6" fill="#101a29" stroke="#283a52" opacity="1"/>
+<text x="1278.0" y="38" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" font-weight="500" text-anchor="middle">收藏</text>
+<rect x="1328" y="16" width="88" height="34" rx="6" fill="#101a29" stroke="#283a52" opacity="1"/>
+<text x="1372.0" y="38" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" font-weight="500" text-anchor="middle">显示设置</text>
+<text x="38" y="90" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" font-weight="600" text-anchor="start">技术档案</text>
+<rect x="26" y="101" width="99" height="3" rx="1" fill="#71d7de" stroke="none" opacity="1"/>
+<text x="160" y="90" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" font-weight="600" text-anchor="start">集团</text>
+<text x="282" y="90" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" font-weight="600" text-anchor="start">产品</text>
+<text x="404" y="90" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" font-weight="600" text-anchor="start">记录</text>
+<text x="526" y="90" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" font-weight="600" text-anchor="start">文明</text>
+<rect x="0" y="854" width="1440" height="46" rx="0" fill="#101a29" stroke="none" opacity="1"/>
+<path d="M0 854L1440 854" stroke="#283a52" opacity="1" stroke-dasharray=""/>
+<circle cx="28" cy="876" r="3" fill="#71d7de"/>
+<text x="42" y="881" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" font-weight="400" text-anchor="start">全域知识中枢  /  技术档案</text>
+<text x="1415" y="881" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" font-weight="400" text-anchor="end">寰宇联合集团</text>
+<rect x="24" y="128" width="226" height="704" rx="10" fill="url(#glass)" stroke="#283a52" opacity="1"/>
+<text x="44" y="163" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="18" font-weight="600" text-anchor="start">档案索引</text>
+<rect x="35" y="195" width="186" height="35" rx="5" fill="#1b2d40" stroke="none" opacity="1"/>
+<rect x="35" y="196" width="2" height="32" rx="0" fill="#71d7de" stroke="none" opacity="1"/>
+<text x="47" y="217" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" font-weight="500" text-anchor="start">摘星者</text>
+<text x="47" y="259" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" font-weight="500" text-anchor="start">归墟工程</text>
+<text x="47" y="301" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" font-weight="500" text-anchor="start">以太相引擎</text>
+<text x="47" y="343" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" font-weight="500" text-anchor="start">人文宣言</text>
+<rect x="272" y="128" width="880" height="220" rx="10" fill="url(#glass)" stroke="#283a52" opacity="1"/>
+<g transform="translate(926 234) scale(0.62)"><ellipse rx="247" ry="78" transform="rotate(-18)" fill="none" stroke="#71d7de" opacity=".24" stroke-width="1.5"/><ellipse rx="186" ry="58" transform="rotate(-18)" fill="none" stroke="#71d7de" opacity=".85" stroke-width="2"/><ellipse rx="124" ry="38" transform="rotate(-18)" fill="none" stroke="#71d7de" opacity=".56"/><ellipse rx="62" ry="19" transform="rotate(-18)" fill="none" stroke="#71d7de" opacity=".72"/><circle r="25" fill="url(#core)"/><circle r="1.8" fill="#fff8c8"/><path d="M-228 25L-188 25M-208 5V45M174 -72H229M229 -72V-103" fill="none" stroke="#71d7de" opacity=".55"/></g>
+<text x="305" y="224" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="34" font-weight="650" text-anchor="start">摘星者</text>
+<text x="305" y="253" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" font-weight="500" text-anchor="start">技术档案  /  恒星工程部</text>
+<rect x="304" y="282" width="89" height="34" rx="6" fill="#101a29" stroke="#283a52" opacity="1"/>
+<text x="348.5" y="304" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" font-weight="500" text-anchor="middle">收藏</text>
+<rect x="405" y="282" width="122" height="34" rx="6" fill="#1a2c3e" stroke="#71d7de" opacity="1"/>
+<text x="466.0" y="304" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" font-weight="500" text-anchor="middle">结构预览</text>
+<rect x="539" y="282" width="106" height="34" rx="6" fill="#101a29" stroke="#283a52" opacity="1"/>
+<text x="592.0" y="304" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" font-weight="500" text-anchor="middle">相关档案</text>
+<text x="308" y="406" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="26" font-weight="650" text-anchor="start">技术概述</text>
+<text x="308" y="449" fill="#b4c5d4" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="18" font-weight="400" text-anchor="start">摘星者用于解构恒星并采集资源。</text>
+<text x="308" y="483" fill="#b4c5d4" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="18" font-weight="400" text-anchor="start">结构成型、工艺与现场操作分别记录在以下章节。</text>
+<path d="M308 516L1130 516" stroke="#283a52" opacity="1" stroke-dasharray=""/>
+<text x="308" y="569" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="25" font-weight="650" text-anchor="start">结构成型与建造</text>
+<text x="309" y="624" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" font-weight="400" text-anchor="start">材料清单  ↗</text>
+<text x="309" y="667" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" font-weight="400" text-anchor="start">磁耦合组件  ↗</text>
+<text x="309" y="710" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="17" font-weight="400" text-anchor="start">科技研究与结构认证  ↗</text>
+<text x="1207" y="162" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="18" font-weight="650" text-anchor="start">章节目录</text>
+<rect x="1199" y="197" width="183" height="35" rx="5" fill="#1b2d40" stroke="none" opacity="1"/>
+<rect x="1199" y="198" width="2" height="32" rx="0" fill="#71d7de" stroke="none" opacity="1"/>
+<text x="1211" y="219" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" font-weight="500" text-anchor="start">技术概述</text>
+<text x="1211" y="261" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" font-weight="500" text-anchor="start">结构成型与建造</text>
+<text x="1211" y="303" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" font-weight="500" text-anchor="start">恒星解构工艺</text>
+<text x="1211" y="345" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" font-weight="500" text-anchor="start">科技研究与结构认证</text>
+<path d="M1208 402L1409 402" stroke="#283a52" opacity="1" stroke-dasharray=""/>
+<text x="1209" y="437" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" font-weight="400" text-anchor="start">关联档案</text>
+<text x="1209" y="474" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="16" font-weight="400" text-anchor="start">归墟工程  ↗</text>
+<rect x="273" y="852" width="243" height="2" rx="0" fill="#71d7de" stroke="none" opacity="1"/>
+<rect x="0" y="107" width="1440" height="747" rx="0" fill="#030a15" stroke="none" opacity="0.69"/>
+<g filter="url(#shadow)">
+<rect x="24" y="129" width="438" height="693" rx="10" fill="url(#glass)" stroke="#283a52" opacity="1"/>
+</g>
+<text x="48" y="169" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="23" font-weight="650" text-anchor="start">历史与收藏</text>
+<rect x="48" y="199" width="118" height="34" rx="6" fill="#1a2c3e" stroke="#71d7de" opacity="1"/>
+<text x="107.0" y="221" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" font-weight="500" text-anchor="middle">历史</text>
+<rect x="177" y="199" width="118" height="34" rx="6" fill="#101a29" stroke="#283a52" opacity="1"/>
+<text x="236.0" y="221" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" font-weight="500" text-anchor="middle">收藏</text>
+<text x="53" y="283" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="19" font-weight="650" text-anchor="start">摘星者</text>
+<text x="53" y="311" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" font-weight="400" text-anchor="start">磁耦合组件</text>
+<text x="431" y="293" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="22" font-weight="600" text-anchor="end">↗</text>
+<path d="M47 331L435 331" stroke="#283a52" opacity="1" stroke-dasharray=""/>
+<text x="53" y="369" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="19" font-weight="650" text-anchor="start">归墟工程</text>
+<text x="53" y="397" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" font-weight="400" text-anchor="start">工程入口</text>
+<text x="431" y="379" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="22" font-weight="600" text-anchor="end">↗</text>
+<path d="M47 417L435 417" stroke="#283a52" opacity="1" stroke-dasharray=""/>
+<text x="53" y="455" fill="#e8f0ff" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="19" font-weight="650" text-anchor="start">摘星者</text>
+<text x="53" y="483" fill="#93a7bd" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="15" font-weight="400" text-anchor="start">技术概述</text>
+<text x="431" y="465" fill="#71d7de" font-family="'Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="22" font-weight="600" text-anchor="end">↗</text>
+<path d="M47 503L435 503" stroke="#283a52" opacity="1" stroke-dasharray=""/>
+</svg>

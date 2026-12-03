@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-labelledby="title">
+<title id="title">员工终端布局</title>
+<defs>
+<linearGradient id="space" x2="0%" y2="100%"><stop stop-color="#060c16"/><stop offset="1" stop-color="#19283f"/></linearGradient>
+<radialGradient id="nebula"><stop stop-color="#786eaa" stop-opacity=".46"/><stop offset=".62" stop-color="#4b648a" stop-opacity=".26"/><stop offset="1" stop-color="#17253e" stop-opacity="0"/></radialGradient>
+<linearGradient id="planet" x1="12%" y1="5%" x2="85%" y2="75%"><stop stop-color="#9ab6cc"/><stop offset=".12" stop-color="#507791"/><stop offset=".48" stop-color="#20394e"/><stop offset="1" stop-color="#0a1323"/></linearGradient>
+<linearGradient id="metal" x2="0%" y2="100%"><stop stop-color="#344a5d"/><stop offset=".25" stop-color="#172533"/><stop offset="1" stop-color="#080e19"/></linearGradient>
+<linearGradient id="glass" x2="75%" y2="100%"><stop stop-color="#294456" stop-opacity=".83"/><stop offset="1" stop-color="#091521" stop-opacity=".95"/></linearGradient>
+<linearGradient id="thin" x2="75%" y2="100%"><stop stop-color="#314b62" stop-opacity=".66"/><stop offset="1" stop-color="#102237" stop-opacity=".82"/></linearGradient>
+<linearGradient id="gold" x2="100%" y2="90%"><stop stop-color="#514437" stop-opacity=".88"/><stop offset=".44" stop-color="#223142" stop-opacity=".92"/><stop offset="1" stop-color="#111b2a" stop-opacity=".96"/></linearGradient>
+<clipPath id="sphere"><circle cx="994" cy="556" r="285"/></clipPath>
+<symbol id="group" viewBox="0 0 1024 1024" fill="#d7b784" fill-rule="evenodd">  <g>
+    <path d="M174.597 415.251 A351 351 0 0 1 427.085 171.426 L438.456 217.03 A304 304 0 0 0 219.776 428.206 Z M596.915 171.426 A351 351 0 0 1 852.574 427.085 L806.97 438.456 A304 304 0 0 0 585.544 217.03 Z M849.403 608.749 A351 351 0 0 1 596.915 852.574 L585.544 806.97 A304 304 0 0 0 804.224 595.794 Z M427.085 852.574 A351 351 0 0 1 174.597 608.749 L219.776 595.794 A304 304 0 0 0 438.456 806.97 Z"/>
+  </g>
+  <g>
+    <path d="M468 204 C384 250 338 340 324 408 L363 403 C382 320 421 256 468 227Z M556 820 C640 774 686 684 700 616 L661 621 C642 704 603 768 556 797Z"/>
+  </g>
+  <g>
+    <path d="M512 104 538 158 512 212 486 158Z M512 812 538 866 512 920 486 866Z"/>
+  </g>
+  <g>
+    <path d="M512 349 549 475 638 512 549 549 512 675 475 549 386 512 475 475Z"/>
+  </g>
+  <g>
+    <path d="M128 563 C196 630 590 588 785 474 C838 443 863 410 846 387 C917 415 884 479 801 530 C602 653 209 693 128 563Z"/>
+  </g>
+  <g fill="#72787c">
+    <path d="M292 486 C408 430 556 391 700 377 L676 410 C528 432 399 469 306 511Z"/>
+  </g>
+</symbol>
+</defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<rect width="1280" height="720" fill="url(#space)"/>
+<g transform="rotate(14 620 275)"><ellipse cx="610" cy="260" rx="815" ry="194" fill="url(#nebula)"/><ellipse cx="386" cy="243" rx="442" ry="80" fill="url(#nebula)" opacity=".67"/><ellipse cx="542" cy="285" rx="355" ry="45" fill="url(#nebula)" opacity=".32"/></g>
+<ellipse cx="513" cy="163" rx="35" ry="7" fill="#a9add7" opacity=".24" transform="rotate(-16 513 163)"/>
+<g fill="none" stroke="#7199bc" stroke-linecap="round" stroke-width="1.04" opacity="0.37"><path d="M654 446h.1M309 493h.1M31 260h.1M506 165h.1M444 132h.1M867 539h.1M912 219h.1M503 1h.1M331 78h.1M402 317h.1M670 334h.1M988 213h.1M588 246h.1M453 23h.1M1123 332h.1M868 453h.1M326 109h.1M103 201h.1M370 207h.1M93 125h.1M441 260h.1M442 315h.1M850 222h.1M1057 303h.1M246 128h.1M450 525h.1M7 146h.1M286 324h.1M780 19h.1M629 520h.1M431 307h.1M1004 308h.1M1009 211h.1M1085 485h.1M980 422h.1M971 76h.1M535 109h.1M52 325h.1M1206 399h.1M793 571h.1M526 313h.1M1273 403h.1M338 145h.1M125 240h.1M941 338h.1M42 351h.1M475 509h.1M693 174h.1M78 -26h.1M45 89h.1M200 87h.1M915 518h.1M35 426h.1M966 501h.1M975 292h.1M380 187h.1M904 397h.1M757 309h.1M610 287h.1M1023 515h.1M944 514h.1M172 214h.1M1040 504h.1M78 57h.1M962 411h.1M13 295h.1M83 109h.1M1007 69h.1M568 69h.1M269 352h.1M923 336h.1M290 229h.1M201 486h.1M877 80h.1M1066 461h.1M621 85h.1M420 261h.1M999 366h.1M9 227h.1M1034 282h.1M374 86h.1M284 184h.1M290 234h.1M940 577h.1M830 34h.1M693 554h.1M650 374h.1M232 26h.1M1001 256h.1M586 550h.1M1142 324h.1M918 256h.1M756 521h.1M308 365h.1M267 130h.1M1022 238h.1M387 398h.1M1101 452h.1M222 334h.1M29 365h.1M1030 322h.1M1207 492h.1M1002 234h.1M1033 613h.1M747 139h.1M312 410h.1"/></g>
+<g fill="none" stroke="#bac8e0" stroke-linecap="round" stroke-width="2.04" opacity="0.51"><path d="M1026 601h.1M1092 402h.1M1022 312h.1M615 353h.1M1082 3h.1M856 308h.1M340 237h.1M477 380h.1M394 150h.1M1105 459h.1M818 452h.1M208 349h.1M825 158h.1M1094 292h.1M574 285h.1M995 371h.1M629 258h.1M623 278h.1M314 219h.1M471 395h.1M372 255h.1M1141 93h.1M108 571h.1M1108 541h.1M834 342h.1M631 59h.1M624 349h.1M751 262h.1M1177 331h.1M598 240h.1M149 119h.1M129 102h.1M503 16h.1M287 381h.1M222 305h.1M861 108h.1M15 9h.1M1134 590h.1M456 15h.1M127 39h.1M235 607h.1M720 346h.1M1077 357h.1M1242 317h.1M118 156h.1M134 176h.1M64 -6h.1M659 215h.1M81 223h.1M670 265h.1M342 438h.1M1025 347h.1M1102 424h.1M936 363h.1M52 -93h.1M451 48h.1M1074 575h.1M374 52h.1M1010 166h.1M582 374h.1M762 141h.1M719 508h.1M1163 178h.1M1184 283h.1M729 315h.1"/></g>
+<g fill="none" stroke="#dac6a5" stroke-linecap="round" stroke-width="3.2" opacity="0.76"><path d="M790 334h.1M824 395h.1M535 70h.1M1049 172h.1M123 581h.1M658 512h.1M668 148h.1M975 162h.1M742 589h.1M1135 527h.1M867 408h.1M1096 254h.1M772 226h.1M103 176h.1M326 400h.1M451 70h.1M714 153h.1"/></g>
+<circle cx="317" cy="292" r="2.7" fill="#edddbc"/><path d="M307 292h20m-10-8v16" stroke="#dfc5a0" opacity=".45"/>
+<circle cx="994" cy="556" r="290" fill="none" stroke="#7ab3cf" opacity=".14" stroke-width="8"/><circle cx="994" cy="556" r="285" fill="url(#planet)" stroke="#8eb9d3" stroke-opacity=".58" stroke-width="2"/>
+<g clip-path="url(#sphere)" fill="none" stroke="#9fbacf" opacity=".24"><path d="M712 441Q905 375 1277 561" stroke-width="17"/><path d="M710 482Q927 421 1280 606" stroke-width="7"/><path d="M707 517Q906 458 1280 638" stroke-width="23"/></g>
+<circle cx="849" cy="214" r="18" fill="#465468"/><path d="M834 223A18 18 0 0 1 859 199" fill="none" stroke="#abc1d7" stroke-opacity=".5" stroke-width="2"/>
+<path d="M0 0H1280V118C859 -17 434 -17 0 118Z" fill="url(#metal)"/>
+<path d="M0 118C434 -17 858 -17 1280 118" fill="none" stroke="#658092" stroke-width="5"/><path d="M0 112C434 -22 858 -22 1280 112" fill="none" stroke="#d7b784" stroke-opacity=".61"/>
+<path d="M0 99L101 72L30 578L0 613Z M1280 99L1185 72L1253 578L1280 613Z" fill="url(#metal)" stroke="#506779" stroke-width="1.5"/>
+<path d="M17 107L72 87L12 565M1263 107L1216 87L1271 565" fill="none" stroke="#99afbd" stroke-opacity=".38" stroke-width="2"/>
+<path d="M0 508Q640 680 1280 508V605Q640 695 0 605Z" fill="#7194ad" fill-opacity=".13"/>
+<path d="M0 512Q640 685 1280 512M0 526Q640 700 1280 526" fill="none" stroke="#608094" stroke-width="2" opacity=".68"/>
+<path d="M122 543V606M290 578V631M464 603V648M816 603V648M990 578V631M1158 543V606" stroke="#648092" stroke-opacity=".55" stroke-width="4"/>
+<path d="M0 584Q640 730 1280 584V720H0Z" fill="url(#metal)"/>
+<path d="M0 591Q640 738 1280 591M0 613Q640 749 1280 613M0 651Q640 769 1280 651" fill="none" stroke="#b89b72" stroke-opacity=".57" stroke-width="1.3"/>
+<path d="M262 637L126 720M446 661L390 720M834 661L890 720M1018 637L1154 720" fill="none" stroke="#516679" stroke-opacity=".62"/>
+<ellipse cx="640" cy="677" rx="107" ry="18" fill="#091522" stroke="#526c7b"/><ellipse cx="640" cy="673" rx="88" ry="12" fill="#284257" stroke="#789eac" stroke-opacity=".6"/>
+<g transform="translate(640 593)" fill="none" stroke="#9ad9e2"><circle r="28" opacity=".53"/><ellipse rx="49" ry="13" transform="rotate(-18)" opacity=".65"/><ellipse rx="27" ry="43" transform="rotate(28)" opacity=".42"/><circle cx="18" cy="-18" r="3" fill="#a5dfe9"/><circle cx="-42" cy="14" r="2" fill="#a5dfe9"/></g>
+<rect x="592" y="25" width="96" height="33" rx="6" fill="#0e1a27" stroke="#645a49"/><use href="#group" x="627" y="28" width="26" height="26"/>
+<rect x="70" y="76" width="1140" height="54" rx="11" fill="url(#thin)" stroke="#7193a6" stroke-opacity=".59"/><use href="#group" x="84" y="84" width="38" height="38"/><text x="132" y="98" fill="#d7b784" font-size="15" text-anchor="start">寰宇联合集团</text><text x="132" y="119" fill="#e5edf5" font-size="15" text-anchor="start">公共观星台</text><text x="1190" y="109" fill="#b1c4d3" font-size="15" text-anchor="end">群星之外，仍有人同行。</text><rect x="70" y="142" width="186" height="423" rx="11" fill="url(#thin)" stroke="#7193a6" stroke-opacity=".59"/><rect x="86" y="165" width="154" height="37" rx="8" fill="#1c3448" stroke="#58748a"/><text x="163" y="189" fill="#e5edf5" font-size="15" text-anchor="middle">入职认证</text><rect x="86" y="220" width="154" height="37" rx="8" fill="#285061" stroke="#76cadb"/><text x="163" y="244" fill="#e5edf5" font-size="15" text-anchor="middle">员工档案</text><rect x="86" y="275" width="154" height="37" rx="8" fill="#1c3448" stroke="#58748a"/><text x="163" y="299" fill="#e5edf5" font-size="15" text-anchor="middle">实操培训</text><rect x="86" y="330" width="154" height="37" rx="8" fill="#1c3448" stroke="#58748a"/><text x="163" y="354" fill="#e5edf5" font-size="15" text-anchor="middle">工程履历</text><rect x="86" y="385" width="154" height="37" rx="8" fill="#1c3448" stroke="#58748a"/><text x="163" y="409" fill="#e5edf5" font-size="15" text-anchor="middle">终端服务</text><rect x="273" y="142" width="937" height="426" rx="11" fill="url(#thin)" stroke="#7193a6" stroke-opacity=".59"/><text x="302" y="200" fill="#e5edf5" font-size="31" text-anchor="start">员工服务终端</text><text x="302" y="237" fill="#adc2d3" font-size="15" text-anchor="start">共享观星台中的独立工作区</text><rect x="302" y="276" width="523" height="239" rx="11" fill="url(#glass)" stroke="#7193a6" stroke-opacity=".59"/><text x="321" y="306" fill="#e5edf5" font-size="20" text-anchor="start">正文工作区</text><text x="321" y="330" fill="#adc2d3" font-size="15" text-anchor="start">按页面保留阅读位置与焦点</text><rect x="845" y="276" width="333" height="239" rx="11" fill="url(#glass)" stroke="#7193a6" stroke-opacity=".59"/><text x="864" y="306" fill="#e5edf5" font-size="20" text-anchor="start">上下文区域</text><text x="864" y="330" fill="#adc2d3" font-size="15" text-anchor="start">窄窗口移至正文或独立详情</text><rect x="70" y="584" width="132" height="37" rx="8" fill="#1c3448" stroke="#58748a"/><text x="136" y="608" fill="#e5edf5" font-size="15" text-anchor="middle">公共观星</text><rect x="213" y="584" width="132" height="37" rx="8" fill="#1c3448" stroke="#58748a"/><text x="279" y="608" fill="#e5edf5" font-size="15" text-anchor="middle">环境设置</text><rect x="1078" y="584" width="132" height="37" rx="8" fill="#1c3448" stroke="#58748a"/><text x="1144" y="608" fill="#e5edf5" font-size="15" text-anchor="middle">返回游戏</text>
+</g>
+</svg>

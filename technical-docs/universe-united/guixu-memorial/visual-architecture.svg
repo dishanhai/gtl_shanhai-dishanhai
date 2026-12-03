@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1080" viewBox="0 0 1440 1080" role="img" aria-labelledby="title description">
+  <title id="title">归墟纪念档案 · 响应式布局</title>
+  <desc id="description">封面、三栏工作区、标准阅读器、窄窗、星图、证据与沉浸阅读的布局线框</desc>
+  <defs>
+    <linearGradient id="space" x2="0" y2="1">
+      <stop stop-color="#080B12"/>
+      <stop offset="1" stop-color="#141019"/>
+    </linearGradient>
+    <style>
+      text{font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#E3E6ED}
+      .section{font-size:17px;fill:#85B8D1}
+      .label{font-size:15px}
+      .caption{font-size:13px;fill:#929DAD}
+      .history{fill:#C8A474}
+      .frame{fill:url(#space);stroke:#3a424e}
+      .surface{fill:#1B2330}
+      .rule{stroke:#3a424e;fill:none}
+      .text-line{fill:#929DAD;opacity:.47}
+    </style>
+  </defs>
+  <rect width="1440" height="1080" fill="#080B12"/>
+  <text x="48" y="53" font-size="30">归墟纪念档案</text>
+  <text x="49" y="82" class="caption">深空工程史馆 · 游戏界面布局线框</text>
+
+  <text x="48" y="126" class="section">封面</text>
+  <rect x="48" y="142" width="646" height="305" rx="5" class="frame"/>
+  <ellipse cx="209" cy="292" rx="109" ry="70" fill="#141019" stroke="#C8A474" stroke-dasharray="5 7"/>
+  <ellipse cx="533" cy="292" rx="100" ry="70" fill="#141019" stroke="#DCECF8" stroke-dasharray="5 7"/>
+  <text x="209" y="296" class="caption" text-anchor="middle">Kerr 黑洞渲染区</text>
+  <text x="533" y="296" class="caption" text-anchor="middle">白洞外流渲染区</text>
+  <rect x="273" y="205" width="196" height="165" fill="#080B12"/>
+  <g text-anchor="middle">
+    <text x="371" y="230" class="caption">空想技术中心 · 深空工程史馆</text>
+    <text x="371" y="266" font-size="24">归墟纪念档案</text>
+    <text x="371" y="286" font-size="10" fill="#85B8D1">GUIXU · MEMORIAL ARCHIVE</text>
+    <text x="371" y="311" class="caption history">档案状态</text>
+    <rect x="325" y="329" width="92" height="24" rx="3" fill="#304754"/>
+    <text x="371" y="346" class="caption">进入档案</text>
+  </g>
+
+  <text x="746" y="126" class="section">宽屏 · 逻辑宽度 ≥ 1200</text>
+  <rect x="746" y="142" width="646" height="305" rx="5" class="frame"/>
+  <text x="761" y="164" class="caption">归墟纪念档案</text>
+  <text x="1375" y="164" class="caption" text-anchor="end">返回　阅读　设置</text>
+  <rect x="761" y="179" width="108" height="224" class="surface"/>
+  <rect x="881" y="179" width="337" height="224" class="surface"/>
+  <rect x="1230" y="179" width="147" height="132" class="surface"/>
+  <g class="caption">
+    <text x="773" y="205" class="history">档案状态</text>
+    <text x="773" y="233">工程概览</text>
+    <text x="773" y="255" class="history">历史时间线</text>
+    <text x="773" y="277">参与记录</text>
+    <text x="773" y="299">档案证据</text>
+    <text x="773" y="321">工程致谢</text>
+    <text x="1242" y="204">X/Z 空间记录</text>
+    <text x="1242" y="293">打开全屏星图</text>
+    <text x="761" y="429">阅读历史</text>
+    <text x="957" y="429">上一页　下一页</text>
+  </g>
+  <path d="M766 243v15m139 13v104" stroke="#C8A474" stroke-width="2"/>
+  <text x="901" y="204" class="caption">查找记录　　最新记录　　最早记录</text>
+  <text x="901" y="241" font-size="25">历史时间线</text>
+  <path d="M1242 218h123v58h-123z m41 0v58m41-58v58m-82-29h123" class="rule"/>
+  <circle cx="1273" cy="254" r="4" fill="#85B8D1"/>
+  <circle cx="1338" cy="233" r="4" fill="#85B8D1"/>
+  <g class="caption">
+    <circle cx="905" cy="282" r="4" fill="#C8A474"/>
+    <text x="923" y="279" class="history">选中的历史事件</text>
+    <text x="923" y="301">类别、游戏刻、位置</text>
+    <text x="923" y="322" fill="#85B8D1">打开证据　定位星图</text>
+    <circle cx="905" cy="353" r="3" fill="#929DAD"/>
+    <text x="923" y="357">后续记录</text>
+  </g>
+
+  <text x="48" y="496" class="section">标准 · 900 至 1199</text>
+  <rect x="48" y="512" width="646" height="220" rx="5" class="frame"/>
+  <text x="62" y="534" class="caption">归墟纪念档案</text>
+  <text x="678" y="534" class="caption" text-anchor="end">返回　星图　阅读　设置</text>
+  <rect x="62" y="549" width="127" height="157" class="surface"/>
+  <rect x="201" y="549" width="478" height="157" class="surface"/>
+  <text x="76" y="575" class="caption">常驻章节目录</text>
+  <text x="225" y="585" font-size="23">工程概览</text>
+  <path d="M225 608h323v3H225zm0 17h290v3H225zm0 17h317v3H225z" class="text-line"/>
+  <text x="225" y="684" class="caption">工程历史　关联证据</text>
+
+  <text x="746" y="496" class="section">右侧证据 · 宽屏沿用空间栏</text>
+  <rect x="746" y="512" width="646" height="220" rx="5" class="frame"/>
+  <rect x="761" y="549" width="108" height="157" class="surface"/>
+  <rect x="881" y="549" width="337" height="157" class="surface"/>
+  <rect x="1230" y="549" width="147" height="157" fill="#202936"/>
+  <text x="901" y="585" font-size="23">历史时间线</text>
+  <path d="M901 608h203v3H901zm0 17h221v3H901zm0 17h167v3H901z" class="text-line"/>
+  <text x="1242" y="573" class="label">档案证据</text>
+  <text x="1242" y="600" class="caption">来源、游戏刻</text>
+  <text x="1242" y="621" class="caption">维度、空间坐标</text>
+  <text x="1242" y="642" class="caption">凭据与数据状态</text>
+  <text x="1242" y="687" class="caption">复制　原始事件</text>
+
+  <text x="48" y="779" class="section">窄窗 · 正文优先</text>
+  <text x="405" y="779" class="section">全屏星图 · 独立视口</text>
+  <text x="915" y="779" class="section">沉浸阅读 · 居中限定行宽</text>
+  <rect x="48" y="795" width="319" height="222" rx="5" class="frame"/>
+  <rect x="405" y="795" width="469" height="222" rx="5" class="frame"/>
+  <rect x="915" y="795" width="477" height="222" rx="5" class="frame"/>
+  <text x="63" y="822" class="caption">返回　目录　星图　阅读　设置</text>
+  <rect x="63" y="839" width="289" height="150" class="surface"/>
+  <text x="77" y="870" font-size="21">参与记录</text>
+  <path d="M77 893h238v3H77zm0 17h220v3H77zm0 17h207v3H77z" class="text-line"/>
+  <text x="421" y="822" class="caption">当前维度 · X/Z 平面</text>
+  <path d="M421 840h437v120H421z m109 0v120m109-120v120m109-120v120m-327-79h437m-437 39h437" class="rule"/>
+  <circle cx="509" cy="906" r="5" fill="#85B8D1"/>
+  <circle cx="710" cy="881" r="4" fill="#85B8D1"/>
+  <circle cx="710" cy="881" r="9" fill="none" stroke="#C8A474"/>
+  <text x="421" y="989" class="caption">切换维度　查找记录　原始事件　证据　复位</text>
+  <rect x="1012" y="839" width="284" height="150" class="surface"/>
+  <text x="1030" y="876" font-size="21">工程致谢</text>
+  <path d="M1030 902h239v3h-239zm0 17h201v3h-201zm0 17h227v3h-227z" class="text-line"/>
+  <text x="930" y="822" class="caption">返回　阅读　设置</text>
+</svg>

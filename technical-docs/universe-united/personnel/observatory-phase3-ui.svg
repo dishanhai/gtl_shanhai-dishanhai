@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1008 380" role="img" aria-labelledby="title">
+  <title id="title">深空公共观测设施三种模式的控件与焦点</title>
+  <defs>
+    <linearGradient id="background" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#080f1b"/><stop offset="1" stop-color="#182438"/>
+    </linearGradient>
+    <g id="window">
+      <rect width="320" height="236" fill="url(#background)" rx="14"/>
+      <path d="M4 67C82 15 238 15 316 67M2 181q158 57 316 0" fill="none" stroke="#344257" stroke-width="7"/>
+      <circle cx="230" cy="110" r="50" fill="#b5cbdb"/>
+      <ellipse cx="230" cy="110" rx="75" ry="18" transform="rotate(19 230 110)" fill="none" stroke="#b6a889" stroke-width="6"/>
+      <ellipse cx="160" cy="205" rx="31" ry="8" fill="#3a4a5b"/>
+    </g>
+    <g id="projection">
+      <circle cx="160" cy="173" r="13" fill="#63a0c4" fill-opacity=".4"/>
+      <ellipse cx="160" cy="173" rx="21" ry="5" fill="none" stroke="#70a9cb" transform="rotate(21 160 173)"/>
+    </g>
+    <g id="controls">
+      <rect x="12" y="208" width="58" height="20" rx="4" fill="#152632" stroke="#537f90"/>
+      <rect x="75" y="208" width="42" height="20" rx="4" fill="#152632"/>
+      <rect x="122" y="208" width="41" height="20" rx="4" fill="#152632"/>
+      <rect x="227" y="208" width="81" height="20" rx="4" fill="#152632"/>
+      <g fill="#d5e4eb" font-size="10"><text x="19" y="221">模式 M</text><text x="85" y="221">档案</text>
+        <text x="129" y="221">投影 P</text><text x="235" y="221">返回 Esc</text></g>
+    </g>
+  </defs>
+  <rect width="1008" height="380" fill="#101822"/>
+  <g font-family="sans-serif">
+    <g transform="translate(8 73)">
+      <use href="#window"/><use href="#projection"/><use href="#controls"/>
+      <text x="18" y="111" fill="#d8e5ed" font-size="13">群星之外，仍有人同行。</text>
+    </g>
+    <g transform="translate(344 73)">
+      <use href="#window"/><use href="#projection"/><use href="#controls"/>
+      <rect x="26" y="57" width="122" height="62" fill="#14212d" stroke="#88a7b7" fill-opacity=".89" rx="4"/>
+      <path d="M32 64v47m133-8h15m-7-7v14m107-7h15m-8-7v14" stroke="#7dadc8"/>
+      <g fill="#e1eaf1" font-size="10"><text x="38" y="74">观测目标</text><text x="38" y="90">窗口坐标</text>
+        <text x="38" y="106">光谱档案与观测模型</text></g>
+    </g>
+    <g transform="translate(680 73)"><use href="#window"/></g>
+    <g fill="#e5edf4" font-size="19"><text x="8" y="50">自然观景</text><text x="344" y="50">科学观测</text>
+      <text x="680" y="50">静默沉浸</text></g>
+    <g fill="#a5bfcd" font-size="14"><text x="8" y="341">保留寄语和基础控件</text>
+      <text x="344" y="341">窗口标记对应当前天体</text><text x="680" y="341">按 M 或点击恢复观景控件</text></g>
+  </g>
+</svg>

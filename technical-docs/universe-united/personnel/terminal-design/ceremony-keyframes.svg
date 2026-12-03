@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 590" role="img" aria-labelledby="title">
+  <title id="title">入职认证关键帧示意</title>
+  <defs>
+    <linearGradient id="credential">
+      <stop stop-color="#203c4c" />
+      <stop offset="1" stop-color="#101c29" />
+    </linearGradient>
+  </defs>
+  <g font-family="Microsoft YaHei UI, Noto Sans CJK SC, sans-serif">
+    <rect x="0" y="0" width="960" height="590" rx="0" fill="#080f19" stroke="#080f19" />
+    <text x="36" y="42" fill="#66dde1" font-size="24">凭证签发</text>
+    <rect x="36" y="58" width="207" height="123" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="48" y="80" fill="#e5eff7" font-size="14">待签发轮廓</text>
+    <circle cx="138" cy="130" r="27" fill="none" stroke="#a1b8ca" opacity=".6" />
+    <ellipse cx="138" cy="130" rx="37" ry="11.61" fill="none" stroke="#a1b8ca" opacity=".7" transform="rotate(-28 138 130)" />
+    <path d="M131 130h14m-7 -7v14" stroke="#a1b8ca" />
+    <rect x="261" y="58" width="207" height="123" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="273" y="80" fill="#e5eff7" font-size="14">已提交 · 等待服务端</text>
+    <circle cx="363" cy="130" r="25" fill="none" stroke="#a1b8ca" opacity=".6" />
+    <ellipse cx="363" cy="130" rx="35" ry="10.75" fill="none" stroke="#a1b8ca" opacity=".7" transform="rotate(-28 363 130)" />
+    <path d="M356 130h14m-7 -7v14" stroke="#a1b8ca" />
+    <rect x="486" y="58" width="207" height="123" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="498" y="80" fill="#e5eff7" font-size="14">签发回执 · 印章描绘</text>
+    <circle cx="588" cy="130" r="23" fill="none" stroke="#c5af78" opacity=".6" />
+    <ellipse cx="588" cy="130" rx="33" ry="9.89" fill="none" stroke="#c5af78" opacity=".7" transform="rotate(-28 588 130)" />
+    <path d="M581 130h14m-7 -7v14" stroke="#c5af78" />
+    <rect x="711" y="58" width="207" height="123" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="723" y="80" fill="#e5eff7" font-size="14">凭证展开 · 编号可复制</text>
+    <circle cx="813" cy="130" r="21" fill="none" stroke="#c5af78" opacity=".6" />
+    <ellipse cx="813" cy="130" rx="31" ry="9.03" fill="none" stroke="#c5af78" opacity=".7" transform="rotate(-28 813 130)" />
+    <path d="M806 130h14m-7 -7v14" stroke="#c5af78" />
+    <text x="36" y="219" fill="#66dde1" font-size="24">终端初始化</text>
+    <rect x="36" y="235" width="207" height="123" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="48" y="257" fill="#e5eff7" font-size="14">服务探测</text>
+    <circle cx="138" cy="307" r="27" fill="none" stroke="#a1b8ca" opacity=".6" />
+    <ellipse cx="138" cy="307" rx="37" ry="11.61" fill="none" stroke="#a1b8ca" opacity=".7" transform="rotate(-28 138 307)" />
+    <path d="M131 307h14m-7 -7v14" stroke="#a1b8ca" />
+    <rect x="261" y="235" width="207" height="123" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="273" y="257" fill="#e5eff7" font-size="14">检查档案写入</text>
+    <circle cx="363" cy="307" r="25" fill="none" stroke="#a1b8ca" opacity=".6" />
+    <ellipse cx="363" cy="307" rx="35" ry="10.75" fill="none" stroke="#a1b8ca" opacity=".7" transform="rotate(-28 363 307)" />
+    <path d="M356 307h14m-7 -7v14" stroke="#a1b8ca" />
+    <rect x="486" y="235" width="207" height="123" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="498" y="257" fill="#e5eff7" font-size="14">服务端确认</text>
+    <circle cx="588" cy="307" r="23" fill="none" stroke="#c5af78" opacity=".6" />
+    <ellipse cx="588" cy="307" rx="33" ry="9.89" fill="none" stroke="#c5af78" opacity=".7" transform="rotate(-28 588 307)" />
+    <path d="M581 307h14m-7 -7v14" stroke="#c5af78" />
+    <rect x="711" y="235" width="207" height="123" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="723" y="257" fill="#e5eff7" font-size="14">各模块显示实际可用性</text>
+    <circle cx="813" cy="307" r="21" fill="none" stroke="#c5af78" opacity=".6" />
+    <ellipse cx="813" cy="307" rx="31" ry="9.03" fill="none" stroke="#c5af78" opacity=".7" transform="rotate(-28 813 307)" />
+    <path d="M806 307h14m-7 -7v14" stroke="#c5af78" />
+    <text x="36" y="396" fill="#66dde1" font-size="24">入职完成</text>
+    <rect x="36" y="412" width="207" height="123" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="48" y="434" fill="#e5eff7" font-size="14">接收结业回执</text>
+    <circle cx="138" cy="484" r="27" fill="none" stroke="#a1b8ca" opacity=".6" />
+    <ellipse cx="138" cy="484" rx="37" ry="11.61" fill="none" stroke="#a1b8ca" opacity=".7" transform="rotate(-28 138 484)" />
+    <path d="M131 484h14m-7 -7v14" stroke="#a1b8ca" />
+    <rect x="261" y="412" width="207" height="123" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="273" y="434" fill="#e5eff7" font-size="14">六个阶段连通</text>
+    <circle cx="363" cy="484" r="25" fill="none" stroke="#a1b8ca" opacity=".6" />
+    <ellipse cx="363" cy="484" rx="35" ry="10.75" fill="none" stroke="#a1b8ca" opacity=".7" transform="rotate(-28 363 484)" />
+    <path d="M356 484h14m-7 -7v14" stroke="#a1b8ca" />
+    <rect x="486" y="412" width="207" height="123" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="498" y="434" fill="#e5eff7" font-size="14">徽记与凭证出现</text>
+    <circle cx="588" cy="484" r="23" fill="none" stroke="#c5af78" opacity=".6" />
+    <ellipse cx="588" cy="484" rx="33" ry="9.89" fill="none" stroke="#c5af78" opacity=".7" transform="rotate(-28 588 484)" />
+    <path d="M581 484h14m-7 -7v14" stroke="#c5af78" />
+    <rect x="711" y="412" width="207" height="123" rx="10" fill="#142532" stroke="#2b4655" />
+    <text x="723" y="434" fill="#e5eff7" font-size="14">选择后续入口</text>
+    <circle cx="813" cy="484" r="21" fill="none" stroke="#c5af78" opacity=".6" />
+    <ellipse cx="813" cy="484" rx="31" ry="9.03" fill="none" stroke="#c5af78" opacity=".7" transform="rotate(-28 813 484)" />
+    <path d="M806 484h14m-7 -7v14" stroke="#c5af78" />
+  </g>
+</svg>

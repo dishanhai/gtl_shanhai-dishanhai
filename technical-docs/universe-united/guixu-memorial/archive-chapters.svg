@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="876" viewBox="0 0 1480 876" role="img" aria-labelledby="title description">
+<title id="title">归墟纪念档案 · 章节与证据</title><desc id="description">五个主要章节、证据侧栏和深空星图。</desc>
+<defs>
+  <linearGradient id="space" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#080c14"/><stop offset="1" stop-color="#101a2b"/></linearGradient>
+  <radialGradient id="dust"><stop stop-color="#5c5278" stop-opacity=".30"/><stop offset="1" stop-color="#21394c" stop-opacity="0"/></radialGradient>
+  <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#263247" stop-opacity=".95"/><stop offset="1" stop-color="#121a28" stop-opacity=".96"/></linearGradient>
+  <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#8295b0" stroke-opacity=".17"/></pattern>
+  <pattern id="stars" width="181" height="131" patternUnits="userSpaceOnUse" fill="#c4cee1" fill-opacity=".56"><circle cx="8" cy="9" r=".6"/><circle cx="33" cy="74" r=".8"/><circle cx="77" cy="24" r="1"/><circle cx="118" cy="85" r=".6"/><circle cx="160" cy="56" r=".7"/><circle cx="55" cy="121" r=".55"/><circle cx="144" cy="10" r=".5"/><circle cx="104" cy="113" r="1.1"/></pattern>
+  <g id="field"><rect width="700" height="400" rx="10" fill="url(#space)"/><rect width="700" height="400" rx="10" fill="url(#stars)"/><ellipse cx="416" cy="174" rx="298" ry="149" transform="rotate(-15 416 174)" fill="url(#dust)"/></g>
+  <g id="orbit" fill="none" stroke="#aca0c1" stroke-opacity=".36"><ellipse rx="110" ry="39" transform="rotate(-24)"/><ellipse rx="104" ry="32" transform="rotate(-24)"/><ellipse rx="91" ry="25" transform="rotate(-24)"/><ellipse rx="133" ry="58" stroke="#82b7cb" stroke-opacity=".23" transform="rotate(15)"/><circle r="54" stroke-dasharray="2 7"/><path d="M-141 0H141M0-75V75" stroke-opacity=".18"/></g>
+  <style>
+    text{font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#e7eaf2;font-size:15px}
+    .sheet{fill:#080c14;stroke:#344153}.panel{fill:url(#glass);stroke:#344153}.paper{fill:#131c29;stroke:#344153}.drawer{fill:#202a39;stroke:#65718a}
+    .board{font-size:32px;font-weight:650;letter-spacing:1px}.display{font-size:34px;font-weight:600;letter-spacing:2px}.heading{font-size:23px;font-weight:600}
+    .body{font-size:16px}.small{font-size:12px;fill:#e7eaf2}.muted,.legend{font-size:13px;fill:#abb5c6}.legend{letter-spacing:1px}
+    .gold{fill:#c3aa80}.cyan{fill:#9bcddd}.accent{fill:#c6bce2}.warning{fill:#e3bd9e}.white{fill:#fff}
+    .rule{stroke:#48556a}.vertical{stroke:#b7acd6;stroke-width:2}.button{fill:#202a39;stroke:#56647a}
+    .selected{fill:#2c2a40;stroke:#665b82}.focus{fill:#2c2a40;stroke:#ddd2f5;stroke-width:2}.hover{fill:#344155;stroke:#8c9ab0}.pressed{fill:#111826;stroke:#665b82}
+    .contrast{fill:#000;stroke:#fff}.contrastFocus{fill:#000;stroke:#ffe0a0;stroke-width:2}.data{fill:#a0cfe0}
+  </style>
+</defs>
+<rect width="1480" height="876" fill="#090d16"/>
+<text x="32" y="52" class="board">归墟纪念档案 · 章节与证据</text>
+<text x="32" y="79" class="legend">视觉稿 · 所有记录与界面读数均为设计占位</text>
+<text x="32" y="117" class="legend">05  工程概览</text>
+<g transform="translate(32 130)">
+<rect x="0" y="0" width="450" height="300" rx="10" class="sheet"/>
+<text x="20" y="37" class="heading">工程概览</text>
+<text x="20" y="64" class="muted">工程背景 / 当前记录 / 相关知识</text>
+<line x1="20" y1="77" x2="430" y2="77" class="rule"/>
+<text x="20" y="111" class="accent">工程背景</text>
+<text x="20" y="139" class="body">归墟是对未知边界的一次提问。</text>
+<text x="20" y="163" class="body">工程背景属于史馆叙事。</text>
+<text x="20" y="205" class="accent">当前记录</text>
+<text x="20" y="231" class="small">最近记录时间与数量随档案读取。</text>
+<text x="20" y="251" class="small">未查到的档案编号保持空缺。</text>
+<rect x="20" y="263" width="121" height="28" rx="5" class="button"/>
+<text x="30" y="282" class="small">阅读相关知识</text>
+</g>
+<text x="515" y="117" class="legend">06  历史时间线</text>
+<g transform="translate(515 130)">
+<rect x="0" y="0" width="450" height="300" rx="10" class="sheet"/>
+<text x="20" y="37" class="heading">历史时间线</text>
+<text x="20" y="64" class="muted">主世界游戏刻</text>
+<line x1="20" y1="77" x2="430" y2="77" class="rule"/>
+<rect x="20" y="91" width="110" height="28" rx="5" class="button"/>
+<text x="30" y="110" class="small">全部阶段</text>
+<rect x="305" y="91" width="125" height="28" rx="5" class="button"/>
+<text x="315" y="110" class="small">定位最新记录</text>
+<line x1="29" y1="134" x2="29" y2="272" class="vertical"/>
+<circle cx="29" cy="150" r="4" fill="#c3aa80"/><circle cx="29" cy="236" r="4" fill="#b7acd6"/>
+<text x="48" y="154" class="gold">第 120 刻 · 示例记录</text>
+<text x="48" y="180" class="small">真实运行时以已保存的事件标题为准。</text>
+<text x="48" y="198" class="small">展开后显示来源、时间和凭据入口。</text>
+<text x="48" y="241" class="accent">第 100 刻 · 示例记录</text>
+<rect x="316" y="249" width="114" height="28" rx="5" class="focus"/>
+<text x="326" y="268" class="small">查看关联证据</text>
+</g>
+<text x="998" y="117" class="legend">07  参与记录</text>
+<g transform="translate(998 130)">
+<rect x="0" y="0" width="450" height="300" rx="10" class="sheet"/>
+<text x="20" y="37" class="heading">参与记录</text>
+<text x="20" y="64" class="muted">当前访问者的可追溯操作</text>
+<line x1="20" y1="77" x2="430" y2="77" class="rule"/>
+<text x="20" y="111" class="accent">直接操作</text>
+<text x="20" y="139" class="body">玩家名称占位</text>
+<text x="20" y="163" class="body">第 120 刻 · 示例操作</text>
+<line x1="20" y1="177" x2="430" y2="177" class="rule"/>
+<text x="20" y="205" class="small">每一份真实留下的记录，</text>
+<text x="20" y="225" class="small">都是这段历史的一部分。</text>
+<rect x="20" y="258" width="135" height="28" rx="5" class="button"/>
+<text x="30" y="277" class="small">查阅本条证据</text>
+</g>
+<text x="32" y="522" class="legend">08  档案证据 · 详情侧栏</text>
+<g transform="translate(32 535)">
+<rect x="0" y="0" width="450" height="300" rx="10" class="sheet"/>
+<text x="20" y="37" class="heading">档案证据</text>
+<text x="20" y="64" class="muted">打开详情后保留正文阅读位置</text>
+<line x1="20" y1="77" x2="430" y2="77" class="rule"/>
+<text x="20" y="112" class="accent">源记录</text>
+<text x="20" y="141" class="body">第 120 刻</text>
+<text x="20" y="165" class="body">示例记录</text>
+<rect x="20" y="194" width="115" height="28" rx="5" class="focus"/>
+<text x="30" y="213" class="small">打开证据</text>
+<rect x="173" y="89" width="256" height="191" rx="10" class="drawer"/>
+<text x="189" y="114" class="accent">证据详情</text>
+<text x="189" y="138" class="small">记录序号 · 示例</text>
+<text x="189" y="159" class="small">来源 · 持久化事件</text>
+<text x="189" y="180" class="small">时间 · 主世界游戏刻</text>
+<text x="189" y="201" class="small">版本与核验依据 · 随记录显示</text>
+<rect x="189" y="236" width="66" height="28" rx="5" class="button"/>
+<text x="199" y="255" class="small">关闭</text>
+</g>
+<text x="515" y="522" class="legend">09  深空星图 · 空间辅助</text>
+<g transform="translate(515 535)">
+<rect x="0" y="0" width="450" height="300" rx="10" class="sheet"/>
+<text x="20" y="37" class="heading">深空星图</text>
+<text x="20" y="64" class="muted">没有可信坐标时显示概念空间示意</text>
+<line x1="20" y1="77" x2="430" y2="77" class="rule"/>
+<rect x="20" y="91" width="410" height="145" rx="7" fill="url(#grid)"/>
+<use href="#orbit" transform="translate(223 164) scale(0.85)"/>
+<circle cx="246" cy="147" r="4" class="data"/>
+<rect x="260" y="117" width="149" height="36" rx="4" class="drawer"/>
+<text x="270" y="140" class="small">可定位记录 · 示例</text>
+<rect x="20" y="250" width="52" height="28" rx="5" class="button"/>
+<text x="30" y="269" class="small">缩小</text>
+<rect x="80" y="250" width="52" height="28" rx="5" class="button"/>
+<text x="90" y="269" class="small">放大</text>
+<rect x="140" y="250" width="52" height="28" rx="5" class="button"/>
+<text x="150" y="269" class="small">复位</text>
+<text x="204" y="269" class="muted">移动或缩放仅作用于星图</text>
+</g>
+<text x="998" y="522" class="legend">10  工程致谢</text>
+<g transform="translate(998 535)">
+<rect x="0" y="0" width="450" height="300" rx="10" class="sheet"/>
+<text x="20" y="37" class="heading">工程致谢</text>
+<text x="20" y="64" class="muted">寰宇联合集团 · 深空工程史馆</text>
+<line x1="20" y1="77" x2="430" y2="77" class="rule"/>
+<text x="20" y="117" class="body">感谢你在此停留，员工。</text>
+<text x="20" y="146" class="body">愿后来者能够从我们留下的记录中，</text>
+<text x="20" y="175" class="body">找到继续前行的理由。</text>
+<line x1="20" y1="214" x2="430" y2="214" class="rule"/>
+<rect x="20" y="244" width="121" height="28" rx="5" class="button"/>
+<text x="30" y="263" class="small">此处留给未来</text>
+</g>
+</svg>

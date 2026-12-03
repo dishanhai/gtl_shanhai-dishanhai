@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1216" height="926" viewBox="0 0 1216 926" role="img" aria-labelledby="title desc">
+  <title id="title">归墟纪念档案界面线框</title>
+  <desc id="desc">宽屏三栏、窄窗正文和抽屉、高对比阅读，以及键盘和访问生命周期。</desc>
+  <defs>
+    <style>
+      text{font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#e0e2e5;font-size:13px}
+      .title{font-size:19px;font-weight:bold}.muted{fill:#a9afb8}.gold{fill:#d5be8a}.major{fill:#fff}
+      .sheet{fill:#17191d;stroke:#4b5059}.surface{fill:#111318}.control{fill:#23262d;stroke:#5c626d}
+      .focus{fill:#27231b;stroke:#d5be8a;stroke-width:2}.line{fill:#646973}.star{fill:#bac3d3}
+      .hc{fill:#000;stroke:#fff}.hcFocus{fill:#000;stroke:#ffe0a0;stroke-width:2}.arrow{fill:none;stroke:#d5be8a}
+    </style>
+    <g id="stars" class="star">
+      <circle cx="14" cy="63" r="1"/><circle cx="34" cy="22" r="1"/><circle cx="62" cy="75" r="1.5"/>
+      <circle cx="84" cy="39" r="1"/><circle cx="107" cy="16" r="1"/><circle cx="115" cy="98" r="1"/>
+      <circle cx="141" cy="57" r="1"/><circle cx="172" cy="91" r="1.5"/><circle cx="193" cy="26" r="1"/>
+    </g>
+  </defs>
+  <rect width="1216" height="926" fill="#0b0c0e"/>
+  <text x="28" y="36" class="title">宽屏 · 目录 / 空间 / 阅读</text>
+  <g transform="translate(28 52)">
+    <rect width="1160" height="364" class="sheet"/>
+    <text x="16" y="28" class="title">归墟纪念档案</text><text x="16" y="51" class="muted">寰宇联合集团·深空工程史馆</text>
+    <rect x="12" y="65" width="220" height="244" class="surface"/>
+    <rect x="242" y="65" width="339" height="244" class="surface"/>
+    <rect x="591" y="65" width="557" height="244" class="surface"/>
+    <text x="26" y="91" class="gold">未归档</text>
+    <rect x="22" y="103" width="199" height="27" class="focus"/><text x="33" y="121">工程概览</text>
+    <text x="33" y="150">历史时间线</text><text x="33" y="179">参与记录</text>
+    <text x="33" y="208">档案证据</text><text x="33" y="237">工程致谢</text>
+    <text x="256" y="91" class="muted">装饰星空</text><use href="#stars" x="276" y="124"/>
+    <text x="608" y="91" class="title">工程概览</text>
+    <text x="608" y="120">工程名称、最近有记录的阶段、归档状态</text>
+    <rect x="608" y="145" width="358" height="3" class="line"/><rect x="608" y="163" width="295" height="3" class="line"/>
+    <rect x="608" y="192" width="289" height="3" class="line"/><rect x="608" y="210" width="402" height="3" class="line"/>
+    <rect x="1137" y="94" width="3" height="60" fill="#d5be8a"/>
+    <rect x="12" y="322" width="155" height="30" class="control"/><text x="24" y="342">返回 / 上一章</text>
+    <rect x="180" y="322" width="146" height="30" class="control"/><text x="192" y="342">下一章 / 定位</text>
+    <text x="602" y="342" class="muted">分页</text><text x="977" y="342" class="muted">静音 · 跳过开场</text>
+  </g>
+  <text x="28" y="455" class="title">窄窗 · 正文优先</text><text x="426" y="455" class="title">窄窗 · 目录抽屉</text>
+  <text x="824" y="455" class="title">高对比 · 显式焦点</text>
+  <g transform="translate(28 470)">
+    <rect width="365" height="285" class="sheet"/><text x="12" y="24" class="title">归墟纪念档案</text>
+    <rect x="10" y="38" width="78" height="24" class="control"/><text x="22" y="55">目录</text>
+    <rect x="96" y="38" width="92" height="24" class="control"/><text x="108" y="55">展开星图</text>
+    <rect x="10" y="70" width="345" height="169" class="surface"/>
+    <text x="22" y="93" class="gold">历史时间线 · 未归档</text>
+    <rect x="22" y="114" width="256" height="3" class="line"/><rect x="22" y="134" width="188" height="3" class="line"/>
+    <rect x="22" y="161" width="232" height="3" class="line"/><rect x="22" y="181" width="177" height="3" class="line"/>
+    <text x="15" y="264">返回</text><text x="97" y="264">上一页</text><text x="182" y="264">下一页</text><text x="276" y="264">静音</text>
+  </g>
+  <g transform="translate(426 470)">
+    <rect width="365" height="285" class="sheet"/><text x="12" y="24" class="title">归墟纪念档案</text>
+    <rect x="10" y="38" width="78" height="24" class="control"/><text x="22" y="55">收起目录</text>
+    <rect x="10" y="70" width="345" height="169" class="surface"/>
+    <text x="22" y="91">工程概览</text><rect x="16" y="100" width="330" height="25" class="focus"/>
+    <text x="24" y="117">历史时间线 · 当前位置</text><text x="22" y="145">参与记录</text>
+    <text x="22" y="173">档案证据</text><text x="22" y="201">工程致谢</text>
+    <text x="15" y="264">Esc 收起目录</text>
+  </g>
+  <g transform="translate(824 470)">
+    <rect width="364" height="285" class="hc"/><text x="12" y="24" class="title major">归墟纪念档案</text>
+    <rect x="10" y="38" width="78" height="24" class="hc"/><text x="22" y="55" class="major">目录</text>
+    <rect x="10" y="70" width="344" height="169" class="hc"/>
+    <text x="22" y="94" class="major">档案证据</text><text x="22" y="121" class="major">数据不可用 · 无持久化记录</text>
+    <text x="22" y="149" class="major">部分记录暂不可考。</text>
+    <rect x="10" y="247" width="89" height="27" class="hcFocus"/><text x="22" y="266" class="major">返回</text>
+  </g>
+  <text x="28" y="794" class="title">访问与键盘</text>
+  <g transform="translate(28 809)">
+    <rect width="1160" height="88" class="sheet"/>
+    <text x="16" y="25">终端 / 知识中枢 → 档案开场（可跳过）→ 阅读 ↔ 目录 / 星图 → 返回原界面</text>
+    <text x="16" y="49" class="muted">Tab / Shift+Tab 移动焦点　·　Enter 确认　·　↑ / ↓ 选择章节　·　PageUp / PageDown 滚动正文</text>
+    <text x="16" y="73" class="muted">Esc 跳过开场、关闭抽屉、返回原界面　·　历史导航保存章节、页码和位置　·　静音立即停止</text>
+  </g>
+</svg>

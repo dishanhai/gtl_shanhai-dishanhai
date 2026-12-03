@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 664" role="img" aria-labelledby="title desc">
+  <title id="title">归墟工程终端材质与交互状态</title>
+  <desc id="desc">共用烟晶玻璃主题的十二种语义材质，以及按钮和凹陷槽位状态示例。</desc>
+  <defs>
+    <style>
+      text { font-family: 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif; fill: #dce7f5 }
+      .title { font-size: 28px; font-weight: 700 }
+      .caption { font-size: 16px; font-weight: 700 }
+      .note { font-size: 13px; fill: #a0b6cc }
+      .card { stroke: #49647d; stroke-width: 1 }
+    </style>
+    <radialGradient id="deep" cx="68%" r="60%"><stop stop-color="#263954"/><stop offset="1" stop-color="#0b101a"/></radialGradient>
+    <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#243448"/><stop offset="1" stop-color="#182333"/></linearGradient>
+    <linearGradient id="smoke" x2="0" y2="1"><stop stop-color="#374e65"/><stop offset="1" stop-color="#22344a" stop-opacity=".72"/></linearGradient>
+  </defs>
+  <rect width="1040" height="664" fill="#0b101a"/>
+  <text x="28" y="47" class="title">材质与控件状态</text>
+  <text x="28" y="72" class="note">基准色板　／　烟晶玻璃主题可覆盖色彩、文字、边缘与透明度</text>
+  <g transform="translate(28 102)">
+    <rect class="card" width="229" height="94" rx="12" fill="url(#deep)"/>
+    <ellipse cx="170" cy="43" rx="43" ry="12" fill="#0b101a" stroke="#78cfe4" stroke-opacity=".24" transform="rotate(-15 170 43)"/>
+    <text x="13" y="25" class="caption">深空背景</text><text x="13" y="76" class="note">#0B101A</text>
+    <rect class="card" x="251" width="229" height="94" rx="12" fill="url(#metal)"/>
+    <text x="264" y="25" class="caption">钛黑外框</text><text x="264" y="76" class="note">#182333 · R12</text>
+    <rect class="card" x="502" width="229" height="94" rx="8" fill="url(#smoke)"/>
+    <text x="515" y="25" class="caption">烟晶玻璃</text><text x="515" y="76" class="note">#22344A · R8</text>
+    <rect class="card" x="753" width="229" height="94" rx="8" fill="#19293a"/>
+    <text x="766" y="25" class="caption">遥测卡片</text><text x="766" y="76" class="note">#19293A · R8</text>
+  </g>
+  <g transform="translate(28 213)">
+    <rect class="card" width="229" height="94" rx="8" fill="#2a263e" style="stroke:#a393d6"/>
+    <text x="13" y="25" class="caption">档案</text><text x="13" y="76" class="note">#A393D6 · 纪念与历史</text>
+    <rect class="card" x="251" width="229" height="94" rx="8" fill="#172232"/>
+    <text x="264" y="25" class="caption">浮层</text><text x="264" y="76" class="note">弹窗、设置与提示</text>
+    <rect class="card" x="502" width="229" height="94" rx="6" fill="#3b2831" style="stroke:#f0a88b"/>
+    <text x="515" y="25" class="caption">异常</text><text x="515" y="76" class="note">#F0A88B · 状态或放置受阻</text>
+    <rect class="card" x="753" width="229" height="94" rx="4" fill="#0e1825"/>
+    <text x="766" y="25" class="caption">凹陷槽位</text><text x="766" y="76" class="note">原生物品绘制与容器输入</text>
+  </g>
+  <text x="28" y="348" class="caption">同一控件轮廓 · R6</text>
+  <g transform="translate(28 372)">
+    <rect class="card" width="146" height="63" rx="6" fill="#1c2b3d"/><text x="14" y="37">默认</text>
+    <rect x="167" width="146" height="63" rx="6" fill="#2a4358" stroke="#6ab3c8"/><path d="M177 2h62" stroke="#78cfe4" stroke-opacity=".35"/><text x="181" y="37">悬停</text>
+    <rect x="334" width="146" height="63" rx="6" fill="#172434" stroke="#58738c"/><path d="M345 3h123" stroke="#0b101a" stroke-width="2"/><text x="348" y="39">按压</text>
+    <rect x="501" width="146" height="63" rx="6" fill="#244457" stroke="#78cfe4"/><path d="M505 14v33" stroke="#78cfe4" stroke-width="2"/><text x="515" y="37">选中</text>
+    <rect x="668" width="146" height="63" rx="6" fill="#141d2a" stroke="#2c3a4b"/><text x="682" y="37" class="note">禁用</text>
+    <rect x="835" width="146" height="63" rx="6" fill="#1c2b3d" stroke="#78cfe4" stroke-width="2"/><text x="849" y="37">键盘焦点</text>
+  </g>
+  <text x="28" y="485" class="caption">物品放置反馈 · R4</text>
+  <g transform="translate(28 508)">
+    <rect class="card" width="54" height="54" rx="4" fill="#0e1825"/><text x="68" y="33">空槽</text>
+    <rect x="251" width="54" height="54" rx="4" fill="#0e1825" stroke="#78cfe4"/><text x="319" y="33">允许放置</text>
+    <rect x="502" width="54" height="54" rx="4" fill="#0e1825" stroke="#f0a88b"/><text x="570" y="33">拒绝放置</text>
+    <rect x="753" width="229" height="54" rx="8" fill="#2a263e" stroke="#a393d6"/><text x="768" y="33">归墟纪念档案入口</text>
+  </g>
+  <path d="M28 600H1010" stroke="#354b63"/>
+  <text x="28" y="627" class="note">主文字 #DCE7F5　　次级文字 #92A8BD　　视界青 #78CFE4　　档案紫 #A393D6</text>
+</svg>

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 228" role="img" aria-label="ARCHIVE 摘星者工程档案" font-family="Inter, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+  <title>ARCHIVE 摘星者工程档案</title>
+  <defs>
+    <radialGradient id="light">
+      <stop offset="0" stop-color="#ffd080" stop-opacity=".24"/>
+      <stop offset=".57" stop-color="#8f6cd5" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#8f6cd5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="star" cx=".36" cy=".34" r=".65">
+      <stop offset="0" stop-color="#fff6ce"/>
+      <stop offset=".65" stop-color="#ffd080"/>
+      <stop offset="1" stop-color="#db8c46"/>
+    </radialGradient>
+  </defs>
+  <path d="M17 7H343L353 17V206L343 216H17L7 206V17Z" transform="translate(2 3)" fill="#010711" fill-opacity=".75"/>
+  <path d="M17 7H343L353 17V206L343 216H17L7 206V17Z" fill="#0a0c19"/>
+  <path d="M17 9H342L351 18V205L342 214H18L9 205V18Z" fill="none" stroke="#9879c3"/>
+  <path d="M42 13H318M13 44V186M42 210H318M347 44V186" fill="none" stroke="#866146"/>
+  <path d="M11 40V21L22 10H49M349 183V202L338 213H311" fill="none" stroke="#ffd080" stroke-width="1.4"/>
+  <path d="M169 16v4m5-4v3m5-3v5m5-5v3m5-3v4" fill="none" stroke="#b68d60"/>
+  <image x="24" y="22" width="16" height="16" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIGZpbGw9IiMxODI0MzUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+DQogIDxnIGlkPSJjZW50cmFsX2F4aXMiPg0KICAgIDxwYXRoIGQ9Ik01MTIgODUgNTUyIDEzMCA1MTIgMTc0IDQ3MiAxMzBaIE01MTIgOTM5IDQ3MiA4OTQgNTEyIDg1MCA1NTIgODk0WiIvPg0KICA8L2c+DQogIDxnIGlkPSJvdXRlcl9mcmFtZSI+DQogICAgPHBhdGggZD0iTTE1Ny45MTEgNDM2LjczNiBBMzYyIDM2MiAwIDAgMSA0MzYuNzM2IDE1Ny45MTEgTDQ1MS4wODIgMjI1LjQwMyBBMjkzIDI5MyAwIDAgMCAyMjUuNDAzIDQ1MS4wODIgWiBNNTg3LjI2NCAxNTcuOTExIEEzNjIgMzYyIDAgMCAxIDg2Ni4wODkgNDM2LjczNiBMNzk4LjU5NyA0NTEuMDgyIEEyOTMgMjkzIDAgMCAwIDU3Mi45MTggMjI1LjQwMyBaIE04NjYuMDg5IDU4Ny4yNjQgQTM2MiAzNjIgMCAwIDEgNTg3LjI2NCA4NjYuMDg5IEw1NzIuOTE4IDc5OC41OTcgQTI5MyAyOTMgMCAwIDAgNzk4LjU5NyA1NzIuOTE4IFogTTQzNi43MzYgODY2LjA4OSBBMzYyIDM2MiAwIDAgMSAxNTcuOTExIDU4Ny4yNjQgTDIyNS40MDMgNTcyLjkxOCBBMjkzIDI5MyAwIDAgMCA0NTEuMDgyIDc5OC41OTcgWiIvPg0KICA8L2c+DQogIDxnIGlkPSJzZWNvbmRhcnlfb3JiaXQiPg0KICAgIDxwYXRoIGQ9Ik0yNjIuNTcyIDQ1OC45ODMgQTI1NSAyNTUgMCAwIDEgNDU4Ljk4MyAyNjIuNTcyIEw0NzEuMjQ5IDMyMC4yODMgQTE5NiAxOTYgMCAwIDAgMzIwLjI4MyA0NzEuMjQ5IFogTTU2NS4wMTcgMjYyLjU3MiBBMjU1IDI1NSAwIDAgMSA3NjEuNDI4IDQ1OC45ODMgTDcwMy43MTcgNDcxLjI0OSBBMTk2IDE5NiAwIDAgMCA1NTIuNzUxIDMyMC4yODMgWiBNNzYxLjQyOCA1NjUuMDE3IEEyNTUgMjU1IDAgMCAxIDU2NS4wMTcgNzYxLjQyOCBMNTUyLjc1MSA3MDMuNzE3IEExOTYgMTk2IDAgMCAwIDcwMy43MTcgNTUyLjc1MSBaIE00NTguOTgzIDc2MS40MjggQTI1NSAyNTUgMCAwIDEgMjYyLjU3MiA1NjUuMDE3IEwzMjAuMjgzIDU1Mi43NTEgQTE5NiAxOTYgMCAwIDAgNDcxLjI0OSA3MDMuNzE3IFoiLz4NCiAgPC9nPg0KICA8ZyBpZD0iY29yZSI+DQogICAgPGNpcmNsZSBjeD0iNTEyIiBjeT0iNTEyIiByPSIxMTQiLz4NCiAgPC9nPg0KPC9zdmc+DQo="/>
+  <text x="47" y="35" fill="#efc184" font-size="13">恒星工程部 · SED</text>
+  <text x="24" y="66" fill="#ffd080" font-size="26" font-weight="700">摘星者</text>
+  <text x="25" y="84" fill="#bcc8d6" font-size="13">Star Harvester</text>
+  <text x="25" y="102" fill="#8296ab" font-size="12">UUHI-STC-001 / R01</text>
+  <ellipse cx="282" cy="58" rx="62" ry="47" fill="url(#light)"/>
+  <ellipse cx="282" cy="58" rx="46" ry="16" transform="rotate(-23 282 58)" fill="none" stroke="#ffd080"/>
+  <ellipse cx="282" cy="58" rx="42" ry="16" transform="rotate(30 282 58)" fill="none" stroke="#9677d8"/>
+  <ellipse cx="282" cy="58" rx="30" ry="18" transform="rotate(65 282 58)" fill="none" stroke="#b88c5d"/>
+  <circle cx="282" cy="58" r="19" fill="url(#star)"/>
+  <path d="M269 56q10-9 23-8m-20 17q9-3 16-10m-13 14q8 1 15-6" fill="none" stroke="#fff8db" stroke-opacity=".65"/>
+  <path d="M239 94h85m-85 0v-4m21 4v-4m21 4v-8m21 8v-4m22 4v-4" fill="none" stroke="#9a7c56"/>
+  <text x="25" y="128" fill="#87c8ff" font-size="15" font-weight="600">巨构工程档案</text>
+  <path d="M25 138H335" stroke="#896e51"/>
+  <text x="25" y="159" fill="#bbc5d4" font-size="13">结构尺寸、方块总量与兼容接口</text>
+  <text x="25" y="178" fill="#bbc5d4" font-size="13">星环阵列与实际配方类型</text>
+  <path d="M25 186H335" stroke="#51426d"/>
+  <text x="25" y="203" fill="#8f9eb4" font-size="12">档案翻页</text>
+  <rect x="76" y="191" width="44" height="16" rx="2" fill="#111726" stroke="#5984a8"/>
+  <rect x="126" y="191" width="45" height="16" rx="2" fill="#111726" stroke="#5984a8"/>
+  <text x="81" y="203" fill="#87c8ff" font-size="11">PgUp</text>
+  <text x="131" y="203" fill="#87c8ff" font-size="11">PgDn</text>
+</svg>

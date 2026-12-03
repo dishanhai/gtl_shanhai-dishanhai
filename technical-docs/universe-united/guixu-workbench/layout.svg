@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 1040" role="img" aria-labelledby="title desc">
+  <title id="title">归墟工程工作台布局线框</title>
+  <desc id="desc">宽屏、紧凑、全屏图谱、档案、日志、设置和物品栏的工程界面布局。</desc>
+  <defs>
+    <style>
+      text { font-family: 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif; fill: #dce7f5 }
+      .title { font-size: 28px; font-weight: 700 }
+      .section { font-size: 18px; font-weight: 700 }
+      .label { font-size: 14px }
+      .note { font-size: 12px; fill: #a0b6cc }
+      .frame { fill: #182333; stroke: #58738c }
+      .panel { fill: #22344a; stroke: #49647d }
+      .well { fill: #101b2a; stroke: #49647d }
+      .control { fill: #1c2b3d; stroke: #58738c }
+      .active { fill: #244457; stroke: #78cfe4 }
+      .archive { fill: #2a263e; stroke: #a393d6 }
+      .flow { fill: none; stroke: #4f758c; stroke-width: 1.2; stroke-dasharray: 4 4 }
+    </style>
+    <g id="vslots" class="well">
+      <rect width="22" height="22" rx="4"/><rect x="25" width="22" height="22" rx="4"/>
+      <rect x="50" width="22" height="22" rx="4"/><rect x="75" width="22" height="22" rx="4"/>
+      <rect x="100" width="22" height="22" rx="4"/><rect x="125" width="22" height="22" rx="4"/>
+      <rect x="150" width="22" height="22" rx="4"/><rect x="175" width="22" height="22" rx="4"/>
+      <rect x="200" width="22" height="22" rx="4"/>
+    </g>
+    <g id="map">
+      <circle cx="58" cy="50" r="19" fill="#0b101a" stroke="#78cfe4"/>
+      <ellipse cx="58" cy="50" rx="28" ry="9" fill="none" stroke="#a393d6" transform="rotate(-19 58 50)"/>
+      <path class="flow" d="M84 50h114M115 50V23h24M154 50v24h22M177 50V23h21"/>
+      <rect x="135" y="19" width="9" height="9" rx="2" fill="#22344a" stroke="#78cfe4"/>
+      <circle cx="176" cy="74" r="4" fill="#69d0ac"/>
+      <circle cx="198" cy="23" r="4" fill="#e2ae56"/>
+    </g>
+  </defs>
+  <rect width="1320" height="1040" fill="#0b101a"/>
+  <text x="34" y="52" class="title">归墟工程工作台</text>
+  <text x="34" y="79" class="note">寰宇联合集团 · 空想技术中心　／　布局示意，节点图形只用于说明交互位置</text>
+
+  <text x="34" y="122" class="section">普通窗口 · 展开物品栏</text>
+  <g transform="translate(34 140)">
+    <rect class="frame" width="774" height="411" rx="12"/>
+    <rect class="panel" x="8" y="8" width="758" height="46" rx="8"/>
+    <use href="#map" transform="translate(14 14) scale(.34)"/>
+    <text class="section" x="59" y="29">归墟视界枢核</text>
+    <text class="note" x="59" y="46">寰宇联合集团 · 空想技术中心</text>
+    <text class="note" x="434" y="37">ITC-GX-001</text>
+    <text class="label" x="540" y="36">日志　 渲染　 音频　 返回</text>
+    <rect class="panel" x="8" y="63" width="127" height="340" rx="8"/>
+    <rect class="active" x="14" y="70" width="114" height="26" rx="6"/>
+    <text class="label" x="28" y="88">◈　总览</text>
+    <text class="label" x="28" y="122">◈　机器控制</text>
+    <text class="label" x="28" y="154">◈　模组管理</text>
+    <text class="label" x="28" y="186">◈　额外挂载</text>
+    <rect class="panel" x="143" y="63" width="361" height="166" rx="8"/>
+    <text class="label" x="154" y="87">视界拓扑</text>
+    <text class="note" x="367" y="87">复位　筛选</text>
+    <use href="#map" transform="translate(208 95) scale(1.1)"/>
+    <text class="note" x="154" y="215">状态图例　／　选中节点的设备与槽位</text>
+    <rect class="panel" x="512" y="63" width="216" height="166" rx="8"/>
+    <text class="label" x="524" y="86">运行遥测</text><text class="note" x="670" y="86">详情</text>
+    <rect class="well" x="522" y="96" width="196" height="34" rx="6"/>
+    <text class="note" x="532" y="110">结构状态</text><text class="note" x="532" y="124">枢核运行状态</text>
+    <rect class="well" x="522" y="138" width="94" height="34" rx="4"/><rect class="well" x="623" y="138" width="94" height="34" rx="4"/>
+    <rect class="well" x="522" y="178" width="94" height="34" rx="4"/><rect class="well" x="623" y="178" width="94" height="34" rx="4"/>
+    <text class="note" x="534" y="159">本机　 —</text><text class="note" x="635" y="159">远端　 —</text>
+    <text class="note" x="534" y="199">回声　 —</text><text class="note" x="635" y="199">工作中　—</text>
+    <rect class="panel" x="736" y="63" width="30" height="166" rx="8"/>
+    <text class="note" x="741" y="86">设置</text>
+    <path d="M745 111h12m-12 26h12m-12 26h12m-12 26h12" stroke="#78cfe4" stroke-width="3"/>
+    <g transform="translate(145 236)" class="well">
+      <rect width="22" height="22" rx="4"/><rect x="25" width="22" height="22" rx="4"/>
+      <rect x="50" width="22" height="22" rx="4"/><rect x="75" width="22" height="22" rx="4"/>
+      <rect x="100" width="22" height="22" rx="4"/>
+      <text x="135" y="16" class="note">枢核组件槽</text>
+    </g>
+    <g transform="translate(143 267)">
+      <rect class="active" width="110" height="25" rx="6"/><rect class="control" x="117" width="110" height="25" rx="6"/>
+      <rect class="control" x="234" width="110" height="25" rx="6"/><rect class="control" x="351" width="110" height="25" rx="6"/>
+      <rect class="archive" x="468" width="117" height="25" rx="6"/>
+      <text class="label" x="12" y="17">全屏拓扑</text><text class="label" x="129" y="17">工程档案</text>
+      <text class="label" x="246" y="17">遏制场图谱</text><text class="label" x="363" y="17">链接图谱</text>
+      <text class="label" x="480" y="17">纪念档案</text>
+    </g>
+    <rect class="panel" x="143" y="300" width="623" height="103" rx="8"/>
+    <use href="#vslots" x="330" y="304"/><use href="#vslots" x="330" y="328"/>
+    <use href="#vslots" x="330" y="352"/><use href="#vslots" x="330" y="378"/>
+    <text class="note" x="155" y="323">原生玩家物品栏</text>
+    <text class="note" x="155" y="394">快捷栏</text>
+    <text class="note" x="721" y="394">收合</text>
+  </g>
+
+  <text x="832" y="122" class="section">紧凑窗口 · 快捷栏</text>
+  <g transform="translate(832 140)">
+    <rect class="frame" width="454" height="275" rx="12"/>
+    <rect class="panel" x="8" y="8" width="438" height="46" rx="8"/>
+    <text class="section" x="21" y="28">归墟视界枢核</text><text class="note" x="21" y="45">空想技术中心 · ITC-GX-001</text>
+    <text class="note" x="305" y="36">日志　设置　音频　返回</text>
+    <rect class="panel" x="8" y="63" width="37" height="203" rx="8"/>
+    <text class="section" x="17" y="87">◈</text><text x="18" y="115">◇</text><text x="18" y="142">◇</text><text x="18" y="168">◇</text>
+    <rect class="panel" x="51" y="63" width="218" height="106" rx="8"/>
+    <use href="#map" transform="translate(69 72) scale(.87)"/>
+    <text class="note" x="63" y="157">拓扑 · 拖动 / 缩放</text>
+    <rect class="panel" x="276" y="63" width="139" height="106" rx="8"/>
+    <text class="label" x="286" y="85">遥测</text><text class="note" x="286" y="109">结构　／　运行</text>
+    <text class="note" x="286" y="129">本机　　远端</text><text class="note" x="286" y="150">回声　　工作中</text>
+    <rect class="well" x="422" y="63" width="20" height="106" rx="6"/>
+    <text class="note" x="62" y="192">组件槽</text>
+    <rect class="active" x="51" y="205" width="69" height="21" rx="6"/><text class="note" x="61" y="219">全屏拓扑</text>
+    <text class="note" x="135" y="219">工程档案　 遏制场　 链接　 纪念档案</text>
+    <rect class="panel" x="51" y="235" width="391" height="31" rx="8"/>
+    <use href="#vslots" transform="translate(117 239)"/>
+    <text class="note" x="398" y="255">展开</text>
+  </g>
+  <text x="832" y="451" class="note">窄屏导航用图标和提示，参数可展开并滚动。</text>
+  <text x="832" y="475" class="note">JEI 由容器边界和 LDLib 排除区让位。</text>
+  <text x="832" y="499" class="note">快捷栏与组件槽仍由原生菜单管理。</text>
+
+  <text x="34" y="598" class="section">全屏拓扑、遏制场与链接图谱</text>
+  <g transform="translate(34 618)">
+    <rect class="frame" width="617" height="378" rx="12"/>
+    <rect class="panel" x="8" y="8" width="601" height="38" rx="8"/>
+    <text class="note" x="23" y="33">筛选</text><text class="section" x="250" y="34">视界拓扑</text><text class="note" x="551" y="33">定位</text>
+    <rect class="panel" x="8" y="54" width="430" height="248" rx="8"/>
+    <use href="#map" transform="translate(81 102) scale(1.5)"/>
+    <rect class="panel" x="446" y="54" width="163" height="248" rx="8"/>
+    <text class="label" x="460" y="83">实时遥测</text>
+    <text class="note" x="460" y="111">结构与运行状态</text><text class="note" x="460" y="137">本机 / 远端</text><text class="note" x="460" y="162">回声 / 工作中</text>
+    <rect class="panel" x="8" y="310" width="601" height="60" rx="8"/>
+    <text class="note" x="21" y="331">选中节点 · 地址 · 载入状态</text>
+    <text class="label" x="21" y="354">播放　步进　复位　下一节点　相关档案　返回</text>
+  </g>
+
+  <text x="678" y="598" class="section">关联终端与浮层</text>
+  <g transform="translate(678 618)">
+    <rect class="frame" width="608" height="378" rx="12"/>
+    <g transform="translate(8 8)">
+      <rect class="archive" width="292" height="175" rx="8"/>
+      <text class="section" x="13" y="28">工程档案 / 纪念档案</text>
+      <rect class="well" x="11" y="43" width="61" height="119" rx="8"/>
+      <rect class="well" x="79" y="43" width="202" height="119" rx="8"/>
+      <text class="note" x="20" y="65">目录</text><text class="note" x="92" y="66">章节、证据与纪念记录</text>
+      <path d="M92 84h164m-164 14h150m-150 14h170m-170 14h95" stroke="#586884"/>
+    </g>
+    <g transform="translate(306 8)">
+      <rect class="panel" width="294" height="175" rx="8"/>
+      <text class="section" x="13" y="28">运行日志</text>
+      <rect class="well" x="11" y="43" width="271" height="97" rx="8"/>
+      <text class="note" x="22" y="66">真实事件与时间顺序</text><text class="note" x="22" y="107">滚动阅读</text>
+      <text class="label" x="14" y="161">返回　　工程诊断</text>
+    </g>
+    <g transform="translate(8 192)">
+      <rect class="panel" width="292" height="177" rx="8"/>
+      <text class="section" x="13" y="28">模组终端</text>
+      <rect class="well" x="11" y="43" width="163" height="71" rx="8"/>
+      <rect class="well" x="181" y="43" width="99" height="71" rx="8"/>
+      <text class="note" x="21" y="66">槽位分组 / 设备状态</text><text class="note" x="193" y="66">资料 / 定位</text>
+      <use href="#vslots" x="12" y="143"/>
+    </g>
+    <g transform="translate(306 192)">
+      <rect class="panel" width="294" height="177" rx="8"/>
+      <text class="section" x="13" y="28">设置、弹窗与提示</text>
+      <rect class="well" x="11" y="43" width="271" height="119" rx="8"/>
+      <rect class="control" x="35" y="63" width="145" height="68" rx="8"/>
+      <text class="label" x="45" y="83">保留原配置控制</text>
+      <rect class="active" x="135" y="102" width="130" height="34" rx="8"/>
+      <text class="note" x="146" y="123">浮动提示在内容上层</text>
+    </g>
+  </g>
+</svg>
