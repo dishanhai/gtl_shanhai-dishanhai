@@ -4,7 +4,7 @@ def originals = ['assets/*/multiblock/**/*.json', 'assets/*/multiblock/**/*.mb',
                  'assets/gt_shanhai/guides/**/*.md', 'assets/gt_shanhai/culture/catalog.json',
                  'assets/gt_shanhai/worldview/catalog.json', 'data/*/recipes/**/*.json']
 def binaries = ['assets/*/multiblock/**/*.gtstructure.bin', 'assets/gt_shanhai/text_binary/**',
-                'data/gt_shanhai/recipe_binary/recipes.bin']
+                'data/gt_shanhai/recipe_binary/recipes.bin', 'data/gt_shanhai/recipe_binary/recipes.bin.xz']
 def runtime = layout.buildDirectory.file("libs/${mod_id}-${mod_version}.jar")
 def kubeJsOriginals = layout.buildDirectory.file('recipe-bin/kubejs-originals.zip')
 def originalResourcesJar = tasks.register('originalResourcesJar', Zip) {

@@ -46,13 +46,15 @@ base {
 sourceSets.main.resources { setSrcDirs(['src/main/resources', 'src/generated/resources']) }
 apply from: 'recipe-bin.gradle'
 apply from: 'gtbss.gradle'
+apply from: 'chaos-structure.gradle'
 apply from: 'text-bin.gradle'
 
 configurations {
     starLifterWasmCompiler
     starLifterWasmRuntime
     guideRuntime
-    implementation.extendsFrom(starLifterWasmRuntime, guideRuntime)
+    chaosRuntime
+    implementation.extendsFrom(starLifterWasmRuntime, guideRuntime, chaosRuntime)
 }
 
 def starLifterRust = file('src/main/rust/star_lifter.rs')
@@ -155,6 +157,7 @@ dependencies {
     }
     guideRuntime 'org.snakeyaml:snakeyaml-engine:2.9'
     guideRuntime 'dev.harrel:json-schema:1.9.1'
+    chaosRuntime 'org.tukaani:xz:1.10'
     starLifterWasmRuntime 'com.dylibso.chicory:runtime:1.7.5'
     starLifterWasmCompiler 'com.dylibso.chicory:build-time-compiler:1.7.5'
     compileOnly files(starLifterWasmResources)
@@ -271,7 +274,7 @@ def kotlinForForgeJar = file('libs/kotlinforforge-4.12.0-all.jar')
 def kotlinForForgeMetadata = layout.buildDirectory.file('generated/jarjar/metadata.json')
 
 tasks.register('writeKotlinForForgeMetadata') {
-    inputs.files(configurations.starLifterWasmRuntime, configurations.guideRuntime)
+    inputs.files(configurations.starLifterWasmRuntime, configurations.guideRuntime, configurations.chaosRuntime)
     outputs.file(kotlinForForgeMetadata)
     doLast {
         def metadata = kotlinForForgeMetadata.get().asFile
@@ -292,7 +295,7 @@ tasks.register('writeKotlinForForgeMetadata') {
   ]
 }
 ''')
-        [configurations.starLifterWasmRuntime, configurations.guideRuntime].collectMany {
+        [configurations.starLifterWasmRuntime, configurations.guideRuntime, configurations.chaosRuntime].collectMany {
             it.resolvedConfiguration.resolvedArtifacts.toList()
         }.each { artifact ->
             def id = artifact.moduleVersion.id
@@ -373,6 +376,9 @@ jar {
     from(configurations.guideRuntime) {
         into 'META-INF/jarjar'
     }
+    from(configurations.chaosRuntime) {
+        into 'META-INF/jarjar'
+    }
     from(kotlinForForgeMetadata) {
         into 'META-INF/jarjar'
     }
@@ -431,6 +437,7 @@ tasks.register('releaseJar', Copy) {
 }
 
 tasks.named('build') { dependsOn 'devJar', 'releaseJar' }
+apply from: 'runtime-assets.gradle'
 apply from: 'original-resources.gradle'
 apply from: 'binary-code.gradle'
 apply from: 'easter-eggs.gradle'
@@ -507,6 +514,7 @@ tasks.register('starLifterStagingGpuProbe', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterStagingGpuProbe'
+    systemProperty 'starLifter.staging.report', layout.buildDirectory.dir('reports/star-lifter-sers').get().asFile.absolutePath
 }
 
 tasks.register('starLifterMaterialGpuProbe', JavaExec) {
@@ -562,7 +570,7 @@ tasks.register('starHarvesterLoadingGpuProbe', JavaExec) {
 
 tasks.register('stellarResearchGpuProbe', JavaExec) {
     group = 'verification'
-    description = 'Verify the Stellar Research Workspace sky shader on the local OpenGL device.'
+    description = 'Benchmarks the legacy stellar_research_sky shader. Use stellarBackgroundGpuProbe for the current background.'
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.dishanhai.gt_shanhai.client.loading.StellarResearchGpuProbe'
@@ -583,6 +591,15 @@ tasks.register('engineeringRecipeGpuProbe', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.dishanhai.gt_shanhai.client.loading.EngineeringRecipeGpuProbe'
+}
+
+tasks.register('chaosOrbitalGpuProbe', JavaExec) {
+    group = 'verification'
+    description = 'Captures Chaos Computation layers and benchmarks the production shaders in a hidden OpenGL context.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalUniverseOffscreen'
+    args layout.buildDirectory.dir('reports/chaos-orbital-gpu').get().asFile.absolutePath
 }
 
 tasks.register('brandLoadingGpuProbe', JavaExec) {

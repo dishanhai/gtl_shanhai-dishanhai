@@ -25,7 +25,12 @@ dependencies {
 
 def resourcesRoot = file('src/main/resources')
 def structureSources = ['assets/*/multiblock/**/*.json', 'assets/*/multiblock/**/*.mb']
-def structures = fileTree(resourcesRoot) { include structureSources }
+def stagedStructures = layout.buildDirectory.dir('gtbss/sources')
+def stageStructures = tasks.register('stageGTStructureSources', Sync) {
+    from(resourcesRoot) { include structureSources }
+    into(stagedStructures)
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+}
 def legacyStarLifter = 'assets/gtladditions/structures/multiblock/star_lifter.bin'
 def generated = layout.buildDirectory.dir('gtbss/resources')
 def nativeRoot = file('native/gtbss')
@@ -65,12 +70,12 @@ def nativeBuild = tasks.register('buildGTStructureNative', Exec) {
 def compiler = buildNative ? (configuredCli.orNull ?: cli.get().asFile) : null
 def toolkit = { JavaExec task, String mode ->
     task.group = 'gtbss'
-    task.dependsOn tasks.named(toolSources.classesTaskName)
+    task.dependsOn tasks.named(toolSources.classesTaskName), stageStructures
     task.javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     task.classpath = files(toolClasses) + toolSources.runtimeClasspath
     task.mainClass = 'com.dishanhai.gt_shanhai.api.structure.GTStructureTool'
-    task.args mode, project.relativePath(resourcesRoot)
-    task.inputs.files(structures).withPathSensitivity(PathSensitivity.RELATIVE)
+    task.args mode, project.relativePath(stagedStructures.get().asFile)
+    task.inputs.dir(stagedStructures).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 def compileStructures = tasks.register('compileGTStructures', JavaExec) {
     toolkit(delegate, 'compile')

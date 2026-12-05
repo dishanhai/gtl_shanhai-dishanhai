@@ -22,7 +22,7 @@
 @rem ##########################################################################
 
 @rem Set local scope for the variables with windows NT shell
-if "%OS%"=="Windows_NT" setlocal
+if "%OS%"=="Windows_NT" setlocal EnableExtensions DisableDelayedExpansion
 
 set DIRNAME=%~dp0
 if "%DIRNAME%"=="" set DIRNAME=.
@@ -74,19 +74,25 @@ set CLASSPATH=%APP_HOME%\gradle\wrapper\gradle-wrapper.jar
 @rem Execute Gradle
 "%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -classpath "%CLASSPATH%" org.gradle.wrapper.GradleWrapperMain %*
 
-:end
-@rem End local scope for the variables with windows NT shell
-if %ERRORLEVEL% equ 0 goto mainEnd
+set "EXIT_CODE=%ERRORLEVEL%"
+goto finish
 
 :fail
-rem Set variable GRADLE_EXIT_CONSOLE if you need the _script_ return code instead of
-rem the _cmd.exe /c_ return code!
-set EXIT_CODE=%ERRORLEVEL%
-if %EXIT_CODE% equ 0 set EXIT_CODE=1
-if not ""=="%GRADLE_EXIT_CONSOLE%" exit %EXIT_CODE%
-exit /b %EXIT_CODE%
+set "EXIT_CODE=1"
 
-:mainEnd
-if "%OS%"=="Windows_NT" endlocal
+:finish
+rem Explorer opens a dedicated cmd /c window for this script.
+set "GRADLE_SCRIPT=%~f0"
+setlocal EnableDelayedExpansion
+set "EXPLORER_COMMAND=""!GRADLE_SCRIPT!" ""
+if /i "!CMDCMDLINE:* /c =!"=="!EXPLORER_COMMAND!" (
+    echo.
+    set "RESULT_COLOR=Red"
+    if "!EXIT_CODE!"=="0" set "RESULT_COLOR=Green"
+    powershell.exe -NoProfile -Command "$message = 'Gradle exit code: !EXIT_CODE!'; if ([Console]::IsOutputRedirected -or (Test-Path Env:NO_COLOR) -or $env:CI) { Write-Host $message } else { Write-Host $message -ForegroundColor !RESULT_COLOR! }" || echo Gradle exit code: !EXIT_CODE!
+    pause
+)
 
-:omega
+rem Preserve the wrapper's opt-in to exit the entire cmd.exe on failure.
+if not "!EXIT_CODE!"=="0" if defined GRADLE_EXIT_CONSOLE exit !EXIT_CODE!
+exit /b !EXIT_CODE!
