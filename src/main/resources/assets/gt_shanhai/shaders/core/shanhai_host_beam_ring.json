@@ -2,7 +2,7 @@
   "blend": {
     "func": "add",
     "srcrgb": "srcalpha",
-    "dstrgb": "1"
+    "dstrgb": "1-srcalpha"
   },
   "vertex": "gt_shanhai:shanhai_host_beam_ring",
   "fragment": "gt_shanhai:shanhai_host_beam_ring",

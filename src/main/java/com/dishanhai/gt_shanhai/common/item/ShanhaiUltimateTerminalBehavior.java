@@ -93,6 +93,17 @@ public final class ShanhaiUltimateTerminalBehavior implements IInteractionItem, 
             return InteractionResult.SUCCESS;
         }
 
+        if (MetaMachine.getMachine(level, context.getClickedPos())
+                instanceof com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine) {
+            if (ShanhaiUltimateTerminalConfig.isDismantleMode(terminal)) {
+                serverPlayer.displayClientMessage(Component.translatable("gt_shanhai.chaos.orbital.terminal_dismantle"), true);
+                return InteractionResult.FAIL;
+            }
+            com.dishanhai.gt_shanhai.common.machine.chaos.ChaosConstruction.useTerminal(
+                    serverPlayer, context.getClickedPos(), terminal, false);
+            return InteractionResult.SUCCESS;
+        }
+
         ShanhaiTerminalAeBinding.Context ae = resolveAeContext(serverPlayer, terminal);
         ShanhaiStructurePlan plan;
         try {
@@ -186,6 +197,11 @@ public final class ShanhaiUltimateTerminalBehavior implements IInteractionItem, 
     }
 
     public boolean scanOnly(ServerPlayer player, ItemStack terminal, BlockPos pos) {
+        if (MetaMachine.getMachine(player.level(), pos)
+                instanceof com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine) {
+            com.dishanhai.gt_shanhai.common.machine.chaos.ChaosConstruction.useTerminal(player, pos, terminal, true);
+            return true;
+        }
         ShanhaiTerminalAeBinding.Context ae = resolveAeContext(player, terminal);
         try {
             ShanhaiStructurePlan plan = scanPlan(player, terminal, pos, ae);

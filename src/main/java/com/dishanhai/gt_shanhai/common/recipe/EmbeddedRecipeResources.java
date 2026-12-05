@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.recipe;
 
+import com.dishanhai.gt_shanhai.api.pack.RuntimeAssetPack;
 import com.dishanhai.gt_shanhai.common.recipe.binary.RecipeBinaryArchive;
 import com.dishanhai.gt_shanhai.common.recipe.binary.RecipeBinarySchema;
 import com.google.gson.JsonObject;
@@ -40,7 +41,7 @@ public final class EmbeddedRecipeResources extends AbstractPackResources {
     }
 
     public static void addPack(AddPackFindersEvent event) {
-        if (event.getPackType() != PackType.SERVER_DATA || EmbeddedRecipeResources.class.getResource(FILE) == null) return;
+        if (event.getPackType() != PackType.SERVER_DATA || !RuntimeAssetPack.hasBinary(FILE)) return;
         var title = Component.literal("GTSH built-in binary recipes");
         var metadata = new Pack.Info(title, SharedConstants.getCurrentVersion().getPackVersion(PackType.SERVER_DATA),
                 FeatureFlagSet.of());
@@ -88,7 +89,7 @@ public final class EmbeddedRecipeResources extends AbstractPackResources {
         private static final RecipeBinaryArchive ARCHIVE = read();
 
         private static RecipeBinaryArchive read() {
-            try (var input = EmbeddedRecipeResources.class.getResourceAsStream(FILE)) {
+            try (var input = RuntimeAssetPack.openBinary(FILE)) {
                 return RecipeBinaryArchive.decode(RecipeBinaryArchive.readBytes(input), RecipeBinarySchema.ADAPTER);
             } catch (IOException error) {
                 throw new UncheckedIOException("Could not read bundled GTSH recipes", error);

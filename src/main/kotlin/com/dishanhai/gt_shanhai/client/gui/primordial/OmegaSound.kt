@@ -14,8 +14,7 @@ internal enum class OmegaSound(private val gain: Float) {
 
     private val sound = SoundEvent.createVariableRangeEvent(ResourceLocation("gt_shanhai", "omega.${name.lowercase(Locale.ROOT)}"))
 
-    fun play() {
-        val volume = ShanhaiUiClientConfig.engineeringVolume()
+    fun play(volume: Float = ShanhaiUiClientConfig.engineeringVolume()) {
         val channel = if (this == HOVER) "hover" else "action"
         if (volume > 0 && throttle.allow(channel, if (this == HOVER) 200 else 140, ShBetterUiApi.motion().nowMs())) {
             Minecraft.getInstance().soundManager.play(SimpleSoundInstance.forUI(sound, 1f, gain * volume))

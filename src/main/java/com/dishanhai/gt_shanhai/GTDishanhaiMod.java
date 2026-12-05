@@ -190,8 +190,12 @@ public class GTDishanhaiMod {
 
         // 注册配置文件 (config/gt_shanhai/gt_shanhai-common.toml)
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, com.dishanhai.gt_shanhai.config.DShanhaiConfig.COMMON_SPEC, "gt_shanhai/gt_shanhai-common.toml");
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT,
+                com.dishanhai.gt_shanhai.config.JeiSeriesConfig.SPEC, "gt_shanhai/jei-series-client.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER,
                 com.dishanhai.gt_shanhai.config.StellarLegacyServerConfig.SPEC, "gt_shanhai-stellar-legacy.toml");
+        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER,
+                com.dishanhai.gt_shanhai.config.OrbitalServerConfig.SPEC, "gt_shanhai-chaos-orbital.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER,
                 com.dishanhai.gt_shanhai.common.culture.CultureServerConfig.SPEC, "gt_shanhai-culture.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER,
@@ -199,7 +203,10 @@ public class GTDishanhaiMod {
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT,
                 com.dishanhai.gt_shanhai.config.GuixuClientConfig.SPEC, "gt_shanhai/guixu-client.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT,
-                com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.SPEC, "gt_shanhai/ui-client.toml");
+                com.dishanhai.gt_shanhai.config.OrbitalClientConfig.SPEC, "gt_shanhai/chaos-orbital-client.toml");
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT,
+                        com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.SPEC, "gt_shanhai/ui-client.toml"));
         LOGGER.info("Config registered");
 
         // 旧版平铺配置 → 分组结构迁移；必须早于任何业务模块读配置
@@ -226,6 +233,7 @@ public class GTDishanhaiMod {
         // 配方库缓存数据包：把 DShanhaiRecipeCache 落盘的 json 常驻注入成数据包，vanilla 原生加载
         bus.addListener(com.dishanhai.gt_shanhai.common.recipe.DShanhaiRecipePackFinder::onAddPackFinders);
         bus.addListener(com.dishanhai.gt_shanhai.api.pack.TextAssetPack::addPack);
+        bus.addListener(com.dishanhai.gt_shanhai.api.pack.RuntimeAssetPack::addPack);
         bus.addListener(com.dishanhai.gt_shanhai.common.recipe.EmbeddedRecipeResources::addPack);
 
         DShanhaiFumos.init(bus);

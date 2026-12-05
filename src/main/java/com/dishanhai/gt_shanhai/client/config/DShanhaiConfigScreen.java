@@ -47,6 +47,8 @@ public final class DShanhaiConfigScreen {
                 .setTitle(Component.literal("山海私货 配置"));
         ConfigEntryBuilder e = builder.entryBuilder();
 
+        JeiSeriesOptions.add(builder, e);
+        ShanhaiUiClientConfig.SERIES_TOOLTIP.addOptions(builder, e);
         ConfigCategory appearance = builder.getOrCreateCategory(Component.translatable("config.gt_shanhai.ui.category"));
         appearance.addEntry(e.startBooleanToggle(Component.translatable("config.gt_shanhai.ui.clear_glass"),
                         com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.clearGlass())

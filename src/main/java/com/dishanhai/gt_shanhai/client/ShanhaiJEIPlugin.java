@@ -2,6 +2,9 @@ package com.dishanhai.gt_shanhai.client;
 
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.registration.IIngredientAliasRegistration;
+import com.dishanhai.gt_shanhai.client.jei.series.SeriesJeiVersion;
+import com.dishanhai.gt_shanhai.client.jei.series.SeriesRegistry;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.resources.ResourceLocation;
 
@@ -34,4 +37,9 @@ public class ShanhaiJEIPlugin implements IModPlugin {
 
     @Override
     public void onRuntimeUnavailable() { jeiRuntime = null; }
+
+    @Override
+    public void registerIngredientAliases(IIngredientAliasRegistration registration) {
+        if (SeriesJeiVersion.supported()) SeriesRegistry.registerAliases(registration);
+    }
 }

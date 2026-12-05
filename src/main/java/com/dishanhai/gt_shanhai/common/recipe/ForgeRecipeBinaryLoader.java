@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.recipe;
 
+import com.dishanhai.gt_shanhai.api.pack.RuntimeAssetPack;
 import com.dishanhai.gt_shanhai.api.structure.GTStructureNative;
 import com.dishanhai.gt_shanhai.common.recipe.binary.RecipeBinaryArchive;
 import com.dishanhai.gt_shanhai.common.recipe.binary.RecipeBinarySchema;
@@ -73,8 +74,9 @@ public final class ForgeRecipeBinaryLoader {
         long started = System.nanoTime();
         try {
             var resource = ownPack.getResource(PackType.SERVER_DATA, ARCHIVE);
-            if (resource == null) return null;
-            try (var input = resource.get()) {
+            var path = "/data/" + ARCHIVE.getNamespace() + "/" + ARCHIVE.getPath();
+            try (var input = resource == null ? RuntimeAssetPack.openBinary(path) : resource.get()) {
+                if (input == null) return null;
                 return RecipeBinaryArchive.decode(RecipeBinaryArchive.readBytes(input), RecipeBinarySchema.ADAPTER, this::checksum);
             }
         } catch (IOException error) {

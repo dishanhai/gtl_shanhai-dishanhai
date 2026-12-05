@@ -235,6 +235,7 @@ public class DShanhaiMachines {
         NYARLATHOTEPS_ECHO = com.dishanhai.gt_shanhai.common.machine.preview.ShanhaiNyarlathotepEchoMachine.register();
         AETHEROPHASIC_ENGINE_PREVIEW = com.dishanhai.gt_shanhai.common.machine.aetherophasic.AetherophasicEnginePreviewMachine.register();
         STAR_LIFTER = com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterControllerMachine.register();
+        com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine.register();
         // ========== GTNL 移植机器 ==========
         
         // 进阶质量发生器

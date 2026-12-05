@@ -141,6 +141,7 @@ public final class DShanhaiConfig {
         public ForgeConfigSpec.BooleanValue encodeWriteRecipeId;
         /** 样板编码 — 是否把不消耗输入写成虚拟供应器。关闭后快速编码上传同样不写。 */
         public ForgeConfigSpec.BooleanValue encodeWriteVirtualProvider;
+        public ForgeConfigSpec.BooleanValue requireStellarPatternBuffer;
         /** 配方类型样板总成 — 主机配方类型联动模式 */
         public ForgeConfigSpec.EnumValue<RecipeTypePatternSwitchMode> recipeTypePatternSwitchMode;
         /** 配方类型样板总成 — 是否允许虚拟执行宿主当前不支持的配方类型 */
@@ -394,6 +395,12 @@ public final class DShanhaiConfig {
             builder.pop();
 
             builder.push("recipe_type_pattern_buffer");
+            requireStellarPatternBuffer = builder
+                    .comment("开启时，山海多方块机器只能接入星律样板总成及星律样板代理。无需安装样板总成即可使用普通输入仓。",
+                             "普通、小型、扩展、终极、库存、通配、配方类型统合、超级、云端样板总成及其非星律代理会阻止机器成型。",
+                             "右键受影响的控制器可重看告警和红框。false 恢复原有结构兼容性，修改后重启游戏或服务器。")
+                    .worldRestart()
+                    .define("requireStellarPatternBuffer", true);
             recipeTypePatternSwitchMode = builder
                     .comment("配方类型识别 ME 样板总成联动主机配方类型的模式",
                              "PROGRAMMABLE_HATCH_REQUIRED = 必须有山海可编程仓随主机成型，由可编程仓实际切换主机配方类型；无可编程仓时不运行虚拟类型样板",

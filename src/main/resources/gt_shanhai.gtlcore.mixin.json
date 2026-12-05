@@ -65,6 +65,9 @@
   ],
   "client": [
     "GTLCorePatternPreviewCompatibilityMixin",
+    "OrbitalJeiPreviewMixin",
+    "OrbitalWorldPreviewOrientationMixin",
+    "OrbitalGtWorldPreviewMixin",
     "OmegaStructurePreviewMixin"
   ]
 }

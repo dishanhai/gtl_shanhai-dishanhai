@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.api;
 
+import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltipCatalog;
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -24,8 +26,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>本模组 tooltip API 注册过内容的外部物品 → 由 GT-shanhai 修改（可关）</li>
  * </ol>
  *
- * <p>标记文本使用元色板 {@code random}（别名 {@code rand} / {@code 随机}）逐字流动上色。
- * 颜色样式可通过 {@link #setStyle(String)} 切换。
+ * <p>标记默认使用元色板 {@code random}（别名 {@code rand} / {@code 随机}）。
+ * 可通过 {@link #setStyle(String)} 切换默认样式。启用工程系列主题时，自动署名使用系列色。
  *
  * <p>KubeJS 用法：
  * <pre>
@@ -93,7 +95,13 @@ public final class DShanhaiAttributionAPI {
 
         List<Component> tooltip = event.getToolTip();
         if (containsAttribution(tooltip)) return;
-        tooltip.add(createTag(mode));
+        var device = SeriesTooltipCatalog.device(stack);
+        if (device != null && ShanhaiUiClientConfig.SERIES_TOOLTIP.settings().themed()) {
+            String key = MODE_ADDED.equals(mode) ? LANG_ADDED : LANG_MODIFIED;
+            tooltip.add(Component.translatable(key).withStyle(text -> text.withColor(device.style().light() & 0xffffff)));
+        } else {
+            tooltip.add(createTag(mode));
+        }
     }
 
     /** 解析物品应显示的归属模式；null 表示不显示 */

@@ -22,6 +22,7 @@
     "ShanhaiLoadingSyncMixin",
     "ShanhaiLoadingConnectMixin",
     "ShanhaiBlackHoleGameRendererMixin",
+    "ShanhaiVanillaSkyBlendMixin",
     "KerrBlockOutlineMixin",
     "RecipeEditorPickerHoldMixin",
     "WobbleFontMixin",

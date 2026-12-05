@@ -40,6 +40,7 @@ public class GTDishanhaiGTAddon implements IGTAddon {
         // 機殼註冊在 DShanhaiBlocks 靜態欄位。必須在這裡觸發類初始化，
         // 否則要等到結構預覽才載入，RegisterEvent 已過，條目不會進註冊表。
         DShanhaiBlocks.init();
+        com.dishanhai.gt_shanhai.common.machine.chaos.ChaosDeviceBlock.register();
         DShanhaiItems.init();
         DShanhaiFluids.init();
 

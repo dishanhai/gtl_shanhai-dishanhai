@@ -9,6 +9,7 @@ import mezz.jei.gui.ingredients.IngredientFilter;
 import mezz.jei.gui.ingredients.IngredientFilterApi;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraftforge.fml.ModList;
 
 public final class ClientShopJeiMode {
 
@@ -36,6 +37,7 @@ public final class ClientShopJeiMode {
     }
 
     public static void toggle() {
+        if (!isJeiLoaded()) return;
         enabled = !enabled;
         ShopJeiProductElements.clearCache();
         refreshIngredientList();
@@ -49,14 +51,21 @@ public final class ClientShopJeiMode {
     }
 
     public static void productsChanged() {
+        if (!isJeiLoaded()) return;
         ShopJeiProductElements.clearCache();
         if (enabled) refreshIngredientList();
     }
 
     public static void reset() {
         enabled = false;
+        if (!isJeiLoaded()) return;
         ShopJeiProductElements.clearCache();
         refreshIngredientList();
+    }
+
+    private static boolean isJeiLoaded() {
+        ModList mods = ModList.get();
+        return mods != null && mods.isLoaded("jei");
     }
 
     private static void refreshIngredientList() {

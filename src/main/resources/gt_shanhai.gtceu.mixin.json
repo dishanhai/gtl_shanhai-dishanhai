@@ -30,6 +30,8 @@
     "MultiblockStateCacheInitMixin",
     "StarLifterPatternChangeMixin",
     "StructureFormGetPartsMixin",
+    "StellarPatternBufferStructureMixin",
+    "StellarPatternBufferLoadMixin",
     "SearchRecipeTempMixin",
     "CoilTypeOverrideMixin",
     "EBFDisplayMixin",

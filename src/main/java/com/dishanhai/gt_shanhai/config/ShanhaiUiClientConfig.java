@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.config;
 
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterBootTimeline;
+import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltipOptions;
 import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipTypes.Density;
 import net.minecraftforge.common.ForgeConfigSpec;
 
@@ -10,6 +11,7 @@ import java.util.EnumMap;
 /** 山海：本機 UI 外觀偏好。 */
 public final class ShanhaiUiClientConfig {
     public static final ForgeConfigSpec SPEC;
+    public static final SeriesTooltipOptions SERIES_TOOLTIP;
     private static final ForgeConfigSpec.BooleanValue THIRD_PARTY_TOOLTIPS, TOOLTIP_ANIMATION;
     private static final ForgeConfigSpec.EnumValue<Density> TOOLTIP_DENSITY;
     private static final ForgeConfigSpec.BooleanValue CLEAR_GLASS, STELLAR_GLASS;
@@ -600,6 +602,7 @@ public final class ShanhaiUiClientConfig {
         THIRD_PARTY_TOOLTIPS = builder.define("styleThirdParty", false);
         TOOLTIP_ANIMATION = builder.define("animation", true);
         TOOLTIP_DENSITY = builder.defineEnum("maximumDensity", Density.ENGINEERING);
+        SERIES_TOOLTIP = new SeriesTooltipOptions(builder);
         builder.pop();
         builder.push("knowledge");
         KNOWLEDGE_HOLD = builder.defineInRange("holdMillis", 450, 150, 2000);

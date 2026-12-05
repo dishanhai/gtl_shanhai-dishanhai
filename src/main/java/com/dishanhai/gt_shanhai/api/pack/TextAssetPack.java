@@ -26,7 +26,7 @@ public final class TextAssetPack extends AbstractPackResources {
     private static final String ID = "gt_shanhai_text";
     private static final String NAMESPACE = "gt_shanhai";
     private static final String ROOT = "/assets/gt_shanhai/text_binary/";
-    private static final boolean HAS_BIN = TextAssetPack.class.getResource(ROOT + "lang.bin") != null;
+    private static final boolean HAS_BIN = RuntimeAssetPack.hasBinary(ROOT + "lang.bin");
     private final PackType packType;
     private final Map<String, byte[]> assets;
 
@@ -86,7 +86,7 @@ public final class TextAssetPack extends AbstractPackResources {
     }
 
     private static Map<String, byte[]> read(String file, int format) {
-        try (var stream = TextAssetPack.class.getResourceAsStream(file)) {
+        try (var stream = RuntimeAssetPack.openBinary(file)) {
             if (stream == null) throw new IOException("Missing built-in text archive " + file);
             return TextAssetBinary.read(new BufferedInputStream(stream), format);
         } catch (IOException error) {

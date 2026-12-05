@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "scenes": {
+    "origin":      { "seed": 11, "axis": -0.28, "latitude": 0.58, "light": 0.52, "stars": 0.52, "curvature":  0.08 },
+    "union":       { "seed": 19, "axis":  0.13, "latitude": 0.51, "light": 0.48, "stars": 0.64, "curvature":  0.15 },
+    "cycle":       { "seed": 26, "axis":  0.02, "latitude": 0.43, "light": 0.47, "stars": 0.50, "curvature":  0.62 },
+    "inverse":     { "seed": 33, "axis": -0.36, "latitude": 0.40, "light": 0.29, "stars": 0.26, "curvature": -0.55 },
+    "bridge":      { "seed": 40, "axis":  0.04, "latitude": 0.44, "light": 0.51, "stars": 0.38, "curvature":  0.00 },
+    "boundary":    { "seed": 45, "axis":  0.01, "latitude": 0.62, "light": 0.33, "stars": 0.19, "curvature":  0.00 },
+    "united":      { "seed": 49, "axis": -0.29, "latitude": 0.41, "light": 0.43, "stars": 0.52, "curvature":  0.03 },
+    "imaginary":   { "seed": 57, "axis":  0.37, "latitude": 0.52, "light": 0.34, "stars": 0.29, "curvature": -0.11 },
+    "harvester":   { "seed": 64, "axis": -0.30, "latitude": 0.61, "light": 0.41, "stars": 0.39, "curvature":  0.08 },
+    "horizon":     { "seed": 70, "axis":  0.33, "latitude": 0.58, "light": 0.29, "stars": 0.31, "curvature": -0.20 },
+    "knowledge":   { "seed": 79, "axis":  0.31, "latitude": 0.42, "light": 0.37, "stars": 0.35, "curvature":  0.10 },
+    "observatory": { "seed": 84, "axis":  0.24, "latitude": 0.34, "light": 0.55, "stars": 0.65, "curvature": -0.07 },
+    "memorial":    { "seed": 91, "axis":  0.16, "latitude": 0.47, "light": 0.24, "stars": 0.27, "curvature":  0.02 }
+  }
+}

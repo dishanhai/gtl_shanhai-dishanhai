@@ -45,6 +45,13 @@ public class ReliableMEAsyncOutputPartMachine extends MEExtendedOutputPartMachin
 
     /** Returns only the amount recorded in this block's persisted output buffer. */
     public long acceptBufferedOutput(AEKey key, long requested) {
+        return acceptBufferedOutput(this, key, requested);
+    }
+
+    /** Writes to the ordinary GTLCore extended export buffer shared by both machines. */
+    public static long acceptBufferedOutput(MEExtendedOutputPartMachine output, AEKey key, long requested) {
+        var buffer = output.getBuffer();
+        var filterHandler = output.getFilterHandler();
         long stored = buffer.getLong(key);
         long accepted = Math.min(requested, Long.MAX_VALUE - stored);
         if (accepted <= 0) return 0;
@@ -58,8 +65,8 @@ public class ReliableMEAsyncOutputPartMachine extends MEExtendedOutputPartMachin
         };
         if (!passesFilter) return 0;
         buffer.put(key, stored + accepted);
-        markDirty();
-        getMETrait().notifySelfIO();
+        output.markDirty();
+        output.getMETrait().notifySelfIO();
         return accepted;
     }
 

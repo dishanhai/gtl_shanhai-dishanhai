@@ -1,4 +1,19 @@
 {
+  "chaos_orbital.kinetic_brake": {"sounds": [{"name": "gt_shanhai:chaos_kinetic/brake", "attenuation_distance": 48}]},
+  "chaos_orbital.kinetic_exchange_sync": {"sounds": [{"name": "gt_shanhai:chaos_kinetic/exchange_sync", "attenuation_distance": 48}]},
+  "chaos_orbital.kinetic_gyroscope": {"sounds": ["gt_shanhai:chaos_kinetic/gyroscope"]},
+  "chaos_orbital.kinetic_lock": {"sounds": [{"name": "gt_shanhai:chaos_kinetic/lock", "attenuation_distance": 48}]},
+  "chaos_orbital.kinetic_panel": {"sounds": ["gt_shanhai:chaos_kinetic/panel"]},
+  "chaos_orbital.kinetic_rotor": {"sounds": ["gt_shanhai:chaos_kinetic/rotor"]},
+  "chaos_orbital.kinetic_spin_up": {"sounds": [{"name": "gt_shanhai:chaos_kinetic/spin_up", "attenuation_distance": 48}]},
+  "chaos_orbital.kinetic_unlock": {"sounds": [{"name": "gt_shanhai:chaos_kinetic/unlock", "attenuation_distance": 48}]},
+  "chaos_orbital.core": {"sounds": ["gt_shanhai:star_lifter/stellar_resonance"]},
+  "chaos_orbital.field": {"sounds": ["gt_shanhai:star_lifter/hum"]},
+  "chaos_orbital.flow": {"sounds": ["gt_shanhai:star_lifter/rotation"]},
+  "chaos_orbital.capture": {"sounds": ["gt_shanhai:blackhole_loop"]},
+  "chaos_orbital.start": {"sounds": [{"name": "gt_shanhai:star_lifter/first_ignition", "attenuation_distance": 80}]},
+  "chaos_orbital.sync": {"sounds": [{"name": "gt_shanhai:star_lifter/stabilized", "attenuation_distance": 80}]},
+  "chaos_orbital.warning": {"sounds": [{"name": "gt_shanhai:star_lifter/fault", "attenuation_distance": 80}]},
   "star_lifter.first_ignition": {"sounds": [{"name": "gt_shanhai:star_lifter/first_ignition", "attenuation_distance": 120}]},
   "star_lifter.overload_enter": {"sounds": [{"name": "gt_shanhai:star_lifter/overload_enter", "attenuation_distance": 120}]},
   "star_lifter.stabilized": {"sounds": [{"name": "gt_shanhai:star_lifter/stabilized", "attenuation_distance": 120}]},
@@ -376,6 +391,9 @@
   "universe_ambience.observatory_projector": {
     "sounds": ["gt_shanhai:universe_ambience/observatory_projector"]
   },
+  "repose.still_light": {"sounds": [{"name": "gt_shanhai:repose/still_light", "stream": true}]},
+  "repose.night_window": {"sounds": [{"name": "gt_shanhai:repose/night_window", "stream": true}]},
+  "repose.room": {"sounds": [{"name": "gt_shanhai:repose/room", "stream": true}]},
   "universe_ambience.observatory_science": {
     "sounds": ["gt_shanhai:universe_ambience/observatory_science"]
   },
