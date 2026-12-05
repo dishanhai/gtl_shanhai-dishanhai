@@ -1,0 +1,167 @@
+{
+  "status": "complete",
+  "assertions": 67,
+  "images": [
+    {
+      "file": "astral-atlas-1280x720-s2.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 349012,
+      "sha256": "bad11645269676f525781219f19d63e6944758e750104aa8fc1c165200f7a072"
+    },
+    {
+      "file": "astral-atlas-3440x1440-s3.png",
+      "width": 3440,
+      "height": 1440,
+      "bytes": 1258209,
+      "sha256": "2787b429d2bfa486f45d7f9451de5e9cd8dc28d4c7d615b351355bc0969055b6"
+    },
+    {
+      "file": "astral-atlas-3840x2160-s4.png",
+      "width": 3840,
+      "height": 2160,
+      "bytes": 1764383,
+      "sha256": "10b2c604166ccb8025cf4269cfe41a1554843cb98f39b4f8cd2f8c055a5a6485"
+    },
+    {
+      "file": "astral-atlas-compact-720x420-s3.png",
+      "width": 720,
+      "height": 420,
+      "bytes": 116438,
+      "sha256": "f14c48f4b8a498fd4b6f61cbd0945a183f45dea6ca18eb55ea7648adb44ab239"
+    },
+    {
+      "file": "astral-atlas-horizon-1280x720-s2.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 254597,
+      "sha256": "2b7d1cd9fae215310ad735a7308c98c335bf0111ec8739c27524d75eec8bf48e"
+    },
+    {
+      "file": "astral-atlas-reload-1280x720-s2.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 352340,
+      "sha256": "fb245f977485e8d415af3e5ee6a4e9ba4207f19b77fb5edd8b2b02eeed4b88c1"
+    },
+    {
+      "file": "astral-atlas-static-low-1280x720-s2.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 243339,
+      "sha256": "dbf0c2bb6e1c6e8b7fb76d84724e325c436254ec05fb0d2ba83ea135cae5da84"
+    },
+    {
+      "file": "astral-civilization-archive-1920x1080-s3.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 310681,
+      "sha256": "6ad161f5eed249d5a9d5298b66270ce5e8c728402860350784bc989d58b48225"
+    },
+    {
+      "file": "astral-guixu-memorial-1920x1080-s3.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 657936,
+      "sha256": "c554365998cda2b4969bb00cc04589c0b4980ebb409bcdd37b233e2d653daf51"
+    },
+    {
+      "file": "astral-guixu-optics-black.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 882726,
+      "sha256": "986ad96d1ea463ae833db75ca7fd9e2caf1d70e5299397624ff67e34260af47d"
+    },
+    {
+      "file": "astral-guixu-optics-cover.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 889654,
+      "sha256": "b16b3a25889e1dafa6b6a3600ed1743669587bba563514f9e2d5415591bf8bb7"
+    },
+    {
+      "file": "astral-guixu-optics-white.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 510502,
+      "sha256": "76b3bacb84f57ab64ef75b37be945c84132d50eaa080b5aa145b95d204edf64e"
+    },
+    {
+      "file": "astral-knowledge-graph-2560x1440-s3.png",
+      "width": 2560,
+      "height": 1440,
+      "bytes": 479813,
+      "sha256": "4bd0eaef829a2b3fec831481017665b0ae943db9d918379142956b434d45006e"
+    },
+    {
+      "file": "astral-observatory-1920x1080-s3.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1542272,
+      "sha256": "9128de5bd8d719adf0d9ecfdf6b1fc5aedced76e75df35ae74490e60c7e40732"
+    },
+    {
+      "file": "astral-opening-1.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 77261,
+      "sha256": "29c3aeae7564f8bddd4b0f613dd3bdaaebd07d5c09b69eacee33d59f0f087ce3"
+    },
+    {
+      "file": "astral-opening-2.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 75346,
+      "sha256": "101cde78d851a09cf2f2d59ad77e44444a7c6ac20ffa00cff0c930bcfd39be4c"
+    },
+    {
+      "file": "astral-opening-3.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 66287,
+      "sha256": "1a62ec4be2ae21315ef12f8778c486c2c7208a729aeaf57c73608d6b397031d3"
+    },
+    {
+      "file": "astral-opening-4.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 78188,
+      "sha256": "2b0362764171418a88152267fb5e78ccf0c02d40dedae811fd68fa482a4718a0"
+    },
+    {
+      "file": "astral-opening-5.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 59354,
+      "sha256": "c9b8b28fa49814ae1dd1f82f14562a692a5e4b9404fc0e6cc2186dc561eef67e"
+    },
+    {
+      "file": "astral-opening-6.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 103757,
+      "sha256": "47cfd2304b70a997ba7370750c24cc73bc40074fd9bb7a091786e58e70bdc4a3"
+    },
+    {
+      "file": "astral-opening-7.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 154151,
+      "sha256": "e0ef3d225687eb8518322ec7b021cd34b1ec1add000c77e51dcb0b7e17a18e05"
+    },
+    {
+      "file": "astral-opening-8.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 140598,
+      "sha256": "12aed584df530b05bc1f4afcc2b8c45375e164a6cdafd1506ce6ce39c7a00f80"
+    },
+    {
+      "file": "astral-personnel-1280x720-s2.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 335174,
+      "sha256": "ba118ebbd3b6ce98070bac4c7ca0a4dd56e31e9e14f7225663786bfae9864642"
+    }
+  ]
+}

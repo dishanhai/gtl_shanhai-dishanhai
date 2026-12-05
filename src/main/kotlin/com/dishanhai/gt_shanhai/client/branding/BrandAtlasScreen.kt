@@ -1,7 +1,10 @@
 // Author: dishanhai
 package com.dishanhai.gt_shanhai.client.branding
 
+import com.dishanhai.gt_shanhai.client.astral.AstralBackdrop
 import com.dishanhai.gt_shanhai.client.loading.BrandLoading
+import com.dishanhai.gt_shanhai.client.renderer.preview.AstralPalette
+import com.dishanhai.gt_shanhai.client.renderer.preview.AstralScene
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile
 import com.dishanhai.gt_shanhai.client.personnel.PersonnelScreen
 import com.dishanhai.gt_shanhai.common.branding.BrandRegistry
@@ -46,6 +49,7 @@ class BrandAtlasScreen private constructor() : Screen(brandText("atlas")) {
     private var docButton: ArchiveButton? = null
     private var footerY = 0
     private var dense = false
+    private val backdrop = AstralBackdrop()
 
     override fun init() {
         nodes.clear()
@@ -53,7 +57,7 @@ class BrandAtlasScreen private constructor() : Screen(brandText("atlas")) {
         dense = height < 220 || width < 250 || map.nodes.size > 24
         val labels = listOf("back", if (wall || dense) "atlas.radial" else "atlas.wall",
             "opening.main", "opening.archive")
-        val cell = ((width-12) / labels.size).coerceAtMost(136).coerceAtLeast(38)
+        val cell = ((width - 12) / labels.size).coerceIn(3, 136)
         val left = (width - cell*labels.size) / 2
         for ((index, key) in labels.withIndex()) {
             val text = if (index == 0) Component.translatable("gui.back") else brandText(key)
@@ -130,9 +134,22 @@ class BrandAtlasScreen private constructor() : Screen(brandText("atlas")) {
         val progress = expansion?.sample(now, reduced) ?: 1f
         scale = zoomMotion?.sample(now, reduced) ?: target
         layoutNodes()
-        g.fillGradient(0, 0, width, height, 0xff080d16.toInt(), 0xff121f2e.toInt())
+        val sky = when (branch) {
+            BrandRegistry.GUIXU, BrandRegistry.HORIZON -> AstralScene.HORIZON
+            BrandRegistry.STELLAR, BrandRegistry.STAR_HARVESTER -> AstralScene.HARVESTER
+            BrandRegistry.IMAGINATION -> AstralScene.IMAGINARY
+            BrandRegistry.OBSERVATORY -> AstralScene.OBSERVATORY
+            else -> AstralScene.UNITED
+        }
+        backdrop.draw(g, width, height, sky, now, reduced, if (radial()) .10f else .48f)
         val heading = if (branch == BrandRegistry.GROUP) title else branch.label()
-        g.drawCenteredString(font, font.plainSubstrByWidth(heading.string, width-16), width/2, 11, 0xffe2e9f0.toInt())
+        val contrast = UiPreferences.configured().highContrast()
+        val edge = if (contrast) AstralPalette.CIVILIZATION_SILVER
+            else AstralPalette.withOpacity(AstralPalette.CIVILIZATION_SILVER, 0x49)
+        ArchiveDesign.box(g, 8, 3, width - 16, 21,
+            AstralPalette.withOpacity(AstralPalette.SPACE_ALLOY, if (contrast) 0xff else 0xdc), edge, 3f)
+        BrandClient.drawMark(g, BrandRegistry.GROUP, 12f, 5f, 17f, 1f, 1f, BrandClient.Tone.MONO_LIGHT, false)
+        ArchiveDesign.label(g, font, heading, 36, 10, width - 50, AstralPalette.PRIMARY_TEXT)
         val hot = nodes.values.firstOrNull { it.isMouseOver(mouseX.toDouble(), mouseY.toDouble()) || it.isFocused }?.node?.brand
             ?: selected
         if (radial()) {
@@ -150,7 +167,8 @@ class BrandAtlasScreen private constructor() : Screen(brandText("atlas")) {
             else brand.label()
         }
         if (hint != null && docButton?.visible != true) {
-            g.drawCenteredString(font, font.plainSubstrByWidth(hint.string, width-16), width/2, footerY-14, 0xffd5b77b.toInt())
+            val ink = if (hot == BrandRegistry.GROUP) AstralPalette.IMAGINARY_GOLD else AstralPalette.CIVILIZATION_SILVER
+            g.drawCenteredString(font, font.plainSubstrByWidth(hint.string, width-16), width/2, footerY-14, ink)
         }
         super.render(g, mouseX, mouseY, partial)
     }
@@ -188,6 +206,7 @@ class BrandAtlasScreen private constructor() : Screen(brandText("atlas")) {
     }
 
     private fun changeBranch(focus: String) {
+        ArchiveDesign.feedback(ArchiveDesign.Cue.SELECT)
         map = BrandCollection.graph(branch)
         expansion?.close()
         expansion = animate(0f, 1f, 320)
@@ -294,6 +313,7 @@ class BrandAtlasScreen private constructor() : Screen(brandText("atlas")) {
     }
 
     override fun removed() {
+        backdrop.close()
         drag = null
         expansion?.close()
         zoomMotion?.close()

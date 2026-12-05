@@ -84,7 +84,8 @@ internal class NeoGuideSearchScreen(private val reader: NeoGuideScreen, private 
     }
 
     private fun rebuildRows() {
-        val focusedResult = buttons.indexOfFirst { it === focused }
+        val focusedResult = visible.getOrNull(buttons.indexOfFirst { it === focused })
+        if (focusedResult != null) setFocused(null)
         buttons.forEach(::removeWidget)
         buttons.clear()
         firstRow = firstRow.coerceIn(0, (results.size - visibleRows).coerceAtLeast(0))
@@ -94,7 +95,10 @@ internal class NeoGuideSearchScreen(private val reader: NeoGuideScreen, private 
             buttons += addRenderableWidget(Button.builder(Component.literal(label)) { open(result) }
                 .bounds(left, RESULTS_TOP + index * ROW_HEIGHT, span, 19).build())
         }
-        if (focusedResult >= 0) setFocused(buttons.getOrNull(focusedResult) ?: field)
+        if (focusedResult != null) {
+            val row = visible.indexOfFirst { it.id == focusedResult.id && it.anchor == focusedResult.anchor }
+            setFocused(buttons.getOrNull(row) ?: field)
+        }
     }
 
     private fun open(result: GuideLibrary.Result) {

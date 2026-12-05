@@ -8,6 +8,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
@@ -16,6 +17,7 @@ import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
+import org.joml.Vector3fc;
 
 import java.io.IOException;
 
@@ -38,10 +40,11 @@ public final class PublicObservatoryPass implements AutoCloseable {
         CABIN_STRUCTURE("Observatory.CabinStructure", null),
         PROJECTOR_STRUCTURE("Observatory.ProjectorStructure", null);
 
-        private final String stage, sampler;
+        private final String stage, reposeStage, sampler;
 
         Layer(String stage, String sampler) {
             this.stage = stage;
+            this.reposeStage = "Repose" + stage.substring("Observatory".length());
             this.sampler = sampler;
         }
     }
@@ -49,15 +52,24 @@ public final class PublicObservatoryPass implements AutoCloseable {
     private static final Layer[] SOURCES = {
             Layer.DEEP_SPACE, Layer.STARS, Layer.NEBULA, Layer.BODIES, Layer.GLASS, Layer.CABIN, Layer.PROJECTOR
     };
+    private static final Layer[] REPOSE_SOURCES = {
+            Layer.DEEP_SPACE, Layer.STARS, Layer.NEBULA, Layer.BODIES, Layer.CABIN
+    };
     private static ShaderInstance shader;
+    private static final ResourceLocation REPOSE_PLAQUES = new ResourceLocation(GTDishanhaiMod.MOD_ID,
+            "textures/branding/repose_plaques.png");
     private static final int STRUCTURE_VERTICES = 36;
     private static final float[] DEPTH_CLEAR = {1f, 0f, 0f, 0f};
     private final Surface[] surfaces = new Surface[SOURCES.length];
+    private final Layer[] sceneSources;
+    private final boolean repose;
+    private final String allocationStage, releaseStage;
     private final int[] viewport = new int[4], scissor = new int[4];
-    private final int[] samplerBindings = new int[SOURCES.length], textureBindings = new int[SOURCES.length];
+    private final int[] samplerBindings = new int[SOURCES.length + 1], textureBindings = new int[SOURCES.length + 1];
     private final Matrix4f modelView = new Matrix4f();
     private VertexBuffer screenQuad;
     private VertexBuffer structureMesh;
+    private boolean plaquesLoaded;
     private int read, write, activeTexture, width, height, quality;
     private int cacheHits, cacheMisses;
     private boolean depth, blend, clipped, framebufferSrgb;
@@ -67,7 +79,15 @@ public final class PublicObservatoryPass implements AutoCloseable {
     private ShaderInstance spectrumGeneration;
 
     public PublicObservatoryPass() {
-        for (var layer : SOURCES) surfaces[layer.ordinal()] = new Surface();
+        this(false);
+    }
+
+    public PublicObservatoryPass(boolean repose) {
+        this.repose = repose;
+        sceneSources = repose ? REPOSE_SOURCES : SOURCES;
+        allocationStage = repose ? "Repose.TargetAllocation" : "Observatory.TargetAllocation";
+        releaseStage = repose ? "Repose.TargetRelease" : "Observatory.TargetRelease";
+        for (var layer : sceneSources) surfaces[layer.ordinal()] = new Surface();
     }
 
     @SubscribeEvent
@@ -125,13 +145,12 @@ public final class PublicObservatoryPass implements AutoCloseable {
         current = shader;
         activeTexture = glGetInteger(GL_ACTIVE_TEXTURE);
         boolean hasSamplers = StarLifterPreviewSamples.hasSamplerObjects();
-        for (var layer : SOURCES) {
-            int unit = layer.ordinal();
+        for (int unit = 0; unit < textureUnits(); unit++) {
             GlStateManager._activeTexture(GL_TEXTURE0 + unit);
             textureBindings[unit] = glGetInteger(GL_TEXTURE_BINDING_2D);
             samplerBindings[unit] = hasSamplers ? glGetIntegeri(GL_SAMPLER_BINDING, unit) : 0;
             if (samplerBindings[unit] != 0) glBindSampler(unit, 0);
-            current.setSampler(layer.sampler, -1);
+            current.setSampler(sampler(unit), -1);
         }
         GlStateManager._activeTexture(activeTexture);
         current.safeGetUniform("Body").set(centerX, centerY, radius);
@@ -147,6 +166,7 @@ public final class PublicObservatoryPass implements AutoCloseable {
         current.safeGetUniform("Optics").set(optics[0], optics[1], optics[2], optics[3]);
         current.safeGetUniform("Attitude").set(yaw, pitch, focus);
         current.safeGetUniform("Visibility").set(science, immersion);
+        current.safeGetUniform("Repose").set(0f, 0f, 0f);
         if (spectrumGeneration != current) {
             applyStellarColor("MainSequence", 3);
             applyStellarColor("RedSupergiant", 5);
@@ -154,6 +174,24 @@ public final class PublicObservatoryPass implements AutoCloseable {
             spectrumGeneration = current;
         }
     }
+
+    public void reposeView(Vector3fc eye, float yaw, float pitch, float lens, Vector3fc key,
+                           float lamps, float hush, float ambient, float accent, float warmth, int highlighted, float drink) {
+        current.safeGetUniform("Repose").set(1f, lamps, hush);
+        current.safeGetUniform("ReposeEye").set(eye.x(), eye.y(), eye.z());
+        current.safeGetUniform("ReposeView").set(yaw, pitch, lens);
+        current.safeGetUniform("ReposeKey").set(key.x(), key.y(), key.z());
+        current.safeGetUniform("ReposeLight").set(ambient, accent, warmth, drink);
+        current.safeGetUniform("ReposeHover").set((float) highlighted);
+        current.setSampler("Plaques", Minecraft.getInstance().getTextureManager().getTexture(REPOSE_PLAQUES).getId());
+        plaquesLoaded = true;
+    }
+
+    private int textureUnits() { return SOURCES.length + (repose ? 1 : 0); }
+
+    private static String sampler(int unit) { return unit == SOURCES.length ? "Plaques" : SOURCES[unit].sampler; }
+
+    private String stage(Layer layer) { return repose ? layer.reposeStage : layer.stage; }
 
     private void applyStellarColor(String uniform, int spectrum) {
         var color = StellarSpectrum.profile(spectrum, 0).light();
@@ -169,8 +207,8 @@ public final class PublicObservatoryPass implements AutoCloseable {
         int targetHeight = Math.max(1, (int) Math.round(viewport[3] * scale));
         var target = surface.target;
         if (target == null || target.width != targetWidth || target.height != targetHeight) {
-            if (target != null) surface.release();
-            try (var profile = StarLifterProfile.begin("Observatory.TargetAllocation", true)) {
+            if (target != null) surface.release(releaseStage);
+            try (var profile = StarLifterProfile.begin(allocationStage, true)) {
                 surface.target = StellarHdr.createTarget(targetWidth, targetHeight, structure);
                 surface.hasDepth = structure;
                 StarLifterProfile.framebuffer(profile);
@@ -195,18 +233,18 @@ public final class PublicObservatoryPass implements AutoCloseable {
         restoreOutput();
         if (clipped) RenderSystem.enableScissor(scissor[0], scissor[1], scissor[2], scissor[3]);
         long storage = 0;
-        for (var layer : SOURCES) {
+        for (var layer : sceneSources) {
             var source = surfaces[layer.ordinal()];
             current.setSampler(layer.sampler, source.target.getColorTextureId());
             storage += source.bytes();
         }
         draw(Layer.COMPOSITE, 0, 0, 0, 0, 0, storage);
-        StarLifterProfile.observatoryCache(cacheHits, cacheMisses);
+        if (!repose) StarLifterProfile.observatoryCache(cacheHits, cacheMisses);
     }
 
     private void draw(Layer layer, float seconds, float x, float y,
                       float projection, float emphasis, long storage) {
-        try (var profile = StarLifterProfile.begin(layer.stage, true)) {
+        try (var profile = StarLifterProfile.begin(stage(layer), true)) {
             current.safeGetUniform("Scene").set(width / (float) height, seconds, (float) quality, (float) layer.ordinal());
             current.safeGetUniform("Camera").set(x, y);
             current.safeGetUniform("Instrument").set(projection, emphasis);
@@ -240,9 +278,11 @@ public final class PublicObservatoryPass implements AutoCloseable {
         boolean cabin = layer == Layer.CABIN;
         Layer structure = cabin ? Layer.CABIN_STRUCTURE : Layer.PROJECTOR_STRUCTURE;
         int instances = cabin ? 44 : 84;
-        try (var profile = StarLifterProfile.begin(structure.stage, true)) {
+        int vertices = repose ? ReposeMesh.cabin().vertexCount() : STRUCTURE_VERTICES * instances;
+        try (var profile = StarLifterProfile.begin(stage(structure), true)) {
             if (structureMesh == null) {
-                structureMesh = StarLifterMeshUpload.upload(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX, buffer -> {
+                structureMesh = repose ? ReposeMesh.cabin().upload() : StarLifterMeshUpload.upload(
+                        VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX, buffer -> {
                     int[][] corners = {
                             {0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4},
                             {2, 6, 7, 3}, {0, 4, 6, 2}, {1, 3, 7, 5}
@@ -268,7 +308,8 @@ public final class PublicObservatoryPass implements AutoCloseable {
                 glClearBufferfv(GL_DEPTH, 0, DEPTH_CLEAR);
                 structureMesh.bind();
                 current.apply();
-                glDrawArraysInstanced(GL_TRIANGLES, 0, STRUCTURE_VERTICES, instances);
+                if (repose) glDrawArrays(GL_TRIANGLES, 0, vertices);
+                else glDrawArraysInstanced(GL_TRIANGLES, 0, STRUCTURE_VERTICES, instances);
             } finally {
                 current.clear();
                 VertexBuffer.unbind();
@@ -277,7 +318,7 @@ public final class PublicObservatoryPass implements AutoCloseable {
                 RenderSystem.depthFunc(depthFunction);
                 if (cull) RenderSystem.enableCull();
             }
-            StarLifterProfile.draw(profile, 1, STRUCTURE_VERTICES * instances, 0);
+            StarLifterProfile.draw(profile, 1, vertices, 0);
         }
     }
 
@@ -287,9 +328,8 @@ public final class PublicObservatoryPass implements AutoCloseable {
         if (framebufferSrgb) glEnable(GL_FRAMEBUFFER_SRGB);
         if (depth) RenderSystem.enableDepthTest();
         if (blend) RenderSystem.enableBlend();
-        for (var layer : SOURCES) {
-            int unit = layer.ordinal();
-            current.setSampler(layer.sampler, -1);
+        for (int unit = 0; unit < textureUnits(); unit++) {
+            current.setSampler(sampler(unit), -1);
             GlStateManager._activeTexture(GL_TEXTURE0 + unit);
             GlStateManager._bindTexture(textureBindings[unit]);
             if (samplerBindings[unit] != 0) glBindSampler(unit, samplerBindings[unit]);
@@ -313,9 +353,14 @@ public final class PublicObservatoryPass implements AutoCloseable {
                 structureMesh.close();
                 structureMesh = null;
             }
-            for (var surface : surfaces) {
+            if (plaquesLoaded) {
+                Minecraft.getInstance().getTextureManager().release(REPOSE_PLAQUES);
+                plaquesLoaded = false;
+            }
+            for (var layer : sceneSources) {
+                var surface = surfaces[layer.ordinal()];
                 if (surface.target == null) continue;
-                surface.release();
+                surface.release(releaseStage);
             }
         } finally {
             GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, oldRead);
@@ -330,8 +375,8 @@ public final class PublicObservatoryPass implements AutoCloseable {
         private int quality;
         private long lastUpdate;
 
-        private void release() {
-            try (var profile = StarLifterProfile.begin("Observatory.TargetRelease", true)) {
+        private void release(String stage) {
+            try (var profile = StarLifterProfile.begin(stage, true)) {
                 StarLifterProfile.framebuffer(profile);
                 StarLifterProfile.backgroundStorage(profile, bytes());
                 target.destroyBuffers();

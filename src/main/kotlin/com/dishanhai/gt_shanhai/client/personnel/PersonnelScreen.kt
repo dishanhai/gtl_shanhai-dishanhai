@@ -14,6 +14,7 @@ import com.dishanhai.gt_shanhai.client.guide.GuideResources
 import com.dishanhai.gt_shanhai.client.guide.KnowledgeAccess
 import com.dishanhai.gt_shanhai.client.guide.KnowledgeScreens
 import com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences
+import com.dishanhai.gt_shanhai.client.renderer.preview.AstralPalette
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass.Material
@@ -61,7 +62,7 @@ import kotlin.math.roundToInt
 class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
     private enum class Page(val title: String? = null) {
         WELCOME, GROUP, ONBOARDING, PROFILE, TRAINING, ENGINEERING, SERVICES, SETTINGS, CREDENTIAL, DIAGNOSTICS,
-        ENGINEERING_DETAIL("engineering")
+        ENGINEERING_DETAIL("engineering"), DECLARATION
     }
     private data class Control(val label: Component, val training: String? = null, val target: Page? = null, val run: () -> Unit)
     private enum class Service { NEXUS, RESEARCH, GUIDANCE, STRUCTURE, ENGINEERING, RECIPES, ANNOUNCEMENTS, NOTES, ARCHIVES, HISTORY }
@@ -78,13 +79,15 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
     private val reduced get() = ShanhaiLoadingPreferences.reduceMotion() || D.reduced()
     private var pendingSince = 0L
     private var pendingAction = ""
+    private var failedAction = ""
     private var connectionFailed = false
     private val diagnosticLog = ArrayDeque<Component>()
     private var introDismissed = false
     internal var welcomeScorePlayed = false
     internal fun playsWelcomeScore(): Boolean {
         val audio = CultureDisplayConfig.get()
-        return page == Page.WELCOME && !observing && connected() && !introDismissed && audio.sounds() && audio.personnelVolume() > 0f
+        return page == Page.WELCOME && !observing && connected() && !introDismissed &&
+            audio.sounds() && audio.observatoryMusicPercent() > 0
     }
 
     private var welcomeStarted = 0L
@@ -97,21 +100,23 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
     private var cardTop = 0
     private var cardBottom = 0
     private var headerBottom = 0
-    private var navWidthDp = 0
     private var navBottom = 0
     private val observatory = PersonnelObservatory()
     private val publicObservatory = PublicObservatory()
     private var observing = false
     internal fun isPublicObservation() = observing
+    internal fun reservesCultureToastArea() = !observing
     internal fun observationGain() = publicObservatory.ambienceGain()
     internal fun observationPitch() = publicObservatory.ambiencePitch()
     private var observationFocus: GuiEventListener? = null
     private var observationEntry: ArchiveButton? = null
+    private var reposeEntry: ArchiveButton? = null
     private var pressedObservationEntry = false
     private lateinit var endObservation: ArchiveButton
     private lateinit var observationMode: ArchiveButton
     private lateinit var observationHistory: ArchiveButton
     private lateinit var observationProjector: ArchiveButton
+    private lateinit var observationRepose: ArchiveButton
     private var observationReturnAt = 0L
     private lateinit var pane: ArchivePane
     private var phasePane: ArchivePane? = null
@@ -129,8 +134,9 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
     private val navigationButtons = mutableMapOf<Page, ArchiveButton>()
     private val welcomeLogo = BrandPlayback(BrandPlayback.Use.TERMINAL)
     private val credentialLogo = BrandPlayback(BrandPlayback.Use.STARTUP)
-    private val completionLogo = BrandPlayback(BrandPlayback.Use.STARTUP)
     private var completionStarted = 0L
+    private var stageStarted = 0L
+    private val railProgress = Spring(Spring.INDICATOR)
     private var credentialPlaying = false
     private var revealStarted = 0L
     private var profileBack = false
@@ -151,14 +157,24 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
                                  val footer: Int = -1)
     private val pageFocus = mutableMapOf<Page, PageFocus>()
     private val footerButtons = mutableListOf<ArchiveButton>()
+    private var stageAction: ArchiveButton? = null
+    private var skipCeremony: ArchiveButton? = null
+    private var primary: Control? = null
+    private var condensedRail = false
 
     override fun init() {
         val historyFocused = observing && ::observationHistory.isInitialized && focused === observationHistory
         val projectionFocused = observing && ::observationProjector.isInitialized && focused === observationProjector
         val modeFocused = observing && ::observationMode.isInitialized && focused === observationMode
+        val reposeFocused = observing && ::observationRepose.isInitialized && focused === observationRepose
         if (!initialized) {
             initialized = true
+            stageStarted = D.now()
             snapshot = PersonnelClient.snapshot
+            PersonnelClient.pendingOnboarding()?.let {
+                pendingAction = it.action
+                pendingSince = it.sentAt
+            }
             if (durable) confirmedPhase = phase.takeIf(String::isNotBlank)
             if (snapshot == null || loadingArchive()) initialWaitSince = D.now()
             awaitingInitialProfile = page == Page.WELCOME && initialWaitSince != 0L
@@ -172,14 +188,22 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             credentialLogo.skip()
         }
         val cover = page == Page.WELCOME
-        val margin = if (width >= 420) 16 else 8
+        val margin = when {
+            width >= 850 -> 26
+            width >= 500 -> 18
+            else -> 8
+        }
         span = (width - 2 * margin).coerceIn(1, if (cover) 470 else 960)
         left = if (cover && width >= 700) (width - span) / 4 else (width - span) / 2
-        val cardHeight = (height - 20).coerceAtLeast(1).let { if (cover) minOf(it, 253) else it }
+        val cardHeight = (height - if (height < 270) 12 else 20).coerceAtLeast(1).let { if (cover) minOf(it, 253) else it }
         cardTop = (height - cardHeight) / 2
         cardBottom = cardTop + cardHeight
-        val top = cardTop + if (cardHeight < 206 && (cover || span >= 460)) 38 else 49
-        headerBottom = top - 5
+        val top = cardTop + when {
+            cover && cardHeight < 206 -> 38
+            height < 270 -> 47
+            else -> 49
+        }
+        headerBottom = top - 4
         focusTargets.clear()
         navigationButtons.clear()
         trainingNav = null
@@ -188,27 +212,41 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             nav(Page.ONBOARDING, "terminal_switch"), nav(Page.PROFILE, "terminal_profile"),
             nav(Page.TRAINING, "terminal_switch"), nav(Page.ENGINEERING, "terminal_switch"), nav(Page.SERVICES, "terminal_switch")
         )
-        navWidthDp = if (nav.isNotEmpty() && span >= 690) {
-            (nav.maxOf { (font.width(it.label) * controlScale()).roundToInt() } + 34).coerceIn(132, 184)
-        } else 0
         navBottom = top
-        val tabSlots = if (navWidthDp == 0) controlSlots(nav, 31)
-            else nav.indices.map { Triple(3, it, navWidthDp - 6) }
+        val shortNav = span < 430
+        val tabLabels = if (shortNav) nav.map { text("terminal.nav." + it.target?.key()) } else emptyList()
+        val tabSlots = controlSlots(nav, if (shortNav) 15 else 32, tabLabels)
         nav.zip(tabSlots).forEach { (control, slot) ->
             val (x, line, w) = slot
-            button(control, left + x, top + line * 23, w, 21, navigation = true)
+            button(control, left + x, top + line * 23, w, 21, navigation = true).also {
+                if (shortNav) {
+                    it.visibleText = text("terminal.nav." + control.target?.key())
+                    it.leadingIcon = null
+                }
+            }
         }
         navBottom = top + (tabSlots.lastOrNull()?.let { it.second * 23 + 23 } ?: 0)
-        val paneTop = if (navWidthDp == 0 && nav.isNotEmpty()) navBottom + 5 else top
-        val workLeft = left + if (navWidthDp == 0) 0 else navWidthDp + 7
+        val paneTop = if (nav.isNotEmpty()) navBottom + 6 else top
+        val workLeft = left
         val workSpan = left + span - workLeft
-        val controls = footerControls() + Control(PersonnelObservatory.text("enter"), run = ::enterObservation)
-        val slots = controlSlots(controls, 18)
+        val observationControl = Control(PersonnelObservatory.text("enter"), run = ::enterObservation)
+        val reposeControl = Control(reposeText("entry"), run = ::enterRepose)
+        val controls = footerControls() + listOf(reposeControl, observationControl)
+        val footerLabels = if (shortNav && page !in SPECIAL) listOf("access", "game", "repose", "observe")
+            .map { text("terminal.footer.$it") } else emptyList()
+        val slots = controlSlots(controls, 18, footerLabels)
         val footer = cardBottom - 5 - (slots.last().second + 1) * 21
-        val sideWidth = if (page == Page.ONBOARDING && workSpan >= 530 && height >= 250) 151 else 0
-        phasePane = if (sideWidth == 0) null else addRenderableWidget(ArchivePane(font, text("profile.history"), { palette() }, true)).also {
-            it.place(workLeft, paneTop, sideWidth - 4, footer - paneTop - 4)
-            it.backdrop = observatory.glass
+        val onboarding = page == Page.ONBOARDING
+        val railWidth = if (onboarding && workSpan >= 510 && height >= 265) (workSpan * .26).roundToInt().coerceIn(133, 205) else 0
+        condensedRail = onboarding && railWidth == 0 && footer - paneTop >= 87
+        val actionHeight = if (onboarding) 31 else 0
+        val sideWidth = if (railWidth > 0) railWidth + 7 else 0
+        phasePane = if (railWidth == 0 && !condensedRail) null else addRenderableWidget(
+            ArchivePane(font, text("terminal.progress"), { TERMINAL_CYAN }, true)
+        ).also {
+            if (condensedRail) it.place(workLeft, paneTop, workSpan, 27)
+            else it.place(workLeft, paneTop, railWidth, footer - paneTop - 4)
+            it.surface = { g, x, y, w, h -> observatory.glass.panel(g, x, y, w, h, Material.NAVIGATION_GLASS, 0f) }
         }
         engineeringSearch = if (page != Page.ENGINEERING) null else addRenderableWidget(D.field(font,
             workLeft + 8, paneTop + 2, (workSpan - 16).coerceIn(1, 300), 19, text("engineering.search"), 100)).also {
@@ -235,14 +273,21 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             }, workLeft + fieldWidth + 13, paneTop + 2, filterWidth, 19)
             field
         }
-        val contentTop = paneTop + if (engineeringSearch != null || serviceSearch != null) 27 else 0
+        val contentTop = paneTop + when {
+            engineeringSearch != null || serviceSearch != null -> 27
+            condensedRail -> 30
+            else -> 0
+        }
         val detailWidth = if (page == Page.ENGINEERING && workSpan >= 562) (workSpan * .43).roundToInt() else 0
         pane = addRenderableWidget(ArchivePane(font, pageTitle(), { palette() }, true)).also {
             it.place(workLeft + sideWidth, contentTop, workSpan - sideWidth - detailWidth - if (detailWidth > 0) 5 else 0,
-                footer - contentTop - 4)
+                footer - contentTop - actionHeight - 4)
             it.textScale = controlScale()
             it.backdrop = observatory.glass
-            it.actionSurface = ArchiveButton.Surface(observatory::control)
+            it.actionSurface = ArchiveButton.Surface(observatory::terminalControl)
+            if (onboarding || page == Page.DECLARATION) it.surface = { g, x, y, w, h ->
+                observatory.glass.panel(g, x, y, w, h, Material.DEEP_SPACE_GLASS, 0f)
+            }
         }
         engineeringPane = if (detailWidth == 0) null else addRenderableWidget(
             ArchivePane(font, text("engineering.detail"), { palette() }, true)).also {
@@ -252,12 +297,30 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             it.actionSurface = ArchiveButton.Surface(observatory::control)
         }
         footerButtons.clear()
+        stageAction = null
+        skipCeremony = null
+        if (onboarding) {
+            val actionWidth = (workSpan - sideWidth - 12).coerceAtLeast(1)
+            val primaryWidth = (font.width(text("terminal.action.profile")) * controlScale()).roundToInt() + 30
+            val buttonWidth = minOf(actionWidth, maxOf(primaryWidth, minOf(actionWidth * 2 / 3, 225)))
+            stageAction = button(Control(Component.empty()) { primary?.run?.invoke() },
+                left + span - buttonWidth - 6, footer - 29, buttonWidth, 23).also {
+                it.role = ArchiveButton.Role.PRIMARY
+                footerButtons += it
+            }
+            skipCeremony = button(Control(text("skip_show"), run = ::stopCompletion),
+                workLeft + sideWidth + 6, footer - 29, (actionWidth - buttonWidth - 5).coerceAtLeast(1), 23).also {
+                footerButtons += it
+            }
+        }
         controls.zip(slots).forEachIndexed { index, (control, slot) ->
             val (x, line, w) = slot
             button(control, left + x, footer + line * 21, w, 19).also {
+                it.visibleText = footerLabels.getOrNull(index)
                 footerButtons += it
                 if (index == 0 && page == Page.WELCOME && !reduced) it.role = ArchiveButton.Role.PRIMARY
-                if (index == controls.lastIndex) observationEntry = it
+                if (control === observationControl) observationEntry = it
+                if (control === reposeControl) reposeEntry = it
             }
         }
         updateNav()
@@ -310,7 +373,16 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             it.visible = observing
             it.reduceMotion = { reduced }
         }
+        val reposeLabel = reposeText("entry")
+        val reposeWidth = (font.width(reposeLabel) + 20).coerceIn(1, span)
+        val reposeY = (minOf(exitTop, observationHistory.y, projectorY) - 22).coerceAtLeast(0)
+        observationRepose = addRenderableWidget(ArchiveButton(font, width - margin - reposeWidth, reposeY,
+            reposeWidth, 20, reposeLabel, { D.GOLD }, action = ::enterRepose)).also {
+            it.visible = observing
+            it.reduceMotion = { reduced }
+        }
         if (observing) setFocused(when {
+            reposeFocused -> observationRepose
             historyFocused -> observationHistory
             projectionFocused -> observationProjector
             modeFocused -> observationMode
@@ -326,12 +398,13 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             target) { change(target) }
     }
 
-    private fun controlSlots(controls: List<Control>, padding: Int): List<Triple<Int, Int, Int>> {
+    private fun controlSlots(controls: List<Control>, padding: Int, labels: List<Component> = emptyList()): List<Triple<Int, Int, Int>> {
         val scale = controlScale()
         var cursor = 0
         var row = 0
-        return controls.map { control ->
-            val w = minOf(span, maxOf(44, (font.width(control.label) * scale).toInt() + padding))
+        return controls.mapIndexed { index, control ->
+            val label = labels.getOrNull(index) ?: control.label
+            val w = minOf(span, maxOf(42, (font.width(label) * scale).toInt() + padding))
             if (cursor > 0 && cursor + w > span) {
                 cursor = 0
                 row++
@@ -346,7 +419,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             PersonnelClient.sound(if (navigation) PersonnelClient.Cue.NAVIGATE else PersonnelClient.Cue.CLICK)
             control.run()
         }.also {
-            it.surface = ArchiveButton.Surface(observatory::control)
+            it.surface = ArchiveButton.Surface(observatory::terminalControl)
             it.reduceMotion = { reduced }
             it.textScale = controlScale()
             it.tooltip = Tooltip.create(control.label)
@@ -370,10 +443,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
 
     private fun footerControls() = when (page) {
         Page.WELCOME -> listOf(
-            Control(text(if (phase in BEFORE_IDENTITY) "begin" else "continue")) {
-                if (connected() && phase in BEFORE_IDENTITY) request("start")
-                leaveWelcome()
-            },
+            Control(text("continue"), run = ::leaveWelcome),
             Control(text("page.group")) { openSpecial(Page.GROUP) },
             Control(text("later"), "terminal_exit", run = ::onClose),
             Control(text("skip_show")) { leaveWelcome() },
@@ -381,7 +451,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         )
         Page.GROUP -> listOf(Control(Component.translatable("gui.back"), run = ::onClose),
             Control(text("declaration")) { openGuide(DECLARATION) })
-        Page.SETTINGS, Page.CREDENTIAL, Page.DIAGNOSTICS, Page.ENGINEERING_DETAIL ->
+        Page.SETTINGS, Page.CREDENTIAL, Page.DIAGNOSTICS, Page.ENGINEERING_DETAIL, Page.DECLARATION ->
             listOf(Control(Component.translatable("gui.back"), run = ::onClose))
         else -> listOf(
             Control(text("page.settings")) { openSpecial(Page.SETTINGS) },
@@ -390,6 +460,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
     }
 
     override fun tick() {
+        if (minecraft?.screen is InterstellarReposeScreen) return
         val next = PersonnelClient.snapshot
         if (next !== snapshot) {
             val previous = phase
@@ -400,6 +471,11 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
                 initialWaitExpired = false
             }
             if (durable && phase.isNotBlank()) confirmedPhase = phase
+            if (durable && phase.isNotBlank() && (!previouslyDurable || previous != phase)) {
+                stageStarted = D.now()
+                connectionFailed = false
+                failedAction = ""
+            }
             val ack = next?.getCompound("actionResult")
             if (next != null && (next.contains("syncRevision").not() && ack?.isEmpty == true ||
                 ack?.getString("action") == pendingAction || pendingAction == "refresh" && ack?.getString("action") == "refresh_delta")) {
@@ -408,10 +484,12 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
                 pendingAction = ""
                 connectionFailed = false
                 if (ack?.contains("accepted") == true && !ack.getBoolean("accepted")) {
+                    failedAction = action
                     val detail = if (next.getBoolean("unavailable") || !durable) connectionStatus() else text("checks.action_rejected")
                     if (durable && !next.getBoolean("unavailable")) setNotice(detail)
                     rememberDiagnostic(detail)
                 } else if (action.isNotBlank() && durable && ack?.getBoolean("accepted") == true) {
+                    failedAction = ""
                     setNotice(text("checks.action_accepted"), D.CYAN)
                 }
             }
@@ -423,13 +501,14 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             }
             if (previous.isNotBlank() && durable && (!previouslyDurable || previous != phase) && phase == CREDENTIAL_ISSUED)
                 playCredential(false)
-            if (previous.isNotBlank() && durable && (!previouslyDurable || previous != phase) && phase == COMPLETED) {
-                completionStarted = D.now()
-                completionLogo.play(completionStarted, ceremonyMotion())
+            val completedNow = previous.isNotBlank() && durable && (!previouslyDurable || previous != phase) && phase == COMPLETED
+            if (completedNow) {
+                startCompletion()
                 if (page == Page.TRAINING) change(Page.ONBOARDING)
             }
             updateNav()
             rebuildContent(keepAnchor = page != Page.ONBOARDING || previous == phase)
+            if (completedNow && page == Page.ONBOARDING) pane.jumpTo("completion.mark", padding = 0, immediate = true)
             if (awaitingInitialProfile && connected()) {
                 awaitingInitialProfile = false
                 val returning = phase == COMPLETED || (next?.getLong("completedAt") ?: 0L) > 0L
@@ -440,7 +519,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
                 }
             }
         }
-        val timeout = if (recovering() || loadingArchive()) 30_000L else 5_000L
+        val timeout = if (recovering() || loadingArchive()) 30_000L else PersonnelClient.ONBOARDING_TIMEOUT
         if (initialWaitSince != 0L && !initialWaitExpired && pendingSince == 0L && D.now() - initialWaitSince > timeout) {
             initialWaitExpired = true
             rememberDiagnostic(text("checks.connection_failed"))
@@ -449,6 +528,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         }
         if (pendingSince != 0L && D.now() - pendingSince > timeout) {
             connectionFailed = pendingAction == "start" || pendingAction == "refresh"
+            failedAction = pendingAction
             initialWaitSince = 0L
             pendingSince = 0L
             pendingAction = ""
@@ -463,10 +543,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             credentialPlaying = false
             if (page == Page.ONBOARDING) rebuildContent()
         }
-        if (completionStarted != 0L && (reduced || completionLogo.progress(now) >= 1f)) {
-            completionStarted = 0L
-            if (page == Page.ONBOARDING) rebuildContent()
-        }
+        if (completionStarted != 0L && (reduced || now - completionStarted >= CEREMONY_DURATION)) stopCompletion()
         if (announcementCount != CultureClient.unreadAnnouncements()) updateNav()
     }
 
@@ -532,7 +609,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
     private fun restorePageFocus() {
         val state = pageFocus[page] ?: return
         state.navigation?.let(navigationButtons::get)?.let { setInitialFocus(it); return }
-        footerButtons.getOrNull(state.footer)?.let { setInitialFocus(it); return }
+        footerButtons.getOrNull(state.footer)?.takeIf { it.visible && it.active }?.let { setInitialFocus(it); return }
         if (state.region == 3) engineeringSearch?.let { setInitialFocus(it); return }
         if (state.region == 4) serviceSearch?.let { setInitialFocus(it); return }
         val target = when (state.region) {
@@ -546,22 +623,26 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
 
     private fun rebuildContent(keepAnchor: Boolean = true) {
         if (!::pane.isInitialized) return
+        updateStageAction()
         pane.textScale = controlScale()
         val engineeringRecords = if (page == Page.ENGINEERING) filteredEngineering() else emptyList()
         phasePane?.let { side ->
-            side.replace(listOf(phaseRail(side, vertical = true)), false)
+            side.replace(listOf(phaseRail(side, vertical = !condensedRail)), false)
         }
         pane.replace(buildList {
+            if (page == Page.ONBOARDING && phasePane == null) add(phaseRail(pane, vertical = false))
             notice?.let { add(paragraph("notice", it, noticeInk)) }
             if (pendingSince != 0L) add(paragraph("waiting", text("syncing"), D.MUTED))
             if (!durable && page in setOf(Page.ONBOARDING, Page.PROFILE, Page.TRAINING, Page.CREDENTIAL)) {
                 add(paragraph("archive.write_pending", text("checks.archive_write_pending"), D.ALERT))
-                if (pendingSince == 0L) add(link("refresh", text("refresh"), primary = true) { request("refresh") })
+                if (pendingSince == 0L && page != Page.ONBOARDING)
+                    add(link("refresh", text("refresh"), primary = true) { request("refresh") })
                 return@buildList
             }
             if (snapshot?.getBoolean("unavailable") == true && page !in SPECIAL && page != Page.SERVICES) {
                 add(paragraph("error", connectionStatus(), connectionInk()))
-                if (!recovering() && pendingSince == 0L) add(link("refresh", text("refresh")) { request("refresh") })
+                if (!recovering() && pendingSince == 0L && page != Page.ONBOARDING)
+                    add(link("refresh", text("refresh")) { request("refresh") })
                 return@buildList
             }
             when (page) {
@@ -576,11 +657,63 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
                 Page.SETTINGS -> settings(this)
                 Page.CREDENTIAL -> credentialDetails(this)
                 Page.DIAGNOSTICS -> diagnostics(this)
+                Page.DECLARATION -> acceptanceDeclaration(this)
             }
         }, keepAnchor)
         engineeringPane?.let { details ->
             details.replace(buildList { engineeringDetails(this, details, selectedRecord(engineeringRecords)) }, keepAnchor)
         }
+    }
+
+    private fun updateStageAction() {
+        val widget = stageAction ?: return
+        val pending = pendingSince != 0L
+        val paused = snapshot?.getBoolean("paused") == true
+        val action = when {
+            !connected() || !durable || connectionFailed -> "refresh"
+            phase in BEFORE_IDENTITY -> "start"
+            phase == IDENTITY_REGISTERED -> "confirm"
+            phase == "DECLARATION_CONFIRMED" -> "issue"
+            phase == CREDENTIAL_ISSUED -> "initialize"
+            phase == "TERMINAL_INITIALIZED" -> "train"
+            phase == "TRAINING_IN_PROGRESS" -> "training"
+            phase == COMPLETED -> "profile"
+            else -> "refresh"
+        }
+        val label = when {
+            pending -> text("terminal.action.waiting." + (pendingAction.takeIf { it in PHASE_REQUESTS } ?: "refresh"))
+            recovering() || loadingArchive() -> text("checks.waiting")
+            failedAction == action && !connectionFailed -> text("terminal.action.retry")
+            action == "training" && paused -> text("terminal.action.training_paused")
+            else -> text("terminal.action.$action")
+        }
+        widget.active = !pending && !recovering() && (!loadingArchive() || initialWaitExpired)
+        widget.message = label
+        widget.tooltip = Tooltip.create(label)
+        primary = Control(label) {
+            when (action) {
+                "profile" -> change(Page.PROFILE)
+                "training" -> change(Page.TRAINING)
+                "train" -> {
+                    request("train")
+                    change(Page.TRAINING)
+                }
+                else -> request(action)
+            }
+        }
+        skipCeremony?.visible = completionStarted != 0L && !reduced
+    }
+
+    private fun startCompletion(replay: Boolean = false) {
+        if (replay && !reduced) PersonnelClient.sound(PersonnelClient.Cue.ONBOARDING_COMPLETE)
+        completionStarted = if (reduced) 0L else D.now()
+    }
+
+    private fun stopCompletion() {
+        completionStarted = 0L
+        val skip = skipCeremony
+        skip?.visible = false
+        if (skip != null && focused === skip) setFocused(stageAction)
     }
 
     private fun welcome(rows: MutableList<ArchivePane.Block>) {
@@ -681,24 +814,36 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         val record = snapshot
         if (record == null) {
             rows += paragraph("identity.status", connectionStatus(), connectionInk())
-            if (pendingSince == 0L) rows += link("retry", text("refresh")) { request("refresh") }
             return
         }
-        if (phasePane == null) rows += phaseRail(pane, vertical = false)
-        if (record.getBoolean("legacy") && phase in BEFORE_IDENTITY) rows += paragraph("legacy", text("legacy"), D.GOLD)
+        val stage = phaseStep().coerceAtMost(PHASES.lastIndex) + 1
+        if (phase != COMPLETED) {
+            rows += paragraph("phase.label", text("terminal.phase", stage, text("phase.label.$stage")), TERMINAL_CYAN)
+            rows += paragraph("phase.title", text("terminal.stage.$stage"), TERMINAL_WHITE, size = 1.7f)
+        }
         when (phase) {
             "", "UNREGISTERED", "WELCOME_PENDING" -> {
+                rows += paragraph("identity.greeting", text("onboarding.greeting"), TERMINAL_WHITE)
                 rows += identityCard(record)
-                if (CultureDisplayConfig.get().care())
-                    rows += paragraph("identity.greeting", text("onboarding.greeting"), D.GOLD)
                 rows += paragraph("identity", text("onboarding.identity"))
-                rows += link("start", text("begin"), primary = true, available = this::canRequest) { request("start") }
+                rows += identityChecks(record)
+                if (CultureDisplayConfig.get().care()) rows += paragraph("identity.welcome", text("terminal.identity.greeting"))
+                if (record.getBoolean("legacy")) rows += paragraph("legacy", text("legacy"), TERMINAL_MUTED)
+                rows += link("identity.help", text("page.diagnostics")) { openSpecial(Page.DIAGNOSTICS) }
             }
             IDENTITY_REGISTERED -> {
-                rows += heading("values", text("declaration"))
-                rows += paragraph("principle.summary", text("principle.summary"))
+                rows += paragraph("principle.summary", text("terminal.philosophy.summary"))
+                rows += paragraph("principle.motto", text("terminal.philosophy.motto"), TERMINAL_GOLD, size = 1.18f)
+                rows += paragraph("principle.titles", text("terminal.philosophy.titles"))
+                rows += link("acceptance", text("terminal.declaration.read")) { openSpecial(Page.DECLARATION) }
+                if (probe(Service.HISTORY) == Availability.READY) {
+                    rows += lineage()
+                    rows += paragraph("principle.history", text("terminal.philosophy.history"))
+                    rows += link("philosophy.history", text("service.history")) { openService(Service.HISTORY) }
+                }
                 val declaration = GuideId("gt_shanhai", DECLARATION)
                 if (GuideResources.library.canOpen(GuideDestination(declaration))) {
+                    rows += heading("values", text("declaration"))
                     rows += modules(DECLARATION_TOPICS.map { (topic, _) ->
                         Module("declaration.$topic", text("onboarding.topic.$topic"), "ukn_document",
                             selected = declarationTheme == topic) {
@@ -714,18 +859,16 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
                     }
                     rows += link("declaration", text("onboarding.read")) { openGuide(DECLARATION) }
                 } else rows += paragraph("declaration.status", text("checks.knowledge_pending"), D.MUTED)
-                rows += paragraph("declaration.scope", text("onboarding.declaration_scope"), D.MUTED)
-                rows += link("confirm", text("onboarding.confirm"), primary = true, available = this::canRequest) {
-                    request("confirm")
-                }
+                rows += paragraph("declaration.scope", text("terminal.philosophy.scope"), TERMINAL_MUTED)
             }
             "DECLARATION_CONFIRMED" -> {
                 rows += credentialPreview()
-                rows += paragraph("credential", text("onboarding.credential"))
-                rows += link("issue", text("onboarding.issue"), primary = true, available = this::canRequest) { request("issue") }
+                rows += paragraph("credential", text("terminal.credential.promise"))
             }
             CREDENTIAL_ISSUED -> {
-                rows += heading("selfcheck", text("onboarding.selfcheck"))
+                rows += paragraph("signed.welcome", text("terminal.declaration.line.1"), TERMINAL_WHITE)
+                rows += paragraph("signed.titles", text("terminal.declaration.line.3"), TERMINAL_GOLD)
+                rows += paragraph("signed.receipt", text("terminal.credential.welcome"), TERMINAL_VERIFIED)
                 rows += credential()
                 if (credentialPlaying) rows += link("issue.skip", text("skip_show")) {
                     credentialLogo.skip()
@@ -734,44 +877,38 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
                 }
                 rows += initializationChecks()
                 rows += paragraph("terminal", text("onboarding.terminal"))
-                rows += link("initialize", text("onboarding.initialize"), primary = true, available = this::canRequest) { request("initialize") }
+                if (CultureDisplayConfig.get().care()) rows += paragraph("terminal.care", text("terminal.initialization.care"))
                 rows += link("diagnostics", text("page.diagnostics")) { openSpecial(Page.DIAGNOSTICS) }
             }
             "TERMINAL_INITIALIZED" -> {
-                rows += heading("training", text("page.training"))
                 rows += paragraph("training.intro", text("onboarding.training_intro"))
-                rows += link("train", text("onboarding.train"), primary = true, available = this::canRequest) {
-                    request("train")
-                    change(Page.TRAINING)
-                }
+                if (CultureDisplayConfig.get().care()) rows += paragraph("training.care", text("terminal.training.care"))
             }
             "TRAINING_IN_PROGRESS" -> {
-                rows += paragraph("training.progress", text("training.nav", trainingCleared(), TrainingRuntime.steps.size), D.CYAN)
-                rows += link("training", text("page.training")) { change(Page.TRAINING) }
+                rows += paragraph("training.intro", text("onboarding.training_intro"))
+                rows += paragraph("training.progress", text("training.nav", trainingCleared(), TrainingRuntime.steps.size), TERMINAL_CYAN)
+                if (CultureDisplayConfig.get().care()) rows += paragraph("training.care", text("terminal.training.care"))
             }
             COMPLETED -> {
                 rows += completionMark()
-                rows += paragraph("completed", text("onboarding.complete"), D.CYAN)
-                if (CultureDisplayConfig.get().care()) {
-                    rows += paragraph("completed.greeting", text("onboarding.completed_greeting"))
-                    rows += paragraph("completed.welcome", text("onboarding.completed_welcome"), D.GOLD)
-                }
-                rows += credential()
+                rows += paragraph("completed.welcome", text("terminal.declaration.line.1"), TERMINAL_WHITE,
+                    size = 1.7f, ceremonyAfter = 1000L)
+                rows += paragraph("completed.titles.lead", text("terminal.ceremony.titles_lead"), TERMINAL_WHITE,
+                    ceremonyAfter = 1600L)
+                rows += paragraph("completed.titles", text("terminal.ceremony.titles"), TERMINAL_GOLD,
+                    size = 1.62f, ceremonyAfter = 1710L)
+                rows += paragraph("completed", text("terminal.ceremony.body"), TERMINAL_WHITE, ceremonyAfter = 2300L)
+                rows += paragraph("completed.motto", text("terminal.ceremony.motto"), TERMINAL_GOLD, ceremonyAfter = 2480L)
                 rows += modules(listOf(
-                    Module("finish.profile", text("page.profile"), "ukn_document") { change(Page.PROFILE) },
-                    Module("finish.training", text("page.training"), "ukn_process") { change(Page.TRAINING) },
-                    Module("finish.nexus", text("service.nexus"), "ukn_workspace") { openService(Service.NEXUS) },
-                    Module("finish.close", text("close"), "ukn_settings") { onClose() }
-                ) + serviceModule(Service.HISTORY))
-                if (completionStarted != 0L && !reduced) rows += link("finish.skip", text("skip_show")) {
-                    completionLogo.skip()
-                    completionStarted = 0L
-                    rebuildContent()
-                }
+                    Module("finish.declaration", text("terminal.declaration.read"), "ukn_document") { openSpecial(Page.DECLARATION) },
+                    Module("finish.credential", text("profile.credential"), "certification_3") { openSpecial(Page.CREDENTIAL) },
+                    Module("finish.observatory", PersonnelObservatory.text("enter"), "star_live") { enterObservation() },
+                    Module("finish.repose", reposeText("entry"), "ukn_settings") { enterRepose() }
+                ))
+                if (signed()) rows += credential()
             }
         }
-        if (record.getCompound("history").allKeys.isNotEmpty())
-            rows += link("history.details", text("profile.history")) { openSpecial(Page.CREDENTIAL) }
+        rows += link("history.details", text("profile.history")) { openSpecial(Page.CREDENTIAL) }
         record.getList("honorArchive", Tag.TAG_COMPOUND.toInt()).let { honors ->
             val representative = (0 until honors.size).asSequence().map(honors::getCompound)
                 .firstOrNull { it.getBoolean("representative") }
@@ -783,17 +920,85 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         }
     }
 
+    private fun acceptanceDeclaration(rows: MutableList<ArchivePane.Block>) {
+        rows += paragraph("acceptance.title", text("terminal.declaration.title"), TERMINAL_GOLD, size = 1.58f)
+        if (!signed()) rows += paragraph("acceptance.preview", text("terminal.declaration.preview"), TERMINAL_MUTED)
+        rows += paragraph("acceptance.summary", text("terminal.declaration.summary"), TERMINAL_WHITE)
+        rows += heading("acceptance.full", text("terminal.declaration.full"))
+        for (line in 1..19) {
+            val color = if (line == 1 || line == 3 || line == 19) TERMINAL_GOLD else TERMINAL_WHITE
+            rows += paragraph("acceptance.line.$line", text("terminal.declaration.line.$line"), color)
+        }
+        if (GuideResources.library.canOpen(GuideDestination(GuideId("gt_shanhai", DECLARATION))))
+            rows += link("acceptance.humanistic", text("declaration")) { openGuide(DECLARATION) }
+    }
+
+    private fun lineage() = ArchivePane.Block("philosophy.lineage", 45, emptyList()) { g, x, y, _, _, now ->
+        val brands = listOf(BrandRegistry.BLUE_STAR, BrandRegistry.COMMUNITY, BrandRegistry.GROUP)
+        val opacity = if (reduced || stageStarted == 0L) 1f else eased(now - stageStarted, 0L, 420L)
+        val w = pane.contentWidth
+        val spacing = (w / 5).coerceIn(38, 86)
+        val start = x + w / 2 - spacing
+        g.fill(start, y + 20, start + spacing * 2, y + 21, D.alpha(TERMINAL_CYAN, opacity * .34f))
+        brands.forEachIndexed { index, brand ->
+            val cx = start + spacing * index
+            D.box(g, cx - 17, y + 3, 34, 34, TERMINAL_SPACE, 0, 5f)
+            BrandClient.drawMark(g, brand, cx - 14f, y + 6f, 28f, opacity, .95f, BrandClient.Tone.MONO_LIGHT, false)
+        }
+    }
+
     private fun identityCard(record: CompoundTag): ArchivePane.Block {
         val name = record.getString("name").ifBlank { minecraft?.player?.gameProfile?.name.orEmpty() }
         val account = text("profile.account", name.ifBlank { text("engineering.unknown").string })
         val origin = record.getString("entryKind").takeIf(String::isNotBlank)?.let { text("profile.origin.$it") }
-        return ArchivePane.Block("identity.card", 64, emptyList()) { g, x, y, _, _, _ ->
+        val world = minecraft?.singleplayerServer?.worldData?.levelName ?: minecraft?.currentServer?.name
+        val source = world?.takeIf(String::isNotBlank)?.let { text("terminal.identity.world", it) }
+        return ArchivePane.Block("identity.card", 72, emptyList()) { g, x, y, _, _, now ->
             val w = pane.contentWidth
-            D.box(g, x, y, w, 58, D.HEADER, D.LINE, 6f)
-            minecraft?.player?.takeIf { w >= 66 }?.let { PlayerFaceRenderer.draw(g, it.skinTextureLocation, x + 10, y + 12, 32) }
+            val scanning = pendingAction == "start" && pendingSince != 0L && !reduced
+            val opened = if (reduced || stageStarted == 0L) 1f else eased(now - stageStarted, 0L, 280L)
+            observatory.glass.panel(g, x, y, w, 64, Material.FLOATING_GLASS, .32f * (1f - opened))
+            minecraft?.player?.takeIf { w >= 66 }?.let {
+                PlayerFaceRenderer.draw(g, it.skinTextureLocation, x + 10, y + 14, 32)
+                if (scanning) {
+                    val scan = y + 14 + ((now - pendingSince) % 1050L * 31 / 1050L).toInt()
+                    g.fill(x + 10, scan, x + 42, scan + 1, D.alpha(TERMINAL_CYAN, .58f))
+                }
+            }
             val labelX = if (w >= 66) 51 else 6
-            D.label(g, font, account, x + labelX, y + 12, w - labelX - 6, D.TEXT, controlScale())
-            if (origin != null) D.label(g, font, origin, x + labelX, y + 33, w - labelX - 6, D.BODY)
+            D.label(g, font, account, x + labelX, y + 10, w - labelX - 6, TERMINAL_WHITE, controlScale())
+            if (origin != null) D.label(g, font, origin, x + labelX, y + 29, w - labelX - 6, TERMINAL_MUTED)
+            if (source != null) D.label(g, font, source, x + labelX, y + 45, w - labelX - 6, TERMINAL_MUTED)
+        }
+    }
+
+    private fun identityChecks(record: CompoundTag): ArchivePane.Block {
+        val verified = record.getBoolean("identityVerified")
+        val worldKnown = record.getString("worldId").isNotEmpty()
+        val archiveStatus = record.getString("archiveState")
+        val knownArchive = archiveStatus in setOf("created", "recovered", "loaded") && durable
+        val checks = listOf(
+            text(if (verified) "terminal.identity.account_ok" else "terminal.identity.account_pending") to verified,
+            text(if (worldKnown) "terminal.identity.world_ok" else "terminal.identity.world_pending") to worldKnown,
+            text(when {
+                !durable -> "checks.archive_write_pending"
+                archiveStatus == "created" -> "checks.archive_created"
+                archiveStatus == "recovered" -> "checks.archive_recovered"
+                archiveStatus == "loaded" -> "checks.archive_ready"
+                else -> "terminal.identity.archive_pending"
+            }) to knownArchive
+        )
+        val cellWidth = checks.maxOf { font.width(it.first) } + 17
+        val columns = (pane.contentWidth / cellWidth).coerceIn(1, checks.size)
+        val w = pane.contentWidth / columns
+        return ArchivePane.Block("identity.checks", (checks.size + columns - 1) / columns * 17 + 6, emptyList()) {
+                g, x, y, _, _, _ ->
+            checks.forEachIndexed { index, (label, confirmed) ->
+                val dx = x + (index % columns) * w
+                val dy = y + (index / columns) * 17
+                g.fill(dx, dy + 5, dx + 3, dy + 8, if (confirmed) TERMINAL_VERIFIED else TERMINAL_MUTED)
+                D.label(g, font, label, dx + 8, dy + 2, w - 10, TERMINAL_WHITE)
+            }
         }
     }
 
@@ -802,11 +1007,12 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         val status = text(if (pendingAction == "issue") "onboarding.issue_pending" else "profile.credential_pending")
         return ArchivePane.Block("credential.preview", 81, emptyList()) { g, x, y, _, _, now ->
             val w = pane.contentWidth
-            D.box(g, x, y, w, 73, D.HEADER, D.GOLD, 6f)
-            val seal = if (pendingAction == "issue" && !reduced) 78 + (25 * sin(now / 210.0)).roundToInt() else 78
-            if (w >= 170) StellarResearchVectors.seal(g, x + w - 40.0, y + 36.0, 56.0, 1.0, seal)
-            D.label(g, font, title, x + 10, y + 13, w - 20, D.GOLD, controlScale())
-            D.label(g, font, status, x + 10, y + 38, w - 20, D.TEXT)
+            observatory.glass.panel(g, x, y, w, 73, Material.CREDENTIAL_ALLOY, -.45f)
+            val trace = if (pendingAction == "issue" && !reduced) ((now - pendingSince) % 1200L) / 1200f else 1f
+            val seal = if (trace < 1f) 100 else 78
+            if (w >= 170) StellarResearchVectors.seal(g, x + w - 38.0, y + 36.0, 50.0, trace.toDouble(), seal)
+            D.label(g, font, title, x + 10, y + 13, w - if (w >= 170) 78 else 20, TERMINAL_GOLD, controlScale())
+            D.label(g, font, status, x + 10, y + 38, w - if (w >= 170) 78 else 20, TERMINAL_WHITE)
         }
     }
 
@@ -819,7 +1025,10 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             Module("init.research", text("service.research"), "star_live",
                 if (research == Availability.READY) null else serviceStatus(Service.RESEARCH, research)),
             Module("init.training", text("page.training"), "ukn_process", status(snapshot?.contains("courses", Tag.TAG_COMPOUND.toInt()) == true)),
-            Module("init.engineering", text("page.engineering"), "certification_1", status(connected() && durable))
+            Module("init.engineering", text("page.engineering"), "certification_1", status(connected() && durable)),
+            Module("init.observatory", PersonnelObservatory.text("title"), "star_live"),
+            Module("init.terminal", text("page.services"), "ukn_settings"),
+            Module("init.repose", reposeText("entry"), "ukn_workspace")
         )
         val ready = checks.count { it.status == null }
         val summary = text("observatory.checks_ready", ready, checks.size)
@@ -827,11 +1036,14 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
     }
 
     private fun completionMark(): ArchivePane.Block =
-        ArchivePane.Block("completion.mark", 77, emptyList()) { g, x, y, _, _, now ->
+        ArchivePane.Block("completion.mark", 84, emptyList()) { g, x, y, _, _, now ->
             val cx = x + pane.contentWidth / 2.0
-            val shown = if (reduced || completionStarted == 0L) 1f else completionLogo.progress(now)
-            StellarResearchVectors.seal(g, cx, y + 36.0, 68.0, shown.toDouble(), 150)
-            BrandClient.drawAnimated(g, BrandRegistry.GROUP, (cx - 22).toFloat(), y + 14f, 44f, shown, 1f)
+            val shown = completionOpacity(now, 400L, 600L)
+            if (shown > .01f) {
+                StellarResearchVectors.seal(g, cx, y + 42.0, 76.0, shown.toDouble(), (132 * shown).toInt())
+                BrandClient.drawMark(g, BrandRegistry.GROUP, (cx - 25).toFloat(), y + 17f, 50f, shown, shown,
+                    BrandClient.Tone.MONO_LIGHT, false)
+            }
         }
 
     private fun phaseStep(): Int {
@@ -845,7 +1057,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             "DECLARATION_CONFIRMED" -> 2
             CREDENTIAL_ISSUED -> 3
             "TERMINAL_INITIALIZED" -> 4
-            "TRAINING_IN_PROGRESS" -> 5
+            "TRAINING_IN_PROGRESS" -> 4
             COMPLETED -> 6
             else -> 0
         }
@@ -856,15 +1068,23 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         val receipts = snapshot?.getCompound("history")
         val labels = PHASES.indices.map { text("phase.label." + (it + 1)) }
         val scale = controlScale()
-        val needed = (labels.maxOf { font.width(it) } * scale).toInt() + 27
-        val columns = if (vertical) 1 else (host.contentWidth / needed).coerceIn(1, PHASES.size)
+        val columns = if (vertical) 1 else PHASES.size
         val cell = host.contentWidth / columns
-        val offset = if (vertical) 19 else 2
+        val offset = if (vertical) 34 else 0
+        val pitch = if (vertical) ((host.height - offset - 14) / PHASES.size).coerceIn(24, 34) else 18
+        val railState = text(when {
+            pendingSince != 0L -> "terminal.rail.processing"
+            failedAction.isNotBlank() || initialWaitExpired -> "terminal.rail.retry"
+            !connected() || !durable -> "terminal.rail.unavailable"
+            stage == PHASES.size -> "terminal.rail.complete"
+            phase == "TRAINING_IN_PROGRESS" && snapshot?.getBoolean("paused") == true -> "terminal.rail.paused"
+            else -> "terminal.rail.waiting"
+        })
         val rows = PHASES.mapIndexed { index, (_, receipt) ->
             val recorded = receipts?.getLong(receipt) ?: 0L
             if (!durable || index >= stage || recorded <= 0) return@mapIndexed null
-            ArchivePane.Action("phase.$index", labels[index], index % columns * cell, offset + index / columns * 26,
-                (cell - 3).coerceAtLeast(1), 22) {
+            ArchivePane.Action("phase.$index", labels[index], index % columns * cell, offset + index / columns * pitch,
+                (cell - 2).coerceAtLeast(1), pitch - 1) {
                 openSpecial(Page.CREDENTIAL)
                 pane.jumpTo("history.$receipt", immediate = true)
             }.also {
@@ -872,34 +1092,53 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
                 it.hint = text("profile.history_row", text("stage." + receipt.lowercase(Locale.ROOT)), date(recorded))
             }
         }
-        return ArchivePane.Block("phase", offset + (PHASES.size + columns - 1) / columns * 26 + 4, rows.filterNotNull()) {
+        return ArchivePane.Block("phase", offset + (PHASES.size + columns - 1) / columns * pitch + 2, rows.filterNotNull()) {
                 g, x, y, mx, my, now ->
-            if (vertical) D.label(g, font, text("profile.history"), x, y + 2, host.contentWidth, D.MUTED)
-            PHASES.forEachIndexed { index, (icon, _) ->
+            val target = stage.coerceAtMost(PHASES.lastIndex).toFloat()
+            if (reduced) railProgress.snap(target)
+            else {
+                if (railProgress.target() != target) railProgress.setTarget(target, now)
+                railProgress.update(now)
+            }
+            if (vertical) {
+                D.label(g, font, text("terminal.rail.count", stage, PHASES.size), x + 3, y + 2, host.contentWidth - 6, TERMINAL_WHITE)
+                D.label(g, font, railState, x + 3, y + 16, host.contentWidth - 6, TERMINAL_MUTED)
+                val lineTop = y + offset + 8
+                val lineBottom = lineTop + PHASES.lastIndex * pitch
+                g.fill(x + 11, lineTop, x + 12, lineBottom, 0xff345064.toInt())
+                val end = lineTop + (railProgress.value().coerceIn(0f, PHASES.lastIndex.toFloat()) * pitch).roundToInt()
+                if (end > lineTop) g.fill(x + 11, lineTop, x + 12, end, TERMINAL_CYAN)
+            }
+            PHASES.forEachIndexed { index, _ ->
                 val dx = x + index % columns * cell
-                val dy = y + offset + index / columns * 26
+                val dy = y + offset + index / columns * pitch
                 val active = index == stage
+                val completed = index < stage
                 val ink = when {
-                    index < stage -> D.CYAN
-                    active && (connectionFailed || initialWaitExpired) -> D.ALERT
-                    active -> palette()
-                    else -> D.MUTED
+                    completed -> TERMINAL_VERIFIED
+                    active && (failedAction.isNotBlank() || initialWaitExpired) -> TERMINAL_ANOMALY
+                    active && pendingSince != 0L -> TERMINAL_AMBER
+                    active -> TERMINAL_CYAN
+                    else -> TERMINAL_MUTED
                 }
                 val action = rows[index]
+                if (active) D.box(g, dx, dy, cell - 2, pitch - 1, D.alpha(ink, .20f), D.alpha(ink, .55f), 4f)
                 if (action != null) host.hover(action, g, x, y, mx, my, now, ink, drawLabel = false)
-                if (vertical && index < PHASES.lastIndex) g.fill(dx + 11, dy + 19, dx + 12, dy + 29,
-                    if (index < stage) D.alpha(D.CYAN, .5f) else D.LINE)
-                if (cell >= 28) {
-                    val opacity = when {
-                        active && !reduced && pendingSince != 0L -> (225 + 30 * sin(now / 155.0)).toInt()
-                        index <= stage -> 255
-                        else -> 125
+                val cx = dx + if (vertical) 11 else cell / 2
+                val cy = dy + 8
+                if (vertical || completed) {
+                    D.box(g, cx - 4, cy - 4, 9, 9, if (active || completed) ink else TERMINAL_SPACE, ink, 4.5f)
+                    if (completed) {
+                        g.fill(cx - 2, cy, cx, cy + 1, TERMINAL_SPACE)
+                        g.fill(cx, cy - 1, cx + 3, cy, TERMINAL_SPACE)
                     }
-                    if (!StellarResearchVectors.iconPath(g, icon, dx + 5.0, dy + 4.0, 14.0, opacity, 1.0))
-                        StellarResearchVectors.icon(g, icon, dx + 5.0, dy + 4.0, 14.0)
                 }
-                if (active) g.fill(dx + 2, dy + 5, dx + 3, dy + 17, ink)
-                D.label(g, font, labels[index], dx + 22, dy + 6, cell - 27, ink, scale)
+                if (vertical) {
+                    D.label(g, font, labels[index], dx + 23, dy + 4, cell - 26, ink, scale)
+                } else if (!completed) {
+                    val numeral = Component.literal((index + 1).toString())
+                    D.label(g, font, numeral, cx - font.width(numeral) / 2, cy - 3, cell / 2, ink)
+                }
             }
         }
     }
@@ -941,6 +1180,14 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             minecraft?.let { KnowledgeScreens.open(it, PersonnelAliasScreen(record.getString("alias")) { value -> request("alias", value) }) }
         }) else null)
         rows += modules(actions, if (pane.contentWidth >= 570) 4 else if (pane.contentWidth >= 360) 2 else 1)
+        if (phase == COMPLETED && durable) {
+            rows += link("completion.replay", text("terminal.ceremony.replay")) {
+                startCompletion(replay = true)
+                change(Page.ONBOARDING)
+                pane.jumpTo("completion.mark", immediate = true)
+            }
+        }
+        rows += link("acceptance", text("terminal.declaration.read")) { openSpecial(Page.DECLARATION) }
         val recent = PersonnelEngineering.records(snapshot)
             .filter { it.at > 0 && it.event != null && it.category != PersonnelEngineering.Category.HONOR }
             .take(2)
@@ -1002,7 +1249,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             val highContrast = UiPreferences.configured().highContrast()
             val shiftX = if (inside && !reduced) ((mx - x) * 6f / cardWidth - 3f) else 0f
             val shiftY = if (inside && !reduced) ((my - y) * 4f / cardHeight - 2f) else 0f
-            observatory.glass.panel(g, geometry, Material.CEREMONY, if (inside && !highContrast) .20f else 0f)
+            observatory.glass.panel(g, geometry, Material.CREDENTIAL_ALLOY, if (inside && !highContrast) .20f else 0f)
             geometry.border(g, .8f, D.alpha(D.GOLD, if (focused && !expanded || inside) .97f else .51f))
             if (cardWidth >= 30 && !highContrast)
                 g.fillGradient(x + 6, y + 4, x + cardWidth - 6, y + cardHeight - 4, D.alpha(sideTint, .14f), 0)
@@ -1021,6 +1268,8 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             D.label(g, font, if (profileBack) department else name, textLeft, y + 27, textWidth, D.TEXT, 1.25f)
             D.label(g, font, if (profileBack) rank else identifier, textLeft, y + 45, textWidth,
                 if (highContrast) D.TEXT else D.MUTED)
+            if (!profileBack) D.label(g, font, text("terminal.ceremony.titles"), textLeft, y + 59,
+                textWidth, TERMINAL_GOLD)
             D.label(g, font, signature, textLeft, y + cardHeight - 20, textWidth, D.TEXT)
             if (cardWidth >= 30 && seal < 1f) {
                 val line = y + 5 + (seal * (cardHeight - 10)).toInt()
@@ -1064,6 +1313,13 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             }
         }
         rows += paragraph("credential.group", text("header.group"))
+        if (signed()) {
+            rows += paragraph("credential.member", text("terminal.ceremony.titles"), TERMINAL_GOLD)
+            rows += paragraph("credential.status", text("terminal.credential.recorded"), TERMINAL_VERIFIED)
+            record.getCompound("history").getLong(CREDENTIAL_ISSUED).takeIf { it > 0L }?.let {
+                rows += paragraph("credential.issued", text("profile.issued", date(it)))
+            }
+        }
         rows += paragraph("credential.name", text("profile.account", record.getString("name")))
         record.getString("entryKind").takeIf(String::isNotBlank)?.let {
             rows += paragraph("credential.origin", text("profile.origin.$it"))
@@ -1096,7 +1352,8 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
     private fun history(): List<ArchivePane.Block> {
         val entries = snapshot?.getCompound("history") ?: return emptyList()
         if (entries.isEmpty) return emptyList()
-        return listOf(heading("history", text("profile.history"))) + entries.allKeys.sortedBy(entries::getLong).map { key ->
+        return listOf(heading("history", text("profile.history"))) + entries.allKeys.filter { entries.getLong(it) > 0L }
+            .sortedBy(entries::getLong).map { key ->
             paragraph("history." + key, text("profile.history_row", text("stage." + key.lowercase(Locale.ROOT)), date(entries.getLong(key))))
         }
     }
@@ -1524,19 +1781,25 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         }
 
     private fun paragraph(id: String, label: Component, color: Int = D.BODY, revealAfter: Float = 0f,
-                          host: ArchivePane = pane): ArchivePane.Block {
-        val scale = ShanhaiUiClientConfig.knowledgeTextScale() / 100f
+                          host: ArchivePane = pane, size: Float = 1f, ceremonyAfter: Long? = null): ArchivePane.Block {
+        val scale = ShanhaiUiClientConfig.knowledgeTextScale() / 100f * size
+        val readingWidth = if (page == Page.DECLARATION) minOf(host.contentWidth, 460) else host.contentWidth
         val content = NativeRichTextBlock.prepare(RichTextComponents.resolve(UiId("gt_shanhai", "personnel/text"), label),
-            font, (host.contentWidth / scale).toInt().coerceAtLeast(1), D.TEXT_LEADING)
+            font, (readingWidth / scale).toInt().coerceAtLeast(1), D.TEXT_LEADING)
         val area = ArchivePane.TextArea(id, content, 0, emptyMap(), scale)
         return ArchivePane.Block(id, kotlin.math.ceil(content.layout().height() * scale).toInt() + 9,
             emptyList(), listOf(area)) { g, x, y, _, _, now ->
-            val opacity = if (revealAfter == 0f) 1f else reveal(now, revealAfter)
+            val opacity = when {
+                ceremonyAfter != null -> completionOpacity(now, ceremonyAfter)
+                revealAfter != 0f -> reveal(now, revealAfter)
+                else -> 1f
+            }
             if (opacity > .03f) {
                 g.pose().pushPose()
                 g.pose().translate(x.toFloat(), y.toFloat(), 0f)
                 g.pose().scale(scale, scale, 1f)
-                val ink = if ((color == D.MUTED || color == D.BODY) && UiPreferences.configured().highContrast()) D.TEXT else color
+                val ink = if ((color == D.MUTED || color == D.BODY || color == TERMINAL_MUTED) &&
+                    UiPreferences.configured().highContrast()) TERMINAL_WHITE else color
                 content.draw(g, 0, 0, D.alpha(ink, opacity), host.selectionFor(area), D.LINE)
                 g.pose().popPose()
             }
@@ -1639,6 +1902,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         }
 
     override fun render(g: GuiGraphics, mx: Int, my: Int, partial: Float) {
+        if (minecraft?.screen is InterstellarReposeScreen) return
         StarLifterProfile.begin("PersonnelTerminal", false).use { renderTerminal(g, mx, my, partial) }
     }
 
@@ -1649,23 +1913,35 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         val preferences = UiPreferences.configured()
         if (observing) {
             publicObservatory.render(g, font, width, height, mx, my, reduced, endObservation, observationMode,
-                observationHistory, observationProjector, minecraft?.lastInputType?.isKeyboard == true)
+                observationHistory, observationProjector, observationRepose, minecraft?.lastInputType?.isKeyboard == true)
             return
         }
         val view = when {
             page == Page.PROFILE -> PersonnelObservatory.View.PROFILE
             page == Page.CREDENTIAL || page == Page.ONBOARDING && phaseStep() == 2 -> PersonnelObservatory.View.CREDENTIAL
+            page == Page.DECLARATION -> PersonnelObservatory.View.PHILOSOPHY
+            page == Page.ONBOARDING -> when (phaseStep()) {
+                1 -> PersonnelObservatory.View.PHILOSOPHY
+                3 -> PersonnelObservatory.View.INITIALIZATION
+                4 -> PersonnelObservatory.View.TRAINING
+                6 -> PersonnelObservatory.View.ACCEPTANCE
+                else -> PersonnelObservatory.View.ONBOARDING
+            }
             page == Page.TRAINING -> PersonnelObservatory.View.TRAINING
             page == Page.ENGINEERING || page == Page.ENGINEERING_DETAIL -> PersonnelObservatory.View.ENGINEERING
             page == Page.SERVICES || page == Page.SETTINGS || page == Page.DIAGNOSTICS -> PersonnelObservatory.View.SERVICES
             else -> PersonnelObservatory.View.ONBOARDING
         }
         StarLifterProfile.begin("PersonnelTerminal.Background", false).use {
-            observatory.draw(g, width, height, mx, my, view, reduced)
+            observatory.draw(g, width, height, mx, my, view, reduced, terminal = true)
         }
-        observatory.glass.panel(g, left, cardTop, span, headerBottom - cardTop, Material.FROSTED, 0f)
-        if (navWidthDp > 0) observatory.glass.panel(g, left, headerBottom + 3, navWidthDp,
-            navBottom - headerBottom, Material.CLEAR, 0f)
+        observatory.glass.panel(g, left, cardTop, span, headerBottom - cardTop, Material.STRUCTURAL_ALLOY, 0f)
+        if (navigationButtons.isNotEmpty()) observatory.glass.panel(g, left, headerBottom + 4, span,
+            navBottom - headerBottom - 4, Material.NAVIGATION_GLASS, 0f)
+        stageAction?.let {
+            val workLeft = if (!condensedRail) phasePane?.let { rail -> rail.x + rail.width + 7 } ?: left else left
+            observatory.glass.panel(g, workLeft, it.y - 3, left + span - workLeft, 29, Material.NAVIGATION_GLASS, 0f)
+        }
         if (page == Page.WELCOME) {
             val mark = if (cardBottom - cardTop < 206) 26f else 35f
             BrandClient.drawAnimated(g, BrandRegistry.GROUP, left + 6f, cardTop + 3f, mark,
@@ -1675,15 +1951,23 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             D.label(g, font, if (connected()) text("welcome.title") else text("header.group"), textX, cardTop + 20, span - mark.toInt() - 20,
                 D.alpha(D.TEXT, reveal(now, .05f)), if (span < 285) 1.12f else 1.52f)
         } else {
-            BrandClient.draw(g, BrandRegistry.GROUP, left + 6f, cardTop + 4f, 25f)
-            val split = span >= 460
-            val caption = if (split) PersonnelObservatory.text("masthead") else PersonnelObservatory.text("title")
-            D.label(g, font, caption, left + 37, cardTop + 6, span - if (split) 230 else 44, D.GOLD)
-            D.label(g, font, pageTitle(), left + 37, cardTop + 18, span - if (split) 230 else 44, D.TEXT, 1.35f)
-            val statusX = if (split) left + span - 191 else left + 37
-            if (split) observatory.slogan(g, font, statusX, cardTop + 6, 183, reduced)
-            D.label(g, font, connectionStatus(), statusX, cardTop + if (split) 20 else 33,
-                if (split) 183 else span - 44, connectionInk())
+            BrandClient.drawMark(g, BrandRegistry.GROUP, left + 7f, cardTop + 6f, 29f, 1f, 1f,
+                BrandClient.Tone.MONO_LIGHT, false)
+            val textX = left + 44
+            // Vanilla toasts enter from the upper right, above the fixed connection line.
+            val mastheadWidth = (minOf(left + span - 7, width - 164) - textX).coerceAtLeast(1)
+            val caption = if (font.width(PersonnelObservatory.text("masthead")) <= mastheadWidth)
+                PersonnelObservatory.text("masthead") else text("header.group")
+            D.label(g, font, caption, textX, cardTop + 6, mastheadWidth, TERMINAL_GOLD)
+            D.label(g, font, pageTitle(), textX, cardTop + 18, mastheadWidth, TERMINAL_WHITE, 1.28f)
+            val status = connectionStatus()
+            D.label(g, font, status, textX, cardTop + 33, span - 51, connectionInk())
+            val afterStatus = textX + font.width(status) + 17
+            val remaining = left + span - afterStatus - 8
+            if (remaining >= 105 && connected() && durable && canRequest()) {
+                val terminal = text(if (phaseStep() >= 4) "terminal.header.ready" else "terminal.header.pending")
+                D.label(g, font, terminal, afterStatus, cardTop + 33, remaining, TERMINAL_MUTED)
+            }
         }
         val offset = if (pageMotion()) pageSlide.sample(now, preferences).offsetY() else 0
         pane.nexusOffset = offset
@@ -1703,7 +1987,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             val y = sample(navY, it.y + it.height - 2)
             val w = sample(navWidth, (it.width - 12).coerceAtLeast(1))
             navPlaced = true
-            g.fill(x, y, x + w.coerceAtLeast(1), y + 1, D.CYAN)
+            g.fill(x, y, x + w.coerceAtLeast(1), y + 1, TERMINAL_CYAN)
         }
         focusTargets.forEach { (id, button) -> PersonnelTraining.focus(g, id, button.x, button.y, button.width, button.height) }
         val returning = now - observationReturnAt
@@ -1717,13 +2001,15 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
 
     private fun request(action: String, value: String = "", clearCache: Boolean = false) {
         if (pendingSince != 0L) return
-        pendingSince = D.now()
+        pendingSince = if (action in PHASE_REQUESTS) PersonnelClient.requestOnboarding(action)?.sentAt ?: return else D.now()
         pendingAction = action
+        failedAction = ""
         connectionFailed = false
         initialWaitExpired = false
         if (snapshot == null || loadingArchive()) initialWaitSince = pendingSince
         notice = null
-        if (action == "refresh") PersonnelClient.refresh(clearCache) else PersonnelClient.send(action, value)
+        if (action == "refresh") PersonnelClient.refresh(clearCache)
+        else if (action !in PHASE_REQUESTS) PersonnelClient.send(action, value)
         rebuildContent(keepAnchor = action != "initialize")
     }
 
@@ -1789,9 +2075,18 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         return raw * raw * (3f - 2f * raw)
     }
 
+    private fun completionOpacity(now: Long, after: Long, span: Long = 360L): Float =
+        if (completionStarted == 0L || reduced) 1f else eased(now - completionStarted, after, span)
+
+    private fun eased(elapsed: Long, after: Long, span: Long): Float {
+        val t = ((elapsed - after) / span.toFloat()).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
     override fun mouseReleased(x: Double, y: Double, button: Int): Boolean {
         if (observing) return endObservation.mouseReleased(x, y, button) ||
             observationMode.mouseReleased(x, y, button) || observationHistory.mouseReleased(x, y, button) ||
+            observationRepose.mouseReleased(x, y, button) ||
             observationProjector.mouseReleased(x, y, button) ||
             publicObservatory.release(x, y, button)
         isDragging = false
@@ -1809,6 +2104,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         observationMode.visible = true
         observationHistory.visible = true
         observationProjector.visible = true
+        observationRepose.visible = true
         observationProjector.message = publicObservatory.projectionLabel()
         observationMode.message = publicObservatory.modeLabel()
         setFocused(endObservation)
@@ -1823,10 +2119,20 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         observationMode.visible = false
         observationHistory.visible = false
         observationProjector.visible = false
+        observationRepose.visible = false
         setFocused(observationFocus)
         observationFocus = null
         isDragging = false
         PersonnelClient.sound(PersonnelClient.Cue.NAVIGATE)
+    }
+
+    private fun enterRepose() {
+        rememberPage()
+        publicObservatory.pause()
+        InterstellarReposeScreen.open(this) {
+            setFocused(if (observing) observationRepose else reposeEntry)
+            isDragging = false
+        }
     }
 
     private fun switchObservationMode() {
@@ -1851,6 +2157,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
                 return true
             }
             val clicked = when {
+                observationRepose.mouseClicked(x, y, button) -> observationRepose
                 observationHistory.mouseClicked(x, y, button) -> observationHistory
                 observationProjector.mouseClicked(x, y, button) -> observationProjector
                 observationMode.mouseClicked(x, y, button) -> observationMode
@@ -1893,8 +2200,8 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
             GLFW.GLFW_KEY_ESCAPE -> leaveObservation()
             GLFW.GLFW_KEY_TAB -> {
                 val stops: List<GuiEventListener?> = if (publicObservatory.projectionEnabled())
-                    listOf(endObservation, null, observationMode, observationHistory, observationProjector)
-                else listOf(endObservation, observationMode, observationHistory, observationProjector)
+                    listOf(endObservation, null, observationMode, observationHistory, observationProjector, observationRepose)
+                else listOf(endObservation, observationMode, observationHistory, observationProjector, observationRepose)
                 val current = stops.indexOf(focused).coerceAtLeast(0)
                 val next = stops[Math.floorMod(current + if (hasShiftDown()) -1 else 1, stops.size)]
                 val projector = next == null
@@ -1913,6 +2220,7 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
                 else if (focused === observationMode) observationMode.keyPressed(key, scan, modifiers)
                 else if (focused === observationHistory) observationHistory.keyPressed(key, scan, modifiers)
                 else if (focused === observationProjector) observationProjector.keyPressed(key, scan, modifiers)
+                else if (focused === observationRepose) observationRepose.keyPressed(key, scan, modifiers)
                 else endObservation.keyPressed(key, scan, modifiers)
             }
         }
@@ -1947,7 +2255,18 @@ class PersonnelScreen(welcome: Boolean) : Screen(personnelText("title")) {
         }
 
         private const val WORLDVIEW = "worldview_index"
-        private val SPECIAL = setOf(Page.WELCOME, Page.GROUP, Page.SETTINGS, Page.CREDENTIAL, Page.DIAGNOSTICS, Page.ENGINEERING_DETAIL)
+        private val SPECIAL = setOf(Page.WELCOME, Page.GROUP, Page.SETTINGS, Page.CREDENTIAL, Page.DIAGNOSTICS,
+            Page.ENGINEERING_DETAIL, Page.DECLARATION)
+        private val PHASE_REQUESTS = setOf("start", "confirm", "issue", "initialize", "train")
+        private const val CEREMONY_DURATION = 3000L
+        private val TERMINAL_SPACE = 0xff0b1422.toInt()
+        private val TERMINAL_CYAN = 0xff8ccfd8.toInt()
+        private const val TERMINAL_GOLD = AstralPalette.IMAGINARY_GOLD
+        private const val TERMINAL_WHITE = AstralPalette.PRIMARY_TEXT
+        private const val TERMINAL_MUTED = AstralPalette.SECONDARY_TEXT
+        private val TERMINAL_VERIFIED = 0xff79cdb0.toInt()
+        private val TERMINAL_AMBER = 0xffd6ad73.toInt()
+        private val TERMINAL_ANOMALY = 0xffd78a81.toInt()
         private val PHASES = listOf("certification_1" to IDENTITY_REGISTERED, "ukn_document" to "DECLARATION_CONFIRMED",
             "certification_3" to CREDENTIAL_ISSUED, "ukn_workspace" to "TERMINAL_INITIALIZED",
             "ukn_process" to "TRAINING_IN_PROGRESS", "certification_4" to COMPLETED)

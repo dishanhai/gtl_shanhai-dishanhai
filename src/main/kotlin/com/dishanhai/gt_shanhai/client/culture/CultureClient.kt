@@ -10,6 +10,7 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap
 import java.util.concurrent.ThreadLocalRandom
 import com.dishanhai.gt_shanhai.client.guide.KnowledgeScreens
 import com.dishanhai.gt_shanhai.client.personnel.PersonnelClient
+import com.dishanhai.gt_shanhai.client.personnel.PersonnelScreen
 import com.dishanhai.gt_shanhai.common.culture.CultureNetwork
 import com.dishanhai.gt_shanhai.common.culture.CultureNotice
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveDesign as D
@@ -242,6 +243,8 @@ object CultureClient {
         if (client.player == null || client.isPaused) return
         EasterEggClient.tick()
         clock++
+        val reserveTerminal = (client.screen as? PersonnelScreen)?.reservesCultureToastArea() == true
+        shown?.pause(reserveTerminal)
         if (!welcomed && firstVisit && clock == 40L) {
             welcomed = true
             if (client.connection?.connection?.let(PersonnelNetwork::supported) != true) {
@@ -256,7 +259,8 @@ object CultureClient {
                 ?: "gt_shanhai.culture.ui.session_rest" else "gt_shanhai.personnel.care.rest"
             localNote(key, "rest", "care")
         }
-        if (clock < next || client.overlay != null || client.options.hideGui || queue.isEmpty() ||
+        if (reserveTerminal || clock < next || shown?.finished == false ||
+            client.overlay != null || client.options.hideGui || queue.isEmpty() ||
             client.screen is SkeletonOpeningScreen) return
         val notice = queue.removeFirst()
         if (!visible(notice)) return
@@ -276,7 +280,8 @@ object CultureClient {
     fun renderScreen(event: ScreenEvent.Render.Post) {
         val client = Minecraft.getInstance()
         if (client.player != null && client.screen === event.screen && client.overlay == null && !client.options.hideGui &&
-            event.screen !is SkeletonOpeningScreen) {
+            event.screen !is SkeletonOpeningScreen &&
+            (event.screen as? PersonnelScreen)?.reservesCultureToastArea() != true) {
             renderToast(event.guiGraphics, worldHud = false)
         }
     }

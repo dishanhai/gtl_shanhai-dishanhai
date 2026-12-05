@@ -4,6 +4,8 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod
 import com.dishanhai.gt_shanhai.client.gui.guixu.GuixuJournalScreen
 import com.dishanhai.gt_shanhai.client.personnel.PersonnelScreen
 import com.dishanhai.gt_shanhai.client.personnel.PersonnelCareerScreen
+import com.dishanhai.gt_shanhai.client.personnel.InterstellarReposeScreen
+import com.dishanhai.gt_shanhai.client.personnel.ReposeEnvironments.Track
 import net.minecraft.client.gui.screens.Screen
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineMachine
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreMachine
@@ -36,6 +38,9 @@ internal object UniverseAmbience {
         PERSONNEL("universe_score.onboarding_wait", .14f),
         OBSERVATORY("universe_ambience.observatory_score_a", .18f),
         OBSERVATORY_ROOM("universe_ambience.observatory", .13f),
+        REPOSE_STILL_LIGHT("repose.still_light", .21f),
+        REPOSE_NIGHT_WINDOW("repose.night_window", .19f),
+        REPOSE_ROOM("repose.room", .20f),
         HALL_OF_HONORS("universe_score.hall_of_honors", .11f),
         ARCHIVE("universe_score.archive", .14f),
         RESEARCH("universe_score.stellar_research", .14f),
@@ -53,12 +58,13 @@ internal object UniverseAmbience {
 
         fun volume(): Float = gain * when (this) {
             GUIXU -> ShanhaiUiClientConfig.guixuVolume()
-            PERSONNEL, OBSERVATORY -> CultureDisplayConfig.get().let {
+            ONBOARDING_INTRO, ONBOARDING_WAIT, PERSONNEL, OBSERVATORY -> CultureDisplayConfig.get().let {
                 if (it.sounds()) it.observatoryMusicPercent() / 100f else 0f
             }
             OBSERVATORY_ROOM -> CultureDisplayConfig.get().let {
                 if (it.sounds()) it.observatoryAmbiencePercent() / 100f else 0f
             }
+            REPOSE_STILL_LIGHT, REPOSE_NIGHT_WINDOW, REPOSE_ROOM -> if (CultureDisplayConfig.get().sounds()) 1f else 0f
             else -> 1f
         }
     }
@@ -67,6 +73,7 @@ internal object UniverseAmbience {
     private var current: Bed? = null
     private var outgoing: Bed? = null
     private var room: Bed? = null
+    private var outgoingRoom: Bed? = null
     private val observatorySecondScore = SoundEvent.createVariableRangeEvent(
         ResourceLocation(GTDishanhaiMod.MOD_ID, "universe_ambience.observatory_score_b")
     )
@@ -76,9 +83,11 @@ internal object UniverseAmbience {
         current?.let(game.soundManager::stop)
         outgoing?.let(game.soundManager::stop)
         room?.let(game.soundManager::stop)
+        outgoingRoom?.let(game.soundManager::stop)
         current = null
         outgoing = null
         room = null
+        outgoingRoom = null
         secondScore = false
     }
 
@@ -102,13 +111,18 @@ internal object UniverseAmbience {
         if (outgoing?.isStopped == true) outgoing = null
 
         val screen = game.screen
+        val lounge = screen as? InterstellarReposeScreen
         val observation = (screen as? PersonnelScreen)?.takeIf { it.isPublicObservation() }
         val welcome = (screen as? PersonnelScreen)?.takeIf { it.playsWelcomeScore() }
         val hall = (screen as? PersonnelCareerScreen)?.takeIf { it.playsHallScore() }
         val personnel = screen is PersonnelScreen || screen is PersonnelCareerScreen ||
             screen is GuideNotebookScreen && screen.isObservatory() || screen is GuideNoteEditor && screen.isObservatory()
-        val owner: Screen? = welcome ?: hall
         val desired = (when {
+            lounge != null -> when (lounge.track()) {
+                Track.STILL_LIGHT -> Scene.REPOSE_STILL_LIGHT
+                Track.NIGHT_WINDOW -> Scene.REPOSE_NIGHT_WINDOW
+                null -> null
+            }
             welcome != null -> welcomeScene(welcome, game)
             hall != null -> Scene.HALL_OF_HONORS
             observation != null -> Scene.OBSERVATORY
@@ -116,15 +130,15 @@ internal object UniverseAmbience {
             else -> scene(game)
         })
             ?.takeIf { it.volume() > 0f }
-        val roomVolume = if (observation == null) 0f else Scene.OBSERVATORY_ROOM.volume()
-        val roomPlaying = room
-        if (roomPlaying != null) {
-            roomPlaying.target = roomVolume * (observation?.observationGain() ?: 1f)
-            if (roomPlaying.isStopped || ++roomPlaying.age > 30 && !sounds.isActive(roomPlaying)) room = null
+        val owner: Screen? = if (desired == null) null else lounge ?: welcome ?: hall
+        val roomScene = when {
+            lounge != null -> Scene.REPOSE_ROOM
+            observation != null -> Scene.OBSERVATORY_ROOM
+            else -> null
         }
-        if (room == null && roomVolume > 0f && sounds.getSoundEvent(Scene.OBSERVATORY_ROOM.event.location) != null) {
-            room = Bed(Scene.OBSERVATORY_ROOM, null).also(sounds::play)
-        }
+        val roomGain = lounge?.roomGain() ?: observation?.observationGain() ?: 0f
+        updateRoom(game, roomScene, lounge, roomGain)
+        val scoreGain = lounge?.musicGain() ?: observation?.observationGain() ?: 1f
         val playing = current
         if (observation == null) secondScore = false
         if (desired == Scene.OBSERVATORY && playing != null && playing.scene == desired && playing.age >= 1840) {
@@ -142,15 +156,40 @@ internal object UniverseAmbience {
             current = returning
         }
         current?.let {
-            it.target = it.scene.volume() * (observation?.observationGain() ?: 1f)
+            it.target = it.scene.volume() * scoreGain
             it.targetPitch = observation?.observationPitch() ?: 1f
             if (++it.age > 30 && !sounds.isActive(it)) current = null
         }
-        if (current == null && desired != null && event != null && sounds.getSoundEvent(event.location) != null) {
+        if (current == null && desired != null && scoreGain > 0f && event != null && sounds.getSoundEvent(event.location) != null) {
             if (desired == Scene.ONBOARDING_INTRO) welcome?.welcomeScorePlayed = true
             current = Bed(desired, owner, event).also {
-                it.target *= observation?.observationGain() ?: 1f
+                it.target *= scoreGain
                 it.targetPitch = observation?.observationPitch() ?: 1f
+                sounds.play(it)
+            }
+        }
+    }
+
+    private fun updateRoom(game: Minecraft, scene: Scene?, owner: Screen?, gain: Float) {
+        val sounds = game.soundManager
+        if (outgoingRoom?.isStopped == true) outgoingRoom = null
+        val desired = scene?.takeIf { it.volume() * gain > 0f }
+        val activeOwner = if (desired == null) null else owner
+        val playing = room
+        if (playing?.scene != desired || playing?.owner !== activeOwner) {
+            val returning = outgoingRoom?.takeIf { it.scene == desired && it.owner === activeOwner && sounds.isActive(it) }
+            if (returning == null) outgoingRoom?.let(sounds::stop)
+            playing?.target = 0f
+            outgoingRoom = playing
+            room = returning
+        }
+        room?.let {
+            it.target = it.scene.volume() * gain
+            if (it.isStopped || ++it.age > 30 && !sounds.isActive(it)) room = null
+        }
+        if (room == null && desired != null && sounds.getSoundEvent(desired.event.location) != null) {
+            room = Bed(desired, activeOwner).also {
+                it.target *= gain
                 sounds.play(it)
             }
         }

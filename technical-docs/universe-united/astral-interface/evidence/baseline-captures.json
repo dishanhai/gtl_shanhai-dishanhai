@@ -1,0 +1,83 @@
+{
+  "status": "complete",
+  "assertions": 48,
+  "images": [
+    {
+      "file": "astral-atlas-1280x720-s2.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 149137,
+      "sha256": "999ed73e32ca6811d3e8a5fb30a20e241092b53575e58dc74339c13abb5e8984"
+    },
+    {
+      "file": "astral-atlas-3440x1440-s3.png",
+      "width": 3440,
+      "height": 1440,
+      "bytes": 569519,
+      "sha256": "1c5c30e8767029e7ed91db569231600f7c72298931b9846a74c89dd9bb8052e2"
+    },
+    {
+      "file": "astral-atlas-3840x2160-s4.png",
+      "width": 3840,
+      "height": 2160,
+      "bytes": 910800,
+      "sha256": "3eeda7e53474ade5b1a03f711c8dbf02b26ccdf9ff19d43196b9602759ccde2f"
+    },
+    {
+      "file": "astral-atlas-compact-720x420-s3.png",
+      "width": 720,
+      "height": 420,
+      "bytes": 46009,
+      "sha256": "2a7c1ed8452c5fa796a29d4af62f2927738fedc3936630e228f6c57af03a9a56"
+    },
+    {
+      "file": "astral-atlas-horizon-1280x720-s2.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 84082,
+      "sha256": "8c564e54558ce1e7648e7bda3d80381b26f0d07c087fb37fbdc9533c5d6f90de"
+    },
+    {
+      "file": "astral-atlas-reload-1280x720-s2.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 151542,
+      "sha256": "b009a7172bf0666eeeb7bff1f5b553ea1b945ec12f26fca62d228bed0cf92717"
+    },
+    {
+      "file": "astral-atlas-static-low-1280x720-s2.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 156915,
+      "sha256": "ec5cdaedbe2733a8dae97eac9e91e2c73750b0807961a2d17a3977c715943cfb"
+    },
+    {
+      "file": "astral-civilization-archive-1920x1080-s3.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 580854,
+      "sha256": "60303d84be34e279db73aa6d38fe5b4ff7694fab362e8dee42efc92af1e64de0"
+    },
+    {
+      "file": "astral-knowledge-graph-2560x1440-s3.png",
+      "width": 2560,
+      "height": 1440,
+      "bytes": 242112,
+      "sha256": "fcea59a3cb88ebbf3ca1ad4f30b7e87f00f9eb242574c48f75ce3a0a675fcb9c"
+    },
+    {
+      "file": "astral-observatory-1920x1080-s3.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1542480,
+      "sha256": "a65fbc4172b66fb0cb09d8c7748e36d0e10801a88c8390cb7e6921bf95041a79"
+    },
+    {
+      "file": "astral-personnel-1280x720-s2.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 332171,
+      "sha256": "d5a915132af7d5470c24193f8520a6e90728e24f665f2e9f7b9642bf44f620c6"
+    }
+  ]
+}

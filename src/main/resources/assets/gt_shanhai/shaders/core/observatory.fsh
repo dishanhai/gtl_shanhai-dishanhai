@@ -2,6 +2,9 @@
 
 uniform vec4 Scene;  // aspect, seconds, observation mode, detail
 uniform vec4 Camera; // damped pointer x/y, archive light, ceremony light
+uniform float Terminal; // viewport reserved for foreground terminal content
+uniform vec4 AstralTint; // sRGB scene light, astral background enabled
+uniform vec4 AstralField; // seed, galactic axis, latitude at the center, curvature
 in vec2 uv;
 out vec4 fragColor;
 
@@ -116,9 +119,48 @@ vec3 instrument(vec3 sky, vec2 p, float time) {
     return sky;
 }
 
+vec3 astralSky(vec2 p, float time) {
+    float seed = AstralField.x;
+    vec2 distant = p + Camera.xy * .26;
+    vec2 broad = vec2(clamp(distant.x, -1.25, 1.25), distant.y);
+    vec2 galaxy = distant;
+    galaxy.y -= AstralField.z + AstralField.y * broad.x + AstralField.w * broad.x * broad.x * .24;
+
+    // Low frequency structure places clusters along a band with a darker dust lane.
+    float drift = sin(time * .043) * .091;
+    float cloud = noise(galaxy * vec2(3.4, 8.0) + vec2(seed, drift));
+    float band = exp(-abs(galaxy.y + (cloud - .5) * .17) * 5.9);
+    float density = Camera.w;
+    vec3 nearField = vec3(.0235, .0392, .0706);
+    vec3 sky = nearField + AstralTint.rgb * Scene.z * (.024 + .038 * cloud) * band;
+    if (Scene.w > .5) {
+        float veil = noise(galaxy * vec2(8.0, 16.5) + vec2(drift, seed));
+        float lane = smoothstep(.012, .10, abs(galaxy.y - (veil - .45) * .10));
+        sky += AstralTint.rgb * Scene.z * band * lane * (.024 + .25 * cloud * veil);
+    }
+    float clusters = band * (.33 + .67 * cloud);
+    vec2 starSeed = vec2(seed * .103, seed * .071);
+    sky += stars(distant + starSeed, 106.0, .976 - density * (.09 + clusters * .19), time) * .35;
+    if (Scene.w > .5) {
+        vec2 nearStars = p + Camera.xy * .68 - starSeed;
+        sky += stars(nearStars, 62.0, .982 - density * (.09 + clusters * .11), time) * .29;
+    }
+    if (Scene.w > 1.5) {
+        sky += stars(distant - starSeed, 183.0, .992 - density * (.047 + clusters * .18), time) * .26;
+    }
+    vec2 remote = vec2((distant.x - .22) * 2.4, (galaxy.y + .11) * 6.2);
+    sky += AstralTint.rgb * Scene.z * .21 * exp(-length(remote) * 4.0);
+    float vignette = 1.0 - .55 * dot(uv - .5, uv - .5);
+    return mix(nearField, sky * vignette, 1.0 - Camera.z * .86);
+}
+
 void main() {
     float time = Scene.y;
     vec2 p = vec2((uv.x - .5) * Scene.x, uv.y);
+    if (AstralTint.a > .5) {
+        fragColor = vec4(astralSky(p, time), 1.0);
+        return;
+    }
     vec2 distant = p + Camera.xy * .32;
     vec2 galaxy = vec2(distant.x, distant.y - .35 - .22 * distant.x);
     float drift = sin(time * .023) * .036;
@@ -126,21 +168,28 @@ void main() {
     if (Scene.w > .5) cloud = cloud * .76 + noise(galaxy * vec2(10,28) - drift * 2.0) * .24;
     float dust = exp(-abs(galaxy.y + (cloud - .5) * .16) * 7.5);
     vec3 nebula = mix(vec3(.12,.18,.32), vec3(.24,.17,.36), Camera.z * .62 + cloud * .30);
-    vec3 sky = deep + nebula * dust * (.18 + .56 * cloud);
-    sky += stars(distant + vec2(time * -.000018,0), 158.0, .83 - dust * .17, time);
-    sky += stars(distant + vec2(.73,time * .000044), 85.0, .94 - dust * .10, time);
-    if (Scene.w > 1.5) sky += stars(distant + vec2(-.42,time * -.000026), 243.0,.88 - dust * .11,time) * .44;
+    vec3 sky = deep + (nebula + AstralTint.rgb * .038) * dust * (.18 + .56 * cloud);
+    float starGain = mix(1.0, .67, Terminal);
+    sky += starGain * stars(distant + vec2(time * -.000018,0), 158.0, .83 - dust * .17, time);
+    sky += starGain * stars(distant + vec2(.73,time * .000044), 85.0, .94 - dust * .10, time);
+    if (Scene.w > 1.5) sky += starGain * stars(distant + vec2(-.42,time * -.000026), 243.0,.88 - dust * .11,time) * .44;
     vec2 remote = distant - vec2(-.16,.255);
     sky += vec3(.25,.26,.43) * exp(-length(mat2(.96,-.28,.28,.96)*remote*vec2(1,4)) * 69.0) * .56;
     vec2 sun = distant - vec2(-Scene.x*.247,.407);
     float sunRadius = length(sun);
     sky += gold * (.13 * exp(-sunRadius * 52.0) + .76 * exp(-sunRadius * 810.0));
     vec2 middle = p + Camera.xy * .63;
-    sky = celestial(sky, middle, vec2(Scene.x * (.276 - Scene.z * .015), .765 - Scene.z * .024), .394, time, false);
-    sky = celestial(sky, middle, vec2(Scene.x * .166, .305), .026, time, true);
-    sky = architecture(sky, uv + Camera.xy * .26, time);
-    sky = instrument(sky, p + Camera.xy * .48, time);
+    float right = mix(.276, .386, Terminal) - Scene.z * .015;
+    float down = mix(.765, .705, Terminal) - Scene.z * .024;
+    sky = celestial(sky, middle, vec2(Scene.x * right, down), mix(.394, .364, Terminal), time, false);
+    if (Scene.w > .5 || Terminal < .5) {
+        sky = celestial(sky, middle, vec2(Scene.x * .166, .305), .026, time, true);
+    }
+    vec3 cabin = architecture(sky, uv + Camera.xy * .26, time);
+    float workMask = smoothstep(.13,.35,uv.y) * (1.0-smoothstep(.84,.98,uv.y));
+    sky = mix(cabin, sky, Terminal * workMask * .76);
+    if (Scene.w > .5 || Terminal < .5) sky = instrument(sky, p + Camera.xy * .48, time);
     float vignette = .17 * dot(uv - .5, uv - .5);
-    float exposure = .85 + Scene.z * .08;
+    float exposure = .85 + Scene.z * .08 - Terminal * workMask * .12;
     fragColor = vec4(clamp(sky * (exposure - vignette), 0.0, 1.0), 1.0);
 }

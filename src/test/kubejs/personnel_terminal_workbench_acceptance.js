@@ -6,6 +6,7 @@
     var Util = Java.loadClass('net.minecraft.Util')
     var Personnel = Java.loadClass('com.dishanhai.gt_shanhai.client.personnel.PersonnelClient')
     var Loading = Java.loadClass('com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences')
+    var Culture = Java.loadClass('com.dishanhai.gt_shanhai.client.culture.CultureClient')
     var serviceFilterKey = 'gt_shanhai.personnel.observatory.service_filter.'
     function field(object, name) {
         var klass = object.getClass()
@@ -19,6 +20,9 @@
         throw new Error('Missing field ' + name)
     }
     function value(object, name) { return field(object, name).get(object) }
+    function fixedAction(screen) {
+        try { return value(screen, 'stageAction') } catch (ignored) { return null }
+    }
 
     function click(screen, x, y) {
         screen.mouseMoved(x, y)
@@ -41,6 +45,15 @@
     }
 
     function link(screen, id, paneField) {
+        var fixed = fixedAction(screen)
+        if (fixed && ['start', 'confirm', 'issue', 'initialize', 'train'].includes(id)) {
+            if (!fixed.active || !fixed.visible) return false
+            var expected = 'gt_shanhai.personnel.terminal.action.'
+            var key = String(fixed.getMessage().getContents().getKey())
+            if (key !== expected + id && key !== expected + 'retry') return false
+            click(screen, fixed.getX() + fixed.getWidth() / 2, fixed.getY() + fixed.getHeight() / 2)
+            return true
+        }
         var pane = value(screen, paneField || 'pane')
         var blocks = value(pane, 'blocks')
         var target = null, action = null
@@ -172,6 +185,9 @@
     var noteId = 'd91bd459-f57e-45ba-ba1e-26068050ec45'
     var noteText = 'Observatory QA fixture'
     var resourceReload = null
+    var cultureProbe = null
+    var requestedTerminal = false
+    var remainingTerminalLayers = 3
     function expect(ok, detail) {
         if (!ok) throw new Error(detail)
         console.info(tag + ' PASS ' + detail)
@@ -187,6 +203,7 @@
     function mainShot(mc, name) {
         Screenshot.grab(mc.gameDirectory, 'workbench-' + name + '.png', mc.getMainRenderTarget(), () => {})
     }
+    function motionShot(mc, screen, name) { offscreen(mc, screen, 'motion-' + name, 0) }
     function frames(mc, label) {
         var values = []
         for (var sample of mc.getFrameTimer().getLog()) if (sample > 0) values.push(Number(sample))
@@ -200,13 +217,14 @@
         try {
             if (Date.now() - started > 440000) throw new Error('timeout')
             if (!mc.player || mc.overlay !== null || !snapshot || snapshot.getBoolean('unavailable')) return
-            if (stage > 0 && ![3, 25, 27, 28, 29, 31, 33, 34, 35, 36].includes(stage) && !personnel) return
+            if (stage > 0 && ![3, 25, 27, 28, 29, 31, 33, 34, 35, 36, 43].includes(stage) && !personnel) return
             var phase = String(snapshot.getString('phase'))
             switch (stage) {
                 case 0:
                     if (!personnel) {
-                        if (screen !== null) return
+                        if (screen !== null || requestedTerminal) return
                         frames(mc, 'world')
+                        requestedTerminal = true
                         mc.getConnection().sendCommand('shpersonnel')
                         due = Date.now() + 500
                         return
@@ -219,12 +237,51 @@
                     return
                 case 1:
                     off(mc, screen, 'stage-1-identity')
+                    offscreen(mc, screen, 'identity-balanced', 70, [1280, 800, 2])
+                    if (fixedAction(screen)) {
+                        offscreen(mc, screen, 'stage-1-narrow', 0, [960, 720, 3], () => {
+                            var action = value(screen, 'stageAction')
+                            var body = value(screen, 'pane')
+                            var rail = value(screen, 'condensedRail')
+                            expect(rail && action.active && body.getHeight() >= 60 &&
+                                action.getY() > body.getY() && action.getY() + action.getHeight() < mc.getWindow().getGuiScaledHeight(),
+                                'compact phase rail and fixed action remain accessible, body=' + body.getHeight() + ', rail=' + rail)
+                            screen.setFocused(action)
+                        })
+                        var Config = Java.loadClass('com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig$ArchiveQuality')
+                        var quality = Config.current()
+                        try {
+                            Config.set(Config.LOW)
+                            offscreen(mc, screen, 'identity-low', 70, [1280, 800, 2])
+                        } finally { Config.set(quality) }
+                        var AdvancementToast = Java.loadClass('net.minecraft.client.gui.components.toasts.AdvancementToast')
+                        var Id = Java.loadClass('net.minecraft.resources.ResourceLocation')
+                        var advancement = mc.getConnection().getAdvancements().getAdvancements().get(new Id('minecraft:story/mine_stone'))
+                        expect(advancement !== null && advancement.getDisplay() !== null, 'loaded the vanilla advancement for toast coverage')
+                        mc.getToasts().addToast(new AdvancementToast(advancement))
+                        next(850)
+                        stage = 38
+                        return
+                    }
                     run(screen, 'start')
                     break
                 case 2:
                     if (phase !== 'IDENTITY_REGISTERED') return
+                    if (fixedAction(screen)) motionShot(mc, screen, 'phase-identity-confirmed')
+                    Loading.setReduceMotion(true)
                     employee = String(snapshot.getString('employeeId'))
                     expect(employee.length > 20, 'server assigned a stable employee number')
+                    if (fixedAction(screen)) {
+                        run(screen, 'acceptance')
+                        expect(page(screen) === 'DECLARATION' &&
+                            value(screen, 'pane').jumpTo('acceptance.line.19', 5, true),
+                            'public declaration contains the end of the full text before issuance')
+                        off(mc, screen, 'declaration-end')
+                        value(screen, 'pane').jumpTo('acceptance.title', 0, true)
+                        off(mc, screen, 'declaration-reader')
+                        screen.keyPressed(256, 0, 0)
+                        expect(page(screen) === 'ONBOARDING', 'Escape restored the current certification phase')
+                    }
                     run(screen, 'declaration.life')
                     off(mc, screen, 'stage-2-declaration')
                     run(screen, 'declaration.topic.read')
@@ -246,6 +303,7 @@
                     Loading.setReduceMotion(false)
                     run(screen, 'issue')
                     expect(String(value(screen, 'pendingAction')) === 'issue', 'signing waited for the server')
+                    motionShot(mc, screen, 'credential-request')
                     link(screen, 'issue')
                     next(150)
                     return
@@ -254,16 +312,19 @@
                     issued = Number(snapshot.getCompound('history').getLong('CREDENTIAL_ISSUED'))
                     expect(issued > 0 && String(snapshot.getString('employeeId')) === employee, 'signature kept the authoritative number')
                     mainShot(mc, 'credential-early')
+                    motionShot(mc, screen, 'credential-issued')
                     Personnel.INSTANCE.send('issue', '')
                     break
                 case 7:
                     expect(Number(snapshot.getCompound('history').getLong('CREDENTIAL_ISSUED')) === issued,
                         'repeated issuance kept the original signing time')
                     mainShot(mc, 'credential-mid')
+                    motionShot(mc, screen, 'credential-mid')
                     next(1600)
                     return
                 case 8:
                     mainShot(mc, 'credential-final')
+                    motionShot(mc, screen, 'credential-final')
                     Loading.setReduceMotion(true)
                     off(mc, screen, 'stage-4-initialization')
                     // Exercise client timeout presentation without sending or changing the server archive.
@@ -286,6 +347,9 @@
                 case 10:
                     if (phase !== 'TRAINING_IN_PROGRESS' || page(screen) !== 'TRAINING') return
                     off(mc, screen, 'training-standard')
+                    Loading.setReduceMotion(false)
+                    motionShot(mc, screen, 'training-focus')
+                    Loading.setReduceMotion(true)
                     run(screen, 'pause')
                     break
                 case 11:
@@ -336,16 +400,32 @@
                         'skipping practice did not award a field pass')
                     if (page(screen) !== 'ONBOARDING') nav(screen, 'onboarding')
                     mainShot(mc, 'completion-early')
+                    motionShot(mc, screen, 'ceremony-initial')
                     break
                 case 16:
                     mainShot(mc, 'completion-mid')
-                    next(1700)
+                    motionShot(mc, screen, 'ceremony-mark')
+                    next(1150)
+                    stage = 39
                     return
                 case 17:
                     mainShot(mc, 'completion-final')
+                    motionShot(mc, screen, 'ceremony-completed')
                     Loading.setReduceMotion(true)
                     off(mc, screen, 'stage-6-completed')
+                    if (fixedAction(screen)) {
+                        expect(nav(screen, 'profile'), 'opened profile to review the welcome')
+                        Loading.setReduceMotion(false)
+                        run(screen, 'completion.replay')
+                        expect(Number(value(screen, 'completionStarted')) > 0, 'profile replay started ceremony presentation')
+                        expect(button(screen, 'gt_shanhai.personnel.skip_show') && Number(value(screen, 'completionStarted')) === 0,
+                            'skip immediately restored the entire ceremony without changing the server receipt')
+                        Loading.setReduceMotion(true)
+                    }
+                    Loading.setReduceMotion(false)
                     expect(nav(screen, 'engineering'), 'opened engineering history')
+                    motionShot(mc, screen, 'navigation-enter')
+                    Loading.setReduceMotion(true)
                     stage = 21
                     due = Date.now() + 6500
                     return
@@ -526,6 +606,79 @@
                     expect(button(screen, 'gt_shanhai.personnel.observatory.enter'), 'stargazing reopened after resource reload')
                     off(mc, screen, 'observatory-after-reload')
                     screen.keyPressed(256, 0, 0)
+                    expect(nav(screen, 'onboarding'), 'completed onboarding remained accessible after returning from observation')
+                    mc.getLanguageManager().setSelected('en_us')
+                    resourceReload = mc.reloadResourcePacks()
+                    stage = 40
+                    return
+                case 38:
+                    offscreen(mc, screen, 'native-toast-safe-area', 0, [960, 720, 3], null, graphics => {
+                        screen.render(graphics, -1, -1, 0)
+                        mc.getToasts().render(graphics)
+                    })
+                    Loading.setReduceMotion(false)
+                    run(screen, 'start')
+                    expect(!link(screen, 'start'), 'fixed identity action prevented repeated requests while pending')
+                    off(mc, screen, 'identity-pending')
+                    stage = 2
+                    due = Date.now() + 450
+                    return
+                case 39:
+                    motionShot(mc, screen, 'ceremony-titles')
+                    stage = 17
+                    due = Date.now() + 1450
+                    return
+                case 40:
+                    if (!resourceReload.isDone()) return
+                    expect(!resourceReload.isCompletedExceptionally(), 'English resources loaded')
+                    var Text = Java.loadClass('net.minecraft.network.chat.Component')
+                    var declaredTitle = String(Text.translatable('gt_shanhai.personnel.terminal.declaration.title').getString())
+                    expect(declaredTitle.startsWith('Universe United Group'), 'English declaration used the canonical organization name')
+                    offscreen(mc, screen, 'stage-6-en-us-narrow', 0, [960, 720, 3], () => {
+                        expect(String(fixedAction(screen).getMessage().getString()) === 'Open employee workspace' &&
+                            value(screen, 'pane').getHeight() >= 60, 'English compact copy kept its scrollable body and primary action')
+                    })
+                    run(screen, 'finish.declaration')
+                    off(mc, screen, 'declaration-en-us')
+                    screen.keyPressed(256, 0, 0)
+                    mc.getLanguageManager().setSelected('zh_tw')
+                    resourceReload = mc.reloadResourcePacks()
+                    stage = 41
+                    return
+                case 41:
+                    if (!resourceReload.isDone()) return
+                    expect(!resourceReload.isCompletedExceptionally(), 'Traditional Chinese resources loaded')
+                    offscreen(mc, screen, 'stage-6-zh-tw-narrow', 0, [960, 720, 3], () => {
+                        expect(String(fixedAction(screen).getMessage().getString()) === '進入員工主終端' &&
+                            value(screen, 'pane').getHeight() >= 60, 'Traditional Chinese compact copy kept its primary action')
+                    })
+                    var Notice = Java.loadClass('com.dishanhai.gt_shanhai.common.culture.CultureNotice')
+                    var ResourceId = Java.loadClass('net.minecraft.resources.ResourceLocation')
+                    var Lists = Java.loadClass('java.util.Collections')
+                    cultureProbe = new Notice(new ResourceId('gt_shanhai:qa_terminal_toast'), 'care', '', 'fantasy', 5,
+                        'terminal_notification', 'gt_shanhai.culture.ui.notification', 'gt_shanhai.personnel.care.rest',
+                        '', '', '', 120, true, 1, 0, 0, true)
+                    Culture.receive(Lists.singletonList(cultureProbe), false, Lists.emptySet(), Lists.emptySet())
+                    var queue = value(Culture.INSTANCE, 'queue')
+                    expect(queue.remove(cultureProbe), 'cultural notice entered the existing queue')
+                    queue.addFirst(cultureProbe)
+                    field(Culture.INSTANCE, 'next').setLong(Culture.INSTANCE, 0)
+                    break
+                case 42:
+                    expect(value(Culture.INSTANCE, 'queue').contains(cultureProbe),
+                        'due cultural notice stayed queued while the certification header was visible')
+                    screen.onClose()
+                    break
+                case 43:
+                    if (personnel) {
+                        expect(remainingTerminalLayers-- > 0, 'unwound the previous terminal layer before checking the world HUD')
+                        screen.onClose()
+                        due = Date.now() + 150
+                        return
+                    }
+                    var shown = value(Culture.INSTANCE, 'shown')
+                    if (!shown || !cultureProbe.equals(shown.getNotice()) || !shown.getPainted()) return
+                    expect(true, 'queued cultural notice rendered after return to the world')
                     console.info(tag + ' COMPLETE')
                     stage = 90
                     mc.stop()

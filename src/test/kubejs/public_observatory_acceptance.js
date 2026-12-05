@@ -331,6 +331,10 @@
                 expect(screen.getFocused() === get(screen, 'observationProjector'),
                     'Tab reaches the projection control after leaving the archive')
                 screen.keyPressed(258, 0, 0)
+                if (screen.getFocused() !== get(screen, 'endObservation')) {
+                    expect(screen.getFocused() === get(screen, 'observationRepose'), 'Tab reaches the lounge entry')
+                    screen.keyPressed(258, 0, 0)
+                }
                 expect(screen.getFocused() === get(screen, 'endObservation'), 'Tab restores exit focus')
                 stage = 1
                 after(450)

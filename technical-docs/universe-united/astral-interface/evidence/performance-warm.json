@@ -1,0 +1,58 @@
+{
+  "baseline-warm": {
+    "Archive": {
+      "duration_s": 16.037,
+      "observed_fps": 117.85,
+      "shdt_frame_ms": {
+        "n": 1890,
+        "p50": 8.346,
+        "p95": 10.294,
+        "p99": 11.124
+      },
+      "shdt_render_cpu_ms": {
+        "n": 1890,
+        "p50": 2.84,
+        "p95": 3.436,
+        "p99": 3.91
+      },
+      "gpu_stage_ms": {
+        "StarLifterUI.ScenePresent": {
+          "n": 472,
+          "p50": 0.015,
+          "p95": 0.018,
+          "p99": 0.02
+        }
+      },
+      "profile_captures": 0,
+      "largest_profiled_color_target": 0
+    }
+  },
+  "candidate-warm": {
+    "Archive": {
+      "duration_s": 16.043,
+      "observed_fps": 117.56,
+      "shdt_frame_ms": {
+        "n": 1886,
+        "p50": 8.347,
+        "p95": 10.481,
+        "p99": 11.401
+      },
+      "shdt_render_cpu_ms": {
+        "n": 1886,
+        "p50": 2.946,
+        "p95": 3.563,
+        "p99": 3.946
+      },
+      "gpu_stage_ms": {
+        "StarLifterUI.ScenePresent": {
+          "n": 472,
+          "p50": 0.015,
+          "p95": 0.017,
+          "p99": 0.018
+        }
+      },
+      "profile_captures": 0,
+      "largest_profiled_color_target": 0
+    }
+  }
+}

@@ -22,6 +22,8 @@ public final class CultureDisplayConfig {
     private final ForgeConfigSpec.IntValue observatoryMusic, personnelCeremony;
     private final ForgeConfigSpec.BooleanValue observatoryParallax, observatoryProjector;
     private final ForgeConfigSpec.IntValue observatoryAmbience, observatoryFeedback, observatoryPixelPercent, observatoryRateLimit;
+    private final ForgeConfigSpec.IntValue reposeMusic, reposeRoom;
+    private final ForgeConfigSpec.BooleanValue reposeParallax, reposeReducedMotion;
     private final ForgeConfigSpec.ConfigValue<List<? extends String>> favoriteServices, recentServices;
 
     public static final double DEFAULT_SKELETON_PROBABILITY = 0.10d;
@@ -58,6 +60,12 @@ public final class CultureDisplayConfig {
         observatoryFeedback = builder.defineInRange("feedbackVolumePercent", 55, 0, 100);
         observatoryPixelPercent = builder.defineInRange("layerPixelBudgetPercent", 100, 50, 150);
         observatoryRateLimit = builder.defineInRange("animatedLayerRateLimit", 90, 15, 120);
+        builder.pop();
+        builder.push("interstellarRepose");
+        reposeMusic = builder.defineInRange("musicVolumePercent", 65, 0, 100);
+        reposeRoom = builder.defineInRange("ambienceVolumePercent", 55, 0, 100);
+        reposeParallax = builder.define("cameraParallax", true);
+        reposeReducedMotion = builder.define("reducedMotion", false);
         builder.pop();
         builder.push("starHarvesterSkeletonOpening");
         skeletonOpening = builder.define("enabled", true);
@@ -101,6 +109,14 @@ public final class CultureDisplayConfig {
     public int observatoryFeedbackPercent() { return value(observatoryFeedback); }
     public int observatoryPixelPercent() { return value(observatoryPixelPercent); }
     public int observatoryRateLimit() { return value(observatoryRateLimit); }
+    public int reposeMusicPercent() { return value(reposeMusic); }
+    public int reposeRoomPercent() { return value(reposeRoom); }
+    public boolean reposeParallax() { return value(reposeParallax); }
+    public boolean reposeReducedMotion() { return value(reposeReducedMotion); }
+    public void setReposeMusicPercent(int percent) { reposeMusic.set(percent); ShanhaiUiClientConfig.SPEC.save(); }
+    public void setReposeRoomPercent(int percent) { reposeRoom.set(percent); ShanhaiUiClientConfig.SPEC.save(); }
+    public void setReposeParallax(boolean enabled) { reposeParallax.set(enabled); ShanhaiUiClientConfig.SPEC.save(); }
+    public void setReposeReducedMotion(boolean enabled) { reposeReducedMotion.set(enabled); ShanhaiUiClientConfig.SPEC.save(); }
     public int personnelCeremonyPercent() {
         int percent = value(personnelCeremony);
         return percent < 0 ? personnelVolumePercent() : percent;

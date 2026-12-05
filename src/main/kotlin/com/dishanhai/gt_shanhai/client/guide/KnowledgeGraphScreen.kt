@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.client.guide
 
+import com.dishanhai.gt_shanhai.client.astral.AstralBackdrop
+import com.dishanhai.gt_shanhai.client.renderer.preview.AstralScene
 import com.dishanhai.gt_shanhai.client.guide.KnowledgeAccess.text
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveButton
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveDesign as D
@@ -130,6 +132,7 @@ internal class KnowledgeGraphScreen(
     private var maxInspectorScroll = 0
     private val choiceRows = mutableListOf<Pair<Box, Int>>()
     private val searchRows = mutableListOf<Pair<Box, Int>>()
+    private var searchBounds: Box? = null
     private var searchField: UiTextField? = null
     private var zoomField: UiTextField? = null
     private var openLink: ArchiveButton? = null
@@ -466,7 +469,7 @@ internal class KnowledgeGraphScreen(
 
     override fun tick() {
         val time = Util.getMillis()
-        if (zoomSaveDue != 0L && time >= zoomSaveDue) persistCamera()
+        if (!dragging && !draggingMap && zoomSaveDue != 0L && time >= zoomSaveDue) persistCamera()
         if (playback.running() && time >= nextStep) {
             step()
             nextStep = time + 950 / playSpeed
@@ -485,9 +488,14 @@ internal class KnowledgeGraphScreen(
         val bottom = view.bottom().toInt()
         val mx = mouseX.toDouble()
         val my = mouseY.toDouble()
-        g.fill(0, 0, width, height, D.SPACE)
+        val reduced = D.reduced()
+        val sky = when (graph.kind) {
+            GraphDocument.Kind.ARCHIVE -> AstralScene.MEMORIAL
+            GraphDocument.Kind.ORGANIZATION -> AstralScene.UNION
+            else -> AstralScene.KNOWLEDGE
+        }
+        backdrop.draw(g, width, height, sky, now, reduced, .60f)
         g.fill(0, 0, width, top - 3, D.HEADER)
-        g.fill(left, top, right, bottom, KnowledgeGraphScene.CANVAS)
         D.label(g, font, title, left + 2, 8, width - left * 2 - (width / 3).coerceIn(62, 172) - 8, D.TEXT, 1.08f)
         g.hLine(left, right - 1, top - 1, D.LINE)
         prepareScene()
@@ -502,7 +510,6 @@ internal class KnowledgeGraphScreen(
                 restoreOrFit(it, replacing)
             }
         }
-        val reduced = D.reduced()
         camera.update(if (lastFrame == 0L) 0.0 else (now - lastFrame) / 1000.0, reduced)
         lastFrame = now
         var hovered = -1
@@ -581,6 +588,7 @@ internal class KnowledgeGraphScreen(
 
     private fun drawSearch(g: GuiGraphics, mx: Double, my: Double) {
         searchRows.clear()
+        searchBounds = null
         if (!resultOpen || !filtering()) return
         val right = width - view.left().toInt()
         val left = maxOf(view.left().toInt(), right - 236)
@@ -588,6 +596,7 @@ internal class KnowledgeGraphScreen(
         val rows = minOf(7, maxOf(1, ((view.height() - 32) / 19).toInt()))
         val start = (searchCursor - rows / 2).coerceIn(0, maxOf(0, results.size - rows))
         val shown = results.subList(start, minOf(results.size, start + rows))
+        searchBounds = Box(left.toDouble(), top.toDouble(), right.toDouble(), (top + 20 + shown.size * 19).toDouble())
         g.fill(left, top, right, top + 20 + shown.size * 19, D.HEADER)
         D.label(g, font, text("graph.results", results.size, graph.nodes.size), left + 7, top + 6, right - left - 34, D.CYAN)
         val clear = Box((right - 22).toDouble(), top.toDouble(), right.toDouble(), (top + 19).toDouble())
@@ -679,8 +688,10 @@ internal class KnowledgeGraphScreen(
         nodeNotes(node).forEach { add(text("graph.node.detail", text("notes.title"), it.body)) }
     }
 
-    private fun overlayAt(x: Double, y: Double) = panel?.contains(x, y) == true || mapArea?.contains(x, y) == true ||
-        resultOpen && searchRows.any { it.first.contains(x, y) }
+    private fun searchOverlayAt(x: Double, y: Double) = resultOpen && searchBounds?.contains(x, y) == true
+
+    private fun overlayAt(x: Double, y: Double) = panel?.contains(x, y) == true ||
+        mapArea?.contains(x, y) == true || searchOverlayAt(x, y)
 
     override fun hoveredKnowledge(x: Int, y: Int): GuideContextApi.Target? {
         if (overlayAt(x.toDouble(), y.toDouble())) return null
@@ -698,6 +709,7 @@ internal class KnowledgeGraphScreen(
             if (search.second < 0) clearSearch() else locate(search.second)
             return true
         }
+        if (searchOverlayAt(x, y)) return true
         val choice = choiceRows.firstOrNull { it.first.contains(x, y) }
         if (choice != null && button == 0) {
             if (playback.choose(choice.second)) select(graph.edges[choice.second].to, true)
@@ -706,6 +718,7 @@ internal class KnowledgeGraphScreen(
         if (super.mouseClicked(x, y, button)) return true
         if (panel?.contains(x, y) == true) return true
         if (button == 0 && mapArea?.contains(x, y) == true) {
+            dragStart = camera.pose()
             draggingMap = true
             projection?.world(x, y)?.let { camera.center(it, true) }
             return true
@@ -765,6 +778,7 @@ internal class KnowledgeGraphScreen(
         }
         if (draggingMap && button == 0) {
             draggingMap = false
+            dragStart = null
             saveCameraLater()
             return true
         }
@@ -799,11 +813,11 @@ internal class KnowledgeGraphScreen(
 
     override fun mouseScrolled(x: Double, y: Double, delta: Double): Boolean {
         if (closingAt != 0L) return true
-        if (resultOpen && searchRows.any { it.first.contains(x, y) }) {
-            searchCursor = (searchCursor - delta.roundToInt()).coerceIn(0, maxOf(0, results.lastIndex))
+        if (searchOverlayAt(x, y)) {
+            if (delta.isFinite()) searchCursor = (searchCursor - delta.roundToInt()).coerceIn(0, maxOf(0, results.lastIndex))
         } else if (panel?.contains(x, y) == true) {
             inspectorScroll = (inspectorScroll - (delta * 29).roundToInt()).coerceIn(0, maxInspectorScroll)
-        } else if (state.fitted && view.contains(x, y) && delta.isFinite()) {
+        } else if (state.fitted && view.contains(x, y) && !overlayAt(x, y) && delta.isFinite()) {
             camera.zoom(x - view.center().x(), y - view.center().y(),
                 camera.requestedScale() * 1.16.pow(delta.coerceIn(-12.0, 12.0)), D.reduced())
             saveCameraLater()
@@ -822,11 +836,9 @@ internal class KnowledgeGraphScreen(
             if (selectingText || textSelection != null) {
                 selectingText = false
                 textSelection = null
-            } else if (dragging) {
-                dragStart?.let { camera.place(it.x(), it.y(), it.scale()) }
-                dragging = false
-                dragStart = null
-            } else if (resultOpen) resultOpen = false else beginClose()
+            } else if (!cancelPan()) {
+                if (resultOpen) resultOpen = false else beginClose()
+            }
             return true
         }
         if (ctrl && keyCode == GLFW.GLFW_KEY_F) {
@@ -958,7 +970,22 @@ internal class KnowledgeGraphScreen(
         status(text("graph.exported"))
     }
 
-    override fun removed() { persistCamera() }
+    private val backdrop = AstralBackdrop()
+
+    private fun cancelPan(): Boolean {
+        val origin = dragStart ?: return false
+        camera.place(origin.x(), origin.y(), origin.scale())
+        dragging = false
+        draggingMap = false
+        dragStart = null
+        return true
+    }
+
+    override fun removed() {
+        cancelPan()
+        backdrop.close()
+        persistCamera()
+    }
 
     private fun zoomPercent(scale: Double): String {
         val percent = scale * 100

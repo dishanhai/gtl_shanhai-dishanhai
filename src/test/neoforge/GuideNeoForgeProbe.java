@@ -1,8 +1,10 @@
 package com.dishanhai.uge.acceptance;
 
 import com.mojang.brigadier.CommandDispatcher;
+import java.util.List;
 import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSource;
@@ -43,17 +45,22 @@ public final class GuideNeoForgeProbe {
                     var context = CommandBuildContext.simple(HolderLookup.Provider.create(Stream.empty()),
                             FeatureFlags.DEFAULT_FLAGS);
                     NeoForge.EVENT_BUS.post(new RegisterClientCommandsEvent(dispatcher, context));
-                    execute("ukn gt_shanhai:star_lifter#magnetic-coupling");
+                    execute("ukn");
                 }
                 case 1 -> {
                     verify(client, "NeoGuideScreen");
-                    execute("ukn gt_shanhai:star_lifter_components#components");
+                    checkDirectoryFocus(client);
+                    execute("ukn gt_shanhai:star_lifter#magnetic-coupling");
                 }
                 case 2 -> {
                     verify(client, "NeoGuideScreen");
-                    execute("ugs inspect gt_shanhai:star_lifter");
+                    execute("ukn gt_shanhai:star_lifter_components#components");
                 }
                 case 3 -> {
+                    verify(client, "NeoGuideScreen");
+                    execute("ugs inspect gt_shanhai:star_lifter");
+                }
+                case 4 -> {
                     verify(client, "NeoInspectionScreen");
                     if (ModList.get().isLoaded("kubejs")) {
                         execute("ukn kubejs:uge_generated#patch");
@@ -63,11 +70,11 @@ public final class GuideNeoForgeProbe {
                         client.stop();
                     }
                 }
-                case 4 -> {
+                case 5 -> {
                     verify(client, "NeoGuideScreen");
                     execute("ukn kubejs:uge_generated_markdown#fixture");
                 }
-                case 5 -> {
+                case 6 -> {
                     verify(client, "NeoGuideScreen");
                     System.out.println("[UGE-NEOFORGE-QA] COMPLETE with KubeJS");
                     stage = -1;
@@ -86,6 +93,26 @@ public final class GuideNeoForgeProbe {
     private void execute(String command) throws Exception {
         if (dispatcher.execute(command, source) != 1) throw new IllegalStateException("Command failed: " + command);
         System.out.println("[UGE-NEOFORGE-QA] PASS " + command);
+    }
+
+    private static void checkDirectoryFocus(Minecraft client) throws ReflectiveOperationException {
+        var screen = client.screen;
+        var field = screen.getClass().getDeclaredField("directoryButtons");
+        field.setAccessible(true);
+        var rows = (List<?>) field.get(screen);
+        if (rows.size() < 4) throw new IllegalStateException("Directory focus probe needs at least four visible rows");
+        var document = (Button) rows.get(3);
+        var title = document.getMessage();
+        screen.setFocused(document);
+        screen.mouseScrolled(75, 120, 0, -1);
+        if (rows.getFirst() != screen.getFocused() || !((Button) rows.getFirst()).getMessage().equals(title)) {
+            throw new IllegalStateException("Directory focus changed to another document");
+        }
+        screen.mouseScrolled(75, 120, 0, -1);
+        if (screen.children().getFirst() != screen.getFocused()) {
+            throw new IllegalStateException("Focus should return to Back when its document scrolls out of view");
+        }
+        System.out.println("[UGE-NEOFORGE-QA] PASS directory focus survives scrolling and returns to Back when clipped");
     }
 
     private static void verify(Minecraft client, String name) {

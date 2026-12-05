@@ -1,9 +1,11 @@
 package com.dishanhai.gt_shanhai.client.culture
 
+import com.dishanhai.gt_shanhai.client.astral.AstralBackdrop
 import com.dishanhai.gt_shanhai.client.culture.CultureClient.text
 import com.dishanhai.gt_shanhai.client.guide.KnowledgeAccess
 import com.dishanhai.gt_shanhai.client.guide.ArchivePerformance
 import com.dishanhai.gt_shanhai.client.guide.KnowledgeScreens
+import com.dishanhai.gt_shanhai.client.renderer.preview.AstralScene
 import com.dishanhai.gt_shanhai.common.culture.CultureNotice
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveButton
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveDesign as D
@@ -42,6 +44,7 @@ internal class CultureScreen(private val initialSection: String = "slogans") : S
     private lateinit var unfold: ArchiveButton
     private lateinit var filter: ArchiveButton
     private var opened: Record? = null
+    private val backdrop = AstralBackdrop()
 
     override fun init() {
         if (section == "announcements") CultureClient.readAnnouncements()
@@ -210,8 +213,15 @@ internal class CultureScreen(private val initialSection: String = "slogans") : S
     }
 
     private fun renderCollection(g: GuiGraphics, mx: Int, my: Int, partial: Float) {
-        g.fill(0, 0, width, height, D.SPACE)
-        val elapsed = D.now() - replayStarted
+        val now = D.now()
+        val scene = when (section) {
+            "history", "archives", "achievements" -> AstralScene.MEMORIAL
+            "civilization" -> AstralScene.UNION
+            "hidden_research" -> AstralScene.IMAGINARY
+            else -> AstralScene.UNITED
+        }
+        backdrop.draw(g, width, height, scene, now, D.reduced(), .58f)
+        val elapsed = now - replayStarted
         if (replayStarted != 0L && elapsed < 2400) {
             CultureArt.draw(g, left + span - 22, 3, 20, elapsed / 1000.0, replayIcon)
         }
@@ -225,5 +235,6 @@ internal class CultureScreen(private val initialSection: String = "slogans") : S
     }
 
     override fun onClose() = ForgeHooksClient.popGuiLayer(minecraft)
+    override fun removed() = backdrop.close()
     override fun isPauseScreen() = false
 }

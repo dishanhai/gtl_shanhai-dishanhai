@@ -6,11 +6,16 @@ uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
 uniform vec4 Scene;
 uniform vec2 Camera;
+uniform vec3 Repose;
+uniform vec3 ReposeEye;
+uniform vec3 ReposeView;
 
 out vec2 uv;
 out vec3 structurePosition;
 out vec3 structureLocal;
 flat out int structurePart;
+flat out int reposeObject;
+out vec3 reposeNormal;
 
 const float tau = 6.283185307;
 
@@ -56,8 +61,37 @@ void main() {
     structurePosition = vec3(0);
     structureLocal = vec3(0);
     structurePart = 0;
+    reposeObject = 0;
+    reposeNormal = vec3(0.0);
     if (Scene.w < 8.0) {
         gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
+        return;
+    }
+    if (Repose.x > .5) {
+        structurePart = int(UV0.x);
+        reposeObject = int(UV0.y);
+        structureLocal = vec3(fract(UV0) * 2.0, 0.0);
+        if (structurePart != 11 && dot(structureLocal.xy,structureLocal.xy) > .000001) {
+            vec2 oct = (structureLocal.xy - .5) / .498;
+            reposeNormal = vec3(oct,1.0-abs(oct.x)-abs(oct.y));
+            if (reposeNormal.z < 0.0) reposeNormal.xy = (1.0-abs(oct.yx)) * mix(vec2(-1),vec2(1),step(0.0,oct));
+            reposeNormal = normalize(reposeNormal);
+        }
+        vec3 point = Position;
+        if (structurePart == 6) {
+            float bend = clamp(point.y - .64, 0.0, 1.2);
+            point.xz += bend * bend * .020 * vec2(sin(Scene.y * 1.25 + point.z),cos(Scene.y * .81 + point.x));
+        }
+        structurePosition = point;
+        vec3 delta = point - ReposeEye;
+        float cy = cos(ReposeView.x), sy = sin(ReposeView.x);
+        float cp = cos(ReposeView.y), sp = sin(ReposeView.y);
+        float forward = dot(delta.xz, vec2(sy,cy));
+        float depth = cp * forward + sp * delta.y;
+        vec2 plane = vec2(dot(delta.xz, vec2(cy,-sy)), sp * forward - cp * delta.y);
+        vec2 uvTimesDepth = .5 * depth + .5 * plane / (ReposeView.z * vec2(Scene.x, 1.0));
+        gl_Position = ProjMat * ModelViewMat * vec4(uvTimesDepth, 0.0, depth);
+        gl_Position.z = 1.00535 * depth - .16043; // near .08 m, far 30 m
         return;
     }
     vec3 point = Scene.w == 8.0 ? cabinStructure(gl_InstanceID) : projectorStructure(gl_InstanceID);

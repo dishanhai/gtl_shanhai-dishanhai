@@ -36,6 +36,17 @@ internal class BrandArtwork private constructor(
         minOf(width / viewWidth, height / viewHeight) * max(viewWidth, viewHeight)
 
     @Synchronized
+    fun forEachLayerShape(visit: (String, Int?, java.awt.Shape) -> Unit) {
+        val size = max(viewWidth, viewHeight)
+        val viewport = ViewBox(0f, 0f, viewWidth, viewHeight)
+        val normalize = java.awt.geom.AffineTransform.getScaleInstance(1.0 / size, 1.0 / size)
+        for ((id, svg, ink) in layers) {
+            val shape = svg.computeShape(viewport)
+            if (!shape.bounds2D.isEmpty) visit(id, ink, normalize.createTransformedShape(shape))
+        }
+    }
+
+    @Synchronized
     fun rasterize(size: Int): Raster {
         val width = (size * viewWidth / max(viewWidth, viewHeight)).roundToInt().coerceAtLeast(1)
         val height = (size * viewHeight / max(viewWidth, viewHeight)).roundToInt().coerceAtLeast(1)

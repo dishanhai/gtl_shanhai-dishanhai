@@ -43,6 +43,21 @@ object PersonnelClient {
     private var bootSoundAt = 0L
     private var archiveCuePlayed = false
     private val seenHonors = mutableSetOf<String>()
+    internal data class OnboardingRequest(val action: String, val sentAt: Long)
+    private var onboardingRequest: OnboardingRequest? = null
+
+    internal fun pendingOnboarding(): OnboardingRequest? =
+        onboardingRequest?.takeIf { Util.getMillis() - it.sentAt <= ONBOARDING_TIMEOUT }
+
+    internal fun requestOnboarding(action: String): OnboardingRequest? {
+        if (pendingOnboarding() != null) return null
+        val connection = Minecraft.getInstance().connection?.connection ?: return null
+        if (!PersonnelNetwork.supported(connection)) return null
+        return OnboardingRequest(action, Util.getMillis()).also {
+            onboardingRequest = it
+            PersonnelNetwork.request(connection, action, "")
+        }
+    }
 
     @JvmStatic
     fun receive(connection: Connection, data: CompoundTag?, open: Boolean) {
@@ -56,7 +71,7 @@ object PersonnelClient {
         val merged = if (data.contains("syncBaseRevision")) {
             val base = baseline
             if (base == null || base.getLong("syncRevision") != data.getLong("syncBaseRevision")) {
-                if (!expectingFull) refresh()
+                if (!expectingFull) refresh(clearCache = true)
                 requestedOpen = requestedOpen || open
                 return
             }
@@ -77,6 +92,8 @@ object PersonnelClient {
             TRANSIENT.forEach { key -> data.get(key)?.let { put(key, it.copy()) } }
         } else merged
         snapshot = currentSnapshot
+        val acknowledgedAction = data.getCompound("actionResult").getString("action")
+        if (onboardingRequest?.action == acknowledgedAction) onboardingRequest = null
         if (data.contains("stellarLink")) PersonnelArchiveRoute.receive(data.getCompound("stellarLink"))
         requestedOpen = requestedOpen || open
         if (waitingForWelcome && !currentSnapshot.getBoolean("unavailable")) {
@@ -116,12 +133,12 @@ object PersonnelClient {
     }
 
     internal fun refresh(clearCache: Boolean = false) {
-        val action = if (baseline?.contains("syncRevision") == true) "refresh_delta" else "refresh"
         if (clearCache) {
             snapshot = null
             baseline = null
         }
-        expectingFull = true
+        val action = if (baseline?.contains("syncRevision") == true) "refresh_delta" else "refresh"
+        expectingFull = action == "refresh"
         send(action)
     }
 
@@ -142,6 +159,7 @@ object PersonnelClient {
         activeCues.forEach(Minecraft.getInstance().soundManager::stop)
         activeCues.clear()
         archiveCuePlayed = false
+        onboardingRequest = null
         seenHonors.clear()
     }
 
@@ -253,6 +271,7 @@ object PersonnelClient {
 
     private const val BOOT_CUE_LENGTH_MS = 680L
     private val TRANSIENT = listOf("stellarLink", "linkError", "actionResult")
+    internal const val ONBOARDING_TIMEOUT = 5_000L
 }
 
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = [Dist.CLIENT], bus = Mod.EventBusSubscriber.Bus.MOD)

@@ -1,0 +1,179 @@
+{
+  "baseline": {
+    "Archive": {
+      "duration_s": 5.014,
+      "observed_fps": 84.76,
+      "shdt_frame_ms": {
+        "n": 425,
+        "p50": 8.527,
+        "p95": 19.556,
+        "p99": 72.418
+      },
+      "shdt_render_cpu_ms": {
+        "n": 425,
+        "p50": 6.855,
+        "p95": 15.339,
+        "p99": 21.74
+      },
+      "gpu_stage_ms": {
+        "StarLifterUI.ScenePresent": {
+          "n": 106,
+          "p50": 0.016,
+          "p95": 0.025,
+          "p99": 0.027
+        }
+      },
+      "profile_captures": 0,
+      "largest_profiled_color_target": 0
+    },
+    "Atlas": {
+      "duration_s": 5.0,
+      "observed_fps": 114.59,
+      "shdt_frame_ms": {
+        "n": 573,
+        "p50": 8.364,
+        "p95": 11.502,
+        "p99": 12.308
+      },
+      "shdt_render_cpu_ms": {
+        "n": 573,
+        "p50": 5.272,
+        "p95": 6.423,
+        "p99": 7.512
+      },
+      "gpu_stage_ms": {
+        "StarLifterUI.ScenePresent": {
+          "n": 143,
+          "p50": 0.016,
+          "p95": 0.018,
+          "p99": 0.021
+        },
+        "BrandAtlas.Radial": {
+          "n": 143,
+          "p50": 0.011,
+          "p95": 0.012,
+          "p99": 0.012
+        }
+      },
+      "profile_captures": 0,
+      "largest_profiled_color_target": 0
+    },
+    "Graph": {
+      "duration_s": 5.047,
+      "observed_fps": 115.32,
+      "shdt_frame_ms": {
+        "n": 582,
+        "p50": 8.356,
+        "p95": 11.365,
+        "p99": 12.774
+      },
+      "shdt_render_cpu_ms": {
+        "n": 582,
+        "p50": 3.261,
+        "p95": 4.073,
+        "p99": 4.789
+      },
+      "gpu_stage_ms": {},
+      "profile_captures": 0,
+      "largest_profiled_color_target": 0
+    }
+  },
+  "candidate": {
+    "Archive": {
+      "duration_s": 5.033,
+      "observed_fps": 67.16,
+      "shdt_frame_ms": {
+        "n": 338,
+        "p50": 8.793,
+        "p95": 46.278,
+        "p99": 106.963
+      },
+      "shdt_render_cpu_ms": {
+        "n": 338,
+        "p50": 6.968,
+        "p95": 16.289,
+        "p99": 32.165
+      },
+      "gpu_stage_ms": {
+        "StarLifterUI.ScenePresent": {
+          "n": 85,
+          "p50": 0.016,
+          "p95": 0.024,
+          "p99": 0.336
+        }
+      },
+      "profile_captures": 1,
+      "largest_profiled_color_target": 5184000
+    },
+    "Atlas": {
+      "duration_s": 5.004,
+      "observed_fps": 116.51,
+      "shdt_frame_ms": {
+        "n": 583,
+        "p50": 8.349,
+        "p95": 10.846,
+        "p99": 11.756
+      },
+      "shdt_render_cpu_ms": {
+        "n": 583,
+        "p50": 3.94,
+        "p95": 4.906,
+        "p99": 6.521
+      },
+      "gpu_stage_ms": {
+        "Astral.Sky": {
+          "n": 10,
+          "p50": 0.078,
+          "p95": 0.078,
+          "p99": 0.079
+        },
+        "StarLifterUI.ScenePresent": {
+          "n": 292,
+          "p50": 0.014,
+          "p95": 0.017,
+          "p99": 0.019
+        },
+        "BrandAtlas.Radial": {
+          "n": 146,
+          "p50": 0.013,
+          "p95": 0.017,
+          "p99": 0.265
+        }
+      },
+      "profile_captures": 10,
+      "largest_profiled_color_target": 2453716
+    },
+    "Graph": {
+      "duration_s": 5.059,
+      "observed_fps": 115.64,
+      "shdt_frame_ms": {
+        "n": 585,
+        "p50": 8.35,
+        "p95": 10.717,
+        "p99": 12.359
+      },
+      "shdt_render_cpu_ms": {
+        "n": 585,
+        "p50": 2.613,
+        "p95": 3.551,
+        "p99": 4.395
+      },
+      "gpu_stage_ms": {
+        "Astral.Sky": {
+          "n": 9,
+          "p50": 0.078,
+          "p95": 0.079,
+          "p99": 0.079
+        },
+        "StarLifterUI.ScenePresent": {
+          "n": 146,
+          "p50": 0.014,
+          "p95": 0.016,
+          "p99": 0.342
+        }
+      },
+      "profile_captures": 9,
+      "largest_profiled_color_target": 2453716
+    }
+  }
+}

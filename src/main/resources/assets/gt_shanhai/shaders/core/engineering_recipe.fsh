@@ -1,6 +1,7 @@
 #version 150
 
 #moj_import <gt_shanhai:stellar_photosphere.glsl>
+#moj_import <gt_shanhai:distant_stellar_field.glsl>
 
 uniform sampler2D Sky;
 uniform int Bake;
@@ -214,6 +215,11 @@ void main() {
     vec3 base = texture(Sky, skyUv).rgb;
     float content = max(mask(MaskA), mask(MaskB));
     float fade = mix(1.0, .24, content);
+    float stellarWeight = harvestWeight + dot(Themes, vec4(equal(SceneIds, ivec4(1))));
+    if (stellarWeight > .001 && r > .24) {
+        float separation = smoothstep(.24, .41, r);
+        base += distantStellarField(uv, Scene.x, Camera.xy * .18, pagePixel, q) * (stellarWeight * separation * fade);
+    }
     float origin = .45 + .55 * exp(-dot(p, p) * 3.2);
     vec2 plane = (uv - .5) * world;
     float network = .22 * grid(plane, .109, pagePixel) + .26 * grid(plane, .436, pagePixel);

@@ -15,6 +15,6 @@
 
 报告帧时间 P50、P95、P99、P99.9、最大帧，1% Low、0.1% Low 及其算法，超帧预算的次数和最长连续段，CPU 与 GPU 分开的采样。以 `1000 ÷ 目标 FPS` 计算帧预算。高分位应提供足够样本，样本不足时列为探索性数据。首进尖峰以逐帧与同机交替重复核对。
 
-细粒度探针按资源准备、Shader 初始化、首绘、开启动效、切换、完成、监听和卸载标记。现有 `stellarResearchGpuProbe`、`starHarvesterLoadingGpuProbe`、`brandLoadingGpuProbe`、`kerrGpuProbe`、`whiteHoleGpuProbe` 优先用于对应 Shader。SHDT 记录实际客户端输入时延、CPU/GPU 帧时及服务端 Tick。基线与候选差异须结合日志和资源状态确认，必要时减少重复上传、重绘或无收益的渲染 Pass。
+细粒度探针按资源准备、Shader 初始化、首绘、开启动效、切换、完成、监听和卸载标记。当前摘星者背景使用 `stellarBackgroundGpuProbe`，旧 `stellar_research_sky` 的对照仍可运行 `stellarResearchGpuProbe`。工作台完整合成走 Forge 客户端验收。`starHarvesterLoadingGpuProbe`、`brandLoadingGpuProbe`、`kerrGpuProbe`、`whiteHoleGpuProbe` 用于各自的 Shader。SHDT 记录实际客户端输入时延、CPU/GPU 帧时及服务端 Tick。基线与候选差异须结合日志和资源状态确认，必要时减少重复上传、重绘或无收益的渲染 Pass。
 
 最终验收同时覆盖 Forge 交互、加载失败与重试、JEI 的实际配方入口、Jade 缺席、旧存档收敛、传承重启和重复区块加载。按阶段发布的工程进一步验收压测、失效、隔离、恢复与资源守恒。

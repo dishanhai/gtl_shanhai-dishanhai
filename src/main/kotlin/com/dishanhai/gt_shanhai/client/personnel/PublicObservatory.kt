@@ -295,7 +295,7 @@ internal class PublicObservatory : AutoCloseable {
 
     fun render(g: GuiGraphics, font: Font, width: Int, height: Int, mx: Int, my: Int,
                reduceMotion: Boolean, exit: ArchiveButton, mode: ArchiveButton, history: ArchiveButton,
-               projector: ArchiveButton, keyboard: Boolean) {
+               projector: ArchiveButton, repose: ArchiveButton, keyboard: Boolean) {
         if (width < 1 || height < 1) return
         val now = D.now()
         val shaderGeneration = PublicObservatoryPass.generation()
@@ -388,7 +388,7 @@ internal class PublicObservatory : AutoCloseable {
                     optics[3], exposure, cameraX, cameraY, aperture, 1f)
                 try {
                     paintScene(quality, now, motionChanged, modeChanged, cameraMoved,
-                        energy, projectorPower, idleView, exit, mode, history, projector,
+                        energy, projectorPower, idleView, exit, mode, history, projector, repose,
                         culture.observatoryPixelPercent(), culture.observatoryRateLimit())
                 } finally {
                     layers.end()
@@ -416,13 +416,15 @@ internal class PublicObservatory : AutoCloseable {
                 renderControl(g, font, mode, keyboard, controls, mx, my)
                 renderControl(g, font, history, keyboard, controls, mx, my)
                 renderControl(g, font, projector, keyboard, controls, mx, my)
+                renderControl(g, font, repose, keyboard, controls, mx, my)
             }
         }
     }
 
     private fun paintScene(q: Quality, now: Long, motionChanged: Boolean, modeChanged: Boolean, cameraMoved: Boolean,
                            energy: Float, projectorPower: Float, idleView: Boolean, exit: ArchiveButton, mode: ArchiveButton,
-                           history: ArchiveButton, projector: ArchiveButton, pixelPercent: Int, rateLimit: Int) {
+                           history: ArchiveButton, projector: ArchiveButton, repose: ArchiveButton,
+                           pixelPercent: Int, rateLimit: Int) {
         fun pixels(budget: Int) = budget * pixelPercent / 100
         layers.capture(Layer.DEEP_SPACE, 4096, 0, now, false, 0f, 0f, 0f, 0f, 0f)
         val sceneChanged = changed != 0L || bodyDirty
@@ -446,7 +448,8 @@ internal class PublicObservatory : AutoCloseable {
         val hit = hitAt(mouseX.toDouble(), mouseY.toDouble())
         hovered = if (idleView) null else hit.takeUnless {
             exit.isMouseOver(mouseX.toDouble(), mouseY.toDouble()) || mode.isMouseOver(mouseX.toDouble(), mouseY.toDouble()) ||
-                history.isMouseOver(mouseX.toDouble(), mouseY.toDouble()) || projector.isMouseOver(mouseX.toDouble(), mouseY.toDouble())
+                history.isMouseOver(mouseX.toDouble(), mouseY.toDouble()) || projector.isMouseOver(mouseX.toDouble(), mouseY.toDouble()) ||
+                repose.isMouseOver(mouseX.toDouble(), mouseY.toDouble())
         }
         val emblem = advance(plaqueLight, if (hovered == Hit.EMBLEM || pressed == Hit.EMBLEM) 1f else 0f, now)
         val powerChanged = energy != lastPower
@@ -469,6 +472,8 @@ internal class PublicObservatory : AutoCloseable {
         attitudeDirty = false
         layers.present()
     }
+
+    fun pause() { lastFrame = 0L }
 
     private fun quality(now: Long, delta: Float): Quality {
         return when (ArchiveQuality.current()) {

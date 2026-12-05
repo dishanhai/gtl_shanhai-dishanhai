@@ -20,9 +20,11 @@ internal class NeoGuideScreen(private val parent: Screen?, private var library: 
     private val rows = mutableListOf<Row>()
     private val router = NexusRouter<Int>()
     private val destination get() = (route as? NexusRoute.Archive)?.destination
+    private lateinit var back: Button
     private lateinit var home: Button
     private lateinit var forward: Button
     private var directory = emptyList<GuideDocument>()
+    private var visibleDirectory = emptyList<GuideDocument>()
     private val directoryButtons = arrayListOf<Button>()
     private var scroll = 0
     private var restoreScroll: Int? = null
@@ -35,7 +37,7 @@ internal class NeoGuideScreen(private val parent: Screen?, private var library: 
     private val directoryCapacity get() = ((height - top - 5) / directoryRowHeight).coerceAtLeast(1)
 
     override fun init() {
-        addRenderableWidget(Button.builder(Component.translatable("gui.back")) { onClose() }
+        back = addRenderableWidget(Button.builder(Component.translatable("gui.back")) { onClose() }
             .bounds(left, 8, 45, 20).build())
         forward = addRenderableWidget(Button.builder(Component.literal("›")) { traverse(false) }
             .tooltip(Tooltip.create(Component.translatable("gt_shanhai.ukn.navigation.forward")))
@@ -176,12 +178,13 @@ internal class NeoGuideScreen(private val parent: Screen?, private var library: 
     }
 
     private fun rebuildDirectory() {
-        val focusedRow = directoryButtons.indexOfFirst { it === focused }
-        if (focusedRow >= 0) setFocused(null)
+        val focusedDocument = visibleDirectory.getOrNull(directoryButtons.indexOfFirst { it === focused })?.id
+        if (focusedDocument != null) setFocused(null)
         directoryButtons.forEach(::removeWidget)
         directoryButtons.clear()
         val first = scroll / directoryRowHeight
-        for ((i, document) in directory.asSequence().drop(first).take(directoryCapacity).withIndex()) {
+        visibleDirectory = directory.asSequence().drop(first).take(directoryCapacity).toList()
+        for ((i, document) in visibleDirectory.withIndex()) {
             val number = document.metadata["archive"] as? String ?: document.id.toString()
             val label = Component.literal(document.title)
             directoryButtons += addRenderableWidget(Button.builder(label) {
@@ -189,11 +192,14 @@ internal class NeoGuideScreen(private val parent: Screen?, private var library: 
             }.tooltip(Tooltip.create(Component.literal(number)))
                 .bounds(left, top + i * directoryRowHeight, bodyWidth, directoryRowHeight - 4).build())
         }
-        if (focusedRow >= 0) setFocused(directoryButtons.getOrNull(focusedRow))
+        if (focusedDocument != null) {
+            val row = visibleDirectory.indexOfFirst { it.id == focusedDocument }
+            setFocused(directoryButtons.getOrNull(row) ?: back)
+        }
     }
 
     private fun annotation(x: Double, y: Double): GuideRichContent.Annotation? {
-        if (y < top || y >= height - 5) return null
+        if (x < left || x >= left + bodyWidth || y < top || y >= height - 5) return null
         val local = y - top + scroll
         val row = rows.lastOrNull { it.offset <= local } ?: return null
         val hit = row.text.layout().hitTest(x - left, local - row.offset).orElse(null) ?: return null

@@ -88,9 +88,10 @@ internal class CultureToast(val notice: CultureNotice) {
     var dismissed = false
     var painted = false
         private set
-    private val began = D.now()
+    private var began = D.now()
+    private var pausedAt: Long? = null
     private val duration = notice.durationTicks().coerceIn(20, 600) * 50L
-    val finished get() = dismissed || D.now() - began >= duration
+    val finished get() = dismissed || (pausedAt ?: D.now()) - began >= duration
     private val font = Minecraft.getInstance().font
     private var lastWidth = 0
     private var body = emptyList<FormattedCharSequence>()
@@ -101,8 +102,17 @@ internal class CultureToast(val notice: CultureNotice) {
         ?: CultureClient.text("notification")
     private val marker = if (notice.preview()) CultureClient.text("preview").copy().append(" · ").append(department) else department
 
+    fun pause(paused: Boolean) {
+        val pausedSince = pausedAt
+        if (paused && pausedSince == null) pausedAt = D.now()
+        if (!paused && pausedSince != null) {
+            began += D.now() - pausedSince
+            pausedAt = null
+        }
+    }
+
     fun render(g: GuiGraphics, worldHud: Boolean) {
-        if (finished) return
+        if (finished || pausedAt != null) return
         val layout = layout(g.guiWidth(), g.guiHeight(), font.lineHeight, worldHud) ?: return
         val elapsed = D.now() - began
         val motion = !CultureArt.reduced()

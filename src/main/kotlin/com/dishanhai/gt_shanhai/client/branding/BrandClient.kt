@@ -248,7 +248,7 @@ object BrandClient {
 
     private fun load(manager: ResourceManager?, source: Source): BrandArtwork {
         fun open(id: ResourceLocation): InputStream = manager?.open(id) ?:
-            requireNotNull(BrandClient::class.java.getResourceAsStream("/assets/${id.namespace}/${id.path}"))
+            requireNotNull(com.dishanhai.gt_shanhai.api.pack.RuntimeAssetPack.openBuiltin(id))
         return open(source.brand.asset(source.asset)).use { svg ->
             if (!source.layered) BrandArtwork.load(svg, null, false)
             else open(source.brand.animation()).use { BrandArtwork.load(svg, it, true) }

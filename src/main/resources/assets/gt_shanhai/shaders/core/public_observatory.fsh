@@ -19,6 +19,14 @@ uniform vec2 Presentation; // aperture fade and projector transmission
 uniform vec4 Optics;     // field angle, nebula density, satellite visibility, reflected light
 uniform vec3 Attitude;   // projector yaw, pitch, focus
 uniform vec2 Visibility; // science and immersion blend
+uniform vec3 Repose;     // cabin variant, lamp intensity, quiet blend
+uniform vec3 ReposeEye;
+uniform vec3 ReposeKey;
+uniform vec4 ReposeLight; // ambient intensity, localized lamps, warmth, served drink
+uniform float ReposeHover;
+uniform sampler2D Plaques;
+flat in int reposeObject;
+in vec3 reposeNormal;
 uniform vec2 Instrument; // projection power, interaction emphasis
 uniform sampler2D DeepSpace;
 uniform sampler2D Stars;
@@ -81,15 +89,20 @@ mat2 rotation(float a) {
     return mat2(c, s, -s, c);
 }
 
-vec3 display(vec3 radiance) {
-    radiance = max(radiance, 0.0);
-    radiance *= WindowLight.w;
+vec3 mapRadiance(vec3 radiance) {
     float peak = max(radiance.r, max(radiance.g, radiance.b));
     vec3 mapped = radiance / (radiance + .84);
     // Preserve hue in bright plasmas while retaining headroom for the optical core.
-    mapped = mix(mapped, radiance / (peak + .84), .29 * smoothstep(.20, 2.1, peak));
-    return mix(mapped * 12.92, 1.055 * pow(mapped, vec3(1.0 / 2.4)) - .055,
-        step(vec3(.0031308), mapped));
+    return mix(mapped, radiance / (peak + .84), .29 * smoothstep(.20, 2.1, peak));
+}
+
+vec3 encodeDisplay(vec3 linear) {
+    return mix(linear * 12.92, 1.055 * pow(linear, vec3(1.0 / 2.4)) - .055,
+        step(vec3(.0031308), linear));
+}
+
+vec3 display(vec3 radiance) {
+    return encodeDisplay(mapRadiance(max(radiance, 0.0) * WindowLight.w));
 }
 
 vec3 starField(vec2 p, float density, float seed, float threshold, float time) {
@@ -424,6 +437,11 @@ vec4 stellarObject(vec2 q, float aa, int kind) {
     float flux = strengths[kind] * center * max(.22, .76 + cellsContrast + granulation - spots);
     vec3 hot = mix(spectrum, giant ? vec3(1.0,.47,.13) : wind ? vec3(.94,.98,1.0) : vec3(1.0,.99,.96),
         giant ? smoothstep(.47,.83,convection) * .57 : wind ? .31 + n.z * .42 + turbulence * .13 : .39);
+    if (Repose.x > .5) {
+        float edgeGlow = pow(1.0 - n.z, 4.0) * (.075 + .17 * active);
+        flux = flux * (.68 + .20 * turbulence) + edgeGlow;
+        hot = mix(hot,spectrum,.27 + .32*edgeGlow);
+    }
     return over(layer(hot * flux, disk), halo);
 }
 
@@ -615,6 +633,8 @@ vec4 solidStructure() {
     }
     return vec4(metal,1.0);
 }
+
+#moj_import <gt_shanhai:repose_cabin.glsl>
 
 vec4 glazing(vec2 p) {
     vec2 q = p - .79 * Camera;
@@ -854,13 +874,14 @@ void main() {
     sampleWidth = vec2(abs(dFdx(p.x)), abs(dFdy(p.y)));
     pixel = max(.00025, max(sampleWidth.x, sampleWidth.y));
     int pass = int(Scene.w);
-    if (pass >= 8) fragColor = solidStructure();
+    bool repose = Repose.x > .5;
+    if (pass >= 8) fragColor = repose ? reposeFurniture() : solidStructure();
     else if (pass == 0) fragColor = vec4((vec3(.0010,.0019,.0045) + distantGalaxies(p)) * skyFalloff(), 1.0);
     else if (pass == 1) fragColor = vec4(stars(p), 0.0);
     else if (pass == 2) fragColor = vec4(nebula(p), 0.0);
     else if (pass == 3) fragColor = celestial(p);
     else if (pass == 4) fragColor = glazing(p);
-    else if (pass == 5) fragColor = cabin(p);
+    else if (pass == 5) fragColor = repose ? vec4(0.0) : cabin(p);
     else if (pass == 6) fragColor = projector(p);
     else {
         vec2 sampleUV = vec2(uv.x, 1.0 - uv.y);
@@ -869,6 +890,22 @@ void main() {
         sky.rgb += texture(Stars,sampleUV + .060 * offset).rgb + texture(Nebula,sampleUV + .157 * offset).rgb;
         sky.rgb += distantSurvey(p);
         vec4 paint = over(texture(Bodies, sampleUV), sky);
+        if (repose) {
+            vec4 room = texture(Cabin, sampleUV);
+            vec3 skyDisplay = mapRadiance(max(paint.rgb,0.0) * WindowLight.w);
+            vec3 roomDisplay = mapRadiance(max(room.rgb,0.0) / max(room.a,.001));
+            vec3 opticalGlow = vec3(0.0);
+            if (Scene.z >= 1.0) {
+                vec2 horizontal = dFdx(sampleUV), vertical = dFdy(sampleUV);
+                vec3 emit = max(texture(Cabin,sampleUV + 2.2*horizontal).rgb - vec3(1.05),0.0)
+                    + max(texture(Cabin,sampleUV - 2.2*horizontal).rgb - vec3(1.05),0.0)
+                    + max(texture(Cabin,sampleUV + 2.2*vertical).rgb - vec3(1.05),0.0)
+                    + max(texture(Cabin,sampleUV - 2.2*vertical).rgb - vec3(1.05),0.0);
+                opticalGlow = min(emit*.029,vec3(.040));
+            }
+            fragColor = vec4(encodeDisplay(min(vec3(1.0),mix(skyDisplay,roomDisplay,room.a)+opticalGlow)) * Presentation.x, 1.0);
+            return;
+        }
         paint = over(texture(Glass, sampleUV), paint);
         paint = over(texture(Cabin, sampleUV), paint);
         paint = over(texture(Projector, sampleUV), paint);

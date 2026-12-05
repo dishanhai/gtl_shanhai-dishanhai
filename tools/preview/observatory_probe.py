@@ -4,6 +4,8 @@ import argparse
 import csv
 import json
 import math
+import re
+import struct
 from pathlib import Path
 from statistics import median, quantiles
 from time import perf_counter_ns
@@ -51,26 +53,64 @@ void main() {
 """
 STRUCTURE_INSTANCES = {5: 44, 6: 84}
 
+
+def repose_mesh(path):
+    data = path.read_bytes()
+    signature, count = struct.unpack_from('<4sI',data)
+    if signature != b'RPS2':
+        raise ValueError('Unexpected cabin mesh format')
+    offset, pieces = 8, []
+    for _ in range(count):
+        material, group, size = struct.unpack_from('<BBH',data,offset)
+        offset += 4
+        points = np.frombuffer(data,dtype='<i2',count=5*size,offset=offset).reshape(-1,5).astype('f4')
+        points[:, :3] /= 2048
+        points[:, 3:] /= 32000
+        points[:, 3:] += (material,group)
+        pieces.append(points)
+        offset += size*10
+    assert offset == len(data)
+    return np.concatenate(pieces)
+
+
+def repose_camera(view):
+    eye = np.array(view['eye'])
+    delta = np.array(view['at']) - eye
+    yaw = math.atan2(delta[0],delta[2])
+    pitch = math.atan2(delta[1],math.hypot(delta[0],delta[2]))
+    return eye, yaw, pitch, math.tan(math.radians(view['fov']/2))
+
+
+def repose_projection(direction, yaw, pitch, lens, aspect):
+    sy,cy,sp,cp = math.sin(yaw),math.cos(yaw),math.sin(pitch),math.cos(pitch)
+    right,forward = (cy,0,-sy),(sy*cp,sp,cy*cp)
+    depth = np.dot(direction,forward)
+    if depth <= .08:
+        return 2.,2.
+    scale = .5 / (depth*lens)
+    return .5 + scale*np.dot(direction,right)/aspect,.5 - scale*np.dot(direction,np.cross(forward,right))
+
 def shader_source(path):
     src = path.read_text(encoding="utf-8")
-    marker = "#moj_import <gt_shanhai:stellar_photosphere.glsl>"
-    if marker in src:
-        include = path.parent.parent / "include" / "stellar_photosphere.glsl"
-        src = src.replace(marker, include.read_text(encoding="utf-8"), 1)
-    return src
+    return re.sub(r"#moj_import <gt_shanhai:([a-z0-9_]+\.glsl)>",
+                  lambda match: (path.parent.parent / "include" / match[1]).read_text(encoding="utf-8"), src)
 
 
 class Renderer:
-    def __init__(self, ctx, shader, size, production, scale_limit=1.0):
+    def __init__(self, ctx, shader, size, production, scale_limit=1.0, budgets=BUDGET):
         self.ctx = ctx
         self.size = size
         start = perf_counter_ns()
         source = shader_source(shader)
         self.has_mesh = "vec4 solidStructure()" in source
         vertex_path = shader.with_suffix(".vsh")
-        vertex = vertex_path.read_text(encoding="utf-8") if self.has_mesh else VERTEX
+        vertex = shader_source(vertex_path) if self.has_mesh else VERTEX
         self.program = ctx.program(vertex_shader=vertex, fragment_shader=source)
         self.has_modes = "Visibility" in self.program
+        self.repose_v2 = "ReposeEye" in self.program
+        self.repose_vao = None
+        self.plaques = None
+        self.repose_storage = 0
         self.production = production or self.has_modes
         if self.has_modes:
             data = json.loads(shader.with_suffix(".json").read_text(encoding="utf-8"))
@@ -95,7 +135,11 @@ class Renderer:
         self.storage = 0
         start = perf_counter_ns()
         w, h = size
-        for i, budget in enumerate(BUDGET):
+        for i, budget in enumerate(budgets):
+            if not budget:
+                self.textures.append(None)
+                self.targets.append(None)
+                continue
             scale = min(scale_limit, math.sqrt(budget / (w * h)))
             layer_size = (max(1, math.floor(w * scale + .5)), max(1, math.floor(h * scale + .5)))
             self.storage += math.prod(layer_size) * 8
@@ -111,6 +155,18 @@ class Renderer:
         for i, name in enumerate(LAYERS[:-1]):
             self.program[name].value = i
 
+    def load_repose(self, assets):
+        start = perf_counter_ns()
+        points = repose_mesh(assets/'repose/cabin.mesh')
+        self.repose_vao = self.mesh(points)
+        self.repose_storage = points.nbytes
+        with Image.open(assets/'textures/branding/repose_plaques.png') as image:
+            self.plaques = self.ctx.texture(image.size,4,image.tobytes())
+            self.repose_storage += math.prod(image.size)*4
+        self.program['Plaques'].value = 7
+        self.ctx.finish()
+        return (perf_counter_ns() - start)/1e6
+
     def add_target(self, size, dtype):
         tex = self.ctx.texture(size, 4, dtype=dtype)
         tex.repeat_x = tex.repeat_y = False
@@ -123,7 +179,8 @@ class Renderer:
         self.buffers.append(buffer)
         return self.ctx.vertex_array(self.program, [(buffer, "3f 2f", "Position", "UV0")])
 
-    def draw(self, theme, clock, passes=range(8), query=False, attitude=(0., 0., 0.), mode=(0., 0.)):
+    def draw(self, theme, clock, passes=range(8), query=False, attitude=(0., 0., 0.), mode=(0., 0.),
+             repose=None, quality=2, quiet=0, view=None, hover=0, pour=0.):
         w, h = self.size
         aspect = w / h
         weights = [0.] * len(THEMES)
@@ -156,7 +213,34 @@ class Renderer:
         if self.has_modes:
             p["StellarMix"].value = weights[12:]
             p["Visibility"].value = mode
-        p["Camera"].value = (0, 0)
+        if "Repose" in p:
+            p["Repose"].value = (0., 0., 0.)
+        camera = (0., 0.)
+        if repose is not None:
+            camera = (0., -.041 * quiet)
+            x, y, radius = repose["near"]
+            center = (x * aspect, y + camera[1] * .36)
+            if self.repose_v2:
+                eye, yaw, pitch, lens = view
+                key = (x*1.24-.012,(.5-y)*.79-.058,1.)
+                u,v = repose_projection(key,yaw,pitch,lens,aspect)
+                center = ((u-.5)*aspect,v)
+                radius *= .40/lens
+                camera = (yaw*1.35,-pitch)
+                p['ReposeEye'].value = tuple(eye)
+                p['ReposeView'].value = (yaw,pitch,lens)
+                p['ReposeKey'].value = key
+                p['ReposeLight'].value = (repose['ambient'],repose['accent'],repose['warmth'],pour)
+                p['ReposeHover'].value = hover
+                self.plaques.use(7)
+            p["Body"].value = (*center, min(radius, aspect * .26))
+            p["Moon"].value = (-2.37 * math.cos(phase), -.711 * math.sin(phase),
+                               -2.26 * math.sin(phase), min(.028 / p["Body"].value[2], .14))
+            p["WindowLight"].value = (*center, repose["light"], repose["exposure"])
+            p["BackgroundCamera"].value = camera
+            p["Environment"].value = repose["tint"]
+            p["Optics"].value = (.37, repose["cloud"], .40 * (weights[0] + weights[5]), repose["light"])
+            p["Repose"].value = (1., repose["lamp"] * (1 - quiet * .22), quiet)
         p["Instrument"].value = (1, 0)
         for i in range(7):
             self.dummy.use(i)
@@ -169,18 +253,24 @@ class Renderer:
             target.use()
             if i == 7:
                 for unit, tex in enumerate(self.textures[:7]):
-                    tex.use(unit)
+                    if tex is not None:
+                        tex.use(unit)
+            p["Camera"].value = camera if repose is not None and i == 5 else (0., 0.)
             if i in self.depth_targets:
                 self.depth_targets[i][0].clear()
                 target.use()
             p["Instrument"].value = (1.0 - mode[1] if i == 6 else 1.0, 0.0)
-            p["Scene"].value = (aspect, clock, 2, i)
+            seconds = 0. if repose is not None and i in (0,1,7) else clock
+            p["Scene"].value = (aspect, seconds, quality, i)
             self.vao.render(mode=moderngl.TRIANGLE_FAN, vertices=4)
             if i in self.depth_targets:
                 self.depth_targets[i][0].use()
-                p["Scene"].value = (aspect, clock, 2, i + 3)
+                p["Scene"].value = (aspect, clock, quality, i + 3)
                 self.ctx.enable(moderngl.DEPTH_TEST)
-                self.structure.render(mode=moderngl.TRIANGLES, instances=STRUCTURE_INSTANCES[i])
+                if repose is not None and self.repose_v2:
+                    self.repose_vao.render(mode=moderngl.TRIANGLES)
+                else:
+                    self.structure.render(mode=moderngl.TRIANGLES, instances=90 if repose is not None else STRUCTURE_INSTANCES[i])
                 self.ctx.disable(moderngl.DEPTH_TEST)
         if stamp:
             stamp.__exit__(None, None, None)
@@ -193,6 +283,8 @@ class Renderer:
 
     def check_linear_surfaces(self, theme):
         for name, target in zip(LAYERS[:-1], self.targets):
+            if target is None:
+                continue
             source = target.read(components=4, dtype="f2", alignment=1)
             pixels = np.frombuffer(source, dtype=np.float16).reshape(-1, 4)
             if not np.isfinite(pixels).all():
@@ -201,11 +293,16 @@ class Renderer:
                 raise ValueError(f"{theme}: {name} contains invalid alpha")
 
     def close(self):
+        if self.repose_vao is not None:
+            self.repose_vao.release()
+            self.plaques.release()
         self.dummy.release()
         for fbo, depth in self.depth_targets.values():
             fbo.release()
             depth.release()
         for target, tex in zip(self.targets, self.textures):
+            if target is None:
+                continue
             target.release()
             tex.release()
         self.vao.release()
