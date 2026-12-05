@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
+import com.dishanhai.gt_shanhai.client.jei.series.SeriesJeiVersion;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -13,6 +14,19 @@ public final class ShanhaiLoadingJeiMixinPlugin implements IMixinConfigPlugin {
     @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (!SeriesJeiVersion.installed()) return false;
+        if (mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1).startsWith("JeiSeries")) {
+            if (!SeriesJeiVersion.supported()) return false;
+            if (!mixinClassName.endsWith(".JeiSeriesGtlTagGroupsMixin")) return true;
+            try {
+                ClassNode node = MixinService.getService().getBytecodeProvider().getClassNode(targetClassName);
+                return node.fields.stream().anyMatch(field -> field.name.equals("input") && field.desc.equals("Ljava/util/List;"))
+                        && node.methods.stream().anyMatch(method -> method.name.equals("tagOf")
+                        && method.desc.equals("(Lmezz/jei/gui/overlay/elements/IElement;)Ljava/lang/String;"));
+            } catch (Exception absent) {
+                return false;
+            }
+        }
         if (!mixinClassName.endsWith(".ShanhaiLoadingJeiWaitMixin")) return true;
         try {
             MixinService.getService().getBytecodeProvider().getClassNode("com.piglinmine.jeioptimizer.mixin.ElementSearchMixin");

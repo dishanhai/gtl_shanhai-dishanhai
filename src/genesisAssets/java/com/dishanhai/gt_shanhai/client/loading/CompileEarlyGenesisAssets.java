@@ -21,17 +21,15 @@ public final class CompileEarlyGenesisAssets {
         Files.writeString(root.resolve("palette.glsl"), palette.substring(palette.indexOf('\n') + 1));
         float[] vertices = GenesisMark.load();
         try (var out = new DataOutputStream(Files.newOutputStream(root.resolve("mark.bin")))) {
+            out.writeInt(GenesisMark.STRIDE);
             out.writeInt(vertices.length);
             for (float value : vertices) out.writeFloat(value);
         }
-        for (String name : new String[]{"mark.vsh", "mark.fsh", "screen.vsh", "screen.fsh"}) {
-            try (var shader = CompileEarlyGenesisAssets.class.getResourceAsStream(
-                    "/assets/gt_shanhai/shaders/loading/genesis/" + name)) {
-                if (shader == null) throw new IOException("Missing Genesis shader " + name);
-                String source = new String(shader.readAllBytes(), StandardCharsets.UTF_8);
-                Files.writeString(root.resolve(name), name.endsWith(".fsh") ? GenesisTheme.shader(source) : source);
-            }
-        }
+        Files.writeString(root.resolve("mark.vsh"), shader("mark.vsh"));
+        Files.writeString(root.resolve("mark.fsh"), GenesisTheme.shader(shader("mark.fsh")));
+        Files.writeString(root.resolve("screen.vsh"), shader("screen.vsh"));
+        Files.writeString(root.resolve("screen.fsh"),
+                GenesisTheme.screenShader(shader("screen.fsh"), shader("emblem.glsl")));
         String atlas = "/assets/gt_shanhai/textures/gui/loading/shanhai_loading_font";
         try (var font = CompileEarlyGenesisAssets.class.getResourceAsStream(atlas + ".png");
              var metadata = CompileEarlyGenesisAssets.class.getResourceAsStream(atlas + ".json");
@@ -60,6 +58,13 @@ public final class CompileEarlyGenesisAssets {
                         "gui.gt_shanhai.loading.brand.creed", "gui.gt_shanhai.loading.brand.genesis"})
                     out.writeUTF(json.get(key).getAsString());
             }
+        }
+    }
+
+    private static String shader(String name) throws IOException {
+        try (var input = CompileEarlyGenesisAssets.class.getResourceAsStream(GenesisTheme.SHADERS + name)) {
+            if (input == null) throw new IOException("Missing Genesis shader " + name);
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 }

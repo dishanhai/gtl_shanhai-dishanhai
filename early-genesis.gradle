@@ -1,6 +1,7 @@
 // Author: dishanhai
 // Forge discovers this JAR in the SERVICE layer before it opens the game mod layer.
 sourceSets {
+    main.resources.exclude 'assets/gt_shanhai/shaders/loading/genesis/fire-mesh.bin'
     earlyGenesis
     genesisAssets {
         compileClasspath += sourceSets.main.output
@@ -31,6 +32,15 @@ tasks.register('earlyGenesisJar', Jar) {
     archiveBaseName = 'gt_shanhai-early-genesis'
     from sourceSets.earlyGenesis.output
     from earlyAssets
+    from('src/main/resources/assets/gt_shanhai/shaders/loading/genesis/fire-field.bin') {
+        into 'early_genesis'
+    }
     manifest.attributes('Automatic-Module-Name': 'com.dishanhai.earlygenesis')
+}
+tasks.named('jar') {
+    dependsOn tasks.named('compileEarlyGenesisAssets')
+    from(earlyAssets.map { it.file('early_genesis/mark.bin') }) {
+        into 'assets/gt_shanhai/shaders/loading/genesis'
+    }
 }
 tasks.named('build') { dependsOn 'earlyGenesisJar' }

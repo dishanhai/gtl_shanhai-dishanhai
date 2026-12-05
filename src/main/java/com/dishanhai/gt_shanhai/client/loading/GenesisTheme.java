@@ -3,7 +3,8 @@ package com.dishanhai.gt_shanhai.client.loading;
 import java.util.Locale;
 
 final class GenesisTheme {
-    static final int VOID = 0x080D16;
+    static final String SHADERS = "/assets/gt_shanhai/shaders/loading/genesis/";
+    static final int VOID = 0x000000;
     static final int SPACE = 0x101A2B;
     static final int SILVER = 0xCED8E5;
     static final int ORIGIN = 0xF0F6FF;
@@ -13,6 +14,12 @@ final class GenesisTheme {
     static final int MUTED = 0x91A7BC;
 
     private GenesisTheme() {}
+
+    static String screenShader(String source, String emblem) {
+        String marker = "// @emblem@";
+        long nextLine = source.lines().takeWhile(line -> !line.equals(marker)).count() + 2;
+        return shader(source.replace(marker, "#line 1 1\n" + emblem + "\n#line " + nextLine + " 0"));
+    }
 
     static String shader(String source) {
         int line = source.indexOf('\n') + 1;

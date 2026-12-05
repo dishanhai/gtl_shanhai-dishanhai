@@ -40,6 +40,11 @@ public final class GenesisWindow implements ImmediateWindowProvider {
     private DisplayWindow stock;
     private boolean handedOff;
     private boolean reduced;
+    private boolean minimal;
+    private boolean animateBackground;
+    private boolean legacyStyle;
+    private boolean nebula, stardust;
+    private int detail;
 
     @Override public String name() { return "gt_shanhai_genesis"; }
 
@@ -57,7 +62,20 @@ public final class GenesisWindow implements ImmediateWindowProvider {
                 case "--earlywindow.maximized" -> maximized = true;
             }
         }
-        reduced = flag(configured, "reduceMotion", false) || Boolean.getBoolean("gt_shanhai.early.reduceMotion");
+        minimal = Pattern.compile("\"brandIntro\"\\s*:\\s*\"MINIMAL\"").matcher(configured).find();
+        reduced = minimal || flag(configured, "reduceMotion", false) || flag(configured, "reducedMotion", false)
+                || Boolean.getBoolean("gt_shanhai.early.reduceMotion");
+        animateBackground = !reduced && flag(configured, "backgroundAnimation", true);
+        legacyStyle = flag(configured, "legacyStyle", false);
+        nebula = flag(configured, "nebulaEffect", true);
+        stardust = flag(configured, "stardustEffect", true);
+        var quality = Pattern.compile("\"quality\"\\s*:\\s*\"(ULTRA|HIGH|MEDIUM|LOW)\"").matcher(configured);
+        detail = quality.find() ? switch (quality.group(1)) {
+            case "ULTRA" -> 0;
+            case "MEDIUM" -> 2;
+            case "LOW" -> 3;
+            default -> 1;
+        } : 1;
         var skipped = FMLConfig.<String>getListConfigValue(EARLY_WINDOW_SKIP_GL_VERSIONS);
         for (String candidate : new String[]{"4.6", "4.5", "4.3", "4.1", "3.3", "3.2"}) {
             if (skipped.contains(candidate)) continue;
@@ -106,7 +124,7 @@ public final class GenesisWindow implements ImmediateWindowProvider {
             thread.setDaemon(true);
             return thread;
         });
-        frames.scheduleWithFixedDelay(this::paint, 0, 45, TimeUnit.MILLISECONDS);
+        frames.scheduleWithFixedDelay(this::paint, 0, reduced ? 45 : 30, TimeUnit.MILLISECONDS);
         return this::periodicTick;
     }
 
@@ -126,7 +144,7 @@ public final class GenesisWindow implements ImmediateWindowProvider {
         }
     }
 
-    // The client writes these two unique boolean keys. The service does not load its JSON or UI dependencies.
+    // The client writes unique preference keys. The service does not load its JSON or UI dependencies.
     private static boolean flag(String configuration, String key, boolean defaultValue) {
         var value = Pattern.compile("\"" + key + "\"\\s*:\\s*(true|false)\\b").matcher(configuration);
         return value.find() ? Boolean.parseBoolean(value.group(1)) : defaultValue;
@@ -158,7 +176,8 @@ public final class GenesisWindow implements ImmediateWindowProvider {
         int width = (int) (size >>> 32);
         int height = (int) size;
         if (width <= 0 || height <= 0) return;
-        pass.draw(width, height, System.nanoTime(), reduced);
+        pass.draw(width, height, System.nanoTime(), reduced, minimal, animateBackground, legacyStyle,
+                detail, nebula, stardust);
         glfwSwapBuffers(window);
     }
 

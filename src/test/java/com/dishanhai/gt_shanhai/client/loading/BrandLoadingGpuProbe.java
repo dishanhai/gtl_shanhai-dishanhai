@@ -65,6 +65,7 @@ public final class BrandLoadingGpuProbe {
 
     private static void measure(Case run, StringBuilder report) throws Exception {
         int framebuffer = glGenFramebuffers(), texture = glGenTextures();
+        int callerGlow = glGenTextures(), callerField = glGenTextures();
         int[] queries = new int[FRAMES];
         glGenQueries(queries);
         try {
@@ -76,8 +77,20 @@ public final class BrandLoadingGpuProbe {
             glViewport(0, 0, run.width, run.height);
             int width = run.width / run.scale, height = run.height / run.scale;
             var layout = ShanhaiLoadingLayout.genesis(width, height);
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D_ARRAY, callerField);
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_2D, callerGlow);
             long started = System.nanoTime();
             draw(run, width, height, layout, 1, 0, 0);
+            if (glGetInteger(GL_ACTIVE_TEXTURE) != GL_TEXTURE2 || glGetInteger(GL_TEXTURE_BINDING_2D) != callerGlow) {
+                throw new AssertionError("Genesis glow did not restore the caller texture binding: " + run.name);
+            }
+            glActiveTexture(GL_TEXTURE1);
+            if (glGetInteger(GL_TEXTURE_BINDING_2D_ARRAY) != callerField) {
+                throw new AssertionError("Genesis material field did not restore the caller texture binding: " + run.name);
+            }
+            glActiveTexture(GL_TEXTURE0);
             if (!GenesisPass.hasMark()) throw new AssertionError("Official vector mark unavailable");
             double first = msSince(started);
             double[] cpu = new double[FRAMES], gpu = new double[FRAMES];
@@ -125,6 +138,8 @@ public final class BrandLoadingGpuProbe {
         } finally {
             glDeleteQueries(queries);
             glDeleteTextures(texture);
+            glDeleteTextures(callerGlow);
+            glDeleteTextures(callerField);
             glDeleteFramebuffers(framebuffer);
         }
     }

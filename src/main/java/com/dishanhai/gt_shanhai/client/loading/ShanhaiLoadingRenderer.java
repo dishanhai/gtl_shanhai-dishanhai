@@ -81,7 +81,7 @@ public final class ShanhaiLoadingRenderer {
                 graphics.flush();
             }
             if (opacity <= .01f) return;
-            var layout = ShanhaiLoadingLayout.genesis(width, height);
+            var layout = ShanhaiLoadingLayout.genesis(width, height, settings.legacyStyle());
             float reported = phase == ShanhaiLoadingState.Phase.COMPLETED ? 1f
                     : Float.isFinite(progress) && progress >= 0 ? Math.min(progress, 1) : BrandLoading.UNKNOWN;
             double seconds = motion.seconds();
@@ -109,45 +109,45 @@ public final class ShanhaiLoadingRenderer {
             boolean complete = phase == ShanhaiLoadingState.Phase.COMPLETED;
             var visualStage = BrandMotion.stage(construction, complete, handoff);
             float titleAlpha = opacity * (.20f + .80f * BrandMotion.ramp(construction, 0, .17f));
-            centered(runs, text(complete ? "brand.complete" : "brand.genesis"), width, layout.titleY(), size,
+            centered(runs, text(complete ? "brand.complete" : "brand.genesis"), layout, layout.titleY(), size,
                     GenesisTheme.BLUE, titleAlpha, atlas);
             if (!minimal) {
                 var group = BrandRegistry.GROUP;
                 float stage = layout.stageBottom() - layout.stageTop();
                 float side = layout.markSide(width);
-                if (side > 0 && (genesisUnavailable || (ready && (!GenesisPass.hasMark() || settings.legacyStyle())))) {
-                    BrandClient.drawAnimated(graphics, group, (width - side) / 2,
+                if (side > 0 && (!ready || genesisUnavailable || !GenesisPass.hasMark() || settings.legacyStyle())) {
+                    BrandClient.drawAnimated(graphics, group, layout.centerX() - side * .5f,
                             layout.stageTop() + (stage - side) / 2, side, construction,
                             (settings.legacyStyle() ? GENESIS_MARK_OPACITY : .88f) * opacity);
                 }
                 float wordmark = opacity * BrandMotion.ramp(construction, .77f, .94f);
                 var tone = BrandClient.Tone.DARK_SURFACE;
-                if (wordmark > .025f && !BrandClient.drawSignature(graphics, group, BrandRegistry.Asset.CHINESE, width * .08f,
-                        layout.nameY(), width * .84f, layout.nameSize() * 1.22f, tone, wordmark)) {
-                    centered(runs, text("brand.group"), width, layout.nameY(), layout.nameSize(),
+                if (wordmark > .025f && !BrandClient.drawSignature(graphics, group, BrandRegistry.Asset.CHINESE, layout.contentLeft() + layout.contentWidth() * .08f,
+                        layout.nameY(), layout.contentWidth() * .84f, layout.nameSize() * 1.22f, tone, wordmark)) {
+                    centered(runs, text("brand.group"), layout, layout.nameY(), layout.nameSize(),
                             GenesisTheme.SILVER, wordmark, atlas);
                 }
                 float english = opacity * BrandMotion.ramp(construction, .81f, .97f);
-                if (english > .025f && !BrandClient.drawSignature(graphics, group, BrandRegistry.Asset.ENGLISH, width * .05f,
-                        layout.englishY(), width * .90f, size * (1.35f + .045f * (1 - english)), tone, english)) {
-                    centered(runs, text("brand.group_en"), width, layout.englishY(), Math.round(size * 1.24f),
+                if (english > .025f && !BrandClient.drawSignature(graphics, group, BrandRegistry.Asset.ENGLISH, layout.contentLeft() + layout.contentWidth() * .05f,
+                        layout.englishY(), layout.contentWidth() * .90f, size * (1.35f + .045f * (1 - english)), tone, english)) {
+                    centered(runs, text("brand.group_en"), layout, layout.englishY(), Math.round(size * 1.24f),
                             GenesisTheme.SILVER, english, atlas);
                 }
-                centered(runs, text(complete ? "brand.protocol" : "brand.era"), width, layout.eraY(), size,
+                centered(runs, text(complete ? "brand.protocol" : "brand.era"), layout, layout.eraY(), size,
                         GenesisTheme.GOLD, opacity * BrandMotion.ramp(construction, .85f, .98f), atlas);
                 if (ShanhaiUiClientConfig.humanisticPrompts()) {
                     centered(runs, ShanhaiLoadingText.translated("gt_shanhai.humanistic.message.future.short"),
-                            width, layout.creedY(), size,
+                            layout, layout.creedY(), size,
                             GenesisTheme.MUTED, opacity * BrandMotion.ramp(construction, .91f, 1), atlas);
                 }
                 int cultureY = layout.creedY() + size + 3;
                 if (cultureY + size < layout.stageTop()) {
-                    centered(runs, ShanhaiLoadingText.culture("forge"), width, cultureY, size,
+                    centered(runs, ShanhaiLoadingText.culture("forge"), layout, cultureY, size,
                             GenesisTheme.MUTED, opacity * BrandMotion.ramp(construction, .91f, 1), atlas);
                 }
                 if (settings.terminalInformation() && !complete && construction > .01f && construction < 1
                         && layout.stageTop() > layout.titleY() + size * 3) {
-                    centered(runs, text("brand.phase." + visualStage.getLabel()), width, layout.titleY() + size * 2,
+                    centered(runs, text("brand.phase." + visualStage.getLabel()), layout, layout.titleY() + size * 2,
                             size, GenesisTheme.MUTED, opacity * .88f, atlas);
                 }
             }
@@ -212,12 +212,13 @@ public final class ShanhaiLoadingRenderer {
         return RichTextLayout.ellipsize(value, text("brand.ellipsis"), available, s -> width(s, size, atlas));
     }
 
-    private static void centered(List<TextRun> runs, String value, int width, int y, int size,
+    private static void centered(List<TextRun> runs, String value, ShanhaiLoadingLayout.Genesis layout, int y, int size,
                                  int color, float opacity, ShanhaiLoadingFont atlas) {
         if (opacity < .025f || y < 0) return;
-        while (size > 5 && width(value, size, atlas) > width - 12) size--;
-        int left = (width - width(value, size, atlas)) / 2;
-        if (left >= 0) add(runs, value, left, y, size, BrandLoading.ink(color, opacity));
+        while (size > 5 && width(value, size, atlas) > layout.contentWidth() - 12) size--;
+        value = fit(value, layout.contentWidth(), size, atlas);
+        int left = Math.round(layout.centerX() - width(value, size, atlas) * .5f);
+        if (!value.isEmpty()) add(runs, value, left, y, size, BrandLoading.ink(color, opacity));
     }
 
     public static void render(GuiGraphics graphics, ShanhaiLoadingState.Frame frame, float opacity, boolean reduceMotion) {

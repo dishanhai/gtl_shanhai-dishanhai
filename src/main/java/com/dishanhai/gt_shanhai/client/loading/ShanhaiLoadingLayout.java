@@ -9,6 +9,13 @@ public final class ShanhaiLoadingLayout {
     private ShanhaiLoadingLayout() {}
 
     static Genesis genesis(int width, int height) {
+        return genesis(width, height, false);
+    }
+
+    static Genesis genesis(int width, int height, boolean legacy) {
+        boolean reference = !legacy && width >= 320 && width >= height * 1.4f;
+        int contentLeft = reference ? Math.round(width * .105f) : 0;
+        int contentWidth = reference ? Math.round(width * .32f) : width;
         int small = Math.clamp(Math.round(Math.min(height * .021f, width * .036f)), 6, 24);
         int title = Math.round(height * .066f);
         int stageTop = Math.max(title + small * 4, Math.round(height * .17f));
@@ -18,16 +25,19 @@ public final class ShanhaiLoadingLayout {
         int english = name + Math.round(nameSize * 1.34f);
         int era = english + Math.round(small * 1.75f);
         int creed = era + Math.round(small * 1.70f);
-        int gaugeWidth = Math.round(Math.min(width * .84f, Math.max(width * .48f, small * 29f)));
+        int gaugeWidth = reference ? contentWidth : Math.round(Math.min(width * .84f, Math.max(width * .48f, small * 29f)));
         int gaugeY = Math.max(creed + small * 2, Math.round(height * .895f));
         gaugeY = Math.min(gaugeY, height - Math.round(small * 2.6f));
         return new Genesis(title, stageTop, stageBottom, name, english, era, creed, nameSize, small,
-                (width - gaugeWidth) / 2, gaugeWidth, gaugeY);
+                reference ? contentLeft : (width - gaugeWidth) / 2, gaugeWidth, gaugeY,
+                contentLeft, contentWidth, reference);
     }
 
     record Genesis(int titleY, int stageTop, int stageBottom, int nameY, int englishY, int eraY, int creedY,
-                   int nameSize, int size, int gaugeLeft, int gaugeWidth, int gaugeY) {
-        float markSide(int width) { return Math.min(width * .62f, (stageBottom - stageTop) * .88f); }
+                   int nameSize, int size, int gaugeLeft, int gaugeWidth, int gaugeY,
+                   int contentLeft, int contentWidth, boolean reference) {
+        float markSide(int width) { return Math.min(Math.min(width * .62f, contentWidth * .9f), (stageBottom - stageTop) * .88f); }
+        float centerX() { return contentLeft + contentWidth * .5f; }
     }
 
     /** 原生 GUI 座標，小視窗改排版而不縮字。 */

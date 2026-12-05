@@ -100,7 +100,7 @@ public final class EngineeringRecipeGpuProbe {
     private static void run() throws Exception {
         long start = System.nanoTime();
         var fragment = Files.readString(ASSETS.resolve("core/engineering_recipe.fsh"));
-        for (String include : new String[]{"stellar_photosphere.glsl", "primordial_mechanism.glsl"}) {
+        for (String include : new String[]{"stellar_photosphere.glsl", "distant_stellar_field.glsl", "primordial_mechanism.glsl"}) {
             fragment = fragment.replace("#moj_import <gt_shanhai:" + include + ">",
                     Files.readString(ASSETS.resolve("include").resolve(include)));
         }
@@ -284,6 +284,24 @@ public final class EngineeringRecipeGpuProbe {
             String mode = fullscreen ? "fullscreen" : "jei";
             if (sky >= 96 || structure <= sky + 60) throw new AssertionError(mode + " sky or stellar cutaway washed out");
             ImageIO.write(image, "png", REPORT.resolve("stellar-deconstruction-" + mode + ".png").toFile());
+        }
+        // Ordinary JEI framing leaves the left-side bodies outside the primary model and recipe card.
+        for (int scene = 0; scene < 2; scene++) {
+            motion.sample(1 + scene, scene, null, true, 0, 0, .6f);
+            uniforms.update(target, motion, 2, 1, .736f, .54f);
+            glUniform4f(uniforms.maskA, .315f, .115f, .681f, .96f);
+            glUniform4f(uniforms.maskB, 0, 0, 0, 0);
+            glDrawArrays(GL_TRIANGLES, 0, 6);
+            var normal = read(target.width, target.height);
+            int left = Math.round(target.width * .18f), top = Math.round(target.height * .26f);
+            int star = brightness(normal.getRGB(left, top));
+            int sky = brightness(normal.getRGB(left, top - Math.round(target.height * .09f)));
+            if (star <= sky + 100) throw new AssertionError("Distant photosphere missing in engineering scene " + scene);
+            glUniform4f(uniforms.maskB, .10f, .15f, .26f, .38f);
+            glDrawArrays(GL_TRIANGLES, 0, 6);
+            int masked = brightness(read(target.width, target.height).getRGB(left, top));
+            if (masked >= star / 2) throw new AssertionError("Recipe mask did not dim the distant photosphere");
+            ImageIO.write(normal, "png", REPORT.resolve(scene == 0 ? "star-lifting-jei.png" : "stellar-deconstruction-jei.png").toFile());
         }
     }
 

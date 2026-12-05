@@ -100,15 +100,15 @@ final class EarlyGenesisText implements AutoCloseable {
         return "en_us";
     }
 
-    void draw(int width, int height, float construction, String stage) {
+    void draw(int width, int height, int left, int columnWidth, float construction, String stage) {
         vertices.clear();
         float unit = Math.clamp(Math.min(width, height) / 480f, .5f, 4f);
         float[] rows = {.59f, .66f, .714f, .764f};
         for (int i = 0; i < labels.length; i++) {
             float alpha = Math.clamp((construction - .53f - i * .085f) / .16f, 0, 1);
-            if (alpha > 0) line(labels[i], width, height * rows[i], unit * (i == 0 ? 26 : 14), i < 2 ? 1 : .65f, alpha);
+            if (alpha > 0) line(labels[i], left, columnWidth, height * rows[i], unit * (i == 0 ? 26 : 14), i < 2 ? 1 : .65f, alpha);
         }
-        line(stage, width, height * .89f, unit * 13, .82f, 1);
+        line(stage, left, columnWidth, height * .918f, unit * 13, .82f, 1);
         vertices.flip();
         glUseProgram(program);
         glUniform2f(frame, width, height);
@@ -119,16 +119,18 @@ final class EarlyGenesisText implements AutoCloseable {
         glDrawArrays(GL_TRIANGLES, 0, vertices.remaining() / 6);
     }
 
-    private void line(String text, int width, float y, float size, float ink, float alpha) {
-        float factor = Math.max(8, Math.round(size)) / (float) fontSize;
+    private void line(String text, int columnLeft, int width, float y, float size, float ink, float alpha) {
         int count = Math.min(192, text.length());
+        float units = 0;
+        for (int i = 0; i < count; i++) units += advances[glyph(text.charAt(i))];
+        float factor = Math.max(8, Math.min(Math.round(size), width * .88f * fontSize / Math.max(1, units))) / fontSize;
         float measured = 0;
         for (int i = 0; i < count; i++) {
             float advance = advances[glyph(text.charAt(i))] * factor;
             if (measured + advance > width * .88f) { count = i; break; }
             measured += advance;
         }
-        float x = (width - measured) * .5f;
+        float x = columnLeft + (width - measured) * .5f;
         float sizePx = cell * factor;
         for (int i = 0; i < count; i++) {
             int glyph = glyph(text.charAt(i));

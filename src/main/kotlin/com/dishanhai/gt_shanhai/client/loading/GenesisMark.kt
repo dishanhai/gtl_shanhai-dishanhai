@@ -1,130 +1,134 @@
 package com.dishanhai.gt_shanhai.client.loading
 
-import com.github.weisj.jsvg.geometry.path.BuildHistory
-import com.github.weisj.jsvg.geometry.path.PathParser
-import org.w3c.dom.Element
-import java.awt.geom.Path2D
+import com.dishanhai.gt_shanhai.client.branding.BrandArtwork
+import java.awt.Shape
 import java.awt.geom.PathIterator
-import javax.xml.XMLConstants
-import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.hypot
 
-/** Immutable, resolution-independent triangles and one-pixel coverage edges for the official SVG. */
+/** Converts the official, painted SVG shapes into triangles and physical-pixel coverage edges. */
 internal object GenesisMark {
-    private const val SOURCE = "/assets/gt_shanhai/branding/cosmos_union/group/mark.svg"
-    private val groups = listOf("outer_frame", "secondary_orbit", "central_axis", "core", "primary_orbit", "accent")
+    private const val ROOT = "/assets/gt_shanhai/branding/cosmos_union/group/"
+    const val STRIDE = 10
 
     @JvmStatic
     fun load(): FloatArray {
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "")
-            setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
-        }
-        val document = requireNotNull(javaClass.getResourceAsStream(SOURCE)).use { factory.newDocumentBuilder().parse(it) }
-        require(document.documentElement.getAttribute("viewBox") == "0 0 1024 1024")
-        val layers = document.getElementsByTagName("g")
-        val vertices = ArrayList<Float>()
-        val counts = IntArray(groups.size)
-        for (i in 0 until layers.length) {
-            val layer = layers.item(i) as Element
-            val id = groups.indexOf(layer.getAttribute("id"))
-            require(id >= 0)
-            val paths = layer.getElementsByTagName("path")
-            for (j in 0 until paths.length) {
-                val geometry = Path2D.Double()
-                val history = BuildHistory()
-                val data = (paths.item(j) as Element).getAttribute("d")
-                for (command in PathParser(data).parsePathCommand()) command.appendPath(geometry, history)
-                // At 4K the logo is smaller than the 1024-unit view box.
-                val iterator = geometry.getPathIterator(null, .10)
-                val coordinates = DoubleArray(6)
-                val contour = ArrayList<Point>()
-                while (!iterator.isDone) {
-                    when (iterator.currentSegment(coordinates)) {
-                        PathIterator.SEG_MOVETO, PathIterator.SEG_LINETO ->
-                            contour.add(Point(coordinates[0], coordinates[1]))
-                        PathIterator.SEG_CLOSE -> {
-                            if (contour.first() == contour.last()) contour.removeLast()
-                            append(vertices, contour, id, counts[id]++)
-                            contour.clear()
-                        }
-                    }
-                    iterator.next()
-                }
-                require(contour.isEmpty())
+        val artwork = requireNotNull(javaClass.getResourceAsStream(ROOT + "mark.svg")).use { svg ->
+            requireNotNull(javaClass.getResourceAsStream(ROOT + "animation.json")).use { timeline ->
+                BrandArtwork.load(svg, timeline, true)
             }
         }
-        require(counts.all { it > 0 })
+        val vertices = ArrayList<Float>()
+        var layer = 0
+        artwork.forEachLayerShape { name, ink, shape ->
+            append(vertices, contours(shape), layer + if (name == BrandArtwork.ACCENT) .5f else 0f,
+                ink ?: GenesisTheme.SILVER)
+            layer++
+        }
+        check(vertices.isNotEmpty()) { "The Genesis SVG has no painted geometry" }
         return vertices.toFloatArray()
     }
 
-    private fun append(out: MutableList<Float>, polygon: List<Point>, layer: Int, section: Int) {
-        val order = polygon.indices.toMutableList()
-        val area = polygon.indices.sumOf { polygon[it].cross(polygon[(it + 1) % polygon.size]) }
-        if (area < 0) order.reverse()
-        val outline = order.toList()
-        val reveal = polygon.map { point -> ((point.x + .46 * point.y - 166) / 1148).toFloat() }
-
-        fun emit(index: Int, offset: Point = Point.ZERO, coverage: Float = 1f) {
-            val p = polygon[index]
-            out.add((p.x / 1024 - .5).toFloat())
-            out.add((p.y / 1024 - .5).toFloat())
-            out.add(layer.toFloat())
-            out.add(offset.x.toFloat())
-            out.add(offset.y.toFloat())
-            out.add(coverage)
-            out.add(section.toFloat())
-            out.add(reveal[index])
-        }
-
-        while (order.size > 2) {
-            val ear = order.indices.firstOrNull { i ->
-                val a = order[(i + order.size - 1) % order.size]
-                val b = order[i]
-                val c = order[(i + 1) % order.size]
-                val p = polygon[a]; val q = polygon[b]; val r = polygon[c]
-                (q - p).cross(r - p) > 1e-8 && order.none { index ->
-                    if (index == a || index == b || index == c) false else {
-                        val s = polygon[index]
-                        (q - p).cross(s - p) >= -1e-8 && (r - q).cross(s - q) >= -1e-8 &&
-                            (p - r).cross(s - r) >= -1e-8
-                    }
+    private fun contours(shape: Shape): List<List<Point>> = buildList {
+        val iterator = shape.getPathIterator(null, .00018)
+        val xy = DoubleArray(6)
+        var points = ArrayList<Point>()
+        while (!iterator.isDone) {
+            when (iterator.currentSegment(xy)) {
+                PathIterator.SEG_MOVETO, PathIterator.SEG_LINETO -> {
+                    val point = Point(xy[0], xy[1])
+                    if (point != points.lastOrNull()) points.add(point)
                 }
-            } ?: error("Cannot triangulate Genesis logo layer $layer contour $section")
-            emit(order[(ear + order.size - 1) % order.size])
-            emit(order[ear])
-            emit(order[(ear + 1) % order.size])
-            order.removeAt(ear)
-        }
-
-        val offsets = outline.indices.map { i ->
-            val prev = polygon[outline[(i + outline.size - 1) % outline.size]]
-            val p = polygon[outline[i]]
-            val next = polygon[outline[(i + 1) % outline.size]]
-            val a = (p - prev).normal()
-            val b = (next - p).normal()
-            (a + b) * (1 / (1 + a.dot(b)).coerceAtLeast(.35))
-        }
-        for (i in outline.indices) {
-            val next = (i + 1) % outline.size
-            val a = outline[i]; val b = outline[next]
-            emit(a); emit(b); emit(b, offsets[next], 0f)
-            emit(a); emit(b, offsets[next], 0f); emit(a, offsets[i], 0f)
+                PathIterator.SEG_CLOSE -> {
+                    if (points.first() == points.last()) points.removeLast()
+                    if (points.size >= 3) add(points)
+                    points = ArrayList()
+                }
+            }
+            iterator.next()
         }
     }
 
-    private data class Point(val x: Double, val y: Double) {
-        operator fun plus(other: Point) = Point(x + other.x, y + other.y)
-        operator fun minus(other: Point) = Point(x - other.x, y - other.y)
-        operator fun times(amount: Double) = Point(x * amount, y * amount)
-        fun cross(other: Point) = x * other.y - y * other.x
-        fun dot(other: Point) = x * other.x + y * other.y
-        fun normal(): Point {
-            val length = hypot(x, y)
-            return Point(y / length, -x / length)
+    private fun append(out: MutableList<Float>, contours: List<List<Point>>, layer: Float, ink: Int) {
+        val red = (ink shr 16 and 255) / 255f
+        val green = (ink shr 8 and 255) / 255f
+        val blue = (ink and 255) / 255f
+        fun emit(p: Point, edgeX: Double = 0.0, edgeY: Double = 0.0, coverage: Float = 1f) {
+            out.add((p.x - .5).toFloat())
+            out.add((p.y - .5).toFloat())
+            out.add(layer)
+            out.add(edgeX.toFloat())
+            out.add(edgeY.toFloat())
+            out.add(coverage)
+            out.add(red)
+            out.add(green)
+            out.add(blue)
+            out.add(((p.x + .46 * p.y) / 1.46).toFloat())
         }
 
-        companion object { val ZERO = Point(0.0, 0.0) }
+        // JSVG normalizes painted coverage into an Area. Its boundary crossings alternate
+        // between filled and empty within a strip, including the inner edges of stroked loops.
+        val edges = contours.flatMap { points ->
+            points.indices.mapNotNull { i ->
+                val a = points[i]
+                val b = points[(i + 1) % points.size]
+                when {
+                    a.y < b.y -> Edge(a, b)
+                    b.y < a.y -> Edge(b, a)
+                    else -> null
+                }
+            }
+        }
+        val rows = contours.flatten().map(Point::y).distinct().sorted()
+        for (i in 0 until rows.lastIndex) {
+            val top = rows[i]
+            val bottom = rows[i + 1]
+            if (bottom - top < 1e-10) continue
+            val middle = (top + bottom) * .5
+            val crossings = edges.filter { middle > it.top.y && middle < it.bottom.y }.sortedBy { it.x(middle) }
+            check(crossings.size % 2 == 0) { "Unpaired Genesis SVG boundary" }
+            for (j in crossings.indices step 2) {
+                val left = crossings[j]
+                val right = crossings[j + 1]
+                val a = Point(left.x(top), top)
+                val b = Point(right.x(top), top)
+                val c = Point(right.x(bottom), bottom)
+                val d = Point(left.x(bottom), bottom)
+                if (b.x > a.x) { emit(a); emit(b); emit(c) }
+                if (c.x > d.x) { emit(a); emit(c); emit(d) }
+            }
+        }
+
+        for (points in contours) {
+            val normals = points.indices.map { i -> points[i].outwardTo(points[(i + 1) % points.size]) }
+            val joins = points.indices.map { i ->
+                val a = normals[(i + points.lastIndex) % points.size]
+                val b = normals[i]
+                val divisor = (1 + a.x * b.x + a.y * b.y).coerceAtLeast(.35)
+                Point((a.x + b.x) / divisor, (a.y + b.y) / divisor)
+            }
+            for (i in points.indices) {
+                val next = (i + 1) % points.size
+                val a = points[i]
+                val b = points[next]
+                val na = joins[i]
+                val nb = joins[next]
+                emit(a); emit(b); emit(b, nb.x, nb.y, 0f)
+                emit(a); emit(b, nb.x, nb.y, 0f); emit(a, na.x, na.y, 0f)
+            }
+        }
+    }
+
+    private data class Edge(val top: Point, val bottom: Point) {
+        fun x(y: Double) = top.x + (bottom.x - top.x) * ((y - top.y) / (bottom.y - top.y))
+    }
+
+    private data class Point(val x: Double, val y: Double) {
+        fun outwardTo(next: Point): Point {
+            // Area traversal keeps the filled side to the right of each directed edge.
+            val dx = next.x - x
+            val dy = next.y - y
+            val length = hypot(dx, dy)
+            return Point(-dy / length, dx / length)
+        }
     }
 }
