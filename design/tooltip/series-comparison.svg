@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 712 149">
+<rect width="712" height="149" fill="#0a111d"/>
+<text x="16" y="32" font-family="sans-serif" font-size="18" fill="#e0ebf9">Engineering series · vector design</text>
+<g transform="translate(12 44)"><rect x="1" y="1" width="163" height="85" rx="4" fill="#131c2c" stroke="#485871"/><path d="M 2 13 V 2 H 25 M 140 2 H 163 V 13 M 163 74 V 85 H 140 M 25 85 H 2 V 74" fill="none" stroke="#dec08a" stroke-width="1.5"/></g>
+<g transform="translate(62 50)"><g data-spin="2" data-phase="-10" data-depth="0.08">
+<ellipse cx="32" cy="24" rx="29" ry="11" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="60.012 26.847 58.825 28.18 57.199 29.444 55.16 30.62 52.743 31.687 49.987 32.629 46.936 33.429 43.641 34.075 40.156 34.556 36.537 34.865 32.843 34.995 29.137 34.946 25.476 34.718 21.923 34.315 18.535 33.742 15.366 33.011" fill="none" stroke="#dec08a" stroke-width="1.2"/>
+<polyline points="3.988 21.153 4.772 20.214 5.774 19.305 6.987 18.434 8.4 17.607 10.003 16.832 11.782 16.114 13.723 15.459 15.811 14.873 18.029 14.361 20.359 13.925 22.782 13.57 25.279 13.299 27.83 13.114 30.415 13.016 33.012 13.007" fill="none" stroke="#dec08a" stroke-width="1.2"/>
+<circle cx="61" cy="24" r="1.5" fill="#dec08a" stroke="none"/>
+<circle cx="3" cy="24" r="1" fill="#dec08a" stroke="none"/>
+</g>
+<g data-spin="-2" data-phase="17" data-depth="0.1">
+<ellipse cx="32" cy="24" rx="24" ry="8" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="55.182 26.071 54.2 27.04 52.854 27.96 51.167 28.815 49.167 29.591 46.886 30.275 44.361 30.857 41.634 31.327 38.749 31.677 35.754 31.902 32.698 31.997 29.63 31.961 26.601 31.795 23.66 31.501 20.856 31.085 18.234 30.553" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<polyline points="8.818 21.929 9.467 21.246 10.296 20.585 11.3 19.952 12.469 19.351 13.796 18.787 15.268 18.265 16.875 17.789 18.603 17.362 20.438 16.99 22.366 16.673 24.371 16.415 26.438 16.218 28.549 16.083 30.688 16.012 32.838 16.005" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<circle cx="56" cy="24" r="1.5" fill="#9cb7d1" stroke="none"/>
+<circle cx="8" cy="24" r="1" fill="#9cb7d1" stroke="none"/>
+</g>
+<g data-spin="4" data-phase="38" data-depth="0.12">
+<ellipse cx="32" cy="24" rx="19" ry="9" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="50.353 26.329 49.575 27.42 48.509 28.455 47.174 29.416 45.59 30.289 43.784 31.06 41.786 31.715 39.627 32.243 37.343 32.637 34.972 32.889 32.553 32.996 30.124 32.956 27.726 32.769 25.398 32.439 23.178 31.971 21.102 31.372" fill="none" stroke="#dec08a" stroke-width="1.2"/>
+<polyline points="13.647 21.671 14.161 20.902 14.818 20.159 15.612 19.446 16.538 18.769 17.588 18.135 18.754 17.548 20.026 17.012 21.394 16.533 22.847 16.113 24.373 15.757 25.961 15.467 27.597 15.245 29.268 15.094 30.961 15.013 32.663 15.005" fill="none" stroke="#dec08a" stroke-width="1.2"/>
+<circle cx="51" cy="24" r="1.5" fill="#dec08a" stroke="none"/>
+<circle cx="13" cy="24" r="1" fill="#dec08a" stroke="none"/>
+</g>
+<g data-spin="-5" data-phase="-40" data-depth="0.06">
+<ellipse cx="32" cy="24" rx="15" ry="5" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="46.489 25.294 45.875 25.9 45.034 26.475 43.98 27.009 42.729 27.494 41.304 27.922 39.726 28.286 38.021 28.579 36.218 28.798 34.347 28.938 32.436 28.998 30.519 28.976 28.626 28.872 26.788 28.688 25.035 28.428 23.396 28.096" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<polyline points="17.511 22.706 17.917 22.279 18.435 21.866 19.062 21.47 19.793 21.094 20.622 20.742 21.543 20.415 22.547 20.118 23.627 19.852 24.774 19.618 25.979 19.421 27.232 19.259 28.524 19.136 29.843 19.052 31.18 19.007 32.523 19.003" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<circle cx="47" cy="24" r="1.5" fill="#9cb7d1" stroke="none"/>
+<circle cx="17" cy="24" r="1" fill="#9cb7d1" stroke="none"/>
+</g>
+<ellipse cx="32" cy="24" rx="9" ry="9" fill="none" stroke="#dec08a" stroke-width="0.65"/>
+<ellipse cx="32" cy="24" rx="6" ry="6" fill="#dec08a" stroke="#dec08a" stroke-width="0.7"/>
+<g data-spin="7" data-phase="0" data-depth="0">
+<polyline points="41.969 28.649 41.526 29.5 41.011 30.309 40.426 31.071 39.778 31.778 39.071 32.426 38.309 33.011 37.5 33.526 36.649 33.969 35.762 34.337 34.847 34.625 33.91 34.833 32.959 34.958 32 35 31.041 34.958 30.09 34.833" fill="none" stroke="#dec08a" stroke-width="1.15"/>
+<polyline points="22.219 21.921 22.493 20.899 22.874 19.911 23.357 18.97 23.937 18.085 24.608 17.266 25.361 16.522 26.188 15.862 27.081 15.294 28.029 14.822 29.021 14.454 30.046 14.193 31.094 14.041 32.151 14.001 33.207 14.073 34.25 14.256" fill="none" stroke="#dec08a" stroke-width="1.15"/>
+</g></g>
+<text x="21" y="122" font-family="sans-serif" font-size="11" fill="#d3e1ef">Star Harvester</text>
+<g transform="translate(184 44)"><rect x="1" y="1" width="163" height="85" rx="4" fill="#131c2c" stroke="#485871"/><path d="M 2 13 V 2 H 25 M 140 2 H 163 V 13 M 163 74 V 85 H 140 M 25 85 H 2 V 74" fill="none" stroke="#b5a5ef" stroke-width="1.5"/></g>
+<g transform="translate(234 50)"><g data-spin="-3" data-phase="-13" data-depth="0.12">
+<ellipse cx="32" cy="24" rx="29" ry="15" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="60.012 27.882 58.825 29.7 57.199 31.424 55.16 33.027 52.743 34.482 49.987 35.766 46.936 36.858 43.641 37.738 40.156 38.395 36.537 38.815 32.843 38.994 29.137 38.927 25.476 38.616 21.923 38.065 18.535 37.285 15.366 36.287" fill="none" stroke="#b5a5ef" stroke-width="1.2"/>
+<polyline points="3.988 20.118 4.772 18.837 5.774 17.598 6.987 16.409 8.4 15.282 10.003 14.225 11.782 13.246 13.723 12.354 15.811 11.555 18.029 10.855 20.359 10.262 22.782 9.778 25.279 9.408 27.83 9.156 30.415 9.022 33.012 9.009" fill="none" stroke="#b5a5ef" stroke-width="1.2"/>
+<circle cx="61" cy="24" r="1.5" fill="#b5a5ef" stroke="none"/>
+<circle cx="3" cy="24" r="1" fill="#b5a5ef" stroke="none"/>
+</g>
+<polyline points="10 29 30 18 54 19" fill="none" stroke="#9cb7d1" stroke-width="0.6"/>
+<ellipse cx="23" cy="25" rx="8" ry="8" fill="#101728" stroke="#b5a5ef" stroke-width="1"/>
+<ellipse cx="43" cy="23" rx="6" ry="6" fill="#d5e8ff" stroke="#9cb7d1" stroke-width="1.2"/>
+<polyline points="18.554 33.457 15.69 32.442 13.274 30.972 11.454 29.136 10.341 27.046 10.002 24.832 10.46 22.627 11.685 20.568 13.604 18.78 16.097 17.374 19.014 16.434 22.174 16.018 25.385 16.153 28.45 16.829 31.181 18.006" fill="none" stroke="#b5a5ef" stroke-width="1"/>
+<polyline points="53 23 52.228 24.541 50.03 25.845 46.746 26.709 42.884 27 39.039 26.673 35.807 25.779 33.685 24.455 33.003 22.907 33.865 21.373 36.138 20.091 39.471 19.257 43.349 19.002" fill="none" stroke="#8ed6ff" stroke-width="1"/></g>
+<text x="193" y="122" font-family="sans-serif" font-size="11" fill="#d3e1ef">Guixu</text>
+<g transform="translate(356 44)"><rect x="1" y="1" width="163" height="85" rx="4" fill="#131c2c" stroke="#485871"/><path d="M 2 13 V 2 H 25 M 140 2 H 163 V 13 M 163 74 V 85 H 140 M 25 85 H 2 V 74" fill="none" stroke="#82dcce" stroke-width="1.5"/></g>
+<g transform="translate(406 50)"><polyline points="12 10 12 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="20 10 20 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="28 10 28 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="36 10 36 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="44 10 44 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="52 10 52 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="12 10 52 10" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="12 17 52 17" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="12 24 52 24" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="12 31 52 31" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="12 38 52 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polygon points="32 5 52 16 52 32 32 43 12 32 12 16" fill="none" stroke="#82dcce" stroke-width="1"/>
+<g data-spin="3" data-phase="0" data-depth="0.14">
+<polygon points="32 7 49 24 32 41 15 24" fill="none" stroke="#82dcce" stroke-width="1"/>
+<polygon points="32 14 42 24 32 34 22 24" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="32 7 32 41" fill="none" stroke="#82dcce" stroke-width="0.8"/>
+</g>
+<g data-flow="10">
+<polyline points="12 16 32 25 52 16" fill="none" stroke="#82dcce" stroke-width="1"/>
+<circle cx="32" cy="25" r="2" fill="#82dcce" stroke="none"/>
+</g></g>
+<text x="365" y="122" font-family="sans-serif" font-size="11" fill="#d3e1ef">Aetherphase</text>
+<g transform="translate(528 44)"><rect x="1" y="1" width="163" height="85" rx="4" fill="#131c2c" stroke="#485871"/><path d="M 2 13 V 2 H 25 M 140 2 H 163 V 13 M 163 74 V 85 H 140 M 25 85 H 2 V 74" fill="none" stroke="#8ed6ff" stroke-width="1.5"/></g>
+<g transform="translate(578 50)"><g data-spin="2" data-phase="0" data-depth="0.06">
+<polyline points="59.847 25.986 59.47 27.68 58.87 29.343 58.052 30.964 57.022 32.527 55.788 34.022 54.362 35.434" fill="none" stroke="#9cb7d1" stroke-width="1.5"/>
+<polyline points="43.389 41.357 41.039 41.983 38.616 42.462 36.139 42.791 33.628 42.968 31.104 42.99 28.588 42.858" fill="none" stroke="#9cb7d1" stroke-width="1.5"/>
+<polyline points="15.542 39.371 13.569 38.303 11.746 37.119 10.087 35.828 8.606 34.441 7.316 32.969 6.226 31.424" fill="none" stroke="#9cb7d1" stroke-width="1.5"/>
+<polyline points="4.153 22.014 4.53 20.32 5.13 18.657 5.948 17.036 6.978 15.473 8.212 13.978 9.638 12.566" fill="none" stroke="#9cb7d1" stroke-width="1.5"/>
+<polyline points="20.611 6.643 22.961 6.017 25.384 5.538 27.861 5.209 30.372 5.032 32.896 5.01 35.412 5.142" fill="none" stroke="#9cb7d1" stroke-width="1.5"/>
+<polyline points="48.458 8.629 50.431 9.697 52.254 10.881 53.913 12.172 55.394 13.559 56.684 15.031 57.774 16.576" fill="none" stroke="#9cb7d1" stroke-width="1.5"/>
+</g>
+<g data-spin="2" data-phase="0" data-depth="0.08">
+<ellipse cx="32" cy="24" rx="24" ry="11" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="55.182 26.847 54.2 28.18 52.854 29.444 51.167 30.62 49.167 31.687 46.886 32.629 44.361 33.429 41.634 34.075 38.749 34.556 35.754 34.865 32.698 34.995 29.63 34.946 26.601 34.718 23.66 34.315 20.856 33.742 18.234 33.011" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<polyline points="8.818 21.153 9.467 20.214 10.296 19.305 11.3 18.434 12.469 17.607 13.796 16.832 15.268 16.114 16.875 15.459 18.603 14.873 20.438 14.361 22.366 13.925 24.371 13.57 26.438 13.299 28.549 13.114 30.688 13.016 32.838 13.007" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<circle cx="56" cy="24" r="1.5" fill="#8ed6ff" stroke="none"/>
+<circle cx="8" cy="24" r="1" fill="#8ed6ff" stroke="none"/>
+</g>
+<g data-spin="-3" data-phase="28" data-depth="0.16">
+<ellipse cx="32" cy="24" rx="20" ry="8" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="51.319 26.071 50.5 27.04 49.378 27.96 47.973 28.815 46.306 29.591 44.405 30.275 42.301 30.857 40.028 31.327 37.625 31.677 35.129 31.902 32.582 31.997 30.025 31.961 27.501 31.795 25.05 31.501 22.713 31.085 20.528 30.553" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<polyline points="12.681 21.929 13.222 21.246 13.913 20.585 14.75 19.952 15.724 19.351 16.83 18.787 18.057 18.265 19.396 17.789 20.835 17.362 22.365 16.99 23.972 16.673 25.643 16.415 27.365 16.218 29.124 16.083 30.907 16.012 32.698 16.005" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<circle cx="52" cy="24" r="1.5" fill="#9cb7d1" stroke="none"/>
+<circle cx="12" cy="24" r="1" fill="#9cb7d1" stroke="none"/>
+</g>
+<g data-spin="4" data-phase="-37" data-depth="0.12">
+<ellipse cx="32" cy="24" rx="16" ry="8" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="47.455 26.071 46.8 27.04 45.903 27.96 44.778 28.815 43.445 29.591 41.924 30.275 40.241 30.857 38.423 31.327 36.5 31.677 34.503 31.902 32.465 31.997 30.42 31.961 28.401 31.795 26.44 31.501 24.571 31.085 22.823 30.553" fill="none" stroke="#b5a5ef" stroke-width="1.2"/>
+<polyline points="16.545 21.929 16.978 21.246 17.531 20.585 18.2 19.952 18.98 19.351 19.864 18.787 20.845 18.265 21.916 17.789 23.068 17.362 24.292 16.99 25.577 16.673 26.914 16.415 28.292 16.218 29.7 16.083 31.125 16.012 32.558 16.005" fill="none" stroke="#b5a5ef" stroke-width="1.2"/>
+<circle cx="48" cy="24" r="1.5" fill="#b5a5ef" stroke="none"/>
+<circle cx="16" cy="24" r="1" fill="#b5a5ef" stroke="none"/>
+</g>
+<ellipse cx="32" cy="24" rx="10" ry="10" fill="#101728" stroke="#8ed6ff" stroke-width="0.8"/>
+<polyline points="39.727 25.035 38.684 26.198 36.962 27.138 34.736 27.759 32.233 27.998 29.706 27.832 27.411 27.277 25.583 26.389 24.406 25.258 24 24 24.406 22.742 25.583 21.611 27.411 20.723 29.706 20.168 32.233 20.002 34.736 20.241" fill="none" stroke="#b5a5ef" stroke-width="0.7"/>
+<g data-spin="-3" data-phase="0" data-depth="0">
+<circle cx="27" cy="19" r="0.8" fill="#b5a5ef" stroke="none"/>
+<circle cx="34" cy="16" r="0.45" fill="#8ed6ff" stroke="none"/>
+<circle cx="32" cy="25" r="0.45" fill="#b5a5ef" stroke="none"/>
+<circle cx="39" cy="21" r="0.8" fill="#8ed6ff" stroke="none"/>
+<circle cx="29" cy="28" r="0.45" fill="#b5a5ef" stroke="none"/>
+<circle cx="37" cy="29" r="0.45" fill="#8ed6ff" stroke="none"/>
+<circle cx="35" cy="23" r="0.8" fill="#b5a5ef" stroke="none"/>
+<circle cx="26" cy="24" r="0.45" fill="#8ed6ff" stroke="none"/>
+<circle cx="33" cy="31" r="0.45" fill="#b5a5ef" stroke="none"/>
+</g>
+<g data-spin="4" data-phase="0" data-depth="0">
+<circle cx="56" cy="24" r="1.6" fill="#dec08a" stroke="none"/>
+<circle cx="8" cy="24" r="1.6" fill="#dec08a" stroke="none"/>
+<circle cx="32" cy="12" r="1.5" fill="#dec08a" stroke="none"/>
+<circle cx="32" cy="36" r="1.5" fill="#dec08a" stroke="none"/>
+</g></g>
+<text x="537" y="122" font-family="sans-serif" font-size="11" fill="#d3e1ef">Chaos Computation</text>
+</svg>

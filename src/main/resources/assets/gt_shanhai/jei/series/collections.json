@@ -1,0 +1,61 @@
+{
+  "series": [
+    {
+      "id": "gtsh:star_harvester",
+      "theme": "stellar_engineering",
+      "priority": 100,
+      "source": "star_lifter",
+      "aliases": ["gt_shanhai.jei.series.star_harvester.alias"],
+      "categories": [
+        {"id": "controller"},
+        {"id": "extraction"},
+        {"id": "structure"},
+        {"id": "field"},
+        {"id": "control"},
+        {"id": "transfer"},
+        {"id": "resonance", "shared": ["gt_shanhai:stellar_abyss_resonance_core"]}
+      ]
+    },
+    {
+      "id": "gtsh:guixu",
+      "theme": "dual_horizon",
+      "priority": 200,
+      "aliases": ["gt_shanhai.jei.series.guixu.alias"],
+      "categories": [
+        {"id": "controller", "items": ["gt_shanhai:guixu_vision_core"]},
+        {"id": "black_hole", "items": ["gt_shanhai:guixu_penrose_containment_field", "gt_shanhai:guixu_kerr_singularity_engine"]},
+        {"id": "white_hole", "items": ["gt_shanhai:guixu_horizon_inversion_matrix"]},
+        {"id": "field", "items": ["gt_shanhai:guixu_event_horizon_matrix"]},
+        {"id": "transfer", "items": ["gt_shanhai:guixu_hyperdimensional_link_module", "gt_shanhai:guixu_nyarlathotep_link_module", "gt_shanhai:guixu_star_lifting_module"]},
+        {"id": "resonance", "shared": ["gt_shanhai:stellar_abyss_resonance_core"]}
+      ]
+    },
+    {
+      "id": "gtsh:aetherphase",
+      "theme": "phase_lattice",
+      "priority": 300,
+      "aliases": ["gt_shanhai.jei.series.aetherphase.alias"],
+      "categories": [
+        {"id": "controller", "items": ["gt_shanhai:aetherophasic_engine_preview"]},
+        {"id": "structure", "items": ["gt_shanhai:aetherophasic_casing", "gt_shanhai:aetherophasic_structural_rib", "gt_shanhai:aetherophasic_fastener"]},
+        {"id": "phase", "items": ["gt_shanhai:aetherophasic_aperture", "gt_shanhai:aetherophasic_stellar_surface", "gt_shanhai:aetherophasic_optical_coupler"]},
+        {"id": "transfer", "items": ["gt_shanhai:aetherophasic_conduit", "gt_shanhai:aetherophasic_heat_vent"]}
+      ]
+    },
+    {
+      "id": "gtsh:chaos_computation",
+      "theme": "recursive_matrix",
+      "priority": 400,
+      "source": "chaos_devices",
+      "aliases": ["gt_shanhai.jei.series.chaos_computation.alias"],
+      "categories": [
+        {"id": "control"},
+        {"id": "compute"},
+        {"id": "structure"},
+        {"id": "data"},
+        {"id": "energy"},
+        {"id": "matter"}
+      ]
+    }
+  ]
+}

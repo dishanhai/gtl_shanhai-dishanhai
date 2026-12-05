@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+  <title>Aetherophasic aperture assembly</title>
+  <polygon points="14,13 32,6 50,13 50,35 32,42 14,35" fill="#14272e" stroke="#6bcbbc" stroke-width="1.5"/>
+  <g data-spin="7" data-axis=".75"><polygon points="16,23 32,11 48,23 32,36" fill="none" stroke="#a8e7dc" stroke-width="1.4"/></g>
+  <g data-spin="-9" data-axis=".55"><polygon points="18,24 32,16 46,24 32,32" fill="none" stroke="#c7ebe8" stroke-width="1.1"/></g>
+  <polyline points="32,8 32,24 32,40" fill="none" stroke="#7fc0bb" stroke-width=".6"/>
+  <circle cx="32" cy="24" r="2.2" fill="#dcfffa" stroke="none"/>
+</svg>

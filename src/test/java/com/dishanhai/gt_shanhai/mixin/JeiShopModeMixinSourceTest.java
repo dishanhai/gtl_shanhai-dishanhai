@@ -27,7 +27,7 @@ class JeiShopModeMixinSourceTest {
         assertTrue(buttonMixin.contains("CombinedInputHandler"));
         assertTrue(gridMixin.contains("IngredientGridWithNavigation.class"));
         assertTrue(gridMixin.contains("ShopJeiProductGridSource.isStandardJeiFilter(source)"));
-        assertTrue(gridMixin.contains("new IngredientGridScrollController"));
+        assertTrue(gridMixin.contains("@ModifyVariable(method = \"<init>\""));
         assertTrue(Files.readString(Path.of("src", "main", "java", "com", "dishanhai",
                 "gt_shanhai", "client", "shop", "ShopJeiProductGridSource.java"))
                 .contains("ClientShopJeiMode.isEnabled()"));

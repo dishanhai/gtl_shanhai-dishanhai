@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+  <title>Aetherophasic transfer assembly</title>
+  <polygon points="8,21 19,12 55,12 55,26 44,35 8,35" fill="#1d3237" stroke="#76cabb" stroke-width="1.2"/>
+  <polyline points="8,21 44,21 55,12" fill="none" stroke="#a8e7dc" stroke-width="1.1"/>
+  <polyline points="44,21 44,35" fill="none" stroke="#a8e7dc" stroke-width="1.1"/>
+  <g data-flow="3.2"><polyline points="12,25 18,25 20,27 25,27 27,25 33,25 36,27 41,27" fill="none" stroke="#c3fff2" stroke-width="1.25"/><polyline points="12,31 20,31 23,29 29,29 32,31 41,31" fill="none" stroke="#80bcb8" stroke-width="1.1"/></g>
+</svg>

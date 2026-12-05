@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+  <title>Aetherophasic assembly cross section</title>
+  <polygon points="9,28 32,10 56,18 56,26 33,43 9,35" fill="#1e373d" stroke="#7fc3ba" stroke-width="1.3"/>
+  <polygon points="9,28 32,10 56,18 33,35" fill="#2b444b" stroke="#c5e5e2" stroke-width="1"/>
+  <g data-flow="2"><polyline points="18,25 40,14 46,16 24,29 31,32 52,20" fill="none" stroke="#a9ddd5" stroke-width="1.4"/></g>
+  <polyline points="33,35 33,43" fill="none" stroke="#7fc3ba" stroke-width="1.3"/>
+</svg>

@@ -1,6 +1,10 @@
 package com.dishanhai.gt_shanhai.integration.jade;
 
 import com.dishanhai.gt_shanhai.integration.jade.provider.BHCInfoProvider;
+import com.dishanhai.gt_shanhai.integration.jade.provider.ChaosOrbitalProvider;
+import com.dishanhai.gt_shanhai.integration.jade.provider.EngineeringSeriesJadeProvider;
+import com.dishanhai.gt_shanhai.common.machine.chaos.ChaosDeviceBlock;
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine;
 import com.dishanhai.gt_shanhai.integration.jade.provider.GuixuEnergyTelemetryProvider;
 import com.dishanhai.gt_shanhai.integration.jade.provider.EternalGregTechWorkshopInfoProvider;
 import com.dishanhai.gt_shanhai.integration.jade.provider.HubInfoProvider;
@@ -58,6 +62,10 @@ public class DShanhaiJadePlugin implements IWailaPlugin {
     @Override
     public void registerClient(IWailaClientRegistration reg) {
         StellarJadeProvider.register(reg);
+        reg.registerBlockComponent(ChaosOrbitalProvider.INSTANCE, ChaosDeviceBlock.class);
+        reg.registerBlockComponent(ChaosOrbitalProvider.INSTANCE, OrbitalControllerMachine.ControllerBlock.class);
+        reg.registerBlockComponent(EngineeringSeriesJadeProvider.INSTANCE, Block.class);
+        reg.addBeforeRenderCallback(102, EngineeringSeriesJadeProvider.INSTANCE::theme);
         var knowledgeEntry = new ResourceLocation("gt_shanhai", "knowledge_access");
         reg.addTooltipCollectedCallback(200, (tooltip, accessor) -> {
             var line = KnowledgeHints.jadeLine(accessor.getHitResult());

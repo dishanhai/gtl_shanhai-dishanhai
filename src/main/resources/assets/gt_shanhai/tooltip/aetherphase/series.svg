@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Aetherphase Series</title>
+<polyline points="12 10 12 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="20 10 20 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="28 10 28 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="36 10 36 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="44 10 44 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="52 10 52 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="12 10 52 10" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="12 17 52 17" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="12 24 52 24" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="12 31 52 31" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polyline points="12 38 52 38" fill="none" stroke="#29545d" stroke-width="0.5"/>
+<polygon points="32 5 52 16 52 32 32 43 12 32 12 16" fill="none" stroke="#82dcce" stroke-width="1"/>
+<g data-spin="3" data-phase="0" data-depth="0.14">
+<polygon points="32 7 49 24 32 41 15 24" fill="none" stroke="#82dcce" stroke-width="1"/>
+<polygon points="32 14 42 24 32 34 22 24" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="32 7 32 41" fill="none" stroke="#82dcce" stroke-width="0.8"/>
+</g>
+<g data-flow="10">
+<polyline points="12 16 32 25 52 16" fill="none" stroke="#82dcce" stroke-width="1"/>
+<circle cx="32" cy="25" r="2" fill="#82dcce" stroke="none"/>
+</g>
+</svg>

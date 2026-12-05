@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 572" font-family="Noto Sans CJK SC, sans-serif">
+  <title>寰宇联合集团工程 Tooltip V2 · 四系列默认态</title>
+  <rect width="1024" height="572" fill="#0a0f18"/>
+  <g id="star_harvester" transform="translate(22 20)">
+    <path d="M13 0 H473 L486 13 V245 L473 258 H13 L0 245 V13 Z" fill="#15131b" stroke="#e4c485" stroke-width="1.2"/>
+    <path d="M19 6 H154 M6 19 V56 M467 6 L480 19 V56 M19 252 H112 M379 252 H466 L480 238" fill="none" stroke="#e4c485" opacity=".54"/>
+    <path d="M18 116 H468 M18 230 H468" fill="none" stroke="#e4c485" opacity=".26"/>
+    <path d="M18 116 H105" stroke="#e4c485" stroke-width="2"/>
+    <text x="18" y="28" font-size="14" fill="#9fb2c5">寰宇联合集团 · 恒星工程部</text>
+    <text x="18" y="62" font-size="24" font-weight="700" fill="#edf4ff">摘星者</text>
+    <text x="19" y="83" font-size="12" fill="#a9bccf">STAR HARVESTER</text>
+    <text x="19" y="106" font-size="13" fill="#e4c485">文明奇迹 · 恒星采集工程</text>
+    <g transform="translate(336 15) scale(2.05)">
+      <g data-spin="2" data-phase="-10" data-depth="0.08">
+<ellipse cx="32" cy="24" rx="29" ry="11" fill="none" stroke="#546c8a" stroke-width="1" />
+<polyline points="60.012 26.847 58.825 28.18 57.199 29.444 55.16 30.62 52.743 31.687 49.987 32.629 46.936 33.429 43.641 34.075 40.156 34.556 36.537 34.865 32.843 34.995 29.137 34.946 25.476 34.718 21.923 34.315 18.535 33.742 15.366 33.011" fill="none" stroke="#dec08a" stroke-width="1.2" />
+<polyline points="3.988 21.153 4.772 20.214 5.774 19.305 6.987 18.434 8.4 17.607 10.003 16.832 11.782 16.114 13.723 15.459 15.811 14.873 18.029 14.361 20.359 13.925 22.782 13.57 25.279 13.299 27.83 13.114 30.415 13.016 33.012 13.007" fill="none" stroke="#dec08a" stroke-width="1.2" />
+<circle cx="61" cy="24" r="1.5" fill="#dec08a" stroke="none" />
+<circle cx="3" cy="24" r="1" fill="#dec08a" stroke="none" />
+</g>
+      <g data-spin="-2" data-phase="17" data-depth="0.1">
+<ellipse cx="32" cy="24" rx="24" ry="8" fill="none" stroke="#546c8a" stroke-width="1" />
+<polyline points="55.182 26.071 54.2 27.04 52.854 27.96 51.167 28.815 49.167 29.591 46.886 30.275 44.361 30.857 41.634 31.327 38.749 31.677 35.754 31.902 32.698 31.997 29.63 31.961 26.601 31.795 23.66 31.501 20.856 31.085 18.234 30.553" fill="none" stroke="#9cb7d1" stroke-width="1.2" />
+<polyline points="8.818 21.929 9.467 21.246 10.296 20.585 11.3 19.952 12.469 19.351 13.796 18.787 15.268 18.265 16.875 17.789 18.603 17.362 20.438 16.99 22.366 16.673 24.371 16.415 26.438 16.218 28.549 16.083 30.688 16.012 32.838 16.005" fill="none" stroke="#9cb7d1" stroke-width="1.2" />
+<circle cx="56" cy="24" r="1.5" fill="#9cb7d1" stroke="none" />
+<circle cx="8" cy="24" r="1" fill="#9cb7d1" stroke="none" />
+</g>
+      <g data-spin="4" data-phase="38" data-depth="0.12">
+<ellipse cx="32" cy="24" rx="19" ry="9" fill="none" stroke="#546c8a" stroke-width="1" />
+<polyline points="50.353 26.329 49.575 27.42 48.509 28.455 47.174 29.416 45.59 30.289 43.784 31.06 41.786 31.715 39.627 32.243 37.343 32.637 34.972 32.889 32.553 32.996 30.124 32.956 27.726 32.769 25.398 32.439 23.178 31.971 21.102 31.372" fill="none" stroke="#dec08a" stroke-width="1.2" />
+<polyline points="13.647 21.671 14.161 20.902 14.818 20.159 15.612 19.446 16.538 18.769 17.588 18.135 18.754 17.548 20.026 17.012 21.394 16.533 22.847 16.113 24.373 15.757 25.961 15.467 27.597 15.245 29.268 15.094 30.961 15.013 32.663 15.005" fill="none" stroke="#dec08a" stroke-width="1.2" />
+<circle cx="51" cy="24" r="1.5" fill="#dec08a" stroke="none" />
+<circle cx="13" cy="24" r="1" fill="#dec08a" stroke="none" />
+</g>
+      <g data-spin="-5" data-phase="-40" data-depth="0.06">
+<ellipse cx="32" cy="24" rx="15" ry="5" fill="none" stroke="#546c8a" stroke-width="1" />
+<polyline points="46.489 25.294 45.875 25.9 45.034 26.475 43.98 27.009 42.729 27.494 41.304 27.922 39.726 28.286 38.021 28.579 36.218 28.798 34.347 28.938 32.436 28.998 30.519 28.976 28.626 28.872 26.788 28.688 25.035 28.428 23.396 28.096" fill="none" stroke="#9cb7d1" stroke-width="1.2" />
+<polyline points="17.511 22.706 17.917 22.279 18.435 21.866 19.062 21.47 19.793 21.094 20.622 20.742 21.543 20.415 22.547 20.118 23.627 19.852 24.774 19.618 25.979 19.421 27.232 19.259 28.524 19.136 29.843 19.052 31.18 19.007 32.523 19.003" fill="none" stroke="#9cb7d1" stroke-width="1.2" />
+<circle cx="47" cy="24" r="1.5" fill="#9cb7d1" stroke="none" />
+<circle cx="17" cy="24" r="1" fill="#9cb7d1" stroke="none" />
+</g>
+      <ellipse cx="32" cy="24" rx="9" ry="9" fill="none" stroke="#dec08a" stroke-width="0.65" />
+      <ellipse cx="32" cy="24" rx="6" ry="6" fill="#dec08a" stroke="#dec08a" stroke-width="0.7" />
+      <g data-spin="7" data-phase="0" data-depth="0">
+<polyline points="41.969 28.649 41.526 29.5 41.011 30.309 40.426 31.071 39.778 31.778 39.071 32.426 38.309 33.011 37.5 33.526 36.649 33.969 35.762 34.337 34.847 34.625 33.91 34.833 32.959 34.958 32 35 31.041 34.958 30.09 34.833" fill="none" stroke="#dec08a" stroke-width="1.15" />
+<polyline points="22.219 21.921 22.493 20.899 22.874 19.911 23.357 18.97 23.937 18.085 24.608 17.266 25.361 16.522 26.188 15.862 27.081 15.294 28.029 14.822 29.021 14.454 30.046 14.193 31.094 14.041 32.151 14.001 33.207 14.073 34.25 14.256" fill="none" stroke="#dec08a" stroke-width="1.15" />
+</g>
+    </g>
+    <text x="19" y="145" font-size="15" fill="#d2deec">四重星环支撑恒星物质采集与能源输运。</text>
+    <text x="19" y="247" font-size="12" fill="#a9bccf">Shift 工程详情</text>
+    <text x="383" y="247" font-size="12" fill="#a9bccf">Ctrl 结构归属</text>
+  </g>
+  <g id="guixu" transform="translate(522 20)">
+    <path d="M13 0 H473 L486 13 V245 L473 258 H13 L0 245 V13 Z" fill="#141422" stroke="#b7a8e6" stroke-width="1.2"/>
+    <path d="M19 6 H154 M6 19 V56 M467 6 L480 19 V56 M19 252 H112 M379 252 H466 L480 238" fill="none" stroke="#b7a8e6" opacity=".54"/>
+    <path d="M18 116 H468 M18 230 H468" fill="none" stroke="#b7a8e6" opacity=".26"/>
+    <path d="M18 116 H105" stroke="#b7a8e6" stroke-width="2"/>
+    <text x="18" y="28" font-size="14" fill="#9fb2c5">寰宇联合集团 · 空想技术中心</text>
+    <text x="18" y="62" font-size="24" font-weight="700" fill="#edf4ff">归墟视界枢核</text>
+    <text x="19" y="83" font-size="12" fill="#a9bccf">GUIXU VISION CORE</text>
+    <text x="19" y="106" font-size="13" fill="#b7a8e6">ITC-GX-001 · 空想级巨构</text>
+    <g transform="translate(336 15) scale(2.05)">
+      <g data-spin="-3" data-phase="-13" data-depth="0.12">
+<ellipse cx="32" cy="24" rx="29" ry="15" fill="none" stroke="#546c8a" stroke-width="1" />
+<polyline points="60.012 27.882 58.825 29.7 57.199 31.424 55.16 33.027 52.743 34.482 49.987 35.766 46.936 36.858 43.641 37.738 40.156 38.395 36.537 38.815 32.843 38.994 29.137 38.927 25.476 38.616 21.923 38.065 18.535 37.285 15.366 36.287" fill="none" stroke="#b5a5ef" stroke-width="1.2" />
+<polyline points="3.988 20.118 4.772 18.837 5.774 17.598 6.987 16.409 8.4 15.282 10.003 14.225 11.782 13.246 13.723 12.354 15.811 11.555 18.029 10.855 20.359 10.262 22.782 9.778 25.279 9.408 27.83 9.156 30.415 9.022 33.012 9.009" fill="none" stroke="#b5a5ef" stroke-width="1.2" />
+<circle cx="61" cy="24" r="1.5" fill="#b5a5ef" stroke="none" />
+<circle cx="3" cy="24" r="1" fill="#b5a5ef" stroke="none" />
+</g>
+      <polyline points="10 29 30 18 54 19" fill="none" stroke="#9cb7d1" stroke-width="0.6" />
+      <ellipse cx="23" cy="25" rx="8" ry="8" fill="#101728" stroke="#b5a5ef" stroke-width="1" />
+      <ellipse cx="43" cy="23" rx="6" ry="6" fill="#d5e8ff" stroke="#9cb7d1" stroke-width="1.2" />
+      <polyline points="18.554 33.457 15.69 32.442 13.274 30.972 11.454 29.136 10.341 27.046 10.002 24.832 10.46 22.627 11.685 20.568 13.604 18.78 16.097 17.374 19.014 16.434 22.174 16.018 25.385 16.153 28.45 16.829 31.181 18.006" fill="none" stroke="#b5a5ef" stroke-width="1" />
+      <polyline points="53 23 52.228 24.541 50.03 25.845 46.746 26.709 42.884 27 39.039 26.673 35.807 25.779 33.685 24.455 33.003 22.907 33.865 21.373 36.138 20.091 39.471 19.257 43.349 19.002" fill="none" stroke="#8ed6ff" stroke-width="1" />
+    </g>
+    <text x="19" y="145" font-size="15" fill="#d2deec">协调跨维度模块化加工。</text>
+    <text x="19" y="169" font-size="15" fill="#d2deec">本机安装位、引擎扩展及技术授权来自工程档案。</text>
+    <text x="19" y="247" font-size="12" fill="#a9bccf">Shift 工程详情</text>
+    <text x="383" y="247" font-size="12" fill="#a9bccf">Ctrl 结构归属</text>
+  </g>
+  <g id="aetherphase" transform="translate(22 295)">
+    <path d="M13 0 H473 L486 13 V245 L473 258 H13 L0 245 V13 Z" fill="#122026" stroke="#a3e0d0" stroke-width="1.2"/>
+    <path d="M19 6 H154 M6 19 V56 M467 6 L480 19 V56 M19 252 H112 M379 252 H466 L480 238" fill="none" stroke="#a3e0d0" opacity=".54"/>
+    <path d="M18 116 H468 M18 230 H468" fill="none" stroke="#a3e0d0" opacity=".26"/>
+    <path d="M18 116 H105" stroke="#a3e0d0" stroke-width="2"/>
+    <text x="18" y="28" font-size="14" fill="#9fb2c5">寰宇联合集团 · 以太相工程</text>
+    <text x="18" y="62" font-size="24" font-weight="700" fill="#edf4ff">以太相引擎</text>
+    <text x="19" y="83" font-size="12" fill="#a9bccf">AETHEROPHASIC ENGINE</text>
+    <text x="19" y="106" font-size="13" fill="#a3e0d0">巨构主机 · 以太相跃迁</text>
+    <g transform="translate(336 15) scale(2.05)">
+      <polyline points="12 10 12 38" fill="none" stroke="#29545d" stroke-width="0.5" />
+      <polyline points="20 10 20 38" fill="none" stroke="#29545d" stroke-width="0.5" />
+      <polyline points="28 10 28 38" fill="none" stroke="#29545d" stroke-width="0.5" />
+      <polyline points="36 10 36 38" fill="none" stroke="#29545d" stroke-width="0.5" />
+      <polyline points="44 10 44 38" fill="none" stroke="#29545d" stroke-width="0.5" />
+      <polyline points="52 10 52 38" fill="none" stroke="#29545d" stroke-width="0.5" />
+      <polyline points="12 10 52 10" fill="none" stroke="#29545d" stroke-width="0.5" />
+      <polyline points="12 17 52 17" fill="none" stroke="#29545d" stroke-width="0.5" />
+      <polyline points="12 24 52 24" fill="none" stroke="#29545d" stroke-width="0.5" />
+      <polyline points="12 31 52 31" fill="none" stroke="#29545d" stroke-width="0.5" />
+      <polyline points="12 38 52 38" fill="none" stroke="#29545d" stroke-width="0.5" />
+      <polygon points="32 5 52 16 52 32 32 43 12 32 12 16" fill="none" stroke="#82dcce" stroke-width="1" />
+      <g data-spin="3" data-phase="0" data-depth="0.14">
+<polygon points="32 7 49 24 32 41 15 24" fill="none" stroke="#82dcce" stroke-width="1" />
+<polygon points="32 14 42 24 32 34 22 24" fill="none" stroke="#9cb7d1" stroke-width="1" />
+<polyline points="32 7 32 41" fill="none" stroke="#82dcce" stroke-width="0.8" />
+</g>
+      <g data-flow="10">
+<polyline points="12 16 32 25 52 16" fill="none" stroke="#82dcce" stroke-width="1" />
+<circle cx="32" cy="25" r="2" fill="#82dcce" stroke="none" />
+</g>
+    </g>
+    <text x="19" y="145" font-size="15" fill="#d2deec">成型后运行以太相跃迁配方。</text>
+    <text x="19" y="169" font-size="15" fill="#d2deec">工程详情提供已注册的结构与仓位条件。</text>
+    <text x="19" y="247" font-size="12" fill="#a9bccf">Shift 工程详情</text>
+    <text x="383" y="247" font-size="12" fill="#a9bccf">Ctrl 结构归属</text>
+  </g>
+  <g id="chaos_computation" transform="translate(522 295)">
+    <path d="M13 0 H473 L486 13 V245 L473 258 H13 L0 245 V13 Z" fill="#121b2b" stroke="#a5cdf2" stroke-width="1.2"/>
+    <path d="M19 6 H154 M6 19 V56 M467 6 L480 19 V56 M19 252 H112 M379 252 H466 L480 238" fill="none" stroke="#a5cdf2" opacity=".54"/>
+    <path d="M18 116 H468 M18 230 H468" fill="none" stroke="#a5cdf2" opacity=".26"/>
+    <path d="M18 116 H105" stroke="#a5cdf2" stroke-width="2"/>
+    <text x="18" y="28" font-size="14" fill="#9fb2c5">寰宇联合集团 · 空想技术中心</text>
+    <text x="18" y="62" font-size="24" font-weight="700" fill="#edf4ff">混沌演算主控制中枢</text>
+    <text x="19" y="83" font-size="12" fill="#a9bccf">CHAOS COMPUTATION CONTROLLER</text>
+    <text x="19" y="106" font-size="13" fill="#a5cdf2">空想级巨构 · 宇宙演算工程</text>
+    <g transform="translate(336 15) scale(2.05)">
+      <ellipse cx="32" cy="24" rx="30" ry="20" fill="none" stroke="#52647e" stroke-width=".65" />
+      <g data-spin="2" data-pivot-x="15" data-pivot-y="10" data-slide-x="-2" data-slide-y="-2">
+    <polygon points="9,12 18,5 23,9 13,16" fill="#8b7a55" stroke="#dec89d" stroke-width=".65" />
+    <polyline points="12,10 16,14 19,12 15,8" fill="none" stroke="#d2b982" stroke-width=".55" />
+  </g>
+      <g data-spin="-2" data-pivot-x="49" data-pivot-y="10" data-slide-x="2" data-slide-y="-2">
+    <polygon points="55,12 46,5 41,9 51,16" fill="#8b7a55" stroke="#dec89d" stroke-width=".65" />
+    <polyline points="52,10 48,14 45,12 49,8" fill="none" stroke="#d2b982" stroke-width=".55" />
+  </g>
+      <g data-spin="-2" data-pivot-x="15" data-pivot-y="38" data-slide-x="-2" data-slide-y="2">
+    <polygon points="9,36 18,43 23,39 13,32" fill="#8b7a55" stroke="#dec89d" stroke-width=".65" />
+    <polyline points="12,38 16,34 19,36 15,40" fill="none" stroke="#d2b982" stroke-width=".55" />
+  </g>
+      <g data-spin="2" data-pivot-x="49" data-pivot-y="38" data-slide-x="2" data-slide-y="2">
+    <polygon points="55,36 46,43 41,39 51,32" fill="#8b7a55" stroke="#dec89d" stroke-width=".65" />
+    <polyline points="52,38 48,34 45,36 49,40" fill="none" stroke="#d2b982" stroke-width=".55" />
+  </g>
+      <ellipse cx="32" cy="25.2" rx="27.6" ry="11" fill="none" stroke="#354963" stroke-width="2.7" />
+      <ellipse cx="32" cy="25" rx="21.2" ry="8.3" fill="none" stroke="#263d5b" stroke-width="2.5" />
+      <ellipse cx="32" cy="24.7" rx="14.7" ry="5.4" fill="none" stroke="#514b6c" stroke-width="2.2" />
+      <g data-axis=".40" data-spin="5" data-depth=".055">
+    <ellipse cx="32" cy="24" rx="27.5" ry="11" fill="none" stroke="#a4b8cf" stroke-width="1.65" />
+    <polyline points="58.6,26.8 56.4,29.1 52.8,31.2 47.5,33.1 41,34.4" fill="none" stroke="#eff1e8" stroke-width="1.15" />
+    <polyline points="5.4,21.2 7.6,18.9 11.2,16.8 16.5,14.9 23,13.6" fill="none" stroke="#dec28b" stroke-width="1.15" />
+    <polygon points="55.7,22.8 58.3,22 61.2,23.1 60.2,25.1 56.8,25.3" fill="#cabb95" stroke="#f4dcac" stroke-width=".65" />
+    <polygon points="8.3,25.2 5.7,26 2.8,24.9 3.8,22.9 7.2,22.7" fill="#cabb95" stroke="#f4dcac" stroke-width=".65" />
+  </g>
+      <g data-axis=".39" data-spin="-8" data-depth=".04">
+    <ellipse cx="32" cy="24" rx="21.3" ry="8.3" fill="none" stroke="#79a4c3" stroke-width="1.5" />
+    <polyline points="52.5,26.3 49.5,28.7 44.4,30.7 38.1,32" fill="none" stroke="#a4e8ff" stroke-width="1.05" />
+    <polyline points="11.5,21.7 14.5,19.3 19.6,17.3 25.9,16" fill="none" stroke="#a4e8ff" stroke-width="1.05" />
+    <circle cx="53" cy="24" r="1.15" fill="#c7f1ff" stroke="none" />
+    <circle cx="11" cy="24" r="1.15" fill="#c7f1ff" stroke="none" />
+  </g>
+      <g data-axis=".37" data-spin="12" data-depth=".04">
+    <ellipse cx="32" cy="24" rx="14.8" ry="5.5" fill="none" stroke="#ad9fec" stroke-width="1.5" />
+    <polyline points="45.9,25.9 42.6,27.9 37,29.2" fill="none" stroke="#e1d7ff" stroke-width="1.1" />
+    <polyline points="18.1,22.1 21.4,20.1 27,18.8" fill="none" stroke="#e1d7ff" stroke-width="1.1" />
+  </g>
+      <circle cx="32" cy="24" r="8" fill="#101a2d" stroke="#98abdc" stroke-width=".75" />
+      <g data-spin="3">
+    <polyline points="26,25 29,24 31,25 34,22 38,22" fill="none" stroke="#665e95" stroke-width=".6" />
+    <polyline points="28,28 31,27 35,28 38,26" fill="none" stroke="#5d799e" stroke-width=".55" />
+    <polyline points="26.5,22 27,20.3 29.1,19.5 30.7,20.2 29.9,21.8 28.1,22.4 27.9,21.3 29.3,20.7" fill="none" stroke="#c8bdf4" stroke-width=".72" />
+    <polyline points="32.4,27.9 34,26.6 35.9,26.5 37.5,27.2 36.5,28.7 34.4,29.3 34,28.5 35.4,27.7" fill="none" stroke="#b6e5fa" stroke-width=".7" />
+    <circle cx="35" cy="20" r=".73" fill="#dfccef" stroke="none" />
+    <circle cx="37.3" cy="23.5" r=".53" fill="#b6e5fa" stroke="none" />
+    <circle cx="30.4" cy="26.3" r=".62" fill="#e8d49f" stroke="none" />
+    <circle cx="27.2" cy="26.4" r=".47" fill="#b6e5fa" stroke="none" />
+    <circle cx="32" cy="18" r=".47" fill="#b6e5fa" stroke="none" />
+    <circle cx="30.5" cy="30" r=".48" fill="#e2ccff" stroke="none" />
+  </g>
+      <circle cx="16" cy="16" r="3.1" fill="#1c283a" stroke="#b1c4d4" stroke-width=".75" />
+      <circle cx="48" cy="16" r="3.1" fill="#1c283a" stroke="#b1c4d4" stroke-width=".75" />
+      <circle cx="16" cy="32" r="3.1" fill="#1c283a" stroke="#b1c4d4" stroke-width=".75" />
+      <circle cx="48" cy="32" r="3.1" fill="#1c283a" stroke="#b1c4d4" stroke-width=".75" />
+      <g data-spin="21" data-phase="25" data-pivot-x="16" data-pivot-y="16">
+    <ellipse cx="16" cy="16" rx="2.8" ry="1.15" fill="none" stroke="#e5cb98" stroke-width=".65" />
+    <ellipse cx="16" cy="16" rx="1" ry="2.6" fill="none" stroke="#80a5c8" stroke-width=".52" />
+    <circle cx="16" cy="16" r=".8" fill="#ffe4a4" stroke="none" />
+  </g>
+      <g data-spin="-17" data-phase="65" data-pivot-x="48" data-pivot-y="16">
+    <ellipse cx="48" cy="16" rx="2.8" ry="1.15" fill="none" stroke="#e5cb98" stroke-width=".65" />
+    <ellipse cx="48" cy="16" rx="1" ry="2.6" fill="none" stroke="#80a5c8" stroke-width=".52" />
+    <circle cx="48" cy="16" r=".8" fill="#ffe4a4" stroke="none" />
+  </g>
+      <g data-spin="-18" data-phase="100" data-pivot-x="16" data-pivot-y="32">
+    <ellipse cx="16" cy="32" rx="2.8" ry="1.15" fill="none" stroke="#e5cb98" stroke-width=".65" />
+    <ellipse cx="16" cy="32" rx="1" ry="2.6" fill="none" stroke="#80a5c8" stroke-width=".52" />
+    <circle cx="16" cy="32" r=".8" fill="#ffe4a4" stroke="none" />
+  </g>
+      <g data-spin="23" data-phase="135" data-pivot-x="48" data-pivot-y="32">
+    <ellipse cx="48" cy="32" rx="2.8" ry="1.15" fill="none" stroke="#e5cb98" stroke-width=".65" />
+    <ellipse cx="48" cy="32" rx="1" ry="2.6" fill="none" stroke="#80a5c8" stroke-width=".52" />
+    <circle cx="48" cy="32" r=".8" fill="#ffe4a4" stroke="none" />
+  </g>
+    </g>
+    <text x="19" y="145" font-size="15" fill="#d2deec">协调微缩宇宙能源网络、三重星环、戴森节点与壳体、</text>
+    <text x="19" y="169" font-size="15" fill="#d2deec">宇宙物质捕获及全域分布式算力集群。</text>
+    <text x="19" y="193" font-size="15" fill="#d2deec">万物皆可演算，未来仍由文明选择。</text>
+    <text x="19" y="247" font-size="12" fill="#a9bccf">Shift 工程详情</text>
+    <text x="383" y="247" font-size="12" fill="#a9bccf">Ctrl 结构归属</text>
+  </g>
+</svg>

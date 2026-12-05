@@ -4,12 +4,16 @@ package com.dishanhai.gt_shanhai.client.gui;
 import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame;
 import com.dishanhai.gt_shanhai.client.gui.primordial.PrimordialTooltip;
 import com.dishanhai.gt_shanhai.client.gui.starlifter.StarLifterTooltip;
+import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltipCatalog;
+import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltips;
 import com.dishanhai.gt_shanhai.client.branding.BrandClient;
 import com.dishanhai.gt_shanhai.client.guide.JeiKnowledgeContext;
 import com.dishanhai.gt_shanhai.client.guide.RecipeViewerKnowledgeContext;
 import com.dishanhai.gt_shanhai.client.renderer.HaloEndTooltipRenderer;
+import com.dishanhai.gt_shanhai.client.renderer.preview.AstralPalette;
 import com.dishanhai.gt_shanhai.common.branding.BrandRegistry;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity;
+import com.dishanhai.gt_shanhai.common.machine.chaos.ChaosDeviceBlock;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.dishanhai.gt_shanhai.client.ShanhaiJEIPlugin;
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
@@ -31,6 +35,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.BlockItem;
 import net.minecraftforge.client.event.RenderTooltipEvent;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -47,10 +52,18 @@ public final class ShanhaiTooltips {
     private ShanhaiTooltips() {}
 
     public static void gather(RenderTooltipEvent.GatherComponents event) {
-        var screen = Minecraft.getInstance().screen;
+        var client = Minecraft.getInstance();
+        if (!client.isRunning()) return;
+        var screen = client.screen;
         var stack = event.getItemStack();
         if (!applies(stack, screen)) return;
-        var theme = theme(stack, screen, event.getScreenWidth(), event.getScreenHeight());
+        var device = SeriesTooltipCatalog.device(stack);
+        var theme = device == null ? theme(stack, screen, event.getScreenWidth(), event.getScreenHeight())
+                : SeriesTooltips.material(device.style(), event.getScreenWidth(), event.getScreenHeight());
+        if (device != null) {
+            SeriesTooltips.compose(event, device, theme);
+            if (!ShanhaiUiClientConfig.SERIES_TOOLTIP.settings().themed()) return;
+        }
         int width = Math.min(theme.maximumWidth(), event.getScreenWidth() - 2 * TooltipSurface.SAFE_MARGIN)
                 - 2 * theme.padding();
         if (event.getMaxWidth() > 0) width = Math.min(width, event.getMaxWidth());
@@ -69,8 +82,14 @@ public final class ShanhaiTooltips {
         if (!engineeringRecipe && !emiRecipe && !applies(stack, screen)) return;
         int width = event.getScreenWidth(), height = event.getScreenHeight();
         boolean halo = HaloEndTooltipRenderer.shouldRender(stack);
+        var device = SeriesTooltipCatalog.device(stack);
+        if (device != null && !ShanhaiUiClientConfig.SERIES_TOOLTIP.settings().themed()) return;
         var theme = engineeringRecipe || emiRecipe ? material(TooltipTypes.ITEM, TooltipSurface.NEUTRAL_ACCENT, width, height)
-                : theme(stack, screen, width, height);
+                : device == null ? theme(stack, screen, width, height) : SeriesTooltips.material(device.style(), width, height);
+        if (device != null) {
+            if (SeriesTooltips.item(event, device, theme)) event.setCanceled(true);
+            return;
+        }
         var obstacles = exclusions(screen, width, height);
         var components = event.getComponents();
         if (!components.isEmpty() && !stack.isEmpty() && theme.cut() >= 5
@@ -127,6 +146,10 @@ public final class ShanhaiTooltips {
 
     private static TooltipTheme theme(ItemStack stack, Screen screen, int width, int height) {
         ResourceLocation id = stack.isEmpty() ? null : ForgeRegistries.ITEMS.getKey(stack.getItem());
+        if (stack.getItem() instanceof BlockItem item) {
+            var device = ChaosDeviceBlock.deviceOf(item.getBlock());
+            if (device != null) return material(TooltipTypes.TECHNOLOGY, device.family.color, width, height);
+        }
         boolean omega = PrimordialIdentity.ENGINE.equals(id) || stack.isEmpty() && OmegaFrame.owns(screen);
         var type = omega || StarLifterTooltip.hasDossier(stack) || HaloEndTooltipRenderer.shouldRender(stack) ? TooltipTypes.ARCHIVE
                 : stack.isEmpty() ? TooltipTypes.ACTION : TooltipTypes.ITEM;
@@ -137,26 +160,46 @@ public final class ShanhaiTooltips {
 
     public static TooltipTheme material(TooltipTypes.Type type, int accent, int width, int height) {
         Density density = TooltipTypes.density(List.of(type), ShanhaiUiClientConfig.tooltipDensity(), width, height);
+        if (accent == TooltipSurface.NEUTRAL_ACCENT) {
+            accent = type.equals(TooltipTypes.ARCHIVE) ? AstralPalette.MEMORIAL_GOLD
+                    : type.equals(TooltipTypes.TECHNOLOGY) ? AstralPalette.KNOWLEDGE_BLUE
+                    : AstralPalette.CIVILIZATION_SILVER;
+        }
         return TooltipTheme.material(density, accent, UiPreferences.configured().highContrast());
     }
 
     public static List<Rect> exclusions(Screen screen, int width, int height) {
         var emi = RecipeViewerKnowledgeContext.emiExclusions();
-        if (!(screen instanceof AbstractContainerScreen<?> container)) return emi;
-        int edge = container.getGuiLeft() + container.getXSize();
-        if (edge >= width) return emi;
-        if (ModList.get().isLoaded("jei") && JeiOverlay.visible()) {
-            var obstacles = new ArrayList<>(emi);
-            obstacles.add(new Rect(edge, 0, width - edge, height));
-            return obstacles;
-        }
-        return emi;
+        if (screen == null || !ModList.get().isLoaded("jei")) return emi;
+        var obstacles = new ArrayList<>(emi);
+        JeiOverlay.addExclusions(screen, width, height, obstacles);
+        return obstacles;
+    }
+
+    public static boolean hasJeiHover() {
+        return ModList.get().isLoaded("jei") && JeiOverlay.hasHover(Minecraft.getInstance().screen);
     }
 
     private static final class JeiOverlay {
-        private static boolean visible() {
+        private static boolean hasHover(Screen screen) {
             var runtime = ShanhaiJEIPlugin.getRuntime();
-            return runtime != null && runtime.getIngredientListOverlay().isListDisplayed();
+            if (runtime == null) return false;
+            var list = runtime.getIngredientListOverlay();
+            return screen instanceof mezz.jei.gui.recipes.RecipesGui
+                    || list.isListDisplayed() && list.getIngredientUnderMouse().isPresent()
+                    || runtime.getBookmarkOverlay().getIngredientUnderMouse().isPresent();
+        }
+
+        private static void addExclusions(Screen screen, int width, int height, List<Rect> obstacles) {
+            var runtime = ShanhaiJEIPlugin.getRuntime();
+            if (runtime == null) return;
+            runtime.getScreenHelper().getGuiExclusionAreas(screen).filter(java.util.Objects::nonNull)
+                    .filter(area -> area.getWidth() > 0 && area.getHeight() > 0)
+                    .forEach(area -> obstacles.add(new Rect(area.getX(), area.getY(), area.getWidth(), area.getHeight())));
+            if (screen instanceof AbstractContainerScreen<?> container && runtime.getIngredientListOverlay().isListDisplayed()) {
+                int edge = container.getGuiLeft() + container.getXSize();
+                if (edge < width) obstacles.add(new Rect(edge, 0, width - edge, height));
+            }
         }
     }
 
