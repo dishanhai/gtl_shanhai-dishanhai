@@ -3,7 +3,6 @@ package com.dishanhai.gt_shanhai.client.renderer.hostfx;
 // Author: dishanhai
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.preview.ShanhaiInstabilityGeometry;
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -61,7 +60,7 @@ public final class HostFxBeamRing {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getResourceManager() == null) return null;
         try {
-            return new ShaderInstance(mc.getResourceManager(), SHADER_ID, BEAM_RING_VERTEX_FORMAT);
+            return new HostFxAdditiveShader(mc.getResourceManager(), SHADER_ID, BEAM_RING_VERTEX_FORMAT);
         } catch (java.io.IOException error) {
             throw new IllegalStateException("吸積流 shader 無法建立：" + SHADER_ID, error);
         }
@@ -109,8 +108,6 @@ public final class HostFxBeamRing {
         markSkipped();
         ShaderInstance shader = shader();
         if (shader == null) return 0;
-        RenderSystem.enableBlend();
-        RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();

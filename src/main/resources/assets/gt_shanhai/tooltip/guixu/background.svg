@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<g data-spin="-4" data-phase="-24">
+<ellipse cx="32" cy="24" rx="29" ry="12" fill="none" stroke="#c5a8f8" stroke-width="0.7"/>
+<ellipse cx="32" cy="24" rx="26" ry="15" fill="none" stroke="#94aad7" stroke-width="0.6"/>
+</g>
+<g data-spin="3" data-phase="19">
+<ellipse cx="32" cy="24" rx="31" ry="15" fill="none" stroke="#66518f" stroke-width="1.2"/>
+</g>
+</svg>

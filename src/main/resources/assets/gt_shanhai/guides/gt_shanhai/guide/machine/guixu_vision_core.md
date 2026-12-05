@@ -57,7 +57,7 @@ item_ids:
 只有外环桁架带与站体上的 <ItemLink id="gtlcore:molecular_casing" />（符号 `A`）可以替换为仓室：
 - **电力仓室（能量双仓）**：同时接受**能源仓**（`INPUT_ENERGY`，供主机耗电配方使用）与**动力仓**（`OUTPUT_ENERGY`，供「视界能流抽取」发电输出使用）。
 - **常规物流仓室**：接受物品输入/输出总线（`IMPORT_ITEMS` / `EXPORT_ITEMS`）、流体输入/输出仓（`IMPORT_FLUIDS` / `EXPORT_FLUIDS`）。
-- **直装样板总成**：除常规 IO 仓外，结构额外支持直接嵌入 <ItemLink id="gtceu:me_pattern_buffer" />、<ItemLink id="gtladditions:me_super_pattern_buffer" />、<ItemLink id="gtceu:me_wildcard_pattern_buffer" /> 以及 <ItemLink id="gt_shanhai:recipe_type_pattern_buffer" />。
+- **样板总成接入**。在支持样板总成的仓位安装 <ItemLink id="gt_shanhai:recipe_type_pattern_buffer" />。默认启用山海样板限制，接入非星律样板总成或非星律样板代理会导致机器停工。右击控制器查看告警和红框定位。关闭 `recipe_type_pattern_buffer.requireStellarPatternBuffer` 并重启后，恢复此结构原有的样板兼容规则。
 
 ### 24 个本机模块槽位分布
 

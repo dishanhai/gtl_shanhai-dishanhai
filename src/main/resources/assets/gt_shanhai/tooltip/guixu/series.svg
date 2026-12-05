@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Guixu Series</title>
+<g data-spin="-3" data-phase="-13" data-depth="0.12">
+<ellipse cx="32" cy="24" rx="29" ry="15" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="60.012 27.882 58.825 29.7 57.199 31.424 55.16 33.027 52.743 34.482 49.987 35.766 46.936 36.858 43.641 37.738 40.156 38.395 36.537 38.815 32.843 38.994 29.137 38.927 25.476 38.616 21.923 38.065 18.535 37.285 15.366 36.287" fill="none" stroke="#b5a5ef" stroke-width="1.2"/>
+<polyline points="3.988 20.118 4.772 18.837 5.774 17.598 6.987 16.409 8.4 15.282 10.003 14.225 11.782 13.246 13.723 12.354 15.811 11.555 18.029 10.855 20.359 10.262 22.782 9.778 25.279 9.408 27.83 9.156 30.415 9.022 33.012 9.009" fill="none" stroke="#b5a5ef" stroke-width="1.2"/>
+<circle cx="61" cy="24" r="1.5" fill="#b5a5ef" stroke="none"/>
+<circle cx="3" cy="24" r="1" fill="#b5a5ef" stroke="none"/>
+</g>
+<polyline points="10 29 30 18 54 19" fill="none" stroke="#9cb7d1" stroke-width="0.6"/>
+<ellipse cx="23" cy="25" rx="8" ry="8" fill="#101728" stroke="#b5a5ef" stroke-width="1"/>
+<ellipse cx="43" cy="23" rx="6" ry="6" fill="#d5e8ff" stroke="#9cb7d1" stroke-width="1.2"/>
+<polyline points="18.554 33.457 15.69 32.442 13.274 30.972 11.454 29.136 10.341 27.046 10.002 24.832 10.46 22.627 11.685 20.568 13.604 18.78 16.097 17.374 19.014 16.434 22.174 16.018 25.385 16.153 28.45 16.829 31.181 18.006" fill="none" stroke="#b5a5ef" stroke-width="1"/>
+<polyline points="53 23 52.228 24.541 50.03 25.845 46.746 26.709 42.884 27 39.039 26.673 35.807 25.779 33.685 24.455 33.003 22.907 33.865 21.373 36.138 20.091 39.471 19.257 43.349 19.002" fill="none" stroke="#8ed6ff" stroke-width="1"/>
+</svg>

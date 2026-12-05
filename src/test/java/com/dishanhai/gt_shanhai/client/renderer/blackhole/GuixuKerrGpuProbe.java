@@ -1,7 +1,11 @@
 package com.dishanhai.gt_shanhai.client.renderer.blackhole;
 
+import com.dishanhai.gt_shanhai.client.renderer.VanillaSkyBlend;
 import com.dishanhai.gt_shanhai.config.KerrRenderConfig.Quality;
+import com.google.gson.JsonParser;
+import com.mojang.blaze3d.shaders.BlendMode;
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.renderer.ShaderInstance;
 
 import java.awt.image.BufferedImage;
 import java.io.BufferedWriter;
@@ -64,6 +68,10 @@ class GuixuKerrGpuProbe {
             initializePipeline("guixu_kerr_black_trace");
             Path output = Path.of(args.length == 0 ? "build/reports/kerr-gl" : args[0]);
             Files.createDirectories(output);
+            if (args.length == 2 && args[1].equals("sky-blend")) {
+                verifySkyBlend(output);
+                return;
+            }
             if (args.length == 2 && args[1].equals("archive-layers")) {
                 int layers = program("guixu_archive_present.vsh", "guixu_archive_present", false);
                 glUseProgram(layers);
@@ -596,23 +604,40 @@ class GuixuKerrGpuProbe {
     }
 
     private static void verifySkyBlend(Path output) throws Exception {
-        // Reproduce the shader declarations and the actual 1.20.1 BlendMode cache over two frames.
-        var traceBlend = net.minecraft.client.renderer.ShaderInstance.parseBlendNode(null);
-        var json = com.google.gson.JsonParser.parseString(Files.readString(SHADERS.resolve("guixu_blackhole.json"))).getAsJsonObject();
-        var lensBlend = net.minecraft.client.renderer.ShaderInstance.parseBlendNode(json.getAsJsonObject("blend"));
-        var vanilla = new com.mojang.blaze3d.shaders.BlendMode(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_FUNC_ADD);
-        traceBlend.apply();
-        lensBlend.apply();
-        com.mojang.blaze3d.systems.RenderSystem.blendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
-        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+        var vanilla = new BlendMode(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_FUNC_ADD);
+        boolean passed = true;
+        for (String shader : new String[]{"guixu_blackhole", "guixu_blackhole_legacy", "guixu_nebula", "shanhai_host_beam_ring"}) {
+            var json = JsonParser.parseString(Files.readString(SHADERS.resolve(shader + ".json"))).getAsJsonObject();
+            var guixuBlend = ShaderInstance.parseBlendNode(json.getAsJsonObject("blend"));
+            // Start with an opaque pass, then draw Guixu and the next frame's vanilla sky.
+            new BlendMode().apply();
+            guixuBlend.apply();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableBlend();
+            passed &= verifySkySprite(output, shader, vanilla, "sun", .48f, .63f, .84f, false);
+            passed &= verifySkySprite(output, shader, vanilla, "moon_phases", .10f, .13f, .22f, false);
+        }
+        for (String sprite : new String[]{"sun", "moon_phases"}) {
+            new BlendMode().apply();
+            new BlendMode(GL_SRC_ALPHA, GL_ONE, GL_FUNC_ADD).apply();
+            passed &= verifySkySprite(output, "sky-state-restore", vanilla, sprite, .48f, .63f, .84f, true);
+        }
+        if (!passed) throw new AssertionError("Guixu changed the sky behind the sun or moon");
+    }
+
+    private static boolean verifySkySprite(Path output, String shader, BlendMode vanilla, String name,
+                                           float r, float g, float b, boolean prepareSky) throws Exception {
         vanilla.apply(); // sky dome
-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
-        com.mojang.blaze3d.systems.RenderSystem.blendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO);
-        vanilla.apply(); // position_tex on the sun
+        RenderSystem.enableBlend();
+        if (prepareSky) VanillaSkyBlend.prepareCelestialSprites();
+        RenderSystem.blendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO);
+        vanilla.apply(); // position_tex on the sun and moon
         BufferedImage sprite;
-        try (var input = GuixuKerrGpuProbe.class.getResourceAsStream("/assets/minecraft/textures/environment/sun.png")) {
-            sprite = ImageIO.read(java.util.Objects.requireNonNull(input, "Minecraft sun texture"));
+        try (var input = GuixuKerrGpuProbe.class.getResourceAsStream("/assets/minecraft/textures/environment/" + name + ".png")) {
+            sprite = ImageIO.read(java.util.Objects.requireNonNull(input, name));
+        }
+        if (name.equals("moon_phases")) {
+            sprite = sprite.getSubimage(0, 0, sprite.getWidth() / 4, sprite.getHeight() / 2);
         }
         int sun = texture(sprite.getWidth(), sprite.getHeight(), GL_RGBA8, GL_LINEAR);
         ByteBuffer spriteData = BufferUtils.createByteBuffer(sprite.getWidth() * sprite.getHeight() * 4);
@@ -632,16 +657,17 @@ class GuixuKerrGpuProbe {
         set(composite, "uBgRect", 0, 0, W, H);
         set(composite, "uBgTexel", 1f / W, 1f / H);
         set(composite, "uStrength", 0);
-        glClearColor(.48f, .63f, .84f, 1);
+        glClearColor(r, g, b, 1);
         glClear(GL_COLOR_BUFFER_BIT);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         int corner = redAt(W / 8, H / 8), center = redAt(W / 2, H / 2);
-        ImageIO.write(readImage(), "PNG", output.resolve("day-sun.png").toFile());
+        ImageIO.write(readImage(), "PNG", output.resolve(shader + "-" + name + ".png").toFile());
         glDeleteTextures(new int[]{sun, air, ray});
-        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
-        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
-        System.out.println("Day sky behind opaque black sun texel: red=" + corner + " (expected 122)");
-        if (Math.abs(corner - 122) > 1 || center < 235) throw new AssertionError("Solar sprite on day sky");
+        RenderSystem.disableBlend();
+        RenderSystem.defaultBlendFunc();
+        int expected = Math.round(r * 255);
+        System.out.printf("%s / %s: sky red=%d (expected %d), sprite red=%d%n", shader, name, corner, expected, center);
+        return Math.abs(corner - expected) <= 1 && center > expected + 50;
     }
 
     private static void verifySchwarzschild() {

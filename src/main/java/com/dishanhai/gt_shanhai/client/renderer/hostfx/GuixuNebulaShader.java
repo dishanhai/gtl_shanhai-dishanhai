@@ -27,7 +27,7 @@ public final class GuixuNebulaShader {
     public static void register(RegisterShadersEvent event) {
         shader = null;
         try {
-            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+            event.registerShader(new HostFxAdditiveShader(event.getResourceProvider(),
                     new ResourceLocation(GTDishanhaiMod.MOD_ID, "guixu_nebula"), FORMAT),
                     loaded -> shader = loaded);
         } catch (java.io.IOException | RuntimeException error) {

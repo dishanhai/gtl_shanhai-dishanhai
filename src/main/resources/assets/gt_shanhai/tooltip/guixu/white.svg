@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Guixu White</title>
+<ellipse cx="32" cy="24" rx="8" ry="8" fill="#d5e8ff" stroke="#9cb7d1" stroke-width="1"/>
+<g data-spin="-3" data-phase="0" data-depth="0">
+<polyline points="43 24 52 24" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="39.778 31.778 46.142 38.142" fill="none" stroke="#8ed6ff" stroke-width="1"/>
+<polyline points="32 35 32 44" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="24.222 31.778 17.858 38.142" fill="none" stroke="#8ed6ff" stroke-width="1"/>
+<polyline points="21 24 12 24" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="24.222 16.222 17.858 9.858" fill="none" stroke="#8ed6ff" stroke-width="1"/>
+<polyline points="32 13 32 4" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="39.778 16.222 46.142 9.858" fill="none" stroke="#8ed6ff" stroke-width="1"/>
+</g>
+<g data-spin="3" data-phase="-23" data-depth="0.1">
+<ellipse cx="32" cy="24" rx="25" ry="7" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="56.148 25.812 55.125 26.66 53.723 27.465 51.966 28.213 49.882 28.892 47.506 29.491 44.876 30 42.035 30.411 39.031 30.717 35.911 30.914 32.727 30.997 29.531 30.966 26.376 30.821 23.313 30.564 20.392 30.2 17.661 29.734" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<polyline points="7.852 22.188 8.528 21.591 9.392 21.012 10.437 20.458 11.656 19.932 13.037 19.438 14.571 18.982 16.244 18.565 18.044 18.192 19.956 17.866 21.965 17.589 24.054 17.363 26.206 17.191 28.405 17.073 30.634 17.01 32.872 17.004" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<circle cx="57" cy="24" r="1.5" fill="#9cb7d1" stroke="none"/>
+<circle cx="7" cy="24" r="1" fill="#9cb7d1" stroke="none"/>
+</g>
+</svg>

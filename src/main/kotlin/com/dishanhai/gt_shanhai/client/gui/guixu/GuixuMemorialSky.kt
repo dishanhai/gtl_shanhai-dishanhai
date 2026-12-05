@@ -3,10 +3,11 @@ package com.dishanhai.gt_shanhai.client.gui.guixu
 
 import com.dishanhai.gt_shanhai.client.renderer.blackhole.GuixuArchiveOptics
 import com.dishanhai.gt_shanhai.client.renderer.blackhole.GuixuArchiveOptics.Body
+import com.dishanhai.gt_shanhai.client.renderer.preview.AstralScene
+import com.dishanhai.gt_shanhai.client.renderer.preview.ObservatorySky
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveDesign
 import com.dishanhai.sh_better_ui.client.api.ShBetterUiApi
 import net.minecraft.client.gui.GuiGraphics
-import kotlin.random.Random
 
 internal class GuixuMemorialSky : AutoCloseable {
     enum class Scene(val black: Body, val white: Body, val floor: Int) {
@@ -49,21 +50,12 @@ internal class GuixuMemorialSky : AutoCloseable {
         white = slide(white, frameBody(scene.white), step)
         floor = ShBetterUiApi.motion().lerpColor(floor, scene.floor, step)
         if (moving && active) time += frame.coerceAtMost(50f) / 1000.0
-        g.fillGradient(0, 0, width, height, GuixuArchiveTheme.SPACE, floor)
-        g.drawManaged {
-            val density = when (quality) { 0 -> 60; 1 -> 116; else -> stars.size }
-            val light = if (scene == Scene.MAP) .34f else .70f
-            for (index in 0 until density) {
-                val star = stars[index]
-                val x = (star.x * width).toInt()
-                val y = (star.y * height).toInt()
-                g.fill(x, y, x + 1, y + 1, ArchiveDesign.alpha(GuixuArchiveTheme.WHITE, light * star.light))
-            }
-        }
         val featured = scene == Scene.COVER || scene == Scene.BLACK || scene == Scene.WHITE
+        ObservatorySky.drawAstral(g, 0, 0, width, height, if (featured) AstralScene.HORIZON else AstralScene.MEMORIAL,
+            quality, time.toFloat(), dx / localWidth, dy / localHeight, if (scene == Scene.MAP) .68f else .37f)
         optics.render(g, width, height, quality, moving, active, time, black, white, alpha * brightness, halo, featured)
         g.fillGradient(0, 0, width, height / 5, 0xa0080b12.toInt(), 0x00080b12)
-        g.fillGradient(0, height * 4 / 5, width, height, 0x00080b12, 0xa0080b12.toInt())
+        g.fillGradient(0, height * 4 / 5, width, height, 0x00080b12, ArchiveDesign.alpha(floor, .65f))
     }
 
     override fun close() = optics.close()
@@ -76,11 +68,6 @@ internal class GuixuMemorialSky : AutoCloseable {
         if (kotlin.math.abs(to - from) < .0002f) to else from + (to - from) * amount
 
     companion object {
-        private data class Star(val x: Float, val y: Float, val light: Float)
-        private val stars = Random(392).let { random ->
-            List(176) { Star(random.nextFloat(), random.nextFloat(), .14f + random.nextFloat() * .52f) }
-        }
-
         fun grid(g: GuiGraphics, x: Int, y: Int, width: Int, height: Int, alpha: Float) {
             if (width < 10 || height < 10) return
             val color = ArchiveDesign.alpha(GuixuArchiveTheme.LINK, alpha * .20f)

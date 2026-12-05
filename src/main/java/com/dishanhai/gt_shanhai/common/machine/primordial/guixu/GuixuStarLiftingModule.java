@@ -10,20 +10,52 @@ import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 public final class GuixuStarLiftingModule extends PrimordialParallelProcessingModuleBase {
     private static final String TEXT = "gt_shanhai.machine.guixu_star_lifting_module.";
     private static final String CONSTRUCTION = "star_lifter_construction";
+    private static final String OWNER = "StellarResonanceOwner";
+    private UUID resonanceOwner;
 
     public GuixuStarLiftingModule(IMachineBlockEntity holder, Object... args) {
         super(holder, args);
+    }
+
+    @Override
+    public void onMachinePlaced(LivingEntity placer, ItemStack stack) {
+        super.onMachinePlaced(placer, stack);
+        if (placer instanceof ServerPlayer player) {
+            resonanceOwner = player.getUUID();
+            markDirty();
+        }
+    }
+
+    public UUID resonanceOwner() {
+        return resonanceOwner;
+    }
+
+    @Override
+    public void saveCustomPersistedData(CompoundTag tag, boolean forSyncing) {
+        super.saveCustomPersistedData(tag, forSyncing);
+        if (!forSyncing && resonanceOwner != null) tag.putUUID(OWNER, resonanceOwner);
+    }
+
+    @Override
+    public void loadCustomPersistedData(CompoundTag tag) {
+        super.loadCustomPersistedData(tag);
+        resonanceOwner = tag.hasUUID(OWNER) ? tag.getUUID(OWNER) : null;
     }
 
     @Override

@@ -1,5 +1,5 @@
 {
-  "blend": { "func": "add", "srcrgb": "srcalpha", "dstrgb": "1" },
+  "blend": { "func": "add", "srcrgb": "srcalpha", "dstrgb": "1-srcalpha" },
   "vertex": "gt_shanhai:guixu_nebula",
   "fragment": "gt_shanhai:guixu_nebula",
   "attributes": [ "Position", "UV0", "Color", "Normal" ],

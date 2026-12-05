@@ -3,7 +3,8 @@ package com.dishanhai.gt_shanhai.client.gui.guixu
 
 import com.dishanhai.gt_shanhai.client.gui.guixu.GuixuMaterials.Type
 import com.dishanhai.gt_shanhai.client.gui.guixu.GuixuMaterials.TypeStyle
-import com.dishanhai.gt_shanhai.client.gui.ShanhaiTooltips
+import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltipCatalog
+import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltips
 import com.dishanhai.gt_shanhai.common.heat.ShanhaiHeatGate
 import com.dishanhai.gt_shanhai.common.heat.ShanhaiHeatGate.Requirement
 import com.dishanhai.gt_shanhai.common.heat.ShanhaiHeatSources
@@ -126,7 +127,7 @@ internal class GuixuMountPage(private val host: GuixuVisionCoreMachine, storage:
             val candidate = gui?.entityPlayer?.containerMenu?.carried ?: ItemStack.EMPTY
             val comparison = compareMount(host.getExtraMountStack(index), candidate)
             if (comparison.isNotEmpty()) {
-                ShanhaiTooltips.renderLines(g, font, comparison.map(Component::getVisualOrderText), mx, my, TooltipTypes.VALUE)
+                SeriesTooltips.component(g, font, comparison, mx, my, SeriesTooltipCatalog.GUIXU, TooltipTypes.VALUE)
                 return
             }
         }
@@ -142,7 +143,8 @@ internal class GuixuMountPage(private val host: GuixuVisionCoreMachine, storage:
             in 18 + cardHeight until sizeHeight -> listOf(scope, rule)
             else -> return
         }
-        gui?.modularUIGui?.setHoverTooltip(lines, ItemStack.EMPTY, font, null)
+        SeriesTooltips.component(g, font, lines, mx, my, SeriesTooltipCatalog.GUIXU,
+            if (reading.warning) TooltipTypes.DIAGNOSTIC else TooltipTypes.ACTION)
     }
 
     private fun compareMount(installed: ItemStack, candidate: ItemStack): List<Component> {

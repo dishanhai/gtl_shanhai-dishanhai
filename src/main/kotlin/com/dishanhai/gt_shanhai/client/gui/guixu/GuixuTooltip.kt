@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.gui.guixu
 
+import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltipInput
 import com.dishanhai.gt_shanhai.common.branding.BrandRegistry
 import com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuArchiveReadouts as Readouts
@@ -8,7 +9,6 @@ import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuContainment
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuRecipeMath
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreMachine
 import net.minecraft.ChatFormatting
-import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import net.minecraftforge.api.distmarker.Dist
 import net.minecraftforge.event.entity.player.ItemTooltipEvent
@@ -21,7 +21,7 @@ object GuixuTooltip {
     @JvmStatic @SubscribeEvent
     fun append(event: ItemTooltipEvent) {
         val archive = EngineeringCatalog.archive(ForgeRegistries.ITEMS.getKey(event.itemStack.item)) ?: return
-        val full = Screen.hasShiftDown()
+        val full = SeriesTooltipInput.details()
         val lines = event.toolTip
         fun line(key: String, vararg args: Any) {
             lines.add(Readouts.text(key, *args).copy().withStyle(ChatFormatting.GRAY))
@@ -30,10 +30,11 @@ object GuixuTooltip {
         archive.quote?.let { lines.add(Component.translatable(it).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC)) }
         when (archive.classification) {
             "core" -> {
+                lines.add(Component.translatable("gt_shanhai.multiblock.guixu_vision_core.tooltip.1"))
                 line("capacity", Readouts.localSlots, Readouts.remoteSlots, Readouts.localSlots + Readouts.remoteSlots)
-                line("yield", GuixuVisionCoreMachine.PRODUCTION_BONUS_EXTRA, Readouts.baseYield, Readouts.matterYield)
-                line("mounts", Readouts.mountSlots)
                 if (full) {
+                    line("mounts", Readouts.mountSlots)
+                    line("yield", GuixuVisionCoreMachine.PRODUCTION_BONUS_EXTRA, Readouts.baseYield, Readouts.matterYield)
                     line("echo_capacity", GuixuVisionCoreMachine.SNAP_SLOTS)
                     line("matter_power", Readouts.matterMaximum, Readouts.decimal(GuixuRecipeMath.reductionFactor(Readouts.matterMaximum)))
                     line("rewrite")
@@ -68,14 +69,11 @@ object GuixuTooltip {
                 }
             }
         }
-        lines.add(Component.literal(archive.id).withStyle(ChatFormatting.DARK_AQUA))
+        lines.add(Readouts.text("code", archive.id).copy().withStyle(ChatFormatting.DARK_AQUA))
         lines.add(Readouts.text("manufactured", Component.translatable(EngineeringCatalog.organization(archive.manufacturer).textKey)))
         val provider = requireNotNull(BrandRegistry.find(archive.technologyProvider))
         lines.add(Readouts.text("licensed", BrandRegistry.GROUP.label(), provider.label()))
-        if (!full && archive.classification in expanded) line("shift")
         // KnowledgeHints owns the configured key and the multiple-index indicator.
     }
-
-    private val expanded = setOf("core", "containment", "link")
 }
 
