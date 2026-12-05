@@ -1,0 +1,43 @@
+{
+  "full_blocks": 149762,
+  "samples": 118,
+  "packs": [
+    {
+      "name": "chaos-orbital-static-textures.zip",
+      "loaded": true
+    },
+    {
+      "name": "chaos-orbital-builder-assets.zip",
+      "loaded": true
+    }
+  ],
+  "motion_samples": 5,
+  "motion_pixels_above_rgb_delta_2": 1420,
+  "all_silhouettes_stable": true,
+  "builder_pack_sha256": "617a6781e4cb366e67e91b5c2d5131866556d4be1c9b7840a751307e7169a373",
+  "changed_textures": [
+    "assets/gt_shanhai/textures/block/chaos/armor.png",
+    "assets/gt_shanhai/textures/block/chaos/ceramic.png",
+    "assets/gt_shanhai/textures/block/chaos/deck.png",
+    "assets/gt_shanhai/textures/block/chaos/shell_frame.png"
+  ],
+  "checks": {
+    "base": 165,
+    "masks": 54,
+    "models": 245,
+    "exact_duplicate_groups": [],
+    "mask_assignments": 146,
+    "animated_sprites": 51,
+    "animated_frames": 273,
+    "animated_model_faces": 394,
+    "shared_first_frame_groups": [
+      [
+        "data_bus_terminal_emissive",
+        "logic_north_emissive",
+        "matrix_side_0_emissive"
+      ]
+    ],
+    "connectivity_and_uv_cases": 3672
+  },
+  "minecraft_scene_version": "1.20.1"
+}

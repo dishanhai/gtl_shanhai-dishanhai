@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Capture</title>
+<ellipse cx="13" cy="24" rx="5" ry="17" fill="none" stroke="#b5a5ef" stroke-width="1"/>
+<ellipse cx="24" cy="24" rx="4.5" ry="13.2" fill="none" stroke="#b5a5ef" stroke-width="1"/>
+<ellipse cx="35" cy="24" rx="4" ry="9.4" fill="none" stroke="#b5a5ef" stroke-width="1"/>
+<ellipse cx="46" cy="24" rx="3.5" ry="5.600000000000001" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="8 10 22 16 37 21 55 24" fill="none" stroke="#546c8a" stroke-width="0.7"/>
+<polyline points="8 38 22 32 37 27 55 24" fill="none" stroke="#546c8a" stroke-width="0.7"/>
+<g data-flow="11">
+<circle cx="8" cy="11" r="1.3" fill="#b5a5ef" stroke="none"/>
+<circle cx="17" cy="14" r="1.3" fill="#b5a5ef" stroke="none"/>
+<circle cx="26" cy="18" r="1.3" fill="#b5a5ef" stroke="none"/>
+<circle cx="35" cy="21" r="1.3" fill="#b5a5ef" stroke="none"/>
+<circle cx="44" cy="23" r="1.3" fill="#b5a5ef" stroke="none"/>
+<circle cx="54" cy="24" r="1.3" fill="#b5a5ef" stroke="none"/>
+</g>
+</svg>

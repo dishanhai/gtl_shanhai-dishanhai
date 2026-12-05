@@ -1,0 +1,88 @@
+{
+  "seed": 439661,
+  "size": [
+    800,
+    600
+  ],
+  "modes": {
+    "A V3 LDR": "v3-ldr",
+    "B V4 LDR": "v4-ldr",
+    "C V3 HDR": "v3-hdr",
+    "D V4 HDR": "v4-hdr",
+    "V4 + Bloom": "v4-bloom"
+  },
+  "scenes": [
+    [
+      "01 Front",
+      "01-front.png"
+    ],
+    [
+      "02 Oblique",
+      "02-oblique.png"
+    ],
+    [
+      "03 Wide interior",
+      "04-inside-wide.png"
+    ],
+    [
+      "04 Spiral face",
+      "galaxy-tilt-00.png"
+    ],
+    [
+      "05 Spiral edge",
+      "galaxy-tilt-17.png"
+    ],
+    [
+      "06 Filaments",
+      "06-cosmic-filaments.png"
+    ],
+    [
+      "06b Void",
+      "07-cosmic-void.png"
+    ],
+    [
+      "07 Boundary",
+      "08-boundary.png"
+    ],
+    [
+      "08 Extraction",
+      "11-energy-extraction.png"
+    ],
+    [
+      "09 Rings",
+      "12-star-rings.png"
+    ],
+    [
+      "10 Dyson node",
+      "installation/04-dyson-node.png"
+    ],
+    [
+      "11 Dyson shell",
+      "installation/05-dyson-shell.png"
+    ],
+    [
+      "12 Capture",
+      "14-capture.png"
+    ],
+    [
+      "13 Compute",
+      "15-compute.png"
+    ],
+    [
+      "14 Distant site",
+      "installation/10-all-effects-far-no-micro-particles.png"
+    ],
+    [
+      "15 Installation effects",
+      "16-running-isometric.png"
+    ],
+    [
+      "16 Ordinary quality",
+      "quality-2.png"
+    ],
+    [
+      "16b Highest quality",
+      "quality-0.png"
+    ]
+  ]
+}

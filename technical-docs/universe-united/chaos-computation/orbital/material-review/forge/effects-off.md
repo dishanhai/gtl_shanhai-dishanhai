@@ -1,0 +1,23 @@
+# Forge screenshot states
+
+- `[16:24:11] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#49: [ORBITAL-MATERIAL] formed`
+- `[16:24:11] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#85: [ORBITAL-MATERIAL] state extraction`
+- `[16:24:11] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#85: [ORBITAL-MATERIAL] state dyson_sync`
+- `[16:24:12] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#85: [ORBITAL-MATERIAL] state dormant`
+- `[16:24:14] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#36: [ORBITAL-MATERIAL] capture dormant-far (dormant)`
+- `[16:24:21] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#36: [ORBITAL-MATERIAL] capture dormant-medium (dormant)`
+- `[16:24:28] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#36: [ORBITAL-MATERIAL] capture dormant-near (dormant)`
+- `[16:24:35] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#36: [ORBITAL-MATERIAL] capture dormant-cluster (dormant)`
+- `[16:24:40] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#85: [ORBITAL-MATERIAL] state initializing`
+- `[16:24:41] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#85: [ORBITAL-MATERIAL] state confinement`
+- `[16:24:42] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#85: [ORBITAL-MATERIAL] state extraction`
+- `[16:24:43] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#85: [ORBITAL-MATERIAL] state dyson_sync`
+- `[16:24:44] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#85: [ORBITAL-MATERIAL] state causal_sync`
+- `[16:24:45] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#85: [ORBITAL-MATERIAL] state computation_sync`
+- `[16:24:46] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#85: [ORBITAL-MATERIAL] state expansion_sync`
+- `[16:24:47] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#85: [ORBITAL-MATERIAL] state cluster_sync`
+- `[16:24:48] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#85: [ORBITAL-MATERIAL] state limit`
+- `[16:24:49] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#36: [ORBITAL-MATERIAL] capture active-near (limit)`
+- `[16:24:54] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#36: [ORBITAL-MATERIAL] capture active-medium (limit)`
+- `[16:25:02] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#36: [ORBITAL-MATERIAL] capture active-far (limit)`
+- `[16:25:09] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#80: [ORBITAL-MATERIAL] COMPLETE`

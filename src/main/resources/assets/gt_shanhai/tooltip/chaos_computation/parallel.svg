@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Parallel</title>
+<polygon points="16 9 22 19 21 29 16 36 10 29 10 18" fill="#101728" stroke="#9cb7d1" stroke-width="1"/>
+<g data-flow="6">
+<polygon points="16 10 18 23 16 34 12 25" fill="#8ed6ff" stroke="#8ed6ff" stroke-width="0.6"/>
+</g>
+<polyline points="10 19 18 23 22 19" fill="none" stroke="#9cb7d1" stroke-width="0.65"/>
+<polygon points="32 9 38 19 37 29 32 36 26 29 26 18" fill="#101728" stroke="#9cb7d1" stroke-width="1"/>
+<g data-flow="9">
+<polygon points="32 10 34 23 32 34 28 25" fill="#b5a5ef" stroke="#b5a5ef" stroke-width="0.6"/>
+</g>
+<polyline points="26 19 34 23 38 19" fill="none" stroke="#9cb7d1" stroke-width="0.65"/>
+<polygon points="48 9 54 19 53 29 48 36 42 29 42 18" fill="#101728" stroke="#9cb7d1" stroke-width="1"/>
+<g data-flow="12">
+<polygon points="48 10 50 23 48 34 44 25" fill="#8ed6ff" stroke="#8ed6ff" stroke-width="0.6"/>
+</g>
+<polyline points="42 19 50 23 54 19" fill="none" stroke="#9cb7d1" stroke-width="0.65"/>
+</svg>

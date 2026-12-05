@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Ring Joint</title>
+<polyline points="37.406 7.371 41.936 8.29 46.135 9.732 49.864 11.648 52.999 13.976 55.435 16.637 57.09 19.543 57.911 22.597 57.87 25.698 56.968 28.743 55.234 31.63 52.728 34.262 49.532 36.554 45.752 38.427 41.515 39.821 36.961 40.688" fill="none" stroke="#9cb7d1" stroke-width="2"/>
+<polyline points="27.039 40.688 22.485 39.821 18.248 38.427 14.468 36.554 11.272 34.262 8.766 31.63 7.032 28.743 6.13 25.698 6.089 22.597 6.91 19.543 8.565 16.637 11.001 13.976 14.136 11.648 17.865 9.732 22.064 8.29 26.594 7.371" fill="none" stroke="#9cb7d1" stroke-width="2"/>
+<rect x="27" y="4" width="10" height="8" fill="#101728" stroke="#9cb7d1" stroke-width="1"/>
+<rect x="27" y="36" width="10" height="8" fill="#101728" stroke="#9cb7d1" stroke-width="1"/>
+<g data-spin="27" data-axis=".65">
+<circle cx="55" cy="24" r="1.5" fill="#8ed6ff" stroke="none"/>
+<circle cx="9" cy="24" r="1.5" fill="#8ed6ff" stroke="none"/>
+</g>
+</svg>

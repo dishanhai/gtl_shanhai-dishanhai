@@ -1,0 +1,1304 @@
+{
+  "alloy": [
+    0,
+    0,
+    16,
+    16
+  ],
+  "armor": [
+    16,
+    0,
+    16,
+    16
+  ],
+  "beam": [
+    32,
+    0,
+    16,
+    16
+  ],
+  "capture_down": [
+    48,
+    0,
+    16,
+    16
+  ],
+  "capture_east": [
+    64,
+    0,
+    16,
+    16
+  ],
+  "capture_north": [
+    80,
+    0,
+    16,
+    16
+  ],
+  "capture_north_emissive": [
+    96,
+    0,
+    16,
+    16
+  ],
+  "capture_south": [
+    112,
+    0,
+    16,
+    16
+  ],
+  "capture_south_emissive": [
+    128,
+    0,
+    16,
+    16
+  ],
+  "capture_up": [
+    144,
+    0,
+    16,
+    16
+  ],
+  "capture_west": [
+    160,
+    0,
+    16,
+    16
+  ],
+  "ceramic": [
+    176,
+    0,
+    16,
+    16
+  ],
+  "confinement_east": [
+    192,
+    0,
+    16,
+    16
+  ],
+  "confinement_north": [
+    208,
+    0,
+    16,
+    16
+  ],
+  "confinement_north_emissive": [
+    224,
+    0,
+    16,
+    16
+  ],
+  "confinement_up": [
+    240,
+    0,
+    16,
+    16
+  ],
+  "confinement_west": [
+    0,
+    16,
+    16,
+    16
+  ],
+  "controller_down": [
+    16,
+    16,
+    16,
+    16
+  ],
+  "controller_east": [
+    32,
+    16,
+    16,
+    16
+  ],
+  "controller_east_emissive": [
+    48,
+    16,
+    16,
+    16
+  ],
+  "controller_north": [
+    64,
+    16,
+    16,
+    16
+  ],
+  "controller_north_emissive": [
+    80,
+    16,
+    16,
+    16
+  ],
+  "controller_south": [
+    96,
+    16,
+    16,
+    16
+  ],
+  "controller_south_emissive": [
+    112,
+    16,
+    16,
+    16
+  ],
+  "controller_up": [
+    128,
+    16,
+    16,
+    16
+  ],
+  "controller_west": [
+    144,
+    16,
+    16,
+    16
+  ],
+  "converter_down": [
+    160,
+    16,
+    16,
+    16
+  ],
+  "converter_down_emissive": [
+    176,
+    16,
+    16,
+    16
+  ],
+  "converter_east": [
+    192,
+    16,
+    16,
+    16
+  ],
+  "converter_east_emissive": [
+    208,
+    16,
+    16,
+    16
+  ],
+  "converter_north": [
+    224,
+    16,
+    16,
+    16
+  ],
+  "converter_north_emissive": [
+    240,
+    16,
+    16,
+    16
+  ],
+  "converter_south": [
+    0,
+    32,
+    16,
+    16
+  ],
+  "converter_south_emissive": [
+    16,
+    32,
+    16,
+    16
+  ],
+  "converter_up": [
+    32,
+    32,
+    16,
+    16
+  ],
+  "converter_up_emissive": [
+    48,
+    32,
+    16,
+    16
+  ],
+  "converter_west": [
+    64,
+    32,
+    16,
+    16
+  ],
+  "converter_west_emissive": [
+    80,
+    32,
+    16,
+    16
+  ],
+  "data_bus_adapter": [
+    96,
+    32,
+    16,
+    16
+  ],
+  "data_bus_housing": [
+    112,
+    32,
+    16,
+    16
+  ],
+  "data_bus_rail_u": [
+    128,
+    32,
+    16,
+    16
+  ],
+  "data_bus_rail_u_emissive": [
+    144,
+    32,
+    16,
+    16
+  ],
+  "data_bus_rail_v": [
+    160,
+    32,
+    16,
+    16
+  ],
+  "data_bus_rail_v_emissive": [
+    176,
+    32,
+    16,
+    16
+  ],
+  "data_bus_sealed": [
+    192,
+    32,
+    16,
+    16
+  ],
+  "data_bus_terminal": [
+    208,
+    32,
+    16,
+    16
+  ],
+  "deck": [
+    224,
+    32,
+    16,
+    16
+  ],
+  "decomposer_down": [
+    240,
+    32,
+    16,
+    16
+  ],
+  "decomposer_east": [
+    0,
+    48,
+    16,
+    16
+  ],
+  "decomposer_north": [
+    16,
+    48,
+    16,
+    16
+  ],
+  "decomposer_north_emissive": [
+    32,
+    48,
+    16,
+    16
+  ],
+  "decomposer_south": [
+    48,
+    48,
+    16,
+    16
+  ],
+  "decomposer_south_emissive": [
+    64,
+    48,
+    16,
+    16
+  ],
+  "decomposer_up": [
+    80,
+    48,
+    16,
+    16
+  ],
+  "decomposer_west": [
+    96,
+    48,
+    16,
+    16
+  ],
+  "exchange": [
+    112,
+    48,
+    16,
+    16
+  ],
+  "exchange_emissive": [
+    128,
+    48,
+    16,
+    16
+  ],
+  "extractor_down": [
+    144,
+    48,
+    16,
+    16
+  ],
+  "extractor_down_emissive": [
+    160,
+    48,
+    16,
+    16
+  ],
+  "extractor_east": [
+    176,
+    48,
+    16,
+    16
+  ],
+  "extractor_east_emissive": [
+    192,
+    48,
+    16,
+    16
+  ],
+  "extractor_north": [
+    208,
+    48,
+    16,
+    16
+  ],
+  "extractor_north_emissive": [
+    224,
+    48,
+    16,
+    16
+  ],
+  "extractor_south": [
+    240,
+    48,
+    16,
+    16
+  ],
+  "extractor_south_emissive": [
+    0,
+    64,
+    16,
+    16
+  ],
+  "extractor_up": [
+    16,
+    64,
+    16,
+    16
+  ],
+  "extractor_up_emissive": [
+    32,
+    64,
+    16,
+    16
+  ],
+  "extractor_west": [
+    48,
+    64,
+    16,
+    16
+  ],
+  "extractor_west_emissive": [
+    64,
+    64,
+    16,
+    16
+  ],
+  "heat_sink": [
+    80,
+    64,
+    16,
+    16
+  ],
+  "logic_down": [
+    96,
+    64,
+    16,
+    16
+  ],
+  "logic_east": [
+    112,
+    64,
+    16,
+    16
+  ],
+  "logic_north": [
+    128,
+    64,
+    16,
+    16
+  ],
+  "logic_south": [
+    144,
+    64,
+    16,
+    16
+  ],
+  "logic_up": [
+    160,
+    64,
+    16,
+    16
+  ],
+  "logic_west": [
+    176,
+    64,
+    16,
+    16
+  ],
+  "matrix_bottom_0": [
+    192,
+    64,
+    16,
+    16
+  ],
+  "matrix_bottom_1": [
+    208,
+    64,
+    16,
+    16
+  ],
+  "matrix_bottom_2": [
+    224,
+    64,
+    16,
+    16
+  ],
+  "matrix_bottom_3": [
+    240,
+    64,
+    16,
+    16
+  ],
+  "matrix_bottom_4": [
+    0,
+    80,
+    16,
+    16
+  ],
+  "matrix_bottom_5": [
+    16,
+    80,
+    16,
+    16
+  ],
+  "matrix_bottom_6": [
+    32,
+    80,
+    16,
+    16
+  ],
+  "matrix_bottom_7": [
+    48,
+    80,
+    16,
+    16
+  ],
+  "matrix_bottom_8": [
+    64,
+    80,
+    16,
+    16
+  ],
+  "matrix_bottom_9": [
+    80,
+    80,
+    16,
+    16
+  ],
+  "matrix_bottom_a": [
+    96,
+    80,
+    16,
+    16
+  ],
+  "matrix_bottom_b": [
+    112,
+    80,
+    16,
+    16
+  ],
+  "matrix_bottom_c": [
+    128,
+    80,
+    16,
+    16
+  ],
+  "matrix_bottom_d": [
+    144,
+    80,
+    16,
+    16
+  ],
+  "matrix_bottom_e": [
+    160,
+    80,
+    16,
+    16
+  ],
+  "matrix_bottom_f": [
+    176,
+    80,
+    16,
+    16
+  ],
+  "matrix_maintenance_0": [
+    192,
+    80,
+    16,
+    16
+  ],
+  "matrix_maintenance_1": [
+    208,
+    80,
+    16,
+    16
+  ],
+  "matrix_maintenance_2": [
+    224,
+    80,
+    16,
+    16
+  ],
+  "matrix_maintenance_3": [
+    240,
+    80,
+    16,
+    16
+  ],
+  "matrix_maintenance_4": [
+    0,
+    96,
+    16,
+    16
+  ],
+  "matrix_maintenance_5": [
+    16,
+    96,
+    16,
+    16
+  ],
+  "matrix_maintenance_6": [
+    32,
+    96,
+    16,
+    16
+  ],
+  "matrix_maintenance_7": [
+    48,
+    96,
+    16,
+    16
+  ],
+  "matrix_maintenance_8": [
+    64,
+    96,
+    16,
+    16
+  ],
+  "matrix_maintenance_9": [
+    80,
+    96,
+    16,
+    16
+  ],
+  "matrix_maintenance_a": [
+    96,
+    96,
+    16,
+    16
+  ],
+  "matrix_maintenance_b": [
+    112,
+    96,
+    16,
+    16
+  ],
+  "matrix_maintenance_c": [
+    128,
+    96,
+    16,
+    16
+  ],
+  "matrix_maintenance_d": [
+    144,
+    96,
+    16,
+    16
+  ],
+  "matrix_maintenance_e": [
+    160,
+    96,
+    16,
+    16
+  ],
+  "matrix_maintenance_f": [
+    176,
+    96,
+    16,
+    16
+  ],
+  "matrix_side_0": [
+    192,
+    96,
+    16,
+    16
+  ],
+  "matrix_side_0_emissive": [
+    208,
+    96,
+    16,
+    16
+  ],
+  "matrix_side_1": [
+    224,
+    96,
+    16,
+    16
+  ],
+  "matrix_side_1_emissive": [
+    240,
+    96,
+    16,
+    16
+  ],
+  "matrix_side_2": [
+    0,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_2_emissive": [
+    16,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_3": [
+    32,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_3_emissive": [
+    48,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_4": [
+    64,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_4_emissive": [
+    80,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_5": [
+    96,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_5_emissive": [
+    112,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_6": [
+    128,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_6_emissive": [
+    144,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_7": [
+    160,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_7_emissive": [
+    176,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_8": [
+    192,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_8_emissive": [
+    208,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_9": [
+    224,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_9_emissive": [
+    240,
+    112,
+    16,
+    16
+  ],
+  "matrix_side_a": [
+    0,
+    128,
+    16,
+    16
+  ],
+  "matrix_side_a_emissive": [
+    16,
+    128,
+    16,
+    16
+  ],
+  "matrix_side_b": [
+    32,
+    128,
+    16,
+    16
+  ],
+  "matrix_side_b_emissive": [
+    48,
+    128,
+    16,
+    16
+  ],
+  "matrix_side_c": [
+    64,
+    128,
+    16,
+    16
+  ],
+  "matrix_side_c_emissive": [
+    80,
+    128,
+    16,
+    16
+  ],
+  "matrix_side_d": [
+    96,
+    128,
+    16,
+    16
+  ],
+  "matrix_side_d_emissive": [
+    112,
+    128,
+    16,
+    16
+  ],
+  "matrix_side_e": [
+    128,
+    128,
+    16,
+    16
+  ],
+  "matrix_side_e_emissive": [
+    144,
+    128,
+    16,
+    16
+  ],
+  "matrix_side_f": [
+    160,
+    128,
+    16,
+    16
+  ],
+  "matrix_side_f_emissive": [
+    176,
+    128,
+    16,
+    16
+  ],
+  "matrix_top_0": [
+    192,
+    128,
+    16,
+    16
+  ],
+  "matrix_top_1": [
+    208,
+    128,
+    16,
+    16
+  ],
+  "matrix_top_2": [
+    224,
+    128,
+    16,
+    16
+  ],
+  "matrix_top_3": [
+    240,
+    128,
+    16,
+    16
+  ],
+  "matrix_top_4": [
+    0,
+    144,
+    16,
+    16
+  ],
+  "matrix_top_5": [
+    16,
+    144,
+    16,
+    16
+  ],
+  "matrix_top_6": [
+    32,
+    144,
+    16,
+    16
+  ],
+  "matrix_top_7": [
+    48,
+    144,
+    16,
+    16
+  ],
+  "matrix_top_8": [
+    64,
+    144,
+    16,
+    16
+  ],
+  "matrix_top_9": [
+    80,
+    144,
+    16,
+    16
+  ],
+  "matrix_top_a": [
+    96,
+    144,
+    16,
+    16
+  ],
+  "matrix_top_b": [
+    112,
+    144,
+    16,
+    16
+  ],
+  "matrix_top_c": [
+    128,
+    144,
+    16,
+    16
+  ],
+  "matrix_top_d": [
+    144,
+    144,
+    16,
+    16
+  ],
+  "matrix_top_e": [
+    160,
+    144,
+    16,
+    16
+  ],
+  "matrix_top_f": [
+    176,
+    144,
+    16,
+    16
+  ],
+  "matter_duct_adapter": [
+    192,
+    144,
+    16,
+    16
+  ],
+  "matter_duct_housing": [
+    208,
+    144,
+    16,
+    16
+  ],
+  "matter_duct_rail_u": [
+    224,
+    144,
+    16,
+    16
+  ],
+  "matter_duct_rail_u_emissive": [
+    240,
+    144,
+    16,
+    16
+  ],
+  "matter_duct_rail_v": [
+    0,
+    160,
+    16,
+    16
+  ],
+  "matter_duct_rail_v_emissive": [
+    16,
+    160,
+    16,
+    16
+  ],
+  "matter_duct_sealed": [
+    32,
+    160,
+    16,
+    16
+  ],
+  "matter_duct_terminal": [
+    48,
+    160,
+    16,
+    16
+  ],
+  "matter_duct_terminal_emissive": [
+    64,
+    160,
+    16,
+    16
+  ],
+  "node_hull": [
+    80,
+    160,
+    16,
+    16
+  ],
+  "parallel_down": [
+    96,
+    160,
+    16,
+    16
+  ],
+  "parallel_east": [
+    112,
+    160,
+    16,
+    16
+  ],
+  "parallel_north": [
+    128,
+    160,
+    16,
+    16
+  ],
+  "parallel_north_emissive": [
+    144,
+    160,
+    16,
+    16
+  ],
+  "parallel_up": [
+    160,
+    160,
+    16,
+    16
+  ],
+  "parallel_west": [
+    176,
+    160,
+    16,
+    16
+  ],
+  "phase_crystal_down": [
+    192,
+    160,
+    16,
+    16
+  ],
+  "phase_crystal_east": [
+    208,
+    160,
+    16,
+    16
+  ],
+  "phase_crystal_north": [
+    224,
+    160,
+    16,
+    16
+  ],
+  "phase_crystal_north_emissive": [
+    240,
+    160,
+    16,
+    16
+  ],
+  "phase_crystal_south": [
+    0,
+    176,
+    16,
+    16
+  ],
+  "phase_crystal_south_emissive": [
+    16,
+    176,
+    16,
+    16
+  ],
+  "phase_crystal_up": [
+    32,
+    176,
+    16,
+    16
+  ],
+  "phase_crystal_west": [
+    48,
+    176,
+    16,
+    16
+  ],
+  "ring_joint": [
+    64,
+    176,
+    16,
+    16
+  ],
+  "shell_frame": [
+    80,
+    176,
+    16,
+    16
+  ],
+  "shell_joint": [
+    96,
+    176,
+    16,
+    16
+  ],
+  "stabilizer_down": [
+    112,
+    176,
+    16,
+    16
+  ],
+  "stabilizer_east": [
+    128,
+    176,
+    16,
+    16
+  ],
+  "stabilizer_north": [
+    144,
+    176,
+    16,
+    16
+  ],
+  "stabilizer_north_emissive": [
+    160,
+    176,
+    16,
+    16
+  ],
+  "stabilizer_up": [
+    176,
+    176,
+    16,
+    16
+  ],
+  "stabilizer_west": [
+    192,
+    176,
+    16,
+    16
+  ],
+  "storage_down": [
+    208,
+    176,
+    16,
+    16
+  ],
+  "storage_east": [
+    224,
+    176,
+    16,
+    16
+  ],
+  "storage_north": [
+    240,
+    176,
+    16,
+    16
+  ],
+  "storage_north_emissive": [
+    0,
+    192,
+    16,
+    16
+  ],
+  "storage_south": [
+    16,
+    192,
+    16,
+    16
+  ],
+  "storage_up": [
+    32,
+    192,
+    16,
+    16
+  ],
+  "storage_west": [
+    48,
+    192,
+    16,
+    16
+  ],
+  "switch_down": [
+    64,
+    192,
+    16,
+    16
+  ],
+  "switch_east": [
+    80,
+    192,
+    16,
+    16
+  ],
+  "switch_north": [
+    96,
+    192,
+    16,
+    16
+  ],
+  "switch_north_emissive": [
+    112,
+    192,
+    16,
+    16
+  ],
+  "switch_south": [
+    128,
+    192,
+    16,
+    16
+  ],
+  "switch_up": [
+    144,
+    192,
+    16,
+    16
+  ],
+  "switch_west": [
+    160,
+    192,
+    16,
+    16
+  ],
+  "sync_east": [
+    176,
+    192,
+    16,
+    16
+  ],
+  "sync_north": [
+    192,
+    192,
+    16,
+    16
+  ],
+  "sync_north_emissive": [
+    208,
+    192,
+    16,
+    16
+  ],
+  "sync_up": [
+    224,
+    192,
+    16,
+    16
+  ],
+  "sync_west": [
+    240,
+    192,
+    16,
+    16
+  ],
+  "vacuum_duct_adapter": [
+    0,
+    208,
+    16,
+    16
+  ],
+  "vacuum_duct_housing": [
+    16,
+    208,
+    16,
+    16
+  ],
+  "vacuum_duct_rail_u": [
+    32,
+    208,
+    16,
+    16
+  ],
+  "vacuum_duct_rail_u_emissive": [
+    48,
+    208,
+    16,
+    16
+  ],
+  "vacuum_duct_rail_v": [
+    64,
+    208,
+    16,
+    16
+  ],
+  "vacuum_duct_rail_v_emissive": [
+    80,
+    208,
+    16,
+    16
+  ],
+  "vacuum_duct_sealed": [
+    96,
+    208,
+    16,
+    16
+  ],
+  "vacuum_duct_terminal": [
+    112,
+    208,
+    16,
+    16
+  ],
+  "vacuum_duct_terminal_emissive": [
+    128,
+    208,
+    16,
+    16
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "baseline_jar_sha256": "71f82bc34ea067be5c10adf93475017d10033f7734824134650a435dbe1ed623",
+  "candidate_jar_sha256": "dac4dc29ddf3f595f24cb69fc3495b7f7d0531a8f18b42606fb70a30e995ce34",
+  "installed_candidate_jar_sha256": "dac4dc29ddf3f595f24cb69fc3495b7f7d0531a8f18b42606fb70a30e995ce34",
+  "material_png": 276,
+  "material_metadata": 51,
+  "dimensions": {
+    "16x16": 225,
+    "16x144": 1,
+    "16x48": 2,
+    "16x80": 25,
+    "16x112": 9,
+    "16x64": 11,
+    "16x128": 2,
+    "16x160": 1
+  },
+  "equal_physical_archives": [
+    "assets/gt_shanhai/chaos/full.cts",
+    "assets/gt_shanhai/chaos/orbital-anchors.tsv",
+    "assets/gt_shanhai/chaos/orbital.cts",
+    "assets/gt_shanhai/chaos/small.cts",
+    "assets/gt_shanhai/chaos/standard.cts"
+  ],
+  "old_effect_topology_sha256": "3d3b7db73804b2dd6f9efda484c08a2cdd72736491bdd8094e778096b8be9e47",
+  "new_effect_topology_sha256": "69ac8217975e48302c4d91be954e804616dba482ea1c66dd24a92d9cf1233355",
+  "orbital_tests": {
+    "tests": 13,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+}

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 570 354">
+<title>Functional layers and physical radii</title><rect width="100%" height="100%" fill="#121c29"/>
+<g font-family="sans-serif" fill="#d5deea"><text x="20" y="32" font-size="17">Functional layers and physical radii</text>
+<circle cx="166" cy="176" r="112" fill="none" stroke="#9ea9bc"/>
+<text x="323" y="113" fill="#9ea9bc" font-size="14">28 m · Mechanical confinement</text>
+<circle cx="166" cy="176" r="88" fill="none" stroke="#b5a2e5"/>
+<text x="323" y="146" fill="#b5a2e5" font-size="14">22 m · Spacetime boundary</text>
+<circle cx="166" cy="176" r="82.0" fill="none" stroke="#d9bc86"/>
+<text x="323" y="179" fill="#d9bc86" font-size="14">20.5 m · Energy exchange</text>
+<circle cx="166" cy="176" r="80" fill="none" stroke="#53647e"/>
+<text x="323" y="212" fill="#53647e" font-size="14">20 m · Deep-space background</text>
+<circle cx="166" cy="176" r="60" fill="none" stroke="#80d4ff"/>
+<text x="323" y="245" fill="#80d4ff" font-size="14">15 m · Cosmic structures</text>
+<text x="20" y="330" font-size="11" fill="#8a9ab1">Engineering schematic · the source is volumetric in game</text></g>
+</svg>

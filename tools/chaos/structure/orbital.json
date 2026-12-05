@@ -1,0 +1,15 @@
+{
+  "radius": 128,
+  "vertical_radius": 112,
+  "target_blocks": 150000,
+  "rings": [[37, 4, 4], [62, 5, 5], [88, 6, 4]],
+  "core_radius": 22.5,
+  "dyson_node_radius": 9,
+  "dyson_node_distance": 91,
+  "shell_radius": 110,
+  "shell_latitudes": [-46, 0, 46],
+  "shell_half_width_degrees": 7.5,
+  "shell_half_height_degrees": 6.5,
+  "capture_stages": [[100, 3], [108, 5], [117, 8], [126, 11]],
+  "maintenance_radius": 31
+}

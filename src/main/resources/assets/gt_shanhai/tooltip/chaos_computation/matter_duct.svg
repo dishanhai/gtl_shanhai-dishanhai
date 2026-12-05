@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Matter Duct</title>
+<polyline points="7 15 22 18 42 14 57 17" fill="none" stroke="#b5a5ef" stroke-width="1"/>
+<polyline points="7 31 24 34 39 31 57 34" fill="none" stroke="#b5a5ef" stroke-width="1"/>
+<g data-flow="12">
+<circle cx="8" cy="19" r="1.4" fill="#b5a5ef" stroke="none"/>
+<circle cx="11.55" cy="26" r="0.7" fill="#b5a5ef" stroke="none"/>
+<circle cx="15.1" cy="22" r="0.7" fill="#b5a5ef" stroke="none"/>
+<circle cx="18.65" cy="29" r="1.4" fill="#b5a5ef" stroke="none"/>
+<circle cx="22.2" cy="25" r="0.7" fill="#b5a5ef" stroke="none"/>
+<circle cx="25.75" cy="21" r="0.7" fill="#b5a5ef" stroke="none"/>
+<circle cx="29.299999999999997" cy="28" r="1.4" fill="#b5a5ef" stroke="none"/>
+<circle cx="32.849999999999994" cy="24" r="0.7" fill="#b5a5ef" stroke="none"/>
+<circle cx="36.4" cy="20" r="0.7" fill="#b5a5ef" stroke="none"/>
+<circle cx="39.95" cy="27" r="1.4" fill="#b5a5ef" stroke="none"/>
+<circle cx="43.5" cy="23" r="0.7" fill="#b5a5ef" stroke="none"/>
+<circle cx="47.05" cy="19" r="0.7" fill="#b5a5ef" stroke="none"/>
+<circle cx="50.599999999999994" cy="26" r="1.4" fill="#b5a5ef" stroke="none"/>
+<circle cx="54.15" cy="22" r="0.7" fill="#b5a5ef" stroke="none"/>
+</g>
+</svg>

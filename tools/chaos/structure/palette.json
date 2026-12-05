@@ -1,0 +1,19 @@
+{
+  "hull":            ["minecraft:polished_blackstone", "#34333f"],
+  "truss":           ["minecraft:polished_deepslate", "#525764"],
+  "panel":           ["minecraft:gray_concrete", "#535b66"],
+  "skin":            ["minecraft:light_gray_concrete", "#999da2"],
+  "rib":             ["minecraft:iron_block", "#c1c8cd"],
+  "dark":            ["minecraft:black_concrete", "#242831"],
+  "coolant":         ["minecraft:cyan_terracotta", "#557780"],
+  "lattice":         ["minecraft:light_blue_stained_glass", "#86c8e2"],
+  "optic":           ["minecraft:cyan_stained_glass", "#508b9d"],
+  "lamp":            ["minecraft:sea_lantern", "#cee8e8"],
+  "signal":          ["minecraft:yellow_terracotta", "#b38a4a"],
+  "deck":            ["minecraft:smooth_stone", "#a8aeb5"],
+  "rail":            ["minecraft:iron_bars", "#86939d"],
+  "ladder":          ["minecraft:ladder[facing=south,waterlogged=false]", "#af8b60"],
+  "lock":            ["gt_shanhai:casing_assembly", "#626978"],
+  "vane":            ["gt_shanhai:aetherophasic_heat_vent", "#3d424c"],
+  "window":          ["gt_shanhai:casing_quantum_glass", "#5f839a"]
+}

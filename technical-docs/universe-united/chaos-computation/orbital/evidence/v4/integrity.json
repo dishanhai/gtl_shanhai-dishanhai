@@ -1,0 +1,15 @@
+{
+  "baseline_sha256": "ffa9e063bdf38b6e04ec5b0f718fada00f5f557bbab439eba3663e4ef1e1eb2e",
+  "candidate_sha256": "25e875cdda2eb958e58d7b3fc62140381ae8ba1c0d91d5cdd24661ebd4c4ba42",
+  "identical_structures_and_data": [
+    "assets/gt_shanhai/chaos/full.cts",
+    "assets/gt_shanhai/chaos/orbital-anchors.tsv",
+    "assets/gt_shanhai/chaos/orbital-effects.json.gz",
+    "assets/gt_shanhai/chaos/orbital.cts",
+    "assets/gt_shanhai/chaos/small.cts",
+    "assets/gt_shanhai/chaos/standard.cts"
+  ],
+  "identical_png": 276,
+  "identical_mcmeta": 51,
+  "packaged_shaders_matching_source": 26
+}

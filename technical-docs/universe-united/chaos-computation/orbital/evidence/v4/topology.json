@@ -1,0 +1,22 @@
+{
+  "seed": 439661,
+  "v3": 156,
+  "v4": 855,
+  "identity_preserved": 156,
+  "radius_blocks": [
+    0.026206,
+    3.044771
+  ],
+  "sizes": {
+    "focus": 8,
+    "middle": 119,
+    "micro": 680
+  },
+  "v3_outer_fraction": 0.3717948717948718,
+  "v3_r_median": 0.7032195,
+  "v4_outer_fraction": 0.4409356725146199,
+  "v4_r_median": 0.713751,
+  "background_points": 9015,
+  "star_points": 27748,
+  "density_atlas_unchanged": true
+}

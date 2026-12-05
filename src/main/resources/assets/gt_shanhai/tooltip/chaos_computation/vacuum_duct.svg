@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Vacuum Duct</title>
+<rect x="7" y="17" width="50" height="14" fill="#101728" stroke="#546c8a" stroke-width="1"/>
+<polyline points="7 24 57 24" fill="none" stroke="#dec08a" stroke-width="1"/>
+<g data-flow="18">
+<polyline points="9 20 13 24 9 28" fill="none" stroke="#dec08a" stroke-width="1"/>
+<polyline points="16 20 20 24 16 28" fill="none" stroke="#dec08a" stroke-width="1"/>
+<polyline points="23 20 27 24 23 28" fill="none" stroke="#dec08a" stroke-width="1"/>
+<polyline points="30 20 34 24 30 28" fill="none" stroke="#dec08a" stroke-width="1"/>
+<polyline points="37 20 41 24 37 28" fill="none" stroke="#dec08a" stroke-width="1"/>
+<polyline points="44 20 48 24 44 28" fill="none" stroke="#dec08a" stroke-width="1"/>
+<polyline points="51 20 55 24 51 28" fill="none" stroke="#dec08a" stroke-width="1"/>
+</g>
+</svg>

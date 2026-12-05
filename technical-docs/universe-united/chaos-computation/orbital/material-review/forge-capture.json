@@ -1,0 +1,134 @@
+{
+  "minecraft": "1.20.1",
+  "forge": "47.4.16",
+  "gui_scale": 2,
+  "render_distance_chunks": 23,
+  "size_px": [
+    1440,
+    900
+  ],
+  "occupied_blocks": 149762,
+  "camera_distance_to_origin_blocks": {
+    "far": 300,
+    "medium": 175,
+    "near": 45
+  },
+  "captures": {
+    "before": {
+      "jar_sha256": "3f218358ad4bbe4d2641df9888274b434401eaa09d539bb079074761cfcaa5f1",
+      "shots": {
+        "dormant-far": {
+          "state": "dormant",
+          "sha256": "37872e84ebcddb53f78e0f491d00f4abc967c7702c9f3912e6ebd90b7f7c55c5",
+          "missing_texture_pixels": 0
+        },
+        "dormant-medium": {
+          "state": "dormant",
+          "sha256": "2d41ed6107b259126dda82ee883900aed42b8fd9b050e3aa3592a5b9efc298c1",
+          "missing_texture_pixels": 0
+        },
+        "dormant-near": {
+          "state": "dormant",
+          "sha256": "20cacdce757f9ff9e4657d717a15bf9f3a5838f6ed69d954937e48ba3f8d3eb3",
+          "missing_texture_pixels": 0
+        },
+        "dormant-cluster": {
+          "state": "dormant",
+          "sha256": "c9e2b73d53c2707700411c102fc65251a60f9f4303ee386796216f905569efba",
+          "missing_texture_pixels": 0
+        },
+        "active-medium": {
+          "state": "limit",
+          "sha256": "f2a312e85f2659ea9ecd4680cdb023b3e53dde73af6a5fb416cce167ba342b14",
+          "missing_texture_pixels": 0
+        },
+        "active-far": {
+          "state": "limit",
+          "sha256": "45b18618c267311d3350bfab40d6801b613d52f51136427182329017bf7753a9",
+          "missing_texture_pixels": 0
+        }
+      }
+    },
+    "after": {
+      "jar_sha256": "f5cf2c2c6946b4ed0e47e8532947ea47771c4bccfc38d36f81a9908872a5a417",
+      "shots": {
+        "dormant-far": {
+          "state": "dormant",
+          "sha256": "f0dca273b31b13acc7d51e9c436f0df4037089124adbefa7a68e0520d6ca8af4",
+          "missing_texture_pixels": 0
+        },
+        "dormant-medium": {
+          "state": "dormant",
+          "sha256": "932ab1d3ad465d97c57d53f5588833203306debc0423b938c634e9fbf39ba897",
+          "missing_texture_pixels": 0
+        },
+        "dormant-near": {
+          "state": "dormant",
+          "sha256": "230d8574e43131d857d8a560d896d4164c81e5db9924b45a68dd55ecca650b16",
+          "missing_texture_pixels": 0
+        },
+        "dormant-cluster": {
+          "state": "dormant",
+          "sha256": "7fbc4a1e07428da20514cd10f83d076416afe3f7f5f9197b251fd81417f51bf4",
+          "missing_texture_pixels": 0
+        },
+        "active-medium": {
+          "state": "limit",
+          "sha256": "474c1b69c20649de8a01407499cc9577a08b69de318f122fb6a6cd566c5af9ac",
+          "missing_texture_pixels": 0
+        },
+        "active-far": {
+          "state": "limit",
+          "sha256": "25e6455fd0b2ec65c1ab1d41008c1ad988553813b8907d8e8fee73c175ec0486",
+          "missing_texture_pixels": 0
+        },
+        "active-near": {
+          "state": "limit",
+          "sha256": "925da0f22a81b64a175a4e9f2190104fbd4487408155e4fe0bc547eb6ab86410",
+          "missing_texture_pixels": 0
+        }
+      }
+    },
+    "effects-off": {
+      "jar_sha256": "f5cf2c2c6946b4ed0e47e8532947ea47771c4bccfc38d36f81a9908872a5a417",
+      "shots": {
+        "dormant-far": {
+          "state": "dormant",
+          "sha256": "bc935de2bd19e61f217119ab265ed65ef4fd4e2ba839b8aea37d0083c2b9bf19",
+          "missing_texture_pixels": 0
+        },
+        "dormant-medium": {
+          "state": "dormant",
+          "sha256": "072911535b83525dda0268dc041d504201dce3ecafea1ceefbe08db373748d83",
+          "missing_texture_pixels": 0
+        },
+        "dormant-near": {
+          "state": "dormant",
+          "sha256": "acc78541e39df99a6115f0a3d2bfc3f00bd8c425957c1ba6d37997d881d92640",
+          "missing_texture_pixels": 0
+        },
+        "dormant-cluster": {
+          "state": "dormant",
+          "sha256": "e586c656b181daebc537cac15d7171db36d63b7d2b774e1a95cc62d7ce3913bf",
+          "missing_texture_pixels": 0
+        },
+        "active-medium": {
+          "state": "limit",
+          "sha256": "3a620f1f7b87496322096a6fa9623e68737bac5fbc30fe4d03879b4d58eb8e9a",
+          "missing_texture_pixels": 0
+        },
+        "active-far": {
+          "state": "limit",
+          "sha256": "59ec2d181169d86647c7b09725fcaf90a5420a9b0a017b9faa36a3149d6d3eb4",
+          "missing_texture_pixels": 0
+        },
+        "active-near": {
+          "state": "limit",
+          "sha256": "95962ab50e7c373739c095ea62fddd322f84383b7b90c8f2db482c6fbfe2243b",
+          "missing_texture_pixels": 0
+        }
+      }
+    }
+  },
+  "effects_off_shader_pack_sha256": "0b6395f6fdf27a37e6a24bbe3e36447e70104bb09eac0625a94283b40aa6e574"
+}

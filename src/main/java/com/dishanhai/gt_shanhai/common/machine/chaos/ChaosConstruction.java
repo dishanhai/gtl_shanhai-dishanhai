@@ -1,0 +1,972 @@
+package com.dishanhai.gt_shanhai.common.machine.chaos;
+
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.common.item.DShanhaiItems;
+import com.dishanhai.gt_shanhai.common.item.ShanhaiUltimateTerminalConfig;
+import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalAeBinding;
+import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalMaterialService;
+import com.dishanhai.gt_shanhai.config.OrbitalServerConfig;
+import com.dishanhai.gt_shanhai.network.OrbitalMaterialPacket;
+import com.dishanhai.gt_shanhai.network.OrbitalVisualPacket;
+import com.dishanhai.gt_shanhai.network.ShanhaiNetwork;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.level.ExplosionEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.network.PacketDistributor;
+import org.joml.Vector3f;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+
+@Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
+public final class ChaosConstruction {
+    private static final String TEXT = "gt_shanhai.chaos.";
+    private static final String SAVE_ID = "gt_shanhai_chaos_construction";
+    private static final String ORBITAL = "orbital";
+    static final int ORBITAL_HEIGHT = 112;
+    private static final String ORBITAL_TEXT = ChaosDeviceBlock.TEXT;
+    private static final TagKey<net.minecraft.world.item.Item> FEEDSTOCK = TagKey.create(Registries.ITEM,
+            new ResourceLocation(GTDishanhaiMod.MOD_ID, "chaos_feedstock"));
+    private static final Map<String, Integer> SIZES = Map.of("small", 64, "standard", 97, "full", 256, ORBITAL, 128);
+    private static final List<String> MODES = List.of("dormant", "initializing", "running", "deep", "converging", "unstable");
+    private static final Map<String, CompletableFuture<ChaosStructure>> ARCHIVES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int READ_BUDGET = 4096, WRITE_BUDGET = 1024;
+    private static final int SECTION_LIMIT = 12;
+    private static final int EFFECT_TRACKING_RANGE = 416;
+    private static final TicketType<BlockPos> TERMINAL_CHUNK = TicketType.create("shanhai_chaos_terminal", BlockPos::compareTo, 100);
+    private static final ShanhaiTerminalMaterialService MATERIALS = new ShanhaiTerminalMaterialService();
+
+    private ChaosConstruction() {}
+
+    @SubscribeEvent
+    public static void register(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("shanhai").then(Commands.literal("chaos")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("build").then(Commands.argument("size", StringArgumentType.word())
+                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(SIZES.keySet(), builder))
+                        .then(Commands.argument("origin", BlockPosArgument.blockPos())
+                                .executes(c -> start(c.getSource(), StringArgumentType.getString(c,"size"),
+                                        BlockPosArgument.getBlockPos(c,"origin"), 0))
+                                .then(Commands.argument("stage", IntegerArgumentType.integer(1, 8))
+                                        .executes(c -> start(c.getSource(), StringArgumentType.getString(c,"size"),
+                                                BlockPosArgument.getBlockPos(c,"origin"), IntegerArgumentType.getInteger(c,"stage")))))))
+                .then(Commands.literal("status").executes(c -> report(c.getSource())))
+                .then(Commands.literal("pause").executes(c -> pause(c.getSource(), true)))
+                .then(Commands.literal("resume").executes(c -> pause(c.getSource(), false)))
+                .then(Commands.literal("check").executes(c -> check(c.getSource())))
+                .then(Commands.literal("mode").then(Commands.argument("state", StringArgumentType.word())
+                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(MODES, builder))
+                        .executes(c -> mode(c.getSource(), StringArgumentType.getString(c,"state")))))));
+    }
+
+    private static int fail(CommandSourceStack source, String key, Object... arguments) {
+        source.sendFailure(Component.translatable(TEXT+key, arguments));
+        return 0;
+    }
+
+    private static int start(CommandSourceStack source, String size, BlockPos origin, int stage) {
+        Integer radius = SIZES.get(size);
+        if (radius == null) return fail(source, "size");
+        ServerLevel level = source.getLevel();
+        int height = ORBITAL.equals(size) ? ORBITAL_HEIGHT : radius;
+        if (!inside(level, origin, radius, height)) return fail(source, "bounds", radius,
+                level.getMinBuildHeight(), level.getMaxBuildHeight()-1);
+        if (ORBITAL.equals(size)) {
+            var sites = orbitalSites(level);
+            Job site = sites.getOrRegister(level, origin);
+            if (site == null) return fail(source, "orbital.overlap");
+            if (site.active) return fail(source, "busy");
+            site.requestedStage = stage;
+            site.start(false);
+            sites.setDirty();
+            return report(source, site);
+        }
+        if (orbitalSites(level).byOrigin.values().stream().anyMatch(other -> overlaps(other, origin, radius, height)))
+            return fail(source, "orbital.overlap");
+        Job job = job(level);
+        if (!job.size.isEmpty() && (!job.size.equals(size) || !job.origin.equals(origin))) return fail(source, "existing");
+        if (job.active) return fail(source, "busy");
+        job.size = size;
+        job.origin = origin.immutable();
+        job.requestedStage = stage;
+        job.start(false);
+        return report(source);
+    }
+
+    private static int check(CommandSourceStack source) {
+        Job job = selectedJob(source);
+        if (job.size.isEmpty()) return fail(source, "empty");
+        if (job.active) return fail(source, "busy");
+        job.requestedStage = 0;
+        job.start(true);
+        return report(source);
+    }
+
+    public static void useTerminal(ServerPlayer player, BlockPos controller, ItemStack terminal, boolean verify) {
+        ServerLevel level = player.serverLevel();
+        var source = player.createCommandSourceStack();
+        if (player.isSpectator() || !level.mayInteract(player, controller)
+                || (!verify && !player.getAbilities().mayBuild)) return;
+        BlockPos origin = orbitalOrigin(controller);
+        if (!inside(level, origin, SIZES.get(ORBITAL), ORBITAL_HEIGHT)) {
+            int offset = controller.getY() - origin.getY();
+            int min = level.getMinBuildHeight() + ORBITAL_HEIGHT + offset;
+            int max = level.getMaxBuildHeight() - 1 - ORBITAL_HEIGHT + offset;
+            if (controller.getY() < min || controller.getY() > max) {
+                fail(source, "orbital.controller_height", min, max);
+            } else {
+                fail(source, "bounds", SIZES.get(ORBITAL), level.getMinBuildHeight(), level.getMaxBuildHeight() - 1);
+            }
+            return;
+        }
+        var sites = orbitalSites(level);
+        Job site = sites.getOrRegister(level, origin);
+        if (site == null) {
+            fail(source, "orbital.overlap");
+            return;
+        }
+        if (site.active && (!site.paused || !player.getUUID().equals(site.operator))) {
+            report(source, site);
+            return;
+        }
+        if (site.certified) {
+            report(source, site);
+            return;
+        }
+        site.requestedStage = 0;
+        site.start(verify);
+        site.operator = player.getUUID();
+        site.useAe = !verify && ShanhaiUltimateTerminalConfig.isAeMode(terminal);
+        sites.setDirty();
+        report(source, site);
+    }
+
+    private static BlockPos orbitalOrigin(BlockPos controller) {
+        return controller.subtract(OrbitalTopology.controllerOffset());
+    }
+
+    static boolean isCertified(ServerLevel level, BlockPos controller) {
+        Job site = orbitalSites(level).byOrigin.get(orbitalOrigin(controller));
+        return site != null && site.certified && !site.orbitFault;
+    }
+
+    private static int mode(CommandSourceStack source, String mode) {
+        Job job = selectedJob(source);
+        if (job.orbital()) return fail(source, "orbital.use_controller");
+        if (!MODES.contains(mode)) return fail(source, "mode_unknown");
+        if (!job.certified && !mode.equals("dormant")) return fail(source, "mode_unchecked");
+        job.mode = mode;
+        job.animationStart = source.getLevel().getGameTime();
+        job.setDirty();
+        return report(source);
+    }
+
+    private static int pause(CommandSourceStack source, boolean pause) {
+        Job job = selectedJob(source);
+        if (!job.active) return fail(source, "empty");
+        job.paused = pause;
+        job.setDirty();
+        return report(source);
+    }
+
+    private static int report(CommandSourceStack source) {
+        return report(source, selectedJob(source));
+    }
+
+    private static int report(CommandSourceStack source, Job job) {
+        if (job.size.isEmpty()) return fail(source, "empty");
+        Component state = Component.translatable(TEXT+(job.paused ? "state.paused" : job.active
+                ? job.phase.name().toLowerCase(java.util.Locale.ROOT) : "state.idle"));
+        Component status = Component.translatable(job.orbital() ? ORBITAL_TEXT+"construction" : TEXT+"status",
+                job.size, job.origin.toShortString(), state, job.visited, job.placed, job.orbital()
+                        ? operationalState(job.orbit) : Component.translatable(TEXT+"mode."+job.mode));
+        source.sendSuccess(() -> status, false);
+        if (job.detail != null) source.sendSuccess(() -> job.detail, false);
+        if (job.waiting != null) source.sendSuccess(() -> Component.translatable(TEXT+"waiting", job.waiting.toShortString()), false);
+        return 1;
+    }
+
+    @SubscribeEvent
+    public static void tick(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) return;
+        Job job = job(level);
+        if (job.active && !job.paused) job.work(level);
+        if (!job.changes.isEmpty()) job.checkChanges(level);
+        if (job.certified && !job.mode.equals("dormant") && level.getGameTime()%10 == 0) job.pulse(level);
+        orbitalSites(level).tick(level);
+    }
+
+    @SubscribeEvent
+    public static void playerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) syncOrbital(player);
+    }
+
+    @SubscribeEvent
+    public static void playerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) syncOrbital(player);
+    }
+
+    private static void syncOrbital(ServerPlayer player) {
+        var level = player.serverLevel();
+        var sites = orbitalSites(level);
+        ShanhaiNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), sites.materials(level));
+        sites.syncVisuals(level, player, true);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void breakBlock(BlockEvent.BreakEvent event) {
+        if (event.getLevel() instanceof ServerLevel level) queue(level, event.getPos());
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void placeBlock(BlockEvent.EntityPlaceEvent event) {
+        if (event.getLevel() instanceof ServerLevel level) queue(level, event.getPos());
+    }
+
+    @SubscribeEvent
+    public static void explosion(ExplosionEvent.Detonate event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            for (BlockPos position : event.getAffectedBlocks()) queue(level, position);
+        }
+    }
+
+    private static void queue(ServerLevel level, BlockPos pos) {
+        job(level).queue(pos);
+        Job orbital = orbitalSites(level).containing(pos);
+        if (orbital != null) orbital.queue(pos);
+    }
+
+    private static Job job(ServerLevel level) {
+        return level.getDataStorage().computeIfAbsent(Job::load, Job::new, SAVE_ID);
+    }
+
+    private static OrbitalSites orbitalSites(ServerLevel level) {
+        return level.getDataStorage().computeIfAbsent(OrbitalSites::load, OrbitalSites::new, "gt_shanhai_chaos_orbital");
+    }
+
+    private static Job selectedJob(CommandSourceStack source) {
+        Job site = orbitalSites(source.getLevel()).containing(BlockPos.containing(source.getPosition()));
+        return site == null ? job(source.getLevel()) : site;
+    }
+
+    private static boolean overlaps(Job other, BlockPos origin, int radius, int height) {
+        int otherRadius = SIZES.get(other.size);
+        return Math.abs((long) other.origin.getX()-origin.getX()) <= otherRadius+radius
+                && Math.abs((long) other.origin.getZ()-origin.getZ()) <= otherRadius+radius
+                && Math.abs((long) other.origin.getY()-origin.getY()) <= (other.orbital() ? ORBITAL_HEIGHT : otherRadius)+height;
+    }
+
+    private static boolean inside(ServerLevel level, BlockPos origin, int radius, int height) {
+        long minX = (long) origin.getX()-radius, maxX = (long) origin.getX()+radius;
+        long minZ = (long) origin.getZ()-radius, maxZ = (long) origin.getZ()+radius;
+        var border = level.getWorldBorder();
+        return minX >= Math.max(-30_000_000, border.getMinX()) && maxX < Math.min(30_000_000, border.getMaxX())
+                && minZ >= Math.max(-30_000_000, border.getMinZ()) && maxZ < Math.min(30_000_000, border.getMaxZ())
+                && (long) origin.getY()-height >= level.getMinBuildHeight()
+                && (long) origin.getY()+height < level.getMaxBuildHeight();
+    }
+
+    private static CompletableFuture<ChaosStructure> archive(String size) {
+        return ARCHIVES.computeIfAbsent(size, key -> CompletableFuture.supplyAsync(() -> {
+            try {
+                return ChaosStructure.load(key);
+            } catch (IOException failure) {
+                throw new CompletionException(failure);
+            }
+        }));
+    }
+
+    static ChaosStructure orbitalStructure() {
+        return archive(ORBITAL).join();
+    }
+
+    public static String orbitalModuleAt(BlockPos relative, ResourceLocation block) {
+        var future = archive(ORBITAL);
+        if (!future.isDone() || future.isCompletedExceptionally()) return null;
+        var structure = future.join();
+        int x = relative.getX(), y = relative.getY(), z = relative.getZ();
+        var sections = structure.index.get(new ChaosStructure.SectionKey(x>>4,y>>4,z>>4));
+        if (sections == null) return null;
+        int local = (y&15)<<8 | (z&15)<<4 | (x&15);
+        for (var section : sections) {
+            if (section.stage() == ChaosStructure.CLEARANCE) continue;
+            int index = findEntry(section, local);
+            if (index < 0) continue;
+            int entry = section.entries()[index];
+            if (structure.palette[ChaosStructure.Section.material(entry)-1].equals(block.toString())) {
+                return structure.parts[ChaosStructure.Section.part(entry)];
+            }
+        }
+        return null;
+    }
+
+    private static int findEntry(ChaosStructure.Section section, int local) {
+        int low = 0, high = section.entries().length;
+        while (low < high) {
+            int mid = (low+high)>>>1;
+            if (ChaosStructure.Section.cell(section.entries()[mid]) < local) low = mid+1;
+            else high = mid;
+        }
+        return low < section.entries().length && ChaosStructure.Section.cell(section.entries()[low]) == local
+                ? low : -1;
+    }
+
+    private enum Phase { PREFLIGHT, PLACING, VERIFYING }
+
+    private static final class OrbitalSites extends SavedData {
+        final Map<BlockPos, Job> byOrigin = new LinkedHashMap<>();
+        private Set<BlockPos> animatedOrigins = Set.of();
+        private final Map<UUID, List<CompoundTag>> sentVisuals = new HashMap<>();
+        int next;
+
+        static OrbitalSites load(CompoundTag tag) {
+            var result = new OrbitalSites();
+            var sites = tag.getList("sites", Tag.TAG_COMPOUND);
+            for (int i = 0; i < sites.size(); i++) {
+                Job site = Job.load(sites.getCompound(i));
+                if (site.orbital()) result.byOrigin.put(site.origin, site);
+            }
+            return result;
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag) {
+            var sites = new ListTag();
+            byOrigin.values().forEach(site -> sites.add(site.save(new CompoundTag())));
+            tag.put("sites", sites);
+            return tag;
+        }
+
+        Job containing(BlockPos pos) {
+            for (Job site : byOrigin.values()) {
+                if (overlaps(site, pos, 0, 0)) return site;
+            }
+            return null;
+        }
+
+        Job getOrRegister(ServerLevel level, BlockPos origin) {
+            Job site = byOrigin.get(origin);
+            if (site != null) return site;
+            int radius = SIZES.get(ORBITAL);
+            Job legacy = job(level);
+            if ((!legacy.size.isEmpty() && overlaps(legacy, origin, radius, ORBITAL_HEIGHT))
+                    || byOrigin.values().stream().anyMatch(other -> overlaps(other, origin, radius, ORBITAL_HEIGHT))) {
+                return null;
+            }
+            site = new Job();
+            site.size = ORBITAL;
+            site.origin = origin.immutable();
+            byOrigin.put(site.origin, site);
+            return site;
+        }
+
+        void tick(ServerLevel level) {
+            if (byOrigin.isEmpty()) return;
+            Job[] sites = byOrigin.values().toArray(Job[]::new);
+            for (int i = 0; i < sites.length; i++) {
+                int index = (next+i)%sites.length;
+                Job site = sites[index];
+                if (site.active && !site.paused) {
+                    site.work(level);
+                    if (!site.active && site.operator != null) {
+                        var operator = level.getPlayerByUUID(site.operator);
+                        if (operator instanceof ServerPlayer player) report(player.createCommandSourceStack(), site);
+                    }
+                    next = (index+1)%sites.length;
+                    break;
+                }
+            }
+            boolean update = level.getGameTime() % 20 == 0;
+            for (Job site : sites) {
+                if (!site.changes.isEmpty()) site.checkChanges(level);
+                if (update) site.operate(level);
+                if (site.isDirty()) {
+                    setDirty();
+                    site.setDirty(false);
+                }
+            }
+            if (update) {
+                var current = new HashSet<BlockPos>();
+                for (Job site : sites) {
+                    if (site.materialsRunning(level)) current.add(site.origin);
+                }
+                if (!current.equals(animatedOrigins)) {
+                    animatedOrigins = Set.copyOf(current);
+                    ShanhaiNetwork.CHANNEL.send(PacketDistributor.DIMENSION.with(level::dimension), materials(level));
+                }
+                sentVisuals.keySet().removeIf(id -> level.getPlayerByUUID(id) == null);
+                for (var player : level.players()) syncVisuals(level, player, false);
+            }
+        }
+
+        OrbitalMaterialPacket materials(ServerLevel level) {
+            return new OrbitalMaterialPacket(level.dimension().location(), List.copyOf(animatedOrigins));
+        }
+
+        void syncVisuals(ServerLevel level, ServerPlayer player, boolean entering) {
+            List<CompoundTag> nearby = new ArrayList<>();
+            for (var site : byOrigin.values()) {
+                if (site.lastTelemetry != null && site.withinEffects(player.blockPosition())) nearby.add(site.lastTelemetry);
+            }
+            var prior = sentVisuals.getOrDefault(player.getUUID(), List.of());
+            if (entering || !nearby.equals(prior)) {
+                if (nearby.isEmpty()) sentVisuals.remove(player.getUUID());
+                else sentVisuals.put(player.getUUID(), List.copyOf(nearby));
+                ShanhaiNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                        new OrbitalVisualPacket(level.dimension().location(), nearby));
+            }
+        }
+    }
+
+    public static Component operationalState(OrbitalComputation operation) {
+        return Component.translatable(ORBITAL_TEXT+"state."+operation.getState().name().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    static void useOrbital(ServerLevel level, BlockPos position, ServerPlayer player, InteractionHand hand,
+                           ChaosDeviceBlock.Device device) {
+        if (hand != InteractionHand.MAIN_HAND) return;
+        var sites = orbitalSites(level);
+        var site = device == ChaosDeviceBlock.Device.CONTROLLER
+                ? sites.byOrigin.get(orbitalOrigin(position)) : sites.containing(position);
+        if (site == null || site.topology == null) {
+            if (device == ChaosDeviceBlock.Device.CONTROLLER) {
+                if (player.isShiftKeyDown()) useTerminal(player, position, ItemStack.EMPTY, true);
+                else player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"terminal_hint"), true);
+                return;
+            }
+            player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"unbound"), true);
+            return;
+        }
+        BlockPos offset = position.subtract(site.origin);
+        if (device == ChaosDeviceBlock.Device.CONTROLLER) {
+            if (!offset.equals(site.topology.anchors.get("controller").offset())) {
+                player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"unbound"), true);
+                return;
+            }
+            if (player.isShiftKeyDown() && site.certified && !site.orbitFault) {
+                site.orbit.toggle(level.getGameTime());
+                sites.setDirty();
+                player.displayClientMessage(Component.translatable(ORBITAL_TEXT+
+                        (site.orbit.getEnabled() ? "start_requested" : "stop_requested")), true);
+            } else if (player.isShiftKeyDown() && !site.active) {
+                useTerminal(player, position, ItemStack.EMPTY, true);
+            } else if (site.active || !site.certified) {
+                report(player.createCommandSourceStack(), site);
+            } else {
+                player.displayClientMessage(orbitalReadout(site), true);
+            }
+            return;
+        }
+        var stack = player.getItemInHand(hand);
+        if (!stack.is(FEEDSTOCK)) {
+            player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"feedstock"), true);
+            return;
+        }
+        for (var entry : site.topology.anchors.entrySet()) {
+            if (!entry.getKey().startsWith("capture_") || !entry.getValue().offset().equals(offset)) continue;
+            var decomposer = site.topology.anchors.get(entry.getKey().replace("capture_", "decomposer_"));
+            if (!site.certified || site.orbitFault || !decomposer.present(level, site.origin)) break;
+            if (!site.orbit.offer(Integer.parseInt(entry.getKey().substring("capture_".length())))) {
+                player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"feed_full"), true);
+                return;
+            }
+            if (!player.getAbilities().instabuild) stack.shrink(1);
+            sites.setDirty();
+            player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"accepted", site.orbit.getPending()), true);
+            return;
+        }
+        player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"port_unavailable"), true);
+    }
+
+    private static Component orbitalReadout(Job site) {
+        return Component.translatable(ORBITAL_TEXT+"readout", operationalState(site.orbit), site.orbit.getLoad(),
+                site.orbit.getPending(), site.orbit.getCompleted(), site.orbit.getLastPaths());
+    }
+
+    static BlockStateParser.BlockResult parseState(String state) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        return BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), state, false);
+    }
+
+    static boolean matches(BlockState actual, BlockStateParser.BlockResult expected) {
+        if (!actual.is(expected.blockState().getBlock())) return false;
+        for (var property : expected.properties().entrySet())
+            if (!actual.getValue(property.getKey()).equals(property.getValue())) return false;
+        return true;
+    }
+
+    private static final class Job extends SavedData {
+        private String size = "", mode = "dormant";
+        private BlockPos origin = BlockPos.ZERO, waiting;
+        private boolean active, paused, verifyOnly, certified;
+        private int requestedStage, group, cell;
+        private long visited, placed, animationStart;
+        private Phase phase = Phase.PREFLIGHT;
+        private Component detail;
+        private ChaosStructure structure;
+        private BlockStateParser.BlockResult[] palette;
+        private List<ChaosStructure.Section> readPlan = List.of(), writePlan = List.of();
+        private final Map<BlockPos, Long> changes = new LinkedHashMap<>();
+        private final HashSet<ChunkPos> orbitalChunks = new HashSet<>();
+        private final OrbitalComputation orbit = new OrbitalComputation();
+        private OrbitalTopology topology;
+        private boolean orbitFault;
+        private boolean reverify;
+        private boolean recheckingSavedSite;
+        private boolean everCertified;
+        private UUID operator;
+        private boolean useAe;
+        private BlockPos faultPos;
+        private CompoundTag lastTelemetry;
+        private long universeSeed = net.minecraft.util.RandomSource.create().nextLong();
+
+        boolean orbital() { return ORBITAL.equals(size); }
+
+        static Job load(CompoundTag tag) {
+            Job job = new Job();
+            String preset = tag.getString("size");
+            if (!SIZES.containsKey(preset)) return job;
+            job.size = preset;
+            job.origin = BlockPos.of(tag.getLong("origin"));
+            job.requestedStage = tag.getInt("stage");
+            job.active = tag.getBoolean("active");
+            job.paused = job.active;
+            job.verifyOnly = tag.getBoolean("verify");
+            if (job.orbital()) {
+                job.orbit.read(tag.getCompound("operation"));
+                job.reverify = tag.getBoolean("certified") && !job.active;
+                if (tag.getBoolean("recheckingSavedSite")) {
+                    job.active = false;
+                    job.paused = false;
+                    job.reverify = true;
+                }
+                job.everCertified = tag.getBoolean("everCertified") || job.reverify;
+                job.orbitFault = tag.getBoolean("orbitalFault");
+                if (tag.contains("faultPos", Tag.TAG_LONG)) job.faultPos = BlockPos.of(tag.getLong("faultPos"));
+                if (tag.contains("universeSeed", Tag.TAG_LONG)) job.universeSeed = tag.getLong("universeSeed");
+                if (tag.hasUUID("operator")) job.operator = tag.getUUID("operator");
+                job.useAe = tag.getBoolean("useAe");
+            }
+            return job;
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag) {
+            tag.putString("size", size);
+            tag.putLong("origin", origin.asLong());
+            tag.putInt("stage", requestedStage);
+            tag.putBoolean("active", active);
+            tag.putBoolean("verify", verifyOnly);
+            if (orbital()) {
+                tag.put("operation", orbit.save());
+                tag.putBoolean("certified", certified || reverify || recheckingSavedSite);
+                tag.putBoolean("recheckingSavedSite", recheckingSavedSite);
+                tag.putBoolean("everCertified", everCertified);
+                tag.putBoolean("orbitalFault", orbitFault);
+                if (faultPos != null) tag.putLong("faultPos", faultPos.asLong());
+                tag.putLong("universeSeed", universeSeed);
+                if (operator != null) tag.putUUID("operator", operator);
+                tag.putBoolean("useAe", useAe);
+            }
+            return tag;
+        }
+
+        void start(boolean verify) {
+            operator = null;
+            useAe = false;
+            verifyOnly = verify;
+            paused = false;
+            certified = false;
+            mode = "dormant";
+            active = true;
+            detail = null;
+            visited = 0;
+            placed = 0;
+            changes.clear();
+            structure = null;
+            orbitalChunks.clear();
+            reverify = false;
+            recheckingSavedSite = orbital() && everCertified && verify;
+            orbitFault = false;
+            faultPos = null;
+            resetCursor(verify ? Phase.VERIFYING : Phase.PREFLIGHT);
+            setDirty();
+        }
+
+        private void resetCursor(Phase next) {
+            phase = next;
+            group = 0;
+            cell = 0;
+            waiting = null;
+        }
+
+        private boolean prepare() {
+            if (structure != null) return true;
+            var future = archive(size);
+            if (!future.isDone()) return false;
+            try {
+                structure = future.join();
+                if (orbital() && topology == null) topology = new OrbitalTopology();
+                palette = new BlockStateParser.BlockResult[structure.palette.length+1];
+                for (int i = 1; i < palette.length; i++)
+                    palette[i] = parseState(structure.palette[i-1]);
+                var reads = new ArrayList<ChaosStructure.Section>();
+                var writes = new ArrayList<ChaosStructure.Section>();
+                for (ChaosStructure.Section section : structure.sections) {
+                    if (section.stage() == ChaosStructure.CLEARANCE) reads.add(section);
+                    else if (requestedStage == 0 || requestedStage == section.stage()) {
+                        reads.add(section);
+                        writes.add(section);
+                    }
+                }
+                readPlan = List.copyOf(reads);
+                writePlan = List.copyOf(writes);
+                if (verifyOnly) phase = Phase.VERIFYING;
+                return true;
+            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException | CompletionException | IOException failure) {
+                finish(Component.translatable(TEXT+"archive", failure.getMessage()));
+                return false;
+            }
+        }
+
+        void work(ServerLevel level) {
+            ServerPlayer player = operator == null ? null : level.getServer().getPlayerList().getPlayer(operator);
+            if (operator != null && (player == null || player.serverLevel() != level
+                    || player.isSpectator() || (!verifyOnly && !player.getAbilities().mayBuild))) {
+                paused = true;
+                setDirty();
+                return;
+            }
+            if (!inside(level, origin, SIZES.get(size), orbital() ? ORBITAL_HEIGHT : SIZES.get(size))) {
+                finish(Component.translatable(TEXT+"border_changed"));
+                return;
+            }
+            if (!prepare()) return;
+            var ae = useAe && player != null ? terminalMaterials(player) : null;
+            List<ChaosStructure.Section> plan = phase == Phase.PLACING ? writePlan : readPlan;
+            int budget = phase == Phase.PLACING ? WRITE_BUDGET : READ_BUDGET;
+            if (phase == Phase.PLACING && player != null && !player.isCreative()) budget = 128;
+            int groups = SECTION_LIMIT;
+            for (; budget > 0 && groups > 0 && group < plan.size(); groups--) {
+                ChaosStructure.Section section = plan.get(group);
+                int lastChunkX = Integer.MIN_VALUE, lastChunkZ = Integer.MIN_VALUE;
+                while (budget > 0 && cell < section.entries().length) {
+                    int entry = section.entries()[cell];
+                    BlockPos position = ChaosStructure.position(origin, section, entry);
+                    if (!level.hasChunkAt(position)) {
+                        if (player != null) {
+                            level.getChunkSource().addRegionTicket(TERMINAL_CHUNK, new ChunkPos(position), 1, origin);
+                            if (waiting == null || !new ChunkPos(waiting).equals(new ChunkPos(position))) {
+                                player.displayClientMessage(Component.translatable(TEXT+"waiting", position.toShortString()), true);
+                            }
+                        }
+                        waiting = position;
+                        return;
+                    }
+                    waiting = null;
+                    if (orbital() && phase == Phase.VERIFYING && (position.getX() >> 4 != lastChunkX
+                            || position.getZ() >> 4 != lastChunkZ)) {
+                        lastChunkX = position.getX() >> 4;
+                        lastChunkZ = position.getZ() >> 4;
+                        orbitalChunks.add(new ChunkPos(lastChunkX, lastChunkZ));
+                    }
+                    int material = ChaosStructure.Section.material(entry);
+                    BlockState actual = level.getBlockState(position);
+                    if (!matches(actual, material)) {
+                        if (material == 0 || phase == Phase.VERIFYING || !actual.isAir()) {
+                            finish(mismatch(position, entry));
+                            return;
+                        }
+                        if (phase == Phase.PLACING) {
+                            if (!place(level, position, palette[material].blockState(), player, ae)) {
+                                return;
+                            }
+                            placed++;
+                        }
+                    }
+                    visited++;
+                    cell++;
+                    budget--;
+                }
+                if (cell == section.entries().length) {
+                    group++;
+                    cell = 0;
+                }
+            }
+            if (group == plan.size()) {
+                if (phase == Phase.PREFLIGHT) resetCursor(Phase.PLACING);
+                else if (phase == Phase.PLACING) resetCursor(Phase.VERIFYING);
+                else {
+                    certified = requestedStage == 0;
+                    if (orbital() && certified) everCertified = true;
+                    finish(Component.translatable(TEXT+"verified", requestedStage, placed));
+                }
+            }
+        }
+
+        private boolean place(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player,
+                              ShanhaiTerminalAeBinding.Context ae) {
+            int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            if (player == null) {
+                if (level.setBlock(pos, state, flags)) return true;
+                finish(Component.translatable(ORBITAL_TEXT+"build_denied", pos.toShortString()));
+                return false;
+            }
+            ItemStack wanted = new ItemStack(state.getBlock());
+            if (!level.mayInteract(player, pos) || !player.mayUseItemAt(pos, Direction.UP, wanted)) {
+                finish(Component.translatable(ORBITAL_TEXT+"build_denied", pos.toShortString()));
+                return false;
+            }
+            ItemStack paid = ItemStack.EMPTY;
+            if (!player.isCreative()) {
+                paid = MATERIALS.takeOne(player, ae, wanted);
+                if (paid.isEmpty()) {
+                    finish(Component.translatable(ORBITAL_TEXT+"build_material", wanted.getHoverName(), pos.toShortString()));
+                    return false;
+                }
+            }
+            var snapshot = net.minecraftforge.common.util.BlockSnapshot.create(level.dimension(), level, pos, flags);
+            if (level.setBlock(pos, state, flags)) {
+                if (!net.minecraftforge.event.ForgeEventFactory.onBlockPlace(player, snapshot, Direction.UP)) return true;
+                snapshot.restore(true, false);
+            }
+            if (!paid.isEmpty() && !MATERIALS.refund(player, ae, paid)) player.drop(paid, false);
+            finish(Component.translatable(ORBITAL_TEXT+"build_denied", pos.toShortString()));
+            return false;
+        }
+
+        private ShanhaiTerminalAeBinding.Context terminalMaterials(ServerPlayer player) {
+            for (InteractionHand hand : InteractionHand.values()) {
+                ItemStack terminal = player.getItemInHand(hand);
+                if (terminal.is(DShanhaiItems.ULTIMATE_TERMINAL.get()) && ShanhaiUltimateTerminalConfig.isAeMode(terminal)) {
+                    return ShanhaiTerminalAeBinding.resolve(player, terminal);
+                }
+            }
+            return null;
+        }
+
+        private Component mismatch(BlockPos position, int entry) {
+            if (orbital()) {
+                orbitFault = true;
+                faultPos = position.immutable();
+            }
+            int material = ChaosStructure.Section.material(entry);
+            return Component.translatable(TEXT+"mismatch", structure.parts[ChaosStructure.Section.part(entry)],
+                    position.toShortString(), material == 0 ? "minecraft:air" : structure.palette[material-1]);
+        }
+
+        private boolean matches(BlockState actual, int material) {
+            return material == 0 ? actual.isAir() : ChaosConstruction.matches(actual, palette[material]);
+        }
+
+        private void finish(Component result) {
+            active = false;
+            waiting = null;
+            detail = result;
+            recheckingSavedSite = false;
+            setDirty();
+        }
+
+        void operate(ServerLevel level) {
+            if (reverify && level.hasChunkAt(origin)) {
+                requestedStage = 0;
+                start(true);
+            }
+            if (topology == null && (!everCertified || !prepare())) return;
+            var controller = origin.offset(topology.anchors.get("controller").offset());
+            var available = everCertified ? topology.availability(level, origin) : OrbitalTopology.Availability.NONE;
+            boolean loaded = certified && available.controller() != 0 && available.core() != 0 && orbitalChunks.stream()
+                    .allMatch(chunk -> level.getChunkSource().hasChunk(chunk.x, chunk.z));
+            if (certified && available.fault() != null) {
+                var anchor = available.fault();
+                certified = false;
+                orbitFault = true;
+                faultPos = origin.offset(anchor.offset());
+                detail = Component.translatable(TEXT+"mismatch", anchor.module(), faultPos.toShortString(), anchor.block().toString());
+                setDirty();
+            }
+            int dysonRoutes = loaded && !orbitFault && orbit.getEnabled() && orbit.getStep() >= 3
+                    ? OrbitalDysonNetwork.available(level, origin, available.shell(), available.nodes()) : 0;
+            var previousState = orbit.getState();
+            boolean first = orbit.advance(level.getGameTime(), certified || recheckingSavedSite, loaded, orbitFault,
+                    topology.matrices, universeSeed, Integer.bitCount(available.extractors()),
+                    OrbitalServerConfig.ENERGY_PER_EXTRACTOR.get(), OrbitalServerConfig.BRANCHES_PER_SAMPLE.get(),
+                    (reverify || recheckingSavedSite) && available.fault() == null, dysonRoutes);
+            if (orbit.getEnabled() || orbit.getThroughput() != 0 || previousState != orbit.getState()) setDirty();
+            if (first) {
+                var message = Component.translatable(ORBITAL_TEXT+"first_sync");
+                level.players().stream().filter(player -> player.blockPosition().distSqr(controller) <= 64*64)
+                        .forEach(player -> player.displayClientMessage(message, false));
+            }
+            lastTelemetry = telemetry(available);
+            if (level.hasChunkAt(controller) && level.getBlockEntity(controller) instanceof OrbitalControllerBlockEntity entity) {
+                entity.publish(lastTelemetry);
+            }
+        }
+
+        boolean withinEffects(BlockPos player) {
+            long x = Math.max(0L, Math.abs((long) player.getX() - origin.getX()) - 128);
+            long y = Math.max(0L, Math.abs((long) player.getY() - origin.getY()) - 112);
+            long z = Math.max(0L, Math.abs((long) player.getZ() - origin.getZ()) - 128);
+            return x * x + y * y + z * z <= EFFECT_TRACKING_RANGE * EFFECT_TRACKING_RANGE;
+        }
+
+        boolean materialsRunning(ServerLevel level) {
+            if (!certified || orbitFault || !orbit.getEnabled() || topology == null) return false;
+            if (!level.hasChunkAt(origin.offset(topology.anchors.get("controller").offset()))) return false;
+            return switch (orbit.getState()) {
+                case STABLE, HIGH, LIMIT -> true;
+                default -> false;
+            };
+        }
+
+        CompoundTag telemetry(OrbitalTopology.Availability available) {
+            var tag = new CompoundTag();
+            tag.putLong("origin", origin.asLong());
+            tag.putLong("seed", universeSeed);
+            tag.putString("state", orbit.getState().name().toLowerCase(java.util.Locale.ROOT));
+            tag.putBoolean("formed", certified);
+            tag.putInt("load", orbit.getLoad());
+            tag.putInt("pending", orbit.getPending());
+            tag.putLong("completed", orbit.getCompleted());
+            tag.putInt("lastPaths", orbit.getLastPaths());
+            tag.putInt("extracted", orbit.getExtracted());
+            tag.putInt("dysonAvailable", orbit.getDysonRouteMask());
+            tag.putInt("dysonActive", orbit.getDysonActiveMask());
+            tag.putInt("dysonDelivered", orbit.getDysonQuanta());
+            tag.putInt("dysonSpent", orbit.getDysonSpent());
+            tag.putInt("throughput", orbit.getThroughput());
+            tag.putInt("stage", orbit.getStep());
+            tag.put("drives", orbit.getDrives().save());
+            tag.putLong("stateSince", orbit.getStateSince());
+            tag.putLong("stageSince", orbit.getStageSince());
+            tag.putLong("startupSince", orbit.getStartupSince());
+            tag.putBoolean("certifiedBefore", everCertified);
+            tag.putBoolean("energized", orbit.getEnergized());
+            tag.putBoolean("computing", orbit.getComputing());
+            tag.putInt("extractorMask", available.extractors());
+            tag.putInt("nodeMask", available.nodes());
+            tag.putInt("shellMask", available.shell());
+            tag.putInt("clusterMask", available.clusters());
+            tag.putInt("ringMask", available.rings());
+            tag.putInt("captureMask", available.capture());
+            int workingCapture = orbit.getCaptureWorkingMask() & available.capture();
+            tag.putInt("captureWorkingMask", workingCapture);
+            tag.putBoolean("materialWorking", workingCapture != 0);
+            if (faultPos != null) tag.putLong("faultPos", faultPos.asLong());
+            if (detail != null && orbitFault) tag.putString("fault", Component.Serializer.toJson(detail));
+            return tag;
+        }
+
+        void queue(BlockPos position) {
+            if (!certified || structure == null) return;
+            int x = position.getX()-origin.getX(), y = position.getY()-origin.getY(), z = position.getZ()-origin.getZ();
+            var sections = structure.index.get(new ChaosStructure.SectionKey(x>>4,y>>4,z>>4));
+            if (sections == null) return;
+            int local = (y&15)<<8 | (z&15)<<4 | (x&15);
+            for (var section : sections) {
+                int index = findEntry(section, local);
+                if (index >= 0) {
+                    changes.put(position.immutable(), (long) section.entries()[index]);
+                    return;
+                }
+            }
+        }
+
+        void checkChanges(ServerLevel level) {
+            var iterator = changes.entrySet().iterator();
+            int remaining = READ_BUDGET;
+            while (iterator.hasNext() && remaining-- > 0) {
+                var change = iterator.next();
+                var position = change.getKey();
+                int entry = change.getValue().intValue();
+                if (!level.hasChunkAt(position)) continue;
+                iterator.remove();
+                if (!matches(level.getBlockState(position), ChaosStructure.Section.material(entry))) {
+                    certified = false;
+                    mode = "dormant";
+                    detail = mismatch(position, entry);
+                    changes.clear();
+                    setDirty();
+                    return;
+                }
+            }
+        }
+
+        void pulse(ServerLevel level) {
+            long elapsed = Math.max(0, level.getGameTime()-animationStart);
+            int radius = structure.radius;
+            int travel = radius-8;
+            boolean toward = mode.equals("converging");
+            int step = (int) ((elapsed*2) % travel);
+            int d = toward ? travel-step : 8+step;
+            var color = toward ? new Vector3f(0.95f,0.78f,0.42f) : mode.equals("unstable")
+                    ? new Vector3f(0.85f,0.43f,0.35f) : new Vector3f(0.45f,0.82f,0.97f);
+            var particle = new DustParticleOptions(color, mode.equals("deep") ? 1.6f : 1.25f);
+            for (int axis = 0; axis < 3; axis++) {
+                for (int side : new int[]{-1,1}) {
+                    if (mode.equals("unstable") && (axis + elapsed/20)%2 == 0) continue;
+                    if (mode.equals("initializing") && elapsed/10 < axis*3) continue;
+                    BlockPos point = switch (axis) {
+                        case 0 -> origin.offset(side*d,-1,1);
+                        case 1 -> origin.offset(0,side*d,0);
+                        default -> origin.offset(1,-1,side*d);
+                    };
+                    emit(level, particle, point);
+                }
+            }
+            // The horizontal inspection gallery shares the transfer line near the core.
+            int galleryStep = (int) (elapsed/10%7);
+            int galleryX = toward ? 22-galleryStep : 16+galleryStep;
+            for (int trail = 0; trail < 3; trail++) {
+                emit(level, particle, origin.offset(galleryX+(toward ? trail : -trail), -1, 1));
+            }
+        }
+
+        private static void emit(ServerLevel level, DustParticleOptions particle, BlockPos point) {
+            if (level.hasChunkAt(point) && level.getBlockState(point).isAir())
+                level.sendParticles(particle, point.getX()+0.5, point.getY()+0.5, point.getZ()+0.5,
+                        3, .12, .10, .12, 0);
+        }
+    }
+}

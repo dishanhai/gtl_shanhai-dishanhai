@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Exchange</title>
+<g data-spin="3" data-phase="0" data-depth="0.19">
+<polygon points="10 17 42 10 54 31 22 39" fill="#19263a" stroke="#546c8a" stroke-width="1"/>
+<polyline points="20 15 32 37" fill="none" stroke="#9cb7d1" stroke-width="0.8"/>
+<polyline points="30 13 43 34" fill="none" stroke="#9cb7d1" stroke-width="0.8"/>
+<polyline points="16 27 48 21" fill="none" stroke="#9cb7d1" stroke-width="0.8"/>
+<g data-flow="9">
+<polyline points="13 19 23 36" fill="none" stroke="#dec08a" stroke-width="1.15"/>
+<polyline points="20 18 30 35" fill="none" stroke="#dec08a" stroke-width="1.15"/>
+<polyline points="27 17 37 34" fill="none" stroke="#dec08a" stroke-width="1.15"/>
+<polyline points="34 16 44 33" fill="none" stroke="#dec08a" stroke-width="1.15"/>
+<polyline points="41 15 51 32" fill="none" stroke="#dec08a" stroke-width="1.15"/>
+</g>
+</g>
+</svg>

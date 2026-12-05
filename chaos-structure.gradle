@@ -1,0 +1,76 @@
+def chaosSource = layout.projectDirectory.dir('tools/chaos')
+def chaosResources = layout.buildDirectory.dir('chaos-structure/resources')
+def chaosGTBSS = layout.buildDirectory.dir('chaos-structure/gtbss-source')
+def orbitalGTBSS = chaosGTBSS.map { it.file('assets/gt_shanhai/multiblock/chaos_orbital.json') }
+def python = providers.gradleProperty('chaosPython').orElse('python')
+
+def compileChaos = tasks.register('compileChaosStructures', Exec) {
+    group = 'build'
+    description = 'Compile the sparse Chaos Computation structures'
+    inputs.files(fileTree(chaosSource) {
+        include 'compile.py', 'geometry.py', 'gtbss.py', 'orbital.py', 'orbital_effect_topology.py',
+                'orbital_assets.py', 'orbital_materials.py', 'orbital_material_layout.py',
+                'orbital_material_motion.py', 'structure/*.json'
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(chaosResources)
+    outputs.file(orbitalGTBSS)
+    outputs.cacheIf { true }
+    doFirst {
+        commandLine python.get(), '-B', chaosSource.file('compile.py').asFile,
+                '--runtime', chaosResources.get().dir('assets/gt_shanhai/chaos').asFile,
+                '--gtbss-json', orbitalGTBSS.get().asFile
+    }
+}
+
+tasks.named('stageGTStructureSources', Sync) {
+    dependsOn compileChaos
+    from(chaosGTBSS) { include 'assets/gt_shanhai/multiblock/chaos_orbital.json' }
+}
+
+def chaosPackedResources = layout.buildDirectory.dir('chaos-structure/packed-resources')
+def packChaos = tasks.register('packChaosRuntime', Exec) {
+    dependsOn compileChaos
+    inputs.dir(chaosResources).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(chaosSource.file('pack_runtime.py')).withPathSensitivity(PathSensitivity.RELATIVE)
+    def bundle = chaosPackedResources.map { it.file('assets/gt_shanhai/chaos/runtime.bin') }
+    outputs.file(bundle)
+    outputs.cacheIf { true }
+    doFirst {
+        commandLine python.get(), '-B', chaosSource.file('pack_runtime.py').asFile,
+                chaosResources.get().dir('assets/gt_shanhai/chaos').asFile, bundle.get().asFile
+    }
+}
+
+tasks.named('processResources') {
+    dependsOn packChaos
+    from(chaosResources) { include '**/orbital-anchors.tsv' }
+    from(chaosPackedResources)
+}
+
+tasks.named('test') {
+    dependsOn packChaos
+    systemProperty 'gt_shanhai.chaos.legacyResources', chaosResources.get().dir('assets/gt_shanhai/chaos').asFile.absolutePath
+}
+
+def orbitalResources = layout.buildDirectory.dir('chaos-structure/orbital-resources')
+def compileOrbitalAssets = tasks.register('compileOrbitalAssets', Exec) {
+    group = 'build'
+    description = 'Generate and validate the orbital Chaos Computation equipment assets'
+    inputs.files(chaosSource.file('orbital_assets.py'), chaosSource.file('orbital_materials.py'),
+            chaosSource.file('orbital_material_motion.py'),
+            chaosSource.file('orbital_material_layout.py'), chaosSource.file('orbital_asset_checks.py'),
+            chaosSource.file('geometry.py'), chaosSource.file('structure/orbital-devices.json'))
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(orbitalResources)
+    outputs.cacheIf { true }
+    doFirst {
+        delete(orbitalResources)
+        commandLine python.get(), '-B', chaosSource.file('orbital_assets.py').asFile,
+                orbitalResources.get().dir('assets/gt_shanhai').asFile
+    }
+}
+
+tasks.named('processResources') {
+    dependsOn compileOrbitalAssets
+    from(orbitalResources)
+}

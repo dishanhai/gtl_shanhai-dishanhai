@@ -1,0 +1,278 @@
+// Author: dishanhai
+package com.dishanhai.gt_shanhai.common.machine.chaos
+
+import net.minecraft.nbt.CompoundTag
+import kotlin.math.max
+import kotlin.math.min
+
+/** One ledger per certified site. Energy units belong to the facility's internal circuit. */
+class OrbitalComputation {
+    enum class State {
+        UNFORMED, DORMANT, INITIALIZING, CONFINEMENT, EXTRACTION, DYSON_SYNC,
+        CAUSAL_SYNC, COMPUTATION_SYNC, EXPANSION_SYNC, CLUSTER_SYNC,
+        STABLE, HIGH, LIMIT, LOCAL_OFFLINE, PROTECTED, FAULT, SHUTDOWN
+    }
+
+    var drives = OrbitalDrives.legacy(0, false, 0, 0)
+        private set
+    var enabled = false
+        private set
+    var initialized = false
+        private set
+    var state = State.UNFORMED
+        private set
+    var step = 0
+        private set
+    var energy = 0
+        private set
+    var load = 0
+        private set
+    private val samples = ArrayDeque<Int>(MAX_FEED)
+    val pending: Int get() = samples.size
+    var cursor = 0
+        private set
+    var completed = 0L
+        private set
+    var lastPaths = 0
+        private set
+    var throughput = 0
+        private set
+    var extracted = 0
+        private set
+    var stateSince = -1L
+        private set
+    var stageSince = -1L
+        private set
+    var startupSince = -1L
+        private set
+    var energized = false
+        private set
+    var dysonRouteMask = 0
+        private set
+    var dysonActiveMask = 0
+        private set
+    val dysonQuanta: Int get() = OrbitalDysonNetwork.delivered(dysonActiveMask)
+    val dysonSpent: Int get() = if (dysonActiveMask == 0) 0 else DYSON_COST
+    val computing: Boolean get() = state == State.STABLE || state == State.HIGH || state == State.LIMIT
+    val captureWorkingMask: Int get() = if (computing) samples.fold(0) { mask, port ->
+        if (port >= 0) mask or (1 shl port) else mask
+    } else 0
+    private var paths = 0
+    private var stageTicks = 0
+    private var startupComplete = false
+    private var lastTick = -1L
+    private var continuous = false
+    private var shutdownUntil = -1L
+
+    fun toggle(gameTick: Long) {
+        enabled = !enabled
+        step = 0
+        stageTicks = 0
+        startupComplete = false
+        startupSince = -1L
+        stageSince = -1L
+        continuous = false
+        if (!enabled) {
+            dysonActiveMask = 0
+            shutdownUntil = gameTick + SHUTDOWN_TICKS
+            setState(State.SHUTDOWN, gameTick)
+        }
+    }
+
+    fun offer(captureSector: Int): Boolean {
+        if (pending >= MAX_FEED || completed == Long.MAX_VALUE) return false
+        require(captureSector in 0..6 && captureSector % 2 == 0)
+        samples.addLast(captureSector)
+        return true
+    }
+
+    /** Advances one server sample. Unavailable intervals never count toward commissioning or work. */
+    @JvmOverloads
+    fun advance(gameTick: Long, formed: Boolean, loaded: Boolean, fault: Boolean, matrices: Int, seed: Long,
+                connectedExtractors: Int, perAxis: Int, branchesPerWorker: Int, certificationPending: Boolean = false,
+                dysonRoutes: Int? = null): Boolean {
+        if (gameTick <= lastTick) return false
+        val elapsed = if (continuous && lastTick >= 0L) min(20L, gameTick - lastTick).toInt() else 0
+        lastTick = gameTick
+        continuous = formed && loaded && !fault && enabled
+        dysonRouteMask = (dysonRoutes ?: 0) and OrbitalDysonNetwork.SHELL_MASK
+        dysonActiveMask = 0
+        throughput = 0
+        extracted = 0
+        load = 0
+        energized = false
+        if (!continuous) {
+            setState(when {
+                fault -> State.FAULT
+                formed && enabled && !loaded -> State.LOCAL_OFFLINE
+                !formed -> State.UNFORMED
+                gameTick < shutdownUntil -> State.SHUTDOWN
+                else -> State.DORMANT
+            }, gameTick, preserveDrives = certificationPending && enabled && !fault)
+            startupSince = -1L
+            stageSince = -1L
+            return false
+        }
+        val supply = connectedExtractors * perAxis
+        val dysonAvailable = dysonRoutes == null || OrbitalDysonNetwork.receivingNodes(dysonRouteMask) == 0xff
+        val dysonCost = if (dysonRoutes == null) 0 else DYSON_COST
+        if (!startupComplete) {
+            val durations = if (initialized) RESTART else COMMISSIONING
+            if (step == 0) step = 1
+            if (step < EXTRACTION_STAGE || supply >= CONFINEMENT_COST &&
+                    (step < DYSON_STAGE || dysonAvailable && supply >= CONFINEMENT_COST + dysonCost)) {
+                stageTicks += elapsed
+            }
+            if (stageTicks >= durations[step - 1]) {
+                stageTicks = 0
+                if (step == STARTUP.size) startupComplete = true else step++
+            }
+            stageSince = gameTick - stageTicks
+            if (!startupComplete) {
+                startupSince = stageSince - (if (initialized) RESTART_OFFSETS else COMMISSIONING_OFFSETS)[step - 1]
+                if (step >= EXTRACTION_STAGE) {
+                    val useDyson = step >= DYSON_STAGE
+                    val budget = CONFINEMENT_COST + if (useDyson && dysonAvailable) dysonCost else 0
+                    extracted = min(supply, budget)
+                    energized = extracted >= budget && (!useDyson || dysonAvailable)
+                    if (useDyson && energized) dysonActiveMask = dysonRouteMask
+                }
+                setState(if (step >= EXTRACTION_STAGE && !energized) State.PROTECTED else STARTUP[step - 1], gameTick)
+                return false
+            }
+        }
+        startupSince = -1L
+        if (stageSince < 0) stageSince = gameTick
+        val capacity = min(matrices, BRANCHES)
+        val requested = min(min(capacity, pending * branchesPerWorker), BRANCHES - cursor)
+        val target = CONFINEMENT_COST + if (dysonAvailable) dysonCost + requested else 0
+        extracted = min(supply, max(0, target - energy))
+        energy += extracted
+        energized = dysonAvailable && energy >= CONFINEMENT_COST + dysonCost
+        energy = max(0, energy - CONFINEMENT_COST)
+        if (energized) {
+            energy -= dysonCost
+            dysonActiveMask = dysonRouteMask
+        }
+        val work = if (energized) min(requested, energy) else 0
+        if (work > 0) {
+            repeat(work) { branch ->
+                if (endsInWindow(seed, completed, cursor + branch)) paths++
+            }
+            cursor += work
+            energy -= work
+            if (cursor == BRANCHES) {
+                samples.removeFirst()
+                completed++
+                lastPaths = paths
+                cursor = 0
+                paths = 0
+                throughput = 1
+                if (completed == Long.MAX_VALUE) enabled = false
+            }
+        }
+        load = if (capacity == 0) 0 else work * 100 / capacity
+        setState(when {
+            !energized || work < requested -> State.PROTECTED
+            load == 100 -> State.LIMIT
+            load >= 75 -> State.HIGH
+            else -> State.STABLE
+        }, gameTick)
+        return (!initialized && state != State.PROTECTED).also { if (it) initialized = true }
+    }
+
+    private fun setState(next: State, gameTick: Long, preserveDrives: Boolean = false) {
+        // Re-reading an already certified archive suspends work. No new mechanical command was issued.
+        if (!preserveDrives) drives.drive(gameTick, step, energized && next !in STOPPED, load, next in TRIPPED)
+        if (state == next && stateSince >= 0) return
+        state = next
+        stateSince = gameTick
+    }
+
+    fun save() = CompoundTag().apply {
+        put("drives", drives.save())
+        putBoolean("enabled", enabled)
+        putBoolean("initialized", initialized)
+        putInt("energy", energy)
+        putInt("pending", pending)
+        putIntArray("samplePorts", samples.toIntArray())
+        putInt("cursor", cursor)
+        putInt("paths", paths)
+        putLong("completed", completed)
+        putInt("lastPaths", lastPaths)
+        putInt("startupStep", step)
+        putInt("startupTicks", stageTicks)
+        putBoolean("startupComplete", startupComplete)
+        putString("state", state.name)
+        putLong("stateSince", stateSince)
+        putLong("shutdownUntil", shutdownUntil)
+    }
+
+    fun read(tag: CompoundTag) {
+        enabled = tag.getBoolean("enabled")
+        initialized = tag.getBoolean("initialized")
+        energy = tag.getInt("energy").coerceIn(0, BRANCHES)
+        samples.clear()
+        val savedPorts = tag.getIntArray("samplePorts")
+        repeat(tag.getInt("pending").coerceIn(0, MAX_FEED)) { index ->
+            val sector = savedPorts.getOrElse(index) { -1 }
+            samples.addLast(if (sector in 0..6 && sector % 2 == 0) sector else -1)
+        }
+        cursor = if (pending > 0) tag.getInt("cursor").coerceIn(0, BRANCHES - 1) else 0
+        paths = tag.getInt("paths").coerceIn(0, cursor)
+        completed = tag.getLong("completed").coerceAtLeast(0)
+        lastPaths = tag.getInt("lastPaths").coerceIn(0, BRANCHES)
+        if (completed == Long.MAX_VALUE) enabled = false
+        startupComplete = enabled && if (tag.contains("startupComplete")) tag.getBoolean("startupComplete") else initialized
+        step = if (startupComplete) STARTUP.size else tag.getInt("startupStep").coerceIn(0, STARTUP.size)
+        stageTicks = tag.getInt("startupTicks").coerceIn(0, COMMISSIONING.max() - 1)
+        state = State.entries.firstOrNull { it.name == tag.getString("state") } ?: State.UNFORMED
+        stateSince = if (tag.contains("stateSince")) tag.getLong("stateSince") else -1L
+        drives = if (tag.contains("drives")) OrbitalDrives.read(tag.getCompound("drives"))
+            else {
+                val legacyPowered = if (tag.contains("energized")) tag.getBoolean("energized")
+                    else computing || (!tag.contains("state") && startupComplete) || state in POWERED_STARTUP
+                val legacyLoad = if (tag.contains("load")) tag.getInt("load")
+                    else when (state) { State.LIMIT -> 100; State.HIGH -> 75; else -> 0 }
+                OrbitalDrives.legacy(stateSince, enabled && legacyPowered && (state !in STOPPED || !tag.contains("state")),
+                    step, legacyLoad)
+            }
+        shutdownUntil = if (tag.contains("shutdownUntil")) tag.getLong("shutdownUntil") else -1L
+        continuous = false
+        lastTick = -1L
+        dysonRouteMask = 0
+        dysonActiveMask = 0
+    }
+
+    private fun endsInWindow(seed: Long, sample: Long, branch: Int): Boolean {
+        // Fixed-point logistic map so receipts are reproducible across machines.
+        val partition = (seed xor (seed ushr 32) xor sample).toInt() and 0xffff
+        var population = 128 + (branch * 977 + partition) % 65280
+        val growth = 3520 + branch * 4
+        repeat(24) {
+            population = (growth.toLong() * population * (65536 - population) shr 28).toInt()
+        }
+        return population in 16384..49152
+    }
+
+    companion object {
+        private val POWERED_STARTUP = setOf(State.DYSON_SYNC, State.CAUSAL_SYNC, State.COMPUTATION_SYNC,
+            State.EXPANSION_SYNC, State.CLUSTER_SYNC)
+        private val TRIPPED = setOf(State.FAULT, State.PROTECTED, State.LOCAL_OFFLINE)
+        private val STOPPED = TRIPPED + setOf(State.DORMANT, State.SHUTDOWN, State.UNFORMED)
+        const val BRANCHES = 64
+        private const val MAX_FEED = 64
+        private const val CONFINEMENT_COST = 6
+        private const val DYSON_STAGE = 4
+        // One facility unit is twelve link quanta; eight sectors consume two units per sample.
+        private const val DYSON_COST = 2
+        private const val EXTRACTION_STAGE = 3
+        private const val SHUTDOWN_TICKS = 40L
+        private val STARTUP = arrayOf(State.INITIALIZING, State.CONFINEMENT, State.EXTRACTION, State.DYSON_SYNC,
+            State.CAUSAL_SYNC, State.COMPUTATION_SYNC, State.EXPANSION_SYNC, State.CLUSTER_SYNC)
+        private val COMMISSIONING = intArrayOf(40, 120, 60, 60, 40, 60, 60, 60)
+        private val RESTART = IntArray(STARTUP.size) { 20 }
+        private val COMMISSIONING_OFFSETS = COMMISSIONING.runningFold(0, Int::plus)
+        private val RESTART_OFFSETS = RESTART.runningFold(0, Int::plus)
+    }
+}

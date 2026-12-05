@@ -1,0 +1,186 @@
+{
+  "jar": "gt_shanhai-4.9.5.Alpha.4.jar",
+  "sha256": "00fc0911a19839cacd1a8f6fed078ce38f4af3cc9b09ae0ab4feafe231b5b9b3",
+  "width": 1440,
+  "height": 900,
+  "gui_scale": 2,
+  "quality": "MEDIUM",
+  "hdr": false,
+  "bloom": false,
+  "instance_2": "client-only duplicate of the live receipt at offset (-48,0,48); no second certified machine",
+  "absolute_rgb_delta_at_least_8_pixels": {
+    "solids": 21982,
+    "motion_1": 8676,
+    "motion_2": 10309,
+    "energy_fields": 30139
+  },
+  "windows": {
+    "One": {
+      "Chaos.Kinetic.Motion": {
+        "frames": 32,
+        "draws_median": 0.0,
+        "instance_median": 0.0,
+        "cpu_us": {
+          "p50": 3.55,
+          "p95": 5.504999999999998
+        },
+        "gpu_us": null
+      },
+      "Chaos.Kinetic.SweptBounds": {
+        "frames": 32,
+        "draws_median": 0.0,
+        "instance_median": 0.0,
+        "cpu_us": {
+          "p50": 24.950000000000003,
+          "p95": 28.72
+        },
+        "gpu_us": null
+      },
+      "Chaos.Kinetic.InstanceMatrices": {
+        "frames": 32,
+        "draws_median": 0.0,
+        "instance_median": 0.0,
+        "cpu_us": {
+          "p50": 29.45,
+          "p95": 41.63499999999999
+        },
+        "gpu_us": null
+      },
+      "Chaos.Kinetic.Opaque": {
+        "frames": 32,
+        "draws_median": 11.0,
+        "instance_median": 185.0,
+        "cpu_us": {
+          "p50": 44.45,
+          "p95": 57.845
+        },
+        "gpu_us": {
+          "p50": 34.816,
+          "p95": 35.84
+        }
+      }
+    },
+    "Two": {
+      "Chaos.Kinetic.Motion": {
+        "frames": 31,
+        "draws_median": 0,
+        "instance_median": 0,
+        "cpu_us": {
+          "p50": 3.5,
+          "p95": 10.95
+        },
+        "gpu_us": null
+      },
+      "Chaos.Kinetic.SweptBounds": {
+        "frames": 31,
+        "draws_median": 0,
+        "instance_median": 0,
+        "cpu_us": {
+          "p50": 28.8,
+          "p95": 64.95
+        },
+        "gpu_us": null
+      },
+      "Chaos.Kinetic.InstanceMatrices": {
+        "frames": 31,
+        "draws_median": 0,
+        "instance_median": 0,
+        "cpu_us": {
+          "p50": 42.2,
+          "p95": 129.9
+        },
+        "gpu_us": null
+      },
+      "Chaos.Kinetic.Opaque": {
+        "frames": 31,
+        "draws_median": 23,
+        "instance_median": 370,
+        "cpu_us": {
+          "p50": 47.3,
+          "p95": 88.05000000000001
+        },
+        "gpu_us": {
+          "p50": 62.464,
+          "p95": 347.648
+        }
+      }
+    }
+  },
+  "draw_calls": {
+    "Chaos.Kinetic.Opaque": {
+      "samples": 2234,
+      "max_vertices": 127368,
+      "max_upload_bytes": 11840,
+      "max_draws": 13
+    },
+    "Chaos.Kinetic.Fields": {
+      "samples": 2032,
+      "max_vertices": 36792,
+      "max_upload_bytes": 5440,
+      "max_draws": 8
+    },
+    "Chaos.Kinetic.MeshUpload": {
+      "samples": 1,
+      "max_vertices": 0,
+      "max_upload_bytes": 3999888,
+      "max_draws": 0
+    }
+  },
+  "marks": {
+    "Chaos.Kinetic.QA.One.Start": 4650,
+    "Chaos.Kinetic.QA.One.End": 4779,
+    "Chaos.Kinetic.QA.Two.Start": 4825,
+    "Chaos.Kinetic.QA.Two.End": 4951
+  },
+  "log": [
+    "[0512\u67082026 13:24:04.961] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#44: [CHAOS-FX] PASS server phase 1 since=1262180 extracted=0",
+    "[0512\u67082026 13:24:05.960] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#44: [CHAOS-FX] PASS server phase 2 since=1262200 extracted=0",
+    "[0512\u67082026 13:24:06.960] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#44: [CHAOS-FX] PASS server phase 3 since=1262220 extracted=6",
+    "[0512\u67082026 13:24:07.960] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#44: [CHAOS-FX] PASS server phase 4 since=1262240 extracted=6",
+    "[0512\u67082026 13:24:08.961] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#44: [CHAOS-FX] PASS server phase 5 since=1262260 extracted=6",
+    "[0512\u67082026 13:24:09.961] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#44: [CHAOS-FX] PASS server phase 6 since=1262280 extracted=6",
+    "[0512\u67082026 13:24:10.961] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#44: [CHAOS-FX] PASS server phase 7 since=1262300 extracted=6",
+    "[0512\u67082026 13:24:11.959] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#44: [CHAOS-FX] PASS server phase 8 since=1262320 extracted=6",
+    "[0512\u67082026 13:24:12.961] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#44: [CHAOS-FX] PASS running reached after 160 server ticks with loaded modules and tracked capture sector",
+    "[0512\u67082026 13:24:13.511] [Render thread/INFO] [KubeJS Client/]: zz_chaos_kinetic.js#31: [KINETIC] capture architecture tick=1262351 epoch=1262340 load=25 kinetic=false fields=false",
+    "[0512\u67082026 13:24:14.060] [Render thread/INFO] [KubeJS Client/]: zz_chaos_kinetic.js#31: [KINETIC] capture opaque-0 tick=1262361 epoch=1262360 load=100 kinetic=true fields=false",
+    "[0512\u67082026 13:24:15.061] [Render thread/INFO] [KubeJS Client/]: zz_chaos_kinetic.js#31: [KINETIC] capture opaque-1 tick=1262381 epoch=1262360 load=100 kinetic=true fields=false",
+    "[0512\u67082026 13:24:16.059] [Render thread/INFO] [KubeJS Client/]: zz_chaos_kinetic.js#31: [KINETIC] capture opaque-2 tick=1262402 epoch=1262360 load=100 kinetic=true fields=false",
+    "[0512\u67082026 13:24:16.661] [Render thread/INFO] [KubeJS Client/]: zz_chaos_kinetic.js#31: [KINETIC] capture fields tick=1262414 epoch=1262360 load=100 kinetic=true fields=true",
+    "[0512\u67082026 13:24:20.214] [Render thread/INFO] [KubeJS Client/]: zz_chaos_kinetic.js#66: [KINETIC] COMPLETE fixed-camera comparison",
+    "[0512\u67082026 13:24:57.908] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#176: [CHAOS-FX] COMPLETE render comparison"
+  ],
+  "track": {
+    "camera": [
+      67,
+      35,
+      36,
+      111,
+      40
+    ],
+    "capture_ticks_in_camera": [
+      10,
+      22,
+      37,
+      52
+    ],
+    "kinetic_enabled": [
+      false,
+      true,
+      true,
+      true
+    ],
+    "energy_fields": false,
+    "absolute_rgb_delta_at_least_8_pixels": [
+      275224,
+      206931,
+      208054
+    ],
+    "log": [
+      "[0512\u67082026 13:29:20.296] [Render thread/INFO] [KubeJS Client/]: zz_chaos_kinetic.js#33: [KINETIC] captured track 10 mechanics=false",
+      "[0512\u67082026 13:29:20.901] [Render thread/INFO] [KubeJS Client/]: zz_chaos_kinetic.js#33: [KINETIC] captured track 22 mechanics=true",
+      "[0512\u67082026 13:29:21.649] [Render thread/INFO] [KubeJS Client/]: zz_chaos_kinetic.js#33: [KINETIC] captured track 37 mechanics=true",
+      "[0512\u67082026 13:29:22.393] [Render thread/INFO] [KubeJS Client/]: zz_chaos_kinetic.js#33: [KINETIC] captured track 52 mechanics=true"
+    ]
+  }
+}

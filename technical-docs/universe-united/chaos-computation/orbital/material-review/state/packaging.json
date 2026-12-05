@@ -1,0 +1,19 @@
+{
+  "minecraft": "1.20.1",
+  "forge": "47.4.16",
+  "network_protocol": "36",
+  "verified_resource_files": 650,
+  "idle_sprites": 51,
+  "orbital_junit": {
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "sha256": {
+    "gt_shanhai-4.9.5.Alpha.4.jar": "c84482c6cab70c27da0b4c1d808e6ea874284babf7e2492bd6b74b4ddc29066f",
+    "chaos-orbital-builder-assets.zip": "617a6781e4cb366e67e91b5c2d5131866556d4be1c9b7840a751307e7169a373",
+    "chaos-orbital-static-textures.zip": "b6c6d50ae644ee5917e180fd7ec80266749506b96d1492306360cdf70f8fadbd",
+    "chaos-orbital-builder.litematic": "3ebcbec7438100eed215605d87317560e74001ba23b3f5ef719e07378915aec8"
+  }
+}

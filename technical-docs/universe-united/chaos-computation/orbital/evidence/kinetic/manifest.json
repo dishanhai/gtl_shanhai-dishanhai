@@ -1,0 +1,295 @@
+{
+  "renderer": "NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2",
+  "size": [
+    800,
+    600
+  ],
+  "frames": {
+    "00-static-baseline": {
+      "eye": [
+        191,
+        129,
+        216
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "fov": 55,
+      "phase": 0,
+      "deploy": 0,
+      "light": 0,
+      "lod": 0,
+      "world": [
+        "structure",
+        "causal_ring",
+        "computation_ring",
+        "expansion_ring"
+      ]
+    },
+    "01-three-rotors": {
+      "eye": [
+        82.0,
+        107.0,
+        154.0
+      ],
+      "target": [
+        0.0,
+        6.0,
+        0.0
+      ],
+      "fov": 47,
+      "phase": 0.095,
+      "deploy": 1,
+      "light": 0,
+      "lod": 0,
+      "world": []
+    },
+    "02-stator-and-rotors": {
+      "eye": [
+        54.0,
+        -45.0,
+        66.0
+      ],
+      "target": [
+        0.0,
+        -4.0,
+        0.0
+      ],
+      "fov": 48,
+      "phase": 0.095,
+      "deploy": 1,
+      "light": 0,
+      "lod": 0,
+      "world": [
+        "causal_ring"
+      ]
+    },
+    "03-compute-armor": {
+      "eye": [
+        48.0,
+        28.8,
+        55.0
+      ],
+      "target": [
+        41.0,
+        22.8,
+        45.0
+      ],
+      "fov": 49,
+      "phase": 0.095,
+      "deploy": 1,
+      "light": 0,
+      "lod": 0,
+      "world": []
+    },
+    "04-rotor-motion": {
+      "samples": 48,
+      "encodedFrames": 48,
+      "durationMs": 4800,
+      "description": "8 simulated seconds; fixed hardware inspection camera."
+    },
+    "05-panel-parked": {
+      "eye": [
+        61.0,
+        -103.1,
+        -0.6000000000000014
+      ],
+      "target": [
+        69.0,
+        -95.1,
+        4.3999999999999995
+      ],
+      "fov": 43,
+      "phase": 0.095,
+      "deploy": 0,
+      "light": 0,
+      "lod": 0,
+      "world": []
+    },
+    "06-panel-deployed": {
+      "eye": [
+        61.0,
+        -103.1,
+        -0.6000000000000014
+      ],
+      "target": [
+        69.0,
+        -95.1,
+        4.3999999999999995
+      ],
+      "fov": 43,
+      "phase": 0.095,
+      "deploy": 1,
+      "light": 0,
+      "lod": 0,
+      "world": []
+    },
+    "07-panel-sectors": {
+      "samples": 32,
+      "encodedFrames": 32,
+      "durationMs": 3200,
+      "description": "Sectors 0,3,7; simultaneous views, same deployment input and staggered hinge thresholds."
+    },
+    "08-dyson-gimbal": {
+      "eye": [
+        97.0,
+        17.4,
+        7.0
+      ],
+      "target": [
+        91.0,
+        14.4,
+        0.0
+      ],
+      "fov": 46,
+      "phase": 0,
+      "deploy": 1,
+      "light": 0,
+      "lod": 0,
+      "world": []
+    },
+    "09-triaxial-motion": {
+      "samples": 48,
+      "encodedFrames": 48,
+      "durationMs": 4800,
+      "description": "12 simulated seconds; shared outer phase and locally parented inner rotation axes."
+    },
+    "10-node-power-cycle": {
+      "samples": 81,
+      "encodedFrames": 74,
+      "durationMs": 8100,
+      "description": "Authoritative motion evaluator; sample tick and state in motion.csv."
+    },
+    "11-far-kinetic": {
+      "eye": [
+        191.0,
+        129.0,
+        216.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fov": 55,
+      "phase": 0.095,
+      "deploy": 1,
+      "light": 0,
+      "lod": 2,
+      "world": []
+    },
+    "11-far-running": {
+      "samples": 35,
+      "encodedFrames": 35,
+      "durationMs": 3500,
+      "description": "50 simulated seconds, fixed far camera, LOD 2."
+    },
+    "12-building-and-kinetic": {
+      "eye": [
+        191.0,
+        129.0,
+        216.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fov": 55,
+      "phase": 0.095,
+      "deploy": 1,
+      "light": 0,
+      "lod": 0,
+      "world": [
+        "structure",
+        "causal_ring",
+        "computation_ring",
+        "expansion_ring"
+      ],
+      "projectedLodCounts": {
+        "-1": 0,
+        "0": 18,
+        "1": 108,
+        "2": 59
+      },
+      "lodMode": "Forge Frame.prepare projected bounds"
+    },
+    "13-geometry-only": {
+      "eye": [
+        191.0,
+        129.0,
+        216.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fov": 55,
+      "phase": 0.095,
+      "deploy": 1,
+      "light": 0,
+      "lod": 0,
+      "world": []
+    },
+    "15-lod": {
+      "lod": [
+        0,
+        1,
+        2
+      ],
+      "phase": 0,
+      "camera": [
+        97.0,
+        17.4,
+        7.0
+      ]
+    },
+    "14-full-field": {
+      "eye": [
+        191.0,
+        129.0,
+        216.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fov": 55,
+      "phase": 0.095,
+      "deploy": 1,
+      "light": 1,
+      "lod": 0,
+      "world": [
+        "structure",
+        "causal_ring",
+        "computation_ring",
+        "expansion_ring"
+      ],
+      "projectedLodCounts": {
+        "-1": 0,
+        "0": 18,
+        "1": 108,
+        "2": 59
+      },
+      "lodMode": "Forge Frame.prepare projected bounds",
+      "bloom": true,
+      "mode": "V5 HDR world composite",
+      "gimbalMatrices": 24,
+      "rendererClassSha256": "c729a717cd27cf85eccfff745d7c50e67d7270b547da783b5442c92f33a8e24a"
+    }
+  },
+  "nonAir": 151063,
+  "kineticInstances": 185,
+  "inputs": {
+    "layout.json": "9ed5f7a157228a5b0bd6eb7a8655d264b656cf5e3c272faaaaf2785bb64335fe",
+    "meshes.json": "59d5633b8f6f3e94daa1e932f9ab2ac794ccedf76698493b263641fc2cab627a",
+    "chaos_kinetic.fsh": "c8f4ad4f2b51961f2a6247ab2696f32f1b1d7ebbf7e3e36bfb5ae56ab29f11d7",
+    "chaos_kinetic.json": "9fe2c93f2dd2a71d798066947f738ed5881be07c6a774856d0cd0dcdcffcc5b5",
+    "chaos_kinetic.vsh": "78ce339891bf5f7fe7b558ccc5b3fa8c64f77ad695b486a822b1a6067292e30e"
+  },
+  "baselineCommit": "2381f5772b8ac1f406366d01052bf8c823758fc2"
+}

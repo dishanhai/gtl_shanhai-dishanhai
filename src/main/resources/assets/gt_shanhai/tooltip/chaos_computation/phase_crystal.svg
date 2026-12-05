@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Phase Crystal</title>
+<polygon points="33 5 45 15 49 28 30 43 16 30 22 14" fill="#29365e" stroke="#9cb7d1" stroke-width="1"/>
+<polygon points="33 5 35 25 30 43 49 28" fill="#5b508e" stroke="#b5a5ef" stroke-width="0.7"/>
+<polygon points="33 5 35 25 16 30 22 14" fill="#303f70" stroke="#8ed6ff" stroke-width="0.7"/>
+<g data-flow="4">
+<polyline points="33 9 35 25 30 39" fill="none" stroke="#b5a5ef" stroke-width="1.35"/>
+</g>
+</svg>

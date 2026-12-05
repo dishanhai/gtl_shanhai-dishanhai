@@ -1,0 +1,22 @@
+{
+  "vertex": "gt_shanhai:chaos_cosmic_volume",
+  "fragment": "gt_shanhai:chaos_capture",
+  "blend": {"func":"add","srcrgb":"1","dstrgb":"1-srcalpha","srcalpha":"0","dstalpha":"1"},
+  "attributes": ["Position"],
+  "samplers": [{"name":"SceneDepth"},{"name":"Clearance"}],
+  "uniforms": [
+    {"name":"ClipToLocal","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"LocalToClip","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ClipRect","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"CopyRect","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"CopyUv","type":"float","count":2,"values":[0,0]},
+    {"name":"Viewport","type":"float","count":2,"values":[1,1]},
+    {"name":"Intake","type":"float","count":4,"values":[0,0,0,1]},
+    {"name":"Axis","type":"float","count":4,"values":[1,0,0,1]},
+    {"name":"Taper","type":"float","count":1,"values":[0]},
+    {"name":"Activity","type":"float","count":4,"values":[0,0,0,24]},
+    {"name":"PathRow","type":"int","count":1,"values":[0]},
+    {"name":"Diagnostic","type":"int","count":1,"values":[0]},
+    {"name":"LinearTarget","type":"int","count":1,"values":[0]}
+  ]
+}

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 166">
+  <title>混沌演算控制器工程布局</title>
+  <rect x="3" y="4" width="354" height="159" rx="4" fill="#121b2a" stroke="#566d84"/>
+  <path d="M 4 18 V 5 H 24 M 335 5 H 356 V 18 M 356 147 V 162 H 335 M 24 162 H 4 V 147" fill="none" stroke="#91b9d9" stroke-width="1.5"/>
+  <g font-family="sans-serif">
+  <text x="17" y="33" fill="#eef4fd" font-size="19">混沌演算主控制中枢</text>
+  <text x="17" y="55" fill="#afc5d9" font-size="13">寰宇联合集团 · 混沌演算</text>
+  <text x="17" y="78" fill="#afc5d9" font-size="13">工程归属与结构拓扑</text>
+  <text x="17" y="113" fill="#afc5d9" font-size="13">Shift 工程详情 · Ctrl 结构归属</text>
+  <text x="17" y="141" fill="#afc5d9" font-size="13">由寰宇联合重工出品</text>
+  </g>
+</svg>

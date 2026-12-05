@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Converter</title>
+<ellipse cx="32" cy="24" rx="9" ry="9" fill="#101728" stroke="#dec08a" stroke-width="1"/>
+<g data-spin="8" data-phase="35" data-depth="0.15">
+<ellipse cx="32" cy="24" rx="18" ry="9" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="49.387 26.329 48.65 27.42 47.641 28.455 46.375 29.416 44.875 30.289 43.164 31.06 41.271 31.715 39.225 32.243 37.062 32.637 34.816 32.889 32.524 32.996 30.223 32.956 27.951 32.769 25.745 32.439 23.642 31.971 21.676 31.372" fill="none" stroke="#dec08a" stroke-width="1.2"/>
+<polyline points="14.613 21.671 15.1 20.902 15.722 20.159 16.475 19.446 17.352 18.769 18.347 18.135 19.451 17.548 20.656 17.012 21.952 16.533 23.328 16.113 24.775 15.757 26.279 15.467 27.829 15.245 29.412 15.094 31.016 15.013 32.628 15.005" fill="none" stroke="#dec08a" stroke-width="1.2"/>
+<circle cx="50" cy="24" r="1.5" fill="#dec08a" stroke="none"/>
+<circle cx="14" cy="24" r="1" fill="#dec08a" stroke="none"/>
+</g>
+<polyline points="5 24 22 24" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="42 24 59 24" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="32 4 32 13" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="32 35 32 44" fill="none" stroke="#546c8a" stroke-width="1"/>
+<g data-flow="17">
+<circle cx="11" cy="24" r="1.5" fill="#dec08a" stroke="none"/>
+<circle cx="21" cy="24" r="1.2" fill="#dec08a" stroke="none"/>
+<circle cx="44" cy="24" r="1.2" fill="#dec08a" stroke="none"/>
+<circle cx="54" cy="24" r="1.5" fill="#dec08a" stroke="none"/>
+</g>
+</svg>

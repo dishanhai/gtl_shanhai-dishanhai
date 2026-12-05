@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Shell Frame</title>
+<g data-spin="2" data-phase="0" data-depth="0.06">
+<polyline points="59.847 25.986 59.47 27.68 58.87 29.343 58.052 30.964 57.022 32.527 55.788 34.022 54.362 35.434" fill="none" stroke="#9cb7d1" stroke-width="1.5"/>
+<polyline points="43.389 41.357 41.039 41.983 38.616 42.462 36.139 42.791 33.628 42.968 31.104 42.99 28.588 42.858" fill="none" stroke="#9cb7d1" stroke-width="1.5"/>
+<polyline points="15.542 39.371 13.569 38.303 11.746 37.119 10.087 35.828 8.606 34.441 7.316 32.969 6.226 31.424" fill="none" stroke="#9cb7d1" stroke-width="1.5"/>
+<polyline points="4.153 22.014 4.53 20.32 5.13 18.657 5.948 17.036 6.978 15.473 8.212 13.978 9.638 12.566" fill="none" stroke="#9cb7d1" stroke-width="1.5"/>
+<polyline points="20.611 6.643 22.961 6.017 25.384 5.538 27.861 5.209 30.372 5.032 32.896 5.01 35.412 5.142" fill="none" stroke="#9cb7d1" stroke-width="1.5"/>
+<polyline points="48.458 8.629 50.431 9.697 52.254 10.881 53.913 12.172 55.394 13.559 56.684 15.031 57.774 16.576" fill="none" stroke="#9cb7d1" stroke-width="1.5"/>
+</g>
+<polyline points="11.814 20.417 13.072 18.369 14.868 16.482 17.151 14.808 19.855 13.395 22.904 12.283 26.212 11.504 29.683 11.079 33.221 11.022 36.724 11.333 40.093 12.004 43.232 13.016 46.052 14.339 48.473 15.937 50.426 17.764 51.856 19.768" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="13 31 32 23 50 32" fill="none" stroke="#8ed6ff" stroke-width="1"/>
+<polyline points="32 23 32 7" fill="none" stroke="#8ed6ff" stroke-width="1"/>
+<g data-flow="8">
+<circle cx="13" cy="31" r="1.6" fill="#dec08a" stroke="none"/>
+<circle cx="32" cy="7" r="1.6" fill="#dec08a" stroke="none"/>
+<circle cx="50" cy="32" r="1.6" fill="#dec08a" stroke="none"/>
+</g>
+</svg>

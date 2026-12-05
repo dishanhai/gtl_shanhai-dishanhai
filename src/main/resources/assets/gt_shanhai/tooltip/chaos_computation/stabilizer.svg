@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Stabilizer</title>
+<ellipse cx="32" cy="24" rx="15" ry="15" fill="none" stroke="#546c8a" stroke-width="0.8"/>
+<g data-spin="-4" data-phase="45" data-depth="0.18">
+<ellipse cx="32" cy="24" rx="23" ry="12" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="54.216 27.106 53.275 28.56 51.985 29.939 50.369 31.222 48.452 32.386 46.265 33.413 43.846 34.286 41.233 34.991 38.468 35.516 35.598 35.852 32.669 35.995 29.729 35.941 26.826 35.692 24.008 35.252 21.32 34.628 18.808 33.83" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<polyline points="9.784 20.894 10.405 19.87 11.2 18.878 12.162 17.928 13.283 17.026 14.554 16.18 15.965 15.397 17.505 14.683 19.161 14.044 20.92 13.484 22.767 13.009 24.689 12.622 26.67 12.327 28.693 12.125 30.743 12.018 32.803 12.007" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<circle cx="55" cy="24" r="1.5" fill="#9cb7d1" stroke="none"/>
+<circle cx="9" cy="24" r="1" fill="#9cb7d1" stroke="none"/>
+</g>
+<polyline points="48.914 30.156 47.844 32.543 46.438 34.749 44.728 36.728 42.749 38.438 40.543 39.844 38.156 40.914 35.64 41.628 33.047 41.97 30.431 41.932 27.849 41.515 25.354 40.728 23 39.588 20.836 38.119 18.907 36.352 17.255 34.324" fill="none" stroke="#b5a5ef" stroke-width="1.4"/>
+<polyline points="15.431 16.967 16.603 14.676 18.091 12.575 19.863 10.708 21.882 9.113 24.109 7.822 26.497 6.862 28.998 6.252 31.56 6.005 34.131 6.127 36.659 6.613 39.091 7.456 41.378 8.636 43.474 10.131 45.334 11.909 46.923 13.935" fill="none" stroke="#8ed6ff" stroke-width="1.4"/>
+<polyline points="6 24 20 24" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="44 24 58 24" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="32 2 32 12" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="32 36 32 46" fill="none" stroke="#546c8a" stroke-width="1"/>
+</svg>

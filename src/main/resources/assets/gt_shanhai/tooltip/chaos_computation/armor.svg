@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Armor</title>
+<polygon points="13 10 51 10 49 28 41 37 23 37 15 28" fill="#19263a" stroke="#546c8a" stroke-width="1"/>
+<g data-slide-y="2">
+<polyline points="20 16 32 25 44 16" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+</g>
+<polyline points="22 22 32 31 42 22" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+</svg>

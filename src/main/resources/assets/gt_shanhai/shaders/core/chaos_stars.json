@@ -1,0 +1,16 @@
+{
+  "vertex": "gt_shanhai:chaos_stars",
+  "fragment": "gt_shanhai:chaos_stars",
+  "blend": {"func":"add","srcrgb":"srcalpha","dstrgb":"1","srcalpha":"0","dstalpha":"1"},
+  "attributes": ["Position","Color","UV0"],
+  "samplers": [{"name":"GalaxyFrames"}],
+  "uniforms": [
+    {"name":"GalaxyFocus","type":"int","count":1,"values":[-1]},
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Motion","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"DetailTier","type":"float","count":1,"values":[4]},
+    {"name":"Viewport","type":"float","count":2,"values":[1,1]},
+    {"name":"LinearTarget","type":"int","count":1,"values":[0]}
+  ]
+}

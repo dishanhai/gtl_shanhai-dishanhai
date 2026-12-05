@@ -1,0 +1,74 @@
+{
+  "project": "Chaos Computation - orbital",
+  "block_count": 151063,
+  "minecraft_version": "1.20.1",
+  "scanned_blocks": 1436,
+  "reachable_standing_cells": 280,
+  "positions": {
+    "controller": [
+      31,
+      7,
+      3
+    ],
+    "relay": [
+      33,
+      7,
+      4
+    ],
+    "data": [
+      37,
+      7,
+      -14
+    ],
+    "samples": [
+      37,
+      7,
+      14
+    ]
+  },
+  "reachable_operating_positions": {
+    "control": [
+      31,
+      7,
+      2
+    ],
+    "data": [
+      37,
+      7,
+      -15
+    ],
+    "samples": [
+      37,
+      7,
+      13
+    ]
+  },
+  "controller_adapter": {
+    "name": "gt_shanhai:chaos_data_bus",
+    "properties": {
+      "down": "cap",
+      "east": "arm",
+      "north": "adapter",
+      "south": "cap",
+      "up": "cap",
+      "west": "arm"
+    }
+  },
+  "decomposer_adapter": {
+    "name": "gt_shanhai:chaos_matter_duct",
+    "properties": {
+      "down": "cap",
+      "east": "cap",
+      "north": "cap",
+      "south": "cap",
+      "up": "arm",
+      "west": "adapter"
+    }
+  },
+  "screenshots": [
+    "facility-mcp-control.png",
+    "facility-mcp-data.png",
+    "facility-mcp-samples.png",
+    "facility-mcp-entry.png"
+  ]
+}

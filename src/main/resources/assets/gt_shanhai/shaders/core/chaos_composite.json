@@ -1,0 +1,10 @@
+{
+  "vertex": "gt_shanhai:chaos_composite",
+  "fragment": "gt_shanhai:chaos_composite",
+  "attributes": ["Position"],
+  "samplers": [{"name":"SceneColor"},{"name":"EffectColor"},{"name":"SceneDepth"},{"name":"GlowColor"}],
+  "uniforms": [
+    {"name":"Bloom","type":"int","count":1,"values":[0]},
+    {"name":"CopyUv","type":"float","count":2,"values":[1,1]}
+  ]
+}

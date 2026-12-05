@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Confinement</title>
+<g data-spin="3" data-phase="-8" data-depth="0.13">
+<ellipse cx="32" cy="24" rx="24" ry="15" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="55.182 27.882 54.2 29.7 52.854 31.424 51.167 33.027 49.167 34.482 46.886 35.766 44.361 36.858 41.634 37.738 38.749 38.395 35.754 38.815 32.698 38.994 29.63 38.927 26.601 38.616 23.66 38.065 20.856 37.285 18.234 36.287" fill="none" stroke="#b5a5ef" stroke-width="1.2"/>
+<polyline points="8.818 20.118 9.467 18.837 10.296 17.598 11.3 16.409 12.469 15.282 13.796 14.225 15.268 13.246 16.875 12.354 18.603 11.555 20.438 10.855 22.366 10.262 24.371 9.778 26.438 9.408 28.549 9.156 30.688 9.022 32.838 9.009" fill="none" stroke="#b5a5ef" stroke-width="1.2"/>
+<circle cx="56" cy="24" r="1.5" fill="#b5a5ef" stroke="none"/>
+<circle cx="8" cy="24" r="1" fill="#b5a5ef" stroke="none"/>
+</g>
+<g data-spin="-4" data-phase="50" data-depth="0.25">
+<ellipse cx="32" cy="24" rx="20" ry="10" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="51.319 26.588 50.5 27.8 49.378 28.95 47.973 30.018 46.306 30.988 44.405 31.844 42.301 32.572 40.028 33.159 37.625 33.596 35.129 33.877 32.582 33.996 30.025 33.951 27.501 33.744 25.05 33.377 22.713 32.857 20.528 32.192" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<polyline points="12.681 21.412 13.222 20.558 13.913 19.732 14.75 18.94 15.724 18.188 16.83 17.483 18.057 16.831 19.396 16.236 20.835 15.703 22.365 15.237 23.972 14.841 25.643 14.519 27.365 14.272 29.124 14.104 30.907 14.015 32.698 14.006" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<circle cx="52" cy="24" r="1.5" fill="#9cb7d1" stroke="none"/>
+<circle cx="12" cy="24" r="1" fill="#9cb7d1" stroke="none"/>
+</g>
+<g data-spin="6" data-phase="-39" data-depth="0.22">
+<ellipse cx="32" cy="24" rx="23" ry="8" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="54.216 26.071 53.275 27.04 51.985 27.96 50.369 28.815 48.452 29.591 46.265 30.275 43.846 30.857 41.233 31.327 38.468 31.677 35.598 31.902 32.669 31.997 29.729 31.961 26.826 31.795 24.008 31.501 21.32 31.085 18.808 30.553" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<polyline points="9.784 21.929 10.405 21.246 11.2 20.585 12.162 19.952 13.283 19.351 14.554 18.787 15.965 18.265 17.505 17.789 19.161 17.362 20.92 16.99 22.767 16.673 24.689 16.415 26.67 16.218 28.693 16.083 30.743 16.012 32.803 16.005" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<circle cx="55" cy="24" r="1.5" fill="#8ed6ff" stroke="none"/>
+<circle cx="9" cy="24" r="1" fill="#8ed6ff" stroke="none"/>
+</g>
+<ellipse cx="32" cy="24" rx="10" ry="10" fill="#101728" stroke="#8ed6ff" stroke-width="0.8"/>
+<polyline points="39.727 25.035 38.684 26.198 36.962 27.138 34.736 27.759 32.233 27.998 29.706 27.832 27.411 27.277 25.583 26.389 24.406 25.258 24 24 24.406 22.742 25.583 21.611 27.411 20.723 29.706 20.168 32.233 20.002 34.736 20.241" fill="none" stroke="#b5a5ef" stroke-width="0.7"/>
+<g data-spin="-3" data-phase="0" data-depth="0">
+<circle cx="27" cy="19" r="0.8" fill="#b5a5ef" stroke="none"/>
+<circle cx="34" cy="16" r="0.45" fill="#8ed6ff" stroke="none"/>
+<circle cx="32" cy="25" r="0.45" fill="#b5a5ef" stroke="none"/>
+<circle cx="39" cy="21" r="0.8" fill="#8ed6ff" stroke="none"/>
+<circle cx="29" cy="28" r="0.45" fill="#b5a5ef" stroke="none"/>
+<circle cx="37" cy="29" r="0.45" fill="#8ed6ff" stroke="none"/>
+<circle cx="35" cy="23" r="0.8" fill="#b5a5ef" stroke="none"/>
+<circle cx="26" cy="24" r="0.45" fill="#8ed6ff" stroke="none"/>
+<circle cx="33" cy="31" r="0.45" fill="#b5a5ef" stroke="none"/>
+</g>
+</svg>

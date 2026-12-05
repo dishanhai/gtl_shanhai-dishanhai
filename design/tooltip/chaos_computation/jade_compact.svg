@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 275 99">
+  <title>Jade 紧凑布局</title>
+  <rect x="3" y="4" width="269" height="92" rx="4" fill="#121b2a" stroke="#566d84"/>
+  <path d="M 4 18 V 5 H 24 M 250 5 H 271 V 18 M 271 80 V 95 H 250 M 24 95 H 4 V 80" fill="none" stroke="#91b9d9" stroke-width="1.5"/>
+  <g font-family="sans-serif">
+  <text x="15" y="25" fill="#eef4fd" font-size="15">混沌演算主控制中枢</text>
+  <text x="15" y="45" fill="#afc5d9" font-size="13">运行状态</text>
+  <text x="15" y="63" fill="#afc5d9" font-size="13">负载 · 待处理 · 已完成 · 路径</text>
+  <text x="15" y="81" fill="#afc5d9" font-size="13">结构认证</text>
+  </g>
+</svg>

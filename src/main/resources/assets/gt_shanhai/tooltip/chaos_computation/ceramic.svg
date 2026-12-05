@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Ceramic</title>
+<polygon points="12 31 32 23 52 31 32 39" fill="#17253b" stroke="#9cb7d1" stroke-width="1"/>
+<g data-slide-y="-2">
+<polygon points="12 26 32 18 52 26 32 34" fill="#17253b" stroke="#8ed6ff" stroke-width="1"/>
+</g>
+<g data-slide-y="-4">
+<polygon points="12 21 32 13 52 21 32 29" fill="#17253b" stroke="#9cb7d1" stroke-width="1"/>
+</g>
+<g data-slide-y="-6">
+<polygon points="12 16 32 8 52 16 32 24" fill="#17253b" stroke="#8ed6ff" stroke-width="1"/>
+</g>
+</svg>

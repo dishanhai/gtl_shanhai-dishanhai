@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Storage</title>
+<rect x="10" y="10" width="44" height="5" fill="#101728" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="14 12 38 12" fill="none" stroke="#546c8a" stroke-width="0.8"/>
+<g data-flow="8">
+<circle cx="45" cy="12.5" r="1" fill="#8ed6ff" stroke="none"/>
+<circle cx="49" cy="12.5" r="0.8" fill="#9cb7d1" stroke="none"/>
+</g>
+<rect x="10" y="17" width="44" height="5" fill="#101728" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="14 19 38 19" fill="none" stroke="#546c8a" stroke-width="0.8"/>
+<g data-flow="11">
+<circle cx="45" cy="19.5" r="1" fill="#8ed6ff" stroke="none"/>
+<circle cx="49" cy="19.5" r="0.8" fill="#9cb7d1" stroke="none"/>
+</g>
+<rect x="10" y="24" width="44" height="5" fill="#101728" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="14 26 38 26" fill="none" stroke="#546c8a" stroke-width="0.8"/>
+<g data-flow="14">
+<circle cx="45" cy="26.5" r="1" fill="#8ed6ff" stroke="none"/>
+<circle cx="49" cy="26.5" r="0.8" fill="#9cb7d1" stroke="none"/>
+</g>
+<rect x="10" y="31" width="44" height="5" fill="#101728" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="14 33 38 33" fill="none" stroke="#546c8a" stroke-width="0.8"/>
+<g data-flow="17">
+<circle cx="45" cy="33.5" r="1" fill="#8ed6ff" stroke="none"/>
+<circle cx="49" cy="33.5" r="0.8" fill="#9cb7d1" stroke="none"/>
+</g>
+</svg>

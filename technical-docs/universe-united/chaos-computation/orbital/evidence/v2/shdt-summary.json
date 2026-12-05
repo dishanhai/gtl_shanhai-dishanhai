@@ -1,0 +1,1966 @@
+[
+  {
+    "file": "v2-fixture-v2-fixture-baseline.csv.stages.csv",
+    "frames_exclusive": [
+      4532,
+      4919
+    ],
+    "stages": {
+      "Chaos.AnchorCulling": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00145,
+          "p95": 0.0019,
+          "p99": 0.0024
+        },
+        "gpu_ms": null,
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Audio": {
+        "cpu_ms": {
+          "samples": 3,
+          "mean": 0.00657,
+          "p95": 0.0068,
+          "p99": 0.0068
+        },
+        "gpu_ms": null,
+        "draws": {
+          "samples": 3,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 3,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 3,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 3,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 3,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Composition": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.56719,
+          "p95": 0.6842,
+          "p99": 0.8726
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.03724,
+          "p95": 0.03994,
+          "p99": 0.27136
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.ComputationArrays": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.0134,
+          "p95": 0.0135,
+          "p99": 0.1134
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00078,
+          "p95": 0.00102,
+          "p99": 0.00102
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Confinement": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00309,
+          "p95": 0.0037,
+          "p99": 0.0039
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00089,
+          "p95": 0.00102,
+          "p99": 0.00205
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.DataNetwork": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.06264,
+          "p95": 0.0736,
+          "p99": 0.2202
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.0007,
+          "p95": 0.00102,
+          "p99": 0.00205
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.DysonNodes": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00257,
+          "p95": 0.0031,
+          "p99": 0.0037
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.0006,
+          "p95": 0.00102,
+          "p99": 0.00205
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.DysonShell": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.11628,
+          "p95": 0.1649,
+          "p99": 0.2958
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.0007,
+          "p95": 0.00102,
+          "p99": 0.00512
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 1951.5,
+          "p95": 2124,
+          "p99": 2172
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 31224,
+          "p95": 33984,
+          "p99": 34752
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 325.25,
+          "p95": 354,
+          "p99": 362
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.EnergyExtraction": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00206,
+          "p95": 0.0025,
+          "p99": 0.0047
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00087,
+          "p95": 0.00102,
+          "p99": 0.00205
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.EnergyNetwork": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.08726,
+          "p95": 0.1022,
+          "p99": 0.1918
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.0032,
+          "p95": 0.00102,
+          "p99": 0.23962
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 794.9375,
+          "p95": 1032,
+          "p99": 1086
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 12719,
+          "p95": 16512,
+          "p99": 17376
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 50.21875,
+          "p95": 67,
+          "p99": 67
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.MatterCapture": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.02233,
+          "p95": 0.0515,
+          "p99": 0.0842
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00079,
+          "p95": 0.00102,
+          "p99": 0.00512
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 288,
+          "p95": 288,
+          "p99": 288
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 4608,
+          "p95": 4608,
+          "p99": 4608
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 24,
+          "p95": 24,
+          "p99": 24
+        }
+      },
+      "Chaos.MatterNetwork": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.03471,
+          "p95": 0.0474,
+          "p99": 0.0846
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00076,
+          "p95": 0.00102,
+          "p99": 0.00614
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 440.5,
+          "p95": 672,
+          "p99": 720
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 7048,
+          "p95": 10752,
+          "p99": 11520
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 28.91667,
+          "p95": 40,
+          "p99": 40
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Microcosm": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.02986,
+          "p95": 0.0352,
+          "p99": 0.0409
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.01767,
+          "p95": 0.01843,
+          "p99": 0.02048
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Microcosm.Boundary": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.0077,
+          "p95": 0.009,
+          "p99": 0.0171
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00148,
+          "p95": 0.00307,
+          "p99": 0.0041
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 15488,
+          "p95": 15488,
+          "p99": 15488
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Microcosm.CosmicWeb": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.01278,
+          "p95": 0.0155,
+          "p99": 0.0167
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00882,
+          "p95": 0.00922,
+          "p99": 0.01024
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 480,
+          "p95": 480,
+          "p99": 480
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Microcosm.GalaxyInstances": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00386,
+          "p95": 0.0045,
+          "p99": 0.0073
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00186,
+          "p95": 0.00205,
+          "p99": 0.00307
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 1252,
+          "p95": 1252,
+          "p99": 1252
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.StarRings": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.17415,
+          "p95": 0.2519,
+          "p99": 0.3131
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00077,
+          "p95": 0.00102,
+          "p99": 0.00102
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 2347.75,
+          "p95": 2586,
+          "p99": 2730
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 37564,
+          "p95": 41376,
+          "p99": 43680
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 208.0625,
+          "p95": 218,
+          "p99": 220
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "FrameStartInterval": {
+        "cpu_ms": {
+          "samples": 386,
+          "mean": 8.4188,
+          "p95": 10.1603,
+          "p99": 10.8512
+        },
+        "gpu_ms": null,
+        "draws": {
+          "samples": 386,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 386,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 386,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 386,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 386,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "RenderTick": {
+        "cpu_ms": {
+          "samples": 386,
+          "mean": 1.33017,
+          "p95": 1.553,
+          "p99": 1.6237
+        },
+        "gpu_ms": null,
+        "draws": {
+          "samples": 386,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 386,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 386,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 386,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 386,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      }
+    },
+    "process_vram": {
+      "samples": 3,
+      "dedicated_mib_median": 577.66
+    },
+    "total_effect_draw_calls": {
+      "samples": 96,
+      "mean": 8,
+      "p95": 8,
+      "p99": 8
+    },
+    "effects_cpu_ms": {
+      "samples": 96,
+      "mean": 0.56719,
+      "p95": 0.6842,
+      "p99": 0.8726
+    },
+    "effects_gpu_ms": {
+      "samples": 96,
+      "mean": 0.03724,
+      "p95": 0.03994,
+      "p99": 0.27136
+    }
+  },
+  {
+    "file": "v2-live-hdr.csv.stages.csv",
+    "frames_exclusive": [
+      4416,
+      4801
+    ],
+    "stages": {
+      "Chaos.AnchorCulling": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00124,
+          "p95": 0.0018,
+          "p99": 0.0021
+        },
+        "gpu_ms": null,
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Audio": {
+        "cpu_ms": {
+          "samples": 3,
+          "mean": 0.0067,
+          "p95": 0.0077,
+          "p99": 0.0077
+        },
+        "gpu_ms": null,
+        "draws": {
+          "samples": 3,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 3,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 3,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 3,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 3,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Composition": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 1.8351,
+          "p95": 2.2306,
+          "p99": 2.5551
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 1.701,
+          "p95": 2.39002,
+          "p99": 2.56922
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.ComputationArrays": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.01156,
+          "p95": 0.0136,
+          "p99": 0.0184
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00061,
+          "p95": 0.00102,
+          "p99": 0.00102
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Confinement": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00225,
+          "p95": 0.0028,
+          "p99": 0.0033
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00113,
+          "p95": 0.00205,
+          "p99": 0.00205
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.DataNetwork": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.09733,
+          "p95": 0.136,
+          "p99": 0.1662
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.03232,
+          "p95": 0.00819,
+          "p99": 1.53395
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 534.5,
+          "p95": 1068,
+          "p99": 1092
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 8552,
+          "p95": 17088,
+          "p99": 17472
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 40.64583,
+          "p95": 70,
+          "p99": 70
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.DysonNodes": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.20842,
+          "p95": 0.2669,
+          "p99": 0.4271
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.4181,
+          "p95": 1.33222,
+          "p99": 1.46637
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 4986,
+          "p95": 4986,
+          "p99": 4986
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 79776,
+          "p95": 79776,
+          "p99": 79776
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 8,
+          "p95": 8,
+          "p99": 8
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.DysonShell": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.47171,
+          "p95": 0.5936,
+          "p99": 0.6704
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.01905,
+          "p95": 0.01024,
+          "p99": 0.71782
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 10281.75,
+          "p95": 10500,
+          "p99": 10524
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 164508,
+          "p95": 168000,
+          "p99": 168384
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 1713.625,
+          "p95": 1750,
+          "p99": 1754
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.EnergyExtraction": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.15868,
+          "p95": 0.1985,
+          "p99": 0.2772
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00118,
+          "p95": 0.00205,
+          "p99": 0.00205
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 3840,
+          "p95": 3840,
+          "p99": 3840
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 61440,
+          "p95": 61440,
+          "p99": 61440
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 6,
+          "p95": 6,
+          "p99": 6
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 24,
+          "p95": 24,
+          "p99": 24
+        }
+      },
+      "Chaos.EnergyNetwork": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.46192,
+          "p95": 0.5757,
+          "p99": 0.6684
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.06172,
+          "p95": 0.00205,
+          "p99": 1.71315
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 11025.25,
+          "p95": 11418,
+          "p99": 11490
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 176404,
+          "p95": 182688,
+          "p99": 183840
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 429.13542,
+          "p95": 451,
+          "p99": 451
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Hdr.Composite": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.03391,
+          "p95": 0.0537,
+          "p99": 0.1121
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.10309,
+          "p95": 0.10752,
+          "p99": 0.11059
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 4,
+          "p95": 4,
+          "p99": 4
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.MatterCapture": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.1792,
+          "p95": 0.2457,
+          "p99": 0.359
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.0168,
+          "p95": 0.00307,
+          "p99": 0.62362
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 4428,
+          "p95": 4428,
+          "p99": 4428
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 70848,
+          "p95": 70848,
+          "p99": 70848
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 34,
+          "p95": 34,
+          "p99": 34
+        }
+      },
+      "Chaos.MatterNetwork": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.11032,
+          "p95": 0.1417,
+          "p99": 0.1885
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00148,
+          "p95": 0.00102,
+          "p99": 0.08192
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 2640.625,
+          "p95": 2736,
+          "p99": 2736
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 42250,
+          "p95": 43776,
+          "p99": 43776
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 99.83333,
+          "p95": 104,
+          "p99": 104
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Microcosm": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.10058,
+          "p95": 0.1346,
+          "p99": 0.1768
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 1.13023,
+          "p95": 2.2313,
+          "p99": 2.54054
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Microcosm.Boundary": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00619,
+          "p95": 0.007,
+          "p99": 0.0566
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.0011,
+          "p95": 0.00205,
+          "p99": 0.00205
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 15488,
+          "p95": 15488,
+          "p99": 15488
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Microcosm.Composition": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.05328,
+          "p95": 0.0698,
+          "p99": 0.1303
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 1.08641,
+          "p95": 2.18317,
+          "p99": 2.49242
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Microcosm.CosmicWeb": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00661,
+          "p95": 0.008,
+          "p99": 0.0088
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00146,
+          "p95": 0.0041,
+          "p99": 0.0041
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 948,
+          "p95": 948,
+          "p99": 948
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 948,
+          "p95": 948,
+          "p99": 948
+        }
+      },
+      "Chaos.Microcosm.GalaxyInstances": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00833,
+          "p95": 0.0102,
+          "p99": 0.0199
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00117,
+          "p95": 0.00205,
+          "p99": 0.0041
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 624,
+          "p95": 624,
+          "p99": 624
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 156,
+          "p95": 156,
+          "p99": 156
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Microcosm.NebulaVolume": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.06981,
+          "p95": 0.0912,
+          "p99": 0.1468
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 1.11804,
+          "p95": 2.21491,
+          "p99": 2.52518
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 4,
+          "p95": 4,
+          "p99": 4
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 42,
+          "p95": 42,
+          "p99": 42
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.Microcosm.SecondaryStars": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00326,
+          "p95": 0.0041,
+          "p99": 0.005
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00124,
+          "p95": 0.00205,
+          "p99": 0.0041
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 3275,
+          "p95": 3275,
+          "p99": 3275
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 3275,
+          "p95": 3275,
+          "p99": 3275
+        }
+      },
+      "Chaos.StarRings.Causal": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.007,
+          "p95": 0.0101,
+          "p99": 0.0202
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00141,
+          "p95": 0.00205,
+          "p99": 0.00205
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 3376,
+          "p95": 3376,
+          "p99": 3376
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.StarRings.Computation": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00337,
+          "p95": 0.0039,
+          "p99": 0.0324
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.0014,
+          "p95": 0.00205,
+          "p99": 0.00307
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 4988,
+          "p95": 4988,
+          "p99": 4988
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "Chaos.StarRings.Expansion": {
+        "cpu_ms": {
+          "samples": 96,
+          "mean": 0.00283,
+          "p95": 0.0035,
+          "p99": 0.0138
+        },
+        "gpu_ms": {
+          "samples": 96,
+          "mean": 0.00137,
+          "p95": 0.00205,
+          "p99": 0.00307
+        },
+        "draws": {
+          "samples": 96,
+          "mean": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "vertices": {
+          "samples": 96,
+          "mean": 6204,
+          "p95": 6204,
+          "p99": 6204
+        },
+        "upload_bytes": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 96,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "FrameStartInterval": {
+        "cpu_ms": {
+          "samples": 384,
+          "mean": 8.43563,
+          "p95": 10.1048,
+          "p99": 10.6805
+        },
+        "gpu_ms": null,
+        "draws": {
+          "samples": 384,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 384,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 384,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 384,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 384,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "RenderTick": {
+        "cpu_ms": {
+          "samples": 384,
+          "mean": 2.62655,
+          "p95": 3.2303,
+          "p99": 3.6378
+        },
+        "gpu_ms": null,
+        "draws": {
+          "samples": 384,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "vertices": {
+          "samples": 384,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "upload_bytes": {
+          "samples": 384,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "instances": {
+          "samples": 384,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "samples": 384,
+          "mean": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      }
+    },
+    "process_vram": {
+      "samples": 4,
+      "dedicated_mib_median": 623.62
+    },
+    "total_effect_draw_calls": {
+      "samples": 96,
+      "mean": 16,
+      "p95": 16,
+      "p99": 16
+    },
+    "effects_cpu_ms": {
+      "samples": 96,
+      "mean": 1.869,
+      "p95": 2.2697,
+      "p99": 2.6153
+    },
+    "effects_gpu_ms": {
+      "samples": 96,
+      "mean": 1.8041,
+      "p95": 2.49139,
+      "p99": 2.67162
+    },
+    "standalone_volume_diagnostic": {
+      "fine_density_samples": 1328581,
+      "scheduled_samples": 4084850,
+      "covered_pixels": 103496,
+      "omitted_percent": 67.48
+    }
+  }
+]

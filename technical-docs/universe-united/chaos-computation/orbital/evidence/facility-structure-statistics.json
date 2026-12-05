@@ -1,0 +1,1231 @@
+{
+  "preset": "orbital",
+  "bounds_xyz": [
+    [
+      -128,
+      128
+    ],
+    [
+      -112,
+      112
+    ],
+    [
+      -128,
+      128
+    ]
+  ],
+  "solid_blocks": 151063,
+  "air_predicates": 55410,
+  "world_chunks_at_aligned_origin": 158,
+  "stage_section_groups": 1254,
+  "module_instances": 86,
+  "stages": {
+    "1": 12691,
+    "2": 11432,
+    "3": 24637,
+    "4": 27084,
+    "5": 15288,
+    "6": 20396,
+    "7": 25496,
+    "8": 14039
+  },
+  "materials": {
+    "gt_shanhai:chaos_alloy": 12374,
+    "gt_shanhai:chaos_armor": 11447,
+    "gt_shanhai:chaos_beam": 14483,
+    "gt_shanhai:chaos_ceramic": 6696,
+    "gt_shanhai:chaos_shell_joint": 3962,
+    "gt_shanhai:chaos_ring_joint": 5206,
+    "gt_shanhai:chaos_deck": 10104,
+    "gt_shanhai:chaos_matrix": 9338,
+    "gt_shanhai:chaos_logic": 3254,
+    "gt_shanhai:chaos_parallel": 8798,
+    "gt_shanhai:chaos_storage": 2148,
+    "gt_shanhai:chaos_sync": 1,
+    "gt_shanhai:chaos_heat_sink": 7102,
+    "gt_shanhai:chaos_data_bus": 2094,
+    "gt_shanhai:chaos_vacuum_duct": 2989,
+    "gt_shanhai:chaos_matter_duct": 467,
+    "gt_shanhai:chaos_switch": 34,
+    "gt_shanhai:chaos_exchange": 11604,
+    "gt_shanhai:chaos_shell_frame": 16638,
+    "gt_shanhai:chaos_node_hull": 7968,
+    "gt_shanhai:chaos_converter": 200,
+    "gt_shanhai:chaos_confinement": 8095,
+    "gt_shanhai:chaos_stabilizer": 3201,
+    "gt_shanhai:chaos_extractor": 6,
+    "gt_shanhai:chaos_phase_crystal": 976,
+    "gt_shanhai:chaos_controller": 1,
+    "gt_shanhai:chaos_capture": 1728,
+    "gt_shanhai:chaos_decomposer": 149
+  },
+  "resolved_overlaps": {
+    "lower_priority": 10700,
+    "higher_priority": 8214
+  },
+  "validation": {
+    "out_of_bounds": 0,
+    "blocked_air": 0,
+    "required_conflicts": 0
+  },
+  "seconds": {
+    "geometry": 1.161,
+    "validation": 0.172,
+    "json_export": 0.158
+  },
+  "binary_uncompressed_sha256": "cdf66b98ec9ad1ab3ad5c3546a7e497747130b18fe06a513923e9fa659fbc50e",
+  "binary_bytes": 315769,
+  "modules": {
+    "causal_ring": 11432,
+    "command_bridge": 523,
+    "computation_ring": 24637,
+    "compute_1_+1_0": 832,
+    "compute_1_+1_1": 784,
+    "compute_1_+1_2": 842,
+    "compute_1_+1_3": 773,
+    "compute_1_+1_4": 832,
+    "compute_1_+1_5": 784,
+    "compute_1_+1_6": 842,
+    "compute_1_+1_7": 773,
+    "compute_1_-1_0": 832,
+    "compute_1_-1_1": 784,
+    "compute_1_-1_2": 842,
+    "compute_1_-1_3": 773,
+    "compute_1_-1_4": 832,
+    "compute_1_-1_5": 784,
+    "compute_1_-1_6": 842,
+    "compute_1_-1_7": 773,
+    "compute_2_+1_0": 815,
+    "compute_2_+1_1": 756,
+    "compute_2_+1_2": 828,
+    "compute_2_+1_3": 744,
+    "compute_2_+1_4": 815,
+    "compute_2_+1_5": 756,
+    "compute_2_+1_6": 828,
+    "compute_2_+1_7": 744,
+    "compute_2_-1_0": 815,
+    "compute_2_-1_1": 756,
+    "compute_2_-1_2": 828,
+    "compute_2_-1_3": 744,
+    "compute_2_-1_4": 815,
+    "compute_2_-1_5": 756,
+    "compute_2_-1_6": 828,
+    "compute_2_-1_7": 744,
+    "control_and_maintenance": 1457,
+    "data_storage_bay": 393,
+    "dyson_node_0": 1911,
+    "dyson_node_1": 1911,
+    "dyson_node_2": 1911,
+    "dyson_node_3": 1911,
+    "dyson_node_4": 1911,
+    "dyson_node_5": 1911,
+    "dyson_node_6": 1911,
+    "dyson_node_7": 1911,
+    "dyson_shell_0_0": 926,
+    "dyson_shell_0_1": 982,
+    "dyson_shell_0_2": 902,
+    "dyson_shell_0_3": 985,
+    "dyson_shell_0_4": 925,
+    "dyson_shell_0_5": 982,
+    "dyson_shell_0_6": 902,
+    "dyson_shell_0_7": 985,
+    "dyson_shell_1_0": 580,
+    "dyson_shell_1_1": 728,
+    "dyson_shell_1_2": 582,
+    "dyson_shell_1_3": 726,
+    "dyson_shell_1_4": 580,
+    "dyson_shell_1_5": 728,
+    "dyson_shell_1_6": 582,
+    "dyson_shell_1_7": 726,
+    "dyson_shell_2_0": 923,
+    "dyson_shell_2_1": 979,
+    "dyson_shell_2_2": 901,
+    "dyson_shell_2_3": 985,
+    "dyson_shell_2_4": 922,
+    "dyson_shell_2_5": 979,
+    "dyson_shell_2_6": 901,
+    "dyson_shell_2_7": 985,
+    "expansion_ring": 27084,
+    "extraction_0_+1": 306,
+    "extraction_0_-1": 306,
+    "extraction_1_+1": 306,
+    "extraction_1_-1": 306,
+    "extraction_2_+1": 306,
+    "extraction_2_-1": 306,
+    "matter_capture_0": 1433,
+    "matter_capture_2": 1425,
+    "matter_capture_4": 1433,
+    "matter_capture_6": 1425,
+    "microcosm_confinement": 10855,
+    "radial_and_polar_trusses": 5564,
+    "sample_storage_bay": 386
+  },
+  "anchors": {
+    "capture_0": {
+      "position": [
+        126,
+        -11,
+        0
+      ],
+      "block": "gt_shanhai:chaos_capture",
+      "module": "matter_capture_0",
+      "matrix_blocks": 0
+    },
+    "capture_2": {
+      "position": [
+        0,
+        -11,
+        126
+      ],
+      "block": "gt_shanhai:chaos_capture",
+      "module": "matter_capture_2",
+      "matrix_blocks": 0
+    },
+    "capture_4": {
+      "position": [
+        -126,
+        -11,
+        0
+      ],
+      "block": "gt_shanhai:chaos_capture",
+      "module": "matter_capture_4",
+      "matrix_blocks": 0
+    },
+    "capture_6": {
+      "position": [
+        0,
+        -11,
+        -126
+      ],
+      "block": "gt_shanhai:chaos_capture",
+      "module": "matter_capture_6",
+      "matrix_blocks": 0
+    },
+    "cluster_1_+1_0": {
+      "position": [
+        60,
+        7,
+        14
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_+1_0",
+      "matrix_blocks": 182
+    },
+    "cluster_1_+1_1": {
+      "position": [
+        33,
+        7,
+        53
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_+1_1",
+      "matrix_blocks": 187
+    },
+    "cluster_1_+1_2": {
+      "position": [
+        -14,
+        7,
+        60
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_+1_2",
+      "matrix_blocks": 188
+    },
+    "cluster_1_+1_3": {
+      "position": [
+        -53,
+        7,
+        33
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_+1_3",
+      "matrix_blocks": 173
+    },
+    "cluster_1_+1_4": {
+      "position": [
+        -60,
+        7,
+        -14
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_+1_4",
+      "matrix_blocks": 182
+    },
+    "cluster_1_+1_5": {
+      "position": [
+        -33,
+        7,
+        -53
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_+1_5",
+      "matrix_blocks": 187
+    },
+    "cluster_1_+1_6": {
+      "position": [
+        14,
+        7,
+        -60
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_+1_6",
+      "matrix_blocks": 188
+    },
+    "cluster_1_+1_7": {
+      "position": [
+        53,
+        7,
+        -33
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_+1_7",
+      "matrix_blocks": 173
+    },
+    "cluster_1_-1_0": {
+      "position": [
+        60,
+        -7,
+        14
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_-1_0",
+      "matrix_blocks": 182
+    },
+    "cluster_1_-1_1": {
+      "position": [
+        33,
+        -7,
+        53
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_-1_1",
+      "matrix_blocks": 187
+    },
+    "cluster_1_-1_2": {
+      "position": [
+        -14,
+        -7,
+        60
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_-1_2",
+      "matrix_blocks": 188
+    },
+    "cluster_1_-1_3": {
+      "position": [
+        -53,
+        -7,
+        33
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_-1_3",
+      "matrix_blocks": 173
+    },
+    "cluster_1_-1_4": {
+      "position": [
+        -60,
+        -7,
+        -14
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_-1_4",
+      "matrix_blocks": 182
+    },
+    "cluster_1_-1_5": {
+      "position": [
+        -33,
+        -7,
+        -53
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_-1_5",
+      "matrix_blocks": 187
+    },
+    "cluster_1_-1_6": {
+      "position": [
+        14,
+        -7,
+        -60
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_-1_6",
+      "matrix_blocks": 188
+    },
+    "cluster_1_-1_7": {
+      "position": [
+        53,
+        -7,
+        -33
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_1_-1_7",
+      "matrix_blocks": 173
+    },
+    "cluster_2_+1_0": {
+      "position": [
+        86,
+        7,
+        20
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_+1_0",
+      "matrix_blocks": 180
+    },
+    "cluster_2_+1_1": {
+      "position": [
+        47,
+        7,
+        75
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_+1_1",
+      "matrix_blocks": 174
+    },
+    "cluster_2_+1_2": {
+      "position": [
+        -20,
+        7,
+        86
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_+1_2",
+      "matrix_blocks": 189
+    },
+    "cluster_2_+1_3": {
+      "position": [
+        -75,
+        7,
+        47
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_+1_3",
+      "matrix_blocks": 162
+    },
+    "cluster_2_+1_4": {
+      "position": [
+        -86,
+        7,
+        -20
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_+1_4",
+      "matrix_blocks": 180
+    },
+    "cluster_2_+1_5": {
+      "position": [
+        -47,
+        7,
+        -75
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_+1_5",
+      "matrix_blocks": 174
+    },
+    "cluster_2_+1_6": {
+      "position": [
+        20,
+        7,
+        -86
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_+1_6",
+      "matrix_blocks": 189
+    },
+    "cluster_2_+1_7": {
+      "position": [
+        75,
+        7,
+        -47
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_+1_7",
+      "matrix_blocks": 162
+    },
+    "cluster_2_-1_0": {
+      "position": [
+        86,
+        -7,
+        20
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_-1_0",
+      "matrix_blocks": 180
+    },
+    "cluster_2_-1_1": {
+      "position": [
+        47,
+        -7,
+        75
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_-1_1",
+      "matrix_blocks": 174
+    },
+    "cluster_2_-1_2": {
+      "position": [
+        -20,
+        -7,
+        86
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_-1_2",
+      "matrix_blocks": 189
+    },
+    "cluster_2_-1_3": {
+      "position": [
+        -75,
+        -7,
+        47
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_-1_3",
+      "matrix_blocks": 162
+    },
+    "cluster_2_-1_4": {
+      "position": [
+        -86,
+        -7,
+        -20
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_-1_4",
+      "matrix_blocks": 180
+    },
+    "cluster_2_-1_5": {
+      "position": [
+        -47,
+        -7,
+        -75
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_-1_5",
+      "matrix_blocks": 174
+    },
+    "cluster_2_-1_6": {
+      "position": [
+        20,
+        -7,
+        -86
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_-1_6",
+      "matrix_blocks": 189
+    },
+    "cluster_2_-1_7": {
+      "position": [
+        75,
+        -7,
+        -47
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "compute_2_-1_7",
+      "matrix_blocks": 162
+    },
+    "controller": {
+      "position": [
+        31,
+        7,
+        3
+      ],
+      "block": "gt_shanhai:chaos_controller",
+      "module": "command_bridge",
+      "matrix_blocks": 0
+    },
+    "decomposer_0": {
+      "position": [
+        102,
+        0,
+        0
+      ],
+      "block": "gt_shanhai:chaos_decomposer",
+      "module": "matter_capture_0",
+      "matrix_blocks": 0
+    },
+    "decomposer_2": {
+      "position": [
+        0,
+        0,
+        102
+      ],
+      "block": "gt_shanhai:chaos_decomposer",
+      "module": "matter_capture_2",
+      "matrix_blocks": 0
+    },
+    "decomposer_4": {
+      "position": [
+        -102,
+        0,
+        0
+      ],
+      "block": "gt_shanhai:chaos_decomposer",
+      "module": "matter_capture_4",
+      "matrix_blocks": 0
+    },
+    "decomposer_6": {
+      "position": [
+        0,
+        0,
+        -102
+      ],
+      "block": "gt_shanhai:chaos_decomposer",
+      "module": "matter_capture_6",
+      "matrix_blocks": 0
+    },
+    "extractor_0n": {
+      "position": [
+        -30,
+        0,
+        0
+      ],
+      "block": "gt_shanhai:chaos_extractor",
+      "module": "extraction_0_-1",
+      "matrix_blocks": 0
+    },
+    "extractor_0p": {
+      "position": [
+        30,
+        0,
+        0
+      ],
+      "block": "gt_shanhai:chaos_extractor",
+      "module": "extraction_0_+1",
+      "matrix_blocks": 0
+    },
+    "extractor_1n": {
+      "position": [
+        0,
+        -30,
+        0
+      ],
+      "block": "gt_shanhai:chaos_extractor",
+      "module": "extraction_1_-1",
+      "matrix_blocks": 0
+    },
+    "extractor_1p": {
+      "position": [
+        0,
+        30,
+        0
+      ],
+      "block": "gt_shanhai:chaos_extractor",
+      "module": "extraction_1_+1",
+      "matrix_blocks": 0
+    },
+    "extractor_2n": {
+      "position": [
+        0,
+        0,
+        -30
+      ],
+      "block": "gt_shanhai:chaos_extractor",
+      "module": "extraction_2_-1",
+      "matrix_blocks": 0
+    },
+    "extractor_2p": {
+      "position": [
+        0,
+        0,
+        30
+      ],
+      "block": "gt_shanhai:chaos_extractor",
+      "module": "extraction_2_+1",
+      "matrix_blocks": 0
+    },
+    "facility_data": {
+      "position": [
+        37,
+        7,
+        -14
+      ],
+      "block": "gt_shanhai:chaos_storage",
+      "module": "data_storage_bay",
+      "matrix_blocks": 0
+    },
+    "facility_relay": {
+      "position": [
+        33,
+        7,
+        4
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "command_bridge",
+      "matrix_blocks": 0
+    },
+    "facility_samples": {
+      "position": [
+        37,
+        7,
+        14
+      ],
+      "block": "gt_shanhai:chaos_decomposer",
+      "module": "sample_storage_bay",
+      "matrix_blocks": 0
+    },
+    "microcosm": {
+      "position": [
+        26,
+        4,
+        0
+      ],
+      "block": "gt_shanhai:chaos_phase_crystal",
+      "module": "control_and_maintenance",
+      "matrix_blocks": 0
+    },
+    "node_0": {
+      "position": [
+        91,
+        0,
+        0
+      ],
+      "block": "gt_shanhai:chaos_converter",
+      "module": "dyson_node_0",
+      "matrix_blocks": 0
+    },
+    "node_1": {
+      "position": [
+        64,
+        0,
+        64
+      ],
+      "block": "gt_shanhai:chaos_converter",
+      "module": "dyson_node_1",
+      "matrix_blocks": 0
+    },
+    "node_2": {
+      "position": [
+        0,
+        0,
+        91
+      ],
+      "block": "gt_shanhai:chaos_converter",
+      "module": "dyson_node_2",
+      "matrix_blocks": 0
+    },
+    "node_3": {
+      "position": [
+        -64,
+        0,
+        64
+      ],
+      "block": "gt_shanhai:chaos_converter",
+      "module": "dyson_node_3",
+      "matrix_blocks": 0
+    },
+    "node_4": {
+      "position": [
+        -91,
+        0,
+        0
+      ],
+      "block": "gt_shanhai:chaos_converter",
+      "module": "dyson_node_4",
+      "matrix_blocks": 0
+    },
+    "node_5": {
+      "position": [
+        -64,
+        0,
+        -64
+      ],
+      "block": "gt_shanhai:chaos_converter",
+      "module": "dyson_node_5",
+      "matrix_blocks": 0
+    },
+    "node_6": {
+      "position": [
+        0,
+        0,
+        -91
+      ],
+      "block": "gt_shanhai:chaos_converter",
+      "module": "dyson_node_6",
+      "matrix_blocks": 0
+    },
+    "node_7": {
+      "position": [
+        64,
+        0,
+        -64
+      ],
+      "block": "gt_shanhai:chaos_converter",
+      "module": "dyson_node_7",
+      "matrix_blocks": 0
+    },
+    "ring_0": {
+      "position": [
+        37,
+        0,
+        2
+      ],
+      "block": "gt_shanhai:chaos_sync",
+      "module": "causal_ring",
+      "matrix_blocks": 0
+    },
+    "ring_1": {
+      "position": [
+        62,
+        0,
+        2
+      ],
+      "block": "gt_shanhai:chaos_switch",
+      "module": "computation_ring",
+      "matrix_blocks": 3598
+    },
+    "ring_2": {
+      "position": [
+        88,
+        0,
+        2
+      ],
+      "block": "gt_shanhai:chaos_ring_joint",
+      "module": "expansion_ring",
+      "matrix_blocks": 0
+    },
+    "shell_0_0": {
+      "position": [
+        74,
+        -77,
+        8
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_0_0",
+      "matrix_blocks": 0
+    },
+    "shell_0_1": {
+      "position": [
+        47,
+        -77,
+        58
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_0_1",
+      "matrix_blocks": 0
+    },
+    "shell_0_2": {
+      "position": [
+        -8,
+        -77,
+        74
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_0_2",
+      "matrix_blocks": 0
+    },
+    "shell_0_3": {
+      "position": [
+        -58,
+        -77,
+        47
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_0_3",
+      "matrix_blocks": 0
+    },
+    "shell_0_4": {
+      "position": [
+        -74,
+        -77,
+        -8
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_0_4",
+      "matrix_blocks": 0
+    },
+    "shell_0_5": {
+      "position": [
+        -47,
+        -77,
+        -58
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_0_5",
+      "matrix_blocks": 0
+    },
+    "shell_0_6": {
+      "position": [
+        8,
+        -77,
+        -74
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_0_6",
+      "matrix_blocks": 0
+    },
+    "shell_0_7": {
+      "position": [
+        58,
+        -77,
+        -47
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_0_7",
+      "matrix_blocks": 0
+    },
+    "shell_1_0": {
+      "position": [
+        107,
+        0,
+        0
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_1_0",
+      "matrix_blocks": 0
+    },
+    "shell_1_1": {
+      "position": [
+        76,
+        0,
+        76
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_1_1",
+      "matrix_blocks": 0
+    },
+    "shell_1_2": {
+      "position": [
+        0,
+        0,
+        107
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_1_2",
+      "matrix_blocks": 0
+    },
+    "shell_1_3": {
+      "position": [
+        -76,
+        0,
+        76
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_1_3",
+      "matrix_blocks": 0
+    },
+    "shell_1_4": {
+      "position": [
+        -107,
+        0,
+        0
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_1_4",
+      "matrix_blocks": 0
+    },
+    "shell_1_5": {
+      "position": [
+        -76,
+        0,
+        -76
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_1_5",
+      "matrix_blocks": 0
+    },
+    "shell_1_6": {
+      "position": [
+        0,
+        0,
+        -107
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_1_6",
+      "matrix_blocks": 0
+    },
+    "shell_1_7": {
+      "position": [
+        76,
+        0,
+        -76
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_1_7",
+      "matrix_blocks": 0
+    },
+    "shell_2_0": {
+      "position": [
+        74,
+        77,
+        8
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_2_0",
+      "matrix_blocks": 0
+    },
+    "shell_2_1": {
+      "position": [
+        47,
+        77,
+        58
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_2_1",
+      "matrix_blocks": 0
+    },
+    "shell_2_2": {
+      "position": [
+        -8,
+        77,
+        74
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_2_2",
+      "matrix_blocks": 0
+    },
+    "shell_2_3": {
+      "position": [
+        -58,
+        77,
+        47
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_2_3",
+      "matrix_blocks": 0
+    },
+    "shell_2_4": {
+      "position": [
+        -74,
+        77,
+        -8
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_2_4",
+      "matrix_blocks": 0
+    },
+    "shell_2_5": {
+      "position": [
+        -47,
+        77,
+        -58
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_2_5",
+      "matrix_blocks": 0
+    },
+    "shell_2_6": {
+      "position": [
+        8,
+        77,
+        -74
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_2_6",
+      "matrix_blocks": 0
+    },
+    "shell_2_7": {
+      "position": [
+        58,
+        77,
+        -47
+      ],
+      "block": "gt_shanhai:chaos_shell_joint",
+      "module": "dyson_shell_2_7",
+      "matrix_blocks": 0
+    }
+  },
+  "duplicate_writes": 41430,
+  "detached_voxel_details_removed": 1330,
+  "effect_topology": {
+    "anchors": {
+      "MICROCOSM_CENTER": 1,
+      "MICROCOSM_BOUNDARY": 1,
+      "CONFINEMENT_AXIS": 6,
+      "ENERGY_EXTRACTION_PORT": 6,
+      "CAUSAL_RING_PATH": 1,
+      "COMPUTATION_RING_PATH": 1,
+      "EXPANSION_RING_PATH": 1,
+      "COMPUTE_CLUSTER": 32,
+      "CONTROLLER": 1,
+      "DYSON_NODE_CENTER": 8,
+      "DYSON_NODE_PORT": 64,
+      "DYSON_SHELL_SURFACE": 24,
+      "MATTER_CAPTURE_INTAKE": 4,
+      "MATTER_DECOMPOSITION_PORT": 4,
+      "MATTER_CAPTURE_STAGE": 16
+    },
+    "paths": {
+      "ENERGY_DUCT_SEGMENT": 2121,
+      "DATA_BUS_SEGMENT": 2947,
+      "MATTER_DUCT_SEGMENT": 440,
+      "ENERGY_EXTRACTION_PORT": 6,
+      "CAUSAL_RING_PATH": 50,
+      "COMPUTATION_RING_PATH": 126,
+      "EXPANSION_RING_PATH": 210,
+      "MATTER_CAPTURE_INTAKE": 4
+    },
+    "surfaces": {
+      "COMPUTE_CLUSTER": 32162,
+      "CONTROLLER": 10,
+      "DYSON_SHELL_SURFACE": 29790,
+      "CAUSAL_RING_PATH": 462,
+      "COMPUTATION_RING_PATH": 18243,
+      "EXPANSION_RING_PATH": 10646
+    },
+    "networks": {
+      "ENERGY_DUCT_SEGMENT": {
+        "duct_cells": 2989,
+        "duct_components": 349,
+        "physical_adapters": 162,
+        "source_reachable_cells": 346,
+        "anchor_terminals": [
+          "extractor_0n",
+          "extractor_0p",
+          "extractor_1n",
+          "extractor_1p",
+          "extractor_2n",
+          "extractor_2p",
+          "node_0",
+          "node_1",
+          "node_2",
+          "node_3",
+          "node_4",
+          "node_5",
+          "node_6",
+          "node_7",
+          "ring_0"
+        ],
+        "source_reachable_terminals": [
+          "extractor_0n",
+          "extractor_0p",
+          "extractor_1n",
+          "extractor_1p",
+          "extractor_2n",
+          "extractor_2p",
+          "ring_0"
+        ]
+      },
+      "DATA_BUS_SEGMENT": {
+        "duct_cells": 2094,
+        "duct_components": 482,
+        "physical_adapters": 3767,
+        "source_reachable_cells": 168,
+        "anchor_terminals": [
+          "cluster_1_+1_0",
+          "cluster_1_+1_1",
+          "cluster_1_+1_2",
+          "cluster_1_+1_3",
+          "cluster_1_+1_4",
+          "cluster_1_+1_5",
+          "cluster_1_+1_6",
+          "cluster_1_+1_7",
+          "cluster_1_-1_0",
+          "cluster_1_-1_1",
+          "cluster_1_-1_2",
+          "cluster_1_-1_3",
+          "cluster_1_-1_4",
+          "cluster_1_-1_5",
+          "cluster_1_-1_6",
+          "cluster_1_-1_7",
+          "cluster_2_+1_0",
+          "cluster_2_+1_1",
+          "cluster_2_+1_2",
+          "cluster_2_+1_3",
+          "cluster_2_+1_4",
+          "cluster_2_+1_5",
+          "cluster_2_+1_6",
+          "cluster_2_+1_7",
+          "cluster_2_-1_0",
+          "cluster_2_-1_1",
+          "cluster_2_-1_2",
+          "cluster_2_-1_3",
+          "cluster_2_-1_4",
+          "cluster_2_-1_5",
+          "cluster_2_-1_6",
+          "cluster_2_-1_7",
+          "controller",
+          "facility_data",
+          "facility_relay",
+          "ring_1"
+        ],
+        "source_reachable_terminals": [
+          "cluster_1_+1_0",
+          "cluster_1_+1_1",
+          "cluster_1_+1_2",
+          "cluster_1_+1_3",
+          "cluster_1_+1_4",
+          "cluster_1_+1_5",
+          "cluster_1_+1_6",
+          "cluster_1_+1_7",
+          "cluster_1_-1_0",
+          "cluster_1_-1_1",
+          "cluster_1_-1_2",
+          "cluster_1_-1_3",
+          "cluster_1_-1_4",
+          "cluster_1_-1_5",
+          "cluster_1_-1_6",
+          "cluster_1_-1_7",
+          "cluster_2_+1_0",
+          "cluster_2_+1_1",
+          "cluster_2_+1_2",
+          "cluster_2_+1_3",
+          "cluster_2_+1_4",
+          "cluster_2_+1_5",
+          "cluster_2_+1_6",
+          "cluster_2_+1_7",
+          "cluster_2_-1_0",
+          "cluster_2_-1_1",
+          "cluster_2_-1_2",
+          "cluster_2_-1_3",
+          "cluster_2_-1_4",
+          "cluster_2_-1_5",
+          "cluster_2_-1_6",
+          "cluster_2_-1_7",
+          "controller",
+          "facility_data",
+          "facility_relay",
+          "ring_1"
+        ]
+      },
+      "MATTER_DUCT_SEGMENT": {
+        "duct_cells": 467,
+        "duct_components": 75,
+        "physical_adapters": 50,
+        "source_reachable_cells": 304,
+        "anchor_terminals": [
+          "capture_0",
+          "capture_2",
+          "capture_4",
+          "capture_6",
+          "decomposer_0",
+          "decomposer_2",
+          "decomposer_4",
+          "decomposer_6",
+          "facility_samples"
+        ],
+        "source_reachable_terminals": [
+          "capture_0",
+          "capture_2",
+          "capture_4",
+          "capture_6",
+          "decomposer_0",
+          "decomposer_2",
+          "decomposer_4",
+          "decomposer_6"
+        ]
+      }
+    },
+    "capture_first_obstructions": {
+      "capture_0": [
+        111.502,
+        0.0,
+        0.0
+      ],
+      "capture_2": [
+        0.0,
+        0.0,
+        111.502
+      ],
+      "capture_4": [
+        -111.502,
+        0.0,
+        0.0
+      ],
+      "capture_6": [
+        0.0,
+        0.0,
+        -111.502
+      ]
+    },
+    "gzip_bytes": 867958
+  },
+  "json_bytes": 10569508
+}

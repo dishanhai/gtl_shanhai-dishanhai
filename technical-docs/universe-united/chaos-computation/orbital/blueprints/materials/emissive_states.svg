@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 312 290">
+<title>Base pixels and corresponding emissive masks</title><rect width="100%" height="100%" fill="#121c29"/>
+<g font-family="sans-serif" fill="#d5deea"><image x="124" y="22" width="48" height="48" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAS0lEQVR42mPQ98n8TwlmULUO+k8JBhsgrmpCFkYxgE9MjiSM1QCYv2CK8PGxGtBw4z+KBnx82rhg1AtU8AJFCYmipExRZiLV6egYAKsdl7uRYzi4AAAAAElFTkSuQmCC"/>
+<image x="202" y="22" width="48" height="48" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAG0lEQVR42mNgGAXUBQ03/v8nhT/qhVEvDB4AAGh+HgdTt7ZNAAAAAElFTkSuQmCC"/>
+<text x="12" y="51" font-size="12">matrix</text><rect x="265" y="43" width="28" height="4" fill="#80D8FF"/>
+<image x="124" y="87" width="48" height="48" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAWklEQVR42mNwCSv8TwlmMHWO+E8JBhugqGVOFkYxQERSEQPDnIlNjrYG4PIvSQZcPDgLBRNlAMzJMAP+v94DxjADkL1EGwMo9gLVAnFg0gFFSZmizITNeaRgAKV0tND4prxXAAAAAElFTkSuQmCC"/>
+<image x="202" y="87" width="48" height="48" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAJElEQVR42mNgGAWDGFw8OOs/MibLgP+v94DxwBlAkRdGAR0BAN0SNJnEmz+tAAAAAElFTkSuQmCC"/>
+<text x="12" y="116" font-size="12">extractor</text><rect x="265" y="108" width="28" height="4" fill="#FFEBBC"/>
+<image x="124" y="152" width="48" height="48" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAWklEQVR42mNI8On/Twlm8LYu+E8JBhugr+pOFkYxQEZMEwPDnIlNjrYG4PIvSQb01q5FwUQZAHMyzIA1My+DMcwAZC/RxgCKvUC1QByYdEBRUqYoM2FzHikYAHjix1gBGgdeAAAAAElFTkSuQmCC"/>
+<image x="202" y="152" width="48" height="48" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAJElEQVR42mNgGAWDGPTWrv2PjMkyYM3My2A8cAZQ5IVRQEcAACz7LOVws1roAAAAAElFTkSuQmCC"/>
+<text x="12" y="181" font-size="12">phase_crystal</text><rect x="265" y="173" width="28" height="4" fill="#AC99D3"/>
+<image x="124" y="217" width="48" height="48" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAARUlEQVR42mNI8On/Twlm8LYu+E8JBhugr+pOFkYxQEZMkySM1QAQe83My3gxSA1eA4jBOA0Y9cKQ9wJFSZmizESq09ExAK4I1XxE1N9GAAAAAElFTkSuQmCC"/>
+<image x="202" y="217" width="48" height="48" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGklEQVR42mNgGAUYYM3My//x4VEvjHphmAIACmBKKWkCqLQAAAAASUVORK5CYII="/>
+<text x="12" y="246" font-size="12">capture</text><rect x="265" y="238" width="28" height="4" fill="#AC99D3"/></g>
+</svg>

@@ -1,0 +1,13 @@
+{
+  "forge_generated_files_byte_matched": 571,
+  "unchanged_base_tiles": 165,
+  "unchanged_frame_zero_models": 245,
+  "static_pack_frame_zero_matches": 51,
+  "rejected_cases": [
+    "missing_animation_metadata",
+    "out_of_range_frame",
+    "animated_duct_seam"
+  ],
+  "jar_sha256": "67bcf11e74cd674add6893920d4b0d3cfd7c1472435af7a2f0d591401fda9b0d",
+  "static_pack_sha256": "b6c6d50ae644ee5917e180fd7ec80266749506b96d1492306360cdf70f8fadbd"
+}

@@ -1,0 +1,19 @@
+{
+  "solid_coordinates": 149762,
+  "air_coordinates": 54752,
+  "editor_coordinates": 149762,
+  "builder_coordinates": 149762,
+  "anchors": 83,
+  "textures": 217,
+  "emissive_masks": 52,
+  "materials": {
+    "base": 165,
+    "masks": 52,
+    "models": 245,
+    "exact_duplicate_groups": [],
+    "mask_assignments": 146,
+    "connectivity_and_uv_cases": 3672
+  },
+  "archive_decode_seconds": 0.452,
+  "verification_seconds": 4.794
+}

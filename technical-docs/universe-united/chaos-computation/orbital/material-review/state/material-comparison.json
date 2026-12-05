@@ -1,0 +1,18 @@
+{
+  "previous": {
+    "sha256": "652704c04f40cebcfd5fbb11568a23bb449e680a4198d53f74f91fd7b13191fb",
+    "near_counts": {
+      "same-device variants": 601,
+      "compatible transport profiles": 14
+    },
+    "structural_pairs": []
+  },
+  "current": {
+    "sha256": "617a6781e4cb366e67e91b5c2d5131866556d4be1c9b7840a751307e7169a373",
+    "near_counts": {
+      "same-device variants": 601,
+      "compatible transport profiles": 14
+    },
+    "structural_pairs": []
+  }
+}

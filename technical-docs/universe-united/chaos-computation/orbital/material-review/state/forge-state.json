@@ -1,0 +1,47 @@
+{
+  "jar_sha256": "c84482c6cab70c27da0b4c1d808e6ea874284babf7e2492bd6b74b4ddc29066f",
+  "fixtures": [
+    "controller",
+    "blueprint_switch",
+    "blueprint_matrix",
+    "unbound_switch"
+  ],
+  "image_count": 18,
+  "frames": {
+    "state-dormant-0.png": "ac9059fc552ca38fb6884610030cd3e5e8f053aa8e63713b2d5857e4970d32d6",
+    "state-dormant-12.png": "fd3bdbeb9e6cfa523b890a82348b47d74ecca844b5d8c776abeada3c3c5640f3",
+    "state-dormant-18.png": "6ac3449d45de4ed2e51a28cc53ebcc578c7fbe20500f78538797d6b8f070991b",
+    "state-dormant-24.png": "b23173ef5930b5bce8bcf105ee9b145a7088ddeb9cbf1e522b21b776d79f3860",
+    "state-dormant-30.png": "45538c581009943390dc5c6729bf5c63fb003671c0f9fe1a1a9617dfa46d4528",
+    "state-dormant-6.png": "c0cfb8823ad1e65c5c613d4784021d35e6e88588b82e8d74821ab194e0d2c23f",
+    "state-running-0.png": "16b4c870ae990623f02c11542def01c78a4d0f96d0e7f1acb3cd160df191bb88",
+    "state-running-12.png": "59afc866c95c3f700586c4ced116074cc1ccc50bfb187d416d7f57bb2233d04e",
+    "state-running-18.png": "814e6a17e5364156e20168354a7afd5a2bda265f08ac959c6f51da0a0189e793",
+    "state-running-24.png": "acbf001733097fb14cb50d7528a5f7f30f35ce373f5dd626f42e0cc89473294a",
+    "state-running-30.png": "a74d4a583d9d3e7b71d3a2486e35718e3833476b766db83a9f031e5b4607eaf6",
+    "state-running-6.png": "4256ccbba68643739d949f54d1294d803364e456b648df92bd12c53f5e844e04",
+    "state-stopped-0.png": "d2baf1b7711a962cac33e535ac4d6571151269e2f17817ea4ed4141beaec32e5",
+    "state-stopped-12.png": "4e0049b4cb3b97e5dec3b90f8239e8275217e96ae881d116431ffb192da075ed",
+    "state-stopped-18.png": "3640f57df636ce357ffa6a59d2ecec0c5ab67c7109875a19043fabe48b67dc53",
+    "state-stopped-24.png": "1b9f0414c3d81d3f187eb413ee7e334907784db9c6e6dd7bfbda21980825ffef",
+    "state-stopped-30.png": "cad59d79961306d211260d92039b9c0d4027ca76a32f14aa01d8419e0501533e",
+    "state-stopped-6.png": "de1ff2f1c35271ce91f31275bdd4d5088f612f0fa22daf70d4f3c326e3f40ee3"
+  },
+  "log": [
+    "[17:41:43] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#54: [ORBITAL-STATE] dormant idle/idle/idle/idle",
+    "[17:41:43] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#40: [ORBITAL-STATE] server dormant",
+    "[17:41:52] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#40: [ORBITAL-STATE] server initializing",
+    "[17:41:53] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#40: [ORBITAL-STATE] server confinement",
+    "[17:41:54] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#40: [ORBITAL-STATE] server extraction",
+    "[17:41:55] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#40: [ORBITAL-STATE] server dyson_sync",
+    "[17:41:56] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#40: [ORBITAL-STATE] server causal_sync",
+    "[17:41:57] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#40: [ORBITAL-STATE] server computation_sync",
+    "[17:41:58] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#40: [ORBITAL-STATE] server expansion_sync",
+    "[17:41:59] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#40: [ORBITAL-STATE] server cluster_sync",
+    "[17:42:00] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#40: [ORBITAL-STATE] server limit",
+    "[17:42:02] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#54: [ORBITAL-STATE] running running/running/running/idle",
+    "[17:42:12] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#40: [ORBITAL-STATE] server dormant",
+    "[17:42:14] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#54: [ORBITAL-STATE] stopped idle/idle/idle/idle",
+    "[17:42:16] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#63: [ORBITAL-STATE] COMPLETE"
+  ]
+}

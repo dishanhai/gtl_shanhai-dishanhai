@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Logic</title>
+<rect x="21" y="11" width="22" height="26" fill="#101728" stroke="#8ed6ff" stroke-width="1"/>
+<polyline points="7 24 17 24 25 24 32 16 40 16 54 9" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="25 24 32 24 54 24" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="25 24 32 33 41 33 54 39" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<g data-flow="15">
+<circle cx="7" cy="24" r="1.4" fill="#8ed6ff" stroke="none"/>
+<circle cx="17" cy="24" r="1.4" fill="#8ed6ff" stroke="none"/>
+<circle cx="25" cy="24" r="1.4" fill="#8ed6ff" stroke="none"/>
+<circle cx="32" cy="16" r="1.4" fill="#8ed6ff" stroke="none"/>
+<circle cx="32" cy="24" r="1.4" fill="#8ed6ff" stroke="none"/>
+<circle cx="32" cy="33" r="1.4" fill="#8ed6ff" stroke="none"/>
+<circle cx="40" cy="16" r="1.4" fill="#8ed6ff" stroke="none"/>
+<circle cx="41" cy="33" r="1.4" fill="#8ed6ff" stroke="none"/>
+<circle cx="54" cy="9" r="1.4" fill="#8ed6ff" stroke="none"/>
+<circle cx="54" cy="24" r="1.4" fill="#8ed6ff" stroke="none"/>
+<circle cx="54" cy="39" r="1.4" fill="#8ed6ff" stroke="none"/>
+</g>
+</svg>

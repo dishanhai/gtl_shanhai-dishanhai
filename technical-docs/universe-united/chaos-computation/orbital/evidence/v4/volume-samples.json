@@ -1,0 +1,16 @@
+{
+  "v3-hdr": {
+    "view": "front, highest, 800x600",
+    "pixels": 480000,
+    "pixels_with_path": 103496,
+    "planned_steps": 4354156,
+    "executed_fine_steps": 1170024
+  },
+  "v4-hdr": {
+    "view": "front, highest, 800x600",
+    "pixels": 480000,
+    "pixels_with_path": 103496,
+    "planned_steps": 4354156,
+    "executed_fine_steps": 1170024
+  }
+}

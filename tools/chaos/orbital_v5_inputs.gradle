@@ -1,0 +1,6 @@
+gradle.projectsEvaluated {
+    def oldJar = gradle.rootProject.file('build/chaos-effects-v4/forge-build/libs/gt_shanhai-4.9.6-Alpha.1.jar')
+    def protocol = new java.util.jar.JarFile(oldJar).withCloseable { it.manifest.mainAttributes.getValue('GTSH-Network-Protocol') }
+    gradle.rootProject.tasks.named('jar').get().manifest.attributes(['GTSH-Network-Protocol': protocol])
+    gradle.rootProject.sourceSets.main.java.setSrcDirs([gradle.rootProject.file('build/chaos-effects-v5/isolated/source/java')])
+}

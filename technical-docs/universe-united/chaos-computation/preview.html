@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>混沌演算 · 寰宇联合集团</title>
+  <link rel="stylesheet" href="terminal.css">
+  <script defer src="scene.js"></script>
+  <script defer src="terminal.js"></script>
+</head>
+<body>
+  <div class="terminal" id="terminal">
+    <div class="viewport" id="viewport" aria-hidden="true">
+      <img class="plate" id="plate" src="causal-lattice.png" alt="" fetchpriority="high">
+      <canvas class="optic" id="optic"></canvas>
+      <canvas class="signals" id="signals"></canvas>
+    </div>
+    <div class="chrome" id="chrome">
+      <header class="masthead">
+        <div class="identity">
+          <img src="../../../src/main/resources/assets/gt_shanhai/branding/cosmos_union/group/mark.svg" alt="">
+          <div>寰宇联合集团<span>Universe United Group</span></div>
+        </div>
+        <button class="tool" id="observe" type="button" aria-keyshortcuts="H" title="按 Esc 或点按画面可恢复界面">
+          <span class="view-icon" aria-hidden="true"></span>纯观景
+        </button>
+      </header>
+      <section class="hero" aria-labelledby="title">
+        <div class="affiliation">
+          <img src="../../../src/main/resources/assets/gt_shanhai/branding/cosmos_union/imagination_technology/mark.svg" alt="">
+          空想技术中心
+        </div>
+        <h1 id="title">混沌演算</h1>
+        <p class="motto">以混沌为始，以可能为解。</p>
+      </section>
+      <main class="operations">
+        <div class="panel">
+          <div class="panel-heading">
+            <h2>演算控制</h2>
+            <span class="preview-tag">模拟回放</span>
+          </div>
+          <label class="field" for="scenario">推演模型</label>
+          <select id="scenario">
+            <option value="0">文明存续</option>
+            <option value="1">宇宙轮回</option>
+            <option value="2">因果关系</option>
+            <option value="3">正反宇宙桥体</option>
+            <option value="4">宇宙反冲</option>
+          </select>
+          <div class="status" id="status" aria-live="polite" aria-atomic="true">
+            <h3 id="phase-name"></h3>
+            <p id="phase-detail"></p>
+          </div>
+          <div class="actions">
+            <button type="button" class="primary" id="play">播放序列</button>
+            <button type="button" class="secondary" id="fault">模拟失稳</button>
+          </div>
+        </div>
+      </main>
+      <footer class="dock">
+        <p class="mission">在无数个终局之中，寻找文明仍能延续的那一个。</p>
+        <div class="dock-head">
+          <h2 id="timeline-label">演算阶段</h2>
+          <div class="video-settings">
+            <label for="quality">画质</label>
+            <select id="quality">
+              <option value="full">完整</option>
+              <option value="balanced" selected>均衡</option>
+              <option value="low">低负载</option>
+              <option value="still">静态</option>
+            </select>
+          </div>
+        </div>
+        <div class="timeline" id="timeline" role="group" aria-labelledby="timeline-label"></div>
+      </footer>
+    </div>
+    <button type="button" class="tool restore" id="restore" aria-keyshortcuts="Escape H" hidden>恢复界面</button>
+  </div>
+</body>
+</html>

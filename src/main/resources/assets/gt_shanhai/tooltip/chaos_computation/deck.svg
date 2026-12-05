@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Deck</title>
+<polygon points="8 23 32 11 56 23 32 36" fill="#19263a" stroke="#546c8a" stroke-width="1"/>
+<g data-flow="2.4">
+<polyline points="12 25 28 14" fill="none" stroke="#9cb7d1" stroke-width="0.6"/>
+<polyline points="19 27 34 16.5" fill="none" stroke="#9cb7d1" stroke-width="0.6"/>
+<polyline points="26 29 40 19" fill="none" stroke="#9cb7d1" stroke-width="0.6"/>
+<polyline points="33 31 46 21.5" fill="none" stroke="#9cb7d1" stroke-width="0.6"/>
+<polyline points="40 33 52 24" fill="none" stroke="#9cb7d1" stroke-width="0.6"/>
+</g>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 150">
+  <title>JEI 系列聚合布局</title>
+  <rect x="3" y="4" width="354" height="143" rx="4" fill="#121b2a" stroke="#566d84"/>
+  <path d="M 4 18 V 5 H 24 M 335 5 H 356 V 18 M 356 131 V 146 H 335 M 24 146 H 4 V 131" fill="none" stroke="#91b9d9" stroke-width="1.5"/>
+  <g font-family="sans-serif">
+  <text x="15" y="29" fill="#eef4fd" font-size="18">混沌演算系列</text>
+  <text x="15" y="52" fill="#afc5d9" font-size="13">空想技术中心 · 混沌演算 · 轨道工程</text>
+  <text x="15" y="74" fill="#afc5d9" font-size="13">当前可见物品 · 搜索匹配</text>
+  <text x="15" y="96" fill="#afc5d9" font-size="13">控制 · 演算 · 结构 · 数据 · 能源 · 物质</text>
+  <text x="15" y="129" fill="#afc5d9" font-size="13">点击 · 展开或收起系列</text>
+  </g>
+</svg>

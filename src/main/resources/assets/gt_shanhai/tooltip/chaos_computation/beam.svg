@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Beam</title>
+<polygon points="8 13 56 13 56 35 8 35" fill="#19263a" stroke="#546c8a" stroke-width="1"/>
+<g data-flow="3">
+<polyline points="8 34 20 14 20 34" fill="none" stroke="#9cb7d1" stroke-width="0.9"/>
+<polyline points="20 34 32 14 32 34" fill="none" stroke="#9cb7d1" stroke-width="0.9"/>
+<polyline points="32 34 44 14 44 34" fill="none" stroke="#9cb7d1" stroke-width="0.9"/>
+<polyline points="44 34 56 14 56 34" fill="none" stroke="#9cb7d1" stroke-width="0.9"/>
+</g>
+</svg>

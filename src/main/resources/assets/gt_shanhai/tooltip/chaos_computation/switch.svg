@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Switch</title>
+<polygon points="32 13 43 24 32 35 21 24" fill="#101728" stroke="#8ed6ff" stroke-width="1"/>
+<polyline points="5 13 17 13 26 21 32 24 51 24 59 19" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="5 34 18 34 25 29 32 24 46 13 59 13" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="32 24 47 35 59 35" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<g data-flow="17">
+<circle cx="5" cy="13" r="1.2" fill="#8ed6ff" stroke="none"/>
+<circle cx="17" cy="13" r="1.2" fill="#8ed6ff" stroke="none"/>
+<circle cx="26" cy="21" r="1.2" fill="#8ed6ff" stroke="none"/>
+<circle cx="32" cy="24" r="1.2" fill="#8ed6ff" stroke="none"/>
+<circle cx="47" cy="35" r="1.2" fill="#8ed6ff" stroke="none"/>
+<circle cx="59" cy="35" r="1.2" fill="#8ed6ff" stroke="none"/>
+<circle cx="51" cy="24" r="1.2" fill="#8ed6ff" stroke="none"/>
+<circle cx="59" cy="19" r="1.2" fill="#8ed6ff" stroke="none"/>
+<circle cx="46" cy="13" r="1.2" fill="#8ed6ff" stroke="none"/>
+<circle cx="59" cy="13" r="1.2" fill="#8ed6ff" stroke="none"/>
+</g>
+</svg>

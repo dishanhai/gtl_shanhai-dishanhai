@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Heat Sink</title>
+<polyline points="9 38 9 14 13 9" fill="none" stroke="#546c8a" stroke-width="1.2"/>
+<polyline points="15 38 15 14 19 9" fill="none" stroke="#546c8a" stroke-width="1.2"/>
+<polyline points="21 38 21 14 25 9" fill="none" stroke="#546c8a" stroke-width="1.2"/>
+<polyline points="27 38 27 14 31 9" fill="none" stroke="#546c8a" stroke-width="1.2"/>
+<polyline points="33 38 33 14 37 9" fill="none" stroke="#546c8a" stroke-width="1.2"/>
+<polyline points="39 38 39 14 43 9" fill="none" stroke="#546c8a" stroke-width="1.2"/>
+<polyline points="45 38 45 14 49 9" fill="none" stroke="#546c8a" stroke-width="1.2"/>
+<polyline points="51 38 51 14 55 9" fill="none" stroke="#546c8a" stroke-width="1.2"/>
+<g data-flow="8">
+<polyline points="9 17 9 13 13 9" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<polyline points="15 17 15 13 19 9" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<polyline points="21 17 21 13 25 9" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<polyline points="27 17 27 13 31 9" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<polyline points="33 17 33 13 37 9" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<polyline points="39 17 39 13 43 9" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<polyline points="45 17 45 13 49 9" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<polyline points="51 17 51 13 55 9" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+</g>
+</svg>

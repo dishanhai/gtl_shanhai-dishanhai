@@ -1,0 +1,232 @@
+{
+  "minecraft": "1.20.1",
+  "forge": "47.4.16",
+  "gui_scale": 2,
+  "size": [
+    1440,
+    900
+  ],
+  "sample_interval_client_ticks": 3,
+  "comparison_crop": [
+    371,
+    292,
+    1060,
+    607
+  ],
+  "rgb_channel_noise_tolerance": 2,
+  "jar_sha256": "67bcf11e74cd674add6893920d4b0d3cfd7c1472435af7a2f0d591401fda9b0d",
+  "modes": {
+    "animated": {
+      "static_resource_pack_loaded": false,
+      "captures": 22,
+      "devices": {
+        "matrix": {
+          "pixels_with_rgb_delta_over_2": 191,
+          "max_rgb_channel_delta": 206
+        },
+        "storage": {
+          "pixels_with_rgb_delta_over_2": 328,
+          "max_rgb_channel_delta": 226
+        },
+        "parallel": {
+          "pixels_with_rgb_delta_over_2": 246,
+          "max_rgb_channel_delta": 215
+        },
+        "sync": {
+          "pixels_with_rgb_delta_over_2": 502,
+          "max_rgb_channel_delta": 231
+        },
+        "switch": {
+          "pixels_with_rgb_delta_over_2": 148,
+          "max_rgb_channel_delta": 31
+        },
+        "logic": {
+          "pixels_with_rgb_delta_over_2": 296,
+          "max_rgb_channel_delta": 203
+        },
+        "stabilizer": {
+          "pixels_with_rgb_delta_over_2": 341,
+          "max_rgb_channel_delta": 128
+        },
+        "confinement": {
+          "pixels_with_rgb_delta_over_2": 398,
+          "max_rgb_channel_delta": 199
+        },
+        "decomposer": {
+          "pixels_with_rgb_delta_over_2": 154,
+          "max_rgb_channel_delta": 93
+        },
+        "capture": {
+          "pixels_with_rgb_delta_over_2": 318,
+          "max_rgb_channel_delta": 169
+        },
+        "extractor": {
+          "pixels_with_rgb_delta_over_2": 854,
+          "max_rgb_channel_delta": 231
+        },
+        "converter": {
+          "pixels_with_rgb_delta_over_2": 316,
+          "max_rgb_channel_delta": 171
+        },
+        "matter_duct": {
+          "pixels_with_rgb_delta_over_2": 164,
+          "max_rgb_channel_delta": 25
+        },
+        "vacuum_duct": {
+          "pixels_with_rgb_delta_over_2": 171,
+          "max_rgb_channel_delta": 17
+        },
+        "data_bus": {
+          "pixels_with_rgb_delta_over_2": 63,
+          "max_rgb_channel_delta": 31
+        },
+        "exchange": {
+          "pixels_with_rgb_delta_over_2": 204,
+          "max_rgb_channel_delta": 138
+        },
+        "phase_crystal": {
+          "pixels_with_rgb_delta_over_2": 217,
+          "max_rgb_channel_delta": 76
+        },
+        "controller": {
+          "pixels_with_rgb_delta_over_2": 123,
+          "max_rgb_channel_delta": 218
+        }
+      },
+      "capture_sha256": [
+        "eb4de145efd407122d81a506f1dc4b39295a72107930b5dd4572cf201e04026c",
+        "fa2386e99b381701c46594696e9de7ec05002e34cd36438093f83b14b5a19beb",
+        "e57a3350d2e9190a679f626be8eea6f2e79ab985a9a9ca9fa24822b167cd2a5e",
+        "bb65e2faa30d8f0411dfc75a8b3e6d9e0e5398de9e18f27d3e57ca33d01238f1",
+        "77a588b8d3cc6fbed06f3ca338ffebaec8700461599828bd2aefa0e718b965e9",
+        "2d2f14dbcc09cdc219f8394b7ec09a9a1c05268f309e279de819378cd3a47b76",
+        "9dd1a5a9c675c875bf6fcc85ee286e47d8112b393d6adc95aff954faf5779fd0",
+        "4452d18a5ab1307690884bb36fea5f61d96b0f91456e6bb6bccf2e99c5013cf9",
+        "8bbd1c5ace01a753c6b7d9765b08699cc372bf6b4c9402c84f638901e070ab7b",
+        "b3e129d117eaf9aa2abcde740a5ac68c307656871879040e460fbe2030e812e4",
+        "0a4b3b908c0214308927200a79dfced24344eb7ebe705eed6b585e4c7763ce79",
+        "7628d997272735dff9383a3b6e7e62146f1c12616c64a0ba5ac524603e755924",
+        "be395e3ef37f75ad4582101e0494ee858b09651aa37e62351fd9d638d7995ebb",
+        "57e2374369e3d989a5aa38f7bd037da2f61ccbceadd229cc2ea7be47854c8bdd",
+        "d3f9cabc0c3c5370dc2142ffec645cd25e9e908e4126ce923a4bfef21bf827f0",
+        "00e6fe604005f347c6193657216821eaf755bc06335ec15d412dfa0dcddd2932",
+        "87ca49390c9893c74958a928db23ca67faddece132dca76b69abfc9ce58067ad",
+        "08e9fcfab9f5666e3306556a0d568715d24a4ac8524244a0028a5be5fdd124bf",
+        "691d015c25d29bb4dfb533d518d7d26f736c3fe682f311456ebaf169f39fe439",
+        "fc71ddfe6c1a0e113c0d163388068d1d0a6a8d98d73bbc9b9b5a5d7fb4b91310",
+        "48a2e44759b4e9fb1443df8a6c81d9206ea874f50102700318ce182e11b0e954",
+        "fc288ebc83498f2667c1e223440174e82fbb7a7ad9f54d9815af3f6c4d3060d9"
+      ],
+      "capture_log": [
+        "[17:04:43] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#29: [ORBITAL-MOTION] specimen wall placed",
+        "[17:04:52] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#27: [ORBITAL-MOTION] COMPLETE (22 captures)"
+      ]
+    },
+    "static": {
+      "static_resource_pack_loaded": true,
+      "captures": 22,
+      "devices": {
+        "matrix": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "storage": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "parallel": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "sync": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "switch": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "logic": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "stabilizer": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "confinement": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "decomposer": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "capture": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "extractor": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "converter": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "matter_duct": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "vacuum_duct": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 2
+        },
+        "data_bus": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "exchange": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "phase_crystal": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        },
+        "controller": {
+          "pixels_with_rgb_delta_over_2": 0,
+          "max_rgb_channel_delta": 1
+        }
+      },
+      "capture_sha256": [
+        "ce694d17650c22f382d681c7479ba582765ba4091c1843446b5d213d0f807591",
+        "d26cfb79d2240b79e20d80d0f22fbe8861b0c73426c7ae366af10c7135333c35",
+        "6d621b753a99903e0381c50a087847ea189a59ac4baf6f2552d1cefe56b5b767",
+        "7753454618d391ea203659505ea23b9d59ad965fdd117555b4a4ec6c7413af30",
+        "8bd89a4fc97bc502c287143f0de7a61b41f18b27831c8d0339896ae6f16ab759",
+        "10dae6e38d6e1b7af3c19ab6b75b333a7f213e2e08f52497f539031c17ba6dc0",
+        "10dae6e38d6e1b7af3c19ab6b75b333a7f213e2e08f52497f539031c17ba6dc0",
+        "1822c28f6e2c670507761a2a3882544b58ee08e493793dbc1a0de89dc38a09f5",
+        "7753454618d391ea203659505ea23b9d59ad965fdd117555b4a4ec6c7413af30",
+        "6854329f5d2953051ed9f293057deadbc59e8f456b92243fdc0ee4892aeda61b",
+        "1dce6da7a28390a3c2f8c10a1b48e3af9fd3d37971d684b067700888d2f79114",
+        "c3c471ae1197d336733aa2b73f3791bdeba1def04a85dfc08c0033d85eff7c1b",
+        "1822c28f6e2c670507761a2a3882544b58ee08e493793dbc1a0de89dc38a09f5",
+        "c3c471ae1197d336733aa2b73f3791bdeba1def04a85dfc08c0033d85eff7c1b",
+        "296df84d2838ecc171e67ac27e2df2312a3d9e72025e8881736dde72c51637d5",
+        "c3c471ae1197d336733aa2b73f3791bdeba1def04a85dfc08c0033d85eff7c1b",
+        "10dae6e38d6e1b7af3c19ab6b75b333a7f213e2e08f52497f539031c17ba6dc0",
+        "1822c28f6e2c670507761a2a3882544b58ee08e493793dbc1a0de89dc38a09f5",
+        "8bd89a4fc97bc502c287143f0de7a61b41f18b27831c8d0339896ae6f16ab759",
+        "7753454618d391ea203659505ea23b9d59ad965fdd117555b4a4ec6c7413af30",
+        "07902185d27614875056eee92523fcc169720e0284533bc3001f728d6f7d8c3e",
+        "5d38db8b437f6dd6afa99ae4e2073d15455d50ab668bf3bc6713107fe4a31ac4"
+      ],
+      "capture_log": [
+        "[17:07:47] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#29: [ORBITAL-MOTION] specimen wall placed",
+        "[17:07:52] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#27: [ORBITAL-MOTION] COMPLETE (22 captures)"
+      ]
+    }
+  }
+}

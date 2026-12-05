@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Shell Joint</title>
+<polyline points="9.283 21.497 10.387 18.528 12.285 15.759 14.908 13.294 18.158 11.222 21.917 9.619 26.047 8.545 30.396 8.039 34.803 8.119 39.107 8.783 43.151 10.006 46.784 11.743 49.874 13.931 52.308 16.488 53.995 19.322 54.874 22.328" fill="none" stroke="#9cb7d1" stroke-width="2"/>
+<polyline points="14.393 21.505 15.326 19.479 16.78 17.594 18.708 15.908 21.051 14.476 23.735 13.34 26.677 12.537 29.786 12.091 32.963 12.017 36.11 12.317 39.129 12.981 41.926 13.99 44.413 15.31 46.513 16.901 48.16 18.714 49.303 20.692" fill="none" stroke="#546c8a" stroke-width="1"/>
+<rect x="28" y="8" width="8" height="16" fill="#101728" stroke="#9cb7d1" stroke-width="1"/>
+<g data-flow="2.8">
+<circle cx="18" cy="12" r="1.1" fill="#d9bc86" stroke="none"/>
+<circle cx="25" cy="9" r="1.1" fill="#d9bc86" stroke="none"/>
+<circle cx="32" cy="12" r="1.4" fill="#d9bc86" stroke="none"/>
+<circle cx="40" cy="9" r="1.1" fill="#d9bc86" stroke="none"/>
+<circle cx="47" cy="13" r="1.1" fill="#d9bc86" stroke="none"/>
+</g>
+</svg>

@@ -1,0 +1,30 @@
+{
+  "solid_coordinates": 151063,
+  "air_coordinates": 55410,
+  "editor_coordinates": 151063,
+  "builder_coordinates": 151063,
+  "anchors": 86,
+  "textures": 225,
+  "emissive_masks": 57,
+  "materials": {
+    "base": 168,
+    "masks": 57,
+    "models": 335,
+    "exact_duplicate_groups": [],
+    "mask_assignments": 149,
+    "animated_sprites": 51,
+    "animated_frames": 273,
+    "animated_model_faces": 394,
+    "shared_first_frame_groups": [
+      [
+        "data_bus_terminal_emissive",
+        "logic_north_emissive",
+        "matrix_side_0_emissive"
+      ]
+    ],
+    "connectivity_and_uv_cases": 3672,
+    "joint_route_cases": 13194
+  },
+  "archive_decode_seconds": 0.135,
+  "verification_seconds": 2.15
+}

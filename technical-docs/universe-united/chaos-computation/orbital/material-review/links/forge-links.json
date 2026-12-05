@@ -1,0 +1,89 @@
+{
+  "minecraft": "1.20.1",
+  "forge": "47.4.16",
+  "jar_sha256": "ac883aa02c7536362a414dd1aff964058fd84270a043415d2a165e6644496a1a",
+  "state_samples": {
+    "dormant": {
+      "sprites": [
+        "idle",
+        "idle",
+        "idle",
+        "idle"
+      ],
+      "frames": {
+        "state-dormant-0.png": "10d8946baa0468e27baeb5bfda923a74face3390fde8458e2f7652e9f5b90bed",
+        "state-dormant-12.png": "94fff2d35f1a8a8e5fed3969ed8bb88ef9015b6c4c06f65c09ee857cd01b5f85",
+        "state-dormant-18.png": "7796bbd834caaed0a9eb643b1d662f33c634a56ddfa213632efb91f00cd1a1ee",
+        "state-dormant-24.png": "dcedd7b275d76f3b17755279103f4b9b601d2d1638737c875b0192bc9e59f86b",
+        "state-dormant-30.png": "363d70c970e27da4b0b6681569115b0a2661a20a07df802e3f92c7313ea5d262",
+        "state-dormant-6.png": "cfc118fbf22180526ee52490a1f56f98be0b03b22d6ba280a90535789b3f6e6a"
+      }
+    },
+    "running": {
+      "sprites": [
+        "running",
+        "running",
+        "running",
+        "idle"
+      ],
+      "frames": {
+        "state-running-0.png": "dcf86d5ac18d5290788aa45030be8823f61b92b0bd73f1b7e477b42feda33b42",
+        "state-running-12.png": "cc490a3731fc847eacadb2320d7972f6f3d8ee23af1ccf9734499daf6412537d",
+        "state-running-18.png": "8923e09b001e477f64ebdab75a7b7058936910604a4eac259415b0171b626ab6",
+        "state-running-6.png": "2332dbbc1025eea8ea6b50535ce82750c259046e57f60b66dccb312f72ede3cf"
+      }
+    },
+    "stopped": {
+      "sprites": [
+        "idle",
+        "idle",
+        "idle",
+        "idle"
+      ],
+      "frames": {
+        "state-stopped-0.png": "b8cb64294d926a4539021c4002ad19f76ed585266952f5c9eb6cffeeded321b5",
+        "state-stopped-12.png": "5b9476861c9268e1e08ac2378ff6e9b3364bdeb0eed625e2915ada1253436fcc",
+        "state-stopped-18.png": "095174ff0d9660d555672c9be6fe6cb2ce3437a55873d027cb7ddd42642a2c58",
+        "state-stopped-24.png": "d551e89ae521d17c483cc92ef60691bfd65f9de875209c0baa7f301548df2f14",
+        "state-stopped-30.png": "8a06370d5d161d322a0eaf8c9632e45b10b95bdac3b38745afc0bf1c84c3d0e5",
+        "state-stopped-6.png": "d43fd3786315151e4b71f2c5e9b2c6690f71defac7ab1ba4e19470e7f0b98069"
+      }
+    }
+  },
+  "devices": [
+    "controller",
+    "network_switch",
+    "matrix",
+    "unbound_switch"
+  ],
+  "illuminated_joint_quads": {
+    "tee": 31,
+    "isolated_cap": 0
+  },
+  "log": [
+    "[17:53:08] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#58: [ORBITAL-STATE] dormant idle/idle/idle/idle",
+    "[17:53:09] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server dormant",
+    "[17:53:17] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server initializing",
+    "[17:53:18] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server confinement",
+    "[17:53:19] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server extraction",
+    "[17:53:20] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server dyson_sync",
+    "[17:53:21] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server causal_sync",
+    "[17:53:22] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server computation_sync",
+    "[17:53:23] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server expansion_sync",
+    "[17:53:24] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server cluster_sync",
+    "[17:53:25] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server limit",
+    "[17:53:27] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#58: [ORBITAL-STATE] running running/running/running/idle",
+    "[17:53:28] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server high",
+    "[17:53:29] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server stable",
+    "[17:53:30] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server high",
+    "[17:53:31] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server stable",
+    "[17:53:32] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server high",
+    "[17:53:33] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server stable",
+    "[17:53:34] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server high",
+    "[17:53:35] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server stable",
+    "[17:53:38] [Server thread/INFO] [KubeJS Server/]: zz_chaos_orbital.js#48: [ORBITAL-STATE] server dormant",
+    "[17:53:40] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#58: [ORBITAL-STATE] stopped idle/idle/idle/idle",
+    "[17:53:43] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#72: [ORBITAL-STATE] connected/isolated joint quads 31/0",
+    "[17:53:43] [Render thread/INFO] [KubeJS Client/]: zz_chaos_orbital.js#73: [ORBITAL-STATE] COMPLETE"
+  ]
+}

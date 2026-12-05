@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Sync</title>
+<g data-spin="12" data-phase="0" data-depth="0.07">
+<ellipse cx="32" cy="24" rx="20" ry="17" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="51.319 28.4 50.5 30.46 49.378 32.414 47.973 34.231 46.306 35.88 44.405 37.335 42.301 38.572 40.028 39.57 37.625 40.314 35.129 40.791 32.582 40.993 30.025 40.917 27.501 40.564 25.05 39.941 22.713 39.056 20.528 37.926" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<polyline points="12.681 19.6 13.222 18.148 13.913 16.744 14.75 15.397 15.724 14.12 16.83 12.922 18.057 11.813 19.396 10.801 20.835 9.895 22.365 9.103 23.972 8.43 25.643 7.882 27.365 7.463 29.124 7.177 30.907 7.025 32.698 7.01" fill="none" stroke="#8ed6ff" stroke-width="1.2"/>
+<circle cx="52" cy="24" r="1.5" fill="#8ed6ff" stroke="none"/>
+<circle cx="12" cy="24" r="1" fill="#8ed6ff" stroke="none"/>
+</g>
+<g data-spin="-9" data-phase="5" data-depth="0.08">
+<ellipse cx="32" cy="24" rx="15" ry="12" fill="none" stroke="#546c8a" stroke-width="1"/>
+<polyline points="46.489 27.106 45.875 28.56 45.034 29.939 43.98 31.222 42.729 32.386 41.304 33.413 39.726 34.286 38.021 34.991 36.218 35.516 34.347 35.852 32.436 35.995 30.519 35.941 28.626 35.692 26.788 35.252 25.035 34.628 23.396 33.83" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<polyline points="17.511 20.894 17.917 19.87 18.435 18.878 19.062 17.928 19.793 17.026 20.622 16.18 21.543 15.397 22.547 14.683 23.627 14.044 24.774 13.484 25.979 13.009 27.232 12.622 28.524 12.327 29.843 12.125 31.18 12.018 32.523 12.007" fill="none" stroke="#9cb7d1" stroke-width="1.2"/>
+<circle cx="47" cy="24" r="1.5" fill="#9cb7d1" stroke="none"/>
+<circle cx="17" cy="24" r="1" fill="#9cb7d1" stroke="none"/>
+</g>
+<polyline points="56 24 55.985 24.698" fill="none" stroke="#546c8a" stroke-width="1.4"/>
+<polyline points="48.971 38.142 48.368 38.627" fill="none" stroke="#546c8a" stroke-width="1.4"/>
+<polyline points="32 44 31.162 43.988" fill="none" stroke="#546c8a" stroke-width="1.4"/>
+<polyline points="15.029 38.142 14.448 37.64" fill="none" stroke="#546c8a" stroke-width="1.4"/>
+<polyline points="8 24 8.015 23.302" fill="none" stroke="#546c8a" stroke-width="1.4"/>
+<polyline points="15.029 9.858 15.632 9.373" fill="none" stroke="#546c8a" stroke-width="1.4"/>
+<polyline points="32 4 32.838 4.012" fill="none" stroke="#546c8a" stroke-width="1.4"/>
+<polyline points="48.971 9.858 49.552 10.36" fill="none" stroke="#546c8a" stroke-width="1.4"/>
+<g data-flow="3">
+<circle cx="32" cy="24" r="2" fill="#8ed6ff" stroke="none"/>
+</g>
+</svg>

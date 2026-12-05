@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Chaos Computation Alloy</title>
+<polygon points="10 24 32 8 54 24 32 39" fill="#19263a" stroke="#546c8a" stroke-width="1"/>
+<polygon points="18 24 32 14 46 24 32 33" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<polyline points="10 24 10 30 32 45 54 30 54 24" fill="none" stroke="#9cb7d1" stroke-width="1"/>
+<g data-flow="2.6">
+<polyline points="18 24 32 33 46 24" fill="none" stroke="#8ed6ff" stroke-width="1"/>
+<polyline points="20 35 32 42 44 35" fill="none" stroke="#8ed6ff" stroke-width="1"/>
+</g>
+</svg>

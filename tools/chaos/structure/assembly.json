@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "data_version": 3465,
+  "presets": {
+    "small": {"radius": 64, "core": [6, 10, 16], "axis_end": 57, "joint_pitch": 12, "frames": [27, 43, 58], "beam_radius": [1, 2, 3], "chamfer": [5, 8, 12], "node_start": 51, "node_radius": 10, "matrix": [[1, 1], [2, 1]]},
+    "standard": {"radius": 97, "core": [6, 12, 24], "axis_end": 88, "joint_pitch": 16, "frames": [36, 68, 89], "beam_radius": [2, 2, 3], "chamfer": [6, 11, 14], "node_start": 75, "node_radius": 14, "matrix": [[3, 2], [4, 2]], "open_frame": true, "block_limit": 200000},
+    "full": {"radius": 256, "core": [6, 12, 24], "axis_end": 243, "joint_pitch": 20, "frames": [80, 158, 244], "beam_radius": [2, 3, 4], "chamfer": [13, 24, 37], "node_start": 223, "node_radius": 18, "matrix": [[5, 3], [8, 4]]}
+  },
+  "modules": ["core", "axes", "frames", "matrix", "branches", "nodes", "armor", "maintenance"]
+}
