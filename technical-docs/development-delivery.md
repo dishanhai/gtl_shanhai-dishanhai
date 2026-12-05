@@ -17,6 +17,8 @@ Forge 的可复现输入是已选定的 SHBUI Forge dev JAR 与 SHCLIB Forge 运
 
 `build_mod.bat` 调用相同构建入口。`簡易構建.bat` 和 `-CompileOnly` 跳过回归。两种 Forge 产物分别在 `build/local/compile-only/libs` 和 `build/local/regression-passed/libs`。NeoForge 指南的默认构建产物位于 `neoforge-1.21.1/build/local/build-verified/libs`，快速构建位于该模块的 `build/local/compile-only/libs`。脚本在 JAR 旁生成 `<JAR>.build-manifest.txt`，记录加载器、检查状态和 JAR SHA-256。
 
+从资源管理器双击 `簡易構建.bat` 或 `gradlew.bat` 时，窗口会显示退出码并等待按键。直接双击 `gradlew.bat` 会显示 Gradle 帮助。命令行及构建脚本可照常传入任务和参数，并直接读取退出码。交互窗口用绿色显示成功、红色显示失败、青色标记测试阶段，普通提示沿用终端颜色。重定向日志保留文字状态。
+
 部署单独选择版本化 Forge JAR 与已经存在的实例 `mods` 目录。默认要求清单的回归状态为 `regression-passed`，并核对清单中的 JAR 名称、加载器及 SHA-256。CI 下载件用 `-Manifest` 指向同一制品的 `build-manifest.txt`。隔离测试实例可显式传 `-TestInstance` 安装快速构建，旧 JAR 还需传入已知的 `-Sha256`。先以 `-WhatIf` 校验目标，关闭实例后执行复制。脚本在目标目录暂存并校验内容，然后替换现有文件并保留 `.bak`。实例已有版本化安装名时，用 `-InstalledName` 指定。发现同目录其他 GTSH JAR 时停止。
 
 ```powershell
