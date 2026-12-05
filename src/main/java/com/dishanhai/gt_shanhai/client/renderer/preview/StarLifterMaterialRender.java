@@ -200,14 +200,13 @@ final class StarLifterMaterialRender {
         return Math.min(limit, distance > 220 ? 1 : distance > 110 ? 2 : 4);
     }
 
-    static void synchronize(List<StarLifterInstallation> previous, List<StarLifterInstallation> current) {
+    static void synchronize(List<StarLifterInstallation> previous, StarLifterTopologyIndex current) {
         for (var old : previous) {
             var atlas = ATLASES.remove(old);
             if (atlas == null) continue;
-            var same = current.stream().filter(site -> site.name().equals(old.name()) && site.startTick() == old.startTick()
-                    && site.materials() != null && site.materials().size() == atlas.state.size()).findFirst();
-            if (same.isPresent()) {
-                ATLASES.put(same.get(), atlas);
+            var same = current.materialSuccessor(old, atlas.state.size());
+            if (same != null) {
+                ATLASES.put(same, atlas);
             } else {
                 atlas.texture.close();
             }

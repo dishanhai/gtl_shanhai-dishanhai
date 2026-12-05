@@ -114,6 +114,19 @@ public final class StarLifterInstallation {
         setVisual(next);
     }
 
+    void reconcileSnapshot(StarLifterInstallation previous, double tick) {
+        if (!isController() || startTick != previous.startTick || !center.equals(previous.center)
+                || radius != previous.radius || heading != previous.heading) return;
+        if (visual.lifecycle().equals(previous.visual.lifecycle())) {
+            correction = previous.correction;
+        } else if (Double.isFinite(tick)) {
+            var next = visual;
+            correction = previous.correction;
+            visual = previous.visual;
+            acceptVisual(next, tick);
+        }
+    }
+
     public void setVisual(StarLifterVisualState visual) {
         this.visual = visual;
         collision = null;

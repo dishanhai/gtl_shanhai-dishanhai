@@ -32,7 +32,14 @@ public final class StellarSceneGlass implements AutoCloseable {
         DENSE(0x101b29, .77f, 12, 5, .40f, .24f, .19f),
         INVENTORY(0x101b29, .81f, 12, 6, .39f, .22f, .20f),
         CEREMONY(0x243343, .63f, 10, 6, .64f, .26f, .16f),
-        MODAL(0x121e2d, .88f, 16, 8, .60f, .18f, .25f);
+        MODAL(0x121e2d, .88f, 16, 8, .60f, .18f, .25f),
+        DEEP_SPACE_GLASS(0x0b1422, .94f, 9, 8, .28f, .05f, .20f),
+        FLOATING_GLASS(0x21374a, .82f, 6, 6, .46f, .10f, .14f),
+        NAVIGATION_GLASS(0x121f30, .92f, 4, 6, .28f, .05f, .12f),
+        ENERGY_GLASS(0x326477, .94f, 4, 5, .69f, .09f, .10f),
+        STRUCTURAL_ALLOY(0x192a3c, .96f, 2, 7, .34f, .03f, .17f),
+        CREDENTIAL_ALLOY(0x233349, .94f, 7, 8, .61f, .09f, .23f),
+        DISABLED_GLASS(0x192634, .94f, 0, 5, .19f, 0f, .06f);
 
         final int tint;
         final float corner, shadow;
@@ -78,9 +85,9 @@ public final class StellarSceneGlass implements AutoCloseable {
     private ShaderInstance sceneShader;
     private final TextureTarget[] levels = new TextureTarget[2];
     private TextureTarget scene;
-    private int outputWidth, outputHeight, blurWidth, blurHeight, spectrum, blur, tint;
+    private int outputWidth, outputHeight, requestedWidth, requestedHeight, spectrum, blur, tint;
     private long lastScene;
-    private boolean refraction, nativeScene;
+    private boolean refraction, nativeScene, buffersReady;
     private final int[] viewport = new int[4], scissor = new int[4];
     private float pointerX, pointerY, reflection;
     private long lastPointer;
@@ -118,13 +125,16 @@ public final class StellarSceneGlass implements AutoCloseable {
     public void drawScene(GuiGraphics g, int width, int height, int pixelBudget, int blur, int tint, boolean refraction,
                           int spectrum, int tier, long now, int fps, boolean refresh, boolean nativeScene,
                           Runnable drawBackground) {
-        refresh |= (this.blur == 0) != (blur == 0) || this.nativeScene != nativeScene;
+        boolean blurChanged = (this.blur == 0) != (blur == 0);
+        boolean blurGeometryChanged = this.nativeScene != nativeScene;
+        refresh |= blurChanged || blurGeometryChanged;
         this.blur = blur;
         this.nativeScene = nativeScene;
         this.tint = tint;
         this.refraction = refraction;
         this.spectrum = StarLifterEffects.spectralColor(spectrum, tier);
         if (shader == null) {
+            sceneShader = null;
             drawBackground.run();
             return;
         }
@@ -132,16 +142,29 @@ public final class StellarSceneGlass implements AutoCloseable {
         glGetIntegerv(GL_VIEWPORT, viewport);
         outputWidth = viewport[2];
         outputHeight = viewport[3];
-        double scale = Math.min(1, Math.sqrt(pixelBudget / (double) (outputWidth * (long) outputHeight)));
-        int rw = Math.max(1, (int) Math.round(outputWidth * scale));
-        int rh = Math.max(1, (int) Math.round(outputHeight * scale));
-        int sceneWidth = nativeScene ? outputWidth : rw;
-        int sceneHeight = nativeScene ? outputHeight : rh;
-        if (refresh || sceneShader != shader || scene == null || scene.width != sceneWidth || scene.height != sceneHeight
-                || blur > 0 && (blurWidth != rw || blurHeight != rh)
-                || fps == 0 || fps > 0 && now - lastScene >= 1000 / fps) {
-            capture(g, sceneWidth, sceneHeight, rw, rh, drawBackground);
+        int textureLimit = glGetInteger(GL_MAX_TEXTURE_SIZE);
+        double scale = Math.min(pixelScale(outputWidth, outputHeight, pixelBudget),
+                textureLimit / (double) Math.max(outputWidth, outputHeight));
+        int sceneWidth = Math.max(1, (int) Math.floor(outputWidth * scale));
+        int sceneHeight = Math.max(1, (int) Math.floor(outputHeight * scale));
+        boolean resize = sceneShader != shader || requestedWidth != sceneWidth || requestedHeight != sceneHeight
+                || blurChanged && (blur > 0 || !buffersReady) || blur > 0 && blurGeometryChanged;
+        if (resize) {
+            g.flush();
+            requestedWidth = sceneWidth;
+            requestedHeight = sceneHeight;
             sceneShader = shader;
+            buffersReady = reserve(sceneWidth, sceneHeight)
+                    || reserve(Math.max(1, sceneWidth / 2), Math.max(1, sceneHeight / 2));
+        } else if (blur == 0 && levels[0] != null) {
+            try (var bindings = new FramebufferBindings()) { releaseLevels(); }
+        }
+        if (!buffersReady) {
+            drawBackground.run();
+            return;
+        }
+        if (refresh || resize || fps == 0 || fps > 0 && now - lastScene >= 1000 / fps) {
+            capture(g, drawBackground);
             lastScene = now;
         }
         g.flush();
@@ -154,7 +177,39 @@ public final class StellarSceneGlass implements AutoCloseable {
         }
     }
 
-    private void capture(GuiGraphics g, int width, int height, int rw, int rh, Runnable drawBackground) {
+    static double pixelScale(double width, double height, int budget) {
+        return Math.min(1, Math.sqrt(budget / (width * height)));
+    }
+
+    private boolean reserve(int width, int height) {
+        glGetIntegerv(GL_VIEWPORT, viewport);
+        int texture = glGetInteger(GL_TEXTURE_BINDING_2D);
+        int unpack = glGetInteger(GL_PIXEL_UNPACK_BUFFER_BINDING);
+        try (var bindings = new FramebufferBindings()) {
+            try {
+                if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+                if (scene == null) scene = new TextureTarget(1, 1, false, Minecraft.ON_OSX);
+                resize(scene, width, height);
+                for (int i = 0; blur > 0 && i < levels.length; i++) {
+                    int reduction = (nativeScene ? 1 : 2) + i;
+                    if (levels[i] == null) levels[i] = new TextureTarget(1, 1, false, Minecraft.ON_OSX);
+                    resize(levels[i], Math.max(1, width >> reduction), Math.max(1, height >> reduction));
+                }
+                if (blur == 0) releaseLevels();
+                return true;
+            } catch (RuntimeException failure) {
+                releaseTargets();
+                GTDishanhaiMod.LOGGER.warn("Could not allocate stellar scene targets at {}x{}", width, height, failure);
+                return false;
+            }
+        } finally {
+            GlStateManager._bindTexture(texture);
+            if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpack);
+            RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+        }
+    }
+
+    private void capture(GuiGraphics g, Runnable drawBackground) {
         g.flush();
         int read = glGetInteger(GL_READ_FRAMEBUFFER_BINDING), draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
         glGetIntegerv(GL_VIEWPORT, viewport);
@@ -162,7 +217,6 @@ public final class StellarSceneGlass implements AutoCloseable {
         if (clipped) glGetIntegerv(GL_SCISSOR_BOX, scissor);
         try {
             if (clipped) RenderSystem.disableScissor();
-            scene = target(scene, width, height);
             scene.bindWrite(true);
             try (var profile = StarLifterProfile.begin("StarLifterUI.SceneColor", true)) {
                 drawBackground.run();
@@ -174,14 +228,10 @@ public final class StellarSceneGlass implements AutoCloseable {
                 try (var profile = StarLifterProfile.begin("StarLifterUI.GlassBlur", true); var state = new PaintState()) {
                     TextureTarget input = scene;
                     for (int i = 0; i < levels.length; i++) {
-                        int reduction = (nativeScene ? 1 : 2) + i;
-                        levels[i] = target(levels[i], Math.max(1, rw >> reduction), Math.max(1, rh >> reduction));
                         levels[i].bindWrite(true);
                         samplers(input, input, input);
                         shader.safeGetUniform("Mode").set(1);
-                        int originWidth = nativeScene ? width : rw, originHeight = nativeScene ? height : rh;
-                        shader.safeGetUniform("Texel").set(1f / (i == 0 ? originWidth : input.width),
-                                1f / (i == 0 ? originHeight : input.height));
+                        shader.safeGetUniform("Texel").set(1f / input.width, 1f / input.height);
                         quad(IDENTITY, 0, 0, 1, 1);
                         input = levels[i];
                         StarLifterProfile.framebuffer(profile);
@@ -189,10 +239,6 @@ public final class StellarSceneGlass implements AutoCloseable {
                     }
                     StarLifterProfile.backgroundStorage(profile, bytes(levels[0]) + bytes(levels[1]));
                 }
-                blurWidth = rw;
-                blurHeight = rh;
-            } else {
-                releaseLevels();
             }
         } finally {
             GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
@@ -209,7 +255,7 @@ public final class StellarSceneGlass implements AutoCloseable {
     public void panel(GuiGraphics g, Geometry shape, Material material, float emphasis) {
         int w = shape.width(), h = shape.height();
         if (w <= 0 || h <= 0) return;
-        if (shader == null || sceneShader != shader) {
+        if (shader == null || sceneShader != shader || !buffersReady) {
             RoundedCorners.draw(g, shape.x(), shape.y(), w, h, shape.radius(), .6f,
                     0x407fa5be, Math.round(material.optics.scattering() * 255) << 24 | material.tint);
             return;
@@ -230,7 +276,7 @@ public final class StellarSceneGlass implements AutoCloseable {
                     refraction ? material.optics.refraction() : 0);
             shader.safeGetUniform("Surface").set(emphasis, material.shadow, material == Material.CLEAR ? .77f : 1f);
             color("Tint", material.tint);
-            color("Spectrum", material == Material.CEREMONY ? 0xd7b784 : spectrum);
+            color("Spectrum", material == Material.CEREMONY || material == Material.CREDENTIAL_ALLOY ? 0xd5be93 : spectrum);
             samplers(scene, levels[0] == null ? scene : levels[0], levels[1] == null ? scene : levels[1]);
             quad(g.pose().last().pose(), shape.x(), shape.y(), w, h);
             StarLifterProfile.draw(profile, 1, 4, 0);
@@ -247,12 +293,9 @@ public final class StellarSceneGlass implements AutoCloseable {
         shader.setSampler("Dense", dense.getColorTextureId());
     }
 
-    private static TextureTarget target(TextureTarget current, int width, int height) {
-        if (current != null && current.width == width && current.height == height) return current;
-        if (current == null) current = new TextureTarget(width, height, false, Minecraft.ON_OSX);
-        else current.resize(width, height, Minecraft.ON_OSX);
-        current.setFilterMode(GL_LINEAR);
-        return current;
+    private static void resize(TextureTarget target, int width, int height) {
+        if (target.width != width || target.height != height) target.resize(width, height, Minecraft.ON_OSX);
+        target.setFilterMode(GL_LINEAR);
     }
 
     private static void quad(Matrix4f matrix, int x, int y, int width, int height) {
@@ -277,13 +320,17 @@ public final class StellarSceneGlass implements AutoCloseable {
 
     @Override
     public void close() {
-        if (scene == null) return;
-        try (var bindings = new FramebufferBindings()) {
-            releaseLevels();
-            scene.destroyBuffers();
-            scene = null;
-            sceneShader = null;
+        if (scene != null) {
+            try (var bindings = new FramebufferBindings()) { releaseTargets(); }
         }
+        sceneShader = null;
+    }
+
+    private void releaseTargets() {
+        releaseLevels();
+        if (scene != null) scene.destroyBuffers();
+        scene = null;
+        buffersReady = false;
     }
 
     private record FramebufferBindings(int read, int draw) implements AutoCloseable {

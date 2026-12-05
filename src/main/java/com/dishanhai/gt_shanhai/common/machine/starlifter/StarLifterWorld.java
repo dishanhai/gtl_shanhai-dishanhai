@@ -33,6 +33,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.PacketDistributor;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,18 +43,41 @@ import java.util.function.BiConsumer;
 /** 汇总命令装置和已成型主机，并向客户端同步位置、比例和动画起始 tick。 */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
 public final class StarLifterWorld {
-    private static final String DATA_NAME = "gt_shanhai_star_lifters";
-    private static final Map<ResourceLocation, List<StarLifterInstallation>> CLIENT = new ConcurrentHashMap<>();
+    static final String DATA_NAME = "gt_shanhai_star_lifters";
+    private static final Map<ResourceLocation, ClientInstallations> CLIENT = new ConcurrentHashMap<>();
+
+    private record ClientInstallations(Map<String, StarLifterInstallation> byName,
+                                       List<StarLifterInstallation> ordered) {
+        static final ClientInstallations EMPTY = new ClientInstallations(Map.of(), List.of());
+    }
 
     private StarLifterWorld() {}
 
     public static List<StarLifterInstallation> installations(Level level) {
         return level instanceof ServerLevel server ? data(server).snapshot
-                : CLIENT.getOrDefault(level.dimension().location(), List.of());
+                : CLIENT.getOrDefault(level.dimension().location(), ClientInstallations.EMPTY).ordered();
     }
 
-    public static List<StarLifterInstallation> acceptSnapshot(ResourceLocation dimension, List<StarLifterInstallation> installations) {
-        return CLIENT.put(dimension, List.copyOf(installations));
+    public static List<StarLifterInstallation> acceptSnapshot(StarLifterSyncPacket packet, double tick) {
+        var previous = CLIENT.getOrDefault(packet.dimension(), ClientInstallations.EMPTY);
+        var byName = packet.fullSnapshot() ? new LinkedHashMap<String, StarLifterInstallation>()
+                : new LinkedHashMap<>(previous.byName());
+        var affected = new ArrayList<StarLifterInstallation>();
+        if (packet.removed() != null) {
+            var removed = byName.remove(packet.removed());
+            if (removed != null) affected.add(removed);
+        }
+        for (var installation : packet.installations()) {
+            var prior = previous.byName().get(installation.name());
+            if (prior != null) {
+                installation.reconcileSnapshot(prior, tick);
+                affected.add(prior);
+            }
+            byName.put(installation.name(), installation);
+        }
+        CLIENT.put(packet.dimension(), new ClientInstallations(
+                Collections.unmodifiableMap(byName), List.copyOf(byName.values())));
+        return packet.fullSnapshot() ? previous.ordered() : affected;
     }
 
     public static void clearClient() {
@@ -62,25 +86,25 @@ public final class StarLifterWorld {
 
     public static void acceptVisuals(ResourceLocation dimension, List<StarLifterVisualPacket.Update> updates, double tick,
                                      BiConsumer<StarLifterInstallation, StarLifterVisualState> transitioned) {
-        var installations = CLIENT.getOrDefault(dimension, List.of());
+        var byName = CLIENT.getOrDefault(dimension, ClientInstallations.EMPTY).byName();
         for (var update : updates) {
-            String name = "controller:" + update.controller();
-            for (var installation : installations) {
-                if (installation.name().equals(name) && installation.startTick() == update.installationTick()) {
-                    var prior = installation.visual();
-                    if (Double.isFinite(tick)) installation.acceptVisual(update.visual(), tick);
-                    else installation.setVisual(update.visual());
-                    if (update.materials() != null) installation.setMaterials(update.materials());
-                    if (prior.mode() != update.visual().mode() || prior.spectrum() != update.visual().spectrum()) {
-                        transitioned.accept(installation, prior);
-                    }
-                    break;
-                }
+            var installation = byName.get("controller:" + update.controller());
+            if (installation == null || installation.startTick() != update.installationTick()) continue;
+            var prior = installation.visual();
+            if (Double.isFinite(tick)) installation.acceptVisual(update.visual(), tick);
+            else installation.setVisual(update.visual());
+            if (update.materials() != null) installation.setMaterials(update.materials());
+            if (prior.mode() != update.visual().mode() || prior.spectrum() != update.visual().spectrum()) {
+                transitioned.accept(installation, prior);
             }
         }
     }
 
     static StarLifterInstallation findController(Level level, String name, long start) {
+        if (!(level instanceof ServerLevel)) {
+            var installation = CLIENT.getOrDefault(level.dimension().location(), ClientInstallations.EMPTY).byName().get(name);
+            return installation != null && installation.startTick() == start ? installation : null;
+        }
         for (var installation : installations(level)) {
             if (installation.startTick() == start && installation.name().equals(name)) return installation;
         }
@@ -105,7 +129,7 @@ public final class StarLifterWorld {
         installation.refreshMaterials(level, controllerTier);
         data.controllers.put(pos.immutable(), installation);
         data.refreshSnapshot();
-        sync(level);
+        send(level, StarLifterSyncPacket.upsert(level.dimension().location(), installation));
     }
 
     static void materialChanged(ServerLevel level, BlockPos controller, BlockPos part, BlockState state) {
@@ -136,16 +160,18 @@ public final class StarLifterWorld {
                     materials == previous ? null : materials));
         }
         if (updates != null) {
-            ShanhaiNetwork.CHANNEL.send(PacketDistributor.DIMENSION.with(level::dimension),
-                    new StarLifterVisualPacket(level.dimension().location(), updates));
+            var target = PacketDistributor.DIMENSION.with(level::dimension);
+            StarLifterVisualPacket.sendBatches(level.dimension().location(), updates,
+                    packet -> ShanhaiNetwork.CHANNEL.send(target, packet));
         }
     }
 
     static void deactivateController(ServerLevel level, BlockPos pos) {
         var data = data(level);
-        if (data.controllers.remove(pos) == null) return;
+        var removed = data.controllers.remove(pos);
+        if (removed == null) return;
         data.refreshSnapshot();
-        sync(level);
+        send(level, StarLifterSyncPacket.remove(level.dimension().location(), removed.name()));
     }
 
     static CaptureReserve captureReserve(ServerLevel level, BlockPos center) {
@@ -167,6 +193,7 @@ public final class StarLifterWorld {
 
         long remaining() { return Math.max(0, StellarCaptureRules.current().workTicks() - spent); }
         long spent() { return spent; }
+        int blockedCost() { return blockedCost; }
 
         boolean depleted() {
             long remaining = remaining();
@@ -186,10 +213,26 @@ public final class StarLifterWorld {
         }
 
         void replenish() {
-            spent = 0;
-            blockedCost = 0;
+            restore(0, 0);
+        }
+
+        void restore(long spent, int blockedCost) {
+            this.spent = spent;
+            this.blockedCost = blockedCost;
             data.setDirty();
         }
+
+        CompoundTag afterImage(ServerLevel level) {
+            var image = new CompoundTag();
+            image.putString("Dimension", level.dimension().location().toString());
+            var saved = new CompoundTag();
+            saved.put("data", data.save(new CompoundTag()));
+            saved.putInt("DataVersion", net.minecraft.SharedConstants.getCurrentVersion().getDataVersion().getVersion());
+            image.put("SavedData", saved);
+            return image;
+        }
+
+        void markSaved() { data.setDirty(false); }
     }
 
     public static List<VoxelShape> collisions(Level level, Entity entity, AABB query) {
@@ -227,7 +270,7 @@ public final class StarLifterWorld {
     }
 
     private static int install(CommandSourceStack source, String name, Vec3 center, float radius, float heading) {
-        if (name.length() > 64 || !Level.isInSpawnableBounds(BlockPos.containing(center))) {
+        if (name.length() > 64 || name.startsWith("controller:") || !Level.isInSpawnableBounds(BlockPos.containing(center))) {
             source.sendFailure(Component.translatable("gt_shanhai.star_lifter.install.invalid"));
             return 0;
         }
@@ -239,7 +282,7 @@ public final class StarLifterWorld {
             return 0;
         }
         data.changed();
-        sync(level);
+        send(level, StarLifterSyncPacket.upsert(level.dimension().location(), installation));
         source.sendSuccess(() -> Component.translatable("gt_shanhai.star_lifter.install.created", name, radius, heading), true);
         return 1;
     }
@@ -252,7 +295,7 @@ public final class StarLifterWorld {
             return 0;
         }
         data.changed();
-        sync(level);
+        send(level, StarLifterSyncPacket.remove(level.dimension().location(), name));
         source.sendSuccess(() -> Component.translatable("gt_shanhai.star_lifter.install.removed", name), true);
         return 1;
     }
@@ -264,12 +307,8 @@ public final class StarLifterWorld {
         return entries.size();
     }
 
-    private static void sync(ServerLevel level) {
-        ShanhaiNetwork.CHANNEL.send(PacketDistributor.DIMENSION.with(level::dimension), snapshot(level));
-    }
-
-    private static StarLifterSyncPacket snapshot(ServerLevel level) {
-        return new StarLifterSyncPacket(level.dimension().location(), installations(level));
+    private static void send(ServerLevel level, StarLifterSyncPacket packet) {
+        ShanhaiNetwork.CHANNEL.send(PacketDistributor.DIMENSION.with(level::dimension), packet);
     }
 
     @SubscribeEvent
@@ -283,7 +322,10 @@ public final class StarLifterWorld {
     }
 
     private static void send(ServerPlayer player) {
-        ShanhaiNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), snapshot(player.serverLevel()));
+        var level = player.serverLevel();
+        var target = PacketDistributor.PLAYER.with(() -> player);
+        StarLifterSyncPacket.sendFull(level.dimension().location(), installations(level),
+                packet -> ShanhaiNetwork.CHANNEL.send(target, packet));
     }
 
     private static Data data(ServerLevel level) {
@@ -301,6 +343,7 @@ public final class StarLifterWorld {
             for (Tag entry : tag.getList("Installations", Tag.TAG_COMPOUND)) {
                 try {
                     var installation = StarLifterInstallation.load((CompoundTag) entry);
+                    if (installation.isController()) throw new IllegalArgumentException("Reserved Star Lifter name");
                     data.entries.putIfAbsent(installation.name(), installation);
                 } catch (IllegalArgumentException exception) {
                     GTDishanhaiMod.LOGGER.warn("跳过损坏的摘星者装置记录", exception);

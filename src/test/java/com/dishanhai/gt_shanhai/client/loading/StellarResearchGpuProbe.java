@@ -14,12 +14,14 @@ import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL33C.*;
 
 /** Exercises the workspace's shipped sky shader in a standalone OpenGL context. */
+/** Comparison probe for the retained legacy stellar_research_sky program. */
 public final class StellarResearchGpuProbe {
     private static final Path SHADERS = Path.of("src/main/resources/assets/gt_shanhai/shaders/core");
     private static final Path REPORT = Path.of("build/reports/stellar-research-v3");
     private static final int FRAMES = 1200;
 
     public static void main(String[] args) throws Exception {
+        System.out.println("Legacy stellar_research_sky benchmark");
         if (!glfwInit()) throw new IllegalStateException("GLFW init failed");
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);

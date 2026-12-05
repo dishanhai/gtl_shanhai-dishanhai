@@ -28,7 +28,7 @@ import java.util.List;
 import static com.dishanhai.sh_better_ui.client.api.ShBetterUiApi.motion;
 import static com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation.BlendCurve.LINEAR;
 
-final class StarLifterTerminal extends WidgetGroup {
+public final class StarLifterTerminal extends WidgetGroup {
     static final int WIDTH = 276, HEIGHT = 140;
     static final String TEXT = "gt_shanhai.star_lifter.terminal.";
     enum InventoryBay { EXPANDED, HOTBAR, COLLAPSED }
@@ -46,7 +46,7 @@ final class StarLifterTerminal extends WidgetGroup {
     }
 
     /** Retains the original GT player inventory, part menus, and machine configurators. */
-    static final class Frame extends FancyMachineUIWidget {
+    public static final class Frame extends FancyMachineUIWidget {
         private static boolean firstOpen = true;
         private final StarLifterControllerMachine machine;
         private InterruptibleAnimation inventoryMotion, entrance;

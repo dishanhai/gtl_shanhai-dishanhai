@@ -8,6 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.network.NetworkEvent;
 
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** Telemetry updates never replace the installation or resend its geometry. */
@@ -19,9 +20,17 @@ public record StarLifterVisualPacket(ResourceLocation dimension, List<Update> up
     }
 
     public StarLifterVisualPacket(FriendlyByteBuf buffer) {
-        this(buffer.readResourceLocation(), buffer.readList(input ->
+        this(StarLifterPacketBudget.readDimension(buffer), StarLifterPacketBudget.readEntries(buffer, input ->
                 new Update(input.readLong(), input.readLong(), StarLifterVisualState.read(input),
                         input.readNullable(StarLifterMaterialState::read))));
+    }
+
+    public static void sendBatches(ResourceLocation dimension, List<Update> updates, Consumer<StarLifterVisualPacket> send) {
+        for (int start = 0; start < updates.size();) {
+            int end = StarLifterPacketBudget.end(dimension, updates, start, Update::materials);
+            send.accept(new StarLifterVisualPacket(dimension, updates.subList(start, end)));
+            start = end;
+        }
     }
 
     public void encode(FriendlyByteBuf buffer) {

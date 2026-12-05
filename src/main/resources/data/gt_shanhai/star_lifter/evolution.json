@@ -1,6 +1,12 @@
 {
   "tiers": [16, 256, 4096, 65536],
   "depths": [10, 25, 35, 30],
+  "reserve_cost_bands": [
+    {"min_parallel": "65536", "multiplier_percent": 105},
+    {"min_parallel": "1048576", "multiplier_percent": 110},
+    {"min_parallel": "16777216", "multiplier_percent": 115},
+    {"min_parallel": "268435456", "multiplier_percent": 120}
+  ],
   "energy_permille": [1000, 900, 750, 500],
   "research_permille": [1000, 2000, 4000, 8000],
   "node_synergy_percent": 5,
@@ -38,9 +44,9 @@
     }
   },
   "star_types": [
-    {"id": "red_dwarf", "stage": 0, "minimum": "2000000", "maximum": "6000000", "research_factor": "1"},
-    {"id": "yellow_dwarf", "stage": 2, "minimum": "20000000", "maximum": "60000000", "research_factor": "1000"},
-    {"id": "white_main_sequence", "stage": 4, "minimum": "200000000", "maximum": "600000000", "research_factor": "1000000"},
+    {"id": "red_dwarf", "stage": 0, "minimum": "187500000", "maximum": "337500000", "research_factor": "1"},
+    {"id": "yellow_dwarf", "stage": 2, "minimum": "450000000", "maximum": "900000000", "research_factor": "1000"},
+    {"id": "white_main_sequence", "stage": 4, "minimum": "1500000000", "maximum": "4500000000", "research_factor": "1000000"},
     {"id": "blue_giant", "stage": 6, "minimum": "20000000000", "maximum": "60000000000", "research_factor": "1000000000"},
     {"id": "red_supergiant", "stage": 8, "minimum": "2000000000000", "maximum": "6000000000000", "research_factor": "1000000000000"},
     {"id": "blue_supergiant", "stage": 10, "minimum": "2000000000000000", "maximum": "6000000000000000", "research_factor": "1000000000000000"},

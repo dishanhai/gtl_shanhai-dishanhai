@@ -32,7 +32,7 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
     private val goal = FloatArray(pose.size)
     private var lastFrame = 0L
     private var framing: Framing? = null
-    private var frozen: Pair<Double, Double>? = null
+    private var frozen: StarLifterTerminalPreview.View? = null
     private var previousStage: StarLifterLifecycle.Stage? = null
     private var previousSpectrum = -1
     private var showingModel = false
@@ -84,7 +84,7 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
         val aspect = width.toFloat() / height
         val view = if (showModel) terminal.workbenchObservation(partial, fit, ring, false, isolated, aspect) else null
         if (!still || !showModel) frozen = null
-        else if (view != null && frozen == null) frozen = view.ticks() to view.ringTicks()
+        else if (frozen == null) frozen = view
         val stage = visual.stage(tick)
         val refresh = previewChanged || framing != page || previousStage != stage || previousSpectrum != visual.spectrum()
         framing = page
@@ -102,7 +102,7 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
                 pose[5].coerceAtMost(1f), .88f, still, pose[8], StellarBackgroundRenderer.STARS or StellarBackgroundRenderer.NEBULA, rank, null, now)
             if (view != null) {
                 val composed = view.workbench(pose[0], pose[1], pose[2], pose[3], pose[4], pose[6], pose[5], pose[7],
-                    frozen?.first ?: view.ticks(), frozen?.second ?: view.ringTicks(), quality)
+                    frozen ?: view, quality)
                     .structurePresentation(standard, separation, transparency)
                 val inside = workspace.contains(mx.toDouble(), my.toDouble())
                 StarLifterTerminalPreview.drawWorkbench(g, width, height, composed, fault,

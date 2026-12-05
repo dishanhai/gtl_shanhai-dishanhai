@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+  <title id="title">群星间歇·舱室空间线框</title>
+  <desc id="desc">前方全景窗。中央为双座区与台灯，左侧布置生态、藏书和留言，右侧布置饮品、荣誉与静谧舱。</desc>
+  <defs>
+    <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#bca187" stroke-opacity=".13"/></pattern>
+  </defs>
+  <rect width="1200" height="720" fill="#141311"/>
+  <rect x="44" y="103" width="1112" height="563" fill="url(#grid)"/>
+  <g fill="#efe3d1" font-family="Source Han Sans SC, Microsoft YaHei, sans-serif">
+    <text x="50" y="63" font-size="34">群星间歇</text>
+    <text x="1150" y="62" text-anchor="end" fill="#c6ad92" font-size="15">舱室平面与景深</text>
+  </g>
+  <g fill="none" stroke="#ac9681" stroke-width="2">
+    <path d="M302 205Q597 112 899 205L1000 282V546L840 625H360L201 546V282Z"/>
+    <path d="M314 220Q598 132 887 220L969 288V526L831 592H369L233 526V288Z"/>
+    <path d="M339 234Q598 156 859 234" stroke="#e3b984" stroke-width="5"/>
+    <path d="M419 263H780M485 281H715M499 589L555 308M701 589L645 308" stroke-dasharray="5 7" opacity=".57"/>
+    <path d="M422 384Q600 323 774 385L805 538Q600 565 398 538Z" stroke="#ab8664"/>
+    <path d="M453 392h85v106h-85q-23 0-23-23v-61q0-22 23-22Zm295 0h-85v106h85q23 0 23-23v-61q0-22-23-22Z" fill="#483626"/>
+    <rect x="563" y="423" width="74" height="44" rx="8" fill="#382d22"/>
+    <path d="M600 430v-18M588 414q12-24 24 0Z" stroke="#e3b984"/>
+    <path d="M260 390h110v97H260z" fill="#26382a" stroke="#7f9a79"/>
+    <path d="M278 422q10-32 23 0-12 30-23 0Zm38 8q10-34 23 0-12 29-23 0Zm19 35q2-27 24-15-4 28-24 15Z" stroke="#a6b08a"/>
+    <path d="M265 304h71v66h-71zm15 8v50m14-50v50m14-50v50m14-50v50" fill="#3c3027"/>
+    <path d="M360 279h69v50h-69zm13 13h18v20h-18zm26 5h18v22h-18z" fill="#493929"/>
+    <path d="M844 405h99v86h-99zm12 22h74v54h-74z" fill="#3c3027"/>
+    <path d="M872 313q37-38 73 0v76h-73Z" fill="#28332d"/>
+    <path d="M885 327q24-25 47 0v50h-47Z" stroke="#89988d"/>
+    <path d="M772 278h69v55h-69zm22 12h25v31h-25z" fill="#3c3027"/>
+  </g>
+  <g font-family="Source Han Sans SC, Microsoft YaHei, sans-serif" font-size="17" fill="#efe3d1" stroke-linecap="round">
+    <text x="600" y="152" text-anchor="middle">全景观景窗</text>
+    <text x="600" y="510" text-anchor="middle">中央休憩区</text>
+    <text x="53" y="339">文明记忆角</text><path d="M159 334H259" stroke="#c4a281"/>
+    <text x="53" y="444">生态休憩区</text><path d="M159 439H254" stroke="#8ba787"/>
+    <text x="53" y="269">员工留言墙</text><path d="M159 264H326l32 28" fill="none" stroke="#c4a281"/>
+    <text x="1147" y="267" text-anchor="end">荣誉展示区</text><path d="M1043 262H881l-38 32" fill="none" stroke="#c4a281"/>
+    <text x="1147" y="347" text-anchor="end">个人静谧舱</text><path d="M1043 341H950" stroke="#8ba787"/>
+    <text x="1147" y="454" text-anchor="end">饮品供应站</text><path d="M1043 449H947" stroke="#c4a281"/>
+    <text x="600" y="652" text-anchor="middle" fill="#c6ad92">从入口朝观景窗</text>
+  </g>
+</svg>

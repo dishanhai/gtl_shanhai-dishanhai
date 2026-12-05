@@ -1,13 +1,23 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUIGuiContainer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import java.util.function.BooleanSupplier;
 
 /** Lifecycle of the fullscreen client workbench on the live machine menu. */
+@Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
 public final class StarLifterTerminalDisplay {
     private static Session active;
     private static StarLifterTerminal.Frame clientFrame;
+    private static boolean openingRecipe;
+    private static Screen recipeOverlay;
 
     private StarLifterTerminalDisplay() {}
 
@@ -30,10 +40,46 @@ public final class StarLifterTerminalDisplay {
         if (isActive(screen)) {
             var session = active;
             active = null;
+            recipeOverlay = null;
             session.workbench.close();
             session.frame.restoreWorkbenchInventory();
             session.screen.setFocused(null);
-            session.frame.workbenchView().refreshEvolutionSubscription();
+            var player = Minecraft.getInstance().player;
+            if (player != null && player.containerMenu == session.screen.getMenu()) {
+                session.frame.workbenchView().refreshEvolutionSubscription();
+            }
+        }
+    }
+
+    static boolean openRecipeOverlay(ModularUIGuiContainer owner, BooleanSupplier lookup) {
+        if (!isActive(owner) || Minecraft.getInstance().screen != owner) return false;
+        var client = Minecraft.getInstance();
+        openingRecipe = true;
+        try {
+            boolean opened = lookup.getAsBoolean();
+            if (opened && client.screen != owner) recipeOverlay = client.screen;
+            return opened;
+        } finally {
+            openingRecipe = false;
+        }
+    }
+
+    // JEI switches screens synchronously. Preserve LDLib's menu and its close listeners for that transition.
+    public static boolean suspendsRemoval(Screen screen) {
+        return openingRecipe && isActive(screen);
+    }
+
+    @SubscribeEvent
+    public static void finishRecipeOverlay(TickEvent.ClientTickEvent event) {
+        var session = active;
+        if (event.phase != TickEvent.Phase.END || session == null || recipeOverlay == null) return;
+        var client = Minecraft.getInstance();
+        boolean sameMenu = client.player != null && client.player.containerMenu == session.screen.getMenu();
+        if (sameMenu && client.screen == session.screen) recipeOverlay = null;
+        else if (!sameMenu || client.screen != recipeOverlay) {
+            recipeOverlay = null;
+            if (client.player != null) session.screen.removed();
+            else closeFor(session.screen);
         }
     }
 

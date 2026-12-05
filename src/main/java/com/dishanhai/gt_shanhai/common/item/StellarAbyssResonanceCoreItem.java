@@ -3,13 +3,14 @@ package com.dishanhai.gt_shanhai.common.item;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuStarLiftingModule;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterControllerMachine;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarResonanceLinks;
+import com.dishanhai.gt_shanhai.common.time.replay.ReplaySaveGuard;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -39,10 +40,20 @@ public final class StellarAbyssResonanceCoreItem extends Item {
         boolean endpoint = machine instanceof StarLifterControllerMachine || machine instanceof GuixuStarLiftingModule;
         boolean sneaking = player.isShiftKeyDown();
         if (!endpoint && !(sneaking && hasSource(stack))) return InteractionResult.PASS;
-        if (!(level instanceof ServerLevel serverLevel)) return InteractionResult.SUCCESS;
+        if (!(player instanceof ServerPlayer serverPlayer)) return InteractionResult.SUCCESS;
+        if (!ReplaySaveGuard.allowsMutation()) {
+            player.displayClientMessage(Component.translatable("gt_shanhai.star_lifter.terminal.action.replay_locked")
+                    .withStyle(ChatFormatting.RED), true);
+            return InteractionResult.CONSUME;
+        }
 
         var address = GlobalPos.of(level.dimension(), pos);
-        var links = StellarResonanceLinks.get(serverLevel.getServer());
+        if (endpoint && !StellarResonanceLinks.canConfigure(serverPlayer, address)) {
+            send(player, "denied", ChatFormatting.RED);
+            return InteractionResult.CONSUME;
+        }
+        var server = serverPlayer.serverLevel().getServer();
+        var links = StellarResonanceLinks.get(server);
         if (sneaking) {
             if (endpoint && links.unlink(address)) {
                 send(player, "unlinked", ChatFormatting.YELLOW);
@@ -53,18 +64,18 @@ public final class StellarAbyssResonanceCoreItem extends Item {
                 send(player, "not_linked", ChatFormatting.YELLOW);
             }
         } else if (machine instanceof StarLifterControllerMachine) {
-            if (StellarResonanceLinks.starReady(serverLevel.getServer(), address)) {
+            if (StellarResonanceLinks.starReady(server, address)) {
                 stack.getOrCreateTag().put(SOURCE, GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, address).result().orElseThrow());
                 send(player, "recorded", ChatFormatting.GREEN, address.dimension().location(), pos.toShortString());
             } else {
                 send(player, "unavailable", ChatFormatting.RED);
             }
-        } else if (machine instanceof GuixuStarLiftingModule module) {
+        } else if (machine instanceof GuixuStarLiftingModule) {
             var star = source(stack);
             if (star == null) {
                 send(player, "no_source", ChatFormatting.RED);
             } else {
-                switch (links.connect(serverLevel, star, module)) {
+                switch (links.connect(serverPlayer, star, address)) {
                     case LINKED -> {
                         stack.removeTagKey(SOURCE);
                         send(player, "linked", ChatFormatting.GREEN);
@@ -73,6 +84,7 @@ public final class StellarAbyssResonanceCoreItem extends Item {
                     case STAR_OCCUPIED -> send(player, "star_occupied", ChatFormatting.RED);
                     case MODULE_OCCUPIED -> send(player, "module_occupied", ChatFormatting.RED);
                     case UNAVAILABLE -> send(player, "unavailable", ChatFormatting.RED);
+                    case DENIED -> send(player, "denied", ChatFormatting.RED);
                 }
             }
         }

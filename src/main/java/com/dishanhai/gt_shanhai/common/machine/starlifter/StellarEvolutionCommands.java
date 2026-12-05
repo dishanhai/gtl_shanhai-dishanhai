@@ -13,10 +13,12 @@ import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.ModList;
 
 import java.util.UUID;
 import java.util.Map;
@@ -131,6 +133,10 @@ final class StellarEvolutionCommands {
         }
         var evolution = machine.evolution();
         var data = StellarEvolutionSavedData.get(level.getServer());
+        if (!data.available()) {
+            source.sendFailure(Component.translatable(StarLifterTerminal.TEXT + "action.ledger_unavailable"));
+            return 0;
+        }
         var site = evolution.site(level);
         if (operation.equals("activate")) {
             if (site != null || !machine.canActivateEvolution(player) || evolution.claim(level, player.getUUID()) == null) {
@@ -277,7 +283,7 @@ final class StellarEvolutionCommands {
                         || research.level("fabrication_" + (tier + 1)) == 0) return failure(source, "requirements");
                 var positions = new java.util.ArrayList<BlockPos>();
                 StarLifterStructure.forEachFunctionalBlock(machine.getPos(), machine.getFrontFacing(), (part, role) -> {
-                    if (!level.hasChunkAt(part)) return;
+                    if (!canUpgradeAt(player, part)) return;
                     var state = level.getBlockState(part);
                     if (role == StellarStructureTiers.Role.CONTROLLER && site.controllerTier == tier
                             || state.hasProperty(StellarTierBlock.TIER) && state.getValue(StellarTierBlock.TIER) == tier) {
@@ -301,9 +307,10 @@ final class StellarEvolutionCommands {
                 } else {
                     id = starArgument(context);
                 }
-                boolean permitted = site.home.equals(id)
-                        ? data.star(id).requiredStage(rules) <= stage : data.canConnect(id, site.owner, stage, rules);
-                if (site.targets.contains(id) || !permitted) return failure(source, "unavailable");
+                var star = data.star(id);
+                if (site.targets.contains(id) || !site.permitsTarget(star) || star.requiredStage(rules) > stage) {
+                    return failure(source, "unavailable");
+                }
                 if (site.targets.size() >= StellarEvolutionRuntime.connectionLimit(research, rules, stage)) site.targets.clear();
                 site.targets.add(id);
                 data.setDirty();
@@ -545,11 +552,25 @@ final class StellarEvolutionCommands {
         return upgraded;
     }
 
+    static boolean canUpgradeAt(ServerPlayer player, BlockPos part) {
+        var level = player.serverLevel();
+        return player.mayBuild() && level.hasChunkAt(part) && level.mayInteract(player, part)
+                && (!ModList.get().isLoaded("ftbchunks") || FtbClaims.canEdit(player, part));
+    }
+
+    private static final class FtbClaims {
+        private static boolean canEdit(ServerPlayer player, BlockPos pos) {
+            var api = dev.ftb.mods.ftbchunks.api.FTBChunksAPI.api();
+            return api.isManagerLoaded() && !api.getManager().shouldPreventInteraction(player,
+                    InteractionHand.MAIN_HAND, pos, dev.ftb.mods.ftbchunks.api.Protection.EDIT_BLOCK, null);
+        }
+    }
+
     private static int upgradePart(ServerPlayer player, StarLifterControllerMachine machine,
                                    StellarEvolutionSavedData.Site site, StellarEvolutionProgress research,
                                    int stage, BlockPos part, StellarUpgradeSupply supply, StellarPortJournal journal) {
         var level = player.serverLevel();
-        if (!level.hasChunkAt(part) || !level.mayInteract(player, part)) return 0;
+        if (!canUpgradeAt(player, part)) return 0;
         boolean controller = machine.getPos().equals(part);
         char symbol = StarLifterStructure.symbolAt(machine.getPos(), machine.getFrontFacing(), part);
         if (StarLifterStructure.role(symbol) == null) return 0;

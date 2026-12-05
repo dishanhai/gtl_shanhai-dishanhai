@@ -42,7 +42,10 @@ public final class StarLifterProfile implements AutoCloseable {
     private long cpu, gpu = -1;
     private int beginQuery, endQuery;
     private int draws, vertices, uploadBytes, framebuffers, cacheHits, cacheMisses;
+    private int instances, particles;
     private long attachmentBytes;
+    private long meshBytes;
+    private boolean triangleList;
 
     private StarLifterProfile(String stage, long start) {
         this.stage = stage;
@@ -54,7 +57,7 @@ public final class StarLifterProfile implements AutoCloseable {
     public static StarLifterProfile begin(String stage, boolean gpu) {
         if (scene == null || !hasCapacity()) return null;
         if (frame % STAGE_STRIDE != 0 && !stage.equals("ResourceUpdate")
-                && !stage.startsWith("Observatory.Target")) return null;
+                && !stage.startsWith("Observatory.Target") && !stage.startsWith("Repose.Target")) return null;
         String name = preview && !stage.equals("ResourceUpdate") ? "UIPreview." + stage : stage;
         var sample = new StarLifterProfile(name, System.nanoTime());
         if (gpu && PENDING.size() < MAX_PENDING && (GL.getCapabilities().OpenGL33 || GL.getCapabilities().GL_ARB_timer_query)) {
@@ -76,6 +79,21 @@ public final class StarLifterProfile implements AutoCloseable {
         }
     }
 
+    public static void effectCounts(StarLifterProfile sample, int instances, int particles) {
+        if (sample != null) {
+            sample.instances += instances;
+            sample.particles += particles;
+        }
+    }
+
+    /** Shared resident vertex storage, independent of per-frame instance uploads. */
+    public static void triangleMesh(StarLifterProfile sample, long bytes) {
+        if (sample != null) {
+            sample.meshBytes = bytes;
+            sample.triangleList = true;
+        }
+    }
+
     static void observatoryCache(int hits, int misses) {
         try (var sample = begin("Observatory.SurfaceCache", false)) {
             if (sample == null) return;
@@ -86,6 +104,14 @@ public final class StarLifterProfile implements AutoCloseable {
 
     public static void mark(String stage) {
         if (scene != null && hasCapacity()) SAMPLES.add(new StarLifterProfile(stage, System.nanoTime()));
+    }
+
+    /** Publishes completed worker time with the render frame that consumed its result. */
+    public static void workerDuration(String stage, long nanos) {
+        if (scene == null || !hasCapacity()) return;
+        var sample = new StarLifterProfile(stage, System.nanoTime());
+        sample.cpu = nanos;
+        SAMPLES.add(sample);
     }
 
     static void framebuffer(StarLifterProfile sample) {
@@ -194,14 +220,14 @@ public final class StarLifterProfile implements AutoCloseable {
                          StandardOpenOption.CREATE, StandardOpenOption.WRITE, mode)) {
                 if (!wroteOutput) {
                     gpu.write("scene,metric,kind,ms\n");
-                    raw.write("scene,frame,stage,cpu_ns,gpu_ns,draws,vertices,triangles,upload_bytes,framebuffer_binds,epoch_ns,attachment_bytes,cache_hits,cache_misses\n");
+                    raw.write("scene,frame,stage,cpu_ns,gpu_ns,draws,vertices,triangles,upload_bytes,framebuffer_binds,epoch_ns,attachment_bytes,cache_hits,cache_misses,instances,particles,mesh_bytes\n");
                 }
                 for (var s : SAMPLES) {
                     if (s.gpu >= 0) gpu.write(s.sampleScene + ",StarLifter." + s.stage + ",pass," + s.gpu / 1_000_000.0 + "\n");
                     raw.write(s.sampleScene + "," + s.sampleFrame + "," + s.stage + "," + s.cpu + "," + s.gpu + ","
-                            + s.draws + "," + s.vertices + "," + s.vertices / 2 + "," + s.uploadBytes + "," + s.framebuffers
+                            + s.draws + "," + s.vertices + "," + s.vertices / (s.triangleList ? 3 : 2) + "," + s.uploadBytes + "," + s.framebuffers
                             + "," + (s.start + EPOCH_OFFSET_NS) + "," + s.attachmentBytes
-                            + "," + s.cacheHits + "," + s.cacheMisses + "\n");
+                            + "," + s.cacheHits + "," + s.cacheMisses + "," + s.instances + "," + s.particles + "," + s.meshBytes + "\n");
                 }
             }
             wroteOutput = true;

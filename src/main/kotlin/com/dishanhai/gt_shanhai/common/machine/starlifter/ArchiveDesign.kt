@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
+import com.dishanhai.gt_shanhai.client.renderer.preview.AstralPalette
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
 
 import com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog
@@ -41,18 +42,18 @@ import kotlin.math.roundToInt
 
 /** Universe United design tokens and presentation adapters for native focus and UUK scrolling. */
 internal object ArchiveDesign {
-    const val SPACE = 0xff080e19.toInt()
-    const val HEADER = 0xff101a29.toInt()
+    const val SPACE = AstralPalette.DEEP_SPACE
+    const val HEADER = AstralPalette.SPACE_ALLOY
     const val PANEL = 0xeb101a29.toInt()
     const val WELL = 0xa80a1320.toInt()
     const val LINE = 0xff27384b.toInt()
     const val DIVIDER = 0xff566f83.toInt()
-    const val TEXT = 0xffe8f0ff.toInt()
-    const val BODY = 0xffb4c5d4.toInt()
-    const val MUTED = 0xff879fb4.toInt()
+    const val TEXT = AstralPalette.PRIMARY_TEXT
+    const val BODY = AstralPalette.CIVILIZATION_SILVER
+    const val MUTED = AstralPalette.MUTED_TEXT
     const val CYAN = 0xff71d7de.toInt()
-    const val BLUE = 0xff8ab6f1.toInt()
-    const val TEAL = 0xff83d9b7.toInt()
+    const val BLUE = AstralPalette.ORIGIN_BLUE
+    const val TEAL = AstralPalette.SUCCESS
     const val GOLD = 0xffeac182.toInt()
     const val VIOLET = 0xffc3b1ef.toInt()
     const val ALERT = 0xfff3a392.toInt()
@@ -193,6 +194,7 @@ internal class ArchiveButton(
     var visibleText: Component? = null
     var surface: Surface? = null
     var cornerRadius = ArchiveDesign.CONTROL_RADIUS
+    var hitRegion: ((Double, Double) -> Boolean)? = null
     var reduceMotion: () -> Boolean = { false }
     private val hover = Spring(Spring.HOVER)
     private var pressed = false
@@ -273,7 +275,7 @@ internal class ArchiveButton(
     }
 
     override fun isMouseOver(mx: Double, my: Double): Boolean =
-        active && visible && StellarSceneGlass.Geometry(x, y, width, height, cornerRadius).contains(mx, my)
+        active && visible && (hitRegion?.invoke(mx, my) ?: StellarSceneGlass.Geometry(x, y, width, height, cornerRadius).contains(mx, my))
 
     override fun mouseClicked(mx: Double, my: Double, button: Int): Boolean {
         if (button != 0 || !active || !visible || !isMouseOver(mx, my)) return false
@@ -313,6 +315,8 @@ internal class ArchivePane(private val font: Font, private val label: Component,
     var material: NexusArchiveTheme.Material? = null
     var actionSurface: ArchiveButton.Surface? = null
     var surface: ((GuiGraphics, Int, Int, Int, Int) -> Unit)? = null
+    var reduceMotion: () -> Boolean = { false }
+    private fun reduced() = reduceMotion() || ArchiveDesign.reduced()
     class Action(val id: Any, val label: Component, val left: Int, val top: Int, val width: Int,
                  val height: Int, val run: () -> Unit) {
         var focus = Spring(Spring.HOVER)
@@ -401,13 +405,13 @@ internal class ArchivePane(private val font: Font, private val label: Component,
         if (!panelAnimating) panelReveal.setShown(!open, now, true)
         panelOpening = open
         panelAnimating = true
-        panelReveal.setShown(open, now, !animate || ArchiveDesign.reduced())
+        panelReveal.setShown(open, now, !animate || reduced())
         advancePanel(now)
     }
 
     private fun advancePanel(now: Long) {
         if (!panelAnimating) return
-        val extent = panelReveal.tick(now, Config.knowledgeMotionSpeed() / 100.0, ArchiveDesign.reduced())
+        val extent = panelReveal.tick(now, Config.knowledgeMotionSpeed() / 100.0, reduced())
         panelClip = (width * (1 - extent)).roundToInt().coerceIn(0, width)
         if (extent == (if (panelOpening) 1f else 0f)) panelAnimating = false
     }
@@ -434,7 +438,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
         val pressedId = pressedAction?.id
         focusedAction = null
         pressedAction = null
-        val animate = animateRows && blocks.isNotEmpty() && !ArchiveDesign.reduced()
+        val animate = animateRows && blocks.isNotEmpty() && !reduced()
         val now = if (animate) ArchiveDesign.now() else 0L
         var total = 8
         for (block in next) {
@@ -489,7 +493,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
     }
 
     fun transition(now: Long, direction: Int) {
-        if (ArchiveDesign.reduced(ArchiveEffect.PAGE)) return
+        if (reduced() || !ArchiveEffect.PAGE.enabled()) return
         pageSlide.start(if (direction > 0) UiPageSlide.Direction.UP else UiPageSlide.Direction.DOWN,
             UiPageSlide.Motion.FLAT, 8, now, UiPreferences.configured())
     }
@@ -498,7 +502,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
         val top = anchorPositions[id] ?: return false
         val reserved = stickyBlock?.takeIf { top > it.top }?.height ?: 0
         val target = (top - maxOf(padding, reserved)).toDouble()
-        if (immediate) jump(target) else smooth.scrollTo(target, ArchiveDesign.now(), ArchiveDesign.reduced())
+        if (immediate) jump(target) else smooth.scrollTo(target, ArchiveDesign.now(), reduced())
         return true
     }
 
@@ -516,7 +520,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
             top + block.height > offset + height -> top + block.height - height + 6.0
             else -> return
         }
-        smooth.scrollTo(target, ArchiveDesign.now(), ArchiveDesign.reduced())
+        smooth.scrollTo(target, ArchiveDesign.now(), reduced())
     }
 
     fun jump(value: Double) {
@@ -565,7 +569,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
         val focused = isFocused && focusedAction === action
         val hovered = isMouseOver(mx.toDouble(), my.toDouble()) && action.contains((mx - x).toDouble(), (my - y).toDouble())
         val target = if (enabled && (hovered || focused)) 1f else 0f
-        if (ArchiveDesign.reduced()) action.focus.snap(target)
+        if (reduced()) action.focus.snap(target)
         else {
             if (action.focus.target() != target) action.focus.setTarget(target, now)
             action.focus.update(now)
@@ -708,7 +712,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
     }
 
     private fun renderPane(g: GuiGraphics, mx: Int, my: Int, now: Long) {
-        smooth.advance(now, ArchiveDesign.reduced())
+        smooth.advance(now, reduced())
         if (selecting) {
             val elapsed = (now - autoScrollAt).coerceIn(0, 50)
             autoScrollAt = now
@@ -735,7 +739,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
         }
         else ArchiveDesign.box(g, x, y, width, height, if (overlay) ArchiveDesign.HEADER else ArchiveDesign.PANEL,
             if (overlay) ArchiveDesign.LINE else 0)
-        pageOffset = nexusOffset + if (ArchiveDesign.reduced(ArchiveEffect.PAGE)) 0
+        pageOffset = nexusOffset + if (reduced() || !ArchiveEffect.PAGE.enabled()) 0
             else pageSlide.sample(now, UiPreferences.configured()).offsetY()
         val top = (offset - pageOffset).roundToInt()
         val pinned = pinned(top)
@@ -751,7 +755,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
                     if (block.top >= top + visibleBottom) break
                     val slot = y + block.top - top
                     block.placement?.let { spring ->
-                        if (ArchiveDesign.reduced()) spring.snap(block.top.toFloat()) else spring.update(now)
+                        if (reduced()) spring.snap(block.top.toFloat()) else spring.update(now)
                         block.visualOffset = (spring.value() - block.top).roundToInt().coerceIn(-8, 8)
                         if (spring.settled()) block.placement = null
                     }
@@ -1006,7 +1010,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
     }
 
     private fun scrollBy(amount: Double) {
-        smooth.scrollBy(amount, ArchiveDesign.now(), ArchiveDesign.reduced())
+        smooth.scrollBy(amount, ArchiveDesign.now(), reduced())
         onScroll?.invoke()
     }
 

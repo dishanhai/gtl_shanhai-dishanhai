@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+  <title>Stellar capture window · three-stage magnetic confinement</title>
+  <polygon points="8,13 22,7 56,19 56,28 22,42 8,35" fill="#292438" stroke="#d1a96f" stroke-width="1.4"/>
+  <polyline points="8,13 22,18 56,19 22,32 8,35 22,42" fill="none" stroke="#f2d596" stroke-width="1"/>
+  <ellipse cx="15" cy="24" rx="4.8" ry="11" fill="none" stroke="#dcc18b" stroke-width="1.3"/>
+  <ellipse cx="29" cy="24" rx="4" ry="8" fill="none" stroke="#c9aeec" stroke-width="1.3"/>
+  <ellipse cx="43" cy="24" rx="3.1" ry="5.1" fill="none" stroke="#d7b48a" stroke-width="1.15"/>
+  <g data-flow="4">
+    <polyline points="9,21 16,19 23,22 29,22 36,24 45,24 53,24" fill="none" stroke="#ffdb9c" stroke-width="1.1"/>
+    <polyline points="9,27 18,29 25,26 31,26 39,24 53,24" fill="none" stroke="#d0b4ed" stroke-width="1.1"/>
+    <circle cx="19" cy="20" r="1" fill="#fff2ca" stroke="none"/>
+    <circle cx="34" cy="26" r=".9" fill="#fff2ca" stroke="none"/>
+    <circle cx="47" cy="24" r=".85" fill="#fff2ca" stroke="none"/>
+  </g>
+</svg>

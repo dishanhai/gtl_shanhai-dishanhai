@@ -6,6 +6,7 @@ import com.google.gson.JsonParser
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalSync.Command
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTrainingEvent.Type
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.NbtIo
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -181,6 +182,44 @@ class StellarTrainingCourseTest {
             assertEquals(42L, migrated.getLong("GraduatedAt"))
             assertFalse(migrated.getBoolean("Welcome"))
         }
+    }
+
+    @Test
+    fun archiveChangesPublishOnlyAfterSuccessfulWriteAndCanBeRetried(@TempDir root: Path) {
+        val directory = root.resolve("profile")
+        val backup = root.resolve("saved")
+        val account = UUID.randomUUID()
+        val device = UUID.randomUUID()
+        val archive = StellarTrainingArchive(account, directory)
+        val course = course()
+        val lesson = course.byId.getValue("construction")
+        val engine = StellarTrainingEngine(UUID.randomUUID(), lesson, StellarTrainingMode.GUIDED)
+        val notices = ListTag().apply { add(CompoundTag().apply { putInt("Seen", 1) }) }
+        assertTrue(archive.checkpoint(course, lesson, engine, CompoundTag()))
+        Files.move(directory, backup)
+        Files.createFile(directory)
+        assertFalse(archive.clearCheckpoint())
+        assertFalse(archive.rememberNotices(notices))
+        assertFalse(archive.attempt(course, lesson, engine))
+        assertFalse(archive.pinPractice(device, 2))
+        assertNotNull(archive.restore(course))
+        assertTrue(archive.progress.notices.isEmpty())
+        assertTrue(archive.progress.history.isEmpty())
+        assertTrue(archive.progress.practice.isEmpty())
+
+        Files.delete(directory)
+        Files.move(backup, directory)
+        assertTrue(archive.clearCheckpoint())
+        assertTrue(archive.rememberNotices(notices))
+        assertTrue(archive.attempt(course, lesson, engine))
+        assertTrue(archive.pinPractice(device, 2))
+        val reopened = StellarTrainingArchive(account, directory)
+        assertNull(reopened.restore(course))
+        assertEquals(notices, reopened.progress.notices)
+        assertEquals(1, reopened.progress.history.size)
+        assertEquals(2, reopened.progress.practice[device])
+        notices.clear()
+        assertFalse(archive.progress.notices.isEmpty())
     }
 
     @Test

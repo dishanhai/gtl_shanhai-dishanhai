@@ -33,11 +33,13 @@ class StellarBatchReceiptTest {
         var energy = oneEnergy.multiply(count);
         var ledger = new StellarBatchLedger<AEKey>(Map.of(water, input), Map.of(), energy, 0);
         var capacity = oneOutput.multiply(count).multiply(BigInteger.TWO);
-        var targets = List.of(new StellarBatchLedger.Target(new StellarReserve(count.multiply(BigInteger.TEN)), 1));
+        var reserveDebit = BigInteger.valueOf(2_883_584L);
+        var targets = List.of(new StellarBatchLedger.Target(new StellarReserve(reserveDebit.multiply(BigInteger.TEN)), 1));
         var result = ledger.execute(1, job, available * 2, capacity, targets, new StellarResearchLedger());
         var receipt = StellarBatchReceipt.settled(StellarHarvestRecipe.ID, job, 2800, result.parallel());
 
         assertEquals(available, receipt.parallel());
+        assertEquals(reserveDebit, result.extracted());
         assertEquals(Map.of(water, input), receipt.inputs());
         assertEquals(new BigInteger("43980465111040"), receipt.outputs().get(coal));
         assertEquals(ledger.outputs(), receipt.outputs());

@@ -248,6 +248,7 @@ final class StellarLegacy {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var server = player.serverLevel().getServer();
         var saved = StellarEvolutionSavedData.get(server);
+        if (!saved.available()) return;
         var record = saved.legacy(player.getUUID());
         if (record == null) return;
         if (record.claimed()) {

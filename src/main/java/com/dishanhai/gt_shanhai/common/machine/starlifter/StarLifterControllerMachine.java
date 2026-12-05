@@ -119,6 +119,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
 
     String evolutionActivationBlocker(ServerPlayer player) {
         if (!canUseTerminal(player) || StellarEvolutionConfig.current() == null) return "unavailable";
+        if (!StellarEvolutionSavedData.get(player.serverLevel().getServer()).available()) return "unavailable";
         if (!isStructureAvailable()) return "structure";
         if (evolutionOwner.isEmpty() ? !player.hasPermissions(2) : !player.getUUID().toString().equals(evolutionOwner)) {
             return evolutionOwner.isEmpty() ? "admin" : "owner";
@@ -214,6 +215,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
         int spectrum = 0;
         if (site == null) {
             reserve = StarLifterVisualState.reserveLevel(captureRemaining(), StellarCaptureRules.current().workTicks());
+            if (!StellarEvolutionSavedData.get(level.getServer()).available()) mode = StarLifterVisualState.Mode.FAULT;
         } else {
             var evolutionData = StellarEvolutionSavedData.get(level.getServer());
             var home = evolutionData.star(site.home);
@@ -314,16 +316,24 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
         return false;
     }
 
+    void updateEvolutionActivity(long tick) {
+        evolutionActive = isWorkingEnabled() && evolution.visualMode(tick).extracting();
+    }
+
     @Override
     protected RecipeLogic createRecipeLogic(Object... args) {
         return new RecipeLogic(this) {
             @Override
             public void serverTick() {
                 if (getLevel() instanceof ServerLevel level) {
+                    if (!StellarEvolutionSavedData.get(level.getServer()).available()) {
+                        evolutionActive = false;
+                        return;
+                    }
                     var site = evolution.site(level);
                     if (site != null) {
                         evolution.tick(level, site);
-                        evolutionActive = isWorkingEnabled() && evolution.visualMode(level.getGameTime()).extracting();
+                        updateEvolutionActivity(level.getGameTime());
                         return;
                     }
                 }
@@ -384,6 +394,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     }
 
     String reactivateCapture(ServerPlayer player) {
+        if (!StellarEvolutionSavedData.get(player.serverLevel().getServer()).available()) return "action.ledger_unavailable";
         if (getLevel() instanceof ServerLevel level && evolution.site(level) != null) return "capture.invalid";
         if (!isStructureAvailable()) return "capture.invalid";
         if (!captureDepleted()) return "capture.ready";
@@ -397,19 +408,30 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
             }
             if (held < entry.getValue()) return "capture.missing";
         }
-        for (var entry : rules.items().entrySet()) {
-            int left = entry.getValue();
-            for (var stack : inventory.items) {
-                if (left == 0) break;
-                if (stack.is(entry.getKey())) {
-                    int count = Math.min(left, stack.getCount());
-                    stack.shrink(count);
-                    left -= count;
+        var level = player.serverLevel();
+        var data = StellarEvolutionSavedData.get(level.getServer());
+        var reserve = captureReserve();
+        var original = inventory.items.stream().map(ItemStack::copy).toList();
+        try (var journal = new StellarPortJournal()) {
+            journal.watchClassicReserve(level, player, reserve, () -> {
+                for (int slot = 0; slot < original.size(); slot++) inventory.items.set(slot, original.get(slot));
+                inventory.setChanged();
+            });
+            for (var entry : rules.items().entrySet()) {
+                int left = entry.getValue();
+                for (var stack : inventory.items) {
+                    if (left == 0) break;
+                    if (stack.is(entry.getKey())) {
+                        int count = Math.min(left, stack.getCount());
+                        stack.shrink(count);
+                        left -= count;
+                    }
                 }
             }
+            inventory.setChanged();
+            reserve.replenish();
+            data.commit(level, StellarEvolutionSavedData.Commit.REACTIVATE, journal);
         }
-        inventory.setChanged();
-        captureReserve().replenish();
         recipeLogic.updateTickSubscription();
         StellarCulture.machine(player, getPos(), "recaptured", Map.of());
         return "capture.restored";

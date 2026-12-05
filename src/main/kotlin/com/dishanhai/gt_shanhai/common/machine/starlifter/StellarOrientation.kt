@@ -19,11 +19,14 @@ import net.minecraftforge.fml.common.Mod
 import net.minecraftforge.fml.loading.FMLPaths
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.Optional
 import java.util.UUID
 
-internal class StellarOrientation(private val account: UUID) {
+internal class StellarOrientation(private val account: UUID,
+                                  directory: Path = FMLPaths.CONFIGDIR.get().resolve("gt_shanhai/stellar-orientation")) {
     enum class Predicate { MANUAL, ACTION, SELECT, RESEARCH, CERTIFICATE, PRACTICUM }
     enum class Display { BRIEF, WORKSPACE }
 
@@ -97,6 +100,45 @@ internal class StellarOrientation(private val account: UUID) {
             it in completed || it in skipped || quick && course.byId[it]?.quick == false
         }
 
+        fun begin(course: Course, quick: Boolean, mastered: (Step) -> Boolean): Step? {
+            this.quick = quick
+            welcome = false
+            version = course.version
+            for (step in course.steps) {
+                if (mastered(step)) markCompleted(step)
+                if (!quick || step.quick) skipped.remove(step.id)
+            }
+            graduate(course)
+            return course.steps.firstOrNull { pending(it) && available(it, course) }
+        }
+
+        fun chapterStep(steps: List<Step>, course: Course): Step? {
+            val available = steps.filter { available(it, course) }
+            return available.firstOrNull { !it.optional && it.id !in completed }
+                ?: available.firstOrNull { it.id !in completed }
+                ?: available.firstOrNull()
+        }
+
+        fun complete(step: Step, course: Course, skip: Boolean): Step? {
+            if (!skip) markCompleted(step)
+            else if (step.id !in completed) skipped.add(step.id)
+            graduate(course)
+            val branch = course.byId[if (skip) step.fallback else step.next]
+            return branch?.takeIf { pending(it) && available(it, course) }
+                ?: course.steps.firstOrNull { pending(it) && available(it, course) }
+        }
+
+        private fun markCompleted(step: Step) {
+            skipped.remove(step.id)
+            completed.add(step.id)
+        }
+
+        private fun graduate(course: Course) {
+            if (graduatedAt == 0L && course.steps.all { it.optional || it.id in completed }) {
+                graduatedAt = System.currentTimeMillis()
+            }
+        }
+
         fun toTag() = CompoundTag().also { tag ->
             tag.putInt("Version", version)
             tag.putString("Current", current)
@@ -129,14 +171,22 @@ internal class StellarOrientation(private val account: UUID) {
         }
     }
 
-    private val file = FMLPaths.CONFIGDIR.get().resolve("gt_shanhai/stellar-orientation/$account.dat")
-    val progress = try {
-        if (Files.isRegularFile(file)) NbtIo.readCompressed(file.toFile())?.let(Progress::fromTag) ?: Progress()
-        else Progress()
+    private val file = directory.resolve("$account.dat")
+    private val loadedProgress = try {
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) Progress()
+        else {
+            val tag = checkNotNull(NbtIo.readCompressed(file.toFile()))
+            require(tag.contains("Version", Tag.TAG_INT.toInt()) && tag.getInt("Version") >= 0) {
+                "Invalid stellar orientation progress"
+            }
+            Progress.fromTag(tag)
+        }
     } catch (error: Exception) {
         GTDishanhaiMod.LOGGER.warn("Unable to read stellar orientation for {}", account, error)
-        Progress()
+        null
     }
+    val progress = loadedProgress ?: Progress()
+    val loadFailed get() = loadedProgress == null
     var open = false
         private set
     var coaching = false
@@ -162,11 +212,7 @@ internal class StellarOrientation(private val account: UUID) {
 
     fun start(quick: Boolean, mastered: (Step) -> Boolean) {
         val course = course ?: return
-        progress.quick = quick
-        progress.welcome = false
-        progress.version = course.version
-        for (step in course.steps) if (mastered(step)) progress.completed.add(step.id)
-        select(course.steps.firstOrNull { progress.pending(it) && progress.available(it, course) })
+        select(progress.begin(course, quick, mastered))
     }
 
     fun track() {
@@ -183,13 +229,7 @@ internal class StellarOrientation(private val account: UUID) {
     fun complete(skip: Boolean = false) {
         val course = course ?: return
         val current = step ?: return
-        if (skip) progress.skipped.add(current.id) else progress.completed.add(current.id)
-        if (progress.graduatedAt == 0L && course.steps.filterNot(Step::optional).all { it.id in progress.completed }) {
-            progress.graduatedAt = System.currentTimeMillis()
-        }
-        val branch = course.byId[if (skip) current.fallback else current.next]
-        val next = branch?.takeIf { progress.pending(it) && progress.available(it, course) }
-            ?: course.steps.firstOrNull { progress.pending(it) && progress.available(it, course) }
+        val next = progress.complete(current, course, skip)
         select(next)
         if (next == null || next.display == Display.BRIEF) {
             coaching = false
@@ -209,6 +249,7 @@ internal class StellarOrientation(private val account: UUID) {
     }
 
     private fun save() {
+        if (loadFailed) return
         try {
             Files.createDirectories(file.parent)
             val temp = Files.createTempFile(file.parent, "orientation-", ".tmp")

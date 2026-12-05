@@ -5,12 +5,15 @@ import com.dishanhai.gt_shanhai.common.block.DShanhaiBlocks;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterInstallation;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterWorld;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTierBlock;
+import com.dishanhai.gt_shanhai.network.StarLifterSyncPacket;
+import com.dishanhai.gt_shanhai.network.StarLifterSnapshotInbox;
 import com.dishanhai.gt_shanhai.network.StarLifterVisualPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -30,12 +33,15 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class StarLifterBlockModels {
     private static final ModelProperty<Boolean> HIDDEN = new ModelProperty<>();
     private static final ModelData HIDDEN_MODEL = ModelData.builder().with(HIDDEN, true).build();
+
+    private static final StarLifterSnapshotInbox SNAPSHOTS = new StarLifterSnapshotInbox();
 
     private StarLifterBlockModels() {}
 
@@ -59,22 +65,52 @@ public final class StarLifterBlockModels {
     public static void bake(ModelEvent.ModifyBakingResult event) {
         var shells = DShanhaiBlocks.STAR_LIFTER_SHELL.values().stream()
                 .map(entry -> entry.getId().getPath()).collect(Collectors.toSet());
-        event.getModels().replaceAll((id, model) -> GTDishanhaiMod.MOD_ID.equals(id.getNamespace())
-                && shells.contains(id.getPath()) ? new ShellModel(model) : model);
+        var fixtures = Map.of(
+                DShanhaiBlocks.STAR_LIFTER_TERMINAL.getId().getPath(), false,
+                DShanhaiBlocks.STAR_LIFTER_INTERFACE.getId().getPath(), false,
+                DShanhaiBlocks.STAR_LIFTER_MANIFOLD.getId().getPath(), false,
+                DShanhaiBlocks.STAR_LIFTER_INNER_LATCH.getId().getPath(), true);
+        event.getModels().replaceAll((id, model) -> {
+            if (!(id instanceof ModelResourceLocation variant) || !GTDishanhaiMod.MOD_ID.equals(id.getNamespace())) {
+                return model;
+            }
+            boolean shell = shells.contains(id.getPath());
+            if (!shell && !fixtures.containsKey(id.getPath())) return model;
+            String tier = variant.getVariant();
+            if (tier.equals("stellar_tier=2") || tier.equals("stellar_tier=3") || tier.equals("stellar_tier=4")) {
+                model = new StarLifterConnectedModel(model, fixtures.getOrDefault(id.getPath(), false));
+            }
+            return shell ? new ShellModel(model) : model;
+        });
     }
 
-    public static void acceptSnapshot(ResourceLocation dimension, List<StarLifterInstallation> installations) {
-        var previous = StarLifterWorld.acceptSnapshot(dimension, installations);
+    static void clearPendingSnapshots() { SNAPSHOTS.clear(); }
+
+    public static void acceptSnapshot(StarLifterSyncPacket packet) {
+        SNAPSHOTS.accept(packet, StarLifterBlockModels::applySnapshot);
+    }
+
+    private static void applySnapshot(StarLifterSyncPacket packet) {
         var game = Minecraft.getInstance();
-        if (game.level == null || !dimension.equals(game.level.dimension().location())) return;
-        StarLifterAudio.onSnapshot(game, previous, installations);
-        if (previous == null) previous = List.of();
-        StarLifterMaterialRender.synchronize(previous, installations);
-        refreshRemoved(previous, installations, game);
-        refreshRemoved(installations, previous, game);
+        var level = game.level;
+        boolean current = level != null && packet.dimension().equals(level.dimension().location());
+        double tick = current ? level.getGameTime() + (double) game.getFrameTime() : Double.NaN;
+        var previous = StarLifterWorld.acceptSnapshot(packet, tick);
+        if (!current) return;
+        var installations = packet.installations();
+        var before = new StarLifterTopologyIndex(previous);
+        var after = new StarLifterTopologyIndex(installations);
+        StarLifterAudio.onSnapshot(game, before, installations);
+        StarLifterMaterialRender.synchronize(previous, after);
+        refreshRemoved(previous, after, game);
+        refreshRemoved(installations, before, game);
     }
 
     public static void acceptVisuals(ResourceLocation dimension, List<StarLifterVisualPacket.Update> updates) {
+        SNAPSHOTS.afterSnapshot(dimension, () -> applyVisuals(dimension, updates));
+    }
+
+    private static void applyVisuals(ResourceLocation dimension, List<StarLifterVisualPacket.Update> updates) {
         var game = Minecraft.getInstance();
         var level = game.level;
         boolean current = level != null && dimension.equals(level.dimension().location());
@@ -85,11 +121,9 @@ public final class StarLifterBlockModels {
     }
 
     private static void refreshRemoved(List<StarLifterInstallation> candidates,
-                                       List<StarLifterInstallation> other, Minecraft game) {
+                                       StarLifterTopologyIndex other, Minecraft game) {
         for (var installation : candidates) {
-            if (!installation.isController() || other.stream().anyMatch(current ->
-                    current.name().equals(installation.name()) && current.center().equals(installation.center())
-                            && current.heading() == installation.heading())) continue;
+            if (!other.shellChanged(installation)) continue;
             installation.forEachShellSection(section -> game.levelRenderer.setSectionDirty(
                     SectionPos.x(section), SectionPos.y(section), SectionPos.z(section)));
         }

@@ -24,6 +24,7 @@ import com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachin
 import com.gregtechceu.gtceu.common.machine.multiblock.part.ItemBusPartMachine;
 import com.gregtechceu.gtceu.integration.ae2.machine.MEOutputBusPartMachine;
 import com.gregtechceu.gtceu.integration.ae2.machine.MEOutputHatchPartMachine;
+import org.gtlcore.gtlcore.common.machine.multiblock.part.ae.MEExtendedOutputPartMachine;
 import com.gregtechceu.gtceu.integration.ae2.machine.MEInputBusPartMachine;
 import com.gregtechceu.gtceu.integration.ae2.machine.feature.IGridConnectedMachine;
 import com.gregtechceu.gtceu.integration.ae2.machine.feature.multiblock.IMEStockingPart;
@@ -173,9 +174,14 @@ record StellarHarvestRecipe(GTRecipe source, StellarBatchLedger.Recipe<AEKey> se
     private static long bufferAeOutput(StarLifterControllerMachine machine, AEKey key, long requested, StellarPortJournal journal) {
         long remaining = requested;
         for (var part : machine.getParts()) {
-            if (part instanceof ReliableMEAsyncOutputPartMachine output) {
+            if (part instanceof MEExtendedOutputPartMachine output
+                    && (output.getClass() == MEExtendedOutputPartMachine.class
+                    || output instanceof ReliableMEAsyncOutputPartMachine)) {
+                // The stock async subclass maintains a separate queue without a port receipt.
                 journal.watch(output);
-                remaining -= output.acceptBufferedOutput(key, remaining);
+                remaining -= output instanceof ReliableMEAsyncOutputPartMachine reliable
+                        ? reliable.acceptBufferedOutput(key, remaining)
+                        : ReliableMEAsyncOutputPartMachine.acceptBufferedOutput(output, key, remaining);
                 if (remaining == 0) break;
                 continue;
             }

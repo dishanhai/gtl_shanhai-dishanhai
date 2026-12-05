@@ -114,9 +114,25 @@ final class StellarEvolutionConfig extends SimplePreparableReloadListener<Stella
                     StellarEvolutionSavedData.parseAmount(type.get("research_factor").getAsString())));
         }
         var rules = new StellarEvolutionRules(tiers, depths, stages, technologies, energy, research, starTypes,
-                integer(data, "node_synergy_percent"));
+                integer(data, "node_synergy_percent"), parseReserveCost(data));
         if (data.has("engineering_certifications")) rules = rules.withEngineering(StellarEngineeringCertification.parse(data, rules));
         return rules.withTasks(StellarResearchTasks.parse(data, rules));
+    }
+
+    private static StellarReserveCost parseReserveCost(JsonObject data) {
+        if (!data.has("reserve_cost_bands")) return StellarReserveCost.DEFAULT;
+        var entries = data.getAsJsonArray("reserve_cost_bands");
+        if (entries.size() > StellarReserveCost.MAX_SURCHARGES) {
+            throw new IllegalArgumentException("Too many stellar reserve cost bands");
+        }
+        var bands = new ArrayList<StellarReserveCost.Band>(entries.size() + 1);
+        bands.add(StellarReserveCost.BASE);
+        for (var entry : entries) {
+            var band = entry.getAsJsonObject();
+            bands.add(new StellarReserveCost.Band(band.get("min_parallel").getAsBigDecimal().longValueExact(),
+                    integer(band, "multiplier_percent")));
+        }
+        return new StellarReserveCost(bands);
     }
 
     private static int integer(JsonObject object, String key) {

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="800" viewBox="0 0 1240 800" role="img" aria-labelledby="title desc">
+  <title id="title">群星间歇舱室平面及剖面</title>
+  <desc id="desc">主视点沿茶几右方通道向前，左侧围合座椅与生态设备相邻，右侧为饮品站和静谧座位。剖面展示冷光窗、承力梁、暖光灯槽和真实标高。</desc>
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#33404a" stroke-width="0.6"/></pattern>
+    <marker id="direction" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#e7bd79"/></marker>
+    <style>
+      text{font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#f1eee5;font-size:17px}
+      .dim{fill:#a4b6bd;font-size:14px}.head{font-size:28px;font-weight:700}.sub{font-size:20px;font-weight:700}
+      .hull{fill:#17232c;stroke:#8a9ca4;stroke-width:3}.frame{fill:#677b88;stroke:#a9bac2;stroke-width:1.4}
+      .warm{stroke:#e7bd79;stroke-width:4;fill:none}.cold{stroke:#8cc6e3;stroke-width:4;fill:none}
+      .seat{fill:#936545;stroke:#daa374;stroke-width:1.3}.grn{fill:#315b4f;stroke:#8db392;stroke-width:1.5}
+      .cabinet{fill:#675346;stroke:#be9a69;stroke-width:1.5}.leader{fill:none;stroke:#9fb0b7;stroke-width:1.1}
+      .eye{fill:#e7bd79;stroke:#15232c;stroke-width:2}.gaze{stroke:#e7bd79;stroke-width:1.25;fill:none;marker-end:url(#direction);stroke-dasharray:4 4}
+    </style>
+  </defs>
+  <rect width="1240" height="800" fill="#111a21"/>
+  <text class="head" x="40" y="54">群星间歇 · 舱室布局与结构</text>
+  <text class="dim" x="40" y="80">Forge 舱室坐标示意 · 世界尺度以米计 · 屏幕视角沿实际位置和朝向采样</text>
+  <path d="M40 101H1200" stroke="#53656f"/>
+  <text class="sub" x="40" y="139">平面布置</text>
+  <text class="sub" x="696" y="139">纵向剖面</text>
+
+  <path class="hull" d="M138 666V224Q363 122 588 224V666Z"/>
+  <path d="M138 666V224Q363 122 588 224V666Z" fill="url(#grid)" opacity=".6"/>
+  <path class="frame" d="M133 225Q363 114 593 225L585 239Q363 133 141 239Z"/>
+  <path class="cold" d="M147 228Q363 129 579 228"/>
+  <path class="warm" d="M153 240Q363 147 573 240"/>
+  <path class="leader" d="M365 177V153H522"/><text class="dim" x="533" y="157">弧形观景窗／金属窗台</text>
+  <ellipse cx="343" cy="419" rx="151" ry="117" fill="#223f48" stroke="#5b7a80"/>
+  <ellipse cx="341" cy="424" rx="48" ry="32" fill="#a6724d" stroke="#e7bd79"/>
+  <rect class="cabinet" x="156" y="282" width="72" height="30" rx="6" transform="rotate(-13 192 297)"/>
+  <circle class="grn" cx="201" cy="355" r="22"/><circle class="grn" cx="225" cy="325" r="17"/>
+  <circle class="grn" cx="496" cy="237" r="24"/>
+  <rect class="cabinet" x="513" y="391" width="60" height="48" rx="9" transform="rotate(22 543 415)"/>
+  <g class="seat">
+    <rect x="222" y="449" width="42" height="37" rx="9" transform="rotate(-38 243 469)"/>
+    <rect x="200" y="408" width="43" height="36" rx="8" transform="rotate(-68 222 425)"/>
+    <rect x="197" y="369" width="40" height="35" rx="8" transform="rotate(-81 217 386)"/>
+    <rect x="219" y="344" width="39" height="30" rx="8" transform="rotate(-105 239 359)"/>
+    <rect x="387" y="380" width="42" height="37" rx="9" transform="rotate(-11 408 399)"/>
+    <rect x="471" y="277" width="45" height="39" rx="9" transform="rotate(21 493 297)"/>
+  </g>
+  <rect class="frame" x="516" y="281" width="8" height="53" rx="4"/>
+  <rect class="cabinet" x="269" y="221" width="32" height="12" rx="3"/><rect class="cabinet" x="437" y="221" width="32" height="12" rx="3"/>
+  <path class="leader" d="M157 302H85M187 355H82M235 473L187 500H91M555 418H618M497 292L541 273H610M354 424H446V473H498"/>
+  <text x="40" y="295">文明记忆角</text><text x="40" y="348">生态设施</text><text x="40" y="490">弧形模块座椅</text>
+  <text x="530" y="463">饮品站</text><text x="538" y="263">静谧座位</text><text x="450" y="501">低台与音乐灯</text>
+  <path class="gaze" d="M404 637L369 440M312 474L354 222M467 321L398 202M371 279L378 195M298 393L227 346M306 369L205 292M442 451L542 414"/>
+  <g class="eye"><circle cx="404" cy="637" r="6"/><circle cx="312" cy="474" r="6"/><circle cx="467" cy="321" r="6"/>
+    <circle cx="371" cy="279" r="6"/><circle cx="298" cy="393" r="6"/><circle cx="306" cy="369" r="6"/><circle cx="442" cy="451" r="6"/></g>
+  <text class="dim" x="420" y="642">全景入口</text>
+
+  <path class="hull" d="M702 234H1149V563H702Z"/>
+  <rect x="703" y="235" width="445" height="327" fill="url(#grid)" opacity=".61"/>
+  <path class="frame" d="M702 234H1149V278H1105V261H702Z"/>
+  <path class="frame" d="M760 261H803V297H760ZM882 261H921V291H882ZM1011 261H1059V287H1011Z"/>
+  <path class="warm" d="M766 294H796M888 288H914M1017 284H1053M1107 292H1148M1106 477H1147"/>
+  <path class="cold" d="M1141 298Q1135 377 1144 475M1150 298Q1144 377 1153 475"/>
+  <path class="frame" d="M1106 476H1149V561H1106Z"/>
+  <path class="frame" d="M700 548H1155V562H700Z"/>
+  <path class="grn" d="M828 548Q949 537 1035 548Z"/>
+  <path class="seat" d="M834 543V502Q849 491 868 502V521H906V543Z"/>
+  <path class="cabinet" d="M957 544V503H931V496H997V503H972V544Z"/>
+  <path class="leader" d="M765 231V197H907M1034 283L1073 208H1163M1147 377H1204M1147 481L1183 506M848 545L797 604H721"/>
+  <text class="dim" x="774" y="192">金属壳体与横梁</text><text class="dim" x="1056" y="201">暖光凹槽</text>
+  <text class="dim" x="1052" y="363">窗体透光</text><text class="dim" x="1063" y="523">深窗台</text>
+  <text class="dim" x="719" y="623">钛合金地面与织物地毯</text>
+  <path d="M719 548V235M712 548H726M712 235H726" stroke="#a4b6bd" fill="none"/>
+  <text class="dim" x="730" y="401">约 4 m</text>
+  <path d="M702 654H1149M702 646V662M1149 646V662" stroke="#a4b6bd" fill="none"/>
+  <text class="dim" x="870" y="679">约 13 m</text>
+  <path d="M40 719H1200" stroke="#53656f"/>
+  <text class="dim" x="40" y="751">米色圆点与箭头代表摄像机视点和视线，青色为玻璃与生态设施，琥珀色短线为嵌入式暖光。</text>
+</svg>

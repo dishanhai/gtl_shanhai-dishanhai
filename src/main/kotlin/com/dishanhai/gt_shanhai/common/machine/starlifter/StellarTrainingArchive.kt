@@ -204,42 +204,44 @@ internal class StellarTrainingArchive(
         return false
     }
 
-    fun clearCheckpoint() {
-        if (progress.checkpoint == null) return
-        progress.checkpoint = null
-        save()
+    fun clearCheckpoint(): Boolean {
+        if (progress.checkpoint == null) return !loadFailed
+        return update { checkpoint = null }
     }
 
-    fun rememberNotices(notices: ListTag) {
-        if (loadFailed || progress.notices == notices) return
-        progress.notices = notices
-        save()
+    fun rememberNotices(notices: ListTag): Boolean {
+        if (progress.notices == notices) return !loadFailed
+        return update { this.notices = notices.copy() }
     }
 
     fun complete(course: StellarTrainingCourse, lesson: StellarTrainingLesson, engine: StellarTrainingEngine,
                  verified: Boolean = false): Boolean {
         if (!engine.complete || (engine.mode == StellarTrainingMode.ASSESSMENT && (!lesson.assessment || !verified))) return false
+        return update {
+            val record = log(this, course, lesson, engine, true)
+            val key = key(lesson.id, engine.mode)
+            val old = results[key]
+            if (old == null && results.size >= MAX_RECORDS) results.remove(results.keys.first())
+            if (old == null || old.version != record.version || old.score <= record.score) results[key] = record
+            if (engine.mode == StellarTrainingMode.ASSESSMENT && record.independent && graduatedAt == 0L)
+                graduatedAt = record.passedAt
+            welcome = false
+            started = true
+            checkpoint = null
+        }
+    }
+
+    private fun update(change: Progress.() -> Unit): Boolean {
+        if (loadFailed) return false
         val next = Progress.load(progress.save())
-        val record = log(next, course, lesson, engine, true)
-        val key = key(lesson.id, engine.mode)
-        val old = next.results[key]
-        if (old == null && next.results.size >= MAX_RECORDS) next.results.remove(next.results.keys.first())
-        if (old == null || old.version != record.version || old.score <= record.score) next.results[key] = record
-        if (engine.mode == StellarTrainingMode.ASSESSMENT && record.independent && next.graduatedAt == 0L)
-            next.graduatedAt = record.passedAt
-        next.welcome = false
-        next.started = true
-        next.checkpoint = null
+        next.change()
         if (!save(next)) return false
         progress = next
         return true
     }
 
-    fun attempt(course: StellarTrainingCourse, lesson: StellarTrainingLesson, engine: StellarTrainingEngine) {
-        if (loadFailed) return
-        log(progress, course, lesson, engine, false)
-        save()
-    }
+    fun attempt(course: StellarTrainingCourse, lesson: StellarTrainingLesson, engine: StellarTrainingEngine) =
+        update { log(this, course, lesson, engine, false) }
 
     private fun log(progress: Progress, course: StellarTrainingCourse, lesson: StellarTrainingLesson,
                     engine: StellarTrainingEngine, passed: Boolean): Record {
@@ -254,13 +256,14 @@ internal class StellarTrainingArchive(
         return record
     }
 
-    fun pinPractice(device: UUID, stage: Int?) {
-        if (loadFailed) return
-        val changed = if (stage == null) progress.targets.remove(device) != null else {
-            require(stage in 0..14)
-            progress.targets.put(device, stage) != stage
+    fun pinPractice(device: UUID, stage: Int?): Boolean {
+        if (loadFailed) return false
+        require(stage == null || stage in 0..14)
+        if (progress.targets[device] == stage) return true
+        if (stage != null && device !in progress.targets && progress.targets.size >= MAX_RECORDS) return false
+        return update {
+            if (stage == null) targets.remove(device) else targets[device] = stage
         }
-        if (changed) save()
     }
 
     private fun save(progress: Progress = this.progress): Boolean {

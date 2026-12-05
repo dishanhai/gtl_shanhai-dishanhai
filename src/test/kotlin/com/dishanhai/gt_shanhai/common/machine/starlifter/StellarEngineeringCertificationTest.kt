@@ -1,6 +1,8 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarEngineeringCertification.State
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.Tag
@@ -11,6 +13,44 @@ import java.math.BigInteger
 class StellarEngineeringCertificationTest {
     private val rules = javaClass.getResourceAsStream("/data/gt_shanhai/star_lifter/evolution.json")!!.reader().use {
         StellarEvolutionConfig.parse(JsonParser.parseReader(it).asJsonObject)
+    }
+
+    @Test
+    fun `custom conditions share a node budget and receipt views omit old payloads`() {
+        fun rule(condition: JsonObject): JsonObject = JsonObject().apply {
+            add("engineering_certifications", JsonObject().apply {
+                add("custom_test", JsonObject().apply {
+                    addProperty("kind", "SYSTEM_CERTIFICATION")
+                    addProperty("stage", 0)
+                    add("condition", condition)
+                })
+            })
+        }
+        fun all(vararg children: JsonObject) = JsonObject().apply {
+            addProperty("operator", "ALL")
+            add("conditions", JsonArray().apply { children.forEach { add(it) } })
+        }
+        val threshold = JsonObject().apply { addProperty("metric", "POINTS") }
+        val group = all(*Array(15) { threshold })
+        val atLimit = all(group, group, group, all(*Array(14) { threshold }))
+        assertNotNull(StellarEngineeringCertification.parse(rule(atLimit), rules).nodes["custom_test"])
+        assertThrows(IllegalArgumentException::class.java) {
+            StellarEngineeringCertification.parse(rule(all(group, group, group, group)), rules)
+        }
+        val longTarget = threshold.deepCopy().apply { addProperty("target", "1".repeat(3000)) }
+        assertThrows(IllegalArgumentException::class.java) {
+            StellarEngineeringCertification.parse(rule(all(longTarget, longTarget, longTarget)), rules)
+        }
+
+        val history = CompoundTag()
+        val node = rules.engineering().nodes.getValue("certification_0")
+        val assessment = assess(progress(0), structure(1))
+        repeat(5) { StellarEngineeringCertification.appendRecord(history, assessment.recorded(node, it.toLong(), 4, "passed"), true) }
+        val projected = StellarEngineeringCertification.historyView(history)
+        assertTrue(history.getCompound("passed").contains("conditions"))
+        assertFalse(projected.getCompound("passed").contains("conditions"))
+        assertEquals(4L, projected.getCompound("passed").getLong("tick"))
+        assertEquals(4, projected.getList("recent", Tag.TAG_COMPOUND.toInt()).size)
     }
 
     @Test

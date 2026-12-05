@@ -10,6 +10,31 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StarLifterTargetTest {
     @Test
+    void renderTargetKeepsNativeSizeUnderBudgetAndLimitsLargeDisplays() {
+        assertEquals(1, StellarSceneGlass.pixelScale(640, 360, 480_000));
+        for (int[] display : new int[][]{{3840, 2160}, {7680, 4320}, {2160, 3840}}) {
+            double scale = StellarSceneGlass.pixelScale(display[0], display[1], 2_300_000);
+            long width = (long) (display[0] * scale), height = (long) (display[1] * scale);
+            assertTrue(width * height <= 2_300_000);
+            assertEquals(display[0] / (double) display[1], width / (double) height, .003);
+        }
+    }
+
+    @Test
+    void frozenWorkbenchRetainsEveryVisualClockButReadsLiveState() {
+        var still = new StarLifterTerminalPreview.View(0, 0, 1, 0, 0, 0, 10, -1, false, 1, 0,
+                StarLifterMotion.MINIMAL, StarLifterVisualState.IDLE, 20, 30, 1, 1, 1, 0, 0, 0, 0, 0, 0);
+        var state = new StarLifterVisualState(StarLifterVisualState.Mode.FAULT, 100, false);
+        var live = new StarLifterTerminalPreview.View(0, 0, 1, 0, 0, 0, 110, -1, false, 1, 0,
+                StarLifterMotion.MINIMAL, state, 120, 130, 1, 1, 1, 0, 0, 0, 0, 0, 0);
+        var composed = live.workbench(0, 0, 1, 0, 0, 1, 1, 0, still, StarLifterMotion.MINIMAL);
+        assertEquals(10, composed.ticks());
+        assertEquals(20, composed.ringTicks());
+        assertEquals(30, composed.gameTick());
+        assertSame(state, composed.visual());
+    }
+
+    @Test
     void starOnlyFramePicksThePhotosphereWithoutReturningARing() {
         var view = new StarLifterTerminalPreview.View(0, 0, 1, 0, 0, 0, 0, -1, false, 1, 0,
                 StarLifterMotion.MINIMAL, StarLifterVisualState.IDLE, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0);

@@ -12,26 +12,56 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.saveddata.SavedData;
 import org.jetbrains.annotations.Nullable;
 
-/** 一份存档索引同时保留两端关系，解绑时无需远端区块在线。 */
+import java.util.UUID;
+
+/** 一份存档索引同时保留两端关系，获准的一端可在远端离线时解除链接。 */
 public final class StellarResonanceLinks extends SavedData {
     private static final String DATA_ID = "gt_shanhai_stellar_resonance_links";
     private static final String STAR = "StarLifter";
     private static final String MODULE = "GuixuModule";
     private final HashBiMap<GlobalPos, GlobalPos> pairs = HashBiMap.create();
 
-    public enum Result { LINKED, ALREADY_LINKED, STAR_OCCUPIED, MODULE_OCCUPIED, UNAVAILABLE }
+    public enum Result { LINKED, ALREADY_LINKED, STAR_OCCUPIED, MODULE_OCCUPIED, UNAVAILABLE, DENIED }
 
     public static StellarResonanceLinks get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(StellarResonanceLinks::load,
                 StellarResonanceLinks::new, DATA_ID);
     }
 
-    public Result connect(ServerLevel level, GlobalPos star, GuixuStarLiftingModule module) {
-        if (!module.isFormed() || module.isInValid() || !starReady(level.getServer(), star)) return Result.UNAVAILABLE;
-        return connect(star, GlobalPos.of(level.dimension(), module.getPos()));
+    public Result connect(ServerPlayer player, GlobalPos star, GlobalPos module) {
+        if (!StellarEvolutionSavedData.canMutate() || !player.serverLevel().dimension().equals(module.dimension())) {
+            return Result.DENIED;
+        }
+        var server = player.serverLevel().getServer();
+        if (!(loadedMachine(server, star) instanceof StarLifterControllerMachine controller)
+                || !controller.isStructureAvailable()
+                || !(loadedMachine(server, module) instanceof GuixuStarLiftingModule remote)
+                || remote.isInValid() || !remote.isFormed()) return Result.UNAVAILABLE;
+        if (!canConfigure(player, controller, controller.placedOwner())
+                || !canConfigure(player, remote, remote.resonanceOwner())) return Result.DENIED;
+        return connect(star, module);
+    }
+
+    public static boolean canConfigure(ServerPlayer player, GlobalPos address) {
+        return switch (loadedMachine(player.serverLevel().getServer(), address)) {
+            case StarLifterControllerMachine star -> canConfigure(player, star, star.placedOwner());
+            case GuixuStarLiftingModule module -> canConfigure(player, module, module.resonanceOwner());
+            case null, default -> false;
+        };
+    }
+
+    private static boolean canConfigure(ServerPlayer player, MetaMachine machine, @Nullable UUID owner) {
+        return !machine.isInValid() && machine.getLevel() instanceof ServerLevel level
+                && level.mayInteract(player, machine.getPos())
+                && canConfigureOwner(owner, player.getUUID(), player.hasPermissions(2));
+    }
+
+    static boolean canConfigureOwner(@Nullable UUID owner, UUID actor, boolean operator) {
+        return operator || actor.equals(owner);
     }
 
     Result connect(GlobalPos star, GlobalPos module) {
@@ -84,12 +114,16 @@ public final class StellarResonanceLinks extends SavedData {
     }
 
     public static boolean starReady(MinecraftServer server, GlobalPos address) {
+        return loadedMachine(server, address) instanceof StarLifterControllerMachine star && star.isStructureAvailable();
+    }
+
+    @Nullable
+    private static MetaMachine loadedMachine(MinecraftServer server, GlobalPos address) {
         var level = server.getLevel(address.dimension());
-        if (level == null) return false;
+        if (level == null) return null;
         var pos = address.pos();
         var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-        return chunk != null && MetaMachine.getMachine(chunk, pos) instanceof StarLifterControllerMachine star
-                && star.isStructureAvailable();
+        return chunk == null ? null : MetaMachine.getMachine(chunk, pos);
     }
 
     static StellarResonanceLinks load(CompoundTag data) {

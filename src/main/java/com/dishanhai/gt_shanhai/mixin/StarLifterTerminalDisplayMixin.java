@@ -13,6 +13,11 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(value = ModularUIGuiContainer.class, remap = false)
 abstract class StarLifterTerminalDisplayMixin {
+    @WrapMethod(method = {"removed", "m_7861_"}, remap = false)
+    private void shanhai$suspendDuringRecipeLookup(Operation<Void> original) {
+        if (!StarLifterTerminalDisplay.suspendsRemoval((Screen) (Object) this)) original.call();
+    }
+
     @WrapOperation(method = {"render", "m_88315_"}, at = {
             @At(value = "INVOKE", target = "Lcom/lowdragmc/lowdraglib/gui/modular/ModularUIGuiContainer;renderBackground(Lnet/minecraft/client/gui/GuiGraphics;)V"),
             @At(value = "INVOKE", target = "Lcom/lowdragmc/lowdraglib/gui/modular/ModularUIGuiContainer;m_280273_(Lnet/minecraft/client/gui/GuiGraphics;)V")

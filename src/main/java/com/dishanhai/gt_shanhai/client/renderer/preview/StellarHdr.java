@@ -67,7 +67,8 @@ final class StellarHdr implements AutoCloseable {
         TextureTarget target = null;
         try {
             if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-            target = new TextureTarget(width, height, depth, Minecraft.ON_OSX);
+            target = new TextureTarget(1, 1, depth, Minecraft.ON_OSX);
+            if (width != 1 || height != 1) target.resize(width, height, Minecraft.ON_OSX);
             GlStateManager._bindTexture(target.getColorTextureId());
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_HALF_FLOAT, 0L);
             target.setFilterMode(GL_LINEAR);

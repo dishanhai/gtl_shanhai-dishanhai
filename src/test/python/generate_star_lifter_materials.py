@@ -34,12 +34,20 @@ SPECTRA = {
     3: ("#53617e", "#f7f8ff"),  # white main sequence
     4: ("#294b9b", "#d9efff"),  # O-type, blue-white
 }
+CONTROLLER = {
+    # Housing, recess, shadow, plate, facet, edge, ceramic, lip, optical glass, lit contact.
+    2: ("1b1b29", "282331", "342c3a", "4a3a43", "6a4c4e", "a76c49", "bd9272", "e3ba8a", "8f4925", "ffce86"),
+    3: ("171b2d", "222336", "31334c", "424765", "596789", "7c91b5", "a9bdcf", "dce8ee", "3d749c", "b8eaff"),
+    4: ("151822", "222433", "303447", "474b5e", "626a80", "8d97ae", "b6bed0", "e5edf3", "505282", "ded2ff"),
+}
+CONNECTED_FACES = (*PARTS, "armor_seam", "ceramic_seam", "beam_cap", "conduit_cap", "manifold",
+                   "terminal_cap", "interface_top", "interface_bottom")
 FLOW, NODE, STATE = (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255)
 
 
 class Tile:
     def __init__(self, tier, fill="d", family=None):
-        palette = SERVICE[tier].split() if family == "service" else PALETTES[tier]
+        palette = {"service": SERVICE[tier].split(), "controller": CONTROLLER[tier]}.get(family, PALETTES[tier])
         self.colors = dict(zip("drsplhcven", ("#" + color for color in palette)))
         if family == "optics":
             self.colors.update(zip("en", ("#" + color for color in OPTICS[tier])))
@@ -342,28 +350,87 @@ def inner_latch(tier):
 
 
 def controller(tier):
-    t = Tile(tier, "s", "optics")
+    t = Tile(tier, "d", "controller")
     r, s = t.rect, t.shape
-    t.octagon("l", 1, 3)
-    t.octagon("d", 2, 3)
+    r("s", (1, 1, 14, 14))
+    r("r", (1, 14, 14, 14))
     if tier == 2:
-        t.octagon("p", 3)
-        t.octagon("e", 4)
-        s("n", [(7, 5), (10, 7), (8, 10), (5, 8)], NODE)
-        r("e", (2, 7, 4, 8), FLOW)
-        r("e", (11, 7, 13, 8), FLOW)
+        for x in (2, 11):
+            r("h", (x, 3, x + 2, 12))
+            r("l", (x, 3, x + 2, 3))
+            r("p", (x, 12, x + 2, 12))
+        r("p", (5, 2, 10, 13))
+        r("d", (5, 5, 10, 10))
+        r("e", (5, 7, 10, 8), FLOW)
+        r("n", (6, 6, 9, 9), NODE)
+        r("s", (6, 4, 9, 4))
+        r("s", (6, 11, 9, 11))
     elif tier == 3:
-        s("e", [(2, 6), (8, 3), (13, 5), (8, 8)], FLOW)
-        s("p", [(3, 10), (8, 7), (13, 9), (8, 13)])
-        s("e", [(5, 10), (8, 8), (11, 9), (8, 11)], NODE)
-        r("n", (7, 7, 8, 8), STATE)
+        for y in (2, 11):
+            r("c", (2, y, 13, y + 2))
+            r("v", (2, y, 13, y))
+            r("l", (2, y + 2, 13, y + 2))
+        r("r", (2, 6, 13, 9))
+        r("e", (3, 7, 12, 8), FLOW)
+        s("n", [(7, 5), (8, 5), (10, 7), (10, 8), (8, 10), (7, 10), (5, 8), (5, 7)], NODE)
     else:
-        s("p", [(3, 9), (3, 5), (6, 5), (6, 3), (10, 3), (10, 6),
-                 (12, 6), (12, 11), (9, 11), (9, 13), (5, 13), (5, 9)])
-        r("d", (6, 6, 9, 9))
-        for x, y in ((5, 6), (8, 5), (10, 8), (7, 11)):
-            t.chip(x, y, NODE)
-        r("n", (7, 7, 8, 8), STATE)
+        s("c", [(2, 2), (6, 2), (6, 5), (5, 6), (2, 6)])
+        s("c", [(9, 2), (13, 2), (13, 6), (10, 6), (9, 5)])
+        s("l", [(2, 9), (5, 9), (6, 10), (6, 13), (2, 13)])
+        s("l", [(13, 9), (10, 9), (9, 10), (9, 13), (13, 13)])
+        r("r", (3, 7, 12, 8))
+        r("r", (7, 3, 8, 12))
+        t.octagon("e", 5, 1)
+        for x, y in ((3, 7), (12, 7), (7, 3), (7, 12)):
+            r("n", (x, y, x + 1, y + 1), FLOW)
+        r("n", (6, 6, 9, 9), NODE)
+    # The GTCEu operating overlay owns the center lamp.
+    r("d", (7, 7, 8, 8))
+    return t
+
+
+def controller_cover(tier, role):
+    t = Tile(tier, "d", "controller")
+    r = t.rect
+    r("s", (1, 1, 14, 14))
+    r("p", (2, 2, 13, 13))
+    r("h", (2, 2, 13, 2))
+    r("r", (2, 13, 13, 13))
+    if role == "controller_bottom":
+        r("d", (4, 4, 11, 11))
+        r("l", (5, 5, 10, 10))
+        r("r", (6, 6, 9, 9))
+        for x, y in ((3, 3), (12, 3), (3, 12), (12, 12)):
+            r("l", (x, y, x, y))
+        return t
+    if role == "controller_side":
+        r("r", (3, 5, 12, 10))
+        if tier == 2:
+            for x in (4, 7, 10):
+                r("l", (x, 6, x + 1, 6))
+                r("h", (x, 7, x + 1, 9))
+        elif tier == 3:
+            r("c", (4, 6, 11, 6))
+            r("l", (4, 9, 11, 9))
+            r("e", (5, 7, 10, 7))
+        else:
+            for x in (4, 10):
+                r("c", (x, 6, x + 1, 9))
+            r("e", (7, 7, 8, 8))
+        return t
+    t.octagon("h", 2)
+    t.octagon("r", 3)
+    if tier == 2:
+        for x in (5, 8, 11):
+            r("l", (x, 5, x, 10))
+    elif tier == 3:
+        for y in (5, 9):
+            r("c", (5, y, 10, y + 1))
+            r("v", (5, y, 10, y))
+    else:
+        r("c", (4, 7, 11, 8))
+        r("c", (7, 4, 8, 11))
+        r("e", (6, 6, 9, 9))
     return t
 
 
@@ -378,6 +445,8 @@ def stellar(tier):
 
 
 def finished_face(tier, role):
+    if role.startswith("controller_"):
+        return controller_cover(tier, role)
     if role in ("beam_cap", "inner_latch_cap"):
         cap = Tile(tier, "s")
         cap.octagon("p", 2)
@@ -419,21 +488,17 @@ def finished_face(tier, role):
             split.rect("l", (1, y, 4, y))
             split.rect("e", (11, y, 14, y), FLOW)
         return split
-    if role in ("terminal_cap", "controller_top"):
+    if role == "terminal_cap":
         cap = Tile(tier, "r")
         cap.octagon("p", 1)
         cap.octagon("s", 3)
         for x in (5, 8, 11):
-            cap.rect("l", (x, 4, x, 11 if role == "terminal_cap" else 8))
+            cap.rect("l", (x, 4, x, 11))
         return cap
     cover = armor(tier)
-    if role == "controller_side":
-        cover.rect("d", (4, 10, 11, 12))
-        cover.rect("l", (5, 10, 10, 10))
-    else:
-        cover.rect("d", (4, 5, 11, 10))
-        for y in (6, 9):
-            cover.rect("p", (5 if role == "controller_bottom" else 6, y, 10, y))
+    cover.rect("d", (4, 5, 11, 10))
+    for y in (6, 9):
+        cover.rect("p", (6, y, 10, y))
     return cover
 
 
@@ -447,8 +512,6 @@ def materials(tier):
     tiles["ring/armor"] = armor(tier)
     tiles["ring/armor"].rect("s", (0, 15, 15, 15))
     tiles["controller"] = controller(tier)
-    # Keep the existing GTCEu operating lamp visible in the face center.
-    tiles["controller"].rect("d", (7, 7, 8, 8))
     for role in ("beam_cap", "conduit_cap", "inner_latch_cap", "terminal_cap", "manifold",
                  "controller_side", "controller_top", "controller_bottom", "interface_top", "interface_bottom"):
         tiles[role] = finished_face(tier, role)
@@ -460,11 +523,13 @@ def materials(tier):
     return tiles
 
 
-def write_tiles(tier, rings_only, masks_only):
+def write_tiles(tier, rings_only, masks_only, controller_only):
     for role, tile in materials(tier).items():
         if rings_only and not role.startswith("ring/"):
             continue
         if masks_only and role != "conduit_cap":
+            continue
+        if controller_only and role not in ("controller", "controller_side", "controller_top", "controller_bottom"):
             continue
         filename = f"{role}_{tier}.png"
         if not masks_only:
@@ -477,12 +542,71 @@ def write_tiles(tier, rings_only, masks_only):
             tile.mask.save(target)
 
 
+def connected_tile(source, tier, role, mask):
+    tile = source.copy()
+    draw = ImageDraw.Draw(tile)
+    ground, recess, shadow, plate, facet, lip, ceramic, _, glass, _ = (
+        "#" + color for color in PALETTES[tier])
+    if role == "stellar":
+        ground, plate, facet = SPECTRA[tier][0], ceramic, SPECTRA[tier][1]
+    elif role.startswith(("armor", "ceramic", "beam")):
+        plate, facet = shadow, lip
+    contact = glass if role.startswith(("conduit", "manifold", "socket", "interface")) else facet
+    # Both sides of a join have the same 2-pixel plate and matching recessed pins.
+    # Rotate the left edge artwork for the remaining three edges.
+    rotations = (None, Image.Transpose.ROTATE_180, Image.Transpose.ROTATE_270, Image.Transpose.ROTATE_90)
+    for edge, rotation in enumerate(rotations):
+        if not mask & (1 << edge):
+            continue
+        band = Image.new("RGBA", (16, 16))
+        pen = ImageDraw.Draw(band)
+        pen.rectangle((0, 2, 1, 13), fill=plate)
+        pen.rectangle((0, 5, 2, 10), fill=recess if role != "stellar" else ground)
+        pen.line((0, 6, 2, 6), fill=contact)
+        pen.line((0, 9, 2, 9), fill=contact)
+        if rotation is not None:
+            band = band.transpose(rotation)
+        tile.paste(band, (0, 0), band)
+    for shared, box in ((5, (0, 0, 1, 1)), (6, (14, 0, 15, 1)),
+                        (9, (0, 14, 1, 15)), (10, (14, 14, 15, 15))):
+        if mask & shared == shared:
+            draw.rectangle(box, fill=plate)
+    return tile
+
+
+def write_connections(tier):
+    target = TEXTURES / "connected"
+    target.mkdir(parents=True, exist_ok=True)
+    for role in CONNECTED_FACES:
+        name = f"{role}_{tier}.png"
+        with Image.open(TEXTURES / name) as image:
+            source = image.convert("RGB")
+        assert source.size == (16, 16), name
+        atlas = Image.new("RGB", (128, 128))
+        for mask in range(16):
+            tile = connected_tile(source, tier, role, mask)
+            # 8-pixel gutters use the tile's own edge pixels so mipmaps cannot borrow adjacent masks.
+            padded = tile.resize((32, 32), Image.Resampling.NEAREST)
+            for box, offset in (((0, 0, 16, 1), (8, 0)), ((0, 15, 16, 16), (8, 24)),
+                                ((0, 0, 1, 16), (0, 8)), ((15, 0, 16, 16), (24, 8))):
+                edge = tile.crop(box)
+                padded.paste(edge.resize((max(8, edge.width), max(8, edge.height)), Image.Resampling.NEAREST), offset)
+            padded.paste(tile, (8, 8))
+            atlas.paste(padded, ((mask % 4) * 32, (mask // 4) * 32))
+        atlas.save(target / name, optimize=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--full", action="store_true", help="draw all upgrade textures (default)")
     mode.add_argument("--rings", action="store_true", help="draw only ring bands")
     mode.add_argument("--motion-masks", action="store_true", help="draw only the conductor cap masks")
+    mode.add_argument("--controller", action="store_true", help="draw only the T2–T4 controller faces and masks")
+    mode.add_argument("--connections", action="store_true", help="draw only the T2–T4 connected block sprites")
     options = parser.parse_args()
     for level in range(2, 5):
-        write_tiles(level, options.rings, options.motion_masks)
+        if not options.connections:
+            write_tiles(level, options.rings, options.motion_masks, options.controller)
+        if options.connections or not (options.rings or options.motion_masks or options.controller):
+            write_connections(level)

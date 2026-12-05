@@ -131,6 +131,46 @@ class StellarPortJournalTest {
     }
 
     @Test
+    void malformedPlayerReceiptLeavesEarlierChunkAndWirelessFilesUntouched() throws Exception {
+        var pending = chunkGroup("minecraft:overworld", chunksAtSamePosition("uncommitted"));
+        pending.putUUID("Player", UUID.randomUUID());
+        var wireless = new CompoundTag();
+        wireless.putInt("DataVersion", 3465);
+        wireless.put("data", new CompoundTag());
+        pending.put("WirelessEnergy", wireless);
+
+        var dataDirectory = world.resolve("data");
+        assertThrows(java.io.IOException.class, () -> StellarEvolutionSavedData.recoverPending(
+                world, dataDirectory.resolve("ledger.dat"), pending));
+        assertFalse(java.nio.file.Files.exists(world.resolve("region")));
+        assertFalse(java.nio.file.Files.exists(dataDirectory.resolve("gtceu_wireless_energy.dat")));
+    }
+
+    @Test
+    void classicReserveAndPlayerAfterImagesAreRecoveredTogetherAcrossRestarts() throws Exception {
+        var id = UUID.randomUUID();
+        var player = new CompoundTag();
+        player.putInt("XpLevel", 33);
+        var reserves = new CompoundTag();
+        reserves.putInt("DataVersion", 3465);
+        reserves.put("data", new CompoundTag());
+        var classic = new CompoundTag();
+        classic.putString("Dimension", "minecraft:the_nether");
+        classic.put("SavedData", reserves);
+        var pending = new CompoundTag();
+        pending.putUUID("Player", id);
+        pending.put("PlayerData", player);
+        pending.put("ClassicReserves", classic);
+
+        var ledger = world.resolve("data/ledger.dat");
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertEquals(0, StellarEvolutionSavedData.recoverPending(world, ledger, pending));
+            assertEquals(reserves, NbtIo.readCompressed(world.resolve("DIM-1/data/gt_shanhai_star_lifters.dat").toFile()));
+            assertEquals(player, NbtIo.readCompressed(world.resolve("playerdata").resolve(id + ".dat").toFile()));
+        }
+    }
+
+    @Test
     void transferAndSettlementUseOneCheckpointFlag() {
         try (var journal = new StellarPortJournal()) {
             assertFalse(journal.requiresCheckpoint());

@@ -53,9 +53,7 @@ import mezz.jei.api.runtime.IClickableIngredient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -82,8 +80,9 @@ public final class StarLifterTerminalView extends WidgetGroup {
     private static final Component CONTROLLER_PLATE = EngineeringTooltip.plate(CONTROLLER);
     private static final Component ARCHIVE = Component.translatable(EngineeringCatalog.TEXT + "archive");
     private static final String[] PAGES = {"overview", "star", "extraction", "link", "diagnostic", "power", "render",
-            "research", "engineering", "legacy", "network"};
-    private static final int RESEARCH = 7, ENGINEERING = 8, LEGACY = 9, NETWORK = 10;
+            "research", "engineering", "legacy", "network", "capture"};
+    private static final int RESEARCH = 7, ENGINEERING = 8, LEGACY = 9, NETWORK = 10, CAPTURE_SUPPLY = 11;
+    private static final Box CAPTURE_PANEL = new Box(5, 46, 266, 68);
     private static final Box PREVIEW = new Box(5, 46, 145, 68);
     private static final Box DETAIL = new Box(154, 46, 117, 68);
     private static final Box RESEARCH_ENTRY = new Box(159, 49, 107, 16);
@@ -146,7 +145,9 @@ public final class StarLifterTerminalView extends WidgetGroup {
     private double lastGuiScale;
     private Rect lastViewport;
     private int pointerX, pointerY, actionShift, contentGrowth;
-    private boolean paused, chartSupply, stellarOnly = true, locateFault, outgoing, reduced;
+    private boolean paused, stellarOnly = true, locateFault, outgoing, reduced;
+    private int captureOrigin;
+    private Box captureFocus;
     private boolean isolateRing, independentTime, exploded, transparent;
     private boolean immersive, cameraMenu, compactNavigation;
     private InventoryBay inventoryBeforeImmersion;
@@ -606,6 +607,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
                 case NETWORK -> {
                     if (!outgoing) evolutionPages.network(g, contentGrowth, pointerX, pointerY);
                 }
+                case CAPTURE_SUPPLY -> captureSupply(g);
                 default -> throw new IllegalStateException();
             }
         } finally {
@@ -746,53 +748,86 @@ public final class StarLifterTerminalView extends WidgetGroup {
             return;
         }
         var reserve = sync.group("reserve");
-        boolean depleted = reserve.getBoolean("depleted");
-        if (chartSupply) {
-            line(g, t("capture.supply"), 160, 51, 105, GOLD);
-            var quote = sync.group("cost");
-            var items = quote.getList("items", Tag.TAG_COMPOUND);
-            for (int i = 0; !outgoing && i < items.size(); i++) {
-                var requirement = items.getCompound(i);
-                var item = BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(requirement.getString("item")));
-                var stack = new ItemStack(item);
-                int x = 161 + (i % 5) * 21, y = 62 + (i / 5) * 18;
-                g.renderItem(stack, x, y);
-                g.renderItemDecorations(font(), stack, x, y, Integer.toString(requirement.getInt("count")));
-                if (new Box(x, y, 17, 17).contains(pointerX, pointerY)) {
-                    tooltip = new Hit(new Box(x, y, 17, 17), t("capture.cost", stack.getHoverName(), requirement.getInt("count")));
-                }
-            }
-            add(new Box(159, 98, 55, 13), "extraction", t("capture.reserve"), GOLD, true, CLOSE, () -> chartSupply = false);
-            if (depleted) {
-                command(new Box(216, 98, 49, 13), "power", t("capture.pay"), true, REACTIVATE, true, quote);
-            } else if (sync.response(REACTIVATE) != null) {
-                line(g, t(sync.response(REACTIVATE).message()), 217, 101, 48, CYAN);
-            }
+        var label = t("evolution.entry.enable");
+        if (evolution.getBoolean("canActivate")) {
+            command(RESEARCH_ENTRY, "star", label, true, EVOLUTION_ACTIVATE, true);
+            line(g, t("capture.reserve"), 160, 68, 105, GOLD);
         } else {
-            var label = t("evolution.entry.enable");
-            if (evolution.getBoolean("canActivate")) {
-                command(RESEARCH_ENTRY, "star", label, true, EVOLUTION_ACTIVATE, true);
-                line(g, t("capture.reserve"), 160, 68, 105, GOLD);
-            } else {
-                String blocker = evolution.getString("activationBlocker");
-                if (blocker.isEmpty()) blocker = sync.ready() ? "unavailable" : "sync";
-                add(RESEARCH_ENTRY, "star", label, MUTED, false, false, null, null);
-                line(g, t("evolution.entry." + blocker), 160, 68, 105, sync.ready() ? GOLD : MUTED);
-            }
-            long available = reserve.getLong("remaining"), capacity = sync.group("cost").getLong("capacity");
-            progress(g, new Box(160, 82, 105, 3), capacity > 0 ? available / (double) capacity : 0, GOLD);
-            line(g, t("capture.ticks", available, capacity), 160, 88, 105, BRIGHT);
-            add(new Box(159, 99, 107, 13), "extraction", t(depleted ? "capture.reactivate" : "capture.supply"),
-                    depleted ? ALERT : GOLD, false, OPEN, () -> chartSupply = true);
-            var level = Minecraft.getInstance().level;
-            var visual = readVisual(sync.group("status"));
-            float retained = visual.reserveFraction(modelStart == Long.MIN_VALUE && level != null ? level.getGameTime() : modelGameTick);
-            long radius = Math.round(StarLifterGeometry.STAR_RADIUS * StarLifterGeometry.DEFAULT_RADIUS
-                    * StarLifterGeometry.photosphereScale(retained));
-            if (!outgoing && preview.contains(pointerX, pointerY)) {
-                tooltip = new Hit(preview, t("capture.chart_hint",
-                        radius, StarLifterGeometry.DEFAULT_RADIUS), TooltipTypes.TELEMETRY);
-            }
+            String blocker = evolution.getString("activationBlocker");
+            if (blocker.isEmpty()) blocker = sync.ready() ? "unavailable" : "sync";
+            add(RESEARCH_ENTRY, "star", label, MUTED, false, false, null, null);
+            line(g, t("evolution.entry." + blocker), 160, 68, 105, sync.ready() ? GOLD : MUTED);
+        }
+        long available = reserve.getLong("remaining"), capacity = sync.group("cost").getLong("capacity");
+        progress(g, new Box(160, 82, 105, 3), capacity > 0 ? available / (double) capacity : 0, GOLD);
+        line(g, t("capture.ticks", available, capacity), 160, 88, 105, BRIGHT);
+        captureEntry(new Box(159, 99, 107, 13));
+        var level = Minecraft.getInstance().level;
+        var visual = readVisual(sync.group("status"));
+        float retained = visual.reserveFraction(modelStart == Long.MIN_VALUE && level != null ? level.getGameTime() : modelGameTick);
+        long radius = Math.round(StarLifterGeometry.STAR_RADIUS * StarLifterGeometry.DEFAULT_RADIUS
+                * StarLifterGeometry.photosphereScale(retained));
+        if (!outgoing && preview.contains(pointerX, pointerY)) {
+            tooltip = new Hit(preview, t("capture.chart_hint",
+                    radius, StarLifterGeometry.DEFAULT_RADIUS), TooltipTypes.TELEMETRY);
+        }
+    }
+
+    private void captureEntry(Box box) {
+        add(box, "power", t("capture.supply"), captureBlocked() ? ALERT : GOLD, false, true,
+                captureBlocked() ? StellarCaptureSupply.recoveryHint(sync.evolvedCapture())
+                        : t("capture.supply"),
+                OPEN, () -> {
+                    if (!frame.checkInventoryIdle()) return;
+                    captureOrigin = page;
+                    captureFocus = box;
+                    select(CAPTURE_SUPPLY);
+                    focus = new Box(11, 99, 89, 13);
+                });
+    }
+
+    private void closeCaptureSupply() {
+        select(captureOrigin);
+        focus = captureFocus;
+    }
+
+    private void captureSupply(GuiGraphics g) {
+        panel(g, CAPTURE_PANEL);
+        if (outgoing) return;
+        var supply = StellarCaptureSupply.read(sync, Minecraft.getInstance().player.getInventory());
+        line(g, t("capture.supply"), 11, 51, 93, GOLD);
+        for (int i = 0; i < supply.materials().size(); i++) {
+            var material = supply.materials().get(i);
+            var stack = new ItemStack(material.item());
+            int x = 12 + i % 4 * 23, y = 62 + i / 4 * 18;
+            g.renderItem(stack, x, y);
+            g.renderItemDecorations(font(), stack, x, y, Integer.toString(material.required()));
+            if (material.missing()) fill(g, new Box(x, y + 15, 16, 1), ALERT);
+            var hit = new Box(x, y, 17, 17).translate(actionShift, 0);
+            if (hit.contains(pointerX, pointerY)) tooltip = new Hit(hit, material.description(), TooltipTypes.STATUS);
+        }
+
+        var response = sync.response(REACTIVATE);
+        String blocker = supply.blocker();
+        Component status = t(response != null ? response.message() : blocker.isEmpty() ? "capture.available" : blocker);
+        int color = response == null ? blocker.isEmpty() ? CYAN : GOLD
+                : response.pending() ? GOLD : response.successful() ? CYAN : ALERT;
+        var detail = Component.empty().append(status);
+        if (!blocker.equals("sync")) detail.append("\n").append(supply.instructions());
+        var rows = font().split(detail, 153);
+        for (int i = 0; i < Math.min(4, rows.size()); i++) {
+            g.drawString(font(), rows.get(i), 111, 51 + 10 * i, tint(i == 0 ? color : BRIGHT), false);
+        }
+        var hint = new Box(109, 49, 156, 42).translate(actionShift, 0);
+        if (hint.contains(pointerX, pointerY)) tooltip = new Hit(hint, detail, TooltipTypes.STATUS);
+
+        add(new Box(11, 99, 89, 13), "text", Component.translatable("gui.back"), CYAN, false, CLOSE, this::closeCaptureSupply);
+        if (supply.evolution()) {
+            add(new Box(111, 99, 154, 13), "link", t("evolution.network.title"), CYAN, false, true,
+                    supply.instructions(), NAVIGATE, () -> select(NETWORK));
+        } else {
+            command(new Box(111, 99, 154, 13), "power", t("capture.pay"), false,
+                    REACTIVATE, blocker.isEmpty(), supply.quote(), status);
         }
     }
 
@@ -808,6 +843,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
                 false, NAVIGATE, () -> select(NETWORK));
         add(new Box(8, 58, 72, 11), "text", t("evolution.orientation.entry"), GOLD,
                 false, NAVIGATE, this::openOrientation);
+        captureEntry(new Box(83, 58, 68, 11));
         if (state.getBoolean("legacy")) {
             add(new Box(83, 46, 65, 11), "text", Component.translatable(StellarLegacy.TEXT + "archive"), GOLD,
                     false, NAVIGATE, () -> select(LEGACY));
@@ -837,7 +873,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
         var workbench = StarLifterTerminalDisplay.workbench(screen);
         if (StellarResearchOverlay.isActive(screen)) sync.evolutionPage(1);
         else if (workbench != null) sync.evolutionPage(workbench.showsStellarNetwork() ? 4 : 0);
-        else sync.evolutionPage(page >= RESEARCH ? page - RESEARCH + 1 : 0);
+        else sync.evolutionPage(page >= RESEARCH && page <= NETWORK ? page - RESEARCH + 1 : 0);
     }
 
     private void rememberLegacy(boolean claimed) {
@@ -1067,6 +1103,8 @@ public final class StarLifterTerminalView extends WidgetGroup {
         var structure = sync.group("structure");
         panel(g, DETAIL);
         line(g, t("diagnostic.title"), 160, 51, 105, CYAN);
+        reasonTooltip(new Box(154, 46, 117, 15));
+        if (captureBlocked()) captureEntry(new Box(8, 46, 142, 11));
         if (structure.contains("pos")) {
             var position = BlockPos.of(structure.getLong("pos"));
             add(new Box(158, 61, 108, 12), "locate", Component.literal(position.toShortString()), ALERT, false, FOCUS,
@@ -1121,6 +1159,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
         command(new Box(10, 52, 256, 14), "overview",
                 t("control.toggle", t("control.show"), t(status.getBoolean("show") ? "on" : "off")),
                 status.getBoolean("show"), SHOW, true);
+        captureEntry(new Box(10, 72, 256, 14));
         line(g, Component.translatable("gtceu.recipe_type.stellar_deconstruction"), 12, 96, 252, GOLD);
     }
 
@@ -1244,9 +1283,11 @@ public final class StarLifterTerminalView extends WidgetGroup {
         long start = sync.ready() ? status.getLong("start") : -1;
         var installed = level == null || start < 0 ? null : StarLifterWorld.findController(level, controllerName, start);
         if (installed != null) visual = installed.visual();
-        if (StarLifterVisual.PREVIEW_MOTION.enabled() && !paused && !reduced && start >= 0 && level != null) {
-            double clock = level.getGameTime() - start + (double) partial;
-            modelGameTick = level.getGameTime() + (double) partial;
+        double worldTick = level == null ? modelGameTick : level.getGameTime() + (double) partial;
+        boolean animate = StarLifterVisual.PREVIEW_MOTION.enabled() && !paused && !reduced;
+        if (level != null && (animate || observationFrame == 0)) modelGameTick = worldTick;
+        if (animate && start >= 0 && level != null) {
+            double clock = worldTick - start;
             if (independentTime) {
                 if (observationFrame != 0 && modelMoving) modelTick += Math.min(100, now - observationFrame) * .02;
             } else {
@@ -1261,11 +1302,10 @@ public final class StarLifterTerminalView extends WidgetGroup {
             modelMoving = false;
         }
         observationFrame = now;
-        double sceneTick = level == null || paused ? modelGameTick : level.getGameTime() + (double) partial;
         return new StarLifterTerminalPreview.View(observer.yaw(), observer.pitch(), observer.zoom(), observer.panX(), observer.panY(),
                 sync.ready() ? status.getFloat("heading") : StarLifterStructure.heading(machine.getFrontFacing()),
                 modelTick, observedRing, isolated, stellar, transport, StarLifterMotion.current(),
-                visual, modelRingTick, sceneTick, span,
+                visual, modelRingTick, modelGameTick, span,
                 StarLifterLight.current().exposure, exposure, scan, fieldOfView,
                 selectionOverride >= 0 ? selectionOverride : Mth.clamp(ringEmphasis.sample(now, reduced), 0, 1),
                 reduced || paused ? 1 : Mth.clamp((now - ringScanStart) / 820f, 0, 1),
@@ -1311,7 +1351,36 @@ public final class StarLifterTerminalView extends WidgetGroup {
     long workbenchPeakParallel() { return telemetry.peakParallel(); }
     boolean workbenchHasProgressSamples() { return telemetry.hasSamples(); }
     Vec3 workbenchFault(CompoundTag structure) { return faultPoint(structure); }
+    boolean captureBlocked() {
+        return sync.ready() && sync.group("status").getBoolean("formed") && sync.group("reserve").getBoolean("depleted");
+    }
+
     Component workbenchReason() {
+        if (!sync.ready() || !sync.group("status").getBoolean("formed")) return null;
+        var evolution = sync.group("evolution");
+        var reasons = new ArrayList<Component>();
+        if (captureBlocked()) reasons.add(StellarCaptureSupply.recoveryHint(sync.evolvedCapture()));
+        if (evolution.getBoolean("missingEnergyHatch")) reasons.add(t("recipe.missing_energy_hatch"));
+        if (evolution.getBoolean("missingFluidHatch")) reasons.add(t("recipe.missing_fluid_hatch"));
+        if (evolution.getBoolean("missingItemBus")) reasons.add(t("recipe.missing_item_bus"));
+        if (evolution.getBoolean("catalystMismatch")) reasons.add(t("recipe.catalyst_mismatch"));
+        if (reasons.isEmpty() && sync.group("status").getBoolean("work") && awaitingSettlement(evolution)) {
+            return switch (evolution.getString("limit")) {
+                case "input", "output", "energy", "reserve", "sequence", "budget", "capacity" ->
+                        evolution.getLong("parallel") == 0
+                                ? t("recipe.last_settlement_limit", Component.translatable("gt_shanhai.star_lifter.evolution.limit."
+                                        + evolution.getString("limit"))) : t("recipe.awaiting_settlement");
+                default -> t("recipe.awaiting_settlement");
+            };
+        }
+        if (!reasons.isEmpty()) {
+            var summary = Component.empty();
+            for (var reason : reasons) {
+                if (!summary.getSiblings().isEmpty()) summary.append("\n");
+                summary.append(reason);
+            }
+            return summary;
+        }
         var reason = sync.group("status").getString("reason");
         return reason.isEmpty() ? null : Component.Serializer.fromJson(reason);
     }
@@ -1341,17 +1410,23 @@ public final class StarLifterTerminalView extends WidgetGroup {
         if (stage == StarLifterLifecycle.Stage.EMERGENCY || stage == StarLifterLifecycle.Stage.OVERLOAD
                 || stage == StarLifterLifecycle.Stage.SHUTDOWN) return operationState(status);
         var evolution = sync.group("evolution");
-        if (evolution.contains("stage")) {
+        if (sync.evolvedCapture()) {
+            if (captureBlocked()) return t("capture.network_short");
             if (!status.getBoolean("work")) return t("state.stopped");
-            int current = evolution.getInt("progress");
             if (evolution.getBoolean("missingEnergyHatch") || evolution.getBoolean("missingFluidHatch")
-                    || evolution.getBoolean("missingItemBus") || current > 0 && current >= evolution.getInt("harvestDuration")) {
+                    || evolution.getBoolean("missingItemBus") || evolution.getBoolean("catalystMismatch")
+                    || awaitingSettlement(evolution)) {
                 return t("state.waiting");
             }
             return operationState(status);
         }
         return sync.group("reserve").getBoolean("depleted") ? t("state.depleted")
                 : !status.getBoolean("work") ? t("state.stopped") : operationState(status);
+    }
+
+    private static boolean awaitingSettlement(CompoundTag evolution) {
+        int duration = evolution.getInt("harvestDuration");
+        return duration > 0 && evolution.getInt("progress") >= duration;
     }
 
     boolean observationPaused() { return paused; }
@@ -1585,7 +1660,11 @@ public final class StarLifterTerminalView extends WidgetGroup {
         var anchor = new TooltipPositionResolver.Rect(getPosition().x + box.x, getPosition().y + box.y, box.w, box.h);
         var binding = ShanhaiKeyMappings.TOOLTIP_VALUE_DETAILS;
         Component key = binding == null || binding.isUnbound() ? null : binding.getTranslatedKeyMessage();
-        var material = ShanhaiTooltips.material(tip.type, TooltipSurface.NEUTRAL_ACCENT, graphics.guiWidth(), graphics.guiHeight());
+        var series = com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltipCatalog.STELLAR;
+        var style = com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltipCatalog.style(series);
+        var material = ShanhaiUiClientConfig.SERIES_TOOLTIP.settings().themed()
+                ? com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltips.material(style, tip.type, graphics.guiWidth(), graphics.guiHeight())
+                : ShanhaiTooltips.material(tip.type, TooltipSurface.NEUTRAL_ACCENT, graphics.guiWidth(), graphics.guiHeight());
         var obstacles = new ArrayList<>(ShanhaiTooltips.exclusions(client.screen, graphics.guiWidth(), graphics.guiHeight()));
         obstacles.add(new TooltipPositionResolver.Rect(mouseX, mouseY, 1, 1));
         try (var profile = StarLifterTerminalPreview.profile("Tooltip")) {
@@ -1606,8 +1685,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
         Hit info = tooltip != null && tooltip.box.contains(x, y) ? tooltip : null;
         if (hovered < 0 || page >= RESEARCH && info != null) return info;
         var action = actions.get(hovered);
-        Component text = page == 1 && chartSupply && action.text.equals(t("capture.pay")) ? t("capture.confirm") : action.text;
-        if (action.feedback != null) text = action.feedback;
+        Component text = action.feedback == null ? action.text : action.feedback;
         return new Hit(action.box, text, action.enabled ? TooltipTypes.ACTION : TooltipTypes.STATUS);
     }
 
@@ -1800,6 +1878,11 @@ public final class StarLifterTerminalView extends WidgetGroup {
         if (binding != null && binding.isActiveAndMatches(InputConstants.getKey(key, scan))
                 && openExactValue(pointerX, pointerY)) return true;
         if (page == RESEARCH && researchCanvas.key(key, scan, modifiers)) return true;
+        if (page == CAPTURE_SUPPLY && key == GLFW.GLFW_KEY_ESCAPE) {
+            closeCaptureSupply();
+            CLOSE.play();
+            return true;
+        }
         if (page == LEGACY && key == GLFW.GLFW_KEY_ESCAPE && evolutionPages.skipLegacy()) return true;
         if (key == GLFW.GLFW_KEY_ESCAPE && evolutionPages.skipPromotion(now)) return true;
         if (key == GLFW.GLFW_KEY_ESCAPE && cameraMenu) {
@@ -1994,10 +2077,9 @@ public final class StarLifterTerminalView extends WidgetGroup {
     }
 
     private void reasonTooltip(Box box) {
-        var status = sync.group("status");
         box = box.translate(actionShift, 0);
-        if (!outgoing && tooltip == null && status.contains("reason") && box.contains(pointerX, pointerY)) {
-            var reason = Component.Serializer.fromJson(status.getString("reason"));
+        if (!outgoing && tooltip == null && box.contains(pointerX, pointerY)) {
+            var reason = workbenchReason();
             if (reason != null) tooltip = new Hit(box, reason, TooltipTypes.DIAGNOSTIC);
         }
     }
@@ -2055,11 +2137,11 @@ public final class StarLifterTerminalView extends WidgetGroup {
 
     private void command(Box box, String icon, Component label, boolean selected,
                          StarLifterTerminalSync.Command command, boolean available) {
-        command(box, icon, label, selected, command, available, null);
+        command(box, icon, label, selected, command, available, null, null);
     }
 
     private void command(Box box, String icon, Component label, boolean selected,
-                         StarLifterTerminalSync.Command command, boolean available, CompoundTag quote) {
+                         StarLifterTerminalSync.Command command, boolean available, CompoundTag quote, Component detail) {
         if (outgoing) return;
         var response = sync.response(command);
         boolean pending = response != null && response.pending();
@@ -2067,12 +2149,12 @@ public final class StarLifterTerminalView extends WidgetGroup {
         boolean readOnly = sync.ready() && (command == WORK || command == SHOW) && !sync.controlsAllowed();
         boolean enabled = available && sync.ready() && !pending && !readOnly;
         int color = readOnly ? MUTED : response == null ? CYAN : pending ? GOLD : response.successful() ? CYAN : ALERT;
-        Component hint = readOnly ? t("action.read_only") : status;
+        Component hint = detail != null ? detail : readOnly ? t("action.read_only") : status;
         if (!sync.ready()) hint = t("sync");
         else if (!available && hint == null) hint = fullObservationStatus();
         else if (command == WORK && hint == null) hint = Component.translatable(selected
                 ? "gt_shanhai.tooltip.action.pause" : "gt_shanhai.tooltip.action.resume");
-        actions.add(new Action(box.translate(actionShift, 0), anchor(box), icon, status == null ? label : status, color, selected,
+        actions.add(new Action(box.translate(actionShift, 0), anchor(box), icon, quote != null || status == null ? label : status, color, selected,
                 enabled && opacity >= .20f, opacity, hint, null, () -> {
                     if (quote == null ? sync.submit(command, !selected) : sync.reactivate(quote)) SUBMIT.play();
                 }, pending, quote != null));

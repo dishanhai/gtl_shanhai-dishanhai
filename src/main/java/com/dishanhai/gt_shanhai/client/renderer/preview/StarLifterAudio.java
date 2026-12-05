@@ -48,11 +48,11 @@ public final class StarLifterAudio {
         return SoundEvent.createVariableRangeEvent(new ResourceLocation(GTDishanhaiMod.MOD_ID, "star_lifter." + cue));
     }
 
-    static void onSnapshot(Minecraft game, List<StarLifterInstallation> before, List<StarLifterInstallation> after) {
-        if (before == null || game.player == null) return; // Initial world sync is not an operating transition.
+    static void onSnapshot(Minecraft game, StarLifterTopologyIndex before, List<StarLifterInstallation> after) {
+        if (game.player == null) return; // Initial world sync is not an operating transition.
         for (var next : after) {
             if (!next.isController()) continue;
-            var prior = before.stream().filter(old -> old.name().equals(next.name())).findFirst().orElse(null);
+            var prior = before.find(next.name());
             if (prior != null && prior.startTick() == next.startTick()) onVisual(game, next, prior.visual());
         }
     }

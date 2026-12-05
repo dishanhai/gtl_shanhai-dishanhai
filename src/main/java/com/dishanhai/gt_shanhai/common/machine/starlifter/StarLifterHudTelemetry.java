@@ -193,6 +193,12 @@ public final class StarLifterHudTelemetry {
             return snapshot;
         }
 
+        if (!StellarEvolutionSavedData.get(level.getServer()).available()) {
+            var snapshot = unavailable(pos, incarnation, State.DATA_UNAVAILABLE, null,
+                    Component.translatable(StarLifterTerminal.TEXT + "action.ledger_unavailable"));
+            SAMPLES.put(machine, new Sample(level.getGameTime(), snapshot));
+            return snapshot;
+        }
         var site = machine.evolution().site(level);
         if (site != null) {
             var snapshot = sampleEvolution(level, machine, site, incarnation);
@@ -217,11 +223,10 @@ public final class StarLifterHudTelemetry {
         if (previous != null && previous.tick == tick && previous.snapshot.state == state
                 && previous.snapshot.visuals == visuals) return previous.snapshot;
 
-        Component reason = null;
-        if (state == State.FAULT) {
+        Component reason = depleted ? StellarCaptureSupply.recoveryHint(false) : null;
+        if (!depleted && state == State.FAULT) {
             var hints = logic.getFancyTooltip();
-            reason = depleted ? Component.translatable(StarLifterTerminal.TEXT + "capture.depleted")
-                    : hints.isEmpty() ? null : hints.get(0);
+            if (!hints.isEmpty()) reason = hints.get(0);
         }
         var energy = machine.getEnergyContainer();
         var origin = logic.getLastOriginRecipe();
@@ -259,8 +264,7 @@ public final class StarLifterHudTelemetry {
         long parallels = active == null ? 0 : active.parallels();
         var energy = machine.getEnergyContainer();
         var links = StellarResonanceLinks.get(level.getServer()).endpoint(level, pos, true);
-        Component reason = mode == StarLifterVisualState.Mode.DEPLETED
-                ? Component.translatable(StarLifterTerminal.TEXT + "capture.depleted") : null;
+        Component reason = mode == StarLifterVisualState.Mode.DEPLETED ? StellarCaptureSupply.recoveryHint(true) : null;
         return new Snapshot(pos, incarnation, state, visuals, links.resonant(),
                 StellarBatchLedger.capacity(reserve.remaining(), BigInteger.ONE),
                 StellarBatchLedger.capacity(reserve.original(), BigInteger.ONE),

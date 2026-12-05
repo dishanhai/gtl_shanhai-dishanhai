@@ -3,13 +3,18 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter
 import com.google.gson.JsonParser
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.UUID
 
 class StellarOrientationTest {
+    private fun defaultCourse() = javaClass.getResourceAsStream("/assets/gt_shanhai/stellar_orientation/course.json")!!
+        .bufferedReader().use { StellarOrientation.Course.parse(listOf(JsonParser.parseReader(it).asJsonObject)) }
+
     @Test
     fun defaultCourseCoversTenChaptersAndQuickCourseCanReachPracticum() {
-        val course = javaClass.getResourceAsStream("/assets/gt_shanhai/stellar_orientation/course.json")!!
-            .bufferedReader().use { StellarOrientation.Course.parse(listOf(JsonParser.parseReader(it).asJsonObject)) }
+        val course = defaultCourse()
         assertEquals((1..10).toList(), course.steps.map(StellarOrientation.Step::chapter).distinct())
         val progress = StellarOrientation.Progress().apply { quick = true }
         val completed = mutableListOf<String>()
@@ -20,6 +25,44 @@ class StellarOrientationTest {
         }
         assertEquals(listOf("induction", "structure", "research", "graph", "diagnosis", "practicum"), completed)
         assertTrue(progress.skipped.isEmpty())
+    }
+
+    @Test
+    fun skippedRequiredLessonCanBeCompletedFromChapterOrFullCourse() {
+        val course = defaultCourse()
+        val certification = course.byId.getValue("certification")
+        val progress = StellarOrientation.Progress().apply {
+            completed.addAll(course.byId.keys - certification.id)
+        }
+        assertNull(progress.complete(certification, course, skip = true))
+        assertEquals(0L, progress.graduatedAt)
+        val chapter = course.chapters.getValue(certification.chapter)
+        assertEquals(certification, progress.chapterStep(chapter, course))
+        assertNull(progress.begin(course, true) { false })
+        assertTrue(certification.id in progress.skipped)
+        assertEquals(certification, progress.begin(course, false) { false })
+        assertNull(progress.complete(certification, course, skip = false))
+        assertFalse(certification.id in progress.skipped)
+        assertTrue(progress.graduatedAt > 0)
+    }
+
+    @Test
+    fun unreadableOrientationProgressKeepsTheExistingFile(@TempDir directory: Path) {
+        val account = UUID.randomUUID()
+        val file = directory.resolve("$account.dat")
+        val old = byteArrayOf(1, 2, 3, 4)
+        Files.write(file, old)
+
+        val guide = StellarOrientation(account, directory)
+        assertTrue(guide.loadFailed)
+        guide.pin(UUID.randomUUID(), 2)
+        guide.disableWelcome()
+        assertArrayEquals(old, Files.readAllBytes(file))
+
+        val fresh = UUID.randomUUID()
+        val device = UUID.randomUUID()
+        StellarOrientation(fresh, directory).pin(device, 2)
+        assertEquals(2, StellarOrientation(fresh, directory).progress.targets.getValue(device))
     }
 
     @Test

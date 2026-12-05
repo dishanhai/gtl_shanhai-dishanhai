@@ -199,18 +199,30 @@ internal class StellarEvolutionPages(private val sync: StarLifterTerminalSync, p
         host.button(9, 49, 146, 11, label("network.selected", starIndex + 1, stars.size, label("network.type.$type")),
             if (star.getBoolean("available")) CYAN else ALERT, false, true) { starIndex = (starIndex + 1) % stars.size }
         val connected = if (data.contains("connected")) data.getInt("connected") else stars.size
-        host.button(158, 49, 109, 11, label("network.connections", connected, data.getInt("connections")),
+        val reserveCost = StellarTerminalPresentation.reserveCostLabel(data)
+        val connectionsWidth = if (reserveCost == null) 109 else 69
+        val connectionsKey = if (reserveCost == null) "network.connections" else "network.connections_compact"
+        host.button(158, 49, connectionsWidth, 11, label(connectionsKey, connected, data.getInt("connections")),
             CYAN, false, true) { Minecraft.getInstance().keyboardHandler.clipboard = id }
+        if (reserveCost != null) {
+            host.line(g, label("network.reserve_cost"), 228, 51, 38, GOLD)
+            if (mx in 228..266 && my in 49..59) {
+                host.tooltip(228, 49, 39, 11, StellarTerminalPresentation.reserveCostDetail(data))
+            }
+        }
         val details = listOf("original", "remaining", "extracted", "accessible")
         for ((index, key) in details.withIndex()) {
             val amount = star.getString(key)
             val top = 62 + index * 10
-            val text = label("network.$key", abbreviated(amount))
+            val text = if (key == "accessible") StellarTerminalPresentation.networkAccessible(star, abbreviated(amount))
+                else label("network.$key", abbreviated(amount))
             host.button(9, top, 146, 9, text, if (index == 3) GOLD else MUTED, false, true) {
                 Minecraft.getInstance().keyboardHandler.clipboard = amount
             }
             if (mx in 9..154 && my in top until top + 9) {
-                host.tooltip(9, top, 146, 9, label("network.$key", amount))
+                val detail = if (key == "accessible") StellarTerminalPresentation.networkAccessibleDetail(star)
+                    else label("network.$key", amount)
+                host.tooltip(9, top, 146, 9, detail)
             }
         }
         val layers = star.getList("layers", Tag.TAG_COMPOUND.toInt())
@@ -233,7 +245,9 @@ internal class StellarEvolutionPages(private val sync: StarLifterTerminalSync, p
         val priority = StellarStarPriority.parse(data.getString("priority")) ?: StellarStarPriority.BALANCED
         val next = StellarStarPriority.entries[(priority.ordinal + 1) % StellarStarPriority.entries.size]
         submit(9, 101, 146, label("network.priority.${priority.id()}"), EVOLUTION_PRIORITY, status.getBoolean("canManage"), next.id())
-        if (mx in 158..266 && my in 49..59) host.tooltip(158, 49, 109, 11, Component.literal(id))
+        if (mx in 158 until 158 + connectionsWidth && my in 49..59) {
+            host.tooltip(158, 49, connectionsWidth, 11, Component.literal(id))
+        }
         if (mx in 159..266 && my in 86..95) {
             host.tooltip(159, 86, 108, 10, label("network.buffer", data.getInt("outputKeys"), data.getString("outputUnits")))
         }

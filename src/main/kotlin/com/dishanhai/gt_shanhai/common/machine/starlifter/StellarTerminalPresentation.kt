@@ -1,7 +1,12 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.Tag
+import net.minecraft.network.chat.Component
+import java.math.BigDecimal
 import java.math.BigInteger
+import java.util.Locale
 
 /** Palette and client-side history for the live observation terminal. */
 internal object StellarTerminalPresentation {
@@ -34,6 +39,51 @@ internal object StellarTerminalPresentation {
     fun compact(value: BigInteger): String = StellarResearchTerminalNumbers.display(
         value, StellarResearchTerminalNumbers.Notation.AUTO
     )
+
+    @JvmStatic
+    fun networkAccessible(star: CompoundTag, displayAmount: String): Component {
+        if (!star.getBoolean("available")) return networkText("unavailable_target")
+        val exhausted = star.getString("accessible") == "0" && star.getString("remaining") != "0"
+        return networkText(if (exhausted) "open_layers_exhausted" else "accessible", displayAmount)
+    }
+
+    @JvmStatic
+    fun networkAccessibleDetail(star: CompoundTag): Component {
+        val accessible = star.getString("accessible")
+        if (!star.getBoolean("available")) return networkText("unavailable_target")
+        val locked = star.getString("remaining").toBigInteger() - accessible.toBigInteger()
+        return if (locked.signum() > 0) networkText("accessible_detail", accessible, locked.toString())
+            else networkText("accessible", accessible)
+    }
+
+    fun reserveCostLabel(network: CompoundTag): Component? {
+        if (!network.contains("reserveCostBands", Tag.TAG_LIST.toInt())) return null
+        return if (network.contains("theoreticalReserveCostPercent"))
+            networkText("reserve_cost_theoretical", reserveMultiplier(network.getInt("theoreticalReserveCostPercent")))
+        else networkText("reserve_cost")
+    }
+
+    @JvmStatic
+    fun reserveCostDetail(network: CompoundTag): Component {
+        val text = networkText("reserve_cost_rule")
+        if (network.contains("theoreticalReserveCostPercent")) {
+            text.append("\n").append(networkText("reserve_cost_at_theoretical",
+                String.format(Locale.ROOT, "%,d", network.getLong("theoreticalParallel")),
+                reserveMultiplier(network.getInt("theoreticalReserveCostPercent"))))
+        }
+        val bands = network.getList("reserveCostBands", Tag.TAG_COMPOUND.toInt())
+        for (index in bands.indices) {
+            val band = bands.getCompound(index)
+            val minimum = String.format(Locale.ROOT, "%,d", band.getLong("minimum"))
+            text.append("\n").append(networkText("reserve_cost_band", minimum, reserveMultiplier(band.getInt("percent"))))
+        }
+        return text
+    }
+
+    private fun reserveMultiplier(percent: Int): String = BigDecimal.valueOf(percent.toLong(), 2).stripTrailingZeros().toPlainString()
+
+    private fun networkText(key: String, vararg args: Any) =
+        Component.translatable(StarLifterTerminal.TEXT + "evolution.network." + key, *args)
 }
 
 internal class StellarTerminalHistory {

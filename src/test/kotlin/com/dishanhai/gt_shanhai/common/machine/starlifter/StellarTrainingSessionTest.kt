@@ -18,6 +18,25 @@ class StellarTrainingSessionTest {
     private val protocol get() = rules.stages()[1].prerequisite()
 
     @Test
+    fun `working ticks mark unsaved progress before settlement`() {
+        val session = StellarTrainingSession(rules, scenario)
+        val events = mutableListOf<StellarTrainingEvent>()
+        session.onEvent = { events += it }
+        assertTrue(session.setWorking(true))
+        events.clear()
+        val before = session.checkpointRevision
+
+        repeat(3) { session.tick() }
+
+        assertTrue(session.checkpointRevision > before)
+        assertTrue(events.isEmpty())
+        assertEquals(48, session.group("evolution").getInt("progress"))
+        val restored = session.restoreReplay(session.checkpoint())
+        assertEquals(48, restored.group("evolution").getInt("progress"))
+        assertNull(restored.lastBatch)
+    }
+
+    @Test
     fun `restoring construction checkpoint preserves paid materials and the redo receipt`() {
         val layout = scenario.copy(faults = 1, faultTypes = setOf(StellarTrainingFault.WRONG_TYPE))
         val session = StellarTrainingSession(rules, layout)

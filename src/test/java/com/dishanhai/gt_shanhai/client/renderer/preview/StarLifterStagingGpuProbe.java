@@ -31,10 +31,13 @@ import java.util.function.Consumer;
 
 import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL15.*;
+import static org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER;
+import static org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER_BINDING;
 import static org.lwjgl.opengl.GL30.*;
 import static org.lwjgl.opengl.GL33.*;
 
 public final class StarLifterStagingGpuProbe {
+    private static final Path REPORTS = Path.of(System.getProperty("starLifter.staging.report", "build/reports/star-lifter-sers"));
     private static int atlasId, spritesId;
     private StarLifterStagingGpuProbe() {}
 
@@ -65,7 +68,7 @@ public final class StarLifterStagingGpuProbe {
     private static void verifySersPasses() throws IOException {
         com.dishanhai.gt_shanhai.testutil.VanillaTestBootstrap.initialize();
         var shaders = new ArrayList<Pair<ShaderInstance, Consumer<ShaderInstance>>>();
-        Path reports = Files.createDirectories(Path.of("build/reports/star-lifter-sers"));
+        Path reports = Files.createDirectories(REPORTS);
         try (var pack = new PathPackResources("SERS GPU probe", Path.of("."), true)) {
             var event = new RegisterShadersEvent(id -> {
                 String path = "assets/" + id.getNamespace() + "/" + id.getPath();
@@ -226,9 +229,17 @@ public final class StarLifterStagingGpuProbe {
         glClearColor(.8f, .1f, .11f, 1);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         RenderSystem.disableScissor();
-        Path reports = Path.of("build/reports/star-lifter-sers");
+        Path reports = REPORTS;
         writeCapture(target, reports.resolve("lens-source.png"));
-        require(StarLifterRefraction.draw(target, camera, projection, heading, activity, 1), "bounded lens draw");
+        glColorMask(false, true, false, true);
+        try {
+            require(StarLifterRefraction.draw(target, camera, projection, heading, activity, 1), "bounded lens draw");
+            int[] mask = new int[4];
+            glGetIntegerv(GL_COLOR_WRITEMASK, mask);
+            require(Arrays.equals(mask, new int[]{0, 1, 0, 1}), "lens draw restored the caller color mask");
+        } finally {
+            glColorMask(true, true, true, true);
+        }
         writeCapture(target, reports.resolve("lens.png"));
         int protectedX = target.width / 2 + 70, protectedY = target.height / 2;
         var before = ImageIO.read(reports.resolve("lens-source.png").toFile());
@@ -236,6 +247,22 @@ public final class StarLifterStagingGpuProbe {
         require(before.getRGB(protectedX, protectedY) == after.getRGB(protectedX, protectedY), "opaque foreground pixel is protected");
         require(before.getRGB(8, 8) == after.getRGB(8, 8), "pixels outside the compact lens are unchanged");
         require(Files.mismatch(reports.resolve("lens-source.png"), reports.resolve("lens.png")) >= 0, "background was deflected");
+
+        var unsupported = new TextureTarget(target.width, target.height, true, false);
+        try {
+            RenderSystem.bindTexture(unsupported.getColorTextureId());
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, unsupported.width, unsupported.height, 0, GL_RGB, GL_UNSIGNED_BYTE, 0L);
+            unsupported.bindWrite(true);
+            glColorMask(true, false, false, true);
+            require(!StarLifterRefraction.draw(unsupported, camera, projection, heading, activity, 1), "lens declined an unsupported source color format");
+            int[] mask = new int[4];
+            glGetIntegerv(GL_COLOR_WRITEMASK, mask);
+            require(Arrays.equals(mask, new int[]{1, 0, 0, 1}), "failed lens capture restored the caller color mask");
+        } finally {
+            glColorMask(true, true, true, true);
+            unsupported.destroyBuffers();
+            target.bindWrite(true);
+        }
     }
 
     private static void writeCapture(TextureTarget target, Path path) throws IOException {
@@ -256,14 +283,18 @@ public final class StarLifterStagingGpuProbe {
 
     private static void verifyRefractionCapture() {
         var target = new TextureTarget(32, 32, true, false);
+        int unpack = glGenBuffers();
         try (var stack = MemoryStack.stackPush()) {
             target.bindWrite(true);
             glClearColor(.2f, .4f, .6f, 1f);
             glClearDepth(.38);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             int priorRead = glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpack);
+            glBufferData(GL_PIXEL_UNPACK_BUFFER, 4, GL_STREAM_DRAW);
             int cropped = StarLifterRefraction.capture(target, 2, 3, 20, 24);
             require(cropped != 0, "refraction capture target");
+            require(glGetInteger(GL_PIXEL_UNPACK_BUFFER_BINDING) == unpack, "restored caller unpack buffer");
             require(glGetInteger(GL_READ_FRAMEBUFFER_BINDING) == priorRead, "restored read target");
             require(glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING) == target.frameBufferId, "restored world target");
             GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, cropped);
@@ -275,6 +306,8 @@ public final class StarLifterStagingGpuProbe {
             require(Math.abs(depth.get(0) - .38f) < .001, "copied scene depth");
             require(glGetError() == GL_NO_ERROR, "OpenGL capture");
         } finally {
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+            glDeleteBuffers(unpack);
             GlStateManager._glBindFramebuffer(GL_FRAMEBUFFER, 0);
             StarLifterRefraction.release();
             target.destroyBuffers();

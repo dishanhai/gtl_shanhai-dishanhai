@@ -341,6 +341,25 @@
                     'the shared graph uses simulated acknowledgement text only inside training')
                 screenShot('stellar-training-center-research-replay.png')
                 if (!click('dismiss')) return
+                step = 60
+                after = now + delay
+                return
+            } else if (step === 60) {
+                method(desk, 'openGraph', 1).invoke(desk, '')
+            } else if (step === 61) {
+                var trainingGraph = field(desk, 'graph')
+                if (!trainingGraph || String(field(trainingGraph, 'inputReady')) !== 'true') return
+                var search = method(field(trainingGraph, 'canvas'), 'getSearch', 0).invoke(field(trainingGraph, 'canvas'))
+                workspace.key(70, 0, 2) // Ctrl+F
+                check(search.isFocused(), 'training tree received keyboard focus through the terminal')
+                workspace.key(256, 0, 0) // Escape
+                check(!search.isFocused() && String(field(desk, 'page')) === 'TREE',
+                    'Escape dismissed the search focus before leaving the training tree')
+                check(trainingGraph.applyTrainingCue('graph_exit', '') && String(field(desk, 'page')) === 'TERMINAL',
+                    'the training exit cue returned to its simulation desk')
+                step = 29
+                after = now + delay
+                return
             } else if (step === 29) {
                 if (!click('leave')) return
             } else if (step === 30) {

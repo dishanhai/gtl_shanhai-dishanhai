@@ -64,10 +64,18 @@ internal class StellarResearchCanvas {
         private set
     val camera = StellarResearchCamera()
     private val renderer = StellarResearchGraphRenderer()
+    private var searchSuggestions = false
+    private var searchCache: Triple<StellarResearchGraph, Language, String>? = null
+    private var searchMatches = emptyList<StellarResearchGraph.Node>()
+    var searchChoice = 0
+        private set
     private val search by lazy {
         EditBox(Minecraft.getInstance().font, 8, 47, 104, 12, label("search")).apply {
             setMaxLength(64)
-            setResponder(::find)
+            setResponder { query ->
+                searchChoice = 0
+                if (!searchSuggestions) find(query)
+            }
         }
     }
     var view = previewArea(114)
@@ -476,6 +484,7 @@ internal class StellarResearchCanvas {
     }
 
     fun setSearch(x: Int, y: Int, width: Int, framed: Boolean = true) {
+        searchSuggestions = !framed
         search.x = x
         search.y = y
         search.width = width
@@ -569,6 +578,33 @@ internal class StellarResearchCanvas {
     }
 
     fun searchText(): String = search.value
+
+    fun searching() = searchSuggestions && search.isFocused && search.value.isNotBlank()
+
+    fun searchChoices(): List<StellarResearchGraph.Node> {
+        if (!searchSuggestions || !search.isFocused || search.value.isBlank()) return emptyList()
+        val query = search.value.trim().lowercase(Locale.ROOT)
+        val key = Triple(graph, Language.getInstance(), query)
+        if (searchCache != key) {
+            searchCache = key
+            searchMatches = graph.nodes.mapNotNull { node ->
+                val alias = if (node.id == "stellar_core_matrix") label("search_alias.stellar_core_matrix").string else ""
+                StellarResearchGuidance.matchScore(query, node.id, name(node.id).string, alias)?.let { it to node }
+            }.sortedWith(compareBy({ it.first }, { it.second.id })).take(6).map { it.second }
+            searchChoice = 0
+        }
+        return searchMatches
+    }
+
+    fun moveSearchChoice(delta: Int) {
+        val count = searchChoices().size
+        if (count > 0) searchChoice = Math.floorMod(searchChoice + delta, count)
+    }
+
+    fun finishSearch() {
+        search.isFocused = false
+        search.value = ""
+    }
 
     fun typed(codePoint: Char, modifiers: Int) = search.isFocused && search.charTyped(codePoint, modifiers)
 

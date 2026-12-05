@@ -23,16 +23,20 @@ import static org.lwjgl.opengl.GL13.GL_TEXTURE0;
 import static org.lwjgl.opengl.GL14.GL_DEPTH_COMPONENT16;
 import static org.lwjgl.opengl.GL14.GL_DEPTH_COMPONENT24;
 import static org.lwjgl.opengl.GL14.GL_DEPTH_COMPONENT32;
+import static org.lwjgl.opengl.GL15.glBindBuffer;
+import static org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER;
+import static org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER_BINDING;
 import static org.lwjgl.opengl.GL30.*;
 
 /** A bounded color/depth snapshot of the current world target, shared by visible installations. */
-final class StarLifterRefraction {
+public final class StarLifterRefraction {
     private static final int MAX_SIDE = 1024;
     private static final Matrix4f IDENTITY = new Matrix4f();
     private static final Vector4f PROJECTED = new Vector4f();
     private static final Matrix4f VIEW = new Matrix4f(), NODE_FRAME = new Matrix4f();
     private static final Quaternionf ROTATION = new Quaternionf();
     private static final String[] NODE_UNIFORMS = {"Node0", "Node1", "Node2", "Node3"};
+    private static final int[] COLOR_MASK = new int[4];
     private static ShaderInstance shader;
     private static VertexBuffer quad;
     private static int framebuffer, color, depth, width, height, sourceDepth = -1, depthFormat;
@@ -80,6 +84,7 @@ final class StarLifterRefraction {
         int unit = glGetInteger(GL_ACTIVE_TEXTURE);
         boolean depthTest = glIsEnabled(GL_DEPTH_TEST), depthWrite = glGetBoolean(GL_DEPTH_WRITEMASK);
         boolean blend = glIsEnabled(GL_BLEND);
+        glGetIntegerv(GL_COLOR_WRITEMASK, COLOR_MASK);
         RenderSystem.activeTexture(GL_TEXTURE0);
         int previousColor = glGetInteger(GL_TEXTURE_BINDING_2D);
         RenderSystem.activeTexture(GL_TEXTURE0 + 1);
@@ -121,14 +126,14 @@ final class StarLifterRefraction {
             RenderSystem.disableBlend();
             RenderSystem.disableDepthTest();
             RenderSystem.depthMask(false);
-            RenderSystem.colorMask(true, true, true, false);
+            glColorMask(true, true, true, false);
             quad.bind();
             quad.drawWithShader(IDENTITY, IDENTITY, shader);
             StarLifterProfile.draw(profile, 1, 4, 0);
             return true;
         } finally {
             VertexBuffer.unbind();
-            RenderSystem.colorMask(true, true, true, true);
+            glColorMask(COLOR_MASK[0] != 0, COLOR_MASK[1] != 0, COLOR_MASK[2] != 0, COLOR_MASK[3] != 0);
             RenderSystem.depthMask(depthWrite);
             if (depthTest) RenderSystem.enableDepthTest();
             if (blend) RenderSystem.enableBlend();
@@ -141,19 +146,77 @@ final class StarLifterRefraction {
     }
 
     static int capture(RenderTarget target, int left, int bottom, int right, int top) {
+        return capture(target, left, bottom, right, top, right - left, top - bottom);
+    }
+
+    /** Copies the current world color and depth into a shared, bounded pair of textures. */
+    public static boolean sampleRegion(RenderTarget target, int left, int bottom, int right, int top,
+                                       ShaderInstance consumer) {
+        return sampleRegion(target, left, bottom, right, top, consumer, true);
+    }
+
+    public static boolean sampleDepthRegion(RenderTarget target, int left, int bottom, int right, int top,
+                                            ShaderInstance consumer) {
+        return sampleRegion(target, left, bottom, right, top, consumer, false);
+    }
+
+    public static boolean sampleDepthRegion(RenderTarget target, int left, int bottom, int right, int top,
+                                            ShaderInstance consumer, ShaderInstance... additional) {
+        return sampleRegion(target, left, bottom, right, top, consumer, false, additional);
+    }
+
+    private static boolean sampleRegion(RenderTarget target, int left, int bottom, int right, int top,
+                                        ShaderInstance consumer, boolean copyColor, ShaderInstance... additional) {
+        if (target.getDepthTextureId() <= 0 || target.frameBufferId != glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING)
+                || glGetInteger(GL_SAMPLES) > 1 || glIsEnabled(GL_SCISSOR_TEST)) return false;
+        int regionWidth = right - left, regionHeight = top - bottom;
+        if (regionWidth < 2 || regionHeight < 2) return false;
+        float scale = Math.min(1f, MAX_SIDE / (float) Math.max(regionWidth, regionHeight));
+        int textureWidth = Math.max(1, Math.round(regionWidth * scale));
+        int textureHeight = Math.max(1, Math.round(regionHeight * scale));
+        if (capture(target, left, bottom, right, top, textureWidth, textureHeight, copyColor) == 0) return false;
+        if (copyColor) consumer.setSampler("SceneColor", color);
+        bindDepth(consumer, left, bottom, regionWidth, regionHeight, textureWidth, textureHeight);
+        for (ShaderInstance shader : additional) {
+            if (shader != null) bindDepth(shader, left, bottom, regionWidth, regionHeight, textureWidth, textureHeight);
+        }
+        return true;
+    }
+
+    private static void bindDepth(ShaderInstance consumer, int left, int bottom, int regionWidth, int regionHeight,
+                                  int textureWidth, int textureHeight) {
+        consumer.setSampler("SceneDepth", depth);
+        consumer.safeGetUniform("CopyRect").set((float) left, (float) bottom, (float) regionWidth, (float) regionHeight);
+        consumer.safeGetUniform("CopyUv").set(textureWidth / (float) width, textureHeight / (float) height);
+    }
+
+    private static int capture(RenderTarget target, int left, int bottom, int right, int top,
+                               int copyWidth, int copyHeight) {
+        return capture(target, left, bottom, right, top, copyWidth, copyHeight, true);
+    }
+
+    private static int capture(RenderTarget target, int left, int bottom, int right, int top,
+                               int copyWidth, int copyHeight, boolean copyColor) {
         int read = glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
         int draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
-        int copyWidth = right - left, copyHeight = top - bottom;
         try {
             int source = target.getDepthTextureId();
             if (sourceDepth != source || width < copyWidth || height < copyHeight) {
-                resize(source, target.getColorTextureId(), copyWidth, copyHeight);
+                int texture = glGetInteger(GL_TEXTURE_BINDING_2D);
+                int unpack = glGetInteger(GL_PIXEL_UNPACK_BUFFER_BINDING);
+                try {
+                    if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+                    resize(source, target.getColorTextureId(), copyWidth, copyHeight);
+                } finally {
+                    RenderSystem.bindTexture(texture);
+                    if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpack);
+                }
             }
             if (!complete) return 0;
             GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, target.frameBufferId);
             GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
             glBlitFramebuffer(left, bottom, right, top, 0, 0, copyWidth, copyHeight,
-                    GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+                    (copyColor ? GL_COLOR_BUFFER_BIT : 0) | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
             return framebuffer;
         } finally {
             GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw);

@@ -190,6 +190,7 @@ public final class StarLifterRenderer {
         RADII.clear();
         debugOverrides = StellarRadiusController.Overrides.DEFAULT;
         CoronaInspector.reset();
+        StarLifterBlockModels.clearPendingSnapshots();
         StarLifterWorld.clearClient();
         StarLifterTerminalPreview.closeFrame();
         StarLifterProfile.finish();

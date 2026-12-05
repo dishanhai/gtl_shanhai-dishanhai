@@ -35,6 +35,8 @@ import java.awt.geom.Path2D
 import java.awt.geom.PathIterator
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.util.Optional
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
@@ -45,7 +47,7 @@ import org.w3c.dom.Element
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = [Dist.CLIENT], bus = Mod.EventBusSubscriber.Bus.MOD)
 internal object StellarResearchVectors {
     private data class Sheet(val file: String, val columns: Int, val ratio: Int, val widths: List<Int>)
-    private data class Upload(val id: ResourceLocation, val pixels: NativeImage)
+    private data class Upload(val width: Int, val image: BufferedImage)
     private data class Displacement(val x: Double, val y: Double, val stretch: Double) {
         companion object {
             val NONE = Displacement(0.0, 0.0, 0.0)
@@ -61,6 +63,50 @@ internal object StellarResearchVectors {
                               val mark: Map<String, List<Stroke>>, val flow: ByteArray?, val calibration: ByteArray?)
     private val icons = Sheet("research_icons", 8, 1, listOf(32, 64, 128, 256))
     private val drawings = Sheet("research_schematics", 4, 2, listOf(256, 512, 1024))
+    internal class AtlasSlots {
+        var current = 0
+            private set
+        private var live = emptyList<ResourceLocation>()
+
+        fun replace(release: (ResourceLocation) -> Unit, upload: (Int, (ResourceLocation) -> Unit) -> Unit) {
+            val next = 1 - current
+            val staged = mutableListOf<ResourceLocation>()
+            try {
+                upload(next) { staged.add(it) }
+            } catch (failure: Throwable) {
+                staged.forEach(release)
+                throw failure
+            }
+            val previous = live
+            live = staged
+            current = next
+            previous.forEach(release)
+        }
+    }
+    private val atlasSlots = AtlasSlots()
+    private const val SVG_LIMIT = 256 * 1024
+    private const val INDEX_LIMIT = 16 * 1024
+
+    internal fun bounded(stream: InputStream, limit: Int): ByteArray =
+        stream.readNBytes(limit + 1).also {
+            if (it.size > limit) throw IOException("Research vector resource exceeds $limit bytes")
+        }
+
+    internal fun atlasRows(ids: List<String>, columns: Int, ratio: Int, widths: List<Int>): Int {
+        if (ids.isEmpty() || ids.any { it.isBlank() || it.length > 128 } || ids.toSet().size != ids.size)
+            throw IOException("Invalid research vector index")
+        val rows = (ids.size.toLong() + columns - 1) / columns
+        var pixels = 0L
+        for (tile in widths) {
+            val width = columns.toLong() * tile
+            val height = rows * (tile / ratio)
+            if (width > 4096 || height > 4096) throw IOException("Research atlas exceeds 4096 pixels per side")
+            pixels += width * height
+        }
+        if (pixels > 20L * 1024 * 1024) throw IOException("Research atlas exceeds its total pixel budget")
+        return rows.toInt()
+    }
+
     private var iconIds = emptyMap<String, Int>()
     private var iconGeometry = emptyMap<String, List<Stroke>>()
     private var mark = emptyMap<String, List<Stroke>>()
@@ -82,22 +128,19 @@ internal object StellarResearchVectors {
     @JvmStatic
     @SubscribeEvent
     fun register(event: RegisterClientReloadListenersEvent) {
-        event.registerReloadListener(object : SimplePreparableReloadListener<Assets>() {
+        event.registerReloadListener(object : SimplePreparableReloadListener<Optional<Assets>>() {
             private fun prepareSheet(resources: ResourceManager, profiler: ProfilerFiller, sheet: Sheet): Prepared {
                 profiler.push(sheet.file)
-                return try {
-                    load(resources, sheet)
-                } catch (error: IOException) {
-                    GTDishanhaiMod.LOGGER.warn("Unable to load stellar research vectors {}", sheet.file, error)
-                    Prepared(emptyMap(), emptyList())
+                try {
+                    return load(resources, sheet)
                 } finally {
                     profiler.pop()
                 }
             }
 
-            override fun prepare(resources: ResourceManager, profiler: ProfilerFiller): Assets {
+            override fun prepare(resources: ResourceManager, profiler: ProfilerFiller): Optional<Assets> {
                 val controls = try {
-                    resources.open(location("textures/gui/star_lifter/research_controls.svg")).use { geometry(it.readBytes()) }
+                    resources.open(location("textures/gui/star_lifter/research_controls.svg")).use { geometry(bounded(it, SVG_LIMIT)) }
                 } catch (error: Exception) {
                     GTDishanhaiMod.LOGGER.warn("Unable to load stellar research control paths", error)
                     emptyMap()
@@ -111,7 +154,7 @@ internal object StellarResearchVectors {
                 }
                 val mark = try {
                     resources.open(location("branding/cosmos_union/stellar_engineering/mark.svg")).use {
-                        geometry(svgRoot(it.readBytes()), null, "#efd39a", 16.0)
+                        geometry(svgRoot(bounded(it, SVG_LIMIT)), null, "#efd39a", 16.0)
                     }
                 } catch (error: Exception) {
                     GTDishanhaiMod.LOGGER.warn("Unable to load the stellar engineering seal", error)
@@ -125,21 +168,42 @@ internal object StellarResearchVectors {
                     GTDishanhaiMod.LOGGER.warn("Unable to read the stellar calibration scale", error)
                     null
                 }
-                return Assets(prepareSheet(resources, profiler, icons), prepareSheet(resources, profiler, drawings),
-                    controls, mark, bytes, calibration)
+                return try {
+                    Optional.of(Assets(prepareSheet(resources, profiler, icons), prepareSheet(resources, profiler, drawings),
+                        controls, mark, bytes, calibration))
+                } catch (error: Exception) {
+                    GTDishanhaiMod.LOGGER.warn("Keeping previous stellar research atlases after resource read failure", error)
+                    Optional.empty()
+                }
             }
 
-            override fun apply(prepared: Assets, resources: ResourceManager, profiler: ProfilerFiller) {
+            override fun apply(candidate: Optional<Assets>, resources: ResourceManager, profiler: ProfilerFiller) {
+                val prepared = candidate.orElse(null) ?: return
                 val textures = Minecraft.getInstance().textureManager
-                StarLifterProfile.begin("stellar.research.resource.upload", false).use {
-                    for ((sheet, parsed) in listOf(icons to prepared.icons, drawings to prepared.drawings)) {
-                        for (width in sheet.widths) textures.release(texture(sheet, width))
-                        for ((id, pixels) in parsed.uploads) {
-                            val texture = DynamicTexture(pixels)
-                            texture.setFilter(true, false)
-                            textures.register(id, texture)
+                try {
+                    atlasSlots.replace(textures::release) { next, registered ->
+                        StarLifterProfile.begin("stellar.research.resource.upload", false).use {
+                            for ((sheet, parsed) in listOf(icons to prepared.icons, drawings to prepared.drawings)) {
+                                for ((width, image) in parsed.uploads) {
+                                    val id = texture(sheet, width, next)
+                                    val pixels = nativePixels(image)
+                                    var texture: DynamicTexture? = null
+                                    try {
+                                        texture = DynamicTexture(pixels)
+                                        texture.setFilter(true, false)
+                                        textures.register(id, texture)
+                                        registered(id)
+                                    } catch (failure: Throwable) {
+                                        if (texture != null) texture.close() else pixels.close()
+                                        throw failure
+                                    }
+                                }
+                            }
                         }
                     }
+                } catch (failure: Exception) {
+                    GTDishanhaiMod.LOGGER.warn("Keeping previous stellar research atlases after upload failure", failure)
+                    return
                 }
                 iconIds = prepared.icons.indices
                 iconGeometry = prepared.icons.geometry
@@ -162,22 +226,23 @@ internal object StellarResearchVectors {
     private fun load(resources: ResourceManager, sheet: Sheet): Prepared {
         val folder = "textures/gui/star_lifter/"
         val policy = LoaderContext.builder().externalResourcePolicy(ResourcePolicy.DENY_ALL).build()
-        val bytes = resources.open(location(folder + sheet.file + ".svg")).use { it.readBytes() }
+        val ids = resources.open(location(folder + sheet.file + ".txt")).use {
+            bounded(it, INDEX_LIMIT).inputStream().bufferedReader(Charsets.UTF_8).readLines()
+        }
+        val rows = atlasRows(ids, sheet.columns, sheet.ratio, sheet.widths)
+        val bytes = resources.open(location(folder + sheet.file + ".svg")).use { bounded(it, SVG_LIMIT) }
+        val tiles = svgRoot(bytes)
         val svg = StarLifterProfile.begin("stellar.research.svg.parse", false).use {
             SVGLoader().load(bytes.inputStream(), null, policy) ?: throw IOException(sheet.file)
         }
-        val ids = resources.openAsReader(location(folder + sheet.file + ".txt")).use { it.readLines() }
-        val rows = (ids.size + sheet.columns - 1) / sheet.columns
-        if (ids.any(String::isBlank) || ids.distinct().size != ids.size || rows == 0) throw IOException(sheet.file)
         return StarLifterProfile.begin("stellar.research.svg.rasterize", false).use {
-            val tiles = svgRoot(bytes)
             val parts = if (sheet == drawings) {
                 elements(tiles).filter { element -> element.hasAttribute("data-stc-modules") }.associate { element ->
                     element.getAttribute("id") to StellarResearchSchematicParts.parse(element.getAttribute("data-stc-modules"))
                 }
             } else emptyMap()
             Prepared(ids.withIndex().associate { it.value to it.index }, sheet.widths.map { width ->
-                Upload(texture(sheet, width), rasterize(svg, sheet.columns * width, rows * width / sheet.ratio))
+                Upload(width, rasterize(svg, sheet.columns * width, rows * width / sheet.ratio))
             }, geometry(tiles, ids), if (sheet == drawings) nativeSources(tiles, ids) else emptyMap(), parts)
         }
     }
@@ -185,6 +250,7 @@ internal object StellarResearchVectors {
     private fun svgRoot(bytes: ByteArray): Element {
         val factory = DocumentBuilderFactory.newInstance()
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        factory.setAttribute("http://www.oracle.com/xml/jaxp/properties/maxElementDepth", 64)
         return factory.newDocumentBuilder().parse(bytes.inputStream()).documentElement
     }
 
@@ -349,7 +415,7 @@ internal object StellarResearchVectors {
         return if (length > 0) Stroke(lines.toDoubleArray(), length, color, weight, reveal, displacement, null) else null
     }
 
-    private fun rasterize(svg: SVGDocument, width: Int, height: Int): NativeImage {
+    private fun rasterize(svg: SVGDocument, width: Int, height: Int): BufferedImage {
         val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
         val graphics = image.createGraphics()
         try {
@@ -359,12 +425,24 @@ internal object StellarResearchVectors {
         } finally {
             graphics.dispose()
         }
-        return NativeImage(width, height, false).also { pixels ->
+        return image
+    }
+
+    private fun nativePixels(image: BufferedImage): NativeImage {
+        val width = image.width
+        val pixels = NativeImage(width, image.height, false)
+        try {
             val data = (image.raster.dataBuffer as DataBufferInt).data
-            data.forEachIndexed { index, color ->
-                pixels.setPixelRGBA(index % width, index / width,
+            var index = 0
+            for (y in 0 until image.height) for (x in 0 until width) {
+                val color = data[index++]
+                pixels.setPixelRGBA(x, y,
                     color and 0xff00ff00.toInt() or ((color and 255) shl 16) or ((color ushr 16) and 255))
             }
+            return pixels
+        } catch (failure: Throwable) {
+            pixels.close()
+            throw failure
         }
     }
 
@@ -544,7 +622,7 @@ internal object StellarResearchVectors {
         return sheet.widths.firstOrNull { it >= physical * 1.15 } ?: sheet.widths.last()
     }
 
-    private fun texture(sheet: Sheet, width: Int) = location("star_lifter/${sheet.file}_$width")
+    private fun texture(sheet: Sheet, width: Int, slot: Int = atlasSlots.current) = location("star_lifter/${sheet.file}_${width}_$slot")
     private fun location(path: String) = ResourceLocation(GTDishanhaiMod.MOD_ID, path)
 
     private fun submit(g: GuiGraphics, sheet: Sheet, count: Int, tile: Int, index: Int,

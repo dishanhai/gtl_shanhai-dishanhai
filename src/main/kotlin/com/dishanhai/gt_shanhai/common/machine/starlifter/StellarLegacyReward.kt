@@ -7,8 +7,8 @@ internal object StellarLegacyReward {
     const val TOTAL_WEIGHT = 1_000_000
 
     enum class Tier(val weight: Int) {
-        ORDINARY(600_000), ADVANCED(250_000), HIGH(100_000), TRANSDIMENSIONAL(40_000),
-        UNIVERSAL(9_000), SINGULARITY(999), ASCENSION(1);
+        ORDINARY(580_001), ADVANCED(250_000), HIGH(100_000), TRANSDIMENSIONAL(40_000),
+        UNIVERSAL(9_000), SINGULARITY(999), ASCENSION(20_000);
 
         companion object {
             @JvmStatic

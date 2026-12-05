@@ -13,6 +13,14 @@ import static java.math.BigInteger.ZERO;
 final class StellarReserve {
     private static final List<Integer> DEFAULT_DEPTHS = List.of(10, 25, 35, 30);
     private record DeployedRange(int minimumExponent, int maximumExponent) {}
+    private record ReserveRange(long minimum, long maximum) {}
+
+    private static final Map<String, Long> PREVIOUS_LOW_TIER_MINIMUMS = Map.of(
+            "red_dwarf", 2_000_000L, "yellow_dwarf", 20_000_000L, "white_main_sequence", 200_000_000L);
+    private static final Map<String, ReserveRange> EXPANDED_LOW_TIER_DEFAULTS = Map.of(
+            "red_dwarf", new ReserveRange(250_000_000L, 450_000_000L),
+            "yellow_dwarf", new ReserveRange(600_000_000L, 1_200_000_000L),
+            "white_main_sequence", new ReserveRange(2_000_000_000L, 6_000_000_000L));
 
     private static final Map<String, DeployedRange> OLD_DEFAULTS = Map.of(
             "red_dwarf", new DeployedRange(24, 26), "yellow_dwarf", new DeployedRange(26, 28),
@@ -82,7 +90,11 @@ final class StellarReserve {
     }
 
     StellarReserve rebalanceDefault(long seed, StellarEvolutionRules.StarType profile, List<Integer> depths) {
-        if (profile == null || total.compareTo(profile.maxReserve()) < 0) return this;
+        if (profile == null) return this;
+        var trimmed = trimExpandedDefault(seed, profile, depths);
+        if (trimmed != this) return trimmed;
+        var expanded = expandLowTierDefault(seed, profile, depths);
+        if (expanded != this || total.compareTo(profile.maxReserve()) < 0) return expanded;
         var old = OLD_DEFAULTS.get(profile.id());
         if (old == null || !total.equals(naturalAmount(seed, BigInteger.TEN.pow(old.minimumExponent()),
                 BigInteger.TEN.pow(old.maximumExponent())))) return this;
@@ -96,6 +108,47 @@ final class StellarReserve {
                     : remaining[layer].multiply(rebasedLayers.get(layer)).add(originalSize.subtract(ONE)).divide(originalSize));
         }
         return new StellarReserve(rebasedLayers, rest);
+    }
+
+    private StellarReserve trimExpandedDefault(long seed, StellarEvolutionRules.StarType profile, List<Integer> depths) {
+        var old = EXPANDED_LOW_TIER_DEFAULTS.get(profile.id());
+        if (old == null || !depths.equals(DEFAULT_DEPTHS)) return this;
+        var minimum = BigInteger.valueOf(old.minimum());
+        var maximum = BigInteger.valueOf(old.maximum());
+        if (!profile.minReserve().equals(BigInteger.valueOf(old.minimum() / 4 * 3))
+                || !profile.maxReserve().equals(BigInteger.valueOf(old.maximum() / 4 * 3))
+                || total.compareTo(minimum) < 0 || total.compareTo(maximum) >= 0
+                || !total.equals(naturalAmount(seed, minimum, maximum))
+                || total.equals(naturalAmount(seed, profile.minReserve(), profile.maxReserve()))
+                || !original.equals(split(total, DEFAULT_DEPTHS))) return this;
+
+        var capacities = new ArrayList<BigInteger>(DEPTHS);
+        var rest = new ArrayList<BigInteger>(DEPTHS);
+        for (int layer = 0; layer < DEPTHS; layer++) {
+            var reduction = remaining[layer].divide(BigInteger.valueOf(4));
+            capacities.add(original.get(layer).subtract(reduction));
+            rest.add(remaining[layer].subtract(reduction));
+        }
+        return rest.equals(remainingLayers()) ? this : new StellarReserve(capacities, rest);
+    }
+
+    private StellarReserve expandLowTierDefault(long seed, StellarEvolutionRules.StarType profile, List<Integer> depths) {
+        var previousMinimum = PREVIOUS_LOW_TIER_MINIMUMS.get(profile.id());
+        if (previousMinimum == null || !depths.equals(DEFAULT_DEPTHS)) return this;
+        var minimum = BigInteger.valueOf(previousMinimum);
+        var maximum = minimum.multiply(BigInteger.valueOf(3));
+        if (profile.minReserve().compareTo(maximum) < 0 || total.compareTo(minimum) < 0
+                || total.compareTo(maximum) >= 0
+                || !total.equals(naturalAmount(seed, minimum, maximum))
+                || !original.equals(split(total, DEFAULT_DEPTHS))) return this;
+
+        var expanded = split(naturalAmount(seed, profile.minReserve(), profile.maxReserve()), depths);
+        var rest = new ArrayList<BigInteger>(DEPTHS);
+        for (int layer = 0; layer < DEPTHS; layer++) {
+            var extracted = original.get(layer).subtract(remaining[layer]);
+            rest.add(expanded.get(layer).subtract(extracted));
+        }
+        return new StellarReserve(expanded, rest);
     }
 
     BigInteger accessible(int depth) {

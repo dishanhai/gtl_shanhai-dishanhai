@@ -39,14 +39,19 @@ final class StellarCulture {
 
     static void researchCommitted(ServerPlayer player, BlockPos device, StellarEvolutionRules rules,
                                   StellarEvolutionProgress progress, BigInteger spentBefore, boolean treeCompleteBefore) {
-        var spent = progress.ledger().spent();
+        researchCommitted(player, device, spentBefore, progress.ledger().spent(), progress.stage(),
+                !treeCompleteBefore && treeComplete(rules, progress));
+    }
+
+    static void researchCommitted(ServerPlayer player, BlockPos device, BigInteger spentBefore, BigInteger spent,
+                                  int stage, boolean treeCompleted) {
         var cost = spent.subtract(spentBefore);
         if (cost.signum() > 0) {
             CultureEvents.emit(player, "stellar_research", "invested", device,
-                    Map.of("spent", spent, "cost", cost, "stage", progress.stage()));
+                    Map.of("spent", spent, "cost", cost, "stage", stage));
         }
-        if (!treeCompleteBefore && treeComplete(rules, progress)) {
-            CultureEvents.emit(player, "stellar_research", "tree_complete", device, Map.of("stage", progress.stage()));
+        if (treeCompleted) {
+            CultureEvents.emit(player, "stellar_research", "tree_complete", device, Map.of("stage", stage));
         }
     }
 

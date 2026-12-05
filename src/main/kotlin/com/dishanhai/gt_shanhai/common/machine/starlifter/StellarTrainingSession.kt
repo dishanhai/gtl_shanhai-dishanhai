@@ -19,12 +19,16 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalSync
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTrainingEvent.Type
 
 /** An isolated, client-driven engineering exercise. No site, machine, menu, world or player inventory is owned. */
-internal class StellarTrainingSession(
+internal class StellarTrainingSession private constructor(
     val rules: StellarEvolutionRules,
     val scenario: StellarTrainingScenario,
-    checkpoint: CompoundTag? = null,
-    private val harvest: StellarHarvestRecipe? = null
+    checkpoint: CompoundTag?,
+    private val harvest: StellarHarvestRecipe?
 ) {
+    constructor(rules: StellarEvolutionRules, scenario: StellarTrainingScenario,
+                checkpoint: CompoundTag? = null, recipes: RecipeManager? = null) :
+        this(rules, scenario, checkpoint, harvest(recipes))
+
     private val saved = checkpoint?.takeIf {
         it.getInt("version") == VERSION && it.getString("scenario") == scenario.id && it.getLong("seed") == scenario.seed
     }
@@ -63,6 +67,8 @@ internal class StellarTrainingSession(
         private set
     var onEvent: (StellarTrainingEvent) -> Unit = {}
     var authorize: (Type) -> Boolean = { true }
+    var checkpointRevision = 0L
+        private set
     private var tick = saved?.getLong("tick") ?: 0L
     private var observation = StarLifterVisualState.IDLE
     private var experimentTime = saved?.getLong("experimentTime") ?: 0L
@@ -291,6 +297,7 @@ internal class StellarTrainingSession(
             null -> false
         }
         groups.remove("evolutionExperiments")
+        if (result) checkpointRevision++
         return result
     }
 
@@ -446,6 +453,7 @@ internal class StellarTrainingSession(
     private fun effectiveStructure() = if (structure.formed) structure.tiers else emptyStructure
 
     private fun updated() {
+        checkpointRevision++
         groups.clear()
         evaluation = null
         rules.tasks().observe(rules, progress, effectiveStructure(), tasks, tick, experiments)
@@ -471,6 +479,7 @@ internal class StellarTrainingSession(
         val prior = (work.toLong() * TIME_ACCELERATION).coerceAtMost(plan.duration.toLong())
         if (prior < plan.duration) {
             work++
+            checkpointRevision++
             groups.remove("evolution")
         }
         val current = minOf(work.toLong() * TIME_ACCELERATION, plan.duration.toLong())
@@ -493,7 +502,7 @@ internal class StellarTrainingSession(
             val recipe = source.recipe()
             HarvestPlan(revision, structureRevision, stage, source.parallel(), source.duration(), StellarBatchLedger.Recipe(
                 recipe.inputs().mapKeys { it.key as Any }, recipe.outputs().mapKeys { it.key as Any },
-                recipe.energy(), recipe.reserve(), recipe.researchRate()), source.outputCapacity())
+                recipe.energy(), recipe.reserve(), recipe.researchRate(), recipe.reserveCost()), source.outputCapacity())
         } else {
             val parallel = StellarEvolutionRuntime.theoretical(rules, progress, effectiveStructure(), stage)
             val rate = if (stage < 0) BigInteger.ZERO else StellarEvolutionRuntime.researchRate(rules, effectiveStructure(),
@@ -502,7 +511,8 @@ internal class StellarTrainingSession(
             val capacity = if (stage < 0) BigInteger.ZERO else progress.applyEffect(rules, stage, "transfer",
                 outputs * parallel.toBigInteger())
             HarvestPlan(revision, structureRevision, stage, parallel, 80,
-                StellarBatchLedger.Recipe(emptyMap(), mapOf("matter" to outputs), BigInteger.ONE, BigInteger.ONE, rate), capacity)
+                StellarBatchLedger.Recipe(emptyMap(), mapOf("matter" to outputs), BigInteger.ONE, BigInteger.ONE, rate,
+                    rules.reserveCost()), capacity)
         }
         workingRecipe = plan
         return plan
@@ -522,7 +532,10 @@ internal class StellarTrainingSession(
                 stock.outputStored() - fluid, fluid, result.research())
         }
         val limit = request.limit(result.limit())
-        if (lastBatch != result || lastLimit != limit) groups.remove("evolution")
+        if (lastBatch != result || lastLimit != limit) {
+            checkpointRevision++
+            groups.remove("evolution")
+        }
         lastBatch = result
         lastLimit = limit
         if (result.parallel() > 0) {
@@ -643,7 +656,7 @@ internal class StellarTrainingSession(
             rules.engineering().nodes[selectedNode]?.let { node ->
                 putString("selected", selectedNode)
                 put("conditions", assessment.conditions(node))
-                put("history", certificateHistory.getCompound(selectedNode))
+                put("history", StellarEngineeringCertification.historyView(certificateHistory.getCompound(selectedNode)))
             }
         }
     }
@@ -734,7 +747,7 @@ internal class StellarTrainingSession(
         fun onlineRules(data: CompoundTag): StellarEvolutionRules? =
             if (!data.getBoolean("ready")) null else runCatching { rules(data) }.getOrNull()
 
-        fun harvest(recipes: RecipeManager?): StellarHarvestRecipe? {
+        private fun harvest(recipes: RecipeManager?): StellarHarvestRecipe? {
             val recipe = recipes?.byKey(StellarHarvestRecipe.ID)?.orElse(null) as? GTRecipe ?: return null
             return runCatching { StellarHarvestRecipe.compile(recipe) }.getOrNull()
         }

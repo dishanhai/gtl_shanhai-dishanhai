@@ -33,6 +33,9 @@ import java.util.Objects;
 
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL14.*;
+import static org.lwjgl.opengl.GL15.glBindBuffer;
+import static org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER;
+import static org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER_BINDING;
 import static org.lwjgl.opengl.GL30.*;
 import static org.lwjgl.opengl.GL13.GL_MULTISAMPLE;
 
@@ -44,6 +47,7 @@ public final class StarLifterTerminalPreview {
     private static final boolean FIXED_CAMERA = Boolean.getBoolean("gt_shanhai.stellar.fixedCamera");
     private static final boolean FIXED_EXPOSURE = Boolean.getBoolean("gt_shanhai.stellar.fixedExposure");
     private static final float[] CLEAR_COLOR = {0, 0, 0, 0}, CLEAR_DEPTH = {1};
+    private static final int[] WORKBENCH_VIEWPORT = new int[4];
     private static ShaderInstance composite, observation;
     private static Storage presented;
     private static int activeWidth, activeHeight, textureLimit, sampleLimit;
@@ -123,10 +127,10 @@ public final class StarLifterTerminalPreview {
         }
 
         public View workbench(float yaw, float pitch, float zoom, float panX, float panY, float stellar,
-                              float exposure, float perspective, double animationTick, double ringTick,
+                              float exposure, float perspective, View clock,
                               StarLifterMotion quality) {
-            return new View(yaw, pitch, zoom, panX, panY, heading, animationTick, ring, isolate, stellar,
-                    transport, quality, visual, ringTick, gameTick, fitSpan, light, exposure, bootScan,
+            return new View(yaw, pitch, zoom, panX, panY, heading, clock.ticks, ring, isolate, stellar,
+                    transport, quality, visual, clock.ringTicks, clock.gameTick, fitSpan, light, exposure, bootScan,
                     .67f, selection, selectionSweep, engineering, perspective,
                     installation, materialTier, explosion, transparency);
         }
@@ -163,6 +167,7 @@ public final class StarLifterTerminalPreview {
         float stellarSize = 1;
         boolean bloom = true;
         int requestedSamples, lastWidth, lastHeight;
+        Allocation workbenchRequest;
 
         boolean fits(int width, int height, int count) {
             return target != null && target.width >= width && target.height >= height && requestedSamples == count
@@ -174,6 +179,7 @@ public final class StarLifterTerminalPreview {
                 width = Math.max(width, target.width);
                 height = Math.max(height, target.height);
                 target.destroyBuffers();
+                target = null;
             }
             boolean linear = composite != null && observation != null;
             samples.resize(width, height, count, linear);
@@ -183,7 +189,8 @@ public final class StarLifterTerminalPreview {
             } else {
                 if (hdr != null) hdr.close();
                 hdr = null;
-                target = new TextureTarget(width, height, !samples.multisampled(), Minecraft.ON_OSX);
+                target = new TextureTarget(1, 1, !samples.multisampled(), Minecraft.ON_OSX);
+                if (width != 1 || height != 1) target.resize(width, height, Minecraft.ON_OSX);
                 target.setFilterMode(GL_LINEAR);
             }
             requestedSamples = count;
@@ -191,16 +198,18 @@ public final class StarLifterTerminalPreview {
         }
 
         void close() {
-            if (target == null) return;
-            target.destroyBuffers();
+            if (target != null) target.destroyBuffers();
             samples.close();
             if (hdr != null) hdr.close();
             hdr = null;
             target = null;
             radius = null;
             lastMeterTick = Double.NaN;
+            workbenchRequest = null;
         }
     }
+
+    private record Allocation(int width, int height, int samples, boolean hdr) {}
 
     private static final class RadiusScene {
         private StarLifterInstallation installation;
@@ -294,8 +303,9 @@ public final class StarLifterTerminalPreview {
     public static void drawStudyBackdrop(GuiGraphics graphics, int width, int height, StarLifterVisualState state,
                                          float heading, double tick, boolean still) {
         float span = fitSpan((float) width / height, 0) * .88f;
+        double visualTick = still ? state.since() + (double) StarLifterVisualState.STARTUP_TICKS : tick;
         var view = new View(.48f, .34f, 1, .16f, -.04f, heading, still ? 0 : tick,
-                -1, false, .24f, 0, StarLifterMotion.MINIMAL, state, still ? 0 : state.ringTicks(tick), tick,
+                -1, false, .24f, 0, StarLifterMotion.MINIMAL, state, still ? 0 : state.ringTicks(tick), visualTick,
                 span, 1, .23f, 1, 0, 0, 1, 0, 0);
         draw(graphics, 0, 0, width, height, view, null, -1, -1, ARCHIVE,
                 width, height, width, height, 480_000, 1, false);
@@ -315,9 +325,9 @@ public final class StarLifterTerminalPreview {
         var minecraft = Minecraft.getInstance();
         var window = minecraft.getWindow();
         boolean workbench = storage == FULLSCREEN && budget > 0;
-        var output = minecraft.getMainRenderTarget();
-        double densityX = (double) (workbench ? output.viewWidth : window.getWidth()) / window.getGuiScaledWidth();
-        double densityY = (double) (workbench ? output.viewHeight : window.getHeight()) / window.getGuiScaledHeight();
+        if (workbench) glGetIntegerv(GL_VIEWPORT, WORKBENCH_VIEWPORT);
+        double densityX = (double) (workbench ? WORKBENCH_VIEWPORT[2] : window.getWidth()) / window.getGuiScaledWidth();
+        double densityY = (double) (workbench ? WORKBENCH_VIEWPORT[3] : window.getHeight()) / window.getGuiScaledHeight();
         if (textureLimit == 0) {
             textureLimit = glGetInteger(GL_MAX_TEXTURE_SIZE);
             sampleLimit = glGetInteger(GL_MAX_SAMPLES);
@@ -328,18 +338,34 @@ public final class StarLifterTerminalPreview {
             case FULL -> (float) Math.clamp(Math.sqrt(8_294_400d / budgetPixels), 1, 2);
             default -> 1;
         };
-        if (budget > 0 && !workbench) scale = (float) Math.min(1, Math.sqrt(budget / budgetPixels));
+        if (budget > 0) scale = (float) StellarSceneGlass.pixelScale(qualityWidth * densityX, qualityHeight * densityY, budget);
         int desiredWidth = pixels(w, densityX * scale), desiredHeight = pixels(h, densityY * scale);
         int storageWidth = pixels(Math.max(w, reserveWidth), densityX * scale);
         int storageHeight = pixels(Math.max(h, reserveHeight), densityY * scale);
         int desiredSamples = budget > 0 ? budgetedSamples(view.quality, budget, desiredWidth * (long) desiredHeight)
                 : scale != 1 || storage == ARCHIVE && view.quality == StarLifterMotion.MINIMAL ? 0
                 : Math.min(budgetPixels > 2_400_000 ? 0 : budgetPixels > 1_000_000 ? 2 : 4, sampleLimit);
-        if (workbench && storage.target != null
-                && (storage.target.width != storageWidth || storage.target.height != storageHeight)) {
-            closeStorage(storage);
+        boolean workbenchAllocated = false;
+        if (workbench) {
+            var request = new Allocation(storageWidth, storageHeight, desiredSamples, composite != null && observation != null);
+            workbenchAllocated = !request.equals(storage.workbenchRequest);
+            if (workbenchAllocated) {
+                closeStorage(storage);
+                if (!reserveWorkbench(storage, request.width, request.height, request.samples)) {
+                    reserveWorkbench(storage, Math.max(1, request.width / 2), Math.max(1, request.height / 2), 0);
+                }
+                storage.workbenchRequest = request;
+            }
+            if (storage.target == null) {
+                hovered = -1;
+                return;
+            }
+            desiredWidth = Math.min(desiredWidth, storage.target.width);
+            desiredHeight = Math.min(desiredHeight, storage.target.height);
+        } else {
+            storage.workbenchRequest = null;
         }
-        boolean allocate = !storage.fits(storageWidth, storageHeight, desiredSamples);
+        boolean allocate = !workbench && !storage.fits(storageWidth, storageHeight, desiredSamples);
         float aspect = w / h;
         view = CoronaInspector.previewTime(view);
         long coronaRevision = CoronaInspector.revision();
@@ -360,14 +386,14 @@ public final class StarLifterTerminalPreview {
         try (var profile = profile("HitTest")) {
             hit = pick(view, mx, my, photosphere);
         }
-        if (radiusChanged || hit != hovered || allocate || activeWidth != desiredWidth || activeHeight != desiredHeight) {
+        if (radiusChanged || hit != hovered || allocate || workbenchAllocated || activeWidth != desiredWidth || activeHeight != desiredHeight) {
             hovered = hit;
             try (var profile = StarLifterProfile.begin("UIPreview", true)) {
                 if (rawRadius == null) rawRadius = radiusScene.sample(view, overrides).withDisplayScale(stellarSize);
                 storage.stellarSize = stellarSize;
                 storage.bloom = bloom;
                 render(view, storage, profile, rawRadius, desiredWidth, desiredHeight,
-                        allocate ? storageWidth : 0, storageHeight, desiredSamples);
+                        allocate ? storageWidth : 0, storageHeight, desiredSamples, workbenchAllocated);
             }
             presented = storage;
             rendered = view;
@@ -392,6 +418,27 @@ public final class StarLifterTerminalPreview {
                 graphics.renderOutline(px - 3, py - 3, 7, 7, 0xffffad92);
                 graphics.fill(px, py, px + 1, py + 1, 0xffffad92);
             }
+        }
+    }
+
+    private static boolean reserveWorkbench(Storage storage, int width, int height, int samples) {
+        int read = glGetInteger(GL_READ_FRAMEBUFFER_BINDING), draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
+        int texture = glGetInteger(GL_TEXTURE_BINDING_2D), unpack = glGetInteger(GL_PIXEL_UNPACK_BUFFER_BINDING);
+        glGetIntegerv(GL_VIEWPORT, WORKBENCH_VIEWPORT);
+        try {
+            if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+            storage.reserve(width, height, samples);
+            return true;
+        } catch (RuntimeException failure) {
+            storage.close();
+            GTDishanhaiMod.LOGGER.warn("Could not allocate stellar preview at {}x{}", width, height, failure);
+            return false;
+        } finally {
+            GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
+            GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw);
+            GlStateManager._bindTexture(texture);
+            if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpack);
+            RenderSystem.viewport(WORKBENCH_VIEWPORT[0], WORKBENCH_VIEWPORT[1], WORKBENCH_VIEWPORT[2], WORKBENCH_VIEWPORT[3]);
         }
     }
 
@@ -612,7 +659,7 @@ public final class StarLifterTerminalPreview {
 
     private static void render(View view, Storage storage, StarLifterProfile profile,
                                StellarRadiusController.Snapshot radius,
-                               int width, int height, int allocateWidth, int allocateHeight, int desiredSamples) {
+                               int width, int height, int allocateWidth, int allocateHeight, int desiredSamples, boolean workbenchAllocated) {
         int read = glGetInteger(GL_READ_FRAMEBUFFER_BINDING), draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
         int[] viewport = new int[4];
         glGetIntegerv(GL_VIEWPORT, viewport);
@@ -702,7 +749,7 @@ public final class StarLifterTerminalPreview {
                 storage.hdr.prepare(target, exposure, delta, storage != ARCHIVE && !FIXED_EXPOSURE && CoronaInspector.exposure == 0,
                         CoronaInspector.bloom && storage.bloom && view.quality != StarLifterMotion.MINIMAL);
             }
-            if (allocateWidth != 0) StarLifterProfile.previewStorage(width, height, target.width, target.height,
+            if (allocateWidth != 0 || workbenchAllocated) StarLifterProfile.previewStorage(width, height, target.width, target.height,
                     samples.samples(), samples.mipLevels(), width * (long) height,
                     target.width * (long) target.height * ((storage.hdr != null ? 8 : 4) + (samples.multisampled() ? 0 : 4))
                             + samples.attachmentBytes(target.width, target.height)
@@ -902,7 +949,7 @@ public final class StarLifterTerminalPreview {
     }
 
     private static void closeStorage(Storage storage) {
-        if (storage.target == null) return;
+        if (storage.target == null && storage.workbenchRequest == null) return;
         int read = glGetInteger(GL_READ_FRAMEBUFFER_BINDING), draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
         try {
             storage.close();

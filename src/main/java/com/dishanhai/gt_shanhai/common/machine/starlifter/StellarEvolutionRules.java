@@ -10,7 +10,8 @@ import static java.math.BigInteger.ONE;
 public record StellarEvolutionRules(List<Long> tiers, List<Integer> depths, List<Stage> stages,
                              Map<String, Technology> technologies, List<Integer> energyPermille,
                              List<Integer> researchPermille, List<StarType> starTypes, int nodeSynergyPercent,
-                             StellarResearchTasks tasks, StellarEngineeringCertification.Catalog engineering) {
+                             StellarResearchTasks tasks, StellarEngineeringCertification.Catalog engineering,
+                             StellarReserveCost reserveCost) {
     static final int MAX_CONNECTIONS = 256;
 
     StarType starType(String id) {
@@ -29,17 +30,25 @@ public record StellarEvolutionRules(List<Long> tiers, List<Integer> depths, List
                           List<Integer> energyPermille, List<Integer> researchPermille, List<StarType> starTypes,
                           int nodeSynergyPercent) {
         this(tiers, depths, stages, technologies, energyPermille, researchPermille, starTypes,
-                nodeSynergyPercent, StellarResearchTasks.EMPTY, StellarEngineeringCertification.generate(stages, technologies, List.of()));
+                nodeSynergyPercent, StellarReserveCost.DEFAULT);
+    }
+
+    StellarEvolutionRules(List<Long> tiers, List<Integer> depths, List<Stage> stages, Map<String, Technology> technologies,
+                          List<Integer> energyPermille, List<Integer> researchPermille, List<StarType> starTypes,
+                          int nodeSynergyPercent, StellarReserveCost reserveCost) {
+        this(tiers, depths, stages, technologies, energyPermille, researchPermille, starTypes,
+                nodeSynergyPercent, StellarResearchTasks.EMPTY,
+                StellarEngineeringCertification.generate(stages, technologies, List.of()), reserveCost);
     }
 
     StellarEvolutionRules withTasks(StellarResearchTasks tasks) {
         return new StellarEvolutionRules(tiers, depths, stages, technologies, energyPermille, researchPermille,
-                starTypes, nodeSynergyPercent, tasks, engineering);
+                starTypes, nodeSynergyPercent, tasks, engineering, reserveCost);
     }
 
     StellarEvolutionRules withEngineering(StellarEngineeringCertification.Catalog catalog) {
         return new StellarEvolutionRules(tiers, depths, stages, technologies, energyPermille, researchPermille,
-                starTypes, nodeSynergyPercent, tasks, catalog);
+                starTypes, nodeSynergyPercent, tasks, catalog, reserveCost);
     }
 
     public StellarEvolutionRules {

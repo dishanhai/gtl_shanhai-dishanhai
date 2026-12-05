@@ -49,7 +49,7 @@
                 var total = Number(state.getString('remaining'))
                 var accessible = Number(state.getString('accessible'))
                 check(state.getInt('operating') === 0, 'server reports T0')
-                check(total >= 2000000 && total < 6000000, 'legacy default star rebalanced to ' + total + ' SU')
+                check(total >= 187500000 && total < 337500000, 'legacy default star rebalanced to ' + total + ' SU')
                 check(accessible === Math.floor(total / 10), 'only the surface layer is open at T0: ' + accessible + ' SU')
                 check(state.getInt('accessibleReservePermille') === 1000, 'unmined surface remains full')
                 step++

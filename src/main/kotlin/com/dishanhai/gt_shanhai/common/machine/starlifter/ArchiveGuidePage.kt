@@ -183,7 +183,7 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
         else {
             val next = if (index < 0 && direction < 0) keys.lastIndex else (index + direction).coerceIn(0, keys.lastIndex)
             activeHit = keys[next]
-            screen.index.reveal(keys[next])
+            screen.guideIndex.reveal(keys[next])
         }
         return true
     }
@@ -381,7 +381,7 @@ internal class ArchiveGuidePage(private val screen: StellarEngineeringArchive, i
     }
 
     fun index(): List<Block> = buildList {
-        val pane = screen.index
+        val pane = screen.guideIndex
         val documentScope = searchScope
         val facets = if (documentScope == null) facets() else null
         val visible = facets?.search?.results(filters)?.mapTo(hashSetOf()) { it.id } ?: setOfNotNull(documentScope)

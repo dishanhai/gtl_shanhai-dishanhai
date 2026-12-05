@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 860" role="img" aria-labelledby="title desc">
+  <title id="title">群星间歇·场景与界面设计</title>
+  <desc id="desc">默认界面保留观景画面与角落导航。对象获得焦点时显示柔和轮廓和提示。环境与阅读在右侧面板展开，静谧模式保留返回入口。</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#111019"/><stop offset="1" stop-color="#30231f"/>
+    </linearGradient>
+    <symbol id="scene" viewBox="0 0 560 312">
+      <rect width="560" height="312" fill="#171613"/>
+      <path d="M36 116Q280 19 523 116V198H36Z" fill="url(#sky)" stroke="#836348"/>
+      <path d="M55 106Q280 25 504 106" fill="none" stroke="#c48d57" stroke-opacity=".7" stroke-width="3"/>
+      <circle cx="372" cy="126" r="50" fill="#74563c"/>
+      <ellipse cx="373" cy="133" rx="91" ry="11" fill="none" stroke="#ad8a5e" stroke-width="3" transform="rotate(-15 373 133)"/>
+      <path d="M36 198H523l31 97H7Z" fill="#3a3026"/>
+      <path d="M180 233H383L428 287H137Z" fill="#574337"/>
+      <path d="M135 201q10-17 24 0l-2 21h-20zm-29 1q10-21 24 0l-2 22h-17z" fill="#516449"/>
+      <path d="M71 181h45v54H71zM449 210h71v34H449z" fill="#594637"/>
+      <path d="M110 224h35v17h-35z" fill="#594637"/>
+      <path d="M166 209h101v49H166zm128-5h101v50H294z" fill="#806145"/>
+      <path d="M169 233h94v24h-94zm128-3h94v24h-94z" fill="#9c7858"/>
+      <path d="M253 261h66v11h-66z" fill="#36271d"/>
+      <path d="M286 246v16m-9-16h17l-3-9h-11z" fill="#deb274" stroke="#b38858"/>
+    </symbol>
+  </defs>
+  <rect width="1280" height="860" fill="#141311"/>
+  <g fill="#efe3d1" font-family="Source Han Sans SC, Microsoft YaHei, sans-serif">
+    <text x="45" y="58" font-size="33">群星间歇</text>
+    <text x="1235" y="58" text-anchor="end" font-size="15" fill="#c6ad92">界面设计稿</text>
+    <use href="#scene" x="45" y="105" width="560" height="312"/>
+    <use href="#scene" x="675" y="105" width="560" height="312"/>
+    <use href="#scene" x="45" y="500" width="560" height="312"/>
+    <use href="#scene" x="675" y="500" width="560" height="312"/>
+    <g font-size="15" fill="#c6ad92">
+      <text x="45" y="92">日常 · 场景与角落导航</text>
+      <text x="675" y="92">键盘焦点与对象提示</text>
+      <text x="45" y="487">全景窗的局部环境面板</text>
+      <text x="675" y="487">静谧模式</text>
+    </g>
+    <g font-size="14">
+      <text x="65" y="135" fill="#dfb37b">员工休息室·群星间歇</text>
+      <text x="65" y="154" fill="#d5c3ac" font-size="11">我们为文明摘取群星，也为每一位摘星者留下一盏灯。</text>
+      <rect x="60" y="384" width="85" height="22" rx="4" fill="#27201a" stroke="#74573d"/>
+      <text x="103" y="400" text-anchor="middle" font-size="12">舱内导航</text>
+      <rect x="548" y="384" width="43" height="22" rx="4" fill="#27201a" stroke="#74573d"/>
+      <text x="569" y="400" text-anchor="middle" font-size="12">返回</text>
+      <rect x="839" y="310" width="105" height="57" rx="6" fill="none" stroke="#dfb37b" stroke-width="1.4"/>
+      <rect x="854" y="276" width="81" height="25" rx="4" fill="#22201d" stroke="#ad8056"/>
+      <text x="895" y="293" text-anchor="middle" font-size="12">就座／起身</text>
+      <rect x="351" y="522" width="241" height="24" rx="4" fill="#30251c" stroke="#74573d"/>
+      <text x="361" y="539" font-size="12">收起面板</text>
+      <rect x="351" y="551" width="241" height="220" rx="5" fill="#27201a" fill-opacity=".94" stroke="#74573d"/>
+      <text x="365" y="578" fill="#dfb37b">全景窗与环境</text>
+      <rect x="359" y="589" width="222" height="25" rx="3" fill="#4c3827"/>
+      <text x="367" y="607">日常</text>
+      <text x="367" y="635">深夜</text><text x="367" y="661">恒星晨曦</text>
+      <text x="367" y="687">静谧</text><text x="367" y="713">蓝星怀念</text><text x="367" y="739">群星纪念</text>
+      <rect x="675" y="500" width="560" height="312" fill="#100e0e" opacity=".27"/>
+      <rect x="1103" y="779" width="117" height="22" rx="4" fill="#27201a" stroke="#74573d"/>
+      <text x="1161" y="795" text-anchor="middle" font-size="12">离开静谧模式</text>
+    </g>
+  </g>
+</svg>

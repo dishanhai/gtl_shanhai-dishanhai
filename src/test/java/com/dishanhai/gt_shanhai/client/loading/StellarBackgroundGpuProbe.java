@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
+import com.dishanhai.gt_shanhai.client.renderer.preview.StellarBackgroundRenderer;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -41,9 +42,12 @@ public final class StellarBackgroundGpuProbe {
             var report = new StringBuilder(glGetString(GL_RENDERER)).append(" / ").append(glGetString(GL_VERSION)).append('\n');
             report.append("case,pixels_w,pixels_h,frames,gpu_p50_ms,gpu_p95_ms,gpu_p99_ms,attachment_bytes\n");
             int vertex = compile(GL_VERTEX_SHADER, Files.readString(SHADERS.resolve("core/stellar_background.vsh")));
-            int fragment = compile(GL_FRAGMENT_SHADER, Files.readString(SHADERS.resolve("core/stellar_background.fsh"))
-                    .replace("#moj_import <gt_shanhai:stellar_photosphere.glsl>",
-                            Files.readString(SHADERS.resolve("include/stellar_photosphere.glsl"))));
+            String source = Files.readString(SHADERS.resolve("core/stellar_background.fsh"));
+            for (String include : new String[]{"stellar_photosphere.glsl", "distant_stellar_field.glsl"}) {
+                source = source.replace("#moj_import <gt_shanhai:" + include + ">",
+                        Files.readString(SHADERS.resolve("include").resolve(include)));
+            }
+            int fragment = compile(GL_FRAGMENT_SHADER, source);
             int program = link(vertex, fragment);
             int vao = glGenVertexArrays();
             int vbo = glGenBuffers();
@@ -154,12 +158,32 @@ public final class StellarBackgroundGpuProbe {
                 require(countChanges(active, fault, width / 2, width) > 2, "interlocked collector changes");
                 require(countChanges(active, fault, 0, width / 2) == 0, "interlocked collector stays local");
             }
+            if (quality == 4 && viewportWidth == 1920) boot(program, width, height);
             require(glGetError() == GL_NO_ERROR, "no OpenGL error for " + name);
         } finally {
             glDeleteQueries(queries);
             glDeleteTextures(storage);
             glDeleteFramebuffers(fbo);
         }
+    }
+
+    private static void boot(int program, int width, int height) throws Exception {
+        set(program, "Theme", .69f, .42f, .93f, .79f);
+        set(program, "Scene", (float) width / height, 1, .84f, 1);
+        set(program, "Readability", .25f, .12f, .75f, .94f);
+        glUniform1i(uniform(program, "Interlock"), 0);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        var baseline = read(width, height);
+        glUniform4i(uniform(program, "Display"), 4,
+                StellarBackgroundRenderer.ALL | StellarBackgroundRenderer.DISTANT_STARS, 1, 0);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        var boot = read(width, height);
+        for (float[] star : new float[][]{{.18f, .26f}, {.21f, .74f}, {.87f, .24f}, {.90f, .76f}}) {
+            int x = Math.round(width * star[0]), y = Math.round(height * star[1]);
+            require(luma(boot.getRGB(x, y)) > luma(baseline.getRGB(x, y)) + 22, "boot photosphere " + x + "," + y);
+        }
+        require(boot.getRGB(width / 2, height / 2) == baseline.getRGB(width / 2, height / 2), "boot text area stays quiet");
+        ImageIO.write(boot, "png", REPORT.resolve("boot-distant-stars.png").toFile());
     }
 
     private static int countChanges(BufferedImage a, BufferedImage b, int begin, int end) {

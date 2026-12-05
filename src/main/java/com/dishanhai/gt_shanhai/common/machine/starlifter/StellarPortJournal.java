@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Port transfers run on the server thread. The ledger persists their after-images before
@@ -33,6 +34,7 @@ final class StellarPortJournal implements AutoCloseable {
     private final ArrayList<Runnable> rollback = new ArrayList<>();
     private final ArrayList<Runnable> virtualCellRollback = new ArrayList<>();
     private ServerPlayer player;
+    private StarLifterWorld.CaptureReserve classicReserve;
     private boolean checkpoint;
     private boolean portReceipt;
     private boolean committed;
@@ -52,6 +54,24 @@ final class StellarPortJournal implements AutoCloseable {
     void undoLastUpgrade() { rollback.removeLast().run(); }
 
     ServerPlayer player() { return player; }
+
+    void watchClassicReserve(ServerLevel level, ServerPlayer player, StarLifterWorld.CaptureReserve reserve, Runnable restoreInventory) {
+        long spent = reserve.spent();
+        int blocked = reserve.blockedCost();
+        watchUpgrade(level, player, null, () -> {
+            restoreInventory.run();
+            reserve.restore(spent, blocked);
+        });
+        classicReserve = reserve;
+    }
+
+    CompoundTag snapshotClassicReserve(ServerLevel level) {
+        return classicReserve == null ? null : classicReserve.afterImage(level);
+    }
+
+    void markClassicReserveSaved() {
+        if (classicReserve != null) classicReserve.markSaved();
+    }
 
     void watch(MetaMachine machine) {
         watch((BlockEntity) machine.getHolder());
@@ -148,11 +168,10 @@ final class StellarPortJournal implements AutoCloseable {
     }
 
     private static void writeChunks(IOWorker worker, ListTag snapshots) {
-        for (var entry : snapshots) {
-            var snapshot = (CompoundTag) entry;
-            worker.store(new ChunkPos(snapshot.getInt("xPos"), snapshot.getInt("zPos")), snapshot).join();
-        }
-        worker.synchronize(true).join();
+        var writes = snapshots.stream().map(CompoundTag.class::cast)
+                .map(tag -> worker.store(new ChunkPos(tag.getInt("xPos"), tag.getInt("zPos")), tag))
+                .toArray(CompletableFuture[]::new);
+        CompletableFuture.allOf(writes).thenCompose(ignored -> worker.synchronize(true)).join();
     }
 
     private static final class RecoveryWorker extends IOWorker {

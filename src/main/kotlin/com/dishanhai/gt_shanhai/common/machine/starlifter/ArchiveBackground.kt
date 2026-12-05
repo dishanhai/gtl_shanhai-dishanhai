@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
 import com.dishanhai.gt_shanhai.client.branding.BrandClient
+import com.dishanhai.gt_shanhai.client.renderer.preview.AstralScene
 import com.dishanhai.gt_shanhai.client.renderer.preview.ObservatorySky
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarBackgroundRenderer
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
@@ -25,6 +26,7 @@ internal class ArchiveBackground : AutoCloseable {
     private var sampledContrast = false
     private var sampledQuiet = 0f
     private var sampledPage: StellarBackgroundRenderer.Page? = null
+    private var sampledScene: AstralScene? = null
     private var sampledLiveState: StarLifterVisualState? = null
     private var sampledHeading = 0f
     private var sampledReadable: StellarBackgroundRenderer.Readable? = null
@@ -45,7 +47,7 @@ internal class ArchiveBackground : AutoCloseable {
              reduced: Boolean, enabled: Boolean, page: StellarBackgroundRenderer.Page,
              state: StarLifterVisualState, tick: Double, heading: Float, quiet: Float,
              readable: StellarBackgroundRenderer.Readable?, steady: Boolean, live: Boolean, now: Long,
-             exploring: Boolean = false) {
+             exploring: Boolean = false, scene: AstralScene = AstralScene.KNOWLEDGE) {
         if (w <= 0 || h <= 0) return
         if (!enabled) {
             close()
@@ -70,7 +72,7 @@ internal class ArchiveBackground : AutoCloseable {
         val engineeringReadable = readable.takeIf { engineering }
         val refresh = !glassReady || sampledWidth != w || sampledHeight != h || sampledQuality != quality ||
             sampledExploring != exploring || sampledMoving != moving || sampledContrast != contrast ||
-            sampledQuiet != quiet || sampledPage != page || sampledLiveState != liveState ||
+            sampledQuiet != quiet || sampledPage != page || sampledScene != scene || sampledLiveState != liveState ||
             sampledHeading != activeHeading || sampledReadable != engineeringReadable
         if (newGlass && refresh) {
             sampledWidth = w
@@ -81,6 +83,7 @@ internal class ArchiveBackground : AutoCloseable {
             sampledContrast = contrast
             sampledQuiet = quiet
             sampledPage = page
+            sampledScene = scene
             sampledLiveState = liveState
             sampledHeading = activeHeading
             sampledReadable = engineeringReadable
@@ -99,13 +102,8 @@ internal class ArchiveBackground : AutoCloseable {
                 engineeringSky.draw(g, 0, 0, w, h, mx, my, page, state, tick, heading, 1f, 1f, !moving,
                     quiet, StellarBackgroundRenderer.ALL, quality.ordinal + 1, readable)
             } else {
-                val darken = if (exploring) .22f else .87f
-                if (quality == ArchiveQuality.LOW ||
-                    !ObservatorySky.draw(g, w, h, seconds, viewX, viewY, darken, .55f, .66f, quality.ordinal)
-                ) {
-                    drawStaticSky(g, w, h)
-                }
-                drawNetwork(g, w, h, if (exploring) .28f else .075f)
+                val darken = if (exploring) .05f else .38f
+                ObservatorySky.drawAstral(g, 0, 0, w, h, scene, quality.ordinal, seconds, viewX, viewY, darken)
                 if (linkedStudy) StarLifterTerminalPreview.drawStudyBackdrop(g, w, h, state, heading, tick, !moving)
             }
             val shade = (if (exploring) .15f else .48f) + quiet * .27f
@@ -141,32 +139,6 @@ internal class ArchiveBackground : AutoCloseable {
         seconds += elapsed / 1000f
     }
 
-    private fun drawStaticSky(g: GuiGraphics, w: Int, h: Int) {
-        g.fillGradient(0, 0, w, h, NexusArchiveTheme.BACKGROUND, 0xff233047.toInt())
-        val ink = ResearchInk(g)
-        for (index in 0 until 26) {
-            val x = w * ((index * 37 + 11) % 101) / 101.0
-            val y = h * ((index * 23 + 12) % 83) / 106.0
-            ink.mark(x, y, if (index % 7 == 0) .66 else .36, 0x6b8fa5b8)
-        }
-        val deck = (h * .87f).toInt()
-        g.fillGradient(0, deck, w, h, 0xff27384b.toInt(), NexusArchiveTheme.BACKGROUND)
-        g.fill(0, deck, w, deck + 1, 0x9bc8ae85.toInt())
-    }
-
-    private fun drawNetwork(g: GuiGraphics, w: Int, h: Int, opacity: Float) {
-        val ink = ResearchInk(g)
-        val color = ArchiveDesign.alpha(NexusArchiveTheme.TECHNICAL, opacity)
-        val points = NETWORK
-        for ((from, to) in LINKS) {
-            val a = points[from]
-            val b = points[to]
-            ink.line(a.first * w, a.second * h, b.first * w, b.second * h, color, .65)
-        }
-        val node = ArchiveDesign.alpha(NexusArchiveTheme.CIVILIZATION, opacity * 1.55f)
-        for ((x, y) in points) ink.mark(x * w, y * h, .9, node)
-    }
-
     private fun drawPlaque(g: GuiGraphics, w: Int, h: Int, exploring: Boolean) {
         val span = minOf(w, h)
         val side = (span * .10f).toInt().coerceIn(16, 52).coerceAtMost(span)
@@ -190,9 +162,4 @@ internal class ArchiveBackground : AutoCloseable {
         lastDraw = 0L
     }
 
-    private companion object {
-        val NETWORK = arrayOf(.57 to .26, .67 to .21, .78 to .33, .90 to .26, .91 to .43,
-            .82 to .50, .70 to .39, .61 to .53)
-        val LINKS = arrayOf(0 to 1, 0 to 6, 1 to 2, 2 to 3, 2 to 4, 2 to 6, 3 to 4, 4 to 5, 5 to 6, 6 to 7)
-    }
 }

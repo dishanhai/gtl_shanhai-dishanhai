@@ -135,7 +135,8 @@ public final class StellarBrandBoot {
         background.draw(g, 0, 0, w, h, -1, -1, StellarBackgroundRenderer.Page.BOOT,
                 StarLifterVisualState.load(status), level == null ? 0 : level.getGameTime(), status.getFloat("heading"),
                 phase(progress, .07f, .70f), cover, StarLifterTerminalView.reducedMotion(), .56f * (1 - organization),
-                StellarBackgroundRenderer.ALL, 4, new StellarBackgroundRenderer.Readable(w * .25f, h * .12f, w * .75f, h * .94f));
+                StellarBackgroundRenderer.ALL | StellarBackgroundRenderer.DISTANT_STARS, 4,
+                new StellarBackgroundRenderer.Readable(w * .25f, h * .12f, w * .75f, h * .94f));
         float size = Mth.lerp(handoff, Math.min(82, h * .28f), 16);
         float cx = Mth.lerp(handoff, w * .5f, ox + 14);
         float cy = Mth.lerp(handoff, (int) (h * .27f), oy + 13);

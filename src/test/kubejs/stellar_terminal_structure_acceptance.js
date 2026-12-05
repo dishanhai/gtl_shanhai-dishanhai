@@ -14,6 +14,7 @@
     var Surface = Java.loadClass('com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry$Surface')
     var Blur = Java.loadClass('com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig$StellarSceneOption').BLUR
     var baseline = false
+    var trainingOnly = false
     var step = 0, next = 0, deadline = 0, screen, terminal, workbench, scene, workspace, desk
 
     function field(receiver, name) {
@@ -57,6 +58,12 @@
     function capture(client, label) {
         Shot.grab(client.gameDirectory, label + '.png', client.getMainRenderTarget(), () => {})
     }
+    function enabled(id) {
+        for (var action of field(desk, 'actions')) {
+            if (String(field(action, 'id')) === id) return String(field(action, 'enabled')) === 'true'
+        }
+        return false
+    }
 
     ClientEvents.tick(() => {
         var client = Mc.getInstance()
@@ -94,6 +101,11 @@
                     delay = 1100
                     break
                 case 3:
+                    if (trainingOnly) {
+                        call(terminal, 'openOrientation')
+                        step = 10
+                        break
+                    }
                     if (!click(workbench, screen, 'nav.extraction')) return
                     break
                 case 4:
@@ -161,6 +173,62 @@
                     if (!click(desk, workspace, 'find_fault')) return
                     check(String(field(desk, 'locate')) === 'true', 'Scanned fault can be located in the practice structure')
                     capture(client, 'promotion-located')
+                    call(desk, 'beginGuided', field(desk, 'course').getById().get('practicum'))
+                    break
+                case 15:
+                    if (!click(desk, workspace, 'diagnostics')) return
+                    break
+                case 16:
+                    var initialStructure = field(desk, 'active').getStructure()
+                    check(initialStructure.getFaults().size() === 3, 'Practicum starts with three actual component faults')
+                    check(!enabled('find_fault'), 'Practicum location is gated before the scan')
+                    capture(client, 'practicum-before-scan')
+                    if (!click(desk, workspace, 'scan')) return
+                    break
+                case 17:
+                    var structure = field(desk, 'active').getStructure()
+                    var fault = structure.getFaults().iterator().next()
+                    var viewport = field(desk, 'viewport')
+                    check(structure.actual(fault) == null, 'First assessment fault is a missing component')
+                    check(String(viewport.getCenter()) === String(fault), 'Practicum scan centers the real missing slot')
+                    check(enabled('find_fault'), 'Practicum location is available after the scan')
+                    capture(client, 'practicum-scanned')
+                    if (baseline) { step = 20; break }
+                    var point = call(viewport, 'screenPoint', fault)
+                    check(point != null, 'Missing slot can be picked in the scan view')
+                    workspace.pointer(Math.round(point.x()), Math.round(point.y()))
+                    workspace.press(point.x(), point.y(), 0)
+                    workspace.release(point.x(), point.y(), 0)
+                    check(viewport.getSelection().contains(fault), 'Click selects the missing slot')
+                    break
+                case 18:
+                    var repairStructure = field(desk, 'active').getStructure()
+                    var expected = repairStructure.target(repairStructure.getFaults().iterator().next())
+                    // Rhino exposes the Kotlin part symbol as its numeric JVM char value.
+                    var symbol = String.fromCharCode(expected.getSymbol())
+                    if (String(field(desk, 'paletteOpen')) === 'true') {
+                        if (!click(desk, workspace, 'part_' + symbol) && String(field(desk, 'paletteQuery')) === '')
+                            workspace.typed(symbol, 0)
+                        return
+                    }
+                    var tool = call(desk, 'toolPart')
+                    if (tool.getSymbol() !== expected.getSymbol()) { click(desk, workspace, 'palette'); return }
+                    if (tool.getTier() !== expected.getTier()) { click(desk, workspace, 'tier_' + expected.getTier()); return }
+                    if (!click(desk, workspace, 'install')) return
+                    check(repairStructure.getFaults().size() === 2, 'Installing the part clears the first fault')
+                    break
+                case 19:
+                    if (!click(desk, workspace, 'find_fault')) return
+                    break
+                case 20:
+                    var nextFault = field(desk, 'active').getStructure().getFaults().iterator().next()
+                    var nextViewport = field(desk, 'viewport')
+                    check(String(nextViewport.getCenter()) === String(nextFault) && call(nextViewport, 'screenPoint', nextFault) != null,
+                        'Locate brings the next remaining fault into the pickable scan view')
+                    check(field(desk, 'engine').getHintsUsed() === 0, 'Scan and locate do not consume an assessment hint')
+                    capture(client, 'practicum-next-fault')
+                    break
+                case 21:
                     console.info('[STC-STRUCTURE] COMPLETE')
                     step = -1
                     client.stop()

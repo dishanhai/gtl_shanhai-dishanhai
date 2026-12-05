@@ -19,7 +19,7 @@ class StellarBatchLedgerTest {
     @Test
     void predictionSharesAdmissionAndResearchAllocationWithoutSpending() {
         var ledger = new StellarBatchLedger<>(Map.of("water", VOLUME), Map.of(), VOLUME, 0);
-        var reserve = new StellarReserve(VOLUME.multiply(BigInteger.TEN));
+        var reserve = new StellarReserve(VOLUME.multiply(BigInteger.valueOf(13)));
         var targets = List.of(new StellarBatchLedger.Target(reserve, 1, BigInteger.TWO));
         var research = new StellarResearchLedger();
         var prediction = ledger.predict(RECIPE, Long.MAX_VALUE, 1, VOLUME, targets, research, StellarStarPriority.RESEARCH);
@@ -35,7 +35,7 @@ class StellarBatchLedgerTest {
     @Test
     void settlesExactLongMaxValueBatchAndRejectsReplay() {
         var ledger = new StellarBatchLedger<>(Map.of("water", VOLUME), Map.of(), VOLUME, 0);
-        var star = new StellarReserve(VOLUME.multiply(BigInteger.TEN));
+        var star = new StellarReserve(VOLUME.multiply(BigInteger.valueOf(13)));
         var research = new StellarResearchLedger();
         var targets = List.of(new StellarBatchLedger.Target(star, 1));
 
@@ -45,12 +45,43 @@ class StellarBatchLedgerTest {
         assertEquals(Map.of(), ledger.inputs());
         assertEquals(Map.of("matter", VOLUME), ledger.outputs());
         assertEquals(ZERO, ledger.energy());
-        assertEquals(VOLUME, star.extracted());
-        assertEquals(ZERO, star.accessible(1));
+        var debit = VOLUME.multiply(BigInteger.valueOf(6)).add(BigInteger.valueOf(4)).divide(BigInteger.valueOf(5));
+        assertEquals(debit, star.extracted());
+        assertEquals(debit, result.extracted());
+        assertEquals(star.originalLayers().getFirst().subtract(debit), star.accessible(1));
         assertEquals(VOLUME.divide(BigInteger.valueOf(8)), research.available());
         assertEquals(0, ledger.execute(1, RECIPE, Long.MAX_VALUE, VOLUME, targets, research).parallel());
         assertEquals(Map.of("matter", VOLUME), ledger.outputs());
-        assertEquals(VOLUME, star.extracted());
+        assertEquals(debit, star.extracted());
+    }
+
+    @Test
+    void highParallelDebitsEachStarAndFallsBackToTheCheaperBandWhenNeeded() {
+        var recipe = new StellarBatchLedger.Recipe<String>(Map.of(), Map.of("matter", ONE), ONE, ONE,
+                StellarResearchLedger.SCALE);
+        var threshold = BigInteger.valueOf(65_536);
+        for (long available : new long[]{34_406, 34_407}) {
+            var first = new StellarReserve(BigInteger.valueOf(available * 10));
+            var second = new StellarReserve(BigInteger.valueOf(344_070));
+            var targets = List.of(new StellarBatchLedger.Target(first, 1), new StellarBatchLedger.Target(second, 1));
+            var research = new StellarResearchLedger();
+            var ledger = new StellarBatchLedger<String>(Map.of(), Map.of(), threshold.multiply(BigInteger.TWO), 0);
+            var quote = ledger.predict(recipe, 65_536, 1, threshold, targets, research, StellarStarPriority.BALANCED);
+            long expected = available == 34_407 ? 65_536 : 65_535;
+            assertEquals(expected, quote.reserve());
+            assertEquals(expected, quote.result().parallel());
+            assertEquals(expected == 65_536 ? StellarBatchLedger.Limit.REQUEST : StellarBatchLedger.Limit.RESERVE,
+                    quote.result().limit());
+            if (expected == 65_535) {
+                assertEquals(0, ledger.execute(1, recipe, 65_536, 65_536, threshold, targets, research).parallel());
+                assertEquals(ZERO, first.extracted().add(second.extracted()));
+            }
+            var result = ledger.execute(1, recipe, 65_536, threshold, targets, research);
+            assertEquals(quote.result(), result);
+            assertEquals(BigInteger.valueOf(expected == 65_536 ? 68_814 : 65_535), result.extracted());
+            assertEquals(result.extracted(), first.extracted().add(second.extracted()));
+            assertEquals(BigInteger.valueOf(expected), research.available());
+        }
     }
 
     @Test

@@ -121,6 +121,10 @@ internal class StellarResearchWorkspace private constructor(
 
     private var activeTrainingFocus: String? = null
     private var trainingSearch: ResearchArea? = null
+    private var searchBar: ResearchArea? = null
+    private var searchPopup: ResearchArea? = null
+    private val expandedConditions = mutableSetOf<String>()
+    private val expandedSupply = mutableSetOf<String>()
 
     private fun trainingButton(id: String, enabled: Boolean = false): Button? = buttons.lastOrNull {
         (!enabled || it.active) && (it.id == id || id in TRAINING_PREFIXES && it.id.startsWith(id + "_"))
@@ -144,159 +148,25 @@ internal class StellarResearchWorkspace private constructor(
         return ResearchArea(x - 10, y - 10, x + 10, y + 10)
     }
 
-    fun applyTrainingCue(id: String, target: String): Boolean {
-        when (id) {
-            "graph_exit" -> trainingClose()
-            "technology" -> {
-                focusTrainingNode(target)
-                selectedCue()
-            }
-            "search" -> {
-                if (target.isNotBlank()) focusTrainingNode(target)
-            }
-            "zoom" -> zoom(1.0)
-            "pan" -> viewLayout?.area?.let { release(it.cx + 18, it.cy + 8, 2) }
-            "dependency" -> {
-                val button = trainingButton("locate_prerequisite", true)
-                if (button != null) button.onClick()
-                else canvas.graph.byId[target]?.dependencies?.firstOrNull()?.let(::focusLinked)
-            }
-            "filter" -> trainingButton("training_filter", true)?.onClick?.invoke()
-            else -> {
-                val control = trainingButton(id, true)
-                if (control == null) {
-                    if (id.startsWith("queue_one_") && !executionMenu) {
-                        trainingButton("execution_options", true)?.onClick?.invoke()
-                    }
-                    return false
-                }
-                control.onClick()
-            }
-        }
-        return true
-    }
+    private val trainingGuide = StellarTrainingGraphGuide(this, canvas, ::trainingCue,
+        { id, enabled -> trainingButton(id, enabled)?.area }, { id -> trainingButton(id, true)?.onClick })
 
-    fun advanceTrainingGesture(cue: String, target: String, previous: Double, fraction: Double) {
-        when (cue) {
-            "pan" -> {
-                val view = viewLayout?.area ?: return
-                if (fraction < .45) return
-                if (previous < .45) press(view.cx, view.cy, 2)
-                val current = ((fraction - .45) / .55).coerceIn(0.0, 1.0)
-                val step = current - ((previous - .45) / .55).coerceIn(0.0, 1.0)
-                drag(view.cx + 18 * current, view.cy + 8 * current, 2, 18 * step, 8 * step)
-            }
-            "search" -> {
-                if (fraction < .45) return
-                if (previous < .45) canvas.focusSearch()
-                val query = StellarResearchCanvas.name(target).string.take(32)
-                fun letters(value: Double) = (((value - .45) / .55).coerceIn(0.0, 1.0) * query.length + .0001).toInt()
-                for (index in letters(previous) until letters(fraction)) canvas.typed(query[index], 0)
-            }
-        }
-    }
+    fun applyTrainingCue(id: String, target: String) =
+        trainingGuide.applyCue(id, target, viewLayout?.area, trainingGraph, executionMenu)
+
+    fun advanceTrainingGesture(cue: String, target: String, previous: Double, fraction: Double) =
+        trainingGuide.advanceGesture(cue, target, previous, fraction, viewLayout?.area)
 
     private fun drawTrainingFocus(g: GuiGraphics, w: Int, h: Int, reduced: Boolean) {
         val desk = trainingGraph ?: return
-        val goal = desk.graphGoal()
         val guideTop = if (document || immersive) h - 24 else 63
-        var instruction: Component? = null
-        if (goal != null) {
-            val anchor = desk.graphAnchor(goal)
-            val target = desk.graphNode(goal).takeIf(canvas.graph.byId::containsKey).orEmpty()
-            val selected = target.isNotEmpty() && canvas.selected == target
-            val inspector = viewLayout?.right
-            val node = trainingNodeArea(target)
-            val related = goal.related.mapNotNull { trainingCue(it, target) }.toMutableList()
-            val context = listOfNotNull(trainingButton("back")?.area, trainingButton("orientation_entry")?.area,
-                area(0, guideTop, w, if (document || immersive) 24 else TRAINING_GRAPH_TOP - guideTop)).toMutableList()
-            val control = when (goal.type) {
-                StellarTrainingEvent.Type.ZOOM -> "zoom_in"
-                StellarTrainingEvent.Type.QUEUE_CHANGED -> "queue_one_$target"
-                StellarTrainingEvent.Type.RESEARCH -> "research_1_$target"
-                else -> anchor
-            }
-            val restore = when {
-                document -> trainingButton("desk_back")
-                immersive -> trainingButton("immersive")
-                else -> null
-            }
-            val focus = when {
-                restore != null -> {
-                    instruction = StellarTrainingDesk.text("guide.return_graph")
-                    restore.area
-                }
-                mode == View.SYSTEM && (target.isNotEmpty() || anchor in GRAPH_GESTURES || anchor == "tree") -> {
-                    instruction = StellarTrainingDesk.text("guide.return_graph")
-                    trainingButton("view_stellar")?.area
-                }
-                anchor == "cert_diagnose" && trainingButton(anchor, true) == null -> {
-                    instruction = StellarTrainingDesk.text("guide.return_diagnostics")
-                    trainingButton("orientation_entry", true)?.area
-                }
-                goal.type == StellarTrainingEvent.Type.SEARCH -> {
-                    node?.let(related::add)
-                    trainingSearch
-                }
-                goal.type == StellarTrainingEvent.Type.ZOOM -> {
-                    trainingButton("zoom_out", true)?.let { related.add(it.area) }
-                    trainingButton(control, true)?.area ?: viewLayout?.area
-                }
-                target.isNotEmpty() && (!selected || goal.type == StellarTrainingEvent.Type.SELECT && node == null) -> {
-                    instruction = if (node == null) StellarTrainingDesk.text("guide.find_node", StellarResearchCanvas.name(target))
-                        else StellarTrainingDesk.text("guide.select_node", StellarResearchCanvas.name(target))
-                    node ?: trainingSearch
-                }
-                target.isNotEmpty() && goal.type == StellarTrainingEvent.Type.INSPECT -> {
-                    node?.let(related::add)
-                    if (inspector == null) instruction = StellarTrainingDesk.text("guide.open_details")
-                    inspector ?: trainingButton("details", true)?.area
-                }
-                target.isNotEmpty() && anchor == target && goal.type != StellarTrainingEvent.Type.RESEARCH ->
-                    node ?: inspector
-                control == "dependency" -> trainingButton("locate_prerequisite", true)?.area
-                    ?: trainingButton("path", true)?.area
-                else -> trainingCue(control, target.ifEmpty { canvas.selected })
-                    ?: when {
-                        control == "favorite" || selected && control in INSPECTOR_TRAINING_ACTIONS ||
-                            selected && goal.type in RESEARCH_TRAINING_ACTIONS -> {
-                            val details = trainingButton("details", true)?.area
-                            instruction = StellarTrainingDesk.text(if (inspector == null) "guide.open_details"
-                                else "guide.scroll_details")
-                            inspector ?: details
-                        }
-                        else -> null
-                    }
-            }
-            val entry = focus ?: trainingButton("orientation_entry", true)?.takeIf { !canvas.loading }?.let {
-                instruction = StellarTrainingDesk.text("return_desk")
-                it.area
-            }
-            if (entry != null) {
-                if (inspector != null && (selected || control == "favorite" || control == "cert_diagnose"))
-                    context.add(inspector)
-                if (control == "dependency") trainingButton("path", true)?.let { related.add(it.area) }
-                if (goal.type in RESEARCH_TRAINING_ACTIONS) context.add(area(0, 29, w, 13))
-                StellarTrainingFocus.draw(g, area(0, 0, w, h), listOf(entry) + related,
-                    desk.strongFocus(), if (reduced) .7 else 1.0, context = context)
-            }
-        }
-        if (goal == null && (document || immersive)) return
-        val heading = desk.graphHeading(instruction)
+        val heading = trainingGuide.draw(g, desk, w, h, guideTop, TRAINING_GRAPH_TOP,
+            document, immersive, mode == View.SYSTEM, reduced, viewLayout?.area, viewLayout?.right, trainingSearch) ?: return
         g.fill(0, guideTop, w, guideTop + 23, 0xff302c2b.toInt())
         scissor(g, area(7, guideTop + 2, w - 14, 21)) {
             wrap(g, heading, 7, guideTop + 2, w - 14, GOLD)
         }
         if (mouseY in guideTop until guideTop + 23) tooltip = heading
-    }
-
-    private fun trainingNodeArea(id: String): ResearchArea? {
-        val node = canvas.graph.byId[id] ?: return null
-        val hit = trainingCue(id) ?: return null
-        val size = (node.radius * canvas.camera.pose.scale + 4).coerceIn(10.0, 42.0)
-        val label = Minecraft.getInstance().font.width(StellarResearchCanvas.name(id)).coerceAtMost(190) * .5 + 3
-        val half = maxOf(size, label)
-        return viewLayout?.area?.intersect(ResearchArea(hit.cx - half, hit.cy - size, hit.cx + half, hit.cy + size + 24))
     }
 
     private fun trainingEvent(type: StellarTrainingEvent.Type, target: String = "") {
@@ -913,6 +783,8 @@ internal class StellarResearchWorkspace private constructor(
         buttons.clear()
         tooltip = null
         trainingSearch = null
+        searchBar = null
+        searchPopup = null
         detailBody = null
         sheetViewport = null
         schematicView = null
@@ -983,6 +855,15 @@ internal class StellarResearchWorkspace private constructor(
                 else details(g, inspector, state, engineering, pending)
             } }
         }
+        layout.right?.takeUnless { document || immersive || !interactive }?.let { right ->
+            if (right.height >= 24) {
+                val x = right.left.toInt() - 2
+                val y = right.cy.toInt()
+                val color = if (panelDrag?.left == false || kotlin.math.abs(mouseX - right.left) <= 4 &&
+                    mouseY.toDouble() in right.top..right.bottom) CYAN else 0xff42617a.toInt()
+                g.fill(x, y - 12, x + 1, y + 12, color)
+            }
+        }
         if (!diagnosisOpen && mode != View.SYSTEM && !immersive && !document && !(layout.floating && layout.right != null) &&
             layout.area.width >= 145 && layout.area.height >= 98 && h >= 160 && (interactive || closing)) {
             drawStartupChrome(g, layout.area, .14, fromBottom = true) {
@@ -997,6 +878,7 @@ internal class StellarResearchWorkspace private constructor(
         drawTrainingFocus(g, w, h, reduced)
         if (interactive && trainingGraph == null && !canvas.loading && mode != View.SYSTEM &&
             orientation?.open != true && contextMenu == null) drawPersonnelFocus(g)
+        if (interactive && contextMenu == null) drawSearchChoices(g, w, h, state, engineering, certificates)
         startupArt.drawBalance(g)
         if (wantsSeal) drawStartupSeal(g, viewport, sealDock, reduced)
         detailOrigin?.let { drawReturningIdentity(g, it, returnProgress) }
@@ -1048,6 +930,10 @@ internal class StellarResearchWorkspace private constructor(
             guide.pause()
             collapse()
         }
+        if (guide.loadFailed) {
+            wrap(g, guideText("archive_load_failed"), x, top + 27, width, GOLD)
+            return
+        }
         if (course != null) {
             val complete = course.steps.count { it.id in guide.progress.completed }
             line(g, guideText("progress", complete, course.steps.size), x, top + 27, width, MUTED)
@@ -1076,11 +962,10 @@ internal class StellarResearchWorkspace private constructor(
         scissor(g, content) {
             if (step == null) {
                 if (guide.progress.graduatedAt > 0) paragraph(guideText("certificate"), GOLD)
-                else if (guide.progress.completed.isNotEmpty()) paragraph(guideText("complete"), GOLD)
                 if (state.getInt("stage") > 0) paragraph(guideText("historical"), CYAN)
                 if (course != null) for ((chapter, steps) in course.chapters) {
                     if (row + 14 > content.top && row < content.bottom) {
-                        val ready = steps.firstOrNull { guide.progress.available(it, course) }
+                        val ready = guide.progress.chapterStep(steps, course)
                         val finished = steps.all { it.id in guide.progress.completed }
                         val title = guideText("chapter", chapter, Component.translatable(steps.first().title))
                         val marks = if (finished) guideText("completed_step", title) else title
@@ -1845,8 +1730,9 @@ internal class StellarResearchWorkspace private constructor(
         val navigation = if (floating) minOf(176, w * 46 / 100) else ((leftFraction ?: .145) * w).roundToInt()
         val inspector = when {
             document -> w - 12
-            floating -> minOf(295, w * 67 / 100)
-            else -> ((rightFraction ?: .25) * w).roundToInt()
+            floating -> rightFraction?.let { (it.coerceIn(.26, .65) * w).roundToInt() }
+                ?: minOf(295, w * 67 / 100)
+            else -> ((rightFraction?.coerceIn(.20, .39) ?: .25) * w).roundToInt()
         }
         val left = if (showLeft) area(6, top + 4, navigation, bottom - top - 8) else null
         val inspectorTop = if (immersive || trainingGraph != null) top + 4
@@ -1911,6 +1797,7 @@ internal class StellarResearchWorkspace private constructor(
             UuhiIdentity.wordmark(UuhiIdentity.Scale.COMPACT) else brand, titleX, 18, searchX - titleX - 7, MUTED)
         if (mouseX < searchX && mouseY < 26) tooltip = lines(label("workspace"), brand)
         val searchBounds = area(searchX, 5, searchWidth, 14)
+        searchBar = searchBounds
         if (trainingGraph != null) trainingSearch = searchBounds
         fill(g, searchBounds, 0xb4112032.toInt())
         g.fill(searchX, 5, searchX + 1, 19, 0xc45e9abe.toInt())
@@ -1971,6 +1858,87 @@ internal class StellarResearchWorkspace private constructor(
             label("balance", format(amount)), label("rate", format(rate)), label("hud.parallel", format(theory), format(actual)),
             label("capacity", format(state.getLong("parallelCap"))), label("system.bottleneck", limit),
             label("hud.completion", canvas.completed, canvas.graph.researchCount), label("hud.copy"))
+    }
+
+    private fun drawSearchChoices(g: GuiGraphics, w: Int, h: Int, state: CompoundTag,
+                                  engineering: CompoundTag, certificates: CompoundTag) {
+        val bar = searchBar ?: return
+        if (!canvas.searching()) return
+        val choices = canvas.searchChoices()
+        val rowHeight = 25
+        val limit = ((h - bar.bottom.toInt() - 10) / rowHeight).coerceIn(1, 6)
+        val first = (canvas.searchChoice - limit + 1).coerceAtLeast(0)
+        val width = maxOf(bar.width.toInt(), 164).coerceAtMost(w - 12)
+        val x = bar.left.toInt().coerceIn(6, w - width - 6)
+        val y = bar.bottom.toInt() + 1
+        val rows = choices.drop(first).take(limit)
+        val popup = area(x, y, width, if (rows.isEmpty()) 19 else rows.size * rowHeight + 4)
+        searchPopup = popup
+        fill(g, popup, 0xff122033.toInt())
+        g.fill(x, y, x + width, y + 1, CYAN)
+        if (rows.isEmpty()) {
+            line(g, label("search_empty"), x + 5, y + 6, width - 10, MUTED)
+            return
+        }
+        for ((index, node) in rows.withIndex()) {
+            val top = y + 2 + index * rowHeight
+            val title = StellarResearchCanvas.name(node.id)
+            val detail = searchStatus(node, state, engineering, certificates)
+            button(g, "search_result_${node.id}", x + 2, top, width - 4, title, height = rowHeight - 1,
+                marked = first + index == canvas.searchChoice) { chooseSearch(node) }
+            line(g, detail, x + 17, top + 14, width - 23, CYAN)
+            if (popup.contains(mouseX.toDouble(), mouseY.toDouble()) && mouseY in top until top + rowHeight)
+                tooltip = lines(title, detail)
+        }
+    }
+
+    private fun searchStatus(node: StellarResearchGraph.Node, state: CompoundTag, engineering: CompoundTag,
+                             certificates: CompoundTag): Component {
+        if (node.engineeringNode) {
+            val status = canvas.certificate(node.id)
+            val title = evolution("cert.state." + status.name.lowercase(Locale.ROOT))
+            val role = engineering.getList("roles", Tag.TAG_COMPOUND.toInt()).filterIsInstance<CompoundTag>()
+                .firstOrNull { it.getString("role") == node.definition.role }
+            val active = status == StellarEngineeringCertification.State.AVAILABLE ||
+                status == StellarEngineeringCertification.State.FAILED || status == StellarEngineeringCertification.State.INVALIDATED
+            val blocker = when {
+                active && state.contains("stage") && node.stage == engineering.getInt("stage") &&
+                    role != null && role.getInt("missing") > 0 -> evolution("cert.candidate")
+                certificates.getString("selected") == node.id -> {
+                    val conditions = certificates.getList("conditions", Tag.TAG_COMPOUND.toInt()).filterIsInstance<CompoundTag>()
+                    StellarResearchGuidance.blockingRows(conditions).asSequence().map(conditions::get)
+                        .firstOrNull { it.getString("metric").isNotEmpty() }
+                        ?.let { evolution("cert.metric." + it.getString("metric"), certificateReference(it)) }
+                }
+                else -> null
+            }
+            return if (blocker == null || blocker.string == title.string) title else linesInline(title, blocker)
+        }
+        val status = canvas.status(node.id)
+        val title = label(status.key)
+        return when (status) {
+            StellarResearchCanvas.Status.DEPENDENCIES -> node.dependencies.firstOrNull { canvas.level(it) == 0 }
+                ?.let { linesInline(title, StellarResearchCanvas.name(it)) } ?: title
+            StellarResearchCanvas.Status.POINTS -> state.getString("research").toBigIntegerOrNull()?.let {
+                linesInline(title, label("next_step.points_gap", format((canvas.cost(node.id) - it).max(BigInteger.ZERO))))
+            } ?: title
+            StellarResearchCanvas.Status.STAGE, StellarResearchCanvas.Status.STRUCTURE ->
+                linesInline(title, Component.literal(stage(node.stage)))
+            else -> title
+        }
+    }
+
+    private fun linesInline(first: Component, second: Component): Component =
+        Component.empty().append(first).append(" · ").append(second)
+
+    private fun chooseSearch(node: StellarResearchGraph.Node) {
+        canvas.finishSearch()
+        searchPopup = null
+        if (trainingGraph == null && mode == View.SYSTEM)
+            setView(if (node.engineeringNode) View.ENGINEERING else View.STELLAR)
+        togglePane(Pane.INSPECTOR, true)
+        canvas.focus(node.id, viewLayout?.takeIf { it.floating }?.right?.left?.times(.5))
+        selectedCue()
     }
 
     private fun titlePosition(w: Int): Int {
@@ -2690,6 +2658,17 @@ internal class StellarResearchWorkspace private constructor(
                 }
                 row += 8
             }
+            fun showConditions(key: String, entries: List<StellarResearchReadout.Condition>) {
+                entries.filterNot { it.ready }.forEach(::condition)
+                val completed = entries.filter { it.ready }
+                if (completed.isEmpty()) return
+                val id = "${node.id}/$key"
+                val expanded = id in expandedConditions
+                link("completed_$key", label(if (expanded) "conditions_hide_done" else "conditions_show_done", completed.size)) {
+                    if (!expandedConditions.remove(id)) expandedConditions += id
+                }
+                if (expanded) completed.forEach(::condition)
+            }
             fun hasPrediction(scenario: Forecast): Boolean {
                 val matchingPortfolio = scenario != Forecast.PORTFOLIO || prediction.getList("portfolio", Tag.TAG_STRING.toInt())
                     .map(Tag::getAsString) == portfolio
@@ -2731,6 +2710,35 @@ internal class StellarResearchWorkspace private constructor(
                 engineering, centralBody != null || plan.expandedActions)
             else when (detailTab) {
                 Details.OVERVIEW -> {
+                    val status = canvas.status(node.id)
+                    val prerequisite = host.dependencies.firstOrNull { canvas.level(it) == 0 }
+                    val recommended = when (status) {
+                        StellarResearchCanvas.Status.STAGE ->
+                            canvas.graph.landmark(host.stage)?.id?.takeUnless { it == node.id }
+                        StellarResearchCanvas.Status.STRUCTURE -> StellarEngineeringCertification.certificationId(host.stage)
+                        StellarResearchCanvas.Status.DEPENDENCIES -> prerequisite
+                        StellarResearchCanvas.Status.COMPLETE -> if (nextStage)
+                            StellarEngineeringCertification.promotionId(engineering.getInt("stage")) else null
+                        else -> null
+                    }
+                    val instruction = when (status) {
+                        StellarResearchCanvas.Status.COMPLETE -> if (nextStage) label("next_step.advancement") else null
+                        StellarResearchCanvas.Status.POINTS -> label("next_step.points_gap", format(node.missing))
+                        StellarResearchCanvas.Status.STAGE -> label("next_step.research_stage", stage(host.stage))
+                        StellarResearchCanvas.Status.STRUCTURE -> label("next_step.structure", stage(host.stage))
+                        StellarResearchCanvas.Status.DEPENDENCIES -> if (prerequisite != null)
+                            label("next_step.prerequisite", StellarResearchCanvas.name(prerequisite)) else label("next_step.conditions")
+                        StellarResearchCanvas.Status.CAPPED -> label("capped")
+                        else -> if (manage) label("next_step.research") else operationReply("action.read_only")
+                    }
+                    instruction?.let {
+                        paragraph(label("next_step.heading"), GOLD)
+                        paragraph(it, CYAN)
+                        if (recommended != null && recommended in canvas.graph.byId)
+                            jump(recommended, "next_step_target", label("next_step.locate"))
+                        else if (status == StellarResearchCanvas.Status.DEPENDENCIES && prerequisite == null)
+                            link("next_step_conditions", label("detail.context.conditions")) { detailTab = Details.CONDITIONS }
+                    }
                     val declaration = when (node.id) {
                         "stage_13" -> "labor"
                         "stage_14" -> "technology"
@@ -2902,7 +2910,7 @@ internal class StellarResearchWorkspace private constructor(
                 }
                 Details.CONDITIONS -> {
                     val plan = canvas.researchPlan()
-                    summary.conditions.forEach(::condition)
+                    showConditions("research", summary.conditions)
                     val protocol = StellarExperimentBook.Protocol.entries.firstOrNull { it.technology == node.id }
                     if (protocol != null) {
                         row = appliedResearch(g, body, row, state, protocol, node.level > 0, manage)
@@ -2928,7 +2936,7 @@ internal class StellarResearchWorkspace private constructor(
                     }
                     if (nextStage) {
                         paragraph(label("v4.promotion_conditions"), GOLD)
-                        summary.promotion.forEach(::condition)
+                        showConditions("promotion", summary.promotion)
                     }
                     paragraph(label("detail.plan", plan.technologies.size, plan.stages.size, format(plan.cost)), GOLD)
                     if (nextStage) {
@@ -3278,6 +3286,12 @@ internal class StellarResearchWorkspace private constructor(
         resetSheet()
     }
 
+    private fun certificateReference(condition: CompoundTag): Component = when (condition.getString("metric")) {
+        "node", "technology" -> StellarResearchCanvas.name(condition.getString("reference"))
+        "components", "coverage" -> evolution("engineering.role." + condition.getString("reference").lowercase(Locale.ROOT))
+        else -> Component.empty()
+    }
+
     private fun certificationDetails(g: GuiGraphics, bounds: ResearchArea, node: StellarResearchGraph.Node,
                                      state: CompoundTag, engineering: CompoundTag) {
         surface(g, bounds)
@@ -3298,9 +3312,10 @@ internal class StellarResearchWorkspace private constructor(
                 row += wrap(g, text, x + inset, row, (width - inset).coerceAtLeast(8), color) + 3
             }
             fun control(id: String, title: Component, enabled: Boolean = true, inset: Int = 0,
-                        visual: State = State.IDLE, action: () -> Unit) {
+                        visual: State = State.IDLE, marked: Boolean = false, action: () -> Unit) {
                 if (row + 14 >= body.top && row < body.bottom)
-                    button(g, id, x + inset, row, width - inset, title, enabled, clip = body, state = visual, action = action)
+                    button(g, id, x + inset, row, width - inset, title, enabled, marked = marked,
+                        clip = body, state = visual, action = action)
                 row += 16
             }
             fun heading(title: Component) {
@@ -3310,9 +3325,13 @@ internal class StellarResearchWorkspace private constructor(
                 paragraph(title, GOLD)
             }
             val metColor = 0xff74e1a3.toInt()
-            fun conditionTitle(title: Component, met: Boolean, inset: Int, group: Boolean) {
-                val color = if (met) metColor else ALERT
-                val verdict = evolution(if (met) "cert.verdict.met" else "cert.verdict.unmet")
+            fun conditionTitle(title: Component, met: Boolean, inset: Int, group: Boolean, blocking: Boolean) {
+                val color = if (met) metColor else if (blocking) ALERT else MUTED
+                val verdict = evolution(when {
+                    met -> "cert.verdict.met"
+                    blocking -> "cert.verdict.unmet"
+                    else -> "cert.next.alternative"
+                })
                 val font = Minecraft.getInstance().font
                 val labelWidth = width - inset - 5
                 val verdictWidth = font.width(verdict)
@@ -3339,6 +3358,95 @@ internal class StellarResearchWorkspace private constructor(
             val projectSteps = project.getLong("Steps")
             val ongoing = projectState == "ACTIVE" || projectState == "PAUSED"
             val showProject = !project.isEmpty && (ongoing || projectStage == node.stage || next && projectState == "EXPIRED")
+            val hasReadings = data.getString("selected") == node.id
+            val conditions = if (hasReadings) data.getList("conditions", Tag.TAG_COMPOUND.toInt())
+                .filterIsInstance<CompoundTag>() else emptyList()
+            val blocking = StellarResearchGuidance.blockingRows(conditions)
+            val blockers = blocking.map(conditions::get)
+            val positions = engineering.getList("roles", Tag.TAG_COMPOUND.toInt()).filterIsInstance<CompoundTag>()
+            val materials = if (next) engineering.getList("materials", Tag.TAG_COMPOUND.toInt())
+                .filterIsInstance<CompoundTag>() else emptyList()
+            val supplyWait = projectStage == node.stage && projectState == "ACTIVE" &&
+                engineering.getString("projectWait") == "supply" && materials.isNotEmpty()
+            val structureBlocker = blockers.firstOrNull { it.getString("metric") == "formed" }
+            val partBlocker = blockers.firstOrNull { it.getString("metric") in setOf("components", "coverage") }
+            val dependency = blockers.firstOrNull {
+                it.getString("metric") in setOf("node", "technology") && it.getString("reference") in canvas.graph.byId
+            }?.getString("reference")
+            val role = if (next && partBlocker != null) positions.firstOrNull {
+                it.getString("role").equals(partBlocker.getString("reference"), ignoreCase = true) && it.contains("pos")
+            } else null
+            fun locatePart(location: CompoundTag) {
+                diagnosisPosition = location
+                diagnosisOpen = true
+                diagnosisRing = -1
+                if (trainingGraph != null) trainingGraph.openDiagnostics()
+                else diagnosisBounds?.let { terminal?.focusCertification(diagnosisCamera, location, it) }
+            }
+            fun showMaterials() {
+                for (material in materials) {
+                    paragraph(evolution("cert.material", Component.translatable(material.getString("id")),
+                        format(material.getInt("required")), format(material.getInt("inventory")), format(material.getInt("ae"))))
+                }
+            }
+            val command = Command.EVOLUTION_CERTIFY
+            fun scanControl(recommended: Boolean) {
+                when (node.kind) {
+                    StellarEngineeringCertification.Kind.STAGE_ADVANCEMENT ->
+                        control("cert_promote", evolution("promote"), manage && next && engineering.getBoolean("promote") &&
+                            sync.response(Command.EVOLUTION_PROMOTE)?.pending() != true, marked = recommended) {
+                            submit(Command.EVOLUTION_PROMOTE, node.id, 0)
+                        }
+                    StellarEngineeringCertification.Kind.OPERATION_PERMISSION -> Unit
+                    else -> control("cert_scan", evolution(if (data.getCompound("history").contains("passed"))
+                        "cert.revalidate" else "cert.request"), manage &&
+                        status in CERTIFICATION_READY && sync.response(command)?.pending() != true, marked = recommended) {
+                        submit(command, node.id, 0)
+                    }
+                }
+            }
+            var conditionsOffset = 0.0
+            val preparing = status == StellarEngineeringCertification.State.SCANNING ||
+                status == StellarEngineeringCertification.State.VERIFYING || status == StellarEngineeringCertification.State.REVALIDATING
+            val recommendScan = hasReadings && blockers.isEmpty() && status in CERTIFICATION_READY && manage &&
+                node.kind != StellarEngineeringCertification.Kind.OPERATION_PERMISSION &&
+                (node.kind != StellarEngineeringCertification.Kind.STAGE_ADVANCEMENT || next && engineering.getBoolean("promote"))
+            val hasRecommendation = !preparing && (supplyWait || blocking.isNotEmpty() || recommendScan)
+            if (hasRecommendation) {
+                heading(label("next_step.heading"))
+                blockers.firstOrNull { it.getString("metric") == "coverage" }?.let { reading ->
+                    val scoped = data.getList("roles", Tag.TAG_COMPOUND.toInt()).filterIsInstance<CompoundTag>().firstOrNull {
+                        it.getString("role").equals(reading.getString("reference"), ignoreCase = true)
+                    }
+                    val gap = scoped?.let { (it.getInt("needed") - it.getInt("qualified")).coerceAtLeast(0) }
+                    if (gap != null && gap > 0) paragraph(evolution("cert.next.role_gap", roman(node.tier),
+                        format(reading.getString("current").toBigInteger()), format(reading.getString("target").toBigInteger()),
+                        certificateReference(reading), format(gap)), CYAN)
+                }
+                when {
+                    supplyWait -> {
+                        paragraph(evolution("cert.next.wait_supply"), CYAN)
+                        val expanded = node.id in expandedSupply
+                        control("cert_next_supply", evolution(if (expanded) "cert.next.hide_supply" else "cert.next.show_supply"),
+                            marked = true) {
+                            if (!expandedSupply.remove(node.id)) expandedSupply += node.id
+                        }
+                        if (expanded) showMaterials()
+                        if (role != null) control("cert_next_role", evolution("cert.locate_candidate")) { locatePart(role) }
+                    }
+                    dependency != null ->
+                        control("cert_next_dependency", evolution("cert.locate", StellarResearchCanvas.name(dependency)),
+                            marked = true) { focusLinked(dependency) }
+                    structureBlocker != null && structure.contains("pos") ->
+                        control("cert_next_structure", evolution("cert.locate_component"), marked = true) { locatePart(structure) }
+                    role != null ->
+                        control("cert_next_role", evolution("cert.locate_candidate"), marked = true) { locatePart(role) }
+                    recommendScan -> scanControl(true)
+                    else -> control("cert_next_conditions", evolution("cert.next.show_conditions"), marked = true) {
+                        detailMotion.scrollTo(conditionsOffset, motion().nowMs(), reduced())
+                    }
+                }
+            }
             if (trainingGraph == null && (next || showProject)) {
                 heading(evolution("cert.project.title"))
                 val projectCommand = Command.EVOLUTION_PROJECT
@@ -3361,7 +3469,7 @@ internal class StellarResearchWorkspace private constructor(
                     val scope = evolution(if (role.isEmpty()) "cert.project.all_roles" else "engineering.role.$role")
                     paragraph(evolution("cert.project.target", scope, roman(project.getInt("Tier")), project.getInt("Coverage")))
                     when (projectState) {
-                        "ACTIVE" -> if (waiting.isNotEmpty()) paragraph(evolution("cert.project.wait.$waiting"), CYAN)
+                        "ACTIVE" -> if (waiting.isNotEmpty() && !supplyWait) paragraph(evolution("cert.project.wait.$waiting"), CYAN)
                         "PAUSED" -> paragraph(evolution("cert.project.resume_hint"))
                         "COMPLETE" -> paragraph(evolution("cert.project.scan_hint"))
                         "EXPIRED" -> paragraph(evolution("cert.project.expired_hint"), ALERT)
@@ -3395,18 +3503,7 @@ internal class StellarResearchWorkspace private constructor(
                     paragraph(operationReply(response.message()), if (response.pending() || response.successful()) CYAN else ALERT)
                 }
             }
-            val command = Command.EVOLUTION_CERTIFY
-            when (node.kind) {
-                StellarEngineeringCertification.Kind.STAGE_ADVANCEMENT ->
-                    control("cert_promote", evolution("promote"), manage && next && engineering.getBoolean("promote") &&
-                        sync.response(Command.EVOLUTION_PROMOTE)?.pending() != true) { submit(Command.EVOLUTION_PROMOTE, node.id, 0) }
-                StellarEngineeringCertification.Kind.OPERATION_PERMISSION -> Unit
-                else -> control("cert_scan", evolution(if (data.getCompound("history").contains("passed"))
-                    "cert.revalidate" else "cert.request"), manage &&
-                    status in CERTIFICATION_READY && sync.response(command)?.pending() != true) {
-                    submit(command, node.id, 0)
-                }
-            }
+            if (!recommendScan || supplyWait || preparing) scanControl(false)
             control("cert_diagnose", evolution(if (diagnosisOpen) "cert.close_preview" else "cert.preview")) {
                 if (trainingGraph != null) trainingGraph.openDiagnostics()
                 else {
@@ -3414,37 +3511,49 @@ internal class StellarResearchWorkspace private constructor(
                     diagnosisPosition = structure.takeIf { it.contains("pos") }
                 }
             }
-            if (data.getString("selected") == node.id) {
+            if (hasReadings) {
+                conditionsOffset = row + detailsScroll - body.top
                 heading(evolution("cert.conditions"))
-                for ((index, condition) in data.getList("conditions", Tag.TAG_COMPOUND.toInt()).filterIsInstance<CompoundTag>().withIndex()) {
+                if (blocking.isEmpty()) paragraph(evolution("cert.next.all_met"), metColor)
+                val key = "${node.id}/certificate"
+                val expanded = key in expandedConditions
+                if (blocking.size < conditions.size) {
+                    control("cert_completed", label(if (expanded) "conditions_hide_done" else "conditions_show_done",
+                        conditions.count { it.getBoolean("met") })) {
+                        if (!expandedConditions.remove(key)) expandedConditions += key
+                    }
+                }
+                for ((index, condition) in conditions.withIndex()) {
+                    val required = index in blocking
+                    if (!expanded && !required) continue
                     val metric = condition.getString("metric")
                     val ref = condition.getString("reference")
                     val met = condition.getBoolean("met")
                     val inset = (condition.getInt("depth") * 8).coerceAtMost(width / 4)
                     if (metric.isEmpty()) {
                         row += 3
-                        conditionTitle(evolution("cert.group." + condition.getString("group"), condition.getInt("minimum")), met, inset, true)
+                        conditionTitle(evolution("cert.group." + condition.getString("group"), condition.getInt("minimum")),
+                            met, inset, true, required)
                         continue
                     }
-                    val reference = when (metric) {
-                        "node", "technology" -> StellarResearchCanvas.name(ref)
-                        "components", "coverage" -> evolution("engineering.role." + ref.lowercase(Locale.ROOT))
-                        else -> Component.empty()
-                    }
-                    conditionTitle(evolution("cert.metric.$metric", reference), met, inset, false)
-                    val current = format(condition.getString("current").toBigInteger())
+                    val reference = certificateReference(condition)
+                    conditionTitle(evolution("cert.metric.$metric", reference), met, inset, false, required)
+                    val readingDigits = condition.getString("current")
+                    val current = if (condition.contains("currentExponent")) {
+                        "≈ ${readingDigits.take(1)}.${readingDigits.drop(1)}e+${condition.getInt("currentExponent")}"
+                    } else format(readingDigits.toBigInteger())
                     val target = format(condition.getString("target").toBigInteger())
                     val reading = if (metric == "coverage") evolution("cert.reading_percent", current, target)
                         else evolution("cert.reading", current, target)
-                    paragraph(if (met) reading else evolution(
+                    paragraph(if (!required) reading else evolution(
                         if (metric == "coverage") "cert.reading_gap_percent" else "cert.reading_gap",
                         reading, format(condition.getString("missing").toBigInteger())), MUTED, inset + 5)
-                    if (!met && ref in canvas.graph.byId)
+                    if (required && ref in canvas.graph.byId)
                         control("cert_related_$index", evolution("cert.locate", reference), inset = inset + 5) { focusLinked(ref) }
-                    if (!met && (metric == "formed" || metric == "components" || metric == "coverage")) {
-                        val role = engineering.getList("roles", Tag.TAG_COMPOUND.toInt()).filterIsInstance<CompoundTag>()
-                            .firstOrNull { it.getString("role").equals(ref, ignoreCase = true) && it.contains("pos") }
-                        val location = if (metric == "formed") structure.takeIf { it.contains("pos") } else role.takeIf { next }
+                    if (required && (metric == "formed" || metric == "components" || metric == "coverage")) {
+                        val location = if (metric == "formed") structure.takeIf { it.contains("pos") } else positions.firstOrNull {
+                            next && it.getString("role").equals(ref, ignoreCase = true) && it.contains("pos")
+                        }
                         paragraph(evolution(if (metric == "formed") "cert.fix_formed" else "cert.fix_role"), MUTED, inset)
                         if (location == null) {
                             paragraph(evolution("cert.no_location"), MUTED, inset)
@@ -3453,26 +3562,18 @@ internal class StellarResearchWorkspace private constructor(
                             paragraph(evolution("cert.fault_location", description,
                                 BlockPos.of(location.getLong("pos")).toShortString()), MUTED, inset)
                             control("cert_fault_$index", evolution(if (metric == "formed") "cert.locate_component" else "cert.locate_candidate"),
-                                inset = inset + 5) {
-                                diagnosisPosition = location
-                                diagnosisOpen = true
-                                diagnosisRing = -1
-                                if (trainingGraph != null) trainingGraph.openDiagnostics()
-                                else diagnosisBounds?.let { terminal?.focusCertification(diagnosisCamera, location, it) }
-                            }
+                                inset = inset + 5) { locatePart(location) }
                         }
                     }
                     row += 2
                 }
                 if (next) {
-                    val materials = engineering.getList("materials", Tag.TAG_COMPOUND.toInt()).filterIsInstance<CompoundTag>()
-                    if (materials.isNotEmpty()) heading(evolution("cert.project.materials"))
-                    for (material in materials) {
-                        paragraph(evolution("cert.material", Component.translatable(material.getString("id")),
-                            material.getInt("required"), material.getInt("inventory"), material.getInt("ae")), MUTED)
+                    if (!supplyWait && materials.isNotEmpty()) {
+                        heading(evolution("cert.project.materials"))
+                        showMaterials()
                     }
                     heading(evolution("cert.project.components"))
-                    for (role in engineering.getList("roles", Tag.TAG_COMPOUND.toInt()).filterIsInstance<CompoundTag>()) {
+                    for (role in positions) {
                         if (node.definition.role.isNotEmpty() && role.getString("role") != node.definition.role) continue
                         val counts = role.getIntArray("counts")
                         paragraph(evolution("cert.role_counts", evolution("engineering.role." + role.getString("role")),
@@ -3574,7 +3675,7 @@ internal class StellarResearchWorkspace private constructor(
         }
     }
 
-    private fun focusLinked(id: String) {
+    internal fun focusLinked(id: String) {
         if (id !in canvas.graph.byId) return
         if (id != canvas.selected && id in canvas.path) trainingEvent(StellarTrainingEvent.Type.DEPENDENCY, id)
         if (trainingGraph == null && id in canvas.graph.byId[canvas.selected]?.dependencies.orEmpty()) {
@@ -3933,6 +4034,13 @@ internal class StellarResearchWorkspace private constructor(
             if (button == 0) pressed = buttons.lastOrNull { it.id in TRAINING_PAUSED_BUTTONS && it.active && it.area.contains(x, y) }?.id
             return
         }
+        if (searchPopup?.contains(x, y) == true) {
+            if (button == 0) {
+                pressed = buttons.lastOrNull { it.id.startsWith("search_result_") && it.area.contains(x, y) }?.id
+                if (pressed != null) focused = pressed
+            }
+            return
+        }
         if ((button == 0 || button == 2) && diagnosisBounds?.contains(x, y) == true &&
             (orientationModel?.contains(x, y) == true || !covered(x, y))) {
             diagnosisCamera.begin(button, motion().nowMs())
@@ -3981,14 +4089,14 @@ internal class StellarResearchWorkspace private constructor(
                 return
             }
             val panes = viewLayout
-            if (!document && panes != null && !panes.floating && y in panes.area.top..<panes.area.bottom) {
+            if (!document && panes != null && y in panes.area.top..<panes.area.bottom) {
                 val left = panes.left
                 val right = panes.right
-                if (left != null && kotlin.math.abs(left.right - x) <= 4) {
+                if (!panes.floating && left != null && kotlin.math.abs(left.right - x) <= 4) {
                     panelDrag = PanelDrag(true, leftFraction)
                     return
                 }
-                if (right != null && kotlin.math.abs(right.left - x) <= 4) {
+                if (right != null && y >= right.top && kotlin.math.abs(right.left - x) <= 4) {
                     panelDrag = PanelDrag(false, rightFraction)
                     return
                 }
@@ -4042,7 +4150,8 @@ internal class StellarResearchWorkspace private constructor(
         if (button == 0 && resized != null) {
             val width = Minecraft.getInstance().window.guiScaledWidth.toDouble()
             if (resized.left) leftFraction = ((x - 6) / width).coerceIn(.12, .17)
-            else rightFraction = ((width - 6 - x) / width).coerceIn(.20, .39)
+            else rightFraction = if (viewLayout?.floating == true) ((width - 6 - x) / width).coerceIn(.26, .65)
+                else ((width - 6 - x) / width).coerceIn(.20, .39)
             return
         }
         val body = detailBody
@@ -4158,6 +4267,10 @@ internal class StellarResearchWorkspace private constructor(
     fun scroll(x: Double, y: Double, delta: Double) {
         if (trainingVisible) { trainingDesk?.scroll(x, y, delta); return }
         if (closing || skipStartup() || !inputReady) return
+        if (searchPopup?.contains(x, y) == true) {
+            if (delta != 0.0) canvas.moveSearchChoice(if (delta > 0) -1 else 1)
+            return
+        }
         diagnosisBounds?.takeIf { it.contains(x, y) && (orientationModel != null || !covered(x, y)) }?.let {
             diagnosisCamera.wheel(delta, (x - it.cx) / it.width, (y - it.cy) / it.height, motion().nowMs())
             return
@@ -4212,6 +4325,21 @@ internal class StellarResearchWorkspace private constructor(
             return
         }
         if (!inputReady) return
+        if (orientation?.open != true && !document && canvas.searching()) {
+            when (key) {
+                GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_DOWN -> {
+                    canvas.moveSearchChoice(if (key == GLFW.GLFW_KEY_UP) -1 else 1)
+                    canvas.searchChoices().getOrNull(canvas.searchChoice)?.let {
+                        Minecraft.getInstance().narrator.sayNow(StellarResearchCanvas.name(it.id))
+                    }
+                    return
+                }
+                GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
+                    canvas.searchChoices().getOrNull(canvas.searchChoice)?.let(::chooseSearch)
+                    return
+                }
+            }
+        }
         if (orientation?.open == true) {
             when (key) {
                 GLFW.GLFW_KEY_ESCAPE -> { orientation?.pause(); pressed = null; return }
@@ -4441,7 +4569,7 @@ internal class StellarResearchWorkspace private constructor(
         }
     }
 
-    private fun selectedCue() {
+    internal fun selectedCue() {
         if (canvas.selected in canvas.graph.byId) {
             orientation?.observe(StellarOrientation.Predicate.SELECT, canvas.selected)
             trainingEvent(StellarTrainingEvent.Type.SELECT, canvas.selected)
@@ -4458,7 +4586,7 @@ internal class StellarResearchWorkspace private constructor(
         Minecraft.getInstance().narrator.sayNow(lines(StellarResearchCanvas.name(selected), label(status.key)))
     }
 
-    private fun zoom(amount: Double) {
+    internal fun zoom(amount: Double) {
         val system = mode == View.SYSTEM
         val view = if (system) systemViewport ?: return else canvas.view
         val camera = if (system) systemCamera else canvas.camera
@@ -4638,9 +4766,6 @@ internal class StellarResearchWorkspace private constructor(
         private val TRAINING_PREFIXES = setOf("favorite", "queue", "research", "promote")
         private const val TRAINING_CONTROLS_Y = 86
         private const val TRAINING_GRAPH_TOP = 102
-        private val GRAPH_GESTURES = setOf("search", "zoom", "pan")
-        private val INSPECTOR_TRAINING_ACTIONS = setOf("cert_scan", "cert_promote")
-        private val RESEARCH_TRAINING_ACTIONS = setOf(StellarTrainingEvent.Type.QUEUE_CHANGED, StellarTrainingEvent.Type.RESEARCH)
         private val TRAINING_PAUSED_BUTTONS = setOf("training_pause", "back", "training_replay")
         private val CERTIFICATION_READY = setOf(StellarEngineeringCertification.State.AVAILABLE,
             StellarEngineeringCertification.State.CERTIFIED, StellarEngineeringCertification.State.FAILED,

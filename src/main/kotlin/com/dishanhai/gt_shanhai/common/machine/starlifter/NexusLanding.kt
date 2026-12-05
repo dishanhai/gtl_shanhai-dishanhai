@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter
 import com.dishanhai.gt_shanhai.client.branding.BrandClient
 import com.dishanhai.gt_shanhai.client.guide.KnowledgeAccess
 import com.dishanhai.gt_shanhai.client.guide.NexusPersonalWorkspaceScreen.Tab
+import com.dishanhai.gt_shanhai.client.personnel.reposeText
 import com.dishanhai.gt_shanhai.common.branding.BrandRegistry
 import net.minecraft.client.gui.Font
 import net.minecraft.network.chat.Component
@@ -15,13 +16,14 @@ internal class NexusLanding(private val font: Font, private val pane: ArchivePan
 
     fun home(
         resume: Entry?, recent: List<Entry>, favorites: List<Entry>, related: List<Entry>, categories: List<Entry>,
-        search: () -> Unit, personal: () -> Unit, announcements: () -> Unit,
+        search: () -> Unit, personal: () -> Unit, announcements: () -> Unit, repose: () -> Unit,
     ): List<Block> = buildList {
         add(cover("workspace-home", text("home"), text("welcome"), true))
         add(rows("open", listOf(
             Entry("global-search", KnowledgeAccess.text("search"), search),
             Entry("personal", text("personal"), personal),
             Entry("announcements", text("announcements"), announcements),
+            Entry("repose", reposeText("entry"), repose),
         ), 3))
         add(section("knowledge-categories", text("categories")))
         add(rows("categories", categories, 2))

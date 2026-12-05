@@ -10,11 +10,13 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +27,54 @@ import static com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTermi
 import static org.junit.jupiter.api.Assertions.*;
 
 class StarLifterTerminalFeedbackTest {
+    @Test
+    void networkReserveExplainsWhenOnlyDeeperLayersRemain() {
+        var reserve = new StellarReserve(BigInteger.valueOf(5_751_231));
+        reserve.extract(2, BigInteger.valueOf(2_012_930));
+        var star = new CompoundTag();
+        star.putBoolean("available", true);
+        star.putString("remaining", reserve.remaining().toString());
+        star.putString("accessible", reserve.accessible(2).toString());
+        String prefix = StarLifterTerminal.TEXT + "evolution.network.";
+
+        var label = (TranslatableContents) StellarTerminalPresentation.networkAccessible(star, "0").getContents();
+        assertEquals(prefix + "open_layers_exhausted", label.getKey());
+        var detail = (TranslatableContents) StellarTerminalPresentation.networkAccessibleDetail(star).getContents();
+        assertEquals(prefix + "accessible_detail", detail.getKey());
+        assertArrayEquals(new Object[]{"0", "3738301"}, detail.getArgs());
+
+        star.putString("accessible", reserve.accessible(3).toString());
+        label = (TranslatableContents) StellarTerminalPresentation.networkAccessible(star, "2012930").getContents();
+        assertEquals(prefix + "accessible", label.getKey());
+        detail = (TranslatableContents) StellarTerminalPresentation.networkAccessibleDetail(star).getContents();
+        assertArrayEquals(new Object[]{"2012930", "1725371"}, detail.getArgs());
+
+        star.putString("remaining", "0");
+        star.putString("accessible", "0");
+        detail = (TranslatableContents) StellarTerminalPresentation.networkAccessibleDetail(star).getContents();
+        assertEquals(prefix + "accessible", detail.getKey());
+
+        star.putBoolean("available", false);
+        star.putString("remaining", reserve.remaining().toString());
+        detail = (TranslatableContents) StellarTerminalPresentation.networkAccessibleDetail(star).getContents();
+        assertEquals(prefix + "unavailable_target", detail.getKey());
+    }
+
+    @Test
+    void captureSupplyDistinguishesEvolutionFromClassicPayment() {
+        assertEquals("sync", StellarCaptureSupply.blocker(false, false, "", true, true, false, true, true, false));
+        assertEquals("capture.evolution", StellarCaptureSupply.blocker(true, true, "", true, true, false, true, true, false));
+        assertEquals("action.ledger_unavailable", StellarCaptureSupply.blocker(true, false, "action.ledger_unavailable",
+                true, true, false, true, true, false));
+        assertEquals("action.read_only", StellarCaptureSupply.blocker(true, false, "", false, true, false, true, true, false));
+        assertEquals("diagnostic.unloaded", StellarCaptureSupply.blocker(true, false, "", true, false, true, true, true, false));
+        assertEquals("capture.invalid", StellarCaptureSupply.blocker(true, false, "", true, false, false, true, true, false));
+        assertEquals("capture.no_rules", StellarCaptureSupply.blocker(true, false, "", true, true, false, true, false, false));
+        assertEquals("capture.ready", StellarCaptureSupply.blocker(true, false, "", true, true, false, false, true, true));
+        assertEquals("capture.missing", StellarCaptureSupply.blocker(true, false, "", true, true, false, true, true, true));
+        assertEquals("", StellarCaptureSupply.blocker(true, false, "", true, true, false, true, true, false));
+    }
+
     @Test
     void projectQuoteSurvivesConstructionButRejectsStateChangesAndReplacement() {
         var active = StellarModernizationProject.State.ACTIVE;
@@ -76,7 +126,11 @@ class StarLifterTerminalFeedbackTest {
         StellarEvolutionRules rules;
         try (var input = new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream(
                 "/data/gt_shanhai/star_lifter/evolution.json")), StandardCharsets.UTF_8)) {
-            rules = StellarEvolutionConfig.parse(JsonParser.parseReader(input).getAsJsonObject());
+            var config = JsonParser.parseReader(input).getAsJsonObject();
+            config.add("reserve_cost_bands", JsonParser.parseString("""
+                    [{"min_parallel":"50","multiplier_percent":135},{"min_parallel":"500","multiplier_percent":160}]
+                    """));
+            rules = StellarEvolutionConfig.parse(config);
         }
         var dimension = ResourceKey.create(Registries.DIMENSION, new ResourceLocation("minecraft", "overworld"));
         var controller = GlobalPos.of(dimension, BlockPos.ZERO);
@@ -87,20 +141,29 @@ class StarLifterTerminalFeedbackTest {
         var other = data.discover(site, 0, 0, 1, rules);
         site.targets.add(other);
         var valid = List.of(StellarHarvestRecipe.ID);
-        var network = StellarEvolutionTerminalData.network(data, site, rules, progress, 0, valid);
+        var network = StellarEvolutionTerminalData.network(data, site, rules, progress, 0, 64, valid);
         var stars = network.getList("stars", Tag.TAG_COMPOUND);
         assertEquals(1, network.getInt("connections"));
         assertEquals(2, network.getInt("connected"));
         assertTrue(stars.getCompound(0).getBoolean("available"));
         assertFalse(stars.getCompound(1).getBoolean("available"));
         assertEquals("0", stars.getCompound(1).getString("accessible"));
+        var bands = network.getList("reserveCostBands", Tag.TAG_COMPOUND);
+        assertEquals(3, bands.size());
+        assertEquals(50, bands.getCompound(1).getLong("minimum"));
+        assertEquals(135, network.getInt("theoreticalReserveCostPercent"));
+        var hint = StellarTerminalPresentation.reserveCostDetail(network);
+        var lastTier = (TranslatableContents) hint.getSiblings().getLast().getContents();
+        assertEquals(StarLifterTerminal.TEXT + "evolution.network.reserve_cost_band", lastTier.getKey());
+        assertArrayEquals(new Object[]{"500", "1.6"}, lastTier.getArgs());
 
         site.targets.clear();
-        network = StellarEvolutionTerminalData.network(data, site, rules, progress, 0, valid);
+        network = StellarEvolutionTerminalData.network(data, site, rules, progress, 0, 0, valid);
         var fallback = network.getList("stars", Tag.TAG_COMPOUND).getCompound(0);
         assertEquals(0, network.getInt("connected"));
         assertEquals(site.home, fallback.getUUID("id"));
         assertTrue(fallback.getBoolean("available"));
+        assertFalse(network.contains("theoreticalReserveCostPercent"));
     }
 
     @Test

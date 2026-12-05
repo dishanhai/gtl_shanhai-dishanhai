@@ -30,7 +30,7 @@ import java.util.function.Consumer;
 
 public final class StarLifterTerminalSync extends Widget {
     private static final int STATE = 0, ACK = 1;
-    enum Command { WORK, SHOW, REACTIVATE, EVOLUTION_ACTIVATE, EVOLUTION_PROMOTE, EVOLUTION_RESEARCH,
+    public enum Command { WORK, SHOW, REACTIVATE, EVOLUTION_ACTIVATE, EVOLUTION_PROMOTE, EVOLUTION_RESEARCH,
         EVOLUTION_PAGE, EVOLUTION_QUEUE, EVOLUTION_UPGRADE, EVOLUTION_PRIORITY, EVOLUTION_RECIPE, EVOLUTION_QUEUE_PAUSE,
         EVOLUTION_COMPARISON, EVOLUTION_PROJECT, EVOLUTION_ENERGY_BUDGET, EVOLUTION_EXPERIMENT, EVOLUTION_CERTIFY,
         STRUCTURE_CHECK }
@@ -104,6 +104,11 @@ public final class StarLifterTerminalSync extends Widget {
         if (status.contains("canControl")) return status.getBoolean("canControl");
         var evolution = group("evolution");
         return ready() && (!evolution.contains("stage") || evolution.getBoolean("canManage"));
+    }
+
+    boolean evolvedCapture() {
+        var status = group("status");
+        return status.contains("evolvedCapture") ? status.getBoolean("evolvedCapture") : group("evolution").contains("stage");
     }
 
     void onFeedback(Consumer<Response> feedback) {
@@ -288,6 +293,8 @@ public final class StarLifterTerminalSync extends Widget {
             }
         } else if (!StellarEvolutionSavedData.canMutate()) {
             result = "action.replay_locked";
+        } else if (!StellarEvolutionSavedData.get(player.serverLevel().getServer()).available()) {
+            result = "action.ledger_unavailable";
         } else if (command == Command.REACTIVATE) {
             result = matchesCaptureQuote(buf.readInt(), group("cost"), cost(StellarCaptureRules.current()))
                     ? machine.reactivateCapture(player) : "capture.changed";
@@ -367,7 +374,7 @@ public final class StarLifterTerminalSync extends Widget {
                         var state = chunk == null ? null : chunk.getBlockState(pos);
                         int actual = machine.getPos().equals(pos) ? site.controllerTier : state != null
                                 && state.hasProperty(StellarTierBlock.TIER) ? state.getValue(StellarTierBlock.TIER) : 0;
-                        yield listed && stage >= 0 && previous == actual && level.mayInteract(player, pos)
+                        yield listed && stage >= 0 && previous == actual
                                 && StellarEvolutionCommands.upgrade(player, machine, site, progress, stage, pos);
                     }
                     case EVOLUTION_PROJECT -> {
@@ -580,7 +587,12 @@ public final class StarLifterTerminalSync extends Widget {
         status.putBoolean("formed", formed);
         status.putBoolean("work", machine.isWorkingEnabled());
         status.putBoolean("show", machine.isShowEnabled());
+        status.putBoolean("evolvedCapture", siteState != null);
         if (getGui().entityPlayer instanceof ServerPlayer player) status.putBoolean("canControl", machine.canControlTerminal(player));
+        if (!StellarEvolutionSavedData.canMutate()) status.putString("captureAccess", "action.replay_locked");
+        else if (!StellarEvolutionSavedData.get(level.getServer()).available()) {
+            status.putString("captureAccess", "action.ledger_unavailable");
+        }
         status.putLong("start", machine.visualStartTick());
         status.putFloat("heading", StarLifterStructure.heading(machine.getFrontFacing()));
         status.merge(machine.visualState(level).save());
@@ -715,7 +727,8 @@ public final class StarLifterTerminalSync extends Widget {
                     } else if (evolutionPage == 4 && refreshPrediction) {
                         int operating = summary.getInt("operating");
                         put(delta, "evolutionNetwork", StellarEvolutionTerminalData.network(
-                                data, site, current, progressData, operating, runtime.availableHarvestRecipes(level, operating)));
+                                data, site, current, progressData, operating, summary.getLong("theoretical"),
+                                runtime.availableHarvestRecipes(level, operating)));
                     }
                 }
             }

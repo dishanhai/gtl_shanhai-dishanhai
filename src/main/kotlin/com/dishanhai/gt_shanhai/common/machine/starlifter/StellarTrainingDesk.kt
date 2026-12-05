@@ -117,6 +117,7 @@ internal class StellarTrainingDesk(
     private var lastBalance = ""
     private val history = ArrayDeque<Float>()
     private var checkpointTicks = 0
+    private var savedSimulationRevision = -1L
     private var startedAt = 0L
     private var outcomeAt = 0L
     private var dirty = false
@@ -130,6 +131,13 @@ internal class StellarTrainingDesk(
     private var tooltip: Component? = null
     private var scroll = 0
     private var overflow = 0
+    private var objectiveWidth: Double? = null
+    private var objectiveHeight: Double? = null
+    private var objectiveGrip: ResearchArea? = null
+    private var objectiveResize: ObjectiveResize? = null
+    private var courseOverview = false
+    private var completedOverview = false
+    private data class ObjectiveResize(val bottom: Boolean, val initial: Double?)
     var visible = false
         private set
 
@@ -186,6 +194,7 @@ internal class StellarTrainingDesk(
     }
 
     fun suspend(keep: Boolean) {
+        finishObjectiveResize(cancel = true)
         visible = false
         background.close()
         pressed = null
@@ -233,7 +242,10 @@ internal class StellarTrainingDesk(
         if (paused) return
         engine?.tick()
         sim.tick()
-        if (++checkpointTicks >= 40 && dirty) save()
+        if (++checkpointTicks >= 40) {
+            checkpointTicks = 0
+            save()
+        }
         val state = sim.group("evolution")
         val balance = state.getString("research")
         if (lastBalance != balance) {
@@ -301,8 +313,7 @@ internal class StellarTrainingDesk(
                 return
             }
             require(catalog.validate(chapter, configuredRules))
-            StellarTrainingSession(configuredRules, scenario, saved?.session,
-                StellarTrainingSession.harvest(mc.level?.recipeManager))
+            StellarTrainingSession(configuredRules, scenario, saved?.session, mc.level?.recipeManager)
         } catch (error: RuntimeException) {
             GTDishanhaiMod.LOGGER.warn("Failed to initialize stellar training scenario {}", chapter.id, error)
             feedback = text("unavailable")
@@ -310,6 +321,8 @@ internal class StellarTrainingDesk(
         }
         page = Page.WELCOME
         recorded = false
+        courseOverview = false
+        completedOverview = false
         lesson = chapter
         engine = StellarTrainingEngine(simulation.id, chapter, mode, saved?.engine)
         active = simulation
@@ -364,7 +377,8 @@ internal class StellarTrainingDesk(
         val chapter = lesson ?: return
         val driver = engine ?: return
         val simulation = active ?: return
-        if (!dirty || recorded) return
+        if (recorded || !dirty && savedSimulationRevision == simulation.checkpointRevision) return
+        val archive = archive ?: return
         val saved = simulation.checkpoint()
         saved.put("view", viewport.save().apply {
             putString("page", page.name)
@@ -375,7 +389,10 @@ internal class StellarTrainingDesk(
             workTarget?.let { putLong("workTarget", it.asLong()) }
             putBoolean("scanVerified", scanRevision == simulation.structure.revision)
         })
-        dirty = archive?.checkpoint(catalog, chapter, driver, saved) == false
+        if (archive.checkpoint(catalog, chapter, driver, saved)) {
+            savedSimulationRevision = simulation.checkpointRevision
+            dirty = false
+        }
         checkpointTicks = 0
     }
 
@@ -424,12 +441,14 @@ internal class StellarTrainingDesk(
             outcomeAt = motion().nowMs()
             play(StarLifterTerminalSounds.TREE_UPGRADE)
         } else if (!ready && driver.mode == StellarTrainingMode.ASSESSMENT) {
-            records?.attempt(catalog, chapter, driver)
+            if (records?.attempt(catalog, chapter, driver) == false) feedback = text("archive_save_failed")
         }
     }
 
     private fun go(next: Page) {
         if (next == page) return
+        finishObjectiveResize(cancel = true)
+        objectiveGrip = null
         if (next == Page.WELCOME && page in BENCH_PAGES) returnPage = page
         page = next
         scroll = 0
@@ -461,7 +480,9 @@ internal class StellarTrainingDesk(
             demo != null -> StellarTrainingNarrative.phase(StellarTrainingEngine.Phase.DEMONSTRATING)
             paused -> text("paused")
             recorded -> text("completed")
-            else -> instruction ?: driver.pending?.let { goalInstruction(it, lesson) }
+            else -> instruction ?: driver.pending?.let { goal ->
+                lesson?.let { objectiveInstruction(goal, it, driver) } ?: goalInstruction(goal, null)
+            }
                 ?: StellarTrainingNarrative.phase(driver.phase)
         }
         return Component.empty().append(text("simulated")).append("  ·  ").append(title)
@@ -509,6 +530,32 @@ internal class StellarTrainingDesk(
         }
     }
 
+    private fun assessmentPage(goal: StellarTrainingGoal): Page? = when (goal.type) {
+        Type.SCANNED -> Page.DIAGNOSTICS
+        Type.FAULT_REPAIRED -> Page.CONSTRUCTION
+        Type.RESEARCH, Type.CERTIFIED, Type.PROMOTED -> Page.TREE
+        Type.START, Type.STOP -> Page.TERMINAL
+        Type.HARVEST -> Page.STAR
+        else -> null
+    }
+
+    private fun objectiveInstruction(goal: StellarTrainingGoal, chapter: StellarTrainingLesson,
+                                     driver: StellarTrainingEngine): Component {
+        val instruction = goalInstruction(goal, chapter)
+        if (driver.mode != StellarTrainingMode.ASSESSMENT) return instruction
+        val target = assessmentPage(goal) ?: return instruction
+        return if (target != page) text("guide.direction", text(target.name.lowercase(Locale.ROOT)), instruction)
+            else instruction
+    }
+
+    private fun finishObjectiveResize(cancel: Boolean) {
+        val resize = objectiveResize ?: return
+        if (cancel) {
+            if (resize.bottom) objectiveHeight = resize.initial else objectiveWidth = resize.initial
+        }
+        objectiveResize = null
+    }
+
     fun strongFocus() = demo == null && !paused && engine?.mode == StellarTrainingMode.GUIDED && !recorded
 
     fun isDemonstrating() = demo != null
@@ -545,7 +592,10 @@ internal class StellarTrainingDesk(
         if (account.progress.graduatedAt <= 0) return null
         val device = device(state) ?: return null
         val stage = account.progress.practice[device] ?: (state.getInt("stage") + 1).coerceAtMost(maximumStage)
-        account.pinPractice(device, stage)
+        if (!account.pinPractice(device, stage)) {
+            feedback = text("archive_save_failed")
+            return null
+        }
         return StellarEngineeringCertification.certificationId(stage)
     }
 
@@ -574,8 +624,7 @@ internal class StellarTrainingDesk(
         val sim = active ?: return
         val chapter = lesson ?: return
         if (chapter.demonstration.isEmpty()) return
-        val practice = StellarTrainingSession(requireNotNull(rules), sim.scenario,
-            harvest = StellarTrainingSession.harvest(mc.level?.recipeManager))
+        val practice = StellarTrainingSession(requireNotNull(rules), sim.scenario, recipes = mc.level?.recipeManager)
         val cues = chapter.demonstration.flatMap { cue ->
             val repair = listOf("find_fault", "select_fault", "palette", "select_type", "select_tier", "install")
             when (cue) {
@@ -1203,11 +1252,17 @@ internal class StellarTrainingDesk(
             button(g, id, 8 + index * tabWidth, 34, tabWidth - 2, enabled = !paused,
                 marked = tab == page, quiet = tab != Page.CONSTRUCTION) { go(tab) }
         }
-        val right = if (width >= 305 || height < 210)
-            minOf(if (page in BUILD_PAGES) 228 else 164, width / 3) else 0
+        val side = width >= 305 || height < 210
+        val right = if (side) objectiveWidth?.let { (it * width).toInt() }
+            ?: minOf(if (page in BUILD_PAGES) 228 else 164, width / 3) else 0
         val bottom = (height - 38).coerceAtLeast(64)
-        val bodyBottom = if (right > 0) bottom else (bottom - 47).coerceAtLeast(85)
+        val usable = bottom - 51
+        val taskHeight = (objectiveHeight?.let { (it * usable).toInt() } ?: 56)
+            .coerceIn(0, (usable - 76).coerceAtLeast(0))
+        val bodyBottom = if (side) bottom else bottom - taskHeight
         val body = ResearchArea(8.0, 51.0, (width - 8 - right).toDouble(), bodyBottom.toDouble())
+        objectiveGrip = if (side) ResearchArea(body.right - 2, body.top, body.right + 5, body.bottom)
+            else ResearchArea(body.left, body.bottom - 4, body.right, body.bottom + 2)
         telemetryBounds = null
         when (page) {
             in BUILD_PAGES -> drawConstruction(g, sim, body)
@@ -1220,6 +1275,13 @@ internal class StellarTrainingDesk(
             drawObjectives(g, driver, chapter, info, now)
         }
         drawBenchFocus(g, body, now)
+        objectiveGrip?.let {
+            val color = if (objectiveResize != null || it.contains(mx.toDouble(), my.toDouble())) CYAN else 0xff42617a.toInt()
+            val cx = it.cx.toInt()
+            val cy = it.cy.toInt()
+            if (side) g.fill(cx, cy - 12, cx + 1, cy + 12, color)
+            else g.fill(cx - 12, cy, cx + 12, cy + 1, color)
+        }
         if (draggingPart && page in BUILD_PAGES) {
             val selected = part(sim.structure, PALETTE[paletteIndex.coerceIn(PALETTE.indices)], tier)
             val x = (mx + 8).coerceIn(8, (width - 90).coerceAtLeast(8))
@@ -1332,6 +1394,13 @@ internal class StellarTrainingDesk(
     }
 
     private fun drawBenchFocus(g: GuiGraphics, body: ResearchArea, now: Long) {
+        if (engine?.mode == StellarTrainingMode.ASSESSMENT) {
+            if (paused || demo != null || recorded) return
+            val destination = engine?.pending?.let(::assessmentPage)?.takeUnless { it == page } ?: return
+            val target = actions.firstOrNull { it.id == destination.name.lowercase(Locale.ROOT) && allowed(it) } ?: return
+            StellarTrainingFocus.draw(g, bounds(width, height), listOf(target.area), false, .55, chamfered = target.chamfered)
+            return
+        }
         val goal = cue() ?: return
         val ids = benchTargets(goal)
         val matching = actions.filter { it.id in ids && allowed(it) }
@@ -1475,7 +1544,7 @@ internal class StellarTrainingDesk(
             row += 5
             current?.let {
                 val start = row
-                row += paragraph(g, goalInstruction(it, chapter), x, row, w, BRIGHT, 3)
+                row += paragraph(g, objectiveInstruction(it, chapter, driver), x, row, w, BRIGHT, 3)
                 if (start >= y && row <= bottom) objectiveBounds = area
             }
             feedback?.let { row += paragraph(g, it, x, row, w, GOLD, 3) }
@@ -1498,11 +1567,37 @@ internal class StellarTrainingDesk(
                     row += paragraph(g, it.text(), x, row, w, MUTED, 4) + 2
                 }
             }
-            row += paragraph(g, Component.translatable(chapter.description), x, row, w, MUTED, Int.MAX_VALUE)
+            row = drawCourseOverview(g, driver, chapter, x, row, w, y, bottom)
             overflow = (row + scroll - bottom + 4).coerceAtLeast(0)
         } finally {
             g.disableScissor()
         }
+    }
+
+    private fun drawCourseOverview(g: GuiGraphics, driver: StellarTrainingEngine, chapter: StellarTrainingLesson,
+                                   x: Int, start: Int, width: Int, top: Int, bottom: Int): Int {
+        var row = start
+        fun toggle(id: String, title: Component, expanded: Boolean, action: () -> Unit) {
+            if (row >= top && row + 14 <= bottom) button(g, id, x, row, width, title, marked = expanded, invoke = action)
+            row += 16
+        }
+        toggle("course_overview", text(if (courseOverview) "guide.hide_overview" else "guide.show_overview"), courseOverview) {
+            courseOverview = !courseOverview
+        }
+        if (!courseOverview) return row
+        row += paragraph(g, Component.translatable(chapter.description), x, row, width, MUTED, Int.MAX_VALUE) + 4
+        val complete = chapter.goals.filter { it.id in driver.completed }
+        if (complete.isNotEmpty()) {
+            toggle("completed_steps", text(if (completedOverview) "guide.hide_done" else "guide.show_done", complete.size),
+                completedOverview) { completedOverview = !completedOverview }
+        }
+        if (completedOverview) for (goal in complete) {
+            row += paragraph(g, goalInstruction(goal, chapter), x, row, width, MUTED, 4) + 3
+        }
+        chapter.goals.filterNot { it.id in driver.completed }.forEach { goal ->
+            row += paragraph(g, goalInstruction(goal, chapter), x, row, width, BRIGHT, 4) + 3
+        }
+        return row
     }
 
     private fun drawEngineeringStatus(g: GuiGraphics, state: StellarTrainingSnapshot, driver: StellarTrainingEngine,
@@ -1523,7 +1618,7 @@ internal class StellarTrainingDesk(
             val step = if (playback != null) playbackLabel(playback.playback.cue)
                 else if (state.task?.anchor == "find_fault" && !scanned && driver.mode != StellarTrainingMode.ASSESSMENT)
                     text("scan_required")
-                else state.task?.let { Component.translatable(it.title) } ?: text("status_matched")
+                else state.task?.let { objectiveInstruction(it, chapter, driver) } ?: text("status_matched")
             row += paragraph(g, step, x, row, w, BRIGHT, 3)
             val count = if (playback == null) state.completed.size else playback.playback.index
             val total = if (playback == null) chapter.goals.size else playback.playback.cues.size
@@ -1584,7 +1679,10 @@ internal class StellarTrainingDesk(
                     row += paragraph(g, it.text(), x, row + 3, w, MUTED, 3) + 3
                 }
             }
-            if (!paletteOpen) overflow = (row + scroll - bottom + 3).coerceAtLeast(0)
+            if (!paletteOpen) {
+                if (playback == null) row = drawCourseOverview(g, driver, chapter, x, row, w, top, bottom)
+                overflow = (row + scroll - bottom + 3).coerceAtLeast(0)
+            }
         } finally {
             g.disableScissor()
         }
@@ -1595,10 +1693,13 @@ internal class StellarTrainingDesk(
         val x = area.left.toInt() + 3
         val top = area.top.toInt()
         val w = area.width.toInt() - 6
-        val previewW = if (w > 245) w / 2 else 0
+        val compact = width < 305 && area.height < 94
+        val previewW = if (!compact && w > 245) w / 2 else 0
         val infoX = x + previewW + if (previewW > 0) 6 else 0
         val infoWidth = w - (infoX - x)
-        telemetryBounds = ResearchArea(infoX.toDouble(), top.toDouble(), (infoX + infoWidth).toDouble(), top + 42.0)
+        val readoutHeight = if (compact) 22 else 42
+        telemetryBounds = ResearchArea(infoX.toDouble(), top.toDouble(),
+            (infoX + infoWidth).toDouble(), (top + readoutHeight).toDouble())
         if (previewW > 0) {
             model(g, ResearchArea(x.toDouble(), top.toDouble(), (x + previewW).toDouble(), area.bottom), sim)
             if (page == Page.STAR && history.size > 1) {
@@ -1611,16 +1712,20 @@ internal class StellarTrainingDesk(
                 }
             }
         }
-        var y = top + 2
-        line(g, text("stage", if (sim.operatingStage < 0) "—" else sim.operatingStage), infoX, y, infoWidth, GOLD)
-        y += 10
-        line(g, text("balance", sim.points), infoX, y, infoWidth, CYAN)
-        y += 10
-        line(g, text("reserve", sim.remaining), infoX, y, infoWidth, CYAN)
-        y += 10
         val effective = minOf(sim.parallelLimit, sim.theoreticalParallel)
-        line(g, text("parallel_value", effective, sim.theoreticalParallel), infoX, y, infoWidth, BRIGHT)
-        y += 11
+        val readings = listOf(
+            text("stage", if (sim.operatingStage < 0) "—" else sim.operatingStage) to GOLD,
+            text("balance", sim.points) to CYAN,
+            text("reserve", sim.remaining) to CYAN,
+            text("parallel_value", effective, sim.theoreticalParallel) to BRIGHT
+        )
+        val columns = if (compact) 2 else 1
+        val columnWidth = infoWidth / columns
+        readings.forEachIndexed { index, (reading, color) ->
+            val column = index % columns
+            line(g, reading, infoX + column * columnWidth, top + 2 + index / columns * 10, columnWidth - 2, color)
+        }
+        var y = top + readoutHeight + 1
         val enabled = !paused
         val cols = (infoWidth - 3) / 2
         val tab = if (page == Page.STAR) "efficiency" else "inspect"
@@ -1752,7 +1857,7 @@ internal class StellarTrainingDesk(
                 viewport.resetCamera()
             }
             val pointerPreview = if (draggingPart) viewport.positionAt(mx.toDouble(), my.toDouble()) else null
-            viewport.draw(g, view, structure, mx, my, !assessment && locate && scanned,
+            viewport.draw(g, view, structure, mx, my, scanned && (locate || assessment),
                 pointerPreview ?: session.selected.takeIf { session.replayCue == "install" || guidedWork("place") },
                 session.tool, now, reduced, revealGhosts = !assessment,
                 installed = placedAt.takeIf { !reduced && now - placementStarted in 0..220 },
@@ -1832,27 +1937,24 @@ internal class StellarTrainingDesk(
                 scanStarted = motion().nowMs()
                 scanned = true
                 scanRevision = structure.revision.takeIf { clear }
-                feedback = if (clear) text("status_matched") else {
-                    val issue = structure.faults.firstOrNull()
-                    if (issue == null) text(if (!sim.group("status").getBoolean("energy")) "fault_energy" else "fault_resonance")
-                    else if (assessment) text("assessment_faults", structure.faults.size)
-                    else text("fault_at", issue.toShortString(),
+                val faults = structure.faults
+                val issue = faults.firstOrNull()
+                feedback = when {
+                    clear -> text("status_matched")
+                    issue == null -> text(if (!sim.group("status").getBoolean("energy")) "fault_energy" else "fault_resonance")
+                    assessment -> text("assessment_faults", faults.size)
+                    else -> text("fault_at", issue.toShortString(),
                         structure.target(issue)?.let { part(structure, it.symbol, it.tier) } ?: text("empty"))
                 }
-                if (!clear && demo == null && (engine?.errors?.get("structure") ?: 0) >= 2 &&
-                    engine?.mode != StellarTrainingMode.ASSESSMENT) {
-                    structure.faults.firstOrNull()?.let { viewport.focusFault(structure, it); locate = true }
+                if (issue != null && demo == null && (assessment || (engine?.errors?.get("structure") ?: 0) >= 2)) {
+                    locateFault(structure, issue)
                 }
                 play(if (clear) StarLifterTerminalSounds.TREE_UNLOCK else StarLifterTerminalSounds.TREE_GATE)
             }
             button(g, "find_fault", left + diagnostic, y + 27, diagnostic - 2,
-                enabled = enabled && !assessment && scanned && structure.hasFaults) {
+                enabled = enabled && scanned && structure.hasFaults) {
                 val fault = demo?.component ?: structure.faults.firstOrNull() ?: return@button
-                viewport.focusFault(structure, fault)
-                workView = WorkView.LOCAL
-                viewport.transition(motion().nowMs())
-                locate = true
-                dirty = true
+                locateFault(structure, fault)
             }
             button(g, "energy", left + diagnostic * 2, y + 27, diagnostic - 2, enabled = enabled) {
                 sim.setEnergyConnected(!sim.group("status").getBoolean("energy"))
@@ -1898,6 +2000,15 @@ internal class StellarTrainingDesk(
                 viewport.release(point.x, point.y, 0, false)?.let(::observeSelection)
             }
         }
+    }
+
+    private fun locateFault(structure: StellarTrainingStructure, fault: BlockPos) {
+        viewport.focusFault(structure, fault)
+        viewport.resetCamera()
+        workView = WorkView.LOCAL
+        viewport.transition(motion().nowMs())
+        locate = true
+        dirty = true
     }
 
     private fun editHistory(sim: StellarTrainingSession, redo: Boolean) {
@@ -2103,6 +2214,11 @@ internal class StellarTrainingDesk(
             timelineDrag = timelineNode(x)
             return
         }
+        if (button == 0 && page in BENCH_PAGES && !paletteOpen && objectiveGrip?.contains(x, y) == true) {
+            val bottom = width < 305 && height >= 210
+            objectiveResize = ObjectiveResize(bottom, if (bottom) objectiveHeight else objectiveWidth)
+            return
+        }
         if (button == 0) hit(x, y)?.let { pressed = it.id; focus = it.id; return }
         if (paletteOpen) return
         if (button == 0 && demo == null && previewBounds?.contains(x, y) == true) {
@@ -2114,6 +2230,13 @@ internal class StellarTrainingDesk(
     }
 
     fun drag(x: Double, y: Double, button: Int, dx: Double, dy: Double) {
+        if (button == 0) objectiveResize?.let {
+            if (it.bottom) {
+                val bottom = (height - 38).coerceAtLeast(64)
+                objectiveHeight = ((bottom - y) / (bottom - 51)).coerceIn(.20, .62)
+            } else objectiveWidth = ((width - 8 - x) / width).coerceIn(.23, .55)
+            return
+        }
         if (timelineDrag != null && button == 0) { timelineDrag = timelineNode(x); return }
         if (page == Page.TREE && demo == null) graph?.drag(x, y, button, dx, dy)
         else if (previewDragging && button == 0) previewYaw += dx.toFloat() * .018f
@@ -2131,6 +2254,10 @@ internal class StellarTrainingDesk(
     }
 
     fun release(x: Double, y: Double, button: Int) {
+        if (button == 0 && objectiveResize != null) {
+            finishObjectiveResize(cancel = false)
+            return
+        }
         if (timelineDrag != null && button == 0) {
             timelineDrag = null
             seekReplay(timelineNode(x))
@@ -2194,6 +2321,7 @@ internal class StellarTrainingDesk(
         }
         when (key) {
             GLFW.GLFW_KEY_ESCAPE -> when {
+                objectiveResize != null -> finishObjectiveResize(cancel = true)
                 demo != null -> cancelDemo()
                 draggingPart -> { draggingPart = false; pressed = null }
                 paletteOpen -> { paletteOpen = false; paletteQuery = ""; scroll = 0 }

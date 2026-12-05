@@ -22,6 +22,49 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StellarEvolutionTest {
     @Test
+    void configuredReserveCostControlsPredictionAndSettlement() throws Exception {
+        var json = defaultJson();
+        assertEquals(StellarReserveCost.DEFAULT, StellarEvolutionConfig.parse(json).reserveCost());
+        json.remove("reserve_cost_bands");
+        assertEquals(StellarReserveCost.DEFAULT, StellarEvolutionConfig.parse(json).reserveCost());
+        json.add("reserve_cost_bands", JsonParser.parseString("[]"));
+        assertEquals(100, StellarEvolutionConfig.parse(json).reserveCost().percent(Long.MAX_VALUE));
+        json.add("reserve_cost_bands", JsonParser.parseString("""
+                [{"min_parallel":"5","multiplier_percent":150},{"min_parallel":"8","multiplier_percent":175}]
+                """));
+        var cost = StellarEvolutionConfig.parse(json).reserveCost();
+        var recipe = new StellarBatchLedger.Recipe<String>(Map.of(), Map.of("matter", ONE), ONE, ONE,
+                StellarResearchLedger.SCALE, cost);
+        var stock = new StellarBatchLedger<String>(Map.of(), Map.of(), BigInteger.TEN, 0);
+        var reserve = new StellarReserve(BigInteger.valueOf(130));
+        var targets = List.of(new StellarBatchLedger.Target(reserve, 1));
+        var points = new StellarResearchLedger();
+        var quote = stock.predict(recipe, 10, 1, BigInteger.TEN, targets, points, StellarStarPriority.BALANCED);
+        assertEquals(7, quote.reserve());
+        assertEquals(7, quote.result().parallel());
+        assertEquals(BigInteger.valueOf(11), quote.result().extracted());
+        assertEquals(quote.result(), stock.execute(1, recipe, 10, BigInteger.TEN, targets, points));
+        assertEquals(BigInteger.valueOf(11), reserve.extracted());
+        assertEquals(BigInteger.valueOf(7), points.available());
+    }
+
+    @Test
+    void invalidReserveCostBandsAreRejected() throws Exception {
+        var json = defaultJson();
+        for (var bands : List.of(
+                "[{\"min_parallel\":1,\"multiplier_percent\":105}]",
+                "[{\"min_parallel\":2,\"multiplier_percent\":99}]",
+                "[{\"min_parallel\":2,\"multiplier_percent\":110},{\"min_parallel\":2,\"multiplier_percent\":115}]",
+                "[{\"min_parallel\":3,\"multiplier_percent\":110},{\"min_parallel\":2,\"multiplier_percent\":115}]",
+                "[{\"min_parallel\":2,\"multiplier_percent\":115},{\"min_parallel\":3,\"multiplier_percent\":110}]",
+                "[{\"min_parallel\":2,\"multiplier_percent\":105.5}]",
+                "[{\"min_parallel\":9223372036854775808,\"multiplier_percent\":105}]")) {
+            json.add("reserve_cost_bands", JsonParser.parseString(bands));
+            assertThrows(RuntimeException.class, () -> StellarEvolutionConfig.parse(json), bands);
+        }
+    }
+
+    @Test
     void personnelProjectionKeepsAccountEvidenceIsolatedAcrossWorldReload() throws Exception {
         var rules = defaults();
         var dimension = ResourceKey.create(Registries.DIMENSION, new ResourceLocation("minecraft", "overworld"));
@@ -68,10 +111,10 @@ class StellarEvolutionTest {
             var data = new StellarEvolutionSavedData();
             var site = data.claim(position, position, UUID.randomUUID(), 7, 144_000, rules);
             var reserve = data.star(site.home).reserve();
-            assertTrue(reserve.original().compareTo(BigInteger.valueOf(2_000_000)) >= 0);
-            assertTrue(reserve.original().compareTo(BigInteger.valueOf(6_000_000)) < 0);
+            assertTrue(reserve.original().compareTo(BigInteger.valueOf(187_500_000)) >= 0);
+            assertTrue(reserve.original().compareTo(BigInteger.valueOf(337_500_000)) < 0);
             assertEquals(BigInteger.valueOf(144_000), reserve.extracted());
-            assertTrue(reserve.accessible(1).compareTo(BigInteger.valueOf(50_000)) > 0);
+            assertTrue(reserve.accessible(1).compareTo(BigInteger.valueOf(18_606_000)) >= 0);
         }
         for (int index = 1; index < rules.starTypes().size(); index++) {
             assertTrue(rules.starTypes().get(index).minReserve().compareTo(rules.starTypes().get(index - 1).maxReserve()) > 0);
@@ -112,7 +155,7 @@ class StellarEvolutionTest {
         var loaded = StellarEvolutionSavedData.load(tag);
         assertEquals(1, loaded.rebalanceNaturalReserves(rules));
         var migrated = loaded.star(site.home).reserve();
-        assertTrue(migrated.original().compareTo(BigInteger.valueOf(6_000_000)) < 0);
+        assertTrue(migrated.original().compareTo(rules.starTypes().getFirst().maxReserve()) < 0);
         assertEquals(ZERO, migrated.accessible(1));
         assertTrue(migrated.accessible(2).subtract(migrated.originalLayers().get(1).divide(BigInteger.TWO)).abs()
                 .compareTo(ONE) <= 0);
@@ -124,6 +167,80 @@ class StellarEvolutionTest {
         var reopened = StellarEvolutionSavedData.load(loaded.save(new CompoundTag()));
         assertEquals(0, reopened.rebalanceNaturalReserves(rules));
         assertEquals(migrated.remainingLayers(), reopened.star(site.home).reserve().remainingLayers());
+    }
+
+    @Test
+    void depletedLowTierDefaultsGainShallowReserveWithoutErasingPastExtraction() throws Exception {
+        var rules = defaults();
+        long seed = 42;
+        var oldMinimums = List.of(2_000_000L, 20_000_000L, 200_000_000L);
+        for (int index = 0; index < oldMinimums.size(); index++) {
+            var minimum = BigInteger.valueOf(oldMinimums.get(index));
+            var maximum = minimum.multiply(BigInteger.valueOf(3));
+            var before = new StellarReserve(StellarReserve.naturalAmount(seed, minimum, maximum), rules.depths());
+            before.extract(2, before.accessible(2));
+            assertEquals(ZERO, before.accessible(2));
+
+            var profile = rules.starTypes().get(index);
+            var after = before.rebalanceDefault(seed, profile, rules.depths());
+            assertEquals(before.extracted(), after.extracted());
+            for (int layer = 0; layer < StellarReserve.DEPTHS; layer++) {
+                assertEquals(before.originalLayers().get(layer).subtract(before.remainingLayers().get(layer)),
+                        after.originalLayers().get(layer).subtract(after.remainingLayers().get(layer)));
+            }
+            var t6Cost = rules.stages().get(6).cost();
+            assertTrue(after.accessible(2).compareTo(t6Cost.multiply(BigInteger.valueOf(6))) >= 0);
+            assertSame(after, after.rebalanceDefault(seed, profile, rules.depths()));
+
+            var customLayout = new StellarReserve(before.original(), List.of(20, 20, 30, 30));
+            assertSame(customLayout, customLayout.rebalanceDefault(seed, profile, rules.depths()));
+        }
+    }
+
+    @Test
+    void expandedRedDwarfLosesOnlyUnminedReserveOnce() throws Exception {
+        var rules = defaults();
+        var profile = rules.starTypes().getFirst();
+        long seed = 250059;
+        var before = new StellarReserve(StellarReserve.naturalAmount(seed, BigInteger.valueOf(250_000_000),
+                BigInteger.valueOf(450_000_000)), rules.depths());
+        before.extract(1, BigInteger.valueOf(575_123));
+        // Reconstruct the migrated screenshot ledger, with past extraction recorded in both open layers.
+        var layers = new java.util.ArrayList<>(before.remainingLayers());
+        layers.set(1, layers.get(1).subtract(BigInteger.valueOf(1_437_807)));
+        before = new StellarReserve(before.originalLayers(), layers);
+
+        var after = before.rebalanceDefault(seed, profile, rules.depths());
+        assertEquals(BigInteger.valueOf(105_006_041), after.accessible(2));
+        for (int layer = 0; layer < StellarReserve.DEPTHS; layer++) {
+            assertEquals(before.originalLayers().get(layer).subtract(before.remainingLayers().get(layer)),
+                    after.originalLayers().get(layer).subtract(after.remainingLayers().get(layer)));
+        }
+        var loaded = new StellarReserve(after.originalLayers(), after.remainingLayers());
+        assertSame(loaded, loaded.rebalanceDefault(seed, profile, rules.depths()));
+        var fresh = new StellarReserve(StellarReserve.naturalAmount(seed, profile.minReserve(),
+                profile.maxReserve()), rules.depths());
+        assertSame(fresh, fresh.rebalanceDefault(seed, profile, rules.depths()));
+    }
+
+    @Test
+    void lowestRedDwarfCanSettleEnoughShallowResearchForT6WithReserveLeft() throws Exception {
+        var rules = defaults();
+        var star = rules.starTypes().getFirst();
+        var reserve = new StellarReserve(star.minReserve(), rules.depths());
+        reserve.extract(2, BigInteger.valueOf(2_012_930));
+        var points = new StellarResearchLedger();
+        points.credit(BigInteger.valueOf(639_746).multiply(StellarResearchLedger.SCALE));
+        var t6Cost = rules.stages().get(6).cost();
+        long missing = t6Cost.subtract(points.available()).longValueExact();
+        var stock = new StellarBatchLedger<String>(Map.of(), Map.of(), BigInteger.valueOf(missing), 0);
+        var recipe = new StellarBatchLedger.Recipe<String>(Map.of(), Map.of("matter", ONE), ONE, ONE,
+                StellarResearchLedger.SCALE);
+        var result = stock.execute(1, recipe, missing, BigInteger.valueOf(missing),
+                List.of(new StellarBatchLedger.Target(reserve, rules.stages().get(5).tier(), star.researchFactor())), points);
+        assertEquals(missing, result.parallel());
+        assertEquals(t6Cost, points.available());
+        assertTrue(reserve.accessible(2).compareTo(BigInteger.valueOf(53_000_000)) > 0);
     }
 
     @Test
@@ -148,6 +265,9 @@ class StellarEvolutionTest {
         var stars = new net.minecraft.nbt.ListTag();
         stars.add(entry);
         world.put("Stars", stars);
+        world.put("Owners", new net.minecraft.nbt.ListTag());
+        world.put("Sites", new net.minecraft.nbt.ListTag());
+        world.put("Legacy", new net.minecraft.nbt.ListTag());
 
         var data = StellarEvolutionSavedData.load(world);
         var star = data.star(id);
@@ -451,7 +571,9 @@ class StellarEvolutionTest {
             assertEquals(tier, StellarLegacyReward.Tier.at(cumulative - 1));
         }
         assertEquals(1_000_000, cumulative);
-        assertEquals(StellarLegacyReward.Tier.SINGULARITY, StellarLegacyReward.Tier.at(999_998));
+        assertEquals(20_000, StellarLegacyReward.Tier.ASCENSION.getWeight());
+        assertEquals(StellarLegacyReward.Tier.SINGULARITY, StellarLegacyReward.Tier.at(979_999));
+        assertEquals(StellarLegacyReward.Tier.ASCENSION, StellarLegacyReward.Tier.at(980_000));
         assertEquals(StellarLegacyReward.Tier.ASCENSION, StellarLegacyReward.Tier.at(999_999));
         var start = new StellarEvolutionProgress();
         var random = new java.util.Random(17);
@@ -635,7 +757,8 @@ class StellarEvolutionTest {
         assertTrue(reload.progress(owner).queuePaused());
         assertEquals(BigInteger.TEN.pow(35), reload.progress(owner).queueReserve());
         assertEquals(site.modernization, reload.site(first).modernization);
-        assertFalse(reload.canConnect(site.home, UUID.randomUUID(), 0, rules));
+        var otherSite = reload.claim(first, first, UUID.randomUUID(), 42, 0, rules);
+        assertFalse(otherSite.permitsTarget(reload.star(site.home)));
     }
 
     @Test
@@ -856,7 +979,7 @@ class StellarEvolutionTest {
         assertEquals(StellarModernizationProject.State.ACTIVE, restored.modernization.getState());
     }
 
-    private static StellarEvolutionRules defaults() throws Exception {
+    static StellarEvolutionRules defaults() throws Exception {
         return StellarEvolutionConfig.parse(defaultJson());
     }
 

@@ -521,7 +521,7 @@ final class StellarEvolutionTerminalData {
 
     static CompoundTag network(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
                                StellarEvolutionRules rules, StellarEvolutionProgress progress,
-                               int operating, List<ResourceLocation> availableRecipes) {
+                               int operating, long theoretical, List<ResourceLocation> availableRecipes) {
         var result = new CompoundTag();
         var stars = new ListTag();
         var availableStars = new LinkedHashSet<UUID>();
@@ -563,6 +563,18 @@ final class StellarEvolutionTerminalData {
         result.putBoolean("held", site.holdOutput);
         result.putString("priority", site.priority.id());
         result.putString("recipe", site.harvestRecipe.toString());
+        var reserveCostBands = new ListTag();
+        for (var band : rules.reserveCost().bands()) {
+            var entry = new CompoundTag();
+            entry.putLong("minimum", band.minimum());
+            entry.putInt("percent", band.percent());
+            reserveCostBands.add(entry);
+        }
+        result.put("reserveCostBands", reserveCostBands);
+        if (theoretical > 0) {
+            result.putLong("theoreticalParallel", theoretical);
+            result.putInt("theoreticalReserveCostPercent", rules.reserveCost().percent(theoretical));
+        }
         var recipes = new ListTag();
         availableRecipes.forEach(id -> recipes.add(StringTag.valueOf(id.toString())));
         result.put("recipes", recipes);
@@ -627,7 +639,8 @@ final class StellarEvolutionTerminalData {
                 entry.putString("material", material.getDescriptionId());
                 entry.putInt("available", owned);
                 entry.putBoolean("upgrade", currentTier >= from && progress.level("fabrication_" + (from + 1)) > 0
-                        && owned > 0 && player.serverLevel().mayInteract(player, BlockPos.of(entry.getLong("pos"))));
+                        && owned > 0 && machine.canManageEvolution(player, site.owner)
+                        && StellarEvolutionCommands.canUpgradeAt(player, BlockPos.of(entry.getLong("pos"))));
             }
             roles.add(entry);
         }
@@ -659,6 +672,7 @@ final class StellarEvolutionTerminalData {
         if (!machine.isStructureAvailable()) return result;
         var level = player.serverLevel();
         StarLifterStructure.forEachFunctionalBlock(machine.getPos(), machine.getFrontFacing(), (pos, role) -> {
+            if (!StellarEvolutionCommands.canUpgradeAt(player, pos)) return;
             var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
             if (chunk == null) return;
             var state = chunk.getBlockState(pos);

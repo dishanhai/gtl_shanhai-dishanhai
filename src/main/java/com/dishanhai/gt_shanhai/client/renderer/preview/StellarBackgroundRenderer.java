@@ -46,6 +46,7 @@ import static org.lwjgl.opengl.GL33.*;
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class StellarBackgroundRenderer implements AutoCloseable {
     public static final int STARS = 1, NEBULA = 2, LENS = 4, PHOTOSPHERE = 8, RINGS = 16, ALL = 31;
+    public static final int DISTANT_STARS = 32;
 
     public enum Page {
         TERMINAL(.75f, .29f, .78f, .60f), TERMINAL_MONITOR(.83f, .26f, 0f, .36f),
@@ -130,7 +131,9 @@ public final class StellarBackgroundRenderer implements AutoCloseable {
         if (width <= 0 || height <= 0 || opacity <= 0) return;
         var active = shader;
         if (active == null) {
-            g.fillGradient(x, y, x + width, y + height, fadeColor(0x091526, opacity), fadeColor(0x050914, opacity));
+            g.fillGradient(x, y, x + width, y + height,
+                    fadeColor(AstralPalette.SPACE_ALLOY & 0xffffff, opacity),
+                    fadeColor(AstralPalette.DEEP_SPACE & 0xffffff, opacity));
             return;
         }
         var window = Minecraft.getInstance().getWindow();

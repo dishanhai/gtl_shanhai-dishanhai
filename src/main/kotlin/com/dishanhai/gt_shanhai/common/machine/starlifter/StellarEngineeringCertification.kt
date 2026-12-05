@@ -9,6 +9,13 @@ import java.math.BigInteger
 import java.util.Locale
 
 internal object StellarEngineeringCertification {
+    private const val MAX_CONDITIONS_PER_NODE = 64
+    private const val MAX_CUSTOM_CONDITIONS = 1024
+    private const val MAX_TEXT_PER_NODE = 8192
+    private const val MAX_CUSTOM_TEXT = 32768
+    private const val MAX_EXACT_READING_DIGITS = 128
+    private const val HISTORY_LIMIT = 4
+
     enum class Kind {
         RESEARCH, ENGINEERING, MANUFACTURING, STRUCTURE_CERTIFICATION, SYSTEM_CERTIFICATION,
         STAGE_ADVANCEMENT, OPERATION_PERMISSION;
@@ -154,7 +161,12 @@ internal object StellarEngineeringCertification {
                         val current = value(node, condition)
                         row.putString("metric", condition.metric.name.lowercase(Locale.ROOT))
                         row.putString("reference", condition.reference)
-                        row.putString("current", current.toString())
+                        val reading = current.toString()
+                        if (reading.length <= MAX_EXACT_READING_DIGITS) row.putString("current", reading)
+                        else {
+                            row.putString("current", reading.take(8))
+                            row.putInt("currentExponent", reading.length - 1)
+                        }
                         row.putString("target", condition.target.toString())
                         row.putString("missing", (condition.target - current).max(BigInteger.ZERO).toString())
                     }
@@ -202,9 +214,25 @@ internal object StellarEngineeringCertification {
         history.put("last", record)
         if (valid) history.put("passed", record)
         val recent = history.getList("recent", Tag.TAG_COMPOUND.toInt())
-        if (recent.size == 4) recent.removeAt(0)
+        while (recent.size >= HISTORY_LIMIT) recent.removeAt(0)
         recent.add(record)
         history.put("recent", recent)
+    }
+
+    /** The terminal renders receipts and the current conditions separately. */
+    @JvmStatic fun historyView(history: CompoundTag): CompoundTag = CompoundTag().apply {
+        fun receipt(record: CompoundTag): CompoundTag = CompoundTag().apply {
+            putLong("tick", record.getLong("tick"))
+            putLong("revision", record.getLong("revision"))
+            putString("reason", record.getString("reason").take(32))
+        }
+        for (key in listOf("last", "passed")) {
+            if (history.contains(key, Tag.TAG_COMPOUND.toInt())) put(key, receipt(history.getCompound(key)))
+        }
+        val latest = history.getList("recent", Tag.TAG_COMPOUND.toInt())
+        if (!latest.isEmpty()) put("recent", ListTag().apply {
+            for (index in maxOf(0, latest.size - HISTORY_LIMIT) until latest.size) add(receipt(latest.getCompound(index)))
+        })
     }
 
     @JvmStatic fun certificationId(stage: Int) = "certification_$stage"
@@ -218,21 +246,38 @@ internal object StellarEngineeringCertification {
     @JvmStatic fun parse(data: JsonObject, rules: StellarEvolutionRules): Catalog {
         val entries = data.getAsJsonObject("engineering_certifications")
         require(entries.size() <= 64) { "Too many additional stellar engineering certifications" }
-        fun condition(json: JsonObject, depth: Int): Condition {
-            require(depth <= 8) { "Engineering certification condition is too deeply nested" }
-            if (json.has("operator")) {
-                val children = json.getAsJsonArray("conditions")
-                require(children.size() in 1..16)
-                return Group(Operator.valueOf(json.get("operator").asString.uppercase(Locale.ROOT)),
-                    children.map { condition(it.asJsonObject, depth + 1) }, json.get("minimum")?.asBigDecimal?.intValueExact() ?: 0)
-            }
-            val metric = Metric.valueOf(json.get("metric").asString.uppercase(Locale.ROOT))
-            val target = (json.get("target")?.asString ?: "1").let(StellarEvolutionSavedData::parseAmount)
-            return Threshold(metric, json.get("reference")?.asString.orEmpty(), target)
-        }
+        var customConditions = 0
+        var customText = 0
         val custom = entries.entrySet().map { (id, value) ->
             require(id.matches(Regex("[a-z][a-z0-9_]{0,63}")))
             val json = value.asJsonObject
+            var nodeConditions = 0
+            var nodeText = 0
+            fun condition(expression: JsonObject, depth: Int): Condition {
+                require(depth <= 8) { "Engineering certification condition is too deeply nested" }
+                require(++nodeConditions <= MAX_CONDITIONS_PER_NODE && ++customConditions <= MAX_CUSTOM_CONDITIONS) {
+                    "Too many engineering certification conditions at $id"
+                }
+                if (expression.has("operator")) {
+                    val children = expression.getAsJsonArray("conditions")
+                    require(children.size() in 1..16)
+                    val operator = Operator.valueOf(expression.get("operator").asString.uppercase(Locale.ROOT))
+                    val minimum = expression.get("minimum")?.asBigDecimal?.intValueExact() ?: 0
+                    return Group(operator, children.map { condition(it.asJsonObject, depth + 1) }, minimum)
+                }
+                val metric = Metric.valueOf(expression.get("metric").asString.uppercase(Locale.ROOT))
+                val reference = expression.get("reference")?.asString.orEmpty()
+                val target = expression.get("target")?.asString ?: "1"
+                require(reference.length <= 64 && target.length <= MAX_TEXT_PER_NODE) {
+                    "Engineering certification field exceeds its budget at $id"
+                }
+                nodeText += reference.length + target.length
+                customText += reference.length + target.length
+                require(nodeText <= MAX_TEXT_PER_NODE && customText <= MAX_CUSTOM_TEXT) {
+                    "Engineering certification text exceeds its budget at $id"
+                }
+                return Threshold(metric, reference, StellarEvolutionSavedData.parseAmount(target))
+            }
             val stage = json.get("stage").asBigDecimal.intValueExact()
             require(stage in rules.stages().indices)
             val tier = json.get("tier")?.asBigDecimal?.intValueExact() ?: rules.stages()[stage].tier()

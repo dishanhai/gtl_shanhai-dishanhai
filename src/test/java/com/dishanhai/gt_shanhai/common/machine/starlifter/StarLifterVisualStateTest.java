@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import com.dishanhai.gt_shanhai.network.StarLifterSyncPacket;
+import com.dishanhai.gt_shanhai.network.StarLifterSnapshotInbox;
 import com.dishanhai.gt_shanhai.network.StarLifterVisualPacket;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
@@ -8,7 +9,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 import static com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterVisualState.Mode.*;
 import static com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterVisualState.Mode.DORMANT;
@@ -130,8 +133,8 @@ class StarLifterVisualStateTest {
             var decoded = new StarLifterVisualPacket(buffer);
             assertEquals(update, decoded);
             assertEquals(0, buffer.readableBytes());
-            StarLifterWorld.acceptSnapshot(dimension, List.of(installation));
             double arrival = 175.5;
+            StarLifterWorld.acceptSnapshot(new StarLifterSyncPacket(dimension, List.of(installation)), arrival);
             double priorAngle = installation.ringTicks(arrival);
             StarLifterWorld.acceptVisuals(dimension, decoded.updates(), arrival, (changed, previous) -> {
                 assertSame(installation, changed);
@@ -155,7 +158,7 @@ class StarLifterVisualStateTest {
         installation.setVisual(prior);
         var transitions = new java.util.ArrayList<StarLifterVisualState>();
         try {
-            StarLifterWorld.acceptSnapshot(dimension, List.of(installation));
+            StarLifterWorld.acceptSnapshot(new StarLifterSyncPacket(dimension, List.of(installation)), 135);
             StarLifterWorld.acceptVisuals(dimension, List.of(
                     new StarLifterVisualPacket.Update(42, 100, reconstructed),
                     new StarLifterVisualPacket.Update(42, 100, reconstructed)), 135,
@@ -226,5 +229,138 @@ class StarLifterVisualStateTest {
         var legacy = StarLifterInstallation.load(installation.save());
         assertEquals(StarLifterVisualState.IDLE, legacy.visual());
         assertEquals(100L, legacy.startTick());
+    }
+
+    @Test
+    void topologyDeltasRetainOtherInstallationsAndAFullSnapshotPreservesTheirRingPhase() {
+        var dimension = ResourceLocation.fromNamespaceAndPath("gt_shanhai", "snapshot_test");
+        var first = new StarLifterInstallation("controller:42", new Vec3(1, 140, 1), 68, 0, 100);
+        var second = new StarLifterInstallation("controller:43", new Vec3(20, 140, 20), 68, 0, 130);
+        var active = first.visual().update(RUNNING, 120, false, FULL_RESERVE, 16, 0, 0, 4);
+        double arrived = 150;
+        first.acceptVisual(active, arrived);
+        assertNotEquals(active.ringTicks(arrived), first.ringTicks(arrived));
+
+        try {
+            StarLifterWorld.acceptSnapshot(new StarLifterSyncPacket(dimension, List.of(first)), arrived);
+            var added = roundTrip(StarLifterSyncPacket.upsert(dimension, second));
+            assertFalse(added.fullSnapshot());
+            assertTrue(StarLifterWorld.acceptSnapshot(added, arrived).isEmpty());
+            var removed = roundTrip(StarLifterSyncPacket.remove(dimension, second.name()));
+            assertEquals(second.name(), StarLifterWorld.acceptSnapshot(removed, arrived).getFirst().name());
+            assertTrue(StarLifterWorld.acceptSnapshot(removed, arrived).isEmpty());
+
+            var refresh = roundTrip(new StarLifterSyncPacket(dimension, List.of(first)));
+            assertTrue(refresh.fullSnapshot());
+            assertEquals(List.of(first), StarLifterWorld.acceptSnapshot(refresh, arrived + 2));
+            var refreshed = refresh.installations().getFirst();
+            assertEquals(first.ringTicks(arrived + 2), refreshed.ringTicks(arrived + 2), 1e-9);
+
+            var newer = active.update(IDLE, 160, false, FULL_RESERVE, 0, 0, 0, 4);
+            StarLifterWorld.acceptVisuals(dimension, List.of(
+                    new StarLifterVisualPacket.Update(42, first.startTick() - 1, newer)), 162, (site, prior) -> fail());
+            assertEquals(active, refreshed.visual());
+            StarLifterWorld.acceptVisuals(dimension, List.of(
+                    new StarLifterVisualPacket.Update(42, first.startTick(), newer)), 162, (site, prior) -> assertEquals(active, prior));
+            assertEquals(newer, refreshed.visual());
+
+            var moved = new StarLifterInstallation(first.name(), first.center(), first.radius(), 90, first.startTick());
+            moved.setVisual(newer);
+            StarLifterWorld.acceptSnapshot(StarLifterSyncPacket.upsert(dimension, moved), 163);
+            assertEquals(newer.ringTicks(163), moved.ringTicks(163), 1e-9);
+        } finally {
+            StarLifterWorld.clearClient();
+        }
+    }
+
+    @Test
+    void batchedTopologyPublishesOnlyOnCompletionThenReplaysOrderedChanges() {
+        var dimension = new ResourceLocation("gt_shanhai", "multi_station");
+        var sites = new ArrayList<StarLifterInstallation>();
+        byte[] tiers = new byte[StarLifterMaterialLayout.size()];
+        java.util.Arrays.fill(tiers, (byte) 1);
+        var materials = StarLifterMaterialState.initial(tiers, 1, 100);
+        var visualUpdates = new ArrayList<StarLifterVisualPacket.Update>();
+        for (int i = 0; i < 128; i++) {
+            var site = new StarLifterInstallation("controller:" + i, new Vec3(i * 256, 140, 0), 68, 0, 100);
+            site.setMaterials(materials);
+            sites.add(site);
+            visualUpdates.add(new StarLifterVisualPacket.Update(i, 100, site.visual(), materials));
+        }
+        var batches = new ArrayList<StarLifterSyncPacket>();
+        var sizes = new ArrayList<Integer>();
+        StarLifterSyncPacket.sendFull(dimension, sites, packet -> batches.add(roundTrip(packet, sizes)));
+        System.out.println("128 topology stations, bytes per packet: " + sizes);
+        var single = new ArrayList<Integer>();
+        StarLifterSyncPacket.sendFull(dimension, sites.subList(0, 1), packet -> roundTrip(packet, single));
+        assertEquals(1, single.size());
+        System.out.println("One full material snapshot: " + single.getFirst() + " bytes, " + tiers.length + " slots");
+        assertTrue(batches.size() > 1);
+        var visualBatches = new ArrayList<StarLifterVisualPacket>();
+        var visualSizes = new ArrayList<Integer>();
+        StarLifterVisualPacket.sendBatches(dimension, visualUpdates, packet -> {
+            var buffer = new FriendlyByteBuf(Unpooled.buffer());
+            try {
+                packet.encode(buffer);
+                assertTrue(buffer.readableBytes() <= 256 * 1024);
+                visualSizes.add(buffer.readableBytes());
+                visualBatches.add(new StarLifterVisualPacket(buffer));
+                assertFalse(buffer.isReadable());
+            } finally {
+                buffer.release();
+            }
+        });
+        System.out.println("128 material telemetry updates, bytes per packet: " + visualSizes);
+        assertTrue(visualBatches.size() > 1);
+        assertEquals(visualUpdates.stream().map(StarLifterVisualPacket.Update::controller).toList(),
+                visualBatches.stream().flatMap(packet -> packet.updates().stream())
+                        .map(StarLifterVisualPacket.Update::controller).toList());
+
+        var inbox = new StarLifterSnapshotInbox();
+        var events = new ArrayList<String>();
+        Consumer<StarLifterSyncPacket> publish = packet -> {
+            StarLifterWorld.acceptSnapshot(packet, 140);
+            events.add(packet.fullSnapshot() ? "snapshot" : "remove");
+        };
+        try {
+            inbox.accept(batches.getFirst(), publish);
+            inbox.accept(roundTrip(StarLifterSyncPacket.remove(dimension, sites.getLast().name())), publish);
+            inbox.afterSnapshot(dimension, () -> events.add("visual"));
+            for (var packet : batches.subList(1, batches.size())) {
+                assertTrue(events.isEmpty());
+                inbox.accept(packet, publish);
+            }
+            assertEquals(List.of("snapshot", "remove", "visual"), events);
+            var empty = new ArrayList<StarLifterSyncPacket>();
+            StarLifterSyncPacket.sendFull(dimension, List.of(), packet -> empty.add(roundTrip(packet)));
+            assertEquals(1, empty.size());
+            inbox.accept(empty.getFirst(), packet -> {
+                var previous = StarLifterWorld.acceptSnapshot(packet, 141);
+                assertEquals(sites.subList(0, sites.size() - 1).stream().map(StarLifterInstallation::name).toList(),
+                        previous.stream().map(StarLifterInstallation::name).toList());
+                assertTrue(previous.stream().allMatch(site -> site.materials().target(0) == 1));
+            });
+            assertTrue(StarLifterWorld.acceptSnapshot(empty.getFirst(), 142).isEmpty());
+        } finally {
+            StarLifterWorld.clearClient();
+        }
+    }
+
+    private static StarLifterSyncPacket roundTrip(StarLifterSyncPacket packet) {
+        return roundTrip(packet, new ArrayList<>());
+    }
+
+    private static StarLifterSyncPacket roundTrip(StarLifterSyncPacket packet, List<Integer> sizes) {
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            packet.encode(buffer);
+            assertTrue(buffer.readableBytes() <= 256 * 1024);
+            sizes.add(buffer.readableBytes());
+            var decoded = new StarLifterSyncPacket(buffer);
+            assertEquals(0, buffer.readableBytes());
+            return decoded;
+        } finally {
+            buffer.release();
+        }
     }
 }

@@ -1,5 +1,6 @@
 #version 150
 #moj_import <gt_shanhai:stellar_photosphere.glsl>
+#moj_import <gt_shanhai:distant_stellar_field.glsl>
 
 in vec2 uv;
 out vec4 fragColor;
@@ -203,6 +204,12 @@ void main() {
         if (Display.x >= 1) light += stars(sight + 1.5 * drift - Optics.xy * .023, 66.0, 29.0, aa, .93, .87) * .42;
         if (Display.x >= 3) light += stars(sight + 2.1 * drift - Optics.xy * .043, 41.0, 71.0, aa, .975, 1.08) * .56;
         base += light * mix(1.0, .28, Optics.z);
+    }
+
+    if (effect(32)) {
+        float separation = smoothstep(.22, .38, radius * scale);
+        base += distantStellarField(uv, aspect, Optics.xy * .009, aa, Display.x >= 2 ? 1.0 : 0.0) *
+                (separation * smoothstep(.08, .58, Scene.z) * mix(.86, .38, Optics.z));
     }
 
     if (Display.x > 0 && radius < 2.30) {

@@ -14,14 +14,20 @@ import static java.math.BigInteger.ZERO;
 /** Aggregated, synchronous settlement between inventories owned by the same saved data. */
 public final class StellarBatchLedger<K> {
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
+    private static final BigInteger RESERVE_SCALE = BigInteger.valueOf(100);
 
     public enum Limit { REQUEST, INPUT, OUTPUT, ENERGY, RESERVE, SEQUENCE }
 
     record Recipe<K>(Map<K, BigInteger> inputs, Map<K, BigInteger> outputs, BigInteger energy,
-                     BigInteger reserve, BigInteger researchRate, BigInteger outputUnits) {
+                     BigInteger reserve, BigInteger researchRate, BigInteger outputUnits, StellarReserveCost reserveCost) {
         Recipe(Map<K, BigInteger> inputs, Map<K, BigInteger> outputs, BigInteger energy,
                BigInteger reserve, BigInteger researchRate) {
-            this(inputs, outputs, energy, reserve, researchRate, total(outputs));
+            this(inputs, outputs, energy, reserve, researchRate, StellarReserveCost.DEFAULT);
+        }
+
+        Recipe(Map<K, BigInteger> inputs, Map<K, BigInteger> outputs, BigInteger energy,
+               BigInteger reserve, BigInteger researchRate, StellarReserveCost reserveCost) {
+            this(inputs, outputs, energy, reserve, researchRate, total(outputs), reserveCost);
         }
 
         Recipe {
@@ -47,7 +53,7 @@ public final class StellarBatchLedger<K> {
         }
     }
 
-    record Result(long parallel, Limit limit, BigInteger research, BigInteger extracted) {}
+    public record Result(long parallel, Limit limit, BigInteger research, BigInteger extracted) {}
     record Prediction(Result result, long requested, long minimum, long input, long output, long energy, long reserve,
                       BigInteger researchCredit) {}
     private record Plan(Map<Target, Long> jobs, long parallel, Limit limit,
@@ -58,6 +64,11 @@ public final class StellarBatchLedger<K> {
                 weighted = weighted.add(entry.getKey().researchFactor().multiply(BigInteger.valueOf(entry.getValue())));
             }
             return weighted.multiply(reservePerJob).multiply(researchRate);
+        }
+
+        BigInteger reserveDebit(Recipe<?> recipe) {
+            var scaledCost = scaledReserveCost(recipe, parallel);
+            return jobs.values().stream().map(runs -> reserveDebitFor(runs, scaledCost)).reduce(ZERO, BigInteger::add);
         }
     }
 
@@ -140,13 +151,19 @@ public final class StellarBatchLedger<K> {
         var plan = plan(recipe, requested, minimum, outputCapacity, targets, priority, false);
         if (plan.parallel() == 0) return blocked(plan.limit());
         var jobs = BigInteger.valueOf(plan.parallel());
-        var quantity = recipe.reserve().multiply(jobs);
         var credit = plan.credit(recipe.reserve(), recipe.researchRate());
         recipe.inputs().forEach((key, amount) -> subtract(inputs, key, amount.multiply(jobs)));
         recipe.outputs().forEach((key, amount) -> outputs.merge(key, amount.multiply(jobs), BigInteger::add));
         energy = energy.subtract(recipe.energy().multiply(jobs));
         outputStored = outputStored.add(recipe.outputUnits().multiply(jobs));
-        plan.jobs().forEach((target, runs) -> target.reserve().extract(target.depth(), recipe.reserve().multiply(BigInteger.valueOf(runs))));
+        var scaledCost = scaledReserveCost(recipe, plan.parallel());
+        var quantity = ZERO;
+        for (var entry : plan.jobs().entrySet()) {
+            var target = entry.getKey();
+            var debit = reserveDebitFor(entry.getValue(), scaledCost);
+            target.reserve().extract(target.depth(), debit);
+            quantity = quantity.add(debit);
+        }
         var points = research.credit(credit);
         sequence = nextSequence;
         return new Result(plan.parallel(), plan.limit(), points, quantity);
@@ -159,7 +176,7 @@ public final class StellarBatchLedger<K> {
         var credit = plan.credit(recipe.reserve(), recipe.researchRate());
         var result = sequence == Long.MAX_VALUE ? blocked(Limit.SEQUENCE) :
                 plan.parallel() == 0 ? blocked(plan.limit()) : new Result(plan.parallel(), plan.limit(),
-                research.previewCredit(credit), recipe.reserve().multiply(BigInteger.valueOf(plan.parallel())));
+                research.previewCredit(credit), plan.reserveDebit(recipe));
         return new Prediction(result, requested, minimum, plan.input(), plan.output(), plan.energy(), plan.reserve(),
                 result.parallel() == 0 ? ZERO : credit);
     }
@@ -178,23 +195,26 @@ public final class StellarBatchLedger<K> {
         boolean blocked = parallel < minimum || parallel == 0;
         if (blocked && !preview) return new Plan(Map.of(), 0, limit, input, output, powered, 0);
 
-        // Count complete operations per star. Unusable remainders cannot subsidize other stars.
         var seen = new IdentityHashMap<StellarReserve, Boolean>();
-        var capacityByTarget = new LinkedHashMap<Target, Long>();
-        var reserves = priority == StellarStarPriority.RESERVE ? new IdentityHashMap<Target, BigInteger>() : null;
-        long reserve = 0;
+        var reserves = new LinkedHashMap<Target, BigInteger>();
         for (var target : targets) {
             if (seen.put(target.reserve(), Boolean.TRUE) != null) continue;
             var available = target.reserve().accessible(target.depth());
-            long units = capacity(available, recipe.reserve());
-            if (units > 0) {
-                capacityByTarget.put(target, units);
-                if (reserves != null) reserves.put(target, available);
-                if (preview) reserve += Math.min(units, Long.MAX_VALUE - reserve);
-            }
+            if (available.compareTo(recipe.reserve()) >= 0) reserves.put(target, available);
         }
+        long reserve = reserveCapacity(reserves.values(), recipe, preview ? Long.MAX_VALUE : parallel);
         if (blocked) return new Plan(Map.of(), 0, limit, input, output, powered, reserve);
-        if (capacityByTarget.isEmpty()) return new Plan(Map.of(), 0, Limit.RESERVE, input, output, powered, reserve);
+        if (reserve < parallel) {
+            parallel = reserve;
+            limit = Limit.RESERVE;
+        }
+        if (parallel < minimum || parallel == 0) return new Plan(Map.of(), 0, limit, input, output, powered, reserve);
+        var scaledCost = scaledReserveCost(recipe, parallel);
+        var capacityByTarget = new LinkedHashMap<Target, Long>();
+        reserves.forEach((target, available) -> {
+            long units = capacity(available.multiply(RESERVE_SCALE), scaledCost);
+            if (units > 0) capacityByTarget.put(target, units);
+        });
         long left = parallel;
         var jobsByTarget = new LinkedHashMap<Target, Long>();
         Iterable<Map.Entry<Target, Long>> allocation = capacityByTarget.entrySet();
@@ -222,10 +242,31 @@ public final class StellarBatchLedger<K> {
             if (portion > 0) jobsByTarget.put(target.getKey(), existing + portion);
             left -= portion;
         }
-        if (left > 0) limit = Limit.RESERVE;
-        parallel -= left;
-        if (parallel < minimum || parallel == 0) return new Plan(Map.of(), 0, limit, input, output, powered, reserve);
         return new Plan(jobsByTarget, parallel, limit, input, output, powered, reserve);
+    }
+
+    private static long reserveCapacity(Iterable<BigInteger> reserves, Recipe<?> recipe, long ceiling) {
+        // A cheaper band can fill up to the next threshold when the higher surcharge is unaffordable.
+        for (var band : recipe.reserveCost().bands().reversed()) {
+            if (ceiling < band.minimum()) continue;
+            var scaledCost = recipe.reserve().multiply(BigInteger.valueOf(band.percent()));
+            long units = 0;
+            for (var available : reserves) {
+                units += Math.min(ceiling - units, capacity(available.multiply(RESERVE_SCALE), scaledCost));
+                if (units == ceiling) return units;
+            }
+            if (units >= band.minimum()) return units;
+            ceiling = band.minimum() - 1;
+        }
+        return 0;
+    }
+
+    private static BigInteger scaledReserveCost(Recipe<?> recipe, long parallel) {
+        return recipe.reserve().multiply(BigInteger.valueOf(recipe.reserveCost().percent(parallel)));
+    }
+
+    private static BigInteger reserveDebitFor(long jobs, BigInteger scaledCost) {
+        return scaledCost.multiply(BigInteger.valueOf(jobs)).add(RESERVE_SCALE.subtract(BigInteger.ONE)).divide(RESERVE_SCALE);
     }
 
     static long capacity(BigInteger amount, BigInteger perOperation) {
