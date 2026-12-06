@@ -17,7 +17,7 @@ final class OrbitalVolumeTarget implements AutoCloseable {
     private int fbo, color, width, height;
 
     void draw(RenderTarget world, OrbitalUniverse.ScreenRegion region, ShaderInstance march, ShaderInstance resolve,
-              Matrix4f clip, Matrix4f inverse) {
+              Matrix4f clip, Matrix4f inverse, float radius, boolean pocket) {
         int oldDraw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
         int w = (region.right() - region.left() + 1) / 2;
         int h = (region.top() - region.bottom() + 1) / 2;
@@ -44,7 +44,7 @@ final class OrbitalVolumeTarget implements AutoCloseable {
         if (!complete) {
             region.configure(world, march, clip, inverse);
             march.safeGetUniform("VolumeGrid").set(0f, 0f, 1f, 1f);
-            OrbitalUniverse.drawFieldQuad(march, true);
+            OrbitalUniverse.drawFieldQuad(march, true, pocket || OrbitalHdr.active());
             return;
         }
         try (var profile = StarLifterProfile.begin("Chaos.Microcosm.VolumeResolve", true)) {
@@ -52,8 +52,8 @@ final class OrbitalVolumeTarget implements AutoCloseable {
             resolve.setSampler("VolumeColor", color);
             resolve.safeGetUniform("VolumeGrid").set(region.left(), region.bottom(), sx, sy);
             resolve.safeGetUniform("GridSize").set((float) w, (float) h);
-            resolve.safeGetUniform("Radius").set(OrbitalCosmicScene.RADIUS);
-            OrbitalUniverse.drawFieldQuad(resolve, true);
+            resolve.safeGetUniform("Radius").set(radius);
+            OrbitalUniverse.drawFieldQuad(resolve, true, pocket || OrbitalHdr.active());
             StarLifterProfile.draw(profile, 1, 4, 0);
         }
     }

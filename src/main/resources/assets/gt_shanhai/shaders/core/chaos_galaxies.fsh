@@ -2,6 +2,7 @@
 
 #moj_import <gt_shanhai:chaos_color.glsl>
 #moj_import <gt_shanhai:chaos_orbit.glsl>
+#moj_import <gt_shanhai:chaos_pocket_ray.glsl>
 
 uniform sampler2D GalaxyFrames;
 uniform sampler2D SceneDepth;
@@ -16,6 +17,7 @@ uniform vec2 Viewport;
 uniform vec4 GalaxyMotion;
 uniform int LinearTarget;
 uniform int BoundaryClip;
+uniform float PocketRadius;
 flat in int instanceId;
 flat in vec4 coverage;
 out vec4 fragColor;
@@ -200,14 +202,13 @@ void main() {
     float begin = max(0.0, (-b - span) / a);
     float end = (-b + span) / a;
     float fieldEntry = 0.0;
-    if (BoundaryClip != 0) {
-        float cb = dot(start, ray);
-        float chord = cb * cb - dot(start, start) + CosmicField.x * CosmicField.x;
+    if (BoundaryClip != 0 || PocketRadius > 0.0) {
+        float chord;
+        vec2 surfaces = pocketSurfaces(start, ray, PocketRadius > 0.0 ? PocketRadius : CosmicField.x, chord);
         if (chord <= 0.0) discard;
-        float reach = sqrt(chord);
-        fieldEntry = max(0.0, -cb - reach);
+        fieldEntry = max(0.0, surfaces.x);
         begin = max(begin, fieldEntry / scale);
-        end = min(end, (-cb + reach) / scale);
+        end = min(end, surfaces.y / scale);
     }
     if (HasSceneDepth != 0) {
         vec2 pad = .5 / vec2(textureSize(SceneDepth, 0));
@@ -222,6 +223,7 @@ void main() {
     float detail = clamp(2.0 - GalaxyMotion.w * 0.58, 0.0, 2.0);
     float resolved = smoothstep(5.0, 32.0, coverage.z) * min(1.0, detail);
     vec3 light = vec3(0.0);
+    float opacity = 0.0;
     float proxy = smoothstep(2.5, 7.0, coverage.z) * min(1.0, detail + 0.45);
     if (proxy < 1.0) {
         float nearest = clamp(-b / a, begin, end);
@@ -262,6 +264,7 @@ void main() {
             transmission *= absorb;
         }
         light = mix(light, resolvedLight * (1.5 / max(0.22, 0.32 + shape.y * 0.7)), proxy);
+        opacity = (1.0 - transmission) * proxy * min(1.0, coverage.y);
     }
     float scaleFlux = mix(.22, 1.0, smoothstep(.025, .48, c.w));
     light *= color.a * coverage.y * GalaxyMotion.y * scaleFlux * .42;
@@ -269,5 +272,5 @@ void main() {
         float bodyDepth = scale * mix(begin, end, .5);
         light *= mix(1.0, foregroundDust(start, ray, fieldEntry, bodyDepth), smoothstep(9.0, 19.0, coverage.z));
     }
-    fragColor = vec4(chaosEmission(light, LinearTarget), 0.0);
+    fragColor = vec4(chaosEmission(light, LinearTarget), PocketRadius > 0.0 ? opacity * .78 : 0.0);
 }

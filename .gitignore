@@ -92,6 +92,8 @@ Thumbs.db
 !/technical-docs/universe-united/chaos-computation/orbital/evidence/v2/*.json
 !/technical-docs/universe-united/chaos-computation/orbital/evidence/v2/*.txt
 !/technical-docs/universe-united/chaos-computation/orbital/V4.md
+!/technical-docs/universe-united/chaos-computation/orbital/V6.md
+!/technical-docs/universe-united/chaos-computation/orbital/evidence/v6/forge-shdt.json
 !/technical-docs/universe-united/chaos-computation/orbital/COMPRESSED-RUNTIME.md
 !/technical-docs/universe-united/chaos-computation/orbital/KINETIC*.md
 !/technical-docs/universe-united/chaos-computation/orbital/evidence/kinetic/*.json

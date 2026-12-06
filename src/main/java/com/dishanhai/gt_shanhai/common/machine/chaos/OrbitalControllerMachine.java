@@ -8,9 +8,7 @@ import com.gregtechceu.gtceu.api.item.MetaMachineItem;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
-import com.gregtechceu.gtceu.api.pattern.MultiblockWorldSavedData;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -45,29 +43,11 @@ public final class OrbitalControllerMachine extends MultiblockControllerMachine 
     }
 
     @Override
-    public void onLoad() {
-        super.onLoad();
+    public void onStructureFormed() {
+        super.onStructureFormed();
         if (getLevel() instanceof ServerLevel level) {
-            MultiblockWorldSavedData.getOrCreate(level).removeAsyncLogic(this);
+            ChaosConstruction.onOrbitalFormed(level, getPos());
         }
-    }
-
-    @Override
-    public boolean isFormed() {
-        return getLevel() instanceof ServerLevel level
-                ? ChaosConstruction.isCertified(level, getPos())
-                : ((OrbitalControllerBlockEntity) getHolder()).certified();
-    }
-
-    // Verification is budgeted in ChaosConstruction; GT must not register every cell for async rechecks.
-    @Override
-    public boolean checkPattern() {
-        return isFormed();
-    }
-
-    @Override
-    public void onRotated(Direction oldFacing, Direction newFacing) {
-        // Facing changes the console model. The engineering grid is fixed to world coordinates.
     }
 
     @Override

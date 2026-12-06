@@ -1,6 +1,7 @@
 #version 150
 
 #moj_import <gt_shanhai:chaos_color.glsl>
+#moj_import <gt_shanhai:chaos_pocket_ray.glsl>
 
 uniform sampler2D SceneDepth;
 uniform sampler2D DensityAtlas;
@@ -69,13 +70,11 @@ void main() {
     vec2 ndc = pixel * (2.0 / Viewport) - 1.0;
     vec3 start = unproject(ndc, 0.0);
     vec3 ray = normalize(unproject(ndc, 0.75) - start);
-    float b = dot(start, ray);
-    float discriminant = b * b - dot(start, start) + March.y * March.y;
-    if (discriminant <= 0.0) discard;
-    float span = sqrt(discriminant);
-    float entry = -b - span, exit = -b + span;
-    float begin = max(0.0, entry);
-    float end = exit;
+    float chord;
+    vec2 surfaces = pocketSurfaces(start, ray, Field.w, chord);
+    if (chord <= 0.0) discard;
+    float begin = max(0.0, surfaces.x);
+    float end = surfaces.y;
     vec2 uv = sceneUv(pixel);
     float opaque = texture(SceneDepth, uv).r;
     if (opaque < 1.0) end = min(end, dot(unproject(ndc, opaque) - start, ray));

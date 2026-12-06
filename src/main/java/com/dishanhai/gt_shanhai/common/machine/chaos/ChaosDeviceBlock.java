@@ -1,11 +1,13 @@
 // Author: dishanhai
 package com.dishanhai.gt_shanhai.common.machine.chaos;
 
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -19,8 +21,11 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -32,6 +37,8 @@ import java.util.Locale;
 
 public class ChaosDeviceBlock extends Block {
     public static final String TEXT = "gt_shanhai.chaos.orbital.";
+    static final ResourceLocation SERVICE_LADDER = new ResourceLocation(GTDishanhaiMod.MOD_ID, "chaos_service_ladder");
+    static final ResourceLocation INDUSTRIAL_STAIRS = new ResourceLocation(GTDishanhaiMod.MOD_ID, "chaos_industrial_stairs");
     private final Device device;
 
     private ChaosDeviceBlock(Properties properties, Device device) {
@@ -58,6 +65,19 @@ public class ChaosDeviceBlock extends Block {
                     .build()
                     .register();
         }
+        GTDishanhaiRegistration.REGISTRATE.block(SERVICE_LADDER.getPath(), LadderBlock::new)
+                .initialProperties(() -> Blocks.LADDER)
+                .properties(properties -> properties.sound(SoundType.METAL).strength(1.5F))
+                .item(BlockItem::new)
+                .build()
+                .register();
+        GTDishanhaiRegistration.REGISTRATE.block(INDUSTRIAL_STAIRS.getPath(),
+                        properties -> new StairBlock(Blocks.IRON_BLOCK::defaultBlockState, properties))
+                .initialProperties(() -> Blocks.POLISHED_DEEPSLATE_STAIRS)
+                .properties(properties -> properties.sound(SoundType.METAL))
+                .item(BlockItem::new)
+                .build()
+                .register();
     }
 
     public Device device() {

@@ -2,8 +2,6 @@
 package com.dishanhai.gt_shanhai.common.machine.chaos;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
 import java.io.BufferedReader;
@@ -30,7 +28,11 @@ final class OrbitalTopology {
     }
 
     static BlockPos controllerOffset() {
-        return Blueprint.TOPOLOGY.anchors.get("controller").offset();
+        return blueprint().anchors.get("controller").offset();
+    }
+
+    static OrbitalTopology blueprint() {
+        return Blueprint.TOPOLOGY;
     }
 
     final Map<String, Anchor> anchors;
@@ -38,14 +40,13 @@ final class OrbitalTopology {
     private final List<Marker> markers;
     private final Map<String, Marker> telemetryModules;
 
-    private enum Group { CONTROLLER, CORE, EXTRACTOR, NODE, SHELL, CLUSTER, CAPTURE, DECOMPOSER, RING, FACILITY }
+    private enum Group { EXTRACTOR, NODE, SHELL, CLUSTER, CAPTURE, DECOMPOSER, RING }
 
     private record Marker(Anchor anchor, Group group, int bit) {
         static Marker read(String name, Anchor anchor) {
             String[] parts = name.split("_");
             return switch (parts[0]) {
-                case "controller" -> new Marker(anchor, Group.CONTROLLER, 0);
-                case "microcosm" -> new Marker(anchor, Group.CORE, 0);
+                case "controller", "microcosm", "facility" -> null;
                 case "extractor" -> new Marker(anchor, Group.EXTRACTOR,
                         2 * Character.digit(parts[1].charAt(0), 10) + (parts[1].charAt(1) == 'p' ? 1 : 0));
                 case "node" -> new Marker(anchor, Group.NODE, Integer.parseInt(parts[1]));
@@ -57,27 +58,16 @@ final class OrbitalTopology {
                 case "capture" -> new Marker(anchor, Group.CAPTURE, Integer.parseInt(parts[1]));
                 case "decomposer" -> new Marker(anchor, Group.DECOMPOSER, Integer.parseInt(parts[1]));
                 case "ring" -> new Marker(anchor, Group.RING, Integer.parseInt(parts[1]));
-                case "facility" -> new Marker(anchor, Group.FACILITY, 0);
                 default -> throw new IllegalArgumentException("Unknown marker group " + name);
             };
         }
     }
 
-    record Availability(int controller, int core, int extractors, int nodes, int shell, int clusters,
-                        int capture, int rings, Anchor fault) {
-        static final Availability NONE = new Availability(0, 0, 0, 0, 0, 0, 0, 0, null);
+    record Availability(int extractors, int nodes, int shell, int clusters, int capture, int rings) {
+        static final Availability NONE = new Availability(0, 0, 0, 0, 0, 0);
     }
 
-    record Anchor(BlockPos offset, ResourceLocation block, String module, int matrices) {
-        boolean present(ServerLevel level, BlockPos origin) {
-            BlockPos position = origin.offset(offset);
-            return level.hasChunkAt(position) && matches(level, position);
-        }
-
-        boolean matches(ServerLevel level, BlockPos position) {
-            return block.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(position).getBlock()));
-        }
-    }
+    record Anchor(BlockPos offset, String module, int matrices) {}
 
     OrbitalTopology() throws IOException {
         var anchors = new LinkedHashMap<String, Anchor>();
@@ -91,9 +81,10 @@ final class OrbitalTopology {
                 String[] fields = line.split("\t", -1);
                 var offset = new BlockPos(Integer.parseInt(fields[1]), Integer.parseInt(fields[2]),
                         Integer.parseInt(fields[3]));
-                var anchor = new Anchor(offset, new ResourceLocation(fields[4]), fields[5], Integer.parseInt(fields[6]));
+                var anchor = new Anchor(offset, fields[5], Integer.parseInt(fields[6]));
                 anchors.put(fields[0], anchor);
-                markers.add(Marker.read(fields[0], anchor));
+                var marker = Marker.read(fields[0], anchor);
+                if (marker != null) markers.add(marker);
             }
         } catch (RuntimeException failure) {
             throw new IOException("Invalid orbital topology", failure);
@@ -132,20 +123,13 @@ final class OrbitalTopology {
 
     Availability availability(ServerLevel level, BlockPos origin) {
         int[] masks = new int[Group.values().length];
-        Anchor fault = null;
         for (Marker marker : markers) {
-            Anchor anchor = marker.anchor();
-            BlockPos position = origin.offset(anchor.offset());
-            if (!level.hasChunkAt(position)) continue;
-            if (anchor.matches(level, position)) {
+            if (level.hasChunkAt(origin.offset(marker.anchor().offset()))) {
                 masks[marker.group().ordinal()] |= 1 << marker.bit();
-            } else if (fault == null) {
-                fault = anchor;
             }
         }
-        return new Availability(masks[Group.CONTROLLER.ordinal()], masks[Group.CORE.ordinal()],
-                masks[Group.EXTRACTOR.ordinal()], masks[Group.NODE.ordinal()], masks[Group.SHELL.ordinal()],
-                masks[Group.CLUSTER.ordinal()], masks[Group.CAPTURE.ordinal()] & masks[Group.DECOMPOSER.ordinal()],
-                masks[Group.RING.ordinal()], fault);
+        return new Availability(masks[Group.EXTRACTOR.ordinal()], masks[Group.NODE.ordinal()],
+                masks[Group.SHELL.ordinal()], masks[Group.CLUSTER.ordinal()],
+                masks[Group.CAPTURE.ordinal()] & masks[Group.DECOMPOSER.ordinal()], masks[Group.RING.ordinal()]);
     }
 }

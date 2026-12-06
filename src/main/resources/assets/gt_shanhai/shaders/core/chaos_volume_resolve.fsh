@@ -1,5 +1,7 @@
 #version 150
 
+#moj_import <gt_shanhai:chaos_pocket_ray.glsl>
+
 uniform sampler2D SceneDepth;
 uniform sampler2D VolumeColor;
 uniform mat4 ClipToLocal;
@@ -28,11 +30,10 @@ void main() {
     vec2 pixel = gl_FragCoord.xy;
     vec3 start = unproject(pixel, 0.0);
     vec3 ray = normalize(unproject(pixel, .75) - start);
-    float b = dot(start, ray);
-    float chord = b * b - dot(start, start) + Radius * Radius;
+    float chord;
+    vec2 surfaces = pocketSurfaces(start, ray, Radius, chord);
     if (chord <= 0.0) discard;
-    float span = sqrt(chord);
-    float entry = max(0.0, -b - span), exit = -b + span;
+    float entry = max(0.0, surfaces.x), exit = surfaces.y;
     float opaque = sceneDepth(pixel);
     float cutoff = opaque < 1.0 ? min(exit, dot(unproject(pixel, opaque) - start, ray)) : exit;
     if (cutoff <= entry) discard;

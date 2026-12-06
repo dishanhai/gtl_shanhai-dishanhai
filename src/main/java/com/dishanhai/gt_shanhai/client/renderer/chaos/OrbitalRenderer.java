@@ -40,7 +40,6 @@ import static org.lwjgl.opengl.GL14.*;
 /** Draws facility-local effects after terrain and opaque block entities have contributed depth. */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class OrbitalRenderer {
-    private static final AABB CORE_BOUNDS = new AABB(-22.6, -22.6, -22.6, 22.6, 22.6, 22.6);
     private static final AABB SITE_BOUNDS = new AABB(-174, -114, -174, 174, 114, 174);
     private static final float[] CORE_PIXEL_THRESHOLDS = {113, 57, 25, 9};
     private static final LinkedHashMap<BlockPos, Site> SITES = new LinkedHashMap<>(8, .75f, true);
@@ -139,6 +138,21 @@ public final class OrbitalRenderer {
                 }
                 if (configured && fields) {
                     restore.apply();
+                    // Resolve each domain before the optional HDR pass for the installation.
+                    visible.sort(java.util.Comparator.comparingDouble(entry -> -entry.site.origin.distanceToSqr(eye)));
+                    for (var entry : visible) {
+                        Site site = entry.site;
+                        var bounds = OrbitalUniverse.modelBounds();
+                        if (entry.view.detail(bounds, 430, 45) > 4) continue;
+                        if (site.universe == null) try (var init = StarLifterProfile.begin("Chaos.Microcosm.Initialize", false)) {
+                            site.universe = new OrbitalUniverse(entry.receipt.seed());
+                        }
+                        float load = Math.clamp(entry.receipt.load() / 100f, 0, 1);
+                        site.universe.drawPocket(game.getMainRenderTarget(), site.pose, site.coreDetail(entry.view, bounds),
+                                (float) (time % 18000), site.state.get(CORE), site.state.get(BOUNDARY),
+                                site.state.get(ENERGY) * (.35f + .65f * load), entry.receipt.extractorMask(),
+                                trustedDepth, OrbitalClientConfig.hdr() && OrbitalClientConfig.bloom());
+                    }
                     if (trustedDepth && OrbitalClientConfig.hdr()) hdr = OrbitalHdr.begin(game.getMainRenderTarget());
                     else OrbitalHdr.close();
                 }
@@ -150,15 +164,6 @@ public final class OrbitalRenderer {
                     VisualState receipt = entry.receipt;
                     POSE.set(instance.pose);
                     try (var ignored = StarLifterProfile.begin("Chaos.Composition", true)) {
-                        if (camera.detail(CORE_BOUNDS, 430, 45) <= 4) {
-                            if (instance.universe == null) try (var init = StarLifterProfile.begin("Chaos.Microcosm.Initialize", false)) {
-                                instance.universe = new OrbitalUniverse(receipt.seed());
-                            }
-                            int detail = instance.coreDetail(camera);
-                            instance.universe.draw(game.getMainRenderTarget(), POSE, detail, (float) (time % 18000),
-                                    instance.state.get(CORE), instance.state.get(BOUNDARY), instance.state.get(ENERGY),
-                                    receipt.extractorMask(), trustedDepth, OrbitalUniverse.ALL_LAYERS);
-                        }
                         float matter = instance.state.get(MATTER);
                         if (trustedDepth && matter > .015f) {
                             OrbitalCaptureVolume.draw(game.getMainRenderTarget(), POSE, camera, receipt, time, matter, false);
@@ -233,10 +238,10 @@ public final class OrbitalRenderer {
             this.seed = seed;
         }
 
-        int coreDetail(View camera) {
-            double distance = camera.distance(CORE_BOUNDS);
-            double radiusPixels = OrbitalCosmicScene.RADIUS * camera.projection
-                    / (distance + OrbitalCosmicScene.RADIUS);
+        int coreDetail(View camera, AABB bounds) {
+            double distance = camera.distance(bounds);
+            double radius = bounds.getXsize() * .5;
+            double radiusPixels = radius * camera.projection / (distance + radius);
             while (coreLod < CORE_PIXEL_THRESHOLDS.length && radiusPixels < CORE_PIXEL_THRESHOLDS[coreLod] * .9) coreLod++;
             while (coreLod > 0 && radiusPixels > CORE_PIXEL_THRESHOLDS[coreLod - 1] * 1.1) coreLod--;
             return Math.max(camera.floor, coreLod);

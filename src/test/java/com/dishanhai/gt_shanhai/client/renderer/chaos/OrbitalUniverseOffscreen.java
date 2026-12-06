@@ -1,6 +1,7 @@
 // Author: dishanhai
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -135,11 +136,11 @@ public final class OrbitalUniverseOffscreen {
             net.minecraft.server.packs.resources.ResourceProvider resources = id -> Optional.ofNullable(
                     pack.getResource(PackType.CLIENT_RESOURCES, id)).map(source -> new Resource(pack, () -> {
                         if (!id.getPath().endsWith(".fsh") && !id.getPath().endsWith(".vsh")) return source.get();
-                        // A plain JVM has no Forge registry loader. Expand these two
+                        // A plain JVM has no Forge registry loader. Expand the
                         // local includes before passing the source to ShaderInstance.
                         try (var input = source.get()) {
                             String shader = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-                            for (String include : new String[]{"chaos_color.glsl", "chaos_orbit.glsl"}) {
+                            for (String include : new String[]{"chaos_color.glsl", "chaos_orbit.glsl", "chaos_pocket_ray.glsl"}) {
                                 String line = "#moj_import <gt_shanhai:" + include + ">";
                                 if (shader.contains(line)) {
                                     var file = resourceRoot.resolve("assets/gt_shanhai/shaders/include").resolve(include);
@@ -157,6 +158,7 @@ public final class OrbitalUniverseOffscreen {
             event.registerShader(new ShaderInstance(resources, new ResourceLocation("gt_shanhai", "chaos_ring"),
                     DefaultVertexFormat.POSITION_TEX), OrbitalRingMesh::shader);
             int expected = Files.exists(resourceRoot.resolve("assets/gt_shanhai/shaders/core/chaos_volume_resolve.fsh")) ? 9 : 8;
+            if (Files.exists(resourceRoot.resolve("assets/gt_shanhai/shaders/core/chaos_pocket.fsh"))) expected++;
             if (shaders.size() != expected) throw new AssertionError("Expected " + expected + " Chaos Computation shader programs");
             shaders.forEach(entry -> entry.getSecond().accept(entry.getFirst()));
             var target = new TextureTarget(WIDTH, HEIGHT, true, false);
@@ -166,6 +168,7 @@ public final class OrbitalUniverseOffscreen {
                     case "device" -> installation(output, target, universe, light, true);
                     case "glow" -> inspectGlow(output, target, universe);
                     case "perf" -> profileInstallation(target, universe, light);
+                    case "pocket" -> pocket(output, target, universe);
                     case "field" -> {
                         inspect(output, target, universe);
                         installation(output, target, universe, light, false);
@@ -180,6 +183,50 @@ public final class OrbitalUniverseOffscreen {
         } finally {
             shaders.forEach(entry -> entry.getFirst().close());
         }
+    }
+
+    private static void pocket(Path output, TextureTarget target, OrbitalUniverse universe) throws Exception {
+        // This driver also compiles against the frozen V4/V5 sources.
+        var draw = OrbitalUniverse.class.getDeclaredMethod("drawPocket", RenderTarget.class, Matrix4f.class,
+                int.class, float.class, float.class, float.class, float.class, int.class, boolean.class, boolean.class);
+        var projection = new Matrix4f().perspective((float) Math.toRadians(63), WIDTH / (float) HEIGHT, .1f, 700);
+        var external = new Matrix4f().translation(0, 0, -70);
+        long deadline = System.nanoTime() + 10_000_000_000L;
+        while (!universe.uploaded() && System.nanoTime() < deadline) {
+            prepareTarget(target, projection, false, true);
+            draw.invoke(universe, target, external, 1, 0f, .91f, .9f, .66f, 0x3f, true, false);
+            if (!universe.uploaded()) Thread.sleep(10);
+        }
+        if (!universe.uploaded()) throw new AssertionError("The V5 galaxy scene did not upload");
+        int[] day = read();
+        prepareTarget(target, projection, false, false);
+        draw.invoke(universe, target, external, 1, 0f, .91f, .9f, .66f, 0x3f, true, false);
+        int[] night = read();
+        int x = WIDTH / 2, y = HEIGHT / 2;
+        int center = y * WIDTH + x;
+        if (day[center] != night[center] || day[0] == night[0])
+            throw new AssertionError("The host color changed a complete domain ray or the pass extended past its boundary");
+        save(output, "pocket-day.png", day);
+        save(output, "pocket-night.png", night);
+
+        prepareTarget(target, projection, true, true);
+        int shield = y * WIDTH + WIDTH * 5 / 12, shieldColor = read()[shield];
+        draw.invoke(universe, target, external, 1, 0f, .91f, .9f, .66f, 0x3f, true, false);
+        if (read()[shield] != shieldColor) throw new AssertionError("Foreground depth was overwritten");
+        prepareTarget(target, projection, true, true);
+        draw.invoke(universe, target, external, 4, 0f, .91f, .9f, .66f, 0x3f, false, false);
+        int[] proxy = read();
+        if (proxy[shield] != shieldColor || proxy[center + 20] == proxy[0])
+            throw new AssertionError("The compatibility proxy lost its sky or ignored hardware depth");
+        save(output, "pocket-depth-proxy.png", proxy);
+
+        prepareTarget(target, projection, false, true);
+        draw.invoke(universe, target, new Matrix4f().translation(0, 0, -8), 1, 0f, .91f, .9f, .66f, 0x3f, true, false);
+        int[] inside = read();
+        if (inside[center] == day[0]) throw new AssertionError("The inside ray lost the deep-space background");
+        save(output, "pocket-inside.png", inside);
+        if (glGetError() != GL_NO_ERROR) throw new AssertionError("OpenGL rejected a pocket-universe pass");
+        System.out.println("POCKET PASSED: day/night isolation, miss, foreground depth, inner view and depth-tested proxy");
     }
 
     private static void single(Path output, TextureTarget target, OrbitalUniverse universe) throws Exception {

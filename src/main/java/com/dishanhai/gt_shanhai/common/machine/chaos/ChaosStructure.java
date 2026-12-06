@@ -6,7 +6,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.ChunkPos;
 
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
@@ -44,6 +46,19 @@ final class ChaosStructure {
         int local = Section.cell(entry);
         return origin.offset(section.x() * 16 + (local & 15), section.y() * 16 + (local >> 8),
                 section.z() * 16 + (local >> 4 & 15));
+    }
+
+    List<ChunkPos> requiredChunks(BlockPos origin) {
+        var chunks = new LongOpenHashSet();
+        for (var section : sections) {
+            int x = origin.getX() + (section.x() << 4);
+            int z = origin.getZ() + (section.z() << 4);
+            for (int entry : section.entries()) {
+                int cell = Section.cell(entry);
+                chunks.add(ChunkPos.asLong((x + (cell & 15)) >> 4, (z + (cell >> 4 & 15)) >> 4));
+            }
+        }
+        return chunks.longStream().mapToObj(ChunkPos::new).toList();
     }
 
     private record GroupKey(int stage, int x, int y, int z) {}

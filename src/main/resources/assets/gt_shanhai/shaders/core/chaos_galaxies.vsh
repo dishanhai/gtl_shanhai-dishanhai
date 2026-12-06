@@ -5,12 +5,15 @@ uniform int LodPass;
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
 uniform sampler2D GalaxyFrames;
+uniform sampler2D GalaxyOrder;
+uniform float PocketRadius;
 uniform vec4 GalaxyMotion; // Time, activity, vertical projection pixels, detail.
 flat out int instanceId;
 flat out vec4 coverage;
 
 void main() {
-    instanceId = GalaxyFocus < 0 ? gl_InstanceID : GalaxyFocus;
+    instanceId = GalaxyFocus >= 0 ? GalaxyFocus : PocketRadius > 0.0
+            ? int(texelFetch(GalaxyOrder, ivec2(gl_InstanceID, 0), 0).r) : gl_InstanceID;
     vec4 c = texelFetch(GalaxyFrames, ivec2(instanceId, 0), 0);
     vec4 center = ModelViewMat * vec4(c.xyz, 1.0);
     float depth = -center.z;

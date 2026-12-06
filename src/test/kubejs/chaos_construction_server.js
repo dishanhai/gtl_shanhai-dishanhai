@@ -58,14 +58,14 @@
                 enter(2)
             } else if (stage === 2 && age >= hold) {
                 server.runCommand('shanhai chaos status')
-                ensure(String(level.getBlockState(marker).getBlock()).includes('stone'), 'preflight overwrote the obstacle')
-                ensure(level.getBlockState(new Pos(4072,104,4072)).isAir(), 'preflight wrote another cell before rejecting obstruction')
+                ensure(String(level.getBlockState(marker).getBlock()).includes('stone'), 'construction overwrote the obstacle')
+                ensure(!level.getBlockState(new Pos(4072,104,4072)).isAir(), 'obstruction prevented other placements')
                 cmd('setblock ' + structuralBlock + ' minecraft:air')
                 ensure(chaos('build standard ' + origin) === 1, 'start standard')
                 ensure(chaos('pause') === 1, 'pause failed')
                 hold = age+30
                 enter(3)
-                say('PASS occupied volume rejected before writing')
+                say('PASS construction skipped the occupied block and placed elsewhere')
             } else if (stage === 3 && age >= hold) {
                 ensure(level.getBlockState(marker).isAir(), 'paused construction progressed')
                 ensure(chaos('resume') === 1, 'resume failed')

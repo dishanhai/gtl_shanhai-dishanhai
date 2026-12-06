@@ -112,8 +112,6 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
 
     public CompoundTag telemetry() { return telemetry.copy(); }
 
-    boolean certified() { return telemetry.getBoolean("formed"); }
-
     public VisualState visualState() { return visual; }
 
     public static void acceptVisuals(ResourceLocation dimension, List<CompoundTag> snapshots) {

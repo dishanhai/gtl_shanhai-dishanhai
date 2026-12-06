@@ -31,10 +31,10 @@ class OrbitalStructure(Structure):
         self.radius = self.preset["radius"]
         self.palette = {key: ["gt_shanhai:chaos_" + key, value[1]]
                         for key, value in definition("orbital-devices").items()}
-        self.palette["ladder"] = definition("palette")["ladder"]
+        self.palette["ladder"] = ["gt_shanhai:chaos_service_ladder[facing=south,waterlogged=false]", "#596C82"]
         self.palette["control_stair"] = [
-            "minecraft:polished_deepslate_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]",
-            "#424452",
+            "gt_shanhai:chaos_industrial_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]",
+            "#596C82",
         ]
         self.cells, self.air, self.parts = {}, {}, {}
         self.walk, self.ladder, self.ladder_mount = set(), set(), set()

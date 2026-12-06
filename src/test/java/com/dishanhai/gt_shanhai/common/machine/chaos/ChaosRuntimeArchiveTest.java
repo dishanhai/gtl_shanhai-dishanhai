@@ -1,10 +1,14 @@
 package com.dishanhai.gt_shanhai.common.machine.chaos;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,6 +36,8 @@ final class ChaosRuntimeArchiveTest {
             legacyOrbital = ChaosStructure.read(input);
         }
         var orbital = ChaosStructure.load("orbital");
+        var shiftedOrigin = new BlockPos(-9, 128, 13);
+        var expectedChunks = new HashSet<ChunkPos>();
         assertEquals(legacyOrbital.radius, orbital.radius);
         assertEquals(legacyOrbital.sections.size(), orbital.sections.size());
         for (int group = 0; group < legacyOrbital.sections.size(); group++) {
@@ -45,6 +51,7 @@ final class ChaosRuntimeArchiveTest {
             for (int i = 0; i < oldSection.entries().length; i++) {
                 int oldEntry = oldSection.entries()[i];
                 int entry = section.entries()[i];
+                expectedChunks.add(new ChunkPos(ChaosStructure.position(shiftedOrigin, oldSection, oldEntry)));
                 assertEquals(ChaosStructure.Section.cell(oldEntry), ChaosStructure.Section.cell(entry));
                 assertEquals(legacyOrbital.parts[ChaosStructure.Section.part(oldEntry)],
                         orbital.parts[ChaosStructure.Section.part(entry)]);
@@ -54,6 +61,7 @@ final class ChaosRuntimeArchiveTest {
                         material == 0 ? "minecraft:air" : orbital.palette[material - 1]);
             }
         }
+        assertEquals(expectedChunks, Set.copyOf(orbital.requiredChunks(shiftedOrigin)));
     }
 
     @Test

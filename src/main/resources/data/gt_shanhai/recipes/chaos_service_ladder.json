@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {"item": "gt_shanhai:chaos_beam"},
+  "result": "gt_shanhai:chaos_service_ladder",
+  "count": 2
+}

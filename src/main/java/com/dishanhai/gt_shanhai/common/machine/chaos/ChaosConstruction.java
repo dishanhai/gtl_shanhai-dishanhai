@@ -9,6 +9,8 @@ import com.dishanhai.gt_shanhai.config.OrbitalServerConfig;
 import com.dishanhai.gt_shanhai.network.OrbitalMaterialPacket;
 import com.dishanhai.gt_shanhai.network.OrbitalVisualPacket;
 import com.dishanhai.gt_shanhai.network.ShanhaiNetwork;
+import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.api.pattern.MultiblockState;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.commands.CommandSourceStack;
@@ -34,6 +36,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -114,16 +117,13 @@ public final class ChaosConstruction {
                 level.getMinBuildHeight(), level.getMaxBuildHeight()-1);
         if (ORBITAL.equals(size)) {
             var sites = orbitalSites(level);
-            Job site = sites.getOrRegister(level, origin);
-            if (site == null) return fail(source, "orbital.overlap");
+            Job site = sites.getOrRegister(origin);
             if (site.active) return fail(source, "busy");
             site.requestedStage = stage;
             site.start(false);
             sites.setDirty();
             return report(source, site);
         }
-        if (orbitalSites(level).byOrigin.values().stream().anyMatch(other -> overlaps(other, origin, radius, height)))
-            return fail(source, "orbital.overlap");
         Job job = job(level);
         if (!job.size.isEmpty() && (!job.size.equals(size) || !job.origin.equals(origin))) return fail(source, "existing");
         if (job.active) return fail(source, "busy");
@@ -131,7 +131,7 @@ public final class ChaosConstruction {
         job.origin = origin.immutable();
         job.requestedStage = stage;
         job.start(false);
-        return report(source);
+        return report(source, job);
     }
 
     private static int check(CommandSourceStack source) {
@@ -161,16 +161,12 @@ public final class ChaosConstruction {
             return;
         }
         var sites = orbitalSites(level);
-        Job site = sites.getOrRegister(level, origin);
-        if (site == null) {
-            fail(source, "orbital.overlap");
-            return;
-        }
+        Job site = sites.getOrRegister(origin);
         if (site.active && (!site.paused || !player.getUUID().equals(site.operator))) {
             report(source, site);
             return;
         }
-        if (site.certified) {
+        if (!verify && isOrbitalFormed(level, controller)) {
             report(source, site);
             return;
         }
@@ -186,16 +182,30 @@ public final class ChaosConstruction {
         return controller.subtract(OrbitalTopology.controllerOffset());
     }
 
-    static boolean isCertified(ServerLevel level, BlockPos controller) {
-        Job site = orbitalSites(level).byOrigin.get(orbitalOrigin(controller));
-        return site != null && site.certified && !site.orbitFault;
+    static void onOrbitalFormed(ServerLevel level, BlockPos controller) {
+        var sites = orbitalSites(level);
+        var site = sites.getOrRegister(orbitalOrigin(controller));
+        if (!site.everCertified) {
+            site.everCertified = true;
+            sites.setDirty();
+        }
+    }
+
+    private static OrbitalControllerMachine orbitalController(ServerLevel level, BlockPos pos) {
+        return level.hasChunkAt(pos) && MetaMachine.getMachine(level, pos) instanceof OrbitalControllerMachine machine
+                ? machine : null;
+    }
+
+    private static boolean isOrbitalFormed(ServerLevel level, BlockPos pos) {
+        var machine = orbitalController(level, pos);
+        return machine != null && machine.isFormed();
     }
 
     private static int mode(CommandSourceStack source, String mode) {
         Job job = selectedJob(source);
         if (job.orbital()) return fail(source, "orbital.use_controller");
         if (!MODES.contains(mode)) return fail(source, "mode_unknown");
-        if (!job.certified && !mode.equals("dormant")) return fail(source, "mode_unchecked");
+        if (!job.legacyCertified && !mode.equals("dormant")) return fail(source, "mode_unchecked");
         job.mode = mode;
         job.animationStart = source.getLevel().getGameTime();
         job.setDirty();
@@ -220,7 +230,7 @@ public final class ChaosConstruction {
                 ? job.phase.name().toLowerCase(java.util.Locale.ROOT) : "state.idle"));
         Component status = Component.translatable(job.orbital() ? ORBITAL_TEXT+"construction" : TEXT+"status",
                 job.size, job.origin.toShortString(), state, job.visited, job.placed, job.orbital()
-                        ? operationalState(job.orbit) : Component.translatable(TEXT+"mode."+job.mode));
+                        ? job.reportedOrbitalState(source.getLevel()) : Component.translatable(TEXT+"mode."+job.mode));
         source.sendSuccess(() -> status, false);
         if (job.detail != null) source.sendSuccess(() -> job.detail, false);
         if (job.waiting != null) source.sendSuccess(() -> Component.translatable(TEXT+"waiting", job.waiting.toShortString()), false);
@@ -233,7 +243,7 @@ public final class ChaosConstruction {
         Job job = job(level);
         if (job.active && !job.paused) job.work(level);
         if (!job.changes.isEmpty()) job.checkChanges(level);
-        if (job.certified && !job.mode.equals("dormant") && level.getGameTime()%10 == 0) job.pulse(level);
+        if (job.legacyCertified && !job.mode.equals("dormant") && level.getGameTime()%10 == 0) job.pulse(level);
         orbitalSites(level).tick(level);
     }
 
@@ -273,8 +283,6 @@ public final class ChaosConstruction {
 
     private static void queue(ServerLevel level, BlockPos pos) {
         job(level).queue(pos);
-        Job orbital = orbitalSites(level).containing(pos);
-        if (orbital != null) orbital.queue(pos);
     }
 
     private static Job job(ServerLevel level) {
@@ -286,15 +294,12 @@ public final class ChaosConstruction {
     }
 
     private static Job selectedJob(CommandSourceStack source) {
-        Job site = orbitalSites(source.getLevel()).containing(BlockPos.containing(source.getPosition()));
-        return site == null ? job(source.getLevel()) : site;
-    }
-
-    private static boolean overlaps(Job other, BlockPos origin, int radius, int height) {
-        int otherRadius = SIZES.get(other.size);
-        return Math.abs((long) other.origin.getX()-origin.getX()) <= otherRadius+radius
-                && Math.abs((long) other.origin.getZ()-origin.getZ()) <= otherRadius+radius
-                && Math.abs((long) other.origin.getY()-origin.getY()) <= (other.orbital() ? ORBITAL_HEIGHT : otherRadius)+height;
+        ServerLevel level = source.getLevel();
+        BlockPos position = BlockPos.containing(source.getPosition());
+        Job legacy = job(level);
+        if (!legacy.size.isEmpty() && legacy.origin.equals(position)) return legacy;
+        Job site = orbitalSites(level).nearestSite(position);
+        return site == null ? legacy : site;
     }
 
     private static boolean inside(ServerLevel level, BlockPos origin, int radius, int height) {
@@ -352,7 +357,7 @@ public final class ChaosConstruction {
                 ? low : -1;
     }
 
-    private enum Phase { PREFLIGHT, PLACING, VERIFYING }
+    private enum Phase { PLACING, VERIFYING }
 
     private static final class OrbitalSites extends SavedData {
         final Map<BlockPos, Job> byOrigin = new LinkedHashMap<>();
@@ -378,27 +383,32 @@ public final class ChaosConstruction {
             return tag;
         }
 
-        Job containing(BlockPos pos) {
+        Job nearestSite(BlockPos pos) {
+            if (byOrigin.isEmpty()) return null;
+            Job nearest = null;
+            double distance = Double.POSITIVE_INFINITY;
+            int radius = SIZES.get(ORBITAL);
+            BlockPos controllerOffset = OrbitalTopology.controllerOffset();
             for (Job site : byOrigin.values()) {
-                if (overlaps(site, pos, 0, 0)) return site;
+                BlockPos relative = pos.subtract(site.origin);
+                if (Math.abs(relative.getX()) > radius || Math.abs(relative.getY()) > ORBITAL_HEIGHT
+                        || Math.abs(relative.getZ()) > radius) continue;
+                double candidate = relative.distSqr(controllerOffset);
+                if (candidate < distance) {
+                    nearest = site;
+                    distance = candidate;
+                }
             }
-            return null;
+            return nearest;
         }
 
-        Job getOrRegister(ServerLevel level, BlockPos origin) {
-            Job site = byOrigin.get(origin);
-            if (site != null) return site;
-            int radius = SIZES.get(ORBITAL);
-            Job legacy = job(level);
-            if ((!legacy.size.isEmpty() && overlaps(legacy, origin, radius, ORBITAL_HEIGHT))
-                    || byOrigin.values().stream().anyMatch(other -> overlaps(other, origin, radius, ORBITAL_HEIGHT))) {
-                return null;
-            }
-            site = new Job();
-            site.size = ORBITAL;
-            site.origin = origin.immutable();
-            byOrigin.put(site.origin, site);
-            return site;
+        Job getOrRegister(BlockPos origin) {
+            return byOrigin.computeIfAbsent(origin.immutable(), key -> {
+                Job site = new Job();
+                site.size = ORBITAL;
+                site.origin = key;
+                return site;
+            });
         }
 
         void tick(ServerLevel level) {
@@ -419,7 +429,6 @@ public final class ChaosConstruction {
             }
             boolean update = level.getGameTime() % 20 == 0;
             for (Job site : sites) {
-                if (!site.changes.isEmpty()) site.checkChanges(level);
                 if (update) site.operate(level);
                 if (site.isDirty()) {
                     setDirty();
@@ -467,46 +476,39 @@ public final class ChaosConstruction {
                            ChaosDeviceBlock.Device device) {
         if (hand != InteractionHand.MAIN_HAND) return;
         var sites = orbitalSites(level);
-        var site = device == ChaosDeviceBlock.Device.CONTROLLER
-                ? sites.byOrigin.get(orbitalOrigin(position)) : sites.containing(position);
-        if (site == null || site.topology == null) {
-            if (device == ChaosDeviceBlock.Device.CONTROLLER) {
-                if (player.isShiftKeyDown()) useTerminal(player, position, ItemStack.EMPTY, true);
-                else player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"terminal_hint"), true);
-                return;
-            }
-            player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"unbound"), true);
-            return;
-        }
-        BlockPos offset = position.subtract(site.origin);
         if (device == ChaosDeviceBlock.Device.CONTROLLER) {
-            if (!offset.equals(site.topology.anchors.get("controller").offset())) {
-                player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"unbound"), true);
+            var site = sites.byOrigin.get(orbitalOrigin(position));
+            if (site == null) {
+                player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"terminal_hint"), true);
                 return;
             }
-            if (player.isShiftKeyDown() && site.certified && !site.orbitFault) {
+            boolean formed = isOrbitalFormed(level, position);
+            if (player.isShiftKeyDown() && formed) {
                 site.orbit.toggle(level.getGameTime());
                 sites.setDirty();
                 player.displayClientMessage(Component.translatable(ORBITAL_TEXT+
                         (site.orbit.getEnabled() ? "start_requested" : "stop_requested")), true);
-            } else if (player.isShiftKeyDown() && !site.active) {
-                useTerminal(player, position, ItemStack.EMPTY, true);
-            } else if (site.active || !site.certified) {
+            } else if (site.active || !formed) {
                 report(player.createCommandSourceStack(), site);
             } else {
                 player.displayClientMessage(orbitalReadout(site), true);
             }
             return;
         }
-        var stack = player.getItemInHand(hand);
-        if (!stack.is(FEEDSTOCK)) {
-            player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"feedstock"), true);
-            return;
-        }
-        for (var entry : site.topology.anchors.entrySet()) {
-            if (!entry.getKey().startsWith("capture_") || !entry.getValue().offset().equals(offset)) continue;
-            var decomposer = site.topology.anchors.get(entry.getKey().replace("capture_", "decomposer_"));
-            if (!site.certified || site.orbitFault || !decomposer.present(level, site.origin)) break;
+        boolean bound = false;
+        for (var entry : OrbitalTopology.blueprint().anchors.entrySet()) {
+            if (!entry.getKey().startsWith("capture_")) continue;
+            var site = sites.byOrigin.get(position.subtract(entry.getValue().offset()));
+            if (site == null) continue;
+            bound = true;
+            var stack = player.getItemInHand(hand);
+            if (!stack.is(FEEDSTOCK)) {
+                player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"feedstock"), true);
+                return;
+            }
+            if (!isOrbitalFormed(level, site.origin.offset(OrbitalTopology.controllerOffset()))) continue;
+            var decomposer = OrbitalTopology.blueprint().anchors.get(entry.getKey().replace("capture_", "decomposer_"));
+            if (!level.hasChunkAt(site.origin.offset(decomposer.offset()))) continue;
             if (!site.orbit.offer(Integer.parseInt(entry.getKey().substring("capture_".length())))) {
                 player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"feed_full"), true);
                 return;
@@ -516,7 +518,7 @@ public final class ChaosConstruction {
             player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"accepted", site.orbit.getPending()), true);
             return;
         }
-        player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"port_unavailable"), true);
+        player.displayClientMessage(Component.translatable(ORBITAL_TEXT+(bound ? "port_unavailable" : "unbound")), true);
     }
 
     private static Component orbitalReadout(Job site) {
@@ -529,34 +531,42 @@ public final class ChaosConstruction {
     }
 
     static boolean matches(BlockState actual, BlockStateParser.BlockResult expected) {
-        if (!actual.is(expected.blockState().getBlock())) return false;
+        if (!actual.is(expected.blockState().getBlock()) && !matchesLegacyAccessBlock(actual, expected.blockState())) {
+            return false;
+        }
         for (var property : expected.properties().entrySet())
             if (!actual.getValue(property.getKey()).equals(property.getValue())) return false;
         return true;
     }
 
+    private static boolean matchesLegacyAccessBlock(BlockState actual, BlockState expected) {
+        // Keep existing orbital sites valid when the original access blocks have the correct state.
+        if (actual.is(Blocks.LADDER)) {
+            return BuiltInRegistries.BLOCK.getKey(expected.getBlock()).equals(ChaosDeviceBlock.SERVICE_LADDER);
+        }
+        if (actual.is(Blocks.POLISHED_DEEPSLATE_STAIRS)) {
+            return BuiltInRegistries.BLOCK.getKey(expected.getBlock()).equals(ChaosDeviceBlock.INDUSTRIAL_STAIRS);
+        }
+        return false;
+    }
+
     private static final class Job extends SavedData {
         private String size = "", mode = "dormant";
         private BlockPos origin = BlockPos.ZERO, waiting;
-        private boolean active, paused, verifyOnly, certified;
+        private boolean active, paused, verifyOnly, legacyCertified;
         private int requestedStage, group, cell;
         private long visited, placed, animationStart;
-        private Phase phase = Phase.PREFLIGHT;
+        private Phase phase = Phase.PLACING;
         private Component detail;
         private ChaosStructure structure;
         private BlockStateParser.BlockResult[] palette;
         private List<ChaosStructure.Section> readPlan = List.of(), writePlan = List.of();
+        private List<ChunkPos> orbitalChunks;
         private final Map<BlockPos, Long> changes = new LinkedHashMap<>();
-        private final HashSet<ChunkPos> orbitalChunks = new HashSet<>();
         private final OrbitalComputation orbit = new OrbitalComputation();
-        private OrbitalTopology topology;
-        private boolean orbitFault;
-        private boolean reverify;
-        private boolean recheckingSavedSite;
         private boolean everCertified;
         private UUID operator;
         private boolean useAe;
-        private BlockPos faultPos;
         private CompoundTag lastTelemetry;
         private long universeSeed = net.minecraft.util.RandomSource.create().nextLong();
 
@@ -572,17 +582,14 @@ public final class ChaosConstruction {
             job.active = tag.getBoolean("active");
             job.paused = job.active;
             job.verifyOnly = tag.getBoolean("verify");
+            if (job.verifyOnly) job.phase = Phase.VERIFYING;
             if (job.orbital()) {
                 job.orbit.read(tag.getCompound("operation"));
-                job.reverify = tag.getBoolean("certified") && !job.active;
                 if (tag.getBoolean("recheckingSavedSite")) {
                     job.active = false;
                     job.paused = false;
-                    job.reverify = true;
                 }
-                job.everCertified = tag.getBoolean("everCertified") || job.reverify;
-                job.orbitFault = tag.getBoolean("orbitalFault");
-                if (tag.contains("faultPos", Tag.TAG_LONG)) job.faultPos = BlockPos.of(tag.getLong("faultPos"));
+                job.everCertified = tag.getBoolean("everCertified") || tag.getBoolean("certified");
                 if (tag.contains("universeSeed", Tag.TAG_LONG)) job.universeSeed = tag.getLong("universeSeed");
                 if (tag.hasUUID("operator")) job.operator = tag.getUUID("operator");
                 job.useAe = tag.getBoolean("useAe");
@@ -599,11 +606,7 @@ public final class ChaosConstruction {
             tag.putBoolean("verify", verifyOnly);
             if (orbital()) {
                 tag.put("operation", orbit.save());
-                tag.putBoolean("certified", certified || reverify || recheckingSavedSite);
-                tag.putBoolean("recheckingSavedSite", recheckingSavedSite);
                 tag.putBoolean("everCertified", everCertified);
-                tag.putBoolean("orbitalFault", orbitFault);
-                if (faultPos != null) tag.putLong("faultPos", faultPos.asLong());
                 tag.putLong("universeSeed", universeSeed);
                 if (operator != null) tag.putUUID("operator", operator);
                 tag.putBoolean("useAe", useAe);
@@ -616,7 +619,7 @@ public final class ChaosConstruction {
             useAe = false;
             verifyOnly = verify;
             paused = false;
-            certified = false;
+            legacyCertified = false;
             mode = "dormant";
             active = true;
             detail = null;
@@ -624,12 +627,7 @@ public final class ChaosConstruction {
             placed = 0;
             changes.clear();
             structure = null;
-            orbitalChunks.clear();
-            reverify = false;
-            recheckingSavedSite = orbital() && everCertified && verify;
-            orbitFault = false;
-            faultPos = null;
-            resetCursor(verify ? Phase.VERIFYING : Phase.PREFLIGHT);
+            resetCursor(verify ? Phase.VERIFYING : Phase.PLACING);
             setDirty();
         }
 
@@ -646,24 +644,24 @@ public final class ChaosConstruction {
             if (!future.isDone()) return false;
             try {
                 structure = future.join();
-                if (orbital() && topology == null) topology = new OrbitalTopology();
                 palette = new BlockStateParser.BlockResult[structure.palette.length+1];
                 for (int i = 1; i < palette.length; i++)
                     palette[i] = parseState(structure.palette[i-1]);
                 var reads = new ArrayList<ChaosStructure.Section>();
                 var writes = new ArrayList<ChaosStructure.Section>();
                 for (ChaosStructure.Section section : structure.sections) {
-                    if (section.stage() == ChaosStructure.CLEARANCE) reads.add(section);
+                    if (section.stage() == ChaosStructure.CLEARANCE) {
+                        if (!orbital()) reads.add(section);
+                    }
                     else if (requestedStage == 0 || requestedStage == section.stage()) {
-                        reads.add(section);
+                        if (!orbital()) reads.add(section);
                         writes.add(section);
                     }
                 }
                 readPlan = List.copyOf(reads);
                 writePlan = List.copyOf(writes);
-                if (verifyOnly) phase = Phase.VERIFYING;
                 return true;
-            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException | CompletionException | IOException failure) {
+            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException | CompletionException failure) {
                 finish(Component.translatable(TEXT+"archive", failure.getMessage()));
                 return false;
             }
@@ -681,16 +679,20 @@ public final class ChaosConstruction {
                 finish(Component.translatable(TEXT+"border_changed"));
                 return;
             }
+            if (orbital() && phase == Phase.VERIFYING) {
+                verifyOrbital(level, player);
+                return;
+            }
             if (!prepare()) return;
             var ae = useAe && player != null ? terminalMaterials(player) : null;
-            List<ChaosStructure.Section> plan = phase == Phase.PLACING ? writePlan : readPlan;
-            int budget = phase == Phase.PLACING ? WRITE_BUDGET : READ_BUDGET;
-            if (phase == Phase.PLACING && player != null && !player.isCreative()) budget = 128;
+            boolean placing = phase == Phase.PLACING;
+            List<ChaosStructure.Section> plan = placing ? writePlan : readPlan;
+            int budget = placing ? WRITE_BUDGET : READ_BUDGET;
+            int remainingPlacements = placing && player != null && !player.isCreative() ? 128 : WRITE_BUDGET;
             int groups = SECTION_LIMIT;
-            for (; budget > 0 && groups > 0 && group < plan.size(); groups--) {
+            for (; budget > 0 && remainingPlacements > 0 && groups > 0 && group < plan.size(); groups--) {
                 ChaosStructure.Section section = plan.get(group);
-                int lastChunkX = Integer.MIN_VALUE, lastChunkZ = Integer.MIN_VALUE;
-                while (budget > 0 && cell < section.entries().length) {
+                while (budget > 0 && remainingPlacements > 0 && cell < section.entries().length) {
                     int entry = section.entries()[cell];
                     BlockPos position = ChaosStructure.position(origin, section, entry);
                     if (!level.hasChunkAt(position)) {
@@ -704,25 +706,19 @@ public final class ChaosConstruction {
                         return;
                     }
                     waiting = null;
-                    if (orbital() && phase == Phase.VERIFYING && (position.getX() >> 4 != lastChunkX
-                            || position.getZ() >> 4 != lastChunkZ)) {
-                        lastChunkX = position.getX() >> 4;
-                        lastChunkZ = position.getZ() >> 4;
-                        orbitalChunks.add(new ChunkPos(lastChunkX, lastChunkZ));
-                    }
                     int material = ChaosStructure.Section.material(entry);
                     BlockState actual = level.getBlockState(position);
-                    if (!matches(actual, material)) {
-                        if (material == 0 || phase == Phase.VERIFYING || !actual.isAir()) {
-                            finish(mismatch(position, entry));
-                            return;
-                        }
-                        if (phase == Phase.PLACING) {
+                    if (placing) {
+                        if (actual.isAir()) {
                             if (!place(level, position, palette[material].blockState(), player, ae)) {
                                 return;
                             }
                             placed++;
+                            remainingPlacements--;
                         }
+                    } else if (!matches(actual, material)) {
+                        finish(mismatch(position, entry));
+                        return;
                     }
                     visited++;
                     cell++;
@@ -734,13 +730,58 @@ public final class ChaosConstruction {
                 }
             }
             if (group == plan.size()) {
-                if (phase == Phase.PREFLIGHT) resetCursor(Phase.PLACING);
-                else if (phase == Phase.PLACING) resetCursor(Phase.VERIFYING);
-                else {
-                    certified = requestedStage == 0;
-                    if (orbital() && certified) everCertified = true;
+                if (orbital()) {
+                    // Keep the chunks available for GT's own formation check after a full terminal build.
+                    if (requestedStage == 0 && player != null
+                            && !isOrbitalFormed(level, origin.offset(OrbitalTopology.controllerOffset()))
+                            && !loadOrbitalChunks(level)) return;
+                    finish(Component.translatable(ORBITAL_TEXT+"placement_complete", requestedStage, placed));
+                } else if (placing) {
+                    resetCursor(Phase.VERIFYING);
+                } else {
+                    legacyCertified = requestedStage == 0;
                     finish(Component.translatable(TEXT+"verified", requestedStage, placed));
                 }
+            }
+        }
+
+        private List<ChunkPos> orbitalChunks() {
+            if (orbitalChunks == null) orbitalChunks = orbitalStructure().requiredChunks(origin);
+            return orbitalChunks;
+        }
+
+        private boolean loadOrbitalChunks(ServerLevel level) {
+            boolean refresh = waiting == null || level.getGameTime() % 20 == 0;
+            waiting = null;
+            for (var chunk : orbitalChunks()) {
+                if (refresh) level.getChunkSource().addRegionTicket(TERMINAL_CHUNK, chunk, 1, origin);
+                if (waiting == null && !level.getChunkSource().hasChunk(chunk.x, chunk.z)) {
+                    waiting = new BlockPos(chunk.getMinBlockX(), origin.getY(), chunk.getMinBlockZ());
+                }
+            }
+            return waiting == null;
+        }
+
+        private void verifyOrbital(ServerLevel level, ServerPlayer player) {
+            var controllerPos = origin.offset(OrbitalTopology.controllerOffset());
+            var machine = orbitalController(level, controllerPos);
+            if (machine == null) {
+                finish(Component.translatable(ORBITAL_TEXT+"state.unformed"));
+                return;
+            }
+            if (player != null && !loadOrbitalChunks(level)) return;
+            var lock = machine.getPatternLock();
+            lock.lock();
+            try {
+                // Use a separate GT state for the receipt so explicit scans cannot overwrite its live mapping.
+                var scan = new MultiblockState(level, controllerPos);
+                if (machine.getPattern().checkPatternAt(scan, false)) {
+                    finish(Component.translatable(TEXT+"verified", 0, placed));
+                } else {
+                    finish(scan.error.getErrorInfo());
+                }
+            } finally {
+                lock.unlock();
             }
         }
 
@@ -748,7 +789,10 @@ public final class ChaosConstruction {
                               ShanhaiTerminalAeBinding.Context ae) {
             int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
             if (player == null) {
-                if (level.setBlock(pos, state, flags)) return true;
+                if (level.setBlock(pos, state, flags)) {
+                    ChaosConstruction.queue(level, pos);
+                    return true;
+                }
                 finish(Component.translatable(ORBITAL_TEXT+"build_denied", pos.toShortString()));
                 return false;
             }
@@ -786,13 +830,19 @@ public final class ChaosConstruction {
         }
 
         private Component mismatch(BlockPos position, int entry) {
-            if (orbital()) {
-                orbitFault = true;
-                faultPos = position.immutable();
-            }
             int material = ChaosStructure.Section.material(entry);
             return Component.translatable(TEXT+"mismatch", structure.parts[ChaosStructure.Section.part(entry)],
                     position.toShortString(), material == 0 ? "minecraft:air" : structure.palette[material-1]);
+        }
+
+        private Component reportedOrbitalState(ServerLevel level) {
+            if (!isOrbitalFormed(level, origin.offset(OrbitalTopology.controllerOffset()))) {
+                return Component.translatable(ORBITAL_TEXT+"state.unformed");
+            }
+            return switch (orbit.getState()) {
+                case UNFORMED, FAULT -> Component.translatable(ORBITAL_TEXT+"state.formed");
+                default -> operationalState(orbit);
+            };
         }
 
         private boolean matches(BlockState actual, int material) {
@@ -803,42 +853,47 @@ public final class ChaosConstruction {
             active = false;
             waiting = null;
             detail = result;
-            recheckingSavedSite = false;
             setDirty();
         }
 
         void operate(ServerLevel level) {
-            if (reverify && level.hasChunkAt(origin)) {
-                requestedStage = 0;
-                start(true);
-            }
-            if (topology == null && (!everCertified || !prepare())) return;
-            var controller = origin.offset(topology.anchors.get("controller").offset());
-            var available = everCertified ? topology.availability(level, origin) : OrbitalTopology.Availability.NONE;
-            boolean loaded = certified && available.controller() != 0 && available.core() != 0 && orbitalChunks.stream()
+            var topology = OrbitalTopology.blueprint();
+            var controller = origin.offset(OrbitalTopology.controllerOffset());
+            var machine = orbitalController(level, controller);
+            boolean formed = machine != null && machine.isFormed();
+            boolean loaded = formed && orbitalChunks().stream()
                     .allMatch(chunk -> level.getChunkSource().hasChunk(chunk.x, chunk.z));
-            if (certified && available.fault() != null) {
-                var anchor = available.fault();
-                certified = false;
-                orbitFault = true;
-                faultPos = origin.offset(anchor.offset());
-                detail = Component.translatable(TEXT+"mismatch", anchor.module(), faultPos.toShortString(), anchor.block().toString());
-                setDirty();
+            var available = formed ? topology.availability(level, origin) : OrbitalTopology.Availability.NONE;
+            BlockPos faultPos = null;
+            Component fault = null;
+            if (machine != null && !formed && !active) {
+                var lock = machine.getPatternLock();
+                lock.lock();
+                try {
+                    var state = machine.getMultiblockState();
+                    var error = state.error;
+                    if (error != null && error != MultiblockState.UNINIT_ERROR && error != MultiblockState.UNLOAD_ERROR) {
+                        faultPos = state.getPos();
+                        fault = error.getErrorInfo();
+                    }
+                } finally {
+                    lock.unlock();
+                }
             }
-            int dysonRoutes = loaded && !orbitFault && orbit.getEnabled() && orbit.getStep() >= 3
+            int dysonRoutes = loaded && orbit.getEnabled() && orbit.getStep() >= 3
                     ? OrbitalDysonNetwork.available(level, origin, available.shell(), available.nodes()) : 0;
             var previousState = orbit.getState();
-            boolean first = orbit.advance(level.getGameTime(), certified || recheckingSavedSite, loaded, orbitFault,
+            boolean first = orbit.advance(level.getGameTime(), formed, loaded, fault != null,
                     topology.matrices, universeSeed, Integer.bitCount(available.extractors()),
                     OrbitalServerConfig.ENERGY_PER_EXTRACTOR.get(), OrbitalServerConfig.BRANCHES_PER_SAMPLE.get(),
-                    (reverify || recheckingSavedSite) && available.fault() == null, dysonRoutes);
+                    everCertified && !formed && fault == null, dysonRoutes);
             if (orbit.getEnabled() || orbit.getThroughput() != 0 || previousState != orbit.getState()) setDirty();
             if (first) {
                 var message = Component.translatable(ORBITAL_TEXT+"first_sync");
                 level.players().stream().filter(player -> player.blockPosition().distSqr(controller) <= 64*64)
                         .forEach(player -> player.displayClientMessage(message, false));
             }
-            lastTelemetry = telemetry(available);
+            lastTelemetry = telemetry(available, formed, faultPos, fault);
             if (level.hasChunkAt(controller) && level.getBlockEntity(controller) instanceof OrbitalControllerBlockEntity entity) {
                 entity.publish(lastTelemetry);
             }
@@ -852,20 +907,19 @@ public final class ChaosConstruction {
         }
 
         boolean materialsRunning(ServerLevel level) {
-            if (!certified || orbitFault || !orbit.getEnabled() || topology == null) return false;
-            if (!level.hasChunkAt(origin.offset(topology.anchors.get("controller").offset()))) return false;
+            if (!orbit.getEnabled() || !isOrbitalFormed(level, origin.offset(OrbitalTopology.controllerOffset()))) return false;
             return switch (orbit.getState()) {
                 case STABLE, HIGH, LIMIT -> true;
                 default -> false;
             };
         }
 
-        CompoundTag telemetry(OrbitalTopology.Availability available) {
+        CompoundTag telemetry(OrbitalTopology.Availability available, boolean formed, BlockPos faultPos, Component fault) {
             var tag = new CompoundTag();
             tag.putLong("origin", origin.asLong());
             tag.putLong("seed", universeSeed);
             tag.putString("state", orbit.getState().name().toLowerCase(java.util.Locale.ROOT));
-            tag.putBoolean("formed", certified);
+            tag.putBoolean("formed", formed);
             tag.putInt("load", orbit.getLoad());
             tag.putInt("pending", orbit.getPending());
             tag.putLong("completed", orbit.getCompleted());
@@ -894,12 +948,12 @@ public final class ChaosConstruction {
             tag.putInt("captureWorkingMask", workingCapture);
             tag.putBoolean("materialWorking", workingCapture != 0);
             if (faultPos != null) tag.putLong("faultPos", faultPos.asLong());
-            if (detail != null && orbitFault) tag.putString("fault", Component.Serializer.toJson(detail));
+            if (fault != null) tag.putString("fault", Component.Serializer.toJson(fault));
             return tag;
         }
 
         void queue(BlockPos position) {
-            if (!certified || structure == null) return;
+            if (!legacyCertified || structure == null) return;
             int x = position.getX()-origin.getX(), y = position.getY()-origin.getY(), z = position.getZ()-origin.getZ();
             var sections = structure.index.get(new ChaosStructure.SectionKey(x>>4,y>>4,z>>4));
             if (sections == null) return;
@@ -923,7 +977,7 @@ public final class ChaosConstruction {
                 if (!level.hasChunkAt(position)) continue;
                 iterator.remove();
                 if (!matches(level.getBlockState(position), ChaosStructure.Section.material(entry))) {
-                    certified = false;
+                    legacyCertified = false;
                     mode = "dormant";
                     detail = mismatch(position, entry);
                     changes.clear();

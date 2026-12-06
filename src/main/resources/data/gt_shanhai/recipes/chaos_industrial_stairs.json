@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {"item": "gt_shanhai:chaos_deck"},
+  "result": "gt_shanhai:chaos_industrial_stairs",
+  "count": 1
+}

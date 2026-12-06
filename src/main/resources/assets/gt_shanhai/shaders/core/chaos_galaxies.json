@@ -16,9 +16,11 @@
       "name": "GalaxyFrames"
     },
     {"name": "SceneDepth"},
-    {"name": "DensityAtlas"}
+    {"name": "DensityAtlas"},
+    {"name": "GalaxyOrder"}
   ],
   "uniforms": [
+    {"name":"PocketRadius","type":"float","count":1,"values":[0]},
     {"name":"LodPass","type":"int","count":1,"values":[0]},
     {"name":"GalaxyFocus","type":"int","count":1,"values":[-1]},
     {"name":"CosmicField","type":"float","count":4,"values":[22.25,96,12,1]},

@@ -124,6 +124,42 @@ def model(elements, particle, masks, light):
     return output
 
 
+def access_models(output):
+    rails, rungs = sprite("beam"), sprite("deck")
+    ladder = [box((x, 0, 14), (x + 2, 16, 16), dict.fromkeys(DIRECTIONS, rails)) for x in (1, 13)]
+    ladder += [box((3, y, 13), (13, y + 2, 16), dict.fromkeys(DIRECTIONS, rungs)) for y in (2, 6, 10, 14)]
+    save_json(output / "models/block/chaos_service_ladder.json", model(ladder, rails, {}, 0))
+    save_json(output / "blockstates/chaos_service_ladder.json", {"variants": {
+        f"facing={face}": {"model": model_id("service_ladder"), **FACING_ROTATION[face]}
+        for face in ("north", "east", "south", "west")
+    }})
+
+    parents = {"straight": "stairs", "inner": "inner_stairs", "outer": "outer_stairs"}
+    names = {shape: "industrial_stairs" + ("" if shape == "straight" else "_" + shape) for shape in parents}
+    for shape, parent in parents.items():
+        save_json(output / "models/block" / f"chaos_{names[shape]}.json", {
+            "parent": "minecraft:block/" + parent,
+            "textures": {"bottom": rails, "top": rungs, "side": sprite("alloy")},
+        })
+    variants = {}
+    for face, base in {"east": 0, "south": 90, "west": 180, "north": 270}.items():
+        for half in ("bottom", "top"):
+            for shape in ("straight", "inner_left", "inner_right", "outer_left", "outer_right"):
+                kind, _, corner = shape.partition("_")
+                rotation = (base - (90 if corner == "left" else 0) + (90 if half == "top" and corner else 0)) % 360
+                variant = {"model": model_id(names[kind])}
+                if half == "top":
+                    variant["x"] = 180
+                if rotation:
+                    variant["y"] = rotation
+                if half == "top" or rotation:
+                    variant["uvlock"] = True
+                variants[f"facing={face},half={half},shape={shape}"] = variant
+    save_json(output / "blockstates/chaos_industrial_stairs.json", {"variants": variants})
+    for key in ("service_ladder", "industrial_stairs"):
+        save_json(output / "models/item" / f"chaos_{key}.json", {"parent": model_id(key)})
+
+
 def assets(output, builder=False):
     texture_root = output / "textures/block/chaos"
     texture_root.mkdir(parents=True, exist_ok=True)
@@ -171,6 +207,7 @@ def assets(output, builder=False):
     def part(name, **when):
         return {"apply": apply(name), **({"when": when} if when else {})}
 
+    access_models(output)
     for key, (_, _, light, *_) in DEVICES.items():
         variants = None
         if key in STRUCTURE:

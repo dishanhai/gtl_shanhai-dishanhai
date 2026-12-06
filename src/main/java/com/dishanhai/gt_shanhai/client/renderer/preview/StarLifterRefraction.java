@@ -152,26 +152,33 @@ public final class StarLifterRefraction {
     /** Copies the current world color and depth into a shared, bounded pair of textures. */
     public static boolean sampleRegion(RenderTarget target, int left, int bottom, int right, int top,
                                        ShaderInstance consumer) {
-        return sampleRegion(target, left, bottom, right, top, consumer, true);
+        return sampleRegion(target, left, bottom, right, top, consumer, true, MAX_SIDE);
+    }
+
+    /** Copies each pixel when the consumer uses the snapshot to preserve or replace scene depth. */
+    public static boolean sampleNativeRegion(RenderTarget target, int left, int bottom, int right, int top,
+                                             ShaderInstance consumer, ShaderInstance... additional) {
+        return sampleRegion(target, left, bottom, right, top, consumer, true, Integer.MAX_VALUE, additional);
     }
 
     public static boolean sampleDepthRegion(RenderTarget target, int left, int bottom, int right, int top,
                                             ShaderInstance consumer) {
-        return sampleRegion(target, left, bottom, right, top, consumer, false);
+        return sampleRegion(target, left, bottom, right, top, consumer, false, MAX_SIDE);
     }
 
     public static boolean sampleDepthRegion(RenderTarget target, int left, int bottom, int right, int top,
                                             ShaderInstance consumer, ShaderInstance... additional) {
-        return sampleRegion(target, left, bottom, right, top, consumer, false, additional);
+        return sampleRegion(target, left, bottom, right, top, consumer, false, MAX_SIDE, additional);
     }
 
     private static boolean sampleRegion(RenderTarget target, int left, int bottom, int right, int top,
-                                        ShaderInstance consumer, boolean copyColor, ShaderInstance... additional) {
+                                        ShaderInstance consumer, boolean copyColor, int maxSide,
+                                        ShaderInstance... additional) {
         if (target.getDepthTextureId() <= 0 || target.frameBufferId != glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING)
                 || glGetInteger(GL_SAMPLES) > 1 || glIsEnabled(GL_SCISSOR_TEST)) return false;
         int regionWidth = right - left, regionHeight = top - bottom;
         if (regionWidth < 2 || regionHeight < 2) return false;
-        float scale = Math.min(1f, MAX_SIDE / (float) Math.max(regionWidth, regionHeight));
+        float scale = Math.min(1f, maxSide / (float) Math.max(regionWidth, regionHeight));
         int textureWidth = Math.max(1, Math.round(regionWidth * scale));
         int textureHeight = Math.max(1, Math.round(regionHeight * scale));
         if (capture(target, left, bottom, right, top, textureWidth, textureHeight, copyColor) == 0) return false;

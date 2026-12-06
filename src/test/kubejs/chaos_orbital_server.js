@@ -51,8 +51,10 @@
                 cmd('forceload add 4480 4096 4736 4224')
             } else if (age === 180) {
                 assert(cmd('shanhai chaos build orbital 4608 32 4096') === 0, 'negative height test')
-                assert(cmd('shanhai chaos build orbital 4608 128 4096') === 1, 'construction dispatch')
-                assert(cmd('shanhai chaos build orbital 4609 128 4096') === 0, 'overlapping field accepted')
+                assert(cmd('shanhai chaos build orbital 4609 128 4096') === 1, 'old site registration')
+                assert(cmd('execute positioned 4609 166 4096 run shanhai chaos pause') === 1, 'old site pause')
+                assert(cmd('shanhai chaos build orbital 4608 128 4096') === 1, 'construction blocked by the old site bounds')
+                assert(cmd('shanhai chaos build orbital 4608 128 4096') === 0, 'duplicate active job accepted')
                 began = now
                 phase = 1
                 log('START orbital construction')
@@ -72,7 +74,7 @@
                     assert(String(level.getBlockState(new BlockPos(4608, 166, 4099)).getBlock()) ===
                         'Block{gt_shanhai:chaos_vacuum_duct}', 'polar bypass missing behind the host')
                     assert(String(level.getBlockState(new BlockPos(4641, 135, 4095)).getBlock()) ===
-                        'Block{minecraft:ladder}', 'central access ladder missing')
+                        'Block{gt_shanhai:chaos_service_ladder}', 'central access ladder missing')
                     log('PASS construction and verification in ' + buildTime.toFixed(3) + 's; ' + summarize())
                     phase = 2
                     stageAt = age
