@@ -1,4 +1,6 @@
 {
+  "config.gt_shanhai.recipe_type_pattern_buffer.require_stellar": "Require Stellar Pattern Buffers or Proxies",
+  "config.gt_shanhai.recipe_type_pattern_buffer.require_stellar.tooltip": "Standard input buses and hatches are still supported. Turn this off to restore compatibility with legacy pattern buffers. Restart the game or server to apply the change.",
   "gt_shanhai.tooltip.series.section.details": "Engineering details",
   "gt_shanhai.tooltip.series.section.membership": "Structure membership",
   "gt_shanhai.tooltip.series.page": "Page %s / %s",

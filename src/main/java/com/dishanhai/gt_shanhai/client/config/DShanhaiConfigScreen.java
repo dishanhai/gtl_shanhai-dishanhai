@@ -267,6 +267,12 @@ public final class DShanhaiConfigScreen {
 
         // ===== 配方类型样板总成 =====
         ConfigCategory pattern = builder.getOrCreateCategory(Component.literal("配方类型样板总成"));
+        pattern.addEntry(e.startBooleanToggle(
+                        Component.translatable("config.gt_shanhai.recipe_type_pattern_buffer.require_stellar"),
+                        cfg.requireStellarPatternBuffer.get())
+                .setDefaultValue(true)
+                .setTooltip(Component.translatable("config.gt_shanhai.recipe_type_pattern_buffer.require_stellar.tooltip"))
+                .setSaveConsumer(cfg.requireStellarPatternBuffer::set).build());
         pattern.addEntry(e.startEnumSelector(Component.literal("主机配方类型联动模式"), RecipeTypePatternSwitchMode.class, cfg.recipeTypePatternSwitchMode.get())
                 .setDefaultValue(RecipeTypePatternSwitchMode.VIRTUAL_ACTIVE_TYPE)
                 .setTooltip(tip("PROGRAMMABLE_HATCH_REQUIRED=需可编程仓随主机成型才切类型",

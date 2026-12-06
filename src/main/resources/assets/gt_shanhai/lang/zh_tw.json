@@ -1,4 +1,6 @@
 {
+  "config.gt_shanhai.recipe_type_pattern_buffer.require_stellar": "僅允許星律樣板總成和星律樣板代理",
+  "config.gt_shanhai.recipe_type_pattern_buffer.require_stellar.tooltip": "仍可使用一般輸入倉。關閉可恢復舊版樣板總成的結構相容性。修改後重新啟動遊戲或伺服器。",
   "gt_shanhai.tooltip.series.section.details": "工程詳情",
   "gt_shanhai.tooltip.series.section.membership": "結構歸屬",
   "gt_shanhai.tooltip.series.page": "第 %s / %s 頁",
