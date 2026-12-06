@@ -7,7 +7,10 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ByteTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.LongTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
@@ -51,9 +54,12 @@ class StellarEvolutionLedgerLoadTest {
         var account = UUID.randomUUID();
         var accountTag = new CompoundTag();
         accountTag.putUUID("Id", account);
+        accountTag.putInt("Stage", 0);
+        accountTag.putLong("Revision", 0);
         accountTag.putString("Earned", research.earned().toString());
         accountTag.putString("Spent", BigInteger.ZERO.toString());
         accountTag.putString("Remainder", research.remainder().toString());
+        accountTag.put("Technology", new CompoundTag());
         accountTag.put("Queue", new ListTag());
         var owners = new ListTag();
         owners.add(accountTag);
@@ -129,38 +135,58 @@ class StellarEvolutionLedgerLoadTest {
     }
 
     @Test
-    void schemaTwoInventoryAndAccountSurviveMigrationAutosaveAndRestart() throws Exception {
-        // Persisted schema 2 fields from 0d964394. Later queue reserve, project and experiment fields are absent.
+    void legacyInventoryAndProgressSurviveMigrationAutosaveAndRestart() throws Exception {
+        // Schema 2 writer from 0d964394 and the ordinal star type from schema 1 writer dbfa2c61.
         var saved = net.minecraft.nbt.TagParser.parseTag("""
                 {Schema:2,Stars:[{Id:[I;0,0,0,1],Owner:[I;0,0,0,2],TypeId:"red_dwarf",Seed:7L,
                  Artificial:0b,Original:["25","25","25","25"],Remaining:["22","25","25","25"]}],
-                 Owners:[{Id:[I;0,0,0,2],Stage:0,Revision:4L,Earned:"150",Spent:"11",Remainder:"0",
-                 Technology:{},Queue:[]}],Legacy:[],Sites:[{Position:{dimension:"minecraft:overworld",pos:[I;4,64,7]},
-                 Owner:[I;0,0,0,2],Home:[I;0,0,0,1],ControllerTier:1,Progress:3,UserLimit:7L,
-                 RequireFullBatch:0b,HoldOutput:0b,Priority:"balanced",HarvestRecipe:"gt_shanhai:stellar_deconstruction/stellar_harvest",
+                 Owners:[{Id:[I;0,0,0,2],Stage:2,Revision:4L,Earned:"150",Spent:"11",Remainder:"0",
+                 Technology:{basic_parallel:1},Queue:[{Id:"stellar_core_matrix",Levels:1}]}],Legacy:[],
+                 Sites:[{Position:{dimension:"minecraft:overworld",pos:[I;4,64,7]},
+                 Owner:[I;0,0,0,2],Home:[I;0,0,0,1],ControllerTier:2,Progress:3,UserLimit:7L,
+                 RequireFullBatch:1b,HoldOutput:1b,Priority:"balanced",HarvestRecipe:"gt_shanhai:stellar_deconstruction/stellar_harvest",
                  LastParallel:2L,LastLimit:"request",Sequence:5L,Energy:"18446744073709551618",
                  Inputs:[{Key:{"#c":"ae2:i",id:"minecraft:coal"},Amount:"19"}],
                  Outputs:[{Key:{"#c":"ae2:i",id:"minecraft:iron_ingot"},Amount:"41"}],Targets:[{Id:[I;0,0,0,1]}]}]}
                 """);
-        var file = writeLedger(saved);
+        var schemaOne = saved.copy();
+        schemaOne.putInt("Schema", 1);
+        var legacyStar = schemaOne.getList("Stars", Tag.TAG_COMPOUND).getCompound(0);
+        legacyStar.remove("TypeId");
+        legacyStar.putInt("Type", 0);
         try (var ignored = installItemChannel()) {
-            var storage = storage();
-            var migrated = StellarEvolutionSavedData.loadLedger(storage, file);
-            assertSchemaTwoBalances(migrated);
-            storage.save();
-            assertEquals(3, NbtIo.readCompressed(file.toFile()).getCompound("data").getInt("Schema"));
-            assertSchemaTwoBalances(StellarEvolutionSavedData.loadLedger(storage(), file));
+            for (var legacy : java.util.List.of(schemaOne, saved)) {
+                var file = writeLedger(legacy);
+                var storage = storage();
+                assertInventoryAndProgress(StellarEvolutionSavedData.loadLedger(storage, file));
+                storage.save();
+                assertEquals(3, NbtIo.readCompressed(file.toFile()).getCompound("data").getInt("Schema"));
+                assertInventoryAndProgress(StellarEvolutionSavedData.loadLedger(storage(), file));
+            }
         }
     }
 
-    private static void assertSchemaTwoBalances(StellarEvolutionSavedData data) {
+    private static void assertInventoryAndProgress(StellarEvolutionSavedData data) {
         var owner = new UUID(0, 2);
         var home = new UUID(0, 1);
         var position = GlobalPos.of(Level.OVERWORLD, new BlockPos(4, 64, 7));
         assertTrue(data.available());
-        assertEquals(BigInteger.valueOf(139), data.progress(owner).ledger().available());
+        var progress = data.progress(owner);
+        assertEquals(BigInteger.valueOf(139), progress.ledger().available());
+        assertEquals(2, progress.stage());
+        assertEquals(4, progress.revision());
+        assertEquals(1, progress.level("basic_parallel"));
+        assertEquals(java.util.List.of(new StellarEvolutionProgress.ResearchOrder("stellar_core_matrix", 1)), progress.queue());
         var site = data.site(position, owner);
+        assertEquals(2, site.controllerTier);
+        assertEquals(3, site.progress);
+        assertEquals(7L, site.userLimit);
+        assertTrue(site.requireFullBatch);
+        assertTrue(site.holdOutput);
+        assertEquals(2L, site.lastParallel);
+        assertEquals("request", site.lastLimit);
         assertEquals(java.util.List.of(home), site.targets);
+        assertEquals("red_dwarf", data.star(home).typeId());
         assertEquals(BigInteger.valueOf(97), data.star(home).reserve().remaining());
         assertEquals(new BigInteger("18446744073709551618"), site.stock.energy());
         assertEquals(java.util.Map.of(AEItemKey.of(Items.COAL), BigInteger.valueOf(19)), site.stock.inputs());
@@ -219,6 +245,43 @@ class StellarEvolutionLedgerLoadTest {
     }
 
     @Test
+    void missingOrWronglyTypedProgressCannotBeOverwrittenByAutosave() throws Exception {
+        var data = new StellarEvolutionSavedData();
+        var position = GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO);
+        data.claim(position, position, UUID.randomUUID(), 7, 0, StellarEvolutionTest.defaults());
+        var saved = data.save(new CompoundTag());
+        var owner = saved.getList("Owners", Tag.TAG_COMPOUND).getCompound(0);
+        owner.putInt("Stage", 2);
+        owner.putLong("Revision", 4);
+        var technology = owner.getCompound("Technology");
+        technology.putInt("basic_parallel", 1);
+        var order = new CompoundTag();
+        order.putString("Id", "stellar_core_matrix");
+        order.putInt("Levels", 1);
+        owner.getList("Queue", Tag.TAG_COMPOUND).add(order);
+        var site = saved.getList("Sites", Tag.TAG_COMPOUND).getCompound(0);
+        site.putInt("Progress", 3);
+        site.putLong("Sequence", 5);
+        assertTrue(StellarEvolutionSavedData.loadLedger(storage(), writeLedger(saved)).available());
+
+        assertRequiredField(saved, owner, "Technology", new ListTag());
+        assertRequiredField(saved, owner, "Stage", LongTag.valueOf(2));
+        assertRequiredField(saved, owner, "Revision", IntTag.valueOf(4));
+        technology.putLong("basic_parallel", 1);
+        assertRejectedWithoutWrite(saved);
+        technology.putInt("basic_parallel", 1);
+        assertRequiredField(saved, order, "Id", IntTag.valueOf(2));
+        assertRequiredField(saved, order, "Levels", LongTag.valueOf(1));
+        assertRequiredField(saved, site, "ControllerTier", LongTag.valueOf(1));
+        assertRequiredField(saved, site, "Progress", LongTag.valueOf(3));
+        assertRequiredField(saved, site, "Sequence", IntTag.valueOf(5));
+        assertRequiredField(saved, site, "UserLimit", IntTag.valueOf(7));
+        assertRequiredField(saved, site, "RequireFullBatch", IntTag.valueOf(1));
+        assertRequiredField(saved, site, "HoldOutput", StringTag.valueOf("true"));
+        assertRequiredField(saved, site, "HoldOutput", net.minecraft.nbt.ByteTag.valueOf((byte) 2));
+    }
+
+    @Test
     void reloadAcceptsSharedHomeAndOwnDiscoveryButRejectsAnotherOwnersDiscovery() throws Exception {
         var data = new StellarEvolutionSavedData();
         var position = GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO);
@@ -237,12 +300,21 @@ class StellarEvolutionLedgerLoadTest {
         assertRejectedWithoutWrite(saved);
     }
 
+    private void assertRequiredField(CompoundTag saved, CompoundTag entry, String key, Tag malformed) throws IOException {
+        var original = entry.get(key);
+        entry.remove(key);
+        assertRejectedWithoutWrite(saved);
+        entry.put(key, malformed);
+        assertRejectedWithoutWrite(saved);
+        entry.put(key, original);
+    }
+
     private void assertRejectedWithoutWrite(CompoundTag saved) throws IOException {
         var file = writeLedger(saved);
         var contents = Files.readAllBytes(file);
         var storage = storage();
         var ledger = StellarEvolutionSavedData.loadLedger(storage, file);
-        assertFalse(ledger.available());
+        assertFalse(ledger.available(), saved::toString);
         ledger.setDirty();
         storage.save();
         assertArrayEquals(contents, Files.readAllBytes(file));

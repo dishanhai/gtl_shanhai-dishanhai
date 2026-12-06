@@ -29,12 +29,13 @@ internal object StellarEngineeringCertification {
     enum class Metric { FORMED, RESEARCH_STAGE, TECHNOLOGY, NODE, COVERAGE, COMPONENTS, PARALLEL, ENERGY, RESONANCE, POINTS }
 
     sealed interface Condition {
-        fun check(evaluate: (Threshold) -> BigInteger): Boolean
+        fun check(matches: (Threshold) -> Boolean): Boolean
         fun thresholds(): List<Threshold>
     }
 
-    data class Threshold(val metric: Metric, val reference: String, val target: BigInteger) : Condition {
-        override fun check(evaluate: (Threshold) -> BigInteger) = evaluate(this) >= target
+    data class Threshold(val metric: Metric, val reference: String, val target: BigInteger,
+                         val useRoleMinimum: Boolean = false, val useNetworkSlots: Boolean = false) : Condition {
+        override fun check(matches: (Threshold) -> Boolean) = matches(this)
         override fun thresholds() = listOf(this)
     }
 
@@ -45,11 +46,11 @@ internal object StellarEngineeringCertification {
             require(operator != Operator.ANY || conditions.isNotEmpty())
         }
 
-        override fun check(evaluate: (Threshold) -> BigInteger): Boolean = when (operator) {
-            Operator.ALL -> conditions.all { it.check(evaluate) }
-            Operator.ANY -> conditions.any { it.check(evaluate) }
-            Operator.AT_LEAST -> conditions.count { it.check(evaluate) } >= minimum
-            Operator.NOT -> !conditions.single().check(evaluate)
+        override fun check(matches: (Threshold) -> Boolean): Boolean = when (operator) {
+            Operator.ALL -> conditions.all { it.check(matches) }
+            Operator.ANY -> conditions.any { it.check(matches) }
+            Operator.AT_LEAST -> conditions.count { it.check(matches) } >= minimum
+            Operator.NOT -> !conditions.single().check(matches)
         }
 
         override fun thresholds() = conditions.flatMap(Condition::thresholds)
@@ -117,14 +118,24 @@ internal object StellarEngineeringCertification {
 
         fun advanced(node: Node) = input.progress.stage() >= node.stage
 
-        fun unlocked(node: Node) = node.unlock.check { value(node, it) }
+        fun unlocked(node: Node) = matches(node, node.unlock)
 
         fun valid(node: Node): Boolean {
             solved[node.id]?.let { return it }
             val valid = node.kind == Kind.STAGE_ADVANCEMENT && input.progress.stage() >= node.stage ||
-                unlocked(node) && node.condition.check { value(node, it) }
+                unlocked(node) && matches(node, node.condition)
             solved[node.id] = valid
             return valid
+        }
+
+        private fun matches(node: Node, condition: Condition) = condition.check { value(node, it) >= target(it) }
+
+        private fun target(threshold: Threshold): BigInteger = when {
+            threshold.useNetworkSlots && threshold.metric == Metric.COMPONENTS ->
+                input.structure.networkComponentsNeeded().toBigInteger()
+            threshold.useRoleMinimum ->
+                input.structure.needed(StellarStructureTiers.Role.valueOf(threshold.reference), 0).toBigInteger()
+            else -> threshold.target
         }
 
         private fun value(node: Node, threshold: Threshold): BigInteger = with(input) {
@@ -139,9 +150,9 @@ internal object StellarEngineeringCertification {
                 Metric.RESONANCE -> (if (resonance) 1 else 0).toBigInteger()
                 Metric.COMPONENTS, Metric.COVERAGE -> {
                     val role = StellarStructureTiers.Role.valueOf(threshold.reference)
-                    val qualified = structure.certifiedCount(role, node.tier)
-                    if (threshold.metric == Metric.COMPONENTS) qualified.toBigInteger()
-                    else (qualified * 100L / maxOf(1, structure.total(role))).toBigInteger()
+                    if (threshold.metric == Metric.COMPONENTS) structure.total(role).toBigInteger()
+                    else if (threshold.useNetworkSlots) structure.networkSlotCoverage().toBigInteger()
+                    else structure.coverage(role, node.tier).toBigInteger()
                 }
             }
         }
@@ -151,7 +162,7 @@ internal object StellarEngineeringCertification {
             fun write(condition: Condition, depth: Int) {
                 val row = CompoundTag()
                 row.putInt("depth", depth)
-                row.putBoolean("met", condition.check { value(node, it) })
+                row.putBoolean("met", matches(node, condition))
                 when (condition) {
                     is Group -> {
                         row.putString("group", condition.operator.name.lowercase(Locale.ROOT))
@@ -159,6 +170,7 @@ internal object StellarEngineeringCertification {
                     }
                     is Threshold -> {
                         val current = value(node, condition)
+                        val target = target(condition)
                         row.putString("metric", condition.metric.name.lowercase(Locale.ROOT))
                         row.putString("reference", condition.reference)
                         val reading = current.toString()
@@ -167,8 +179,8 @@ internal object StellarEngineeringCertification {
                             row.putString("current", reading.take(8))
                             row.putInt("currentExponent", reading.length - 1)
                         }
-                        row.putString("target", condition.target.toString())
-                        row.putString("missing", (condition.target - current).max(BigInteger.ZERO).toString())
+                        row.putString("target", target.toString())
+                        row.putString("missing", (target - current).max(BigInteger.ZERO).toString())
                     }
                 }
                 rows.add(row)
@@ -304,9 +316,11 @@ internal object StellarEngineeringCertification {
                 val unlock = if (stage == 0) all() else Group(Operator.ANY, listOf(test(Metric.RESEARCH_STAGE, stage),
                     all(test(Metric.RESEARCH_STAGE, stage - 1), test(Metric.TECHNOLOGY, reference = gate.prerequisite()))))
                 for (role in StellarStructureTiers.Role.entries) {
+                    val network = role == StellarStructureTiers.Role.NETWORK
                     add(Node(roleId(stage, role), Kind.STRUCTURE_CERTIFICATION, stage, gate.tier(), role, unlock,
-                        all(test(Metric.NODE, reference = "cert_foundation"), test(Metric.COMPONENTS, reference = role.name),
-                            test(Metric.COVERAGE, gate.coverage(), role.name))))
+                        all(test(Metric.NODE, reference = "cert_foundation"),
+                            test(Metric.COMPONENTS, reference = role.name).copy(useRoleMinimum = true, useNetworkSlots = network),
+                            test(Metric.COVERAGE, gate.coverage(), role.name).copy(useNetworkSlots = network))))
                 }
                 add(Node(certificationId(stage), Kind.SYSTEM_CERTIFICATION, stage, gate.tier(), null, unlock,
                     Group(Operator.ALL, StellarStructureTiers.Role.entries.map { test(Metric.NODE, reference = roleId(stage, it)) })))

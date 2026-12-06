@@ -76,6 +76,132 @@ class StellarEngineeringCertificationTest {
     }
 
     @Test
+    fun `network hatches contribute to coverage but not components or capacity`() {
+        val network = StellarStructureTiers.Role.NETWORK
+        val built = StellarStructureTiers().apply {
+            repeat(StarLifterStructure.templateCount('K') - 1) { markNetworkHatch() }
+            add(network, 1)
+            for (role in StellarStructureTiers.Role.entries) if (role != network) add(role, 1)
+        }
+        val fifty = rules.stages().first { it.tier() == 2 }
+        val project = StellarModernizationProject(4, fifty.tier(), fifty.coverage(), null, 0,
+            StellarModernizationProject.State.ACTIVE)
+        assertEquals(1, built.total(network))
+        assertEquals(1, built.qualified(network, 1))
+        assertEquals(100, built.coverage(network, 1))
+        assertEquals(1, built.needed(network, 50))
+        assertEquals(0, built.upgradeMaterials(network, fifty).sum())
+        assertEquals(BigInteger.valueOf(rules.tiers()[0]), built.capacity(network, 2, rules.tiers()))
+
+        val atFifty = built.upgraded(fifty.tier(), fifty.coverage())
+        assertTrue(atFifty.certifies(fifty))
+        assertTrue(project.isComplete(atFifty, fifty))
+
+        val seventyFive = rules.stages().first { it.coverage() == 75 }
+        val atSeventyFive = built.upgraded(seventyFive.tier(), seventyFive.coverage())
+        assertEquals(100, atSeventyFive.networkSlotCoverage())
+        assertEquals(0, atSeventyFive.missing(network, seventyFive))
+        assertTrue(atSeventyFive.certifies(seventyFive))
+
+        for (coverage in listOf(90, 100)) {
+            val gate = rules.stages().first { it.coverage() == coverage }
+            assertEquals(0, built.missing(network, gate))
+            assertArrayEquals(intArrayOf(0, 0, 0), built.upgradeMaterials(network, gate))
+            val upgraded = built.upgraded(gate.tier(), gate.coverage())
+            assertEquals(100, upgraded.networkSlotCoverage())
+            assertTrue(upgraded.certifies(gate))
+        }
+
+        val allHatches = StellarStructureTiers().apply {
+            repeat(StarLifterStructure.templateCount('K')) { markNetworkHatch() }
+        }
+        assertEquals(0, allHatches.needed(network, 0))
+        assertEquals(100, allHatches.networkSlotCoverage())
+        assertEquals(BigInteger.ZERO, allHatches.capacity(network, 4, rules.tiers()))
+
+        val tierFour = rules.stages().first { it.coverage() == 90 }
+        val allHatchStructure = StellarStructureTiers().apply {
+            repeat(StarLifterStructure.templateCount('K')) { markNetworkHatch() }
+            for (role in StellarStructureTiers.Role.entries) if (role != network) add(role, 4)
+        }
+        val mixedStructure = StellarStructureTiers().apply {
+            repeat(StarLifterStructure.templateCount('K') - 1) { markNetworkHatch() }
+            add(network, 1)
+            for (role in StellarStructureTiers.Role.entries) if (role != network) add(role, 4)
+        }
+        assertTrue(allHatchStructure.certifies(tierFour))
+        assertTrue(mixedStructure.certifies(tierFour))
+        assertEquals(allHatchStructure.networkSlotCoverage(), mixedStructure.networkSlotCoverage())
+        assertNotEquals(allHatchStructure.capacity(network, 4, rules.tiers()),
+            mixedStructure.capacity(network, 4, rules.tiers()))
+
+        val customCoverage = JsonParser.parseString("""
+            {"engineering_certifications":{"network_tier_check":{"kind":"SYSTEM_CERTIFICATION","stage":12,
+              "tier":4,"condition":{"metric":"COVERAGE","reference":"NETWORK","target":100}}}}
+        """).asJsonObject
+        val customNode = StellarEngineeringCertification.parse(customCoverage, rules).nodes.getValue("network_tier_check")
+        val customAssessment = StellarEngineeringCertification.Assessment(
+            StellarEngineeringCertification.parse(customCoverage, rules), rules.stages(),
+            StellarEngineeringCertification.Inputs(progress(0), mixedStructure, true, 0, false, false))
+        assertFalse(customAssessment.valid(customNode))
+    }
+
+    @Test
+    fun `five compatible hatches leave one required network slot empty`() {
+        val required = rules.stages().indexOfFirst { it.tier() == 2 }
+        val gate = rules.stages()[required]
+        val network = StellarStructureTiers.Role.NETWORK
+        val built = StellarStructureTiers().apply {
+            repeat(StarLifterStructure.templateCount('K') - 1) { markNetworkHatch() }
+            for (role in StellarStructureTiers.Role.entries) if (role != network) add(role, gate.tier())
+        }
+        assertFalse(built.certifies(gate))
+        assertEquals(1, built.missing(network, gate))
+        assertEquals(1, built.needed(network, 0))
+        assertEquals(BigInteger.ZERO, built.capacity(network, gate.tier(), rules.tiers()))
+    }
+
+    @Test
+    fun `certification reports dedicated network count separately from hatch coverage`() {
+        val required = rules.stages().indexOfFirst { it.tier() == 2 }
+        val gate = rules.stages()[required]
+        val network = StellarStructureTiers.Role.NETWORK
+        val built = StellarStructureTiers().apply {
+            repeat(StarLifterStructure.templateCount('K') - 1) { markNetworkHatch() }
+            add(network, 1)
+            for (role in StellarStructureTiers.Role.entries) if (role != network) add(role, 1)
+        }
+        val project = StellarModernizationProject(required, gate.tier(), gate.coverage(), null, 0,
+            StellarModernizationProject.State.ACTIVE)
+        assertFalse(project.isComplete(built, gate))
+        assertTrue(project.copy(role = network).isComplete(built, gate))
+
+        val upgraded = built.upgraded(gate.tier(), gate.coverage())
+        assertTrue(project.isComplete(upgraded, gate))
+        val dependencies = rules.technologies().getValue(gate.prerequisite()).prerequisites()
+        val withProtocol = progress(required - 1, *(dependencies + gate.prerequisite()).toTypedArray())
+        val assessment = assess(withProtocol, upgraded)
+        val node = rules.engineering().nodes.getValue("certification_$required")
+        assertTrue(assessment.valid(node))
+        assertFalse(assess(withProtocol, upgraded, formed = false).valid(node))
+        val networkNode = rules.engineering().nodes.getValue(StellarEngineeringCertification.roleId(required, network))
+        val conditions = assessment.conditions(networkNode).filterIsInstance<CompoundTag>()
+        val components = conditions.first { it.getString("metric") == "components" }
+        assertTrue(components.getBoolean("met"))
+        assertEquals("1", components.getString("current"))
+        assertEquals("1", components.getString("target"))
+        val coverage = conditions.first { it.getString("metric") == "coverage" }
+        assertTrue(coverage.getBoolean("met"))
+        assertEquals("100", coverage.getString("current"))
+        val receipt = StellarEvolutionTerminalData.certifiedRoles(upgraded, gate).filterIsInstance<CompoundTag>()
+            .first { it.getString("role") == "network" }
+        assertEquals(1, receipt.getInt("qualified"))
+        assertEquals(1, receipt.getInt("needed"))
+        assertTrue(withProtocol.promote(rules, upgraded, withProtocol.revision()))
+        assertEquals(required, withProtocol.operatingStage(rules, upgraded))
+    }
+
+    @Test
     fun `certification history survives damage and revalidation with saved project modes`() {
         val node = rules.engineering().nodes.getValue("certification_0")
         val history = CompoundTag()
@@ -162,8 +288,14 @@ class StellarEngineeringCertificationTest {
         StellarEngineeringCertification.Assessment(rules.engineering(), rules.stages(),
             StellarEngineeringCertification.Inputs(progress, structure, formed, 0, false, false))
 
-    private fun structure(tier: Int, deficient: StellarStructureTiers.Role? = null) = StellarStructureTiers().also {
-        for (role in StellarStructureTiers.Role.entries) it.add(role, if (role == deficient) tier - 1 else tier)
+    private fun structure(tier: Int, deficient: StellarStructureTiers.Role? = null): StellarStructureTiers {
+        val result = StellarStructureTiers()
+        for (role in StellarStructureTiers.Role.entries) {
+            val componentTier = if (role == deficient) tier - 1 else tier
+            val count = if (role == StellarStructureTiers.Role.NETWORK) StarLifterStructure.templateCount('K') else 1
+            repeat(count) { result.add(role, componentTier) }
+        }
+        return result
     }
 
     private fun progress(stage: Int, vararg technologies: String) = StellarEvolutionProgress(

@@ -153,8 +153,9 @@ final class StellarReserve {
 
     BigInteger accessible(int depth) {
         if (depth < 1 || depth > DEPTHS) throw new IllegalArgumentException("Invalid stellar depth");
-        BigInteger amount = ZERO;
-        for (int layer = 0; layer < depth; layer++) amount = amount.add(remaining[layer]);
+        if (depth == DEPTHS) return available;
+        var amount = remaining[0];
+        for (int layer = 1; layer < depth; layer++) amount = amount.add(remaining[layer]);
         return amount;
     }
 

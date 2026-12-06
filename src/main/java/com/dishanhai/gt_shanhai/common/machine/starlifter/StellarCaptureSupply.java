@@ -42,7 +42,8 @@ record StellarCaptureSupply(CompoundTag quote, List<Material> materials, String 
         var status = sync.group("status");
         String blocker = blocker(sync.ready() && quote.contains("capacity"), evolution,
                 status.getString("captureAccess"), sync.controlsAllowed(), status.getBoolean("formed"),
-                sync.group("structure").getBoolean("unloaded"), sync.group("reserve").getBoolean("depleted"),
+                sync.group("structure").getBoolean("unloaded"),
+                sync.group("reserve").getBoolean("recoverable"),
                 !entries.isEmpty() && materials.size() == entries.size(), materials.stream().anyMatch(Material::missing));
         var research = sync.group("evolution");
         boolean deeperReserve = "0".equals(research.getString("accessible"))
@@ -52,14 +53,14 @@ record StellarCaptureSupply(CompoundTag quote, List<Material> materials, String 
     }
 
     static String blocker(boolean synced, boolean evolution, String serverBlocker, boolean allowed, boolean formed,
-                          boolean unloaded, boolean depleted, boolean hasQuote, boolean missing) {
+                          boolean unloaded, boolean recoverable, boolean hasQuote, boolean missing) {
         if (!synced) return "sync";
         if (evolution) return "capture.evolution";
         if (!serverBlocker.isEmpty()) return serverBlocker;
         if (!allowed) return "action.read_only";
         if (!formed) return unloaded ? "diagnostic.unloaded" : "capture.invalid";
         if (!hasQuote) return "capture.no_rules";
-        if (!depleted) return "capture.ready";
+        if (!recoverable) return "capture.ready";
         return missing ? "capture.missing" : "";
     }
 

@@ -6,9 +6,10 @@ import java.util.List;
 public final class StellarStructureTiers {
     public enum Role { CONTROLLER, PARALLEL, COMPUTE, TRANSFER, ENERGY, EXTRACTION, STABILITY, NETWORK }
     private final int[][] counts = new int[Role.values().length][StellarReserve.DEPTHS];
-    private boolean hasNetworkHatch;
+    private final int expectedNetworkSlots = StarLifterStructure.templateCount('K');
+    private int networkHatches;
 
-    void markNetworkHatch() { hasNetworkHatch = true; }
+    void markNetworkHatch() { networkHatches++; }
 
     void add(Role role, int tier) {
         change(role, tier, 1);
@@ -22,6 +23,14 @@ public final class StellarStructureTiers {
 
     int total(Role role) { return qualified(role, 1); }
 
+    int networkComponentsNeeded() { return Math.max(0, expectedNetworkSlots - networkHatches); }
+
+    int networkOccupiedSlots() { return total(Role.NETWORK) + networkHatches; }
+
+    int networkSlotCoverage() {
+        return (int) (networkOccupiedSlots() * 100L / Math.max(1, expectedNetworkSlots));
+    }
+
     int qualified(Role role, int minimumTier) {
         int qualified = 0;
         for (int tier = minimumTier; tier <= StellarReserve.DEPTHS; tier++) qualified += count(role, tier);
@@ -29,16 +38,20 @@ public final class StellarStructureTiers {
     }
 
     int missing(Role role, StellarEvolutionRules.Stage stage) {
-        return Math.max(0, needed(role, stage.coverage()) - certifiedCount(role, stage.tier()));
+        if (role == Role.NETWORK) return Math.max(0, expectedNetworkSlots - networkOccupiedSlots());
+        return Math.max(0, needed(role, stage.coverage()) - qualified(role, stage.tier()));
     }
 
-    int certifiedCount(Role role, int tier) {
-        int qualified = qualified(role, tier);
-        return role == Role.NETWORK && tier == 1 && hasNetworkHatch ? Math.max(1, qualified) : qualified;
+    int coverage(Role role, int tier) {
+        return (int) (qualified(role, tier) * 100L / Math.max(1, total(role)));
     }
 
     int needed(Role role, int coverage) {
-        return (int) Math.max(1, (total(role) * (long) coverage + 99) / 100);
+        if (role == Role.NETWORK) return networkComponentsNeeded();
+        if (coverage <= 0) return 1;
+        if (total(role) == 0) return 1;
+        long requiredSlots = (total(role) * (long) coverage + 99) / 100;
+        return (int) Math.max(1, requiredSlots);
     }
 
     int[] upgradeMaterials(Role role, StellarEvolutionRules.Stage stage) {
@@ -57,6 +70,7 @@ public final class StellarStructureTiers {
     }
 
     int[] upgradeCounts(Role role, int tier, int coverage, int[] available) {
+        if (role == Role.NETWORK) return new int[tier - 1];
         var moved = new int[tier - 1];
         int remaining = needed(role, coverage) - qualified(role, tier);
         for (int previous = tier - 1; previous >= 1 && remaining > 0; previous--) {
@@ -72,7 +86,7 @@ public final class StellarStructureTiers {
 
     StellarStructureTiers upgraded(int tier, int coverage) {
         var result = new StellarStructureTiers();
-        result.hasNetworkHatch = hasNetworkHatch;
+        result.networkHatches = networkHatches;
         for (var role : Role.values()) {
             var current = counts[role.ordinal()];
             var projected = result.counts[role.ordinal()];

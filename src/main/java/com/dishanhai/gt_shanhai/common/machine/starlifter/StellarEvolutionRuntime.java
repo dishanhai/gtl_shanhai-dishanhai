@@ -90,6 +90,7 @@ final class StellarEvolutionRuntime {
     private String personnelProjectId;
     private TickableSubscription certificationSubscription;
     private TickableSubscription modernizationSubscription;
+    private TickableSubscription pausedExportSubscription;
     private int modernizationBatch = INITIAL_UPGRADE_BATCH;
     private UUID modernizationProgressId;
     private String modernizationWait = "pending";
@@ -101,6 +102,9 @@ final class StellarEvolutionRuntime {
     private record HarvestSource(GTRecipe source, StellarHarvestRecipe plan) {}
     private final Map<net.minecraft.resources.ResourceLocation, HarvestSource> harvests = new java.util.HashMap<>();
     private Configuration cached;
+    private record TargetCache(StellarEvolutionSavedData.Site site, Configuration configuration, long starRevision,
+                               List<UUID> selection, List<StellarBatchLedger.Target> targets) {}
+    private TargetCache targetCache;
     private StellarExperimentBook observedExperiment;
     private record TaskKey(StellarEvolutionRules rules, StellarEvolutionSavedData.Site site, StellarStructureTiers structure,
                            long revision, BigInteger earned, BigInteger spent, long experimentRevision) {}
@@ -183,6 +187,7 @@ final class StellarEvolutionRuntime {
                 machine.setEvolutionOwner(owner);
                 data.commit(level, ACTIVATE, journal);
             }
+            refreshPausedExport(level);
             StellarLegacy.observe(level, machine);
             var player = StellarCulture.ownerNearby(level, machine, owner);
             if (player != null) StellarCulture.capture(player, machine.getPos(), data.star(site.home), false);
@@ -458,12 +463,34 @@ final class StellarEvolutionRuntime {
     }
 
     void tick(ServerLevel level, StellarEvolutionSavedData.Site site) {
-        if (!StellarEvolutionSavedData.canMutate()) return;
+        if (!StellarEvolutionSavedData.canMutate() || !machine.isWorkingEnabled()) return;
         if (level.getGameTime() % 4 == 0) {
-            TRANSFERS.computeIfAbsent(level.getServer(), ignored -> new ArrayList<>()).add(new TransferTick(this, level, site));
+            queueTransfer(level, site);
         } else {
             advanceTick(level, site, null);
         }
+    }
+
+    void refreshPausedExport(ServerLevel level) {
+        if (machine.isWorkingEnabled() || !machine.isStructureAvailable() || site(level) == null) {
+            stopPausedExport();
+        } else if (pausedExportSubscription == null) {
+            // GT suspends its recipe tick subscription when work is disabled.
+            pausedExportSubscription = machine.subscribeServerTick(() -> {
+                if (level.getGameTime() % 4 != 0 || !StellarEvolutionSavedData.canMutate()) return;
+                var site = site(level);
+                if (site != null && !site.holdOutput && !site.stock.outputs().isEmpty()) queueTransfer(level, site);
+            });
+        }
+    }
+
+    void stopPausedExport() {
+        if (pausedExportSubscription != null) pausedExportSubscription.unsubscribe();
+        pausedExportSubscription = null;
+    }
+
+    private void queueTransfer(ServerLevel level, StellarEvolutionSavedData.Site site) {
+        TRANSFERS.computeIfAbsent(level.getServer(), ignored -> new ArrayList<>()).add(new TransferTick(this, level, site));
     }
 
     @SubscribeEvent
@@ -502,19 +529,20 @@ final class StellarEvolutionRuntime {
         visualMode = StarLifterVisualState.Mode.IDLE;
         visualLoad = 0;
         visualProgress = 0;
-        var rules = StellarEvolutionConfig.current();
-        if (rules == null) return null;
-        var data = StellarEvolutionSavedData.get(level.getServer());
-        var research = data.progress(site.owner);
         if (!machine.isStructureAvailable() || !machine.ownsEvolution(site.owner)) {
             site.experiments.interrupt();
             return null;
         }
-        if (tick % 20 == 0) observeTasks(level, site, rules, research, structure(level, site));
+        if (journal != null && !site.holdOutput) flush(site, journal);
+        var rules = StellarEvolutionConfig.current();
+        if (rules == null) return null;
         if (!machine.isWorkingEnabled()) {
             site.experiments.interrupt();
             return null;
         }
+        var data = StellarEvolutionSavedData.get(level.getServer());
+        var research = data.progress(site.owner);
+        if (tick % 20 == 0) observeTasks(level, site, rules, research, structure(level, site));
         var plan = harvest(level, site.harvestRecipe);
 
         if (journal == null) {
@@ -798,7 +826,6 @@ final class StellarEvolutionRuntime {
                            StellarPortJournal journal) {
         long tick = level.getGameTime();
         boolean transferTick = journal != null;
-        if (transferTick && !site.holdOutput) flush(site, journal);
         if (plan == null && (!transferTick || tick % 20 != 0)) {
             interruptObservation();
             return null;
@@ -836,29 +863,58 @@ final class StellarEvolutionRuntime {
         }
         if (requested == 0) return queuedTechnology;
         visualMode = StarLifterVisualState.Mode.SCANNING;
-        var demand = BigInteger.valueOf(requested);
 
         visualProgress = StarLifterVisualState.telemetryLevel(site.progress, configuration.duration);
-        if (!transferTick && site.progress >= configuration.duration) {
+        boolean scheduledWait = !transferTick && site.progress >= configuration.duration;
+        if (scheduledWait && (!observing || protocol != StellarExperimentBook.Protocol.STABILITY)) {
             if (site.lastParallel == 0) applyVisualLimit(site.lastLimit);
             return queuedTechnology;
         }
-        if (!transferTick && site.stock.energy().compareTo(recipe.energy()) < 0) return queuedTechnology;
+        if (!transferTick) {
+            var missing = site.stock.bufferBlock(recipe, minimum);
+            if (missing != null) {
+                waitForBatch(data, site, missing, false, false);
+                return queuedTechnology;
+            }
+        }
         catalystsAligned = plan.catalystsMatch(machine);
         catalystCheckTick = tick;
         if (!catalystsAligned) {
-            if (observing && site.progress >= configuration.duration) site.experiments.awaitSettlement(tick);
+            if (transferTick && observing && site.progress >= configuration.duration) site.experiments.awaitSettlement(tick);
             return queuedTechnology;
         }
 
-        // Only draw or advance while the current recipe's circuit is present.
+        var targets = cachedTargets(data, site, configuration, research);
+        StellarBatchLedger.Intake intake = null;
         if (transferTick) {
+            if (site.progress >= configuration.duration - 1) targets = orderTargets(targets, site.stock.sequence());
+            intake = site.stock.intake(recipe, requested, configuration.outputCapacity, targets);
+            if (intake.parallel() < minimum) {
+                waitForBatch(data, site, intake.limit(), true, site.progress >= configuration.duration);
+                return queuedTechnology;
+            }
+            var demand = BigInteger.valueOf(intake.parallel());
             importInputs(site, plan, recipe, demand, journal);
             var neededEu = recipe.energy().multiply(demand).subtract(site.stock.energy()).max(ZERO);
             debitEnergy(site, StellarBatchLedger.capacity(neededEu, ONE), journal);
+            var missing = site.stock.bufferBlock(recipe, minimum);
+            if (missing != null) {
+                waitForBatch(data, site, missing, true, site.progress >= configuration.duration);
+                return queuedTechnology;
+            }
+        } else {
+            var admission = site.stock.admissionBlock(recipe, minimum, configuration.outputCapacity, targets);
+            if (admission != null) {
+                waitForBatch(data, site, admission, false, false);
+                return queuedTechnology;
+            }
+            if (scheduledWait) {
+                if (observing) site.experiments.deferScheduledSettlement(tick, configuration.duration);
+                return queuedTechnology;
+            }
         }
 
-        boolean advancing = site.progress < configuration.duration && site.stock.energy().compareTo(recipe.energy()) >= 0;
+        boolean advancing = site.progress < configuration.duration;
         if (advancing) {
             site.progress++;
             if (observing) site.experiments.advance(tick, site.progress, configuration.duration);
@@ -873,15 +929,15 @@ final class StellarEvolutionRuntime {
         }
         if (site.progress < configuration.duration || !transferTick) return queuedTechnology;
 
-        var targets = targets(data, site, configuration, research);
         var result = site.stock.execute(site.stock.sequence() + 1, recipe, requested, minimum, configuration.outputCapacity,
-                targets, research.ledger(), site.priority);
+                intake, research.ledger(), site.priority);
         publishSettlement(data, site, result.parallel(), request.limit(result.limit()));
         if (result.parallel() > 0) {
             site.lastHarvest = StellarBatchReceipt.settled(site.harvestRecipe, recipe, configuration.duration, result.parallel()).save();
             site.highestSettledStage = Math.max(site.highestSettledStage, configuration.stage());
             if (observing) {
                 long experimentRevision = site.experiments.getRevision();
+                site.experiments.deferScheduledSettlement(tick, configuration.duration);
                 recordExperiment(site.experiments, tick, recipe, result);
                 if (site.experiments.getRevision() != experimentRevision) {
                     observeTasks(level, site, rules, research, snapshot);
@@ -897,6 +953,16 @@ final class StellarEvolutionRuntime {
             applyVisualLimit(site.lastLimit);
         }
         return queuedTechnology;
+    }
+
+    private void waitForBatch(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
+                              StellarBatchLedger.Limit limit, boolean transferTick, boolean awaitingSettlement) {
+        var reason = limit.name().toLowerCase(java.util.Locale.ROOT);
+        if (transferTick) {
+            if (awaitingSettlement) site.experiments.interrupt();
+            publishSettlement(data, site, 0, reason);
+        }
+        applyVisualLimit(reason);
     }
 
     private static void publishSettlement(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
@@ -931,18 +997,37 @@ final class StellarEvolutionRuntime {
 
     static List<StellarBatchLedger.Target> targets(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
                                                   Configuration configuration, StellarEvolutionProgress research) {
+        return orderTargets(resolveTargets(data, site, configuration, research), site.stock.sequence());
+    }
+
+    private List<StellarBatchLedger.Target> cachedTargets(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
+                                                         Configuration configuration, StellarEvolutionProgress research) {
+        long starRevision = data.starTopologyRevision();
+        if (targetCache == null || targetCache.site != site || targetCache.configuration != configuration
+                || targetCache.starRevision != starRevision || !targetCache.selection.equals(site.targets)) {
+            targetCache = new TargetCache(site, configuration, starRevision, List.copyOf(site.targets),
+                    resolveTargets(data, site, configuration, research));
+        }
+        return targetCache.targets;
+    }
+
+    private static List<StellarBatchLedger.Target> resolveTargets(StellarEvolutionSavedData data,
+            StellarEvolutionSavedData.Site site, Configuration configuration, StellarEvolutionProgress research) {
         var rules = configuration.rules;
         int stage = configuration.stage;
-        var activeTargets = activeStars(data, site, rules, research, stage);
-        int count = activeTargets.size();
-        if (count == 0) return List.of();
-        int cursor = (int) (site.stock.sequence() % count);
-        var targets = new ArrayList<StellarBatchLedger.Target>(count);
-        for (int i = 0; i < count; i++) {
-            var star = activeTargets.get((cursor + i) % count);
-            targets.add(new StellarBatchLedger.Target(star.reserve(), rules.stages().get(stage).tier(), star.researchFactor(rules)));
-        }
-        return targets;
+        int depth = rules.stages().get(stage).tier();
+        return activeStars(data, site, rules, research, stage).stream()
+                .map(star -> new StellarBatchLedger.Target(star.reserve(), depth, star.researchFactor(rules))).toList();
+    }
+
+    private static List<StellarBatchLedger.Target> orderTargets(List<StellarBatchLedger.Target> targets, long sequence) {
+        if (targets.size() <= 1) return targets;
+        int cursor = (int) (sequence % targets.size());
+        if (cursor == 0) return targets;
+        var ordered = new ArrayList<StellarBatchLedger.Target>(targets.size());
+        ordered.addAll(targets.subList(cursor, targets.size()));
+        ordered.addAll(targets.subList(0, cursor));
+        return ordered;
     }
 
     static List<StellarEvolutionSavedData.Star> activeStars(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,

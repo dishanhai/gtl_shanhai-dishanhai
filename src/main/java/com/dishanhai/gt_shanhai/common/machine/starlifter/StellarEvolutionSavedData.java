@@ -7,9 +7,13 @@ import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ByteTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.LongTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -60,6 +64,7 @@ public final class StellarEvolutionSavedData extends SavedData {
     private final Map<GlobalPos, Map<UUID, Site>> sites = new LinkedHashMap<>();
     private final Map<UUID, Map<GlobalPos, Site>> sitesByOwner = new LinkedHashMap<>();
     private final Map<UUID, Star> stars = new LinkedHashMap<>();
+    private long starTopologyRevision;
     private final Map<UUID, StellarLegacyRecord> legacy = new LinkedHashMap<>();
     private CompoundTag pendingPorts;
     private boolean unavailable;
@@ -502,6 +507,7 @@ public final class StellarEvolutionSavedData extends SavedData {
         return owner == null ? site(pos) : sitesByOwner.getOrDefault(owner, Map.of()).get(pos);
     }
     Star star(UUID id) { return stars.get(id); }
+    long starTopologyRevision() { return starTopologyRevision; }
     StellarEvolutionProgress progress(UUID owner) { return owners.get(owner); }
     StellarLegacyRecord legacy(UUID player) { return legacy.get(player); }
 
@@ -639,7 +645,10 @@ public final class StellarEvolutionSavedData extends SavedData {
             entry.setValue(new Star(star.id(), star.owner(), star.typeId(), star.seed(), false, reserve));
             changed++;
         }
-        if (changed > 0) setDirty();
+        if (changed > 0) {
+            starTopologyRevision++;
+            setDirty();
+        }
         return changed;
     }
 
@@ -672,6 +681,7 @@ public final class StellarEvolutionSavedData extends SavedData {
         site.stock.invest(materialCost, energyCost);
         research.ledger().spend(researchCost);
         stars.put(id, star);
+        starTopologyRevision++;
         setDirty();
         return id;
     }
@@ -698,6 +708,24 @@ public final class StellarEvolutionSavedData extends SavedData {
             throw new IllegalArgumentException("Invalid stellar ledger list: " + key);
         }
         return list;
+    }
+
+    private static int requiredInt(CompoundTag tag, String key) {
+        if (tag.get(key) instanceof IntTag value) return value.getAsInt();
+        throw new IllegalArgumentException("Invalid stellar ledger integer: " + key);
+    }
+
+    private static long requiredLong(CompoundTag tag, String key) {
+        if (tag.get(key) instanceof LongTag value) return value.getAsLong();
+        throw new IllegalArgumentException("Invalid stellar ledger long: " + key);
+    }
+
+    private static boolean requiredBoolean(CompoundTag tag, String key) {
+        if (tag.get(key) instanceof ByteTag value) {
+            byte stored = value.getAsByte();
+            if (stored == 0 || stored == 1) return stored == 1;
+        }
+        throw new IllegalArgumentException("Invalid stellar ledger boolean: " + key);
     }
 
     private static String readStarType(CompoundTag star, int schema) {
@@ -729,16 +757,22 @@ public final class StellarEvolutionSavedData extends SavedData {
         for (Tag entry : records(tag, "Owners")) {
             var owner = (CompoundTag) entry;
             var ledger = new StellarResearchLedger(amount(owner, "Earned"), amount(owner, "Spent"), amount(owner, "Remainder"));
+            if (!(owner.get("Technology") instanceof CompoundTag techs)) {
+                throw new IllegalArgumentException("Invalid stellar ledger compound: Technology");
+            }
             var levels = new LinkedHashMap<String, Integer>();
-            var techs = owner.getCompound("Technology");
-            for (String id : techs.getAllKeys()) levels.put(id, techs.getInt(id));
-            var progress = new StellarEvolutionProgress(ledger, owner.getInt("Stage"), levels, owner.getLong("Revision"));
+            for (String id : techs.getAllKeys()) levels.put(id, requiredInt(techs, id));
+            var progress = new StellarEvolutionProgress(ledger, requiredInt(owner, "Stage"), levels,
+                    requiredLong(owner, "Revision"));
             progress.restorePromotions(owner.getCompound("Promotions"));
             progress.restoreQueuePause(owner.getBoolean("QueuePaused"));
             if (owner.contains("QueueReserve")) progress.restoreQueueReserve(amount(owner, "QueueReserve"));
             for (var value : records(owner, "Queue")) {
                 var order = (CompoundTag) value;
-                progress.restoreQueue(new StellarEvolutionProgress.ResearchOrder(order.getString("Id"), order.getInt("Levels")));
+                if (!(order.get("Id") instanceof StringTag id)) {
+                    throw new IllegalArgumentException("Invalid stellar research order ID");
+                }
+                progress.restoreQueue(new StellarEvolutionProgress.ResearchOrder(id.getAsString(), requiredInt(order, "Levels")));
             }
             data.owners.put(owner.getUUID("Id"), progress);
         }
@@ -751,7 +785,7 @@ public final class StellarEvolutionSavedData extends SavedData {
                 throw new IllegalArgumentException("Stellar installation references missing data");
             }
             var stock = new StellarBatchLedger<>(readStock(saved, "Inputs"), readStock(saved, "Outputs"),
-                    amount(saved, "Energy"), saved.getLong("Sequence"));
+                    amount(saved, "Energy"), requiredLong(saved, "Sequence"));
             var site = new Site(owner, home, stock);
             site.certifications = saved.getCompound("Certifications");
             var taskHistory = saved.getCompound("ResearchTasks");
@@ -773,12 +807,12 @@ public final class StellarEvolutionSavedData extends SavedData {
                 if (!site.permitsTarget(data.star(id))) throw new IllegalArgumentException("Invalid stellar network target: " + id);
                 if (!site.targets.contains(id)) site.targets.add(id);
             });
-            site.controllerTier = saved.getInt("ControllerTier");
+            site.controllerTier = requiredInt(saved, "ControllerTier");
             if (site.controllerTier < 1 || site.controllerTier > 4) throw new IllegalArgumentException("Invalid controller tier");
-            site.progress = saved.getInt("Progress");
-            site.userLimit = saved.getLong("UserLimit");
-            site.requireFullBatch = saved.getBoolean("RequireFullBatch");
-            site.holdOutput = saved.getBoolean("HoldOutput");
+            site.progress = requiredInt(saved, "Progress");
+            site.userLimit = requiredLong(saved, "UserLimit");
+            site.requireFullBatch = requiredBoolean(saved, "RequireFullBatch");
+            site.holdOutput = requiredBoolean(saved, "HoldOutput");
             var priority = StellarStarPriority.parse(saved.getString("Priority"));
             if (priority != null) site.priority = priority;
             if (saved.contains("HarvestRecipe", Tag.TAG_STRING)) {

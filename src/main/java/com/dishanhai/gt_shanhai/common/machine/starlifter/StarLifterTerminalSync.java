@@ -621,6 +621,7 @@ public final class StarLifterTerminalSync extends Widget {
                     : StellarBatchLedger.capacity(stellarReserve.remaining(), BigInteger.ONE));
             reserve.putBoolean("depleted", stellarReserve == null ? machine.captureDepleted()
                     : mode == StarLifterVisualState.Mode.DEPLETED);
+            reserve.putBoolean("recoverable", stellarReserve == null && machine.captureCanBeReactivated());
             put(delta, "reserve", reserve);
         }
         var activeRules = StellarCaptureRules.current();

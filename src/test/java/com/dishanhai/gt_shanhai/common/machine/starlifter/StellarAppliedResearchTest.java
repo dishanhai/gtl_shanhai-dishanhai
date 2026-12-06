@@ -86,6 +86,88 @@ class StellarAppliedResearchTest {
     }
 
     @Test
+    void settlementGapsEndTheStreakButPreserveReceipts() {
+        var experiments = new StellarExperimentBook();
+        assertTrue(experiments.start(StellarExperimentBook.Protocol.STABILITY, "gt_shanhai:harvest"));
+        for (int batch = 0; batch < 32; batch++) {
+            long first = 1 + batch * 8L;
+            for (int step = 1; step <= 5; step++) experiments.advance(first + step - 1, step, 5);
+            experiments.settle(first + 7, 1, ONE, ONE, ZERO, ONE);
+        }
+
+        assertFalse(experiments.completed(StellarExperimentBook.Protocol.STABILITY));
+        var report = experiments.snapshot().getCompound("run");
+        assertEquals(32, report.getLong("batches"));
+        assertEquals(160, report.getLong("workTicks"));
+        assertEquals(5, report.getLong("bestStreak"));
+        assertEquals("32", report.getString("items"));
+    }
+
+    @Test
+    void healthyFourTickTransferWaitDoesNotBreakStabilityOrCountAsWork() {
+        var experiments = new StellarExperimentBook();
+        assertTrue(experiments.start(StellarExperimentBook.Protocol.STABILITY, "gt_shanhai:harvest"));
+        for (int batch = 0; batch < 32; batch++) {
+            long first = 1 + batch * 8L;
+            for (int step = 1; step <= 5; step++) experiments.advance(first + step - 1, step, 5);
+            for (long tick = first + 5; tick <= first + 7; tick++) experiments.deferScheduledSettlement(tick, 5);
+            experiments.settle(first + 7, 1, ONE, ONE, ZERO, ONE);
+        }
+        var report = experiments.snapshot().getCompound("completed").getCompound("stability");
+        assertEquals(32, report.getLong("batches"));
+        assertEquals(160, report.getLong("workTicks"));
+        assertEquals(160, report.getLong("bestStreak"));
+    }
+
+    @Test
+    void missingSupplyDuringATransferWaitBreaksTheStreak() {
+        var experiments = new StellarExperimentBook();
+        assertTrue(experiments.start(StellarExperimentBook.Protocol.STABILITY, "gt_shanhai:harvest"));
+        for (int step = 1; step <= 77; step++) experiments.advance(step, step, 77);
+        experiments.deferScheduledSettlement(78, 77);
+        experiments.deferScheduledSettlement(80, 77);
+        experiments.settle(80, 1, ONE, ONE, ZERO, ONE);
+        batch(experiments, 81, 84, 1, ONE);
+        var report = experiments.snapshot().getCompound("run");
+        assertEquals(161, report.getLong("workTicks"));
+        assertEquals(84, report.getLong("bestStreak"));
+    }
+
+    @Test
+    void batchesSharingAWorkTickCountItOnceAndKeepTheStreak() {
+        var experiments = new StellarExperimentBook();
+        assertTrue(experiments.start(StellarExperimentBook.Protocol.STABILITY, "gt_shanhai:harvest"));
+        for (int step = 1; step <= 80; step++) experiments.advance(step, step, 80);
+        experiments.awaitSettlement(80);
+        experiments.settle(80, 1, ONE, ONE, ZERO, ONE);
+        experiments.advance(80, 1, 81);
+        experiments.advance(80, 2, 81);
+        for (int step = 3; step <= 81; step++) experiments.advance(78 + step, step, 81);
+        experiments.settle(159, 1, ONE, ONE, ZERO, ONE);
+
+        assertFalse(experiments.completed(StellarExperimentBook.Protocol.STABILITY));
+        var report = experiments.snapshot().getCompound("run");
+        assertEquals(159, report.getLong("workTicks"));
+        assertEquals(159, report.getLong("bestStreak"));
+        batch(experiments, 160, 1, 1, ONE);
+        assertTrue(experiments.completed(StellarExperimentBook.Protocol.STABILITY));
+    }
+
+    @Test
+    void aNewBatchCannotInheritUnsettledWork() {
+        var experiments = new StellarExperimentBook();
+        assertTrue(experiments.start(StellarExperimentBook.Protocol.STABILITY, "gt_shanhai:harvest"));
+        for (int step = 1; step <= 80; step++) experiments.advance(step, step, 80);
+        batch(experiments, 81, 80, 1, ONE);
+
+        assertFalse(experiments.completed(StellarExperimentBook.Protocol.STABILITY));
+        var report = experiments.snapshot().getCompound("run");
+        assertEquals(1, report.getLong("batches"));
+        assertEquals(80, report.getLong("workTicks"));
+        assertEquals(80, report.getLong("bestStreak"));
+    }
+
+    @Test
     void aBatchWithRepeatedOrSkippedClockSamplesKeepsReceiptsAndCountsDistinctWorkTicks() {
         var experiments = new StellarExperimentBook();
         assertTrue(experiments.start(StellarExperimentBook.Protocol.ENERGY, "gt_shanhai:harvest"));

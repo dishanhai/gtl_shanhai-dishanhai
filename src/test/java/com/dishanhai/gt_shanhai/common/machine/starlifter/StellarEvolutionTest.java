@@ -428,9 +428,15 @@ class StellarEvolutionTest {
         var stage = rules.stages().get(12);
         var tiers = new StellarStructureTiers();
         for (var role : StellarStructureTiers.Role.values()) {
-            for (int block = 0; block < 11; block++) tiers.add(role, block < 9 ? 4 : 3);
+            if (role == StellarStructureTiers.Role.NETWORK) {
+                tiers.change(role, 1, StarLifterStructure.templateCount('K'));
+            } else {
+                for (int block = 0; block < 11; block++) tiers.add(role, block < 9 ? 4 : 3);
+            }
         }
-        for (var role : StellarStructureTiers.Role.values()) assertEquals(1, tiers.missing(role, stage));
+        for (var role : StellarStructureTiers.Role.values()) {
+            assertEquals(role == StellarStructureTiers.Role.NETWORK ? 0 : 1, tiers.missing(role, stage));
+        }
         assertFalse(tiers.certifies(stage));
         assertTrue(tiers.upgraded(4, 90).certifies(stage));
         assertFalse(tiers.upgraded(4, 90).certifies(rules.stages().getLast()));
@@ -476,6 +482,7 @@ class StellarEvolutionTest {
         for (var role : StellarStructureTiers.Role.values()) {
             for (int i = 0; i < 4; i++) tiers.add(role, 1);
         }
+        for (int i = 4; i < StarLifterStructure.templateCount('K'); i++) tiers.markNetworkHatch();
         var comparison = StellarEvolutionTerminalData.comparison(rules, progress, tiers, null, "basic_parallel", true);
         var rows = comparison.getList("rows", 10);
         assertEquals("64", rows.getCompound(0).getString("before"));
@@ -672,18 +679,26 @@ class StellarEvolutionTest {
     }
 
     @Test
-    void normalHatchesQualifyAsTierOneNetworkButCannotBeUpgraded() throws Exception {
+    void completeMixedNetworkKeepsTheSameCertificationAsAllHatches() throws Exception {
         var rules = defaults();
         var tiers = new StellarStructureTiers();
+        var network = StellarStructureTiers.Role.NETWORK;
+        var base = rules.stages().getFirst();
+        var gate = rules.stages().getLast();
         for (var role : StellarStructureTiers.Role.values()) {
-            if (role != StellarStructureTiers.Role.NETWORK) tiers.add(role, 4);
+            if (role != network) tiers.add(role, 4);
         }
-        assertFalse(tiers.certifies(rules.stages().getFirst()));
-        tiers.markNetworkHatch();
-        assertTrue(tiers.certifies(rules.stages().getFirst()));
-        assertFalse(tiers.certifies(rules.stages().get(4)));
-        assertEquals(0, tiers.total(StellarStructureTiers.Role.NETWORK));
-        assertArrayEquals(new int[] {0}, tiers.upgradeCounts(StellarStructureTiers.Role.NETWORK, 2, 50));
+        for (int i = 1; i < StarLifterStructure.templateCount('K'); i++) tiers.markNetworkHatch();
+        assertFalse(tiers.certifies(base));
+        assertFalse(tiers.certifies(gate));
+
+        tiers.add(network, 1);
+        assertTrue(tiers.certifies(base));
+        assertTrue(tiers.certifies(gate));
+        assertEquals(0, tiers.missing(network, gate));
+        assertArrayEquals(new int[] {0, 0, 0}, tiers.upgradeMaterials(network, gate));
+        assertEquals(1, tiers.qualified(network, 1));
+        assertEquals(0, tiers.qualified(network, gate.tier()));
     }
 
     @Test
@@ -939,7 +954,7 @@ class StellarEvolutionTest {
     @Test
     void modernizationProjectsKeepTheirRoleStageAndProgressAcrossSaveAndPause() {
         var stage = new StellarEvolutionRules.Stage(3, 75, 64, ZERO, 1, "");
-        var project = new StellarModernizationProject(8, 3, 75, StellarStructureTiers.Role.NETWORK,
+        var project = new StellarModernizationProject(8, 3, 75, StellarStructureTiers.Role.PARALLEL,
                 0, StellarModernizationProject.State.ACTIVE);
         assertTrue(project.matches(stage));
         assertFalse(project.matches(new StellarEvolutionRules.Stage(3, 90, 64, ZERO, 1, "")));
@@ -994,6 +1009,7 @@ class StellarEvolutionTest {
     private static StellarStructureTiers structure(int tier) {
         var structure = new StellarStructureTiers();
         for (var role : StellarStructureTiers.Role.values()) structure.add(role, tier);
+        for (int i = 1; i < StarLifterStructure.templateCount('K'); i++) structure.markNetworkHatch();
         return structure;
     }
 }

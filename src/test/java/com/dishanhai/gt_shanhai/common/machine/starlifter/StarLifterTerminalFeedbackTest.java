@@ -62,17 +62,17 @@ class StarLifterTerminalFeedbackTest {
 
     @Test
     void captureSupplyDistinguishesEvolutionFromClassicPayment() {
-        assertEquals("sync", StellarCaptureSupply.blocker(false, false, "", true, true, false, true, true, false));
-        assertEquals("capture.evolution", StellarCaptureSupply.blocker(true, true, "", true, true, false, true, true, false));
+        assertEquals("sync", StellarCaptureSupply.blocker(false, false, "", true, true, false, false, true, false));
+        assertEquals("capture.evolution", StellarCaptureSupply.blocker(true, true, "", true, true, false, false, true, false));
         assertEquals("action.ledger_unavailable", StellarCaptureSupply.blocker(true, false, "action.ledger_unavailable",
-                true, true, false, true, true, false));
-        assertEquals("action.read_only", StellarCaptureSupply.blocker(true, false, "", false, true, false, true, true, false));
-        assertEquals("diagnostic.unloaded", StellarCaptureSupply.blocker(true, false, "", true, false, true, true, true, false));
+                true, true, false, false, true, false));
+        assertEquals("action.read_only", StellarCaptureSupply.blocker(true, false, "", false, true, false, false, true, false));
+        assertEquals("diagnostic.unloaded", StellarCaptureSupply.blocker(true, false, "", true, false, true, false, true, false));
         assertEquals("capture.invalid", StellarCaptureSupply.blocker(true, false, "", true, false, false, true, true, false));
         assertEquals("capture.no_rules", StellarCaptureSupply.blocker(true, false, "", true, true, false, true, false, false));
-        assertEquals("capture.ready", StellarCaptureSupply.blocker(true, false, "", true, true, false, false, true, true));
-        assertEquals("capture.missing", StellarCaptureSupply.blocker(true, false, "", true, true, false, true, true, true));
+        assertEquals("capture.ready", StellarCaptureSupply.blocker(true, false, "", true, true, false, false, true, false));
         assertEquals("", StellarCaptureSupply.blocker(true, false, "", true, true, false, true, true, false));
+        assertEquals("capture.missing", StellarCaptureSupply.blocker(true, false, "", true, true, false, true, true, true));
     }
 
     @Test

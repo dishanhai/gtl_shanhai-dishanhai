@@ -196,8 +196,7 @@ public final class StarLifterWorld {
         int blockedCost() { return blockedCost; }
 
         boolean depleted() {
-            long remaining = remaining();
-            return remaining == 0 || remaining < blockedCost;
+            return remaining() == 0;
         }
 
         void block(int cost) {
@@ -206,10 +205,14 @@ public final class StarLifterWorld {
             data.setDirty();
         }
 
-        void extract(int cost) {
-            spent += cost;
+        boolean extract(int cost) {
+            boolean wasDepleted = depleted();
+            int debit = (int) Math.min(cost, remaining());
+            if (debit > 0) spent += debit;
+            boolean changed = debit > 0 || blockedCost != 0;
             blockedCost = 0;
-            data.setDirty();
+            if (changed) data.setDirty();
+            return !wasDepleted && depleted();
         }
 
         void replenish() {

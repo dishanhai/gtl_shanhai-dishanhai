@@ -272,6 +272,12 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
         return captureReserve().depleted();
     }
 
+    boolean captureCanBeReactivated() {
+        var reserve = captureReserve();
+        return reserve.remaining() < StellarCaptureRules.current().workTicks()
+                && (reserve.depleted() || reserve.blockedCost() > 0);
+    }
+
     long completedBatches() {
         if (getLevel() instanceof ServerLevel level) {
             var site = evolution.site(level);
@@ -291,10 +297,6 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
         }
     }
 
-    private void reportReserveDepletion(StarLifterWorld.CaptureReserve reserve, boolean wasDepleted) {
-        if (!wasDepleted && reserve.depleted()) emitNearbyCulture("reserve_depleted");
-    }
-
     private StarLifterWorld.CaptureReserve captureReserve() {
         Direction front = getFrontFacing();
         if (captureReserve == null || front != captureFront) {
@@ -307,13 +309,16 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public boolean beforeWorking(GTRecipe recipe) {
-        int cost = recipe == null ? 1 : Math.max(1, recipe.parallels);
+        long cost = captureBatchCost(recipe == null ? 1 : recipe.duration,
+                recipe == null ? 1 : recipe.parallels);
         var reserve = captureReserve();
         if (reserve.remaining() >= cost) return super.beforeWorking(recipe);
-        boolean wasDepleted = reserve.depleted();
-        reserve.block(cost);
-        reportReserveDepletion(reserve, wasDepleted);
+        reserve.block(recipe == null ? 1 : Math.max(1, recipe.parallels));
         return false;
+    }
+
+    static long captureBatchCost(int duration, int parallels) {
+        return (long) Math.max(1, duration) * Math.max(1, parallels);
     }
 
     void updateEvolutionActivity(long tick) {
@@ -344,6 +349,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
             @Override
             public void setWorkingEnabled(boolean enabled) {
                 super.setWorkingEnabled(enabled);
+                if (getLevel() instanceof ServerLevel level) evolution.refreshPausedExport(level);
                 if (!enabled) {
                     evolutionActive = false;
                     evolution.interruptObservation();
@@ -360,19 +366,10 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
                 var recipe = getLastRecipe();
                 int cost = Math.max(1, recipe.parallels);
                 var reserve = captureReserve();
-                boolean wasDepleted = reserve.depleted();
-                if (reserve.remaining() < cost) {
-                    if (isWorking()) recipe.postWorking(this.machine);
-                    setWaiting(Component.translatable(StarLifterTerminal.TEXT + "capture.depleted"));
-                    reserve.block(cost);
-                    reportReserveDepletion(reserve, wasDepleted);
-                    return;
-                }
                 int previous = getProgress();
                 super.handleRecipeWorking();
                 if (getProgress() > previous) {
-                    reserve.extract(cost);
-                    reportReserveDepletion(reserve, wasDepleted);
+                    if (reserve.extract(cost)) emitNearbyCulture("reserve_depleted");
                 }
             }
 
@@ -397,8 +394,8 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
         if (!StellarEvolutionSavedData.get(player.serverLevel().getServer()).available()) return "action.ledger_unavailable";
         if (getLevel() instanceof ServerLevel level && evolution.site(level) != null) return "capture.invalid";
         if (!isStructureAvailable()) return "capture.invalid";
-        if (!captureDepleted()) return "capture.ready";
         var rules = StellarCaptureRules.current();
+        if (!captureCanBeReactivated()) return "capture.ready";
         if (rules.items().isEmpty()) return "capture.no_rules";
         var inventory = player.getInventory();
         for (var entry : rules.items().entrySet()) {
@@ -442,7 +439,10 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
         super.onStructureFormed();
         evolution.structureChanged();
         failedPosition = null;
-        if (getLevel() instanceof ServerLevel level) StellarLegacy.observe(level, this);
+        if (getLevel() instanceof ServerLevel level) {
+            evolution.refreshPausedExport(level);
+            StellarLegacy.observe(level, this);
+        }
         activate();
     }
 
@@ -450,6 +450,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     public void onStructureInvalid() {
         super.onStructureInvalid();
         evolutionActive = false;
+        evolution.stopPausedExport();
         evolution.structureChanged();
         failedPosition = null;
         startTick = -1;
@@ -526,6 +527,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     public void onPartUnload() {
         super.onPartUnload();
         evolutionActive = false;
+        evolution.stopPausedExport();
         evolution.structureChanged();
         deactivate();
     }
@@ -535,6 +537,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
         evolution.interruptObservation();
         evolution.cancelCertification();
         evolution.stopModernization();
+        evolution.stopPausedExport();
         deactivate();
         if (getLevel() instanceof ServerLevel level) StellarLegacy.untrack(level, this);
         super.onUnload();
@@ -542,6 +545,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public void onMachineRemoved() {
+        evolution.stopPausedExport();
         deactivate();
         if (getLevel() instanceof ServerLevel level) {
             StellarLegacy.untrack(level, this);

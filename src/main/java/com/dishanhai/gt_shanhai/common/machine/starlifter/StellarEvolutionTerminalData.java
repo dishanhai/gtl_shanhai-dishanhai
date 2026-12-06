@@ -512,8 +512,14 @@ final class StellarEvolutionTerminalData {
             var counts = new int[4];
             for (int tier = 1; tier <= counts.length; tier++) counts[tier - 1] = structure.count(role, tier);
             entry.putIntArray("counts", counts);
-            entry.putInt("qualified", structure.certifiedCount(role, gate.tier()));
+            entry.putInt("qualified", role == StellarStructureTiers.Role.NETWORK
+                    ? structure.total(role) : structure.qualified(role, gate.tier()));
             entry.putInt("needed", structure.needed(role, gate.coverage()));
+            if (role == StellarStructureTiers.Role.NETWORK) {
+                entry.putInt("coverage", structure.networkSlotCoverage());
+                entry.putInt("occupied", structure.networkOccupiedSlots());
+                entry.putInt("slots", StarLifterStructure.templateCount('K'));
+            }
             roles.add(entry);
         }
         return roles;
@@ -624,14 +630,19 @@ final class StellarEvolutionTerminalData {
             var counts = new int[4];
             for (int tier = 1; tier <= 4; tier++) counts[tier - 1] = structure.count(role, tier);
             entry.putIntArray("counts", counts);
-            int qualified = structure.certifiedCount(role, stage.tier());
-            entry.putInt("qualified", qualified);
+            entry.putInt("qualified", role == StellarStructureTiers.Role.NETWORK
+                    ? structure.total(role) : structure.qualified(role, stage.tier()));
             entry.putInt("needed", structure.needed(role, stage.coverage()));
             var materials = structure.upgradeMaterials(role, stage);
             entry.putIntArray("materials", materials);
             for (int i = 0; i < materials.length; i++) requiredMaterials[i] += materials[i];
             entry.putInt("missing", structure.missing(role, stage));
-            entry.putInt("coverage", (int) (qualified * 100L / Math.max(1, structure.total(role))));
+            entry.putInt("coverage", role == StellarStructureTiers.Role.NETWORK
+                    ? structure.networkSlotCoverage() : structure.coverage(role, stage.tier()));
+            if (role == StellarStructureTiers.Role.NETWORK) {
+                entry.putInt("occupied", structure.networkOccupiedSlots());
+                entry.putInt("slots", StarLifterStructure.templateCount('K'));
+            }
             int from = entry.getInt("from");
             if (from > 0 && from < 4) {
                 var material = StellarEvolutionCommands.upgradeMaterial(from);

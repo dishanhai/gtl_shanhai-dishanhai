@@ -66,7 +66,7 @@ internal class StellarExperimentBook {
     private var duration = 0
     private var observedSteps = 0
     private var lastWork = -1L
-    private var lastSettlement = -1L
+    private var lastContinuousTick = -1L
     private var lastSettlementWait = -1L
     private var streak = 0L
     private var batchWorkTicks = 0L
@@ -114,7 +114,7 @@ internal class StellarExperimentBook {
         duration = 0
         observedSteps = 0
         lastWork = -1
-        lastSettlement = -1
+        lastContinuousTick = -1
         lastSettlementWait = -1
         streak = 0
         batchWorkTicks = 0
@@ -124,33 +124,39 @@ internal class StellarExperimentBook {
     fun advance(tick: Long, step: Int, batchDuration: Int) {
         if (run?.paused != false) return
         if (step == 1) {
-            if (lastSettlement < 0 || tick - lastSettlement !in 0..1) streak = 0
-            if (lastSettlement < 0 || lastWork != tick) lastWork = -1
+            if (duration != 0) interrupt()
             duration = batchDuration
-            observedSteps = 0
-            lastSettlementWait = -1
             batchWorkTicks = 0
-            batchBestStreak = streak
+            batchBestStreak = 0
         }
-        if (duration != batchDuration || step != observedSteps + 1 || tick < lastWork) {
+        if (duration <= 0 || duration != batchDuration || step != observedSteps + 1 || tick < lastWork) {
             interrupt()
             return
         }
         if (tick != lastWork) {
             // Accelerated callbacks can apply multiple recipe steps within the same world tick.
-            if (lastWork >= 0 && tick - lastWork > 1) streak = 0
+            if (lastContinuousTick < 0 || tick - lastContinuousTick > 1) streak = 0
             batchWorkTicks++
             streak++
-            batchBestStreak = maxOf(batchBestStreak, streak)
         }
+        batchBestStreak = maxOf(batchBestStreak, streak)
         observedSteps++
         lastWork = tick
+        lastContinuousTick = tick
+    }
+
+    /** A healthy machine is waiting for the scheduled transfer. Keep continuity without crediting idle ticks. */
+    fun deferScheduledSettlement(tick: Long, batchDuration: Int) {
+        if (duration == batchDuration && duration > 0 && observedSteps == duration
+            && lastContinuousTick >= 0 && tick - lastContinuousTick == 1L && tick - lastWork <= 3) {
+            lastContinuousTick = tick
+        }
     }
 
     fun awaitSettlement(tick: Long) {
         if (duration > 0 && observedSteps == duration && withinSettlementWindow(tick)) {
             lastSettlementWait = tick
-            streak = 0
+            if (tick > lastWork) lastContinuousTick = -1
         }
     }
 
@@ -177,7 +183,6 @@ internal class StellarExperimentBook {
         duration = 0
         observedSteps = 0
         lastSettlementWait = -1
-        lastSettlement = tick
         if (current.protocol.complete(current)) {
             current.completedTick = tick
             completed[current.protocol] = current

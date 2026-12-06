@@ -39,6 +39,7 @@ class StellarBatchLedgerTest {
         var research = new StellarResearchLedger();
         var targets = List.of(new StellarBatchLedger.Target(star, 1));
 
+        assertNull(ledger.admissionBlock(RECIPE, Long.MAX_VALUE, VOLUME, targets));
         var result = ledger.execute(1, RECIPE, Long.MAX_VALUE, VOLUME, targets, research);
 
         assertEquals(Long.MAX_VALUE, result.parallel());
@@ -53,6 +54,9 @@ class StellarBatchLedgerTest {
         assertEquals(0, ledger.execute(1, RECIPE, Long.MAX_VALUE, VOLUME, targets, research).parallel());
         assertEquals(Map.of("matter", VOLUME), ledger.outputs());
         assertEquals(debit, star.extracted());
+
+        var sequenceExhausted = new StellarBatchLedger<String>(Map.of(), Map.of(), ZERO, Long.MAX_VALUE);
+        assertEquals(StellarBatchLedger.Limit.SEQUENCE, sequenceExhausted.admissionBlock(RECIPE, 1, VOLUME, targets));
     }
 
     @Test
@@ -70,18 +74,80 @@ class StellarBatchLedgerTest {
             long expected = available == 34_407 ? 65_536 : 65_535;
             assertEquals(expected, quote.reserve());
             assertEquals(expected, quote.result().parallel());
+            var intake = ledger.intake(recipe, 65_536, threshold, targets);
+            assertEquals(expected, intake.parallel());
+            assertEquals(quote.result().limit(), intake.limit());
+            assertEquals(expected == 65_536 ? null : StellarBatchLedger.Limit.RESERVE,
+                    ledger.admissionBlock(recipe, 65_536, threshold, targets));
             assertEquals(expected == 65_536 ? StellarBatchLedger.Limit.REQUEST : StellarBatchLedger.Limit.RESERVE,
                     quote.result().limit());
             if (expected == 65_535) {
                 assertEquals(0, ledger.execute(1, recipe, 65_536, 65_536, threshold, targets, research).parallel());
                 assertEquals(ZERO, first.extracted().add(second.extracted()));
             }
-            var result = ledger.execute(1, recipe, 65_536, threshold, targets, research);
+            var result = ledger.execute(1, recipe, 65_536, 1, threshold, intake, research, StellarStarPriority.BALANCED);
             assertEquals(quote.result(), result);
             assertEquals(BigInteger.valueOf(expected == 65_536 ? 68_814 : 65_535), result.extracted());
             assertEquals(result.extracted(), first.extracted().add(second.extracted()));
             assertEquals(BigInteger.valueOf(expected), research.available());
         }
+    }
+
+    @Test
+    void intakeStopsAtReachableReserveOrOutputAndBufferMustSupportTheMinimum() {
+        var ledger = new StellarBatchLedger<String>();
+        var recipe = new StellarBatchLedger.Recipe<>(Map.of("water", ONE), Map.of("matter", ONE),
+                ONE, ONE, StellarResearchLedger.SCALE);
+        var star = new StellarReserve(BigInteger.TEN);
+        var targets = List.of(new StellarBatchLedger.Target(star, 1), new StellarBatchLedger.Target(star, 1));
+        var available = ledger.intake(recipe, 2, BigInteger.TWO, targets);
+        assertEquals(1, available.parallel());
+        assertEquals(StellarBatchLedger.Limit.RESERVE, available.limit());
+        var blocked = ledger.intake(recipe, 2, ZERO, targets);
+        assertEquals(0, blocked.parallel());
+        assertEquals(StellarBatchLedger.Limit.OUTPUT, blocked.limit());
+
+        ledger.depositEnergy(1);
+        assertEquals(StellarBatchLedger.Limit.INPUT, ledger.bufferBlock(recipe, 1));
+        ledger.depositInput("water", 2);
+        assertNull(ledger.bufferBlock(recipe, 1));
+        assertEquals(StellarBatchLedger.Limit.ENERGY, ledger.bufferBlock(recipe, 2));
+        assertEquals(ONE, star.accessible(1));
+        assertEquals(0L, ledger.sequence());
+    }
+
+    @Test
+    void minimumAdmissionReadsLiveReservesAcrossStations() {
+        var ledger = new StellarBatchLedger<String>();
+        var recipe = new StellarBatchLedger.Recipe<String>(Map.of(), Map.of("matter", ONE), ONE, ONE, ZERO);
+        var first = new StellarReserve(BigInteger.TEN);
+        var second = new StellarReserve(BigInteger.TEN);
+        var targets = List.of(new StellarBatchLedger.Target(first, 1), new StellarBatchLedger.Target(second, 1));
+        assertNull(ledger.admissionBlock(recipe, 1, VOLUME, targets));
+        assertNull(ledger.admissionBlock(recipe, 2, VOLUME, targets));
+        first.extract(1, ONE);
+        assertNull(ledger.admissionBlock(recipe, 1, VOLUME, targets));
+        assertEquals(StellarBatchLedger.Limit.RESERVE, ledger.admissionBlock(recipe, 2, VOLUME, targets));
+        second.extract(1, ONE);
+        assertEquals(StellarBatchLedger.Limit.RESERVE, ledger.admissionBlock(recipe, 1, VOLUME, targets));
+        assertEquals(StellarBatchLedger.Limit.OUTPUT, ledger.admissionBlock(recipe, 1, ZERO, targets));
+    }
+
+    @Test
+    void automaticAdmissionStopsAtFirstAffordableStar() {
+        var recipe = new StellarBatchLedger.Recipe<String>(Map.of(), Map.of("matter", ONE), ONE, ONE, ZERO);
+        var first = new StellarBatchLedger.Target(new StellarReserve(BigInteger.TEN), 1);
+        var visits = new java.util.concurrent.atomic.AtomicInteger();
+        var targets = new java.util.AbstractList<StellarBatchLedger.Target>() {
+            @Override public int size() { return StellarEvolutionRules.MAX_CONNECTIONS; }
+            @Override public StellarBatchLedger.Target get(int index) {
+                visits.incrementAndGet();
+                return first;
+            }
+        };
+
+        assertNull(new StellarBatchLedger<String>().admissionBlock(recipe, 1, VOLUME, targets));
+        assertEquals(1, visits.get());
     }
 
     @Test
