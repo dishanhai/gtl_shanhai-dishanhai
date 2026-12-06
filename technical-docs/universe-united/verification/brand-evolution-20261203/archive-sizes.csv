@@ -1,0 +1,9 @@
+side,kind,entries,raw_bytes,jar_bytes
+baseline,svg,42,452217,157751
+baseline,json,8,11706,2926
+baseline,score,0,0,0
+baseline,plate_png,0,0,0
+candidate,svg,158,1416735,518707
+candidate,json,25,79888,14749
+candidate,score,3,126549,104014
+candidate,plate_png,1,2365,2370

@@ -1,0 +1,16 @@
+version,phase,frames,fps_from_frame_median,frame_ms_p50,frame_ms_p95,memory_samples,dedicated_mib_p50,shared_mib_p50
+base,overview,169,28.89,34.610,44.061,7,662.590,56.066
+base,machine,236,40.21,24.855,30.365,7,662.590,56.066
+base,modules,48,39.76,25.103,30.049,1,662.590,56.066
+base,mounts,73,45.01,22.219,28.896,2,662.590,56.066
+base,topology,24,37.30,26.653,31.858,1,676.227,56.066
+base,memorial,245,43.61,22.933,32.168,8,696.402,56.066
+current,overview,220,44.99,22.210,33.529,8,664.305,58.066
+current,machine,380,67.49,14.805,21.411,8,664.305,58.066
+current,modules,65,52.33,19.109,25.522,1,666.305,58.066
+current,mounts,105,64.97,15.392,19.799,2,666.305,58.066
+current,topology,27,40.33,24.796,28.123,1,674.570,58.066
+current,memorial,504,87.66,11.406,16.560,8,694.750,58.066
+current,high-quality,122,56.88,17.514,26.660,3,682.379,58.066
+structured,overview,239,51.33,19.483,40.015,8,666.375,56.066
+structured,machine,387,68.67,14.562,21.992,8,666.375,56.066

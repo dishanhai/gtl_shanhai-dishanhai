@@ -1,0 +1,17 @@
+run,scene,resolution,submitted_texts,samples,mean_frame_ms,p99_frame_ms
+baseline,near,2560x1601,56,240,294.086,1329.964
+baseline,middle,2560x1601,51,240,18.453,30.908
+baseline,far,2560x1601,51,240,11.378,16.532
+baseline,jade,2560x1601,52,240,18.151,26.802
+baseline,jade-details,2560x1601,52,240,15.745,22.692
+baseline,terminal,2560x1601,53,240,21.575,37.390
+baseline,topology,2560x1601,53,240,24.905,65.700
+baseline,topology-search,2560x1601,53,240,28.750,65.700
+candidate,near,2560x1601,14,240,10.679,19.266
+candidate,middle,2560x1601,9,240,11.408,17.717
+candidate,far,2560x1601,3,240,8.729,13.525
+candidate,jade,2560x1601,9,240,12.607,38.111
+candidate,jade-details,2560x1601,9,240,11.296,19.099
+candidate,terminal,2560x1601,9,240,17.698,21.084
+candidate,topology,2560x1601,9,240,17.924,34.742
+candidate,topology-search,2560x1601,9,240,17.758,28.300

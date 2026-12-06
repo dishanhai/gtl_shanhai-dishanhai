@@ -1,0 +1,13 @@
+candidate,scene,stage,clock,samples,p50_ms,p95_ms
+previous candidate,Epic,BrandOpening.Frame,cpu_ns,345,0.631,1.067
+previous candidate,Epic,BrandOpening.Frame,gpu_ns,345,0.068,0.401
+previous candidate,Epic,FrameStartInterval,cpu_ns,1382,10.367,19.157
+previous candidate,Observatory,Observatory.Scene,cpu_ns,14,0.464,0.948
+previous candidate,Observatory,Observatory.Scene,gpu_ns,14,0.353,0.888
+previous candidate,Observatory,FrameStartInterval,cpu_ns,58,16.88,291.134
+current candidate,Epic,BrandOpening.Frame,cpu_ns,118,0.987,1.587
+current candidate,Epic,BrandOpening.Frame,gpu_ns,118,0.073,0.713
+current candidate,Epic,FrameStartInterval,cpu_ns,473,33.056,44.317
+current candidate,Observatory,Observatory.Scene,cpu_ns,12,0.544,1.565
+current candidate,Observatory,Observatory.Scene,gpu_ns,12,0.39,1.379
+current candidate,Observatory,FrameStartInterval,cpu_ns,49,33.411,418.603

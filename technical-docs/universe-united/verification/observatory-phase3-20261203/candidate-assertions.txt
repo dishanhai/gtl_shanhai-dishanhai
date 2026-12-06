@@ -1,0 +1,168 @@
+PASS production shader registered
+PASS opened from the employee terminal footer
+PASS scene clock advances in the real client
+PASS registered ambience is playing through the shared sound mixer
+PASS the cabin loop has its own active sound instance
+PASS all seven linear layer targets are backed independently
+PASS instanced structure mesh has private depth in the cabin and projector layers
+PASS plinth click selects the next target
+PASS a second forward input redirects immediately from the current blend
+PASS reverse key redirects an in-flight transition
+PASS a newly requested but invisible ring rejects hits
+PASS plinth silhouette excludes adjacent floor
+PASS plinth drag is captured through release
+PASS drag rotates without switching the target
+PASS F sets optical focus
+PASS R returns the lens and rotation to their defaults
+PASS short plinth drag remains over the clickable footprint
+PASS R during a drag never turns the release into a theme click
+PASS wheel magnifies the hovered instrument
+PASS R also resets magnification
+PASS M activates the scientific layer
+PASS interrupting modes preserves the theme and render targets
+PASS P disables projection and its picking surface
+PASS projection can be restored with the visible control
+PASS Esc restores page, reading offset and focus
+PASS leaving releases all seven GPU targets
+PASS the driver reports no retained framebuffer, color or depth name from the session
+PASS leaving releases the cached instanced mesh
+PASS can reenter with keyboard focus after disposal
+PASS Tab focuses the projector
+PASS Enter activates the focused projector
+PASS Tab reaches the mode control
+PASS Tab reaches civilizational history
+PASS Enter opens the knowledge archive from the observatory
+PASS closing the archive restores the observing session and history focus
+PASS Tab reaches the projection control after leaving the archive
+PASS Tab restores exit focus
+PASS material transition settles
+PASS material transition settles
+PASS released rotation continues with decreasing velocity
+PASS the gas giant sets its own ambience pitch
+PASS reduced motion freezes astronomy and centers parallax
+PASS history control fits body-gas
+PASS projection control fits body-gas
+PASS body-gas keeps the opaque structural layer
+PASS history control fits body-ice-giant
+PASS projection control fits body-ice-giant
+PASS body-ice-giant keeps the opaque structural layer
+PASS history control fits body-rock
+PASS projection control fits body-rock
+PASS body-rock keeps the opaque structural layer
+PASS history control fits body-frozen
+PASS projection control fits body-frozen
+PASS body-frozen keeps the opaque structural layer
+PASS history control fits body-ringed
+PASS projection control fits body-ringed
+PASS a stable visible ring accepts its own hit
+PASS body-ringed keeps the opaque structural layer
+PASS history control fits moon-before-orbit-node
+PASS projection control fits moon-before-orbit-node
+PASS moon-before-orbit-node keeps the opaque structural layer
+PASS history control fits moon-after-orbit-node
+PASS projection control fits moon-after-orbit-node
+PASS moon-after-orbit-node keeps the opaque structural layer
+PASS the visible moon remains lit on both sides of the former depth seam
+PASS history control fits body-compact-star
+PASS projection control fits body-compact-star
+PASS body-compact-star keeps the opaque structural layer
+PASS history control fits body-magnetic-star
+PASS projection control fits body-magnetic-star
+PASS body-magnetic-star keeps the opaque structural layer
+PASS history control fits body-nebula
+PASS projection control fits body-nebula
+PASS body-nebula keeps the opaque structural layer
+PASS history control fits body-megastructure
+PASS projection control fits body-megastructure
+PASS body-megastructure keeps the opaque structural layer
+PASS history control fits body-black-hole
+PASS projection control fits body-black-hole
+PASS body-black-hole keeps the opaque structural layer
+PASS history control fits body-white-hole
+PASS projection control fits body-white-hole
+PASS body-white-hole keeps the opaque structural layer
+PASS history control fits body-main-sequence
+PASS projection control fits body-main-sequence
+PASS body-main-sequence keeps the opaque structural layer
+PASS history control fits body-red-supergiant
+PASS projection control fits body-red-supergiant
+PASS body-red-supergiant keeps the opaque structural layer
+PASS history control fits body-blue-supergiant
+PASS projection control fits body-blue-supergiant
+PASS body-blue-supergiant keeps the opaque structural layer
+PASS history control fits body-terrestrial
+PASS projection control fits body-terrestrial
+PASS body-terrestrial keeps the opaque structural layer
+PASS repeated projector operation reveals the compiled broadcast inline
+PASS history control fits magnetic-star-focused
+PASS projection control fits magnetic-star-focused
+PASS magnetic-star-focused keeps the opaque structural layer
+PASS history control fits mode-natural
+PASS projection control fits mode-natural
+PASS mode-natural keeps the opaque structural layer
+PASS history control fits mode-science
+PASS projection control fits mode-science
+PASS mode-science keeps the opaque structural layer
+PASS science exposes the calibrated main-sequence model at reduced motion
+PASS science uses the white main-sequence spectrum and loads the independent stellar radius profiles
+PASS history control fits mode-science-portrait
+PASS projection control fits mode-science-portrait
+PASS mode-science-portrait keeps the opaque structural layer
+PASS history control fits mode-science-compact
+PASS projection control fits mode-science-compact
+PASS mode-science-compact keeps the opaque structural layer
+PASS history control fits mode-science-ultrawide
+PASS projection control fits mode-science-ultrawide
+PASS mode-science-ultrawide keeps the opaque structural layer
+PASS history control fits mode-immersive
+PASS projection control fits mode-immersive
+PASS mode-immersive keeps the opaque structural layer
+PASS deep immersion suppresses projection and chrome
+PASS history control fits quality-low
+PASS projection control fits quality-low
+PASS quality-low keeps the opaque structural layer
+PASS history control fits quality-medium
+PASS projection control fits quality-medium
+PASS quality-medium keeps the opaque structural layer
+PASS history control fits quality-high
+PASS projection control fits quality-high
+PASS quality-high keeps the opaque structural layer
+PASS history control fits quality-max
+PASS projection control fits quality-max
+PASS quality-max keeps the opaque structural layer
+PASS history control fits portrait-720x960-scale3
+PASS projection control fits portrait-720x960-scale3
+PASS portrait-720x960-scale3 keeps the opaque structural layer
+PASS history control fits wide-2560x1080-scale3
+PASS projection control fits wide-2560x1080-scale3
+PASS wide-2560x1080-scale3 keeps the opaque structural layer
+PASS history control fits ultrawide-3440x1440-scale3
+PASS projection control fits ultrawide-3440x1440-scale3
+PASS ultrawide-3440x1440-scale3 keeps the opaque structural layer
+PASS history control fits 4k-3840x2160-scale4
+PASS projection control fits 4k-3840x2160-scale4
+PASS 4k-3840x2160-scale4 keeps the opaque structural layer
+PASS history control fits compact-854x480-scale2
+PASS projection control fits compact-854x480-scale2
+PASS compact-854x480-scale2 keeps the opaque structural layer
+PASS keyboard projector focus remains registered before mouse inspection
+PASS history control fits planet-inspection
+PASS projection control fits planet-inspection
+PASS pointer inspection takes precedence over keyboard projector focus
+PASS planet-inspection keeps the opaque structural layer
+PASS emblem tap 1
+PASS emblem tap 2
+PASS emblem tap 3
+PASS emblem tap 4
+PASS emblem tap 5
+PASS five taps reveal the compiled emblem hint inline
+PASS free viewing fades controls and emits the rest observation once
+PASS rest hint is inline and the projector enters its low-output state
+PASS keyboard activity restores controls
+PASS resized the physical game window
+PASS physical fullscreen toggle preserves the viewing session
+PASS resource reload restored the production shader
+PASS the scene stays open through resource reload
+PASS physical per-monitor DPI changes from 1.5 to 1 while the session stays open
+PASS live UI resolves and draws en_us
+PASS live UI resolves and draws zh_tw

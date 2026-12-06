@@ -1,0 +1,14 @@
+source,metric,unit,baseline,current
+ModernFix,game_start,seconds,126.742,90.244
+ModernFix,game_start_and_open_world,seconds,174.95172,146.25137
+GTSH,startup_elapsed,seconds,74.391,49.075
+GTSH,world_elapsed,seconds,79.720,75.587
+GTSH,startup_process_cpu,seconds,466.703,370.734
+GTSH,world_process_cpu,seconds,463.063,456.609
+GTSH,startup_observed_heap_peak,bytes,3724731536,4399505248
+GTSH,world_observed_heap_peak,bytes,5924878936,5693784488
+GTSH,startup_gc_count,count,81,72
+GTSH,world_gc_count,count,97,98
+GTSH,startup_gc_time,milliseconds,1386,1113
+GTSH,world_gc_time,milliseconds,2276,2396
+GTSH,world_report_outcome,state,cancelled,ready

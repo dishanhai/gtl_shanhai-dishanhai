@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星火徽记视觉对照</title>
+<style>
+  :root { color-scheme: dark; background:#090908; color:#efe4cf; font:16px "Microsoft YaHei", system-ui, sans-serif; }
+  body { margin:0; padding:clamp(14px, 3.5vw, 42px); }
+  main { max-width:1280px; margin:auto; }
+  header { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+  h1 { font-size:1.45rem; margin:0 0 12px; font-weight:600; }
+  label { display:inline-flex; gap:8px; align-items:center; }
+  select { font:inherit; background:#1f1a11; color:inherit; border:1px solid #766046; padding:6px; }
+  input[type=range] { width:min(44vw, 390px); accent-color:#d6a250; }
+  :focus-visible { outline:2px solid #f5cc79; outline-offset:3px; }
+  p { font-size:.9rem; color:#c2ad8f; }
+  .display { position:relative; background:#030302; aspect-ratio: 8 / 5; border:1px solid #3e3220; overflow:hidden; }
+  .display img { position:absolute; display:block; inset:0; height:100%; width:100%; object-fit:contain; }
+  .display.sheet { aspect-ratio:auto; }
+  .display.sheet img { position:relative; height:auto; }
+  #candidate { clip-path:inset(0 0 0 var(--split, 50%)); }
+  #divider { position:absolute; height:100%; top:0; left:var(--split, 50%); border-left:1px solid #eec782; pointer-events:none; }
+  [hidden] { display:none !important; }
+</style>
+<body>
+<main>
+  <header>
+    <h1>星火徽记视觉对照</h1>
+    <label>视图
+      <select id="mode">
+        <option value="split">拖动分割线</option>
+        <option value="side-by-side">并排</option>
+        <option value="rework-comparison">第一次重绘与修订</option>
+        <option value="reference-overlay">等权透明叠加</option>
+        <option value="reference-outline">轮廓</option>
+        <option value="reference-luma-delta">亮度差</option>
+        <option value="geometry">主体几何</option>
+        <option value="negative-space">负空间</option>
+        <option value="density">密度</option>
+        <option value="facets">切面</option>
+        <option value="energy">内部能量</option>
+        <option value="fibers">纤维</option>
+        <option value="diamonds">菱形节点</option>
+        <option value="core">中央核心</option>
+        <option value="dust">星尘和喷流</option>
+        <option value="constellation">星图</option>
+        <option value="bloom-off">关闭 Bloom</option>
+        <option value="bloom">Bloom 光场</option>
+        <option value="final">最终合成</option>
+        <option value="layers">所有渲染层</option>
+        <option value="quality">画质对照</option>
+      </select>
+    </label>
+  </header>
+  <p id="caption">左侧为原图，右侧为重构结果。字幕、FPS 和黑边区域已从原图遮罩。</p>
+  <label id="slider">分割位置
+    <input type="range" id="split" min="0" max="100" value="50">
+    <output id="percent" for="split">50%</output>
+  </label>
+  <div class="display" id="display">
+    <img id="frame" src="reference-masked.png" alt="原图，已遮罩字幕、FPS 和黑边">
+    <img id="candidate" src="final.png" alt="重构结果">
+    <div id="divider" aria-hidden="true"></div>
+  </div>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const mode = byId('mode'), display = byId('display'), split = byId('split');
+  const frame = byId('frame'), caption = byId('caption');
+  const captions = {
+    split: '左侧为原图，右侧为重构结果。字幕、FPS 和黑边区域已从原图遮罩。',
+    'side-by-side': '从左到右依次为原图、改动前、重构结果。',
+    'rework-comparison': '从左到右依次为原图、第一次程序化重绘、依据原图分层重构的结果。',
+    'reference-outline': '蓝色为原图暖色轮廓，金色为重构暖色轮廓，浅色为重合位置。',
+    'reference-luma-delta': '橙色表示重构更亮，蓝色表示原图更亮。',
+    'reference-overlay': '两张画面按中心及纵轴尺度对齐，透明叠加各占 50%。'
+  };
+  split.addEventListener('input', () => {
+    const position = split.value + '%';
+    display.style.setProperty('--split', position);
+    byId('percent').value = position;
+  });
+  mode.addEventListener('change', () => {
+    const view = mode.value;
+    const divided = view === 'split';
+    const label = mode.selectedOptions[0].text;
+    frame.src = (divided ? 'reference-masked' : view) + '.png';
+    frame.alt = divided ? '原图，已遮罩字幕、FPS 和黑边' : label;
+    caption.textContent = captions[view] || label;
+    for (const id of ['divider', 'slider', 'candidate']) byId(id).hidden = !divided;
+    display.classList.toggle('sheet', ['side-by-side', 'rework-comparison', 'layers', 'quality'].includes(view));
+  });
+</script>
+</body>
+</html>

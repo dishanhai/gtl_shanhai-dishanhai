@@ -1,0 +1,11 @@
+GPU=NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2
+OpenGL=3.3.0 NVIDIA 621.24
+field_of_view_degrees=40
+camera_pitch_degrees=25
+camera_yaw_degrees=21
+mid_distance=3.95
+scene_tick=171.0
+ring_tick=50.0
+exposure=1.0
+material_tier=4
+source=current built renderer

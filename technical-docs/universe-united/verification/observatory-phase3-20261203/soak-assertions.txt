@@ -1,0 +1,26 @@
+PASS production shader registered
+PASS opened from the employee terminal footer
+PASS resource reload completed before the soak
+PASS observing stayed open for a continuous two-minute soak after reload
+PASS the long hold preserves all framebuffer and texture names
+PASS the score remains active after the scheduled track change
+PASS the track boundary starts the alternate score while fading the outgoing track
+PASS driver resources released after repeated session 0
+PASS reopened observing session 1
+PASS driver resources released after repeated session 1
+PASS reopened observing session 2
+PASS driver resources released after repeated session 2
+PASS reopened observing session 3
+PASS driver resources released after repeated session 3
+PASS reopened observing session 4
+PASS driver resources released after repeated session 4
+PASS reopened observing session 5
+PASS driver resources released after repeated session 5
+PASS reopened observing session 6
+PASS driver resources released after repeated session 6
+PASS reopened observing session 7
+PASS driver resources released after repeated session 7
+PASS reopened observing session 8
+PASS driver resources released after repeated session 8
+PASS final entry reopens the facility after eight disposal cycles
+FAIL stage=13 Error: return restores the rebuilt entry after resizing, fullscreen and shader reload

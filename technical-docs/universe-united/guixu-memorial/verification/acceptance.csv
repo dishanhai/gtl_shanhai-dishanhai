@@ -1,0 +1,72 @@
+local_time,result,check
+07:56:21,pass,opened engineering history in UKN
+07:56:23,pass,opened memorial using the authored UKN control
+07:56:23,pass,the authored 28.4-second cue attached to an active non-looping Forge source
+07:56:23,pass,the active archive suppressed a vanilla music start
+07:56:23,pass,read all committed rows and the archive receipt over Forge
+07:56:23,pass,three columns at wide GUI scale
+07:56:23,pass,visit presents the cover before reading
+07:56:24,pass,idle frames reused the bounded page layout (26 lines)
+07:56:24,pass,PageDown scrolls the document
+07:56:24,pass,"history restored chapter, page and reading position"
+07:56:24,pass,Tab and Shift+Tab change and restore focus
+07:56:25,pass,event filter selected a persisted event category
+07:56:25,pass,event filter returned to the complete timeline
+07:56:25,pass,keyboard expanded a verified timeline row
+07:56:25,pass,keyboard opened evidence for the focused row
+07:56:25,pass,closing evidence restored the source action and reading position
+07:56:28,pass,traversed all 417 pages with bounded layout and navigation caches
+07:56:28,pass,GUI resize switched to the reader layout without replaying the opening
+07:56:28,pass,narrow contents drawer opened
+07:56:29,pass,arrow and Enter select a chapter and close the drawer
+07:56:29,pass,the wheel zoomed inside the map
+07:56:29,pass,map reset restored the original zoom
+07:56:29,pass,Escape closes the map before leaving
+07:56:30,pass,reader mode hides the spatial layout
+07:56:30,pass,archive backdrop can be disabled independently
+07:56:30,pass,archive text size setting applies
+07:56:30,pass,immersive layout preserved the existing visit
+07:56:30,pass,enabled high contrast and reduced motion through the shared preferences
+07:56:30,pass,"chapter, evidence, layout and display changes retained the original source"
+07:56:30,pass,high contrast reached the live reader
+07:56:30,pass,one source remained before the Minecraft fullscreen switch
+07:56:31,pass,the Minecraft window switched fullscreen state
+07:56:31,pass,fullscreen preserved the attached source and visit
+07:56:31,pass,restored the original Minecraft fullscreen state
+07:56:31,pass,returning from fullscreen preserved the attached source
+07:56:51,pass,the original score played to completion once and left the open archive silent (28515 ms)
+07:56:53,pass,waiting after completion did not start another score
+07:56:53,pass,reopened the authored UKN archive entry
+07:56:53,pass,a new UKN visit started a fresh audio source
+07:56:53,pass,mute immediately cancelled the source and preserved the silent archive visit
+07:56:54,pass,unmuting did not restart the consumed cue
+07:56:54,pass,reopened the authored UKN archive entry
+07:56:54,pass,the fade test began with the original cue audible
+07:56:54,pass,leaving started a fade and held the background music slot
+07:56:55,pass,exit lowered the channel gain and released its focus after 501 ms
+07:56:56,pass,the faded channel was removed by the sound engine
+07:56:56,pass,reopened the authored UKN archive entry
+07:56:56,pass,the rapid reopen test began with one active source
+07:56:56,pass,reopened the authored UKN archive entry
+07:56:56,pass,same-tick reentry cancelled the outgoing source
+07:56:57,pass,rapid reentry retained only the new active source
+07:56:58,pass,the final visit released all audio ownership
+07:56:58,pass,returned to original knowledge reader and focus
+07:56:58,pass,returned to the knowledge reading anchor after resize
+07:57:01,pass,located the real terminal fixture: block.gt_shanhai.guixu_vision_core
+07:57:03,pass,found the Guixu workbench in ModularUIGuiContainer
+07:57:04,pass,opened the Guixu overview
+07:57:05,pass,terminal uses the same native reader
+07:57:05,pass,the authored 28.4-second cue attached to an active non-looping Forge source
+07:57:05,pass,the active archive suppressed a vanilla music start
+07:57:05,pass,terminal reads the same committed volume
+07:57:05,pass,reduced motion skips the fresh opening
+07:57:05,pass,another visit offered the saved reading position
+07:57:05,pass,continue reading restored the last chapter
+07:57:05,pass,static preview can be opened explicitly
+07:57:05,pass,returned to the same machine menu and selected terminal
+07:57:05,pass,closing released page and archive data
+07:57:05,pass,visit left host state intact and released audio focus
+07:57:05,status,SOAK START
+07:57:46,pass,"20 repeated 10,000-row visits returned to the same terminal and released their source data"
+07:57:46,status,COMPLETE

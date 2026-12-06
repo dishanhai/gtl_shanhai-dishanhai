@@ -1,0 +1,2 @@
+1440x900 scale=2 inactiveLimit=0 focused=0
+COMPLETE

@@ -1,0 +1,11 @@
+side,scope,stage,clock,samples,p50_ms,p95_ms,observed_attachments_bytes
+baseline,Observatory,FrameStartInterval,cpu_ns,15,47.688,475.765,0
+baseline,Observatory,RenderTick,cpu_ns,15,23.574,107.515,0
+candidate,Observatory,FrameStartInterval,cpu_ns,57,16.613,279.86,20635416
+candidate,Observatory,RenderTick,cpu_ns,57,14.085,25.26,20635416
+candidate,Observatory,Observatory.Scene,cpu_ns,14,0.464,0.679,20635416
+candidate,Observatory,Observatory.Scene,gpu_ns,14,0.353,0.636,20635416
+candidate,Epic,FrameStartInterval,cpu_ns,1362,10.318,19.027,20635416
+candidate,Epic,RenderTick,cpu_ns,1362,8.527,12.941,20635416
+candidate,Epic,BrandOpening.Frame,cpu_ns,340,0.631,1.066,20635416
+candidate,Epic,BrandOpening.Frame,gpu_ns,340,0.068,0.383,20635416

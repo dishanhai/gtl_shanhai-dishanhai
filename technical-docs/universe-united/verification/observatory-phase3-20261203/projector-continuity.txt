@@ -1,0 +1,1 @@
+ringed, 1440x900, 0.002 radians, pixels with channel delta > .05: continuous=83, wrapped=83

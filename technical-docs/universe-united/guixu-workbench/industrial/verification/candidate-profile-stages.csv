@@ -1,0 +1,11 @@
+stage,cpu_samples,cpu_p50_ms,cpu_p95_ms,gpu_samples,gpu_p50_ms,gpu_p95_ms
+GuixuMonitor.Geometry,881,0.02770,0.13160,880,0.00410,2.65626
+GuixuMonitor.Layout,69,0.07100,0.13130,0,,
+GuixuMonitor.Readings,882,0.00130,0.08980,0,,
+GuixuMonitor.Text,881,0.04490,0.09500,880,0.00102,0.00205
+GuixuTerminal.Background,169,0.37870,0.58030,168,0.07987,0.08090
+GuixuTerminal.HeaderText,169,0.04790,0.08190,0,,
+GuixuTerminal.SlotSkin,6929,0.00430,0.00780,0,,
+GuixuTerminal.Topology,169,0.57580,0.84880,168,1.76640,4.25574
+GuixuTerminal.TrayMotion,169,0.00140,0.00500,0,,
+GuixuTerminal.WidgetBackgrounds,169,1.46880,2.29860,0,,

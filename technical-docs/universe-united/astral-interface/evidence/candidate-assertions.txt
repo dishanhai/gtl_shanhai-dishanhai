@@ -1,0 +1,76 @@
+[01:09:29] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS open knowledge archive
+[01:09:31] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS native knowledge archive
+[01:09:36] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS civilization-archive-1920x1080-s3 preserves render target
+[01:09:36] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS native brand atlas
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-1280x720-s2 preserves render target
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-1280x720-s2 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-1280x720-s2 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-1280x720-s2 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-1280x720-s2 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-3440x1440-s3 preserves render target
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-3440x1440-s3 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-3440x1440-s3 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-3440x1440-s3 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-3440x1440-s3 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-3840x2160-s4 preserves render target
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-3840x2160-s4 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-3840x2160-s4 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-3840x2160-s4 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-3840x2160-s4 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-compact-720x420-s3 preserves render target
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-compact-720x420-s3 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-compact-720x420-s3 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-compact-720x420-s3 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-static-low-1280x720-s2 preserves render target
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-static-low-1280x720-s2 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-static-low-1280x720-s2 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-static-low-1280x720-s2 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-static-low-1280x720-s2 footer fits
+[01:09:43] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS keyboard enters Guixu branch
+[01:09:44] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-horizon-1280x720-s2 preserves render target
+[01:09:44] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-horizon-1280x720-s2 footer fits
+[01:09:44] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-horizon-1280x720-s2 footer fits
+[01:09:44] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-horizon-1280x720-s2 footer fits
+[01:09:44] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-horizon-1280x720-s2 footer fits
+[01:09:44] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS Escape returns to group atlas
+[01:10:07] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS resource reload retains the atlas
+[01:10:07] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-reload-1280x720-s2 preserves render target
+[01:10:07] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-reload-1280x720-s2 footer fits
+[01:10:07] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-reload-1280x720-s2 footer fits
+[01:10:07] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-reload-1280x720-s2 footer fits
+[01:10:07] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS atlas-reload-1280x720-s2 footer fits
+[01:10:07] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS open knowledge graph
+[01:10:09] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS native knowledge graph
+[01:10:14] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS knowledge-graph-2560x1440-s3 preserves render target
+[01:10:15] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS native personnel terminal
+[01:10:15] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS personnel-1280x720-s2 preserves render target
+[01:10:17] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS native observatory host
+[01:10:17] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS observatory-1920x1080-s3 preserves render target
+[01:10:19] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS native memorial reader
+[01:10:19] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS guixu-memorial-1920x1080-s3 preserves render target
+[01:10:19] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS guixu-optics-black preserves render target
+[01:10:19] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS guixu-optics-white preserves render target
+[01:10:19] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS guixu-optics-cover preserves render target
+[01:10:19] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS native civilization opening
+[01:10:20] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS opening-1 preserves render target
+[01:10:20] [INFO] zz_astral_interface.js#191: [ASTRAL-INTERFACE] FILM act=1 playback_ms=779
+[01:10:22] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS opening-2 preserves render target
+[01:10:22] [INFO] zz_astral_interface.js#191: [ASTRAL-INTERFACE] FILM act=2 playback_ms=2535
+[01:10:24] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS opening-3 preserves render target
+[01:10:24] [INFO] zz_astral_interface.js#191: [ASTRAL-INTERFACE] FILM act=3 playback_ms=5033
+[01:10:27] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS opening-4 preserves render target
+[01:10:27] [INFO] zz_astral_interface.js#191: [ASTRAL-INTERFACE] FILM act=4 playback_ms=7436
+[01:10:29] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS opening-5 preserves render target
+[01:10:29] [INFO] zz_astral_interface.js#191: [ASTRAL-INTERFACE] FILM act=5 playback_ms=9436
+[01:10:31] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS opening-6 preserves render target
+[01:10:31] [INFO] zz_astral_interface.js#191: [ASTRAL-INTERFACE] FILM act=6 playback_ms=11336
+[01:10:33] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS opening-7 preserves render target
+[01:10:33] [INFO] zz_astral_interface.js#191: [ASTRAL-INTERFACE] FILM act=7 playback_ms=13533
+[01:10:34] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS opening-8 preserves render target
+[01:10:34] [INFO] zz_astral_interface.js#191: [ASTRAL-INTERFACE] FILM act=8 playback_ms=15134
+[01:10:35] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS captured all eight opening acts
+[01:10:36] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS opening can replay
+[01:10:36] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS keyboard skips an active opening
+[01:10:37] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS interrupted opening restores atlas
+[01:10:38] [INFO] zz_astral_interface.js#40: [ASTRAL-INTERFACE] PASS reduced motion restores atlas promptly
+[01:10:38] [INFO] zz_astral_interface.js#216: [ASTRAL-INTERFACE] COMPLETE

@@ -1,0 +1,7 @@
+PASS production shader registered
+PASS opened from the employee terminal footer
+PASS resource reload completed before restoring focus
+PASS return restores the rebuilt entry after resizing, fullscreen and shader reload
+PASS leaving restores the employee terminal soundscape
+PASS outgoing observatory ambience fades toward silence
+COMPLETE

@@ -1,0 +1,13 @@
+candidate,entry,bytes,archive_bytes
+opening baseline,assets/gt_shanhai/branding/cosmos_union/full_collection.svg,42942,12804
+opening baseline,assets/gt_shanhai/text_binary/markdown.bin,705328,209748
+opening baseline,assets/gt_shanhai/text_binary/catalog.bin,525971,408965
+opening baseline,whole JAR,37277583,37277583
+review candidate,assets/gt_shanhai/branding/cosmos_union/full_collection.svg,43486,12909
+review candidate,assets/gt_shanhai/branding/cosmos_union/collections/departments.svg,28248,9116
+review candidate,assets/gt_shanhai/branding/cosmos_union/collections/guixu.svg,11439,3736
+review candidate,assets/gt_shanhai/branding/cosmos_union/collections/imagination_technology.svg,14704,4753
+review candidate,assets/gt_shanhai/branding/cosmos_union/collections/stellar_engineering.svg,15402,5799
+review candidate,assets/gt_shanhai/text_binary/markdown.bin,709494,211111
+review candidate,assets/gt_shanhai/text_binary/catalog.bin,525971,408965
+review candidate,whole JAR,37343173,37343173

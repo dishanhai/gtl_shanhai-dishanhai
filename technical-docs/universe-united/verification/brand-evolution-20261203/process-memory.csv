@@ -1,0 +1,7 @@
+side,scope,metric,samples,median_bytes,max_bytes
+baseline,Observatory,working_set_bytes,7,9069162496,9084997632
+baseline,Observatory,private_bytes,7,11253739520,11402846208
+candidate,Observatory,working_set_bytes,6,9085925376,9118179328
+candidate,Observatory,private_bytes,6,11366475776,11921477632
+candidate,Epic,working_set_bytes,39,9164935168,9193504768
+candidate,Epic,private_bytes,39,12230934528,12257349632

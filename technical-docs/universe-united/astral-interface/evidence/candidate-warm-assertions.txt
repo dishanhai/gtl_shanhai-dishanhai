@@ -1,0 +1,28 @@
+[01:15:35] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS open knowledge archive
+[01:15:51] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS native knowledge archive
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS native atlas controls
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-hover preserves render target
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-hover footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-hover footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-hover footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-hover footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS pointer press is accepted inside button bounds
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS release outside cancels the press
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-pressed preserves render target
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-pressed footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-pressed footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-pressed footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-pressed footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS release inside opens the wall once
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-wall preserves render target
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-wall footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-wall footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-wall footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-wall footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-high-contrast preserves render target
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-high-contrast footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-high-contrast footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-high-contrast footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS atlas-high-contrast footer fits
+[01:16:08] [INFO] zz_astral_interface.js#42: [ASTRAL-INTERFACE] PASS high contrast releases the sky surface
+[01:16:08] [INFO] zz_astral_interface.js#62: [ASTRAL-INTERFACE] COMPLETE warm archive profile and controls
