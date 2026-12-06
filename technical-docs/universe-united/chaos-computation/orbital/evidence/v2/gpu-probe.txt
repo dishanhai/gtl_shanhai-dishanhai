@@ -1,0 +1,12 @@
+[LWJGL] [ThreadLocalUtil] Unsupported JNI version detected, this may result in a crash. Please inform LWJGL developers.
+2026-12-05 02:07:43,337 main WARN Advanced terminal features are not available in this environment
+NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2 / 3.3.0 NVIDIA 621.24
+GPU TEXTURE UPLOAD PASSED: non-default pixel strides, skips and unpack buffer restored
+HDR PEAK 2.4707
+HDR PEAK 2.4707
+SCENE clusters=30 branches=72 galaxies=156 stars=4888 web=1152 RGBA8=1048576 R8=4096
+HDR PEAK 0.9375
+OFFSCREEN detail=0 GPU P95/P99=0.376/0.378 ms CPU P95/P99=0.500/0.788 ms
+OFFSCREEN detail=3 GPU P95/P99=0.208/0.211 ms CPU P95/P99=0.563/1.397 ms
+GPU OFFSCREEN PASSED: production shaders, fixed frame and clock wrap, camera angles, interior, foreground depth
+TOPOLOGY powered nodes=0/8 powered shells=0/24

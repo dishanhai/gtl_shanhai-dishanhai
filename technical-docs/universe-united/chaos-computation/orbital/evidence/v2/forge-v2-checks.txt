@@ -1,0 +1,98 @@
+[02:05:10] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen state-dormant fbo=11
+[02:05:11] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured isometric 42 dormant
+[02:05:12] [Server thread/INFO] [KubeJS Server/]: zz_chaos_fixture_upgrade.js#12: [CHAOS-FX] matched world migration attempted=1301 changed=1301
+[02:05:20] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] current blueprint verification command=1
+[02:05:32] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state dormant stage=0
+[02:05:37] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] capture accepted=34
+[02:05:38] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state initializing stage=1
+[02:05:38] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS server phase 1 since=1260120 extracted=0
+[02:05:38] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen state-initializing fbo=11
+[02:05:39] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state confinement stage=2
+[02:05:39] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS server phase 2 since=1260140 extracted=0
+[02:05:39] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen state-confinement fbo=11
+[02:05:40] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state extraction stage=3
+[02:05:40] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS server phase 3 since=1260160 extracted=6
+[02:05:40] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen state-extraction fbo=11
+[02:05:41] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state dyson_sync stage=4
+[02:05:41] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS server phase 4 since=1260180 extracted=6
+[02:05:41] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen state-dyson_sync fbo=11
+[02:05:42] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state causal_sync stage=5
+[02:05:42] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS server phase 5 since=1260200 extracted=6
+[02:05:42] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen state-causal_sync fbo=11
+[02:05:43] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state computation_sync stage=6
+[02:05:43] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS server phase 6 since=1260220 extracted=6
+[02:05:43] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen state-computation_sync fbo=11
+[02:05:44] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state expansion_sync stage=7
+[02:05:44] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS server phase 7 since=1260240 extracted=6
+[02:05:44] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen state-expansion_sync fbo=11
+[02:05:45] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state cluster_sync stage=8
+[02:05:45] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS server phase 8 since=1260260 extracted=6
+[02:05:45] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen state-cluster_sync fbo=11
+[02:05:46] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state limit stage=8
+[02:05:46] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS running reached after 160 server ticks with loaded modules and tracked capture sector
+[02:05:51] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen running-isometric fbo=11
+[02:05:52] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state stable stage=8
+[02:05:52] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen state-stable fbo=11
+[02:05:52] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#122: [CHAOS-FX] day receipt state=stable load=59 dayTime=6000
+[02:05:52] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen running-day fbo=11
+[02:05:52] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen running-day-bloom-on fbo=11
+[02:05:52] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen running-day-bloom-off fbo=11
+[02:05:54] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state limit stage=8
+[02:05:56] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen front fbo=11
+[02:05:56] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured front 42 limit
+[02:06:00] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen side fbo=11
+[02:06:00] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured side 42 limit
+[02:06:03] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen top fbo=11
+[02:06:03] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured top 42 limit
+[02:06:07] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen boundary fbo=11
+[02:06:07] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 42 limit
+[02:06:07] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 45 limit
+[02:06:07] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 50 limit
+[02:06:08] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 55 limit
+[02:06:08] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 60 limit
+[02:06:08] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 65 limit
+[02:06:08] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 70 limit
+[02:06:09] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 75 limit
+[02:06:09] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 80 limit
+[02:06:09] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 85 limit
+[02:06:09] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 90 limit
+[02:06:10] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 95 limit
+[02:06:10] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured boundary 100 limit
+[02:06:11] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen boundary-fov-43 fbo=11
+[02:06:11] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen boundary-fov-100 fbo=11
+[02:06:11] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen boundary-very-low fbo=11
+[02:06:11] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen boundary-disabled fbo=11
+[02:06:15] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen inside fbo=11
+[02:06:15] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured inside 42 limit
+[02:06:15] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen inside-bloom-on fbo=11
+[02:06:15] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen inside-bloom-off fbo=11
+[02:06:16] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state high stage=8
+[02:06:17] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state stable stage=8
+[02:06:18] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state high stage=8
+[02:06:18] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen capture fbo=11
+[02:06:18] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured capture 42 high
+[02:06:19] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state stable stage=8
+[02:06:20] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state high stage=8
+[02:06:21] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state stable stage=8
+[02:06:22] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state high stage=8
+[02:06:22] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen dyson fbo=11
+[02:06:22] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured dyson 42 high
+[02:06:23] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state stable stage=8
+[02:06:26] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen compute fbo=11
+[02:06:26] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured compute 42 stable
+[02:06:30] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen far fbo=11
+[02:06:30] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#130: [CHAOS-FX] captured far 42 stable
+[02:06:30] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen far-midnight fbo=11
+[02:06:32] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state fault stage=8
+[02:06:33] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS missing +X extractor isolated source and all active flows
+[02:06:36] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] end extracted=38 faultState=fault completed=116
+[02:06:43] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state stable stage=8
+[02:06:43] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS repaired extractor and recertified without repeating commissioning
+[02:06:44] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state protected stage=8
+[02:06:44] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS insufficient energy entered protection
+[02:06:45] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#57: [CHAOS-FX] offscreen protected fbo=11
+[02:06:48] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] state stable stage=8
+[02:06:48] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] PASS resumed after protection
+[02:06:48] [Server thread/INFO] [KubeJS Server/]: zz_chaos_effects.js#43: [CHAOS-FX] SERVER COMPLETE
+[02:07:12] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#178: [CHAOS-FX] resource reload complete
+[02:07:12] [Render thread/INFO] [KubeJS Client/]: zz_chaos_effects.js#181: [CHAOS-FX] COMPLETE
