@@ -283,4 +283,3 @@ if __name__=="__main__":
     p.add_argument("--profile",action="store_true",help="run warmed SHDT without recapturing the individual devices")
     p.add_argument("--acceptance", action="store_true", help="also capture effects and SHDT timing")
     run(p.parse_args())
-

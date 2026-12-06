@@ -71,4 +71,3 @@ def builder_properties(world, pos):
     if key == "extractor":
         return {"facing": effective_extractor(world, pos, facing)}
     return {}
-

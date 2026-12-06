@@ -75,4 +75,3 @@ python -B tools/chaos/orbital_material_review.py --before build/chaos-material-r
 ## 待验收
 
 本轮的 Builder 显示问题已在后续版本经资源包管理器复验。[Builder 实测](state/README.md)
-

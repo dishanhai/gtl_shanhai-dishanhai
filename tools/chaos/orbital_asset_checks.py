@@ -314,4 +314,3 @@ if __name__ == "__main__":
     parser.add_argument("assets", type=Path)
     args = parser.parse_args()
     print(json.dumps(validate(args.assets), indent=2))
-

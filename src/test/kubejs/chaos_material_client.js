@@ -37,4 +37,3 @@
         if (name === 'active-far') farActiveAt = ticks
     })
 })()
-

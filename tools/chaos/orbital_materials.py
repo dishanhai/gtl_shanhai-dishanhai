@@ -470,4 +470,3 @@ def draw(key, family, color, face):
     if key in DUCTS:
         return duct(key, "rail_u")
     return structure(key) if key in STRUCTURE else device(key, face)
-
