@@ -146,10 +146,6 @@ public final class StarLifterTooltip {
             if (!stack.isEmpty() && tooltip.owner != null) tooltip.foreign = true;
             return;
         }
-        if (!wantsDossier(stack)) {
-            tooltip.hide();
-            return;
-        }
         var screen = Minecraft.getInstance().screen;
         boolean gathered = tooltip.gatheredStack == stack;
         boolean nativeContent = gathered && tooltip.gatheredHasComponent || stack.hasCustomHoverName()
@@ -160,7 +156,7 @@ public final class StarLifterTooltip {
                 || ShanhaiUiClientConfig.tooltipDensity() != TooltipTypes.Density.ENGINEERING
                 || event.getScreenWidth() < VIEW_MIN_WIDTH
                 || event.getScreenHeight() < VIEW_MIN_HEIGHT || !tooltip.art.ready()) {
-            tooltip.hide();
+            tooltip.foreign = true;
             return;
         }
         try (var measurement = StarLifterProfile.begin("StarLifterTooltip", true)) {
@@ -177,12 +173,6 @@ public final class StarLifterTooltip {
 
     public static boolean hasDossier(ItemStack stack) { return profile(stack) != null; }
 
-    public static boolean wantsDossier(ItemStack stack) {
-        var profile = profile(stack);
-        return profile != null && (profile == StarLifterTooltipProfile.CONTROLLER
-                || SeriesTooltipInput.details() || SeriesTooltipInput.topology());
-    }
-
     private static StarLifterTooltipProfile profile(ItemStack stack) {
         return stack.isEmpty() ? null : StarLifterTooltipProfile.find(ForgeRegistries.ITEMS.getKey(stack.getItem()));
     }
@@ -190,7 +180,9 @@ public final class StarLifterTooltip {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void nativeContent(RenderTooltipEvent.GatherComponents event) {
         var stack = event.getItemStack();
-        if (!wantsDossier(stack)) return;
+        var profile = profile(stack);
+        if (profile == null) return;
+        boolean terminal = profile == StarLifterTooltipProfile.TERMINAL;
         var tooltip = TOOLTIP;
         tooltip.gatheredStack = stack;
         tooltip.gatheredHasComponent = false;
@@ -209,7 +201,14 @@ public final class StarLifterTooltip {
                 tooltip.gatheredHasComponent = true;
                 return;
             }
-            if (i == 0 || owned(text)) continue;
+            if (i == 0) continue;
+            if (text instanceof Component line && line.getContents() instanceof TranslatableContents localized
+                    && localized.getKey().equals("gt_shanhai.brand.affiliation")
+                    && Arrays.asList(localized.getArgs()).contains(BrandRegistry.STELLAR.getCode())) {
+                if (terminal) tooltip.gatheredFooter.add(terminalAffiliation().withStyle(line.getStyle()));
+                continue;
+            }
+            if (owned(text)) continue;
             String visible = ChatFormatting.stripFormatting(text.getString());
             if (visible == null || visible.isBlank() || visible.equals(SourceMod.NAME)) continue;
             if (visible.equals(DShanhaiAttributionAPI.addedText())) {
@@ -226,10 +225,8 @@ public final class StarLifterTooltip {
         if (text instanceof Component component && component.getContents() instanceof TranslatableContents localized) {
             String key = localized.getKey();
             if (key.startsWith("gt_shanhai.star_lifter.") || key.startsWith("block.gt_shanhai.star_lifter_")
-                    || key.startsWith("gt_shanhai.engineering.") || key.equals("gt_shanhai.uuhi.signature")) return true;
-            if (key.equals("gt_shanhai.brand.affiliation")) {
-                return java.util.Arrays.asList(localized.getArgs()).contains(BrandRegistry.STELLAR.getCode());
-            }
+                    || key.startsWith("gt_shanhai.engineering.") || key.equals("gt_shanhai.uuhi.signature")
+                    || key.startsWith(StarLifterTooltipProfile.RESONANCE_TEXT)) return true;
         }
         return false;
     }
@@ -401,7 +398,8 @@ public final class StarLifterTooltip {
         String source = DShanhaiAttributionAPI.isEnabled() ? DShanhaiAttributionAPI.resolveMode(profile.item.toString()) : null;
         int attribution = "added".equals(source) ? 1 : "modified".equals(source) ? 2 : 0;
         layout(mc.font, layoutWidth(screen.width, profile), layoutHeight(screen.height),
-                profile, profile == StarLifterTooltipProfile.CONTROLLER ? 0 : 1, attribution, 0, controls(false));
+                profile, profile == StarLifterTooltipProfile.RESONANCE || profile == StarLifterTooltipProfile.CONTROLLER ? 0 : 1,
+                attribution, 0, controls(false));
     }
 
     private boolean show(RenderTooltipEvent.Pre event, Screen screen, StarLifterTooltipProfile profile, int attribution,
@@ -447,7 +445,8 @@ public final class StarLifterTooltip {
         }
         var footerLines = footer.isEmpty() ? List.<FormattedCharSequence>of() : wrappedFooter;
         int footerHeight = footerLines.size() * (font.lineHeight + 2);
-        int tier = profile == StarLifterTooltipProfile.CONTROLLER ? 0 : StellarTierBlock.itemTier(event.getItemStack());
+        int tier = profile == StarLifterTooltipProfile.CONTROLLER || profile == StarLifterTooltipProfile.RESONANCE
+                ? 0 : StellarTierBlock.itemTier(event.getItemStack());
         Controls controls = controls(wheelAllowed(screen));
         boolean sameItem = dossier != null && dossier.profile == profile && dossier.tier == tier;
         boolean cold = owner != screen || dossier == null || frame - lastTooltipFrame > 1 && now - lastSeen > WARM_MS;
@@ -457,7 +456,7 @@ public final class StarLifterTooltip {
             dossier = layout(font, nextWidth, availableHeight, profile, tier, attribution, footerHeight, controls);
         }
         if (!dossier.fitsViewport) {
-            hide();
+            foreign = true;
             return false;
         }
 
@@ -487,16 +486,21 @@ public final class StarLifterTooltip {
         mode = requestedMode;
         pages[mode] = Math.min(pages[mode], dossier.pages[mode].length - 1);
         int finalHeight = dossier.pages[mode][pages[mode]].height();
-        if (active == null || active.dossier != dossier || active.mode != mode || active.page != pages[mode]) {
+        int extraWidth = mode == ENGINEERING ? 18 : mode == PROJECT ? 10 : 0;
+        long transitionDuration = quality == 0 || cold || hidden ? 0 : sameItem ? FOLD_MS : SWAP_MS;
+        if (sameItem && active != null && active.mode == mode && active.page == pages[mode]) {
+            active.dossier = dossier;
+        } else {
             int step = previousMode == mode ? direction : Integer.compare(mode, previousMode);
-            retarget(now, cold, hidden, sameItem, step == 0 ? 1 : step);
+            retarget(now, cold, hidden, sameItem, step == 0 ? 1 : step, transitionDuration);
         }
         active.footer = footerLines;
+        to(width, Math.min(viewWidth - 2 * MARGIN, dossier.width + extraWidth), now, transitionDuration);
         to(height, finalHeight, now, quality == 0 || cold || hidden ? 0 : FOLD_MS);
         if (lifecycle == State.EXITING) lifecycle = State.ACTIVE;
         if (quality == 0 || lifecycle == State.ENTERING && now - epoch >= bootDuration
                 || lifecycle != State.ENTERING && now - changedAt >= SWAP_MS) lifecycle = State.ACTIVE;
-        to(opacity, 1, now, quality == 0 ? 0 : cold ? 60 : 80);
+        if (opacity.target() != 1) opacity.snapTo(1);
         var mc = Minecraft.getInstance();
         var window = mc.getWindow();
         hoverX = (int) (mc.mouseHandler.xpos() * window.getGuiScaledWidth() / window.getScreenWidth());
@@ -511,7 +515,7 @@ public final class StarLifterTooltip {
         return true;
     }
 
-    private void retarget(long now, boolean cold, boolean hidden, boolean sameItem, int step) {
+    private void retarget(long now, boolean cold, boolean hidden, boolean sameItem, int step, long duration) {
         changedAt = now;
         lifecycle = cold ? State.ENTERING : !sameItem ? State.ITEM_TRANSITION : State.PAGE_TRANSITION;
         if (targetAccent != dossier.profile.accent) {
@@ -519,7 +523,6 @@ public final class StarLifterTooltip {
             targetAccent = dossier.profile.accent;
             accentChangedAt = now;
         }
-        long duration = quality == 0 || cold || hidden ? 0 : sameItem ? FOLD_MS : SWAP_MS;
         Layer next = null, weakest = null;
         float minimum = Float.POSITIVE_INFINITY;
         for (var candidate : layers) {
@@ -545,8 +548,6 @@ public final class StarLifterTooltip {
             to(layer.opacity, layer == next ? 1 : 0, now, duration);
             to(layer.offset, layer == next ? 0 : -step * 5, now, duration);
         }
-        int extraWidth = mode == ENGINEERING ? 18 : mode == PROJECT ? 10 : 0;
-        to(width, Math.min(viewWidth - 2 * MARGIN, dossier.width + extraWidth), now, duration);
     }
 
     private void draw(GuiGraphics gui, long now, StarLifterProfile measurement) {
@@ -587,14 +588,14 @@ public final class StarLifterTooltip {
             gui.flush();
             var seriesOptions = ShanhaiUiClientConfig.SERIES_TOOLTIP.settings();
             boolean proxy = seriesOptions.themed() && seriesOptions.proxy();
-            boolean drewSky = quality >= 3 && proxy && dossier.preview && StarLifterTooltipSky.draw(gui, w, h, alpha, time,
-                    Mth.clamp((hoverX - x - w / 2) * .024f, -3, 3),
-                    Mth.clamp((hoverY - y - h / 2) * .024f, -3, 3), accent, quality, true, contrast);
-            art.begin(gui);
             boolean controller = dossier.profile == StarLifterTooltipProfile.CONTROLLER;
+            boolean drewSky = quality >= 2 && StarLifterTooltipSky.draw(gui, w, h, alpha, time,
+                    Mth.clamp((hoverX - x - w / 2) * .024f, -3, 3),
+                    Mth.clamp((hoverY - y - h / 2) * .024f, -3, 3), accent, quality, proxy && dossier.preview, contrast);
+            art.begin(gui);
             if (proxy && dossier.preview && !controller) art.headerLight(w, accent, alpha, contrast);
             if (seriesOptions.themed() && seriesOptions.frame()) art.frame(w, h, alpha, time, quality,
-                    bootPhase(now, 30, 150), accent, controller);
+                    1, accent, controller);
             Layer readable = active;
             float project = 0;
             for (var layer : layers) {
@@ -625,8 +626,7 @@ public final class StarLifterTooltip {
                     vertices + (drewSky ? 4 : 0), vertices * 24 + (drewSky ? 80 : 0));
             // Geometry can overlap during the crossfade. Use one legible text layer while the ink changes.
             drawContent(gui, readable, h, now, alpha);
-            write(gui, dossier.font, dossier.wordmark, PAD + 14, 11, contrast ? 0xF6F2EE : GOLD,
-                    alpha * Math.max(.65f, smooth(bootPhase(now, 58, 138))));
+            write(gui, dossier.font, dossier.wordmark, PAD + 14, 11, contrast ? 0xF6F2EE : GOLD, alpha);
             gui.flush();
         } finally {
             gui.pose().popPose();
@@ -692,8 +692,7 @@ public final class StarLifterTooltip {
         pose.pushPose();
         pose.translate(PAD + 2, 25, 0);
         pose.scale(layout.titleScale, layout.titleScale, 1);
-        write(gui, layout.font, layout.titleText, 0, 0, layout.profile.accent,
-                identityAlpha * Math.max(.77f, smooth(bootPhase(now, 70, 160))));
+        write(gui, layout.font, layout.titleText, 0, 0, layout.profile.accent, identityAlpha);
         pose.popPose();
         write(gui, layout.font, layout.subtitle, PAD + 2, 39, BODY, identityAlpha);
         write(gui, layout.font, layout.label, PAD + 2, 50, MUTED, identityAlpha);

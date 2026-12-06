@@ -62,7 +62,7 @@ public final class SeriesTooltips {
 
     public static void compose(RenderTooltipEvent.GatherComponents event, Device device, TooltipTheme theme) {
         var content = event.getTooltipElements();
-        if (content.isEmpty() || StarLifterTooltip.wantsDossier(event.getItemStack())
+        if (content.isEmpty() || StarLifterTooltip.hasDossier(event.getItemStack())
                 && ShanhaiUiClientConfig.SERIES_TOOLTIP.settings().themed()) return;
         var first = content.getFirst();
         var title = first.left().orElse(null);

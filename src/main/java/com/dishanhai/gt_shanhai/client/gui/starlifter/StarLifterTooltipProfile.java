@@ -20,7 +20,11 @@ enum StarLifterTooltipProfile {
     TERMINAL("terminal", 'J', 0x9AB1FF, Motion.SIGNAL, 5.7, "parallel"),
     INTERFACE("interface", 'K', 0x83C9FF, Motion.ROUTE, 5.3, "network"),
     MANIFOLD("manifold", 'L', 0x80DFBF, Motion.SIGNAL, 6.2, "parallel"),
-    INNER_LATCH("inner_latch", 'M', 0xDD9EC0, Motion.ASSEMBLE, 8.1, "synergy");
+    INNER_LATCH("inner_latch", 'M', 0xDD9EC0, Motion.ASSEMBLE, 8.1, "synergy"),
+    RESONANCE(new ResourceLocation("gt_shanhai", "stellar_abyss_resonance_core"), '\0', 0x6ED8DE,
+            Motion.CONVERGE, 6.3, "");
+
+    static final String RESONANCE_TEXT = "gt_shanhai.item.stellar_abyss_resonance_core.tooltip.";
 
     enum Motion { ORBIT, ASSEMBLE, FIELD, CONVERGE, ROUTE, SIGNAL }
 
@@ -35,7 +39,12 @@ enum StarLifterTooltipProfile {
     final String researchEffect;
 
     StarLifterTooltipProfile(String suffix, char symbol, int accent, Motion motion, double period, String researchEffect) {
-        item = new ResourceLocation("gt_shanhai", suffix.isEmpty() ? "star_lifter" : "star_lifter_" + suffix);
+        this(new ResourceLocation("gt_shanhai", suffix.isEmpty() ? "star_lifter" : "star_lifter_" + suffix),
+                symbol, accent, motion, period, researchEffect);
+    }
+
+    StarLifterTooltipProfile(ResourceLocation item, char symbol, int accent, Motion motion, double period, String researchEffect) {
+        this.item = item;
         this.symbol = symbol;
         this.accent = accent;
         this.motion = motion;
@@ -47,5 +56,5 @@ enum StarLifterTooltipProfile {
         return item == null ? null : BY_ITEM.get(item);
     }
 
-    String nameKey() { return "block." + item.getNamespace() + "." + item.getPath(); }
+    String nameKey() { return (this == RESONANCE ? "item." : "block.") + item.getNamespace() + "." + item.getPath(); }
 }

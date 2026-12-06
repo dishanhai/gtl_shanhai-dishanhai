@@ -23,11 +23,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class StarLifterDossierTest {
     @Test
     void profilesMatchPublishedProductsAndReferenceKeepsTheFullParallelCeiling() throws Exception {
-        var profiles = java.util.Arrays.stream(StarLifterTooltipProfile.values()).map(profile -> profile.item).toList();
+        var profiles = java.util.Arrays.stream(StarLifterTooltipProfile.values())
+                .filter(profile -> profile != StarLifterTooltipProfile.RESONANCE)
+                .map(profile -> profile.item).toList();
         assertEquals(13, profiles.size());
         assertEquals(java.util.Set.copyOf(profiles), EngineeringCatalog.products().stream()
                 .filter(product -> product.getProject().equals("star_lifter"))
                 .map(EngineeringCatalog.Product::getItemKey).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(StarLifterTooltipProfile.RESONANCE, StarLifterTooltipProfile.find(
+                ResourceLocation.fromNamespaceAndPath("gt_shanhai", "stellar_abyss_resonance_core")));
         var reference = StarLifterItemSpecifications.load();
         assertEquals(Long.MAX_VALUE, reference.stage(reference.stageCount() - 1).parallel());
         var text = java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(
@@ -90,6 +94,7 @@ class StarLifterDossierTest {
                         dossier.titleText.accept((index, style, cp) -> { title.appendCodePoint(cp); return true; });
                         assertEquals(translations.get(name), title.toString());
                         String overview = body(dossier, StarLifterDossier.OVERVIEW);
+                        assertTrue(overview.contains(compact(translations.get(part + "role"))));
                         assertTrue(overview.contains(compact(translations.get(part + "overview"))));
                         String material = translations.get("gt_shanhai.star_lifter.material.4");
                         assertNotNull(material, locale);
@@ -104,6 +109,14 @@ class StarLifterDossierTest {
                 }
                 int viewportHeight = 245;
                 int footerHeight = 4 * (font.lineHeight + 2);
+                var resonance = new StarLifterDossier(font, 205, viewportHeight, locale,
+                        StarLifterTooltipProfile.RESONANCE, 0, null, 1, footerHeight);
+                assertTrue(resonance.fitsViewport, locale);
+                for (int line = 0; line < 3; line++) {
+                    var instruction = translations.get(StarLifterTooltipProfile.RESONANCE_TEXT + line);
+                    assertNotNull(instruction, locale);
+                    assertTrue(body(resonance, StarLifterDossier.OVERVIEW).contains(compact(instruction)), locale);
+                }
                 var conduit = new StarLifterDossier(font, 205, viewportHeight, locale,
                         StarLifterTooltipProfile.CONDUIT, 1, null, 1, footerHeight);
                 assertTrue(conduit.fitsViewport, locale);

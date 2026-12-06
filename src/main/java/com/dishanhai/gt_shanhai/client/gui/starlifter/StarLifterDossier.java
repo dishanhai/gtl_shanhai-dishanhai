@@ -19,6 +19,7 @@ import com.dishanhai.sh_better_ui.kernel.api.richtext.TextRun;
 import net.minecraft.client.gui.Font;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -97,6 +98,7 @@ final class StarLifterDossier {
         this.tier = tier;
         this.attribution = attribution;
         this.footerHeight = footerHeight;
+        boolean resonance = profile == StarLifterTooltipProfile.RESONANCE;
         String partKey = profile == StarLifterTooltipProfile.CONTROLLER ? null : nameKey + ".dossier.";
         var product = EngineeringCatalog.product(profile.item);
         numbers = NumberFormat.getIntegerInstance(Locale.forLanguageTag(locale.replace('_', '-')));
@@ -113,32 +115,48 @@ final class StarLifterDossier {
         var english = Component.translatable(nameKey + ".dossier.english");
         subtitle = (english.getString().equals(Component.translatable(nameKey).getString())
                 ? Component.translatable(KEY + "series") : english).getVisualOrderText();
-        String localBrand = UuhiIdentity.name().getString();
-        String englishBrand = BrandRegistry.STELLAR.getEn();
+        boolean terminal = profile == StarLifterTooltipProfile.TERMINAL;
+        var brandName = terminal ? Component.translatable(partKey + "department") : UuhiIdentity.name();
+        String localBrand = brandName.getString();
+        String englishBrand = terminal ? Component.translatable(partKey + "department_english").getString()
+                : BrandRegistry.STELLAR.getEn();
         String departmentCode = BrandRegistry.STELLAR.getCode();
-        var shortBrand = UuhiIdentity.name().copy().append(" · ").append(departmentCode);
-        label = product == null ? Component.translatable(KEY + "series").getVisualOrderText()
+        var shortBrand = brandName.copy().append(" · ").append(departmentCode);
+        label = resonance ? Component.translatable("gt_shanhai.jei.series.category.resonance").getVisualOrderText()
+                : product == null ? Component.translatable(KEY + "series").getVisualOrderText()
                 : EngineeringTooltip.plate(product).getVisualOrderText();
         int headerWidth = Math.max(font.width(label), Math.max(titleWidth, font.width(subtitle)));
-        preview = height >= 148 && width >= headerWidth + 94;
+        preview = !resonance && height >= 148 && width >= headerWidth + 94;
         int titleColumn = width - (preview ? 88 : 2 * PAD + 4);
         textWidth = width - 2 * PAD - 4;
         boolean compactMark = font.width(shortBrand) > titleColumn - 16;
-        wordmark = (compactMark ? Component.literal(departmentCode) : shortBrand).getVisualOrderText();
+        var bilingualBrand = Component.literal(localBrand + "  /  " + englishBrand);
+        if (terminal && !localBrand.equals(englishBrand) && font.width(bilingualBrand) <= titleColumn - 16) {
+            wordmark = bilingualBrand.getVisualOrderText();
+        } else {
+            wordmark = (compactMark ? Component.literal(departmentCode) : shortBrand).getVisualOrderText();
+        }
         departmentDetails = compactMark ? localBrand
                 : localBrand.equals(englishBrand) ? "" : englishBrand;
         titleScale = Math.min(partKey == null ? 1.60f : 1.30f, (float) titleColumn / Math.max(1, titleWidth));
 
+        if (resonance) {
+            pages[OVERVIEW] = paginate(List.of(
+                    partRow(StarLifterTooltipProfile.RESONANCE_TEXT, "0", ROUTE, BODY, false, 4),
+                    partRow(StarLifterTooltipProfile.RESONANCE_TEXT, "1", 0, BODY, false, 4),
+                    partRow(StarLifterTooltipProfile.RESONANCE_TEXT, "2", 0, BODY, false, 0)), OVERVIEW);
+            pages[ENGINEERING] = pages[PROJECT] = pages[OVERVIEW];
+            fitsViewport = titleScale >= .82f && fitsViewport(pages, viewportHeight);
+            return;
+        }
+
         if (partKey != null) {
             var material = StellarMaterialTier.of(tier);
-            var overview = new ArrayList<Row>();
-            var role = partRow(partKey, "role", STAR, profile.accent, true, 4);
-            String displayedName = Component.translatable(nameKey).getString().toLowerCase(Locale.ROOT);
-            if (!displayedName.contains(role.text().toLowerCase(Locale.ROOT))) overview.add(role);
-            overview.add(partRow(partKey, "overview", 0, BODY, false, 5));
-            overview.add(partRow("", StellarTierBlock.TIER_TOOLTIP_KEY, MATERIAL_MARK + tier, material.color, false, 0,
-                    material.title()));
-            pages[OVERVIEW] = paginate(overview, OVERVIEW);
+            pages[OVERVIEW] = paginate(List.of(
+                    partRow(partKey, "role", STAR, profile.accent, true, 4),
+                    partRow(partKey, "overview", 0, BODY, false, 5),
+                    partRow("", StellarTierBlock.TIER_TOOLTIP_KEY, MATERIAL_MARK + tier, material.color, false, 0,
+                            material.title())), OVERVIEW);
             var engineering = new ArrayList<Row>();
             engineering.add(row("part.engineering", BUILD, profile.accent, true, 4));
             engineering.add(partRow(partKey, "engineering", ROUTE, BODY, false, 4));
@@ -333,15 +351,24 @@ final class StarLifterDossier {
         return new Row(Component.translatable(KEY + "page_index", current, total).getString(), PAGE, MUTED, false, 0, true);
     }
 
+    static MutableComponent terminalAffiliation() {
+        return Component.translatable("gt_shanhai.brand.affiliation",
+                Component.translatable("block.gt_shanhai.star_lifter_terminal.dossier.department"),
+                BrandRegistry.STELLAR.getCode());
+    }
+
     private Page[] paginate(List<Row> rows, int mode) {
         var hints = new ArrayList<Row>();
+        if (profile == StarLifterTooltipProfile.TERMINAL && mode == OVERVIEW) {
+            hints.add(new Row(terminalAffiliation().getString(), 0, MUTED, false, 0));
+        }
         if (mode == PROJECT && viewportHeight >= 160 && !departmentDetails.isEmpty()) {
             hints.add(new Row(departmentDetails, 0, MUTED, false, 0));
         }
         if (attribution != 0 && viewportHeight >= 150) hints.add(new Row(
                 attribution == 1 ? DShanhaiAttributionAPI.addedText() : DShanhaiAttributionAPI.modifiedText(),
                 0, MUTED, false, 0));
-        if (mode == OVERVIEW) {
+        if (mode == OVERVIEW && profile != StarLifterTooltipProfile.RESONANCE) {
             hints.add(row("shift", SHIFT, MUTED, false, 0));
             hints.add(row("ctrl", CTRL, MUTED, false, 0));
         }
