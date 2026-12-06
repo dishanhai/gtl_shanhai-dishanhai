@@ -1,5 +1,11 @@
 # GTSH 项目协作规则
 
+## 终端命令
+
+- Windows 上，搜索、Git、构建和测试的终端命令统一交给 Git for Windows 的 Bash 执行。
+- Codex 终端沿用默认启动器。命令写成单次调用 `& 'C:/Program Files/Git/bin/bash.exe' --noprofile --norc -c 'git status --short'`。把管道、重定向和连续操作都写在 `-c` 参数内。Bash 脚本中的 ASCII 单引号在外层写成两个，例如 `-c 'git grep -l -F -- ''摘星者'''`。
+- 在 Codex 的 `/hooks` 中审查并信任本仓库的 `PreToolUse` hook。启用后，Windows 上不符合该启动格式的终端调用会在执行前被拒绝。遇到启动失败时，先报告错误并检查 Git for Windows 的安装路径。
+
 ## 构建与验收
 
 - 使用 [开发交付流程](technical-docs/development-delivery.md) 选择 Forge 主模组或 NeoForge 指南的构建入口。打包、回归、实机与部署分别记录。

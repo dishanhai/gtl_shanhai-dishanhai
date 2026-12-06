@@ -1,0 +1,8 @@
+[[hooks.PreToolUse]]
+matcher = "^Bash$"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = 'node "$(git rev-parse --show-toplevel)/.codex/hooks/require-git-bash.cjs"'
+timeout = 5
+statusMessage = "Checking Git Bash launcher"
