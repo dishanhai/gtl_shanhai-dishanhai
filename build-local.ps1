@@ -11,6 +11,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1')
+$useColor = -not ([Console]::IsOutputRedirected -or (Test-Path Env:NO_COLOR) -or $env:CI)
+
+function Write-BuildStatus([string] $Message, [ConsoleColor] $Color) {
+    if ($useColor) {
+        Write-Host $Message -ForegroundColor $Color
+    } else {
+        Write-Host $Message
+    }
+}
+
 if (-not $JavaHome) { $JavaHome = Join-Path $env:ProgramFiles 'Java\jdk-21.0.11' }
 $java = Join-Path $JavaHome 'bin\java.exe'
 if (-not (Test-Path -LiteralPath $java -PathType Leaf)) { throw "JDK 21 not found: $JavaHome" }
@@ -21,7 +31,8 @@ if ($GradleCommand) {
 $env:JAVA_HOME = $JavaHome
 
 $project = $PSScriptRoot
-$options = @('--no-daemon', '--console=plain')
+$consoleMode = if ($useColor) { 'auto' } else { 'plain' }
+$options = @('--no-daemon', "--console=$consoleMode")
 if ($Target -eq 'NeoForge') {
     if ($CommonJar) { throw '-CommonJar applies to Forge only.' }
     $project = Join-Path $PSScriptRoot 'neoforge-1.21.1'
@@ -34,21 +45,43 @@ if ($Target -eq 'NeoForge') {
 }
 if ($CompileOnly) {
     $status = 'compile-only'
-    Write-Warning 'Build candidate. Regression checks are skipped.'
+    Write-BuildStatus '[TEST] Regression checks skipped (compile-only build).' Cyan
 } else {
     $status = if ($Target -eq 'Forge') { 'regression-passed' } else { 'build-verified' }
     $tasks = @('check') + $tasks
+    Write-BuildStatus '[TEST] Running regression checks with the build.' Cyan
 }
 $output = Join-Path $project "build\local\$status"
 $options += @("-PshanhaiBuildDir=$output", '--project-cache-dir', (Join-Path $output '.project-cache'))
-& $gradle -p $project @options @tasks
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+function Invoke-BuildGradle {
+    # Gradle emits UTF-8; Windows PowerShell otherwise decodes native output using the console code page.
+    $previousEncoding = [Console]::OutputEncoding
+    $previousGradleOpts = $env:GRADLE_OPTS
+    $OutputEncoding = [Text.UTF8Encoding]::new($false)
+    try {
+        [Console]::OutputEncoding = $OutputEncoding
+        $env:GRADLE_OPTS = ($previousGradleOpts + ' -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8').Trim()
+        & $gradle -p $project @options @args
+    } finally {
+        $env:GRADLE_OPTS = $previousGradleOpts
+        [Console]::OutputEncoding = $previousEncoding
+    }
+}
+
+Invoke-BuildGradle @tasks
+if ($LASTEXITCODE -ne 0) {
+    Write-BuildStatus "[FAIL] Gradle build exited with code $LASTEXITCODE." Red
+    exit $LASTEXITCODE
+}
 
 if ($Target -eq 'Forge') {
     $version = (Select-String -LiteralPath (Join-Path $project 'gradle.properties') -Pattern '^mod_version=(.+)$').Matches[0].Groups[1].Value.Trim()
     $jar = Join-Path $output "libs\gt_shanhai-$version.jar"
-    & $gradle -p $project @options verifyModJar "-PshanhaiVerifyJar=$jar"
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Invoke-BuildGradle verifyModJar "-PshanhaiVerifyJar=$jar"
+    if ($LASTEXITCODE -ne 0) {
+        Write-BuildStatus "[FAIL] JAR verification exited with code $LASTEXITCODE." Red
+        exit $LASTEXITCODE
+    }
     $loader = 'Forge 1.20.1'
 } else {
     $jars = @(Get-ChildItem -LiteralPath (Join-Path $output 'libs') -File -Filter 'uge-neoforge-1.21.1-*.jar' |
@@ -62,4 +95,6 @@ $manifest = "$jar.build-manifest.txt"
 @("loader=$loader", "status=$status", "jar=$([IO.Path]::GetFileName($jar))", "sha256=$($artifact.Hash)") |
     Set-Content -LiteralPath $manifest -Encoding ASCII
 $artifact
+Write-Output "JAR: $jar"
 Write-Output "Build manifest: $manifest"
+Write-BuildStatus '[OK] Build completed and manifest written.' Green

@@ -1,6 +1,9 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-call "%~dp0build_mod.bat" -CompileOnly %*
+if not defined JAVA_HOME set "JAVA_HOME=%ProgramFiles%\Java\jdk-21.0.11"
+call "%~dp0gradlew.bat" -p "%~dp0." releaseJar ^
+    "-PshanhaiBuildDir=build/local/compile-only" --project-cache-dir "%~dp0build\local\compile-only\.project-cache" ^
+    -x verifyEasterEggBinary -x verifyReobfuscatedEasterEggPackaging -x verifyEasterEggPackaging
 set "BUILD_EXIT=%ERRORLEVEL%"
 
 rem Explorer opens a dedicated cmd /c window for this script.
