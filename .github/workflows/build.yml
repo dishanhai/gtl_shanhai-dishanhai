@@ -74,6 +74,12 @@ jobs:
           java-version: '21'
           cache: gradle
 
+      - name: Install Python regression dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/gtsh-python"
+          "$RUNNER_TEMP/gtsh-python/bin/python" -m pip install --only-binary=:all: Pillow==13.0.0
+          printf '%s\n' "$RUNNER_TEMP/gtsh-python/bin" >> "$GITHUB_PATH"
+
       - name: Install the Rust WebAssembly target
         run: rustup target add wasm32-unknown-unknown
 
