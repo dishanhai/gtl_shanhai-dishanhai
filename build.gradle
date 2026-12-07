@@ -443,6 +443,7 @@ apply from: 'binary-code.gradle'
 apply from: 'easter-eggs.gradle'
 
 apply from: 'early-genesis.gradle'
+apply from: 'full-test.gradle'
 
 tasks.register('precompileUgb', JavaExec) {
     group = 'build'

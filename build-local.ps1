@@ -48,7 +48,8 @@ if ($CompileOnly) {
     Write-BuildStatus '[TEST] Regression checks skipped (compile-only build).' Cyan
 } else {
     $status = if ($Target -eq 'Forge') { 'regression-passed' } else { 'build-verified' }
-    $tasks = @('check') + $tasks
+    $verification = if ($Target -eq 'Forge') { 'fullTest' } else { 'check' }
+    $tasks = @($verification) + $tasks
     Write-BuildStatus '[TEST] Running regression checks with the build.' Cyan
 }
 $output = Join-Path $project "build\local\$status"

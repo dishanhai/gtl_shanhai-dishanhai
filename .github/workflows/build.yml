@@ -39,16 +39,6 @@ jobs:
           path: GTSH
           persist-credentials: false
 
-      - name: Check GTSH guidance resources
-        working-directory: GTSH
-        run: |
-          python3 -B -m unittest discover -s .github -p 'test_check_guidance_text.py'
-          python3 -B .github/check_guidance_text.py
-
-      - name: Check Forge candidate packaging
-        working-directory: GTSH
-        run: python3 -B -m unittest discover -s .github -p 'test_forge_candidate.py'
-
       - name: Select Forge dependencies
         id: libraries
         env:
@@ -59,9 +49,7 @@ jobs:
           GTSH_FORGE_SHBUI_REF: ${{ vars.GTSH_FORGE_SHBUI_REF }}
           GTSH_FORGE_SHCLIB_REF: ${{ vars.GTSH_FORGE_SHCLIB_REF }}
         working-directory: GTSH
-        run: |
-          python3 -B -m unittest discover -s .github -p 'test_resolve_forge_dependencies.py'
-          python3 -B .github/resolve_forge_dependencies.py gradle.properties
+        run: python3 -B .github/resolve_forge_dependencies.py gradle.properties
 
       - name: Check out compatible SH-Better-UI
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -88,12 +76,6 @@ jobs:
 
       - name: Install the Rust WebAssembly target
         run: rustup target add wasm32-unknown-unknown
-
-      - name: Verify GTBSS Rust CLI and JNI against the JVM reader
-        working-directory: GTSH
-        run: |
-          cargo test --locked --manifest-path native/gtbss/Cargo.toml --features jni
-          bash gradlew --no-daemon --console=plain -PgtStructureBackend=FULL_NATIVE verifyGTStructures probeGTStructureNative
 
       - name: Build, test and verify the Forge runtime JARs
         id: forge_build

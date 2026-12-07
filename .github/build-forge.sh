@@ -39,8 +39,10 @@ if [[ ${1:-} == --dependencies-only ]]; then
     exit 0
 fi
 deps=("-PshBetterUiJar=${ui_dev[0]}" "-PshCommonLibJar=${common_runtime[0]}")
+gradle --no-daemon --console=plain --continue -p "$project" "${deps[@]}" \
+    -PgtStructureBackend=FULL_NATIVE fullTest
 gradle --no-daemon --console=plain -p "$project" "${deps[@]}" \
-    -PgtStructureBackend=BUILD_NATIVE check assemble releaseJar originalResourcesJar
+    -PgtStructureBackend=BUILD_NATIVE assemble releaseJar originalResourcesJar
 
 # Select the reobfuscated release, never the raw, dev or sources JAR.
 version="$(sed -n 's/^mod_version=//p' "$project/gradle.properties" | tr -d '\r')"

@@ -113,7 +113,7 @@ public class Probe {
     }
 }
 ''')
-            subprocess.run(compiler + language + ['-d', tmp, *map(str, folder.glob('*.java'))], check=True)
+            subprocess.run(compiler + language + ['-encoding', 'UTF-8', '-d', tmp, *map(str, folder.glob('*.java'))], check=True)
             subprocess.run([java, '-cp', tmp, PACKAGE + '.Probe'], check=True)
 
 if __name__ == '__main__':
