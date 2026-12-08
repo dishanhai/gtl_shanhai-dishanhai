@@ -8,14 +8,14 @@ import org.joml.Vector3f;
 final class OrbitalPlanetRenderer {
     private OrbitalPlanetRenderer() {}
 
-    static void draw(ShaderInstance shader,OrbitalCelestialFrame f,OrbitalPlanetarySystems.Planet p,Vector3f at,int steps) {
+    static boolean draw(ShaderInstance shader,OrbitalCelestialFrame f,OrbitalPlanetarySystems.Planet p,Vector3f at,int steps) {
         var sun=p.sunlight(f.seconds());
         float radius=p.radius(),reach=p.kind()==OrbitalPlanetarySystems.Kind.RINGED?2.28f:1.13f;
         float z=-(f.localToView().m02()*at.x+f.localToView().m12()*at.y+f.localToView().m22()*at.z+f.localToView().m32());
         float pixels=radius*f.pixelsPerRadian()/Math.max(.001f,z);
-        if(z < -reach*radius || pixels<1.8f) return;
+        if(z < -reach*radius || pixels<1.8f) return false;
         var area=f.regionFor(new AABB(at.x,at.y,at.z,at.x,at.y,at.z).inflate(radius*reach));
-        if(!area.visible()) return;
+        if(!area.visible()) return false;
         try(var timer=StarLifterProfile.begin("Chaos.Celestial.PlanetSurface",true)) {
             area.configure(f.target(),shader,f.localToClip(),f.clipToLocal());
             shader.safeGetUniform("Body").set(at.x,at.y,at.z,radius);
@@ -30,5 +30,6 @@ final class OrbitalPlanetRenderer {
             OrbitalUniverse.drawFieldQuad(shader,true,true);
             StarLifterProfile.draw(timer,1,4,0);
         }
+        return true;
     }
 }

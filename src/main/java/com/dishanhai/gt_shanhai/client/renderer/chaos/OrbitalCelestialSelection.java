@@ -158,6 +158,8 @@ final class OrbitalCelestialSelection {
         return count;
     }
 
+    Stellar terminalStar(int index) { return (Stellar)catalogue[index].subject; }
+
     int count() { return count; }
 
     static int detailLimit(int volumeDetail, boolean ultra, float projectedDomainRadius) {

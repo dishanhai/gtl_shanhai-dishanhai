@@ -40,9 +40,9 @@ final class OrbitalTopology {
     private final List<Marker> markers;
     private final Map<String, Marker> telemetryModules;
 
-    private enum Group { EXTRACTOR, NODE, SHELL, CLUSTER, CAPTURE, DECOMPOSER, RING }
+    enum Group { EXTRACTOR, NODE, SHELL, CLUSTER, CAPTURE, DECOMPOSER, RING }
 
-    private record Marker(Anchor anchor, Group group, int bit) {
+    record Marker(Anchor anchor, Group group, int bit) {
         static Marker read(String name, Anchor anchor) {
             String[] parts = name.split("_");
             return switch (parts[0]) {

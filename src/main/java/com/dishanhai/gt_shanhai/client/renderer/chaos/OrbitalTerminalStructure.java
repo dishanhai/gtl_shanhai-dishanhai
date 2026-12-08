@@ -1,0 +1,150 @@
+package com.dishanhai.gt_shanhai.client.renderer.chaos;
+
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalMesh;
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology;
+import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
+import com.mojang.blaze3d.vertex.*;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.BlockPos;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+import java.lang.Math;
+import java.util.concurrent.CompletableFuture;
+
+/** Only this screen owns the GL buffer. Selection projects through exactly the matrix used to draw its mesh. */
+public final class OrbitalTerminalStructure implements AutoCloseable {
+    private static final int[][] CORNERS={{0,4,6,2},{1,3,7,5},{0,1,5,4},{2,6,7,3},{0,2,3,1},{4,5,7,6}};
+    private static final float[] LIGHT={.69f,.92f,.48f,1.14f,.70f,1};
+    private final CompletableFuture<OrbitalTerminalMesh.Surface> source=OrbitalTerminalMesh.request();
+    private final Matrix4f projected=new Matrix4f(),model=new Matrix4f(),projection=new Matrix4f();
+    private final Vector3f center=new Vector3f(),goal=new Vector3f();
+    // One immutable CPU vertex image per shared archive. OpenGL and all VBOs stay on the render thread.
+    private static final CompletableFuture<java.nio.ByteBuffer> PACKED=OrbitalTerminalMesh.request().thenApplyAsync(s->pack(s,s.faces()));
+    private VertexBuffer mesh,isolated;private String filter,uploadedFilter;private int section,builtSection;
+    private float yaw=-.53f,pitch=.34f,zoom=1;
+    private long previous;
+    private int selection=-1,blocks;
+    public record View(float yaw,float pitch,float zoom,int selected,float cx,float cy,float cz,float gx,float gy,float gz){}
+    public View view(){return new View(yaw,pitch,zoom,selection,center.x,center.y,center.z,goal.x,goal.y,goal.z);}
+    public void view(View v){
+        if(v==null){reset();center.zero();previous=0;return;}
+        yaw=v.yaw;pitch=v.pitch;zoom=v.zoom;selection=v.selected;
+        center.set(v.cx,v.cy,v.cz);goal.set(v.gx,v.gy,v.gz);previous=0;
+    }
+    public void isolate(String module,int layer){filter=module;section=layer;}
+    public void sectionView(int layer){if(layer==1){yaw=0;pitch=1.46f;}else if(layer==2){yaw=0;pitch=.04f;}}
+    boolean isolated(){return filter!=null||section!=0;}
+    public String cameraState(){return yaw+","+pitch+","+zoom+","+selection;}
+    public int selection(){return selection;}
+    public int blocks(){return blocks;}
+    public boolean failed(){return source.isCompletedExceptionally()||PACKED.isCompletedExceptionally();}
+    public boolean ready(){return mesh!=null;}
+    public void orbit(double dx,double dy){yaw+=(float)dx*.01f;pitch=Math.clamp(pitch+(float)dy*.012f,-1.47f,1.47f);}
+    public void zoom(double delta){zoom=Math.clamp(zoom*(float)Math.pow(1.14,delta),.48f,3.1f);}
+    public void reset(){selection=-1;goal.zero();zoom=1;yaw=-.53f;pitch=.34f;}
+    public void select(int i,boolean focus){var list=OrbitalTerminalTopology.parts();if(i<0||i>=list.size())return;selection=i;
+        if(focus){BlockPos p=list.get(i).offset();goal.set(p.getX(),p.getY(),p.getZ()).mul(.65f);}}
+    private String hitOwner="-";
+    public String hitOwner(){return hitOwner;}
+    /** Resolve the first rendered archive surface, never a projected anchor behind a different module. */
+    public boolean pick(float x,float y,java.util.List<OrbitalTerminalTopology.Part> candidates){
+        hitOwner="-";var s=source.getNow(null);if(!ready()||s==null||x<0||x>=1||y<0||y>=1)return false;
+        var hit=trace(x,y,-1);
+        if(hit==null)return false;String owner=s.modules()[hit.module()];hitOwner=owner+":"+hit.cell();
+        double best=Double.POSITIVE_INFINITY;OrbitalTerminalTopology.Part chosen=null;
+        for(var p:candidates)if(owner.equals(p.module())&&(builtSection!=1||p.offset().getY()>=0)&&(builtSection!=2||p.offset().getZ()>=0)){
+            double d=p.offset().distToCenterSqr(hit.x(),hit.y(),hit.z());
+            if(d<best){best=d;chosen=p;}
+        }
+        if(chosen==null)return false;select(OrbitalTerminalTopology.parts().indexOf(chosen),false);return true;
+    }
+    private OrbitalTerminalMesh.Hit trace(float x,float y,int skip){
+        var s=source.getNow(null);if(s==null||!ready())return null;
+        var inverse=new Matrix4f(projected).invert();
+        var near=inverse.transform(new Vector4f(2*x-1,1-2*y,-1,1));near.div(near.w);
+        var far=inverse.transform(new Vector4f(2*x-1,1-2*y,1,1));far.div(far.w);
+        int wanted=uploadedFilter==null?-1:java.util.Arrays.asList(s.modules()).indexOf(uploadedFilter);
+        if(uploadedFilter!=null&&wanted<0)return null;
+        return OrbitalTerminalMesh.hit(s,near.x,near.y,near.z,far.x,far.y,far.z,builtSection,wanted,skip);
+    }
+    String verifyRay(float x,float y){
+        var a=trace(x,y,-1);if(a==null)return "";var b=trace(x,y,a.module());if(b==null)return "";
+        var s=source.getNow(null);String name=s.modules()[a.module()];
+        if(OrbitalTerminalTopology.parts().stream().noneMatch(p->name.equals(p.module())))return "";
+        var point=projected.transform(new Vector4f((float)a.x(),(float)a.y(),(float)a.z(),1));
+        return name+"|"+s.modules()[b.module()]+"|"+(point.z/point.w*.5f+.5f);
+    }
+    public boolean project(BlockPos p,Vector4f out){return project(p.getX()+.5f,p.getY()+.5f,p.getZ()+.5f,out);}
+    public boolean projectCore(Vector4f out){var p=OrbitalUniverse.terminalCenter();return project((float)p.x,(float)p.y,(float)p.z,out);}
+    private boolean project(float x,float y,float z,Vector4f out){if(!ready())return false;
+        projected.transform(out.set(x,y,z,1));
+        if(out.w<=.001f)return false;out.set(out.x/out.w*.5f+.5f,.5f-out.y/out.w*.5f,out.z/out.w,1);return out.z>=-1&&out.z<=1;}
+    void draw(float aspect,float clipX, boolean reduced){
+        if(mesh==null){if(!PACKED.isDone()||failed())return;
+            var surface=source.getNow(null);if(surface==null)return;mesh=upload(surface,surface.faces());blocks=surface.blocks();}
+        if(builtSection!=section||!java.util.Objects.equals(uploadedFilter,filter)){
+            if(isolated!=null){isolated.close();isolated=null;}
+            if(isolated()){var s=source.getNow(null);int m=filter==null?0:java.util.Arrays.asList(s.modules()).indexOf(filter)+1;
+                if((filter==null||m>0)&&s.slices()[section][m].length>0)isolated=upload(s,s.slices()[section][m]);}
+            uploadedFilter=filter;builtSection=section;
+        }
+        long now=System.nanoTime();
+        float t=reduced||previous==0?1:(float)-Math.expm1(-Math.min(.15,(now-previous)*1e-9)*11);
+        previous=now;center.lerp(goal,t);
+        float halfHeight=Math.max(133,147/aspect)/zoom;
+        projection.translation(clipX,0,0).perspective((float)(2*Math.atan(halfHeight/460f)),aspect,.5f,1150);
+        model.identity().translate(0,0,-460).rotateX(pitch).rotateY(yaw).translate(-center.x,-center.y,-center.z);
+        projected.set(projection).mul(model);
+        try(var timing=StarLifterProfile.begin("Chaos.Terminal.Structure",true)){
+            var visible=isolated()?isolated:mesh;if(visible==null)return;
+            visible.bind();try{visible.drawWithShader(model,projection,GameRenderer.getPositionColorShader());}finally{VertexBuffer.unbind();}
+        }
+    }
+    Matrix4f model(){return model;}
+    Matrix4f projection(){return projection;}
+    private static int metal(String name){
+        // Archive survey material, deliberately independent of today's powered / enabled bits.
+        if(name.contains("ceramic"))return 0xbdc9dc;
+        if(name.contains("controller")||name.contains("emitter")||name.contains("injector"))return 0x9caed7;
+        if(name.contains("dyson")||name.contains("joint")||name.contains("sync"))return 0x988bc4;
+        if(name.contains("energy")||name.contains("extractor")||name.contains("exchange"))return 0x73adc4;
+        if(name.contains("duct")||name.contains("data")||name.contains("bus"))return 0x527d90;
+        if(name.contains("matrix")||name.contains("logic")||name.contains("parallel")||name.contains("compute"))return 0x6486a8;
+        if(name.contains("beam")||name.contains("truss")||name.contains("sink"))return 0x374d65;
+        if(name.contains("armor")||name.contains("deck")||name.contains("panel"))return 0x8395aa;
+        return 0x66778b;
+    }
+    private VertexBuffer upload(OrbitalTerminalMesh.Surface s,int[] faces){
+        try(var timing=StarLifterProfile.beginCritical(isolated()?"Chaos.Terminal.SliceUpload":"Chaos.Terminal.MeshUpload",true)){
+            var bytes=faces==s.faces()?PACKED.join().duplicate():pack(s,faces);
+            var b=new BufferBuilder(bytes.remaining()/6+16);b.begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_COLOR);
+            b.putBulkData(bytes);var packed=b.end();var uploaded=new VertexBuffer(VertexBuffer.Usage.STATIC);
+            uploaded.bind();try{uploaded.upload(packed);}finally{VertexBuffer.unbind();}
+            StarLifterProfile.draw(timing,0,faces.length*4,faces.length*4*16);return uploaded;
+        }
+    }
+    private static java.nio.ByteBuffer pack(OrbitalTerminalMesh.Surface s,int[] faces){
+        int[] colors=new int[s.palette().length+1];
+        for(int i=0;i<s.palette().length;i++)colors[i+1]=metal(s.palette()[i]);
+        int stride=s.side(),plane=stride*stride;int[] axis={1,stride,plane};
+        var b=java.nio.ByteBuffer.allocateDirect(Math.multiplyExact(faces.length,64)).order(java.nio.ByteOrder.nativeOrder());
+        for(int f:faces){
+            int i=f>>>3,face=f&7,c=colors[s.materials()[i]&255];
+            int x=i%s.side()-s.half(),y=i/s.side()%s.side()-s.half(),z=i/(s.side()*s.side())-s.half();
+            float shade=LIGHT[face]*(.94f+((x*17^y*7^z*11)&3)*.02f);
+            int normal=face/2,p=(normal+1)%3,t=(normal+2)%3,out=i+((face&1)==0?-axis[normal]:axis[normal]);
+            // True neighboring archive occupancy shades corners; no per-frame structure walk.
+            for(int q:CORNERS[face]){
+                int u=((q>>p&1)==0?-1:1)*axis[p],v=((q>>t&1)==0?-1:1)*axis[t];
+                int sideU=s.materials()[out+u]==0?0:1,sideV=s.materials()[out+v]==0?0:1;
+                int occ=sideU+sideV+(sideU+sideV==2||s.materials()[out+u+v]!=0?1:0);
+                float lit=shade*(1-.086f*occ);
+                b.putFloat((x+(q&1))*s.step()).putFloat((y+(q>>1&1))*s.step()).putFloat((z+(q>>2))*s.step())
+                    .put((byte)Math.min(255,(int)((c>>16&255)*lit))).put((byte)Math.min(255,(int)((c>>8&255)*lit))).put((byte)Math.min(255,(int)((c&255)*lit))).put((byte)255);
+            }
+        }
+        return b.flip().asReadOnlyBuffer();
+    }
+    public void close(){if(isolated!=null){isolated.close();isolated=null;}if(mesh!=null){mesh.close();mesh=null;}}
+}

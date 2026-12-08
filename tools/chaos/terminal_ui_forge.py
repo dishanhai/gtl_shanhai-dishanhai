@@ -1,0 +1,85 @@
+"""Capture the real controller interaction in a new test-world copy. Never target an existing gameDir."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import hashlib
+import json
+from orbital_engineering_forge import launch_args, set_options, validate_shaderpack, stage_oculus_config
+
+def capture(args):
+    src, dest = args.fixture.resolve(strict=True), args.output.resolve()
+    if dest.exists() or src in dest.parents or not (src/'saves/OrbitalAccess/level.dat').is_file():
+        raise ValueError("A new path outside a verified OrbitalAccess fixture is required")
+    dest.mkdir(parents=True)
+    for name in ('config','defaultconfigs','kubejs','resourcepacks','ldlib','packmenu','patchouli_books'):
+        if (src/name).exists():
+            shutil.copytree(src/name,dest/name,ignore=shutil.ignore_patterns('muonium','*.bak','zz_orbital_*.js','zz_chaos_*.js','session.lock'))
+    shutil.copytree(src/'saves/OrbitalAccess',dest/'saves/OrbitalAccess',ignore=shutil.ignore_patterns('session.lock'))
+    (dest/'mods').mkdir()
+    for mod in (src/'mods').glob('*.jar'):
+        if mod.name.startswith(('gt_shanhai-','sh_better_ui','sh-common-lib')): continue
+        try: os.link(mod,dest/'mods'/mod.name)
+        except OSError: shutil.copy2(mod,dest/'mods'/mod.name)
+    for mod in [args.jar,args.ui,args.lib]: shutil.copy2(mod,dest/'mods'/mod.name)
+    shutil.copy2(src/'options.txt',dest/'options.txt')
+    set_options(dest/'options.txt',{'lang':'zh_cn','guiScale':str(args.scale),'pauseOnLostFocus':'false','fullscreen':'false','renderDistance':'8','hideGui':'false'})
+    if args.spatial and not args.interactive: raise ValueError('--spatial requires --interactive')
+    if args.shaderpack: validate_shaderpack(args.shaderpack)
+    shader=stage_oculus_config(dest,args.shaderpack)
+    (dest/'runtime-tmp').mkdir()
+    probe=Path(__file__).parent/'terminal_fixture'
+    (dest/'kubejs/server_scripts/zz_terminal_observation.js').write_text((probe/'server.js').read_text(encoding='utf8').replace('/*OBS_UNFORMED*/false',str(args.unformed).lower()).replace('/*SPATIAL_STATES*/false',str(args.operating_states).lower()),encoding='utf8')
+    script=probe/('before.js' if args.baseline else 'interactive.js' if args.interactive else 'after.js')
+    (dest/'kubejs/client_scripts/zz_terminal_observation.js').write_text(script.read_text(encoding='utf8').replace('/*SPATIAL*/false',str(args.spatial).lower()).replace('/*SPATIAL_STATES*/false',str(args.operating_states).lower()).replace('/*OBS_HOST_Y*/166','230' if args.unformed else '166'),encoding='utf8')
+    af=dest/'launch.args'
+    af.write_text('"-Dgt_shanhai.terminal.trace=true"'+chr(10)+launch_args(src/'forge.args',dest,6500,(args.width,args.height)),encoding='utf-8')
+    (dest/'terminal-inputs.json').write_text(json.dumps({'candidate_sha256':hashlib.file_digest(args.jar.open('rb'),'sha256').hexdigest(),'size':[args.width,args.height],'gui_scale':args.scale,'shaderpack':shader['name'] if shader else None,'language':'zh_cn','fixture':src.name,'mode':'before' if args.baseline else 'after','site':'unformed' if args.unformed else 'reference machine'},indent=2))
+    # NVML on Windows exposes device-wide VRAM, not the allocation of this screen.
+    smi=shutil.which('nvidia-smi'); sensors=None
+    if smi:
+        sensors=subprocess.Popen([smi,'--query-gpu=timestamp,name,memory.used,utilization.gpu','--format=csv,nounits','-l','1','-f',str(dest/'gpu-device.csv')],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    with (dest/'terminal-console.log').open('wb') as log:
+        proc=subprocess.Popen([str(args.java),'@'+str(af)],cwd=dest,stdout=log,stderr=subprocess.STDOUT)
+        try: code=proc.wait(timeout=660)
+        except subprocess.TimeoutExpired:
+            proc.terminate();proc.wait();raise
+        finally:
+            if sensors:
+                sensors.terminate();sensors.wait()
+    names=('before',) if args.baseline else ('overview','universe','cluster','orbit','resources','schedule','diagnostics','archive')
+    missing=[name for name in names if not (dest/'screenshots'/('chaos-terminal-'+name+'.png')).is_file()]
+    if args.interactive:
+        import re
+        log=(dest/'terminal-console.log').read_text(encoding='utf8',errors='replace')
+        server={(session,request,result) for session,request,result in re.findall(r'\[TERMINAL-CONTROL\] server session=(-?\d+) request=(\d+) expectedRevision=-?\d+ target=\w+ result=(\w+)',log)}
+        client=set(re.findall(r'\[TERMINAL-CONTROL\] client session=(-?\d+) request=(\d+) result=(\w+)',log))
+        receipts=sorted(server & client)
+        (dest/'terminal-control-receipts.json').write_text(json.dumps(receipts,indent=2))
+        if sum(v[2]=='APPLIED' for v in receipts)<2 or not any(v[2]=='DENIED' for v in receipts):missing.append('matched server/client receipts: stop + start + held-item rejection')
+        if log.count('[CHAOS-TERMINAL] GL-PROBE PASS')<2 or '[CHAOS-TERMINAL] GL-PROBE FAIL' in log:missing.append('native non-default depth and texture binding guard at allocation and resize')
+        if '[CHAOS-TERMINAL] world-only final close' not in log:missing.append('World-only close/reopen cycles')
+        errors=[line for line in log.splitlines() if 'OpenGL debug message' in line and ('severity=HIGH' in line or 'GL_INVALID' in line)]
+        (dest/'terminal-gl-errors.log').write_text(chr(10).join(errors),encoding='utf8')
+        if errors:missing.append(f'{len(errors)} high-severity OpenGL errors')
+        for case in ('fullscreen-target' ,'server-response','denied-control','orbit-selected','orbit-returned','unformed-diagnostics','unformed-schedule'):
+            if not (dest/'screenshots'/('chaos-terminal-'+case+'.png')).is_file():missing.append(case)
+    if args.spatial:
+        for case in (*names,'fullscreen-target','overview-selected','unformed-diagnostics','glass-before','glass-after'):
+            if not (dest/'screenshots'/('chaos-terminal-offscreen-'+case+'.png')).is_file():missing.append('offscreen-'+case)
+        for case in ('startup','overview-fit','overview-selected','orbital-isolated','orbital-cut','orbital-anchor-map','field-manual','glass-before','glass-after'):
+            if not (dest/'screenshots'/('chaos-terminal-'+case+'.png')).is_file():missing.append(case)
+    if args.operating_states:
+        for name in ('state-computing','state-power-limited','state-standby','size-1920x1080','size-1280x720','size-960x720','size-800x600'):
+            if not (dest/'screenshots'/('chaos-terminal-offscreen-'+name+'.png')).is_file():missing.append(name)
+    if code or missing:
+        raise RuntimeError(f'Game exit {code}; missing actual capture(s) {missing}: {dest}')
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser()
+    for name in ('fixture','output','jar','ui','lib'): p.add_argument(name,type=Path)
+    p.add_argument('--java',type=Path,default=Path('C:/Program Files/Java/jdk-21.0.11/bin/java.exe'))
+    p.add_argument('--operating-states',action='store_true');p.add_argument('--spatial',action='store_true');p.add_argument('--baseline',action='store_true');p.add_argument('--unformed',action='store_true')
+    p.add_argument('--interactive',action='store_true');p.add_argument('--shaderpack',type=Path);p.add_argument('--width',type=int,default=1440);p.add_argument('--height',type=int,default=900);p.add_argument('--scale',type=int,default=2)
+    capture(p.parse_args())

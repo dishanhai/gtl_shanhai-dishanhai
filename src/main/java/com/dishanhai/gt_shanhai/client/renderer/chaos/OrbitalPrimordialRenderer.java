@@ -27,7 +27,7 @@ final class OrbitalPrimordialRenderer {
     /** The source contains linear internal radiance. The caller binds a different draw attachment. */
     static void draw(ShaderInstance shader, OrbitalCelestialFrame frame, OrbitalPrimordialCore core,
                      OrbitalUniverse.ScreenRegion bounds, OrbitalUniverse.ScreenRegion optical,
-                     int source, float lens, int samples) {
+                     int source, float lens, int samples, OrbitalVolumeTarget volume) {
         if (frame.intensity() <= .001f || !bounds.visible()) return;
         try (var profile = StarLifterProfile.begin("Chaos.Celestial.PrimordialWhiteHole", true)) {
             shader.safeGetUniform("HasSceneDepth").set(frame.sceneDepth() ? 1 : 0);
@@ -56,7 +56,7 @@ final class OrbitalPrimordialRenderer {
             bounds.configure(frame.target(),shader,frame.localToClip(),frame.clipToLocal());
             shader.setSampler("PocketColor",0);
             boolean scaled = samples <= 54 && bounds.area() >= (samples > 42 ? 140_000 : 24_000)
-                    && OrbitalUniverse.VOLUME_TARGET.primordialGas(frame,bounds,shader);
+                    && volume.primordialGas(frame,bounds,shader);
             try (var emission=StarLifterProfile.begin(scaled ? "Chaos.Celestial.PrimordialGasResolve"
                     : "Chaos.Celestial.PrimordialEmission",true)) {
                 bounds.configure(frame.target(),shader,frame.localToClip(),frame.clipToLocal());

@@ -541,5 +541,8 @@
     "sounds": [
       {"name": "gt_shanhai:culture/scene_01/08_en_us", "stream": true}
     ]
-  }
+  },
+  "chaos_terminal.handshake": {"sounds": ["gt_shanhai:chaos_terminal/handshake"]},
+  "chaos_terminal.sample": {"sounds": ["gt_shanhai:chaos_terminal/sample"]},
+  "chaos_terminal.fault": {"sounds": ["gt_shanhai:chaos_terminal/fault"]}
 }

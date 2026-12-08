@@ -57,9 +57,12 @@ public final class StarLifterProfile implements AutoCloseable {
         this.start = start;
     }
 
-    public static StarLifterProfile begin(String stage, boolean gpu) {
+    public static StarLifterProfile begin(String stage, boolean gpu) { return begin(stage,gpu,false); }
+    /** A one-time allocation is not repeatable on another sampled frame. Keep such samples if profiling is enabled. */
+    public static StarLifterProfile beginCritical(String stage, boolean gpu) { return begin(stage,gpu,true); }
+    private static StarLifterProfile begin(String stage,boolean gpu,boolean critical) {
         if (scene == null || !hasCapacity()) return null;
-        if (frame % STAGE_STRIDE != 0 && !stage.equals("ResourceUpdate")
+        if (!critical && frame % STAGE_STRIDE != 0 && !stage.equals("ResourceUpdate")
                 && !stage.startsWith("Observatory.Target") && !stage.startsWith("Repose.Target")) return null;
         String name = preview && !stage.equals("ResourceUpdate") ? "UIPreview." + stage : stage;
         var sample = new StarLifterProfile(name, System.nanoTime());

@@ -9,6 +9,7 @@ import com.dishanhai.gt_shanhai.config.OrbitalServerConfig;
 import com.dishanhai.gt_shanhai.network.OrbitalMaterialPacket;
 import com.dishanhai.gt_shanhai.network.OrbitalVisualPacket;
 import com.dishanhai.gt_shanhai.network.ShanhaiNetwork;
+import com.dishanhai.gt_shanhai.network.OrbitalTerminalPacket;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.pattern.MultiblockState;
@@ -582,6 +583,7 @@ public final class ChaosConstruction {
         if (hand != InteractionHand.MAIN_HAND) return;
         var sites = orbitalSites(level);
         if (device == ChaosDeviceBlock.Device.CONTROLLER) {
+            if (!player.isShiftKeyDown() && player.getMainHandItem().isEmpty()) { OrbitalTerminalSessions.open(player, position); return; }
             var site = sites.byOrigin.get(orbitalOrigin(position));
             if (site == null) {
                 player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"terminal_hint"), true);
@@ -590,6 +592,7 @@ public final class ChaosConstruction {
             boolean formed = isOrbitalFormed(level, position);
             if (player.isShiftKeyDown() && formed) {
                 site.orbit.toggle(level.getGameTime());
+                site.controlRevision++;
                 sites.setDirty();
                 player.displayClientMessage(Component.translatable(ORBITAL_TEXT+
                         (site.orbit.getEnabled() ? "start_requested" : "stop_requested")), true);
@@ -624,6 +627,44 @@ public final class ChaosConstruction {
             return;
         }
         player.displayClientMessage(Component.translatable(ORBITAL_TEXT+(bound ? "port_unavailable" : "unbound")), true);
+    }
+
+    static CompoundTag terminalSnapshot(ServerLevel level, BlockPos controller) {
+        var site = orbitalSites(level).byOrigin.get(orbitalOrigin(controller));
+        var data = new CompoundTag();
+        if (site != null && site.lastTelemetry != null) for (String key : site.lastTelemetry.getAllKeys())
+            if (!key.equals("drives")) data.put(key, site.lastTelemetry.get(key));
+        if (site == null && level.getBlockEntity(controller) instanceof OrbitalControllerBlockEntity entity) {
+            var observed=entity.telemetry();
+            if(observed.contains("faultPos")){
+                for(String key:java.util.List.of("state","stateSince","faultPos","fault"))
+                    if(observed.contains(key))data.put(key,observed.get(key));
+                if(observed.contains("stateSince"))data.putLong("sampleTick",observed.getLong("stateSince"));
+            }
+        }
+        data.putBoolean("registered", site != null);
+        data.putBoolean("formed", isOrbitalFormed(level, controller));
+        if (site != null) {
+            data.putLong("sampleTick", site.lastSampleTick);
+            data.putBoolean("enabled", site.orbit.getEnabled());
+            data.putLong("controlRevision",site.controlRevision);
+            data.putInt("bufferEnergy", site.orbit.getEnergy());
+            data.putInt("branchCursor", site.orbit.getCursor());
+            data.putInt("perExtractor", OrbitalServerConfig.ENERGY_PER_EXTRACTOR.get());
+            data.putInt("perWorker", OrbitalServerConfig.BRANCHES_PER_SAMPLE.get());
+        }
+        return data;
+    }
+
+    static OrbitalTerminalPacket.Result setTerminalEnabled(ServerPlayer p, BlockPos pos, boolean enabled, long expected) {
+        var level=p.serverLevel();var sites=orbitalSites(level);var site=sites.byOrigin.get(orbitalOrigin(pos));
+        if(site==null || !p.getMainHandItem().isEmpty() || !isOrbitalFormed(level,pos))
+            return OrbitalTerminalPacket.Result.DENIED;
+        var result=OrbitalTerminalSessions.checkChange(expected,site.controlRevision,site.orbit.getEnabled(),enabled,site.lastSampleTick,level.getGameTime());
+        if(result!=OrbitalTerminalPacket.Result.APPLIED)return result;
+        site.orbit.toggle(level.getGameTime());site.controlRevision++;sites.setDirty();
+        p.displayClientMessage(Component.translatable(ORBITAL_TEXT+(enabled ? "start_requested" : "stop_requested")), true);
+        return result;
     }
 
     private static Component orbitalReadout(Job site) {
@@ -701,6 +742,7 @@ public final class ChaosConstruction {
         private UUID operator;
         private boolean useAe;
         private CompoundTag lastTelemetry;
+        private long lastSampleTick = -1, controlRevision = net.minecraft.util.RandomSource.create().nextLong();
         private OrbitalFault orbitalFault;
         private long universeSeed = net.minecraft.util.RandomSource.create().nextLong();
 
@@ -1030,16 +1072,19 @@ public final class ChaosConstruction {
             int dysonRoutes = loaded && orbit.getEnabled() && orbit.getStep() >= 3
                     ? OrbitalDysonNetwork.available(level, origin, available.shell(), available.nodes()) : 0;
             var previousState = orbit.getState();
+            boolean priorEnabled=orbit.getEnabled();
             boolean first = orbit.advance(gameTick, formed, loaded, orbitalFault != null,
                     topology.matrices, universeSeed, Integer.bitCount(available.extractors()),
                     OrbitalServerConfig.ENERGY_PER_EXTRACTOR.get(), OrbitalServerConfig.BRANCHES_PER_SAMPLE.get(),
                     everCertified && !formed && orbitalFault == null, dysonRoutes);
+            if(priorEnabled!=orbit.getEnabled()) controlRevision++;
             if (orbit.getEnabled() || orbit.getThroughput() != 0 || previousState != orbit.getState()) setDirty();
             if (first) {
                 var message = Component.translatable(ORBITAL_TEXT+"first_sync");
                 level.players().stream().filter(player -> player.blockPosition().distSqr(controller) <= 64*64)
                         .forEach(player -> player.displayClientMessage(message, false));
             }
+            lastSampleTick = gameTick;
             lastTelemetry = telemetry(available, formed, orbitalFault);
             if (level.hasChunkAt(controller) && level.getBlockEntity(controller) instanceof OrbitalControllerBlockEntity entity) {
                 entity.publish(lastTelemetry);

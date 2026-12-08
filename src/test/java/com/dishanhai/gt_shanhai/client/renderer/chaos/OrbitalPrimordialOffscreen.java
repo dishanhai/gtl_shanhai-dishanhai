@@ -151,7 +151,7 @@ final class OrbitalPrimordialOffscreen {
         try {
             glBeginQuery(GL_TIME_ELAPSED, query);
             OrbitalPrimordialRenderer.draw(shader, frame, core, OrbitalPrimordialRenderer.area(frame, core),
-                    OrbitalPrimordialRenderer.lensArea(frame,core), scene.getColorTextureId(), lens, samples);
+                    OrbitalPrimordialRenderer.lensArea(frame,core), scene.getColorTextureId(), lens, samples, OrbitalUniverse.VOLUME_TARGET);
             glEndQuery(GL_TIME_ELAPSED);
             return glGetQueryObjectui64(query, GL_QUERY_RESULT);
         } finally {
