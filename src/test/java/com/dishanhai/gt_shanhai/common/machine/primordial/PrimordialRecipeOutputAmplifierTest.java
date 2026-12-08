@@ -146,7 +146,7 @@ class PrimordialRecipeOutputAmplifierTest {
 
         assertTrue(maxParallel.contains("GTRecipe amplified = amplifyForMountedCore(recipe);"));
         assertTrue(maxParallel.contains("IParallelLogic.getMaxParallel(getMachine(), amplified, limit)"));
-        assertTrue(maxParallel.contains("return findMatchableScaledRecipe(amplified, inputMax);"),
+        assertTrue(maxParallel.contains("return findMatchableScaledRecipe(amplified, inputMax, false);"),
                 "输出容量必须在精确 long 缩放配方上检查，不能回到 double 二分");
         assertFalse(maxParallel.contains("IParallelLogic.getMinParallel"),
                 "原初超限并行不得经过 double ContentModifier 的输出容量二分");
@@ -166,7 +166,7 @@ class PrimordialRecipeOutputAmplifierTest {
                 "parallel <= 1 時不得改寫註冊配方的 realParallels");
 
         assertTrue(wireless.contains("matchableScaledRecipeCache.remove(recipe)"));
-        assertTrue(wireless.contains("matchable = findMatchableScaledRecipe(amplifiedRecipe, parallel)"));
+        assertTrue(wireless.contains("matchable = findMatchableScaledRecipe(amplifiedRecipe, parallel, true)"));
         assertTrue(wireless.contains("IParallelLogic.getRecipeOutputChance(machine, scaledRecipe)"));
         assertTrue(wireless.contains("GTRecipe amplifiedOutputRecipe = amplifyForMountedCore(recipe);"));
         assertTrue(normalizedWireless.contains("scaleRecipePrecisely(amplifiedOutputRecipe, parallel)"),

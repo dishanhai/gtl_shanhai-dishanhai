@@ -42,8 +42,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,7 +88,8 @@ public abstract class PrimordialModuleRecipeLogic extends PrimordialThreadedReci
             new java.util.IdentityHashMap<>();
     // 仅作二分起点提示，错了只多几次探测，不影响结果；设上限避免持有已失效配方引用。
     private static final int PARALLEL_HINT_LIMIT = 256;
-    private final java.util.IdentityHashMap<GTRecipe, Long> parallelHints = new java.util.IdentityHashMap<>();
+    private final IdentityHashMap<GTRecipe, Long> parallelHints = new IdentityHashMap<>();
+    private final IdentityHashMap<GTRecipe, Long> settlementParallelHints = new IdentityHashMap<>();
 
     public PrimordialModuleRecipeLogic(GTLAddWirelessWorkableElectricMultipleRecipesMachine machine) {
         super((SelectableRecipeTypeSetMachine) machine);
@@ -169,6 +172,7 @@ public abstract class PrimordialModuleRecipeLogic extends PrimordialThreadedReci
         amplifiedRecipeCache.clear();
         matchableScaledRecipeCache.clear();
         parallelHints.clear();
+        settlementParallelHints.clear();
     }
 
     /**
@@ -180,6 +184,11 @@ public abstract class PrimordialModuleRecipeLogic extends PrimordialThreadedReci
         onThreadInputsChanged();
         amplifiedRecipeCache.clear();
         matchableScaledRecipeCache.clear();
+    }
+
+    public final void onStellarPatternDispatched(@Nullable GTRecipeType type) {
+        invalidateLookupForPatternDispatch(type);
+        requestThreadRecipeSearch();
     }
 
     @Override
@@ -258,6 +267,7 @@ public abstract class PrimordialModuleRecipeLogic extends PrimordialThreadedReci
             invalidateLookupSetCacheIfConfigured();
             return null;
         }
+        boolean singleCandidate = !crossType && recipes.size() == 1;
         int candidateLimit = independentPools ? 1 : (int) Math.min(recipes.size(), totalParallel);
         Iterable<GTRecipe> candidates = recipes;
         if (crossType && recipes.size() > 1) {
@@ -275,6 +285,7 @@ public abstract class PrimordialModuleRecipeLogic extends PrimordialThreadedReci
             if (remaining <= 0L || index >= candidateLimit) break;
             long recipeLimit = independentPools ? Math.min(remaining, getThreadRecipePoolRemaining(recipe)) : remaining;
             if (recipeLimit <= 0L) continue;
+            if (singleCandidate) recipeLimit = limitSingleCandidateEnergy(recipe, recipeLimit);
             long parallel = getMaxParallel(recipe, recipeLimit);
             if (parallel <= 0L) {
                 continue;
@@ -366,7 +377,7 @@ public abstract class PrimordialModuleRecipeLogic extends PrimordialThreadedReci
         // GTLCore 的 getMinParallel() 內部用 double ContentModifier 做輸出容量二分；
         // Long.MAX_VALUE 超限並行與大批量輸出會在 2^53 後失去整數精度。
         // 直接以精確 long 縮放配方測試輸出容量，讓二分與最終扣料使用同一條路徑。
-        return findMatchableScaledRecipe(amplified, inputMax);
+        return findMatchableScaledRecipe(amplified, inputMax, false);
     }
 
     protected boolean allowsEmptyRecipeOutputs() {
@@ -411,7 +422,7 @@ public abstract class PrimordialModuleRecipeLogic extends PrimordialThreadedReci
                     MatchableScaledRecipe matchable = matchableScaledRecipeCache.remove(recipe);
                     if (matchable == null || matchable.parallel != parallel) {
                         GTRecipe amplifiedRecipe = amplifyForMountedCore(recipe);
-                        matchable = findMatchableScaledRecipe(amplifiedRecipe, parallel);
+                        matchable = findMatchableScaledRecipe(amplifiedRecipe, parallel, true);
                     }
                     if (matchable == null) {
                         continue;
@@ -522,18 +533,20 @@ public abstract class PrimordialModuleRecipeLogic extends PrimordialThreadedReci
         return amplified;
     }
 
-    private MatchableScaledRecipe findMatchableScaledRecipe(GTRecipe recipe, long requestedParallel) {
+    private MatchableScaledRecipe findMatchableScaledRecipe(GTRecipe recipe, long requestedParallel, boolean settling) {
         ScaledRecipeMatchContext context = new ScaledRecipeMatchContext(recipe);
-        Long hint = parallelHints.get(recipe);
-        long parallel = findHighestMatchableParallel(requestedParallel, hint == null ? 0L : hint, context);
+        IdentityHashMap<GTRecipe, Long> hints = settling ? settlementParallelHints : parallelHints;
+        long hint = hints.getOrDefault(recipe, 0L);
+        long parallel = settling ? findHighestSettlementParallel(requestedParallel, hint, context)
+                : findHighestMatchableParallel(requestedParallel, hint, context);
         if (parallel <= 0L) {
-            parallelHints.remove(recipe);
+            hints.remove(recipe);
             return null;
         }
-        if (parallelHints.size() >= PARALLEL_HINT_LIMIT) {
-            parallelHints.clear();
+        if (!hints.containsKey(recipe) && hints.size() >= PARALLEL_HINT_LIMIT) {
+            hints.clear();
         }
-        parallelHints.put(recipe, parallel);
+        hints.put(recipe, parallel);
         if (context.matchedParallel == parallel && context.matchedRecipe != null) {
             return new MatchableScaledRecipe(parallel, context.matchedRecipe);
         }
@@ -600,6 +613,12 @@ public abstract class PrimordialModuleRecipeLogic extends PrimordialThreadedReci
         return findHighestMatchableParallel(requestedParallel, 0L, canMatch);
     }
 
+    static long findHighestSettlementParallel(long requestedParallel, long hintParallel, LongPredicate canMatch) {
+        if (requestedParallel <= 0L) return 0L;
+        if (canMatch.test(requestedParallel)) return requestedParallel;
+        return findHighestMatchableParallel(requestedParallel - 1L, hintParallel, canMatch);
+    }
+
     /**
      * hintParallel 是同一配方上次的可匹配并行。稳态只探测提示值和相邻的更高并行，
      * 数量变化时复用已经确定的边界，再用倍增和二分定位。
@@ -658,8 +677,34 @@ public abstract class PrimordialModuleRecipeLogic extends PrimordialThreadedReci
     }
 
     long getAffordableParallel(GTRecipe recipe, long limit, double euMultiplier, BigInteger energy) {
+        if (limit <= 0L) return 0L;
+        if (calculateRecipeEu(recipe, limit, euMultiplier).compareTo(energy) <= 0) return limit;
+        BigInteger baseEnergy = BigInteger.valueOf(getWirelessRecipeEut(recipe)).multiply(BigInteger.valueOf(recipe.duration));
+        BigDecimal rate = new BigDecimal(baseEnergy).multiply(BigDecimal.valueOf(euMultiplier));
+        if (rate.signum() > 0 && energy.signum() >= 0) {
+            BigInteger maximum = BigInteger.valueOf(limit);
+            BigInteger affordable;
+            if (euMultiplier == 1.0D) {
+                affordable = energy.divide(baseEnergy);
+            } else {
+                // 结算截断小数，故合法并行满足 rate * parallel < energy + 1。
+                affordable = new BigDecimal(energy.add(BigInteger.ONE)).divide(rate, 0, RoundingMode.CEILING)
+                        .toBigIntegerExact().subtract(BigInteger.ONE);
+            }
+            return affordable.min(maximum).longValueExact();
+        }
         return findHighestMatchableParallel(limit,
                 parallel -> calculateRecipeEu(recipe, parallel, euMultiplier).compareTo(energy) <= 0);
+    }
+
+    private long limitSingleCandidateEnergy(GTRecipe recipe, long limit) {
+        if (limit <= 1L || !isEnergyConsumer()) return limit;
+        IWirelessNetworkEnergyHandler wireless = getMachine().getWirelessNetworkEnergyHandler();
+        if (wireless == null || !wireless.isOnline()) return limit;
+        double euMultiplier = getEuMultiplier() * containmentBonus().energyFactor(true);
+        long affordable = getAffordableParallel(recipe, limit, euMultiplier, wireless.getMaxAvailableEnergy());
+        // 保留完全無電時的原生候選選擇與結算失敗原因。
+        return affordable > 0L ? affordable : limit;
     }
 
     private BigInteger calculateRecipeEu(GTRecipe recipe, long parallel, double euMultiplier) {

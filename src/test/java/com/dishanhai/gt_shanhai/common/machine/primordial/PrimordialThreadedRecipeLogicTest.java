@@ -1122,6 +1122,37 @@ class PrimordialThreadedRecipeLogicTest {
         assertTrue(logic.finished.contains("after_cancel"));
     }
 
+    @Test void containmentPauseFreezesPaidProgressAndCompletedOutputUntilRecovery() throws Exception {
+        Probe logic = probe();
+        logic.queue("ready_to_output", 2);
+        tick(logic, 0);
+        logic.queue("still_running", 5);
+        tick(logic, 1);
+        logic.outputAvailable = false;
+        tick(logic, 2);
+        assertEquals(Map.of("ready_to_output", 2, "still_running", 1), logic.energyTicks);
+        assertTrue(logic.finished.isEmpty());
+
+        logic.outputAvailable = true;
+        logic.threadPause = Component.literal("containment lock");
+        logic.queue("new_batch", 1);
+        logic.wake();
+        for (int tick = 3; tick <= 6; tick++) tick(logic, tick);
+        assertTrue(logic.isWaiting());
+        assertEquals(2, logic.getActiveRecipeThreadCount());
+        assertEquals(Map.of("ready_to_output", 2, "still_running", 1), logic.energyTicks);
+        assertTrue(logic.finished.isEmpty());
+        assertEquals(2, logic.inputTransactions);
+
+        logic.threadPause = null;
+        logic.wake();
+        for (int tick = 7; tick <= 14; tick++) tick(logic, tick);
+        assertEquals(3, logic.inputTransactions);
+        assertEquals(Map.of("ready_to_output", 2, "still_running", 5, "new_batch", 1), logic.energyTicks);
+        assertEquals(Set.of("ready_to_output", "still_running", "new_batch"), Set.copyOf(logic.finished));
+        assertEquals(3, logic.finished.size());
+    }
+
     @Test void refusedSetupRetainsThePaidRecipeAndRetriesWithoutTakingInputsAgain() throws Exception {
         Probe logic = probe();
         logic.queue("already_paid", 10);
@@ -1243,6 +1274,7 @@ class PrimordialThreadedRecipeLogicTest {
         String blockedRecipe;
         int lookups, candidateLookups, inputTransactions, blockedFinishLookups, setupAttempts, capacityChecks;
         RecipeResult recipeResult, workingResult;
+        Component threadPause;
         Map<GTRecipe, GTRecipe> preparedBatches;
         Probe() { super(null); }
 
@@ -1275,6 +1307,7 @@ class PrimordialThreadedRecipeLogicTest {
         }
         @Override protected long estimateThreadRecipeTicks(GTRecipe recipe) { return 20L; }
         @Override protected boolean canFinishThreadBatch(GTRecipe recipe) { return outputAvailable; }
+        @Override protected Component threadPauseReason() { return threadPause; }
         @Override public void setRecipeStatus(RecipeResult result) { recipeResult = result; }
         @Override public RecipeResult getRecipeStatus() { return recipeResult; }
         @Override public void setWorkingStatus(RecipeResult result) { workingResult = result; }

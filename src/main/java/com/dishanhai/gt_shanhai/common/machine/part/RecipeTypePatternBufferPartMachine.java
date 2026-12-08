@@ -32,6 +32,7 @@ import com.dishanhai.gt_shanhai.common.item.PatternRecipeExecutionGuard;
 import com.dishanhai.gt_shanhai.common.item.RecipeTypePatternSearchHelper;
 import com.dishanhai.gt_shanhai.common.item.RecipeTypePatternSlotAccess;
 import com.dishanhai.gt_shanhai.common.item.RecipeTypeSharedSearchSets;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialModuleRecipeLogic;
 import com.dishanhai.gt_shanhai.common.item.SelectedRecipePattern;
 import com.dishanhai.gt_shanhai.common.item.VirtualPatternBufferMachineAccess;
 import com.dishanhai.gt_shanhai.common.item.VirtualPatternBufferSlotState;
@@ -499,7 +500,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         Integer slotIndex = getSlotIndexForPattern(patternDetails);
         boolean accepted = super.pushPattern(patternDetails, inputHolder);
         if (accepted && !isRemote()) {
-            notifyParallelRecipeThreads();
+            notifyParallelRecipeThreads(slotIndex);
         }
         if (accepted && slotIndex != null && gtShanhai$isRuntimeTrackableSlot(slotIndex) && !isRemote()) {
             int slot = slotIndex;
@@ -519,13 +520,26 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     }
 
     /** 山海：成功推送才喚醒所屬批次主機，不另行預取或重複扣除樣板材料。 */
-    private void notifyParallelRecipeThreads() {
+    private void notifyParallelRecipeThreads(@Nullable Integer slotIndex) {
+        GTRecipeType dispatchType = strongDispatchRecipeType(slotIndex);
         for (IMultiController controller : getControllers()) {
             if (controller.self() instanceof IRecipeLogicMachine host
                     && host.getRecipeLogic() instanceof IRecipeThreadDisplay logic) {
-                logic.onThreadInputsChanged();
+                if (logic instanceof PrimordialModuleRecipeLogic primordial) {
+                    primordial.onStellarPatternDispatched(dispatchType);
+                } else {
+                    logic.onThreadInputsChanged();
+                }
             }
         }
+    }
+
+    private @Nullable GTRecipeType strongDispatchRecipeType(@Nullable Integer slot) {
+        if (!strongPatternMatchMode || slot == null || slot < 0 || slot >= maxPatternCount
+                || slot >= getPatternInventory().getSlots() || cloudSlotAt(slot) != null) return null;
+        ItemStack stack = getPatternInventory().getStackInSlot(slot);
+        return gtShanhai$hasStrongPatternMetadata(stack) && !PatternRecipeTypeHelper.isRecipeLookupPending(stack)
+                ? PatternRecipeTypeHelper.resolveRecipeType(PatternRecipeTypeHelper.readRecipeTypeId(stack)) : null;
     }
 
     private final class StellarPatternBufferInternalSlot extends StockingPatternBufferInternalSlot {
@@ -2065,14 +2079,11 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         if (gtShanhai$wildcardSlotRejectsRecipe(slot, recipe)) return false;
         if (strongPatternMatchMode && slot >= 0 && slot < gtShanhai$getPatternSlotCount()) {
             ItemStack stack = gtShanhai$getPatternStack(slot);
+            if (stack.isEmpty() || recipe == null || recipe.recipeType == null) return false;
             String patternRecipeId = PatternRecipeTypeHelper.readRecipeId(stack);
             String patternRecipeTypeId = PatternRecipeTypeHelper.readRecipeTypeId(stack);
-            String candidateRecipeTypeId = recipe == null || recipe.recipeType == null
-                    || recipe.recipeType.registryName == null ? "" : recipe.recipeType.registryName.toString();
-            ResourceLocation candidatePublicId = PatternSlotScopedRecipe.publicId(recipe);
-            String candidateRecipeId = candidatePublicId == null ? "" : candidatePublicId.toString();
-            if (!PatternRecipeIdMatchPolicy.matches(
-                    patternRecipeTypeId, patternRecipeId, candidateRecipeTypeId, candidateRecipeId)) {
+            if (!PatternRecipeIdMatchPolicy.matchesRegisteredRecipe(patternRecipeTypeId, patternRecipeId,
+                    recipe.recipeType.registryName, PatternSlotScopedRecipe.publicId(recipe))) {
                 return false;
             }
         }

@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.api.machine;
 
+import com.dishanhai.gt_shanhai.api.DShanhaiRecipeModifierAPI;
 import com.dishanhai.gt_shanhai.common.item.PatternSlotScopedRecipe;
 import com.dishanhai.gt_shanhai.common.item.RecipeTypePatternSearchHelper;
 import com.dishanhai.gt_shanhai.common.item.RecipeTypeSharedSearchSets;
@@ -75,15 +76,22 @@ public class SelectableRecipeTypeSetRecipeLogic extends GTLAddMultipleWirelessRe
     private static final long MAX_LOOKUP_CACHE_TICKS = 200L;
     private static final int STABLE_HITS_TO_GROW = 2;
 
-    private static final class TypeCacheEntry {
+    static final class TypeCacheEntry {
         long cachedTick = Long.MIN_VALUE;
         long cacheWindow = DEFAULT_LOOKUP_CACHE_TICKS;
         int stableHits = 0;
         Set<GTRecipe> recipes = Collections.emptySet();
+
+        boolean canReuse(long tick, boolean scopedDispatch) {
+            return (scopedDispatch || !recipes.isEmpty()) && cachedTick != Long.MIN_VALUE
+                    && tick >= cachedTick && tick - cachedTick < cacheWindow;
+        }
     }
 
     private final Map<GTRecipeType, TypeCacheEntry> perTypeLookupCache = new HashMap<>();
     private TypeSearchRound typeSearchRound;
+    private boolean scopedPatternDispatch;
+    private long lookupRecipeRevision;
     private long cachedMarkedRecipeTick = Long.MIN_VALUE;
     private Set<GTRecipe> cachedMarkedRecipes = Collections.emptySet();
     // merged 缓存按 (base 实例, marked 实例) 身份对命中，而非 tick 键：
@@ -140,12 +148,32 @@ public class SelectableRecipeTypeSetRecipeLogic extends GTLAddMultipleWirelessRe
         cachedLookupRecipes = null;
         perTypeLookupCache.clear();
         typeSearchRound = null;
+        scopedPatternDispatch = false;
         cachedMarkedRecipeTick = Long.MIN_VALUE;
         cachedMarkedRecipes = Collections.emptySet();
         cachedMergedLookupMarked = null;
         cachedMergedLookupBase = null;
         cachedMergedLookupRecipes = null;
         emptyLookupUntilTick = Long.MIN_VALUE;
+    }
+
+    /** 强匹配派单只改变指定类型及其共享搜索组；不同派单的失效范围累积到下一次查找。 */
+    protected final void invalidateLookupForPatternDispatch(@Nullable GTRecipeType type) {
+        var machine = getMachine();
+        GTRecipeType[] lookupTypes = getLookupRecipeTypes(machine);
+        if (type == null || type.registryName == null || isLock() || lookupTypes == null
+                || lookupTypes.length > recipeTypeSearchLimitPerTick()) {
+            invalidateLookupSetCache();
+        } else {
+            String dispatchTypeId = type.registryName.toString();
+            perTypeLookupCache.keySet().removeIf(candidate -> candidate == type || candidate.registryName != null
+                    && RecipeTypeSharedSearchSets.isShared(dispatchTypeId, candidate.registryName.toString()));
+            cachedLookupRecipes = null;
+            scopedPatternDispatch = true;
+            cachedMarkedRecipeTick = Long.MIN_VALUE;
+            emptyLookupUntilTick = Long.MIN_VALUE;
+        }
+        RecipeTypePatternSearchHelper.invalidateActiveMarkedRecipeCache(machine);
     }
 
     /** 空结果退避窗口（tick）。默认 0 = 不退避（与历史行为一致）；稳态机器可覆写。 */
@@ -308,6 +336,10 @@ public class SelectableRecipeTypeSetRecipeLogic extends GTLAddMultipleWirelessRe
             return lookupLockedRecipe();
         }
         long tick = machine.getOffsetTimer();
+        long recipeRevision = DShanhaiRecipeModifierAPI.getRecipeRevision();
+        if (scopedPatternDispatch && recipeRevision != lookupRecipeRevision) {
+            invalidateLookupSetCache();
+        }
         // 空结果退避窗口内不重搜：仓室内容一有变化 updateTickSubscription 立即解除（见字段注释）。
         if (tick < emptyLookupUntilTick) {
             return Collections.emptySet();
@@ -319,11 +351,16 @@ public class SelectableRecipeTypeSetRecipeLogic extends GTLAddMultipleWirelessRe
                 && tick - cachedLookupTick >= 0 && tick - cachedLookupTick < cacheTicks) {
             return mergeMarkedPatternRecipesCached(machine, cachedLookupRecipes);
         }
-        Set<GTRecipe> recipes = searchRecipeTypes(machine, lookupTypes);
+        Set<GTRecipe> recipes = searchRecipeTypes(machine, lookupTypes, scopedPatternDispatch);
         if (recipes == null) {
             onRecipeTypeSearchYield();
             return Collections.emptySet();
         }
+        if (scopedPatternDispatch && cachedMergedLookupBase != null && cachedMergedLookupBase.equals(recipes)) {
+            recipes = cachedMergedLookupBase;
+        }
+        scopedPatternDispatch = false;
+        lookupRecipeRevision = recipeRevision;
         Set<GTRecipe> merged = mergeMarkedPatternRecipesCached(machine, recipes);
         if (merged.isEmpty()) {
             // 空结果不写缓存：机器空转/缺料时永远实时搜索，料一到立刻开工，杜绝"缓存空集守死不启动"。
@@ -337,8 +374,12 @@ public class SelectableRecipeTypeSetRecipeLogic extends GTLAddMultipleWirelessRe
         }
         if (recipes.isEmpty()) {
             // 次要输出样板可能让未作用域基础候选被第一输出指纹拒绝，但 active scoped 槽仍是有效候选。
-            // 不缓存空基础集；当前轮直接返回已合并的槽位候选，下一轮继续实时确认 active 状态。
-            invalidateLookupSetCache();
+            // 原初模块保留逐类型记录供下次明确派单复用，普通查找仍即时重查空基础集。
+            if (protectLookupCacheFromContentNoise()) {
+                cachedLookupRecipes = null;
+            } else {
+                invalidateLookupSetCache();
+            }
             return merged;
         }
         cachedLookupTick = tick;
@@ -405,7 +446,8 @@ public class SelectableRecipeTypeSetRecipeLogic extends GTLAddMultipleWirelessRe
     protected void onRecipeTypeSearchYield() {}
 
     @Nullable
-    private Set<GTRecipe> searchRecipeTypes(SelectableRecipeTypeSetMachine machine, GTRecipeType[] types) {
+    private Set<GTRecipe> searchRecipeTypes(SelectableRecipeTypeSetMachine machine, GTRecipeType[] types,
+                                           boolean scopedDispatch) {
         long tick = machine.getOffsetTimer();
         int limit = recipeTypeSearchLimitPerTick();
         if (types.length > limit) {
@@ -413,7 +455,7 @@ public class SelectableRecipeTypeSetRecipeLogic extends GTLAddMultipleWirelessRe
                 typeSearchRound = new TypeSearchRound(types);
             }
             Set<GTRecipe> result = typeSearchRound.advance(tick, limit, type ->
-                    type == null ? Collections.emptySet() : searchOneRecipeTypeCached(type, machine, tick));
+                    type == null ? Collections.emptySet() : searchOneRecipeTypeCached(type, machine, tick, false));
             if (result != null) typeSearchRound = null;
             return result;
         }
@@ -423,7 +465,7 @@ public class SelectableRecipeTypeSetRecipeLogic extends GTLAddMultipleWirelessRe
             if (type == null) {
                 continue;
             }
-            recipes.addAll(searchOneRecipeTypeCached(type, machine, tick));
+            recipes.addAll(searchOneRecipeTypeCached(type, machine, tick, scopedDispatch));
         }
         return recipes;
     }
@@ -455,11 +497,10 @@ public class SelectableRecipeTypeSetRecipeLogic extends GTLAddMultipleWirelessRe
      * 单个配方类型的子缓存查找 + 稳态自适应退避，详见字段注释。命中直接返回上次候选集，
      * 不命中才真正调用一次 {@code type.getLookup().getRecipeIterator()}。
      */
-    private Set<GTRecipe> searchOneRecipeTypeCached(GTRecipeType type, SelectableRecipeTypeSetMachine machine, long tick) {
+    private Set<GTRecipe> searchOneRecipeTypeCached(GTRecipeType type, SelectableRecipeTypeSetMachine machine, long tick,
+                                                  boolean scopedDispatch) {
         TypeCacheEntry entry = perTypeLookupCache.get(type);
-        if (entry != null
-                && !entry.recipes.isEmpty()
-                && tick - entry.cachedTick >= 0 && tick - entry.cachedTick < entry.cacheWindow) {
+        if (entry != null && entry.canReuse(tick, scopedDispatch)) {
             return entry.recipes;
         }
         Set<GTRecipe> found = new ObjectOpenHashSet<>();
@@ -489,8 +530,8 @@ public class SelectableRecipeTypeSetRecipeLogic extends GTLAddMultipleWirelessRe
             perTypeLookupCache.put(type, entry);
         }
         if (found.isEmpty()) {
-            // 空结果不缓存/不退避：和整集缓存同款保险，类型暂无候选时保持基础窗口，料一到立刻重搜。
-            entry.cachedTick = Long.MIN_VALUE;
+            // 普通查找不复用空结果；明确来自其他类型的派单可以复用本类型最近的空结果。
+            entry.cachedTick = tick;
             entry.cacheWindow = DEFAULT_LOOKUP_CACHE_TICKS;
             entry.stableHits = 0;
             entry.recipes = Collections.emptySet();

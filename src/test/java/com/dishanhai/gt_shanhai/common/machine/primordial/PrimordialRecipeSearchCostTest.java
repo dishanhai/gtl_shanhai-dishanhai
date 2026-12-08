@@ -16,6 +16,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PrimordialRecipeSearchCostTest {
 
+    @Test
+    void settlementProbesAnAffordableTargetOnceEvenWithAnOlderHint() {
+        AtomicInteger calls = new AtomicInteger();
+        assertEquals(20L, PrimordialModuleRecipeLogic.findHighestSettlementParallel(20L, 8L, parallel -> {
+            calls.incrementAndGet();
+            return parallel <= 20L;
+        }));
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    void settlementKeepsTheFailedTargetOutOfItsFallbackSearch() {
+        AtomicInteger targetProbes = new AtomicInteger();
+        long found = PrimordialModuleRecipeLogic.findHighestSettlementParallel(Long.MAX_VALUE, 90L, parallel -> {
+            if (parallel == Long.MAX_VALUE) targetProbes.incrementAndGet();
+            return parallel <= 73L;
+        });
+        assertEquals(73L, found);
+        assertEquals(1, targetProbes.get());
+    }
+
     private static final Path HOST_LOGIC_SOURCE = Path.of("src", "main", "java", "com", "dishanhai",
             "gt_shanhai", "common", "machine", "primordial", "PrimordialOmegaEngineRecipeLogic.java");
 

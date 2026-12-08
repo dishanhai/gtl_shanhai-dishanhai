@@ -31,16 +31,17 @@ class PrimordialThreadEntrySourceTest {
         String source = Files.readString(ROOT.resolve("part/RecipeTypePatternBufferPartMachine.java"));
         int push = source.indexOf("public boolean pushPattern(");
         int accepted = source.indexOf("boolean accepted = super.pushPattern", push);
-        int wake = source.indexOf("notifyParallelRecipeThreads();", accepted);
+        int wake = source.indexOf("notifyParallelRecipeThreads(slotIndex);", accepted);
         int tracked = source.indexOf("StellarPatternStuckWatch.schedule(", accepted);
         assertTrue(wake > accepted && wake < tracked);
         assertTrue(source.substring(accepted, wake).contains("if (accepted && !isRemote())"));
-        int helper = source.indexOf("private void notifyParallelRecipeThreads()");
+        int helper = source.indexOf("private void notifyParallelRecipeThreads(");
         assertTrue(helper > 0);
         String body = source.substring(helper, source.indexOf("private final class StellarPatternBufferInternalSlot", helper));
         assertTrue(body.contains("getControllers()"));
         assertTrue(body.contains("controller.self() instanceof IRecipeLogicMachine host"));
         assertTrue(body.contains("instanceof IRecipeThreadDisplay logic"));
+        assertTrue(body.contains("primordial.onStellarPatternDispatched(dispatchType)"));
         assertTrue(body.contains("logic.onThreadInputsChanged()"));
         assertFalse(body.contains("getAllLevels"));
     }

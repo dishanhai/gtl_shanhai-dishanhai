@@ -154,7 +154,7 @@ public final class RecipeTypePatternSearchHelper {
     }
 
     private static final class ActiveMarkedRecipeCacheEntry {
-        final long tick;
+        long tick;
         final long patternRevision;
         final long recipeRevision;
         final Set<GTRecipe> recipes;
@@ -263,6 +263,19 @@ public final class RecipeTypePatternSearchHelper {
         }
         synchronized (ACTIVE_LOOKUP_MARKED_RECIPE_CACHE) {
             ACTIVE_LOOKUP_MARKED_RECIPE_CACHE.clear();
+        }
+    }
+
+    public static void invalidateActiveMarkedRecipeCache(IRecipeLogicMachine machine) {
+        invalidateActiveMarkedRecipeCache(ACTIVE_MARKED_RECIPE_CACHE, machine);
+        invalidateActiveMarkedRecipeCache(ACTIVE_LOOKUP_MARKED_RECIPE_CACHE, machine);
+    }
+
+    private static void invalidateActiveMarkedRecipeCache(Map<IRecipeLogicMachine, ActiveMarkedRecipeCacheEntry> cache,
+                                                          IRecipeLogicMachine machine) {
+        synchronized (cache) {
+            ActiveMarkedRecipeCacheEntry entry = cache.get(machine);
+            if (entry != null) entry.tick = Long.MIN_VALUE;
         }
     }
 

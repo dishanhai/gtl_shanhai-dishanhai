@@ -1,11 +1,26 @@
 package com.dishanhai.gt_shanhai.common.item;
 
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PatternRecipeIdMatchPolicyTest {
+
+    @Test
+    void registeredRecipeUsesTheSameNamespaceAliasAndNonemptyPathRules() {
+        var macerator = new ResourceLocation("gtceu:macerator");
+        assertTrue(PatternRecipeIdMatchPolicy.matchesRegisteredRecipe(
+                "gtceu:macerator", "kubejs:macerator/test", macerator, new ResourceLocation("kubejs:macerator/test")));
+        assertFalse(PatternRecipeIdMatchPolicy.matchesRegisteredRecipe(
+                "gtceu:macerator", "kubejs:macerator/test", macerator, new ResourceLocation("gt_shanhai:macerator/test")));
+        assertFalse(PatternRecipeIdMatchPolicy.matchesRegisteredRecipe(
+                "gtceu:macerator", "kubejs:macerator/", macerator, new ResourceLocation("kubejs:macerator/")));
+        assertTrue(PatternRecipeIdMatchPolicy.matchesRegisteredRecipe(
+                "minecraft:smelting", "minecraft:smelting_iron", new ResourceLocation("gtceu:electric_furnace"),
+                new ResourceLocation("minecraft:smelting_iron")));
+    }
 
     @Test
     void acceptsCanonicalRecipePathForMatterExoticizerAlias() {

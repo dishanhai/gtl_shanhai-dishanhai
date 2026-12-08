@@ -210,6 +210,16 @@ class PrimordialParallelSupplyTest {
                 BigInteger.valueOf(Long.MAX_VALUE).multiply(BigInteger.valueOf(5))));
     }
 
+    @Test void fractionalEnergyLimitMatchesTheSettlementRoundingAtLargeParallel() throws Exception {
+        Module module = module(0, 0L);
+        GTRecipe recipe = module.logic.recipes.iterator().next();
+        assertEquals(3L, module.logic.getAffordableParallel(recipe, Long.MAX_VALUE, 0.0125D, BigInteger.ZERO));
+        BigInteger energy = BigInteger.ONE.shiftLeft(53);
+        assertEquals((1L << 55) + 3L,
+                module.logic.getAffordableParallel(recipe, Long.MAX_VALUE, 0.0125D, energy));
+        assertEquals(1L, module.logic.getAffordableParallel(recipe, 1L, 0.0125D, BigInteger.ZERO));
+    }
+
     @Test void overdriverStackKeepsNinetySixTotalSlotsEvenWithAnOldRegistration() {
         String id = "dishanhai:universal_parallel_overdriver";
         PrimordialOmegaEngineModuleBase.registerThreadBoostItem(id, Long.MAX_VALUE);
@@ -259,7 +269,7 @@ class PrimordialParallelSupplyTest {
         Logic logic = (Logic) UNSAFE.allocateInstance(Logic.class);
         module.logic = logic;
         logic.module = module;
-        for (String name : List.of("matchableScaledRecipeCache", "parallelHints")) {
+        for (String name : List.of("matchableScaledRecipeCache", "parallelHints", "settlementParallelHints")) {
             Field field = PrimordialModuleRecipeLogic.class.getDeclaredField(name);
             field.setAccessible(true);
             field.set(logic, new IdentityHashMap<>());

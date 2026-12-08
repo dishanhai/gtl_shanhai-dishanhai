@@ -58,21 +58,9 @@ public class PrimordialOmegaEngineRecipeLogic extends PrimordialThreadedRecipeLo
     }
 
     @Override
-    public void findAndHandleRecipe() {
-        if (pauseForLinkedCollapse()) return;
-        super.findAndHandleRecipe();
-    }
-
-    @Override
-    public void handleRecipeWorking() {
-        if (pauseForLinkedCollapse()) return;
-        super.handleRecipeWorking();
-    }
-
-    private boolean pauseForLinkedCollapse() {
-        if (!linkedContainmentBonus().locked()) return false;
-        setWaiting(Component.translatable("gt_shanhai.machine.primordial_myriad_proliferation_core.link_locked"));
-        return true;
+    protected Component threadPauseReason() {
+        return linkedContainmentBonus().locked()
+                ? Component.translatable("gt_shanhai.machine.primordial_myriad_proliferation_core.link_locked") : null;
     }
 
     @Override

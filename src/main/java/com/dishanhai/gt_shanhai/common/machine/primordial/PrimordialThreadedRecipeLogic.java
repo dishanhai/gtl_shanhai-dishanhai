@@ -473,6 +473,10 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
 
     public final void onThreadInputsChanged() {
         invalidateLookupSetCache();
+        requestThreadRecipeSearch();
+    }
+
+    protected final void requestThreadRecipeSearch() {
         if (threads != null) threads.requestSearch();
     }
 
@@ -497,7 +501,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
     }
 
     @Override public void findAndHandleRecipe() {
-        if (!isThreadRecipeLookupAllowed()) return;
+        if (!isThreadRecipeLookupAllowed() || threadPauseReason() != null) return;
         lastRecipe = null;
         setRecipeStatus(null);
         var previousSources = matchingRecipeSources;
@@ -542,8 +546,16 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
 
     protected void setupThreadRecipe(GTRecipe recipe) { super.setupRecipe(recipe); }
 
+    protected Component threadPauseReason() { return null; }
+
     private boolean advanceFrame(Frame frame) {
         apply(frame);
+        Component pause = threadPauseReason();
+        if (pause != null) {
+            setWaiting(pause);
+            captureInto(frame);
+            return false;
+        }
         if (pendingSetup) {
             setupRecipe(lastRecipe);
             if (pendingSetup) { captureInto(frame); return false; }
@@ -649,7 +661,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
                         }
 
                         public Frame start(long share) {
-                            if (drainRequested) return null;
+                            if (drainRequested || threadPauseReason() != null) return null;
                             apply(EMPTY_FRAME);
                             allowance = share;
                             admission = true;

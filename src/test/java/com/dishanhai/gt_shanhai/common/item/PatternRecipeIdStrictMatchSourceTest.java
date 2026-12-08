@@ -19,7 +19,7 @@ class PatternRecipeIdStrictMatchSourceTest {
     private static final Path SEARCH_HELPER = ROOT.resolve(Path.of("item", "RecipeTypePatternSearchHelper.java"));
 
     @Test
-    void storedRecipeLookupNarrowsByPatternTypeThenNamespaceThenExactPathSuffix() throws IOException {
+    void storedRecipeLookupNarrowsByPatternTypeAndValidatesTheCompleteId() throws IOException {
         String helper = Files.readString(HELPER);
         int start = helper.indexOf("public static GTRecipe resolveRecipeForPattern(");
         int end = helper.indexOf("\n    private static ResourceLocation parseRecipeId", start);
@@ -34,11 +34,11 @@ class PatternRecipeIdStrictMatchSourceTest {
                         && typeScopedLookup < exactFilter,
                 "第一層按樣板類型縮小查找，再以命名空間和精確 ID 後綴過濾");
         String policy = Files.readString(ROOT.resolve(Path.of("item", "PatternRecipeIdMatchPolicy.java")));
-        int typeMatch = policy.indexOf("canonicalRecipeTypeId(patternRecipeTypeId)");
-        int namespaceMatch = policy.indexOf("getNamespace()");
-        int suffixMatch = policy.indexOf("expectedSuffix.equals(candidateSuffix)");
-        assertTrue(typeMatch >= 0 && typeMatch < namespaceMatch && namespaceMatch < suffixMatch,
-                "過濾順序必須是類型、namespace、類型前綴後的完整路徑");
+        assertTrue(policy.contains("PatternRecipeTypeHelper.canonicalRecipeTypeId(candidateRecipeTypeId)"));
+        assertTrue(policy.contains("patternId.equals(candidateId)"),
+                "必須比對完整 ResourceLocation，包括 namespace 和完整路徑");
+        assertTrue(policy.contains("path.length() > typePathPrefix.length() && path.startsWith(typePathPrefix)"),
+                "一般配方 ID 仍須帶有對應類型前綴和非空後綴");
         assertFalse(resolver.contains("for (GTRecipeType type : GTRegistries.RECIPE_TYPES)"),
                 "已存 ID 查找不得退回遍歷全部配方類型");
     }
@@ -63,7 +63,7 @@ class PatternRecipeIdStrictMatchSourceTest {
                 "強匹配必須先驗證 ID 與類型，失敗即拒絕且不得走通用推斷");
         assertTrue(lookup.contains("recipeId.isEmpty() || recipeTypeId.isEmpty()"),
                 "強匹配不得接受沒有已存配方 ID 或配方類型的樣板");
-        assertTrue(machine.contains("PatternRecipeIdMatchPolicy.matches("),
+        assertTrue(machine.contains("PatternRecipeIdMatchPolicy.matchesRegisteredRecipe("),
                 "扣料前必須再次以完整配方 ID 和配方類型拒絕替補");
         assertTrue(machine.contains("PatternSlotScopedRecipe.publicId(recipe)"),
                 "扣料闸必须比对去掉槽位作用域后的配方 ID，不能直接用概率折算副本的 getId()");
