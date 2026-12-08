@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
+import com.dishanhai.gt_shanhai.config.OrbitalClientConfig.CosmicQuality;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -8,6 +9,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** A site's stable catalogue, with reusable camera-dependent slots for its few resolved objects. */
 final class OrbitalCelestialSelection {
@@ -104,11 +106,19 @@ final class OrbitalCelestialSelection {
     /** Returns a back-to-front list. The white hole and macro field have their own reserved passes. */
     int select(Matrix4f view, Matrix4f projection, float pixelsPerRadian, float time, int limit,
                boolean detailedEvents, boolean companions, int primaryClouds) {
+        return select(view, projection, pixelsPerRadian, time, limit, detailedEvents, companions, primaryClouds, s -> true);
+    }
+
+    int select(Matrix4f view, Matrix4f projection, float pixelsPerRadian, float time, int limit,
+               boolean detailedEvents, boolean companions, int primaryClouds, Predicate<Subject> supported) {
+        count = 0;
+        if (limit <= 0) return 0;
         int n = 0, clouds = 0;
         for (var slot : catalogue) {
             var s = slot.subject;
             slot.opacity = 0;
             if (s instanceof Cloud && clouds++ >= primaryClouds && !companions) continue;
+            if (!supported.test(s)) continue;
             if (s instanceof Event e && (!detailedEvents || (e.body.kind() != OrbitalPlanetarySystems.Phenomenon.CLUSTER_LENS
                     && e.body.stage(time) >= .18f))) continue;
             Vector3f p = s.position(time, slot.position);
@@ -160,6 +170,37 @@ final class OrbitalCelestialSelection {
         };
         int screenLimit = Math.clamp((int) (projectedDomainRadius / 13), 1, 16);
         return Math.min(qualityLimit, screenLimit);
+    }
+
+    /** Whole-frame allowance shared by all visible machines; distant/very-low sites stay on the baked field. */
+    static int frameLimit(int detail, boolean ultra) {
+        return ultra ? 12 : switch (detail) {
+            case 0 -> 8;
+            case 1 -> 6;
+            case 2 -> 4;
+            case 3 -> 2;
+            default -> 0;
+        };
+    }
+
+    static int siteShare(int limit, int nearestRank, int sites) {
+        return sites == 0 ? 0 : limit / sites + (nearestRank < limit % sites ? 1 : 0);
+    }
+
+    static boolean enabled(Subject s, CosmicQuality quality, float compactLens) {
+        return switch (s) {
+            case Cloud ignored -> quality.nebulaLayers() > 0;
+            case Compact ignored -> quality.energeticDetail() > 0;
+            case Event e -> quality.specialPhenomena() && (e.body().kind() == OrbitalPlanetarySystems.Phenomenon.CLUSTER_LENS
+                    ? compactLens > 0 : quality.events());
+            default -> true;
+        };
+    }
+
+    static int samples(int detail, boolean ultra, float projectedRadius) {
+        int steps = ultra ? 56 : Math.max(12, 32 - 6 * detail);
+        // A large screen footprint needs less subpixel integration; don't multiply a near-screen cover by 56 steps.
+        return projectedRadius > 160 ? Math.min(steps, ultra ? 40 : 18) : steps;
     }
 
     private static float smooth(float x) {

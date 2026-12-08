@@ -7,6 +7,7 @@ in vec3 Position;
 in vec4 Color;
 in vec2 UV0;
 uniform int GalaxyFocus;
+uniform float PointDetail[16];
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
 uniform sampler2D GalaxyFrames;
@@ -60,11 +61,14 @@ void main() {
         gl_PointSize = 1.0;
         return;
     }
-    float rawTier = fract(UV0.x) * 16.0;
+    float tierCode = fract(UV0.x) * 16.0;
+    float rawTier = floor(tierCode);
+    int body = int(round(fract(tierCode) * 32.0)) - 1;
     bool cluster = rawTier >= 8.0;
     float tier = rawTier - (cluster ? 8.0 : 0.0);
     float visible = smoothstep(0.0, 1.0, 1.0 + (cluster ? min(DetailTier, ClusterTier) : DetailTier) - tier);
-    if (cluster && visible == 0.0) {
+    if (body >= 0) visible *= 1.0 - PointDetail[body];
+    if ((cluster || body >= 0) && visible == 0.0) {
         gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
         gl_PointSize = 1.0;
         return;

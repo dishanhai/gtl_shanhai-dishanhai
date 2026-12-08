@@ -11,6 +11,7 @@ uniform vec2 CopyUv, Viewport;
 uniform int HasSceneDepth, StarKind, CoronaSteps;
 uniform float GenesisActivity;
 uniform float PocketRadius;
+uniform float DetailOpacity;
 out vec4 fragColor;
 
 const int RED_DWARF=0, SUN=1, BLUE=2, GIANT=3, SUPERGIANT=4, WHITE_DWARF=5, BLUE_WHITE=6;
@@ -191,5 +192,5 @@ void main() {
         light+=trans*photosphere(n,ray,slow,fast,1.0/max(1.0,StarState.w)); trans=0.0;
     }
     float coverage=smoothstep(1.25,3.5,StarState.w)*clamp(StarState.z,0.0,1.0);
-    fragColor=vec4(light*coverage,(1.0-trans)*coverage);
+    fragColor=DetailOpacity*vec4(light*coverage,(1.0-trans)*coverage);
 }

@@ -54,6 +54,28 @@ class OrbitalRenderBudgetTest {
     }
 
     @Test
+    void rejectedDepthFrameAgesOutInactiveResourcesWithoutIncrementingAdaptivePressure() {
+        var retained = new OrbitalRenderer.Site(net.minecraft.core.BlockPos.ZERO, 41L);
+        var stale = new OrbitalRenderer.Site(net.minecraft.core.BlockPos.ZERO.above(), 42L);
+        retained.lastVisible = 40;
+        stale.lastVisible = 39;
+        var bounds = new net.minecraft.world.phys.AABB(0, 0, 0, 1, 1, 1);
+        retained.worldBounds.put(bounds, bounds);
+        stale.worldBounds.put(bounds, bounds);
+        var sites = new java.util.ArrayList<>(List.of(retained, stale));
+        var budget = new OrbitalRenderer.AdaptiveBudget();
+        long now = 1_000_000_000;
+        budget.sample(now);
+        now = frames(budget, now, 89, 32);
+        OrbitalRenderer.World.maintainSites(sites, budget, 200, false, now + 32_000_000);
+        assertEquals(List.of(retained), sites);
+        assertTrue(stale.worldBounds.isEmpty());
+        assertFalse(retained.worldBounds.isEmpty());
+        OrbitalRenderer.World.maintainSites(sites, budget, 200, true, now + 64_000_000);
+        assertEquals(0, budget.pressure(), "Failed frame must suspend the previous sequence");
+    }
+
+    @Test
     void adaptiveKeepsThePrimaryStructureAndLowersSecondaryWorkInOrder() {
         for (int pressure = 0; pressure <= OrbitalClientConfig.MAX_ADAPTIVE_PRESSURE; pressure++) {
             Budget budget = OrbitalClientConfig.budget(Quality.ADAPTIVE, pressure);

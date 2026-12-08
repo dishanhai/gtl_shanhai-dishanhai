@@ -34,18 +34,20 @@ final class OrbitalCompactRenderer {
             shader.safeGetUniform("CompactState").set(frame.seconds(),body.phase(),body.rate(),frame.intensity());
             shader.safeGetUniform("CompactKind").set(body.kind().ordinal());
             shader.safeGetUniform("CompactSteps").set(Math.clamp(samples,12,96));
-            shader.safeGetUniform("Jet").set(body.jet()?1:0);
+            shader.safeGetUniform("Jet").set(body.jet() && frame.quality().specialPhenomena() ? 1 : 0);
             shader.safeGetUniform("PocketRadius").set(frame.radius());
             shader.safeGetUniform("HasSceneDepth").set(frame.sceneDepth()?1:0);
             if (!frame.sceneDepth()) shader.setSampler("SceneDepth",0);
             shader.setSampler("PocketColor",source);
             if(body.kind()==OrbitalCompactBody.Kind.KERR) {
-                if(source==0) return;
+                boolean refract = source != 0 && lens > 0;
+                shader.safeGetUniform("InternalWindow").set(region.left()+.5f,region.bottom()+.5f,region.right()-.5f,region.top()-.5f);
                 var d=body.disk();
                 shader.safeGetUniform("KerrParams").set(d.spin(),d.horizon(),d.inner(),d.outer());
-                shader.safeGetUniform("DiskParams").set(d.progradeImpact(),d.retrogradeImpact(),d.peak(),lens);
+                shader.safeGetUniform("DiskParams").set(d.progradeImpact(),d.retrogradeImpact(),d.peak(),refract ? lens : 0);
                 shader.safeGetUniform("DiskFlux").set(d.sqrtFlux());
-                OrbitalUniverse.replaceFieldQuad(shader);
+                if (refract) OrbitalUniverse.replaceFieldQuad(shader);
+                else OrbitalUniverse.drawFieldQuad(shader,true,true);
             } else OrbitalUniverse.drawFieldQuad(shader,true,true);
             StarLifterProfile.draw(timing,1,4,0);
         }

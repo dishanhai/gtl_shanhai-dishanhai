@@ -6,14 +6,14 @@
 2. `StarLifterRenderer` 在 `AFTER_ENTITIES` 消费客户端快照。渲染前用装置的运动包围盒剔除整座巨构，再分别检查四个环体的旋转包络，以及包含日冕的恒星范围。坐标先用双精度减去相机世界位置，再进入局部浮点矩阵。
 3. 四环共用四个常驻 VBO，复用 Minecraft 的顺序四边形索引和方块图集。四个局部姿态继续使用 `StarLifterGeometry.Ring` 的有符号周期。世界渲染和终端预览都直接使用这些网格。终端的固定舱与汇流结构视图由另一块常驻网格提供，只在首次查看整机时构建。
 4. `StarLifterEffects` 绘制恒星星面、切圆平面日冕、日珥、采集流和输运脉冲。固定扣箍根据运动外环的磁体通过相位发亮。顶点着色器用有界相位求值，按画质档共享参数网格。日冕的四边形也常驻 GPU。星面 Shader 用像素足迹抑制无法分辨的高频粒度。所有常驻网格共用渲染线程的一个本地暂存构建器，资源重载后关闭旧 VBO 并复用已有暂存空间。
-5. 普通世界路径沿用深度测试和既有透明绘制顺序。Oculus 开启光影时环体仍在实体阶段绘制，星面和特效延迟到 `AFTER_LEVEL`，使用该帧保留的投影和主渲染目标。摘星者没有独占的 Bloom 或全屏后处理。光晕和约束效果由局部日冕和带状几何形成。采集效果没有独立粒子池或额外的体积步进。
+5. 普通世界路径在 `AFTER_ENTITIES` 绘制。Oculus 开启光影时记录当前帧的相机、矩阵和插值时间，在 `AFTER_LEVEL` 向主渲染目标先画环体和设备，再画星面和采集流。环体使用世界深度测试并写入深度，保留环体自身以及场景方块对特效的遮挡。光晕和约束效果由局部日冕和带状几何形成。
 6. `StarLifterTerminalPreview` 用独立颜色与深度缓冲合成预览。当前工作区的终端整机视图也复用星面、日冕和采集流。预览使用 `gameTime - startTick + partialTick` 逐帧计算旋转，暂停会保留角度，恢复会从该角度继续。世界旋转仍与碰撞使用相同的游戏时基。着色器交给 Forge 按资源重载管理，局部网格和查询由各自的所有者关闭。
 
 ## SHDT 数据采集
 
 启动 Forge 客户端时设置 `-Dgt_shanhai.starLifter.profile=<GPU CSV 的绝对路径>`，进入世界后按相同路线运行，再通过退出世界保存采样。可选的 `-Dgt_shanhai.starLifter.profileStride=4` 控制阶段采样步长，默认每四帧采一次。帧开始间隔仍连续记录。普通路径与 Oculus 合成路径都能采样。GPU 查询在至少三帧后读取，未准备好的结果延迟处理，达到待处理上限时跳过新增查询。停用采集时不会创建 GPU 查询。
 
-- `gpu.csv` 由 SHDT 的 `sh-render-profiler report --gpu` 直接读取。`WorldSubmission` 包含同一事件中实际提交的结构和特效。Oculus 的延迟特效另列于 `Composite`。
+- `gpu.csv` 由 SHDT 的 `sh-render-profiler report --gpu` 直接读取。`WorldSubmission` 记录实体阶段的工作。Oculus 开启光影时，环体、设备和特效的绘制计入 `Composite`。
 - `gpu.csv.stages.csv` 包含帧序号、阶段 CPU 经过时间、GPU 时间戳差、已统计的绘制、顶点、三角形、动态顶点字节和帧缓冲绑定计数。`gpu_ns=-1` 表示这项未采集。`Collectors` 包含采集批次，`RibbonDraw` 是其子阶段，二者会重叠。终端内复用的特效阶段带 `UIPreview.` 前缀。一个 GPU 批次同时绘制日珥、采集流和输运，按三者单独列 GPU 数据需要单独运行拆分的探针。
 - 固定结构跟随 Minecraft 的区块构建与区块绘制。归墟后处理也拥有独立的量测入口。这两部分不会计入摘星者的各阶段。
 - `RenderTick` 是 Forge 渲染事件之间的 CPU 经过时间，包含该区间的提交和等待。`FrameStartInterval` 是相邻渲染事件起点的间隔，包含渲染之外的客户端工作。显卡硬件换帧间隔需要独立采集。GPU 子阶段以成对时间戳观察，嵌套阶段不能叠加。
@@ -56,6 +56,7 @@ SHDT 启动采样窗口内，近景的平均 MSPT 为 10.17 → 5.54，远景为
 
 ## 实机材料与后续验收
 
+- 2026-12-08 光影下环体消失修复。源码基线为 `4379528d`，原故障画面来自用户报告。隔离复验使用 Forge 1.20.1、Oculus 1.8.0、Complementary Unbound r5.4、1440×900、GUI Scale 2。在存档副本里用 `/shanhai star_lifter install` 同步一座摘星者，从固定机位执行开启、关闭、再次开启。三张世界截图均可见环体、采集设备与星面，前景石墙能遮住后方环体。截图位于 `build/local/starlifter-oculus/candidate-world/screenshots/`。候选包的 70 项摘星者定向测试和 `verifyModJar` 均通过。旧包的同机位有效截图和用户截图所用的光影包仍待复验。
 - Oculus 1.8.0 加载 Complementary Unbound r5.4，在同一画面启用归墟黑洞透镜的客户端预览。日志确认 `shaderpack=true`、`path=lens-after-composite`，并记录摘星者的 `Composite` 阶段。整合版完成原生资源重载后，远景、2／4／8 装置和终端继续绘制。该轮共 8,402 条记录，无 GPU 查询缺失。此场景使用黑洞预览入口和真实成型摘星者。
 - 合入整机预览特效后，独立 Forge 夹具通过右键入口检查整机、单环、仅恒星和关闭预览。暂停时预览中央的 82,140 像素完全一致，恢复后有 24,506 个像素变化。阶段记录也确认了 `UIPreview` 下的星面、日冕和带状流独立计时。
 - `starLifterStagingGpuProbe` 在隐藏 OpenGL 上下文中交替重建实体与特效网格 32 轮。两种格式复用同一个本地构建器，构建中断后可以继续上传，探针未记录 OpenGL 错误。

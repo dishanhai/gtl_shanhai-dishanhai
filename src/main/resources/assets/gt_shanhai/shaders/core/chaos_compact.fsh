@@ -10,6 +10,8 @@ uniform vec4 CopyRect, CompactOrigin, CompactState, SpinTilt, KerrParams, DiskPa
 uniform float PocketRadius, DiskFlux[128];
 uniform int HasSceneDepth, CompactKind, CompactSteps, Jet;
 uniform sampler2D SceneDepth, PocketColor;
+uniform float DetailOpacity;
+uniform vec4 InternalWindow;
 out vec4 fragColor;
 
 float bell(float x) { return exp(-x*x); }
@@ -116,13 +118,15 @@ vec4 kerr(vec3 o,vec3 d,vec2 range,vec3 start,vec3 ray,float limit,vec2 uv) {
     float arc=bell((shadow-1.028)/max(.022,footprint));
     float hotSide=.52+.48*dot(normalize(offset+vec3(.001)),horizontal);
     light+=transmission*arc*(.21+.84*hotSide)*vec3(1.0,.74,.44);
+    if (DiskParams.w <= 0.0) return vec4(light*CompactState.w, 1.0-transmission);
     vec4 field=texelFetch(PocketColor,ivec2(gl_FragCoord.xy),0);
     vec4 projected=LocalToClip*vec4(CompactOrigin.xyz,1);
     if(DiskParams.w>0.0 && projected.w>0.0 && !captured && nearest>0.0 && shadow<4.0) {
         vec2 delta=uv-(.5+.5*projected.xy/projected.w);
         float bend=(1.0-smoothstep(1.04,4.0,shadow))*.79/max(1.0,shadow*shadow);
         vec2 donor=uv-DiskParams.w*bend*delta;
-        if(all(greaterThan(donor,vec2(0))) && all(lessThan(donor,vec2(1)))) {
+        vec2 donorPixel = donor * Viewport;
+        if(all(greaterThanEqual(donorPixel, InternalWindow.xy)) && all(lessThanEqual(donorPixel, InternalWindow.zw))) {
             vec3 a=pocketUnproject(ClipToLocal,2.0*donor-1.0,-1.0);
             vec3 v=normalize(pocketUnproject(ClipToLocal,2.0*donor-1.0,.5)-a);
             float chord; vec2 inside=pocketSurfaces(a,v,PocketRadius,chord);
@@ -222,5 +226,9 @@ void main() {
     range=vec2(max(max(0.0,pocket.x/unit),range.x),min(limit/unit,range.y));
     if(chord<=0.0 || range.y<=range.x) discard;
     gl_FragDepth=pocketDepth(LocalToClip,start+ray*(unit*range.x));
-    fragColor=CompactKind==0 ? kerr(o,d,range,start,ray,limit,uv) : magnetic(o,d,range);
+    if (CompactKind == 0) {
+        vec4 optical = kerr(o,d,range,start,ray,limit,uv);
+        if (DiskParams.w > 0.0) fragColor = mix(texelFetch(PocketColor, ivec2(gl_FragCoord.xy), 0), optical, DetailOpacity);
+        else fragColor = DetailOpacity * optical;
+    } else fragColor = DetailOpacity * magnetic(o,d,range);
 }

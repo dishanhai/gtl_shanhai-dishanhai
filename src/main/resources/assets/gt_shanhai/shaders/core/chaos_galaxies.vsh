@@ -2,6 +2,8 @@
 
 uniform int GalaxyFocus;
 uniform int LodPass;
+uniform int HostCount;
+uniform float HostDetail[16];
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
 uniform sampler2D GalaxyFrames;
@@ -37,7 +39,11 @@ void main() {
     vec4 orientation = texelFetch(GalaxyFrames, ivec2(instanceId, 2), 0);
     float visibility = GalaxyCutoff.x > 0.0
             ? smoothstep(0.0, max(.001, GalaxyCutoff.y), GalaxyCutoff.x - orientation.w) : 1.0;
-    if (visibility == 0.0) {
+    for (int i = 0; i < HostCount; ++i) {
+        float host = HostDetail[i];
+        if (int(host) == instanceId + 1) visibility *= 1.0 - 2.0 * fract(host);
+    }
+    if (visibility <= .001) {
         gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
         return;
     }

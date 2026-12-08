@@ -9,6 +9,7 @@ uniform vec4 CopyRect,Body,PlanetState;
 uniform vec3 SpinAxis,Sun;
 uniform float PocketRadius;
 uniform int HasSceneDepth,Kind,RingSteps;
+uniform float DetailOpacity;
 out vec4 fragColor;
 const int GAS=0,RINGED=1,LAVA=2,ICE=3,LAND=4;
 
@@ -144,5 +145,5 @@ void main() {
     }
     if(trans>.9999) discard;
     gl_FragDepth=pocketDepth(LocalToClip,start+ray*(first*Body.w));
-    fragColor=vec4(light*PlanetState.z,1.0-trans);
+    fragColor=DetailOpacity*vec4(light*PlanetState.z,1.0-trans);
 }
