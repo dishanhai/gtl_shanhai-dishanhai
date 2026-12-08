@@ -31,6 +31,7 @@ public class GTDishanhaiKubeJSPlugin extends KubeJSPlugin {
 
     @Override
     public void registerBindings(BindingsEvent event) {
+        if (event.getType() == ScriptType.STARTUP) event.add("GTSHNativeBaseCoins", true);
         if (event.getType() == ScriptType.CLIENT) {
             event.add("GuideDocuments", com.dishanhai.gt_shanhai.client.guide.GuideKubeJS.class);
         }
