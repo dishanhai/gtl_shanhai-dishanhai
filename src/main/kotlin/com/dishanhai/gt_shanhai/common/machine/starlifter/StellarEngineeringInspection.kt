@@ -115,4 +115,3 @@ internal class StellarEngineeringInspection(private val sync: StarLifterTerminal
             if (tag.contains(key, 8)) tag.getString(key).toBigIntegerOrNull() else null
     }
 }
-

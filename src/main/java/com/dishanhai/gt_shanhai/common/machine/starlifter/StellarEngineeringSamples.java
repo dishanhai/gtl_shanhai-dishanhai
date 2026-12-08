@@ -70,4 +70,3 @@ final class StellarEngineeringSamples {
         return accessible.multiply(cycles).divide(home);
     }
 }
-
