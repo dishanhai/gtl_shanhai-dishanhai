@@ -1,0 +1,199 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1344" height="1144" viewBox="0 0 1344 1144" role="img" aria-labelledby="board-title board-desc">
+<title id="board-title">折相图符｜混沌演算 SVG 索引</title><desc id="board-desc">原创品牌、八页导航、操作与状态图标。设计样张，非游戏实机。</desc>
+<defs>
+  <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#101A2A"/><stop offset=".7" stop-color="#0B131F"/><stop offset="1" stop-color="#080F18"/></linearGradient>
+  <linearGradient id="hero" x1="15%" y1="85%" x2="100%" y2="4%"><stop offset="0" stop-color="#0C1422"/><stop offset="100%" stop-color="#1B2840"/></linearGradient>
+  <linearGradient id="focus-fill" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#2A3953"/><stop offset="100%" stop-color="#1D2B41"/></linearGradient>
+  <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#203148" stroke-width="1" opacity=".47"/></pattern>
+</defs>
+<style>.cn{font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans SC","Noto Sans CJK SC",sans-serif}.mono{font-family:"Bahnschrift","Consolas","Menlo",monospace;letter-spacing:1.2px}.display{font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans SC","Noto Sans CJK SC",sans-serif;letter-spacing:1.5px}</style>
+<rect width="1344" height="1144" fill="url(#bg)"/>
+
+<rect x="43" y="42" width="24" height="3" rx="0" fill="#B7B0DB"/><text x="78" y="48" font-size="13" fill="#AFC0D5" font-weight="600" class="mono" text-anchor="start">UUG   /   CHAOS COMPUTATION</text><text x="1297" y="48" font-size="13" fill="#AFC0D5" font-weight="600" class="mono" text-anchor="end">01 / INDEX   /   FOLD-01</text><path d="M43 64L1301 64" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="44" y="157" font-size="71" fill="#E9F0FB" font-weight="700" class="display" text-anchor="start">折相图符</text>
+<text x="49" y="190" font-size="24" fill="#AFC0D5" font-weight="600" class="cn" text-anchor="start">混沌演算 · 终端 SVG 系统</text>
+<text x="50" y="220" font-size="15" fill="#AFC0D5" font-weight="400" class="cn" text-anchor="start">用轮廓区分页、用动作表明意图、用形状和文字确认状态。</text>
+<rect x="861" y="82" width="438" height="155" rx="7" fill="url(#hero)" stroke="#2B3C51"/><rect x="862" y="83" width="436" height="153" rx="7" fill="url(#grid)"/>
+<path d="M879 104L918 104" fill="none" stroke="#ADBDEB" stroke-width="1"/>
+<path d="M879 104L879 126" fill="none" stroke="#ADBDEB" stroke-width="1"/>
+<path d="M1109 215L1129 215" fill="none" stroke="#ADBDEB" stroke-width="1"/>
+<path d="M1129 215L1129 194" fill="none" stroke="#ADBDEB" stroke-width="1"/>
+<path d="M892 162L1116 162" fill="none" stroke="#2B3C51" stroke-width="1" stroke-dasharray="4 5"/>
+<path d="M1004 96L1004 224" fill="none" stroke="#2B3C51" stroke-width="1" stroke-dasharray="4 5"/>
+<g transform="translate(948 103) scale(7.0)"><g fill="none" stroke="#ADBDEB" stroke-width="1.28" stroke-linecap="round" stroke-linejoin="round"><path d="M5.25 2.2H10.75L14.2 8L10.75 13.8H5.25L1.8 8Z"/><path d="M5.15 8L7.35 4.35H9.25L11.75 8.05H8.38L6.48 11.15"/><circle cx="9.65" cy="10.4" r="1.1" fill="#ADBDEB" stroke="none"/></g></g>
+<text x="1158" y="121" font-size="12" fill="#B7B0DB" font-weight="700" class="mono" text-anchor="start">UUG // MARK</text>
+<text x="1158" y="151" font-size="21" fill="#E9F0FB" font-weight="700" class="cn" text-anchor="start">折相核徽记</text>
+<text x="1158" y="177" font-size="12" fill="#AFC0D5" font-weight="400" class="cn" text-anchor="start">六边约束 · 偏移孔径</text>
+<text x="1158" y="201" font-size="11" fill="#7890AA" font-weight="600" class="mono" text-anchor="start">19–21 GUI PX</text>
+<path d="M44 263L1300 263" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="44" y="294" font-size="11" fill="#B7B0DB" font-weight="700" class="mono" text-anchor="start">01</text><text x="83" y="295" font-size="22" fill="#E9F0FB" font-weight="700" class="cn" text-anchor="start">八页导航</text><text x="83" y="319" font-size="12" fill="#AFC0D5" font-weight="400" class="cn" text-anchor="start">定位只用轮廓，不拿告警色区分页面。</text>
+<path d="M44 333L336 333" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="48" y="357" font-size="11" fill="#7890AA" font-weight="500" class="mono" text-anchor="start">01</text>
+<rect x="73" y="351" width="45" height="45" rx="5" fill="#18273A" stroke="#2B3C51"/>
+<g transform="translate(79 357) scale(2.0625)"><g fill="none" stroke="#ADBDEB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 2.5H3.5Q2.5 2.5 2.5 3.5V5.5M10.5 2.5H12.5Q13.5 2.5 13.5 3.5V5.5M13.5 10.5V12.5Q13.5 13.5 12.5 13.5H10.5M5.5 13.5H3.5Q2.5 13.5 2.5 12.5V10.5"/><rect x="5.5" y="5.5" width="5" height="5" rx="0.7"/></g></g>
+<text x="133" y="371" font-size="21" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">运行总览</text>
+<text x="134" y="394" font-size="11" fill="#AFC0D5" font-weight="600" class="mono" text-anchor="start">OVERVIEW</text>
+<text x="134" y="411" font-size="10" fill="#7890AA" font-weight="400" class="mono" text-anchor="start">overview</text>
+<path d="M358 333L650 333" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="362" y="357" font-size="11" fill="#7890AA" font-weight="500" class="mono" text-anchor="start">02</text>
+<rect x="387" y="351" width="45" height="45" rx="5" fill="#18273A" stroke="#2B3C51"/>
+<g transform="translate(393 357) scale(2.0625)"><g fill="none" stroke="#ADBDEB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10.3C4.7 13.3 13.7 9.6 13.6 5.8C13.5 4.1 10.9 3.4 7.6 4.7M5.7 5.5C3.4 6.8 2.2 8.3 2.3 9.3"/><path d="M11.35 10.5V14.1M9.55 12.3H13.15"/><circle cx="7.4" cy="8" r="1.02" fill="#ADBDEB" stroke="none"/></g></g>
+<text x="447" y="371" font-size="21" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">宇宙观测</text>
+<text x="448" y="394" font-size="11" fill="#AFC0D5" font-weight="600" class="mono" text-anchor="start">OBSERVATORY</text>
+<text x="448" y="411" font-size="10" fill="#7890AA" font-weight="400" class="mono" text-anchor="start">universe</text>
+<path d="M672 333L964 333" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="676" y="357" font-size="11" fill="#7890AA" font-weight="500" class="mono" text-anchor="start">03</text>
+<rect x="701" y="351" width="45" height="45" rx="5" fill="#18273A" stroke="#2B3C51"/>
+<g transform="translate(707 357) scale(2.0625)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.15" y="3" width="3.05" height="3.05" rx="0.45"/><rect x="10.8" y="3" width="3.05" height="3.05" rx="0.45"/><rect x="6.47" y="10.95" width="3.06" height="3.06" rx="0.45"/><path d="M3.67 6.2V8.2H12.33V6.2M8 8.2V10.8"/></g></g>
+<text x="761" y="371" font-size="21" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">算力集群</text>
+<text x="762" y="394" font-size="11" fill="#AFC0D5" font-weight="600" class="mono" text-anchor="start">COMPUTE CLUSTER</text>
+<text x="762" y="411" font-size="10" fill="#7890AA" font-weight="400" class="mono" text-anchor="start">cluster</text>
+<path d="M986 333L1278 333" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="990" y="357" font-size="11" fill="#7890AA" font-weight="500" class="mono" text-anchor="start">04</text>
+<rect x="1015" y="351" width="45" height="45" rx="5" fill="#18273A" stroke="#2B3C51"/>
+<g transform="translate(1021 357) scale(2.0625)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.0"/><path d="M2.1 4.4L5 6.15M11 9.85L13.9 11.6M7.1 8H8.9"/><circle cx="8" cy="3" r="1.13" fill="#E9F0FB" stroke="none"/><circle cx="8" cy="13" r="1.13" fill="#E9F0FB" stroke="none"/></g></g>
+<text x="1075" y="371" font-size="21" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">轨道工程</text>
+<text x="1076" y="394" font-size="11" fill="#AFC0D5" font-weight="600" class="mono" text-anchor="start">ORBITAL ENGINEERING</text>
+<text x="1076" y="411" font-size="10" fill="#7890AA" font-weight="400" class="mono" text-anchor="start">orbit</text>
+<path d="M44 430L336 430" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="48" y="454" font-size="11" fill="#7890AA" font-weight="500" class="mono" text-anchor="start">05</text>
+<rect x="73" y="448" width="45" height="45" rx="5" fill="#18273A" stroke="#2B3C51"/>
+<g transform="translate(79 454) scale(2.0625)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.65" y="3.6" width="8.7" height="8.8" rx="1.1"/><path d="M1.8 8H3.55M12.45 8H14.2M8.65 5.2L6.5 8.05H9.45L7.5 10.8"/></g></g>
+<text x="133" y="468" font-size="21" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">资源与供能</text>
+<text x="134" y="491" font-size="11" fill="#AFC0D5" font-weight="600" class="mono" text-anchor="start">RESOURCES &amp; POWER</text>
+<text x="134" y="508" font-size="10" fill="#7890AA" font-weight="400" class="mono" text-anchor="start">resources</text>
+<path d="M358 430L650 430" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="362" y="454" font-size="11" fill="#7890AA" font-weight="500" class="mono" text-anchor="start">06</text>
+<rect x="387" y="448" width="45" height="45" rx="5" fill="#18273A" stroke="#2B3C51"/>
+<g transform="translate(393 454) scale(2.0625)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 4.1H12.8M2.8 8H12.8M2.8 11.9H6.2M10.15 10.1L12.5 12L10.15 13.9M8.8 12H12.5"/></g></g>
+<text x="447" y="468" font-size="21" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">任务调度</text>
+<text x="448" y="491" font-size="11" fill="#AFC0D5" font-weight="600" class="mono" text-anchor="start">SCHEDULING</text>
+<text x="448" y="508" font-size="10" fill="#7890AA" font-weight="400" class="mono" text-anchor="start">schedule</text>
+<path d="M672 430L964 430" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="676" y="454" font-size="11" fill="#7890AA" font-weight="500" class="mono" text-anchor="start">07</text>
+<rect x="701" y="448" width="45" height="45" rx="5" fill="#18273A" stroke="#2B3C51"/>
+<g transform="translate(707 454) scale(2.0625)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 2.6H11.1L14 8L11.1 13.4H4.9L2 8Z"/><path d="M3.5 8H5.6L7.1 5.9L9.1 10.0L10.55 8H12.5"/></g></g>
+<text x="761" y="468" font-size="21" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">异常诊断</text>
+<text x="762" y="491" font-size="11" fill="#AFC0D5" font-weight="600" class="mono" text-anchor="start">DIAGNOSTICS</text>
+<text x="762" y="508" font-size="10" fill="#7890AA" font-weight="400" class="mono" text-anchor="start">diagnostics</text>
+<path d="M986 430L1278 430" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="990" y="454" font-size="11" fill="#7890AA" font-weight="500" class="mono" text-anchor="start">08</text>
+<rect x="1015" y="448" width="45" height="45" rx="5" fill="#18273A" stroke="#2B3C51"/>
+<g transform="translate(1021 454) scale(2.0625)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.25H9.9L12.7 5.1V12.9H5Z M9.65 2.4V5.35H12.55M3 4.1V14.6H10.65M7.4 8.95H10.15"/></g></g>
+<text x="1075" y="468" font-size="21" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">工程档案</text>
+<text x="1076" y="491" font-size="11" fill="#AFC0D5" font-weight="600" class="mono" text-anchor="start">ENGINEERING ARCHIVE</text>
+<text x="1076" y="508" font-size="10" fill="#7890AA" font-weight="400" class="mono" text-anchor="start">archive</text>
+<path d="M44 537L1300 537" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="44" y="568" font-size="11" fill="#B7B0DB" font-weight="700" class="mono" text-anchor="start">02</text><text x="83" y="569" font-size="22" fill="#E9F0FB" font-weight="700" class="cn" text-anchor="start">动作工具</text><text x="83" y="593" font-size="12" fill="#AFC0D5" font-weight="400" class="cn" text-anchor="start">主操作看得到，工具和按钮图符保持一致，两态动作用成对资源。</text>
+<path d="M44 609L184 609" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(50 620) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.3" y="3" width="11.4" height="10" rx="1.05"/><path d="M9.05 3.2V12.8M10.7 6.7H12M10.7 9.2H12"/></g></g>
+<text x="48" y="668" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">信息栏</text>
+<text x="48" y="685" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">inspector</text>
+<path d="M201 609L341 609" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(207 620) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.3" y="3.0" width="11.4" height="10.0" rx="1.05"/><path d="M5.75 3.3V12.7M8.45 6L10.55 8L8.45 10"/></g></g>
+<text x="205" y="668" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">展开导航</text>
+<text x="205" y="685" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">expand-nav</text>
+<path d="M358 609L498 609" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(364 620) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.3" y="3" width="11.4" height="10" rx="1.05"/><path d="M5.75 3.3V12.7M10.55 6L8.45 8L10.55 10"/></g></g>
+<text x="362" y="668" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">收拢导航</text>
+<text x="362" y="685" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">collapse-nav</text>
+<path d="M515 609L655 609" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(521 620) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.45H2.45V5M11 2.45H13.55V5M13.55 11V13.55H11M5 13.55H2.45V11"/><circle cx="8" cy="8" r="1.42" fill="#E9F0FB" stroke="none"/></g></g>
+<text x="519" y="668" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">锁定核心</text>
+<text x="519" y="685" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">focus-core</text>
+<path d="M672 609L812 609" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(678 620) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.8H3.8Q2.8 2.8 2.8 3.8V6M10 2.8H12.2Q13.2 2.8 13.2 3.8V6M13.2 10V12.2Q13.2 13.2 12.2 13.2H10M6 13.2H3.8Q2.8 13.2 2.8 12.2V10"/><path d="M6.75 8H9.25"/></g></g>
+<text x="676" y="668" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">复位视角</text>
+<text x="676" y="685" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">fit-view</text>
+<path d="M829 609L969 609" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(835 620) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4L8.8 8L4 12ZM11.8 4V12"/></g></g>
+<text x="833" y="668" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">下一目标</text>
+<text x="833" y="685" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">next-target</text>
+<path d="M986 609L1126 609" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(992 620) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.45 6V2.45H6M10 2.45H13.55V6M13.55 10V13.55H10M6 13.55H2.45V10"/></g></g>
+<text x="990" y="668" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">进入全屏</text>
+<text x="990" y="685" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">fullscreen</text>
+<path d="M1143 609L1283 609" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(1149 620) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.45 5.5H5.5V2.45M10.5 2.45V5.5H13.55M13.55 10.5H10.5V13.55M5.5 13.55V10.5H2.45"/></g></g>
+<text x="1147" y="668" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">退出全屏</text>
+<text x="1147" y="685" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">exit-fullscreen</text>
+<path d="M44 695L184 695" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(50 706) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 3.25H13.8L9.5 8.45V12.2L6.6 13.25V8.45Z"/></g></g>
+<text x="48" y="754" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">筛选</text>
+<text x="48" y="771" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">filter</text>
+<path d="M201 695L341 695" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(207 706) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.25 6.1L8 2.55L13.75 6.1L8 9.65ZM2.25 9.8L8 13.35L13.75 9.8"/></g></g>
+<text x="205" y="754" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">切片</text>
+<text x="205" y="771" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">slice</text>
+<path d="M358 695L498 695" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(364 706) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.3H2.3V5M11 2.3H13.7V5M13.7 11V13.7H11M5 13.7H2.3V11"/><path d="M8 5.45L10.55 8L8 10.55L5.45 8Z"/></g></g>
+<text x="362" y="754" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">隔离部件</text>
+<text x="362" y="771" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">isolate</text>
+<path d="M515 695L655 695" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(521 706) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 12.4V9.0M6.15 12.4V7.4M9.7 12.4V5.55M13.25 12.4V3.7"/></g></g>
+<text x="519" y="754" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">预览质量</text>
+<text x="519" y="771" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">quality</text>
+<path d="M672 695L812 695" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(678 706) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6A5.3 5.3 0 0 0 3.05 5.5M13.05 2.9V6.05H9.85M3 10A5.3 5.3 0 0 0 12.95 10.5M2.95 13.1V9.95H6.15"/></g></g>
+<text x="676" y="754" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">刷新遥测</text>
+<text x="676" y="771" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">refresh</text>
+<path d="M829 695L969 695" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(835 706) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.1 3.2L12 8L5.1 12.8Z"/></g></g>
+<text x="833" y="754" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">请求启动</text>
+<text x="833" y="771" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">start</text>
+<path d="M986 695L1126 695" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(992 706) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4.05" y="4.05" width="7.9" height="7.9" rx="1.05"/></g></g>
+<text x="990" y="754" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">请求停止</text>
+<text x="990" y="771" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">stop</text>
+<path d="M1143 695L1283 695" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<g transform="translate(1149 706) scale(1.9375)"><g fill="none" stroke="#E9F0FB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 5.0L2.4 8L5.5 11M10.5 5L13.6 8L10.5 11M8.75 3.4L7.25 12.6"/></g></g>
+<text x="1147" y="754" font-size="14" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">原始遥测</text>
+<text x="1147" y="771" font-size="9.5" fill="#AFC0D5" font-weight="400" class="mono" text-anchor="start">data</text>
+<path d="M44 795L1300 795" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="44" y="826" font-size="11" fill="#B7B0DB" font-weight="700" class="mono" text-anchor="start">03</text><text x="83" y="827" font-size="22" fill="#E9F0FB" font-weight="700" class="cn" text-anchor="start">状态词典</text><text x="83" y="851" font-size="12" fill="#AFC0D5" font-weight="400" class="cn" text-anchor="start">颜色只是强化：在线、等待、陈旧、断开、关注、故障、回执和缺值各有独立形状。</text>
+<rect x="44" y="866" width="143" height="79" rx="5" fill="#101B2A" stroke="#2B3C51"/>
+<g transform="translate(53 874) scale(1.75)"><g fill="none" stroke="#90DDD0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.9"/><circle cx="8" cy="8" r="1.65" fill="#90DDD0" stroke="none"/></g></g>
+<text x="88" y="893" font-size="13" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">已确认在线</text>
+<text x="54" y="927" font-size="10" fill="#90DDD0" font-weight="700" class="mono" text-anchor="start">LIVE</text>
+<rect x="201" y="866" width="143" height="79" rx="5" fill="#101B2A" stroke="#2B3C51"/>
+<g transform="translate(210 874) scale(1.75)"><g fill="none" stroke="#AFC0D5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 2.75H11.8M4.2 13.25H11.8M4.9 3.2V5.7L11.1 10.3V12.8M11.1 3.2V5.7L4.9 10.3V12.8"/></g></g>
+<text x="245" y="893" font-size="13" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">等待样本</text>
+<text x="211" y="927" font-size="10" fill="#AFC0D5" font-weight="700" class="mono" text-anchor="start">WAITING</text>
+<rect x="358" y="866" width="143" height="79" rx="5" fill="#101B2A" stroke="#2B3C51"/>
+<g transform="translate(367 874) scale(1.75)"><g fill="none" stroke="#FAC786" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.05"/><path d="M8 4.8V8.0L10.2 9.35"/></g></g>
+<text x="402" y="893" font-size="13" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">最后样本</text>
+<text x="368" y="927" font-size="10" fill="#FAC786" font-weight="700" class="mono" text-anchor="start">STALE</text>
+<rect x="515" y="866" width="143" height="79" rx="5" fill="#101B2A" stroke="#2B3C51"/>
+<g transform="translate(524 874) scale(1.75)"><g fill="none" stroke="#AFC0D5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.85H5.8V10.2H3Q2.5 10.2 2.5 9.7V6.35Q2.5 5.85 3 5.85ZM13 5.85H10.2V10.2H13Q13.5 10.2 13.5 9.7V6.35Q13.5 5.85 13 5.85ZM1.65 8H2.5M13.5 8H14.35M7.35 10L8.8 5.9"/></g></g>
+<text x="559" y="893" font-size="13" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">连接断开</text>
+<text x="525" y="927" font-size="10" fill="#AFC0D5" font-weight="700" class="mono" text-anchor="start">OFFLINE</text>
+<rect x="672" y="866" width="143" height="79" rx="5" fill="#101B2A" stroke="#2B3C51"/>
+<g transform="translate(681 874) scale(1.75)"><g fill="none" stroke="#FAC786" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.55L13.65 12.8H2.35Z M8 6.35V8.65"/><circle cx="8" cy="10.7" r="0.84" fill="#FAC786" stroke="none"/></g></g>
+<text x="716" y="893" font-size="13" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">需要关注</text>
+<text x="682" y="927" font-size="10" fill="#FAC786" font-weight="700" class="mono" text-anchor="start">WARNING</text>
+<rect x="829" y="866" width="143" height="79" rx="5" fill="#101B2A" stroke="#2B3C51"/>
+<g transform="translate(838 874) scale(1.75)"><g fill="none" stroke="#FF979A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.35 2.5H10.65L13.5 5.35V10.65L10.65 13.5H5.35L2.5 10.65V5.35Z M6 6L10 10M10 6L6 10"/></g></g>
+<text x="873" y="893" font-size="13" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">已确认故障</text>
+<text x="839" y="927" font-size="10" fill="#FF979A" font-weight="700" class="mono" text-anchor="start">FAULT</text>
+<rect x="986" y="866" width="143" height="79" rx="5" fill="#101B2A" stroke="#2B3C51"/>
+<g transform="translate(995 874) scale(1.75)"><g fill="none" stroke="#90DDD0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.05"/><path d="M5.55 8.1L7.15 9.72L10.65 6.35"/></g></g>
+<text x="1030" y="893" font-size="13" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">操作已确认</text>
+<text x="996" y="927" font-size="10" fill="#90DDD0" font-weight="700" class="mono" text-anchor="start">DONE</text>
+<rect x="1143" y="866" width="143" height="79" rx="5" fill="#101B2A" stroke="#2B3C51"/>
+<g transform="translate(1152 874) scale(1.75)"><g fill="none" stroke="#75879D" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8H11"/><circle cx="2.2" cy="8" r="0.68" fill="#75879D" stroke="none"/><circle cx="13.8" cy="8" r="0.68" fill="#75879D" stroke="none"/></g></g>
+<text x="1187" y="893" font-size="13" fill="#E9F0FB" font-weight="600" class="cn" text-anchor="start">暂无数据</text>
+<text x="1153" y="927" font-size="10" fill="#75879D" font-weight="700" class="mono" text-anchor="start">UNMEASURED</text>
+<rect x="44" y="973" width="1256" height="83" rx="6" fill="#121F31" stroke="#2B3C51"/>
+<text x="59" y="1003" font-size="18" fill="#E9F0FB" font-weight="700" class="mono" text-anchor="start">16 U</text>
+<text x="59" y="1028" font-size="12" fill="#AFC0D5" font-weight="400" class="cn" text-anchor="start">固定画布 / 留白</text>
+<path d="M218 992L218 1038" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="236" y="1003" font-size="18" fill="#E9F0FB" font-weight="700" class="mono" text-anchor="start">1.50 U</text>
+<text x="236" y="1028" font-size="12" fill="#AFC0D5" font-weight="400" class="cn" text-anchor="start">导航与控制主线</text>
+<path d="M410 992L410 1038" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="428" y="1003" font-size="18" fill="#E9F0FB" font-weight="700" class="mono" text-anchor="start">13 / 26 / 39 PX</text>
+<text x="428" y="1028" font-size="12" fill="#AFC0D5" font-weight="400" class="cn" text-anchor="start">导航在 GUI 1 / 2 / 3 的实际像素</text>
+<path d="M720 992L720 1038" fill="none" stroke="#2B3C51" stroke-width="1"/>
+<text x="737" y="1003" font-size="17" fill="#ADBDEB" font-weight="600" class="mono" text-anchor="start">SRGB  /  AA COVERAGE</text>
+<text x="737" y="1028" font-size="12" fill="#AFC0D5" font-weight="400" class="cn" text-anchor="start">本地图集合并绘制，不做屏幕级滤镜。</text>
+<path d="M44 1091L1300 1091" fill="none" stroke="#2B3C51" stroke-width="1"/><text x="44" y="1116" font-size="12" fill="#AFC0D5" font-weight="400" class="cn" text-anchor="start">寰宇联合集团　/　混沌演算 · 视觉设计样张，非游戏实机</text><text x="1300" y="1116" font-size="11" fill="#7890AA" font-weight="600" class="mono" text-anchor="end">ORIGINAL MARKS   ·   VECTOR SOURCE</text>
+</svg>
