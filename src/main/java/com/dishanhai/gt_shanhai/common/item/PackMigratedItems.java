@@ -1,0 +1,130 @@
+package com.dishanhai.gt_shanhai.common.item;
+
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegisterEvent;
+
+import java.util.function.Predicate;
+
+@Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
+public final class PackMigratedItems {
+    record Entry(String path, Rarity rarity, int count, String... tooltip) {
+        Entry(String path, String... tooltip) { this(path, Rarity.COMMON, 64, tooltip); }
+        Item create() { return new MigratedItem(new Item.Properties().rarity(rarity).stacksTo(count)); }
+        ResourceLocation id() { return ResourceLocation.fromNamespaceAndPath("dishanhai", path); }
+    }
+
+    private static final Entry[] ITEMS = {
+        new Entry("copper_coin",
+                "{golden}铜GT币{/}",
+                "{bodySilver}基础工业货币，铜材质，广泛流通{/}",
+                "{bodySilver}价值最低但不可或缺{/}"),
+        new Entry("cupronickel_coin",
+                "{golden}白铜GT币{/}",
+                "{bodySilver}以白铜合金铸造的货币，质地坚硬耐磨损{/}",
+                "{bodySilver}用于格雷科技能量交易或多方块设备支付{/}"),
+        new Entry("silver_coin",
+                "{golden}银GT币{/}",
+                "{bodySilver}银质货币，导电性优良{/}",
+                "{bodySilver}常用于中等价值交易与特殊蓝图购买{/}"),
+        new Entry("gold_coin",
+                "{golden}金GT币{/}",
+                "{bodySilver}金质货币，高价值标准通货{/}",
+                "{bodySilver}多数高阶组件与稀有资源的交易媒介{/}"),
+        new Entry("platinum_coin",
+                "{golden}铂GT币{/}",
+                "{bodySilver}铂系货币，耐腐蚀、高密度{/}",
+                "{bodySilver}用于支付顶级设备或超维材料{/}"),
+        new Entry("osmium_coin",
+                "{golden}锇GT币{/}",
+                "{bodySilver}锇质货币，硬度与密度兼具{/}",
+                "{bodySilver}涉及时空扭曲或极高压工艺的交易用币{/}"),
+        new Entry("naquadah_coin",
+                "{golden}硅岩GT币{/}",
+                "{bodySilver}以硅岩（Naquadah）铸成，蕴含异常能量{/}",
+                "{bodySilver}极少流通，多见于跨维度商业或暗影秘会{/}"),
+        new Entry("neutronium_coin",
+                "{golden}中子GT币{/}",
+                "{bodySilver}由中子简并态物质压缩而成，密度趋近理论极限{/}",
+                "{bodySilver}用于终极交易——据说连重力都能买通{/}"),
+        new Entry("gravitational_medium", Rarity.EPIC, 64,
+                "{aurora}从时空涟漪中提取的纯粹引力能量凝聚体{/}",
+                "{bodySilver}每一条引力波都是宇宙的呼吸，而我们将它的脉搏凝固成实体。{/}"),
+        new Entry("gravitational_antenna", Rarity.RARE, 64,
+                "{electric}基础引力波收发组件，用于定向发射与接收时空涟漪{/}",
+                "{bodySilver}天线矩阵规模越大，可解析的引力波信号越精细。{/}"),
+        new Entry("gravitational_vibration_string", Rarity.RARE, 64,
+                "{magic}简并态物质弦，在极端引力梯度下保持共振{/}",
+                "{bodySilver}它在时空中刻下的每一道振动，都是一条未被倾听的引力波。{/}"),
+        new Entry("artificial_neutron_star", Rarity.EPIC, 64,
+                "{fire}将恒星核心压缩至临界半径的人造致密天体{/}",
+                "{bodySilver}每一颗人造中子星的诞生，都是对引力物理的一次完美复刻。{/}"),
+        new Entry("strong_interaction_droplet", Rarity.EPIC, 16,
+                "{ultimateRainbow}来自光年之外的绝对光滑曲面——在水滴面前，一切物质都只是松散聚合{/}",
+                "{bodySilver}强相互作用力锁死了每一个原子的位置，镜面之下是宇宙中最坚硬的谎言。{/}"),
+        new Entry("gravitational_lens", Rarity.COMMON, 64,
+                "{ultimateRainbow}扭曲时空的透镜，引力波天线发射器的核心组件",
+                "{white_blue}将引力聚焦为毁灭性的扭曲力场，撕裂空间本身",
+                "{golden}——倒悬于大地之上的审判之钉的\"眼睛\"——")
+    };
+
+    private PackMigratedItems() {}
+
+    /** Distinguishes native entries from legacy or custom items in the creative tab. */
+    private static final class MigratedItem extends Item {
+        MigratedItem(Properties props) { super(props); }
+    }
+
+    @SubscribeEvent
+    public static void register(RegisterEvent event) {
+        event.register(ForgeRegistries.Keys.ITEMS, helper -> {
+            boolean kube = ModList.get().isLoaded("kubejs");
+            // StartupEvents has recorded builders before Forge dispatches RegisterEvent.
+            unclaimed(id -> (kube && Legacy.declares(id)) || ForgeRegistries.ITEMS.containsKey(id))
+                    .forEach(entry -> {
+                        helper.register(entry.id(), entry.create());
+                        if (FMLEnvironment.dist == Dist.CLIENT) Client.registerTooltip(entry.id(), entry.tooltip());
+                    });
+        });
+    }
+
+    static java.util.stream.Stream<Entry> unclaimed(Predicate<ResourceLocation> claimed) {
+        return java.util.Arrays.stream(ITEMS).filter(entry -> !claimed.test(entry.id()));
+    }
+
+    private static final class Client {
+        static void registerTooltip(ResourceLocation id, String[] lines) {
+            com.dishanhai.gt_shanhai.api.DShanhaiItemTooltipAPI.register(id.toString(), lines);
+        }
+    }
+
+    private static final class Legacy {
+        static boolean declares(ResourceLocation id) {
+            var builder = dev.latvian.mods.kubejs.registry.RegistryInfo.ITEM.objects.get(id);
+            return builder != null && !builder.dummyBuilder && (builder.getRegistryType().bypassServerOnly ||
+                    !dev.latvian.mods.kubejs.CommonProperties.get().serverOnly);
+        }
+    }
+
+    @SubscribeEvent
+    public static void creativeTab(BuildCreativeModeTabContentsEvent event) {
+        var tab = event.getTabKey().location();
+        var kubeTab = ResourceLocation.fromNamespaceAndPath("kubejs", "tab");
+        var expected = BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(kubeTab)
+                ? kubeTab : ResourceLocation.fromNamespaceAndPath(GTDishanhaiMod.MOD_ID, "machine");
+        if (!tab.equals(expected)) return;
+        for (Entry entry : ITEMS) {
+            if (ForgeRegistries.ITEMS.getValue(entry.id()) instanceof MigratedItem item) event.accept(item);
+        }
+    }
+}

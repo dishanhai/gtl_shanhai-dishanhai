@@ -6,5 +6,11 @@
   "item.dishanhai.platinum_coin": "铂GT币",
   "item.dishanhai.osmium_coin": "锇GT币",
   "item.dishanhai.naquadah_coin": "硅岩GT币",
-  "item.dishanhai.neutronium_coin": "中子GT币"
+  "item.dishanhai.neutronium_coin": "中子GT币",
+  "item.dishanhai.gravitational_medium": "§d引力波介质",
+  "item.dishanhai.gravitational_antenna": "§6引力波发生天线",
+  "item.dishanhai.gravitational_vibration_string": "§5引力波振动弦",
+  "item.dishanhai.artificial_neutron_star": "§c人造中子星",
+  "item.dishanhai.strong_interaction_droplet": "§b§l强相互作用水滴",
+  "item.dishanhai.gravitational_lens": "§5引力扭曲透镜"
 }
