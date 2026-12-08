@@ -1,0 +1,8 @@
+gradle.projectsEvaluated {
+    def ui = gradle.rootProject
+    def compileJava = ui.tasks.named('compileJava')
+    ui.tasks.named('reobfJarJar').configure {
+        // Mixin's annotation processor emits shadow-member mappings separately from Forge's mappings.
+        extraMappings.from(compileJava.map { new File(it.temporaryDir, 'compileJava-mappings.tsrg') })
+    }
+}

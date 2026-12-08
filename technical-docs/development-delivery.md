@@ -28,6 +28,33 @@ Forge 的可复现输入是已选定的 SHBUI Forge dev JAR 与 SHCLIB Forge 运
 
 ## CI 与复跑
 
+
+### Full automated regression
+
+Run the same entry used by the Forge push, pull request and manual workflows:
+
+```powershell
+.\gradlew.bat -PgtStructureBackend=FULL_NATIVE fullTest --console=plain
+```
+
+`./gradlew -PgtStructureBackend=FULL_NATIVE fullTest --console=plain` on Linux.
+Requires JDK 21 on `PATH`, Python 3.11+, Node.js 20+, and Rust with
+`wasm32-unknown-unknown`. The Forge dependencies are the same as for build.
+Use `-PtestPython=...` or `-PtestNode=...` for custom executable paths.
+Gradle runs Java/Kotlin, the Star Lifter Rust suite, GTBSS Rust and JNI
+verification, structure/compiler round trips, both Python regression trees,
+guidance/resource validation, and the KubeJS Node harness. JVM XML and HTML
+reports are under `build/test-results/test` and `build/reports/tests/test`;
+other suites print their own failure details to the Gradle/Actions log.
+The native probe runs only with a JNI-enabled GTBSS backend. The CI entry
+selects `FULL_NATIVE` explicitly and packages the existing `BUILD_NATIVE`
+distribution only after the tests pass.
+
+GPU probes, Forge/Oculus and multiplayer acceptance, and the KubeJS scene
+fixtures under `src/test/kubejs` require their own runtime and are not
+reported as passing by the headless entry.
+
+
 - Forge 开发 CI 优先使用仓库变量 `GTSH_FORGE_SHBUI_REF`、`GTSH_FORGE_SHCLIB_REF` 指定的两个完整提交 SHA。两项均为空时解析兼容公开发行件。手动工作流可填入同一 GTSH 修订的 `build-manifest.txt` 所记录的两个共享库提交复跑。手动选择 `public` 会直接核验公开发行件，开发提交不参与解析。
 - Forge 制品通过项目回归和归档校验才上传。失败时保留 Gradle 测试报告。NeoForge 指南工作流使用显式 SHBUI 提交，独立构建并记录该加载器的制品。手动工作流需先进入默认分支。
 - CI 清单里的 `client_smoke=not-run` 由实机报告补充。对外发布或部署前，核对任务要求的兼容性、运行环境和实际证据。
