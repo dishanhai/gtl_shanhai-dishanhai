@@ -201,7 +201,8 @@ class Layout:
                           p[0]==round(91*cos(sector*pi/4)) and p[2]==round(91*sin(sector*pi/4)))
             top = max(p[1] for p in self.solids if p[0]==center[0] and p[2]==center[2] and self.cells[p][2]==part)
             base = center + UP*top
-            pivot = base+UP*5.4
+            # Raise the east gimbal above the sample storage duct's clearance envelope.
+            pivot = base + UP * (6.4 if sector == 0 else 5.4)
             box = self.post_clear(base,pivot-UP*3.7,UP,1.35)
             assert box is not None and self.nearest(pivot,3.6)>3.6, part
             self.add_post(part+"_port",box)

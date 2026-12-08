@@ -7,6 +7,7 @@ from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
 from hashlib import sha256
+from zipfile import ZipFile
 
 import moderngl as gl
 import numpy as np
@@ -14,7 +15,7 @@ from PIL import Image, ImageDraw
 from scipy.spatial.transform import Rotation
 
 from verify import read_runtime
-from orbital_assets import VECTORS, axis_of, assets
+from orbital_assets import VECTORS, axis_of, assets, face_rect
 from orbital_material_review import NON_OCCLUDING, Review, surface_point, transform
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,17 +32,27 @@ FACES = [(0,1,3,2), (4,6,7,5), (0,4,5,1), (2,3,7,6), (0,2,6,4), (1,5,7,3)]
 TRI = [0,1,2,0,2,3]
 ARCHIVE = Path(os.environ.get("ORBITAL_KINETIC_CTS",
     ROOT/"build/chaos-structure/resources/assets/gt_shanhai/chaos/orbital.cts"))
+ACCESS = {"industrial_stairs", "service_ladder"}
+QUARTER_TURN = ("north", "east", "south", "west")
 
 
-def camera(eye, target, fov):
+def access_transform(point, facing, invert, vector=False):
+    if invert:
+        x, y, z = point
+        diameter = 0 if vector else 16
+        point = x, diameter - y, diameter - z
+    return transform(point, facing, vector)
+
+
+def camera(eye, target, fov, up=(0,1,0), clip=(.1,900)):
     forward = np.subtract(target, eye, dtype=float)
     forward /= np.linalg.norm(forward)
-    right = np.cross(forward, (0,1,0))
+    right = np.cross(forward, up)
     right /= np.linalg.norm(right)
     view = np.eye(4)
     view[:3,:3] = np.array([right, np.cross(right,forward), -forward])
     view[:3,3] = -view[:3,:3] @ eye
-    near, far = .1, 900
+    near, far = clip
     f = 1 / math.tan(math.radians(fov) / 2)
     projection = np.array([[f * SIZE[1]/SIZE[0],0,0,0], [0,f,0,0],
                            [0,0,-(far+near)/(far-near),-2*far*near/(far-near)], [0,0,-1,0]])
@@ -77,6 +88,7 @@ class Preview:
             }""", fragment_shader="""#version 330
             uniform sampler2DArray atlas;
             uniform float power;
+            uniform float daylight;
             in vec2 st; in vec3 n;
             flat in float tex, emissive;
             out vec4 color;
@@ -85,13 +97,14 @@ class Preview:
                 if(c.a < .3) discard;
                 float sun=max(dot(normalize(n), normalize(vec3(-.5,.9,.3))),0.);
                 float sky=.58+.22*max(n.y,0.)+.5*sun;
-                color=vec4(c.rgb*(sky+power*emissive),1);
+                color=vec4(c.rgb*(sky*daylight+power*emissive),1);
             }""")
         model_root = WORK / "models"
         assets(model_root)
         art = model_root / "assets/gt_shanhai"
         if not art.exists():
             art = model_root
+        self.art = art
         sprites = sorted((art / "textures/block/chaos").glob("*.png"))
         self.sprites = {s.stem:i for i,s in enumerate(sprites)}
         pixels = b"".join(Image.open(s).convert("RGBA").crop((0,0,16,16)).tobytes() for s in sprites)
@@ -109,11 +122,19 @@ class Preview:
         self.mechanical_atlas = self.ctx.texture(atlas_image.size,4,atlas_image.tobytes())
         self.mechanical_atlas.filter = (gl.NEAREST,gl.NEAREST)
         source = KINETIC.parent / "shaders/core"
+        fragment = (source/"chaos_kinetic.fsh").read_text(encoding="utf-8")
+        for include in ("chaos_color.glsl", "chaos_pocket_ray.glsl"):
+            directive = f"#moj_import <gt_shanhai:{include}>"
+            if directive in fragment:
+                source_text = (source.parent/"include"/include).read_text(encoding="utf-8")
+                fragment = fragment.replace(directive, source_text)
         self.mechanical_shader = self.ctx.program(
-            vertex_shader=(source/"chaos_kinetic.vsh").read_text(),
-            fragment_shader=(source/"chaos_kinetic.fsh").read_text())
+            vertex_shader=(source/"chaos_kinetic.vsh").read_text(encoding="utf-8"),
+            fragment_shader=fragment)
         self.mechanical_shader["ModelViewMat"].write(np.eye(4,dtype="f4").tobytes())
         self.mechanical_shader["Daylight"] = 1
+        if "LinearTarget" in self.mechanical_shader:
+            self.mechanical_shader["LinearTarget"] = 0
         self.mechanical_atlas.use(location=1)
         self.mechanical_shader["Atlas"] = 1
         self.palette_grid = grid
@@ -129,26 +150,37 @@ class Preview:
         return self.ctx.vertex_array(self.program, [(buf,"3f 3f 2f 1f 1f","position","normal","uv","layer","light")])
 
     def building(self):
-        cells = {pos:(block.removeprefix("gt_shanhai:chaos_"),part)
+        cells = {pos:(block.removeprefix("gt_shanhai:chaos_").partition("["),part)
                  for pos,(stage,block,part) in read_runtime(ARCHIVE).items() if stage != 9}
         self.manifest["nonAir"] = len(cells)
         self.manifest["ctsSha256"] = sha256(ARCHIVE.read_bytes()).hexdigest()
-        world = {pos:(material,"north") for pos,(material,_) in cells.items()}
+        world = {pos:(material,dict(item.split("=") for item in state.rstrip("]").split(",")).get("facing", "north")
+                      if state else "north") for pos,((material,_,state),_) in cells.items()}
+        variants = self.access_variants() if any(key in ACCESS for key, _ in world.values()) else {}
+        partial = NON_OCCLUDING | ACCESS
         groups = defaultdict(list)
         # Bake external block faces in batches. Multipart data buses and matrix panels use their actual neighbor state.
-        for pos, (key,part) in cells.items():
+        for pos, ((key,_,state),part) in cells.items():
             mask = tuple(normal for normal in VECTORS.values()
-                         if world.get(tuple(a+b for a,b in zip(pos,normal)),("air",))[0] not in NON_OCCLUDING
+                         if world.get(tuple(a+b for a,b in zip(pos,normal)),("air",))[0] not in partial
                          and tuple(a+b for a,b in zip(pos,normal)) in world)
-            if len(mask)==6 and key not in NON_OCCLUDING:
+            if len(mask)==6 and key not in partial:
                 continue
-            models, orientation = self.review.block_pieces(world,pos)
+            invert = False
+            if key in ACCESS:
+                properties = set(state.rstrip("]").split(","))
+                variant = next(v for requirements, v in variants[key] if requirements <= properties)
+                models = (variant["model"].removeprefix("gt_shanhai:block/chaos_"),)
+                orientation = QUARTER_TURN[variant.get("y", 0) // 90]
+                invert = variant.get("x") == 180
+            else:
+                models, orientation = self.review.block_pieces(world,pos)
             group = part if part in ("causal_ring","computation_ring","expansion_ring") else "structure"
             for m in models:
-                groups[group,m,orientation,mask].append(pos)
+                groups[group,m,orientation,invert,mask].append(pos)
         chunks = defaultdict(list)
-        for (group, m, orientation, mask), positions in groups.items():
-            verts = self.block_mesh(m,orientation,mask)
+        for (group, m, orientation, invert, mask), positions in groups.items():
+            verts = self.block_mesh(m,orientation,invert,mask)
             if verts is None:
                 continue
             batch = np.tile(verts,(len(positions),1,1))
@@ -158,22 +190,38 @@ class Preview:
             self.worlds[group] = self.upload(np.concatenate(data))
         print("Building", len(world), "blocks", flush=True)
 
+    def access_variants(self):
+        gradle_cache = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle"))
+        default = gradle_cache / "caches/forge_gradle/minecraft_repo/versions/1.20.1/client.jar"
+        client = Path(os.environ.get("ORBITAL_KINETIC_MINECRAFT_JAR", default))
+        if not client.is_file():
+            raise FileNotFoundError(f"Set ORBITAL_KINETIC_MINECRAFT_JAR to the Minecraft 1.20.1 client JAR: {client}")
+        with ZipFile(client) as jar:
+            for name in ("industrial_stairs", "industrial_stairs_inner", "industrial_stairs_outer"):
+                model = self.review.models[name]
+                parent = model["parent"].removeprefix("minecraft:")
+                model["elements"] = json.loads(jar.read(f"assets/minecraft/models/{parent}.json"))["elements"]
+        return {key: [(set(state.split(",")), variant) for state, variant in json.loads(
+            (self.art / f"blockstates/chaos_{key}.json").read_bytes())["variants"].items()] for key in ACCESS}
+
     @lru_cache(None)
-    def block_mesh(self, name, orientation, mask):
+    def block_mesh(self, name, orientation, invert, mask):
         model = self.review.models[name]
         faces = []
         for el in model["elements"]:
             if el.get("forge_data"):
                 continue
             for face, desc in el["faces"].items():
-                normal = transform(VECTORS[face],orientation,True)
+                normal = access_transform(VECTORS[face],orientation,invert,True)
                 if desc.get("cullface") and normal in mask:
                     continue
                 a = axis_of(face)
                 d = el["to" if sum(VECTORS[face])>0 else "from"][a]
                 u,v,U,V = desc["uv"]
                 uv = np.array([(u,v),(U,v),(U,V),(u,V)])
-                xyz = [transform(surface_point(face,d,x,y),orientation) for x,y in uv]
+                x, y, X, Y = face_rect(face, el["from"], el["to"])
+                bounds = ((x,y),(X,y),(X,Y),(x,Y))
+                xyz = [access_transform(surface_point(face,d,x,y),orientation,invert) for x,y in bounds]
                 tex = self.sprites[self.review.resolve(model,desc["texture"])]
                 faces.append(quad(np.array(xyz)/16-.5,normal,uv/16,tex,0))
         return np.concatenate(faces) if faces else None
@@ -217,12 +265,13 @@ class Preview:
                     (buf,"3f 4f 2f 3f","Position","Color","UV0","Normal"),(maskbuf,"2i","UV2")])
 
     def draw(self, eye, target, fov, phase, deploy, light, lod, choose, world=(), inner=None, projected=None,
-             debug=0, drives=None):
-        self.target.clear(.033,.047,.070,1,depth=1)
-        projection, view = camera(eye,target,fov)
+             debug=0, drives=None, up=(0,1,0), clip=(.1,900), background=(.033,.047,.070,1), world_daylight=1):
+        self.target.clear(*background,depth=1)
+        projection, view = camera(eye,target,fov,up,clip)
         self.program["viewProj"].write((projection @ view).T.astype("f4").tobytes())
         self.program["model"].write(np.eye(4,dtype="f4").tobytes())
         self.program["power"] = light
+        self.program["daylight"] = world_daylight
         for key in world:
             self.worlds[key].render()
         shader=self.mechanical_shader
@@ -447,13 +496,16 @@ class Preview:
                    "Same camera and timestamp at all three mesh levels.",400)
         (EVIDENCE/"motion-v52.csv").write_bytes(trace.read_bytes())
 
-    def field_buffer(self):
-        self.manifest=json.loads((EVIDENCE/"manifest.json").read_bytes())
-        frame=self.manifest["frames"]["12-building-and-kinetic"]
+    def field_buffer(self, frame=None):
+        if frame is None:
+            self.manifest=json.loads((EVIDENCE/"manifest.json").read_bytes())
+            frame=self.manifest["frames"]["12-building-and-kinetic"]
         detail=json.loads((WORK/"field-lod.json").read_bytes())
         if len(detail)!=len(self.nodes):
             raise ValueError("Production Frame does not match the preview layout")
         args={k:frame[k] for k in ("eye","target","fov","phase","deploy","light","lod","world")}
+        args.update({k:frame[k] for k in ("up","clip","background") if k in frame})
+        args["world_daylight"] = frame.get("daylight", 1)
         args.update(choose=lambda n:True,projected=detail)
         self.draw(**args).save(EVIDENCE/"12-building-and-kinetic.png")
         self.draw(**(args | {"choose":lambda _:False,"light":0}))

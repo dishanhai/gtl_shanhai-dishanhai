@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT / "src/main/resources/assets/gt_shanhai/kinetic/meshes.json"
-MATERIALS = ["armor", "beam", "ceramic", "ring_joint", "matrix_side_0", "exchange",
+MATERIALS = ["armor", "beam", "ceramic", "ring_joint", "matrix_side_3", "exchange",
              "shell_frame", "alloy", "heat_sink", "node_hull", "phase_crystal_north"]
 RING_WIDTHS = dict(causal=.042, compute=.035, expansion=.043, gyro=.095)
 FACES = [(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)]
@@ -32,44 +32,81 @@ def ring(kind, lod):
             a = (i+t) * 2*pi/count
             return (r*cos(a), y, r*sin(a))
 
-        def rail(r1, r2, y1, y2, begin, end, mat, glow=0):
-            solid(result, (1+r1*w, y1, begin), (1+r2*w, y2, end), mat, glow, arc)
+        def rail(r1, r2, y1, y2, begin, end, mat, glow=0, *, inner_bevel=0, outer_bevel=0):
+            inside, outside = 1 + r1*w, 1 + r2*w
 
-        rail(-.76,.69,-.78,.26,0,1,"beam")
-        if i % 4 == 0:
-            rail(-.94,-.76,-.74,.26,.12,.88,"ring_joint")
-        armor = {"causal":"ceramic","compute":"heat_sink","expansion":"armor","gyro":"node_hull"}[kind]
-        rail(-.87,.98,.26,.78,.045,.955,armor)
-        rail(.69,1,-.83,.26,.06,.91,"ring_joint" if i%4==0 else "alloy")
-        if lod < 2 or i % 2 == 0:
-            rail(-.42,.40,.78,1,.12,.34 if kind != "compute" else .81,
-                 "matrix_side_0" if kind == "compute" else "exchange", .85)
-        if lod == 0:
-            rail(-.86,-.76,-.63,.23,.12,.86,"exchange",.55)
-            rail(-.4,.49,-1,-.78,.08,.23,"ring_joint")
-            rail(-.3,.37,.78,.92,.86,.955,"alloy")
+            def section(r, y, t):
+                if y == y2:
+                    r += w * (inner_bevel if r == inside else -outer_bevel)
+                return arc(r, y, t)
+
+            solid(result, (inside, y1, begin), (outside, y2, end), mat, glow, section)
+
+        if kind == "gyro":
+            rail(-.71, .64, -.65, .18, 0, 1, "node_hull")
+            rail(-.91, -.71, -.50, .18, 0, 1, "alloy")
+            rail(.64, .96, -.53, .18, 0, 1, "ring_joint", outer_bevel=.10)
+            rail(-.83, .88, .18, .70, .04, .96, "node_hull", outer_bevel=.10)
+            if i % 4 == 0:
+                rail(-.50, .20, .70, .91, .13, .51, "phase_crystal_north", .46)
+            if lod == 0:
+                rail(.64, .90, -.77, -.53, .12, .87, "shell_frame")
+            continue
+
+        # Continuous walls carry each ring's cross-section through the coarse LOD.
+        rail(-.70, .65, -.65, .18, 0, 1, "beam")
+        if kind == "causal":
+            rail(-.93, -.70, -.53, .18, 0, 1, "ceramic")
+            rail(.65, .96, -.48, .18, 0, 1, "alloy")
+            rail(-.86, .89, .18, .72, .04, .96, "ceramic", inner_bevel=.10, outer_bevel=.16)
+            if i % 4 == 0:
+                rail(-.66, -.23, .72, .94, .13, .43, "phase_crystal_north", .40)
+            if lod == 0:
+                rail(.65, .91, -.72, -.48, .11, .78, "ring_joint")
+        elif kind == "compute":
+            if lod == 0:
+                rail(-.94, -.70, -.53, .18, .04, .38, "matrix_side_3", .28)
+                rail(-.94, -.70, -.53, .18, .54, .94, "matrix_side_3", .28)
+            else:
+                rail(-.94, -.70, -.53, .18, 0, 1, "matrix_side_3", .28)
+            rail(.65, .98, -.58, .18, 0, 1, "alloy")
+            rail(-.86, .88, .18, .63, .04, .96, "heat_sink", outer_bevel=.15)
+            if i % 4 == 0:
+                rail(-.41, .29, .63, .92, .11, .82, "alloy")
+            if lod == 0 and i % 2 == 0:
+                rail(.65, .98, -.82, -.58, .06, .48, "ring_joint")
+        else:
+            rail(-.91, -.70, -.50, .18, 0, 1, "shell_frame")
+            rail(.65, .99, -.82, .18, 0, 1, "armor", outer_bevel=.13)
+            rail(-.87, .86, .18, .66, .04, .96, "alloy", outer_bevel=.19)
+            if i % 4 == 0:
+                rail(.07, .65, .66, .95, .12, .79, "exchange", .56)
+            if lod == 0:
+                rail(.66, .90, -.95, -.82, .15, .68, "ring_joint")
     return result
 
 
 def panel(wing, lod):
     out = []
-    def part(a,b,mat,light=0):
-        solid(out,a,b,mat,light)
-    # Hinge spindle, twin rails and tiled exchange lamellae; the back remains readable edge-on.
-    part((0,-.49,-.48),(.09,.46,.48),"ring_joint")
-    for z in [-.5,.38]:
-        part((.09,-.44,z),(.99,.03,z+.12),"shell_frame")
-    count = (6,4,2)[lod] if not wing else (4,3,2)[lod]
+
+    def part(low, high, material, light=0):
+        solid(out, low, high, material, light)
+
+    part((0, -.49, -.48), (.09, .46, .48), "ring_joint")
+    for near, far in ((-.50, -.36), (.36, .50)):
+        part((.09, -.46, near), (.96, .03, far), "shell_frame")
+    count = (4, 3, 2)[lod] if wing else (6, 4, 2)[lod]
+    width = .82/count
+    # Keep the gold exchange tiles inset between the solid metal rails.
     for i in range(count):
-        x = .10 + .88*i/count
-        width = .88/count
-        part((x,-.08,-.46),(x+width*.98,.36,.46),"exchange",.65)
+        x = .105 + width*i
+        part((x, -.075, -.35), (x + width*.93, .34, .35), "exchange", .65)
         if lod < 2:
-            part((x+.008,.36,-.46),(x+.025,.47,.46),"alloy")
-    part((.96,-.44,-.38),(1,-.08,.38),"beam")
-    for z in (-.43,.27):
-        part((.87,-.45,z),(.95,-.08,z+.16),"ring_joint")
-    part((.12,-.50,-.075),(.96,-.08,.075),"heat_sink")
+            part((x + width*.30, .34, -.35), (x + width*.50, .44, .35), "alloy")
+    part((.96, -.44, -.45), (1, .02, .45), "armor")
+    for z in (-.43, .27):
+        part((.87, -.45, z), (.95, -.08, z+.16), "ring_joint")
+    part((.12, -.50, -.075), (.96, -.08, .075), "heat_sink")
     return out
 
 
