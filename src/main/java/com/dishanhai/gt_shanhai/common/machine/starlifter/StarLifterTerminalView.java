@@ -1073,8 +1073,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
         var queued = state.getString("plasmaQueued");
         line(g, queued.isEmpty() ? t("plasma.active", StellarPlasmaSpectrum.name(state.getString("harvestId")))
                 : t("plasma.queued", StellarPlasmaSpectrum.name(queued)), 11, 88, 166, BRIGHT);
-        var detail = plasma.available(state) ? t("plasma.stats", target.duration() / 20, target.amount())
-                : t("plasma.locked", StellarEvolutionCommands.stageName(target.stage()));
+        var detail = plasma.detail(sync.group("plasmaCatalog"));
         line(g, response != null && !response.successful() ? t(response.message()) : detail, 11, 101, 166, MUTED);
         if (state.getInt("harvestDuration") > 0) progress(g, new Box(11, 111, 160, 2),
                 Mth.clamp((float) state.getInt("progress") / state.getInt("harvestDuration"), 0f, 1f), VIOLET);

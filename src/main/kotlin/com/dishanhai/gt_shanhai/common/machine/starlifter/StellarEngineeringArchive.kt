@@ -65,6 +65,7 @@ import net.minecraft.locale.Language
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.stats.Stats
+import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.Tag
 import net.minecraftforge.client.ForgeHooksClient
 import net.minecraftforge.registries.ForgeRegistries
@@ -295,7 +296,7 @@ internal class StellarEngineeringArchive private constructor(
             source.group("link").getString("state"), evolution.getBoolean("legacy"), evolution.getBoolean("legacyOmega"))
     }
 
-    internal data class GuideReadings(val reserve: Long?, val batches: Long?, val parallel: Long?,
+    internal data class GuideReadings(val reserve: BigInteger?, val batches: Long?, val parallel: Long?,
                                       val research: String?, val state: String?) {
         val running get() = state?.let { it == "working" || it == "startup" || it == "high_load" }
         fun vectorBindings(): Map<String, Any> = running?.let { mapOf("stellar.running" to it) }.orEmpty()
@@ -306,7 +307,7 @@ internal class StellarEngineeringArchive private constructor(
         val reserve = source.group("reserve")
         val evolution = source.group("evolution")
         val status = source.group("status")
-        return GuideReadings(reserve.getLong("remaining").takeIf { reserve.contains("remaining", Tag.TAG_LONG.toInt()) },
+        return GuideReadings(guideReserve(evolution, reserve),
             maxOf(source.group("progress").getLong("completed"), evolution.getLong("batch")),
             evolution.getLong("parallel").takeIf { evolution.contains("parallel", Tag.TAG_LONG.toInt()) },
             evolution.getString("research").ifEmpty { null }, status.getString("state").ifEmpty { null })
@@ -2616,6 +2617,11 @@ internal class StellarEngineeringArchive private constructor(
     }
 
     companion object {
+        internal fun guideReserve(evolution: CompoundTag, legacy: CompoundTag): BigInteger? =
+            if (evolution.contains("remaining")) evolution.getString("remaining").toBigIntegerOrNull()
+            else if (legacy.contains("remaining", Tag.TAG_LONG.toInt())) BigInteger.valueOf(legacy.getLong("remaining"))
+            else null
+
         private const val MIN_SPLIT_READER = 265
         private val graphTypes = setOf(ResourceReference.Type.GRAPH_NODE, ResourceReference.Type.FLOW_NODE)
         private val searchablePages = setOf(Page.GROUP, Page.PRODUCTS, Page.RECORDS, Page.CIVILIZATION)
