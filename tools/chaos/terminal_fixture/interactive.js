@@ -6,7 +6,7 @@
  var spatial=/*SPATIAL*/false,states=/*SPATIAL_STATES*/false,haveRun=false,haveOff=false,haveIdle=false;
  var names=['overview','universe','cluster','orbit','resources','schedule','diagnostics','archive']
  function log(s){console.info('[CHAOS-TERMINAL] '+s)}
- function cap(m,n){Shot.grab(m.gameDirectory,'chaos-terminal-'+n+'.png',m.getMainRenderTarget(),function(){});log('captured '+n);if(spatial&&m.screen&&String(m.screen).indexOf('OrbitalTerminalScreen')>=0){log('FRAME '+n+' '+m.screen.captureState());if(names.indexOf(n)>=0||n=='fullscreen-target'||n=='overview-selected'||n=='unformed-diagnostics'||n=='glass-before'||n=='glass-after'||n.indexOf('state-')==0||n.indexOf('size-')==0||n.indexOf('drawer-')==0||n.indexOf('quality-off')==0||n.indexOf('point-')==0||n.indexOf('menu-')==0||n.indexOf('toast-')==0){try{offscreen(m,n)}catch(e){log('FBO ERROR '+n+' '+e)}}}}
+ function cap(m,n){Shot.grab(m.gameDirectory,'chaos-terminal-'+n+'.png',m.getMainRenderTarget(),function(){});log('captured '+n);if(spatial&&m.screen&&String(m.screen).indexOf('OrbitalTerminalScreen')>=0){log('FRAME '+n+' '+m.screen.captureState());if(names.indexOf(n)>=0||n=='fullscreen-target'||n=='overview-selected'||n=='unformed-diagnostics'||n=='glass-before'||n=='glass-after'||n.indexOf('state-')==0||n.indexOf('size-')==0||n.indexOf('drawer-')==0||n.indexOf('quality-off')==0||n.indexOf('point-')==0||n=='observation-params'||n.indexOf('menu-')==0||n.indexOf('toast-')==0){try{offscreen(m,n)}catch(e){log('FBO ERROR '+n+' '+e)}}}}
  // Separate FBO and independent GUI projection, never a crop of the window. Test fixture only.
  function offscreen(m,n){
    var R=Java.loadClass('com.mojang.blaze3d.systems.RenderSystem'),GL=Java.loadClass('org.lwjgl.opengl.GL11'),GL30=Java.loadClass('org.lwjgl.opengl.GL30'),B=Java.loadClass('org.lwjgl.BufferUtils')
@@ -88,7 +88,7 @@
        C=Java.loadClass('net.minecraft.network.chat.Component');
    for(var j=0;j<n;++j)m.getToasts().addToast(new T(K.TUTORIAL_HINT,C.literal('工程验收 '+(j+1)),C.literal('原版通知避让测试')));
  }
- var checkedFiveScene=false,recoveredDrawer=false;
+ var checkedFiveScene=false,recoveredDrawer=false,extraObservationDrawer=false;
  function checkToast(m,scr,n){
     var a=val(scr,'toast').split(',').map(Number),d=val(scr,'drawer').split(',').map(Number),button=null,c=scr.children();
     for(var i=0;i<c.size();i++){var item=c.get(i),label=String(item.getMessage().getString());if(/启动演算|停止演算/.test(label)){button=item;break}}
@@ -170,7 +170,16 @@
      if(f==133)scr.keyPressed(50,0,0);if(f==135)pointerWitness(m,scr,'culled');
      if(f==137)pointerWitness(m,scr,'visible');
      if(f==139)cap(m,'point-visible');
-     if(f==411)action(scr,'复位视角',true);
+     if(f==411){action(scr,'复位视角',true);extraObservationDrawer=val(scr,'inspector')!='true';if(extraObservationDrawer)action(scr,'上下文遥测',true);}
+     if(f==425){
+        var compact=val(scr,'advanced')=='false'&&val(scr,'dataRows')=='0',hit=action(scr,'展开观测参数',true);
+        requireScene(compact&&!!hit&&val(scr,'advanced')=='true'&&val(scr,'focus')=='observationData','r63-native-observation-data-open');
+     }
+     if(f==427){cap(m,'observation-params');requireScene(Number(val(scr,'dataRows'))>=7,'r63-observation-actual-data-rows');}
+     if(f==428){
+        scr.keyPressed(257,0,0);requireScene(val(scr,'advanced')=='false'&&val(scr,'dataRows')=='0'&&val(scr,'focus')=='observationData','r63-native-keyboard-fold-data');
+        if(extraObservationDrawer)action(scr,'上下文遥测',true);
+     }
      if(f==414){requireScene(val(scr,'marker').split(',')[0]=='ring','default-white-hole-outer-ring '+val(scr,'marker'));cap(m,'point-core-default')}
      if(f==416){var ar=val(scr,'work').split(',').map(Number);scr.mouseScrolled(ar[0]+ar[2]/2,ar[1]+ar[3]/2,17)}
      if(f==422){requireScene(val(scr,'marker').split(',')[0]=='edge','near-white-hole-edge-label '+val(scr,'marker'));cap(m,'point-core-near')}

@@ -9,6 +9,9 @@ import com.github.weisj.jsvg.parser.SVGLoader;
 import com.github.weisj.jsvg.parser.resources.ResourcePolicy;
 import com.github.weisj.jsvg.view.ViewBox;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -38,7 +41,16 @@ public final class TerminalIcons extends SimplePreparableReloadListener<Terminal
     private Map<String, Integer> slots = Map.of();
     private Map<Integer, Atlas> atlases = Map.of();
 
-    private record Atlas(ResourceLocation id, int width, int height, int side) {}
+    private record Atlas(ResourceLocation id, int width, int height, int side, RenderType coverage) {}
+    /** 1.20.1's ordinary innerBlit does not enable blending. Draw a UI-local coverage quad,
+     * like text: retain fractional alpha from the atlas instead of writing a flat RGB silhouette. */
+    private static final class Coverage extends RenderType {
+        private Coverage(){super("chaos_svg_coverage",DefaultVertexFormat.POSITION_COLOR_TEX,VertexFormat.Mode.QUADS,256,false,false,()->{},()->{});}
+        static RenderType forAtlas(ResourceLocation id){return create("chaos_svg_coverage",DefaultVertexFormat.POSITION_COLOR_TEX,
+                VertexFormat.Mode.QUADS,256,false,false,CompositeState.builder().setShaderState(POSITION_COLOR_TEX_SHADER)
+                .setTextureState(new TextureStateShard(id,true,false)).setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                .setDepthTestState(NO_DEPTH_TEST).setCullState(NO_CULL).setWriteMaskState(COLOR_WRITE).createCompositeState(false));}
+    }
     record Prepared(Map<String, Integer> slots, Map<Integer, BufferedImage> images) {}
 
     private TerminalIcons() {}
@@ -111,7 +123,7 @@ public final class TerminalIcons extends SimplePreparableReloadListener<Terminal
             var texture = new DynamicTexture(pixels);
             texture.setFilter(true, false);
             textures.register(id, texture);
-            uploaded.put(side, new Atlas(id, width, height, side));
+            uploaded.put(side, new Atlas(id, width, height, side, Coverage.forAtlas(id)));
         });
         slots = prepared.slots;
         atlases = Map.copyOf(uploaded);
@@ -119,21 +131,34 @@ public final class TerminalIcons extends SimplePreparableReloadListener<Terminal
 
     /** Draw from the reload-owned coverage atlas; callers can fall back while resources load. */
     public static boolean drawIfPresent(GuiGraphics g,String name,int x,int y,int side,int color) {
-        if(INSTANCE.atlases.isEmpty() || !INSTANCE.slots.containsKey(name))return false;
-        INSTANCE.draw(g,name,x,y,side,color);return true;
+        return INSTANCE.draw(g,name,x,y,side,color,true);
     }
 
     void draw(GuiGraphics g, String name, int x, int y, int side, int color) {
+        draw(g,name,x,y,side,color,false); // original ultimate-terminal blit remains unchanged
+    }
+    private boolean draw(GuiGraphics g,String name,int x,int y,int side,int color,boolean useCoverage){
         Integer slot = slots.get(name);
-        if (slot == null) return;
+        if (slot == null) return false;
         int density = BuiltInSvgIcons.textureSide(side * Minecraft.getInstance().getWindow().getGuiScale());
         Atlas atlas = null;
         for (int candidate : DENSITIES) {
             atlas = atlases.get(candidate);
             if (candidate >= density) break;
         }
-        if (atlas == null) return;
+        if (atlas == null) return false;
         int pitch = atlas.side + 2;
+        if(useCoverage){
+            int sx=slot%COLUMNS*pitch+1,sy=slot/COLUMNS*pitch+1;
+            float u=sx/(float)atlas.width,v=sy/(float)atlas.height,u1=(sx+atlas.side)/(float)atlas.width,v1=(sy+atlas.side)/(float)atlas.height;
+            var pose=g.pose().last().pose();var vb=g.bufferSource().getBuffer(atlas.coverage);
+            vb.vertex(pose,x,y,0).color(color).uv(u,v).endVertex();
+            vb.vertex(pose,x,y+side,0).color(color).uv(u,v1).endVertex();
+            vb.vertex(pose,x+side,y+side,0).color(color).uv(u1,v1).endVertex();
+            vb.vertex(pose,x+side,y,0).color(color).uv(u1,v).endVertex();
+            // Do not flush unrelated buffers or query driver state per icon.
+            g.bufferSource().endBatch(atlas.coverage);return true;
+        }
         g.setColor((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, 1);
         try (var stage = StarLifterProfile.begin("UltimateTerminal.Svg", false)) {
             g.blit(atlas.id, x, y, side, side, slot % COLUMNS * pitch + 1, slot / COLUMNS * pitch + 1,
@@ -141,5 +166,6 @@ public final class TerminalIcons extends SimplePreparableReloadListener<Terminal
         } finally {
             g.setColor(1, 1, 1, 1);
         }
+        return true;
     }
 }

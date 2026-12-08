@@ -69,9 +69,21 @@ def capture(args):
         # A screenshot or successful JVM exit is not a passing interaction.
         records=[line.split('[CHAOS-TERMINAL] ',1)[1] for line in log.splitlines() if '[CHAOS-TERMINAL] ' in line]
         missing.extend(result for result in records if result.startswith(('SPATIAL-CHECK FAIL','FBO ERROR')))
-        for witness in ('r6-single-primary-no-duplicate-navigation', 'r6-real-utility-menu-open', 'r6-native-tool-invoked-and-focus-restored', 'r6-keyboard-trapped-escape-restores', 'r6-native-mouse-utility'):
+        for witness in ('r6-single-primary-no-duplicate-navigation', 'r6-real-utility-menu-open', 'r6-native-tool-invoked-and-focus-restored', 'r6-keyboard-trapped-escape-restores', 'r6-native-mouse-utility','r63-native-observation-data-open','r63-observation-actual-data-rows','r63-native-keyboard-fold-data'):
             if not any(result.startswith('SPATIAL-CHECK PASS '+witness) for result in records):
                 missing.append(witness)
+        # Verify the real frame, not a rasterized SVG fixture or the return value of draw().
+        from terminal_icon_coverage import measure
+        overview=next((r for r in records if r.startswith('FRAME overview ')), '')
+        if overview:
+            try:
+                result=measure(dest/'screenshots'/'chaos-terminal-offscreen-overview.png',overview)
+                (dest/'terminal-icon-coverage.json').write_text(json.dumps(result,indent=2))
+                if not result['passed']:missing.append('fractional edge coverage in native navigation glyph')
+            except (OSError,ValueError) as ex:missing.append('native icon capture: '+str(ex))
+            if args.operating_states and ' evidence=calibrating ' not in overview:missing.append('calibration source in configured operating fixture')
+        else:missing.append('native overview readback')
+        if not (dest/'screenshots'/'chaos-terminal-offscreen-observation-params.png').is_file():missing.append('independent render of unfolded observation data')
         if not (dest/'screenshots'/'chaos-terminal-offscreen-menu-overview.png').is_file():
             missing.append('offscreen-menu-overview')
         if args.operating_states:

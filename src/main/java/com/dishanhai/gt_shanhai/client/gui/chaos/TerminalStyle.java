@@ -19,7 +19,14 @@ final class TerminalStyle {
         accent=ShBetterUiApi.motion().lerpColor(ACCENT,scope.resolve(ThemeTokens.ACCENT).argb(),.08f);
     }
     static int status(String state){
-        return switch(state){case "fault","local_offline"->FAIL;case "protected","shutdown"->WARN;case "stable"->OK;case "limit","high"->0xffc7aaff;case "unformed","dormant",""->MUTED;default->ACCENT;};
+        return switch(state){
+            case "fault"->FAIL;
+            case "local_offline","protected","shutdown","unformed"->WARN;
+            case "stable"->OK;
+            case "limit","high"->0xffc7b4df; // confirmed high load, not a fault
+            case "initializing","confinement","extraction","dyson_sync","causal_sync","computation_sync","expansion_sync","cluster_sync","formed"->ACCENT;
+            default->MUTED;
+        };
     }
     /** Pixel-exact, resolution-independent vector segment. Used for charts and topology as well as glyphs. */
     static void line(GuiGraphics g,int x,int y,int x2,int y2,int color){

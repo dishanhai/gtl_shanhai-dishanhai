@@ -11,6 +11,9 @@ import net.minecraft.client.gui.GuiGraphics;
 
 /** One short-lived owner and one background sample shared by every optical material. */
 final class SpatialChrome implements AutoCloseable {
+    private static final boolean TRACE=Boolean.getBoolean("gt_shanhai.terminal.trace");
+    private static String navPath="unseen";
+    static String navPath(){return navPath;}
     private static final String ROOT="/assets/gt_shanhai/textures/gui/";
     private final StellarSceneGlass glass=new StellarSceneGlass();
     private boolean simple,lastSimple=true,refresh=true;
@@ -39,7 +42,9 @@ final class SpatialChrome implements AutoCloseable {
     }
     static String pageMesh(String name){return ROOT+"chaos_terminal/"+name+".svg";}
     static void pageIcon(GuiGraphics g,String name,int x,int y,int size,int color){
-        if(TerminalIcons.drawIfPresent(g,"chaos/"+name,x,y,size,color))return;
+        boolean atlas=TerminalIcons.drawIfPresent(g,"chaos/"+name,x,y,size,color);
+        if(TRACE&&name.equals("overview")&&size>=9)navPath=atlas?"coverage":"mesh";
+        if(atlas)return;
         StarLifterTerminalGlyphs.drawResource(g,pageMesh(name),x,y,size,size,color,0);
     }
     // The legacy path is a single 16×16 outlined mesh, never a sprite sheet. Keeping both paths

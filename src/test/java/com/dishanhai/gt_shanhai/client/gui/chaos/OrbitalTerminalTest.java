@@ -74,4 +74,20 @@ class OrbitalTerminalTest {
         v.accept(new OrbitalTerminalPacket(new ResourceLocation("minecraft:overworld"),BlockPos.ZERO,1234,1,10,900,true,true,0,OrbitalTerminalPacket.Result.NONE,d),0);
         assertEquals(10,v.events.peekFirst().tick());assertFalse(v.fresh(0));assertFalse(v.valid(0));
     }
+    @Test void operatorConditionsAreReportedNotGuessedFromAnEmptyBuffer(){
+        var t=new TerminalTelemetry();var d=t.data;t.connected=true;t.sequence=1;t.receipt=0;t.sampled=10;t.serverTick=10;
+        d.putBoolean("formed",true);d.putString("state","confinement");d.putBoolean("energized",false);d.putInt("bufferEnergy",0);
+        assertEquals("calibrating",t.operatorEvidence(100));d.putString("state","protected");
+        assertEquals("supply",t.operatorEvidence(100));d.putBoolean("energized",true);assertEquals("partial",t.operatorEvidence(100));
+        d.remove("energized");assertEquals("protect",t.operatorEvidence(100));d.putString("state","stable");assertEquals("none",t.operatorEvidence(100));
+        d.putLong("faultPos",0);assertEquals("fault",t.operatorEvidence(100));assertEquals("stale",t.operatorEvidence(5200));
+        t.connected=false;assertEquals("link",t.operatorEvidence(5300));t.connected=true;d.remove("faultPos");
+        d.putBoolean("formed",false);assertEquals("structure",t.operatorEvidence(100));
+    }
+    @Test void warningsAndLoadAreNotClassifiedAsConfirmedFaults(){
+        assertEquals(TerminalStyle.FAIL,TerminalStyle.status("fault"));
+        for(String s:new String[]{"local_offline","protected","unformed","shutdown"})assertEquals(TerminalStyle.WARN,TerminalStyle.status(s));
+        assertEquals(TerminalStyle.MUTED,TerminalStyle.status("future_state"));
+        assertNotEquals(TerminalStyle.FAIL,TerminalStyle.status("limit"));
+    }
 }

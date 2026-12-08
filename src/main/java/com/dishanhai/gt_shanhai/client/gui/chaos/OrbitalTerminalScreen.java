@@ -45,7 +45,14 @@ public final class OrbitalTerminalScreen extends Screen {
     private String markerMode="none";private int markerExtent;
     private final Vector4f marker=new Vector4f();
     private Boolean requestedInspector;
-    private boolean raw,volume=true,isolate;
+    private boolean raw,volume=true,isolate,observationData;
+    private String cachedFaultJson;
+    private Component cachedFaultMessage;
+    private OrbitalTerminalViewport.Target detailTarget;
+    private Long detailSeed;
+    private boolean detailPointer;
+    private int detailWidth=-1;
+    private List<net.minecraft.util.FormattedCharSequence> detailLines=List.of();
     private int sideScroll,sideLimit;
     private TerminalLayout.SceneRect toast=TerminalToastArea.EMPTY;
     private boolean pointerDispatch,extraTools;
@@ -150,6 +157,11 @@ public final class OrbitalTerminalScreen extends Screen {
                 button("raw",cx+3*(w+3),y,w,tr(raw?"spatial.closeData":"spatial.raw"),()->{raw=!raw;rebuild("raw");});
             }
             case UNIVERSE->{
+                var moreData=button("observationData",0,0,32,tr(observationData?"r63.hideParams":"r63.showParams"),()->{
+                    observationData=!observationData;sideScroll=0;
+                    Tab self=controls.get("observationData");self.setMessage(tr(observationData?"r63.hideParams":"r63.showParams"));restoreFocus(self);
+                });
+                moreData.visible=false;
                 button("resetCamera",cx+(w+3)*4,y,w,tr("spatial.fit"),()->{if(viewport!=null){viewport.reset();invalidateScene();}});
                 button("full",cx,y,w,tr(full?"restore":"fullscreen"),()->{full=!full;rebuild("full");});
                 button("core",cx+w+3,y,w,tr("lockCore"),()->{if(viewport!=null){viewport.lock(-1);SpatialAudio.SAMPLE.play();}});
@@ -292,7 +304,12 @@ public final class OrbitalTerminalScreen extends Screen {
             +" marker="+markerMode+","+markerExtent+" work="+bounds(workRect)+" scene="+(modelRect==null?"-":modelRect.x()+","+modelRect.y()+","+modelRect.w()+","+modelRect.h())
             +" layer="+layer+" isolate="+isolate+" volume="+volume+" selection="+(selectedId==null?"-":selectedId)
             +" menuRect="+bounds(palette)+" menuNavEdge="+(layout.content()-layout.pad())+" primary="+primaryId+" commandY="+commandsY()+" dockY="+layout.dockY()+" navCount="+tabs.size()+" menu="+extraTools+" visibleTools="+controls.values().stream().filter(t->t.secondary&&t.visible).count()
-            +" targetVia="+(viewport!=null&&viewport.fromPointer()?"pointer":"catalogue")+" solidHit="+(structure==null?"-":structure.hitOwner())+" previewAllocated="+(structureTarget!=null||viewport!=null||structure!=null)+" previewEnabled="+previewEnabled()+" camera="+(modelPage()&&structure!=null?structure.cameraState():page==Page.UNIVERSE&&viewport!=null?viewport.cameraState():"-");
+            +" navPath="+SpatialChrome.navPath()+" navIcon="+captureNavIcon()+" advanced="+observationData+" dataRows="+(observationData?detailLines.size():0)+" evidence="+live.operatorEvidence(Util.getMillis())+" targetVia="+(target()==null?"free":viewport.fromPointer()?"pointer":"catalogue")+" solidHit="+(structure==null?"-":structure.hitOwner())+" previewAllocated="+(structureTarget!=null||viewport!=null||structure!=null)+" previewEnabled="+previewEnabled()+" camera="+(modelPage()&&structure!=null?structure.cameraState():page==Page.UNIVERSE&&viewport!=null?viewport.cameraState():"-");
+    }
+    private String captureNavIcon(){
+        if(full||tabs.isEmpty()||layout.nav()<=30)return "-";
+        var nav=tabs.get(0);int side=layout.nav()<45?9:13;
+        return (nav.getX()+4)+","+(nav.getY()+(nav.getHeight()-side)/2)+","+side;
     }
     private int commandsY(){var primary=controls.get(primaryId);return primary!=null?primary.getY():-1;}
     private static String bounds(TerminalLayout.SceneRect r){return r==null?"-":r.x()+","+r.y()+","+r.w()+","+r.h();}
@@ -393,6 +410,7 @@ public final class OrbitalTerminalScreen extends Screen {
         switch(page){case OVERVIEW->overview(g);case UNIVERSE->universe(g);case CLUSTER,ORBIT->engineering(g);case RESOURCES->resources(g);case SCHEDULE->schedule(g);case DIAGNOSTICS->diagnostics(g);case ARCHIVE->archive(g);}
         if(!reduced&&now-transition<220){int alpha=(int)(42*(1-(now-transition)/220f));g.fill(x,bodyTop,layout.right(),layout.bottom(),alpha<<24|0x818fac);}
         overlay(g,now);
+        Tab parameter=controls.get("observationData");if(parameter!=null)parameter.visible=false;
         if(drawerRect.h()>0)side(g,drawerRect);
         if(palette.w()>0)chrome.panel(g,palette.x(),palette.y(),palette.w(),palette.h(),true);
         chrome.panel(g,commands.x()-3,layout.dockY()-3,commands.width()+6,23,true);
@@ -403,7 +421,7 @@ public final class OrbitalTerminalScreen extends Screen {
         super.render(g,mx,my,delta);
         if(overflow!=null)g.renderComponentTooltip(font,List.of(overflow),mx,my);
     }
-    private int linkColor(){return switch(live.link(Util.getMillis())){case LIVE->OK;case STALE->WARN;case DISCONNECTED->FAIL;case CONNECTING->MUTED;};}
+    private int linkColor(){return switch(live.link(Util.getMillis())){case LIVE->OK;case STALE,DISCONNECTED->WARN;case CONNECTING->MUTED;};}
     private boolean sampleStale(){return live.sampled>=0 && !live.fresh(Util.getMillis());}
     private boolean blocked(){return live.link(Util.getMillis())!=TerminalTelemetry.Link.LIVE||sampleStale()||live.number("faultPos")!=null
             ||live.data.contains("formed")&&!live.data.getBoolean("formed")||switch(live.state()){case "protected","fault","local_offline"->true;default->false;};}
@@ -432,17 +450,31 @@ public final class OrbitalTerminalScreen extends Screen {
         int x=workRect.x(), w=workRect.w(),cap=Math.max(0,(layout.bottom()-y-3)/16);
         maxScroll=Math.max(0,list.size()-cap);int start=scroll[page.ordinal()]=Math.min(scroll[page.ordinal()],maxScroll);
         for(int i=start;i<list.size()&&i-start<cap;i++){int yy=y+(i-start)*16;label(g,list.get(i),x+3,yy+3,w-4,TEXT);if(i==start)g.fill(x,yy+3,x+1,yy+10,theme.accent);}}
+    private Component faultEvidence(){
+        String value=live.data.getString("fault");
+        if(!Objects.equals(value,cachedFaultJson)){
+            cachedFaultJson=value;cachedFaultMessage=null;
+            if(!value.isEmpty())try{cachedFaultMessage=Component.Serializer.fromJson(value);}catch(RuntimeException ignored){}
+        }
+        return cachedFaultMessage!=null?cachedFaultMessage:tr("r63.condition.fault");
+    }
     private Component field(String k,String v){return tr("field",tr(k),v);}
     private void overview(GuiGraphics g){
         int x=workRect.x(),y=bodyTop,w=workRect.w();
-        if(raw){rows(g,y,List.of(tr("field",tr("state"),stateLabel()),tr("field",tr("operational"),flag("operational")),tr("field",tr("computing"),flag("computing")),field("load",metric("load")),field("throughput",metric("throughput")),field("completed",metric("completed")),field("pending",metric("pending")),field("energy",metric("bufferEnergy")),field("branches",metric("branchesProcessed")),field("seed",metric("seed"))));return;}
+        if(!raw){
+            String key=live.operatorEvidence(Util.getMillis());
+            Component evidence=key.equals("fault")?faultEvidence():tr("r63.condition."+key);
+            int len=Math.min(w-2,font.width(evidence)+10),ey=layout.bottom()-14;
+            if(len>10){g.fill(x,ey-2,x+len,ey+10,0xe514252b);g.fill(x,ey,x+2,ey+8,conditionColor());label(g,evidence,x+5,ey,len-7,TEXT);}
+        }
+        if(raw){rows(g,y,List.of(tr("field",tr("state"),stateLabel()),tr("field",tr("operational"),flag("operational")),tr("field",tr("computing"),flag("computing")),field("load",metric("load")),field("throughput",metric("throughput")),field("completed",metric("completed")),field("pending",metric("pending")),field("energy",metric("bufferEnergy")),field("branches",metric("branchesProcessed")),field("seed",metric("seed")),structure!=null&&structure.ready()?tr("spatial.archiveModel",structure.blocks()):tr("unmeasured")));return;}
         if(!previewEnabled()){label(g,tr("previewOff"),x,y,w,MUTED);return;}
         if(structure==null||!structure.ready()){label(g,tr(structure!=null&&structure.failed()?"spatial.meshFailed":"spatial.meshPending"),x,y,w,MUTED);return;}
         if(structure.selection()>=0){var p=OrbitalTerminalTopology.parts().get(structure.selection());if(projectPart(p))
             marker(g,marker,tr("field",tr("group."+p.group()),p.id()));}
         else if(viewport!=null&&viewport.hasArchiveCore()&&structure.projectCore(marker)&&placeModelMarker())
             marker(g,marker,tr("spatial.coreProjection"));
-        label(g,tr("spatial.archiveModel",structure.blocks()),x,layout.bottom()-12,w,MUTED);
+
     }
     private boolean projectPart(Part p){
         return modelRect!=null&&structure!=null&&structure.project(p.offset(),marker)&&placeModelMarker();
@@ -487,8 +519,6 @@ public final class OrbitalTerminalScreen extends Screen {
         if(plate>8){g.fill(x,y-3,x+plate,y+10,0xe5152033);label(g,help,x+4,y,plate-8,TEXT);}
     }
     private OrbitalTerminalViewport.Target target(){return viewport!=null&&previewEnabled()&&live.valid(Util.getMillis())?viewport.targetInfo():null;}
-    private Component targetPosition(OrbitalTerminalViewport.Target t){return tr("localPosition",fmt(t.x()),fmt(t.y()),fmt(t.z()));}
-    private static String fmt(float n){return Float.toString(Math.round(n*100f)/100f);}
     private int projectX(BlockPos pos){return mapX+mapW/2+pos.getX()*(mapW-12)/260;}
     private int projectY(BlockPos pos){int axis=layer==2?pos.getY():pos.getZ();
         return mapY+mapH/2+axis*(mapH-12)/(layer==2?160:260);}
@@ -669,8 +699,10 @@ public final class OrbitalTerminalScreen extends Screen {
         int visibleHeight=inspectH,titleHeight=23,h=36;
         boolean chart=page==Page.OVERVIEW||page==Page.ORBIT||page==Page.CLUSTER||page==Page.SCHEDULE;
         boolean selection=page==Page.OVERVIEW&&structure!=null&&structure.selection()>=0;
+        boolean still=page==Page.OVERVIEW&&live.valid(Util.getMillis())&&Long.valueOf(0).equals(live.number("throughput"))&&Long.valueOf(0).equals(live.number("branchesProcessed"));
+        if(page==Page.UNIVERSE){observationSide(g,area);return;}
         int cards=switch(page){case OVERVIEW->3+(selection?1:0);case UNIVERSE,RESOURCES->3;case ORBIT,CLUSTER->visibleParts.isEmpty()?1:3;default->2;};
-        int preceding=titleHeight+cards*(h+4);
+        int preceding=titleHeight+cards*(h+4)-(still?12:0);
         // Do not paint the top half of an unusable graph. A short viewport or a small sample
         // window gets a measured count + actual reading; larger windows retain the time axis.
         int chartHeight=chart?(live.samples.size()>=4&&visibleHeight-preceding>=61?62:29):0;
@@ -688,18 +720,11 @@ public final class OrbitalTerminalScreen extends Screen {
                 if(selection){var p=OrbitalTerminalTopology.parts().get(structure.selection());
                     y=readout(g,x,y,w,h,tr("r6.selection"),tr("group."+p.group()),Component.literal(OrbitalTerminalTopology.origin(host).offset(p.offset()).toShortString()));}
                 y=readout(g,x,y,w,h,tr("r6.ledger"),tr("r6.queue",metric("pending")),tr("r6.done",metric("completed")));
-                boolean still=live.valid(Util.getMillis())&&Long.valueOf(0).equals(live.number("throughput"))&&Long.valueOf(0).equals(live.number("branchesProcessed"));
+
                 y=readout(g,x,y,w,h,tr("r6.combined"),still?tr("r6.noAdvance"):tr("r6.throughput",metric("throughput")),
-                        still?Component.empty():tr("r6.branches",metric("branchesProcessed")));
+                        still?null:tr("r6.branches",metric("branchesProcessed")));
                 y=readout(g,x,y,w,h,tr("r6.energy"),tr("r6.charge",metric("bufferEnergy")),tr("r6.input",metric("extracted")));
                 history(g,x,y,w,chartHeight);
-            }
-            case UNIVERSE->{
-                var focus=target();
-                Component source=tr(focus==null?"freeCamera":viewport.fromPointer()?"spatial.pointerTarget":"spatial.catalogueTarget");
-                y=readout(g,x,y,w,h,tr("r6.focus"),focus==null?tr("noTarget"):tr("morph."+focus.kind()),source);
-                y=readout(g,x,y,w,h,tr("r6.position"),focus==null?tr("unmeasured"):targetPosition(focus),focus==null?Component.empty():tr("modelRadius",fmt(focus.radius())));
-                readout(g,x,y,w,h,tr("r6.visual"),tr(low?"qualityLow":"qualityStd"),field("seed",metric("seed")));
             }
             case ORBIT,CLUSTER->{
                 if(!visibleParts.isEmpty()){var p=visibleParts.get(Math.min(part,visibleParts.size()-1));
@@ -725,12 +750,43 @@ public final class OrbitalTerminalScreen extends Screen {
         }
         }finally{g.disableScissor();}
     }
+    private void observationSide(GuiGraphics g,TerminalLayout.SceneRect a){
+        int x=a.x(),w=a.w(),top=a.y(),limit=a.h(),textWidth=w-18;
+        var t=target();Long sd=live.number("seed");boolean point=t!=null&&viewport.fromPointer();
+        if(observationData&&(detailWidth!=textWidth||point!=detailPointer||!Objects.equals(t,detailTarget)||!Objects.equals(sd,detailSeed))){
+            detailWidth=textWidth;detailTarget=t;detailSeed=sd;detailPointer=point;
+            var rows=new ArrayList<net.minecraft.util.FormattedCharSequence>();
+            if(t!=null){
+                rows.addAll(font.split(tr(point?"spatial.pointerTarget":"spatial.catalogueTarget"),textWidth));
+                for(var c:new Component[]{Component.literal("X  "+Float.toString(t.x())),Component.literal("Y  "+Float.toString(t.y())),
+                        Component.literal("Z  "+Float.toString(t.z())),tr("modelRadius",Float.toString(t.radius()))})
+                    rows.addAll(font.split(c,textWidth));
+            } else rows.addAll(font.split(tr("noTarget"),textWidth));
+            rows.addAll(font.split(tr("seed"),textWidth));rows.addAll(font.split(Component.literal(sd==null?"—":Long.toString(sd)),textWidth));
+            detailLines=List.copyOf(rows);
+        }
+        int buttonTop=67,headH=buttonTop+22,contentHeight=headH+(observationData?4+11*detailLines.size():0);
+        sideLimit=Math.max(0,contentHeight-limit);sideScroll=Math.min(sideScroll,sideLimit);int y=top-sideScroll;
+        g.enableScissor(x,top,Math.min(width,x+w),Math.min(height,top+limit));
+        try{
+            chrome.panel(g,x,top,w,Math.min(limit,contentHeight),true);
+            label(g,tr("r6.inspector.universe").copy().withStyle(net.minecraft.ChatFormatting.BOLD),x+9,y+7,w-25,TEXT);
+            SpatialChrome.pageIcon(g,"universe",x+w-17,y+6,10,ACCENT);
+            label(g,t==null?tr("noTarget"):tr("morph."+t.kind()),x+9,y+23,textWidth,TEXT);
+            label(g,tr(t!=null?"r63.locked":currentUniverse()?"freeCamera":"r63.viewUnavailable"),x+9,y+36,textWidth,t==null?MUTED:ACCENT);
+            label(g,tr(!previewEnabled()?"previewOff":low?"qualityLow":"qualityStd"),x+9,y+50,textWidth,MUTED);
+            var toggle=controls.get("observationData");
+            if(toggle!=null){toggle.setX(x+5);toggle.setY(y+buttonTop);toggle.setWidth(w-10);
+                toggle.visible=toggle.getY()>=top&&toggle.getY()+toggle.getHeight()<=top+limit;}
+            if(observationData){int row=y+headH+2;for(var line:detailLines){if(row+9>top&&row<top+limit)g.drawString(font,line,x+9,row,TEXT,false);row+=11;}}
+        }finally{g.disableScissor();}
+    }
     private int readout(GuiGraphics g,int x,int y,int w,int h,Component k,Component a,Component b){
 
         label(g,k,x+9,y+2,w-17,MUTED);
         label(g,a,x+9,y+14,w-17,TEXT);
-        label(g,b,x+9,y+26,w-17,0xffb8cbd0);
-        return y+h+4;
+        if(b!=null)label(g,b,x+9,y+26,w-17,0xffb8cbd0);
+        return y+h+4-(b==null?12:0);
     }
     private void history(GuiGraphics g,int x,int y,int w,int h){
         int n=live.samples.size();if(h<=0)return;
@@ -766,7 +822,10 @@ public final class OrbitalTerminalScreen extends Screen {
             Tab more=controls.get("moreTools");
             if(more==null||!more.isMouseOver(x,y)){extraTools=false;dragging=false;rebuild("moreTools");return true;}
         }
-        if(overInspector(x,y)&&!palette.contains(x,y))return true;
+        if(overInspector(x,y)&&!palette.contains(x,y)){
+            var params=controls.get("observationData");if(params!=null&&params.visible&&params.isMouseOver(x,y))return params.mouseClicked(x,y,b);
+            return true;
+        }
         pointerDispatch=true;focusAfterClick=null;try{
             if(palette.contains(x,y)){for(Tab item:java.util.List.copyOf(controls.values()))if(item.secondary&&item.mouseClicked(x,y,b))return true;return true;}
             if(super.mouseClicked(x,y,b))return true;

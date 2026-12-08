@@ -43,5 +43,23 @@ public final class TerminalTelemetry {
     static int nextInterval(int ticks){return ticks==20?40:ticks==40?60:20;}
     boolean fresh(long now){return sampled>=0 && serverTick>=sampled && serverTick-sampled<=100 && (serverTick-sampled)*50+Math.max(0,now-receipt)<=5000;}
     boolean valid(long now){return link(now)==Link.LIVE && fresh(now) && data.getBoolean("formed");}
+    /** Mirror the server's actual branch, not a guessed power diagnosis from a zero reading. */
+    String operatorEvidence(long now){
+        var link=link(now);
+        if(link==Link.DISCONNECTED||link==Link.STALE)return "link";
+        if(link!=Link.LIVE||!data.contains("formed"))return "unknown";
+        if(sampled>=0&&!fresh(now))return "stale";
+        if(number("faultPos")!=null||"fault".equals(state()))return "fault";
+        if(!data.getBoolean("formed"))return "structure";
+        if(!fresh(now))return "unknown";
+        return switch(state()){
+            case "local_offline"->"offline";
+            case "shutdown"->"stopping";
+            case "dormant"->data.contains("enabled")&&!data.getBoolean("enabled")?"disabled":"none";
+            case "initializing","confinement"->"calibrating";
+            case "protected"->!data.contains("energized")?"protect":data.getBoolean("energized")?"partial":"supply";
+            default->"none";
+        };
+    }
     public String state(){return data.getString("state");}
 }
