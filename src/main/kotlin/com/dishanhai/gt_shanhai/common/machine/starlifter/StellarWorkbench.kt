@@ -490,7 +490,8 @@ internal class StellarWorkbench(
                 tooltip = listOf(StellarEngineeringInspection.readout("site", clock.getString("dimension"),
                     BlockPos.of(clock.getLong("pos")).toShortString()))
             val angle = if (!backgroundStill && status.getBoolean("work") && reason == null) (tick % 96 * .06545).toFloat() else 0f
-            val summary = if (reasons.isEmpty()) state else StellarEngineeringInspection.readout("blocked_count", state, reasons.size)
+            val compact = if (sync.ready() && !status.getBoolean("work")) t("boot.log.summary.disabled") else state
+            val summary = if (reasons.isEmpty()) compact else StellarEngineeringInspection.readout("blocked_count", compact, reasons.size)
             button(g, "status", statusBox, summary, "status_orbit", color = ink, iconAngle = angle,
                 detail = reason, action = { select(Page.DIAGNOSTIC) })
             val evo = sync.group("evolution")
@@ -498,7 +499,7 @@ internal class StellarWorkbench(
             if (wide) {
                 line(g, work("brand"), titleX, area.y + 26, titleWidth, GOLD)
                 val available = statusBox.width - 4
-                val condition = reasons.firstOrNull()
+                val condition = reasons.firstOrNull()?.takeIf { font.width(it) + 8 <= available / 2 }
                 val resonance = link.takeUnless(String::isEmpty)?.let { t("link.$it") }
                 val conditionWidth = if (condition != null && resonance != null) available / 2 else available
                 condition?.let {
@@ -1331,6 +1332,7 @@ internal class StellarWorkbench(
 
     private fun diagnostics(structure: net.minecraft.nbt.CompoundTag): List<Pair<Component, Int>> = buildList {
         val status = sync.group("status")
+        reasons.forEach { add(it to WARNING) }
         if (!sync.ready()) add(t("sync") to MUTED)
         else if (structure.getBoolean("unloaded")) add(t("diagnostic.unloaded") to WARNING)
         else if (located(structure)) {
@@ -1341,8 +1343,11 @@ internal class StellarWorkbench(
             add(work("diagnostic.repair") to INK)
         } else if (!status.getBoolean("formed")) add(work("diagnostic.no_position") to WARNING)
         else add(t("state.formed") to CYAN)
-        if (status.getBoolean("formed")) add(t("evolution.tree.system.tier", visual.engineeringTier()) to MUTED)
-        reasons.forEach { add(it to WARNING) }
+        if (status.getBoolean("formed")) {
+            add(StellarEngineeringInspection.readout("stage_tier", visual.engineeringTier()) to GOLD)
+            val evolution = sync.group("evolution")
+            if (evolution.contains("operating")) add(StellarEngineeringInspection.readout("station_operating", evolution.getInt("operating")) to INK)
+        }
         if (sync.response(Command.STRUCTURE_CHECK) != null) {
             feedback(Command.STRUCTURE_CHECK)?.let { add(it) }
         } else if (lastChecked != null) add(work("diagnostic.requested", lastChecked!!) to MUTED)
@@ -1673,8 +1678,8 @@ internal class StellarWorkbench(
     private data class InspectorModule(val id: String, val title: Component,
                                        val rows: List<Pair<Component, Int>> = emptyList(), val visual: Int = 0)
 
-    private fun drawInspector(g: GuiGraphics, bounds: WorkbenchArea, tick: Double) {
-        if (bounds.height < 16) return
+    private fun drawInspector(g: GuiGraphics, panel: WorkbenchArea, tick: Double) {
+        if (panel.height < 16) return
         val status = sync.group("status")
         val phase = sync.group("progress")
         val evolution = sync.group("evolution")
@@ -1684,11 +1689,11 @@ internal class StellarWorkbench(
         val modules = buildList {
             if (page != Page.DIAGNOSTIC) add(InspectorModule("conditions", work("module.conditions"), buildList {
                 add(terminal.fullObservationStatus() to stateColor(status, tick))
-                reason?.let { add(it to WARNING) }
+                reasons.forEach { add(it to WARNING) }
                 if (connection.isNotEmpty() && page != Page.LINK) add(t("link.$connection") to VIOLET)
             }))
             if (ready && page in listOf(Page.OVERVIEW, Page.STAR, Page.EXTRACTION)) {
-                add(InspectorModule("reserve", work("telemetry.reserve"), buildList {
+                if (page != Page.STAR || !evolution.hasUUID("star")) add(InspectorModule("reserve", work("telemetry.reserve"), buildList {
                     add(telemetry("overview.reserve", terminal.workbenchReserve(), GOLD))
                     if (evolution.contains("accessible")) add(telemetry("evolution.network.accessible", terminal.workbenchAccessible(), INK))
                 }))
@@ -1740,17 +1745,29 @@ internal class StellarWorkbench(
         val ordered = modules.sortedBy { preferred.indexOf(it.id).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE }
         val heights = ordered.map { module ->
             if (moduleCollapsed(module.id)) 18 else 24 + module.visual +
-                module.rows.sumOf { (message, _) -> wrap(message, bounds.width - 16).size * 10 + 4 }
+                module.rows.sumOf { (message, _) -> wrap(message, panel.width - 16).size * 10 + 4 }
         }
-        inspectorContent = (heights.sum() + 4 * (heights.size - 1) - bounds.height).coerceAtLeast(0)
+        val content = heights.sum() + 4 * (heights.size - 1).coerceAtLeast(0)
+        val pager = content > panel.height && panel.height >= 48
+        val bounds = if (pager) panel.copy(height = panel.height - 18) else panel
+        inspectorContent = (content - bounds.height).coerceAtLeast(0)
         inspectorScroll = inspectorScroll.coerceIn(0, inspectorContent)
         var top = bounds.y - inspectorScroll
+        var nextSection: Int? = null
+        var previousSection = 0
         clip(g, bounds) {
             for ((index, module) in ordered.withIndex()) {
                 val height = heights[index]
                 val box = WorkbenchArea(bounds.x, top, bounds.width, height)
                 top += height + 4
-                if (box.bottom <= bounds.y || box.y >= bounds.bottom) continue
+                val origin = box.y - bounds.y + inspectorScroll
+                if (origin < inspectorScroll) previousSection = origin
+                if (box.bottom <= bounds.y) continue
+                if (pager && box.y > bounds.y && box.bottom > bounds.bottom && height <= bounds.height) {
+                    if (nextSection == null) nextSection = origin
+                    continue
+                }
+                if (box.y >= bounds.bottom) continue
                 glass(g, box, if (page == Page.STAR) Material.DEEP_SPACE_GLASS else Material.DENSE)
                 drawSweep(g, box, now - inspectorOpenedAt - index.coerceAtMost(5) * 44L, 340, CYAN)
                 val id = module.id
@@ -1831,6 +1848,17 @@ internal class StellarWorkbench(
                 }
             }
         }
+        if (pager) {
+            val bar = WorkbenchArea(panel.x, bounds.bottom + 2, panel.width, 16)
+            val back = if (inspectorScroll > 0) ({ inspectorScroll = maxOf(previousSection, inspectorScroll - bounds.height + 12).coerceAtLeast(0) }) else null
+            button(g, "inspector.previous", WorkbenchArea(bar.x, bar.y, 22, bar.height),
+                StellarEngineeringInspection.readout("previous_readouts"), "", labels = true, face = Component.literal("‹"), action = back)
+            val forward = if (inspectorScroll < inspectorContent) ({
+                inspectorScroll = minOf(nextSection ?: Int.MAX_VALUE, inspectorScroll + bounds.height - 12, inspectorContent)
+            }) else null
+            button(g, "inspector.next", WorkbenchArea(bar.x + 25, bar.y, bar.width - 25, bar.height),
+                StellarEngineeringInspection.readout(if (forward == null) "last_readouts" else "more_readouts"), "", action = forward)
+        }
     }
 
     private var engineeringAt = -1000L
@@ -1860,6 +1888,13 @@ internal class StellarWorkbench(
             num(tag, field)?.let { ui(key, display(it)) to ink }
         if (page == Page.STAR && site) add(InspectorModule("engineeringStar", ui("star_file"), buildList {
             add(ui("catalog_type", localizedStarType(evo), ui(if (evo.getBoolean("artificial")) "artificial" else "natural")) to GOLD)
+            val remaining = num(evo, "remaining")
+            val accessible = num(evo, "accessible")
+            if (remaining != null && remaining == accessible) add(ui("joint_reserve", display(remaining)) to GOLD)
+            else {
+                remaining?.let { add(telemetry("overview.reserve", it, GOLD)) }
+                accessible?.let { add(telemetry("evolution.network.accessible", it, INK)) }
+            }
             measure(evo, "original", "original", INK)?.let(::add)
             measure(evo, "extracted", "extracted", INK)?.let(::add)
             num(evo, "original")?.takeIf { it.signum() > 0 }?.let { initial ->
@@ -1933,7 +1968,7 @@ internal class StellarWorkbench(
                 (if (recorded) engineering.events(5) else listOf(ui("not_recorded"))).map { it to MUTED }, if (recorded) 16 else 0))
         if (page == Page.DIAGNOSTIC || page == Page.RENDER) {
             val age = Util.getMillis() - sync.lastServerPacket()
-            add(InspectorModule("engineeringSync", ui("source"), buildList source@ {
+            add(InspectorModule("engineeringSync", ui(if (clock.contains("tick", 4) && sync.lastServerPacket() > 0) "server_source" else "source"), buildList source@ {
                 if (!clock.contains("tick", 4) || sync.lastServerPacket() <= 0) {
                     add(ui("not_recorded") to MUTED); return@source
                 }
@@ -1992,7 +2027,7 @@ internal class StellarWorkbench(
                     "spent_sum" -> "spentEu"; "export_items" -> "exportItems"; "export_fluid" -> "exportFluid"; else -> ""
                 }
                 val evoKey = when(suffix) {
-                    "original","extracted","invested" -> suffix; "spent_rp" -> "invested"; "available_rp" -> "research"
+                    "joint_reserve" -> "remaining"; "original","extracted","invested" -> suffix; "spent_rp" -> "invested"; "available_rp" -> "research"
                     "next_rp" -> "nextStageCost"; "buffer" -> "energyBuffered"; else -> ""
                 }
                 when {
@@ -2244,8 +2279,9 @@ internal class StellarWorkbench(
         val state = controlMotion.state(action != null, selected, hover, focused, down, status)
         val feedback = controlMotion.feedback(id, state, down)
         scene.glass.panel(g, shape, material, feedback.emphasis)
-        if (material == Material.DENSE && !selected) shape.border(g, .75f, (ink and 0xffffff) or 0xa0000000.toInt())
+        if (material == Material.DENSE && !selected && (hover || down)) shape.border(g, .75f, (ink and 0xffffff) or 0x78000000)
         if (selected) shape.border(g, .75f, (ink and 0xffffff) or (if (hover) 0xc0000000.toInt() else 0x88000000.toInt()))
+        if (focused) shape.border(g, 1.25f, INK)
         val size = (minOf(area.height, area.width) - 5).coerceIn(5, 13)
         val scale = 1f - if (reduced || !WorkbenchEffect.BUTTON_ELASTICITY.enabled()) 0f else .035f * feedback.press
         if (scale < 1f) {
@@ -2270,7 +2306,7 @@ internal class StellarWorkbench(
             }
             val offset = if (icon.isEmpty()) 4 else size + 6
             if (labels) line(g, face, area.x + offset, area.y + (area.height - 8) / 2, area.width - offset - 2,
-                if (status != State.IDLE || action == null) ink else INK)
+                if (status != State.IDLE || action == null || selected || focused || hover || color == WARNING) ink else INK)
         } finally {
             if (scale < 1f) g.pose().popPose()
         }

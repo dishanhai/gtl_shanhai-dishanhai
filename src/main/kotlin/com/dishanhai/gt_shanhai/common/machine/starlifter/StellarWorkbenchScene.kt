@@ -66,7 +66,11 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
         goal[0] = (if (manual) fit.yaw() else page.yaw) + parallaxX
         goal[1] = (if (manual) fit.pitch() else page.pitch) + parallaxY + if (diagnostic) 0f else ringFraming * .28f
         val contextualRings = page == Framing.STAR && showStellarShell
-        val zoom = if (contextualRings) 1.65f else page.zoom
+        // Frame the photographic surface against the working area, not the entire framebuffer.
+        // Width is height-limited at narrow GUI scales; manual zoom and the player's display scale still apply.
+        val zoom = if (contextualRings) 1.65f else if (page == Framing.STAR)
+            StarLifterTerminalPreview.studyZoom(width.toFloat() / height, workspace.width, workspace.height, height)
+        else page.zoom
         goal[2] = fit.zoom() * zoom * framingScale * StellarSceneOption.ZOOM.current() / 100f
         goal[3] = (workspace.x + workspace.width * .5f) / width - .5f + fit.panX() * workspace.width / width
         goal[4] = (workspace.y + workspace.height * (if (diagnostic) .5f else .51f)) / height - .5f + fit.panY() * workspace.height / height

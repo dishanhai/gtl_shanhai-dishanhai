@@ -12,6 +12,13 @@ import java.util.EnumSet;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class StarLifterGeometryTest {
+    @Test void photosphereFitsCentralWorkAreaWithoutCoveringTheActionShelf() {
+        assertEquals(220f, StarLifterTerminalPreview.fitStudy(1f, .20f, 400, 360, 450) * .20f * 450, .01f);
+        assertEquals(100.5f, StarLifterTerminalPreview.fitStudy(1f, .20f, 550, 150, 260) * .20f * 260, .01f);
+        assertEquals(2.35f, StarLifterTerminalPreview.fitStudy(1f, 0f, 400, 360, 450));
+        assertEquals(5.2f, StarLifterTerminalPreview.fitStudy(1f, .01f, 400, 360, 450));
+    }
+
     @Test
     void fullscreenProjectionKeepsTheStarInsideTheDepthRangeThroughoutTheTransition() {
         var camera = new Matrix4f();

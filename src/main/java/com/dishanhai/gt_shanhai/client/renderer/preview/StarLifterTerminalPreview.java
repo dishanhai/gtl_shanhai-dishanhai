@@ -249,6 +249,18 @@ public final class StarLifterTerminalPreview {
         return Mth.lerp(stellar, Envelope.RADIUS / .89f, .65f) / Math.min(1, aspect);
     }
 
+    /** Fit the real photosphere from the previous frame; do not resample the surface or undo the user's size setting. */
+    public static float studyZoom(float aspect, int workWidth, int workHeight, int canvasHeight) {
+        if (FULLSCREEN.radius == null || FULLSCREEN.stellarSize <= 0 || canvasHeight <= 0) return 2.35f;
+        float radius = FULLSCREEN.radius.photosphereRadius() / FULLSCREEN.stellarSize;
+        return fitStudy(fitSpan(aspect, 0), radius, workWidth, workHeight, canvasHeight);
+    }
+
+    static float fitStudy(float span, float radius, int workWidth, int workHeight, int canvasHeight) {
+        return radius > 0 && canvasHeight > 0 ? Mth.clamp(span * Math.min(.55f * workWidth, .67f * workHeight) /
+                (radius * canvasHeight), 1.4f, 5.2f) : 2.35f;
+    }
+
     static void register(RegisterShadersEvent event) {
         composite = null;
         observation = null;
@@ -393,7 +405,7 @@ public final class StarLifterTerminalPreview {
                 storage.stellarSize = stellarSize;
                 storage.bloom = bloom;
                 render(view, storage, profile, rawRadius, desiredWidth, desiredHeight,
-                        allocate ? storageWidth : 0, storageHeight, desiredSamples, workbenchAllocated);
+                        allocate ? storageWidth : 0, storageHeight, desiredSamples, workbenchAllocated, workbench);
             }
             presented = storage;
             rendered = view;
@@ -689,7 +701,7 @@ public final class StarLifterTerminalPreview {
 
     private static void render(View view, Storage storage, StarLifterProfile profile,
                                StellarRadiusController.Snapshot radius,
-                               int width, int height, int allocateWidth, int allocateHeight, int desiredSamples, boolean workbenchAllocated) {
+                               int width, int height, int allocateWidth, int allocateHeight, int desiredSamples, boolean workbenchAllocated, boolean workbench) {
         int read = glGetInteger(GL_READ_FRAMEBUFFER_BINDING), draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
         int[] viewport = new int[4];
         glGetIntegerv(GL_VIEWPORT, viewport);
@@ -761,7 +773,7 @@ public final class StarLifterTerminalPreview {
             storage.radius = activity.radius();
             try (var linear = storage.hdr == null ? null : StellarHdr.beginLinear()) {
                 StarLifterRenderer.drawTerminal(CAMERA, PROJECTION, view, hovered, quality, fixed, profile,
-                        activity, observation, samples);
+                        activity, observation, samples, workbench);
             }
             RenderSystem.disableScissor();
             RenderSystem.colorMask(true, true, true, true);
