@@ -69,12 +69,14 @@ def capture(args):
         # A screenshot or successful JVM exit is not a passing interaction.
         records=[line.split('[CHAOS-TERMINAL] ',1)[1] for line in log.splitlines() if '[CHAOS-TERMINAL] ' in line]
         missing.extend(result for result in records if result.startswith(('SPATIAL-CHECK FAIL','FBO ERROR')))
-        for witness in ('r6-single-primary-no-duplicate-navigation', 'r6-real-utility-menu-open', 'r6-native-tool-invoked-and-focus-restored'):
+        for witness in ('r6-single-primary-no-duplicate-navigation', 'r6-real-utility-menu-open', 'r6-native-tool-invoked-and-focus-restored', 'r6-keyboard-trapped-escape-restores', 'r6-native-mouse-utility'):
             if not any(result.startswith('SPATIAL-CHECK PASS '+witness) for result in records):
                 missing.append(witness)
         if not (dest/'screenshots'/'chaos-terminal-offscreen-menu-overview.png').is_file():
             missing.append('offscreen-menu-overview')
         if args.operating_states:
+            if not any(result.startswith('SPATIAL-CHECK PASS r6-five-toast-popup-rail-clear') for result in records):
+                missing.append('verified native tools popup avoids navigation and five native Toasts')
             if not any(result.startswith('SPATIAL-CHECK PASS native-full-five-toast-core-and-rim-clear ') for result in records):
                 missing.append('verified five real toasts and fullscreen core/rim simultaneously')
             for tag in ('','offscreen-'):

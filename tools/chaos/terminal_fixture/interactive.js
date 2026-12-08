@@ -188,13 +188,18 @@
      if(f==731){
         requireScene(val(scr,'primary')=='diagnosticDetail'&&val(scr,'commandY')==val(scr,'dockY')&&val(scr,'navCount')=='8'&&val(scr,'visibleTools')=='0','r6-single-primary-no-duplicate-navigation');
         action(scr,'更多工具',true);
-        requireScene(val(scr,'menu')=='true'&&val(scr,'visibleTools')=='3','r6-real-utility-menu-open');
+        requireScene(val(scr,'menu')=='true'&&val(scr,'visibleTools')=='3'&&val(scr,'focus')=='resetModel','r6-real-utility-menu-open');
+        var beforeKey=val(scr,'camera');scr.keyPressed(258,0,0);var tabbed=val(scr,'focus')=='partFocus';
+        scr.keyPressed(263,0,0);var arrow=val(scr,'focus')=='resetModel';scr.keyPressed(256,0,0);
+        requireScene(tabbed&&arrow&&val(scr,'focus')=='moreTools'&&val(scr,'menu')=='false'&&beforeKey==val(scr,'camera'),'r6-keyboard-trapped-escape-restores');
+        action(scr,'更多工具',true);
      }
      if(f==732)cap(m,'menu-overview');
      if(f==733){
-        action(scr,'复位视角',true);
+        scr.keyPressed(257,0,0);
         requireScene(val(scr,'menu')=='false'&&val(scr,'visibleTools')=='0'&&val(scr,'focus')=='moreTools','r6-native-tool-invoked-and-focus-restored');
      }
+     if(f==736){action(scr,'更多工具',true);action(scr,'复位视角',true);requireScene(val(scr,'menu')=='false'&&val(scr,'focus')=='moreTools','r6-native-mouse-utility');}
      if(f==743)pointerWitness(m,scr,'structure');if(f==746)cap(m,'point-structure');if(f==748)cap(m,'overview-fit')
      if(f==750)action(scr,'下一部件',true)
      if(f==765){cap(m,'overview-selected');overviewSaved=val(scr,'camera')}
@@ -255,6 +260,10 @@
           if(ts[3]>=160&&v.length==4){requireScene(v[2]>=100&&v[3]>=60&&v[0]>=35&&v[0]+v[2]<=ts[0]&&panel[2]==0,'five-toast-model-and-nav-clear '+v.join(','));
               cap(m,'toast-5-narrow-overview');checkedFiveScene=true}
       }
+      if(f==1408)action(scr,'更多工具',true);
+      if(f==1409){var mbox=val(scr,'menuRect').split(',').map(Number),a=val(scr,'toast').split(',').map(Number),nav=Number(val(scr,'menuNavEdge'));
+          requireScene(val(scr,'menu')=='true'&&a[3]==160&&mbox[0]>=nav&&(mbox[1]>=a[3]||mbox[0]+mbox[2]<=a[0]),'r6-five-toast-popup-rail-clear');
+          cap(m,'menu-five-toast');scr.keyPressed(256,0,0);}
       if(f==1412)scr.keyPressed(50,0,0);
       if(f==1414){action(scr,'全屏观测',true);scr.keyPressed(268,0,0);}
       if(f==1418){var p=val(scr,'projectedBody').split(',').map(Number),a=val(scr,'toast').split(',').map(Number);

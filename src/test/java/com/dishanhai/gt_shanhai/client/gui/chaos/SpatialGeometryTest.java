@@ -102,7 +102,7 @@ final class SpatialGeometryTest {
                 assertTrue(cmd.x()+cmd.width()<=(occupied>l.dockY()?toast.x():w)-l.pad());
                 var menu=l.palette(count,toast);
                 if(count==0)assertEquals(0,menu.w());else{
-                    assertTrue(menu.y()+menu.h()<=l.dockY());assertTrue(menu.w()>=64);
+                    assertTrue(menu.y()+menu.h()<=l.dockY());assertTrue(menu.w()>=64);assertTrue(menu.x()>=l.content());
                     if(menu.y()<occupied)assertTrue(menu.x()+menu.w()<=toast.x());
                 }
             }

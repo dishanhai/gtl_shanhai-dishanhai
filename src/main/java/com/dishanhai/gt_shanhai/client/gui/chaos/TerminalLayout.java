@@ -54,11 +54,11 @@ public record TerminalLayout(int width,int height,int nav,int side,int top,int b
     }
     public SceneRect palette(int count,SceneRect toast){
         if(count==0)return new SceneRect(0,0,0,0);
-        int w=Math.min(200,width-12),h=8+19*((count+1)/2);
-        if(toast.h>bottom-h-3)w=Math.min(w,Math.max(1,toast.x-pad()));
-        int cols=w<154?1:2;h=8+19*((count+cols-1)/cols);
-        int limit=toast.h>bottom-h-3?toast.x-pad():width-pad();
-        return new SceneRect(Math.max(pad(),Math.min((width-w)/2,limit-w)),bottom-h-2,w,h);
+        int left=nav==0?pad():content,minRight=width-pad(),w=Math.min(200,minRight-left);
+        int cols=w<154?1:2,h=8+19*((count+cols-1)/cols),y=bottom-h-2;
+        if(toast.h>y){minRight=Math.min(minRight,toast.x-pad());w=Math.min(w,Math.max(1,minRight-left));
+            cols=w<154?1:2;h=8+19*((count+cols-1)/cols);y=bottom-h-2;}
+        return new SceneRect(Math.max(left,Math.min((width-w)/2,minRight-w)),y,w,h);
     }
     public int innerWidth(){return Math.max(1,right-content);}
     public boolean shortNav(){return nav<60;}
