@@ -1,12 +1,18 @@
 #version 150
 
 #moj_import <gt_shanhai:chaos_color.glsl>
+#moj_import <gt_shanhai:chaos_pocket_ray.glsl>
+
+uniform int CompatibilityDepth;
+uniform vec4 CopyRect;
+uniform sampler2D SceneDepth;
 
 uniform vec4 Rail; // Time, stage intensity, receipt demand, detail.
 uniform int Mode;
 uniform int LinearTarget;
 in vec2 track;
 in vec3 sitePosition;
+flat in int panelTransfer;
 out vec4 fragColor;
 
 float packet(float p, float width) {
@@ -22,28 +28,29 @@ float clockCycle(float rate) {
 }
 
 void main() {
+    if (CompatibilityDepth != 0 && pocketDepthHole(SceneDepth, gl_FragCoord.xy, CopyRect, gl_FragCoord.z)) discard;
     if (Mode == 3) {
         int flags = int(track.y + .5);
         bool frame = (flags & 1) != 0;
-        bool powered = (flags & 2) != 0;
+        bool powered = panelTransfer != 0;
         float panel = float((flags & 2047) / 64);
         int axis = (flags / 16) & 3;
         vec2 plane = axis == 0 ? sitePosition.zy : axis == 1 ? sitePosition.xz : sitePosition.xy;
         vec2 xy = abs(fract(plane + .5) - .5);
         vec2 aa = min(vec2(.09), fwidth(plane) * .55 + .003);
         float arrival = track.x * .055 + panel * .173;
-        float scan = packet(arrival + clockCycle(.145), .080);
-        float echo = packet(arrival - clockCycle(.095) + .31, .045);
+        float scan = powered ? packet(arrival + clockCycle(.145), .080) : 0.0;
+        float echo = powered && Rail.w < 2.0 ? packet(arrival - clockCycle(.095) + .31, .045) : 0.0;
         if ((flags & 2048) != 0) {
             float side = (flags & 8192) != 0 ? -1.0 : 1.0;
             float height = clamp((fract(side * sitePosition[axis] - .5) - .002) / .32, 0.0, 1.0);
             float across = (flags & 4096) != 0 ? xy.y : xy.x;
             float rim = 1.0 - smoothstep(.008, .047, abs(across - (.060 + .11 * height)));
             float body = 1.0 - smoothstep(.04, .23, across);
-            float active = max(scan, .48 * echo);
+            float active = powered ? max(scan, .48 * echo) : .05;
             float flux = active * (.08 * body * height + .35 * rim) * (.25 + .75 * sqrt(height));
             // Isolated panels show the standing local constraint only. A moving carrier marks a connected span.
-            if (powered) flux += scan * .28 * body * packet(track.x * .27 + clockCycle(.48), .13);
+            if (powered && Rail.w < 3.0) flux += scan * .28 * body * packet(track.x * .27 + clockCycle(.48), .13);
             vec3 fieldColor = powered ? vec3(.99,.72,.37) : vec3(.26,.68,.83);
             fragColor = vec4(chaosEmission(Rail.y * fieldColor * flux, LinearTarget), 1.0);
             return;
@@ -58,7 +65,7 @@ void main() {
         } else {
             float inset = max(xy.x, xy.y);
             float wire = 1.0 - smoothstep(.012, .045 + max(aa.x, aa.y), abs(inset - .36));
-            float front = packet(arrival + clockCycle(.145) + .025, .018);
+            float front = powered ? packet(arrival + clockCycle(.145) + .025, .018) : 0.0;
             wave = (.004 + .060 * scan + .019 * echo) * wire
                     + .023 * front * (1.0 - smoothstep(.33, .46, inset));
         }

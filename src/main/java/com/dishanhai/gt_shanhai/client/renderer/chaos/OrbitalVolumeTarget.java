@@ -15,33 +15,58 @@ import static org.lwjgl.opengl.GL30.*;
 final class OrbitalVolumeTarget implements AutoCloseable {
     private static final float[] CLEAR = {0, 0, 0, 0};
     private int fbo, color, width, height;
+    private int gridWidth, gridHeight;
+    private float gridScaleX, gridScaleY;
 
-    void draw(RenderTarget world, OrbitalUniverse.ScreenRegion region, ShaderInstance march, ShaderInstance resolve,
-              Matrix4f clip, Matrix4f inverse, float radius, boolean pocket) {
+    private boolean integrate(RenderTarget world, OrbitalUniverse.ScreenRegion region, ShaderInstance march) {
         int oldDraw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
-        int w = (region.right() - region.left() + 1) / 2;
-        int h = (region.top() - region.bottom() + 1) / 2;
-        float sx = (region.right() - region.left()) / (float) w;
-        float sy = (region.top() - region.bottom()) / (float) h;
-        boolean complete;
+        gridWidth = (region.right() - region.left() + 1) / 2;
+        gridHeight = (region.top() - region.bottom() + 1) / 2;
+        gridScaleX = (region.right() - region.left()) / (float) gridWidth;
+        gridScaleY = (region.top() - region.bottom()) / (float) gridHeight;
+        boolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+        int[] oldBox = scissor ? new int[4] : null;
+        if (scissor) glGetIntegerv(GL_SCISSOR_BOX, oldBox);
         try {
             allocate((world.viewWidth + 1) / 2, (world.viewHeight + 1) / 2);
             GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
-            complete = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-            if (complete) {
-                RenderSystem.viewport(0, 0, w, h);
-                RenderSystem.disableDepthTest();
-                glClearBufferfv(GL_COLOR, 0, CLEAR);
-                march.safeGetUniform("ClipRect").set(-1f, -1f, 1f, 1f);
-                march.safeGetUniform("VolumeGrid").set(region.left(), region.bottom(), sx, sy);
-                OrbitalUniverse.drawFieldQuad(march, true, true);
-            }
+            if (glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
+            RenderSystem.viewport(0, 0, gridWidth, gridHeight);
+            RenderSystem.enableScissor(0, 0, gridWidth, gridHeight);
+            RenderSystem.disableDepthTest();
+            glClearBufferfv(GL_COLOR, 0, CLEAR);
+            march.safeGetUniform("ClipRect").set(-1f, -1f, 1f, 1f);
+            grid(march,region);
+            OrbitalUniverse.replaceFieldQuad(march);
+            return true;
         } finally {
             GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, oldDraw);
             RenderSystem.viewport(0, 0, world.viewWidth, world.viewHeight);
+            if (scissor) RenderSystem.enableScissor(oldBox[0], oldBox[1], oldBox[2], oldBox[3]);
+            else RenderSystem.disableScissor();
             RenderSystem.enableDepthTest();
         }
-        if (!complete) {
+    }
+
+    private void grid(ShaderInstance shader, OrbitalUniverse.ScreenRegion region) {
+        shader.safeGetUniform("VolumeGrid").set(region.left(), region.bottom(), gridScaleX, gridScaleY);
+        shader.safeGetUniform("GridSize").set((float) gridWidth, (float) gridHeight);
+    }
+
+    boolean primordialGas(OrbitalCelestialFrame frame, OrbitalUniverse.ScreenRegion region, ShaderInstance shader) {
+        shader.safeGetUniform("CoreLayer").set(2);
+        shader.setSampler("CoreMedium", 0);
+        try (var timing = StarLifterProfile.begin("Chaos.Celestial.PrimordialGasIntegral", true)) {
+            if (!integrate(frame.target(),region,shader)) return false;
+            StarLifterProfile.draw(timing,1,4,0);
+        }
+        shader.setSampler("CoreMedium", color);
+        return true;
+    }
+
+    void draw(RenderTarget world, OrbitalUniverse.ScreenRegion region, ShaderInstance march, ShaderInstance resolve,
+              Matrix4f clip, Matrix4f inverse, float radius, boolean pocket, boolean hasSceneDepth) {
+        if (!integrate(world,region,march)) {
             region.configure(world, march, clip, inverse);
             march.safeGetUniform("VolumeGrid").set(0f, 0f, 1f, 1f);
             OrbitalUniverse.drawFieldQuad(march, true, pocket || OrbitalHdr.active());
@@ -50,8 +75,9 @@ final class OrbitalVolumeTarget implements AutoCloseable {
         try (var profile = StarLifterProfile.begin("Chaos.Microcosm.VolumeResolve", true)) {
             region.configure(world, resolve, clip, inverse);
             resolve.setSampler("VolumeColor", color);
-            resolve.safeGetUniform("VolumeGrid").set(region.left(), region.bottom(), sx, sy);
-            resolve.safeGetUniform("GridSize").set((float) w, (float) h);
+            resolve.safeGetUniform("HasSceneDepth").set(hasSceneDepth ? 1 : 0);
+            if (!hasSceneDepth) resolve.setSampler("SceneDepth", 0);
+            grid(resolve,region);
             resolve.safeGetUniform("Radius").set(radius);
             OrbitalUniverse.drawFieldQuad(resolve, true, pocket || OrbitalHdr.active());
             StarLifterProfile.draw(profile, 1, 4, 0);

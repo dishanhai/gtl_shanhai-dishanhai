@@ -1,11 +1,16 @@
 package com.dishanhai.gt_shanhai.client.renderer.blackhole;
 
 /** Page–Thorne zero-torque flux in units of 3 Ṁ/(8πM²), with G=c=1. */
-final class KerrThinDisk {
+public final class KerrThinDisk {
     // Sample sqrt(flux) on a grid quadratic in distance from ISCO. This resolves
     // the quadratic onset of flux without doing quadrature in every ray segment.
     private final float[] profile = new float[128];
     private double lastSpin = Double.NaN, lastOuter;
+
+    /** A standalone immutable-by-ownership profile for a long-lived system with a fixed geometry. */
+    public static float[] sample(KerrGeometry geometry, int direction, double outerRadius) {
+        return new KerrThinDisk().profile(geometry, direction, outerRadius);
+    }
 
     float[] profile(KerrGeometry geometry, int direction, double outer) {
         double spin = direction * geometry.spin();

@@ -9,6 +9,9 @@ uniform vec2 Viewport;
 uniform vec4 Field; // Time, field strength, extraction, sphere radius.
 uniform int ExtractorMask;
 uniform int LinearTarget;
+uniform int CompatibilityDepth;
+uniform sampler2D SceneDepth;
+uniform vec4 CopyRect;
 out vec4 fragColor;
 
 vec3 interfaceRadiance(vec3 n, float limb, bool inside) {
@@ -50,10 +53,11 @@ void main() {
     bool inside = surfaces.x <= 0.0;
     vec3 hit = start + ray * (inside ? surfaces.y : surfaces.x);
     gl_FragDepth = pocketDepth(LocalToClip, hit);
+    if (CompatibilityDepth != 0 && pocketDepthHole(SceneDepth, gl_FragCoord.xy, CopyRect, gl_FragDepth)) discard;
     // Fade the front sheet before crossing the near plane and recover the inner
     // sheet over the same distance on the other side.
-    float observerFade = smoothstep(0.0, 1.15, abs(surfaces.x));
-    float limb = exp(-chord / max(.0035, 1.5 * aa));
+    float observerFade = smoothstep(0.0, 1.15, min(abs(surfaces.x), surfaces.y));
+    float limb = exp(-chord / max(.038, 2.0 * aa)) * smoothstep(0.0, .028, chord) * .46;
     float coverage = smoothstep(0.0, aa, chord);
     vec3 radiance = interfaceRadiance(normalize(hit), limb, inside) * (coverage * observerFade * Field.y);
     fragColor = vec4(chaosEmission(radiance, LinearTarget), 1.0);

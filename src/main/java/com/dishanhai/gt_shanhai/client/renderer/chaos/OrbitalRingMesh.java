@@ -32,6 +32,7 @@ final class OrbitalRingMesh {
     private OrbitalRingMesh() {}
 
     static void shader(ShaderInstance loaded) { shader = loaded; }
+    static ShaderInstance shader() { return shader; }
 
     static void draw(int ring, Matrix4f pose, OrbitalRenderer.View view, float strength, float time, float load) {
         if (shader == null || strength <= .015f) return;
@@ -94,10 +95,17 @@ final class OrbitalRingMesh {
         return upload(builder);
     }
 
-    static void drawShell(Matrix4f pose, OrbitalRenderer.View view, float strength, float time, int mask) {
+    static void drawShell(Matrix4f pose, OrbitalRenderer.View view, float strength, float time, int mask,
+                          int transferMask, int detail) {
         if (shader == null || mask == 0) return;
         var topology = OrbitalEffectTopology.get();
         var anchors = topology.anchors(DYSON_SHELL_SURFACE);
+        int visible = 0;
+        for (var panel : anchors) {
+            int bit = 1 << panel.index();
+            if ((mask & bit) != 0 && view.detail(panel.bounds(), 420, 18) <= 4) visible |= bit;
+        }
+        if (visible == 0) return;
         try (var profile = StarLifterProfile.begin("Chaos.DysonShell", true)) {
             if (shell == null) {
                 var builder = new BufferBuilder(2048 * 1024);
@@ -130,7 +138,7 @@ final class OrbitalRingMesh {
                         }
                     }
                     int flags = panel.index() * 64 + tile.normal().getAxis().ordinal() * 16
-                            + links * 4 + (panel.powered() ? 2 : 0) + (frame ? 1 : 0);
+                            + links * 4 + (frame ? 1 : 0);
                     for (int i = 0; i < 4; i++) {
                         Vec3 p = center.add(u.scale(i == 0 || i == 3 ? -.5 : .5)).add(v.scale(i < 2 ? -.5 : .5));
                         builder.vertex(p.x, p.y, p.z).uv((float) p.distanceTo(panel.position()), flags).endVertex();
@@ -140,15 +148,10 @@ final class OrbitalRingMesh {
                 shell = upload(builder);
                 StarLifterProfile.draw(profile, 0, 0, shell.vertices * DefaultVertexFormat.POSITION_TEX.getVertexSize());
             }
-            int visible = 0;
-            for (var panel : anchors) {
-                int bit = 1 << panel.index();
-                if ((mask & bit) != 0 && view.detail(panel.bounds(), 420, 18) <= 4) visible |= bit;
-            }
-            if (visible == 0) return;
-            shader.safeGetUniform("Rail").set(time, strength, 0f, 0f);
+            shader.safeGetUniform("Rail").set(time, strength, 0f, detail);
             shader.safeGetUniform("Mode").set(3);
             shader.safeGetUniform("PanelMask").set(visible);
+            shader.safeGetUniform("TransferMask").set(transferMask & visible);
             shader.safeGetUniform("LinearTarget").set(OrbitalHdr.active() ? 1 : 0);
             drawMesh(shell, pose);
             StarLifterProfile.draw(profile, 1, shell.vertices, 0);

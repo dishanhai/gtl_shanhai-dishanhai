@@ -1,5 +1,9 @@
 package com.dishanhai.gt_shanhai.client.renderer.blackhole;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.util.function.BooleanSupplier;
+
 import net.minecraftforge.fml.ModList;
 
 /**
@@ -118,6 +122,37 @@ public final class BlackHoleIris {
             probe();
         }
         return pipelineActive;
+    }
+
+    /** The world target must stay native as soon as a shader pack can claim the next frame. */
+    public static boolean requiresNativeFramebuffer() {
+        return FramebufferOwnership.PROBE.getAsBoolean();
+    }
+
+    private static final class FramebufferOwnership {
+        private static final BooleanSupplier PROBE = link();
+
+        private static BooleanSupplier link() {
+            if (!ModList.get().isLoaded("oculus") && !ModList.get().isLoaded("iris")) return () -> false;
+            try {
+                Class<?> apiType = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+                Object api = apiType.getMethod("getInstance").invoke(null);
+                var getConfig = apiType.getMethod("getConfig");
+                Object config = getConfig.invoke(api);
+                var lookup = MethodHandles.publicLookup();
+                MethodHandle enabled = lookup.unreflect(getConfig.getReturnType().getMethod("areShadersEnabled")).bindTo(config);
+                MethodHandle active = lookup.unreflect(apiType.getMethod("isShaderPackInUse")).bindTo(api);
+                return () -> {
+                    try {
+                        return (boolean) enabled.invokeExact() || (boolean) active.invokeExact();
+                    } catch (Throwable unavailable) {
+                        return true;
+                    }
+                };
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+                return () -> true;
+            }
+        }
     }
 
     /** 无条件重探（资源重载 / {@code /shanhai bh reload} 时用）。 */

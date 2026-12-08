@@ -15,6 +15,10 @@
     {"name":"Seed","type":"float","count":1,"values":[0]},
     {"name":"HasSceneDepth","type":"int","count":1,"values":[0]},
     {"name":"PocketMode","type":"int","count":1,"values":[0]},
-    {"name":"PocketBloom","type":"int","count":1,"values":[0]}
+    {"name":"PocketBloom","type":"int","count":1,"values":[0]},
+    {"name":"ExtractorMask","type":"int","count":1,"values":[0]},
+    {"name":"FieldOptics","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"PocketQuality","type":"float","count":3,"values":[1,1,1]},
+    {"name":"PocketLens","type":"float","count":4,"values":[0,0,0,0]}
   ]
 }

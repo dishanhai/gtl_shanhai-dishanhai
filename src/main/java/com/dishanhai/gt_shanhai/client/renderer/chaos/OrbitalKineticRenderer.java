@@ -2,6 +2,7 @@
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.config.OrbitalClientConfig.Budget;
 import com.dishanhai.gt_shanhai.config.OrbitalClientConfig.MechanicalView;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerBlockEntity.VisualState;
@@ -36,6 +37,7 @@ final class OrbitalKineticRenderer {
     private static final int BATCH = 32;
     private static final FloatBuffer MATRICES = BufferUtils.createFloatBuffer(BATCH * 16);
     private static ShaderInstance shader;
+    static ShaderInstance shader() { return shader; }
     private static int partsUniform;
     private static List<Node> nodes = List.of();
     private static List<String> meshNames = List.of();
@@ -212,8 +214,6 @@ final class OrbitalKineticRenderer {
     static final class Frame {
         final Matrix4f[] joints, models;
         final OrbitalKinematics.Sample[] states = new OrbitalKinematics.Sample[4];
-        final OrbitalMotionPlayback[] playback = {new OrbitalMotionPlayback(), new OrbitalMotionPlayback(),
-                new OrbitalMotionPlayback(), new OrbitalMotionPlayback()};
         final Matrix4f[][] gyro = new Matrix4f[8][3];
         final int[][] gyroIndex = new int[8][3];
         final float[][] gyroRadius = new float[8][3];
@@ -238,6 +238,17 @@ final class OrbitalKineticRenderer {
     }
 
     static Frame prepare(Frame frame,OrbitalRenderer.View view,VisualState receipt,double tick,boolean reduced) {
+        int floor = view.floor();
+        return prepare(frame, view, receipt, tick, reduced, floor, floor, floor);
+    }
+
+    static Frame prepare(Frame frame, OrbitalRenderer.View view, VisualState receipt, double tick, boolean reduced,
+                         Budget budget) {
+        return prepare(frame, view, receipt, tick, reduced, budget.ringDetail(), budget.shellDetail(), budget.nodeDetail());
+    }
+
+    private static Frame prepare(Frame frame, OrbitalRenderer.View view, VisualState receipt, double tick,
+                                 boolean reduced, int ringDetail, int shellDetail, int nodeDetail) {
         if(shader==null) return null;
         if(meshes.length==0){
             try(var profile=StarLifterProfile.begin("Chaos.Kinetic.MeshUpload",false)){
@@ -252,7 +263,7 @@ final class OrbitalKineticRenderer {
         }
         if(frame==null) frame=new Frame();
         try(var p=StarLifterProfile.begin("Chaos.Kinetic.Motion",false)){
-            for(int i=0;i<4;i++) frame.states[i]=frame.playback[i].sample(receipt.drives().at(4+i),tick);
+            for(int i=0;i<4;i++) frame.states[i]=view.site().state.sampleDrive(i, receipt, tick);
         }
         try(var p=StarLifterProfile.begin("Chaos.Kinetic.SweptBounds",false)){
             for(int i=0;i<nodes.size();i++){
@@ -262,7 +273,12 @@ final class OrbitalKineticRenderer {
                 // after the individual servers and coupling teeth have shrunk to a few pixels.
                 if (n.kind.equals("ring") && n.rpm != 0) extent = n.scale.x * .10;
                 if(frame.swept[i]==null) frame.swept[i]=view.site().assemblyPose.bounds(n.bounds);
-                int detail=view.detail(frame.swept[i],460,extent);
+                int floor = switch (n.kind) {
+                    case "ring" -> ringDetail;
+                    case "node" -> nodeDetail;
+                    default -> shellDetail;
+                };
+                int detail = view.detail(frame.swept[i], 460, extent, floor);
                 frame.groups[i]=detail>4?-1:n.mesh+Math.min(2,detail/2);
             }
         }
@@ -307,6 +323,7 @@ final class OrbitalKineticRenderer {
         shader.safeGetUniform("ModelViewMat").set(view);
         shader.safeGetUniform("ProjMat").set(RenderSystem.getProjectionMatrix());
         shader.safeGetUniform("Field").set(field?1:0);
+        shader.safeGetUniform("LinearTarget").set(field && OrbitalHdr.active() ? 1 : 0);
         shader.safeGetUniform("Daylight").set(debug == MechanicalView.NORMAL ? daylight : 1);
         shader.safeGetUniform("DebugView").set(debug.ordinal());
         shader.setSampler("Atlas", atlas);

@@ -21,3 +21,21 @@ vec2 pocketCopyUv(vec2 pixel, vec4 rect, vec2 used, ivec2 size) {
     vec2 inset = .5 / vec2(size);
     return clamp((pixel - rect.xy) * used / rect.zw, inset, used - inset);
 }
+
+// The final pack depth occasionally has an isolated far sample inside a flat solid block.
+// Restore only interior pinholes whose four near neighbors support the same local depth plane.
+bool pocketDepthHole(sampler2D copiedDepth, vec2 pixel, vec4 rect, float fragmentDepth) {
+    ivec2 at = ivec2(floor(pixel - rect.xy));
+    if (any(lessThan(at, ivec2(1))) || any(greaterThanEqual(at, ivec2(rect.zw) - 1))) return false;
+    float center = texelFetch(copiedDepth, at, 0).r;
+    if (center < fragmentDepth) return false;
+    vec4 around = vec4(texelFetch(copiedDepth, at + ivec2(-1,0), 0).r,
+                       texelFetch(copiedDepth, at + ivec2( 1,0), 0).r,
+                       texelFetch(copiedDepth, at + ivec2(0,-1), 0).r,
+                       texelFetch(copiedDepth, at + ivec2(0, 1), 0).r);
+    float farthest = max(max(around.x, around.y), max(around.z, around.w));
+    float nearest = min(min(around.x, around.y), min(around.z, around.w));
+    float span = farthest - nearest;
+    return farthest < fragmentDepth && center - farthest > max(.00004, 1.5 * span)
+           && abs((around.x + around.y) - (around.z + around.w)) < max(.00006, .75 * span);
+}

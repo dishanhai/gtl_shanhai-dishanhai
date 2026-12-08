@@ -3,11 +3,13 @@ package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.TextureUnpack2D;
-import com.dishanhai.gt_shanhai.client.renderer.blackhole.BlackHoleIris;
-import com.dishanhai.gt_shanhai.client.renderer.blackhole.BlackHoleLensRenderer;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterRefraction;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalEffectTopology;
+import com.dishanhai.gt_shanhai.config.OrbitalClientConfig;
+import com.dishanhai.gt_shanhai.config.OrbitalClientConfig.Budget;
+import com.dishanhai.gt_shanhai.config.OrbitalClientConfig.CosmicQuality;
+import com.dishanhai.gt_shanhai.config.OrbitalClientConfig.VolumeQuality;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -20,6 +22,7 @@ import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -27,6 +30,7 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -56,26 +60,55 @@ final class OrbitalUniverse implements AutoCloseable {
     private static final long QUALITY_TRANSITION_NS = 220_000_000;
     private static final BufferBuilder UPLOAD = new BufferBuilder(256 * 1024);
     private static ShaderInstance starShader, volumeShader, boundaryShader, galaxyShader, resolveShader, pocketShader;
-    private static final OrbitalVolumeTarget VOLUME_TARGET = new OrbitalVolumeTarget();
+    private static ShaderInstance primordialShader,genesisShader;
+    static final OrbitalVolumeTarget VOLUME_TARGET = new OrbitalVolumeTarget();
     private static final OrbitalPocketTarget POCKET_TARGET = new OrbitalPocketTarget();
+    private static RenderTarget protectedTarget;
+    private static ShaderInstance[] protectedGeometry;
     private static Mesh quad;
 
-    private CompletableFuture<OrbitalCosmicScene> pending;
+    private record PreparedUniverse(OrbitalCosmicScene scene, OrbitalGalaxySelection selection,
+                                    OrbitalCosmicEvents events,OrbitalGenesisNetwork genesis,
+                                    OrbitalCelestialSelection celestials) {}
+
+    private record MatterAtlases(byte[] density, byte[] emission, byte[] occupied) {}
+
+    private CompletableFuture<PreparedUniverse> pending;
     private final Matrix4f clip = new Matrix4f(), inverseClip = new Matrix4f(), pocketPose = new Matrix4f();
+    private final Vector4f lensPosition = new Vector4f(), lensProjection = new Vector4f();
     private final int[] textures = new int[4];
+    private final long seed;
     private final float skySeed;
+    private OrbitalPrimordialCore primordial;
+    private OrbitalGenesisNetwork genesis;
+    private OrbitalCelestialSelection celestials;
+    private int primaryClouds;
+    private OrbitalGenesisRenderer genesisRenderer;
     private Points stars, background, web;
-    private int densityTexture, occupiedTexture, orbitTexture, galaxyOrderTexture, galaxyCount;
+    private int densityTexture, nebulaTexture, occupiedTexture, orbitTexture, galaxyOrderTexture, galaxyCount;
     private Vector3f[] galaxyCenters;
     private long[] galaxyOrder;
+    private OrbitalGalaxySelection galaxySelection;
+    private OrbitalCosmicEvents events;
+    private OrbitalCosmicScene.Galaxy gravityWell;
+    private MatterAtlases fullMatter, primaryMatter, activeMatter;
     private final Vector3f lastOrderDirection = new Vector3f();
-    private int qualityTarget = -1;
-    private float qualityStart;
-    private long qualityChanged;
+    private int lastOrderedCount;
+    private final DetailTransition backdropQuality = new DetailTransition();
+    private final DetailTransition webQuality = new DetailTransition();
+    private final DetailTransition galaxyDensity = new DetailTransition();
+    private final DetailTransition galaxyInterior = new DetailTransition();
+    private final DetailTransition volumeQuality = new DetailTransition();
 
     OrbitalUniverse(long seed) {
+        this.seed = seed;
         skySeed = ((seed ^ (seed >>> 32)) & 0xffffL) / 65536f;
-        pending = CompletableFuture.supplyAsync(() -> new OrbitalCosmicScene(seed), Util.backgroundExecutor())
+        pending = CompletableFuture.supplyAsync(() -> {
+            var scene = new OrbitalCosmicScene(seed);
+            return new PreparedUniverse(scene,new OrbitalGalaxySelection(scene),new OrbitalCosmicEvents(scene,seed),
+                    new OrbitalGenesisNetwork(scene,OrbitalPrimordialCore.fromSeed(seed,PocketBounds.RADIUS)),
+                    new OrbitalCelestialSelection(seed, scene));
+        }, Util.backgroundExecutor())
                 .exceptionally(failure -> {
                     GTDishanhaiMod.LOGGER.warn("Could not generate the Chaos Computation universe", failure);
                     return null;
@@ -83,11 +116,13 @@ final class OrbitalUniverse implements AutoCloseable {
     }
 
     static void registerShaders(RegisterShadersEvent event) throws IOException {
-        starShader = volumeShader = boundaryShader = galaxyShader = resolveShader = pocketShader = null;
+        starShader = volumeShader = boundaryShader = galaxyShader = resolveShader = pocketShader = primordialShader = genesisShader = null;
         OrbitalHdr.shader(null);
         OrbitalCaptureVolume.shader(null);
         register(event, "chaos_boundary", DefaultVertexFormat.POSITION, shader -> boundaryShader = shader);
         register(event, "chaos_pocket", DefaultVertexFormat.POSITION, shader -> pocketShader = shader);
+        register(event, "chaos_primordial", DefaultVertexFormat.POSITION, shader -> primordialShader = shader);
+        register(event, "chaos_genesis", DefaultVertexFormat.POSITION, shader -> genesisShader = shader);
         register(event, "chaos_stars", DefaultVertexFormat.POSITION_COLOR_TEX, shader -> starShader = shader);
         register(event, "chaos_cosmic_volume", DefaultVertexFormat.POSITION, shader -> volumeShader = shader);
         register(event, "chaos_volume_resolve", DefaultVertexFormat.POSITION, shader -> resolveShader = shader);
@@ -124,15 +159,50 @@ final class OrbitalUniverse implements AutoCloseable {
 
     static AABB modelBounds() { return PocketBounds.MODEL.bounds(); }
 
-    static boolean trustedWorldDepth() {
-        // The optional pack can be installed without ever opening the black-hole renderer.
-        boolean shaderPackActive = BlackHoleIris.update(BlackHoleLensRenderer.upcomingFrameSerial());
-        return !shaderPackActive && !BlackHoleIris.reflectionBroken();
+    Vec3 collectionSource(int port) {
+        var node = genesis == null ? null : genesis.pickup(port);
+        return node == null ? null : PocketBounds.MODEL.position().add(node.x, node.y, node.z);
     }
 
     void drawPocket(RenderTarget target, Matrix4f sitePose, int detail, float time, float intensity,
                     float boundaryStrength, float extraction, int extractorMask, boolean trustedDepth, boolean bloom) {
+        drawPocket(target, sitePose, detail, time, intensity, boundaryStrength, extraction, extractorMask, trustedDepth,
+                bloom, detail, false);
+    }
+
+    void drawPocket(RenderTarget target, Matrix4f sitePose, int detail, float time, float intensity,
+                    float boundaryStrength, float extraction, int extractorMask, boolean trustedDepth, boolean bloom,
+                    int volumeDetail, boolean ultraVolume) {
+        drawPocket(target, sitePose, detail, time, intensity, boundaryStrength, extraction, extractorMask, trustedDepth,
+                bloom, OrbitalClientConfig.pocketRefraction(), OrbitalClientConfig.galacticLens(),
+                detail, 0, detail, volumeDetail, ultraVolume, -1, CosmicQuality.DEFAULT);
+    }
+
+    void drawPocket(RenderTarget target, Matrix4f sitePose, int projected, float time, float intensity,
+                    float boundaryStrength, float extraction, int extractorMask, boolean trustedDepth, boolean bloom,
+                    Budget budget) {
+        drawPocket(target, sitePose, Math.max(projected, budget.universeDetail()), time, intensity, boundaryStrength,
+                extraction, extractorMask, trustedDepth, bloom, OrbitalClientConfig.pocketRefraction(),
+                OrbitalClientConfig.galacticLens(), Math.max(projected, budget.webDetail()), budget.galaxyDensity(),
+                Math.max(projected, budget.galaxyInterior()), Math.max(projected, budget.nebulaSampling()),
+                budget.volume() == VolumeQuality.ULTRA && budget.nebulaSampling() == 0,
+                OrbitalClientConfig.primordialDetail(projected), budget.cosmic());
+    }
+
+    void drawPocket(RenderTarget target, Matrix4f sitePose, int detail, float time, float intensity, float boundaryStrength,
+                    float extraction, int extractorMask, boolean trustedDepth, boolean bloom, float refraction, float lensing) {
+        drawPocket(target, sitePose, detail, time, intensity, boundaryStrength, extraction, extractorMask, trustedDepth,
+                bloom, refraction, lensing, detail, 0, detail, detail, false, -1, CosmicQuality.DEFAULT);
+    }
+
+    private void drawPocket(RenderTarget target, Matrix4f sitePose, int universeDetail, float time, float intensity,
+                            float boundaryStrength, float extraction, int extractorMask, boolean trustedDepth,
+                            boolean bloom, float refraction, float lensing, int webDetail, int densityDetail,
+                            int interiorDetail, int volumeDetail, boolean ultraVolume, int primordialDetail,
+                            CosmicQuality cosmic) {
         if (pocketShader == null || (intensity <= 0 && boundaryStrength <= 0)) return;
+        time %= CLOCK_PERIOD;
+        if (time < 0) time += CLOCK_PERIOD;
         var center = PocketBounds.MODEL.position();
         pocketPose.set(sitePose).translate((float) center.x, (float) center.y, (float) center.z);
         Matrix4f projection = RenderSystem.getProjectionMatrix();
@@ -142,42 +212,116 @@ final class OrbitalUniverse implements AutoCloseable {
         if (!region.visible()) return;
         int activeTexture = saveTextures();
         int framebuffer = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
+        lensPosition.zero();
+        pocketShader.safeGetUniform("PocketQuality").set(cosmic.parallax(), cosmic.boundary(), cosmic.lens());
+        pocketShader.safeGetUniform("ExtractorMask").set(extractorMask);
         try (var ignored = StarLifterProfile.begin("Chaos.PocketUniverse", true)) {
             boolean depth = trustedDepth && OrbitalPocketTarget.snapshot(target, region, pocketShader,
-                    volumeShader, galaxyShader, resolveShader);
+                    volumeShader, galaxyShader, resolveShader, primordialShader, genesisShader);
             boolean staged = POCKET_TARGET.bind(target, region, framebuffer, depth);
             if (staged) {
                 POCKET_TARGET.background(target, region, pocketShader, clip, inverseClip, PocketBounds.RADIUS, skySeed, depth);
-                if (intensity > .001f && ready()) {
-                    float pixels = target.viewHeight * Math.abs(projection.m11()) * .5f;
-                    float quality = quality(Math.clamp(detail, 0, VOLUME_STEPS.length - 1));
-                    float radiusPixels = PocketBounds.RADIUS * pixels / Math.max(PocketBounds.RADIUS, -pocketPose.m32());
-                    float volumeWeight = Math.clamp((radiusPixels - 5) / 18, 0, 1);
-                    if (depth && volumeShader != null && volumeWeight > 0) {
-                        int steps = Math.round(10 + (4 - quality) * 7);
-                        drawVolume(target, region, steps, time, intensity * volumeWeight, true, ALL_LAYERS,
-                                Math.max(1, detail), true);
-                    }
-                    if (starShader != null) {
-                        drawStellarPoints(target, pocketPose, projection, quality, time, intensity, pixels, true,
-                                ALL_LAYERS, depth ? volumeWeight : 0, true);
-                    }
-                    if (galaxyShader != null) {
-                        drawGalaxies(target, pocketPose, projection, quality, time, intensity, pixels, true, depth, true);
+                if (intensity > .001f) {
+                    long now = System.nanoTime();
+                    var sampling = new OrbitalCelestialFrame.Sampling(backdropQuality.at(universeDetail, now),
+                            webQuality.at(webDetail, now), galaxyInterior.at(interiorDetail, now),
+                            galaxyDensity.at(densityDetail, now), volumeQuality.at(volumeDetail, now), volumeDetail,
+                            ultraVolume, primordialDetail);
+                    boolean available=ready();
+                    var frame = new OrbitalCelestialFrame(seed, target, pocketPose, projection, clip, inverseClip, region,
+                            PocketBounds.RADIUS, time, intensity, extraction, extractorMask, depth, cosmic, sampling,genesis);
+                    if (available) drawCelestials(frame, lensing);
+                    if (primordialShader != null) {
+                        if (primordial == null) primordial = OrbitalPrimordialCore.fromSeed(seed, frame.radius());
+                        var area = OrbitalPrimordialRenderer.area(frame, primordial);
+                        if (area.visible()) {
+                            var optical = OrbitalPrimordialRenderer.lensArea(frame, primordial);
+                            int source = cosmic.lens() > 0 && optical.visible() ? POCKET_TARGET.snapshotInternal(optical) : 0;
+                            OrbitalPrimordialRenderer.draw(primordialShader, frame, primordial, area, optical, source,
+                                    cosmic.lens(), frame.primordialSteps());
+                        }
                     }
                 }
                 if (depth) drawBoundary(target, region, time, boundaryStrength, extraction, extractorMask, true,
-                        PocketBounds.RADIUS);
+                        PocketBounds.RADIUS, false);
                 POCKET_TARGET.finish(framebuffer);
             }
+            if (!depth && protectedTarget != target) {
+                try (var guard = StarLifterProfile.begin("Chaos.PocketUniverse.CompatibilityDepth", true)) {
+                    if (!StarLifterRefraction.sampleNativeDepthRegion(target, region.left(), region.bottom(),
+                            region.right(), region.top(), pocketShader, boundaryShader)) return;
+                    StarLifterProfile.draw(guard, 0, 0, 0);
+                }
+            }
             POCKET_TARGET.composite(target, region, pocketShader, clip, inverseClip, PocketBounds.RADIUS, skySeed,
-                    depth, bloom, staged);
+                    depth, bloom, staged, time, boundaryStrength, extraction, refraction, lensPosition);
             if (!depth || !staged) {
-                drawBoundary(target, region, time, boundaryStrength, extraction, extractorMask, false, PocketBounds.RADIUS);
+                drawBoundary(target, region, time, boundaryStrength, extraction, extractorMask, false, PocketBounds.RADIUS, !depth);
             }
         } finally {
             POCKET_TARGET.finish(framebuffer);
             restoreTextures(activeTexture);
+        }
+    }
+
+    /** All sites in this final pass share the immutable depth captured before the first moving part. */
+    static boolean beginFinalDepth(RenderTarget world, ShaderInstance kinetic, ShaderInstance light, ShaderInstance ring) {
+        if (pocketShader == null) return false;
+        try (var guard = StarLifterProfile.begin("Chaos.PocketUniverse.CompatibilityDepth", true)) {
+            if (!StarLifterRefraction.sampleNativeDepthRegion(world, 0, 0, world.viewWidth, world.viewHeight,
+                    pocketShader, boundaryShader, kinetic, light, ring)) return false;
+            protectedGeometry = new ShaderInstance[]{kinetic, light, ring};
+            protectedTarget = world;
+            for (var shader : protectedGeometry)
+                if (shader != null) shader.safeGetUniform("CompatibilityDepth").set(1);
+            StarLifterProfile.draw(guard, 0, 0, 0);
+            return true;
+        }
+    }
+
+    static void endFinalDepth() {
+        if (protectedGeometry != null) {
+            for (var shader : protectedGeometry) {
+                if (shader == null) continue;
+                shader.safeGetUniform("CompatibilityDepth").set(0);
+                shader.setSampler("SceneDepth", 0);
+            }
+        }
+        protectedGeometry = null;
+        protectedTarget = null;
+    }
+
+    private void drawCelestials(OrbitalCelestialFrame frame, float lensing) {
+        var quality = frame.quality();
+        useMatter(quality.nebulaCompanions());
+        float volumeWeight = volumeShader == null ? 0 : frame.volumeWeight();
+        if (volumeWeight > 0) {
+            drawVolume(frame.target(), frame.region(), frame.volumeSteps(), frame.seconds(), frame.intensity() * volumeWeight,
+                    true, ALL_LAYERS, frame.volumeLod(), true, frame.sceneDepth(), frame.extraction(), frame.extractorMask(), quality);
+        }
+        if(genesisRenderer!=null && genesisShader!=null && frame.volumeWeight()>.16f)
+            genesisRenderer.draw(genesisShader,frame,frame.intensity()*frame.volumeWeight()*.65f);
+        drawPointLayers(frame, ALL_LAYERS, volumeWeight);
+        drawGalaxyLayer(frame, lensing);
+    }
+
+    void drawPointLayers(OrbitalCelestialFrame frame, int layers, float volumeWeight) {
+        if (starShader == null) return;
+        var sampling = frame.sampling();
+        inverseClip.set(frame.clipToLocal());
+        drawStellarPoints(frame.target(), frame.localToView(), frame.projection(), sampling.backdrop(), sampling.web(),
+                sampling.galaxyInterior(), frame.seconds(), frame.intensity(), frame.pixelsPerRadian(),
+                true, layers, volumeWeight, true, frame.quality());
+    }
+
+    void drawGalaxyLayer(OrbitalCelestialFrame frame, float lensing) {
+        if (galaxyShader != null) {
+            var sampling = frame.sampling();
+            var quality = frame.quality();
+            float pixels = frame.pixelsPerRadian();
+            drawGalaxies(frame.target(), frame.localToView(), frame.projection(), sampling.galaxyInterior(), sampling.galaxyDensity(),
+                    frame.seconds(), frame.intensity(), pixels, true, frame.sceneDepth(), true, lensing, quality);
+            if (focusedGalaxy < 0 && lensing > 0 && quality.specialPhenomena()) projectGravityWell(frame.target(), pixels, lensing);
         }
     }
 
@@ -218,7 +362,8 @@ final class OrbitalUniverse implements AutoCloseable {
         int activeTexture = saveTextures();
         try {
             if (intensity > .001f && ready()) {
-                float quality = quality(detail);
+                useMatter(true);
+                float quality = backdropQuality.at(detail, System.nanoTime());
                 float pixels = target.viewHeight * Math.abs(projection.m11()) * .5f;
                 float radiusPixels = RADIUS * pixels / Math.max(RADIUS, -pose.m32());
                 float volumeWeight = Math.clamp((radiusPixels - 3) / 9, 0, 1);
@@ -235,18 +380,20 @@ final class OrbitalUniverse implements AutoCloseable {
                     int lower = (int) budget;
                     int steps = Math.round(VOLUME_STEPS[lower] + (VOLUME_STEPS[lower + 1] - VOLUME_STEPS[lower])
                             * (budget - lower));
-                    drawVolume(target, region, steps, time, intensity * volumeWeight, linear, layers, detail, false);
+                    drawVolume(target, region, steps, time, intensity * volumeWeight, linear, layers, detail, false, true,
+                            extraction, extractorMask, CosmicQuality.DEFAULT);
                     visibleVolume = true;
                 }
                 if ((layers & GALAXIES) != 0 && galaxyShader != null) {
-                    drawGalaxies(target, pose, projection, quality, time, intensity, pixels, linear, depth, false);
+                    drawGalaxies(target, pose, projection, quality, 0, time, intensity, pixels, linear, depth, false, 0,
+                            CosmicQuality.DEFAULT);
                 }
                 if (starShader != null && (layers & (STARS | WEB)) != 0)
-                    drawStellarPoints(target, pose, projection, quality, time, intensity, pixels, linear, layers,
-                            visibleVolume ? volumeWeight : 0, false);
+                    drawStellarPoints(target, pose, projection, quality, quality, quality, time, intensity, pixels, linear, layers,
+                            visibleVolume ? volumeWeight : 0, false, CosmicQuality.DEFAULT);
             }
             if ((layers & BOUNDARY) != 0)
-                drawBoundary(target, region, time, boundaryStrength, extraction, extractorMask, linear, RADIUS);
+                drawBoundary(target, region, time, boundaryStrength, extraction, extractorMask, linear, RADIUS, false);
         } finally {
             restoreTextures(activeTexture);
         }
@@ -272,69 +419,107 @@ final class OrbitalUniverse implements AutoCloseable {
     }
 
     private void drawBoundary(RenderTarget target, ScreenRegion region, float time, float strength,
-                              float extraction, int mask, boolean linear, float radius) {
+                              float extraction, int mask, boolean linear, float radius, boolean compatibilityDepth) {
         if (boundaryShader == null || strength <= .001f) return;
         try (var profile = StarLifterProfile.begin("Chaos.Microcosm.Boundary", true)) {
             region.configure(target, boundaryShader, clip, inverseClip);
             boundaryShader.safeGetUniform("Field").set(time, strength, extraction, radius);
             boundaryShader.safeGetUniform("ExtractorMask").set(mask);
             boundaryShader.safeGetUniform("LinearTarget").set(linear ? 1 : 0);
+            boundaryShader.safeGetUniform("CompatibilityDepth").set(compatibilityDepth ? 1 : 0);
+            if (!compatibilityDepth) boundaryShader.setSampler("SceneDepth", 0);
             drawFieldQuad(boundaryShader, false);
             StarLifterProfile.draw(profile, 1, 4, 0);
         }
     }
 
-    private void drawStellarPoints(RenderTarget target, Matrix4f pose, Matrix4f projection, float quality,
-                                   float time, float intensity, float pixels, boolean linear, int layers,
-                                   float volumeWeight, boolean pocket) {
-        float tier = 4 - quality;
+    private void drawStellarPoints(RenderTarget target, Matrix4f pose, Matrix4f projection, float backdrop,
+                                   float network, float interior, float time, float intensity, float pixels, boolean linear, int layers,
+                                   float volumeWeight, boolean pocket, CosmicQuality cosmic) {
+        float screenRadius = RADIUS * pixels / Math.max(RADIUS, -pose.m32());
+        float footprint = Math.clamp((screenRadius - 20) / 100, 0, 1);
+        float projectedTier = footprint * footprint * (3 - 2 * footprint);
         boolean pointSize = glIsEnabled(GL_PROGRAM_POINT_SIZE);
         if (!pointSize) glEnable(GL_PROGRAM_POINT_SIZE);
         try {
             starShader.setSampler("GalaxyFrames", orbitTexture);
+            starShader.setSampler("MatterAtlas", densityTexture);
+            starShader.safeGetUniform("MatterGrid").set((float) OrbitalCosmicScene.LAYERS, (float) OrbitalCosmicScene.COLUMNS);
+            starShader.safeGetUniform("MatterWeight").set(volumeWeight);
             starShader.safeGetUniform("LinearTarget").set(linear ? 1 : 0);
             starShader.safeGetUniform("Viewport").set((float) target.viewWidth, (float) target.viewHeight);
             starShader.safeGetUniform("PocketRadius").set(pocket ? PocketBounds.RADIUS : 0);
             starShader.safeGetUniform("ClipToLocal").set(inverseClip);
-            if ((layers & WEB) != 0) drawPoints("Chaos.Microcosm.CosmicWeb", web, pose, projection, tier,
-                    time, intensity * (1 - .64f * volumeWeight), pixels);
-            if ((layers & STARS) != 0 && focusedGalaxy < 0)
-                drawPoints("Chaos.Microcosm.DistantBackground", background, pose, projection, tier, time, intensity, pixels);
-            if ((layers & STARS) != 0)
-                drawPoints("Chaos.Microcosm.SecondaryStars", stars, pose, projection, tier, time, intensity, pixels);
+            starShader.safeGetUniform("ClusterTier").set((float) (4 - cosmic.stellarClusterDetail()));
+            applyCosmicEvent(starShader, time, cosmic.events());
+            if ((layers & WEB) != 0) {
+                starShader.safeGetUniform("ProxyShape").set(.66f, 3.8f);
+                drawPoints("Chaos.Microcosm.CosmicWeb", web, pose, projection, (4 - network) * projectedTier,
+                        time, intensity * (1 - .75f * volumeWeight), pixels);
+            }
+            if ((layers & STARS) != 0 && focusedGalaxy < 0) {
+                starShader.safeGetUniform("ProxyShape").set(.74f, 4.4f);
+                drawPoints("Chaos.Microcosm.DistantBackground", background, pose, projection,
+                        (4 - backdrop) * projectedTier, time, intensity, pixels);
+            }
+            if ((layers & STARS) != 0) {
+                starShader.safeGetUniform("ProxyShape").set(1f, 10f);
+                drawPoints("Chaos.Microcosm.SecondaryStars", stars, pose, projection,
+                        (4 - interior) * projectedTier, time, intensity, pixels);
+            }
         } finally {
             if (!pointSize) glDisable(GL_PROGRAM_POINT_SIZE);
         }
     }
 
-    private float quality(int detail) {
-        long now = System.nanoTime();
-        if (qualityTarget < 0) {
-            qualityTarget = detail;
-            qualityStart = detail;
-            qualityChanged = now;
-            return detail;
-        }
-        float t = Math.min(1, (now - qualityChanged) / (float) QUALITY_TRANSITION_NS);
-        float fade = t * t * (3 - 2 * t);
-        float current = qualityStart + (qualityTarget - qualityStart) * fade;
-        if (qualityTarget != detail) {
-            qualityTarget = detail;
-            qualityStart = current;
-            qualityChanged = now;
-        }
-        return current;
+    static int pocketSteps(float detail, boolean ultra) {
+        return Math.round((ultra ? 20 : 10) + (4 - detail) * 7);
     }
 
-    private boolean ready() {
+    private static final class DetailTransition {
+        private int target = -1;
+        private float start;
+        private long changed;
+
+        float at(int detail, long now) {
+            detail = Math.clamp(detail, 0, VOLUME_STEPS.length - 1);
+            if (target < 0) {
+                target = detail;
+                start = detail;
+                changed = now;
+                return detail;
+            }
+            float t = Math.min(1, (now - changed) / (float) QUALITY_TRANSITION_NS);
+            float fade = t * t * (3 - 2 * t);
+            float current = start + (target - start) * fade;
+            if (target != detail) {
+                target = detail;
+                start = current;
+                changed = now;
+            }
+            return current;
+        }
+    }
+
+    boolean ready() {
         if (stars != null) return true;
-        OrbitalCosmicScene scene = pending == null ? null : pending.getNow(null);
-        if (scene == null) return false;
+        var baked = pending == null ? null : pending.getNow(null);
+        if (baked == null) return false;
+        OrbitalCosmicScene scene = baked.scene();
         StarLifterProfile.workerDuration("Chaos.Microcosm.SceneGeneration", scene.generationNanos);
         try (var profile = StarLifterProfile.begin("Chaos.Microcosm.ResourceAllocation", false)) {
-            densityTexture = uploadDensity(scene);
-            occupiedTexture = uploadOccupancy(scene);
-            orbitTexture = uploadOrbits(scene);
+            fullMatter = new MatterAtlases(scene.atlas, scene.nebulaAtlas, scene.occupied);
+            primaryMatter = scene.primaryMatterAtlas == scene.atlas ? fullMatter
+                    : new MatterAtlases(scene.primaryMatterAtlas, scene.primaryNebulaAtlas, scene.primaryOccupied);
+            galaxySelection = baked.selection();
+            celestials = baked.celestials();
+            primaryClouds = scene.primaryNebulaCount;
+            events = baked.events();
+            genesis=baked.genesis();
+            genesisRenderer=new OrbitalGenesisRenderer(genesis);
+            gravityWell = scene.galaxies.stream().filter(galaxy -> galaxy.family() == OrbitalCelestialBody.Family.OPTICAL)
+                    .max(java.util.Comparator.comparingDouble(OrbitalCelestialBody::radius)).orElse(null);
+            orbitTexture = uploadOrbits(scene, galaxySelection);
             galaxyCount = scene.galaxies.size();
             galaxyCenters = scene.galaxies.stream().map(OrbitalCosmicScene.Galaxy::center).toArray(Vector3f[]::new);
             galaxyOrder = new long[galaxyCount];
@@ -344,7 +529,7 @@ final class OrbitalUniverse implements AutoCloseable {
             background = uploadPoints(java.util.Arrays.stream(scene.stars).filter(p -> p.galaxy() < 0)
                     .toArray(OrbitalCosmicScene.Point[]::new));
             int pointCount = scene.stars.length + scene.web.length;
-            int upload = scene.atlas.length + scene.occupied.length + galaxyCount * 7 * 16
+            int upload = galaxyCount * 7 * 16
                     + pointCount * DefaultVertexFormat.POSITION_COLOR_TEX.getVertexSize();
             StarLifterProfile.draw(profile, 0, pointCount, upload);
             pending = null;
@@ -354,29 +539,79 @@ final class OrbitalUniverse implements AutoCloseable {
 
     // Diagnostic selection uses the same frame texture, shaders, and draw path as the site.
     private int focusedGalaxy = -1;
+    private final Vector4f nebulaFocus = new Vector4f();
 
     void focusGalaxy(int index) { focusedGalaxy = index; }
 
+    void focusNebula(OrbitalNebulae.Nebula subject) {
+        if (subject == null) {
+            nebulaFocus.zero();
+        } else {
+            var center = subject.center();
+            nebulaFocus.set(center.x, center.y, center.z, subject.radius());
+        }
+    }
+
     boolean uploaded() { return stars != null; }
 
+    OrbitalCelestialSelection selectCelestials(Matrix4f view, Matrix4f projection, float pixels, float time,
+                                               int limit, boolean activeEvents, boolean companions) {
+        celestials.select(view, projection, pixels, time, limit, activeEvents, companions, primaryClouds);
+        return celestials;
+    }
+
+    private void applyCosmicEvent(ShaderInstance shader, float time, boolean enabled) {
+        var event = events.sample(enabled ? time : 0);
+        if(enabled && event.intensity()<=0 && genesis!=null) {
+            var local=genesis.localEvent(time);
+            if(local!=null) event=local;
+        }
+        shader.safeGetUniform("CosmicEvent").set(event.x(), event.y(), event.z(), event.radius());
+        shader.safeGetUniform("CosmicActivity").set(event.intensity(), (float) event.kind());
+    }
+
+    private void projectGravityWell(RenderTarget target, float pixels, float lensing) {
+        if (gravityWell == null) return;
+        var center = gravityWell.center();
+        clip.transform(lensProjection.set(center.x, center.y, center.z, 1));
+        if (lensProjection.w <= .05f) return;
+        float radius = Math.min(48, gravityWell.radius() * pixels / lensProjection.w);
+        float fade = Math.clamp((radius - 1.25f) / 2.5f, 0, 1);
+        if (fade == 0) return;
+        float x = (lensProjection.x / lensProjection.w * .5f + .5f) * target.viewWidth;
+        float y = (lensProjection.y / lensProjection.w * .5f + .5f) * target.viewHeight;
+        float padding = 2.6f * radius;
+        if (x < -padding || x > target.viewWidth + padding || y < -padding || y > target.viewHeight + padding) return;
+        lensPosition.set(x, y, radius, fade * lensing);
+    }
+
     private void drawVolume(RenderTarget target, ScreenRegion region, int steps, float time,
-                            float intensity, boolean linear, int layers, int detail, boolean pocket) {
+                            float intensity, boolean linear, int layers, int detail, boolean pocket, boolean hasSceneDepth,
+                            float extraction, int extractorMask, CosmicQuality cosmic) {
         if (region.area() > 700_000) steps = Math.min(steps, 40);
         if (region.area() > 1_500_000) steps = Math.min(steps, 30);
         try (var profile = StarLifterProfile.begin("Chaos.Microcosm.NebulaVolume", true)) {
             volumeShader.setSampler("DensityAtlas", densityTexture);
+            volumeShader.setSampler("NebulaAtlas", nebulaTexture);
             volumeShader.setSampler("OccupiedBricks", occupiedTexture);
+            volumeShader.safeGetUniform("HasSceneDepth").set(hasSceneDepth ? 1 : 0);
+            if (!hasSceneDepth) volumeShader.setSampler("SceneDepth", 0);
             region.configure(target, volumeShader, clip, inverseClip.set(clip).invert());
             float radius = pocket ? PocketBounds.RADIUS : RADIUS;
-            volumeShader.safeGetUniform("Field").set(time, intensity, 0, radius);
+            volumeShader.safeGetUniform("Field").set(time, intensity, extraction, radius);
+            volumeShader.safeGetUniform("ExtractorMask").set(extractorMask);
+            volumeShader.safeGetUniform("NebulaQuality").set(cosmic.nebulaLayers(), cosmic.color());
+            applyCosmicEvent(volumeShader, time, cosmic.events());
             volumeShader.safeGetUniform("LinearTarget").set(linear ? 1 : 0);
             volumeShader.safeGetUniform("VolumeDiagnostic").set((layers & SAMPLES) != 0 ? 2 : (layers & DENSITY) != 0 ? 1
                     : (layers & TRANSMISSION) != 0 ? 3 : (layers & NEBULA) != 0 ? 4 : 0);
+            volumeShader.safeGetUniform("NebulaFocus").set(nebulaFocus.x, nebulaFocus.y, nebulaFocus.z, nebulaFocus.w);
             volumeShader.safeGetUniform("March").set(steps, RADIUS, OrbitalCosmicScene.LAYERS, OrbitalCosmicScene.COLUMNS);
             boolean scaled = detail > 0 && region.area() >= 18_000 && resolveShader != null
                     && (layers & (DENSITY | SAMPLES | TRANSMISSION | NEBULA)) == 0;
             if (scaled) {
-                VOLUME_TARGET.draw(target, region, volumeShader, resolveShader, clip, inverseClip, radius, pocket);
+                VOLUME_TARGET.draw(target, region, volumeShader, resolveShader, clip, inverseClip, radius, pocket,
+                        hasSceneDepth);
             } else {
                 volumeShader.safeGetUniform("VolumeGrid").set(0f, 0f, 1f, 1f);
                 drawFieldQuad(volumeShader, true, pocket || linear);
@@ -391,11 +626,37 @@ final class OrbitalUniverse implements AutoCloseable {
     }
 
     static void drawFieldQuad(ShaderInstance shader, boolean volume, boolean opticalAlpha) {
+        drawFieldQuad(shader, volume, opticalAlpha, false);
+    }
+
+    static void replaceFieldQuad(ShaderInstance shader) {
+        drawFieldQuad(shader, false, false, true);
+    }
+
+    static void drawFieldInstances(ShaderInstance shader,int count) {
         ensureQuad();
         quad.buffer.bind();
         shader.apply();
         try {
-            if (volume) {
+            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                    GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,count);
+        } finally {
+            shader.clear();
+            VertexBuffer.unbind();
+            additiveBlend();
+        }
+    }
+
+    private static void drawFieldQuad(ShaderInstance shader, boolean volume, boolean opticalAlpha, boolean replace) {
+        ensureQuad();
+        quad.buffer.bind();
+        shader.apply();
+        try {
+            if (replace) {
+                RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO,
+                        GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
+            } else if (volume) {
                 RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE,
                         GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
                         opticalAlpha ? GlStateManager.SourceFactor.ONE : GlStateManager.SourceFactor.ZERO,
@@ -410,6 +671,11 @@ final class OrbitalUniverse implements AutoCloseable {
     }
 
     record ScreenRegion(int left, int bottom, int right, int top) {
+        ScreenRegion intersect(ScreenRegion other) {
+            return new ScreenRegion(Math.max(left, other.left), Math.max(bottom, other.bottom),
+                    Math.min(right, other.right), Math.min(top, other.top));
+        }
+
         static ScreenRegion project(Matrix4f clip, AABB bounds, RenderTarget target) {
             float minX = 1, minY = 1, maxX = -1, maxY = -1;
             var projected = new Vector4f();
@@ -463,8 +729,9 @@ final class OrbitalUniverse implements AutoCloseable {
         });
     }
 
-    private void drawGalaxies(RenderTarget target, Matrix4f pose, Matrix4f projection, float quality,
-                              float time, float strength, float pixels, boolean linear, boolean depth, boolean pocket) {
+    private void drawGalaxies(RenderTarget target, Matrix4f pose, Matrix4f projection, float quality, float density,
+                              float time, float strength, float pixels, boolean linear, boolean depth, boolean pocket,
+                              float lensing, CosmicQuality cosmic) {
         try (var profile = StarLifterProfile.begin("Chaos.Microcosm.GalaxyInstances", true)) {
             ensureQuad();
             clip.set(projection).mul(pose);
@@ -477,8 +744,15 @@ final class OrbitalUniverse implements AutoCloseable {
             galaxyShader.safeGetUniform("LinearTarget").set(linear ? 1 : 0);
             galaxyShader.safeGetUniform("HasSceneDepth").set(depth ? 1 : 0);
             galaxyShader.safeGetUniform("PocketRadius").set(pocket ? PocketBounds.RADIUS : 0);
-            if (pocket) {
-                orderGalaxies(pose);
+            galaxyShader.safeGetUniform("LensStrength").set(cosmic.specialPhenomena() ? lensing : 0);
+            galaxyShader.safeGetUniform("GalaxyQuality").set(cosmic.galaxyTypes(), cosmic.energeticDetail(),
+                    cosmic.specialPhenomena() ? 1f : 0f, cosmic.color());
+            applyCosmicEvent(galaxyShader, time, cosmic.events());
+            int count = focusedGalaxy >= 0 ? 1 : galaxySelection.count((int) density);
+            float cutoff = density == 0 || focusedGalaxy >= 0 ? 0 : galaxySelection.cutoff(density);
+            galaxyShader.safeGetUniform("GalaxyCutoff").set(cutoff, galaxySelection.fadeWidth(cutoff));
+            if (pocket && focusedGalaxy < 0) {
+                orderGalaxies(pose, count);
                 galaxyShader.setSampler("GalaxyOrder", galaxyOrderTexture);
             }
             galaxyShader.setSampler("DensityAtlas", densityTexture);
@@ -487,7 +761,6 @@ final class OrbitalUniverse implements AutoCloseable {
             galaxyShader.MODEL_VIEW_MATRIX.set(pose);
             galaxyShader.PROJECTION_MATRIX.set(projection);
             quad.buffer.bind();
-            int count = focusedGalaxy < 0 ? galaxyCount : 1;
             try {
                 RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE,
                         GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
@@ -514,31 +787,33 @@ final class OrbitalUniverse implements AutoCloseable {
         }
     }
 
-    private void orderGalaxies(Matrix4f pose) {
+    private void orderGalaxies(Matrix4f pose, int count) {
         float x = pose.m02(), y = pose.m12(), z = pose.m22();
-        if (galaxyOrderTexture != 0 && lastOrderDirection.x * x + lastOrderDirection.y * y + lastOrderDirection.z * z
-                > .99996f) return;
+        if (galaxyOrderTexture != 0 && count == lastOrderedCount
+                && lastOrderDirection.x * x + lastOrderDirection.y * y + lastOrderDirection.z * z > .99996f) return;
         lastOrderDirection.set(x, y, z);
+        lastOrderedCount = count;
         // Center depth is a stable ordering for the broad, translucent ellipsoids.
         // Each fragment still integrates its own ray and dust at native resolution.
-        for (int i = 0; i < galaxyCount; i++) {
+        for (int rank = 0; rank < count; rank++) {
+            int i = galaxySelection.id(rank);
             Vector3f p = galaxyCenters[i];
             float depth = 64 + p.x * x + p.y * y + p.z * z;
-            galaxyOrder[i] = ((long) Float.floatToRawIntBits(depth) << 32) | i;
+            galaxyOrder[rank] = ((long) Float.floatToRawIntBits(depth) << 32) | i;
         }
-        Arrays.sort(galaxyOrder);
+        Arrays.sort(galaxyOrder, 0, count);
         try (var memory = MemoryStack.stackPush(); var unpack = new TextureUnpack2D()) {
-            var indices = memory.mallocFloat(galaxyCount);
-            for (long key : galaxyOrder) indices.put((int) key);
+            var indices = memory.mallocFloat(count);
+            for (int i = 0; i < count; i++) indices.put((int) galaxyOrder[i]);
             indices.flip();
             if (galaxyOrderTexture == 0) {
                 galaxyOrderTexture = GlStateManager._genTexture();
                 texture(galaxyOrderTexture, GL_NEAREST);
-                glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, galaxyCount, 1, 0, GL_RED, GL_FLOAT, indices);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, galaxyCount, 1, 0, GL_RED, GL_FLOAT, (ByteBuffer) null);
             } else {
                 RenderSystem.bindTexture(galaxyOrderTexture);
-                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, galaxyCount, 1, GL_RED, GL_FLOAT, indices);
             }
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, count, 1, GL_RED, GL_FLOAT, indices);
         }
     }
 
@@ -586,44 +861,47 @@ final class OrbitalUniverse implements AutoCloseable {
                 var p = point.position();
                 buffer.vertex(p.x, p.y, p.z)
                         .color(color >> 16 & 255, color >> 8 & 255, color & 255, (int) (point.opacity() * 255))
-                        .uv(point.galaxy() + 1 + point.tier() / 16f, point.size()).endVertex();
+                        .uv(point.galaxy() + 1 + (point.tier() + (point.clustered() ? 8 : 0)) / 16f, point.size()).endVertex();
                 for (int tier = point.tier(); tier < counts.length; tier++) counts[tier]++;
             }
         });
         return new Points(mesh, counts);
     }
 
-    private static int uploadDensity(OrbitalCosmicScene scene) {
-        int tex = GlStateManager._genTexture();
-        var image = MemoryUtil.memAlloc(scene.atlas.length);
+    void useMatter(boolean companions) {
+        var matter = companions ? fullMatter : primaryMatter;
+        if (matter == activeMatter) return;
+        try (var profile = StarLifterProfile.begin("Chaos.Microcosm.VolumeUpload", false)) {
+            int side = OrbitalCosmicScene.LAYERS, columns = OrbitalCosmicScene.COLUMNS;
+            densityTexture = uploadAtlas(densityTexture, matter.density(), side, columns, GL_RGBA8, GL_RGBA, GL_LINEAR);
+            nebulaTexture = uploadAtlas(nebulaTexture, matter.emission(), side, columns, GL_RGBA8, GL_RGBA, GL_LINEAR);
+            occupiedTexture = uploadAtlas(occupiedTexture, matter.occupied(), OrbitalCosmicScene.BRICKS,
+                    OrbitalCosmicScene.BRICK_COLUMNS, GL_R8, GL_RED, GL_NEAREST);
+            activeMatter = matter;
+            StarLifterProfile.draw(profile, 0, 0, matter.density().length + matter.emission().length + matter.occupied().length);
+        }
+    }
+
+    private static int uploadAtlas(int tex, byte[] data, int side, int columns, int format, int transfer, int filter) {
+        var image = MemoryUtil.memAlloc(data.length);
+        int width = side * columns, height = side * side / columns;
         try (var ignored = new TextureUnpack2D()) {
-            image.put(scene.atlas).flip();
-            texture(tex, GL_LINEAR);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, OrbitalCosmicScene.LAYERS * OrbitalCosmicScene.COLUMNS,
-                    OrbitalCosmicScene.LAYERS * OrbitalCosmicScene.ROWS, 0, GL_RGBA, GL_UNSIGNED_BYTE, image);
+            image.put(data).flip();
+            if (tex == 0) {
+                tex = GlStateManager._genTexture();
+                texture(tex, filter);
+                glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, transfer, GL_UNSIGNED_BYTE, image);
+            } else {
+                RenderSystem.bindTexture(tex);
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, transfer, GL_UNSIGNED_BYTE, image);
+            }
         } finally {
             MemoryUtil.memFree(image);
         }
         return tex;
     }
 
-    private static int uploadOccupancy(OrbitalCosmicScene scene) {
-        int tex = GlStateManager._genTexture();
-        var image = MemoryUtil.memAlloc(scene.occupied.length);
-        int side = OrbitalCosmicScene.BRICKS;
-        int columns = OrbitalCosmicScene.BRICK_COLUMNS;
-        try (var ignored = new TextureUnpack2D()) {
-            image.put(scene.occupied).flip();
-            texture(tex, GL_NEAREST);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, side * columns, side * side / columns,
-                    0, org.lwjgl.opengl.GL11.GL_RED, GL_UNSIGNED_BYTE, image);
-        } finally {
-            MemoryUtil.memFree(image);
-        }
-        return tex;
-    }
-
-    private static int uploadOrbits(OrbitalCosmicScene scene) {
+    private static int uploadOrbits(OrbitalCosmicScene scene, OrbitalGalaxySelection selection) {
         int tex = GlStateManager._genTexture();
         var frames = MemoryUtil.memAllocFloat(scene.galaxies.size() * 7 * 4);
         try (var ignored = new TextureUnpack2D()) {
@@ -636,16 +914,17 @@ final class OrbitalUniverse implements AutoCloseable {
                 frames.put(axis.x).put(axis.y).put(axis.z).put(galaxy.angularSpeed());
             }
             var axis = new Vector3f();
-            for (var galaxy : scene.galaxies) {
+            for (int i = 0; i < scene.galaxies.size(); i++) {
+                var galaxy = scene.galaxies.get(i);
                 galaxy.orientation().transform(axis.set(1, 0, 0));
-                frames.put(axis.x).put(axis.y).put(axis.z).put(0);
+                frames.put(axis.x).put(axis.y).put(axis.z).put(selection.rank(i));
             }
             for (var galaxy : scene.galaxies) {
                 galaxy.orientation().transform(axis.set(0, 0, 1));
                 frames.put(axis.x).put(axis.y).put(axis.z).put(0);
             }
             for (var galaxy : scene.galaxies) {
-                frames.put(galaxy.type().ordinal()).put(galaxy.thickness()).put(galaxy.arms()).put(galaxy.winding());
+                frames.put(galaxy.type().shaderId).put(galaxy.thickness()).put(galaxy.arms()).put(galaxy.winding());
             }
             int index = 0;
             for (var galaxy : scene.galaxies) {
@@ -653,7 +932,7 @@ final class OrbitalUniverse implements AutoCloseable {
                         .put((index++ * 2.399963f) % ((float) Math.PI * 2));
             }
             for (var galaxy : scene.galaxies) {
-                int tint = OrbitalCosmicScene.palette(galaxy.color());
+                int tint = galaxy.color();
                 frames.put(linear(tint >> 16 & 255)).put(linear(tint >> 8 & 255)).put(linear(tint & 255))
                         .put(galaxy.luminosity());
             }
@@ -717,11 +996,23 @@ final class OrbitalUniverse implements AutoCloseable {
             if (web != null) web.mesh.close();
             if (background != null) background.mesh.close();
             if (densityTexture != 0) GlStateManager._deleteTexture(densityTexture);
+            if (nebulaTexture != 0) GlStateManager._deleteTexture(nebulaTexture);
             if (occupiedTexture != 0) GlStateManager._deleteTexture(occupiedTexture);
             if (orbitTexture != 0) GlStateManager._deleteTexture(orbitTexture);
             if (galaxyOrderTexture != 0) GlStateManager._deleteTexture(galaxyOrderTexture);
             stars = web = background = null;
-            densityTexture = occupiedTexture = orbitTexture = galaxyOrderTexture = 0;
+            densityTexture = nebulaTexture = occupiedTexture = orbitTexture = galaxyOrderTexture = 0;
+            galaxySelection = null;
+            celestials = null;
+            primaryClouds = 0;
+            galaxyCenters = null;
+            galaxyOrder = null;
+            events = null;
+            if(genesisRenderer!=null) genesisRenderer.close();
+            genesisRenderer=null;
+            genesis=null;
+            gravityWell = null;
+            fullMatter = primaryMatter = activeMatter = null;
         }
     }
 }

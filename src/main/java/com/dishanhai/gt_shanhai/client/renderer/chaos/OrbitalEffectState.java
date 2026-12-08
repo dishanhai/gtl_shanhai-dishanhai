@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerBlockEntity.VisualState;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalComputation;
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalKinematics.Sample;
 
 /** Smooths presentation towards the latest server receipt. It never advances the facility. */
 final class OrbitalEffectState {
@@ -10,25 +11,46 @@ final class OrbitalEffectState {
 
     private static final Layer[] LAYERS = Layer.values();
     private final float[] current = new float[LAYERS.length];
+    private final OrbitalMotionPlayback[] mechanical = {new OrbitalMotionPlayback(), new OrbitalMotionPlayback(),
+            new OrbitalMotionPlayback(), new OrbitalMotionPlayback()};
+    private final OrbitalInstallationEffects.CompletionPlayback completion = new OrbitalInstallationEffects.CompletionPlayback();
     private double last = Double.NaN;
+    private double presentationTick;
+    private float load;
 
     void update(VisualState state, double tick, boolean animateStartup) {
-        double delta = Double.isNaN(last) || tick < last - 1 ? 100 : Math.clamp(tick - last, 0, 100);
-        last = delta == 0 ? last : tick;
+        update(state, tick, animateStartup, false);
+    }
+
+    void update(VisualState state, double tick, boolean animateStartup, boolean reducedMotion) {
+        boolean first = Double.isNaN(last);
+        double delta = 0;
+        if (first) {
+            last = presentationTick = tick;
+        } else if (tick >= last) {
+            delta = tick - last;
+            presentationTick += delta;
+            last = tick;
+        } else if (tick < last - 1) {
+            // Rebase elapsed time on the server clock without rewinding a visible effect.
+            last = tick;
+        }
+        completion.observe(state, seconds(false), reducedMotion);
+        float settle = first ? 1 : (float) -Math.expm1(-Math.min(delta, 100) / 8);
+        float demand = Math.clamp(state.load() / 100f, 0, 1);
+        load += (demand - load) * settle;
         boolean protect = state.state().equals("protected") || state.state().equals("local_offline");
         boolean fault = state.state().equals("fault");
         boolean formed = state.formed();
         boolean seen = formed || state.certifiedBefore();
         boolean power = formed && state.energized() && !protect && !fault;
         int stage = state.stage();
-        float load = Math.clamp(state.load() / 100f, 0, 1);
         float extraction = (float) Math.sqrt(Math.clamp(state.extracted() / (float) OrbitalComputation.BRANCHES, 0, 1));
         float warmup = animateStartup && state.startupSince() >= 0
                 ? smooth((float) ((tick - state.stageSince() + 2) / 15)) : 1;
-        float settle = (float) -Math.expm1(-delta / 8);
         for (Layer layer : LAYERS) {
             float target = switch (layer) {
-                case CORE -> seen ? (power ? .76f + .24f * load : stage >= 2 ? .59f : .36f) : 0;
+                case CORE -> seen ? (power ? 1 : stage >= 2 ? .59f : .36f) : 0;
                 case BOUNDARY -> seen ? (protect ? .38f : fault ? .30f : stage >= 2 ? .86f : .30f) : 0;
                 case CONFINEMENT -> formed && stage >= 2 && !fault ? (protect ? .28f : .75f * warmup) : 0;
                 case ENERGY -> power && stage >= 3 && state.extracted() > 0 ? (.42f + .54f * extraction) * warmup : 0;
@@ -46,6 +68,16 @@ final class OrbitalEffectState {
     }
 
     float get(Layer layer) { return current[layer.ordinal()]; }
+
+    float load() { return load; }
+
+    double seconds(boolean reducedMotion) { return reducedMotion ? 0 : presentationTick / 20; }
+
+    OrbitalInstallationEffects.Reply completion() { return completion.at(seconds(false)); }
+
+    Sample sampleDrive(int drive, VisualState receipt, double tick) {
+        return mechanical[drive].sample(receipt.drives().at(4 + drive), tick);
+    }
 
     private static float smooth(float value) {
         float t = Math.clamp(value, 0, 1);

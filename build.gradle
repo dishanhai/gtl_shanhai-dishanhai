@@ -598,9 +598,22 @@ tasks.register('chaosOrbitalGpuProbe', JavaExec) {
     group = 'verification'
     description = 'Captures Chaos Computation layers and benchmarks the production shaders in a hidden OpenGL context.'
     dependsOn tasks.named('testClasses')
-    classpath = sourceSets.test.runtimeClasspath
+    def comparisonClasses = providers.gradleProperty('chaosProbeComparisonClasses').orNull
+    classpath = comparisonClasses == null ? sourceSets.test.runtimeClasspath
+            : files(comparisonClasses) + sourceSets.test.runtimeClasspath
     mainClass = 'com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalUniverseOffscreen'
-    args layout.buildDirectory.dir('reports/chaos-orbital-gpu').get().asFile.absolutePath
+    def probeMode = providers.gradleProperty('chaosProbeMode').getOrElse('hdr')
+    def probeStage = providers.gradleProperty('chaosProbeStage').getOrElse('field')
+    def report = 'reports/chaos-orbital-gpu'
+    if (providers.gradleProperty('chaosProbeStage').isPresent() || providers.gradleProperty('chaosProbeMode').isPresent()) {
+        report += "/${probeStage}-${probeMode}"
+    }
+    if (comparisonClasses != null) report += '-comparison'
+    args layout.buildDirectory.dir(report).get().asFile.absolutePath,
+         probeMode, layout.projectDirectory.dir('src/main/resources').asFile.absolutePath, probeStage
+    systemProperty 'chaos.probe.width', providers.gradleProperty('chaosProbeWidth').getOrElse('800')
+    systemProperty 'chaos.probe.height', providers.gradleProperty('chaosProbeHeight').getOrElse('600')
+    systemProperty 'chaos.probe.seed', providers.gradleProperty('chaosProbeSeed').getOrElse('439661')
 }
 
 tasks.register('brandLoadingGpuProbe', JavaExec) {

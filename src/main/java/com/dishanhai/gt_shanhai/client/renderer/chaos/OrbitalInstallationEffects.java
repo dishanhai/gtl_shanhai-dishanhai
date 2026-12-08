@@ -9,6 +9,7 @@ import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalEffectTopology.Ancho
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalEffectTopology.Kind;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalEffectTopology.Path;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalEffectTopology.Surface;
+import com.dishanhai.gt_shanhai.config.OrbitalClientConfig.Budget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -21,6 +22,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -31,10 +33,14 @@ import static com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalEffectTopolog
 final class OrbitalInstallationEffects {
     private static final double TURN = 2 * Math.PI;
     private static final int DATA_COLOR = 0x78d4ff, ENERGY_COLOR = 0xe7c992;
+    private static final int RESULT_COLOR = 0xc0ecf8;
     private static final int CORE_COLOR = 0xfff1cc, MATTER_COLOR = 0xa998db, BOUNDARY_COLOR = 0xb2c5f0;
     private static final BufferBuilder BUFFER = new BufferBuilder(256 * 1024);
     private static final Vector3f FROM = new Vector3f(), TO = new Vector3f(), SIDE = new Vector3f();
     private static final Vector3f AXIS = new Vector3f(), NORMAL = new Vector3f();
+    private static final int MAX_PARTICLES_PER_INTAKE = 45 + 100 / 3;
+    private static final int[] CAPTURE_PARTICLE_CAPS = {Integer.SIZE * MAX_PARTICLES_PER_INTAKE, 128, 64, 32, 12};
+    private static final int[] INTAKE_DETAILS = new int[Integer.SIZE];
     private static int instances, particles;
     enum Pass { CONFINEMENT, EXTRACTION, ENERGY_DUCT, DYSON_TRANSFER, NODE, CAUSAL_RING, DATA_RING, EXPANSION_RING,
                 DATA_DUCT, SHELL, COMPUTE, CAPTURE, MATTER_DUCT, ALERT }
@@ -44,6 +50,124 @@ final class OrbitalInstallationEffects {
 
     static void prepare() {
         SurfaceRegions.COMPUTE.size();
+        DuctPaths.DATA.size();
+    }
+
+    private static final class DuctPaths {
+        private static final List<Path> ENERGY = powered(ENERGY_DUCT_SEGMENT);
+        private static final List<Path> MATTER = powered(MATTER_DUCT_SEGMENT);
+        private static final List<Path> DATA = powered(DATA_BUS_SEGMENT);
+        private static final Path RING_TERMINAL = terminal("ring_1");
+        private static final Path CONTROLLER_TERMINAL = terminal("controller");
+
+        private static List<Path> powered(Kind kind) {
+            return OrbitalEffectTopology.get().paths(kind).stream().filter(Path::powered).toList();
+        }
+
+        private static Path terminal(String target) {
+            return DATA.stream().filter(path -> path.source().equals("facility_relay") && path.target().equals(target))
+                    .min(Comparator.comparingDouble(Path::offset)).orElse(null);
+        }
+    }
+
+    record Reply(double strength, double feedback) {
+        static final Reply NONE = new Reply(0, 0);
+    }
+
+    /** Remembers at most the latest observed completion; older notices never accumulate. */
+    static final class CompletionPlayback {
+        private static final double DURATION = .8;
+        private static final double ACCENT_INTERVAL = 24;
+        private long completed;
+        private long stateSince = Long.MIN_VALUE;
+        private double started = Double.NEGATIVE_INFINITY;
+        private double lastAccent = Double.NEGATIVE_INFINITY;
+        private boolean accent;
+        private boolean reduced;
+
+        void observe(VisualState receipt, double now, boolean reducedMotion) {
+            if (reduced && !reducedMotion) started = Double.NEGATIVE_INFINITY;
+            reduced = reducedMotion;
+            long count = receipt.completed();
+            if (count < completed || (count == completed && receipt.stateSince() < stateSince)) return;
+            stateSince = receipt.stateSince();
+            boolean fresh = count > completed;
+            completed = count;
+            if (!canTransport(receipt)) {
+                started = Double.NEGATIVE_INFINITY;
+            } else if (fresh && receipt.throughput() > 0) {
+                started = now;
+                accent = !reduced && now - lastAccent >= ACCENT_INTERVAL;
+                if (accent) lastAccent = now;
+            }
+        }
+
+        Reply at(double now) {
+            return envelope(now - started, reduced, accent);
+        }
+
+        private static Reply envelope(double age, boolean reduced, boolean accent) {
+            if (age < 0 || age >= DURATION) return Reply.NONE;
+            if (reduced) return new Reply(.28, 0);
+            double strength = (.26 + .74 * Math.min(age / .12, 1)) * (1 - Math.max(0, (age - .4) / .4));
+            return new Reply(strength, accent ? strength * pulse(age / DURATION - .32, .68) : 0);
+        }
+    }
+
+    private static boolean canTransport(VisualState receipt) {
+        return receipt.formed() && receipt.energized() && receipt.computing() && receipt.stage() >= 6;
+    }
+
+    /** A shared client animation envelope sampled from one server receipt. */
+    record Transport(float load, int selectedClusters, float clusterOpacity,
+                     double dispatch, double execution, double reply, double feedback, float heartbeat) {
+        private static final double CYCLE_SECONDS = 8;
+        private static final double HANDOVER_SECONDS = .40;
+        private static final Transport STOPPED = new Transport(0, 0, 0, 0, 0, 0, 0, 0);
+
+        static Transport at(VisualState receipt, int detail, double time) {
+            return at(receipt, detail, time, Reply.NONE);
+        }
+
+        static Transport at(VisualState receipt, int detail, double time, Reply output) {
+            if (!canTransport(receipt)) return STOPPED;
+            double clock = time / CYCLE_SECONDS;
+            double reply = output.strength();
+            if (receipt.load() == 0 && reply == 0) {
+                if (!receipt.state().equals("stable") || receipt.pending() > 0 || receipt.throughput() > 0
+                        || !enabled(receipt.ringMask(), 1)) return STOPPED;
+                float heartbeat = time == 0 ? .28f : .14f + .58f * (float) pulse(clock, .42);
+                return new Transport(0, 0, 0, 0, 0, 0, 0, heartbeat);
+            }
+            if (receipt.load() < 0 || receipt.clusterMask() == 0) return STOPPED;
+            float load = Math.clamp(receipt.load() / 100f, 0, 1);
+            int maximum = detail <= 1 ? 4 : detail == 2 ? 2 : 1;
+            int count = Math.max(reply > 0 ? 1 : 0, (int) Math.ceil(maximum * load));
+            int turn = (int) (receipt.seed() + (long) Math.floor(clock)) & 31;
+            int candidates = Integer.rotateRight(receipt.clusterMask(), turn);
+            int selected = 0;
+            for (int i = 0; i < count && candidates != 0; i++) {
+                int bit = Integer.lowestOneBit(candidates);
+                selected |= bit;
+                candidates ^= bit;
+            }
+            int clusters = Integer.rotateLeft(selected, turn);
+            if (time == 0) return new Transport(load, clusters, 1, load > 0 ? .24 : 0,
+                    load > 0 ? .52 : 0, reply, 0, 0);
+
+            // Fade every selected-cluster layer to zero at rotation without drawing both selections.
+            double phase = cycle(clock);
+            double edge = Math.clamp(Math.min(phase, 1 - phase) * CYCLE_SECONDS / HANDOVER_SECONDS, 0, 1);
+            float clusterOpacity = (float) (edge * edge * (3 - 2 * edge));
+            // Give the existing path packet budget to the return while it is visible.
+            double dispatch = load > 0 && reply <= .015 ? pulse(clock, .28) : 0;
+            double execution = load > 0 ? pulse(clock - .18, .52) : 0;
+            return new Transport(load, clusters, clusterOpacity, dispatch, execution, reply, output.feedback(), 0);
+        }
+
+        float opacityForCluster(int index) {
+            return index >= 0 && enabled(selectedClusters, index) ? clusterOpacity : 0;
+        }
     }
 
     static int sampleRank(Surface surface) {
@@ -82,13 +206,42 @@ final class OrbitalInstallationEffects {
 
     static void draw(Matrix4f pose, ShaderInstance shader, OrbitalRenderer.Site site, OrbitalRenderer.View camera,
                      VisualState receipt, double time) {
-        draw(pose, shader, site, camera, receipt, time, ALL);
+        draw(pose, shader, site, camera, receipt, time, ALL, site.state.completion(), null);
     }
 
     static void draw(Matrix4f pose, ShaderInstance shader, OrbitalRenderer.Site site, OrbitalRenderer.View camera,
-                     VisualState receipt, double time, Set<Pass> passes) {
+                     VisualState receipt, double time, Budget budget) {
+        draw(pose, shader, site, camera, receipt, time, ALL, site.state.completion(), budget);
+    }
+
+    // The explicit-pass entry also lets the offscreen fixture replay its scripted transaction phases.
+    static void draw(Matrix4f pose, ShaderInstance shader, OrbitalRenderer.Site site, OrbitalRenderer.View camera,
+                     VisualState simulated, double time, Set<Pass> passes) {
+        draw(pose, shader, site, camera, simulated, time, passes, null);
+    }
+
+    static void draw(Matrix4f pose, ShaderInstance shader, OrbitalRenderer.Site site, OrbitalRenderer.View camera,
+                     VisualState simulated, double time, Set<Pass> passes, Budget budget) {
+        double clock = time / Transport.CYCLE_SECONDS;
+        double age = time == 0 ? 0 : cycle(clock) * Transport.CYCLE_SECONDS - 5;
+        var reply = simulated.throughput() > 0
+                ? CompletionPlayback.envelope(age, time == 0, (long) Math.floor(clock) % 3 == 2) : Reply.NONE;
+        draw(pose, shader, site, camera, simulated, time, passes, reply, budget);
+    }
+
+    private static void draw(Matrix4f pose, ShaderInstance shader, OrbitalRenderer.Site site, OrbitalRenderer.View camera,
+                             VisualState receipt, double time, Set<Pass> passes, Reply output, Budget budget) {
         var topology = OrbitalEffectTopology.get();
         var state = site.state;
+        var matterCamera = budget == null ? camera : camera.withFloor(budget.matterFlowDetail());
+        var dataCamera = budget == null ? camera : camera.withFloor(budget.dataFlowDetail());
+        var ringCamera = budget == null || budget.ringDetail() == budget.geometryDetail()
+                ? camera : camera.withFloor(budget.ringDetail());
+        var nodeCamera = budget == null || budget.nodeDetail() == budget.geometryDetail()
+                ? camera : camera.withFloor(budget.nodeDetail());
+        int shellDetail = budget == null ? 0 : Math.max(0, budget.shellDetail() - budget.geometryDetail());
+        int nodeDetail = budget == null ? 0 : Math.max(0, budget.nodeDetail() - budget.geometryDetail());
+        int particleCap = CAPTURE_PARTICLE_CAPS[budget == null ? 0 : budget.particleBudget()];
         var model = RenderSystem.getModelViewStack();
         var priorShader = RenderSystem.getShader();
         model.pushPose();
@@ -102,38 +255,43 @@ final class OrbitalInstallationEffects {
                 batch("Confinement", () -> confinement(topology, camera, receipt, time, strength));
             }
             float power = state.get(ENERGY);
-            if (power > .015f) {
+            if (power > .015f && receipt.energized() && receipt.extracted() > 0) {
                 if (passes.contains(Pass.EXTRACTION)) batch("EnergyExtraction", () -> extraction(topology, camera, receipt, time, power));
-                if (passes.contains(Pass.ENERGY_DUCT)) batch("EnergyNetwork", () -> ducts(topology, camera, ENERGY_DUCT_SEGMENT, receipt.extractorMask(), 0,
-                        time, ENERGY_COLOR, power, 4.5f));
+                if (passes.contains(Pass.ENERGY_DUCT)) batch("EnergyNetwork", () -> ducts(DuctPaths.ENERGY, camera,
+                        receipt.extractorMask(), time, ENERGY_COLOR, power, 4.5f));
             }
             if (receipt.dysonActive() != 0 && passes.contains(Pass.DYSON_TRANSFER)) {
                 batch("DysonTransfer", () -> dysonTransfer(camera, receipt.dysonActive(), time));
             }
             float nodes = state.get(NODES);
-            if (nodes > .015f && passes.contains(Pass.NODE)) batch("DysonNodes", () -> nodes(topology, camera, receipt, time, nodes));
+            if (nodes > .015f && passes.contains(Pass.NODE)) batch("DysonNodes", () -> nodes(topology, nodeCamera, receipt, time, nodes, nodeDetail));
+            var transport = Transport.at(receipt, dataCamera.floor(), time, output);
             if (site.kinetic != null && (passes.contains(Pass.CAUSAL_RING) || passes.contains(Pass.DATA_RING)
                     || passes.contains(Pass.EXPANSION_RING))) {
-                batch("RotorCoupling", () -> couplings(camera, receipt, passes, time));
+                batch("RotorCoupling", () -> couplings(ringCamera, receipt, passes, time, transport));
             }
-            if (site.kinetic == null && passes.contains(Pass.CAUSAL_RING) && enabled(receipt.ringMask(), 0)) OrbitalRingMesh.draw(0, pose, camera, state.get(CAUSAL),
+            if (site.kinetic == null && passes.contains(Pass.CAUSAL_RING) && enabled(receipt.ringMask(), 0)) OrbitalRingMesh.draw(0, pose, ringCamera, state.get(CAUSAL),
                     (float) (time % 18000), power);
-            if (site.kinetic == null && passes.contains(Pass.DATA_RING) && enabled(receipt.ringMask(), 1)) OrbitalRingMesh.draw(1, pose, camera, state.get(DATA),
-                    (float) (time % 18000), receipt.load() / 100f);
-            if (site.kinetic == null && passes.contains(Pass.EXPANSION_RING) && enabled(receipt.ringMask(), 2)) OrbitalRingMesh.draw(2, pose, camera, state.get(EXPANSION),
+            if (site.kinetic == null && passes.contains(Pass.DATA_RING) && enabled(receipt.ringMask(), 1)) OrbitalRingMesh.draw(1, pose, ringCamera,
+                    state.get(DATA) * (float) (.76 + .24 * transport.execution()), (float) (time % 18000), transport.load());
+            if (site.kinetic == null && passes.contains(Pass.EXPANSION_RING) && enabled(receipt.ringMask(), 2)) OrbitalRingMesh.draw(2, pose, ringCamera, state.get(EXPANSION),
                     (float) (time % 18000), nodes);
             float data = state.get(DATA);
-            if (data > .015f && passes.contains(Pass.DATA_DUCT)) batch("DataNetwork", () -> ducts(topology, camera, DATA_BUS_SEGMENT, receipt.clusterMask(), receipt.ringMask(),
-                    time, DATA_COLOR, data, 10));
+            if (data > .015f && passes.contains(Pass.DATA_DUCT)
+                    && (transport.selectedClusters() != 0 || transport.heartbeat() > 0))
+                batch("DataNetwork", () -> dataDucts(dataCamera, receipt, time, data, transport));
             float shell = state.get(SHELL);
-            if (shell > .015f && passes.contains(Pass.SHELL)) OrbitalRingMesh.drawShell(pose, camera, shell, (float) (time % 18000), receipt.shellMask());
+            if (shell > .015f && passes.contains(Pass.SHELL)) OrbitalRingMesh.drawShell(pose, camera, shell,
+                    (float) (time % 18000), receipt.shellMask(), receipt.dysonActive(), shellDetail);
             float compute = state.get(COMPUTE);
-            if (compute > .015f && passes.contains(Pass.COMPUTE)) batch("ComputationArrays", () -> compute(camera, receipt, time, compute));
+            if (compute > .015f && transport.load() > 0 && transport.clusterOpacity() > 0 && passes.contains(Pass.COMPUTE))
+                batch("ComputationArrays", () -> compute(dataCamera, time, compute, transport));
             float matter = state.get(MATTER);
             if (matter > .015f) {
-                if (passes.contains(Pass.CAPTURE)) batch("MatterCaptureStages", () -> capture(topology, camera, receipt, time, matter));
-                if (passes.contains(Pass.MATTER_DUCT)) batch("MatterNetwork", () -> ducts(topology, camera, MATTER_DUCT_SEGMENT, receipt.captureWorkingMask(), 0,
-                        time, MATTER_COLOR, matter, 5));
+                if (passes.contains(Pass.CAPTURE)) batch("MatterCaptureStages", () -> capture(topology, matterCamera, receipt,
+                        time, matter * (float) (.62 + .38 * transport.dispatch()), particleCap));
+                if (passes.contains(Pass.MATTER_DUCT)) batch("MatterNetwork", () -> ducts(DuctPaths.MATTER, matterCamera,
+                        receipt.captureWorkingMask(), time, MATTER_COLOR, matter * (float) (.58 + .42 * transport.execution()), 5));
             }
             float alert = state.get(ALERT);
             if (alert > .015f && receipt.faultPos() != null && passes.contains(Pass.ALERT)) batch("LocalFault", () -> {
@@ -166,7 +324,8 @@ final class OrbitalInstallationEffects {
         }
     }
 
-    private static void couplings(OrbitalRenderer.View view, VisualState receipt, Set<Pass> passes, double time) {
+    private static void couplings(OrbitalRenderer.View view, VisualState receipt, Set<Pass> passes, double time,
+                                  Transport transport) {
         Vec3 u = new Vec3(1, 0, 0), v = new Vec3(0, 0, 1);
         for (var socket : OrbitalKineticRenderer.couplings()) {
             int ring = socket.ring();
@@ -184,6 +343,7 @@ final class OrbitalInstallationEffects {
             Vec3 rotor = socket.face().add(socket.axis().scale(.24));
             int sides = detail <= 2 ? 16 : 10;
             float pulse = .72f + .28f * (float) Math.cos(TURN * (time*.43 + terminal.x*.09 + terminal.z*.13));
+            if (ring == 1) pulse *= (float) (.62 + .38 * Math.max(transport.execution(), transport.reply()));
             tube(terminal, rotor, u, v, .31, .26, sides, color, power*.48f, power*.26f);
             arc(terminal, u, v, .32, .055, 0, TURN, sides, color, power*pulse*.56f);
             instances++;
@@ -214,52 +374,50 @@ final class OrbitalInstallationEffects {
             Vec3 v = normal.cross(u);
             Vec3 lip = path.points().getLast();
             Vec3 boundary = path.points().getFirst();
-            Vec3 source = core.position().lerp(boundary, .59);
-            Vec3 throat = source.lerp(boundary, .70);
-            int sides = detail < 2 ? 16 : 10;
-            // The low-density gathering field opens inside the source; its solids terminate on the first real face.
-            tube(source, throat, u, v, 1.92, .96, sides, 0xc59865, strength * .012f, strength * .080f);
-            tube(throat, boundary, u, v, .96, .74, sides, ENERGY_COLOR, strength * .080f, strength * .17f);
-            tube(boundary, lip, u, v, .74, .96, sides, ENERGY_COLOR, strength * .17f, strength * .14f);
-            tube(source, throat, u, v, .55, .40, sides, ENERGY_COLOR, strength * .034f, strength * .35f);
-            tube(throat, boundary, u, v, .40, .28, sides, CORE_COLOR, strength * .35f, strength * .52f);
-            tube(boundary, lip, u, v, .28, .38, sides, CORE_COLOR, strength * .52f, strength * .39f);
-            double wave = cycle(time * .27 + path.index() * .163);
-            arc(lip, u, v, .89, .13, 0, TURN, sides, ENERGY_COLOR, strength * .39f);
-            arc(lip, u, v, 1.30, .074, wave * TURN, TURN * .72, sides, CORE_COLOR, strength * .31f);
-            int strands = detail < 2 ? 6 : 4;
-            int steps = detail < 2 ? 18 : 10;
+            Vec3 node = view.site().universe == null ? null : view.site().universe.collectionSource(path.index());
+            Vec3 source = node == null ? core.position().lerp(boundary, .72) : node;
+            double load = Math.clamp(receipt.load() / 100d, 0, 1);
+            double clock = time * (.19 + .16 * load);
+            double wave = cycle(clock + path.index() * .163);
+            int sides = detail < 2 ? 28 : 14;
+            arc(lip, u, v, .56, .028, wave * TURN, TURN * .64, sides, ENERGY_COLOR, strength * .18f);
+            arc(lip, u, v, .72, .018, -wave * TURN, TURN * .37, sides, CORE_COLOR, strength * .11f);
+            int strands = detail <= 2 ? 2 + (int) Math.round(2 * load) : 2;
+            int steps = detail < 2 ? 26 : 14;
+            Vec3 eye = view.eye().subtract(view.site().origin);
             for (int lane = 0; lane < strands; lane++) {
-                double angle = TURN * (lane / (double) strands + path.index() * .137 - time * .07);
-                Vec3 last = source.add(radial(u, v, angle).scale(1.66));
-                for (int j = 1; j <= steps; j++) {
-                    double t = j / (double) steps;
-                    double r = .43 + 1.23 * (1 - t) * (1 - t);
-                    Vec3 next = source.lerp(lip, t).add(radial(u, v, angle + t * TURN * .80).scale(r));
-                    double peak = pulse(t * 1.43 - time * .48 - lane * .18, .32);
-                    streak(last, next, normal, .061 + .045 * t, lane % 3 == 0 ? CORE_COLOR : ENERGY_COLOR,
-                            strength * (float) (.08 + t * .13 + peak * .42));
+                double phase = TURN * (lane * .381966 + path.index() * .137 - time * .023);
+                Vec3 last = source;
+                for (int j = 1; j <= steps; ++j) {
+                    double t = (double) j / steps;
+                    double drift = (1 - t) * (1 - t);
+                    // Follow the real curved pickup to the boundary, then the certified port axis to its lip.
+                    Vec3 station = t < .78 ? boundary.lerp(source, Math.pow(1 - t / .78, 1.35))
+                            : boundary.lerp(lip, (t - .78) / .22);
+                    double r = (.10 + .55 * drift) * Math.min(1, 6 * t);
+                    Vec3 next = station.add(radial(u, v, phase + t * TURN * 1.47).scale(r));
+                    double packet = pulse(t * 2.1 - clock - lane * .21, .24);
+                    float fade = (float) Math.min(1, t * 6);
+                    float alpha = strength * fade * (float) (.009 + .013 * t + .115 * packet);
+                    streak(last, next, eye.subtract(next), .018 + .010 * packet, lane == 0 ? CORE_COLOR : ENERGY_COLOR, alpha);
+                    if (lane == 0 && detail < 3 && packet > .2)
+                        streak(last, next, eye.subtract(next), .072, ENERGY_COLOR, strength * fade * (float) (.009 * packet));
                     last = next;
                 }
-            }
-            for (int i = 0; i < 3; i++) {
-                double t = cycle(wave + i / 3d);
-                double r = .42 + .60 * (1 - t);
-                tube(source.lerp(lip, t), source.lerp(lip, Math.min(1, t + .058)), u, v,
-                        r, r * .91, sides, CORE_COLOR, strength * .08f, strength * (float) (.19 + .28 * t));
             }
             instances++;
         }
     }
 
     private static void nodes(OrbitalEffectTopology topology, OrbitalRenderer.View view, VisualState receipt,
-                              double time, float strength) {
+                              double time, float strength, int dynamicDetail) {
+        int highlights = Math.max(1, 3 - dynamicDetail);
         for (Anchor node : topology.anchors(DYSON_NODE_CENTER)) {
             var kinetic = view.site().kinetic;
             int detail = view.detail(node.bounds(), 430, 14);
             if (kinetic != null) {
                 if (!enabled(receipt.dysonNodeMask(), node.index())) continue;
-                for (int orbit = 0; orbit < 3; orbit++) {
+                for (int orbit = 0; orbit < highlights; orbit++) {
                     int group = kinetic.groups[kinetic.gyroIndex[node.index()][orbit]];
                     if (group < 0 || group % 3 == 2) continue;
                     var joint = kinetic.gyro[node.index()][orbit];
@@ -271,7 +429,8 @@ final class OrbitalInstallationEffects {
                     var sample = kinetic.states[0];
                     float signal = (float)(strength * sample.getGlow());
                     double phase = time == 0 ? 0 : TURN * (sample.getInnerPhase() % 1);
-                    arc(center, a, b, r * .88, .025, phase, TURN * .23, 14, BOUNDARY_COLOR, signal * .46f);
+                    arc(center, a, b, r * .88, .025, phase, TURN * .23,
+                            Math.max(6, 14 - 2 * dynamicDetail), BOUNDARY_COLOR, signal * .46f);
                     beacon(center.add(radial(a, b, phase).scale(r * .88)), .08, CORE_COLOR, signal);
 
                 }
@@ -292,7 +451,7 @@ final class OrbitalInstallationEffects {
             double projectedRadius = coreRadius * view.projection() / Math.max(1, eyeOffset.length());
             int sectors = Math.clamp((int) Math.ceil(3.8 * Math.sqrt(projectedRadius)), 8, 24);
             nodeCore(center, u, v, n, eyeOffset.normalize(), coreRadius, phase, color, strength, sectors);
-            for (int orbit = 0; orbit < 3; orbit++) {
+            for (int orbit = 0; orbit < highlights; orbit++) {
                 double azimuth = phase * (orbit % 2 == 0 ? .61 : -.83) + orbit * TURN / 3;
                 Vec3 a = radial(u, n, azimuth);
                 double tilt = .32 + .33 * orbit;
@@ -355,42 +514,87 @@ final class OrbitalInstallationEffects {
         }
     }
 
-    private static void ducts(OrbitalEffectTopology topology, OrbitalRenderer.View view, Kind kind, int mask, int ringMask,
+    private static void ducts(List<Path> paths, OrbitalRenderer.View view, int mask,
                               double time, int color, float strength, double speed) {
-        double limit = kind == DATA_BUS_SEGMENT ? 205 : 390;
-        for (Path path : topology.paths(kind)) {
-            int sourceMask = kind == DATA_BUS_SEGMENT && path.source().equals("ring_1") ? ringMask : mask;
-            if (!path.powered() || !enabled(sourceMask, path.index())) continue;
-            int detail = view.detail(path.bounds(), limit, 3);
+        if (mask == 0) return;
+        double phase = time * speed;
+        double width = .14;
+        for (Path path : paths) {
+            if (!enabled(mask, path.index())) continue;
+            int detail = view.detail(path.bounds(), 390, 3);
             if (detail > 4) continue;
-            double phase = time * speed;
-            double width = kind == DATA_BUS_SEGMENT ? .075 : .14;
-            if (kind != DATA_BUS_SEGMENT || detail <= 2) packet(path, 0, path.length(), width, color,
-                    strength * (kind == DATA_BUS_SEGMENT ? .16f : .26f), 1, 0);
+            packet(path, 0, path.length(), width, color, strength * .26f, 1, 0);
             if (detail >= 3 && (path.lane() & 1) != 0) continue;
-            stream(path, phase, 5, .91, width * .76, color, strength * .75f, 1,
-                    kind == DATA_BUS_SEGMENT && detail < 3 ? .032 : 0, true);
-            if (kind == DATA_BUS_SEGMENT && detail < 3) {
-                stream(path, -phase * .76 + 2.5, 5, .53, .020, 0xc0ecf8, strength * .46f, -1, .032, true);
+            stream(path, phase, 5, .91, width * .76, color, strength * .75f, 1, 0, true);
+        }
+    }
+
+    private static void dataDucts(OrbitalRenderer.View view, VisualState receipt, double time, float strength,
+                                  Transport transport) {
+        if (transport.heartbeat() > 0) {
+            float alpha = strength * transport.heartbeat();
+            heartbeat(DuctPaths.CONTROLLER_TERMINAL, view, alpha);
+            heartbeat(DuctPaths.RING_TERMINAL, view, alpha);
+            return;
+        }
+        boolean ring = enabled(receipt.ringMask(), 1);
+        float activity = strength * (.48f + .52f * transport.load());
+        double clock = time * 10;
+        for (Path path : DuctPaths.DATA) {
+            boolean relay = path.source().equals("facility_relay");
+            float pathActivity = activity;
+            if (relay || path.source().equals("ring_1")) {
+                if (!ring) continue;
+            } else {
+                pathActivity *= transport.opacityForCluster(path.index());
+                if (pathActivity == 0) continue;
+            }
+            int detail = view.detail(path.bounds(), 205, 3);
+            if (detail > 4) continue;
+            boolean destination = relay && (path.target().equals("controller") || path.target().equals("facility_data"));
+            if (detail <= 2) packet(path, 0, path.length(), .051, DATA_COLOR, pathActivity * .13f, 1, 0);
+            if (transport.dispatch() > .015) {
+                stream(path, clock, 5, .89, .058, DATA_COLOR, pathActivity * (float) transport.dispatch(), 1, .028, true);
+            }
+            if (transport.reply() > .015) {
+                // The visible return follows each section toward its exported source.
+                // The controller and storage adapters signal local receipt at their real faces.
+                int direction = destination ? 1 : -1;
+                stream(path, direction * clock * .76 + 2.5, 5, .60, .040, RESULT_COLOR,
+                        pathActivity * (float) transport.reply(), direction, -.028, true);
+                if (detail <= 2 && transport.feedback() > .05 && (destination || path == DuctPaths.RING_TERMINAL)) {
+                    beacon(path.points().getLast(), .052, RESULT_COLOR, pathActivity * (float) transport.feedback());
+                }
             }
         }
     }
 
-    private static void compute(OrbitalRenderer.View view, VisualState receipt, double time, float strength) {
-        float load = receipt.computing() ? Math.clamp(receipt.load() / 100f, 0, 1) : 0;
+    private static void heartbeat(Path terminal, OrbitalRenderer.View view, float alpha) {
+        if (terminal != null && heartbeatVisible(view, terminal.bounds(), terminal.points().getLast())) {
+            beacon(terminal.points().getLast(), .065, DATA_COLOR, alpha);
+        }
+    }
+
+    static boolean heartbeatVisible(OrbitalRenderer.View view, AABB bounds, Vec3 terminal) {
+        return view.detail(bounds, 64, 3) <= 4 && view.eye().subtract(view.site().origin).distanceToSqr(terminal) <= 64 * 64;
+    }
+
+    private static void compute(OrbitalRenderer.View view, double time, float strength, Transport transport) {
         for (var region : SurfaceRegions.COMPUTE) {
             int detail = view.detail(region.bounds(), 118, 3);
             if (detail > 4) continue;
             for (int i = 0; i < region.counts()[detail]; i++) {
                 var tile = region.surfaces().get(i);
-                if (!enabled(receipt.clusterMask(), tile.index())) continue;
-                computeTile(tile, time, strength, load, detail);
+                float opacity = transport.opacityForCluster(tile.index());
+                if (opacity > 0) computeTile(tile, time, strength, opacity, detail, transport);
             }
         }
     }
 
-    private static void computeTile(Surface tile, double time, float strength, float load, int detail) {
+    private static void computeTile(Surface tile, double time, float strength, float opacity, int detail,
+                                    Transport transport) {
         Vec3 at = tile.position();
+        float load = transport.load();
         double phase = tile.phase(), sector = tile.sector() * .137;
         double vertical = at.y * .106, column = (tile.normal().getAxis().isHorizontal()
                 ? (tile.normal().getAxis() == net.minecraft.core.Direction.Axis.X ? at.z : at.x) : at.x + at.z) * .112;
@@ -398,7 +602,9 @@ final class OrbitalInstallationEffects {
         // scan at their device cadence. The coherent envelope is gated by the actual compute receipt.
         double bank = Math.floor(at.x / 4) * .23 + Math.floor(at.z / 4) * .39 + Math.floor(at.y / 4) * .17;
         double cycle = time * (.21 + (tile.index() % 5) * .013) + tile.index() * .38197 - bank;
-        double submit = pulse(cycle, .36), execute = pulse(cycle - .21, .48), reply = pulse(cycle - .62, .34);
+        double submit = transport.dispatch() * pulse(cycle, .36);
+        double execute = transport.execution() * pulse(cycle - .21, .48);
+        double reply = transport.reply() * pulse(cycle - .62, .34);
         double width = .14 + .23 * load;
         double flow;
         int color = DATA_COLOR;
@@ -412,7 +618,7 @@ final class OrbitalInstallationEffects {
                 color = write > read ? 0xccb2ec : 0x99e7e8;
                 flow = Math.max(write, read);
             }
-            case "sync" -> flow = reply + .22 * pulse(time * .52 - vertical - sector - .21 * column, width);
+            case "sync" -> flow = reply * (1 + .22 * pulse(time * .52 - vertical - sector - .21 * column, width));
             case "switch" -> flow = submit * pulse(time * .95 + column, width) + reply * pulse(time * .95 - column, width);
             case "heat_sink" -> flow = .14 * load * pulse(time * .24 - vertical + phase, .71);
             default -> flow = .43 * pulse(time * .68 - phase, width);
@@ -421,6 +627,7 @@ final class OrbitalInstallationEffects {
         double synchronization = pulse(time * .24 - sector - at.y * .037, .18 + load * .13);
         float alpha = strength * (float) (flow * load * .83 + (warm ? 0 : .033 + synchronization * .14));
         if (alpha < .034f) return;
+        alpha *= opacity;
         if (!warm && detail <= 2 && load > 0 && flow > .16) {
             OrbitalComputeIndicators.draw(tile, color, alpha);
             return;
@@ -436,16 +643,31 @@ final class OrbitalInstallationEffects {
     }
 
     private static void capture(OrbitalEffectTopology topology, OrbitalRenderer.View view, VisualState receipt,
-                                double time, float strength) {
-        for (Path path : topology.paths(MATTER_CAPTURE_INTAKE)) {
-            int detail = view.detail(path.bounds(), 440, 42);
-            if (detail > 4 || !enabled(receipt.captureWorkingMask(), path.index())) continue;
+                                double time, float strength, int cap) {
+        var intakes = topology.paths(MATTER_CAPTURE_INTAKE);
+        int potential = 45 + Math.clamp(receipt.load(), 0, 100) / 3;
+        int requested = 0;
+        for (Path path : intakes) {
+            int detail = enabled(receipt.captureWorkingMask(), path.index()) ? view.detail(path.bounds(), 440, 42) : 5;
+            INTAKE_DETAILS[path.index()] = detail;
+            if (detail <= 4) requested += intakeCount(potential, detail);
+        }
+        int accepted = Math.min(cap, requested);
+        int before = 0;
+        for (Path path : intakes) {
+            int detail = INTAKE_DETAILS[path.index()];
+            if (detail > 4) continue;
             Vec3 axis = path.normal();
             double width = path.length();
             Vec3 u = new Vec3(axis.z, 0, -axis.x), v = new Vec3(0, 1, 0);
-            int count = Math.max(3, (45 + receipt.load() / 3) >> detail);
+            int desired = intakeCount(potential, detail);
+            // Prioritize nearer, finer routes in proportion to their visible samples.
+            // Use a prefix of each route's existing tracks so phases survive count changes.
+            int count = (before + desired) * accepted / requested - before * accepted / requested;
+            before += desired;
             for (int i = 0; i < count; i++) {
-                double phase = cycle(time * .09 + i * .61803398875 + path.index() * .163);
+                double phase = cycle(time * (.065 + .051 * Math.clamp(receipt.load() / 100d, 0, 1))
+                        + i * .61803398875 + path.index() * .163);
                 double station = (Math.pow(4, phase) - 1) / 3;
                 double distance = width * station;
                 double lane = i % 3 / 3d;
@@ -482,6 +704,10 @@ final class OrbitalInstallationEffects {
             }
             instances++;
         }
+    }
+
+    private static int intakeCount(int potential, int detail) {
+        return Math.max(3, potential >> detail);
     }
 
     private static Vec3 radial(Vec3 u, Vec3 v, double angle) {

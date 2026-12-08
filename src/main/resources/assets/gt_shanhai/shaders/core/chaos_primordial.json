@@ -1,0 +1,26 @@
+{
+  "vertex": "gt_shanhai:chaos_cosmic_volume",
+  "fragment": "gt_shanhai:chaos_primordial",
+  "blend": {"func":"add","srcrgb":"1","dstrgb":"1-srcalpha","srcalpha":"1","dstalpha":"1-srcalpha"},
+  "attributes": ["Position"],
+  "samplers": [{"name":"PocketColor"},{"name":"SceneDepth"},{"name":"CoreMedium"}],
+  "uniforms": [
+    {"name":"ClipRect","type":"float","count":4,"values":[-1,-1,1,1]},
+    {"name":"LocalToClip","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ClipToLocal","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Viewport","type":"float","count":2,"values":[1,1]},
+    {"name":"VolumeGrid","type":"float","count":4,"values":[0,0,1,1]},
+    {"name":"GridSize","type":"float","count":2,"values":[1,1]},
+    {"name":"CopyRect","type":"float","count":4,"values":[0,0,1,1]},
+    {"name":"CopyUv","type":"float","count":2,"values":[1,1]},
+    {"name":"InternalWindow","type":"float","count":4,"values":[0,0,1,1]},
+    {"name":"HasSceneDepth","type":"int","count":1,"values":[0]},
+    {"name":"PocketRadius","type":"float","count":1,"values":[22.25]},
+    {"name":"CoreAxis","type":"float","count":4,"values":[0,1,0,2.4]},
+    {"name":"CoreState","type":"float","count":4,"values":[0,0,1,1]},
+    {"name":"CoreSteps","type":"int","count":1,"values":[38]},
+    {"name":"GenesisPulse","type":"float","count":1,"values":[0]},
+    {"name":"GenesisRelease","type":"float","count":2,"values":[-100,0]},
+    {"name":"CoreLayer","type":"int","count":1,"values":[1]}
+  ]
+}

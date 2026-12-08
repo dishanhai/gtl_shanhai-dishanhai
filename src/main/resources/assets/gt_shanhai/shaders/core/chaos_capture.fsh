@@ -75,7 +75,8 @@ void main() {
     int steps = int(clamp(ceil(chord * .72), 6.0, Activity.w));
     float dt = chord / float(steps);
     float densityIntegral = 0.0, transmission = 1.0;
-    vec3 sum = vec3(0.0);
+    vec3 scattered = vec3(0.0);
+    vec3 filament = vec3(0.0);
     float turn = clockPhase(.055);
     vec2 spin = vec2(cos(turn), sin(turn));
     float clock = clockPhase(.09);
@@ -127,7 +128,9 @@ void main() {
         vec3 color = mix(vec3(.24, .32, .49), vec3(.64, .70, .80), min(1.0, 1.4 * primary + 1.35 * fine));
         color = mix(color, vec3(.69, .52, .36), compression * (.26 + .27 * Activity.z));
         float integral = extinction < .001 ? 1.0 : (1.0 - remaining) / extinction;
-        sum += transmission * integral * Activity.y * dt * density * color * (.024 + .017 * primary);
+        vec3 radiance = transmission * integral * Activity.y * dt * density * color;
+        scattered += radiance * .024;
+        filament += radiance * (.017 * primary);
         transmission *= remaining;
         densityIntegral += density * dt;
         if (transmission < .04) break;
@@ -135,5 +138,11 @@ void main() {
     if (Diagnostic != 0) {
         float density = 1.0 - exp(-.28 * densityIntegral);
         fragColor = vec4(vec3(density), density);
-    } else fragColor = vec4(chaosEmission(sum, LinearTarget), 1.0 - transmission);
+    } else {
+        float opacity = 1.0 - transmission;
+        // Composite the attenuating body in the display target and keep the emitting filaments additive.
+        vec3 color = LinearTarget != 0 ? scattered + filament
+                : opacity * chaosEmission(scattered / max(opacity, 1e-6), 0) + chaosEmission(filament, 0);
+        fragColor = vec4(color, opacity);
+    }
 }

@@ -14,15 +14,47 @@ final class OrbitalCosmicScene {
     static final int LAYERS = 96, COLUMNS = 12, ROWS = LAYERS / COLUMNS;
     static final int BRICKS = LAYERS / 4, BRICK_COLUMNS = 4;
     private static final float TAU = (float) (2 * Math.PI);
-    private static final int[] PALETTE = {0xc3d5ff, 0xe4eaff, 0xffedcd, 0xd2c6b3, 0x95b0d9, 0x957b74};
+    private static final int[] PALETTE = {0xc3d5ff, 0xe4eaff, 0xffedcd, 0xd2c6b3, 0x95b0d9, 0x957b74,
+            0x75b8ed, 0x889be8, 0xeeb87d, 0xd88bb6, 0xa58bdf, 0xde795b};
 
-    enum Morphology { SPIRAL, BARRED, ELLIPTICAL, LENTICULAR, IRREGULAR, INTERACTING, MULTI_ARM, FLOCCULENT }
+    enum Morphology {
+        SPIRAL(0), BARRED(1), ELLIPTICAL(2), LENTICULAR(3), IRREGULAR(4), INTERACTING(5), MULTI_ARM(6), FLOCCULENT(7),
+        TIGHT_SPIRAL(8), LOOSE_SPIRAL(9), DWARF(10), RING(11), MERGER(12), STARBURST(13), ACTIVE_NUCLEUS(14),
+        BLACK_HOLE(15), SUPERMASSIVE_BLACK_HOLE(16), QUASAR(17), PULSAR(18), SUPERNOVA_REMNANT(19), PLANETARY_NEBULA(20);
+
+        final int shaderId;
+
+        Morphology(int shaderId) { this.shaderId = shaderId; }
+
+        boolean isGalaxy() { return shaderId <= ACTIVE_NUCLEUS.shaderId; }
+    }
+
+    private static final Morphology[] ANCHOR_PROFILES = {Morphology.SPIRAL, Morphology.BARRED, Morphology.ELLIPTICAL,
+            Morphology.LENTICULAR, Morphology.IRREGULAR, Morphology.INTERACTING, Morphology.MULTI_ARM, Morphology.FLOCCULENT};
 
     record Galaxy(Vector3f center, Quaternionf orientation, Vector3f axis, Morphology type, float radius,
                   float thickness, int arms, float winding, float luminosity, float dust, float density,
-                  int color, float angularSpeed, float disturbance) {}
+                  int color, float angularSpeed, float disturbance) implements OrbitalCelestialBody {
+        @Override public Family family() {
+            return switch (type) {
+                case BLACK_HOLE, SUPERMASSIVE_BLACK_HOLE, QUASAR -> Family.OPTICAL;
+                case PULSAR -> Family.STELLAR;
+                case SUPERNOVA_REMNANT, PLANETARY_NEBULA -> Family.VOLUME;
+                default -> Family.GALACTIC;
+            };
+        }
+    }
 
-    record Point(Vector3f position, int color, float opacity, float size, int galaxy, int tier) {}
+    record Point(Vector3f position, int color, float opacity, float size, int galaxy, int tier, boolean clustered)
+            implements OrbitalCelestialBody {
+        @Override public Family family() { return Family.POINT_PROXY; }
+        @Override public Vector3f center() { return position; }
+        @Override public float radius() { return .5f * size; }
+
+        Point(Vector3f position, int color, float opacity, float size, int galaxy, int tier) {
+            this(position, color, opacity, size, galaxy, tier, false);
+        }
+    }
 
     record Filament(Vector3f start, Vector3f end, Vector3f bend, Vector3f secondary, float width) {
         Vector3f at(float t) {
@@ -46,16 +78,20 @@ final class OrbitalCosmicScene {
             float along = longitudinal + t * span;
             float size = width * (.94f + .16f * sin(along * 11.3f));
             float axisDistance = (ex * ex + ey * ey + ez * ez) / (size * size);
-            if (axisDistance >= 1.65f) return 0;
-            // A broad faint skirt surrounds two uneven ridges. World-space offsets prevent
-            // the ridges from changing frame at each polyline joint.
+            float envelopeRadiusSquared = envelopeRadiusSquared();
+            if (axisDistance >= envelopeRadiusSquared) return 0;
+            // Main bridges carry a wider, diffuse envelope around the two material ridges.
+            // World-space offsets keep the ridges coherent over adjacent polyline segments.
             float bx = .32f * sin(along * 8f), by = .31f * cos(along * 8f), bz = .24f * sin(along * 5f);
             ex /= size; ey /= size; ez /= size;
             float a = clamp(1 - 2.45f * ((ex-bx)*(ex-bx) + (ey-by)*(ey-by) + (ez-bz)*(ez-bz)));
             float b = clamp(1 - 4.4f * ((ex+bx)*(ex+bx) + (ey+by)*(ey+by) + (ez+bz)*(ez+bz)));
-            return strength * (.15f * ease(clamp(1 - .72f * axisDistance)) + .85f * ease(a) + .47f * ease(b))
+            float envelope = .34f * ease(clamp(1 - axisDistance / envelopeRadiusSquared));
+            return strength * (envelope + .85f * ease(a) + .47f * ease(b))
                     * (.69f + .21f * sin(along * 19.1f) + .10f * cos(along * 37.7f));
         }
+
+        private float envelopeRadiusSquared() { return width >= .74f ? 3.4f : 2.25f; }
     }
 
     record Cloud(Vector3f center, Vector3f size, float density) {
@@ -77,13 +113,22 @@ final class OrbitalCosmicScene {
     }
 
     final List<Galaxy> galaxies;
+    final OrbitalUniverseProfile profile;
+    final OrbitalMacroField macroField;
     final List<Filament> network;
     final List<Cloud> voidRegions;
     final List<Vector3f> clusterCenters;
+    final List<OrbitalStarClusters.Cluster> stellarClusters;
+    final List<OrbitalNebulae.Nebula> nebulae;
     final Point[] stars;
     final Point[] web;
     final byte[] atlas;
+    final byte[] nebulaAtlas;
     final byte[] occupied;
+    final byte[] primaryMatterAtlas;
+    final byte[] primaryNebulaAtlas;
+    final byte[] primaryOccupied;
+    final int primaryNebulaCount;
     final int clusters, branches, primaryCount;
     final long generationNanos;
 
@@ -96,43 +141,45 @@ final class OrbitalCosmicScene {
         var walls = new ArrayList<Wall>();
         var inventory = new ArrayList<Galaxy>();
         var stream = new ArrayList<Point>();
-        var roots = new ArrayList<Vector3f>();
         var groups = new ArrayList<Vector3f>();
-        var rotation = orientation(random);
-        var voids = new ArrayList<Cloud>();
-        int groupCount = 8;
+        profile = OrbitalUniverseProfile.fromSeed(seed);
+        macroField = new OrbitalMacroField(seed, profile);
+        float constellationScale = profile.clusterScale();
+        float objectScale = profile.scaleMapping();
+        float filamentScale = profile.filamentDensity();
+        float formation = profile.galaxyFormation();
+        var roots = macroField.roots();
+        var voids = macroField.voids();
+        int groupCount = roots.size();
         int clustersPerRoot = 4;
-        for (int i = 0; i < 5; i++) {
-            var center = direction(random).mul(RADIUS * between(random, .29f, .75f));
-            voids.add(new Cloud(center, new Vector3f(between(random, 4f, 8f),
-                    between(random, 4f, 8f), between(random, 4f, 8f)), 1));
-        }
         for (int i = 0; i < groupCount; i++) {
-            float y = 1 - (2 * i + 1f) / groupCount;
-            float angle = i * 2.399963f + between(random, -.35f, .35f);
-            float radial = (float) Math.sqrt(1 - y * y);
-            var axis = rotation.transform(new Vector3f(radial * cos(angle), y, radial * sin(angle)));
-            var root = new Vector3f(axis).mul(RADIUS * (i == 3 ? shell(random, .13f, .24f)
-                    : i == 6 ? shell(random, .38f, .52f) : shell(random, .63f, .82f)));
-            roots.add(root);
-            inventory.add(galaxy(random, root, Morphology.values()[i], between(random, 1.9f, 3.05f)));
+            var root = roots.get(i);
+            var axis = new Vector3f(root).normalize();
+            float luminosity = i == 0 ? 1 : lerp(.44f, .91f, ease(root.length() / RADIUS));
+            float focusRadius = between(random, 1.9f, 3.05f) * lerp(1, objectScale, .52f);
+            inventory.add(galaxy(random, root, ANCHOR_PROFILES[i], focusRadius, luminosity));
             for (int cluster = 0; cluster < clustersPerRoot; cluster++) {
                 float inner = switch (cluster) { case 0 -> .82f; case 1 -> .68f; case 2 -> .52f; default -> .29f; };
-                Vector3f at = clusterPosition(random, axis, groups, voids, inner, inner + .13f);
+                Vector3f at = clusterPosition(random, axis, groups, macroField, inner, inner + .13f);
                 groups.add(at);
                 var groupAxis = direction(random);
+                float richness = macroField.richness(at.x, at.y, at.z);
                 clouds.add(new Cloud(at, new Vector3f(between(random, .8f, 1.9f),
-                        between(random, .55f, 1.35f), between(random, .95f, 1.85f)), between(random, .20f, .42f)));
-                network.add(link(random, root, at, filaments, stream, between(random, .49f, .73f), .78f, 10));
-                int members = random.nextInt(3, 6);
+                        between(random, .55f, 1.35f), between(random, .95f, 1.85f)).mul(constellationScale),
+                        lerp(.21f, .47f, richness) * profile.matterDensity()));
+                network.add(link(random, root, at, filaments, stream, lerp(.50f, .81f, richness), .78f * filamentScale, 10));
+                int members = 2 + Math.round(4 * richness * formation) + random.nextInt(2);
                 for (int member = 0; member < members; member++) {
                     var center = new Vector3f(at);
-                    if (member > 0) center.fma(between(random, .45f, 1.83f), direction(random))
+                    if (member > 0) center.fma(between(random, .45f, 1.83f) * constellationScale, direction(random))
                             .fma(between(random, -.6f, .6f), groupAxis);
                     constrain(center, .955f);
-                    Morphology type = Morphology.values()[random.nextInt(Morphology.values().length)];
-                    inventory.add(galaxy(random, center, type, member == 0
-                            ? between(random, .85f, 1.64f) : .30f + .48f * (float) Math.pow(random.nextDouble(), 1.65)));
+                    float occupancy = macroField.voidWeight(center.x, center.y, center.z);
+                    if (occupancy < .55f) center.lerp(at, (.55f - occupancy) / .55f);
+                    Morphology type = ANCHOR_PROFILES[random.nextInt(ANCHOR_PROFILES.length)];
+                    float radius = member == 0 ? between(random, .85f, 1.64f)
+                            : .27f + .44f * (float) Math.pow(random.nextDouble(), 2.45);
+                    inventory.add(galaxy(random, center, type, radius * objectScale));
                 }
             }
         }
@@ -140,22 +187,24 @@ final class OrbitalCosmicScene {
             Vector3f a = roots.get(i);
             Vector3f outer = groups.get(i * clustersPerRoot);
             Vector3f b = groups.get(((i + 3) % groupCount) * clustersPerRoot + 1);
-            network.add(link(random, outer, b, filaments, stream, .76f, .90f, 25));
-            Vector3f spur = new Vector3f(outer).fma(between(random, 2, 4), direction(random));
+            network.add(link(random, outer, b, filaments, stream, .76f, .90f * filamentScale, 25));
+            Vector3f spur = new Vector3f(outer).fma(between(random, 2, 4) * constellationScale, direction(random));
             constrain(spur, .94f);
-            network.add(link(random, outer, spur, filaments, stream, .37f, .58f, 7));
+            network.add(link(random, outer, spur, filaments, stream, .37f, .58f * filamentScale, 7));
             Vector3f normal = new Vector3f(b).sub(a).cross(new Vector3f(outer).sub(a)).normalize();
             var wallCenter = new Vector3f(outer).lerp(b, .32f);
-            walls.add(new Wall(wallCenter, normal, between(random, 3.6f, 5.8f), between(random, .43f, .77f)));
+            walls.add(new Wall(wallCenter, normal, between(random, 3.6f, 5.8f) * constellationScale,
+                    between(random, .43f, .77f)));
             for (int j = 0; j < 2; j++) {
                 var center = new Vector3f(wallCenter).add(direction(random).mul(between(random, 1.2f, 4.2f)));
                 float height = new Vector3f(center).sub(wallCenter).dot(normal);
                 center.fma(-height * .91f, normal);
                 constrain(center, .94f);
-                inventory.add(galaxy(random, center, Morphology.values()[(i + j + 2) % groupCount], between(random, .37f, .81f)));
+                inventory.add(galaxy(random, center, ANCHOR_PROFILES[(i + j + 2) % groupCount],
+                        between(random, .37f, .81f) * objectScale));
             }
             var isolated = direction(random).mul(RADIUS * shell(random, .79f, .95f));
-            inventory.add(galaxy(random, isolated, Morphology.values()[i], between(random, .47f, .85f)));
+            inventory.add(galaxy(random, isolated, ANCHOR_PROFILES[i], between(random, .47f, .85f) * objectScale));
         }
         // Cross-links connect outer groups to adjacent sheets and leave the interstices empty.
         for (int i = 0; i < groups.size(); i++) {
@@ -164,7 +213,7 @@ final class OrbitalCosmicScene {
             if (neighbor < i && closest(groups.get(neighbor), groups, neighbor) == i) continue;
             Vector3f b = groups.get(neighbor);
             if (a.distanceSquared(b) > 2.7f * 2.7f) {
-                network.add(link(random, a, b, filaments, stream, between(random, .36f, .48f), .58f, 7));
+                network.add(link(random, a, b, filaments, stream, between(random, .36f, .48f), .58f * filamentScale, 7));
             }
         }
         clusters = groups.size();
@@ -173,27 +222,31 @@ final class OrbitalCosmicScene {
         voidRegions = List.copyOf(voids);
         clusterCenters = List.copyOf(groups);
         primaryCount = inventory.size();
-        // Keep V3's eight focus galaxies and the skeleton that places the existing groups.
-        // Populate the outskirts and walls with a separate random stream so their density
-        // does not change the major galaxies or the filament connections for this seed.
+        atlas = volume(seed, filaments.toArray(Segment[]::new), clouds.toArray(Cloud[]::new),
+                walls.toArray(Wall[]::new), macroField, profile);
+        // Populate the sheets and cluster links around the major galaxies with a separate stream.
         var smaller = random.split();
+        int companions = Math.round(24 * formation);
         for (int i = 0; i < groups.size(); i++) {
             Vector3f group = groups.get(i);
-            for (int j = 0; j < 24; j++) {
-                Vector3f p = new Vector3f(group).fma(between(smaller, 1.2f, 5.2f), direction(smaller));
+            float spread = lerp(.36f, 1, ease(clamp((group.length() / RADIUS - .29f) / .42f)));
+            for (int j = 0; j < companions; j++) {
+                var p = new Vector3f(group).fma(between(smaller, 1.2f, 5.2f) * spread * constellationScale, direction(smaller));
                 if (j >= 2 && (j & 1) == 0) {
                     var wall = walls.get(i / clustersPerRoot);
                     p.lerp(wall.center, between(smaller, .15f, .75f));
                     p.fma(-new Vector3f(p).sub(wall.center).dot(wall.normal) * .88f, wall.normal);
                 }
                 if (j % 4 == 1) {
-                    p.normalize(RADIUS * shell(smaller, .77f, .965f));
+                    // The first links are recorded in the same order as their clusters.
+                    var bridge = network.get(i);
+                    p.lerp(bridge.at(between(smaller, .08f, .76f)), .83f);
                 }
                 if (p.lengthSquared() >= RADIUS * RADIUS * .97f
-                        || smaller.nextFloat() > voidWindow(voids, p.x, p.y, p.z)) continue;
+                        || smaller.nextFloat() > macroField.voidWeight(p.x, p.y, p.z)) continue;
                 float radius = j == 0 ? between(smaller, .48f, .93f)
                         : .026f * (float) Math.pow(12, smaller.nextDouble());
-                inventory.add(galaxy(smaller, p, Morphology.values()[smaller.nextInt(groupCount)], radius));
+                inventory.add(satellite(smaller, p, radius * objectScale));
             }
         }
         // Superclusters have sheets, sparsely populated bridges and crowded junctions.
@@ -205,44 +258,64 @@ final class OrbitalCosmicScene {
                 float t = (k + between(bridgeRandom, .16f, .84f)) / knots;
                 Vector3f center = filament.at(t);
                 float scatter = filament.width * between(bridgeRandom, .38f, 1.4f);
-                int satellites = bridgeRandom.nextInt(2, 6);
+                int satellites = Math.round(bridgeRandom.nextInt(2, 6) * formation);
                 for (int j = 0; j < satellites; j++) {
                     Vector3f p = new Vector3f(center).fma(scatter * shell(bridgeRandom, 0, 1), direction(bridgeRandom));
                     if (p.lengthSquared() > RADIUS * RADIUS * .94f
-                            || bridgeRandom.nextFloat() > voidWindow(voids, p.x, p.y, p.z)) continue;
+                            || bridgeRandom.nextFloat() > macroField.voidWeight(p.x, p.y, p.z)) continue;
                     float radius = .022f * (float) Math.pow(8.0, bridgeRandom.nextDouble());
-                    inventory.add(galaxy(bridgeRandom, p, Morphology.values()[bridgeRandom.nextInt(groupCount)], radius));
+                    inventory.add(satellite(bridgeRandom, p, radius * objectScale));
                 }
             }
         }
+        OrbitalGalaxyCatalog.populate(seed, inventory, primaryCount, macroField, profile);
+        inventory.addAll(OrbitalRareBodies.generate(seed, inventory, primaryCount, profile, macroField));
         galaxies = List.copyOf(inventory);
         var points = new ArrayList<Point>();
-        for (int i = 0; i < primaryCount; i++) stars(random, galaxies.get(i), i, points);
-        // Real 3-D aggregates behind and between the local structures. These have
-        // world-space positions and move with the same camera and depth test as stars.
-        for (int i = 0; i < 12288; i++) {
-            var p = direction(smaller).mul(RADIUS * shell(smaller, .54f, .992f));
-            if (smaller.nextFloat() > .74f * voidWindow(voids, p.x, p.y, p.z)) continue;
-            float size = .022f * (float) Math.pow(4.5, smaller.nextDouble());
-            points.add(new Point(p, PALETTE[i % 5], between(smaller, .12f, .29f), size, -1, 1 + i % 4));
+        for (int i = 0; i < primaryCount; i++) stars(random, galaxies.get(i), i, points, profile.temperature());
+        stellarClusters = OrbitalStarClusters.populate(seed, galaxies, primaryCount, points);
+        // Sample nearer space, the cluster depths, and the distant envelope with the same point budget.
+        // Low-frequency density variation keeps the unresolved field coherent during a camera move.
+        long backgroundSeed = seed ^ 0x721fc530591e2eabL;
+        for (int i = 0; i < 11648; i++) {
+            float layer = smaller.nextFloat();
+            boolean near = layer < .16f, distant = layer >= .51f;
+            float inner = near ? .20f : distant ? .66f : .40f;
+            float outer = near ? .54f : distant ? .992f : .77f;
+            var p = direction(smaller).mul(RADIUS * shell(smaller, inner, outer));
+            float density = (.57f + .32f * noise(backgroundSeed, p.x * .115f, p.y * .115f, p.z * .115f))
+                    * profile.matterDensity();
+            float richness = macroField.richness(p.x, p.y, p.z);
+            if (smaller.nextFloat() > density * lerp(.77f, 1.14f, richness) * macroField.voidWeight(p.x, p.y, p.z)) continue;
+            float size = (near ? .013f : .020f) * (float) Math.pow(3.7, smaller.nextDouble());
+            float opacity = between(smaller, .10f, .25f) * (near ? .72f : distant ? .84f : 1);
+            int tier = i % 31 == 0 ? 0 : 1 + i % 4;
+            points.add(new Point(p, macroField.stellarColor(p, PALETTE[i % 5]), opacity, size, -1, tier));
         }
         stars = ordered(points);
+        stream.removeIf(point -> macroField.voidWeight(point.position.x, point.position.y, point.position.z) < .24f);
         web = ordered(stream);
-        atlas = volume(seed, filaments.toArray(Segment[]::new), clouds.toArray(Cloud[]::new),
-                walls.toArray(Wall[]::new), voids);
+        var nebulaField = OrbitalNebulae.generate(seed, galaxies, primaryCount, this.network, atlas, macroField, profile);
+        nebulae = nebulaField.bodies();
+        nebulaAtlas = nebulaField.atlas();
         occupied = occupancy(atlas);
+        primaryMatterAtlas = nebulaField.primaryMatterAtlas();
+        primaryNebulaAtlas = nebulaField.primaryNebulaAtlas();
+        primaryOccupied = primaryMatterAtlas == atlas ? occupied : occupancy(primaryMatterAtlas);
+        primaryNebulaCount = nebulaField.primaryNebulaCount();
         generationNanos = System.nanoTime() - started;
     }
 
     private static Vector3f clusterPosition(SplittableRandom random, Vector3f axis,
-                                            List<Vector3f> existing, List<Cloud> voids, float inner, float outer) {
+                                            List<Vector3f> existing, OrbitalMacroField macro, float inner, float outer) {
         Vector3f best = new Vector3f();
         float bestWeight = -1;
         for (int attempt = 0; attempt < 18; attempt++) {
             var candidate = direction(random).fma(between(random, 1.7f, 2.7f), axis)
                     .normalize(RADIUS * shell(random, inner, outer));
             float spacing = existing.isEmpty() ? 1 : clamp(candidate.distanceSquared(existing.get(closest(candidate, existing, -1))) / 18f);
-            float weight = spacing * voidWindow(voids, candidate.x, candidate.y, candidate.z);
+            float weight = spacing * macro.voidWeight(candidate.x, candidate.y, candidate.z)
+                    * lerp(.71f, 1, macro.richness(candidate.x, candidate.y, candidate.z));
             if (weight >= .97f) return candidate;
             if (weight > bestWeight) {
                 best = candidate;
@@ -275,7 +348,21 @@ final class OrbitalCosmicScene {
         return points.toArray(Point[]::new);
     }
 
+    private Galaxy satellite(SplittableRandom random, Vector3f center, float radius) {
+        int at = atlasIndex(voxel(center.x), voxel(center.y), voxel(center.z));
+        int matter = Byte.toUnsignedInt(atlas[at]) + Byte.toUnsignedInt(atlas[at + 1]) + Byte.toUnsignedInt(atlas[at + 3]);
+        float luminosity = luminosityByRadius(radius) * lerp(.44f, 1, clamp(matter / 95f));
+        return galaxy(random, center, ANCHOR_PROFILES[random.nextInt(ANCHOR_PROFILES.length)], radius, luminosity);
+    }
+
     private static Galaxy galaxy(SplittableRandom random, Vector3f center, Morphology type, float radius) {
+        return galaxy(random, center, type, radius, luminosityByRadius(radius));
+    }
+
+    private static float luminosityByRadius(float radius) { return lerp(.16f, 1, ease(clamp((radius - .20f) / 1.42f))); }
+
+    private static Galaxy galaxy(SplittableRandom random, Vector3f center, Morphology type, float radius,
+                                 float luminosity) {
         var orientation = orientation(random);
         float thickness = switch (type) {
             case ELLIPTICAL -> between(random, .42f, .71f);
@@ -285,14 +372,16 @@ final class OrbitalCosmicScene {
         };
         return new Galaxy(center, orientation, orientation.transform(new Vector3f(0, 1, 0)), type,
                 radius, thickness, type == Morphology.SPIRAL ? 2 : random.nextInt(3, 6), between(random, 1.45f, 3.65f),
-                between(random, .56f, 1.0f), between(random, .28f, .74f), between(random, .7f, 1.2f),
-                random.nextInt(PALETTE.length - 1), between(random, .009f, .039f) * (random.nextBoolean() ? -1 : 1),
+                luminosity * between(random, .56f, 1.0f), between(random, .28f, .74f), between(random, .7f, 1.2f),
+                palette(random.nextInt(5)), between(random, .009f, .039f) * (random.nextBoolean() ? -1 : 1),
                 between(random, .13f, .32f));
     }
 
-    private static void stars(SplittableRandom random, Galaxy galaxy, int id, ArrayList<Point> points) {
+    private static void stars(SplittableRandom random, Galaxy galaxy, int id, ArrayList<Point> points, float temperature) {
         boolean focus = galaxy.radius > 1.8f;
         int count = Math.round((focus ? 760 + 460 * galaxy.radius : 7 + 25 * galaxy.radius) * galaxy.density);
+        float phase = -id * 2.399963f;
+        float materialSin = sin(phase), materialCos = cos(phase);
         for (int i = 0; i < count; i++) {
             float radius = (float) Math.pow(random.nextDouble(), focus ? .81 : 1.62);
             float theta = between(random, 0, TAU);
@@ -300,16 +389,19 @@ final class OrbitalCosmicScene {
             float x, z;
             boolean lane = false;
             switch (galaxy.type) {
-                case SPIRAL, MULTI_ARM, FLOCCULENT, BARRED, INTERACTING -> {
+                case SPIRAL, MULTI_ARM, FLOCCULENT, BARRED, INTERACTING, TIGHT_SPIRAL, LOOSE_SPIRAL,
+                        STARBURST, ACTIVE_NUCLEUS -> {
                     if (galaxy.type == Morphology.BARRED && i % 6 == 0) {
-                        x = triangular(random) * .51f;
-                        z = triangular(random) * .105f;
+                        float along = triangular(random) * .51f, across = triangular(random) * .105f;
+                        x = along * materialCos - across * materialSin;
+                        z = along * materialSin + across * materialCos;
                     } else {
                         float local = triangular(random);
                         lane = local > .25f && local < .59f && radius > .21f;
+                        if (galaxy.type == Morphology.STARBURST && i % 3 == 0) radius = .24f + radius * .39f;
                         theta = (i % galaxy.arms) * TAU / galaxy.arms
                                 + galaxy.winding * (float) Math.log1p(3 * radius)
-                                - id * 2.399963f + local * (galaxy.type == Morphology.FLOCCULENT ? 2.3f : 1.17f);
+                                + phase + local * (galaxy.type == Morphology.FLOCCULENT ? 2.3f : 1.17f);
                         x = radius * cos(theta);
                         z = radius * sin(theta);
                         if (galaxy.type == Morphology.INTERACTING) {
@@ -331,27 +423,67 @@ final class OrbitalCosmicScene {
                     y += triangular(random) * .22f * (1 - radius) * (1 - radius);
                     lane = rim > .5f && rim < .58f;
                 }
-                case IRREGULAR -> {
-                    x = radius * cos(theta) + .26f * cos(i % 3 * 2.399963f);
-                    z = radius * sin(theta) + .32f * sin(i % 3 * 2.399963f);
+                case IRREGULAR, DWARF -> {
+                    float clump = galaxy.type == Morphology.DWARF ? .12f : .28f;
+                    x = radius * cos(theta) + clump * cos(i % 3 * 2.399963f);
+                    z = radius * sin(theta) + clump * sin(i % 3 * 2.399963f);
                     y += .12f * sin(theta * 3) * radius;
+                }
+                case RING -> {
+                    radius = .72f + .12f * triangular(random);
+                    x = radius * cos(theta);
+                    z = radius * sin(theta);
+                    y *= .65f;
+                }
+                case MERGER -> {
+                    boolean first = (i & 1) == 0;
+                    float spread = .12f + .22f * radius;
+                    float along = (first ? -.40f : .46f) + cos(theta) * spread;
+                    float across = (first ? .20f : -.24f) + sin(theta) * spread;
+                    if (i % 7 == 0) {
+                        float tail = (first ? 1 : -1) * (.24f + radius * .56f);
+                        along += tail;
+                        across += tail * (.56f + radius * .82f);
+                    }
+                    x = along * materialCos - across * materialSin;
+                    z = along * materialSin + across * materialCos;
+                    y += first ? .10f : -.09f;
                 }
                 default -> throw new IllegalStateException();
             }
             boolean nucleus = i == 0;
-            var p = nucleus ? direction(random).mul(.035f * i)
-                    : galaxy.orientation.transform(new Vector3f(x, y, z)).mul(galaxy.radius);
+            boolean halo = !nucleus && galaxy.type != Morphology.RING && i % 23 == 0;
+            var local = nucleus ? new Vector3f() : halo ? direction(random).mul(.45f + radius * .62f, .22f, .95f)
+                    : new Vector3f(x, y, z);
+            var p = galaxy.orientation.transform(local).mul(galaxy.radius);
             p.add(galaxy.center);
-            float opacity = galaxy.luminosity * (nucleus ? .38f : between(random, .16f, .65f));
+            float opacity = galaxy.luminosity * (nucleus ? .29f : halo ? .22f : between(random, .13f, .56f));
             if (lane) opacity *= 1 - galaxy.dust;
-            int color = nucleus ? 0xffedcd : PALETTE[lane ? 5 : i % 5 == 0 ? random.nextInt(5) : galaxy.color];
-            float diameter = galaxy.radius * (nucleus ? .075f : focus
+            int color = stellarColor(galaxy, random, radius, nucleus, lane, halo, temperature);
+            float diameter = galaxy.radius * (nucleus ? .047f : focus
                     ? between(random, .0038f, .014f) : between(random, .014f, .044f));
             if (p.lengthSquared() < RADIUS * RADIUS * .935f) {
                 int tier = nucleus ? 0 : i % 19 == 0 ? 1 : 2 + i % 3;
                 points.add(new Point(p, color, opacity, diameter, id, tier));
             }
         }
+    }
+
+    private static int stellarColor(Galaxy galaxy, SplittableRandom random, float radius, boolean nucleus,
+                                    boolean dustLane, boolean halo, float temperature) {
+        if (nucleus) return galaxy.type == Morphology.ACTIVE_NUCLEUS ? 0xcce7ff : 0xffdba8;
+        if (dustLane) return PALETTE[5];
+        float young = switch (galaxy.type) {
+            case ELLIPTICAL, LENTICULAR -> .08f;
+            case RING, STARBURST, INTERACTING, MERGER -> .71f;
+            case DWARF, IRREGULAR -> .52f;
+            default -> .45f;
+        };
+        if (!halo && random.nextFloat() < clamp(young - .24f * temperature) * ease(radius)) {
+            return PALETTE[random.nextBoolean() ? 6 : 7];
+        }
+        if (halo || random.nextFloat() < .46f + .17f * temperature) return random.nextBoolean() ? 0xffca8b : 0xe6b7a4;
+        return galaxy.color;
     }
 
     private static Filament link(SplittableRandom random, Vector3f start, Vector3f end, List<Segment> segments,
@@ -385,7 +517,8 @@ final class OrbitalCosmicScene {
         return new Vector3f(start).lerp(end, t).fma(sin(t * (TAU / 2)), bend).fma(sin(t * TAU), secondary);
     }
 
-    private static byte[] volume(long seed, Segment[] filaments, Cloud[] clouds, Wall[] walls, List<Cloud> voids) {
+    private static byte[] volume(long seed, Segment[] filaments, Cloud[] clouds, Wall[] walls, OrbitalMacroField macro,
+                                 OrbitalUniverseProfile profile) {
         byte[] result = new byte[LAYERS * LAYERS * LAYERS * 4];
         float[] strands = rasterize(seed, filaments);
         for (int z = 0; z < LAYERS; z++) {
@@ -401,32 +534,26 @@ final class OrbitalCosmicScene {
                     if (filament + nebula + wall < .004f) continue;
                     float broad = noise(seed, px * .16f, py * .16f, pz * .16f);
                     float small = noise(seed ^ 0x8a5cd789635d2dffL, px * .91f, py * .91f, pz * .91f);
-                    float window = ease(clamp((RADIUS - r) / .95f)) * voidWindow(voids, px, py, pz);
+                    float window = ease(clamp((RADIUS - r) / .95f)) * macro.voidWeight(px, py, pz);
+                    float rim = macro.voidRim(px, py, pz);
                     int offset = atlasIndex(x, y, z);
-                    result[offset] = channel(window * filament * (.43f + .64f * small + .20f * nebula));
-                    result[offset + 1] = channel(window * nebula * (.12f + .40f * broad) * (.28f + .72f * small));
-                    result[offset + 2] = channel(window * (filament * .19f + wall * .32f) * (1 - small));
-                    result[offset + 3] = channel(window * wall * (.06f + .27f * broad) * (.31f + .69f * small));
+                    float gas = Math.max(nebula * (.20f + .54f * broad) * (.43f + .57f * small),
+                            .31f * (float) Math.sqrt(filament) * (.61f + .39f * broad) + .09f * wall);
+                    result[offset] = channel(window * filament * (.44f + .53f * small + .15f * nebula + .26f * rim));
+                    result[offset + 1] = channel(window * gas * profile.matterDensity());
+                    result[offset + 2] = channel(window * (filament * .19f + wall * .32f) * (1 - small) * profile.dustDensity());
+                    result[offset + 3] = channel(window * wall * (.11f + .38f * broad + .19f * rim) * (.48f + .52f * small)
+                            * profile.matterDensity());
                 }
             }
         }
         return result;
     }
 
-    private static float voidWindow(List<Cloud> voids, float x, float y, float z) {
-        float mask = 1;
-        float px = x + .8f * sin(z * .4f), py = y + .7f * cos(x * .53f);
-        for (int i = 0; i < voids.size(); i++) {
-            float warped = voids.get(i).sample(px, py, z);
-            mask = Math.min(mask, 1 - ease(clamp(warped * 1.55f)));
-        }
-        return mask;
-    }
-
     private static float[] rasterize(long seed, Segment[] filaments) {
         float[] density = new float[LAYERS * LAYERS * LAYERS];
         for (Segment segment : filaments) {
-            float pad = 1.45f * segment.width + .25f;
+            float pad = 1.1f * segment.width * (float) Math.sqrt(segment.envelopeRadiusSquared()) + .42f;
             int minX = voxel(Math.min(segment.x, segment.x + segment.dx) - pad);
             int minY = voxel(Math.min(segment.y, segment.y + segment.dy) - pad);
             int minZ = voxel(Math.min(segment.z, segment.z + segment.dz) - pad);
@@ -439,7 +566,9 @@ final class OrbitalCosmicScene {
                         float px = grid(x), py = grid(y), pz = grid(z);
                         float warp = .45f * (noise(seed, px * .16f, py * .16f, pz * .16f) - .5f);
                         int index = (z * LAYERS + y) * LAYERS + x;
-                        density[index] = Math.max(density[index], segment.density(px + warp, py - warp, pz + warp * .8f));
+                        float sample = segment.density(px + warp, py - warp, pz + warp * .8f);
+                        float strongest = Math.max(density[index], sample);
+                        density[index] = strongest + .20f * Math.min(density[index], sample) * (1 - strongest);
                     }
                 }
             }
@@ -480,10 +609,10 @@ final class OrbitalCosmicScene {
         return ((z / COLUMNS * LAYERS + y) * (LAYERS * COLUMNS) + z % COLUMNS * LAYERS + x) * 4;
     }
 
-    private static float grid(int index) { return (2 * index / (LAYERS - 1f) - 1) * RADIUS; }
+    static float grid(int index) { return (2 * index / (LAYERS - 1f) - 1) * RADIUS; }
     private static byte channel(float value) { return (byte) Math.round(clamp(value) * 255); }
 
-    private static float noise(long seed, float x, float y, float z) {
+    static float noise(long seed, float x, float y, float z) {
         int ix = (int) Math.floor(x), iy = (int) Math.floor(y), iz = (int) Math.floor(z);
         float fx = ease(x - ix), fy = ease(y - iy), fz = ease(z - iz);
         float a = lerp(lerp(hash(seed, ix, iy, iz), hash(seed, ix + 1, iy, iz), fx),

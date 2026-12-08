@@ -1,0 +1,24 @@
+{
+  "vertex":"gt_shanhai:chaos_cosmic_volume","fragment":"gt_shanhai:chaos_compact",
+  "blend":{"func":"add","srcrgb":"1","dstrgb":"1-srcalpha","srcalpha":"1","dstalpha":"1-srcalpha"},
+  "attributes":["Position"],"samplers":[{"name":"SceneDepth"},{"name":"PocketColor"}],
+  "uniforms":[
+    {"name":"ClipRect","type":"float","count":4,"values":[-1,-1,1,1]},
+    {"name":"LocalToClip","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ClipToLocal","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Viewport","type":"float","count":2,"values":[1,1]},
+    {"name":"CopyRect","type":"float","count":4,"values":[0,0,1,1]},
+    {"name":"CopyUv","type":"float","count":2,"values":[1,1]},
+    {"name":"PocketRadius","type":"float","count":1,"values":[22.25]},
+    {"name":"HasSceneDepth","type":"int","count":1,"values":[0]},
+    {"name":"CompactOrigin","type":"float","count":4,"values":[0,0,0,1]},
+    {"name":"SpinTilt","type":"float","count":4,"values":[0,1,0,0.45]},
+    {"name":"CompactState","type":"float","count":4,"values":[0,0,1,1]},
+    {"name":"KerrParams","type":"float","count":4,"values":[0.8,1.6,3,22]},
+    {"name":"DiskParams","type":"float","count":4,"values":[3,-6,1,1]},
+    {"name":"DiskFlux","type":"float","count":128,"values":[0]},
+    {"name":"CompactKind","type":"int","count":1,"values":[0]},
+    {"name":"Jet","type":"int","count":1,"values":[0]},
+    {"name":"CompactSteps","type":"int","count":1,"values":[42]}
+  ]
+}

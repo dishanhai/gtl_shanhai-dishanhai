@@ -2,6 +2,8 @@
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.client.renderer.blackhole.BlackHoleIris;
+import com.dishanhai.gt_shanhai.client.renderer.blackhole.BlackHoleLensRenderer;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerBlockEntity;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerBlockEntity.VisualState;
@@ -11,7 +13,9 @@ import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexSorting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.Util;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -30,6 +34,7 @@ import org.joml.Matrix4f;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 
@@ -45,15 +50,14 @@ public final class OrbitalRenderer {
     private static final LinkedHashMap<BlockPos, Site> SITES = new LinkedHashMap<>(8, .75f, true);
     private static final Matrix4f POSE = new Matrix4f();
     private static ShaderInstance lightShader;
-    private static long lastFrame;
-    private static double frameMillis = 16;
-    private static int bufferedFrames, adaptivePenalty;
+    private static final AdaptiveBudget ADAPTIVE = new AdaptiveBudget();
 
     private OrbitalRenderer() {}
 
     @SubscribeEvent
     public static void shaders(RegisterShadersEvent event) {
-        clear();
+        SITES.values().forEach(Site::close);
+        releaseSharedResources();
         lightShader = null;
         OrbitalRingMesh.shader(null);
         Util.backgroundExecutor().execute(OrbitalInstallationEffects::prepare);
@@ -73,33 +77,80 @@ public final class OrbitalRenderer {
 
     @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
     public static final class World {
+        private record DeferredFrame(ClientLevel level, Collection<VisualState> receipts, Quality quality,
+                                     Vec3 eye, Matrix4f pose, Matrix4f projection, Frustum frustum,
+                                     float partialTick, VertexSorting sorting) {}
+
+        private static DeferredFrame deferred;
+
         @SubscribeEvent
         public static void render(RenderLevelStageEvent event) {
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+                drawAfterShaderPack();
+                return;
+            }
             if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) return;
+            deferred = null;
             Minecraft game = Minecraft.getInstance();
             if (game.level == null) return;
             var receipts = OrbitalControllerBlockEntity.visibleIn(game.level);
             Quality quality = OrbitalClientConfig.quality();
-            var mechanicalView = OrbitalClientConfig.mechanicalView();
-            boolean debug = mechanicalView != OrbitalClientConfig.MechanicalView.NORMAL;
-            boolean fields = OrbitalClientConfig.fields() && !debug;
             if (quality == Quality.OFF || receipts.isEmpty()) {
                 if (!SITES.isEmpty()) clear();
                 return;
             }
-            if (quality == Quality.ADAPTIVE) updateBudget();
+            Vec3 eye = event.getCamera().getPosition();
+            Matrix4f pose = event.getPoseStack().last().pose();
+            Matrix4f projection = event.getProjectionMatrix();
+            Frustum frustum = event.getFrustum();
+            float partialTick = event.getPartialTick();
+            // The shader pack's final pass overwrites the main color target. Keep the
+            // early stage's camera matrices and draw once after that pass has finished.
+            if (BlackHoleIris.update(BlackHoleLensRenderer.upcomingFrameSerial())) {
+                deferred = new DeferredFrame(game.level, receipts, quality, eye, new Matrix4f(pose),
+                        new Matrix4f(projection), frustum, partialTick, RenderSystem.getVertexSorting());
+                return;
+            }
+            draw(game, receipts, quality, eye, pose, projection, frustum, partialTick,
+                    !Minecraft.useShaderTransparency() && !BlackHoleIris.reflectionBroken());
+        }
+
+        private static void drawAfterShaderPack() {
+            DeferredFrame frame = deferred;
+            deferred = null;
+            if (frame == null) return;
+            Minecraft game = Minecraft.getInstance();
+            if (frame.level() != game.level) return;
+            game.getMainRenderTarget().bindWrite(false);
+            RenderSystem.backupProjectionMatrix();
+            try (var ignored = StarLifterProfile.begin("Chaos.AfterShaderPackComposite", true)) {
+                RenderSystem.setProjectionMatrix(frame.projection(), frame.sorting());
+                draw(game, frame.receipts(), frame.quality(), frame.eye(), frame.pose(), frame.projection(),
+                        frame.frustum(), frame.partialTick(), false);
+            } finally {
+                RenderSystem.restoreProjectionMatrix();
+            }
+        }
+
+        private static void draw(Minecraft game, Collection<VisualState> receipts, Quality quality, Vec3 eye,
+                                 Matrix4f pose, Matrix4f projectionMatrix, Frustum frustum, float partialTick,
+                                 boolean trustedDepth) {
+            var mechanicalView = OrbitalClientConfig.mechanicalView();
+            boolean debug = mechanicalView != OrbitalClientConfig.MechanicalView.NORMAL;
+            boolean fields = OrbitalClientConfig.fields() && !debug;
             var settings = UiPreferences.configured();
             boolean reduced = settings.reducedMotion();
             boolean startup = !reduced && OrbitalClientConfig.startupMotion();
-            double tick = game.level.getGameTime() + (double) event.getPartialTick();
-            double time = reduced ? 0 : tick / 20;
-            int detailFloor = quality.detail + (quality == Quality.ADAPTIVE ? adaptivePenalty : 0);
-            Vec3 eye = event.getCamera().getPosition();
-            float projection = Math.abs(event.getProjectionMatrix().m11()) * game.getMainRenderTarget().viewHeight * .5f;
+            double tick = game.level.getGameTime() + (double) partialTick;
+            int pressure = ADAPTIVE.pressure();
+            var budget = OrbitalClientConfig.budget(quality, pressure);
+            boolean hdrRequested = budget.enhancedPostProcessing() && OrbitalClientConfig.hdr();
+            boolean bloom = budget.enhancedPostProcessing() && OrbitalClientConfig.bloom();
+            float projection = Math.abs(projectionMatrix.m11()) * game.getMainRenderTarget().viewHeight * .5f;
+            float daylight = .65f + .35f * game.level.getSkyDarken(partialTick);
             ShaderInstance shader = lightShader == null ? GameRenderer.getPositionColorShader() : lightShader;
             boolean configured = false;
             boolean hdr = false;
-            boolean trustedDepth = false;
             RenderState restore = null;
             var visible = new ArrayList<VisibleSite>(receipts.size());
             try {
@@ -115,25 +166,26 @@ public final class OrbitalRenderer {
                             instance.lastVisible = tick;
                             SITES.put(receipt.origin(), instance);
                         }
-                        camera = new View(instance, eye, event.getFrustum(), projection, detailFloor);
+                        camera = new View(instance, eye, frustum, projection,
+                                budget.geometryDetail(), budget.visibleDistance(), budget.lodBias());
                         if (camera.detail(SITE_BOUNDS, 416, 200) > 4) continue;
                     }
                     if (!configured) {
                         restore = new RenderState();
                         restore.apply();
                         configured = true;
-                        trustedDepth = !Minecraft.useShaderTransparency() && OrbitalUniverse.trustedWorldDepth();
+                        if (!trustedDepth && !OrbitalUniverse.beginFinalDepth(game.getMainRenderTarget(),
+                                OrbitalKineticRenderer.shader(), lightShader, OrbitalRingMesh.shader())) return;
                     }
                     instance.lastVisible = tick;
-                    instance.state.update(receipt, tick, startup);
+                    instance.state.update(receipt, tick, startup, reduced);
                     Vec3 relative = instance.origin.subtract(eye);
-                    instance.pose.set(event.getPoseStack().last().pose())
+                    instance.pose.set(pose)
                             .translate((float) relative.x, (float) relative.y, (float) relative.z);
                     visible.add(new VisibleSite(instance, camera, receipt));
                     if (OrbitalClientConfig.kinetic()) {
-                        instance.kinetic = OrbitalKineticRenderer.prepare(instance.kinetic, camera, receipt, tick, reduced);
-                        OrbitalKineticRenderer.draw(instance.kinetic, instance.pose, false,
-                                .65f + .35f * game.level.getSkyDarken(event.getPartialTick()), mechanicalView);
+                        instance.kinetic = OrbitalKineticRenderer.prepare(instance.kinetic, camera, receipt, tick, reduced, budget);
+                        OrbitalKineticRenderer.draw(instance.kinetic, instance.pose, false, daylight, mechanicalView);
                     } else instance.kinetic = null;
                 }
                 if (configured && fields) {
@@ -147,13 +199,15 @@ public final class OrbitalRenderer {
                         if (site.universe == null) try (var init = StarLifterProfile.begin("Chaos.Microcosm.Initialize", false)) {
                             site.universe = new OrbitalUniverse(entry.receipt.seed());
                         }
-                        float load = Math.clamp(entry.receipt.load() / 100f, 0, 1);
-                        site.universe.drawPocket(game.getMainRenderTarget(), site.pose, site.coreDetail(entry.view, bounds),
+                        float load = site.state.load();
+                        double time = site.state.seconds(reduced);
+                        int projected = site.projectedCoreDetail(entry.view, bounds);
+                        site.universe.drawPocket(game.getMainRenderTarget(), site.pose, projected,
                                 (float) (time % 18000), site.state.get(CORE), site.state.get(BOUNDARY),
                                 site.state.get(ENERGY) * (.35f + .65f * load), entry.receipt.extractorMask(),
-                                trustedDepth, OrbitalClientConfig.hdr() && OrbitalClientConfig.bloom());
+                                trustedDepth, bloom, budget);
                     }
-                    if (trustedDepth && OrbitalClientConfig.hdr()) hdr = OrbitalHdr.begin(game.getMainRenderTarget());
+                    if (trustedDepth && hdrRequested) hdr = OrbitalHdr.begin(game.getMainRenderTarget());
                     else OrbitalHdr.close();
                 }
                 if (configured && !fields) OrbitalHdr.close();
@@ -162,21 +216,29 @@ public final class OrbitalRenderer {
                     Site instance = entry.site;
                     View camera = entry.view;
                     VisualState receipt = entry.receipt;
+                    double time = instance.state.seconds(reduced);
                     POSE.set(instance.pose);
                     try (var ignored = StarLifterProfile.begin("Chaos.Composition", true)) {
                         float matter = instance.state.get(MATTER);
                         if (trustedDepth && matter > .015f) {
-                            OrbitalCaptureVolume.draw(game.getMainRenderTarget(), POSE, camera, receipt, time, matter, false);
+                            OrbitalCaptureVolume.draw(game.getMainRenderTarget(), POSE,
+                                    camera.withFloor(budget.volume().detail), receipt, time, matter, false);
                         }
-                        if (shader != null) OrbitalInstallationEffects.draw(POSE, shader, instance, camera, receipt, time);
-                        if (OrbitalClientConfig.kinetic()) OrbitalKineticRenderer.draw(instance.kinetic, POSE, true, 1);
+                        if (shader != null) OrbitalInstallationEffects.draw(POSE, shader, instance,
+                                camera.withFloor(budget.flowDetail()), receipt, time, budget);
+                        if (OrbitalClientConfig.kinetic()) OrbitalKineticRenderer.draw(instance.kinetic, POSE, true, daylight);
                     }
                 }
-                if (hdr) OrbitalHdr.composite(game.getMainRenderTarget(), OrbitalClientConfig.bloom());
+                if (hdr) OrbitalHdr.composite(game.getMainRenderTarget(), bloom);
             } finally {
+                if (!trustedDepth && configured) OrbitalUniverse.endFinalDepth();
                 if (hdr) OrbitalHdr.restoreWorld(game.getMainRenderTarget());
                 if (restore != null) restore.close();
             }
+            if (quality == Quality.ADAPTIVE && configured) {
+                ADAPTIVE.sample(System.nanoTime());
+                if (ADAPTIVE.pressure() != pressure) StarLifterProfile.mark("Chaos.AdaptiveBudget." + ADAPTIVE.pressure());
+            } else ADAPTIVE.suspend();
             var entries = SITES.values().iterator();
             while (entries.hasNext()) {
                 Site instance = entries.next();
@@ -193,30 +255,52 @@ public final class OrbitalRenderer {
         }
     }
 
-    private static void updateBudget() {
-        long now = System.nanoTime();
-        double interval = (now - lastFrame) / 1_000_000d;
-        lastFrame = now;
-        if (interval < 1 || interval > 180) return;
-        frameMillis += (interval - frameMillis) * .025;
-        if (++bufferedFrames < 90) return;
-        bufferedFrames = 0;
-        if (frameMillis > 23 && adaptivePenalty < 2) adaptivePenalty++;
-        if (frameMillis < 17.5 && adaptivePenalty > 0) adaptivePenalty--;
+    static final class AdaptiveBudget {
+        private long lastFrame;
+        private double frameMillis = 16;
+        private int bufferedFrames;
+        private int pressure;
+
+        int pressure() { return pressure; }
+
+        void sample(long now) {
+            double interval = (now - lastFrame) / 1_000_000d;
+            boolean first = lastFrame == 0;
+            lastFrame = now;
+            if (first || interval < 1 || interval > 180) return;
+            frameMillis += (interval - frameMillis) * .025;
+            if (++bufferedFrames < 90) return;
+            bufferedFrames = 0;
+            if (frameMillis > 23 && pressure < OrbitalClientConfig.MAX_ADAPTIVE_PRESSURE) pressure++;
+            if (frameMillis < 17.5 && pressure > 0) pressure--;
+        }
+
+        void suspend() {
+            lastFrame = 0;
+            bufferedFrames = 0;
+        }
+
+        void reset() {
+            suspend();
+            frameMillis = 16;
+            pressure = 0;
+        }
     }
 
     private static void clear() {
         try (var ignored = StarLifterProfile.begin("Chaos.ResourceRelease", false)) {
             SITES.values().forEach(Site::close);
             SITES.clear();
-            OrbitalUniverse.clearShared();
-            OrbitalRingMesh.close();
-            OrbitalKineticRenderer.close();
+            releaseSharedResources();
         }
-        lastFrame = 0;
-        frameMillis = 16;
-        bufferedFrames = 0;
-        adaptivePenalty = 0;
+        ADAPTIVE.reset();
+    }
+
+    private static void releaseSharedResources() {
+        World.deferred = null;
+        OrbitalUniverse.clearShared();
+        OrbitalRingMesh.close();
+        OrbitalKineticRenderer.close();
     }
 
     private record VisibleSite(Site site, View view, VisualState receipt) {}
@@ -238,19 +322,36 @@ public final class OrbitalRenderer {
             this.seed = seed;
         }
 
-        int coreDetail(View camera, AABB bounds) {
+        int projectedCoreDetail(View camera, AABB bounds) {
             double distance = camera.distance(bounds);
             double radius = bounds.getXsize() * .5;
-            double radiusPixels = radius * camera.projection / (distance + radius);
+            double radiusPixels = radius * camera.detailProjection() / (distance + radius);
             while (coreLod < CORE_PIXEL_THRESHOLDS.length && radiusPixels < CORE_PIXEL_THRESHOLDS[coreLod] * .9) coreLod++;
             while (coreLod > 0 && radiusPixels > CORE_PIXEL_THRESHOLDS[coreLod - 1] * 1.1) coreLod--;
-            return Math.max(camera.floor, coreLod);
+            return coreLod;
         }
 
-        @Override public void close() { if (universe != null) universe.close(); }
+        @Override public void close() {
+            if (universe != null) universe.close();
+            universe = null;
+            kinetic = null;
+            worldBounds.clear();
+        }
     }
 
-    record View(Site site, Vec3 eye, Frustum frustum, float projection, int floor) {
+    record View(Site site, Vec3 eye, Frustum frustum, float projection, int floor, int visibleDistance, int lodBias) {
+        View(Site site, Vec3 eye, Frustum frustum, float projection, int floor) {
+            this(site, eye, frustum, projection, floor, Integer.MAX_VALUE, 0);
+        }
+
+        View(Site site, Vec3 eye, Frustum frustum, float projection, int floor, int visibleDistance) {
+            this(site, eye, frustum, projection, floor, visibleDistance, 0);
+        }
+
+        View withFloor(int detail) {
+            return detail == floor ? this : new View(site, eye, frustum, projection, detail, visibleDistance, lodBias);
+        }
+
         double distance(AABB local) {
             double x = eye.x - site.origin.x, y = eye.y - site.origin.y, z = eye.z - site.origin.z;
             double dx = Math.max(0, Math.max(local.minX - x, x - local.maxX));
@@ -260,20 +361,29 @@ public final class OrbitalRenderer {
         }
 
         int detail(AABB local, double limit, double extent) {
+            return detail(local, limit, extent, floor);
+        }
+
+        int detail(AABB local, double limit, double extent, int minimum) {
             double distance = distance(local);
-            if (distance > limit || extent * projection < distance * .7) return 5;
+            if (distance > Math.min(limit, visibleDistance) || extent * projection < distance * .7) return 5;
             var world = site.worldBounds.get(local);
             if (world == null) {
                 world = local.move(site.origin);
                 site.worldBounds.put(local, world);
             }
-            return frustum.isVisible(world) ? detailForProjection(distance, extent) : 5;
+            return frustum.isVisible(world) ? detailForProjection(distance, extent, minimum) : 5;
         }
 
-        private int detailForProjection(double distance, double extent) {
-            double pixels = extent * projection / Math.max(1, distance);
+        private int detailForProjection(double distance, double extent, int minimum) {
+            double pixels = extent * detailProjection() / Math.max(1, distance);
             int lod = pixels >= 64 ? 0 : pixels >= 32 ? 1 : pixels >= 15 ? 2 : pixels >= 6 ? 3 : 4;
-            return Math.max(floor, lod);
+            return Math.max(minimum, lod);
+        }
+
+        float detailProjection() {
+            // Bias only detail thresholds. Frustum and subpixel culling retain actual projection.
+            return Math.scalb(projection, -lodBias);
         }
     }
 

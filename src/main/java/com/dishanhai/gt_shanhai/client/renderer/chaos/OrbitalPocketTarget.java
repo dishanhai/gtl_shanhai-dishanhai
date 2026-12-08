@@ -9,13 +9,14 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.joml.Matrix4f;
+import org.joml.Vector4f;
 
 import static org.lwjgl.opengl.GL30.*;
 
 /** Shared linear radiance for one projected domain. Only its scissored area is cleared. */
 final class OrbitalPocketTarget implements AutoCloseable {
     private static final float[] CLEAR = {0, 0, 0, 0};
-    private int framebuffer, color, width, height, depth;
+    private int framebuffer, color, opticalSource, width, height, depth;
     private boolean complete;
 
     static boolean snapshot(RenderTarget world, OrbitalUniverse.ScreenRegion region, ShaderInstance pocket,
@@ -59,6 +60,34 @@ final class OrbitalPocketTarget implements AutoCloseable {
         RenderSystem.enableDepthTest();
     }
 
+    /** Keep the internal emission immutable while optical objects replace selected pixels of the pocket. */
+    int snapshotInternal(OrbitalUniverse.ScreenRegion region) {
+        int previousRead = glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
+        int previousTexture = glGetInteger(GL_TEXTURE_BINDING_2D);
+        try (var profile = StarLifterProfile.begin("Chaos.Celestial.InternalColorSnapshot", true)) {
+            if (opticalSource == 0) {
+                try (var unpack = new TextureUnpack2D()) {
+                    opticalSource = GlStateManager._genTexture();
+                    RenderSystem.bindTexture(opticalSource);
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, 0L);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                }
+                StarLifterProfile.draw(profile, 0, 0, width * height * 8);
+            }
+            GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+            RenderSystem.bindTexture(opticalSource);
+            glCopyTexSubImage2D(GL_TEXTURE_2D, 0, region.left(), region.bottom(), region.left(), region.bottom(),
+                    region.right() - region.left(), region.top() - region.bottom());
+            return opticalSource;
+        } finally {
+            GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, previousRead);
+            RenderSystem.bindTexture(previousTexture);
+        }
+    }
+
     void background(RenderTarget world, OrbitalUniverse.ScreenRegion region, ShaderInstance shader, Matrix4f clip,
                     Matrix4f inverse, float radius, float seed, boolean sceneDepth) {
         try (var profile = StarLifterProfile.begin("Chaos.PocketUniverse.DeepSpace", true)) {
@@ -75,15 +104,22 @@ final class OrbitalPocketTarget implements AutoCloseable {
     }
 
     void composite(RenderTarget world, OrbitalUniverse.ScreenRegion region, ShaderInstance shader, Matrix4f clip,
-                   Matrix4f inverse, float radius, float seed, boolean sceneDepth, boolean bloom, boolean staged) {
+                   Matrix4f inverse, float radius, float seed, boolean sceneDepth, boolean bloom, boolean staged,
+                   float time, float strength, float extraction, float refraction, Vector4f lens) {
         try (var profile = StarLifterProfile.begin("Chaos.PocketUniverse.Composite", true)) {
             configure(world, region, shader, clip, inverse, radius, seed, sceneDepth, staged ? 1 : 2, bloom && staged);
+            shader.safeGetUniform("FieldOptics").set(time, strength, extraction, sceneDepth && staged ? refraction : 0);
+            shader.safeGetUniform("PocketLens").set(lens.x, lens.y, lens.z, lens.w);
             shader.setSampler("PocketColor", staged ? color : 0);
             RenderSystem.enableDepthTest();
             RenderSystem.depthMask(true);
+            int depthFunction = sceneDepth ? glGetInteger(GL_DEPTH_FUNC) : GL_LEQUAL;
+            // A partially covered ray composes color at the existing world depth.
+            if (depthFunction != GL_LEQUAL) RenderSystem.depthFunc(GL_LEQUAL);
             try {
                 OrbitalUniverse.drawFieldQuad(shader, true, false);
             } finally {
+                if (depthFunction != GL_LEQUAL) RenderSystem.depthFunc(depthFunction);
                 RenderSystem.depthMask(false);
             }
             StarLifterProfile.draw(profile, 1, 4, 0);
@@ -126,8 +162,9 @@ final class OrbitalPocketTarget implements AutoCloseable {
     @Override
     public void close() {
         if (color != 0) GlStateManager._deleteTexture(color);
+        if (opticalSource != 0) GlStateManager._deleteTexture(opticalSource);
         if (framebuffer != 0) glDeleteFramebuffers(framebuffer);
-        framebuffer = color = depth = 0;
+        framebuffer = color = opticalSource = depth = 0;
         complete = false;
     }
 }

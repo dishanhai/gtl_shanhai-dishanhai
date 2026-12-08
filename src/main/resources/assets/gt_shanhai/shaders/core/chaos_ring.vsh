@@ -6,21 +6,26 @@ uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
 uniform int Mode;
 uniform int PanelMask;
+uniform int TransferMask;
 uniform vec4 Rail;
 out vec2 track;
 out vec3 sitePosition;
+flat out int panelTransfer;
 
 void main() {
     track = UV0;
     sitePosition = Position;
+    panelTransfer = 0;
     if (Mode == 3) {
         int flags = int(UV0.y + .5);
         int panel = (flags & 2047) / 64;
-        if ((PanelMask & (1 << panel)) == 0) {
+        int bit = 1 << panel;
+        if ((PanelMask & bit) == 0) {
             gl_Position = vec4(2.0, 0.0, 0.0, 1.0);
             return;
         }
-        if ((flags & 2048) != 0) {
+        panelTransfer = (TransferMask & bit) != 0 ? 1 : 0;
+        if ((flags & 2048) != 0 && panelTransfer != 0) {
             int axis = (flags / 16) & 3;
             float side = (flags & 8192) != 0 ? -1.0 : 1.0;
             float height = max(0.0, fract(side * Position[axis] - .5) - .002);

@@ -21,6 +21,12 @@
   ],
   "uniforms": [
     {
+      "name": "HasSceneDepth",
+      "type": "int",
+      "count": 1,
+      "values": [0]
+    },
+    {
       "name": "ClipToLocal",
       "type": "matrix4x4",
       "count": 16,

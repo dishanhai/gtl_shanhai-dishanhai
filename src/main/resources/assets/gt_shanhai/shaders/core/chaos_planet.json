@@ -1,0 +1,21 @@
+{
+  "vertex":"gt_shanhai:chaos_cosmic_volume","fragment":"gt_shanhai:chaos_planet",
+  "blend":{"func":"add","srcrgb":"1","dstrgb":"1-srcalpha","srcalpha":"1","dstalpha":"1-srcalpha"},
+  "attributes":["Position"],"samplers":[{"name":"SceneDepth"}],
+  "uniforms":[
+    {"name":"Viewport","type":"float","count":2,"values":[1,1]},
+    {"name":"ClipRect","type":"float","count":4,"values":[-1,-1,1,1]},
+    {"name":"LocalToClip","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ClipToLocal","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"CopyRect","type":"float","count":4,"values":[0,0,1,1]},
+    {"name":"CopyUv","type":"float","count":2,"values":[1,1]},
+    {"name":"HasSceneDepth","type":"int","count":1,"values":[0]},
+    {"name":"PocketRadius","type":"float","count":1,"values":[22.25]},
+    {"name":"Body","type":"float","count":4,"values":[0,0,0,1]},
+    {"name":"SpinAxis","type":"float","count":3,"values":[0,1,0]},
+    {"name":"Sun","type":"float","count":3,"values":[1,0,0]},
+    {"name":"PlanetState","type":"float","count":4,"values":[0,0,1,32]},
+    {"name":"Kind","type":"int","count":1,"values":[0]},
+    {"name":"RingSteps","type":"int","count":1,"values":[12]}
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "vertex":"gt_shanhai:chaos_genesis","fragment":"gt_shanhai:chaos_genesis",
+  "blend":{"func":"add","srcrgb":"1","dstrgb":"1-srcalpha","srcalpha":"1","dstalpha":"1-srcalpha"},
+  "attributes":["Position"],"samplers":[{"name":"MaterialPaths"},{"name":"SceneDepth"}],
+  "uniforms":[
+    {"name":"LocalToClip","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ClipToLocal","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Viewport","type":"float","count":2,"values":[1,1]},
+    {"name":"CopyRect","type":"float","count":4,"values":[0,0,1,1]},
+    {"name":"CopyUv","type":"float","count":2,"values":[1,1]},
+    {"name":"HasSceneDepth","type":"int","count":1,"values":[0]},
+    {"name":"FineStreams","type":"int","count":1,"values":[0]},
+    {"name":"Pixels","type":"float","count":1,"values":[400]},
+    {"name":"PocketRadius","type":"float","count":1,"values":[22.25]},
+    {"name":"GenesisState","type":"float","count":4,"values":[0,0,-100,1]}
+  ]
+}

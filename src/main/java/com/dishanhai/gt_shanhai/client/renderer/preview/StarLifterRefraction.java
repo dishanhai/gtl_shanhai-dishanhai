@@ -161,6 +161,12 @@ public final class StarLifterRefraction {
         return sampleRegion(target, left, bottom, right, top, consumer, true, Integer.MAX_VALUE, additional);
     }
 
+    /** Retains single-pixel depth discontinuities without reading the shader pack's final color. */
+    public static boolean sampleNativeDepthRegion(RenderTarget target, int left, int bottom, int right, int top,
+                                                  ShaderInstance consumer, ShaderInstance... additional) {
+        return sampleRegion(target, left, bottom, right, top, consumer, false, Integer.MAX_VALUE, additional);
+    }
+
     public static boolean sampleDepthRegion(RenderTarget target, int left, int bottom, int right, int top,
                                             ShaderInstance consumer) {
         return sampleRegion(target, left, bottom, right, top, consumer, false, MAX_SIDE);
