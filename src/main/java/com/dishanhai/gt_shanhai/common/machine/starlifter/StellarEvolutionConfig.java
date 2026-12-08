@@ -67,6 +67,9 @@ final class StellarEvolutionConfig extends SimplePreparableReloadListener<Stella
     static java.util.Map<ResourceLocation, Integer> parseHarvests(JsonObject data, int stages) {
         var recipes = new LinkedHashMap<ResourceLocation, Integer>();
         recipes.put(StellarHarvestRecipe.ID, 0);
+        for (var entry : StellarPlasmaSpectrum.ENTRIES) {
+            if (entry.stage() < stages) recipes.put(entry.recipe(), entry.stage());
+        }
         if (data.has("harvest_recipes")) {
             var configured = data.getAsJsonObject("harvest_recipes");
             if (configured.size() > 32) throw new IllegalArgumentException("Too many stellar harvest recipes");
@@ -76,7 +79,8 @@ final class StellarEvolutionConfig extends SimplePreparableReloadListener<Stella
                 if (entry.getKey().length() > 256 || stage < 0 || stage >= stages || id.equals(StellarHarvestRecipe.ID) && stage != 0) {
                     throw new IllegalArgumentException("Invalid harvest recipe stage for " + id);
                 }
-                recipes.put(id, stage);
+                var spectrum = StellarPlasmaSpectrum.entry(id);
+                recipes.put(id, spectrum == null ? stage : Math.max(stage, spectrum.stage()));
             }
         }
         return java.util.Collections.unmodifiableMap(recipes);

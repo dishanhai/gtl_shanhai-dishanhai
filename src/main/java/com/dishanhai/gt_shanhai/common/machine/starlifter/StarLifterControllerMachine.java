@@ -309,6 +309,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public boolean beforeWorking(GTRecipe recipe) {
+        if (recipe != null && StellarPlasmaSpectrum.isPlasma(recipe.getId())) return false;
         long cost = captureBatchCost(recipe == null ? 1 : recipe.duration,
                 recipe == null ? 1 : recipe.parallels);
         var reserve = captureReserve();
@@ -343,6 +344,13 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
                     }
                 }
                 evolutionActive = false;
+                // Older saves may have cached a spectrum recipe under the classic recipe type.
+                var cached = getLastRecipe();
+                if (cached != null && StellarPlasmaSpectrum.isPlasma(cached.getId())) {
+                    boolean enabled = StarLifterControllerMachine.this.isWorkingEnabled();
+                    resetRecipeLogic();
+                    if (!enabled) setWorkingEnabled(false);
+                }
                 super.serverTick();
             }
 

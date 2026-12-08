@@ -1,0 +1,51 @@
+{
+  "type": "gtceu:stellar_plasma_spectroscopy",
+  "duration": 160,
+  "data": {
+    "channel": "gt_shanhai.stellar_deconstruction.plasma_basic"
+  },
+  "inputs": {
+    "item": [
+      {
+        "content": {
+          "type": "gtceu:circuit",
+          "configuration": 1
+        },
+        "chance": 0
+      }
+    ],
+    "fluid": [
+      {
+        "content": {
+          "amount": 64000,
+          "value": [
+            {
+              "fluid": "gtceu:distilled_water"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "outputs": {
+    "fluid": [
+      {
+        "content": {
+          "amount": 819200,
+          "value": [
+            {
+              "fluid": "gtceu:iron_plasma"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "tickInputs": {
+    "eu": [
+      {
+        "content": 503316480
+      }
+    ]
+  }
+}

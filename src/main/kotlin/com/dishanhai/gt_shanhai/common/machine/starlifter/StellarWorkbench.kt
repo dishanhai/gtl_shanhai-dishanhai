@@ -761,6 +761,61 @@ internal class StellarWorkbench(
     )
 
     private fun extraction(g: GuiGraphics, area: WorkbenchArea, partial: Float, tick: Double) {
+        val selection = terminal.plasmaSelection()
+        if (selection.open) {
+            plasmaPanel(g, area, selection)
+            return
+        }
+        button(g, "plasma.open", WorkbenchArea(area.x, area.y, minOf(118, area.width), 16),
+            t("plasma.title"), "", color = CYAN) { selection.show(sync.group("evolution")) }
+        if (area.height <= 20) return
+        extractionResources(g, WorkbenchArea(area.x, area.y + 20, area.width, area.height - 20), partial, tick)
+    }
+
+    private fun plasmaPanel(g: GuiGraphics, area: WorkbenchArea, selection: StellarPlasmaSpectrum.Selection) {
+        val state = sync.group("evolution")
+        val target = selection.target()
+        val response = sync.response(Command.EVOLUTION_RECIPE)
+        val enabled = state.getBoolean("canManage") && sync.ready() && response?.pending() != true
+        val left = area.x + 5
+        val width = minOf(330, area.width - 10)
+        if (width < 90) return
+        val y = area.y
+        val right = left + width
+        val back = Component.translatable("gui.back")
+        val queued = state.getString("plasmaQueued")
+        val detail = if (selection.available(state)) t("plasma.stats", target.duration() / 20, target.amount())
+            else t("plasma.locked", StellarEvolutionCommands.stageName(target.stage()))
+        glass(g, WorkbenchArea(area.x, y, width + 10, 115), Material.DENSE)
+        line(g, t("plasma.title"), left, y + 5, width - 62, CYAN)
+        button(g, "plasma.back", WorkbenchArea(right - 52, y + 1, 52, 16), back, "") { selection.open = false }
+        fun nav(id: String, top: Int, label: Component, step: (Int) -> Unit) {
+            button(g, "plasma.$id.prev", WorkbenchArea(left, top, 17, 15), Component.literal("<"), "") { step(-1) }
+            line(g, label, left + 22, top + 3, width - 44, CYAN)
+            if (WorkbenchArea(left + 20, top, width - 40, 15).contains(mouseX.toDouble(), mouseY.toDouble())) tooltip = listOf(label)
+            button(g, "plasma.$id.next", WorkbenchArea(right - 17, top, 17, 15), Component.literal(">"), "") { step(1) }
+        }
+        nav("group", y + 21, selection.group().label(), selection::changeGroup)
+        val index = selection.position().toString() + "/" + selection.size()
+        nav("target", y + 39, target.label().copy().append("  " + index), selection::changeTarget)
+        line(g, if (queued.isEmpty()) t("plasma.active", StellarPlasmaSpectrum.name(state.getString("harvestId")))
+            else t("plasma.queued", StellarPlasmaSpectrum.name(queued)), left, y + 58, width, INK)
+        line(g, if (response != null && !response.successful()) t(response.message()) else detail, left, y + 72, width, MUTED)
+        val half = (width - 4) / 2
+        button(g, "plasma.apply", WorkbenchArea(left, y + 88, half, 17), t("plasma.apply"), "",
+            detail = if (selection.available(state)) t("plasma.switch_help") else detail,
+            action = if (enabled && selection.available(state)) ({
+                sync.submit(Command.EVOLUTION_RECIPE, true, target.recipe().toString(), 1, 0)
+                Unit
+            }) else null)
+        button(g, "plasma.restore", WorkbenchArea(left + half + 4, y + 88, half, 17), t("plasma.restore"), "",
+            detail = t("plasma.switch_help"), action = if (enabled) ({
+                sync.submit(Command.EVOLUTION_RECIPE, true, StellarHarvestRecipe.ID.toString(), 1, 0)
+                Unit
+            }) else null)
+    }
+
+    private fun extractionResources(g: GuiGraphics, area: WorkbenchArea, partial: Float, tick: Double) {
         var y = area.y
         val blockers = portBlockers()
         if (blockers.isNotEmpty() || reason != null) {

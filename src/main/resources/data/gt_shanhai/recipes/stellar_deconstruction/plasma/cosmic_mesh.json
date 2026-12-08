@@ -1,0 +1,61 @@
+{
+  "type": "gtceu:stellar_plasma_spectroscopy",
+  "duration": 480,
+  "data": {
+    "channel": "gt_shanhai.stellar_deconstruction.plasma_core"
+  },
+  "inputs": {
+    "item": [
+      {
+        "content": {
+          "type": "gtceu:circuit",
+          "configuration": 1
+        },
+        "chance": 0
+      }
+    ],
+    "fluid": [
+      {
+        "content": {
+          "amount": 512000,
+          "value": [
+            {
+              "fluid": "gtceu:distilled_water"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 640000,
+          "value": [
+            {
+              "fluid": "gtceu:raw_star_matter_plasma"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "outputs": {
+    "fluid": [
+      {
+        "content": {
+          "amount": 102400,
+          "value": [
+            {
+              "fluid": "gtceu:cosmic_mesh_plasma"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "tickInputs": {
+    "eu": [
+      {
+        "content": 4026531840
+      }
+    ]
+  }
+}

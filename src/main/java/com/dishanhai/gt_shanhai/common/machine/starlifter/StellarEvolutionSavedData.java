@@ -480,6 +480,7 @@ public final class StellarEvolutionSavedData extends SavedData {
         boolean holdOutput;
         StellarStarPriority priority = StellarStarPriority.BALANCED;
         net.minecraft.resources.ResourceLocation harvestRecipe = StellarHarvestRecipe.ID;
+        net.minecraft.resources.ResourceLocation pendingHarvestRecipe;
         long lastParallel;
         String lastLimit = "request";
         CompoundTag lastHarvest = new CompoundTag();
@@ -819,6 +820,9 @@ public final class StellarEvolutionSavedData extends SavedData {
                 var recipe = net.minecraft.resources.ResourceLocation.tryParse(saved.getString("HarvestRecipe"));
                 if (recipe != null) site.harvestRecipe = recipe;
             }
+            if (saved.contains("PendingHarvestRecipe", Tag.TAG_STRING)) {
+                site.pendingHarvestRecipe = net.minecraft.resources.ResourceLocation.tryParse(saved.getString("PendingHarvestRecipe"));
+            }
             site.lastParallel = saved.getLong("LastParallel");
             site.lastLimit = saved.getString("LastLimit");
             site.lastHarvest = saved.getCompound("LastHarvest");
@@ -902,6 +906,7 @@ public final class StellarEvolutionSavedData extends SavedData {
             saved.putBoolean("HoldOutput", site.holdOutput);
             saved.putString("Priority", site.priority.id());
             saved.putString("HarvestRecipe", site.harvestRecipe.toString());
+            if (site.pendingHarvestRecipe != null) saved.putString("PendingHarvestRecipe", site.pendingHarvestRecipe.toString());
             saved.putLong("LastParallel", site.lastParallel);
             saved.putString("LastLimit", site.lastLimit);
             if (!site.lastHarvest.isEmpty()) saved.put("LastHarvest", site.lastHarvest);

@@ -729,7 +729,7 @@ public final class StarLifterTerminalSync extends Widget {
                         int operating = summary.getInt("operating");
                         put(delta, "evolutionNetwork", StellarEvolutionTerminalData.network(
                                 data, site, current, progressData, operating, summary.getLong("theoretical"),
-                                runtime.availableHarvestRecipes(level, operating)));
+                                runtime.availableHarvestRecipes(level, site, operating)));
                     }
                 }
             }

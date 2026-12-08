@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEKey;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
 import com.dishanhai.gt_shanhai.common.culture.CultureEvents;
 import com.dishanhai.gt_shanhai.common.personnel.PersonnelService;
 import com.gtladd.gtladditions.common.machine.multiblock.part.WirelessEnergyNetworkTerminalPartMachineBase;
@@ -503,6 +504,8 @@ final class StellarEvolutionRuntime {
         if (!data.available()) return;
         var notices = new ArrayList<Runnable>();
         var level = transfers.getFirst().level;
+        var profiler = server.getProfiler();
+        profiler.push("gtsh.stellar_transfer");
         try (var journal = new StellarPortJournal()) {
             for (var transfer : transfers) {
                 var runtime = transfer.runtime;
@@ -511,9 +514,18 @@ final class StellarEvolutionRuntime {
                 runtime.machine.updateEvolutionActivity(transfer.level.getGameTime());
                 if (notice != null) notices.add(notice);
             }
-            if (journal.requiresCheckpoint()) data.commit(level, TRANSFER, journal);
+            if (journal.requiresCheckpoint()) {
+                profiler.push("durable_checkpoint");
+                try {
+                    data.commit(level, TRANSFER, journal);
+                } finally {
+                    profiler.pop();
+                }
+            }
         } catch (RuntimeException failure) {
             throw data.abort(level, TRANSFER, failure);
+        } finally {
+            profiler.pop();
         }
         notices.forEach(Runnable::run);
     }
@@ -543,6 +555,14 @@ final class StellarEvolutionRuntime {
         var data = StellarEvolutionSavedData.get(level.getServer());
         var research = data.progress(site.owner);
         if (tick % 20 == 0) observeTasks(level, site, rules, research, structure(level, site));
+        if (site.progress == 0 && site.pendingHarvestRecipe != null) {
+            if (journal == null) return null;
+            var next = site.pendingHarvestRecipe;
+            site.pendingHarvestRecipe = null;
+            int stage = research.operatingStage(rules, structure(level, site));
+            if (harvestAllowed(level, site, stage, next)) switchHarvest(site, next);
+            journal.checkpoint();
+        }
         var plan = harvest(level, site.harvestRecipe);
 
         if (journal == null) {
@@ -843,14 +863,15 @@ final class StellarEvolutionRuntime {
         }
         var configuration = configure(rules, snapshot, research, plan);
         var stage = configuration.stage;
-        if (stage < StellarEvolutionConfig.harvestRecipes().getOrDefault(site.harvestRecipe, Integer.MAX_VALUE)) {
+        if (stage < StellarEvolutionConfig.harvestRecipes().getOrDefault(site.harvestRecipe, Integer.MAX_VALUE)
+                || StellarPlasmaSpectrum.isPlasma(site.harvestRecipe) && data.star(site.home).artificial()) {
             site.experiments.interrupt();
             return queuedTechnology;
         }
         var recipe = configuration.recipe;
         var request = configuration.request(site, research);
         long requested = request.getBudgeted();
-        long minimum = site.requireFullBatch ? site.userLimit : 1;
+        long minimum = site.requireFullBatch && !StellarPlasmaSpectrum.isPlasma(plan.source().getId()) ? site.userLimit : 1;
         var protocol = site.experiments.activeProtocol(site.harvestRecipe);
         boolean observing = protocol != null && applies(rules, research, stage, protocol.getTechnology());
         observedExperiment = observing ? site.experiments : null;
@@ -1117,6 +1138,12 @@ final class StellarEvolutionRuntime {
                                   StellarEvolutionProgress research, StellarHarvestRecipe plan, int stage,
                                   String tracedEffect, StellarEvaluationTrace trace) {
         var base = plan.settlement();
+        if (stage >= 0 && StellarPlasmaSpectrum.isPlasma(plan.source().getId())) {
+            var recipe = new StellarBatchLedger.Recipe<>(base.inputs(), base.outputs(), base.energy(),
+                    base.reserve(), ZERO, rules.reserveCost());
+            return new Configuration(rules, structure, research.revision(), plan, stage, 1,
+                    plan.source().duration, recipe, recipe.outputUnits());
+        }
         if (stage < 0) {
             var recipe = new StellarBatchLedger.Recipe<>(base.inputs(), base.outputs(), base.energy(),
                     base.reserve(), base.researchRate(), rules.reserveCost());
@@ -1241,7 +1268,10 @@ final class StellarEvolutionRuntime {
 
     StellarHarvestRecipe harvest(ServerLevel level, net.minecraft.resources.ResourceLocation id) {
         var recipe = level.getRecipeManager().byKey(id).orElse(null);
-        if (!(recipe instanceof GTRecipe gtRecipe) || gtRecipe.recipeType != machine.getRecipeType()) {
+        var expectedType = StellarPlasmaSpectrum.isPlasma(id)
+                ? DShanhaiRecipeTypes.STELLAR_PLASMA_SPECTROSCOPY
+                : machine.getRecipeType();
+        if (!(recipe instanceof GTRecipe gtRecipe) || gtRecipe.recipeType != expectedType) {
             harvests.remove(id);
             return null;
         }
@@ -1257,27 +1287,48 @@ final class StellarEvolutionRuntime {
         return plan;
     }
 
-    List<net.minecraft.resources.ResourceLocation> availableHarvestRecipes(ServerLevel level, int stage) {
-        return StellarEvolutionConfig.harvestRecipes().entrySet().stream()
-                .filter(entry -> stage >= entry.getValue() && harvest(level, entry.getKey()) != null)
-                .map(Map.Entry::getKey).toList();
+    List<net.minecraft.resources.ResourceLocation> availableHarvestRecipes(ServerLevel level,
+            StellarEvolutionSavedData.Site site, int stage) {
+        return StellarEvolutionConfig.harvestRecipes().keySet().stream()
+                .filter(id -> harvestAllowed(level, site, stage, id)).toList();
     }
 
     boolean selectHarvest(ServerLevel level, StellarEvolutionSavedData.Site site, int stage,
                           net.minecraft.resources.ResourceLocation id) {
-        var allowed = StellarEvolutionConfig.harvestRecipes().get(id);
-        if (allowed == null || stage < allowed || harvest(level, id) == null) {
-            return false;
+        if (!harvestAllowed(level, site, stage, id)) return false;
+        boolean waiting = machine.isWorkingEnabled() && site.progress > 0
+                && harvestAllowed(level, site, stage, site.harvestRecipe);
+        return selectHarvest(site, id, waiting);
+    }
+
+    static boolean selectHarvest(StellarEvolutionSavedData.Site site, net.minecraft.resources.ResourceLocation id,
+                                 boolean waiting) {
+        if (site.harvestRecipe.equals(id)) {
+            site.pendingHarvestRecipe = null;
+            return true;
         }
-        if (machine.isWorkingEnabled() && site.progress != 0
-                && stage >= StellarEvolutionConfig.harvestRecipes().getOrDefault(site.harvestRecipe, Integer.MAX_VALUE)
-                && harvest(level, site.harvestRecipe) != null) return false;
-        if (!site.harvestRecipe.equals(id)) {
-            site.harvestRecipe = id;
-            site.progress = 0;
-            site.experiments.interrupt();
+        if (waiting) {
+            if (!StellarPlasmaSpectrum.isPlasma(id) && !StellarPlasmaSpectrum.isPlasma(site.harvestRecipe)) return false;
+            site.pendingHarvestRecipe = id;
+            return true;
         }
+        site.pendingHarvestRecipe = null;
+        switchHarvest(site, id);
         return true;
+    }
+
+    private boolean harvestAllowed(ServerLevel level, StellarEvolutionSavedData.Site site, int stage,
+                                   net.minecraft.resources.ResourceLocation id) {
+        var allowed = StellarEvolutionConfig.harvestRecipes().get(id);
+        return allowed != null && stage >= allowed && harvest(level, id) != null
+                && (!StellarPlasmaSpectrum.isPlasma(id)
+                    || !StellarEvolutionSavedData.get(level.getServer()).star(site.home).artificial());
+    }
+
+    private static void switchHarvest(StellarEvolutionSavedData.Site site, net.minecraft.resources.ResourceLocation id) {
+        site.harvestRecipe = id;
+        site.progress = 0;
+        site.experiments.interrupt();
     }
 
     CompoundTag summary(ServerLevel level) {
@@ -1305,6 +1356,16 @@ final class StellarEvolutionRuntime {
         summary.putInt("authorizationStage", research.stage());
         summary.putInt("structureTier", certified < 0 ? 0 : rules.stages().get(certified).tier());
         summary.putInt("operating", stage);
+        summary.putString("harvestId", site.harvestRecipe.toString());
+        if (site.pendingHarvestRecipe != null) summary.putString("plasmaQueued", site.pendingHarvestRecipe.toString());
+        long availableSpectra = 0;
+        if (stage >= StellarPlasmaSpectrum.Group.BASIC.stage && !star.artificial()) {
+            for (int i = 0; i < StellarPlasmaSpectrum.ENTRIES.size(); i++) {
+                var entry = StellarPlasmaSpectrum.ENTRIES.get(i);
+                if (harvestAllowed(level, site, stage, entry.recipe())) availableSpectra |= 1L << i;
+            }
+        }
+        summary.putLong("plasmaAvailable", availableSpectra);
         summary.putInt("operatingTier", stage < 0 ? 0 : rules.stages().get(stage).tier());
         summary.putLong("parallelCap", stage < 0 ? 0 : rules.stages().get(stage).parallel());
         summary.putLong("theoretical", theoretical(rules, research, snapshot, stage));

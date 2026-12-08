@@ -140,6 +140,9 @@ public final class StarLifterTerminalView extends WidgetGroup {
     private int page, ring = -1;
     private boolean observedLegacy, hasLegacy;
     private Box focus, preview = PREVIEW, zoomSlider;
+    private final StellarPlasmaSpectrum.Selection plasma = new StellarPlasmaSpectrum.Selection();
+
+    StellarPlasmaSpectrum.Selection plasmaSelection() { return plasma; }
     private Action pressed;
     private AlignmentLayout.View previewBounds;
     private double lastGuiScale;
@@ -417,7 +420,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
                     float detailOpacity = active.opacity.sample(now, snap) * room * reveal;
                     float detailShift = active.x.sample(now, snap) + panelShift;
                     drawPage(g, page, detailOpacity, detailShift, immersive);
-                    if (page == 2 && !immersive && detailOpacity > .75f) {
+                    if (page == 2 && !plasma.open && !immersive && detailOpacity > .75f) {
                         recipeScroll.setSelfPosition(new Position(10 + Math.round(detailShift), 86));
                         recipeScroll.setVisible(true).setActive(!frame.locksEntrance());
                     }
@@ -975,6 +978,12 @@ public final class StarLifterTerminalView extends WidgetGroup {
     }
 
     private void extraction(GuiGraphics g) {
+        if (plasma.open) {
+            plasmaPanel(g);
+            return;
+        }
+        add(new Box(178, 48, 92, 13), "text", t("plasma.title"), VIOLET, false, OPEN,
+                () -> plasma.show(sync.group("evolution")));
         panel(g, new Box(5, 46, 171, 68 + contentGrowth));
         var evolution = sync.group("evolution");
         var portWarnings = new ArrayList<Component>();
@@ -1003,7 +1012,9 @@ public final class StarLifterTerminalView extends WidgetGroup {
         int duration = evolution.getInt("harvestDuration");
         if (portWarnings.isEmpty() && duration > 0) {
             String name = evolution.getString("harvestName");
-            var recipe = name.isEmpty() ? Component.literal(evolution.getString("harvestId")) : Component.translatable(name);
+            var id = ResourceLocation.tryParse(evolution.getString("harvestId"));
+            var spectrum = StellarPlasmaSpectrum.entry(id);
+            var recipe = spectrum != null ? spectrum.label() : name.isEmpty() ? Component.literal(evolution.getString("harvestId")) : Component.translatable(name);
             line(g, recipe, 11, 50, 160, CYAN);
             if (evolution.getBoolean("catalystMismatch")) {
                 var warning = t("recipe.catalyst_mismatch");
@@ -1040,6 +1051,38 @@ public final class StarLifterTerminalView extends WidgetGroup {
             fill(g, new Box(99, 80, 7, 1), ink);
         }
         reasonTooltip(new Box(5, 46, 171, 24));
+    }
+
+    private void plasmaPanel(GuiGraphics g) {
+        var state = sync.group("evolution");
+        var target = plasma.target();
+        var response = sync.response(EVOLUTION_RECIPE);
+        boolean managing = state.getBoolean("canManage") && sync.ready() && (response == null || !response.pending());
+        panel(g, new Box(5, 46, 266, 68 + contentGrowth));
+        line(g, t("plasma.title"), 11, 48, 165, VIOLET);
+        add(new Box(214, 46, 50, 11), "text", Component.translatable("gui.back"), MUTED, false, CLOSE, () -> plasma.open = false);
+        add(new Box(11, 59, 17, 11), "text", Component.literal("<"), CYAN, false, ADJUST, () -> plasma.changeGroup(-1));
+        line(g, plasma.group().label(), 32, 61, 166, CYAN);
+        add(new Box(203, 59, 17, 11), "text", Component.literal(">"), CYAN, false, ADJUST, () -> plasma.changeGroup(1));
+        line(g, Component.literal(plasma.position() + "/" + plasma.size()), 226, 61, 37, MUTED);
+        add(new Box(11, 73, 17, 11), "text", Component.literal("<"), CYAN, false, ADJUST, () -> plasma.changeTarget(-1));
+        line(g, target.label(), 32, 75, 166, plasma.available(state) ? BRIGHT : MUTED);
+        add(new Box(203, 73, 17, 11), "text", Component.literal(">"), CYAN, false, ADJUST, () -> plasma.changeTarget(1));
+        var nameArea = new Box(30, 72, 170, 13).translate(actionShift, 0);
+        if (!outgoing && nameArea.contains(pointerX, pointerY)) tooltip = new Hit(nameArea, target.label());
+        var queued = state.getString("plasmaQueued");
+        line(g, queued.isEmpty() ? t("plasma.active", StellarPlasmaSpectrum.name(state.getString("harvestId")))
+                : t("plasma.queued", StellarPlasmaSpectrum.name(queued)), 11, 88, 166, BRIGHT);
+        var detail = plasma.available(state) ? t("plasma.stats", target.duration() / 20, target.amount())
+                : t("plasma.locked", StellarEvolutionCommands.stageName(target.stage()));
+        line(g, response != null && !response.successful() ? t(response.message()) : detail, 11, 101, 166, MUTED);
+        if (state.getInt("harvestDuration") > 0) progress(g, new Box(11, 111, 160, 2),
+                Mth.clamp((float) state.getInt("progress") / state.getInt("harvestDuration"), 0f, 1f), VIOLET);
+        add(new Box(179, 86, 85, 12), "text", t("plasma.apply"), VIOLET, false, managing && plasma.available(state),
+                plasma.available(state) ? t("plasma.switch_help") : detail,
+                SUBMIT, () -> sync.submit(EVOLUTION_RECIPE, true, target.recipe().toString(), 1, 0));
+        add(new Box(179, 101, 85, 12), "text", t("plasma.restore"), CYAN, false, managing,
+                t("plasma.switch_help"), SUBMIT, () -> sync.submit(EVOLUTION_RECIPE, true, StellarHarvestRecipe.ID.toString(), 1, 0));
     }
 
     private void resonance(GuiGraphics g) {
@@ -2086,6 +2129,8 @@ public final class StarLifterTerminalView extends WidgetGroup {
 
     private Component recipeName() {
         GTRecipe active = sync.recipe();
+        var spectrum = StellarPlasmaSpectrum.entry(ResourceLocation.tryParse(sync.group("evolution").getString("harvestId")));
+        if (spectrum != null) return spectrum.label();
         if (active != null && active.data.contains("channel")) {
             return Component.translatable(active.data.getString("channel"));
         }

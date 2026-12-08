@@ -21,6 +21,7 @@ public class DShanhaiRecipeTypes {
     public static GTRecipeType STEAM_GENERATION;
     public static GTRecipeType AETHEROPHASIC_TRANSITION;
     public static GTRecipeType STELLAR_DECONSTRUCTION;
+    public static GTRecipeType STELLAR_PLASMA_SPECTROSCOPY;
     public static GTRecipeType STAR_LIFTING;
 
     public static GTRecipeType SPACETIME_DISTORTION;
@@ -102,6 +103,9 @@ public class DShanhaiRecipeTypes {
                 .addDataInfo(data -> data.contains("channel")
                         ? Component.translatable(data.getString("channel")).getString()
                         : "");
+        STELLAR_PLASMA_SPECTROSCOPY = register("stellar_plasma_spectroscopy", "multiblock")
+                .setMaxIOSize(1, 0, 2, 1).setEUIO(IO.IN)
+                .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT);
         STAR_LIFTING = register("star_lifting", "multiblock")
                 .setMaxIOSize(16, 1, 4, 0).setEUIO(IO.IN)
                 .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
