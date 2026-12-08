@@ -437,7 +437,7 @@ public final class StarLifterRenderer {
 
     static void drawTerminal(Matrix4f view, Matrix4f projection, StarLifterTerminalPreview.View scene, int hovered,
                              StarLifterStreams.Quality quality, VertexBuffer fixed, StarLifterProfile profile,
-                             StarLifterEffects.Activity activity, ShaderInstance observation, StarLifterPreviewSamples samples, boolean workbench) {
+                             StarLifterEffects.Activity activity, ShaderInstance observation, StarLifterPreviewSamples samples, boolean certifiedWorkbenchRings) {
         prepareMeshes();
         boolean plasma = StarLifterEffects.hasPlasma();
         boolean originalMaterials = scene.visual().engineeringTier() == 1 && scene.materialTier() == 1;
@@ -446,7 +446,9 @@ public final class StarLifterRenderer {
         float starLight = .06f + .94f * StarLifterBootTimeline.starLight(bootMs);
         int ringMask = starOnly ? 0 : wholeStructure ? ALL_RINGS : 1 << scene.ring();
         boolean initialized = bootMs >= StarLifterBootTimeline.HANDOFF;
-        boolean rearStudy = workbench && starOnly && initialized && observation != null && scene.installation() != null;
+        // A controller's server-certified four-ring structure stays real while idle, even if the
+        // transient world-effects installation is absent. No structure proof means no rear geometry.
+        boolean rearStudy = certifiedWorkbenchRings && starOnly && initialized && observation != null;
         boolean transparent = !starOnly && observation != null && initialized && scene.transparency() > 0;
         var materialMotion = originalMaterials ? StarLifterMaterialRender.Animation.STATIC
                 : StarLifterMaterialRender.animation(scene.installation(), scene.visual(), scene.gameTick(),
@@ -470,7 +472,7 @@ public final class StarLifterRenderer {
                     observation.safeGetUniform("ObservationLight").set(scene.light());
                     observation.safeGetUniform("Engineering").set(scene.engineering());
                     observation.safeGetUniform("StructureTransparency").set(transparent ? scene.transparency() : 0);
-                    observation.safeGetUniform("StudyBackDepth").set(rearStudy ? view.m32() - .49f : 0f);
+                    observation.safeGetUniform("StudyBackDepth").set(rearStudy ? view.m32() - .24f : 0f);
                     observation.safeGetUniform("WorldSurface").set(0);
                     StarLifterEffects.illuminate(observation, activity);
                     StarLifterMaterialRender.apply(observation, originalMaterials ? null : scene.installation(),
@@ -557,7 +559,7 @@ public final class StarLifterRenderer {
             }
             float weight = i == ring ? scene.selection() : -scene.selection();
             float shade = (1 - .52f * scene.stellar() - .20f * scene.transport()) * (1 + .22f * weight);
-            if (scene.starOnly()) shade *= .50f;
+            if (scene.starOnly()) shade = Math.max(.64f, shade);
             float highlight = i == hovered ? .20f : i == ring ? .12f * scene.selection() : 0;
             RenderSystem.setShaderColor(shade * (1 + highlight), shade * (1 + highlight * .5f), shade, 1);
             var mesh = meshes.rings()[i];

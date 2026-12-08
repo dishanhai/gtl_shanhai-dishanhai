@@ -107,6 +107,15 @@ internal class StellarEngineeringInspection(private val sync: StarLifterTerminal
         return hover
     }
     companion object {
+        /** Omit a caption when all four sides are occupied rather than painting it over the star. */
+        fun outsideSurface(area: WorkbenchArea, cx: Int, cy: Int, rx: Int, ry: Int, width: Int): WorkbenchArea? {
+            if (rx <= 0 || ry <= 0 || width <= 8) return null
+            fun place(x: Int, y: Int) = if (x >= area.x + 2 && x + width <= area.right - 2 &&
+                y >= area.y + 18 && y + 12 <= area.bottom - 4) WorkbenchArea(x, y, width, 12) else null
+            return place(cx + rx + 5, cy - 6) ?: place(cx - rx - width - 5, cy - 6) ?:
+                place(cx - width / 2, cy - ry - 17) ?: place(cx - width / 2, cy + ry + 5)
+        }
+
         fun readout(key: String, vararg args: Any) =
             Component.translatable(StarLifterTerminal.TEXT + "engineering_station." + key, *args)
         fun number(tag: CompoundTag, key: String): BigInteger? =

@@ -4,6 +4,20 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class StellarEngineeringLayoutTest {
+    @Test fun `stellar tooltip clears the real photosphere or disappears without covering controls`() {
+        for ((viewport, cx, cy, radius) in listOf(
+                listOf(410,224,168,115), listOf(250,95,100,57), listOf(310,240,135,72))) {
+            val canvas = WorkbenchArea(0, 0, viewport, 305)
+            val note = StellarEngineeringInspection.outsideSurface(canvas, cx, cy, radius, radius, 60)
+            assertNotNull(note)
+            val box = note!!
+            assertTrue(box.x >= canvas.x && box.right <= canvas.right && box.y >= canvas.y + 18 && box.bottom <= canvas.bottom)
+            assertTrue(box.right < cx-radius || box.x > cx+radius || box.bottom < cy-radius || box.y > cy+radius)
+        }
+        assertNull(StellarEngineeringInspection.outsideSurface(WorkbenchArea(0,0,80,60),40,30,45,35,71))
+        assertNull(StellarEngineeringInspection.outsideSurface(WorkbenchArea(0,0,320,220),160,110,0,0,60))
+    }
+
     @Test fun `visible notice never collides with an interactive panel or native advancement stack`() {
         var shown = 0
         for ((width,height) in listOf(320 to 240,396 to 248,528 to 300,720 to 450,960 to 540)) {

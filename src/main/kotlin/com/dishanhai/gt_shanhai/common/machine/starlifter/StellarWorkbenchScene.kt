@@ -113,7 +113,8 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
                 val inside = workspace.contains(mx.toDouble(), my.toDouble())
                 StarLifterTerminalPreview.drawWorkbench(g, width, height, composed, fault,
                     if (inside && manual && interactivePointer) mx.toFloat() / width else -1f, my.toFloat() / height,
-                    budget, StellarSceneOption.STELLAR_SIZE.current() / 100f, StellarSceneOption.BLOOM.current() != 0)
+                    budget, StellarSceneOption.STELLAR_SIZE.current() / 100f, StellarSceneOption.BLOOM.current() != 0,
+                    terminal.workbenchSync().group("status").getBoolean("formed"))
             }
         }
         if (view != null) {
