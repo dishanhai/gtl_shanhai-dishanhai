@@ -39,18 +39,16 @@ internal class StellarEngineeringInspection(private val sync: StarLifterTerminal
     fun filterLabel() = readout("filter." + filters[eventFilter])
 
     fun forecast(advancing: Boolean, accessible: BigInteger?): BigInteger? {
-        refresh()
-        return StellarEngineeringSamples.remainingCycles(points, accessible, advancing, sync.group("engineeringClock").getLong("tick"))
+        return StellarEngineeringSamples.remainingCycles(accessible, number(sync.group("evolution"), "homeDebitForTwoSettlements"), advancing)
     }
 
     fun rates(advancing: Boolean, accessible: BigInteger?): List<Component> {
         refresh()
         val tick = sync.group("engineeringClock").getLong("tick")
         val p = points.lastOrNull()?.takeIf { tick >= it.tick() && tick - it.tick() < 2 * StellarTerminalLog.STEP }
-            ?: return listOf(readout("no_window"))
-        val result = mutableListOf(readout("interval", p.tick()-p.span(), p.tick()),
-            readout("rate_intake", p.rate(p.intake())), readout("rate_items", p.rate(p.items())),
-            readout("rate_fluid", p.rate(p.fluid())))
+        val result = if (p == null) mutableListOf(readout("no_window")) else mutableListOf(
+            readout("interval", p.tick()-p.span(), p.tick()), readout("rate_intake", p.rate(p.intake())),
+            readout("rate_items", p.rate(p.items())), readout("rate_fluid", p.rate(p.fluid())))
         val forecast = forecast(advancing, accessible)
         result += if (forecast == null) readout("no_forecast") else readout("forecast", forecast.toString())
         return result

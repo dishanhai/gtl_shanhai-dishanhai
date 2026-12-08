@@ -53,20 +53,8 @@ final class StellarEngineeringSamples {
         if (result.signum() < 0) throw new IllegalArgumentException(key);
         return result;
     }
-    /** Extrapolation from contiguous settled cycles only. No cross-star or scope substitutions. */
-    static BigInteger remainingCycles(List<Interval> points, BigInteger accessible, boolean advancing, long now) {
-        if (!advancing || accessible == null || accessible.signum() <= 0 || points.isEmpty()) return null;
-        var last = points.getLast();
-        if (now < last.tick || now - last.tick >= 2L * StellarTerminalLog.STEP) return null;
-        BigInteger home = BigInteger.ZERO, cycles = BigInteger.ZERO;
-        long expectedEnd = last.tick;
-        for (int i = points.size()-1; i >= Math.max(0, points.size()-12); i--) {
-            var p = points.get(i);
-            if (p.tick != expectedEnd) break;
-            home = home.add(p.homeDraw); cycles = cycles.add(p.cycles);
-            expectedEnd -= p.span;
-        }
-        if (cycles.compareTo(BigInteger.TWO) < 0 || home.signum() <= 0) return null;
-        return accessible.multiply(cycles).divide(home);
+    static BigInteger remainingCycles(BigInteger accessible, BigInteger measuredDebit, boolean advancing) {
+        return advancing && accessible != null && accessible.signum() > 0 && measuredDebit != null && measuredDebit.signum() > 0
+                ? accessible.multiply(BigInteger.TWO).divide(measuredDebit) : null;
     }
 }

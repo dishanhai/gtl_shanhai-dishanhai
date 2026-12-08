@@ -47,7 +47,7 @@ class StellarEngineeringTelemetryTest {
         assertEquals(HOME.toString(),log.save().getString("spentEu"));
     }
 
-    @Test void windowsMustBeContinuousAndForecastUsesHomeNotNetworkDraw() {
+    @Test void windowsMustBeContinuousAndDistinguishHomeFromNetworkDraw() {
         var log = new StellarTerminalLog();
         for (int t=0;t<=300;t++) {
             if (t==85 || t==160) {
@@ -58,11 +58,52 @@ class StellarEngineeringTelemetryTest {
         }
         var series=StellarEngineeringSamples.read(log.history());
         assertEquals(3,series.size());
-        assertEquals(BigInteger.valueOf(20),StellarEngineeringSamples.remainingCycles(series,BigInteger.valueOf(1000),true,300));
-        assertNull(StellarEngineeringSamples.remainingCycles(series,BigInteger.valueOf(1000),false,300));
-        assertNull(StellarEngineeringSamples.remainingCycles(series,BigInteger.valueOf(1000),true,601));
+        assertEquals(BigInteger.valueOf(100),series.stream().map(StellarEngineeringSamples.Interval::homeDraw).reduce(BigInteger.ZERO,BigInteger::add));
+        assertEquals(BigInteger.valueOf(10000),series.stream().map(StellarEngineeringSamples.Interval::harvested).reduce(BigInteger.ZERO,BigInteger::add));
         tick(log,700,"0",HOME.subtract(BigInteger.valueOf(100)));
         assertEquals(3,StellarEngineeringSamples.read(log.history()).size());
+    }
+
+    private static StellarTerminalLog.CycleScope scope(String recipe, int duration, long parallel) {
+        return new StellarTerminalLog.CycleScope(recipe,duration,4,parallel,1,StellarStarPriority.BALANCED,
+                java.util.List.of(new java.util.UUID(11,22)),BigInteger.TEN,StellarReserveCost.DEFAULT,1);
+    }
+    @Test void slowNativeRecipesForecastFromTwoSettlementsEvenBeyondChartRetention() {
+        for (int duration:new int[]{2800,9600}) {
+            var log=new StellarTerminalLog();
+            var scope=scope("star",duration,Long.MAX_VALUE);
+            var debit=BigInteger.valueOf(Long.MAX_VALUE).multiply(BigInteger.TEN);
+            var remaining=HOME;
+            for (int t=0;t<=duration*2;t++) {
+                tick(log,t,"0",remaining);
+                if (t>0 && t%duration==0) {
+                    var after=remaining.subtract(debit);
+                    log.settlement(t,t/duration,Long.MAX_VALUE,scope,remaining,after);remaining=after;
+                    if(t==duration) assertFalse(log.hasForecast());
+                }
+            }
+            var pair=log.pairedDebit(duration*2,scope,remaining,Long.MAX_VALUE);
+            assertEquals(debit.multiply(BigInteger.TWO),pair);
+            assertEquals(remaining.divide(debit),StellarEngineeringSamples.remainingCycles(remaining,pair,true));
+            assertNull(StellarEngineeringSamples.remainingCycles(remaining,pair,false));
+            assertNull(log.pairedDebit(duration*2,scope,remaining.subtract(BigInteger.ONE),Long.MAX_VALUE));
+            assertNull(log.pairedDebit(duration*3+5L,scope,remaining,Long.MAX_VALUE));
+            assertNull(log.pairedDebit(duration*2,scope("different",duration,Long.MAX_VALUE),remaining,Long.MAX_VALUE));
+            assertNull(log.pairedDebit(duration*2,scope,remaining,1));
+            var restored=new StellarTerminalLog();restored.load(log.save());assertFalse(restored.hasForecast());
+            tick(log,duration*2+3,"0",remaining);assertFalse(log.hasForecast());
+        }
+    }
+    @Test void unrelatedReceiptInterruptionOrNoHomeDepletionMustNotProjectACycle() {
+        var log=new StellarTerminalLog();var scope=scope("star",100,1);
+        var a=BigInteger.valueOf(400);var b=BigInteger.valueOf(300);var c=BigInteger.valueOf(200);
+        log.settlement(100,1,1,scope,a,b);log.settlement(200,2,1,scope,b,c);
+        assertEquals(BigInteger.valueOf(200),log.pairedDebit(200,scope,c,1));
+        log.event(201,"paused","");assertFalse(log.hasForecast());
+        log.settlement(302,3,1,scope,c,c);log.settlement(404,4,1,scope,c,c);assertFalse(log.hasForecast());
+        log.settlement(505,5,1,scope,b,c);assertFalse(log.hasForecast()); // another writer changed home reserve
+        log.settlement(701,6,1,scope,c,BigInteger.ONE);assertFalse(log.hasForecast()); // interruption
+        log.settlement(600,7,1,scope,BigInteger.ONE,BigInteger.ZERO);assertFalse(log.hasForecast()); // world rollback
     }
 
     @Test void reloadPreservesCountersAndExplicitlyGapsFirstSample() {

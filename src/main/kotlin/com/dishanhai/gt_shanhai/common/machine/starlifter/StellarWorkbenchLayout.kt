@@ -22,6 +22,43 @@ internal data class StellarWorkbenchLayout(
     val inspectorDrawer: Boolean,
     val inspectorHandle: WorkbenchArea?,
 ) {
+    /** Remove the actual native toast footprint from overlapping panels, instead of moving or consuming toasts. */
+    fun excluding(native: WorkbenchArea): StellarWorkbenchLayout {
+        fun free(a: WorkbenchArea, minWidth: Int, minHeight: Int): WorkbenchArea {
+            if (!a.overlaps(native)) return a
+            val left = a.copy(width = (native.x - a.x - 3).coerceIn(0, a.width))
+            val top = (native.bottom + 3).coerceIn(a.y, a.bottom)
+            val below = a.copy(y = top, height = a.bottom - top)
+            fun fits(r: WorkbenchArea) = r.width >= minWidth && r.height >= minHeight
+            return when {
+                fits(left) && (!fits(below) || left.width.toLong()*left.height >= below.width.toLong()*below.height) -> left
+                fits(below) -> below
+                else -> a.copy(width = 0, height = 0)
+            }
+        }
+        return copy(header = free(header, 116, 24), navigation = free(navigation, 20, 16),
+            workspace = free(workspace, 60, 42), inspector = inspector?.let { free(it, 100, 50) }?.takeIf { it.width > 0 },
+            dock = free(dock, 90, 18), inventory = free(inventory, 120, 32),
+            inspectorHandle = inspectorHandle?.let { free(it, 1, 16) }?.takeIf { it.width > 0 })
+    }
+
+    /** Reserve an actual strip, not an overlay: native advancement toasts retain their five top-right slots. */
+    fun cultureNotice(width: Int, lineHeight: Int): WorkbenchArea? {
+        val pane = inspector?.takeUnless { inspectorDrawer } ?: workspace
+        val h = 32 + lineHeight * (if (pane.height >= 240) 4 else 2)
+        if (pane.width < 120 || pane.height < h + 92) return null
+        val y = pane.bottom - h
+        val available = if (y >= 168) pane.width else minOf(pane.width, width - 168 - pane.x)
+        if (available < 120) return null
+        return WorkbenchArea(pane.x, y, available.coerceAtMost(244), h)
+    }
+
+    fun withCultureNotice(slot: WorkbenchArea): StellarWorkbenchLayout {
+        fun shortened(p: WorkbenchArea) = p.copy(height = (slot.y - p.y - 4).coerceAtLeast(0))
+        return if (inspector != null && !inspectorDrawer) copy(inspector = shortened(inspector))
+            else copy(workspace = shortened(workspace))
+    }
+
     companion object {
         @JvmOverloads
         fun measure(width: Int, height: Int, compact: Boolean, showInspector: Boolean, inventoryHeight: Int,

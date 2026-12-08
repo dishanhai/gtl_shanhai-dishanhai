@@ -963,6 +963,8 @@ final class StellarEvolutionRuntime {
         }
         if (site.progress < configuration.duration || !transferTick) return queuedTechnology;
 
+        var homeReserve = data.star(site.home).reserve();
+        var before = homeReserve.remaining();
         var result = site.stock.execute(site.stock.sequence() + 1, recipe, requested, minimum, configuration.outputCapacity,
                 intake, research.ledger(), site.priority);
         publishSettlement(data, site, result.parallel(), request.limit(result.limit()));
@@ -971,7 +973,8 @@ final class StellarEvolutionRuntime {
             site.engineeringLog.add(StellarTerminalLog.HARVEST, result.extracted());
             site.engineeringLog.add(StellarTerminalLog.SPENT, recipe.energy().multiply(BigInteger.valueOf(result.parallel())));
             site.engineeringLog.event(tick, "settled", Long.toString(result.parallel()));
-            var homeReserve = data.star(site.home).reserve();
+            site.engineeringLog.settlement(tick, site.stock.sequence(), result.parallel(),
+                    cycleScope(site, configuration, requested, data.starTopologyRevision()), before, homeReserve.remaining());
             site.engineeringLog.reserve(tick, homeReserve.remaining(), homeReserve.original());
             site.lastHarvest = StellarBatchReceipt.settled(site.harvestRecipe, recipe, configuration.duration, result.parallel()).save();
             site.highestSettledStage = Math.max(site.highestSettledStage, configuration.stage());
@@ -993,6 +996,13 @@ final class StellarEvolutionRuntime {
             applyVisualLimit(site.lastLimit);
         }
         return queuedTechnology;
+    }
+
+    private static StellarTerminalLog.CycleScope cycleScope(StellarEvolutionSavedData.Site site, Configuration configuration,
+                                                            long budget, long topology) {
+        return new StellarTerminalLog.CycleScope(site.harvestRecipe.toString(), configuration.duration, configuration.stage,
+                budget, site.minimumBatch(), site.priority, site.targets, configuration.recipe.reserve(),
+                configuration.recipe.reserveCost(), topology);
     }
 
     private void waitForBatch(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
@@ -1350,6 +1360,7 @@ final class StellarEvolutionRuntime {
     }
 
     private static void switchHarvest(StellarEvolutionSavedData.Site site, net.minecraft.resources.ResourceLocation id) {
+        site.engineeringLog.clearForecast();
         site.harvestRecipe = id;
         site.progress = 0;
         site.experiments.interrupt();
@@ -1414,6 +1425,11 @@ final class StellarEvolutionRuntime {
                     summary.putLong("desiredJobs", request.getDesired());
                     summary.putLong("budgetedJobs", budgeted);
                     summary.putLong("minimumJobs", minimum);
+                    if (machine.isWorkingEnabled() && site.engineeringLog.hasForecast()) {
+                        var pair = site.engineeringLog.pairedDebit(level.getGameTime(),
+                                cycleScope(site, configuration, budgeted, data.starTopologyRevision()), reserve.remaining(), site.lastParallel);
+                        if (pair != null) summary.putString("homeDebitForTwoSettlements", pair.toString());
+                    }
                     if (budgeted >= minimum && !(StellarPlasmaSpectrum.isPlasma(site.harvestRecipe) && star.artificial())) {
                         summary.putString("homeQuoteMin", StellarBatchLedger.singleStarDebit(recipe, minimum).toString());
                         summary.putString("homeQuoteConfigured", StellarBatchLedger.singleStarDebit(recipe, budgeted).toString());

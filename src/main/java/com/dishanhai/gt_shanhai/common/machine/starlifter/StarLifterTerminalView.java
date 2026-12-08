@@ -1397,8 +1397,20 @@ public final class StarLifterTerminalView extends WidgetGroup {
         return sync.ready() && sync.group("status").getBoolean("formed") && sync.group("reserve").getBoolean("depleted");
     }
 
-    Component workbenchReason() {
-        if (!sync.ready() || !sync.group("status").getBoolean("formed")) return null;
+    Component workbenchReason() { return joinWorkbenchReasons(workbenchReasons()); }
+
+    @javax.annotation.Nullable static Component joinWorkbenchReasons(List<Component> reasons) {
+        if (reasons.isEmpty()) return null;
+        var joined = Component.empty();
+        for (var reason : reasons) {
+            if (!joined.getSiblings().isEmpty()) joined.append("\n");
+            joined.append(reason);
+        }
+        return joined;
+    }
+
+    List<Component> workbenchReasons() {
+        if (!sync.ready() || !sync.group("status").getBoolean("formed")) return List.of();
         var evolution = sync.group("evolution");
         var reasons = new ArrayList<Component>();
         if (captureBlocked()) reasons.add(StellarCaptureSupply.recoveryHint(sync.evolvedCapture()));
@@ -1407,24 +1419,22 @@ public final class StarLifterTerminalView extends WidgetGroup {
         if (evolution.getBoolean("missingItemBus")) reasons.add(t("recipe.missing_item_bus"));
         if (evolution.getBoolean("catalystMismatch")) reasons.add(t("recipe.catalyst_mismatch"));
         if (reasons.isEmpty() && sync.group("status").getBoolean("work") && awaitingSettlement(evolution)) {
-            return switch (evolution.getString("limit")) {
+            reasons.add(switch (evolution.getString("limit")) {
                 case "input", "output", "energy", "reserve", "sequence", "budget", "capacity" ->
                         evolution.getLong("parallel") == 0
                                 ? t("recipe.last_settlement_limit", Component.translatable("gt_shanhai.star_lifter.evolution.limit."
                                         + evolution.getString("limit"))) : t("recipe.awaiting_settlement");
                 default -> t("recipe.awaiting_settlement");
-            };
+            });
         }
-        if (!reasons.isEmpty()) {
-            var summary = Component.empty();
-            for (var reason : reasons) {
-                if (!summary.getSiblings().isEmpty()) summary.append("\n");
-                summary.append(reason);
+        if (reasons.isEmpty()) {
+            var json = sync.group("status").getString("reason");
+            if (!json.isEmpty()) {
+                var reason = Component.Serializer.fromJson(json);
+                if (reason != null) reasons.add(reason);
             }
-            return summary;
         }
-        var reason = sync.group("status").getString("reason");
-        return reason.isEmpty() ? null : Component.Serializer.fromJson(reason);
+        return reasons;
     }
 
     Rect observationBounds() {
@@ -1626,7 +1636,11 @@ public final class StarLifterTerminalView extends WidgetGroup {
                     sync.group("link"), sync.group("evolution"), sync.group("progress"), sync.group("evolutionResearch"));
             var progress = sync.group("progress");
             var recipe = sync.group("recipe");
-            telemetry.observe(level.getGameTime(), progress.getInt("current"), progress.getInt("total"),
+            var status = sync.group("status");
+            // A configured duration with no active job is not an observed zero-percent cycle.
+            boolean measured = status.getBoolean("formed") && ("working".equals(status.getString("state")) || progress.getInt("current") > 0)
+                    && sync.lastServerPacket() > 0 && net.minecraft.Util.getMillis() - sync.lastServerPacket() < 5_000;
+            telemetry.observe(level.getGameTime(), progress.getInt("current"), measured ? progress.getInt("total") : 0,
                     sync.recipe() == null ? 0 : StarLifterTerminalSync.displayedParallel(recipe));
             var evolution = sync.group("evolution");
             String remaining = evolution.getString("remaining");

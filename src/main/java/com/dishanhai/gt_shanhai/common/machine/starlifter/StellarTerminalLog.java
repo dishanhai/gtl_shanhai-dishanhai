@@ -7,6 +7,8 @@ import net.minecraft.nbt.Tag;
 import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
 
 /** Per physical evolution site. Counts receipts, not recipe quotes, UI visits or time spent waiting. */
 final class StellarTerminalLog {
@@ -22,6 +24,34 @@ final class StellarTerminalLog {
     private String lastFault = "", lastBinding;
     private long eventVersion, pointVersion;
 
+    /** Two consecutive, matching successful settlements. Not persisted: reloaded sites must re-establish continuity. */
+    record CycleScope(String recipe, int duration, int stage, long budget, long minimum, StellarStarPriority priority,
+                      List<UUID> targets, BigInteger reserve, StellarReserveCost cost, long topology) {
+        CycleScope { targets = List.copyOf(targets); }
+    }
+    private CycleScope receiptScope;
+    private long receiptTick = -1, receiptParallel, receiptSequence;
+    private BigInteger receiptAfter, lastDebit, pairedDebit;
+
+    void clearForecast() { receiptScope = null; pairedDebit = null; }
+    void settlement(long tick, long sequence, long parallel, CycleScope scope, BigInteger before, BigInteger after) {
+        var debit = before.subtract(after);
+        if (debit.signum() < 0 || parallel <= 0) { clearForecast(); return; }
+        // Other sites touching this star, changed policies and extended interruptions invalidate the pair.
+        boolean consecutive = scope.equals(receiptScope) && sequence > receiptSequence && sequence - receiptSequence == 1
+                && tick > receiptTick && tick - receiptTick <= (long) scope.duration + 4 && parallel == receiptParallel
+                && before.equals(receiptAfter);
+        pairedDebit = consecutive ? lastDebit.add(debit) : null;
+        receiptScope = scope; receiptTick = tick; receiptSequence = sequence; receiptParallel = parallel;
+        receiptAfter = after; lastDebit = debit;
+    }
+    BigInteger pairedDebit(long now, CycleScope scope, BigInteger remaining, long parallel) {
+        return pairedDebit != null && pairedDebit.signum() > 0 && parallel == receiptParallel && scope.equals(receiptScope)
+                && now >= receiptTick && now - receiptTick <= (long) scope.duration + 4 && remaining.equals(receiptAfter)
+                ? pairedDebit : null;
+    }
+    boolean hasForecast() { return pairedDebit != null && pairedDebit.signum() > 0; }
+
     StellarTerminalLog() { Arrays.fill(counters, BigInteger.ZERO); }
 
     void add(int key, BigInteger amount) {
@@ -30,6 +60,9 @@ final class StellarTerminalLog {
 
     void event(long tick, String kind, String detail) {
         if (tick < 0) return;
+        switch (kind) {
+            case "paused", "enabled", "material", "promotion", "bound", "unbound", "blocker" -> clearForecast();
+        }
         CompoundTag entry = new CompoundTag();
         entry.putLong("t", tick);
         entry.putLong("id", ++eventVersion);
@@ -66,7 +99,7 @@ final class StellarTerminalLog {
         if (tick < 0 || tick == lastSeen) return false;
         if (started < 0) started = tick;
         if (restartNotice) { event(tick, "meter_reset", ""); restartNotice = false; }
-        if (lastSeen < 0 || tick < lastSeen || tick - lastSeen > 1) gap = true;
+        if (lastSeen < 0 || tick < lastSeen || tick - lastSeen > 1) { gap = true; clearForecast(); }
         lastSeen = tick;
         if (sampleTick >= 0 && tick >= sampleTick && tick - sampleTick < STEP) return false;
         if (tick < sampleTick) { points.clear(); pointEpoch++; }
@@ -154,6 +187,7 @@ final class StellarTerminalLog {
         return tag;
     }
     void load(CompoundTag tag) {
+        clearForecast();
         if (!tag.contains("since", Tag.TAG_LONG)) return;
         started = tag.getLong("since");
         // Optional observational data must not make a previously valid production ledger unusable.

@@ -99,6 +99,8 @@ object CultureClient {
         revision++
     }
 
+    internal fun hasVisibleNotice(): Boolean = shown?.let { !it.finished && visible(it.notice) } == true
+
     private fun visible(notice: CultureNotice): Boolean {
         val options = CultureDisplayConfig.get()
         if (notice.preview()) return true
@@ -243,7 +245,9 @@ object CultureClient {
         if (client.player == null || client.isPaused) return
         EasterEggClient.tick()
         clock++
-        val reserveTerminal = (client.screen as? PersonnelScreen)?.reservesCultureToastArea() == true
+        val stellar = com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalDisplay.workbench(client.screen)
+        val reserveTerminal = (client.screen as? PersonnelScreen)?.reservesCultureToastArea() == true ||
+            (stellar != null && !stellar.mayShowCultureNotice())
         shown?.pause(reserveTerminal)
         if (!welcomed && firstVisit && clock == 40L) {
             welcomed = true
@@ -305,7 +309,12 @@ object CultureClient {
         try {
             // Keep notices readable over chat and inventory tooltips. Native toasts use z=800.
             g.pose().translate(0f, 0f, 600f)
-            toast.render(g, worldHud)
+            val stellar = if (worldHud) null else com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalDisplay.workbench(Minecraft.getInstance().screen)
+            if (stellar == null) toast.render(g, worldHud)
+            else stellar.cultureNoticeArea?.let { area ->
+                toast.render(g, false, CultureToast.Layout(area.x, area.y, area.width,
+                    ((area.height - 32) / Minecraft.getInstance().font.lineHeight).coerceAtLeast(1), 32, 0))
+            }
             g.flush()
         } finally {
             g.pose().popPose()
