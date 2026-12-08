@@ -146,6 +146,10 @@ public final class ShanhaiTooltips {
 
     private static TooltipTheme theme(ItemStack stack, Screen screen, int width, int height) {
         ResourceLocation id = stack.isEmpty() ? null : ForgeRegistries.ITEMS.getKey(stack.getItem());
+        if (id != null && owned(id) && id.getPath().equals("ultimate_terminal")) {
+            boolean risk = com.dishanhai.gt_shanhai.common.item.ShanhaiUltimateTerminalConfig.hasRiskMode(stack);
+            return material(TooltipTypes.TECHNOLOGY, risk ? 0xfff47780 : 0xff71ddf4, width, height);
+        }
         if (stack.getItem() instanceof BlockItem item) {
             var device = ChaosDeviceBlock.deviceOf(item.getBlock());
             if (device != null) return material(TooltipTypes.TECHNOLOGY, device.family.color, width, height);

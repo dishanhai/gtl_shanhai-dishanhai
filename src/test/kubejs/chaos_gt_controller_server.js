@@ -11,7 +11,11 @@
     var MetaMachine = Java.loadClass('com.gregtechceu.gtceu.api.machine.MetaMachine')
     var MultiblockWorldSavedData = Java.loadClass('com.gregtechceu.gtceu.api.pattern.MultiblockWorldSavedData')
     var OrbitalControllerMachine = Java.loadClass('com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine')
+    var TerminalConfig = Java.loadClass('com.dishanhai.gt_shanhai.common.item.ShanhaiUltimateTerminalConfig')
+    var TerminalBehavior = Java.loadClass('com.dishanhai.gt_shanhai.common.item.ShanhaiUltimateTerminalBehavior')
     var ArrayList = Java.loadClass('java.util.ArrayList')
+    var StructureResources = Java.loadClass('com.dishanhai.gt_shanhai.api.structure.GTStructureResources')
+    var ResourceLocation = Java.loadClass('net.minecraft.resources.ResourceLocation')
     var controller = new BlockPos(5120, 166, 4096)
     var legacyController = new BlockPos(4608, 166, 4096)
     var gatedController = new BlockPos(5504, 70, 4096)
@@ -23,6 +27,27 @@
 
     function assert(condition, message) {
         if (!condition) throw new Error(message)
+    }
+
+    function archivedRequirementCount() {
+        var grid = StructureResources.load(new ResourceLocation('gt_shanhai', 'chaos_orbital'))
+        var ignored = []
+        var predicates = grid.metadata().getAsJsonObject('predicates').entrySet().iterator()
+        while (predicates.hasNext()) {
+            var predicate = predicates.next()
+            if (String(predicate.getValue().getAsJsonObject().get('type').getAsString()) === 'any') {
+                ignored.push(String(predicate.getKey()))
+            }
+        }
+        var count = 0
+        for (var z = 0; z < grid.depth(); z++) {
+            for (var y = 0; y < grid.height(); y++) {
+                var row = String(grid.row(z, y))
+                count += row.length
+                for (var i = 0; i < ignored.length; i++) count -= row.split(ignored[i]).length - 1
+            }
+        }
+        return count
     }
 
     function hit(pos) {
@@ -104,9 +129,19 @@
                 assert(String(level.getBlockState(new BlockPos(5120, 179, 4096)).getBlock()) ===
                     'Block{gt_shanhai:chaos_vacuum_duct}', 'an occupied position stopped construction elsewhere')
                 assert(!MetaMachine.getMachine(level, controller).isFormed(), 'occupied storage bay allowed formation')
+                assert(!tag.getBoolean('certifiedBefore') &&
+                    !MultiblockWorldSavedData.getOrCreate(level).mapping.containsKey(controller),
+                    'an initial local fault must not make the obstruction a certified GT structure')
                 console.info('[CHAOS-GT] PASS construction skipped the occupied bay and built elsewhere; formation rejected the bay')
-                cmd('setblock 5108 160 4093 minecraft:air')
-                assert(terminal(player, controller).consumesAction(), 'ultimate terminal did not retry')
+                var tool = player.getMainHandItem()
+                TerminalConfig.setModuleCheckMode(tool, true)
+                assert(TerminalBehavior.INSTANCE.scanOnly(player, tool, controller), 'module scan did not handle the controller')
+                TerminalConfig.setModuleCheckMode(tool, false)
+                TerminalConfig.setAbsoluteReplaceMode(tool, true)
+                assert(terminal(player, controller).consumesAction(), 'absolute replacement did not handle the controller')
+                TerminalConfig.setAbsoluteReplaceMode(tool, false)
+                assert(String(level.getBlockState(storage).getBlock()) === 'Block{gt_shanhai:chaos_storage}',
+                    'absolute replacement left the obstruction in place')
                 phase = 1
                 console.info('[CHAOS-GT] START retry after clearing the occupied bay')
             } else if (phase === 1 && age % 10 === 0) {
@@ -116,8 +151,16 @@
                 assert(level.getBlockState(new BlockPos(5120, 128, 4096)).isAir(), 'origin clearance was filled')
                 assert(String(level.getBlockState(storage).getBlock()) ===
                     'Block{gt_shanhai:chaos_storage}', 'build rotated with console face or storage bay is missing')
-                assert(MultiblockWorldSavedData.getOrCreate(level).mapping.containsKey(controller),
-                    'formed orbital controller was not registered in the native GT mapping')
+                var nativeState = MultiblockWorldSavedData.getOrCreate(level).mapping.get(controller)
+                assert(nativeState !== null && nativeState.equals(machine.getMultiblockState()),
+                    'GT world map does not reference the verified live controller state')
+                assert(nativeState.isPosInCache(storage) && nativeState.isPosInCache(new BlockPos(5120, 128, 4096)),
+                    'GT membership omits a physical requirement or mandatory clearance')
+                var activeCells = Number(nativeState.getCache().size())
+                var archivedCells = archivedRequirementCount()
+                assert(activeCells === archivedCells,
+                    'GT membership must contain exactly the archive requirements, mapped=' + activeCells +
+                    ', expected=' + archivedCells)
                 console.info('[CHAOS-GT] PASS terminal built the orbital structure and GT registered formation')
                 var ladderState = level.getBlockState(ladder)
                 assert(String(ladderState.getBlock()) === 'Block{gt_shanhai:chaos_service_ladder}', 'access ladder missing')
@@ -137,6 +180,8 @@
                 if (!brokenTag.contains('faultPos')) return
                 assert(BlockPos.of(brokenTag.getLong('faultPos')).equals(ladder),
                     'world block change did not invalidate the formed structure at the ladder')
+                assert(!MultiblockWorldSavedData.getOrCreate(level).mapping.containsKey(controller),
+                    'native mapping was left active after a required cell was removed')
                 console.info('[CHAOS-GT] PASS GT invalidated the formed structure after setblock')
                 cmd('tp @a 5120.5 168 4094.5')
                 cmd('gamemode survival @a')
@@ -169,6 +214,17 @@
                 var tag = level.getBlockEntity(controller).getUpdateTag()
                 assert(tag.getString('state') !== 'dormant' && tag.getString('state') !== 'unformed',
                     'certified GT controller did not start orbital operation')
+                cmd('gamemode creative @a')
+                cmd('item replace entity @a weapon.mainhand with gt_shanhai:ultimate_terminal')
+                cmd('setblock 5120 128 4096 minecraft:stone')
+                TerminalConfig.setDismantleMode(player.getMainHandItem(), true)
+                assert(terminal(player, controller).consumesAction(), 'dismantle did not handle the controller')
+                assert(level.getBlockState(storage).isAir() && level.getBlockState(ladder).isAir(),
+                    'dismantle left structure parts in place')
+                assert(String(level.getBlockState(new BlockPos(5120, 128, 4096)).getBlock()) === 'Block{minecraft:stone}',
+                    'dismantle removed a non-structure block from the clearance area')
+                assert(MetaMachine.getMachine(level, controller) instanceof OrbitalControllerMachine,
+                    'dismantle removed the controller')
                 console.info('[CHAOS-GT] COMPLETE operation=' + tag.getString('state'))
                 stopped = true
                 server.saveEverything(false, true, true)

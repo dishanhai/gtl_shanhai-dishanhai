@@ -53,10 +53,15 @@ class OrbitalComputation {
         private set
     val dysonQuanta: Int get() = OrbitalDysonNetwork.delivered(dysonActiveMask)
     val dysonSpent: Int get() = if (dysonActiveMask == 0) 0 else DYSON_COST
-    val computing: Boolean get() = state == State.STABLE || state == State.HIGH || state == State.LIMIT
-    val captureWorkingMask: Int get() = if (computing) samples.fold(0) { mask, port ->
+    var branchesProcessed = 0
+        private set
+    val computing: Boolean get() = branchesProcessed > 0
+    val operational: Boolean get() = computing || state in STEADY
+    var captureWorkingMask = 0
+        private set
+    val captureQueuedMask: Int get() = samples.fold(0) { mask, port ->
         if (port >= 0) mask or (1 shl port) else mask
-    } else 0
+    }
     private var paths = 0
     private var stageTicks = 0
     private var startupComplete = false
@@ -73,6 +78,8 @@ class OrbitalComputation {
         stageSince = -1L
         continuous = false
         if (!enabled) {
+            branchesProcessed = 0
+            captureWorkingMask = 0
             dysonActiveMask = 0
             shutdownUntil = gameTick + SHUTDOWN_TICKS
             setState(State.SHUTDOWN, gameTick)
@@ -98,6 +105,8 @@ class OrbitalComputation {
         dysonRouteMask = (dysonRoutes ?: 0) and OrbitalDysonNetwork.SHELL_MASK
         dysonActiveMask = 0
         throughput = 0
+        branchesProcessed = 0
+        captureWorkingMask = 0
         extracted = 0
         load = 0
         energized = false
@@ -156,6 +165,9 @@ class OrbitalComputation {
         }
         val work = if (energized) min(requested, energy) else 0
         if (work > 0) {
+            branchesProcessed = work
+            val port = samples.first()
+            if (port >= 0) captureWorkingMask = 1 shl port
             repeat(work) { branch ->
                 if (endsInWindow(seed, completed, cursor + branch)) paths++
             }
@@ -183,7 +195,8 @@ class OrbitalComputation {
 
     private fun setState(next: State, gameTick: Long, preserveDrives: Boolean = false) {
         // Re-reading an already certified archive suspends work. No new mechanical command was issued.
-        if (!preserveDrives) drives.drive(gameTick, step, energized && next !in STOPPED, load, next in TRIPPED)
+        val stopped = next in STOPPED && !(next == State.PROTECTED && computing)
+        if (!preserveDrives) drives.drive(gameTick, step, energized && !stopped, load, stopped && next in TRIPPED)
         if (state == next && stateSince >= 0) return
         state = next
         stateSince = gameTick
@@ -231,7 +244,7 @@ class OrbitalComputation {
         drives = if (tag.contains("drives")) OrbitalDrives.read(tag.getCompound("drives"))
             else {
                 val legacyPowered = if (tag.contains("energized")) tag.getBoolean("energized")
-                    else computing || (!tag.contains("state") && startupComplete) || state in POWERED_STARTUP
+                    else state in STEADY || (!tag.contains("state") && startupComplete) || state in POWERED_STARTUP
                 val legacyLoad = if (tag.contains("load")) tag.getInt("load")
                     else when (state) { State.LIMIT -> 100; State.HIGH -> 75; else -> 0 }
                 OrbitalDrives.legacy(stateSince, enabled && legacyPowered && (state !in STOPPED || !tag.contains("state")),
@@ -240,6 +253,8 @@ class OrbitalComputation {
         shutdownUntil = if (tag.contains("shutdownUntil")) tag.getLong("shutdownUntil") else -1L
         continuous = false
         lastTick = -1L
+        branchesProcessed = 0
+        captureWorkingMask = 0
         dysonRouteMask = 0
         dysonActiveMask = 0
     }
@@ -258,6 +273,7 @@ class OrbitalComputation {
     companion object {
         private val POWERED_STARTUP = setOf(State.DYSON_SYNC, State.CAUSAL_SYNC, State.COMPUTATION_SYNC,
             State.EXPANSION_SYNC, State.CLUSTER_SYNC)
+        private val STEADY = setOf(State.STABLE, State.HIGH, State.LIMIT)
         private val TRIPPED = setOf(State.FAULT, State.PROTECTED, State.LOCAL_OFFLINE)
         private val STOPPED = TRIPPED + setOf(State.DORMANT, State.SHUTDOWN, State.UNFORMED)
         const val BRANCHES = 64

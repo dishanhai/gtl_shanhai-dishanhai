@@ -8,6 +8,8 @@ import com.gregtechceu.gtceu.api.item.MetaMachineItem;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
+import com.gregtechceu.gtceu.api.pattern.MultiblockState;
+import com.gregtechceu.gtceu.api.pattern.MultiblockWorldSavedData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -22,6 +24,9 @@ import net.minecraft.world.phys.BlockHitResult;
 
 public final class OrbitalControllerMachine extends MultiblockControllerMachine {
     public static final String ID = "chaos_controller";
+
+    private OrbitalStructureScan matchState;
+    private OrbitalStructureScan automaticScan;
 
     public OrbitalControllerMachine(IMachineBlockEntity holder) {
         super(holder);
@@ -40,6 +45,125 @@ public final class OrbitalControllerMachine extends MultiblockControllerMachine 
                 .shapeInfo(OrbitalControllerPattern::preview)
                 .multiblockPreviewRenderer(true, true)
                 .register();
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (getLevel() instanceof ServerLevel level) {
+            var saved = MultiblockWorldSavedData.getOrCreate(level);
+            saved.removeAsyncLogic(this);
+            // Restored GT entries carry cache positions, not a live certificate for this block entity.
+            var previous = saved.mapping.get(getPos());
+            if (previous != null) saved.removeMapping(previous);
+            if (isFormed()) onStructureInvalid();
+            ChaosConstruction.onOrbitalLoaded(level, this);
+        }
+    }
+
+    @Override
+    public void onUnload() {
+        if (getLevel() instanceof ServerLevel level) {
+            stopAutomaticScan(level);
+            if (matchState != null) {
+                var saved = MultiblockWorldSavedData.getOrCreate(level);
+                if (saved.mapping.get(getPos()) == matchState) saved.removeMapping(matchState);
+                if (isFormed()) onStructureInvalid();
+                matchState = null;
+            }
+            ChaosConstruction.onOrbitalUnloaded(level, this);
+        }
+        super.onUnload();
+    }
+
+    @Override
+    public MultiblockState getMultiblockState() {
+        return matchState == null ? super.getMultiblockState() : matchState;
+    }
+
+    @Override
+    public void asyncCheckPattern(long period) {
+        // Formation and rechecks use the shared chaos budget on the world thread.
+    }
+
+    @Override
+    public boolean checkPattern() {
+        if (getLevel() instanceof ServerLevel) return isFormed() && !getMultiblockState().hasError();
+        return super.checkPattern();
+    }
+
+    @Override
+    public void onPartUnload() {
+        super.onPartUnload();
+        if (getLevel() instanceof ServerLevel level) {
+            stopAutomaticScan(level);
+            MultiblockWorldSavedData.getOrCreate(level).removeAsyncLogic(this);
+        }
+    }
+
+    void onRequiredChunkUnload(OrbitalStructureScan scan) {
+        if (matchState == scan && isFormed() && !scan.hasError()) onPartUnload();
+    }
+
+    boolean needsAutomaticScan() {
+        return !checkPattern();
+    }
+
+    void stopAutomaticScan(ServerLevel level) {
+        if (automaticScan != null) {
+            automaticScan.close(level);
+            automaticScan = null;
+        }
+    }
+
+    boolean advanceAutomaticScan(ServerLevel level, int budget) {
+        if (automaticScan == null) {
+            if (matchState != null && matchState.error != null && matchState.error != MultiblockState.UNLOAD_ERROR
+                    && matchState.getPos() != null && level.hasChunkAt(matchState.getPos())
+                    && !matchState.requirementPresent(level)) {
+                return false;
+            }
+            automaticScan = new OrbitalStructureScan(level, this);
+        }
+        var scan = automaticScan;
+        var result = advanceScan(level, scan, budget);
+        if (result == OrbitalStructureScan.Result.PASSED || result == OrbitalStructureScan.Result.FAILED) {
+            stopAutomaticScan(level);
+        }
+        return result != OrbitalStructureScan.Result.WAITING || scan.cellsRead() > 0;
+    }
+
+    OrbitalStructureScan.Result advanceScan(ServerLevel level, OrbitalStructureScan scan, int budget) {
+        var lock = getPatternLock();
+        if (!lock.tryLock()) return OrbitalStructureScan.Result.RUNNING;
+        try {
+            var result = scan.advance(level, budget);
+            if (result == OrbitalStructureScan.Result.PASSED) {
+                if (scan.getController() != this) {
+                    scan.setError(MultiblockState.UNLOAD_ERROR);
+                    return OrbitalStructureScan.Result.FAILED;
+                }
+                if (!checkPattern()) {
+                    matchState = scan;
+                    scan.finishMatchContext();
+                    setFlipped(false);
+                    onStructureFormed();
+                    scan.publishMapping(level);
+                    MultiblockWorldSavedData.getOrCreate(level).removeAsyncLogic(this);
+                }
+            } else if (result == OrbitalStructureScan.Result.FAILED) {
+                if (isFormed()) {
+                    var saved = MultiblockWorldSavedData.getOrCreate(level);
+                    saved.removeMapping(getMultiblockState());
+                    onStructureInvalid();
+                }
+                matchState = scan;
+                ChaosConstruction.publishFirstOrbitalFault(level, this, scan);
+            }
+            return result;
+        } finally {
+            lock.unlock();
+        }
     }
 
     @Override

@@ -15,6 +15,7 @@ public final class ShanhaiUltimateTerminalConfig {
 
     public static final String ROOT_KEY = "gt_shanhai_terminal";
     public static final int CONFIG_VERSION = 4;
+    public static final int MAX_REPEAT_COUNT = 648;
     private static final String VERSION_KEY = "Version";
     private static final String UUID_KEY = "TerminalUuid";
     private static final String REPEAT_KEY = "RepeatCount";
@@ -55,11 +56,11 @@ public final class ShanhaiUltimateTerminalConfig {
     }
 
     public static int getRepeatCount(ItemStack stack) {
-        return Math.max(0, Math.min(648, get(stack).getInt(REPEAT_KEY)));
+        return Math.max(0, Math.min(MAX_REPEAT_COUNT, get(stack).getInt(REPEAT_KEY)));
     }
 
     public static void setRepeatCount(ItemStack stack, int repeatCount) {
-        get(stack).putInt(REPEAT_KEY, Math.max(0, Math.min(648, repeatCount)));
+        get(stack).putInt(REPEAT_KEY, Math.max(0, Math.min(MAX_REPEAT_COUNT, repeatCount)));
     }
 
     public static boolean isMirrored(ItemStack stack) {
@@ -117,6 +118,11 @@ public final class ShanhaiUltimateTerminalConfig {
         return get(stack).getBoolean(DISMANTLE_KEY);
     }
 
+    public static boolean hasRiskMode(ItemStack stack) {
+        CompoundTag config = stack.getTagElement(ROOT_KEY);
+        return config != null && (config.getBoolean(DISMANTLE_KEY) || config.getBoolean(ABSOLUTE_REPLACE_KEY));
+    }
+
     public static void setDismantleMode(ItemStack stack, boolean dismantleMode) {
         get(stack).putBoolean(DISMANTLE_KEY, dismantleMode);
     }
@@ -163,6 +169,12 @@ public final class ShanhaiUltimateTerminalConfig {
             }
         }
         return Math.max(0, config.getInt(REPLACEMENT_TIER_KEY));
+    }
+
+    public static boolean hasReplacementTier(ItemStack stack, String family) {
+        CompoundTag config = get(stack);
+        return config.getString(REPLACEMENT_FAMILY_KEY).equals(family)
+                || config.getCompound(TIER_SELECTIONS_KEY).contains(family, CompoundTag.TAG_ANY_NUMERIC);
     }
 
     public static void setBoundAe(ItemStack stack, GlobalPos pos) {

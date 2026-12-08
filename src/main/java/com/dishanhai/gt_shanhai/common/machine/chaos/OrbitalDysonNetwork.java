@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.chaos;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
+import it.unimi.dsi.fastutil.HashCommon;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -75,6 +76,14 @@ public final class OrbitalDysonNetwork {
     }
 
     public static List<Link> links() { return Layout.LINKS; }
+
+    static int samplePhase(BlockPos origin) {
+        return Math.floorMod(HashCommon.mix(origin.asLong()), 20);
+    }
+
+    static boolean samplesAt(long gameTick, int phase) {
+        return Math.floorMod(gameTick, 20) == phase;
+    }
 
     static int available(ServerLevel level, BlockPos origin, int shellMask, int nodeMask) {
         int open = 0;

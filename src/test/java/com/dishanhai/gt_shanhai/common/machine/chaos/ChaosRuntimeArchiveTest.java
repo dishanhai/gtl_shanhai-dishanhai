@@ -65,6 +65,21 @@ final class ChaosRuntimeArchiveTest {
     }
 
     @Test
+    void footprintRetainsMandatoryAirAndVerticesAtEveryChunkEdge() throws Exception {
+        var orbital = ChaosStructure.load("orbital");
+        for (var origin : java.util.List.of(new BlockPos(5120, 128, -4096), new BlockPos(31, 128, -16),
+                new BlockPos(-16, 128, 31), new BlockPos(-1, 128, -1), new BlockPos(1, 128, 1))) {
+            var expected = new HashSet<ChunkPos>();
+            for (var section : orbital.sections) {
+                for (int entry : section.entries()) {
+                    expected.add(new ChunkPos(ChaosStructure.position(origin, section, entry)));
+                }
+            }
+            assertEquals(expected, Set.copyOf(orbital.requiredChunks(origin)), origin.toShortString());
+        }
+    }
+
+    @Test
     void topologyRestoresEveryGeometryRecordAndItsTravelOrder() throws Exception {
         OrbitalEffectTopology expected;
         try (var source = Files.newInputStream(legacy.resolve("orbital-effects.json.gz"))) {

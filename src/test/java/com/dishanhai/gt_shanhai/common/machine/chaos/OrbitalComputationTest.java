@@ -125,11 +125,62 @@ class OrbitalComputationTest {
         assertEquals(OrbitalComputation.State.PROTECTED, site.getState());
         assertEquals(6, site.getCursor());
         assertEquals(0, site.getCompleted());
-        assertFalse(site.getComputing());
+        assertTrue(site.getComputing(), "protection can throttle without stopping active work");
+        assertEquals(6, site.getBranchesProcessed());
+        assertEquals(1, site.getCaptureWorkingMask());
         assertFalse(clock.advance(true, true, true, 6, 12));
+        assertFalse(site.getComputing());
+        assertEquals(0, site.getCaptureWorkingMask());
         assertEquals(OrbitalComputation.State.FAULT, site.getState());
         assertEquals(6, site.getCursor());
         assertEquals(0, site.getExtracted());
+    }
+
+    @Test
+    void receiptSeparatesActualPortFromQueuedPortsAndIncludesCompletionSample() {
+        var clock = new Clock();
+        var site = clock.site;
+        site.toggle(0);
+        assertTrue(site.offer(0));
+        assertTrue(site.offer(4));
+        clock.commission();
+        assertTrue(clock.tick());
+        assertEquals(1, site.getCaptureWorkingMask());
+        assertEquals(1 | 1 << 4, site.getCaptureQueuedMask());
+        while (site.getCompleted() == 0) clock.tick();
+        assertEquals(1, site.getThroughput());
+        assertEquals(1, site.getCaptureWorkingMask());
+        assertEquals(1 << 4, site.getCaptureQueuedMask());
+        while (site.getPending() > 0) clock.tick();
+        assertEquals(1 << 4, site.getCaptureWorkingMask());
+        assertEquals(0, site.getCaptureQueuedMask());
+        var saved = new OrbitalComputation();
+        saved.read(site.save());
+        assertFalse(saved.getComputing(), "transient activity must not be replayed from disk");
+        assertEquals(0, saved.getCaptureWorkingMask());
+        assertEquals(site.getCompleted(), saved.getCompleted());
+        clock.tick();
+        assertTrue(site.getOperational());
+        assertFalse(site.getComputing());
+        assertEquals(0, site.getCaptureWorkingMask());
+    }
+
+    @Test
+    void dysonOperationSamplesAreStaggeredAndKeepOneSecondCadence() {
+        var a = new BlockPos(5120, 128, 4096);
+        int phaseA = OrbitalDysonNetwork.samplePhase(a);
+        var b = java.util.stream.IntStream.range(1, 17).mapToObj(i -> a.offset(i * 512, 0, 0))
+                .filter(origin -> OrbitalDysonNetwork.samplePhase(origin) != phaseA).findFirst().orElseThrow();
+        int phaseB = OrbitalDysonNetwork.samplePhase(b);
+        var datesA = java.util.stream.IntStream.range(1000, 1080).filter(t -> OrbitalDysonNetwork.samplesAt(t, phaseA)).toArray();
+        var datesB = java.util.stream.IntStream.range(1000, 1080).filter(t -> OrbitalDysonNetwork.samplesAt(t, phaseB)).toArray();
+        assertEquals(4, datesA.length);
+        assertEquals(4, datesB.length);
+        for (int i = 1; i < 4; i++) {
+            assertEquals(20, datesA[i] - datesA[i - 1]);
+            assertEquals(20, datesB[i] - datesB[i - 1]);
+        }
+        assertTrue(java.util.Arrays.stream(datesA).noneMatch(t -> OrbitalDysonNetwork.samplesAt(t, phaseB)));
     }
 
     @Test
@@ -206,11 +257,30 @@ class OrbitalComputationTest {
             assertEquals(Long.MIN_VALUE, state.seed());
             assertEquals(1 << 31, state.clusterMask());
             assertTrue(state.certifiedBefore());
+            assertEquals(0, state.branchesProcessed());
+            assertEquals(0, state.captureQueuedMask());
             assertFalse(state.formed());
             assertEquals(0, buffer.readableBytes());
         } finally {
             buffer.release();
         }
+    }
+
+    @Test
+    void partialPowerReceiptKeepsWarningAndActualWorkSeparate() {
+        var tag = new CompoundTag();
+        tag.putString("state", "protected");
+        tag.putBoolean("computing", true);
+        tag.putInt("branchesProcessed", 3);
+        tag.putInt("captureWorkingMask", 1 << 2);
+        tag.putInt("captureQueuedMask", 1 << 4);
+        var state = OrbitalControllerBlockEntity.VisualState.read(tag);
+        assertEquals("protected", state.state());
+        assertTrue(state.computing());
+        assertTrue(state.operational());
+        assertEquals(3, state.branchesProcessed());
+        assertEquals(1 << 2, state.captureWorkingMask());
+        assertEquals(1 << 4, state.captureQueuedMask());
     }
 
     private static final class Clock {

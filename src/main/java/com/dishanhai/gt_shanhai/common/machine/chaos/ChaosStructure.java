@@ -50,13 +50,20 @@ final class ChaosStructure {
 
     List<ChunkPos> requiredChunks(BlockPos origin) {
         var chunks = new LongOpenHashSet();
-        for (var section : sections) {
-            int x = origin.getX() + (section.x() << 4);
-            int z = origin.getZ() + (section.z() << 4);
-            for (int entry : section.entries()) {
-                int cell = Section.cell(entry);
-                chunks.add(ChunkPos.asLong((x + (cell & 15)) >> 4, (z + (cell >> 4 & 15)) >> 4));
-            }
+        int baseX = origin.getX() >> 4, baseZ = origin.getZ() >> 4;
+        int splitX = (1 << (16 - (origin.getX() & 15))) - 1;
+        int splitZ = 16 - (origin.getZ() & 15);
+        for (var entry : footprint.entrySet()) {
+            var offset = entry.getKey();
+            int x = baseX + offset.x, z = baseZ + offset.z;
+            int lower = 0, upper = 0;
+            int[] rows = entry.getValue();
+            for (int row = 0; row < splitZ; row++) lower |= rows[row];
+            for (int row = splitZ; row < rows.length; row++) upper |= rows[row];
+            if ((lower & splitX) != 0) chunks.add(ChunkPos.asLong(x, z));
+            if ((lower & ~splitX) != 0) chunks.add(ChunkPos.asLong(x + 1, z));
+            if ((upper & splitX) != 0) chunks.add(ChunkPos.asLong(x, z + 1));
+            if ((upper & ~splitX) != 0) chunks.add(ChunkPos.asLong(x + 1, z + 1));
         }
         return chunks.longStream().mapToObj(ChunkPos::new).toList();
     }
@@ -68,6 +75,7 @@ final class ChaosStructure {
     final String[] parts;
     final List<Section> sections;
     final Map<SectionKey, List<Section>> index;
+    private final Map<ChunkPos, int[]> footprint;
 
     private ChaosStructure(int radius, String[] palette, String[] parts, List<Section> sections) {
         this.radius = radius;
@@ -79,6 +87,15 @@ final class ChaosStructure {
             indexed.computeIfAbsent(new SectionKey(section.x, section.y, section.z), ignored -> new ArrayList<>()).add(section);
         indexed.replaceAll((key, value) -> List.copyOf(value));
         this.index = Map.copyOf(indexed);
+        var columns = new HashMap<ChunkPos, int[]>();
+        for (var section : sections) {
+            int[] rows = columns.computeIfAbsent(new ChunkPos(section.x, section.z), unused -> new int[16]);
+            for (int entry : section.entries) {
+                int cell = Section.cell(entry);
+                rows[cell >> 4 & 15] |= 1 << (cell & 15);
+            }
+        }
+        footprint = Map.copyOf(columns);
     }
 
     static ChaosStructure load(String size) throws IOException {

@@ -137,8 +137,9 @@ class ShanhaiTerminalExecutionSourceTest {
 
         assertTrue(body.contains(".filter(ShanhaiStructurePlan.Entry::canDismantle)"),
                 "容量預檢必須先排除未替換的草方塊等非結構方塊");
-        assertTrue(body.contains("if (!entry.canDismantle()) continue;"),
-                "實際拆除必須使用同一個結構部件判定");
+        assertTrue(body.contains("dismantleEntries.stream().map(ShanhaiStructurePlan.Entry::current)"));
+        assertTrue(body.contains("for (ShanhaiStructurePlan.Entry entry : dismantleEntries)"),
+                "材料預檢和實際拆解必須使用同一份結構部件清單");
     }
 
     @Test

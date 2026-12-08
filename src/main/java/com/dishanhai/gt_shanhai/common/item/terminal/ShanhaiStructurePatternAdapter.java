@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
@@ -27,6 +28,8 @@ public final class ShanhaiStructurePatternAdapter {
     public static List<Slot> map(IMultiController controller, int repeatCount, boolean mirrored) {
         PatternShape shape = readShape(controller.getPattern());
         BlockPos center = controller.self().getPos();
+        // The orbital GT pattern checks the archive in world coordinates.
+        boolean fixedOrientation = controller instanceof OrbitalControllerMachine;
         Direction facing = controller.self().getFrontFacing();
         Direction upwards = controller.self().getUpwardsFacing();
         List<Slot> slots = new ArrayList<>();
@@ -43,9 +46,10 @@ public final class ShanhaiStructurePatternAdapter {
                     for (int column = 0; column < shape.blockMatches()[aisle][row].length; column++, x++) {
                         TraceabilityPredicate predicate = shape.blockMatches()[aisle][row][column];
                         if (predicate == null || predicate.isAny()) continue;
-                        BlockPos offset = setActualRelativeOffset(
-                                x, y, z, facing, upwards, mirrored, shape.structureDir());
-                        slots.add(new Slot(center.offset(offset), z, predicate));
+                        BlockPos pos = fixedOrientation ? center.offset(x, y, z)
+                                : center.offset(setActualRelativeOffset(
+                                        x, y, z, facing, upwards, mirrored, shape.structureDir()));
+                        slots.add(new Slot(pos, z, predicate));
                     }
                 }
                 z++;
