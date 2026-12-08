@@ -37,6 +37,8 @@ class GuixuPowerIntegrationTest {
         calls = calls(GuixuVisionCoreRecipeLogic.class.getName().replace('.', '/'), "planDirection");
         assertTrue(calls.contains("GuixuPowerBudget.allocate"), calls.toString());
         assertTrue(calls.contains("GuixuPowerBudget.duration"), calls.toString());
+        assertTrue(calls.indexOf("GuixuPowerBudget.poweredDuration") >= 0
+                && calls.indexOf("GuixuPowerBudget.poweredDuration") < calls.indexOf("GuixuPowerBudget.allocate"));
         assertTrue(calls.contains("GuixuPowerBudget.parallelLimit"), calls.toString());
         assertFalse(calls.stream().anyMatch(s -> s.endsWith(".handleRecipeInput")));
         // 真實依賴資料型別：交回原生建構階段扣料，這裡不預先扣料。
@@ -51,11 +53,13 @@ class GuixuPowerIntegrationTest {
         assertTrue(calls.contains("GuixuPowerBudget.roundForTicks"), calls.toString());
         assertTrue(calls.contains("RecipeCalculationHelper.buildWirelessRecipe"), calls.toString());
         assertFalse(calls.stream().anyMatch(s -> s.endsWith(".getLimitedDuration")));
+        assertFalse(calls.contains("GuixuContainmentBonus.scaleDuration"), calls.toString());
     }
 
     @Test void sharedInputKeysUseTheNativeTerminalPoolUuid() throws Exception {
         var calls = calls(GuixuEnergyHandler.class.getName().replace('.', '/'), "sharedInputSource");
         assertTrue(calls.contains("NetworkEnergyContainer.getMachine"), calls.toString());
         assertTrue(calls.contains("WirelessEnergyNetworkTerminalPartMachineBase.getUUID"), calls.toString());
+        assertTrue(calls.contains("TeamUtil.getTeamUUID"), calls.toString());
     }
 }

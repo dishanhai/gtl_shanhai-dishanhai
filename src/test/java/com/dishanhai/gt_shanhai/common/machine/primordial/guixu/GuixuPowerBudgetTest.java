@@ -27,6 +27,21 @@ class GuixuPowerBudgetTest {
                 new BigInteger[]{bi(20_000)}, new long[]{2000}, null, 2000));
     }
 
+    @Test void acceleratedBatchFitsRatedPowerInBothDirections() {
+        var bonus = GuixuContainmentBonus.of(GuixuContainmentField.Status.CONTAINED, 100.0F);
+        BigInteger power = bi(400);
+        BigInteger cost = bi(2000);
+        int basePlan = GuixuPowerBudget.duration(power, bi(100), 20, 1);
+        int ticks = GuixuPowerBudget.poweredDuration(basePlan, bonus, power, cost);
+        assertEquals(5, ticks);
+        long copies = GuixuPowerBudget.allocate(power, ticks, new BigInteger[]{cost}, new long[]{2}, null, 2)[0];
+        assertEquals(1, copies);
+        BigInteger batchCost = cost.multiply(bi(copies));
+        assertEquals(power, GuixuPowerBudget.roundForTicks(batchCost, ticks).divide(bi(ticks)));
+        assertEquals(power.negate(), GuixuPowerBudget.roundForTicks(batchCost.negate(), ticks).divide(bi(ticks)));
+        assertEquals(7, GuixuPowerBudget.poweredDuration(basePlan, bonus, power, bi(2401)));
+    }
+
     @Test void morePowerNeverReducesParallelSpeedOrSingleRecipeThroughput() {
         long previousParallel = 0;
         int previousTicks = Integer.MAX_VALUE;

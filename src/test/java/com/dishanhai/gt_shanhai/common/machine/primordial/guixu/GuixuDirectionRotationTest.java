@@ -66,6 +66,22 @@ class GuixuDirectionRotationTest {
         }
     }
 
+    @Test
+    void accelerationUsesTheSameRatedPowerInBothDirections() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.host.inputPower = fixture.host.outputPower = BigInteger.valueOf(40);
+            fixture.host.minimumDuration = 1;
+            fixture.host.bonus = GuixuContainmentBonus.of(GuixuContainmentField.Status.CONTAINED, 100F);
+
+            var consuming = fixture.logic.calculateParallels();
+            assertTrue(fixture.logic.isEnergyConsumer());
+            assertArrayEquals(new long[]{1L}, consuming.getParallels());
+            var generating = fixture.logic.calculateParallels();
+            assertFalse(fixture.logic.isEnergyConsumer());
+            assertArrayEquals(new long[]{1L}, generating.getParallels());
+        }
+    }
+
     /** Only external machine state is replaced; calculateParallels, private planDirection and allocation remain real. */
     private static final class Logic extends GuixuVisionCoreRecipeLogic {
         private Set<GTRecipe> candidates;
@@ -89,11 +105,14 @@ class GuixuDirectionRotationTest {
         private BigInteger inputPower, outputPower;
         private long stored;
         private GuixuEnergyHandler energy;
+        private GuixuContainmentBonus bonus;
+        private int minimumDuration;
 
         private Host() { super(null); }
 
         @Override public GuixuEnergyHandler getWirelessNetworkEnergyHandler() { return energy; }
-        @Override public int getLimitedDuration() { return 20; }
+        @Override public int getLimitedDuration() { return minimumDuration; }
+        @Override public GuixuContainmentBonus getContainmentBonus() { return bonus; }
     }
 
     private static final class Fixture implements AutoCloseable {
@@ -108,6 +127,8 @@ class GuixuDirectionRotationTest {
             generatorType = (GTRecipeType) UNSAFE.allocateInstance(GTRecipeType.class);
             host = (Host) UNSAFE.allocateInstance(Host.class);
             host.inputPower = host.outputPower = BigInteger.valueOf(1000);
+            host.minimumDuration = 20;
+            host.bonus = GuixuContainmentBonus.NONE;
             host.stored = 100_000;
             IEnergyContainer input = (IEnergyContainer) Proxy.newProxyInstance(
                     IEnergyContainer.class.getClassLoader(), new Class<?>[]{IEnergyContainer.class},

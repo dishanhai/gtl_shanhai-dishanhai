@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.primordial.guixu;
 import com.gregtechceu.gtceu.api.capability.IEnergyContainer;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gtladd.gtladditions.api.machine.trait.IWirelessNetworkEnergyHandler;
+import com.hepdd.gtmthings.utils.TeamUtil;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -54,10 +55,12 @@ public final class GuixuEnergyHandler implements IWirelessNetworkEnergyHandler {
     }
 
     private static Object sharedInputSource(IEnergyContainer container) {
-        return container instanceof NetworkEnergyContainer network ? network.getMachine().getUUID() : null;
+        if (!(container instanceof NetworkEnergyContainer network)) return null;
+        var owner = network.getMachine().getUUID();
+        return owner == null ? null : TeamUtil.getTeamUUID(owner);
     }
 
-    /** 無線輸入終端同 UUID 共用餘額；一般倉室是各自緩衝，必須保留 identity 語義。 */
+    /** 無線終端共用隊伍餘額；一般倉室使用自己的緩衝。 */
     private List<IEnergyContainer> uniqueInputs() {
         var result = new ArrayList<IEnergyContainer>();
         var pools = new HashSet<Object>();

@@ -1,6 +1,9 @@
 package com.dishanhai.gt_shanhai.common.machine.primordial.guixu;
 
 // Author: dishanhai
+import appeng.api.config.Actionable;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEFluidKey;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineModuleBase;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
@@ -9,6 +12,8 @@ import com.gregtechceu.gtceu.api.machine.TickableSubscription;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableFluidTank;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableItemStackHandler;
 import com.gregtechceu.gtceu.api.pattern.MultiblockState;
+import com.gregtechceu.gtceu.integration.ae2.machine.feature.IGridConnectedMachine;
+import com.gregtechceu.gtceu.integration.ae2.slot.ExportOnlyAEFluidList;
 import com.gregtechceu.gtceu.integration.ae2.slot.ExportOnlyAEItemList;
 import com.lowdragmc.lowdraglib.side.fluid.FluidStack;
 import com.mojang.logging.LogUtils;
@@ -45,6 +50,7 @@ public class GuixuPenroseContainmentModule extends PrimordialOmegaEngineModuleBa
     private static boolean missingSpacetimeWarned;
 
     private final GuixuContainmentField field = new GuixuContainmentField();
+    private long spacetimeRefund;
     private long supplySampleTick = Long.MIN_VALUE;
     private boolean supplySatisfied;
 
@@ -206,7 +212,6 @@ public class GuixuPenroseContainmentModule extends PrimordialOmegaEngineModuleBa
         }
     }
 
-    /** 先模擬加總所有輸入流體倉能扣的時空流體，夠才逐倉實扣；不夠就一滴不扣。 */
     private boolean drainSpacetime(long need) {
         Fluid spacetime = ForgeRegistries.FLUIDS.getValue(SPACETIME);
         if (spacetime == null || spacetime == Fluids.EMPTY) {
@@ -216,31 +221,59 @@ public class GuixuPenroseContainmentModule extends PrimordialOmegaEngineModuleBa
             }
             return false;
         }
-        List<NotifiableFluidTank> tanks = new ArrayList<>();
-        long available = 0L;
-        for (var part : getParts()) {
-            if (!(part instanceof MetaMachine machine)) continue;
-            for (var trait : machine.getTraits()) {
-                if (!(trait instanceof NotifiableFluidTank tank) || tank.handlerIO != IO.IN) continue;
-                tanks.add(tank);
-                long amount = tank.drainInternal(FluidStack.create(spacetime, need), true).getAmount();
-                available = available > Long.MAX_VALUE - amount ? Long.MAX_VALUE : available + amount;
+        long fromRefund = Math.min(spacetimeRefund, need);
+        long needed = need - fromRefund;
+        if (needed > 0L) {
+            var sources = new ArrayList<GuixuSpacetimeSupply.Source>();
+            for (var part : getParts()) {
+                if (!(part instanceof MetaMachine machine)) continue;
+                for (var trait : machine.getTraits()) {
+                    if (!(trait instanceof NotifiableFluidTank tank) || tank.handlerIO != IO.IN) continue;
+                    var source = spacetimeSource(machine, tank, spacetime);
+                    if (source != null) sources.add(source);
+                }
             }
+            if (!GuixuSpacetimeSupply.drain(needed, sources)) return false;
         }
-        if (available < need) return false;
-        long remaining = need;
-        for (NotifiableFluidTank tank : tanks) {
-            if (remaining <= 0L) break;
-            // 內部路徑：會真正扣 ME 輸入倉的 AE 庫存（直接寫回儲罐不會）
-            FluidStack drained = tank.drainInternal(FluidStack.create(spacetime, remaining), false);
-            remaining -= drained.getAmount();
-        }
-        // 兩個 ME 倉接同一 AE 網路時模擬會重複計算；實扣不足就判為未供給（已扣的不退）
-        if (remaining > 0L) {
-            LOGGER.warn("[SHANHAI-CONTAINMENT] 遏制场 @{} 时空流体实扣不足：需 {}，缺 {}", getPos(), need, remaining);
-            return false;
-        }
+        spacetimeRefund -= fromRefund;
         return true;
+    }
+
+    private GuixuSpacetimeSupply.Source spacetimeSource(MetaMachine machine, NotifiableFluidTank tank, Fluid fluid) {
+        if (tank instanceof ExportOnlyAEFluidList ae && ae.isStocking()) {
+            if (!(machine instanceof IGridConnectedMachine port) || !port.isOnline()) return null;
+            var grid = port.getMainNode().getGrid();
+            if (grid == null) return null;
+            var storage = grid.getStorageService().getInventory();
+            var actionSource = IActionSource.ofMachine(port);
+            var key = AEFluidKey.of(fluid);
+            return new GuixuSpacetimeSupply.Source(storage, amount -> {
+                long available = storage.extract(key, amount, Actionable.SIMULATE, actionSource);
+                return available > 0L ? drainTank(tank, fluid, available, true) : 0L;
+            }, amount -> {
+                long withdrawn = drainTank(tank, fluid, amount, false);
+                return new GuixuSpacetimeSupply.Withdrawal(withdrawn, () -> {
+                    long returned = storage.insert(key, withdrawn, Actionable.MODULATE, actionSource);
+                    if (returned < withdrawn) {
+                        // An extract-only cell or storage bus may refuse the refund. Reuse it on the next supply.
+                        spacetimeRefund += withdrawn - returned;
+                        markDirty();
+                    }
+                });
+            });
+        }
+        return new GuixuSpacetimeSupply.Source(tank, amount -> drainTank(tank, fluid, amount, true), amount -> {
+            Object snapshot = tank.createSnapshot();
+            long withdrawn = drainTank(tank, fluid, amount, false);
+            return new GuixuSpacetimeSupply.Withdrawal(withdrawn, () -> {
+                tank.restoreFromSnapshot(snapshot);
+                tank.onContentsChanged();
+            });
+        });
+    }
+
+    private static long drainTank(NotifiableFluidTank tank, Fluid fluid, long amount, boolean simulate) {
+        return tank.drainInternal(FluidStack.create(fluid, amount), simulate).getAmount();
     }
 
     // ------------------------------------------------------------------ 存檔
@@ -254,6 +287,7 @@ public class GuixuPenroseContainmentModule extends PrimordialOmegaEngineModuleBa
         data.putFloat("Stability", field.stability());
         data.putLong("CostModifier", field.costModifier());
         data.putInt("Catalysis", field.catalysisCounter());
+        if (spacetimeRefund > 0L) data.putLong("SpacetimeRefund", spacetimeRefund);
         tag.put(NBT_KEY, data);
     }
 
@@ -264,6 +298,7 @@ public class GuixuPenroseContainmentModule extends PrimordialOmegaEngineModuleBa
         CompoundTag data = tag.getCompound(NBT_KEY);
         field.restore(data.getInt("Status"), data.getFloat("Stability"),
                 data.getLong("CostModifier"), data.getInt("Catalysis"));
+        spacetimeRefund = Math.max(0L, data.getLong("SpacetimeRefund"));
     }
 
     // ------------------------------------------------------------------ 顯示

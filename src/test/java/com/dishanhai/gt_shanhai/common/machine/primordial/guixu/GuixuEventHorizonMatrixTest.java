@@ -6,7 +6,12 @@ import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gtladd.gtladditions.common.machine.multiblock.structure.StructureResourceLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.Test;
+
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -47,6 +52,38 @@ class GuixuEventHorizonMatrixTest {
         assertSame(base, GuixuEventHorizonMatrix.boost(base, 5));
         assertSame(base, GuixuEventHorizonMatrix.boost(base, GuixuEventHorizonMatrix.OFFLINE));
         assertTrue(GuixuEventHorizonMatrix.boost(base, GuixuEventHorizonMatrix.FAILURE).locked());
+    }
+
+    @Test
+    void retiringAModuleChecksItsIdentityAndPersistsWithoutAffectingOtherModules() {
+        BlockPos slot = new BlockPos(10, 100, 3);
+        BlockPos anchor = new BlockPos(20, 100, 3);
+        UUID detached = UUID.randomUUID();
+        UUID active = UUID.randomUUID();
+        var stored = new CompoundTag();
+        stored.put("Host", new CompoundTag());
+        var modules = new ListTag();
+        modules.add(footprint(slot, detached));
+        modules.add(footprint(anchor, active));
+        stored.put("Modules", modules);
+
+        var matrix = GuixuAnnihilation.load(stored);
+        assertFalse(matrix.forgetModule(slot, active));
+        assertTrue(matrix.forgetModule(slot, detached));
+        var restored = GuixuAnnihilation.load(matrix.save());
+        assertFalse(restored.forgetModule(slot, detached));
+        var survivors = restored.save().getList("Modules", Tag.TAG_COMPOUND);
+        assertEquals(1, survivors.size());
+        assertEquals(anchor.asLong(), survivors.getCompound(0).getLong("Controller"));
+        assertEquals(active, survivors.getCompound(0).getUUID("Owner"));
+    }
+
+    private static CompoundTag footprint(BlockPos position, UUID owner) {
+        var tag = new CompoundTag();
+        tag.putLong("Controller", position.asLong());
+        tag.putUUID("Owner", owner);
+        tag.put("Blocks", new CompoundTag());
+        return tag;
     }
 
     @Test

@@ -1482,6 +1482,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
     /** 上一輪調和時鏈接是否有效（只用於顯示與模組位上限，不落盤）。 */
     @DescSynced
     private boolean engineLinkReady;
+    private boolean engineModulesClaimed;
     private TickableSubscription engineLinkSubs;
 
     /** 山海：奈亞專用一對一連結，與原始終焉引擎連結各自獨立。 */
@@ -2149,32 +2150,38 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
 
     /**
      * 每秒調和一次：引擎仍在 ⇒ 把它模組位上還沒掛在本機名下的已成型模組接過來；
-     * 區塊沒載入 ⇒ 不動；引擎已消失或未成型 ⇒ 把接管的模組放回去。
+     * 區塊沒載入 ⇒ 暫停計入遠端槽位並保留接管；引擎消失或未成型 ⇒ 把模組放回去。
      * 引擎自己重新成型時會 {@code scanAndConnectModules} 把模組搶回去，下一輪這裡再接管，無需額外同步。
      */
     private void reconcileLinkedEngine() {
         if (isRemote() || !isFormed() || !hasEngineLink()) return;
         Level level = getLevel();
         if (level == null) return;
-        GuixuEngineLink.Resolved resolved = GuixuEngineLink.resolve(level.getServer(), linkedEngineDim, linkedEnginePos);
+        reconcileLinkedEngine(GuixuEngineLink.resolve(level.getServer(), linkedEngineDim, linkedEnginePos));
+    }
+
+    void reconcileLinkedEngine(GuixuEngineLink.Resolved resolved) {
         switch (resolved.state()) {
-            case UNLOADED -> { return; }
+            case UNLOADED -> {
+                engineLinkReady = false;
+                return;
+            }
             case MISSING -> {
-                if (engineLinkReady) {
-                    engineLinkReady = false;
-                    releaseRemoteModules();
-                }
+                engineLinkReady = false;
+                if (engineModulesClaimed) releaseRemoteModules();
                 return;
             }
             default -> { }
         }
         PrimordialOmegaEngineMachine engine = resolved.engine();
-        engineLinkReady = true;
         Level engineLevel = engine.getLevel();
         if (engineLevel == null || isEngineClaimedByOther(engine)) {
             engineLinkReady = false;
+            if (engineModulesClaimed) releaseRemoteModules();
             return;
         }
+        engineLinkReady = true;
+        engineModulesClaimed = true;
         engine.setLinkedGuixuHost(this);
         for (BlockPos pos : engine.getModuleScanPositions()) {
             if (!engineLevel.hasChunkAt(pos)) continue;
@@ -2187,6 +2194,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
 
     /** 放回所有不在本機 24 個槽位上的模組（= 超維度接管來的）；它們會自己找回原引擎。 */
     private void releaseRemoteModules() {
+        engineModulesClaimed = false;
         java.util.Set<BlockPos> own = new java.util.HashSet<>(java.util.Arrays.asList(getModuleScanPositions()));
         for (var candidate : new ArrayList<>(getModuleSet())) {
             // 別的維度可能有同座標的模組：維度不同一律算外來
@@ -2265,10 +2273,11 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
                 || module.field().stability() != GuixuContainmentField.MAX_STABILITY) return false;
 
         var footprint = new GuixuAnnihilation();
-        if (!footprint.capture(this) || !footprint.capture(module) || !module.supplyMatrixStartup()) return false;
+        if (!footprint.captureHost(this) || !footprint.captureModule(module) || !module.supplyMatrixStartup()) return false;
         for (var candidate : getModuleSet()) {
-            if (candidate instanceof PrimordialOmegaEngineModuleBase nativeModule && isNativeModule(nativeModule)) {
-                footprint.capture(nativeModule);
+            if (candidate != module && candidate instanceof PrimordialOmegaEngineModuleBase nativeModule
+                    && isNativeModule(nativeModule)) {
+                footprint.captureModule(nativeModule);
             }
         }
         matrixFootprint = footprint;
@@ -2287,7 +2296,13 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
     }
 
     public void recordMatrixModule(PrimordialOmegaEngineModuleBase module) {
-        if (!isRemote() && isMatrixArmed() && isNativeModule(module) && matrixFootprint.capture(module)) markDirty();
+        if (!isRemote() && isMatrixArmed() && isNativeModule(module) && matrixFootprint.captureModule(module)) markDirty();
+    }
+
+    public void forgetMatrixModule(PrimordialOmegaEngineModuleBase module) {
+        if (!isRemote() && isMatrixArmed() && module.getLevel() == getLevel()
+                && !(module instanceof GuixuPenroseContainmentModule anchor && isMatrixSource(anchor))
+                && matrixFootprint.forgetModule(module.getPos(), module.getUuid())) markDirty();
     }
 
     boolean isMatrixArmed() {
@@ -2366,7 +2381,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
         }
     }
 
-    private static boolean matrixPatternBroken(MultiblockControllerMachine machine) {
+    static boolean matrixPatternBroken(MultiblockControllerMachine machine) {
         var lock = machine.getPatternLock();
         if (!lock.tryLock()) return false;
         try {
@@ -2394,7 +2409,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
         server.tell(new TickTask(server.getTickCount(), () -> {
             GuixuNyarlathotepLink.unlinkHost(this);
             unlinkEngine();
-            matrixFootprint.detonate(level, burst);
+            matrixFootprint.detonate(level, burst, this, matrixSource, matrixSourceId);
             CultureEvents.emitNearby(level, burst.center(), 32, "guixu_operation", "annihilation", java.util.Map.of());
         }));
     }
@@ -2600,10 +2615,10 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
         // 成型时按槽内实况重算一次等级复写（存档读回后 @DescSynced 的值可能还没跟上）
         if (!isRemote()) {
             if (isMatrixArmed()) {
-                matrixFootprint.capture(this);
+                matrixFootprint.captureHost(this);
                 for (var candidate : getModuleSet()) {
                     if (candidate instanceof PrimordialOmegaEngineModuleBase module && isNativeModule(module)) {
-                        matrixFootprint.capture(module);
+                        matrixFootprint.captureModule(module);
                     }
                 }
                 markDirty();
@@ -2659,6 +2674,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
         }
         containmentLastUnstable = null;
         engineLinkReady = false;
+        engineModulesClaimed = false;
         setHostFormedSync(false);
         operationStateId = GuixuOperationState.IDLE.ordinal();
         activeModuleCount = 0;

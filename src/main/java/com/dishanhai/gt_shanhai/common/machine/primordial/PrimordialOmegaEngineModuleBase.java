@@ -30,6 +30,7 @@ import com.gregtechceu.gtceu.api.machine.trait.NotifiableItemStackHandler;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
+import com.gregtechceu.gtceu.api.pattern.MultiblockState;
 
 
 import com.gtladd.gtladditions.api.machine.IThreadModifierMachine;
@@ -525,6 +526,10 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
 
     @Override
     public void onStructureInvalid() {
+        if (!isRemote() && host instanceof GuixuVisionCoreMachine guixu
+                && getMultiblockState().error != MultiblockState.UNLOAD_ERROR) {
+            guixu.forgetMatrixModule(this);
+        }
         structureCheck.cancel();
         super.onStructureInvalid();
         if (host != null) {
@@ -553,6 +558,7 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
      */
     @Override
     public void onMachineRemoved() {
+        if (host instanceof GuixuVisionCoreMachine guixu) guixu.forgetMatrixModule(this);
         super.onMachineRemoved();
         clearInventory(moduleSlot.storage);
         clearInventory(threadBoostSlot.storage);

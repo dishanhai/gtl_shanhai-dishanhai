@@ -15,6 +15,12 @@ public final class GuixuPowerBudget {
         return Math.max(minimum, ticks);
     }
 
+    /** Apply the speed bonus before budgeting, with enough time for each admitted recipe to fit the hatch. */
+    static int poweredDuration(int plannedTicks, GuixuContainmentBonus bonus, BigInteger power, BigInteger largestCost) {
+        int ticks = bonus.scaleDuration(plannedTicks);
+        return ceilDivide(largestCost, power).max(BigInteger.valueOf(ticks)).intValueExact();
+    }
+
     /** 達最短耗時前，並行與速度同階成長，避免整 tick 餘量使升級反降吞吐。 */
     public static long parallelLimit(BigInteger power, BigInteger referenceEut, int baseTicks,
                                      int minimumTicks, long nativeLimit) {

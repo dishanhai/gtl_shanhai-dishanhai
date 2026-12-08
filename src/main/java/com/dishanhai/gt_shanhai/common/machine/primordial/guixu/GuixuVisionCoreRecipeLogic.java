@@ -69,18 +69,15 @@ public class GuixuVisionCoreRecipeLogic extends PrimordialOmegaEngineRecipeLogic
         return result;
     }
 
-    /** 遏制場坍縮鎖定期間不開新批次。 */
     @Override
-    public void findAndHandleRecipe() {
+    protected Component threadPauseReason() {
         if (host.hasMatrixFailed()) {
-            setWaiting(Component.translatable(GuixuEventHorizonMatrix.LANG + "failed"));
-            return;
+            return Component.translatable(GuixuEventHorizonMatrix.LANG + "failed");
         }
         if (host.isContainmentLocked()) {
-            setWaiting(Component.literal("黑洞坍缩，锁定剩余 " + host.getContainmentLockSeconds() + " 秒"));
-            return;
+            return Component.translatable("gt_shanhai.guixu.archive.locked", host.getContainmentLockSeconds());
         }
-        super.findAndHandleRecipe();
+        return null;
     }
 
     @Override
@@ -98,8 +95,9 @@ public class GuixuVisionCoreRecipeLogic extends PrimordialOmegaEngineRecipeLogic
                 .setScale(0, RoundingMode.CEILING).toBigIntegerExact().max(BigInteger.ONE);
         BigInteger eut = GuixuPowerBudget.ceilDivide(cost, BigInteger.valueOf(Math.max(1, recipe.duration)));
         if (power.signum() <= 0) return Math.max(1, recipe.duration);
-        return host.getContainmentBonus().scaleDuration(GuixuPowerBudget.duration(
-                power, eut, Math.max(1, recipe.duration), host.getLimitedDuration()));
+        int ticks = GuixuPowerBudget.duration(power, eut, Math.max(1, recipe.duration), host.getLimitedDuration());
+        if (eut.compareTo(power) > 0) return ticks;
+        return GuixuPowerBudget.poweredDuration(ticks, host.getContainmentBonus(), power, cost);
     }
 
     @Override
@@ -135,6 +133,7 @@ public class GuixuVisionCoreRecipeLogic extends PrimordialOmegaEngineRecipeLogic
         var recipes = new ArrayList<GTRecipe>();
         var costs = new ArrayList<BigInteger>();
         BigInteger referenceEut = BigInteger.ONE;
+        BigInteger largestCost = BigInteger.ZERO;
         int baseTicks = 1;
         // 穩定次序使剩餘預算分配不受 HashSet 迭代次序影響。
         for (GTRecipe recipe : candidates) {
@@ -146,6 +145,7 @@ public class GuixuVisionCoreRecipeLogic extends PrimordialOmegaEngineRecipeLogic
             if (eut.compareTo(power) > 0 || getMaxParallel(recipe, 1L) <= 0) continue;
             recipes.add(recipe);
             costs.add(cost);
+            largestCost = largestCost.max(cost);
             referenceEut = referenceEut.max(eut);
             baseTicks = Math.max(baseTicks, recipe.duration);
         }
@@ -154,7 +154,8 @@ public class GuixuVisionCoreRecipeLogic extends PrimordialOmegaEngineRecipeLogic
             return null;
         }
         plannedBaseTicks = baseTicks;
-        plannedTicks = GuixuPowerBudget.duration(power, referenceEut, baseTicks, host.getLimitedDuration());
+        int basePlan = GuixuPowerBudget.duration(power, referenceEut, baseTicks, host.getLimitedDuration());
+        plannedTicks = GuixuPowerBudget.poweredDuration(basePlan, host.getContainmentBonus(), power, largestCost);
         BigInteger stored = consumer ? host.getWirelessNetworkEnergyHandler().getMaxAvailableEnergy() : null;
         BigInteger budget = power.multiply(BigInteger.valueOf(plannedTicks));
         if (stored != null) budget = budget.min(stored);
@@ -191,10 +192,8 @@ public class GuixuVisionCoreRecipeLogic extends PrimordialOmegaEngineRecipeLogic
             items.clear();
             fluids.clear();
         }
-        // 預算以未縮短的 plannedTicks 計算；耗時縮短只作用在最終批次上（總耗電不變）。
-        int ticks = bonus.scaleDuration(plannedTicks);
-        var recipe = RecipeCalculationHelper.INSTANCE.buildWirelessRecipe(items, fluids, ticks,
-                GuixuPowerBudget.roundForTicks(totalEu, ticks), GTRecipeTypes.DUMMY_RECIPES);
+        var recipe = RecipeCalculationHelper.INSTANCE.buildWirelessRecipe(items, fluids, plannedTicks,
+                GuixuPowerBudget.roundForTicks(totalEu, plannedTicks), GTRecipeTypes.DUMMY_RECIPES);
         recipe.data.putInt("sh_guixu_base_ticks", plannedBaseTicks);
         recipe.data.putLong("sh_guixu_parallel_budget", plannedParallels);
         return recipe;

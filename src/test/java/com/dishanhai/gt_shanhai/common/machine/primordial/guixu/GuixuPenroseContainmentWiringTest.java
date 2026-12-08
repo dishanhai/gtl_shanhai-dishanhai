@@ -68,11 +68,9 @@ class GuixuPenroseContainmentWiringTest {
         assertTrue(host.contains("containmentLastUnstable"));
         assertFalse(host.contains("containmentWasUnstable"));
         assertTrue(host.contains("!last.isInValid()"), "重載後的舊實例不可誤鎖");
-        assertTrue(module.contains("时空流体实扣不足"), "实扣不足要警告");
-        int warnAt = module.indexOf("时空流体实扣不足");
-        assertTrue(warnAt >= 0 && module.indexOf("return false;", warnAt) > warnAt
-                && module.indexOf("return false;", warnAt) < module.indexOf("return true;", warnAt),
-                "實扣不足要判為未供給");
+        assertTrue(module.contains("getStorageService().getInventory()"));
+        assertTrue(module.contains("GuixuSpacetimeSupply.drain(needed, sources)"));
+        assertTrue(module.contains("storage.insert(key, withdrawn, Actionable.MODULATE, actionSource)"));
     }
 
     @Test
@@ -81,7 +79,7 @@ class GuixuPenroseContainmentWiringTest {
         assertTrue(logic.contains("host.isContainmentLocked()"));
         assertTrue(logic.contains(".scaleParallel(super.getUnreservedTotalParallelLimit())"));
         assertTrue(logic.contains(".scaleEnergy("));
-        assertTrue(logic.contains(".scaleDuration(plannedTicks)"));
+        assertTrue(logic.contains("GuixuPowerBudget.poweredDuration("));
         assertTrue(logic.contains(".shouldSwallow("));
     }
 
