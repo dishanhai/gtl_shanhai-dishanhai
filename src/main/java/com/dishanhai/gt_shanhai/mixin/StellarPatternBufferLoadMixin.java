@@ -4,7 +4,6 @@ import com.dishanhai.gt_shanhai.common.machine.part.StellarPatternBufferAdmissio
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
-import org.gtlcore.gtlcore.api.pattern.PatternRetryController;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -19,13 +18,7 @@ public abstract class StellarPatternBufferLoadMixin {
         if (!(controller.getLevel() instanceof ServerLevel level) || !controller.isFormed()
                 || !StellarPatternBufferAdmission.appliesTo(controller)) return;
 
-        var retry = (PatternRetryController) controller;
         var server = level.getServer();
-        server.tell(new TickTask(server.getTickCount(), () -> {
-            // Controllers with their own formation lifecycle unregister from GTL on load.
-            if (controller.getLevel() == level && retry.gtlcore$getPatternRetryState().isActive()) {
-                retry.gtlcore$onStructureBlockChanged(false);
-            }
-        }));
+        server.tell(new TickTask(server.getTickCount(), () -> StellarPatternBufferAdmission.recheckSavedStructure(level, controller)));
     }
 }
