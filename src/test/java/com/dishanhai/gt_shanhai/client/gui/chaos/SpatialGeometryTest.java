@@ -22,6 +22,15 @@ final class SpatialGeometryTest {
         assertEquals(60,TerminalTelemetry.nextInterval(40));assertTrue(t.fresh(50+60*50+750));
         assertFalse(t.fresh(50+60*50+1100));
     }
+    @Test void fullscreenProjectionFollowsRealToastSafeAreaAndReturnsToOriginalCentre(){
+        var l=TerminalLayout.of(320,240,false,true);var clear=new TerminalLayout.SceneRect(0,0,0,0);
+        var toast=new TerminalLayout.SceneRect(160,0,160,160);
+        assertEquals(0f,l.workspace(83,clear,clear).clipCenterX(320));
+        var safe=l.workspace(83,clear,toast);
+        float centre=(safe.clipCenterX(320)+1)*160;
+        assertEquals(77.5f,centre);
+        assertTrue(centre-25>=safe.x()&&centre+25<toast.x()); // 25px representative rim; native fixture checks the real projected rim
+    }
     @Test void shellAndBottomDockDoNotCoverEachOtherAcrossScales(){
         for(int w:new int[]{268,320,384,480,535,589,590,720,960})for(int h:new int[]{160,200,240,360,450,640}){
             for(boolean compact:new boolean[]{false,true}){var l=TerminalLayout.of(w,h,compact,false);

@@ -246,6 +246,14 @@
           if(ts[3]>=160&&v.length==4){requireScene(v[2]>=100&&v[3]>=60&&v[0]>=35&&v[0]+v[2]<=ts[0]&&panel[2]==0,'five-toast-model-and-nav-clear '+v.join(','));
               cap(m,'toast-5-narrow-overview');checkedFiveScene=true}
       }
+      if(f==1412)scr.keyPressed(50,0,0);
+      if(f==1414){action(scr,'全屏观测',true);scr.keyPressed(268,0,0);}
+      if(f==1418){var p=val(scr,'projectedBody').split(',').map(Number),a=val(scr,'toast').split(',').map(Number);
+          var radius=Number(val(scr,'marker').split(',')[1]),work=val(scr,'work').split(',').map(Number);
+          requireScene(val(scr,'full')=='true'&&a[3]==160&&p.length==2&&radius>0&&p[0]-radius>=work[0]
+            &&p[0]+radius<a[0]&&Math.abs(p[0]-(work[0]+work[2]/2))<=2,'native-full-five-toast-core-and-rim-clear body='+p+' r='+radius+' toast='+a);
+          cap(m,'toast-5-full-universe');}
+      if(f==1420)scr.keyPressed(49,0,0);
       if(f>1420&&f<1648&&!recoveredDrawer&&val(scr,'toast').split(',')[3]=='0'){
           var rect=val(scr,'drawer').split(',').map(Number);if(rect[2]>0&&val(scr,'inspector')=='true'){
               recoveredDrawer=true;cap(m,'toast-expired-drawer-restored');requireScene(true,'native-toast-expiry-restores-drawer '+rect.join(','));

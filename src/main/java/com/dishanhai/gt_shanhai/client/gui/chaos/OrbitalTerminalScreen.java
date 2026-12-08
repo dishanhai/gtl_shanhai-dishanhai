@@ -283,6 +283,7 @@ public final class OrbitalTerminalScreen extends Screen {
             +" energized="+live.data.getBoolean("energized")+" computing="+live.data.getBoolean("computing")+" branches="+live.numberText("branchesProcessed")+" pending="+live.numberText("pending")+" load="+live.numberText("load")+" sample="+live.sampled
             +" gui="+width+"x"+height+" full="+full+" low="+low+" reduced="+reduced+" flat="+(flat||low||theme.highContrast)
             +" toast="+toast.x()+","+toast.y()+","+toast.w()+","+toast.h()+" inspector="+inspectorVisible()+" focus="+currentFocus()+" drawer="+inspectX+","+inspectY+","+inspectW+","+inspectH
+            +" projectedBody="+(page==Page.UNIVERSE&&viewport!=null&&viewport.focusPoint(marker)?Math.round(width*marker.x)+","+Math.round(height*marker.y):"-")
             +" marker="+markerMode+","+markerExtent+" work="+bounds(workRect)+" scene="+(modelRect==null?"-":modelRect.x()+","+modelRect.y()+","+modelRect.w()+","+modelRect.h())
             +" layer="+layer+" isolate="+isolate+" volume="+volume+" selection="+(selectedId==null?"-":selectedId)
             +" targetVia="+(viewport!=null&&viewport.fromPointer()?"pointer":"catalogue")+" solidHit="+(structure==null?"-":structure.hitOwner())+" previewAllocated="+(structureTarget!=null||viewport!=null||structure!=null)+" previewEnabled="+previewEnabled()+" camera="+(modelPage()&&structure!=null?structure.cameraState():page==Page.UNIVERSE&&viewport!=null?viewport.cameraState():"-");
@@ -334,11 +335,10 @@ public final class OrbitalTerminalScreen extends Screen {
             modelRect=layout.structureRect(workRect,page==Page.OVERVIEW);
             target.drawArchive(g,modelRect.x(),modelRect.y(),modelRect.w(),modelRect.h(),structure,sec,power,matter,mask,low,reduced);
         }else if(valid){
-            viewport.center(centerOffset());viewport.draw(g,0,0,width,height,sec,power,matter,mask,low,reduced);
+            viewport.center(workRect.clipCenterX(width));viewport.draw(g,0,0,width,height,sec,power,matter,mask,low,reduced);
         }
     }
     private static boolean previewEnabled(){return com.dishanhai.gt_shanhai.config.OrbitalClientConfig.quality()!=com.dishanhai.gt_shanhai.config.OrbitalClientConfig.Quality.OFF;}
-    private float centerOffset(){return full?0:(2*workRect.x()+workRect.w())/(float)width-1;}
     @Override public void render(GuiGraphics g,int mx,int my,float delta){
         if(layout==null)return;
         try(var ignored=com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile.begin("Chaos.Terminal.Shell",true)){
@@ -479,7 +479,9 @@ public final class OrbitalTerminalScreen extends Screen {
         if(!live.valid(Util.getMillis())||live.number("seed")==null){label(g,stateLabel(),workRect.x()+3,bodyTop+3,workRect.w()-6,WARN);return;}
         if(viewport==null||!viewport.isReady()){label(g,tr("rendererPending"),workRect.x()+3,bodyTop+3,workRect.w()-6,WARN);return;}
         var selected=target();if(selected!=null&&viewport.focusPoint(marker))marker(g,marker,targetLabel(selected));
-        label(g,tr("cameraHelp"),workRect.x()+3,layout.bottom()-12,workRect.w()-6,MUTED);
+        var help=tr("cameraHelp");int x=workRect.x()+3,y=layout.bottom()-12,cap=Math.max(0,workRect.w()-6);
+        int plate=Math.min(cap,font.width(help)+8);
+        if(plate>8){g.fill(x,y-3,x+plate,y+10,0xe5152033);label(g,help,x+4,y,plate-8,TEXT);}
     }
     private OrbitalTerminalViewport.Target target(){return viewport!=null&&previewEnabled()&&live.valid(Util.getMillis())?viewport.targetInfo():null;}
     private Component targetLabel(OrbitalTerminalViewport.Target t){return tr("targetDescription",tr("morph."+t.kind()),fmt(t.radius()));}

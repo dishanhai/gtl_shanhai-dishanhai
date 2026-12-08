@@ -15,6 +15,7 @@ public record TerminalLayout(int width,int height,int nav,int side,int top,int b
     /** Vanilla ToastComponent measures its own default toast at 160 GUI pixels. */
     public int identityWidth(){return Math.max(0,width-2*pad()-160);}
     public record SceneRect(int x,int y,int w,int h){
+        public float clipCenterX(int screenWidth){return (2*x+w)/(float)screenWidth-1;}
         public boolean contains(double px,double py){return px>=x&&py>=y&&px<x+w&&py<y+h;}
     }
     public SceneRect workspace(int controlsBottom,SceneRect drawer,SceneRect toast){

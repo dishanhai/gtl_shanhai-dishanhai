@@ -66,6 +66,15 @@ def capture(args):
         for case in ('fullscreen-target' ,'server-response','denied-control','orbit-selected','orbit-returned','unformed-diagnostics','unformed-schedule'):
             if not (dest/'screenshots'/('chaos-terminal-'+case+'.png')).is_file():missing.append(case)
     if args.spatial:
+        # A screenshot or successful JVM exit is not a passing interaction.
+        records=[line.split('[CHAOS-TERMINAL] ',1)[1] for line in log.splitlines() if '[CHAOS-TERMINAL] ' in line]
+        missing.extend(result for result in records if result.startswith(('SPATIAL-CHECK FAIL','FBO ERROR')))
+        if args.operating_states:
+            if not any(result.startswith('SPATIAL-CHECK PASS native-full-five-toast-core-and-rim-clear ') for result in records):
+                missing.append('verified five real toasts and fullscreen core/rim simultaneously')
+            for tag in ('','offscreen-'):
+                if not (dest/'screenshots'/('chaos-terminal-'+tag+'toast-5-full-universe.png')).is_file():
+                    missing.append(tag+'toast-5-full-universe')
         for case in (*names,'fullscreen-target','overview-selected','unformed-diagnostics','glass-before','glass-after'):
             if not (dest/'screenshots'/('chaos-terminal-offscreen-'+case+'.png')).is_file():missing.append('offscreen-'+case)
         for case in ('startup','overview-fit','overview-selected','orbital-isolated','orbital-cut','orbital-anchor-map','field-manual','glass-before','glass-after'):
