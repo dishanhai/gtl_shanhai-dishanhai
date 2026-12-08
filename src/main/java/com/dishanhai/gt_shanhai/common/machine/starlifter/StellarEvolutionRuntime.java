@@ -1400,7 +1400,7 @@ final class StellarEvolutionRuntime {
         summary.putInt("operatingTier", stage < 0 ? 0 : rules.stages().get(stage).tier());
         summary.putLong("parallelCap", stage < 0 ? 0 : rules.stages().get(stage).parallel());
         summary.putLong("theoretical", theoretical(rules, research, snapshot, stage));
-        summary.putLong("parallel", site.lastParallel);
+        StellarBatchReceipt.writeParallelTelemetry(summary, site.lastParallel, site.lastHarvest);
         summary.putString("limit", site.lastLimit);
         summary.putString("energyBudget", site.energyBudget.toString());
         summary.putBoolean("energyBudgetAvailable", applies(rules, research, stage, StellarOperationalBudget.TECHNOLOGY));

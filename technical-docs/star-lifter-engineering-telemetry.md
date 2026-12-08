@@ -13,7 +13,7 @@
 |工程定位、编号、状态、许可|实值：维度 + 控制器 BlockPos；evolution.star 识别恒星，不等于机型铭牌|区分 UUHI-STC-001/R01 机型、设备坐标键和星体 UUID|
 |科研/运行/结构条件/授权|实值：summary.stage, operating, authorizationStage, certifiedStage；progress ledger；status.canControl|未激活不显示虚构 T0，操作只读与机器开采许可分开|
 |原始/当前/可开采/已消耗储量|实值/派生：StellarReserve.original/remaining/accessible/extracted；分层原始值和剩余值|自然/人造恒星有限储量；单位 SU，全精度 BigInteger；经典模式不捏造初始储量|
-|科研点、累计投入、目标费用、并行、收益|实值/派生：ledger.available/spent、stage.cost、site.lastParallel、configuration.parallel、stages.parallel、comparison 的 trace|最近结算结果可能为 0；不冒充当前可用容量；下一阶段成本不等于完全就绪|
+|科研点、累计投入、目标费用、并行、收益|实值/派生：ledger.available/spent、stage.cost、site.lastHarvest.Parallel（持久成功回执）、site.lastParallel（采样时最近尝试）、configuration.parallel、stages.parallel、comparison 的 trace|成功回执只显示已提交的正并行；无回执显示缺失。下一轮可能为 0，不覆盖上一笔回执，也不当作当前可用容量；下一阶段成本不等于完全就绪|
 |进度、时长、剩余刻|实值：ActiveHarvest.progress/duration 或 GT recipe logic|刻是模拟时间；不把停机/等待换算成确定墙钟 ETA|
 |能耗、输入功率、产量|理论：configuration.recipe.energy × 并行；实值：从本机能源与无线能源取得的收到回执、提交到生产账的 EU、实际端口收货的 items/mB|实际电力不能读库存差推算；配方产物不等于已导出；异单位不能相加|
 |累计批次、运行时数、成功/中断、事件|已有 stock.sequence 和上次账本回执；新增有界 Site.TerminalObservations 账户，分别计成功结算/实际推进刻/输出端口回执/观察到的工程事件|老存档记录从安装后起算，不伪造历史；观察空档保持断点|

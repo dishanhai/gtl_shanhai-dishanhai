@@ -1947,19 +1947,24 @@ internal class StellarWorkbench(
             }
         }))
         if (page == Page.OVERVIEW || page == Page.EXTRACTION || page == Page.POWER) {
-            add(InspectorModule("engineeringLedger", ui("accounting"), buildList ledger@ {
-                if (!recorded) { add(ui("not_recorded") to MUTED); return@ledger }
-                add(ui("since", stats.getLong("since")) to MUTED)
-                val fields = when (page) {
-                    Page.POWER -> listOf("intakeEu" to "intake_sum", "spentEu" to "spent_sum")
-                    Page.EXTRACTION -> listOf("cycles" to "settlements", "harvestSu" to "harvested",
-                        "exportItems" to "export_items", "exportFluid" to "export_fluid")
-                    else -> listOf("cycles" to "settlements", "runTicks" to "active_ticks")
+            add(InspectorModule("engineeringLedger", ui("accounting"), buildList {
+                if (!recorded) add(ui("not_recorded") to MUTED) else {
+                    add(ui("since", stats.getLong("since")) to MUTED)
+                    val fields = when (page) {
+                        Page.POWER -> listOf("intakeEu" to "intake_sum", "spentEu" to "spent_sum")
+                        Page.EXTRACTION -> listOf("cycles" to "settlements", "harvestSu" to "harvested",
+                            "exportItems" to "export_items", "exportFluid" to "export_fluid")
+                        else -> listOf("cycles" to "settlements", "runTicks" to "active_ticks")
+                    }
+                    for ((field, key) in fields) measure(stats, field, key, INK)?.let(::add)
                 }
-                for ((field, key) in fields) measure(stats, field, key, INK)?.let(::add)
                 if (page == Page.POWER) measure(evo, "energyBuffered", "buffer", GOLD)?.let(::add)
-                if (evo.contains("theoretical") && page == Page.EXTRACTION)
-                    add(ui("parallel", evo.getLong("parallel"), evo.getLong("theoretical")) to CYAN)
+                if (evo.contains("theoretical") && page == Page.EXTRACTION) {
+                    val cap = evo.getLong("theoretical")
+                    add(if (evo.contains("lastSettledParallel", net.minecraft.nbt.Tag.TAG_LONG.toInt()))
+                        ui("parallel", evo.getLong("lastSettledParallel"), cap) to CYAN
+                    else ui("parallel_no_receipt", cap) to MUTED)
+                }
             }))
         }
         if ((page == Page.POWER || page == Page.EXTRACTION) && evo.contains("energyPerJob", 8)) {

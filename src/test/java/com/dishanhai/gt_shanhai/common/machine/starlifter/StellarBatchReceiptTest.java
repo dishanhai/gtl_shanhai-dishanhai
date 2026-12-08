@@ -15,9 +15,30 @@ import java.util.Map;
 
 import static java.math.BigInteger.ONE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class StellarBatchReceiptTest {
+    @Test
+    void previousSettlementSurvivesZeroAdmissionAndDoesNotInventMissingReceipts() {
+        var settled = new StellarBatchReceipt(StellarHarvestRecipe.ID, 1, 2800,
+                new BigInteger("1409286144000"), Map.of(), Map.of()).save();
+        var summary = new CompoundTag();
+        StellarBatchReceipt.writeParallelTelemetry(summary, 0, settled);
+        assertEquals(0, summary.getLong("parallel"));
+        assertEquals(1, summary.getLong("lastSettledParallel"));
+
+        StellarBatchReceipt.writeParallelTelemetry(summary, 2, new CompoundTag());
+        assertEquals(2, summary.getLong("parallel"));
+        assertFalse(summary.contains("lastSettledParallel"));
+        for (var key : List.of("Recipe", "Duration", "Parallel")) {
+            var incomplete = settled.copy();
+            incomplete.remove(key);
+            StellarBatchReceipt.writeParallelTelemetry(summary, 0, incomplete);
+            assertFalse(summary.contains("lastSettledParallel"), key);
+        }
+    }
+
     @Test
     void recordsActualParallelAndExactCommittedQuantities() {
         var water = AEFluidKey.of(Fluids.WATER);

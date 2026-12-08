@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import appeng.api.stacks.AEKey;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 
 import java.math.BigInteger;
@@ -33,6 +34,19 @@ public record StellarBatchReceipt(ResourceLocation recipe, long parallel, int du
         StellarEvolutionSavedData.saveStock(tag, "Inputs", inputs);
         StellarEvolutionSavedData.saveStock(tag, "Outputs", outputs);
         return tag;
+    }
+
+    /** The latest admission result can be zero while a previous successful receipt still exists. */
+    static void writeParallelTelemetry(CompoundTag target, long latestAdmission, CompoundTag lastHarvest) {
+        target.putLong("parallel", latestAdmission);
+        var parallel = lastHarvest.getLong("Parallel");
+        var recipe = lastHarvest.getString("Recipe");
+        if (lastHarvest.contains("Parallel", Tag.TAG_LONG) && parallel > 0
+                && lastHarvest.getInt("Duration") > 0 && !recipe.isBlank() && ResourceLocation.tryParse(recipe) != null) {
+            target.putLong("lastSettledParallel", parallel);
+        } else {
+            target.remove("lastSettledParallel");
+        }
     }
 
     public static StellarBatchReceipt read(CompoundTag tag) {
