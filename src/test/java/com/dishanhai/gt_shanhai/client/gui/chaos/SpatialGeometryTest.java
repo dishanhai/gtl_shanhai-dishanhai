@@ -46,9 +46,11 @@ final class SpatialGeometryTest {
             assertEquals(0,closed.side());assertTrue(closed.innerWidth()-opened.innerWidth()>=opened.side());
         }
     }
-    @Test void uninitializedAtlasCanFallBackToRealBundledVectors(){
-        for(var name:new String[]{"workbench_panels","overview","locate","diagnostic","archive"})
-            assertFalse(RecipeButtonSvgMesh.loadResource("/assets/gt_shanhai/textures/gui/star_lifter/"+name+".svg").quads().isEmpty(),name);
+    @Test void everyProductionControlReferencesBothALoadableAtlasAndAParseableStandaloneFallback(){
+        assertAll(java.util.Arrays.stream(SpatialChrome.Glyph.values()).map(icon -> () -> {
+            assertNotNull(getClass().getResource("/assets/gt_shanhai/textures/gui/ultimate_terminal/"+icon.atlas+".svg"),icon.name());
+            assertFalse(RecipeButtonSvgMesh.loadResource(icon.fallback).quads().isEmpty(),icon.name());
+        }));
     }
     @Test void nativeToastIsClearAndOverlayDrawerCannotConsumeActionRow(){
         for(int w:new int[]{268,320,384,480,535,589,590,720,960})
@@ -132,8 +134,10 @@ final class SpatialGeometryTest {
     }
     @Test void nineUniqueArtworkMeshesParseWithProductionTessellator(){
         var signatures=new HashSet<>();
-        for(var id:new String[]{"identity","overview","universe","cluster","orbit","resources","schedule","diagnostics","archive"}){
-            var icon=RecipeButtonSvgMesh.loadResource("/assets/gt_shanhai/textures/gui/chaos_terminal/"+id+".svg");
+        var names=java.util.stream.Stream.concat(java.util.stream.Stream.of("identity"),
+                java.util.Arrays.stream(OrbitalTerminalScreen.Page.values()).map(p->p.name().toLowerCase(java.util.Locale.ROOT))).toList();
+        for(var id:names){
+            var icon=RecipeButtonSvgMesh.loadResource(SpatialChrome.pageMesh(id));
             assertFalse(icon.quads().isEmpty(),id);assertTrue(signatures.add(icon.quads()),id);
         }
     }

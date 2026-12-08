@@ -37,19 +37,23 @@ final class SpatialChrome implements AutoCloseable {
             RoundedCorners.draw(g,x,y,w,h,4,0f,0,0x5413262d);
         }
     }
+    static String pageMesh(String name){return ROOT+"chaos_terminal/"+name+".svg";}
     static void pageIcon(GuiGraphics g,String name,int x,int y,int size,int color){
         if(TerminalIcons.drawIfPresent(g,"chaos/"+name,x,y,size,color))return;
-        StarLifterTerminalGlyphs.drawResource(g,ROOT+"chaos_terminal/"+name+".svg",x,y,size,size,color,0);
+        StarLifterTerminalGlyphs.drawResource(g,pageMesh(name),x,y,size,size,color,0);
     }
-    static void toolIcon(GuiGraphics g,String name,int x,int y,int size,int color){
-        String atlas=switch(name){
-            case "diagnostic"->"diagnostics";case "components"->"filter";case "reset"->"refresh";case "workbench_panels"->"inspector";
-            case "dossier"->"archive";case "horizon_model"->"orbit";case "play"->"start";case "pause"->"stop";
-            case "fullscreen","exit-fullscreen"->name;default->null;
-        };
-        if(atlas!=null&&TerminalIcons.drawIfPresent(g,"chaos/"+atlas,x,y,size,color))return;
-        if("exit-fullscreen".equals(name))name="fullscreen";
-        StarLifterTerminalGlyphs.drawResource(g,ROOT+"star_lifter/"+name+".svg",x,y,size,size,color,0);
+    // The legacy path is a single 16×16 outlined mesh, never a sprite sheet. Keeping both paths
+    // in the actual UI type makes resource coverage exhaustive, including fallback before reload.
+    enum Glyph {
+        CONDITIONS("chaos/diagnostics","diagnostic"),FULL("chaos/fullscreen","fullscreen"),EXIT("chaos/exit-fullscreen","fullscreen"),
+        FILTER("chaos/filter","distinct_io"),MODEL("chaos/orbit","horizon_model"),START("chaos/start","play"),STOP("chaos/stop","pause"),
+        REFRESH("chaos/refresh","reset"),MANUAL("chaos/archive","archive"),DETAILS("chaos/inspector","workbench_panels"),TOOLS("parts","inventory");
+        final String atlas,fallback;
+        Glyph(String atlas,String mesh){this.atlas=atlas;fallback=ROOT+"star_lifter/"+mesh+".svg";}
+    }
+    static void toolIcon(GuiGraphics g,Glyph icon,int x,int y,int size,int color){
+        if(!TerminalIcons.drawIfPresent(g,icon.atlas,x,y,size,color))
+            StarLifterTerminalGlyphs.drawResource(g,icon.fallback,x,y,size,size,color,0);
     }
     @Override public void close(){glass.close();}
 }

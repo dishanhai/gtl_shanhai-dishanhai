@@ -98,7 +98,7 @@ public final class OrbitalTerminalScreen extends Screen {
             if(secondary)rebuild("moreTools");
         }
         protected void updateWidgetNarration(NarrationElementOutput n){defaultButtonNarrationText(n);}
-        private String glyph;private Component caption;private boolean primary,secondary;
+        private SpatialChrome.Glyph glyph;private Component caption;private boolean primary,secondary;
         protected void renderWidget(GuiGraphics g,int mx,int my,float dt){
             boolean selected=nav&&page.ordinal()==idx,hover=isHoveredOrFocused();int x=getX(),y=getY(),fg=active?TEXT:0xff8c9aa4;
             if(nav){
@@ -136,7 +136,7 @@ public final class OrbitalTerminalScreen extends Screen {
                 var t=addRenderableWidget(new Tab(pad+2,start+2+i*spacing,layout.nav()-4,spacing-1,tr("page."+key(p)),()->select(p),true,i));tabs.add(t);
             }
             var toggle=button("nav",pad+2,start+2+spacing*8,layout.nav()-4,tr(compact?"expand":"collapse"),()->{compact=!compact;rebuild("nav");});
-            toggle.glyph=layout.shortNav()?null:"workbench_panels";toggle.caption=tr(compact?"r6.expand":"r6.collapse");toggle.setTooltip(Tooltip.create(toggle.getMessage()));
+            toggle.glyph=layout.shortNav()?null:SpatialChrome.Glyph.DETAILS;toggle.caption=tr(compact?"r6.expand":"r6.collapse");toggle.setTooltip(Tooltip.create(toggle.getMessage()));
         }
         int cx=layout.content(), y=layout.top()+22;int space=layout.innerWidth();
         if(full)y=layout.top()+3;
@@ -191,12 +191,14 @@ public final class OrbitalTerminalScreen extends Screen {
         commands=layout.commands(font.width(main.getMessage()),tools.length>0,font.width(detail),toast);
         int bx=commands.x(),dy=layout.dockY();
         main.setX(bx);main.setY(dy);main.setWidth(commands.primary());main.primary=true;
-        main.glyph=switch(page){case OVERVIEW,RESOURCES->"diagnostic";case UNIVERSE->full?"exit-fullscreen":"fullscreen";case CLUSTER->"components";case ORBIT->"horizon_model";case SCHEDULE->live.data.getBoolean("enabled")?"pause":"play";case DIAGNOSTICS->"reset";case ARCHIVE->"dossier";};
+        main.glyph=switch(page){case OVERVIEW,RESOURCES->SpatialChrome.Glyph.CONDITIONS;case UNIVERSE->full?SpatialChrome.Glyph.EXIT:SpatialChrome.Glyph.FULL;
+            case CLUSTER->SpatialChrome.Glyph.FILTER;case ORBIT->SpatialChrome.Glyph.MODEL;case SCHEDULE->live.data.getBoolean("enabled")?SpatialChrome.Glyph.STOP:SpatialChrome.Glyph.START;
+            case DIAGNOSTICS->SpatialChrome.Glyph.REFRESH;case ARCHIVE->SpatialChrome.Glyph.MANUAL;};
         bx+=commands.primary()+3;
         if(tools.length>0){Tab more=button("moreTools",bx,dy,commands.more(),tr(extraTools?"spatial.hideTools":"spatial.moreTools"),()->{extraTools=!extraTools;rebuild(extraTools?"firstTool":"moreTools");});
-            more.glyph="research_controls";more.caption=tr("r6.tools");more.setTooltip(Tooltip.create(more.getMessage()));bx+=commands.more()+3;}
+            more.glyph=SpatialChrome.Glyph.TOOLS;more.caption=tr("r6.tools");more.setTooltip(Tooltip.create(more.getMessage()));bx+=commands.more()+3;}
         Tab inspect=button("inspect",bx,dy,commands.detail(),tr("spatial.inspector"),this::toggleInspector);
-        inspect.glyph="workbench_panels";inspect.caption=detail;inspect.setTooltip(Tooltip.create(tr(inspectorVisible()?"r6.closeDetails":"r6.openDetails")));
+        inspect.glyph=SpatialChrome.Glyph.DETAILS;inspect.caption=detail;inspect.setTooltip(Tooltip.create(tr(inspectorVisible()?"r6.closeDetails":"r6.openDetails")));
         palette=extraTools?layout.palette(tools.length,toast):TerminalToastArea.EMPTY;
         int cols=palette.w()<154?1:2;int bw=(palette.w()-8-3*(cols-1))/cols;
         for(int k=0;k<tools.length;k++){
@@ -245,7 +247,7 @@ public final class OrbitalTerminalScreen extends Screen {
         }
         long now=Util.getMillis();observeControl(now);control.tick(now);observeNotice(now);
         if(live.connected && now-lastRequest>=interval*50L){lastRequest=now;request(OrbitalTerminalPacket.Action.REFRESH);}
-        Tab b=controls.get("action");if(b!=null){b.glyph=live.data.getBoolean("enabled")?"pause":"play";b.active=allowed(now)&&!control.pending();b.setMessage(tr(control.armed()?"confirm":live.data.getBoolean("enabled")?"stop":"start"));}}}
+        Tab b=controls.get("action");if(b!=null){b.glyph=live.data.getBoolean("enabled")?SpatialChrome.Glyph.STOP:SpatialChrome.Glyph.START;b.active=allowed(now)&&!control.pending();b.setMessage(tr(control.armed()?"confirm":live.data.getBoolean("enabled")?"stop":"start"));}}}
     private void observeNotice(long now){
         var link=live.link(now);var fault=live.number("faultPos");
         if(seenLink!=null&&seenLink!=link)showNotice(tr("link."+key(link)),link==TerminalTelemetry.Link.LIVE?OK:WARN,now);
