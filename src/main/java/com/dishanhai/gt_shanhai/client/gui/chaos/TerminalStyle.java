@@ -6,8 +6,8 @@ import com.dishanhai.sh_better_ui.theme.token.ThemeTokens;
 import net.minecraft.client.gui.GuiGraphics;
 
 final class TerminalStyle {
-    static final int SPACE=0xff080e1c,SHELL=0xff0e182a,PANEL=0xa9111b2c,LINE=0x66506481,
-            TEXT=0xffedf4ff,MUTED=0xffb6c4d9,ACCENT=0xffa3bef0,OK=0xff82d8bb,WARN=0xffffca80,FAIL=0xffff969c;
+    static final int SPACE=0xff0a141a,SHELL=0xff13232c,PANEL=0xe014252c,LINE=0x476e8992,
+            TEXT=0xffedf5f3,MUTED=0xffadbec5,ACCENT=0xff86dfd0,OK=0xff9bd9ae,WARN=0xffffc577,FAIL=0xffff9391;
     static final int ROW=18, GAP=6;
     final boolean reduced,low,highContrast;
     final int accent;
@@ -16,7 +16,7 @@ final class TerminalStyle {
         var preferences=UiPreferences.configured().withTheme(scope);
         highContrast=preferences.highContrast();
         reduced=preferences.reducedMotion();low=scope.preferences().lowPerformance();
-        accent=ShBetterUiApi.motion().lerpColor(ACCENT,scope.resolve(ThemeTokens.ACCENT).argb(),.18f);
+        accent=ShBetterUiApi.motion().lerpColor(ACCENT,scope.resolve(ThemeTokens.ACCENT).argb(),.08f);
     }
     static int status(String state){
         return switch(state){case "fault","local_offline"->FAIL;case "protected","shutdown"->WARN;case "stable"->OK;case "limit","high"->0xffc7aaff;case "unformed","dormant",""->MUTED;default->ACCENT;};

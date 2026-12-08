@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.gui.chaos;
 
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalIcons;
 import com.dishanhai.gt_shanhai.client.renderer.preview.AstralScene;
 import com.dishanhai.gt_shanhai.client.renderer.preview.ObservatorySky;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass;
@@ -19,6 +20,7 @@ final class SpatialChrome implements AutoCloseable {
         final float t=reduced?0:(age%3600000)/1000f;
         Runnable scene=()->{
             ObservatorySky.drawAstral(g,0,0,w,h,AstralScene.OBSERVATORY,low?0:1,t*.22f,0,0,.56f);
+            g.fillGradient(0,0,w,h,0x6518272f,0x31101e26);g.flush();
             renderSubject.run();
         };
         // One scaled sharp texture in economy mode; zero blur pyramids. Input forces refresh.
@@ -29,13 +31,24 @@ final class SpatialChrome implements AutoCloseable {
     }
     void panel(GuiGraphics g,int x,int y,int w,int h,boolean dense){
         if(w<1||h<1)return;
-        if(simple)RoundedCorners.draw(g,x,y,w,h,4,.7f,0x9d75869f,dense?0xf1131b2a:0xde121d2d);
-        else glass.panel(g,x,y,w,h,dense?StellarSceneGlass.Material.NAVIGATION_GLASS:StellarSceneGlass.Material.FLOATING_GLASS,.06f);
+        if(simple)RoundedCorners.draw(g,x,y,w,h,4,.7f,0x5276959a,dense?0xf015262d:0xe315282e);
+        else{
+            glass.panel(g,x,y,w,h,dense?StellarSceneGlass.Material.NAVIGATION_GLASS:StellarSceneGlass.Material.FLOATING_GLASS,.06f);
+            RoundedCorners.draw(g,x,y,w,h,4,0f,0,0x5413262d);
+        }
     }
     static void pageIcon(GuiGraphics g,String name,int x,int y,int size,int color){
+        if(TerminalIcons.drawIfPresent(g,"chaos/"+name,x,y,size,color))return;
         StarLifterTerminalGlyphs.drawResource(g,ROOT+"chaos_terminal/"+name+".svg",x,y,size,size,color,0);
     }
     static void toolIcon(GuiGraphics g,String name,int x,int y,int size,int color){
+        String atlas=switch(name){
+            case "diagnostic"->"diagnostics";case "components"->"filter";case "reset"->"refresh";case "workbench_panels"->"inspector";
+            case "dossier"->"archive";case "horizon_model"->"orbit";case "play"->"start";case "pause"->"stop";
+            case "fullscreen","exit-fullscreen"->name;default->null;
+        };
+        if(atlas!=null&&TerminalIcons.drawIfPresent(g,"chaos/"+atlas,x,y,size,color))return;
+        if("exit-fullscreen".equals(name))name="fullscreen";
         StarLifterTerminalGlyphs.drawResource(g,ROOT+"star_lifter/"+name+".svg",x,y,size,size,color,0);
     }
     @Override public void close(){glass.close();}

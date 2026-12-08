@@ -6,7 +6,7 @@ public record TerminalLayout(int width,int height,int nav,int side,int top,int b
         return of(w,h,compact,full,false);
     }
     public static TerminalLayout of(int w,int h,boolean compact,boolean full,boolean hideWideInspector){
-        int nav=full?0:!compact&&w>=535?99:27;
+        int nav=full?0:!compact&&w>=535?95:!compact&&w>=300?39:27;
         int side=!full&&!hideWideInspector&&w>=590?Math.min(168,(w-38)/5):0;
         int pad=w>=535?9:5;
         return new TerminalLayout(w,h,nav,side,h<210?32:39,h-(h<210?27:32),
@@ -42,6 +42,23 @@ public record TerminalLayout(int width,int height,int nav,int side,int top,int b
             if(bottom-top<56)return new SceneRect(0,0,0,0);
         }
         return new SceneRect(x,top,w,Math.max(0,bottom-top));
+    }
+    public record CommandBand(int x,int width,int primary,int more,int detail) {}
+    public CommandBand commands(int title,boolean hasTools,int detailLabel,SceneRect toast){
+        int available=(toast.h>dockY()?toast.x:width)-2*pad(),gaps=hasTools?6:3;
+        int detail=Math.clamp(detailLabel+24,46,76),more=hasTools?58:0;
+        if(available<78+detail+more+gaps){detail=Math.min(detail,Math.max(24,available/4));if(hasTools)more=Math.min(more,Math.max(21,available/4));}
+        int primary=Math.min(Math.clamp(title+30,78,133),available-detail-more-gaps);
+        int total=primary+more+detail+gaps;
+        return new CommandBand(pad()+(available-total)/2,total,primary,more,detail);
+    }
+    public SceneRect palette(int count,SceneRect toast){
+        if(count==0)return new SceneRect(0,0,0,0);
+        int w=Math.min(200,width-12),h=8+19*((count+1)/2);
+        if(toast.h>bottom-h-3)w=Math.min(w,Math.max(1,toast.x-pad()));
+        int cols=w<154?1:2;h=8+19*((count+cols-1)/cols);
+        int limit=toast.h>bottom-h-3?toast.x-pad():width-pad();
+        return new SceneRect(Math.max(pad(),Math.min((width-w)/2,limit-w)),bottom-h-2,w,h);
     }
     public int innerWidth(){return Math.max(1,right-content);}
     public boolean shortNav(){return nav<60;}

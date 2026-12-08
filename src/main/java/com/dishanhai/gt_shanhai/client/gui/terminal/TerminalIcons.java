@@ -117,6 +117,12 @@ public final class TerminalIcons extends SimplePreparableReloadListener<Terminal
         atlases = Map.copyOf(uploaded);
     }
 
+    /** Draw from the reload-owned coverage atlas; callers can fall back while resources load. */
+    public static boolean drawIfPresent(GuiGraphics g,String name,int x,int y,int side,int color) {
+        if(INSTANCE.atlases.isEmpty() || !INSTANCE.slots.containsKey(name))return false;
+        INSTANCE.draw(g,name,x,y,side,color);return true;
+    }
+
     void draw(GuiGraphics g, String name, int x, int y, int side, int color) {
         Integer slot = slots.get(name);
         if (slot == null) return;

@@ -46,7 +46,7 @@ final class SpatialGeometryTest {
             assertEquals(0,closed.side());assertTrue(closed.innerWidth()-opened.innerWidth()>=opened.side());
         }
     }
-    @Test void everyNativeDockAndRailGlyphUsesAnIndividualIconNotAnAtlas(){
+    @Test void uninitializedAtlasCanFallBackToRealBundledVectors(){
         for(var name:new String[]{"workbench_panels","overview","locate","diagnostic","archive"})
             assertFalse(RecipeButtonSvgMesh.loadResource("/assets/gt_shanhai/textures/gui/star_lifter/"+name+".svg").quads().isEmpty(),name);
     }
@@ -91,6 +91,44 @@ final class SpatialGeometryTest {
         assertEquals((int)Math.ceil(focal*2.62/Math.sqrt(49.*49-2.62*2.62)),far);
         assertTrue(close>225);assertTrue(com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalTerminalViewport.opticalExtent(1,4.6,2.62,focal)>close);
         assertTrue(com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalTerminalViewport.opticalExtent(0,2,2.62,focal)>450);
+    }
+    @Test void pageCommandsFitTheirUsableWidthAndThePopupNeverCoversTheCommandBand(){
+        for(int w:new int[]{268,320,384,480,590,720,960})for(int h:new int[]{160,180,240,360,450}){
+            var l=TerminalLayout.of(w,h,false,false);
+            for(int count:new int[]{0,1,4})for(int occupied:new int[]{0,64,160}){
+                var toast=occupied==0?new TerminalLayout.SceneRect(0,0,0,0):new TerminalLayout.SceneRect(w-160,0,160,occupied);
+                var cmd=l.commands(79,count>0,25,toast);assertTrue(cmd.primary()>=24);assertTrue(cmd.detail()>=20);
+                assertEquals(count>0,cmd.more()>0);assertTrue(cmd.x()>=l.pad());
+                assertTrue(cmd.x()+cmd.width()<=(occupied>l.dockY()?toast.x():w)-l.pad());
+                var menu=l.palette(count,toast);
+                if(count==0)assertEquals(0,menu.w());else{
+                    assertTrue(menu.y()+menu.h()<=l.dockY());assertTrue(menu.w()>=64);
+                    if(menu.y()<occupied)assertTrue(menu.x()+menu.w()<=toast.x());
+                }
+            }
+        }
+    }
+    @Test void shippedFoldVectorsProduceReadableAntialiasedCoverageAtRealSmallDensities() throws Exception {
+        var names=new String[]{"identity","overview","universe","cluster","orbit","resources","schedule","diagnostics","archive",
+                "fullscreen","exit-fullscreen","filter","refresh","inspector","start","stop"};
+        var distinct=new HashSet<Integer>();
+        for(String name:names)for(int side:new int[]{13,26}){
+            var path="/assets/gt_shanhai/textures/gui/ultimate_terminal/chaos/"+name+".svg";
+            try(var input=getClass().getResourceAsStream(path)){
+                assertNotNull(input,path);
+                var document=new com.github.weisj.jsvg.parser.SVGLoader().load(input,null,com.github.weisj.jsvg.parser.LoaderContext.builder().build());
+                assertNotNull(document,path);
+                var img=new java.awt.image.BufferedImage(side,side,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                var g=img.createGraphics();try{
+                    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    document.render(null,g,new com.github.weisj.jsvg.view.ViewBox(0,0,side,side));
+                }finally{g.dispose();}
+                int[] pixels=img.getRGB(0,0,side,side,null,0,side);
+                assertTrue(java.util.Arrays.stream(pixels).anyMatch(v->(v>>>24)>127),name);
+                assertTrue(java.util.Arrays.stream(pixels).anyMatch(v->(v>>>24)>0&&(v>>>24)<250),name);
+                if(side==26)assertTrue(distinct.add(java.util.Arrays.hashCode(pixels)),name);
+            }
+        }
     }
     @Test void nineUniqueArtworkMeshesParseWithProductionTessellator(){
         var signatures=new HashSet<>();

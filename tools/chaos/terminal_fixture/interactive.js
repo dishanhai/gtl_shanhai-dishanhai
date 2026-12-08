@@ -6,7 +6,7 @@
  var spatial=/*SPATIAL*/false,states=/*SPATIAL_STATES*/false,haveRun=false,haveOff=false,haveIdle=false;
  var names=['overview','universe','cluster','orbit','resources','schedule','diagnostics','archive']
  function log(s){console.info('[CHAOS-TERMINAL] '+s)}
- function cap(m,n){Shot.grab(m.gameDirectory,'chaos-terminal-'+n+'.png',m.getMainRenderTarget(),function(){});log('captured '+n);if(spatial&&m.screen&&String(m.screen).indexOf('OrbitalTerminalScreen')>=0){log('FRAME '+n+' '+m.screen.captureState());if(names.indexOf(n)>=0||n=='fullscreen-target'||n=='overview-selected'||n=='unformed-diagnostics'||n=='glass-before'||n=='glass-after'||n.indexOf('state-')==0||n.indexOf('size-')==0||n.indexOf('drawer-')==0||n.indexOf('quality-off')==0||n.indexOf('point-')==0||n.indexOf('toast-')==0){try{offscreen(m,n)}catch(e){log('FBO ERROR '+n+' '+e)}}}}
+ function cap(m,n){Shot.grab(m.gameDirectory,'chaos-terminal-'+n+'.png',m.getMainRenderTarget(),function(){});log('captured '+n);if(spatial&&m.screen&&String(m.screen).indexOf('OrbitalTerminalScreen')>=0){log('FRAME '+n+' '+m.screen.captureState());if(names.indexOf(n)>=0||n=='fullscreen-target'||n=='overview-selected'||n=='unformed-diagnostics'||n=='glass-before'||n=='glass-after'||n.indexOf('state-')==0||n.indexOf('size-')==0||n.indexOf('drawer-')==0||n.indexOf('quality-off')==0||n.indexOf('point-')==0||n.indexOf('menu-')==0||n.indexOf('toast-')==0){try{offscreen(m,n)}catch(e){log('FBO ERROR '+n+' '+e)}}}}
  // Separate FBO and independent GUI projection, never a crop of the window. Test fixture only.
  function offscreen(m,n){
    var R=Java.loadClass('com.mojang.blaze3d.systems.RenderSystem'),GL=Java.loadClass('org.lwjgl.opengl.GL11'),GL30=Java.loadClass('org.lwjgl.opengl.GL30'),B=Java.loadClass('org.lwjgl.BufferUtils')
@@ -185,7 +185,16 @@
      if(f==720)accessibleAction(m,scr,'primary')
      if(f==723)closeRestore(scr,'primary')
      if(f==730)scr.keyPressed(49,0,0)
-     if(f==733)action(scr,'复位视角',true)
+     if(f==731){
+        requireScene(val(scr,'primary')=='diagnosticDetail'&&val(scr,'commandY')==val(scr,'dockY')&&val(scr,'navCount')=='8'&&val(scr,'visibleTools')=='0','r6-single-primary-no-duplicate-navigation');
+        action(scr,'更多工具',true);
+        requireScene(val(scr,'menu')=='true'&&val(scr,'visibleTools')=='3','r6-real-utility-menu-open');
+     }
+     if(f==732)cap(m,'menu-overview');
+     if(f==733){
+        action(scr,'复位视角',true);
+        requireScene(val(scr,'menu')=='false'&&val(scr,'visibleTools')=='0'&&val(scr,'focus')=='moreTools','r6-native-tool-invoked-and-focus-restored');
+     }
      if(f==743)pointerWitness(m,scr,'structure');if(f==746)cap(m,'point-structure');if(f==748)cap(m,'overview-fit')
      if(f==750)action(scr,'下一部件',true)
      if(f==765){cap(m,'overview-selected');overviewSaved=val(scr,'camera')}
