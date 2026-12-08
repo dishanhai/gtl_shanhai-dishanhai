@@ -1,6 +1,7 @@
 {
   "gtceu.recipe_type.stellar_plasma_spectroscopy": "Stellar Plasma Spectroscopy",
   "gt_shanhai.star_lifter.terminal.plasma.switch_help": "Pause harvesting, then select a new target to switch immediately. Batch progress resets; buffered materials, energy and products stay.",
+  "gt_shanhai.machine.advanced_mass_fabricator.tooltip": "Runs Mass Fabricator recipes and requires a wired energy hatch.",
   "gt_shanhai.star_lifter.terminal.plasma.title": "Plasma Spectroscopy",
   "gt_shanhai.star_lifter.terminal.plasma.group.basic": "Basic Ionization",
   "gt_shanhai.star_lifter.terminal.plasma.group.metal": "Stellar Metals",

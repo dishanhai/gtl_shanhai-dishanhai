@@ -1,6 +1,7 @@
 {
   "gtceu.recipe_type.stellar_plasma_spectroscopy": "\u6052\u661f\u7b49\u79bb\u5b50\u4f53\u8c31\u6790",
   "gt_shanhai.star_lifter.terminal.plasma.switch_help": "\u6682\u505c\u91c7\u96c6\u540e\u9009\u62e9\u65b0\u76ee\u6807\u53ef\u7acb\u5373\u5207\u6362\u3002\u65e7\u6279\u6b21\u8fdb\u5ea6\u6e05\u96f6\uff0c\u5df2\u7f13\u5b58\u7684\u7269\u6599\u3001\u80fd\u91cf\u548c\u4ea7\u7269\u4fdd\u7559\u3002",
+  "gt_shanhai.machine.advanced_mass_fabricator.tooltip": "\u4f7f\u7528\u8d28\u91cf\u53d1\u751f\u5668\u914d\u65b9\uff0c\u9700\u8981\u6709\u7ebf\u80fd\u6e90\u4ed3\u3002",
   "gt_shanhai.star_lifter.terminal.plasma.title": "等离子体谱析",
   "gt_shanhai.star_lifter.terminal.plasma.group.basic": "基础电离谱",
   "gt_shanhai.star_lifter.terminal.plasma.group.metal": "星铸金属谱",

@@ -1,6 +1,7 @@
 {
   "gtceu.recipe_type.stellar_plasma_spectroscopy": "\u6046\u661f\u96fb\u6f3f\u8b5c\u6790",
   "gt_shanhai.star_lifter.terminal.plasma.switch_help": "\u66ab\u505c\u63a1\u96c6\u5f8c\u9078\u64c7\u65b0\u76ee\u6a19\u53ef\u7acb\u5373\u5207\u63db\u3002\u820a\u6279\u6b21\u9032\u5ea6\u6b78\u96f6\uff0c\u5df2\u7de9\u5b58\u7684\u7269\u6599\u3001\u80fd\u6e90\u8207\u7522\u7269\u4fdd\u7559\u3002",
+  "gt_shanhai.machine.advanced_mass_fabricator.tooltip": "\u4f7f\u7528\u8cea\u91cf\u767c\u751f\u5668\u914d\u65b9\uff0c\u9700\u8981\u6709\u7dda\u80fd\u6e90\u8259\u3002",
   "gt_shanhai.star_lifter.terminal.plasma.title": "電漿譜析",
   "gt_shanhai.star_lifter.terminal.plasma.group.basic": "基礎電離譜",
   "gt_shanhai.star_lifter.terminal.plasma.group.metal": "星鑄金屬譜",
