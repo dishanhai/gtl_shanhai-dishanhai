@@ -10,6 +10,7 @@ import com.dishanhai.gt_shanhai.network.OrbitalMaterialPacket;
 import com.dishanhai.gt_shanhai.network.OrbitalVisualPacket;
 import com.dishanhai.gt_shanhai.network.ShanhaiNetwork;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.pattern.MultiblockState;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -61,6 +62,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.Predicate;
 
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
 public final class ChaosConstruction {
@@ -185,6 +187,7 @@ public final class ChaosConstruction {
     static void onOrbitalFormed(ServerLevel level, BlockPos controller) {
         var sites = orbitalSites(level);
         var site = sites.getOrRegister(orbitalOrigin(controller));
+        site.orbitalFault = null;
         if (!site.everCertified) {
             site.everCertified = true;
             sites.setDirty();
@@ -550,6 +553,32 @@ public final class ChaosConstruction {
         return false;
     }
 
+    record OrbitalFault(IMultiController controller, BlockPos position, Component message, long observedTick) {
+        private static final int MAX_AGE_TICKS = 60;
+
+        static OrbitalFault observe(OrbitalFault previous, IMultiController controller, long gameTick,
+                                    Predicate<BlockPos> hasChunk) {
+            if (controller == null) return null;
+            var lock = controller.getPatternLock();
+            if (!lock.tryLock()) {
+                // GT is checking the pattern. Keep only a recent observation from this controller.
+                return previous != null && previous.controller == controller && gameTick >= previous.observedTick
+                        && gameTick - previous.observedTick <= MAX_AGE_TICKS && hasChunk.test(previous.position)
+                        ? previous : null;
+            }
+            OrbitalFault observed;
+            try {
+                var state = controller.getMultiblockState();
+                var error = state.error;
+                if (error == null || error == MultiblockState.UNINIT_ERROR || error == MultiblockState.UNLOAD_ERROR) return null;
+                observed = new OrbitalFault(controller, state.getPos(), error.getErrorInfo(), gameTick);
+            } finally {
+                lock.unlock();
+            }
+            return hasChunk.test(observed.position) ? observed : null;
+        }
+    }
+
     private static final class Job extends SavedData {
         private String size = "", mode = "dormant";
         private BlockPos origin = BlockPos.ZERO, waiting;
@@ -568,6 +597,7 @@ public final class ChaosConstruction {
         private UUID operator;
         private boolean useAe;
         private CompoundTag lastTelemetry;
+        private OrbitalFault orbitalFault;
         private long universeSeed = net.minecraft.util.RandomSource.create().nextLong();
 
         boolean orbital() { return ORBITAL.equals(size); }
@@ -623,6 +653,7 @@ public final class ChaosConstruction {
             mode = "dormant";
             active = true;
             detail = null;
+            orbitalFault = null;
             visited = 0;
             placed = 0;
             changes.clear();
@@ -771,7 +802,7 @@ public final class ChaosConstruction {
             }
             if (player != null && !loadOrbitalChunks(level)) return;
             var lock = machine.getPatternLock();
-            lock.lock();
+            if (!lock.tryLock()) return;
             try {
                 // Use a separate GT state for the receipt so explicit scans cannot overwrite its live mapping.
                 var scan = new MultiblockState(level, controllerPos);
@@ -864,36 +895,22 @@ public final class ChaosConstruction {
             boolean loaded = formed && orbitalChunks().stream()
                     .allMatch(chunk -> level.getChunkSource().hasChunk(chunk.x, chunk.z));
             var available = formed ? topology.availability(level, origin) : OrbitalTopology.Availability.NONE;
-            BlockPos faultPos = null;
-            Component fault = null;
-            if (machine != null && !formed && !active) {
-                var lock = machine.getPatternLock();
-                lock.lock();
-                try {
-                    var state = machine.getMultiblockState();
-                    var error = state.error;
-                    if (error != null && error != MultiblockState.UNINIT_ERROR && error != MultiblockState.UNLOAD_ERROR) {
-                        faultPos = state.getPos();
-                        fault = error.getErrorInfo();
-                    }
-                } finally {
-                    lock.unlock();
-                }
-            }
+            long gameTick = level.getGameTime();
+            orbitalFault = OrbitalFault.observe(orbitalFault, formed || active ? null : machine, gameTick, level::hasChunkAt);
             int dysonRoutes = loaded && orbit.getEnabled() && orbit.getStep() >= 3
                     ? OrbitalDysonNetwork.available(level, origin, available.shell(), available.nodes()) : 0;
             var previousState = orbit.getState();
-            boolean first = orbit.advance(level.getGameTime(), formed, loaded, fault != null,
+            boolean first = orbit.advance(gameTick, formed, loaded, orbitalFault != null,
                     topology.matrices, universeSeed, Integer.bitCount(available.extractors()),
                     OrbitalServerConfig.ENERGY_PER_EXTRACTOR.get(), OrbitalServerConfig.BRANCHES_PER_SAMPLE.get(),
-                    everCertified && !formed && fault == null, dysonRoutes);
+                    everCertified && !formed && orbitalFault == null, dysonRoutes);
             if (orbit.getEnabled() || orbit.getThroughput() != 0 || previousState != orbit.getState()) setDirty();
             if (first) {
                 var message = Component.translatable(ORBITAL_TEXT+"first_sync");
                 level.players().stream().filter(player -> player.blockPosition().distSqr(controller) <= 64*64)
                         .forEach(player -> player.displayClientMessage(message, false));
             }
-            lastTelemetry = telemetry(available, formed, faultPos, fault);
+            lastTelemetry = telemetry(available, formed, orbitalFault);
             if (level.hasChunkAt(controller) && level.getBlockEntity(controller) instanceof OrbitalControllerBlockEntity entity) {
                 entity.publish(lastTelemetry);
             }
@@ -914,7 +931,7 @@ public final class ChaosConstruction {
             };
         }
 
-        CompoundTag telemetry(OrbitalTopology.Availability available, boolean formed, BlockPos faultPos, Component fault) {
+        CompoundTag telemetry(OrbitalTopology.Availability available, boolean formed, OrbitalFault fault) {
             var tag = new CompoundTag();
             tag.putLong("origin", origin.asLong());
             tag.putLong("seed", universeSeed);
@@ -947,8 +964,10 @@ public final class ChaosConstruction {
             int workingCapture = orbit.getCaptureWorkingMask() & available.capture();
             tag.putInt("captureWorkingMask", workingCapture);
             tag.putBoolean("materialWorking", workingCapture != 0);
-            if (faultPos != null) tag.putLong("faultPos", faultPos.asLong());
-            if (fault != null) tag.putString("fault", Component.Serializer.toJson(fault));
+            if (fault != null) {
+                tag.putLong("faultPos", fault.position.asLong());
+                tag.putString("fault", Component.Serializer.toJson(fault.message));
+            }
             return tag;
         }
 
