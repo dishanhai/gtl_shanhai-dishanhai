@@ -40,7 +40,9 @@ Run the same entry used by the Forge push, pull request and manual workflows:
 `./gradlew -PgtStructureBackend=FULL_NATIVE fullTest --console=plain` on Linux.
 Requires JDK 21 on `PATH`, Python 3.11+, Node.js 20+, and Rust with
 `wasm32-unknown-unknown`. The Forge dependencies are the same as for build.
-Use `-PtestPython=...` or `-PtestNode=...` for custom executable paths.
+Install the Python test dependencies with `python -m pip install -r tools/qa/requirements.txt`
+using the interpreter Gradle will run. Use `-PtestPython=...` or `-PtestNode=...`
+for custom executable paths.
 Gradle runs Java/Kotlin, the Star Lifter Rust suite, GTBSS Rust and JNI
 verification, structure/compiler round trips, both Python regression trees,
 guidance/resource validation, and the KubeJS Node harness. JVM XML and HTML
