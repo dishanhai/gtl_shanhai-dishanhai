@@ -60,7 +60,7 @@ public final class OrbitalTerminalScreen extends Screen {
     private TerminalLayout.SceneRect palette=TerminalToastArea.EMPTY;
     private String primaryId;
     private net.minecraft.client.gui.components.events.GuiEventListener focusAfterClick;
-    private String rememberedFocus;private long drawerChanged;private float drawerFrom=1,drawerTo=1;
+    private String focusAfterResize,rememberedFocus;private long drawerChanged;private float drawerFrom=1,drawerTo=1;
     private int inspectX,inspectY,inspectW,inspectH,archiveSection;
     private final int[] chapterScroll=new int[4];
     private long alertAt;private Component notice;private int noticeColor;private String seenOutcome="";
@@ -90,6 +90,20 @@ public final class OrbitalTerminalScreen extends Screen {
                 com.dishanhai.gt_shanhai.GTDishanhaiMod.LOGGER.info("[TERMINAL-CONTROL] client session={} request={} result={}",p.session(),p.replyTo(),p.result());
                 s.control.receipt(p.replyTo(),p.result());s.observeControl(Util.getMillis());}
         }
+    }
+    @Override public void resize(Minecraft client,int width,int height){
+        String previous=currentFocus();
+        if(previous.equals("-"))previous=focusAfterResize;
+        super.resize(client,width,height);
+        // Widgets are new and drawer controls have no valid bounds until the next layout.
+        focusAfterResize=previous;
+    }
+    private void restoreResizedFocus(){
+        String id=focusAfterResize;if(id==null)return;focusAfterResize=null;
+        Tab next=controls.get(id);
+        for(int i=0;next==null&&i<tabs.size();i++)if(id.equals("page."+key(Page.values()[i])))next=tabs.get(i);
+        if(next==null||!next.visible||!next.active)next=controls.get(id.equals("observationData")?"inspect":primaryId);
+        if(next!=null&&next.visible&&next.active)restoreFocus(next);
     }
     @Override protected void init(){
         if(theme==null){SpatialAudio.LINK.play();theme=new TerminalStyle();low=theme.low;reduced=theme.reduced||low;flat=low||theme.highContrast;}
@@ -234,7 +248,7 @@ public final class OrbitalTerminalScreen extends Screen {
     }
     private void select(Page p){if(page==p)return;StarLifterTerminalSounds.NAVIGATE.play();dragging=false;groupByPage[page.ordinal()]=group;layerByPage[page.ordinal()]=layer;selectionByPage[page.ordinal()]=selectedId;
         if(structure!=null&&isStructurePage(page))cameras[page.ordinal()]=structure.view();
-        page=p;extraTools=false;sideScroll=sideLimit=0;if(structure!=null&&isStructurePage(p))structure.view(cameras[p.ordinal()]);group=groupByPage[p.ordinal()];layer=layerByPage[p.ordinal()];selectedId=selectionByPage[p.ordinal()];part=0;cachedFilter=Integer.MIN_VALUE;full=false;control.disarm();transition=Util.getMillis();rebuild(null); if(tabs.size()>p.ordinal())restoreFocus(tabs.get(p.ordinal()));}
+        page=p;focusAfterResize=null;extraTools=false;sideScroll=sideLimit=0;if(structure!=null&&isStructurePage(p))structure.view(cameras[p.ordinal()]);group=groupByPage[p.ordinal()];layer=layerByPage[p.ordinal()];selectedId=selectionByPage[p.ordinal()];part=0;cachedFilter=Integer.MIN_VALUE;full=false;control.disarm();transition=Util.getMillis();rebuild(null); if(tabs.size()>p.ordinal())restoreFocus(tabs.get(p.ordinal()));}
     private static String key(Enum<?> e){return e.name().toLowerCase(Locale.ROOT);}
     private void request(OrbitalTerminalPacket.Action a){ShanhaiNetwork.CHANNEL.sendToServer(new OrbitalTerminalPacket.Request(session,a));}
     private boolean allowed(long now){return live.valid(now) && live.number("controlRevision")!=null && live.data.contains("enabled");}
@@ -409,6 +423,7 @@ public final class OrbitalTerminalScreen extends Screen {
         overlay(g,now);
         Tab parameter=controls.get("observationData");if(parameter!=null)parameter.visible=false;
         if(drawerRect.h()>0)side(g,drawerRect);
+        restoreResizedFocus();
         if(palette.w()>0)chrome.panel(g,palette.x(),palette.y(),palette.w(),palette.h(),true);
         chrome.panel(g,commands.x()-3,layout.dockY()-3,commands.width()+6,23,true);
         int footerRoom=commands.x()-11-pad;
@@ -748,7 +763,7 @@ public final class OrbitalTerminalScreen extends Screen {
         }finally{g.disableScissor();}
     }
     private void setObservationData(boolean open){
-        observationData=open;sideScroll=0;
+        focusAfterResize=null;observationData=open;sideScroll=0;
         var item=controls.get("observationData");
         if(item!=null)item.setMessage(tr(open?"r63.hideParams":"r63.showParams"));
         restoreFocus(item!=null&&item.visible?item:controls.get("inspect"));
@@ -827,6 +842,7 @@ public final class OrbitalTerminalScreen extends Screen {
     }
     private boolean overInspector(double x,double y){return inspectW>0&&x>=inspectX&&x<inspectX+inspectW&&y>=inspectY&&y<inspectY+inspectH;}
     public boolean mouseClicked(double x,double y,int b){
+        focusAfterResize=null;
         if(toast.contains(x,y))return true;
         if(extraTools&&!palette.contains(x,y)){
             Tab more=controls.get("moreTools");
@@ -886,7 +902,7 @@ public final class OrbitalTerminalScreen extends Screen {
         if(page==Page.UNIVERSE&&observationData&&inspectorVisible()){
             if(k==GLFW.GLFW_KEY_ESCAPE){setObservationData(false);return true;}
             var data=controls.get("observationData");
-            if(data!=null&&data.visible&&getFocused()==data){
+            if(data!=null&&(data.visible&&getFocused()==data||"observationData".equals(focusAfterResize))){
                 int pageStep=Math.max(11,inspectH-54);
                 switch(k){
                     case GLFW.GLFW_KEY_UP -> sideScroll=Math.max(0,sideScroll-11);

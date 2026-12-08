@@ -87,6 +87,8 @@ def capture(args):
         if not (dest/'screenshots'/'chaos-terminal-offscreen-menu-overview.png').is_file():
             missing.append('offscreen-menu-overview')
         if args.operating_states:
+            for witness in ('r632-params-focus-through-real-window-change','r631-params-resize-keys-esc','r632-four-toasts-constrain-data'):
+                if not any(result.startswith('SPATIAL-CHECK PASS '+witness) for result in records):missing.append(witness)
             if not any(result.startswith('SPATIAL-CHECK PASS r631-params-compact-keys-esc') for result in records):
                 missing.append('verified visible scroll focus and Escape in constrained observation data')
             if not any(result.startswith('SPATIAL-CHECK PASS r6-five-toast-popup-rail-clear') for result in records):

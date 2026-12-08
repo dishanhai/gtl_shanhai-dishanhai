@@ -88,7 +88,7 @@
        C=Java.loadClass('net.minecraft.network.chat.Component');
    for(var j=0;j<n;++j)m.getToasts().addToast(new T(K.TUTORIAL_HINT,C.literal('工程验收 '+(j+1)),C.literal('原版通知避让测试')));
  }
- var checkedFiveScene=false,recoveredDrawer=false,extraObservationDrawer=false,fullOrigDrawer=false;
+ var checkedFiveScene=false,recoveredDrawer=false,extraObservationDrawer=false,fullOrigDrawer=false,resizeOrigin=0,resizeFocus=false;
  function checkToast(m,scr,n){
     var a=val(scr,'toast').split(',').map(Number),d=val(scr,'drawer').split(',').map(Number),button=null,c=scr.children();
     for(var i=0;i<c.size();i++){var item=c.get(i),label=String(item.getMessage().getString());if(/启动演算|停止演算/.test(label)){button=item;break}}
@@ -212,7 +212,7 @@
      if(f==133)scr.keyPressed(50,0,0);if(f==135)pointerWitness(m,scr,'culled');
      if(f==137)pointerWitness(m,scr,'visible');
      if(f==139)cap(m,'point-visible');
-     if(f==411){action(scr,'复位视角',true);extraObservationDrawer=val(scr,'inspector')!='true';}
+     if(f==411){action(scr,'复位视角',true);extraObservationDrawer=val(scr,'inspector')!='true';if(extraObservationDrawer)action(scr,'上下文遥测',true);}
      if(f==429){action(scr,'展开观测参数',true);detailKeys(m,scr,'default',false,false);
         if(extraObservationDrawer)action(scr,'上下文遥测',true);}
      if(f==425){
@@ -222,7 +222,6 @@
      if(f==427){cap(m,'observation-params');requireScene(Number(val(scr,'dataRows'))>=7,'r63-observation-actual-data-rows');}
      if(f==428){
         scr.keyPressed(257,0,0);requireScene(val(scr,'advanced')=='false'&&val(scr,'dataRows')=='0'&&val(scr,'focus')=='observationData','r63-native-keyboard-fold-data');
-        if(extraObservationDrawer)action(scr,'上下文遥测',true);
      }
      if(f==414){requireScene(val(scr,'marker').split(',')[0]=='ring','default-white-hole-outer-ring '+val(scr,'marker'));cap(m,'point-core-default')}
      if(f==416){var ar=val(scr,'work').split(',').map(Number);scr.mouseScrolled(ar[0]+ar[2]/2,ar[1]+ar[3]/2,17)}
@@ -296,6 +295,12 @@
        var sizes=[[1920,1080],[1280,720],[960,720],[800,600]],dim=sizes[(f-1220)/32]
        Java.loadClass('org.lwjgl.glfw.GLFW').glfwSetWindowSize(m.getWindow().getWindow(),dim[0],dim[1])
      }
+     if(f==1308){scr.keyPressed(50,0,0);if(val(scr,'inspector')!='true')action(scr,'上下文遥测',true);}
+     if(f==1314){action(scr,'展开观测参数',true);resizeOrigin=m.getWindow().getWidth();resizeFocus=val(scr,'focus')=='observationData';}
+     if(f==1320){
+       requireScene(resizeFocus&&resizeOrigin==960&&m.getWindow().getWidth()==800&&val(scr,'advanced')=='true'&&val(scr,'focus')=='observationData','r632-params-focus-through-real-window-change');
+       detailKeys(m,scr,'resize',false,false);scr.keyPressed(49,0,0);
+     }
      if(f==1289||f==1321)activeDrawer=drawer(m,scr,f==1289?'960':'800')
      if(f==1295||f==1327)inspectDrag(m,scr,f==1295?'960':'800')
      if(f==1297||f==1329)accessibleAction(m,scr,f==1297?'960':'800')
@@ -326,9 +331,12 @@
             &&p[0]+radius<a[0]&&Math.abs(p[0]-(work[0]+work[2]/2))<=2,'native-full-five-toast-core-and-rim-clear body='+p+' r='+radius+' toast='+a);
           cap(m,'toast-5-full-universe');}
       if(f==1420)scr.keyPressed(49,0,0);
+      if(f==1595){requireScene(recoveredDrawer,'r632-first-toast-lifecycle-finished');if(recoveredDrawer)toastBurst(m,4);}
       if(f==1615){scr.keyPressed(50,0,0);if(val(scr,'inspector')!='true')action(scr,'上下文遥测',true);}
       if(f==1625)action(scr,'展开观测参数',true);
-      if(f==1629)detailKeys(m,scr,'compact',false,true);
+      if(f==1629){var stack=val(scr,'toast').split(',').map(Number);
+          requireScene(stack[3]==128,'r632-four-toasts-constrain-data');
+          detailKeys(m,scr,'compact',false,true);}
       if(f==1631)scr.keyPressed(49,0,0);
       if(f>1420&&f<1648&&!recoveredDrawer&&val(scr,'toast').split(',')[3]=='0'){
           var rect=val(scr,'drawer').split(',').map(Number);if(rect[2]>0&&val(scr,'inspector')=='true'){
