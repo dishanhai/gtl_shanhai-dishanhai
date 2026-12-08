@@ -249,22 +249,10 @@ public class DShanhaiMachines {
                         new ResourceLocation("gtceu", "block/multiblock/mass_fabricator"))
                 .register();
         
-        ADVANCED_MASS_FABRICATOR.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(Component.literal("§d进阶质量发生器"));
-            tooltips.add(Component.literal("§7比相同电压的机器快 §a400%"));
-            tooltips.add(Component.literal("§7只需要使用配方要求功率的 §a60%"));
-            tooltips.add(Component.literal("§7"));
-            tooltips.add(Component.literal("§7在控制舱内放入并行控制核心并进行控制核心"));
-            tooltips.add(Component.literal("§7并行控制核心额外提供 §e16倍§7 的并行数"));
-            tooltips.add(Component.literal("§7加速由加算改为乘算，每级提供 §a75%§7 的加速"));
-            tooltips.add(Component.literal("§7机器可进行 §e无限超频"));
-            tooltips.add(Component.literal("§7"));
-            tooltips.add(Component.literal("§7安装无线升级格额外提供 §e500%§7 加速和 §e20§7 倍耗电减免"));
-            tooltips.add(Component.literal("§7不安装能源仓且安装无线升级后自动进入无线模式"));
-            tooltips.add(Component.literal("§7无线模式下电压为并行控制核心等级 §e+ 1§7，电流为 §e4§7 ^ 等级 - §e2§7"));
-            tooltips.add(Component.literal("§7激光仓会被无视！"));
-        });
-        
+        ADVANCED_MASS_FABRICATOR.setTooltipBuilder((stack, tooltips) ->
+                tooltips.add(Component.translatable("gt_shanhai.machine.advanced_mass_fabricator.tooltip")
+                        .withStyle(net.minecraft.ChatFormatting.GRAY)));
+
         // ========== 原有机器 ==========
         
         Block casing = ForgeRegistries.BLOCKS.getValue(
