@@ -256,6 +256,7 @@ final class StellarEvolutionRuntime {
         var evaluation = assessment(level, site, rules, progress);
         if (!evaluation.valid(node) || !progress.promote(rules, structure(level, site), expectedRevision)) return false;
         long tick = level.getGameTime();
+        site.engineeringLog.event(tick, "promotion", Integer.toString(target));
         recordCertification(site, node, evaluation, tick, "passed", true);
         EngineeringRecognition.markPromotion(progress.promotions().getCompound(Integer.toString(target)), target, site.home, tick);
         return true;
@@ -281,6 +282,9 @@ final class StellarEvolutionRuntime {
         var evaluation = assessment(level, site, rules, progress);
         boolean valid = !stale && evaluation.valid(node);
         boolean allPassedBefore = valid && StellarCulture.allScansPassed(site, rules);
+        if (valid && !site.certifications.getCompound("Nodes").getCompound(node.getId()).contains("passed")) {
+            site.engineeringLog.event(level.getGameTime(), "certified", node.getId());
+        }
         recordCertification(site, node, evaluation, level.getGameTime(), stale ? "stale" : valid ? "passed" : "failed", valid);
         data.commit(level, RESEARCH);
         if (node.getKind() == StellarEngineeringCertification.Kind.STRUCTURE_CERTIFICATION
@@ -547,6 +551,13 @@ final class StellarEvolutionRuntime {
             return null;
         }
         if (journal != null && !site.holdOutput) flush(site, journal);
+        if (site.engineeringLog.observe(tick, site.lastParallel)) {
+            var data = StellarEvolutionSavedData.get(level.getServer());
+            site.engineeringLog.sampleHome(data.star(site.home).reserve().remaining());
+            var module = StellarResonanceLinks.get(level.getServer()).moduleFor(position(level));
+            site.engineeringLog.binding(tick, module == null ? "" : module.dimension().location() + " @ " + module.pos().toShortString());
+            data.setDirty();
+        }
         var rules = StellarEvolutionConfig.current();
         if (rules == null) return null;
         if (!machine.isWorkingEnabled()) {
@@ -939,6 +950,7 @@ final class StellarEvolutionRuntime {
         boolean advancing = site.progress < configuration.duration;
         if (advancing) {
             site.progress++;
+            site.engineeringLog.add(StellarTerminalLog.TICKS, ONE);
             if (observing) site.experiments.advance(tick, site.progress, configuration.duration);
             data.setDirty();
         }
@@ -955,6 +967,12 @@ final class StellarEvolutionRuntime {
                 intake, research.ledger(), site.priority);
         publishSettlement(data, site, result.parallel(), request.limit(result.limit()));
         if (result.parallel() > 0) {
+            site.engineeringLog.add(StellarTerminalLog.CYCLES, ONE);
+            site.engineeringLog.add(StellarTerminalLog.HARVEST, result.extracted());
+            site.engineeringLog.add(StellarTerminalLog.SPENT, recipe.energy().multiply(BigInteger.valueOf(result.parallel())));
+            site.engineeringLog.event(tick, "settled", Long.toString(result.parallel()));
+            var homeReserve = data.star(site.home).reserve();
+            site.engineeringLog.reserve(tick, homeReserve.remaining(), homeReserve.original());
             site.lastHarvest = StellarBatchReceipt.settled(site.harvestRecipe, recipe, configuration.duration, result.parallel()).save();
             site.highestSettledStage = Math.max(site.highestSettledStage, configuration.stage());
             if (observing) {
@@ -987,9 +1005,10 @@ final class StellarEvolutionRuntime {
         applyVisualLimit(reason);
     }
 
-    private static void publishSettlement(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
+    private void publishSettlement(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
                                           long parallel, String limit) {
         if (site.lastParallel == parallel && site.lastLimit.equals(limit)) return;
+        site.engineeringLog.condition(visualTick, parallel > 0 ? "" : limit);
         site.lastParallel = parallel;
         site.lastLimit = limit;
         data.setDirty();
@@ -1108,6 +1127,7 @@ final class StellarEvolutionRuntime {
         }
         if (remaining == requested) return;
         site.stock.depositEnergy(requested - remaining);
+        site.engineeringLog.add(StellarTerminalLog.INTAKE, BigInteger.valueOf(requested - remaining));
         journal.portReceipt();
     }
 
@@ -1261,7 +1281,10 @@ final class StellarEvolutionRuntime {
             if (moved > 0) receipts.put(key, moved);
         }
         if (receipts.isEmpty()) return;
-        receipts.forEach((key, moved) -> site.stock.flushOutput(key, moved, ignored -> moved));
+        receipts.forEach((key, moved) -> {
+            site.stock.flushOutput(key, moved, ignored -> moved);
+            site.engineeringLog.add(key instanceof AEFluidKey ? StellarTerminalLog.FLUID : StellarTerminalLog.ITEMS, BigInteger.valueOf(moved));
+        });
         journal.portReceipt();
     }
 
@@ -1429,6 +1452,14 @@ final class StellarEvolutionRuntime {
             summary.putBoolean("nextResearched", research.hasPromotionResearch(rules, target));
         }
         summary.putUUID("star", site.home);
+        summary.putString("stellarType", star.typeId());
+        summary.putBoolean("artificial", star.artificial());
+        summary.putString("original", reserve.original().toString());
+        summary.putString("extracted", reserve.extracted().toString());
+        summary.putString("invested", research.ledger().spent().toString());
+        if (research.stage() + 1 < rules.stages().size()) {
+            summary.putString("nextStageCost", rules.stages().get(research.stage() + 1).cost().toString());
+        }
         return summary;
     }
 }

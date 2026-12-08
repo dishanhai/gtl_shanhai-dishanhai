@@ -467,6 +467,7 @@ public final class StellarEvolutionSavedData extends SavedData {
         final UUID home;
         final ArrayList<UUID> targets;
         final StellarBatchLedger<AEKey> stock;
+        final StellarTerminalLog engineeringLog = new StellarTerminalLog();
         CompoundTag certifications = new CompoundTag();
         CompoundTag taskHistory = new CompoundTag();
         StellarModernizationProject modernization;
@@ -793,6 +794,7 @@ public final class StellarEvolutionSavedData extends SavedData {
                     amount(saved, "Energy"), requiredLong(saved, "Sequence"));
             var site = new Site(owner, home, stock);
             site.certifications = saved.getCompound("Certifications");
+            site.engineeringLog.load(saved.getCompound("TerminalObservations"));
             var taskHistory = saved.getCompound("ResearchTasks");
             if (!taskHistory.isEmpty()) {
                 if (taskHistory.getInt("Version") != 1) throw new IllegalArgumentException("Unknown stellar task history version");
@@ -893,6 +895,7 @@ public final class StellarEvolutionSavedData extends SavedData {
             saved.put("Position", GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, position).result().orElseThrow());
             saved.putUUID("Owner", site.owner);
             saved.putUUID("Home", site.home);
+            if (site.engineeringLog.started()) saved.put("TerminalObservations", site.engineeringLog.save());
             saved.putInt("ControllerTier", site.controllerTier);
             if (!site.certifications.isEmpty()) saved.put("Certifications", site.certifications);
             if (!site.taskHistory.isEmpty()) {

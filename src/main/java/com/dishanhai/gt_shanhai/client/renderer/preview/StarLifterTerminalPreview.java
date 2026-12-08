@@ -613,6 +613,36 @@ public final class StarLifterTerminalPreview {
         }
     }
 
+    /** The view that was actually presented, never the ordinary terminal's previous camera. */
+    public static View workbenchView() { return presented == FULLSCREEN ? rendered : null; }
+
+    /** A bounded world-anchored label: prefer the previous visible mesh point; try two spread alternatives.
+     * The caller owns cursors per terminal. An occluded point is discarded, never drawn through geometry. */
+    public static Vector3f workbenchRingAnchor(int ring, int[] cursors) {
+        if (workbenchView() == null || rendered.starOnly() || ring < 0 || ring >= cursors.length ||
+                rendered.isolate() && ring != rendered.ring()) return null;
+        var part = new GuidePart(ring, StarLifterGeometry.Surface.BEAM);
+        var anchors = StarLifterRingPicking.anchors(ring, part.surface());
+        if (anchors.isEmpty()) return null;
+        var orientation = StarLifterGeometry.RINGS.get(ring).orientation(rendered.ringTicks());
+        var heading = new Quaternionf().rotateY((float) Math.toRadians(rendered.heading()));
+        var center = rendered.ringCenter(ring, new Vector3f());
+        for (int attempt = 0; attempt < 3; attempt++) {
+            int index = Math.floorMod(cursors[ring], anchors.size());
+            var world = heading.transform(orientation.transform(new Vector3f(anchors.get(index))).add(center));
+            var projected = PROJECTION.transformProject(CAMERA.transformPosition(new Vector3f(world)));
+            float x = (projected.x + 1) * .5f, y = (1 - projected.y) * .5f;
+            if (inside(x, y) && Math.abs(projected.z) < 1) {
+                var origin = rayPoint(x,y,-1);
+                var hit = hit(rendered, x, y, presented.radius.photosphereRadius());
+                if (hit != null && hit.ring() == ring && hit.surface() == part.surface()
+                        && Math.abs(hit.distance() - origin.distance(world)) < .012f) return projected.set(x,y,projected.z);
+            }
+            cursors[ring] = (index + Math.max(1, anchors.size() / 7) + 1) % anchors.size();
+        }
+        return null;
+    }
+
     public static Vector3f workbenchStellarCenter() {
         if (presented != FULLSCREEN || rendered == null) return null;
         var point = PROJECTION.transformProject(CAMERA.transformPosition(new Vector3f()));

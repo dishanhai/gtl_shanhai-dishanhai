@@ -39,7 +39,7 @@ public final class StarLifterTerminalSync extends Widget {
         boolean successful() { return message.equals("action.applied") || message.equals("capture.restored"); }
     }
     private static final String[] GROUPS = {"status", "progress", "recipe", "structure", "link", "reserve", "cost",
-            "evolution", "plasmaCatalog", "evolutionGraph", "evolutionResearch", "evolutionEngineering", "evolutionLegacy", "evolutionNetwork",
+            "evolution", "engineeringStats", "engineeringClock", "plasmaCatalog", "evolutionGraph", "evolutionResearch", "evolutionEngineering", "evolutionLegacy", "evolutionNetwork",
             "evolutionComparison", "evolutionPrediction", "evolutionModifiers", "evolutionCeremonies", "evolutionAdmission",
             "evolutionExperiments", "evolutionCertification", "stellarTrainingRules", EngineeringRecognition.SYNC_GROUP};
     private static final PartAbility[] ABILITIES = {
@@ -52,6 +52,13 @@ public final class StarLifterTerminalSync extends Widget {
     private final CompoundTag state = new CompoundTag();
     private final EnumMap<Command, Response> responses = new EnumMap<>(Command.class);
     private Consumer<Response> feedback = ignored -> {};
+    private long lastServerPacket = -1;
+    private final CompoundTag engineeringHistory = new CompoundTag();
+    private StellarTerminalLog historySource;
+    private long lastPoint, lastEvent, historyRevision, lastPointEpoch;
+    long lastServerPacket() { return lastServerPacket; }
+    long historyRevision() { return historyRevision; }
+    CompoundTag engineeringHistory() { return engineeringHistory; }
     private int age;
     private int request;
     private int receivedRequest;
@@ -472,6 +479,11 @@ public final class StarLifterTerminalSync extends Widget {
                 else machine.setShowEnabled(enabled);
                 boolean applied = command == Command.WORK ? machine.isWorkingEnabled() : machine.isShowEnabled();
                 if (command == Command.WORK && applied == enabled && applied != wasEnabled) {
+                    var site = machine.evolution().site(player.serverLevel());
+                    if (site != null) {
+                        site.engineeringLog.event(player.serverLevel().getGameTime(), enabled ? "enabled" : "paused", "");
+                        StellarEvolutionSavedData.get(player.serverLevel().getServer()).setDirty();
+                    }
                     if (enabled) machine.evolution().recordPersonnelWorkEnabled(player);
                     player.sendSystemMessage(EngineeringRecognition.inline(enabled
                             ? EngineeringRecognition.Event.WORK_RESUMED : EngineeringRecognition.Event.WORK_PAUSED));
@@ -550,6 +562,11 @@ public final class StarLifterTerminalSync extends Widget {
 
     private void receive(@Nullable CompoundTag delta) {
         if (delta == null) return;
+        lastServerPacket = Util.getMillis();
+        if (delta.contains("engineeringStream")) {
+            StellarTerminalLog.apply(engineeringHistory, delta.getCompound("engineeringStream"));
+            historyRevision++;
+        }
         for (String key : GROUPS) {
             if (delta.contains(key)) state.put(key, delta.getCompound(key));
         }
@@ -574,6 +591,28 @@ public final class StarLifterTerminalSync extends Widget {
         var logic = machine.getRecipeLogic();
         boolean formed = machine.isStructureAvailable();
         var siteState = machine.evolution().site(level);
+        if (initial || age % 20 == 0) {
+            var clock = new CompoundTag();
+            clock.putString("dimension", level.dimension().location().toString());
+            clock.putLong("pos", machine.getPos().asLong());
+            clock.putLong("tick", level.getGameTime());
+            clock.putFloat("mspt", level.getServer().getAverageTickTime());
+            put(delta, "engineeringClock", clock);
+            var log = siteState == null || !(getGui().entityPlayer instanceof ServerPlayer viewer)
+                    || !machine.canUseTerminal(viewer) ? null : siteState.engineeringLog;
+            put(delta, "engineeringStats", log == null ? new CompoundTag() : log.summary());
+            boolean reset = initial || log != historySource || log != null && log.pointEpoch() != lastPointEpoch;
+            if (reset || log != null && (lastPoint != log.pointVersion() || lastEvent != log.eventVersion())) {
+                var chunk = log == null ? new CompoundTag() : log.changes(reset ? -1 : lastPoint, reset ? -1 : lastEvent);
+                if (reset) chunk.putBoolean("reset", true);
+                if (initial) state.put("engineeringStream", chunk);
+                else delta.put("engineeringStream", chunk);
+                historySource = log;
+                lastPointEpoch = log == null ? 0 : log.pointEpoch();
+                lastPoint = log == null ? 0 : log.pointVersion();
+                lastEvent = log == null ? 0 : log.eventVersion();
+            }
+        }
         var active = siteState == null ? null : machine.evolution().activeHarvest(level, siteState);
         var status = new CompoundTag();
         var mode = active == null ? StarLifterVisualState.Mode.IDLE : active.mode();

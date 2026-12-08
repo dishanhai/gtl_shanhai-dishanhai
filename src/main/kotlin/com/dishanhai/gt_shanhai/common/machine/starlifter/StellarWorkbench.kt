@@ -72,6 +72,7 @@ internal class StellarWorkbench(
     private val client = Minecraft.getInstance()
     private val font get() = client.font
     private val sync = terminal.workbenchSync()
+    private val engineering = StellarEngineeringInspection(sync)
     private val personality = terminal.workbenchPersonality()
     private val scene = StellarWorkbenchScene(terminal)
     private val controlMotion = StellarResearchControls()
@@ -165,6 +166,11 @@ internal class StellarWorkbench(
     private var inspectorContent = 0
     private var selectedRing = -1
     private var isolatedRing = false
+    private var hudLayer = 0
+    private var hudOpacity = 100
+    private val hudAnchors = IntArray(4)
+    private var previousAtlas: StarLifterMaterialState? = null
+    private val materialStats = Array(4) { IntArray(3) }
     private var compareStandard = false
     private var locateFault = false
     private var locatedFaultPosition = 0L
@@ -422,8 +428,14 @@ internal class StellarWorkbench(
             val titleX = area.x + 26
             val titleWidth = ((if (wide) statusBox.x else controls.x) - titleX - 5).coerceAtLeast(1)
             line(g, work("title"), titleX, area.y + 5, titleWidth, INK)
-            line(g, terminal.workbenchDevice(), titleX, area.y + 16, titleWidth, MUTED)
-            deviceArea = WorkbenchArea(titleX, area.y + 16, minOf(titleWidth, font.width(terminal.workbenchDevice())), 9)
+            val clock = sync.group("engineeringClock")
+            val device = if (clock.contains("pos", 4)) StellarEngineeringInspection.readout("star_id_chip",
+                terminal.workbenchDevice(), BlockPos.of(clock.getLong("pos")).toShortString()) else terminal.workbenchDevice()
+            line(g, device, titleX, area.y + 16, titleWidth, MUTED)
+            deviceArea = WorkbenchArea(titleX, area.y + 16, minOf(titleWidth, font.width(device)), 9)
+            if (deviceArea!!.contains(mouseX.toDouble(), mouseY.toDouble()) && clock.contains("pos",4))
+                tooltip = listOf(StellarEngineeringInspection.readout("site", clock.getString("dimension"),
+                    BlockPos.of(clock.getLong("pos")).toShortString()))
             val angle = if (!backgroundStill && status.getBoolean("work") && reason == null) (tick % 96 * .06545).toFloat() else 0f
             button(g, "status", statusBox, state, "status_orbit", color = ink, iconAngle = angle, action = { select(Page.DIAGNOSTIC) })
             val evo = sync.group("evolution")
@@ -605,6 +617,34 @@ internal class StellarWorkbench(
         val model = WorkbenchArea(area.x, area.y + 20, area.width, (area.height - 20).coerceAtLeast(0))
         drawModel(g, model, partial, tick, false)
         cameraTools(g, area, true)
+        if (area.width >= 155 && area.height >= 100 && sync.ready()) drawEngineeringStrip(g, area)
+    }
+
+    /** A low edge strip, not a replacement for the physical scene. All three readouts navigate to their source. */
+    private fun drawEngineeringStrip(g: GuiGraphics, area: WorkbenchArea) {
+        val evo = sync.group("evolution")
+        if (!evo.contains("remaining", 8)) return
+        val clock = sync.group("engineeringClock")
+        val receipt = sync.group("engineeringStats")
+        val cols = if (area.width >= 256) 3 else 2
+        val w = minOf(area.width - 8, cols * 116)
+        val strip = WorkbenchArea(area.x + (area.width - w)/2, area.bottom-28, w, 25)
+        glass(g, strip, Material.DENSE)
+        fun column(i: Int, key: String, value: String?, unit: String, destination: Page, ink: Int) {
+            val a = WorkbenchArea(strip.x + i*w/cols + 2, strip.y+1, w/cols-4, 23)
+            val title = StellarEngineeringInspection.readout(key)
+            line(g, title, a.x+2, a.y+1, a.width-4, MUTED)
+            val exact = value?.toBigIntegerOrNull()
+            val short = if (exact == null) StellarEngineeringInspection.readout("no_data") else Component.literal(display(exact)+unit)
+            line(g, short, a.x+2, a.y+12, a.width-4, if (exact == null) MUTED else ink)
+            control("engineering.strip."+key, a, title) { select(destination) }
+            if (a.contains(mouseX.toDouble(),mouseY.toDouble())) tooltip = listOf(title,
+                if (exact == null) short else Component.literal(exact.toString()+unit))
+        }
+        column(0, "kpi_reserve", evo.getString("accessible"), " SU", Page.STAR, GOLD)
+        val available = receipt.contains("since",4) && receipt.getLong("since") >= 0
+        column(1, "kpi_cycles", if (available) receipt.getString("cycles") else null, "", Page.EXTRACTION, CYAN)
+        if (cols == 3) column(2, "kpi_energy", if(clock.contains("tick",4)) evo.getString("energyBuffered") else null, " EU", Page.POWER, INK)
     }
 
     private fun drawModel(g: GuiGraphics, area: WorkbenchArea, partial: Float, tick: Double, star: Boolean) {
@@ -645,6 +685,7 @@ internal class StellarWorkbench(
             val py = (projectedStar.y * owner.height).roundToInt() - size / 2
             StarLifterTerminalGlyphs.draw(g, "stellar_observation_ripple", px, py, size, fadeCue(CYAN, age))
         }
+        if (hudLayer != 0 && !focusMode && confirmation == null && !openDrawer) drawEngineeringAnchors(g, area)
         if (!sceneInput(x.toDouble(), y.toDouble())) return
         val part = StarLifterTerminalPreview.pickWorkbenchTarget(x.toFloat() / owner.width, y.toFloat() / owner.height) ?: return
         if (part.ring() < 0) {
@@ -660,6 +701,69 @@ internal class StellarWorkbench(
             glass(g, box, Material.DENSE)
             line(g, label, box.x + 4, box.y + 2, box.width - 8, GOLD)
         }
+    }
+
+    private fun drawEngineeringAnchors(g: GuiGraphics, area: WorkbenchArea) {
+        if (StarLifterTerminalPreview.workbenchView() == null) return
+        val occupied = ArrayList<WorkbenchArea>(5)
+        fun label(pos: org.joml.Vector3f?, text: Component, ink: Int) {
+            if (pos == null || pos.z !in -1f..1f) return
+            val px = (pos.x * owner.width).roundToInt()
+            val py = (pos.y * owner.height).roundToInt()
+            if (!area.contains(px.toDouble(), py.toDouble())) return
+            val w = minOf(font.width(text) + 6, area.width / 2)
+            val bx = if (px + w + 7 < area.right) px + 5 else px - w - 5
+            val by = py - 13
+            val box = WorkbenchArea(bx, by, w, 12)
+            if (bx < area.x || box.right > area.right || by < area.y + 17 || box.bottom > area.bottom - 4 ||
+                occupied.any { bx < it.right + 2 && box.right > it.x-2 && by < it.bottom+2 && box.bottom > it.y-2 }) return
+            occupied += box
+            val alphaInk = (ink and 0xffffff) or ((hudOpacity * 255 / 100) shl 24)
+            g.fill(box.x, box.y, box.right, box.bottom, ((hudOpacity * 215 / 100) shl 24) or 0x13202d)
+            g.fill(px-1, py-1, px+2, py+2, alphaInk)
+            g.hLine(minOf(px, if (bx > px) bx else box.right), maxOf(px, if (bx > px) bx else box.right), py-1, alphaInk)
+            line(g, text, bx+3, by+2, w-6, alphaInk)
+        }
+        if (hudLayer and 2 != 0) {
+            val evo = sync.group("evolution")
+            val center = StarLifterTerminalPreview.workbenchStellarCenter()
+            if (evo.hasUUID("star") && center != null && StarLifterTerminalPreview.pickWorkbenchTarget(center.x,center.y)?.ring() == -1)
+                label(center, StellarEngineeringInspection.readout("star_id_chip", evo.getString("stellarType"),
+                    evo.getUUID("star").toString().take(8)), GOLD)
+        }
+        if (hudLayer and 1 != 0) {
+            val targets = if (selectedRing in 0..3) listOf(selectedRing) else if (area.width >= 245) listOf(0,1,2,3) else listOf(0,3)
+            for (ring in targets) label(StarLifterTerminalPreview.workbenchRingAnchor(ring, hudAnchors), t("preview.ring", ring+1), CYAN)
+        }
+    }
+
+    private fun ringEngineeringRows(ring: Int, tick: Double): List<Pair<Component,Int>> = buildList {
+        val view = StarLifterTerminalPreview.workbenchView()
+        val geometry = StarLifterGeometry.RINGS[ring]
+        if (view != null) {
+            val period = if (geometry.spatialPeriod() == 0) geometry.rimPeriod() else geometry.spatialPeriod()
+            val angle = if (geometry.spatialPeriod() == 0) geometry.rimDegrees(view.ringTicks()) else geometry.spatialDegrees(view.ringTicks())
+            add(StellarEngineeringInspection.readout("ring_angle", String.format(Locale.ROOT, "%.1f", angle),
+                String.format(Locale.ROOT, "%.3f", if (terminal.observationPaused()) 0.0 else 360.0*view.visual().ringSpeed(view.gameTick())/period)) to CYAN)
+        }
+        val atlas = view?.installation()?.materials()
+        if (atlas == null) add(StellarEngineeringInspection.readout("ring_unknown") to MUTED) else {
+            if (atlas !== previousAtlas) {
+                val stride = StarLifterMaterialLayout.SECTORS * StarLifterMaterialLayout.RING_SURFACES
+                for (r in 0..3) {
+                    val sample = materialStats[r]; sample[0] = 5; sample[1] = 0; sample[2] = 0
+                    for (i in r*stride until minOf((r+1)*stride, atlas.size())) {
+                        val tier = atlas.target(i)
+                        if (tier > 0) { sample[0] = minOf(sample[0],tier); sample[1] = maxOf(sample[1],tier); sample[2]++ }
+                    }
+                }
+                previousAtlas = atlas
+            }
+            val sample = materialStats[ring]
+            if (sample[2] > 0) add(StellarEngineeringInspection.readout("ring_material", sample[0], sample[1], sample[2]) to GOLD)
+            else add(StellarEngineeringInspection.readout("ring_unknown") to MUTED)
+        }
+        add(work("ring.global_load", (visual.ring().loadAt(tick)*100).roundToInt()) to MUTED)
     }
 
     private fun fadeCue(ink: Int, age: Long): Int {
@@ -726,6 +830,16 @@ internal class StellarWorkbench(
             for (i in 0..3) button(g, "camera.ring.$i", WorkbenchArea(area.x + 106 + i * 16, area.y, 15, 16),
                 t("preview.ring", i + 1), "", selected = selectedRing == i, face = Component.literal((i + 1).toString())) {
                 selectRing(i)
+            }
+        }
+        if (area.width >= if (rings) 255 else 105) {
+            val label = StellarEngineeringInspection.readout("hud_layer", StellarEngineeringInspection.readout(
+                listOf("hud_off", "hud_rings", "hud_star", "hud_both")[hudLayer]))
+            button(g, "camera.layers", WorkbenchArea(area.x + if (rings) 232 else 85, area.y, 18, 16),
+                label, "chart", false, hudLayer != 0, detail = StellarEngineeringInspection.readout("hud_opacity", hudOpacity)) {
+                if (net.minecraft.client.gui.screens.Screen.hasShiftDown()) hudOpacity = if (hudOpacity <= 50) 100 else hudOpacity - 25
+                else hudLayer = (hudLayer + 1) % 4
+                savePageLayouts()
             }
         }
         if (rings && area.width >= 232) {
@@ -1508,7 +1622,7 @@ internal class StellarWorkbench(
             if (ready) when (page) {
                 Page.OVERVIEW -> {
                     if (selectedRing >= 0) add(InspectorModule("ring", t("preview.ring", selectedRing + 1),
-                        listOf(work("ring.global_load", (visual.ring().loadAt(tick) * 100).roundToInt()) to MUTED)))
+                        ringEngineeringRows(selectedRing, tick)))
                     add(InspectorModule("trend", t("overview.progress_history"), visual = 23))
                 }
                 Page.STAR -> if (evolution.contains("stage")) add(InspectorModule("research", t("evolution.tree.title"), buildList {
@@ -1530,6 +1644,11 @@ internal class StellarWorkbench(
                     work("settings.metrics", client.fps, client.window.width, client.window.height) to INK,
                     work("settings.${SETTING_GROUPS[lastSettingGroup]}_detail") to MUTED)))
                 else -> Unit
+            }
+            if (ready) {
+                val priority = if (page == Page.STAR) setOf("engineeringStar") else if (page == Page.POWER || page == Page.EXTRACTION) setOf("engineeringLedger") else emptySet()
+                val (first, rest) = engineeringModules().partition { it.id in priority }
+                addAll(minOf(1,size), first); addAll(rest)
             }
             if (page in listOf(Page.OVERVIEW, Page.POWER)) terminal.workbenchLatestEvent()?.let {
                 add(InspectorModule("events", t("overview.events"), listOf(it to MUTED)))
@@ -1603,11 +1722,113 @@ internal class StellarWorkbench(
                     }
                     rowY += 4
                 }
+                if (id == "engineeringPlot") {
+                    val controls = WorkbenchArea(box.x + 5, rowY, box.width - 10, 15)
+                    if (controls.y >= bounds.y && controls.bottom <= bounds.bottom) {
+                        val half = (controls.width - 2) / 2
+                        button(g, "plot.metric", WorkbenchArea(controls.x, controls.y, half, 15),
+                            engineering.metric(), "", labels = true) { engineering.switchMetric() }
+                        button(g, "plot.range", WorkbenchArea(controls.x + half + 2, controls.y, controls.width - half - 2, 15),
+                            engineering.rangeLabel(), "", labels = true) { engineering.switchRange() }
+                    }
+                    val chart = WorkbenchArea(box.x + 7, rowY + 18, box.width - 14, 32)
+                    if (chart.y < bounds.bottom && chart.bottom > bounds.y) engineering.chart(g, chart, mouseX,
+                        if (bounds.contains(mouseX.toDouble(), mouseY.toDouble())) mouseY else -1)?.let { tooltip = listOf(it) }
+                }
+                if (id == "engineeringJournal" && module.visual > 0 && rowY >= bounds.y && rowY + 15 <= bounds.bottom) {
+                    val width = (box.width - 12) / 2
+                    button(g, "engineering.filter", WorkbenchArea(box.x + 5, rowY, width, 15),
+                        engineering.filterLabel(), "", labels = true) { engineering.switchFilter() }
+                    button(g, "engineering.page", WorkbenchArea(box.x + width + 7, rowY, width, 15),
+                        engineering.eventPage(), "", labels = true) { engineering.switchEventPage() }
+                }
                 if (id == "trend") {
                     if (terminal.workbenchHasProgressSamples()) terminal.workbenchProgressHistory(g, box.x + 8, rowY, box.width - 16, 18)
                     else line(g, work("telemetry.no_samples"), box.x + 8, rowY, box.width - 16, MUTED)
                 }
             }
+        }
+    }
+
+    private var engineeringAt = -1000L
+    private var engineeringPage: Page? = null
+    private var engineeringMode: WorkbenchMode? = null
+    private var engineeringControls = -1L
+    private var engineeringRows = emptyList<InspectorModule>()
+
+    private fun engineeringModules(): List<InspectorModule> {
+        val time = Util.getMillis()
+        if (engineeringPage != page || engineeringMode != mode || engineeringControls != engineering.controlsRevision || time-engineeringAt >= 500) {
+            engineeringRows = collectEngineeringModules()
+            engineeringAt = time; engineeringPage = page; engineeringMode = mode; engineeringControls = engineering.controlsRevision
+        }
+        return engineeringRows
+    }
+
+    private fun collectEngineeringModules(): List<InspectorModule> = buildList {
+        val evo = sync.group("evolution")
+        val stats = sync.group("engineeringStats")
+        val clock = sync.group("engineeringClock")
+        val site = evo.hasUUID("star")
+        val recorded = stats.contains("since", 4) && stats.getLong("since") >= 0
+        fun ui(key: String, vararg args: Any): Component = StellarEngineeringInspection.readout(key, *args)
+        fun num(tag: net.minecraft.nbt.CompoundTag, field: String) = StellarEngineeringInspection.number(tag, field)
+        fun measure(tag: net.minecraft.nbt.CompoundTag, field: String, key: String, ink: Int): Pair<Component, Int>? =
+            num(tag, field)?.let { ui(key, display(it)) to ink }
+        if (page == Page.STAR && site) add(InspectorModule("engineeringStar", ui("star_file"), buildList {
+            add(ui("catalog_id", evo.getUUID("star").toString()) to MUTED)
+            add(ui("catalog_type", evo.getString("stellarType"), ui(if (evo.getBoolean("artificial")) "artificial" else "natural")) to GOLD)
+            measure(evo, "original", "original", INK)?.let(::add)
+            measure(evo, "extracted", "extracted", INK)?.let(::add)
+            num(evo, "original")?.takeIf { it.signum() > 0 }?.let { initial ->
+                num(evo, "extracted")?.let { used ->
+                    add(ui("fraction", used.toBigDecimal().multiply(100.toBigDecimal())
+                        .divide(initial.toBigDecimal(), 2, java.math.RoundingMode.HALF_UP).toPlainString()) to GOLD)
+                }
+            }
+        }))
+        if (page == Page.OVERVIEW || page == Page.EXTRACTION || page == Page.POWER) {
+            add(InspectorModule("engineeringLedger", ui("accounting"), buildList ledger@ {
+                if (!recorded) { add(ui("not_recorded") to MUTED); return@ledger }
+                add(ui("since", stats.getLong("since")) to MUTED)
+                val fields = when (page) {
+                    Page.POWER -> listOf("intakeEu" to "intake_sum", "spentEu" to "spent_sum")
+                    Page.EXTRACTION -> listOf("cycles" to "settlements", "harvestSu" to "harvested",
+                        "exportItems" to "export_items", "exportFluid" to "export_fluid")
+                    else -> listOf("cycles" to "settlements", "runTicks" to "active_ticks")
+                }
+                for ((field, key) in fields) measure(stats, field, key, INK)?.let(::add)
+                if (page == Page.POWER) measure(evo, "energyBuffered", "buffer", GOLD)?.let(::add)
+                if (evo.contains("theoretical") && page == Page.EXTRACTION)
+                    add(ui("parallel", evo.getLong("parallel"), evo.getLong("theoretical")) to CYAN)
+            }))
+        }
+        if (recorded && (page == Page.EXTRACTION || page == Page.POWER || page == Page.STAR)) {
+            val advancing = sync.group("status").getString("state") == "working" &&
+                sync.group("status").getBoolean("work") && sync.lastServerPacket() > 0 &&
+                Util.getMillis() - sync.lastServerPacket() < 5000
+            add(InspectorModule("engineeringPlot", ui("trends"), engineering.rates(advancing, num(evo, "accessible")).map { it to INK }, 52))
+        }
+        if (page == Page.STAR && site) add(InspectorModule("engineeringGrowth", ui("growth"), buildList {
+            measure(evo, "research", "available_rp", GOLD)?.let(::add)
+            measure(evo, "invested", "spent_rp", INK)?.let(::add)
+            measure(evo, "nextStageCost", "next_rp", MUTED)?.let(::add)
+        }))
+        if (page == Page.POWER || page == Page.DIAGNOSTIC || mode == WorkbenchMode.PROFESSIONAL && page == Page.OVERVIEW)
+            add(InspectorModule("engineeringJournal", ui("journal"),
+                (if (recorded) engineering.events(5) else listOf(ui("not_recorded"))).map { it to MUTED }, if (recorded) 16 else 0))
+        if (page == Page.DIAGNOSTIC || page == Page.RENDER) {
+            val age = Util.getMillis() - sync.lastServerPacket()
+            add(InspectorModule("engineeringSync", ui("source"), buildList source@ {
+                if (!clock.contains("tick", 4) || sync.lastServerPacket() <= 0) {
+                    add(ui("not_recorded") to MUTED); return@source
+                }
+                val pos = BlockPos.of(clock.getLong("pos"))
+                add(ui("site", clock.getString("dimension"), pos.toShortString()) to INK)
+                add(ui("sync", clock.getLong("tick"), (age.coerceAtLeast(0)/1000)) to if (age < 5000) CYAN else WARNING)
+                if (clock.contains("mspt", 5)) add(ui("mspt", String.format(Locale.ROOT, "%.1f", clock.getFloat("mspt"))) to INK)
+                if (page == Page.RENDER) add(ui("gpu_unreported") to MUTED)
+            }))
         }
     }
 
@@ -1632,7 +1853,22 @@ internal class StellarWorkbench(
             "overview.reserve" -> terminal.workbenchReserve()
             "evolution.network.accessible" -> terminal.workbenchAccessible()
             "overview.job_energy" -> terminal.workbenchEnergy()
-            else -> return null
+            else -> {
+                val suffix = key.substringAfter(".engineering_station.", "")
+                val statKey = when(suffix) {
+                    "settlements" -> "cycles"; "active_ticks" -> "runTicks"; "harvested" -> "harvestSu"; "intake_sum" -> "intakeEu"
+                    "spent_sum" -> "spentEu"; "export_items" -> "exportItems"; "export_fluid" -> "exportFluid"; else -> ""
+                }
+                val evoKey = when(suffix) {
+                    "original","extracted","invested" -> suffix; "spent_rp" -> "invested"; "available_rp" -> "research"
+                    "next_rp" -> "nextStageCost"; "buffer" -> "energyBuffered"; else -> ""
+                }
+                when {
+                    statKey.isNotEmpty() -> StellarEngineeringInspection.number(sync.group("engineeringStats"),statKey)
+                    evoKey.isNotEmpty() -> StellarEngineeringInspection.number(sync.group("evolution"),evoKey)
+                    else -> null
+                } ?: return null
+            }
         }
         return Component.translatable(key, value.toString())
     }
@@ -2309,8 +2545,14 @@ internal class StellarWorkbench(
         hiddenInspectors.clear()
         collapsedModules.clear()
         moduleOrder.clear()
+        hudLayer = 0; hudOpacity = 100
         for (entry in ShanhaiUiClientConfig.workbenchPageLayouts().split(';')) {
             val parts = entry.split(':', limit = 4)
+            if (parts.size == 3 && parts[0] == "spatialHUD") {
+                hudLayer = parts[1].toIntOrNull()?.coerceIn(0,3) ?: 0
+                hudOpacity = parts[2].toIntOrNull()?.coerceIn(50,100) ?: 100
+                continue
+            }
             if (parts.size != 4 || Page.entries.none { it.icon == parts[0] }) continue
             val key = parts[0]
             if (parts[1] == "1") hiddenInspectors += key
@@ -2325,7 +2567,7 @@ internal class StellarWorkbench(
             val collapsed = collapsedModules.filter { it.startsWith("$key.") }.joinToString(",") { it.substringAfter('.') }
             "$key:${if (key in hiddenInspectors) 1 else 0}:$collapsed:${moduleOrder[key].orEmpty().joinToString(",")}"
         }
-        ShanhaiUiClientConfig.saveWorkbenchPageLayouts(preference)
+        ShanhaiUiClientConfig.saveWorkbenchPageLayouts("$preference;spatialHUD:$hudLayer:$hudOpacity")
     }
 
     private fun restoreLayout() {

@@ -539,6 +539,7 @@ final class StellarEvolutionCommands {
             }
             if (upgraded != 0) {
                 if (project != null) site.modernization = project.advance(upgraded);
+                if (ringParts > 0) site.engineeringLog.event(level.getGameTime(), "material", Integer.toString(ringParts));
                 data.commit(level, StellarEvolutionSavedData.Commit.UPGRADE, journal);
             }
         } catch (RuntimeException failure) {
