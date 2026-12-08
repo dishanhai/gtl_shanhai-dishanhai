@@ -40,6 +40,8 @@ public final class TerminalIcons extends SimplePreparableReloadListener<Terminal
     private static final int[] DENSITIES = {24, 32, 48, 64, 80, 96, 128};
     private Map<String, Integer> slots = Map.of();
     private Map<Integer, Atlas> atlases = Map.of();
+    // Lazily created on the render thread; independent of queued font/GUI vertex batches.
+    private net.minecraft.client.renderer.MultiBufferSource.BufferSource coverageBatch;
 
     private record Atlas(ResourceLocation id, int width, int height, int side, RenderType coverage) {}
     /** 1.20.1's ordinary innerBlit does not enable blending. Draw a UI-local coverage quad,
@@ -151,13 +153,14 @@ public final class TerminalIcons extends SimplePreparableReloadListener<Terminal
         if(useCoverage){
             int sx=slot%COLUMNS*pitch+1,sy=slot/COLUMNS*pitch+1;
             float u=sx/(float)atlas.width,v=sy/(float)atlas.height,u1=(sx+atlas.side)/(float)atlas.width,v1=(sy+atlas.side)/(float)atlas.height;
-            var pose=g.pose().last().pose();var vb=g.bufferSource().getBuffer(atlas.coverage);
+            if(coverageBatch==null)coverageBatch=net.minecraft.client.renderer.MultiBufferSource.immediate(new com.mojang.blaze3d.vertex.BufferBuilder(256));
+            var pose=g.pose().last().pose();var vb=coverageBatch.getBuffer(atlas.coverage);
             vb.vertex(pose,x,y,0).color(color).uv(u,v).endVertex();
             vb.vertex(pose,x,y+side,0).color(color).uv(u,v1).endVertex();
             vb.vertex(pose,x+side,y+side,0).color(color).uv(u1,v1).endVertex();
             vb.vertex(pose,x+side,y,0).color(color).uv(u1,v).endVertex();
             // Do not flush unrelated buffers or query driver state per icon.
-            g.bufferSource().endBatch(atlas.coverage);return true;
+            coverageBatch.endBatch(atlas.coverage);return true;
         }
         g.setColor((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, 1);
         try (var stage = StarLifterProfile.begin("UltimateTerminal.Svg", false)) {

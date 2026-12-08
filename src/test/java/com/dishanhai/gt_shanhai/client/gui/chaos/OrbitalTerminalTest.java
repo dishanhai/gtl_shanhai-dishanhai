@@ -90,4 +90,13 @@ class OrbitalTerminalTest {
         assertEquals(TerminalStyle.MUTED,TerminalStyle.status("future_state"));
         assertNotEquals(TerminalStyle.FAIL,TerminalStyle.status("limit"));
     }
+    @Test void unknownOrMissingServerStateIsNotSuccess(){
+        var v=new TerminalTelemetry();v.connected=true;v.sequence=1;v.receipt=0;v.sampled=60;v.serverTick=60;
+        v.data.putBoolean("formed",true);
+        assertEquals("unknown",v.operatorEvidence(25));v.data.putString("state","future_mode");
+        assertEquals("unknown",v.operatorEvidence(25));v.data.putString("state","local_offline");
+        assertEquals("offline",v.operatorEvidence(25));v.data.putString("state","dormant");
+        assertEquals("unknown",v.operatorEvidence(25));v.data.putBoolean("enabled",false);assertEquals("disabled",v.operatorEvidence(25));
+        v.data.putString("state","stable");assertEquals("none",v.operatorEvidence(25));
+    }
 }

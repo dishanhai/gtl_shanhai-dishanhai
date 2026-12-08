@@ -55,10 +55,11 @@ public final class TerminalTelemetry {
         return switch(state()){
             case "local_offline"->"offline";
             case "shutdown"->"stopping";
-            case "dormant"->data.contains("enabled")&&!data.getBoolean("enabled")?"disabled":"none";
+            case "dormant"->data.contains("enabled")&&!data.getBoolean("enabled")?"disabled":"unknown";
             case "initializing","confinement"->"calibrating";
             case "protected"->!data.contains("energized")?"protect":data.getBoolean("energized")?"partial":"supply";
-            default->"none";
+            case "extraction","dyson_sync","causal_sync","computation_sync","expansion_sync","cluster_sync","stable","high","limit"->"none";
+            default->"unknown";
         };
     }
     public String state(){return data.getString("state");}
