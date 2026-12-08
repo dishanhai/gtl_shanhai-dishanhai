@@ -111,6 +111,22 @@ class StellarEngineeringTelemetryTest {
         assertTrue(StellarEngineeringSamples.read(log.history()).isEmpty());
     }
 
+    @Test void conditionalSingleStarQuoteUsesTheSameSurchargeAndRoundingAsActualSettlement() {
+        var one=BigInteger.ONE;
+        var recipe=new StellarBatchLedger.Recipe<String>(java.util.Map.of(),java.util.Map.of("matter",one),
+                one,BigInteger.valueOf(7),BigInteger.ZERO);
+        assertEquals(BigInteger.ZERO,StellarBatchLedger.singleStarDebit(recipe,0));
+        for (long requested : new long[]{1,65535,65536,65537,1_048_576,Long.MAX_VALUE}) {
+            var plentiful=BigInteger.TEN.pow(24);
+            var ledger=new StellarBatchLedger<String>(java.util.Map.of(),java.util.Map.of(),plentiful,0);
+            var star=new StellarReserve(plentiful);
+            var settlement=ledger.execute(1,recipe,requested,plentiful,
+                    java.util.List.of(new StellarBatchLedger.Target(star,1)),new StellarResearchLedger());
+            assertEquals(requested,settlement.parallel());
+            assertEquals(star.extracted(),StellarBatchLedger.singleStarDebit(recipe,requested));
+        }
+    }
+
     @Test void bindingWasObservedNotAssumedAndRepeatedFaultsAreCoalesced() {
         var log=new StellarTerminalLog();log.binding(10,"");log.binding(20,"");
         assertTrue(log.history().getList("events",10).isEmpty());

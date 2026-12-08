@@ -1407,7 +1407,24 @@ final class StellarEvolutionRuntime {
                 if (active != null) {
                     summary.putInt("harvestDuration", active.duration());
                     var configuration = configure(rules, snapshot, research, plan);
-                    summary.putString("energyPerJob", configuration.recipe().energy().toString());
+                    var recipe = configuration.recipe();
+                    summary.putString("energyPerJob", recipe.energy().toString());
+                    var request = configuration.request(site, research);
+                    long budgeted = request.getBudgeted(), minimum = site.minimumBatch();
+                    summary.putLong("desiredJobs", request.getDesired());
+                    summary.putLong("budgetedJobs", budgeted);
+                    summary.putLong("minimumJobs", minimum);
+                    if (budgeted >= minimum && !(StellarPlasmaSpectrum.isPlasma(site.harvestRecipe) && star.artificial())) {
+                        summary.putString("homeQuoteMin", StellarBatchLedger.singleStarDebit(recipe, minimum).toString());
+                        summary.putString("homeQuoteConfigured", StellarBatchLedger.singleStarDebit(recipe, budgeted).toString());
+                    }
+                    var items = ZERO; var fluid = ZERO;
+                    for (var entry : recipe.outputs().entrySet()) {
+                        if (entry.getKey() instanceof AEFluidKey) fluid = fluid.add(entry.getValue());
+                        else if (entry.getKey() instanceof appeng.api.stacks.AEItemKey) items = items.add(entry.getValue());
+                    }
+                    summary.putString("itemsPerJob", items.toString());
+                    summary.putString("fluidPerJob", fluid.toString());
                     summary.putBoolean("catalystMismatch", machine.isWorkingEnabled() && !catalystsAligned
                             && catalystCheckTick >= level.getGameTime() - 4);
                 }

@@ -38,6 +38,11 @@ internal class StellarEngineeringInspection(private val sync: StarLifterTerminal
     fun rangeLabel() = readout("range", spans[range])
     fun filterLabel() = readout("filter." + filters[eventFilter])
 
+    fun forecast(advancing: Boolean, accessible: BigInteger?): BigInteger? {
+        refresh()
+        return StellarEngineeringSamples.remainingCycles(points, accessible, advancing, sync.group("engineeringClock").getLong("tick"))
+    }
+
     fun rates(advancing: Boolean, accessible: BigInteger?): List<Component> {
         refresh()
         val tick = sync.group("engineeringClock").getLong("tick")
@@ -46,7 +51,7 @@ internal class StellarEngineeringInspection(private val sync: StarLifterTerminal
         val result = mutableListOf(readout("interval", p.tick()-p.span(), p.tick()),
             readout("rate_intake", p.rate(p.intake())), readout("rate_items", p.rate(p.items())),
             readout("rate_fluid", p.rate(p.fluid())))
-        val forecast = StellarEngineeringSamples.remainingCycles(points, accessible, advancing, tick)
+        val forecast = forecast(advancing, accessible)
         result += if (forecast == null) readout("no_forecast") else readout("forecast", forecast.toString())
         return result
     }
