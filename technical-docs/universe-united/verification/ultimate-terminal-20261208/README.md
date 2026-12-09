@@ -16,4 +16,4 @@
 - 受控样本首开调用 24.00 → 21.55 ms，每包仅一次。施工静置帧间隔 P95 为 10.33 → 10.32 ms；连续切页 P99 为 11.24 → 13.70 ms。后者并未改善。该结果不能替代第一阶段另一次首开回退记录，也不推断整合分支性能。
 - [GPU 汇总](final-gpu.md) · [分场景 GPU/CPU CSV](final-stages.csv) · [SHDT 动效补采](motion-recheck-report.md)。动效补采通过 `motion --gate complete`，11 项断言、9 项观察到运动、2 项预期静止，零采样缺口。另有个别长间隔；门控通过不等于无掉帧。
 
-保留原始 PNG 像素，未重制截图。CSV 只转为 UTF-8 供浏览。归档文件见 [SHA256SUMS](SHA256SUMS)，更多口径及未验项见[原测试说明](../../../ultimate-terminal-ui.md)。
+保留原始 PNG 像素，未重制截图。CSV 只转为 UTF-8 供浏览。Git 中的归档字节（文本使用 LF 换行）见 [SHA256SUMS](SHA256SUMS)，更多口径及未验项见[原测试说明](../../../ultimate-terminal-ui.md)。
