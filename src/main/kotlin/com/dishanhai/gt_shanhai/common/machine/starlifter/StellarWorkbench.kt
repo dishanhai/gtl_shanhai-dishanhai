@@ -1959,11 +1959,11 @@ internal class StellarWorkbench(
                     for ((field, key) in fields) measure(stats, field, key, INK)?.let(::add)
                 }
                 if (page == Page.POWER) measure(evo, "energyBuffered", "buffer", GOLD)?.let(::add)
-                if (evo.contains("theoretical") && page == Page.EXTRACTION) {
-                    val cap = evo.getLong("theoretical")
+                if (page == Page.EXTRACTION) {
                     add(if (evo.contains("lastSettledParallel", net.minecraft.nbt.Tag.TAG_LONG.toInt()))
-                        ui("parallel", evo.getLong("lastSettledParallel"), cap) to CYAN
-                    else ui("parallel_no_receipt", cap) to MUTED)
+                        ui("parallel", evo.getLong("lastSettledParallel")) to CYAN
+                    else ui("parallel_no_receipt") to MUTED)
+                    measure(evo, "theoretical", "parallel_current_cap", MUTED)?.let(::add)
                 }
             }))
         }
