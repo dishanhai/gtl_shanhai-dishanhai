@@ -72,6 +72,8 @@ def capture(args):
         for witness in ('r6-single-primary-no-duplicate-navigation', 'r6-real-utility-menu-open', 'r6-native-tool-invoked-and-focus-restored', 'r6-keyboard-trapped-escape-restores', 'r6-native-mouse-utility','r63-native-observation-data-open','r63-observation-actual-data-rows','r63-native-keyboard-fold-data','r631-real-svg-scope-restores','r631-params-fullscreen-keys-esc','r631-params-default-keys-esc'):
             if not any(result.startswith('SPATIAL-CHECK PASS '+witness) for result in records):
                 missing.append(witness)
+        if not any(result.startswith('SPATIAL-CHECK PASS r631-real-svg-scope-restores seed=true restored=true ') for result in records):
+            missing.append('strict GL fixture: exact caller seeds, matching exit and caller cleanup')
         # Verify the real frame, not a rasterized SVG fixture or the return value of draw().
         from terminal_icon_coverage import measure
         overview=next((r for r in records if r.startswith('FRAME overview ')), '')

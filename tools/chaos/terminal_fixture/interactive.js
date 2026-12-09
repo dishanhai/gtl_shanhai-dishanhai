@@ -120,22 +120,43 @@
         return [active,t0,t1,R.getShaderTexture(0),R.getShaderTexture(1),GL.glIsEnabled(0x0be2),GL.glGetInteger(0x80c9),
          GL.glGetInteger(0x80c8),GL.glGetInteger(0x80cb),GL.glGetInteger(0x80ca),GL.glIsEnabled(0x0b71),
          GL.glGetBoolean(0x0b72),GL.glGetInteger(0x0b74),GL.glIsEnabled(0x0b44),GL.glGetInteger(0x8b8d)];}
+    // Rhino otherwise prefers the ResourceLocation / enum overload for JS Numbers.
+    // Resolve these exact signatures for both seeding and cleanup.
+    function shaderTexture(slot,id){R['setShaderTexture(int,int)'](slot,id);}
+    function blend(a,b,c,d){R['blendFuncSeparate(int,int,int,int)'](a,b,c,d);}
     function restore(v){
-        R.blendFuncSeparate(v[6],v[7],v[8],v[9]);if(v[5])R.enableBlend();else R.disableBlend();
+        blend(v[6],v[7],v[8],v[9]);if(v[5])R.enableBlend();else R.disableBlend();
         if(v[10])R.enableDepthTest();else R.disableDepthTest();R.depthMask(v[11]);R.depthFunc(v[12]);
-        if(v[13])R.enableCull();else R.disableCull();R.setShaderTexture(0,v[3]);R.setShaderTexture(1,v[4]);
+        if(v[13])R.enableCull();else R.disableCull();shaderTexture(0,v[3]);shaderTexture(1,v[4]);
         R.activeTexture(0x84c0);R.bindTexture(v[1]);R.activeTexture(0x84c1);R.bindTexture(v[2]);
         R.activeTexture(v[0]);PM.glUseProgram(v[14]);
     }
-    var old=snap(),a=GL.glGenTextures(),b=GL.glGenTextures();
+    function alloc(unit,id){
+        R.activeTexture(unit);R.bindTexture(id);
+        GL.glTexParameteri(0xde1,0x2800,0x2600);GL.glTexParameteri(0xde1,0x2801,0x2600);
+        GL['glTexImage2D(int,int,int,int,int,int,int,int,long)'](0xde1,0,0x8058,1,1,0,0x1908,0x1401,0);
+    }
+    var old=snap(),a=GL.glGenTextures(),b=GL.glGenTextures(),entry=[],out=[],scope=false,seed=false,restored=false;
     try{
-        R.activeTexture(0x84c0);R.bindTexture(a);R.activeTexture(0x84c1);R.bindTexture(b);R.setShaderTexture(0,a);R.setShaderTexture(1,b);
-        R.enableBlend();R.blendFuncSeparate(1,0,0,1);R.enableDepthTest();R.depthMask(false);R.depthFunc(513);R.disableCull();
-        PM.glUseProgram(GR.getPositionTexShader().getId());
-        var entry=snap(),managed=R.getShader();m.screen.render(g,-999,-999,0);var out=snap();
-        requireScene(entry.join(',')==out.join(',')&&managed==R.getShader()&&val(m.screen,'navPath')=='coverage',
-            'r631-real-svg-scope-restores entry='+entry.join(',')+' exit='+out.join(','));
-    }finally{restore(old);GL.glDeleteTextures(a);GL.glDeleteTextures(b);}
+        alloc(0x84c0,a);alloc(0x84c1,b);
+        // Deliberately differ: restoring the managed samplers is not restoring raw bindings.
+        shaderTexture(0,b);shaderTexture(1,a);
+        // Oculus TextureTracker.onSetShaderTexture also binds its slot-0 name to
+        // physical unit 0. Seed raw units last, after the names have real images.
+        R.activeTexture(0x84c0);R.bindTexture(a);R.activeTexture(0x84c1);R.bindTexture(b);
+        R.enableBlend();blend(1,0,0,1);R.enableDepthTest();R.depthMask(false);R.depthFunc(513);R.disableCull();
+        var program=GR.getPositionTexShader().getId();PM.glUseProgram(program);
+        entry=snap();var managed=R.getShader();
+        seed=GL.glIsTexture(a)&&GL.glIsTexture(b)&&a!=b&&
+             entry.join(',')==[0x84c1,a,b,b,a,true,1,0,0,1,true,false,513,false,program].join(',');
+        m.screen.render(g,-999,-999,0);out=snap();
+        scope=entry.join(',')==out.join(',')&&managed==R.getShader()&&val(m.screen,'navPath')=='coverage';
+    }finally{
+        try{restore(old);restored=snap().join(',')==old.join(',');}
+        finally{GL.glDeleteTextures(a);GL.glDeleteTextures(b);}
+    }
+    requireScene(seed&&scope&&restored,'r631-real-svg-scope-restores seed='+seed+' restored='+restored+
+        ' entry='+entry.join(',')+' exit='+out.join(','));
  }
  function glProbe(m){
    var R=Java.loadClass('com.mojang.blaze3d.systems.RenderSystem'), GL=Java.loadClass('org.lwjgl.opengl.GL11'), GL13=Java.loadClass('org.lwjgl.opengl.GL13')
