@@ -22,6 +22,7 @@ public final class OrbitalTerminalSessions {
     private long lastSeen,lastControlId;private Result lastResult=Result.NONE;
     private long sequence,lastRequest=Long.MIN_VALUE,lastAction=Long.MIN_VALUE;
     private CompoundTag last=new CompoundTag();
+    private final ChaosSkyObservation sky = new ChaosSkyObservation();
     private OrbitalTerminalSessions(ServerPlayer p,BlockPos pos) {
         this.dimension=p.serverLevel().dimension().location();this.position=pos.immutable();
         owner=p.serverLevel().getBlockEntity(pos) instanceof OrbitalControllerBlockEntity be?be:null;lastSeen=p.serverLevel().getGameTime();
@@ -60,7 +61,7 @@ public final class OrbitalTerminalSessions {
         return expected==revision && current!=desired?Result.APPLIED:Result.CONFLICT;
     }
     private void send(ServerPlayer p,boolean opening,boolean connected,long reply,Result result){
-        var snapshot=connected?ChaosConstruction.terminalSnapshot(p.serverLevel(),position):new CompoundTag();
+        var snapshot=connected?ChaosConstruction.terminalSnapshot(p,position,sky):new CompoundTag();
         long sample=snapshot.contains("sampleTick")?snapshot.getLong("sampleTick"):-1L;
         snapshot.remove("sampleTick");
         var delta=new CompoundTag();

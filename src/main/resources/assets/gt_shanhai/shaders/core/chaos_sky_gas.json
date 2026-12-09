@@ -7,6 +7,16 @@
     {"name": "SkyCamera", "type": "float", "count": 4, "values": [1,0,1,0]},
     {"name": "SkyOptics", "type": "float", "count": 2, "values": [0.4245,1.6]},
     {"name": "SkyPhase", "type": "float", "count": 1, "values": [0]},
-    {"name": "SkyDetail", "type": "float", "count": 1, "values": [1]}
+    {"name": "SkyDetail", "type": "float", "count": 1, "values": [1]},
+    {"name": "SkySeeded", "type": "float", "count": 1, "values": [0]},
+    {"name": "SkyHolePose", "type": "float", "count": 4, "values": [0,0,0,0]},
+    {"name": "SkyPulsarPose", "type": "float", "count": 4, "values": [0,0,0,0]},
+    {"name": "SkyWeights", "type": "float", "count": 4, "values": [0,0,0,0]},
+    {"name": "SkyQuasarPose", "type": "float", "count": 4, "values": [0,0,0,0]},
+    {"name": "SkySupernovaPose", "type": "float", "count": 4, "values": [0,0,0,0]},
+    {"name": "SkyLensPose", "type": "float", "count": 4, "values": [0,0,0,0]},
+    {"name": "SkyLensWeight", "type": "float", "count": 1, "values": [0]},
+    {"name": "SkyWeather", "type": "float", "count": 1, "values": [0]},
+    {"name": "SkyPhaseOffsets", "type": "float", "count": 4, "values": [0,0,0,0]}
   ]
 }

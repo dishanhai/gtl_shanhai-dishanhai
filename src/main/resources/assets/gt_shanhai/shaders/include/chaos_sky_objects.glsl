@@ -5,6 +5,16 @@ const vec4 SKY_HOLE = vec4(.14594229,.96740486,-.20695091,.130);
 const vec4 SKY_PULSAR = vec4(.12994641,.88051448,-.45585982,.102);
 const vec4 SKY_SUPERNOVA = vec4(-.37413948,.83117337,-.41130339,.124);
 const vec4 SKY_LENS = vec4(.20199461,.97936864,-.00593710,.108);
+uniform float SkySeeded;
+uniform vec4 SkyHolePose;
+uniform vec4 SkyPulsarPose;
+// One opacity per large object. The catalog and the gas must receive the same weights.
+uniform vec4 SkyWeights;
+
+vec4 skyHole() { return SkySeeded > .5 ? SkyHolePose : SKY_HOLE; }
+vec4 skyPulsar() { return SkySeeded > .5 ? SkyPulsarPose : SKY_PULSAR; }
+vec4 skyWeights() { return SkySeeded > .5 ? SkyWeights : vec4(1.0); }
+
 const float SKY_HOLE_SHADOW = .366;
 const float SKY_PULSAR_SURFACE = .303;
 
@@ -27,11 +37,14 @@ float skyOccultation(vec2 p, float radius) {
 
 float skyCatalogTransmission(vec3 ray) {
     float transmission = 1.0;
-    if (dot(ray,SKY_HOLE.xyz) > .998) {
-        transmission *= 1.0-skyOccultation(skyPlane(ray,SKY_HOLE),SKY_HOLE_SHADOW);
+    vec4 weights = skyWeights();
+    vec4 hole = skyHole();
+    vec4 pulsar = skyPulsar();
+    if (weights.y > 0.0 && dot(ray,hole.xyz) > .998) {
+        transmission *= 1.0-weights.y*skyOccultation(skyPlane(ray,hole),SKY_HOLE_SHADOW);
     }
-    if (dot(ray,SKY_PULSAR.xyz) > .998) {
-        transmission *= 1.0-skyOccultation(skyPlane(ray,SKY_PULSAR),SKY_PULSAR_SURFACE);
+    if (weights.z > 0.0 && dot(ray,pulsar.xyz) > .998) {
+        transmission *= 1.0-weights.z*skyOccultation(skyPlane(ray,pulsar),SKY_PULSAR_SURFACE);
     }
     return transmission;
 }

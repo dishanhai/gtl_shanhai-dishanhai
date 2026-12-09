@@ -4,10 +4,12 @@ import com.dishanhai.gt_shanhai.api.structure.GTStructureNative;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.UUID;
 
 /** A sealed v1 sky timeline and five optical poses. Not a machine, player, or renderer state. */
 public final class ChaosSkyPlan {
     public static final int VERSION = 1;
+    public static final int MODE_PERSONAL = 1, MODE_LEGACY = 2;
     static final int WORDS = 49;
     private static final int FADE_TICKS = 24;
     private static final String[] TYPES = {"quasar", "hole", "magnetar", "remnant", "lens"};
@@ -138,6 +140,14 @@ public final class ChaosSkyPlan {
         n=(n^(n>>>27))*0x94d049bb133111ebL;
         return n^(n>>>31);
     }
+    static long personalUniverse(long universe, UUID viewer) {
+        long high = mix(viewer.getMostSignificantBits() ^ 0xf44c9321f578cba7L);
+        long low = mix(viewer.getLeastSignificantBits() ^ 0x3cfb9645eccf14a7L);
+        return mix(universe ^ high ^ Long.rotateLeft(low, 29));
+    }
+    static long layoutSeed(long universe, long origin, long dimensionHash) {
+        return mix(universe^mix(origin)^dimensionHash^fnv("gtsh:chaos-sky/layout-v1"));
+    }
     static long fnv(String name) {
         long hash=0xcbf29ce484222325L;
         for (byte b:name.getBytes(StandardCharsets.UTF_8)) hash=(hash^Byte.toUnsignedInt(b))*0x100000001b3L;
@@ -182,7 +192,7 @@ public final class ChaosSkyPlan {
     /** Same v1 format and constants as native/gtbss/src/chaos_sky.rs. */
     static int[] javaWords(long universe,long origin,long dimensionHash,long epoch,long first) {
         requireTimes(epoch,first);
-        long seed=mix(universe^mix(origin)^dimensionHash^fnv("gtsh:chaos-sky/layout-v1"));
+        long seed=layoutSeed(universe,origin,dimensionHash);
         int field=(int)Long.remainderUnsigned(keyed(seed,"field.index"),FIELDS.length);
         double ra=FIELDS[field][0]+8.*(unit(seed,"field.ra")-.5), dec=FIELDS[field][1]+5.*(unit(seed,"field.dec")-.5);
         double a=StrictMath.toRadians(ra), b=StrictMath.toRadians(dec);

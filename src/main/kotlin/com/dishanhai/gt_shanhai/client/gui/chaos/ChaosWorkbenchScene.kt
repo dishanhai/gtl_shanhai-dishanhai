@@ -18,6 +18,7 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
     private var archive: OrbitalTerminalViewport? = null
     private var seed: Long? = null
     private var observationArea: WorkbenchArea? = null
+    private var sky = ChaosSkyPresentation.WAITING
     var dirty = true
 
     fun structureView(): OrbitalTerminalStructure = structure ?: OrbitalTerminalStructure(rift,sealedHall).also { structure = it }
@@ -28,11 +29,14 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
     fun hideObservation() { observationArea = null }
 
     fun draw(g: GuiGraphics, width: Int, height: Int, frame: WorkbenchArea, model: Boolean, observation: Boolean,
-             live: TerminalTelemetry, now: Long, age: Long, seconds: Float,
+             live: TerminalTelemetry, now: Long, age: Long, seconds: Float, clientTick: Long, playerBound: Boolean,
              low: Boolean, still: Boolean, highContrast: Boolean, mx: Int, my: Int) {
         if (width <= 0 || height <= 0) return
         val enabled = OrbitalClientConfig.quality() != OrbitalClientConfig.Quality.OFF
         val fresh = live.valid(now)
+        val view = live.sky(playerBound)
+        if (sky !== view) { sky = view; dirty = true }
+        val skyTick = live.skyTick(clientTick)
         val requested = live.number("seed").takeIf { enabled && fresh }
         if (!enabled && (universe != null || archive != null) || requested != null && requested != seed) {
             hideObservation()
@@ -49,7 +53,7 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
         // Only the already captured viewport and sky are sampled; no secondary blur target.
         glass.drawScene(g, width, height, if (low) 460_000 else 1_100_000, 0, 100, !low && !highContrast,
             0, 1, now, if (low) 12 else 30, dirty, true) {
-            ChaosCatalogSky.draw(g, width, height, age, low, still, fresh)
+            ChaosCatalogSky.draw(g, width, height, age, low, still, fresh, view, skyTick)
             val power = if (requested == null) 0f else if (live.data.getBoolean("energized")) 1f else .45f
             val matter = if (fresh && live.data.getBoolean("materialWorking")) .7f else 0f
             val mask = if (fresh) live.data.getInt("extractorMask") else 0

@@ -17,22 +17,50 @@ public final class TerminalTelemetry {
     final ArrayDeque<Event> events=new ArrayDeque<>();
     long sequence, sampled=-1, receipt=-1, snapshotReceipt=-1, serverTick=-1;
     boolean connected=true, gap;
+    private ChaosSkyPresentation sky = ChaosSkyPresentation.WAITING;
+    private long skyReceiverTick = -1, shownSkyTick = -1;
+
     public boolean accept(OrbitalTerminalPacket p,long now) {
+        return accept(p, now, -1);
+    }
+
+    public boolean accept(OrbitalTerminalPacket p,long now,long clientTick) {
         if(p.sequence()<=sequence || gap)return false;
-        if(p.sequence()!=sequence+1){gap=true;connected=false;return false;}
+        if(p.sequence()!=sequence+1){gap=true;connected=false;clearSky();return false;}
         sequence=p.sequence();receipt=now;serverTick=p.serverTick();connected=p.connected();
-        if(!connected || p.changes()==null)return true;
+        skyReceiverTick=clientTick;
+        if(!connected){clearSky();return true;}
+        if(p.changes()==null)return true;
         snapshotReceipt=now;
         var oldState=data.getString("state");Long oldFault=number("faultPos");
         var delta=p.changes();
         if(delta.contains("_removed"))delta.getCompound("_removed").getAllKeys().forEach(data::remove);
         for(String k:delta.getAllKeys()) if(!k.equals("_removed"))data.put(k,delta.get(k).copy());
+        if(delta.contains("sky") || delta.getCompound("_removed").contains("sky")){
+            var optical=data.getCompound("sky");
+            sky=ChaosSkyPresentation.decode(optical.getInt("mode"),optical.getIntArray("plan"));
+        }
         if(p.sampledAt()!=sampled && p.sampledAt()>=0 && number("load")!=null){
             push(samples,new Sample(p.sampledAt(),data.getInt("load")),90);
         }
         sampled=p.sampledAt();String state=data.getString("state");Long fault=number("faultPos");
         if(!state.isEmpty() && (!oldState.equals(state)||!java.util.Objects.equals(oldFault,fault)))push(events,new Event(sampled>=0?sampled:p.serverTick(),state,fault),64);
         return true;
+    }
+    private void clearSky() {
+        data.remove("sky");
+        sky=ChaosSkyPresentation.WAITING;
+        skyReceiverTick=shownSkyTick=-1;
+    }
+    ChaosSkyPresentation sky(boolean localPlayerBound) {
+        return connected && localPlayerBound ? sky : ChaosSkyPresentation.WAITING;
+    }
+    long skyTick(long clientTick) {
+        if (serverTick<0 || !connected) return -1;
+        // Client game ticks extrapolate at most one refresh interval; do not run on wall time.
+        long delta=skyReceiverTick>=0 && clientTick>=skyReceiverTick ? Math.min(clientTick-skyReceiverTick,60) : 0;
+        long estimated=serverTick+Math.min(delta,Long.MAX_VALUE-serverTick);
+        return shownSkyTick=Math.max(shownSkyTick,estimated);
     }
     private static <T> void push(ArrayDeque<T> q,T v,int max){if(q.size()>=max)q.removeFirst();q.addLast(v);}
     public Long number(String key){return data.contains(key,Tag.TAG_ANY_NUMERIC)?data.getLong(key):null;}

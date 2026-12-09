@@ -7,6 +7,7 @@ import java.nio.ByteOrder;
 
 /** Fixed J2000 directions in the ICRS frame; V and B−V are stellar photometry, not artwork. */
 record ChaosSkyCatalog(float[] vertices, int lowCount) {
+    static final double REFERENCE_RA = 97, REFERENCE_DEC = -13.5;
     static final int COUNT = 20125;
     static final int STRIDE = 5;
     private static final int RECORD_BYTES = 24;
@@ -47,8 +48,8 @@ record ChaosSkyCatalog(float[] vertices, int lowCount) {
     static Camera camera(long age, boolean reduced) {
         // Only the artistic gas varies with phase; observed stars retain a stable sky orientation.
         double phase = reduced ? 0 : Math.floorMod(age, 240_000) * (Math.PI * 2 / 240_000);
-        double ra = Math.toRadians(97);
-        double dec = Math.toRadians(-13.5);
+        double ra = Math.toRadians(REFERENCE_RA);
+        double dec = Math.toRadians(REFERENCE_DEC);
         return new Camera((float) Math.cos(ra), (float) Math.sin(ra),
                 (float) Math.cos(dec), (float) Math.sin(dec), (float) phase);
     }

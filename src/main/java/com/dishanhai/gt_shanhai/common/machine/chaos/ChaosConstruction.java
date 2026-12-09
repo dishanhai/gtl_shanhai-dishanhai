@@ -674,10 +674,9 @@ public final class ChaosConstruction {
         player.displayClientMessage(Component.translatable(ORBITAL_TEXT+(bound ? "port_unavailable" : "unbound")), true);
     }
 
-    private static final boolean SEEDED_SKY_PREVIEW = Boolean.getBoolean("gt_shanhai.chaos.seededSkyPreview");
-    private static final boolean NATIVE_SKY_PLAN = Boolean.getBoolean("gt_shanhai.chaos.skySeedNative");
-
-    static CompoundTag terminalSnapshot(ServerLevel level, BlockPos controller) {
+    static CompoundTag terminalSnapshot(ServerPlayer player, BlockPos controller, ChaosSkyObservation sky) {
+        var level = player.serverLevel();
+        var sites = orbitalSites(level);
         var site = orbitalSites(level).findController(controller);
         var data = new CompoundTag();
         if (site != null && site.lastTelemetry != null) for (String key : site.lastTelemetry.getAllKeys())
@@ -704,11 +703,7 @@ public final class ChaosConstruction {
             data.putInt("perExtractor", OrbitalServerConfig.ENERGY_PER_EXTRACTOR.get());
             data.putInt("perWorker", OrbitalServerConfig.BRANCHES_PER_SAMPLE.get());
             // Only the authenticated terminal subscription calls this snapshot path.
-            if (SEEDED_SKY_PREVIEW) {
-                var sky = site.skySnapshot(level);
-                if (sky != null) data.put("sky",sky);
-                if (site.isDirty()) sites.setDirty();
-            }
+            data.put("sky", sky.snapshot(player, site.universeSeed, site.origin.asLong(), site.firstComputeTick()));
         }
         return data;
     }
@@ -803,8 +798,6 @@ public final class ChaosConstruction {
         private OrbitalFault orbitalFault;
         private long universeSeed = net.minecraft.util.RandomSource.create().nextLong();
         private CompoundTag skyState;
-        private CompletableFuture<CompoundTag> skyPlan;
-        private CompoundTag publishedSkyPlan;
 
         OrbitalLayout layout() { return OrbitalLayout.find(size); }
         boolean orbital() { return layout() != null; }
@@ -1150,7 +1143,7 @@ public final class ChaosConstruction {
                         topology.matrices, universeSeed, extractors, perExtractor, perWorker, rechecking, dysonRoutes);
             }
             if(priorEnabled!=orbit.getEnabled()) controlRevision++;
-            if (SEEDED_SKY_PREVIEW && loaded && orbit.getComputing()) observeSkyComputation(gameTick);
+            if (ChaosSkyObservation.ENABLED && loaded && orbit.getComputing()) observeSkyComputation(gameTick);
             if (orbit.getEnabled() || orbit.getThroughput() != 0 || previousState != orbit.getState()) setDirty();
             if (first) {
                 var message = Component.translatable(ORBITAL_TEXT+"first_sync");
@@ -1164,44 +1157,20 @@ public final class ChaosConstruction {
             }
         }
 
-        private CompoundTag skySnapshot(ServerLevel level) {
-            if (skyState==null) {
-                skyState=new CompoundTag();
-                skyState.putInt("version",ChaosSkyPlan.VERSION);
-                skyState.putLong("epoch",level.getGameTime());
-                skyState.putLong("firstComputed",-1);
-                setDirty();
-            }
-            if (skyState.getInt("version")!=ChaosSkyPlan.VERSION || !skyState.contains("epoch",Tag.TAG_LONG)) return null;
-            if (skyPlan==null) {
-                // Capture only immutable values. Loading a native library never blocks the server tick.
-                long universe=universeSeed, position=origin.asLong(), epoch=skyState.getLong("epoch");
-                long first=skyState.contains("firstComputed",Tag.TAG_LONG)?skyState.getLong("firstComputed"):-1;
-                String dimension=level.dimension().location().toString();
-                var directory=net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get().resolve("cache/gt_shanhai/structures/native");
-                skyPlan=CompletableFuture.supplyAsync(()->{
-                            var plan=ChaosSkyPlan.create(directory,universe,position,dimension,epoch,first,NATIVE_SKY_PLAN);
-                            var result=new CompoundTag();
-                            result.putIntArray("plan",plan.encode());
-                            return result;
-                        }).exceptionally(error->{
-                            GTDishanhaiMod.LOGGER.debug("Chaos sky plan unavailable",error);
-                            return null;
-                        });
-            }
-            var ready=skyPlan.getNow(null);
-            if (ready!=null) publishedSkyPlan=ready;
-            // A new computed milestone may arrive while replacing the plan; never emit a gap.
-            return publishedSkyPlan;
+        private long firstComputeTick() {
+            return skyState != null && skyState.getInt("version") == ChaosSkyPlan.VERSION
+                    && skyState.contains("firstComputed", Tag.TAG_LONG) ? skyState.getLong("firstComputed") : -1;
         }
 
         private void observeSkyComputation(long tick) {
-            if (skyState==null || skyState.getInt("version")!=ChaosSkyPlan.VERSION
-                    || !skyState.contains("epoch",Tag.TAG_LONG) || tick<skyState.getLong("epoch")
-                    || (skyState.contains("firstComputed",Tag.TAG_LONG) && skyState.getLong("firstComputed")!=-1)) return;
-            skyState.putLong("firstComputed",tick);
-            skyPlan=null;
-            setDirty();
+            if (skyState == null) {
+                skyState = new CompoundTag();
+                skyState.putInt("version", ChaosSkyPlan.VERSION);
+            }
+            if (skyState.getInt("version") == ChaosSkyPlan.VERSION && firstComputeTick() < 0) {
+                skyState.putLong("firstComputed", tick);
+                setDirty();
+            }
         }
 
         boolean withinEffects(BlockPos player) {

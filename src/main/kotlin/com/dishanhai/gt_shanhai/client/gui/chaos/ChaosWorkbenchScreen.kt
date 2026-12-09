@@ -42,6 +42,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private val client get() = Minecraft.getInstance()
     private val live = TerminalTelemetry()
+    private val skyViewer = Minecraft.getInstance().player
     private val commands = TerminalControl()
     private val rift = OrbitalTerminalTopology.isRift(session.changes())
     private val scene = ChaosWorkbenchScene(rift, OrbitalTerminalTopology.isSealed(session.changes()))
@@ -244,7 +245,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun accepted(p: OrbitalTerminalPacket) {
         val now = Util.getMillis()
-        if (!live.accept(p, now)) return
+        if (!live.accept(p, now, client.level?.gameTime ?: -1L)) return
         if (commands.matches(p.replyTo()) && TRACE) GTDishanhaiMod.LOGGER.info(
             "[CHAOS-WORKBENCH-CONTROL] client session={} request={} result={}", p.session(), p.replyTo(), p.result())
         commands.receipt(p.replyTo(), p.result())
@@ -537,8 +538,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             if(page==Page.ORBIT) layer else 0)
         StarLifterProfile.begin("Chaos.Workbench",true).use {
             TerminalHudState().use {
+                val clientTick = client.level?.gameTime ?: -1L
                 scene.draw(g,width,height,viewport,modelPage,observation,live,now,now-openedAt,
-                    ((client.level?.gameTime ?: 0L)%240_000L+dt)/20f,low,reduced,highContrast,mouseX,mouseY)
+                    ((client.level?.gameTime ?: 0L)%240_000L+dt)/20f,clientTick,skyBound(),low,reduced,highContrast,mouseX,mouseY)
                 if(!full) {
                     header(g, now)
                     rail(g)
@@ -1142,14 +1144,21 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         super.removed()
     }
 
+    private fun skyBound() = skyViewer != null && client.player === skyViewer &&
+        client.level?.dimension()?.location() == session.dimension()
+
     /** Small release-state receipt for the native smoke capture. Not a source of game telemetry. */
     fun workbenchProbe(): String {
         if(!TRACE) return ""
         val r=reading()
+        val sky=live.sky(skyBound())
+        val opticalTick=live.skyTick(client.level?.gameTime ?: -1L)
         val camera=if(modelPage)scene.structure?.cameraState() else if(page==Page.UNIVERSE)scene.universe?.cameraState() else null
         return "page=${page.id} full=$full phase=${live.state()} live=${r.current} condition=${r.condition} seed=${live.number("seed")} " +
             "formed=${live.data.getBoolean("formed")} computing=${live.data.getBoolean("computing")} load=${live.number("load")} " +
             "gui=${width}x${height} scene=${viewport.x},${viewport.y},${viewport.width},${viewport.height} camera=$camera " +
+            "skyStage=${sky.stage(opticalTick)} skyRoster=${sky.roster(opticalTick)} skyReady=${sky.ready()} skyLegacy=${sky.legacy()} " +
+            "skyMask=${sky.fullMask(opticalTick,reduced)} skyPose=${sky.opticalSignature()} skyTick=$opticalTick " +
             "routes=${keys.keys.count{it.startsWith("page.")}} details=${detailsBox?.height ?: 0} " +
             "armed=${commands.armed()} ack=${commands.receiptKey()} focus=${keys.entries.firstOrNull { it.value===focused }?.key} " +
             "receiptView=${drawnReceipt ?: "none"} observing=${observationView()!=null} reduced=$reduced " +
@@ -1171,7 +1180,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             if(minecraft.player==null || minecraft.level?.dimension()?.location()!=packet.dimension())return
             if(packet.open()) {
                 val fresh=ChaosWorkbenchScreen(packet)
-                if(!fresh.live.accept(packet,Util.getMillis()))return
+                if(!fresh.live.accept(packet,Util.getMillis(),minecraft.level?.gameTime ?: -1L))return
                 minecraft.setScreen(fresh)
             } else (minecraft.screen as? ChaosWorkbenchScreen)?.let {
                 if(it.session.host()==packet.host() && it.session.dimension()==packet.dimension()

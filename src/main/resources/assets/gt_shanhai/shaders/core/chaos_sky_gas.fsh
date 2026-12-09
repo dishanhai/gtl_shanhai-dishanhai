@@ -6,6 +6,9 @@ uniform vec2 SkyOptics;
 uniform float SkyDetail;
 uniform float SkyPhase;
 uniform float SkyLight;
+uniform vec4 SkyQuasarPose, SkySupernovaPose, SkyLensPose;
+uniform float SkyLensWeight, SkyWeather;
+uniform vec4 SkyPhaseOffsets;
 out vec4 fragColor;
 
 // ICRS axes. These orient the artistic strata, not an observed luminosity map.
@@ -252,31 +255,41 @@ void main() {
     vec3 energy=vec3(0.0);
     float opaque=0.0;
     bool detail=SkyDetail>.5;
-    if (dot(ray,SKY_QUASAR.xyz)>.984) {
-        energy+=quasar(skyPlane(ray,SKY_QUASAR),SkyPhase,detail);
+    bool seeded=SkySeeded>.5;
+    vec4 weights=skyWeights();
+    vec4 phases=vec4(SkyPhase)+(seeded ? SkyPhaseOffsets : vec4(0.0));
+    float lensWeight=seeded ? SkyLensWeight : 1.0;
+    vec4 quasarPose=seeded ? SkyQuasarPose : SKY_QUASAR;
+    vec4 hole=skyHole();
+    vec4 pulsar=skyPulsar();
+    vec4 supernova=seeded ? SkySupernovaPose : SKY_SUPERNOVA;
+    vec4 lens=seeded ? SkyLensPose : SKY_LENS;
+    if (weights.x>0.0 && dot(ray,quasarPose.xyz)>.984) {
+        energy+=weights.x*quasar(skyPlane(ray,quasarPose),phases.x,detail);
     }
-    if (dot(ray,SKY_HOLE.xyz)>.985) {
-        vec2 p=skyPlane(ray,SKY_HOLE);
-        backdropRay=skyDirection(holeBend(p),SKY_HOLE);
-        opaque=max(opaque,skyOccultation(p,SKY_HOLE_SHADOW));
-        energy+=ellipticalBlackHole(p,SkyPhase,detail);
+    if (weights.y>0.0 && dot(ray,hole.xyz)>.985) {
+        vec2 p=skyPlane(ray,hole);
+        vec3 bent=skyDirection(holeBend(p),hole);
+        backdropRay=weights.y>=1.0 ? bent : normalize(mix(ray,bent,weights.y));
+        opaque=max(opaque,weights.y*skyOccultation(p,SKY_HOLE_SHADOW));
+        energy+=weights.y*ellipticalBlackHole(p,phases.y,detail);
     }
-    if (dot(ray,SKY_PULSAR.xyz)>.989) {
-        vec2 p=skyPlane(ray,SKY_PULSAR);
-        opaque=max(opaque,skyOccultation(p,SKY_PULSAR_SURFACE));
-        energy+=magnetar(p,SkyPhase,detail);
+    if (weights.z>0.0 && dot(ray,pulsar.xyz)>.989) {
+        vec2 p=skyPlane(ray,pulsar);
+        opaque=max(opaque,weights.z*skyOccultation(p,SKY_PULSAR_SURFACE));
+        energy+=weights.z*magnetar(p,phases.z,detail);
     }
-    if (dot(ray,SKY_SUPERNOVA.xyz)>.989) {
-        energy+=expandingRemnant(skyPlane(ray,SKY_SUPERNOVA),SkyPhase,detail);
+    if (weights.w>0.0 && dot(ray,supernova.xyz)>.989) {
+        energy+=weights.w*expandingRemnant(skyPlane(ray,supernova),phases.w,detail);
     }
-    if (dot(ray,SKY_LENS.xyz)>.990) {
-        energy+=gravityCluster(skyPlane(ray,SKY_LENS),detail);
+    if (lensWeight>0.0 && dot(ray,lens.xyz)>.990) {
+        energy+=lensWeight*gravityCluster(skyPlane(ray,lens),detail);
     }
     vec3 ink=mix(vec3(.022,.029,.046),vec3(.034,.044,.071),.50+.50*backdropRay.z);
     vec2 drift=vec2(.078*sin(SkyPhase),.058*sin(2.0*SkyPhase));
-    vec3 banks=galacticBanks(backdropRay,drift,detail);
-    vec3 pockets=ionizedPockets(backdropRay,drift,detail);
-    vec3 sky=(1.0-.995*opaque)*(ink+SkyLight*(banks+pockets));
+    float weather=seeded ? SkyWeather : 1.0;
+    vec3 strata=weather>0.0 ? galacticBanks(backdropRay,drift,detail)+ionizedPockets(backdropRay,drift,detail) : vec3(0.0);
+    vec3 sky=(1.0-.995*opaque)*(ink+SkyLight*weather*strata);
     vec3 lum=1.0-exp(-energy*SkyLight);
     fragColor=vec4(sky+(1.0-sky)*lum,1.0);
 }
