@@ -3,10 +3,10 @@
  var MC=Java.loadClass('net.minecraft.client.Minecraft'), Pos=Java.loadClass('net.minecraft.core.BlockPos'), Hand=Java.loadClass('net.minecraft.world.InteractionHand')
  var V=Java.loadClass('net.minecraft.world.phys.Vec3'),D=Java.loadClass('net.minecraft.core.Direction'),Hit=Java.loadClass('net.minecraft.world.phys.BlockHitResult')
  var Shot=Java.loadClass('net.minecraft.client.Screenshot'),pos=new Pos(5120,166,4096),t=0,last=-999,defer=-100,base=-1,bad=0,badBase=-1,oldAction=''
- var spatial=/*SPATIAL*/false,states=/*SPATIAL_STATES*/false,haveRun=false,haveOff=false,haveIdle=false;
+ var spatial=/*SPATIAL*/false,workspace=/*WORKSPACE*/false,states=/*SPATIAL_STATES*/false,haveRun=false,haveOff=false,haveIdle=false;
  var names=['overview','universe','cluster','orbit','resources','schedule','diagnostics','archive']
  function log(s){console.info('[CHAOS-TERMINAL] '+s)}
- function cap(m,n){Shot.grab(m.gameDirectory,'chaos-terminal-'+n+'.png',m.getMainRenderTarget(),function(){});log('captured '+n);if(spatial&&m.screen&&String(m.screen).indexOf('OrbitalTerminalScreen')>=0){log('FRAME '+n+' '+m.screen.captureState());if(names.indexOf(n)>=0||n=='fullscreen-target'||n=='overview-selected'||n=='unformed-diagnostics'||n=='glass-before'||n=='glass-after'||n.indexOf('state-')==0||n.indexOf('size-')==0||n.indexOf('drawer-')==0||n.indexOf('quality-off')==0||n.indexOf('point-')==0||n=='observation-params'||n.indexOf('menu-')==0||n.indexOf('toast-')==0){try{offscreen(m,n)}catch(e){log('FBO ERROR '+n+' '+e)}}}}
+ function cap(m,n){Shot.grab(m.gameDirectory,'chaos-terminal-'+n+'.png',m.getMainRenderTarget(),function(){});log('captured '+n);if(m.screen&&String(m.screen).indexOf('OrbitalTerminalScreen')>=0){log('FRAME '+n+' '+m.screen.captureState());if(spatial&&(names.indexOf(n)>=0||n=='fullscreen-target'||n=='overview-selected'||n=='unformed-diagnostics'||n=='glass-before'||n=='glass-after'||n.indexOf('state-')==0||n.indexOf('size-')==0||n.indexOf('drawer-')==0||n.indexOf('quality-off')==0||n.indexOf('point-')==0||n=='observation-params'||n.indexOf('menu-')==0||n.indexOf('toast-')==0)){try{offscreen(m,n)}catch(e){log('FBO ERROR '+n+' '+e)}}}}
  // Separate FBO and independent GUI projection, never a crop of the window. Test fixture only.
  function offscreen(m,n){
    var R=Java.loadClass('com.mojang.blaze3d.systems.RenderSystem'),GL=Java.loadClass('org.lwjgl.opengl.GL11'),GL30=Java.loadClass('org.lwjgl.opengl.GL30'),B=Java.loadClass('org.lwjgl.BufferUtils')
@@ -55,9 +55,13 @@
     cap(m,'drawer-'+stage)
  }
  function accessibleAction(m,scr,stage){
-    scr.keyPressed(54,0,0);var ctl=action(scr,'启动演算',false)||action(scr,'停止演算',false);
+    scr.keyPressed(54,0,0);
+    var wasOpen=val(scr,'inspector')=='true';
+    if(!wasOpen)action(scr,'上下文遥测',true);
+    var ctl=action(scr,'启动演算',false)||action(scr,'停止演算',false);
     if(ctl)action(scr,ctl,true)
     requireScene(ctl!=''&&action(scr,'确认变更',false)!=''&&val(scr,'inspector')=='true',stage+'-primary-action-reachable');
+    if(!wasOpen)action(scr,'上下文遥测',true);
     scr.keyPressed(49,0,0); // Navigating clears the armed flag; no control request is submitted by this check.
  }
  function closeRestore(scr,stage){
@@ -94,7 +98,7 @@
     for(var i=0;i<c.size();i++){var item=c.get(i),label=String(item.getMessage().getString());if(/启动演算|停止演算/.test(label)){button=item;break}}
     if(!button){requireScene(false,'native-toast-'+n+'-missing-action');return}
     var safe=a[3]>=32*n&&button.visible!==false&&(button.getX()+button.getWidth()<=a[0]||button.getY()>=a[3])&&(n==5?d[2]==0&&val(scr,'inspector')=='true':d[2]>0&&(d[0]+d[2]<=a[0]||d[1]>=a[3]));
-    var w=val(scr,'work').split(',').map(Number);safe=safe&&w[0]>32&&(w[1]>=a[3]||w[0]+w[2]<=a[0])&&(d[2]==0||w[0]+w[2]<=d[0]);
+    var w=val(scr,'work').split(',').map(Number);safe=safe&&w[0]>=0&&(w[1]>=a[3]||w[0]+w[2]<=a[0])&&(d[2]==0||w[0]+w[2]<=d[0]);
     requireScene(safe,'native-toast-'+n+'-clear action='+button.getX()+','+button.getY()+','+button.getWidth()+' panel='+d.join(',')+' toast='+a.join(','));
     cap(m,'toast-'+n+'-narrow');if(n==5){var x=button.getX()+button.getWidth()/2,y=button.getY()+button.getHeight()/2;
         scr.mouseClicked(x,y,0);scr.mouseReleased(x,y,0);
@@ -189,7 +193,7 @@
    if(m.screen==null&&t>100&&t-defer>24&&t-last>47&&Math.abs(m.player.x-5120)<5&&m.level.getBlockEntity(pos)!=null){use(m);return}
    if(!m.screen||String(m.screen).indexOf('OrbitalTerminalScreen')<0)return;
    var scr=m.screen
-   if(bad){if(badBase<0){badBase=t;scr.keyPressed(55,0,0);log('opened unformed host')};var q=t-badBase;if(q==30)cap(m,'unformed-diagnostics');if(q==45){scr.keyPressed(54,0,0);log('unformed action '+action(scr,'启动',false));cap(m,'unformed-schedule')};if(q==54){scr.onClose();m.stop()};return;}
+   if(bad){if(badBase<0){badBase=t;scr.keyPressed(55,0,0);log('opened unformed host')};var q=t-badBase;if(q==30)cap(m,'unformed-diagnostics');if(q==45){scr.keyPressed(54,0,0);log('unformed action '+action(scr,'启动',false))};if(q==50)cap(m,'unformed-schedule');if(q==54){scr.onClose();m.stop()};return;}
    if(base<0){base=t;console.info('[CHAOS-TERMINAL] SCALED '+m.getWindow().getGuiScale()+' '+m.screen.width+'x'+m.screen.height);log('real UI opened: '+scr)}
    var age=t-base;
    if(states&&age<=14&&age%2==0){var key='boot-'+age;try{offscreen(m,key);log('MOTION '+key+' '+Date.now())}catch(e){log('FBO ERROR '+key+' '+e)}}
@@ -224,6 +228,59 @@
    if(f==353){scr.onClose();last=t;log('world-only final close');return}
    if(f==410)scr.keyPressed(50,0,0)
    if(f==430||f==670)log('WINDOW steady '+(f==430?'start':'end')+' '+Date.now())
+   if(workspace){
+     if(f==68)requireScene(val(scr,'receipt')==(oldAction=='停止演算'?'ack.stop_applied':'ack.start_applied'),'workspace-opposite-receipt');
+     if(f==95)requireScene(val(scr,'receipt')==(oldAction=='停止演算'?'ack.start_applied':'ack.stop_applied'),'workspace-restored-receipt');
+     if(f==132)requireScene(val(scr,'receipt')=='ack.denied','workspace-auth-denial');
+     if(f==505){
+        requireScene(val(scr,'page')=='universe'&&val(scr,'inspector')=='false','workspace-observation-closed-default');
+        action(scr,'上下文遥测',true);
+     }
+     if(f==517){inspectDrag(m,scr,'studio');action(scr,'展开观测参数',true);}
+     if(f==525){
+        requireScene(val(scr,'advanced')=='true'&&val(scr,'focus')=='observationData','workspace-observation-details-focus');
+        cap(m,'workspace-details');scr.keyPressed(256,0,0);
+        requireScene(val(scr,'advanced')=='false'&&val(scr,'inspector')=='true','workspace-escape-only-parameters');
+        scr.keyPressed(256,0,0);requireScene(val(scr,'inspector')=='false'&&val(scr,'focus')=='inspect','workspace-escape-returns-focus');
+     }
+     if(f==530){
+        action(scr,'页面',true);
+        requireScene(val(scr,'modules')=='true'&&val(scr,'navCount')=='8'&&val(scr,'focus')=='page.universe','workspace-temporary-module-picker');
+        action(scr,'运行总览',true);
+        requireScene(val(scr,'modules')=='false'&&val(scr,'page')=='overview'&&val(scr,'primary')=='action'&&!!action(scr,'观测宇宙',false),'workspace-overview-direct-controls');
+        action(scr,'停止演算',true)||action(scr,'启动演算',true);
+        m.setLastInputType(Java.loadClass('net.minecraft.client.InputType').KEYBOARD_TAB);
+     }
+     if(f==535){
+        requireScene(!!action(scr,'确认变更',false)&&val(scr,'focus')=='action','workspace-keyboard-visible-arm');
+        cap(m,'workspace-primary-confirmation');scr.keyPressed(256,0,0);
+     }
+     if(f==538){
+        action(scr,'观测宇宙',true);
+        requireScene(val(scr,'page')=='universe','workspace-observation-direct-click');
+        action(scr,'全屏观测',true);
+     }
+     if(f==543){
+        requireScene(val(scr,'full')=='true'&&val(scr,'navCount')=='0'&&val(scr,'inspector')=='false','workspace-actual-fullscreen');
+        scr.keyPressed(256,0,0);
+        requireScene(val(scr,'full')=='false'&&val(scr,'navCount')=='0'&&val(scr,'focus')=='full','workspace-fullscreen-return-focus');
+     }
+     if(f==548){
+        action(scr,'页面',true);scr.keyPressed(256,0,0);
+        requireScene(val(scr,'modules')=='false'&&val(scr,'focus')=='modules'&&val(scr,'page')=='universe','workspace-escape-only-module-picker');
+     }
+     if(f==558)toastBurst(m,5);
+     if(f==575){
+        var at=val(scr,'toast').split(',').map(Number),orig=val(scr,'camera');
+        var safe=at[3]>=160&&scr.mouseClicked(at[0]+3,12,0)&&scr.mouseScrolled(at[0]+3,12,-2)&&val(scr,'camera')==orig;
+        requireScene(safe,'workspace-five-native-toasts-honor-input');cap(m,'workspace-native-toast');
+     }
+     if(f==578)action(scr,'页面',true);
+     if(f==584){
+        requireScene(val(scr,'navCount')=='8'&&val(scr,'modules')=='true','workspace-modules-native-draw');
+        cap(m,'workspace-module-picker');scr.keyPressed(256,0,0);
+     }
+   }
    if(spatial){
      if(f==235){fullOrigDrawer=val(scr,'inspector')=='true';action(scr,'全屏观测',true);}
      if(f==237&&val(scr,'inspector')!='true')action(scr,'上下文遥测',true);
@@ -259,17 +316,17 @@
      if(f==723)closeRestore(scr,'primary')
      if(f==730)scr.keyPressed(49,0,0)
      if(f==731){
-        requireScene(val(scr,'primary')=='diagnosticDetail'&&val(scr,'commandY')==val(scr,'dockY')&&val(scr,'navCount')=='8'&&val(scr,'visibleTools')=='0','r6-single-primary-no-duplicate-navigation');
+        requireScene(val(scr,'primary')=='action'&&val(scr,'commandY')==val(scr,'dockY')&&val(scr,'navCount')=='0'&&val(scr,'visibleTools')=='0','r6-single-primary-no-duplicate-navigation');
         action(scr,'更多工具',true);
-        requireScene(val(scr,'menu')=='true'&&val(scr,'visibleTools')=='3'&&val(scr,'focus')=='resetModel','r6-real-utility-menu-open');
-        var beforeKey=val(scr,'camera');scr.keyPressed(258,0,0);var tabbed=val(scr,'focus')=='partFocus';
-        scr.keyPressed(263,0,0);var arrow=val(scr,'focus')=='resetModel';scr.keyPressed(256,0,0);
+        requireScene(val(scr,'menu')=='true'&&val(scr,'visibleTools')=='4'&&val(scr,'focus')=='diagnosticDetail','r6-real-utility-menu-open');
+        var beforeKey=val(scr,'camera');scr.keyPressed(258,0,0);var tabbed=val(scr,'focus')=='resetModel';
+        scr.keyPressed(263,0,0);var arrow=val(scr,'focus')=='diagnosticDetail';scr.keyPressed(256,0,0);
         requireScene(tabbed&&arrow&&val(scr,'focus')=='moreTools'&&val(scr,'menu')=='false'&&beforeKey==val(scr,'camera'),'r6-keyboard-trapped-escape-restores');
         action(scr,'更多工具',true);
      }
      if(f==732)cap(m,'menu-overview');
      if(f==733){
-        scr.keyPressed(257,0,0);
+        scr.keyPressed(258,0,0);scr.keyPressed(257,0,0);
         requireScene(val(scr,'menu')=='false'&&val(scr,'visibleTools')=='0'&&val(scr,'focus')=='moreTools','r6-native-tool-invoked-and-focus-restored');
      }
      if(f==736){action(scr,'更多工具',true);action(scr,'复位视角',true);requireScene(val(scr,'menu')=='false'&&val(scr,'focus')=='moreTools','r6-native-mouse-utility');}
@@ -335,9 +392,10 @@
       if(f==1365)toastBurst(m,2);if(f==1377)checkToast(m,scr,2);
       if(f==1379)toastBurst(m,1);if(f==1390)checkToast(m,scr,3);
       if(f==1392)toastBurst(m,2);if(f==1403)checkToast(m,scr,5);
+      if(f==1405&&val(scr,'page')=='overview'&&val(scr,'inspector')!='true')action(scr,'上下文遥测',true);
       if(f>=1407&&f<1421&&!checkedFiveScene&&val(scr,'page')=='overview'){
           var ts=val(scr,'toast').split(',').map(Number),v=val(scr,'scene').split(',').map(Number),panel=val(scr,'drawer').split(',').map(Number);
-          if(ts[3]>=160&&v.length==4){requireScene(v[2]>=100&&v[3]>=60&&v[0]>=35&&v[0]+v[2]<=ts[0]&&panel[2]==0,'five-toast-model-and-nav-clear '+v.join(','));
+          if(ts[3]>=160&&v.length==4){requireScene(v[2]>=100&&v[3]>=60&&v[0]>=0&&v[0]+v[2]<=ts[0]&&panel[2]==0,'five-toast-model-and-nav-clear '+v.join(','));
               cap(m,'toast-5-narrow-overview');checkedFiveScene=true}
       }
       if(f==1408)action(scr,'更多工具',true);

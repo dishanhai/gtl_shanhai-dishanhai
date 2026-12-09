@@ -8,10 +8,12 @@ import com.dishanhai.gt_shanhai.network.OrbitalTerminalPacket.Result;
 final class TerminalControl {
     private record Intent(Action target,long revision) {}
     private Intent confirming;
+    private Action submitted;
     private long sequence,pending,deadline;
     String outcome="";
     boolean armed(){return confirming!=null;}
     boolean pending(){return pending!=0;}
+    String receiptKey(){return "ack."+("applied".equals(outcome)?submitted==Action.STOP?"stop_applied":"start_applied":outcome);}
     boolean matches(long id){return pending()&&id==pending;}
     void disarm(){confirming=null;}
     void arm(boolean enabled,long revision){if(!pending())confirming=new Intent(enabled?Action.STOP:Action.START,revision);}
@@ -22,8 +24,8 @@ final class TerminalControl {
     }
     Request submit(long session,long now){
         if(!armed()||pending())return null;
-        var intent=confirming;confirming=null;pending=++sequence;deadline=now+5000;outcome="pending";
-        return new Request(session,intent.target(),pending,intent.revision());
+        var intent=confirming;confirming=null;submitted=intent.target();pending=++sequence;deadline=now+5000;outcome="pending";
+        return new Request(session,submitted,pending,intent.revision());
     }
     void receipt(long id,Result result){
         if(!pending()||id!=pending||result==Result.NONE)return;

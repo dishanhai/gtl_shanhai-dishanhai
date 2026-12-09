@@ -1,70 +1,61 @@
 package com.dishanhai.gt_shanhai.client.gui.chaos;
 
-/** Interactive frame geometry. Narrow windows trade the inspector for an explicit drawer. */
-public record TerminalLayout(int width,int height,int nav,int side,int top,int bottom,int content,int right) {
-    public static TerminalLayout of(int w,int h,boolean compact,boolean full){
-        return of(w,h,compact,full,false);
+/** Shared input and paint geometry. Only currently visible Toasts and the optional inspector reserve space. */
+record TerminalLayout(int width,int height,int pad,int headRight,int top,int bottom,boolean full) {
+    static TerminalLayout of(int width,int height,boolean full,SceneRect toast) {
+        int pad=width>=535?12:7,edge=toast.h()>0?Math.min(width-pad,toast.x()-pad):width-pad;
+        return new TerminalLayout(width,height,pad,edge,full?3:pad+31,height-29,full);
     }
-    public static TerminalLayout of(int w,int h,boolean compact,boolean full,boolean hideWideInspector){
-        int nav=full?0:!compact&&w>=535?95:!compact&&w>=300?39:27;
-        int side=!full&&!hideWideInspector&&w>=590?Math.min(168,(w-38)/5):0;
-        int pad=w>=535?9:5;
-        return new TerminalLayout(w,h,nav,side,h<210?32:39,h-(h<210?27:32),
-                full?0:nav+2*pad,full?w:w-side-(side==0?pad:pad*2));
+    int content(){return full?0:pad;}
+    int right(){return full?width:width-pad;}
+    int dockY(){return bottom+4;}
+    SceneRect modulePicker(SceneRect toast){
+        int y=top+4,edge=rightAt(y,toast),w=Math.min(250,Math.max(1,edge-pad));
+        return new SceneRect(pad,y,w,Math.min(112,bottom-y-4));
     }
-    /** Vanilla ToastComponent measures its own default toast at 160 GUI pixels. */
-    public int identityWidth(){return Math.max(0,width-2*pad()-160);}
-    public record SceneRect(int x,int y,int w,int h){
-        public float clipCenterX(int screenWidth){return (2*x+w)/(float)screenWidth-1;}
-        public boolean contains(double px,double py){return px>=x&&py>=y&&px<x+w&&py<y+h;}
+    SceneRect moduleSlot(SceneRect menu,int index){
+        int row=(menu.h()-10)/4,cell=(menu.w()-10)/2;
+        return new SceneRect(menu.x()+5+index%2*cell,menu.y()+5+index/2*row,cell-2,row-2);
     }
-    public SceneRect workspace(int controlsBottom,SceneRect drawer,SceneRect toast){
-        int edge=right;
-        if(toast.h>controlsBottom)edge=Math.min(edge,toast.x-pad());
-        if(drawer.w>0 && drawer.h>0)edge=Math.min(edge,drawer.x-3);
-        return new SceneRect(content,controlsBottom,Math.max(1,edge-content),Math.max(1,bottom-controlsBottom));
+    record SceneRect(int x,int y,int w,int h) {
+        float clipCenterX(int screenWidth){return (2*x+w)/(float)screenWidth-1;}
+        boolean contains(double px,double py){return px>=x&&py>=y&&px<x+w&&py<y+h;}
     }
-    /** The displayed viewport, projection and hit test use the actual unobscured work rectangle. */
-    public SceneRect structureRect(SceneRect work,boolean overview){
-        int dx=3,dy=overview?19:3;
-        return new SceneRect(work.x+dx,work.y+dy,Math.max(1,work.w-2*dx),Math.max(1,work.h-dy-16));
+    private int rightAt(int y,SceneRect toast){return toast.h()>y?Math.min(right(),toast.x()-pad):right();}
+    SceneRect workspace(int y,SceneRect drawer,SceneRect toast) {
+        int edge=rightAt(y,toast),left=content();
+        if(drawer.h()>0)edge=Math.min(edge,drawer.x()-8);
+        return new SceneRect(left,y,Math.max(1,edge-left),Math.max(1,bottom-y));
     }
-    public int drawerY(boolean overlay,int actionBottom){return overlay?Math.max(navY(),actionBottom+3):navY();}
-    public int actionRoom(int y,SceneRect toast){
-        return toast.h>y?Math.max(0,Math.min(right,toast.x-pad())-content):innerWidth();
+    SceneRect structureRect(SceneRect work,boolean overview) {
+        int header=overview?37:2,footer=overview&&work.h()>=112?40:15;
+        int breathing=overview&&work.w()>515?work.w()/12:0;
+        return new SceneRect(work.x()+2,work.y()+header,Math.max(1,work.w()-4-breathing),Math.max(1,work.h()-header-footer));
     }
-    public SceneRect inspector(int naturalWidth,int actionBottom,boolean overlay,SceneRect toast){
-        int x=width-pad()-naturalWidth,w=naturalWidth,top=drawerY(overlay,actionBottom);
-        if(toast.h>top&&x+w>toast.x){
-            top=toast.h+3;
-            // Never move the drawer onto the rail, scene or primary action. Keep the user's
-            // open preference: this is temporary occlusion by the real vanilla Toast stack.
-            if(bottom-top<56)return new SceneRect(0,0,0,0);
-        }
-        return new SceneRect(x,top,w,Math.max(0,bottom-top));
+    SceneRect inspector(int naturalWidth,int naturalHeight,int controlsBottom,SceneRect toast) {
+        int x=width-pad-naturalWidth,top=Math.max(controlsBottom,toast.h()>controlsBottom?toast.h()+4:controlsBottom);
+        int h=Math.min(naturalHeight,bottom-top-4);
+        return h<59?TerminalToastArea.EMPTY:new SceneRect(x,top,naturalWidth,h);
     }
-    public record CommandBand(int x,int width,int primary,int more,int detail) {}
-    public CommandBand commands(int title,boolean hasTools,int detailLabel,SceneRect toast){
-        int available=(toast.h>dockY()?toast.x:width)-2*pad(),gaps=hasTools?6:3;
-        int detail=Math.clamp(detailLabel+24,46,76),more=hasTools?58:0;
-        if(available<78+detail+more+gaps){detail=Math.min(detail,Math.max(24,available/4));if(hasTools)more=Math.min(more,Math.max(21,available/4));}
-        int primary=Math.min(Math.clamp(title+30,78,133),available-detail-more-gaps);
-        int total=primary+more+detail+gaps;
-        return new CommandBand(pad()+(available-total)/2,total,primary,more,detail);
+    record CommandBand(int x,int width,int primary,int direct,int more,int detail) {}
+    CommandBand commands(int mainLabel,int directLabel,boolean tools,int detailLabel,SceneRect toast) {
+        int available=Math.max(1,rightAt(dockY(),toast)-pad);
+        int more=tools?48:0,detail=Math.clamp(detailLabel+23,45,73),primary=Math.clamp(mainLabel+30,68,150);
+        int direct=directLabel==0?0:Math.clamp(directLabel+31,57,145);
+        int gaps=tools?8:4;
+        if(available<primary+more+detail+gaps){more=tools?20:0;detail=20;}
+        primary=Math.min(primary,Math.max(1,available-more-detail-gaps));
+        if(available<primary+direct+more+detail+gaps+4)direct=0;
+        int total=primary+direct+more+detail+gaps+(direct==0?0:4);
+        return new CommandBand(pad+Math.max(0,(available-total)/2),total,primary,direct,more,detail);
     }
-    public SceneRect palette(int count,SceneRect toast){
-        if(count==0)return new SceneRect(0,0,0,0);
-        int left=nav==0?pad():content,minRight=width-pad(),w=Math.min(200,minRight-left);
-        int cols=w<154?1:2,h=8+19*((count+cols-1)/cols),y=bottom-h-2;
-        if(toast.h>y){minRight=Math.min(minRight,toast.x-pad());w=Math.min(w,Math.max(1,minRight-left));
-            cols=w<154?1:2;h=8+19*((count+cols-1)/cols);y=bottom-h-2;}
-        return new SceneRect(Math.max(left,Math.min((width-w)/2,minRight-w)),y,w,h);
+    int paletteColumns(int w){return height<200&&w>=91?3:w<151?1:2;}
+    SceneRect palette(int count,SceneRect toast){
+        if(count==0)return TerminalToastArea.EMPTY;
+        int y=bottom-8-19*count-3;
+        int right=rightAt(y,toast),x=pad,w=Math.min(202,Math.max(1,right-x));
+        int cols=paletteColumns(w),h=8+19*((count+cols-1)/cols);
+        // Width being conservative permits the entire menu to remain valid if a tall Toast is visible.
+        return new SceneRect(Math.max(x,Math.min((width-w)/2,right-w)),bottom-h-3,w,h);
     }
-    public int innerWidth(){return Math.max(1,right-content);}
-    public boolean shortNav(){return nav<60;}
-    public int pad(){return width>=535?9:5;}
-    public int dockY(){return bottom+3;}
-    public int navY(){return top+4;}
-    public int navStep(){return Math.clamp((bottom-navY()-6)/9,8,21);}
-    public int navHeight(){return navStep()*9+4;}
 }

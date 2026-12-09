@@ -2,13 +2,12 @@ package com.dishanhai.gt_shanhai.client.gui.chaos;
 
 import com.dishanhai.sh_better_ui.client.api.ShBetterUiApi;
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
-import com.dishanhai.sh_better_ui.theme.token.ThemeTokens;
 import net.minecraft.client.gui.GuiGraphics;
 
 final class TerminalStyle {
-    static final int SPACE=0xff0a141a,SHELL=0xff13232c,PANEL=0xe014252c,LINE=0x476e8992,
-            TEXT=0xffedf5f3,MUTED=0xffadbec5,ACCENT=0xff86dfd0,OK=0xff9bd9ae,WARN=0xffffc577,FAIL=0xffff9391;
-    static final int ROW=18, GAP=6;
+    static final int LINE=0x59798499;
+    static final int TEXT=0xfff2f5fb,MUTED=0xffa9b6c8,ACCENT=0xffdce7f6,OK=0xffc8d8e6,WARN=0xffffc680,FAIL=0xffffa099;
+    static final int HOVER=0xaa39465b,SELECT=0x94424f63;
     final boolean reduced,low,highContrast;
     final int accent;
     TerminalStyle(){
@@ -16,7 +15,7 @@ final class TerminalStyle {
         var preferences=UiPreferences.configured().withTheme(scope);
         highContrast=preferences.highContrast();
         reduced=preferences.reducedMotion();low=scope.preferences().lowPerformance();
-        accent=ShBetterUiApi.motion().lerpColor(ACCENT,scope.resolve(ThemeTokens.ACCENT).argb(),.08f);
+        accent=ACCENT;
     }
     static int status(String state){
         return switch(state){

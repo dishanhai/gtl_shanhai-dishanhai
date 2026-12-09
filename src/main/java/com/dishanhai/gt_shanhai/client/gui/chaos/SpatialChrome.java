@@ -23,7 +23,7 @@ final class SpatialChrome implements AutoCloseable {
         final float t=reduced?0:(age%3600000)/1000f;
         Runnable scene=()->{
             ObservatorySky.drawAstral(g,0,0,w,h,AstralScene.OBSERVATORY,low?0:1,t*.22f,0,0,.56f);
-            g.fillGradient(0,0,w,h,0x6518272f,0x31101e26);g.flush();
+            g.fillGradient(0,0,w,h,0x4818202e,0x320a1220);g.flush();
             renderSubject.run();
         };
         // One scaled sharp texture in economy mode; zero blur pyramids. Input forces refresh.
@@ -34,16 +34,24 @@ final class SpatialChrome implements AutoCloseable {
     }
     void panel(GuiGraphics g,int x,int y,int w,int h,boolean dense){
         if(w<1||h<1)return;
-        if(simple)RoundedCorners.draw(g,x,y,w,h,4,.7f,0x5276959a,dense?0xf015262d:0xe315282e);
+        if(simple)RoundedCorners.draw(g,x,y,w,h,5,.65f,0x63778699,dense?0xed192333:0xd0182130);
         else{
             glass.panel(g,x,y,w,h,dense?StellarSceneGlass.Material.NAVIGATION_GLASS:StellarSceneGlass.Material.FLOATING_GLASS,.06f);
-            RoundedCorners.draw(g,x,y,w,h,4,0f,0,0x5413262d);
+            RoundedCorners.draw(g,x,y,w,h,5,0f,0,dense?0x871a2434:0x541b2534);
         }
+    }
+    /** A brighter glass face and silver rim mark the primary command without a colored fill. */
+    void command(GuiGraphics g,int x,int y,int w,int h,boolean active,boolean hover,boolean armed){
+        if(active)panel(g,x,y,w,h,true);
+        int edge=!active?0x4577879b:armed?0xdda47a58:hover?0xffb9cce4:0xbab6c7dd;
+        int face=!active?0x50222d3d:armed?0x80504238:hover?0x8d7b8da6:0x746c7b91;
+        RoundedCorners.draw(g,x,y,w,h,4,.75f,edge,face);
+        if(active&&w>=24)g.fill(x+5,y+1,x+w-5,y+2,armed?0xaab58b62:0x87d7e1ee);
     }
     static String pageMesh(String name){return ROOT+"chaos_terminal/"+name+".svg";}
     static void pageIcon(GuiGraphics g,String name,int x,int y,int size,int color){
         boolean atlas=TerminalIcons.drawIfPresent(g,"chaos/"+name,x,y,size,color);
-        if(TRACE&&name.equals("overview")&&size>=9)navPath=atlas?"coverage":"mesh";
+        if(TRACE&&name.equals("identity")&&size>=9)navPath=atlas?"coverage":"mesh";
         if(atlas)return;
         StarLifterTerminalGlyphs.drawResource(g,pageMesh(name),x,y,size,size,color,0);
     }

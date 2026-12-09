@@ -44,7 +44,8 @@ public final class OrbitalTerminalScreen extends Screen {
     private TerminalLayout.SceneRect modelRect,workRect,drawerRect=TerminalToastArea.EMPTY;
     private String markerMode="none";private int markerExtent;
     private final Vector4f marker=new Vector4f();
-    private Boolean requestedInspector;
+    private final boolean[] inspectors=new boolean[Page.values().length];
+    private boolean fullscreenInspector;
     private boolean raw,volume=true,isolate,observationData;
     private String cachedFaultJson;
     private Component cachedFaultMessage;
@@ -54,19 +55,20 @@ public final class OrbitalTerminalScreen extends Screen {
     private int detailWidth=-1;
     private List<net.minecraft.util.FormattedCharSequence> detailLines=List.of();
     private int sideScroll,sideLimit;
+    private final int[] inspectorScroll=new int[Page.values().length];
     private TerminalLayout.SceneRect toast=TerminalToastArea.EMPTY;
-    private boolean pointerDispatch,extraTools;
+    private boolean pointerDispatch,extraTools,modulePicker;
     private TerminalLayout.CommandBand commands;
-    private TerminalLayout.SceneRect palette=TerminalToastArea.EMPTY;
+    private TerminalLayout.SceneRect palette=TerminalToastArea.EMPTY,moduleRect=TerminalToastArea.EMPTY;
     private String primaryId;
     private net.minecraft.client.gui.components.events.GuiEventListener focusAfterClick;
-    private String focusAfterResize,rememberedFocus;private long drawerChanged;private float drawerFrom=1,drawerTo=1;
+    private String focusAfterResize;private long drawerChanged;private float drawerFrom=1,drawerTo=1;
     private int inspectX,inspectY,inspectW,inspectH,archiveSection;
     private final int[] chapterScroll=new int[4];
     private long alertAt;private Component notice;private int noticeColor;private String seenOutcome="";
     private TerminalTelemetry.Link seenLink;private Long seenFault;
     private long seed, lastRequest, transition,opened=Util.getMillis();
-    private boolean compact,full,low,reduced,flat,stopped;
+    private boolean full,low,reduced,flat,stopped;
     private int group, layer, part,frameX,frameY,frameW,frameH,mapX,mapY,mapW,mapH,bodyTop,maxScroll;
     private int interval=20;
     private double drag; private boolean dragging; private int cachedFilter=Integer.MIN_VALUE;
@@ -111,7 +113,7 @@ public final class OrbitalTerminalScreen extends Screen {
     }
     private final class Tab extends AbstractButton {
         final Runnable action;final boolean nav;final int idx;
-        Tab(int x,int y,int w,int h,Component c,Runnable r,boolean n,int index){super(x,y,w,h,c);action=r;nav=n;idx=index; if((n&&layout.shortNav())||font.width(c)>w-8)setTooltip(Tooltip.create(c));}
+        Tab(int x,int y,int w,int h,Component c,Runnable r,boolean n,int index){super(x,y,w,h,c);action=r;nav=n;idx=index; if(n||font.width(c)>w-12)setTooltip(Tooltip.create(c));}
         public void onPress(){
             if(!nav&&controls.get("action")!=this)StarLifterTerminalSounds.ADJUST.play();
             if(secondary)extraTools=false;
@@ -119,136 +121,196 @@ public final class OrbitalTerminalScreen extends Screen {
             if(secondary)rebuild("moreTools");
         }
         protected void updateWidgetNarration(NarrationElementOutput n){defaultButtonNarrationText(n);}
-        private SpatialChrome.Glyph glyph;private Component caption;private boolean primary,secondary;
+        private SpatialChrome.Glyph glyph;private Component caption;private boolean primary,secondary,direct;
         protected void renderWidget(GuiGraphics g,int mx,int my,float dt){
-            boolean selected=nav&&page.ordinal()==idx,hover=isHoveredOrFocused();int x=getX(),y=getY(),fg=active?TEXT:0xff8c9aa4;
-            if(nav){
-                if(selected){g.fill(x,y+1,x+width,y+height-1,0xff163739);g.fill(x,y+4,x+2,y+height-4,ACCENT);}
-                else if(hover)g.fill(x,y+1,x+width,y+height-1,0xff22343d);
-                int sz=layout.nav()<45?9:13;
-                if(layout.nav()>30)SpatialChrome.pageIcon(g,key(Page.values()[idx]),x+4,y+(height-sz)/2,sz,selected?ACCENT:MUTED);
-                Component name=layout.shortNav()?tr("r6.nav."+key(Page.values()[idx])):getMessage();
-                int dx=layout.nav()<=30?3:layout.shortNav()?15:22;
-                label(g,name,x+dx,y+(height-8)/2,width-dx-1,selected?ACCENT:TEXT);
+            boolean selected=nav&&page.ordinal()==idx,hover=isHoveredOrFocused();
+            int x=getX(),y=getY(),fg=active?TEXT:0xff8999b0;
+            if(this==controls.get("modules")){
+                if(hover||modulePicker)chrome.panel(g,x,y,width,height,true);
+                SpatialChrome.pageIcon(g,"identity",x+6,y+6,15,theme.accent);
+                var brand=tr("r6.brand").copy().withStyle(net.minecraft.ChatFormatting.BOLD);
+                var group=tr("r6.group");int room=width-49;
+                label(g,brand,x+28,y+5,room,TEXT);
+                int off=font.width(brand)+8;
+                if(off+font.width(group)<room)label(g,group,x+28+off,y+5,room-off,MUTED);
+                int nameY=y+17,color=!reduced&&Util.getMillis()-transition<170?TEXT:MUTED;
+                label(g,tr("page."+key(page)),x+28,nameY,room,color);
+                int mid=x+width-12,cy=y+15,sign=modulePicker?-1:1;
+                line(g,mid-3,cy-sign,mid,cy+2*sign,theme.accent);line(g,mid,cy+2*sign,mid+3,cy-sign,theme.accent);
+            }else if(nav){
+                if(selected||hover)g.fill(x,y,x+width,y+height,selected?SELECT:HOVER);
+                if(selected)g.fill(x+3,y+height-1,x+width-3,y+height,theme.accent);
+                boolean text=width>=43;int sz=12,dx=text?6:(width-sz)/2;
+                SpatialChrome.pageIcon(g,key(Page.values()[idx]),x+dx,y+(height-sz)/2,sz,selected?theme.accent:MUTED);
+                if(text){
+                    var name=font.width(getMessage())<=width-25?getMessage():tr("r6.nav."+key(Page.values()[idx]));
+                    label(g,name,x+23,y+(height-8)/2,width-25,selected?TEXT:MUTED);
+                }
             }else{
                 if(primary){
-                    int fill=!active?0xff29383d:this==controls.get("action")&&control.armed()?WARN:hover?0xffb6f5e9:ACCENT;
-                    g.fill(x,y,x+width,y+height,fill);fg=active?0xff09282b:0xffabb7bc;
-                }else if(hover){g.fill(x,y+1,x+width,y+height-1,0xff2a4248);fg=ACCENT;}
-                else if(secondary){g.fill(x,y+1,x+width,y+height-1,0xff23353e);}
-                int dx=5;
-                if(glyph!=null&&width>=44){int sz=11;SpatialChrome.toolIcon(g,glyph,x+5,y+(height-sz)/2,sz,fg);dx=20;}
-                label(g,caption!=null?caption:getMessage(),x+dx,y+(height-8)/2,width-dx-2,fg);
+                    boolean armed=this==controls.get("action")&&control.armed();
+                    chrome.command(g,x,y,width,height,active,hover,armed);
+                    fg=!active?0xff94a1b4:armed?WARN:TEXT;
+                }else if(direct||hover||secondary){
+                    g.fill(x,y,x+width,y+height,hover?HOVER:SELECT);fg=active?(direct||hover?TEXT:MUTED):fg;
+                }else if(active)fg=MUTED;
+                if(glyph!=null&&width<39){
+                    SpatialChrome.toolIcon(g,glyph,x+(width-11)/2,y+(height-11)/2,11,fg);
+                }else{
+                    int dx=6;
+                    if(glyph!=null){SpatialChrome.toolIcon(g,glyph,x+6,y+(height-11)/2,11,fg);dx=22;}
+                    var text=caption!=null?caption:getMessage();
+                    label(g,primary?text.copy().withStyle(net.minecraft.ChatFormatting.BOLD):text,x+dx,y+(height-8)/2,width-dx-4,fg);
+                }
             }
-            if(isFocused())g.renderOutline(x,y,width,height,primary?0xfff0fffb:ACCENT);
+            if(pointerKeyboardFocus()==this)g.renderOutline(x,y,width,height,primary?0xfff8fbff:theme.accent);
         }
+    }
+    private net.minecraft.client.gui.components.events.GuiEventListener pointerKeyboardFocus(){
+        return minecraft!=null&&minecraft.getLastInputType().isKeyboard()?getFocused():null;
     }
     private Tab button(String id,int x,int y,int w,Component text,Runnable run){
-        var b=addRenderableWidget(new Tab(x,y,Math.max(15,w),17,text,run,false,-1));controls.put(id,b);return b;
+        var b=addRenderableWidget(new Tab(x,y,Math.max(1,w),18,text,run,false,-1));controls.put(id,b);return b;
     }
+    private Tab actionButton(String id,Component text,Runnable run){return button(id,0,0,1,text,run);}
     private void rebuild(String focus){
-        clearWidgets();tabs.clear();controls.clear();menuItems.clear();layout=TerminalLayout.of(width,height,compact,full,!inspectorVisible()&&width>=590);
+        clearWidgets();tabs.clear();controls.clear();menuItems.clear();layout=TerminalLayout.of(width,height,full,toast);
         chrome.dirty();
-        int pad=layout.pad();
+        moduleRect=modulePicker?layout.modulePicker(toast):TerminalToastArea.EMPTY;
         if(!full){
-            int spacing=layout.navStep(),start=layout.navY();
-            for(Page p:Page.values()){
-                int i=p.ordinal();
-                var t=addRenderableWidget(new Tab(pad+2,start+2+i*spacing,layout.nav()-4,spacing-1,tr("page."+key(p)),()->select(p),true,i));tabs.add(t);
+            int textWidth=Math.max(font.width(tr("r6.brand").copy().withStyle(net.minecraft.ChatFormatting.BOLD))+8+font.width(tr("r6.group")),
+                    font.width(tr("page."+key(page))));
+            int x=layout.pad()-3,y=layout.pad()-3,w=Math.min(textWidth+51,Math.max(36,layout.headRight()-x));
+            var choose=addRenderableWidget(new Tab(x,y,w,29,tr("r7.modules"),this::toggleModules,false,-1));
+            controls.put("modules",choose);choose.setTooltip(Tooltip.create(tr("r7.choosePage",tr("page."+key(page)))));
+            if(modulePicker)for(Page p:Page.values()){
+                int i=p.ordinal();var slot=layout.moduleSlot(moduleRect,i);
+                var t=addRenderableWidget(new Tab(slot.x(),slot.y(),slot.w(),slot.h(),tr("page."+key(p)),()->select(p),true,i));tabs.add(t);
             }
-            var toggle=button("nav",pad+2,start+2+spacing*8,layout.nav()-4,tr(compact?"expand":"collapse"),()->{compact=!compact;rebuild("nav");});
-            toggle.glyph=layout.shortNav()?null:SpatialChrome.Glyph.DETAILS;toggle.caption=tr(compact?"r6.expand":"r6.collapse");toggle.setTooltip(Tooltip.create(toggle.getMessage()));
         }
-        int cx=layout.content(), y=layout.top()+22;int space=layout.innerWidth();
-        if(full)y=layout.top()+3;
-        int n=switch(page){case OVERVIEW->4;case UNIVERSE->5;case ORBIT->5;case CLUSTER->3;case ARCHIVE->5;case SCHEDULE->1;case DIAGNOSTICS->1;default->0;};
-        int w=n>0?Math.min(88,(space-3*(n-1))/n):0;
         switch(page){
             case OVERVIEW->{
-                button("diagnosticDetail",cx,y,w,tr("spatial.conditionsAction"),()->select(Page.DIAGNOSTICS));
-                button("resetModel",cx+w+3,y,w,tr("spatial.fit"),()->{if(structure!=null){structure.reset();invalidateScene();}});
-                button("partFocus",cx+2*(w+3),y,w,tr("nextPart"),()->{if(structure!=null)nextStructure();});
-                button("raw",cx+3*(w+3),y,w,tr(raw?"spatial.closeData":"spatial.raw"),()->{raw=!raw;rebuild("raw");});
+                actionButton("action",machineButtonLabel(),this::changeMachine);
+                actionButton("observe",tr("r7.observe"),()->select(Page.UNIVERSE));
+                actionButton("diagnosticDetail",tr("spatial.conditionsAction"),()->select(Page.DIAGNOSTICS));
+                actionButton("resetModel",tr("spatial.fit"),()->{if(structure!=null){structure.reset();invalidateScene();}});
+                actionButton("partFocus",tr("nextPart"),()->{if(structure!=null)nextStructure();});
+                actionButton("raw",tr(raw?"spatial.closeData":"spatial.raw"),()->{raw=!raw;rebuild("raw");});
             }
             case UNIVERSE->{
-                var moreData=button("observationData",0,0,32,tr(observationData?"r63.hideParams":"r63.showParams"),()->setObservationData(!observationData));
+                var moreData=actionButton("observationData",tr(observationData?"r63.hideParams":"r63.showParams"),()->setObservationData(!observationData));
                 moreData.visible=false;
-                button("resetCamera",cx+(w+3)*4,y,w,tr("spatial.fit"),()->{if(viewport!=null){viewport.reset();invalidateScene();}});
-                button("full",cx,y,w,tr(full?"restore":"fullscreen"),()->{full=!full;rebuild("full");});
-                button("core",cx+w+3,y,w,tr("lockCore"),()->{if(viewport!=null){viewport.lock(-1);SpatialAudio.SAMPLE.play();}});
-                button("object",cx+(w+3)*2,y,w,tr("nextObject"),()->{if(viewport!=null&&viewport.count()>0)viewport.lock(Math.floorMod(viewport.selection()+1,viewport.count()));});
-                button("quality",cx+(w+3)*3,y,w,tr(low?"qualityLow":"qualityStd"),()->{low=!low;rebuild("quality");});
+                actionButton("resetCamera",tr("spatial.fit"),()->{if(viewport!=null){viewport.reset();invalidateScene();}});
+                actionButton("full",tr(full?"restore":"fullscreen"),this::toggleFull);
+                actionButton("core",tr("lockCore"),()->{if(viewport!=null){viewport.lock(-1);SpatialAudio.SAMPLE.play();}});
+                actionButton("object",tr("nextObject"),()->{if(viewport!=null&&viewport.count()>0)viewport.lock(Math.floorMod(viewport.selection()+1,viewport.count()));});
+                actionButton("quality",tr(low?"qualityLow":"qualityStd"),()->{low=!low;rebuild("quality");});
             }
             case CLUSTER,ORBIT->{
                 if(page==Page.ORBIT){
-                    button("geometry",cx+3*(w+3),y,w,tr(isVolume()?"spatial.map":"spatial.volume"),()->{volume=!volume;dragging=false;rebuild("geometry");invalidateScene();});
-                    var iso=button("isolate",cx+4*(w+3),y,w,tr(isolate?"spatial.allParts":"spatial.isolate"),()->{isolate=!isolate;rebuild("isolate");invalidateScene();});iso.active=isVolume();controls.get("geometry").active=previewEnabled();
+                    actionButton("geometry",tr(isVolume()?"spatial.map":"spatial.volume"),()->{volume=!volume;dragging=false;rebuild("geometry");invalidateScene();});
+                    var iso=actionButton("isolate",tr(isolate?"spatial.allParts":"spatial.isolate"),()->{isolate=!isolate;rebuild("isolate");invalidateScene();});iso.active=isVolume();controls.get("geometry").active=previewEnabled();
                 }
-                button("filter",cx,y,w,tr("filter",tr("group."+GROUPS[group])),()->{do {group=(group+1)%GROUPS.length;} while(page==Page.CLUSTER && !(group==0||group==1||group==4||group==5));part=0;selectedId=null;scroll[page.ordinal()]=0;rebuild("filter");});
-                button("layer",cx+w+3,y,w,tr("slice."+layer),()->{layer=(layer+1)%3;part=0;selectedId=null;if(page==Page.ORBIT&&isVolume()&&structure!=null)structure.sectionView(layer);rebuild("layer");invalidateScene();});
-                button("object",cx+(w+3)*2,y,w,tr("nextPart"),()->{if(!visibleParts.isEmpty()){part=(part+1)%visibleParts.size();selectedId=visibleParts.get(part).id();scroll[page.ordinal()]=0;if(isVolume()&&page==Page.ORBIT)focusPart();}});
+                actionButton("filter",tr("filter",tr("group."+GROUPS[group])),()->{do {group=(group+1)%GROUPS.length;} while(page==Page.CLUSTER && !(group==0||group==1||group==4||group==5));part=0;selectedId=null;scroll[page.ordinal()]=0;rebuild("filter");});
+                actionButton("layer",tr("slice."+layer),()->{layer=(layer+1)%3;part=0;selectedId=null;if(page==Page.ORBIT&&isVolume()&&structure!=null)structure.sectionView(layer);rebuild("layer");invalidateScene();});
+                actionButton("object",tr("nextPart"),()->{if(!visibleParts.isEmpty()){part=(part+1)%visibleParts.size();selectedId=visibleParts.get(part).id();scroll[page.ordinal()]=0;if(isVolume()&&page==Page.ORBIT)focusPart();}});
             }
-            case RESOURCES->button("supplyConditions",cx,y,90,tr("r6.supplyConditions"),()->select(Page.DIAGNOSTICS));
-            case SCHEDULE->button("action",cx,y,Math.min(space,160),tr(control.armed()?"confirm":live.data.getBoolean("enabled")?"stop":"start"),this::changeMachine);
-            case DIAGNOSTICS->button("refresh",cx,y,Math.min(space,100),tr("refresh"),()->{request(OrbitalTerminalPacket.Action.REFRESH);lastRequest=Util.getMillis();});
+            case RESOURCES->actionButton("supplyConditions",tr("r6.supplyConditions"),()->select(Page.DIAGNOSTICS));
+            case SCHEDULE->actionButton("action",machineButtonLabel(),this::changeMachine);
+            case DIAGNOSTICS->{
+                actionButton("refresh",tr("refresh"),()->{request(OrbitalTerminalPacket.Action.REFRESH);lastRequest=Util.getMillis();});
+                actionButton("locateFault",tr("r7.locate"),this::locateFault);
+            }
             case ARCHIVE->{
-                button("chapter",cx+4*(w+3),y,w,tr("spatial.chapter",archiveSection+1),()->{
+                actionButton("chapter",tr("spatial.chapter",archiveSection+1),()->{
                     chapterScroll[archiveSection]=scroll[page.ordinal()];archiveSection=(archiveSection+1)%4;
                     scroll[page.ordinal()]=chapterScroll[archiveSection];rebuild("chapter");
                 });
-                button("motion",cx,y,w,tr(reduced?"motionOff":"motionOn"),()->{reduced=!reduced;rebuild("motion");});
-                button("sample",cx+w+3,y,w,tr("cadence",interval),()->{interval=TerminalTelemetry.nextInterval(interval);rebuild("sample");});
-                button("material",cx+(w+3)*2,y,w,tr(flat?"materialFlat":"materialLayer"),()->{flat=!flat;rebuild("material");});
-                button("quality",cx+(w+3)*3,y,w,tr(low?"qualityLow":"qualityStd"),()->{low=!low;rebuild("quality");});
+                actionButton("motion",tr(reduced?"motionOff":"motionOn"),()->{reduced=!reduced;rebuild("motion");});
+                actionButton("sample",tr("cadence",interval),()->{interval=TerminalTelemetry.nextInterval(interval);rebuild("sample");});
+                actionButton("material",tr(flat?"materialFlat":"materialLayer"),()->{flat=!flat;rebuild("material");});
+                actionButton("quality",tr(low?"qualityLow":"qualityStd"),()->{low=!low;rebuild("quality");});
             }
         }
         if(!previewEnabled()){
             for(String id:new String[]{"core","object","resetCamera","resetModel","partFocus"})
                 if((page==Page.UNIVERSE||page==Page.OVERVIEW)&&controls.containsKey(id))controls.get(id).active=false;
         }
-        // One action belongs to this page. Navigation, inspection and configuration are different jobs.
-        primaryId=switch(page){case OVERVIEW->"diagnosticDetail";case UNIVERSE->"full";case CLUSTER->"filter";case ORBIT->"geometry";case RESOURCES->"supplyConditions";case SCHEDULE->"action";case DIAGNOSTICS->"refresh";case ARCHIVE->"chapter";};
-        String[] tools=switch(page){case OVERVIEW->new String[]{"resetModel","partFocus","raw"};case UNIVERSE->new String[]{"core","object","resetCamera","quality"};
-            case ORBIT->new String[]{"filter","layer","object","isolate"};case CLUSTER->new String[]{"layer","object"};case ARCHIVE->new String[]{"material","quality","sample","motion"};default->new String[0];};
-        Tab main=controls.get(primaryId);Component detail=tr("r6.openDetails");
-        commands=layout.commands(font.width(main.getMessage()),tools.length>0,font.width(detail),toast);
+        primaryId=switch(page){case OVERVIEW,SCHEDULE->"action";case UNIVERSE->"full";case CLUSTER->"filter";case ORBIT->"geometry";
+            case RESOURCES->"supplyConditions";case DIAGNOSTICS->"refresh";case ARCHIVE->"chapter";};
+        Tab main=controls.get(primaryId),direct=controls.get(page==Page.DIAGNOSTICS?"locateFault":"observe");
+        if(direct!=null&&page==Page.DIAGNOSTICS){
+            direct.active=faultPart()!=null&&previewEnabled();
+            direct.visible=direct.active;
+        }
+        var tools=new ArrayList<>(List.of(switch(page){
+            case OVERVIEW->new String[]{"diagnosticDetail","resetModel","partFocus","raw"};
+            case UNIVERSE->new String[]{"core","object","resetCamera","quality"};
+            case ORBIT->new String[]{"filter","layer","object","isolate"};case CLUSTER->new String[]{"layer","object"};
+            case ARCHIVE->new String[]{"material","quality","sample","motion"};default->new String[0];}));
+        Component detail=tr("r6.openDetails");
+        int mainLength=primaryId.equals("action")?Math.max(font.width(tr("confirm")),Math.max(font.width(tr("start")),font.width(tr("stop")))):font.width(main.getMessage());
+        int directLength=direct!=null&&direct.visible?font.width(direct.getMessage()):0;
+        commands=layout.commands(mainLength,directLength,!tools.isEmpty()||directLength>0,font.width(detail),toast);
+        if(directLength>0&&commands.direct()==0)tools.addFirst(page==Page.DIAGNOSTICS?"locateFault":"observe");
+        // A diagnostic shortcut uses the slot directly when present, without showing an empty tools menu.
+        if(tools.isEmpty()&&commands.more()>0)commands=layout.commands(mainLength,directLength,false,font.width(detail),toast);
         int bx=commands.x(),dy=layout.dockY();
         main.setX(bx);main.setY(dy);main.setWidth(commands.primary());main.primary=true;
-        main.glyph=switch(page){case OVERVIEW,RESOURCES->SpatialChrome.Glyph.CONDITIONS;case UNIVERSE->full?SpatialChrome.Glyph.EXIT:SpatialChrome.Glyph.FULL;
-            case CLUSTER->SpatialChrome.Glyph.FILTER;case ORBIT->SpatialChrome.Glyph.MODEL;case SCHEDULE->live.data.getBoolean("enabled")?SpatialChrome.Glyph.STOP:SpatialChrome.Glyph.START;
-            case DIAGNOSTICS->SpatialChrome.Glyph.REFRESH;case ARCHIVE->SpatialChrome.Glyph.MANUAL;};
-        bx+=commands.primary()+3;
-        if(tools.length>0){Tab more=button("moreTools",bx,dy,commands.more(),tr(extraTools?"spatial.hideTools":"spatial.moreTools"),()->{extraTools=!extraTools;rebuild(extraTools?"firstTool":"moreTools");});
-            more.glyph=SpatialChrome.Glyph.TOOLS;more.caption=tr("r6.tools");more.setTooltip(Tooltip.create(more.getMessage()));bx+=commands.more()+3;}
+        main.glyph=switch(page){case OVERVIEW,SCHEDULE->live.data.getBoolean("enabled")?SpatialChrome.Glyph.STOP:SpatialChrome.Glyph.START;
+            case RESOURCES->SpatialChrome.Glyph.CONDITIONS;case UNIVERSE->full?SpatialChrome.Glyph.EXIT:SpatialChrome.Glyph.FULL;
+            case CLUSTER->SpatialChrome.Glyph.FILTER;case ORBIT->SpatialChrome.Glyph.MODEL;case DIAGNOSTICS->SpatialChrome.Glyph.REFRESH;
+            case ARCHIVE->SpatialChrome.Glyph.MANUAL;};
+        bx+=commands.primary()+4;
+        if(directLength>0){
+            direct.glyph=page==Page.DIAGNOSTICS?SpatialChrome.Glyph.CONDITIONS:SpatialChrome.Glyph.FULL;
+            if(commands.direct()>0){direct.setX(bx);direct.setY(dy);direct.setWidth(commands.direct());direct.direct=true;bx+=commands.direct()+4;}
+        }
+        if(!tools.isEmpty()){Tab more=button("moreTools",bx,dy,commands.more(),tr(extraTools?"spatial.hideTools":"spatial.moreTools"),()->{modulePicker=false;extraTools=!extraTools;rebuild(extraTools?"firstTool":"moreTools");});
+            more.glyph=SpatialChrome.Glyph.TOOLS;more.caption=tr("r6.tools");more.setTooltip(Tooltip.create(more.getMessage()));bx+=commands.more()+4;}
+        else extraTools=false;
         Tab inspect=button("inspect",bx,dy,commands.detail(),tr("spatial.inspector"),this::toggleInspector);
-        inspect.glyph=SpatialChrome.Glyph.DETAILS;inspect.caption=detail;inspect.setTooltip(Tooltip.create(tr(inspectorVisible()?"r6.closeDetails":"r6.openDetails")));
-        palette=extraTools?layout.palette(tools.length,toast):TerminalToastArea.EMPTY;
-        int cols=palette.w()<154?1:2;int bw=(palette.w()-8-3*(cols-1))/cols;
-        for(int k=0;k<tools.length;k++){
-            Tab item=controls.get(tools[k]);item.visible=extraTools;item.secondary=true;menuItems.add(item);
+        inspect.glyph=SpatialChrome.Glyph.DETAILS;inspect.caption=detail;inspect.direct=inspectorVisible();
+        inspect.setTooltip(Tooltip.create(tr(inspectorVisible()?"r6.closeDetails":"r6.openDetails")));
+        palette=extraTools?layout.palette(tools.size(),toast):TerminalToastArea.EMPTY;
+        int cols=layout.paletteColumns(palette.w());int bw=(palette.w()-8-3*(cols-1))/cols;
+        for(int k=0;k<tools.size();k++){
+            Tab item=controls.get(tools.get(k));item.visible=extraTools;item.secondary=true;menuItems.add(item);
             if(!extraTools)continue;
             item.setX(palette.x()+4+k%cols*(bw+3));item.setY(palette.y()+4+k/cols*19);item.setWidth(bw);
             item.setTooltip(Tooltip.create(item.getMessage()));}
-        bodyTop=full?layout.top()+2:layout.top()+24;frameH=mapH=0;
-        if("firstTool".equals(focus))restoreFocus(menuItems.stream().filter(t->t.active).findFirst().orElse(controls.get("moreTools")));
-        else if(focus!=null && controls.containsKey(focus))restoreFocus(controls.get(focus));
+        bodyTop=layout.top();frameH=mapH=0;
+        if("firstModule".equals(focus)&&!tabs.isEmpty())restoreFocus(tabs.get(page.ordinal()));
+        else if("firstTool".equals(focus))restoreFocus(menuItems.stream().filter(t->t.active).findFirst().orElse(controls.get("moreTools")));
+        else if(focus!=null){
+            if(focus.startsWith("page.")&&!tabs.isEmpty())restoreFocus(tabs.get(page.ordinal()));
+            else if(controls.containsKey(focus))restoreFocus(controls.get(focus));
+        }
     }
     private void restoreFocus(net.minecraft.client.gui.components.events.GuiEventListener target){setFocused(target);if(pointerDispatch)focusAfterClick=target;}
-    private boolean inspectorVisible(){return requestedInspector!=null?requestedInspector:!full&&width>=590;}
+    private boolean inspectorVisible(){return full?fullscreenInspector:inspectors[page.ordinal()];}
+    private void toggleModules(){
+        dragging=false;extraTools=false;modulePicker=!modulePicker;
+        rebuild(modulePicker?"firstModule":"modules");
+    }
+    private void toggleFull(){
+        if(!full)inspectorScroll[page.ordinal()]=sideScroll;
+        dragging=false;extraTools=false;modulePicker=false;fullscreenInspector=false;drawerChanged=0;
+        sideScroll=full?inspectorScroll[page.ordinal()]:0;full=!full;rebuild("full");
+    }
+    private Component machineButtonLabel(){return tr(control.armed()?"confirm":live.data.getBoolean("enabled")?"stop":"start");}
     private float drawerFraction(long now){return drawerFrom+(drawerTo-drawerFrom)*(float)(1-Math.exp(-Math.max(0,now-drawerChanged)/36d));}
     private void toggleInspector(){
         long now=Util.getMillis();boolean wasOpen=inspectorVisible();drawerFrom=drawerFraction(now);
-        if(!wasOpen){
-            rememberedFocus=null;
-            for(var entry:controls.entrySet())if(entry.getValue()==getFocused())rememberedFocus=entry.getKey();
-        }
-        requestedInspector=!wasOpen;drawerTo=inspectorVisible()?1:0;
+        if(full)fullscreenInspector=!wasOpen;else inspectors[page.ordinal()]=!wasOpen;
+        drawerTo=inspectorVisible()?1:0;
         if(drawerChanged==0||now-drawerChanged>=160)drawerFrom=wasOpen?1:0;
-        drawerChanged=now;dragging=false;rebuild(wasOpen&&rememberedFocus!=null?rememberedFocus:"inspect");
+        drawerChanged=now;dragging=false;rebuild("inspect");
     }
-    private void select(Page p){if(page==p)return;StarLifterTerminalSounds.NAVIGATE.play();dragging=false;groupByPage[page.ordinal()]=group;layerByPage[page.ordinal()]=layer;selectionByPage[page.ordinal()]=selectedId;
+    private void select(Page p){if(page==p){if(modulePicker)toggleModules();return;}StarLifterTerminalSounds.NAVIGATE.play();dragging=false;groupByPage[page.ordinal()]=group;layerByPage[page.ordinal()]=layer;selectionByPage[page.ordinal()]=selectedId;
         if(structure!=null&&isStructurePage(page))cameras[page.ordinal()]=structure.view();
-        page=p;focusAfterResize=null;extraTools=false;sideScroll=sideLimit=0;if(structure!=null&&isStructurePage(p))structure.view(cameras[p.ordinal()]);group=groupByPage[p.ordinal()];layer=layerByPage[p.ordinal()];selectedId=selectionByPage[p.ordinal()];part=0;cachedFilter=Integer.MIN_VALUE;full=false;control.disarm();transition=Util.getMillis();rebuild(null); if(tabs.size()>p.ordinal())restoreFocus(tabs.get(p.ordinal()));}
+        if(!full)inspectorScroll[page.ordinal()]=sideScroll;
+        page=p;focusAfterResize=null;modulePicker=false;extraTools=false;drawerChanged=0;sideScroll=inspectorScroll[p.ordinal()];sideLimit=0;if(structure!=null&&isStructurePage(p))structure.view(cameras[p.ordinal()]);group=groupByPage[p.ordinal()];layer=layerByPage[p.ordinal()];selectedId=selectionByPage[p.ordinal()];part=0;cachedFilter=Integer.MIN_VALUE;full=false;control.disarm();transition=Util.getMillis();rebuild(null); restoreFocus(controls.get("modules"));}
     private static String key(Enum<?> e){return e.name().toLowerCase(Locale.ROOT);}
     private void request(OrbitalTerminalPacket.Action a){ShanhaiNetwork.CHANNEL.sendToServer(new OrbitalTerminalPacket.Request(session,a));}
     private boolean allowed(long now){return live.valid(now) && live.number("controlRevision")!=null && live.data.contains("enabled");}
@@ -270,33 +332,36 @@ public final class OrbitalTerminalScreen extends Screen {
         }
         long now=Util.getMillis();observeControl(now);control.tick(now);observeNotice(now);
         if(live.connected && now-lastRequest>=interval*50L){lastRequest=now;request(OrbitalTerminalPacket.Action.REFRESH);}
-        Tab b=controls.get("action");if(b!=null){b.glyph=live.data.getBoolean("enabled")?SpatialChrome.Glyph.STOP:SpatialChrome.Glyph.START;b.active=allowed(now)&&!control.pending();b.setMessage(tr(control.armed()?"confirm":live.data.getBoolean("enabled")?"stop":"start"));}}}
+        Tab b=controls.get("action");
+        if(b!=null){b.glyph=live.data.getBoolean("enabled")?SpatialChrome.Glyph.STOP:SpatialChrome.Glyph.START;
+            b.active=allowed(now)&&!control.pending();b.setMessage(machineButtonLabel());}
+        Tab locate=controls.get("locateFault");
+        if(locate!=null&&((faultPart()!=null&&previewEnabled())!=locate.active))rebuild(currentFocus());
+        }}
     private void observeNotice(long now){
         var link=live.link(now);var fault=live.number("faultPos");
         if(seenLink!=null&&seenLink!=link)showNotice(tr("link."+key(link)),link==TerminalTelemetry.Link.LIVE?OK:WARN,now);
         seenLink=link;
         if(fault!=null&&!Objects.equals(seenFault,fault)){showNotice(tr("field",tr("faultPosition"),coord()),FAIL,now);SpatialAudio.FAULT.play();}
         seenFault=fault;
-        if(!seenOutcome.equals(control.outcome)){seenOutcome=control.outcome;
-            if(!seenOutcome.isEmpty()&&!seenOutcome.equals("pending")){
-                boolean applied=seenOutcome.equals("applied");
-                showNotice(tr("ack."+seenOutcome),applied?OK:WARN,now);
+        String receipt=control.receiptKey();
+        if(!seenOutcome.equals(receipt)){seenOutcome=receipt;
+            if(!control.outcome.isEmpty()&&!control.outcome.equals("pending")){
+                boolean applied=control.outcome.equals("applied");
+                showNotice(tr(receipt),applied?OK:WARN,now);
                 (applied?StarLifterTerminalSounds.SUCCESS:StarLifterTerminalSounds.REJECT).play();
             }
         }
     }
     private void showNotice(Component value,int color,long now){notice=value;noticeColor=color;alertAt=now;}
     private void overlay(GuiGraphics g,long now){
-        int x=layout.content()+4,w=Math.min(layout.innerWidth()-8,186);
-        if(w<=20)return;
-        if(notice!=null&&now-alertAt<3400){
-            int y=layout.bottom()-26;chrome.panel(g,x,y,w,15,true);g.fill(x+2,y+3,x+4,y+12,noticeColor);
-            label(g,notice,x+8,y+4,w-14,noticeColor);return;
-        }
-        if(reduced||full||now-opened>950)return;
-        // State comes from the received session, not a simulated series of successful checks.
-        int y=layout.bottom()-26;chrome.panel(g,x,y,w,15,true);
-        label(g,tr("spatial.boot",tr("link."+key(live.link(now)))),x+6,y+4,w-12,MUTED);
+        if(notice==null||now-alertAt>=3400||page==Page.SCHEDULE)return;
+        int w=Math.min(workRect.w(),218),x=workRect.x();
+        if(w<=22)return;
+        var rows=font.split(notice,w-16);
+        int count=Math.min(rows.size(),3),h=count*11+10,y=layout.bottom()-h-3;
+        chrome.panel(g,x,y,w,h,true);g.fill(x+3,y+5,x+5,y+h-5,noticeColor);
+        for(int i=0;i<count;i++)g.drawString(font,rows.get(i),x+10,y+6+i*11,TEXT,false);
     }
     private String currentFocus(){
         var current=getFocused();if(current==null)return "-";
@@ -312,15 +377,13 @@ public final class OrbitalTerminalScreen extends Screen {
             +" gui="+width+"x"+height+" full="+full+" low="+low+" reduced="+reduced+" flat="+(flat||low||theme.highContrast)
             +" toast="+toast.x()+","+toast.y()+","+toast.w()+","+toast.h()+" inspector="+inspectorVisible()+" focus="+currentFocus()+" drawer="+inspectX+","+inspectY+","+inspectW+","+inspectH
             +" projectedBody="+(page==Page.UNIVERSE&&viewport!=null&&viewport.focusPoint(marker)?Math.round(width*marker.x)+","+Math.round(height*marker.y):"-")
-            +" marker="+markerMode+","+markerExtent+" work="+bounds(workRect)+" scene="+(modelRect==null?"-":modelRect.x()+","+modelRect.y()+","+modelRect.w()+","+modelRect.h())
+            +" receipt="+control.receiptKey()+" marker="+markerMode+","+markerExtent+" work="+bounds(workRect)+" scene="+(modelRect==null?"-":modelRect.x()+","+modelRect.y()+","+modelRect.w()+","+modelRect.h())
             +" layer="+layer+" isolate="+isolate+" volume="+volume+" selection="+(selectedId==null?"-":selectedId)
-            +" menuRect="+bounds(palette)+" menuNavEdge="+(layout.content()-layout.pad())+" primary="+primaryId+" commandY="+commandsY()+" dockY="+layout.dockY()+" navCount="+tabs.size()+" menu="+extraTools+" visibleTools="+controls.values().stream().filter(t->t.secondary&&t.visible).count()
+            +" moduleRect="+bounds(moduleRect)+" modules="+modulePicker+" menuRect="+bounds(palette)+" menuNavEdge="+(layout.content()-layout.pad())+" primary="+primaryId+" commandY="+commandsY()+" dockY="+layout.dockY()+" navCount="+tabs.size()+" menu="+extraTools+" visibleTools="+controls.values().stream().filter(t->t.secondary&&t.visible).count()
             +" navPath="+SpatialChrome.navPath()+" navIcon="+captureNavIcon()+" advanced="+observationData+" dataScroll="+sideScroll+","+sideLimit+" dataRows="+(observationData?detailLines.size():0)+" evidence="+live.operatorEvidence(Util.getMillis())+" targetVia="+(target()==null?"free":viewport.fromPointer()?"pointer":"catalogue")+" solidHit="+(structure==null?"-":structure.hitOwner())+" previewAllocated="+(structureTarget!=null||viewport!=null||structure!=null)+" previewEnabled="+previewEnabled()+" camera="+(modelPage()&&structure!=null?structure.cameraState():page==Page.UNIVERSE&&viewport!=null?viewport.cameraState():"-");
     }
     private String captureNavIcon(){
-        if(full||tabs.isEmpty()||layout.nav()<=30)return "-";
-        var nav=tabs.get(0);int side=layout.nav()<45?9:13;
-        return (nav.getX()+4)+","+(nav.getY()+(nav.getHeight()-side)/2)+","+side;
+        return full?"-":(layout.pad()+3)+","+(layout.pad()+3)+",15";
     }
     private int commandsY(){var primary=controls.get(primaryId);return primary!=null?primary.getY():-1;}
     private static String bounds(TerminalLayout.SceneRect r){return r==null?"-":r.x()+","+r.y()+","+r.w()+","+r.h();}
@@ -382,15 +445,16 @@ public final class OrbitalTerminalScreen extends Screen {
     }
     private void renderWorkspace(GuiGraphics g,int mx,int my,float delta){
         var current=TerminalToastArea.viewport(minecraft.getToasts(),width);
-        if(!toast.equals(current)){toast=current;String focus=currentFocus();rebuild(focus);if(focus.startsWith("page.")&&tabs.size()>page.ordinal())restoreFocus(tabs.get(page.ordinal()));}
+        if(!toast.equals(current)){toast=current;rebuild(currentFocus());}
         overflow=null;pointerX=mx;pointerY=my;
-        int x=layout.content(),w=layout.innerWidth(),pad=layout.pad();long now=Util.getMillis();
+        int pad=layout.pad();long now=Util.getMillis();
         boolean show=inspectorVisible();drawerRect=TerminalToastArea.EMPTY;
         if(show||!reduced&&drawerChanged>0&&now-drawerChanged<160){
             float progress=reduced||drawerChanged==0?(show?1:0):drawerFraction(now);
-            int nominal=width>=590&&!full?Math.min(168,(width-38)/5):Math.min(170,Math.max(116,width/2));
+            int nominal=Math.clamp(width/3+22,126,198);
+            int desired=page==Page.UNIVERSE?(observationData?202:91):190;
             if(progress>.015f){
-                var area=layout.inspector(nominal,bodyTop,width<590||full,toast);
+                var area=layout.inspector(nominal,desired,bodyTop,toast);
                 int dx=Math.round((nominal+pad)*(1-progress));
                 if(area.h()>0)drawerRect=new TerminalLayout.SceneRect(area.x()+dx,area.y(),area.w(),area.h());
             }
@@ -398,40 +462,30 @@ public final class OrbitalTerminalScreen extends Screen {
         inspectX=drawerRect.x();inspectY=drawerRect.y();inspectW=drawerRect.w();inspectH=drawerRect.h();
         workRect=layout.workspace(bodyTop,drawerRect,toast);markerMode="none";markerExtent=0;
         chrome.scene(g,width,height,mx,my,now-opened,low,flat,theme.highContrast,reduced,()->backdrop(g,now));
-        if(!full){
-            Component brand=tr("r6.brand").copy().withStyle(net.minecraft.ChatFormatting.BOLD),groupName=tr("r6.group"),link=tr("r6.link."+key(live.link(now)));
-            int cap=layout.identityWidth(),titleW=font.width(brand),groupW=font.width(groupName),linkW=font.width(link);
-            boolean withGroup=cap>=62+titleW+groupW+linkW;
-            int bw=Math.min(cap,42+titleW+linkW+(withGroup?groupW+13:0));
-            int by=5,bh=Math.min(24,layout.top()-9),cy=by+(bh-8)/2;
-            chrome.panel(g,pad,by,bw,bh,true);
-            SpatialChrome.pageIcon(g,"identity",pad+6,by+(bh-14)/2,14,ACCENT);
-            int tx=pad+25;label(g,brand,tx,cy,Math.min(titleW,bw-30),TEXT);tx+=titleW+8;
-            if(withGroup){label(g,groupName,tx,cy,groupW,MUTED);tx+=groupW+10;}
-            if(tx+linkW+6<=pad+bw){g.fill(tx,cy+3,tx+3,cy+6,linkColor());label(g,link,tx+6,cy,linkW,linkColor());}
-            chrome.panel(g,pad,layout.navY(),layout.nav(),layout.navHeight(),true);
-            // State is a single operator-facing headline; the chrome above is connection only.
-            Component section=page==Page.OVERVIEW?conditionHeadline():tr("page."+key(page));
-            int titleWidth=Math.min(workRect.w(),font.width(section)+13),px=workRect.x(),py=layout.top()+3;
-            g.fill(px,py,px+titleWidth,py+15,0xe512222a);
-            g.fill(px,py+3,px+2,py+12,page==Page.OVERVIEW?conditionColor():ACCENT);
-            label(g,section,px+6,py+4,titleWidth-9,TEXT);
-        }
+        if(!full)header(g,now);
         maxScroll=0;
         switch(page){case OVERVIEW->overview(g);case UNIVERSE->universe(g);case CLUSTER,ORBIT->engineering(g);case RESOURCES->resources(g);case SCHEDULE->schedule(g);case DIAGNOSTICS->diagnostics(g);case ARCHIVE->archive(g);}
-        if(!reduced&&now-transition<220){int alpha=(int)(42*(1-(now-transition)/220f));g.fill(x,bodyTop,layout.right(),layout.bottom(),alpha<<24|0x818fac);}
-        overlay(g,now);
         Tab parameter=controls.get("observationData");if(parameter!=null)parameter.visible=false;
         if(drawerRect.h()>0)side(g,drawerRect);
-        restoreResizedFocus();
+        overlay(g,now);
         if(palette.w()>0)chrome.panel(g,palette.x(),palette.y(),palette.w(),palette.h(),true);
-        chrome.panel(g,commands.x()-3,layout.dockY()-3,commands.width()+6,23,true);
-        int footerRoom=commands.x()-11-pad;
-        if(!full&&footerRoom>19){
-            label(g,Component.literal(host.toShortString()),pad,height-15,footerRoom,MUTED);
-        }
+        if(moduleRect.w()>0)chrome.panel(g,moduleRect.x(),moduleRect.y(),moduleRect.w(),moduleRect.h(),true);
+        chrome.panel(g,commands.x()-4,layout.dockY()-4,commands.width()+8,26,true);
+        int footerRoom=commands.x()-16-pad;
+        if(!full&&footerRoom>36)label(g,Component.literal(host.toShortString()),pad,height-15,footerRoom,MUTED);
+        restoreResizedFocus();
         super.render(g,mx,my,delta);
-        if(overflow!=null)g.renderComponentTooltip(font,List.of(overflow),mx,my);
+        if(overflow!=null&&!toast.contains(mx,my))g.renderComponentTooltip(font,List.of(overflow),mx,my);
+    }
+    private void header(GuiGraphics g,long now){
+        int y=layout.pad()+6,edge=layout.headRight();
+        var launcher=controls.get("modules");
+        var link=tr("r6.link."+key(live.link(now)));
+        int w=font.width(link)+10,x=edge-w;
+        if(x>launcher.getX()+launcher.getWidth()+10){
+            g.fill(x,y+3,x+3,y+6,linkColor());
+            label(g,link,x+7,y,w-7,linkColor());
+        }
     }
     private int linkColor(){return switch(live.link(Util.getMillis())){case LIVE->OK;case STALE,DISCONNECTED->WARN;case CONNECTING->MUTED;};}
     private boolean sampleStale(){return live.sampled>=0 && !live.fresh(Util.getMillis());}
@@ -439,12 +493,6 @@ public final class OrbitalTerminalScreen extends Screen {
             ||live.data.contains("formed")&&!live.data.getBoolean("formed")||switch(live.state()){case "protected","fault","local_offline"->true;default->false;};}
     private int conditionColor(){if(live.link(Util.getMillis())!=TerminalTelemetry.Link.LIVE||sampleStale())return WARN;
         return live.number("faultPos")!=null||"fault".equals(live.state())?FAIL:blocked()?WARN:status(live.state());}
-    private Component conditionHeadline(){
-        String kind=blocked()?"spatial.conditionCheck":switch(live.state()){
-            case "initializing","confinement","extraction","dyson_sync","causal_sync","computation_sync","expansion_sync","cluster_sync"->"r6.current";
-            default->"r6.plant";};
-        return kind.equals("spatial.conditionCheck")?tr(kind,stateLabel()):tr("field",tr(kind),stateLabel());
-    }
     private Component stateLabel(){if(!live.connected)return tr("link.disconnected");
         if(live.link(Util.getMillis())!=TerminalTelemetry.Link.LIVE)return tr("link."+key(live.link(Util.getMillis())));
         if(sampleStale())return tr("sampleStale");
@@ -473,20 +521,44 @@ public final class OrbitalTerminalScreen extends Screen {
     private Component field(String k,String v){return tr("field",tr(k),v);}
     private void overview(GuiGraphics g){
         int x=workRect.x(),y=bodyTop,w=workRect.w();
-        if(!raw){
-            String key=live.operatorEvidence(Util.getMillis());
-            Component evidence=key.equals("fault")?faultEvidence():tr("r63.condition."+key);
-            int len=Math.min(w-2,font.width(evidence)+10),ey=layout.bottom()-14;
-            if(len>10){g.fill(x,ey-2,x+len,ey+10,0xe514252b);g.fill(x,ey,x+2,ey+8,conditionColor());label(g,evidence,x+5,ey,len-7,TEXT);}
+        if(raw){manual(g,y,List.of(tr("field",tr("state"),stateLabel()),tr("field",tr("operational"),flag("operational")),tr("field",tr("computing"),flag("computing")),field("load",metric("load")),field("throughput",metric("throughput")),field("completed",metric("completed")),field("pending",metric("pending")),field("energy",metric("bufferEnergy")),field("branches",metric("branchesProcessed")),field("seed",metric("seed")),structure!=null&&structure.ready()?tr("spatial.archiveModel",structure.blocks()):tr("unmeasured")));return;}
+        long now=Util.getMillis();
+        String evidence=live.operatorEvidence(now);
+        emphasis(g,stateLabel(),x+3,y+1,w-6,conditionColor(),1.30f);
+        if(!evidence.equals("none")){
+            var explanation=tr("r63.condition."+evidence);
+            int span=w>440?Math.min(220,w/3):w-6,left=w>440?x+w-span-5:x+3;
+            var lines=font.split(explanation,Math.max(1,span));
+            for(int i=0;i<Math.min(lines.size(),2);i++){
+                var message=lines.get(i);int lx=w>440?x+w-5-font.width(message):left;
+                g.drawString(font,message,lx,y+17+10*i,blocked()?WARN:MUTED,false);
+            }
         }
-        if(raw){rows(g,y,List.of(tr("field",tr("state"),stateLabel()),tr("field",tr("operational"),flag("operational")),tr("field",tr("computing"),flag("computing")),field("load",metric("load")),field("throughput",metric("throughput")),field("completed",metric("completed")),field("pending",metric("pending")),field("energy",metric("bufferEnergy")),field("branches",metric("branchesProcessed")),field("seed",metric("seed")),structure!=null&&structure.ready()?tr("spatial.archiveModel",structure.blocks()):tr("unmeasured")));return;}
-        if(!previewEnabled()){label(g,tr("previewOff"),x,y,w,MUTED);return;}
-        if(structure==null||!structure.ready()){label(g,tr(structure!=null&&structure.failed()?"spatial.meshFailed":"spatial.meshPending"),x,y,w,MUTED);return;}
-        if(structure.selection()>=0){var p=OrbitalTerminalTopology.parts().get(structure.selection());if(projectPart(p))
-            marker(g,marker,tr("field",tr("group."+p.group()),p.id()));}
+        var readiness=tr("r7.readiness",flag("formed"),flag("enabled"));
+        if(w>360&&font.width(readiness)<w/2)label(g,readiness,x+w-font.width(readiness)-5,y+4,font.width(readiness),MUTED);
+        if(layout.bottom()-bodyTop>=112)metricBand(g,layout.bottom()-37,new String[]{"pending","completed","energy"},
+                new String[]{metric("pending"),metric("completed"),metric("bufferEnergy")});
+        if(w<=360&&layout.bottom()-bodyTop>=140)label(g,readiness,x+4,layout.bottom()-48,w-8,MUTED);
+        if(!previewEnabled()){label(g,tr("previewOff"),x+3,y+39,w-6,MUTED);return;}
+        if(structure==null||!structure.ready()){label(g,tr(structure!=null&&structure.failed()?"spatial.meshFailed":"spatial.meshPending"),x+3,y+39,w-6,MUTED);return;}
+        if(structure.selection()>=0){var part=OrbitalTerminalTopology.parts().get(structure.selection());if(projectPart(part))
+            marker(g,marker,tr("field",tr("group."+part.group()),part.id()));}
         else if(viewport!=null&&viewport.hasArchiveCore()&&structure.projectCore(marker)&&placeModelMarker())
             marker(g,marker,tr("spatial.coreProjection"));
-
+    }
+    private void emphasis(GuiGraphics g,Component message,int x,int y,int w,int color,float factor){
+        if(w<12)return;
+        int room=(int)(w/factor);
+        var pose=g.pose();pose.pushPose();
+        try{
+            pose.translate(x,y,0);pose.scale(factor,factor,1);
+            if(font.width(message)<=room)g.drawString(font,message.copy().withStyle(net.minecraft.ChatFormatting.BOLD),0,0,color,false);
+            else{
+                String text=font.plainSubstrByWidth(message.getString(),Math.max(0,room-7))+"…";
+                g.drawString(font,text,0,0,color,false);
+                if(pointerX>=x&&pointerX<x+w&&pointerY>=y&&pointerY<y+12*factor)overflow=message;
+            }
+        }finally{pose.popPose();}
     }
     private boolean projectPart(Part p){
         return modelRect!=null&&structure!=null&&structure.project(p.offset(),marker)&&placeModelMarker();
@@ -526,9 +598,10 @@ public final class OrbitalTerminalScreen extends Screen {
         if(!live.valid(Util.getMillis())||live.number("seed")==null){label(g,stateLabel(),workRect.x()+3,bodyTop+3,workRect.w()-6,WARN);return;}
         if(viewport==null||!viewport.isReady()){label(g,tr("rendererPending"),workRect.x()+3,bodyTop+3,workRect.w()-6,WARN);return;}
         var selected=target();if(selected!=null&&viewport.focusPoint(marker))marker(g,marker,tr("morph."+selected.kind()));
-        var help=tr("cameraHelp");int x=workRect.x()+3,y=layout.bottom()-12,cap=Math.max(0,workRect.w()-6);
-        int plate=Math.min(cap,font.width(help)+8);
-        if(plate>8){g.fill(x,y-3,x+plate,y+10,0xe5152033);label(g,help,x+4,y,plate-8,TEXT);}
+        if(!full){
+            var help=tr("cameraHelp");int x=workRect.x()+3,y=layout.bottom()-11;
+            if(font.width(help)<workRect.w()/2)label(g,help,x,y,workRect.w()-6,MUTED);
+        }
     }
     private OrbitalTerminalViewport.Target target(){return viewport!=null&&previewEnabled()&&live.valid(Util.getMillis())?viewport.targetInfo():null;}
     private int projectX(BlockPos pos){return mapX+mapW/2+pos.getX()*(mapW-12)/260;}
@@ -579,7 +652,7 @@ public final class OrbitalTerminalScreen extends Screen {
             if(group==0 || GROUPS[group].equals("node") || GROUPS[group].equals("shell"))for(var link:OrbitalTerminalTopology.routes()){
                 if(layer==1&&(link.source().getY()<0||link.target().getY()<0))continue;
                 boolean powered=fresh && (active&(1<<link.bit()))!=0;
-                line(g,projectX(link.source()),projectY(link.source()),projectX(link.target()),projectY(link.target()), powered?0xff71bcae:0xff4a627e);
+                line(g,projectX(link.source()),projectY(link.source()),projectX(link.target()),projectY(link.target()), powered?0xff9eb3cb:0xff4a627e);
             }
             part=visibleParts.isEmpty()?0:Math.min(part,visibleParts.size()-1);
             for(int i=0;i<visibleParts.size();i++){Part p=visibleParts.get(i);int px=projectX(p),py=projectY(p);
@@ -606,13 +679,16 @@ public final class OrbitalTerminalScreen extends Screen {
              field("position",origin.offset(p.offset()).toShortString()),field("module",p.module()),
              tr("field",tr("availability"),tr(!live.valid(Util.getMillis())||p.field()==null||live.number(p.field())==null?"unmeasured":available(p)?"retained":"notRetained")),
              field("matrices",Integer.toString(p.matrices())),tr("nodeLimits")));}
-    private int strip(GuiGraphics g,boolean linked,String[] keys,String[] values){
-        int x=workRect.x(),y=bodyTop,space=workRect.w();int step=space/keys.length;
-        for(int i=0;i<keys.length;i++){int left=x+i*step,cardW=step-9;
-            chrome.panel(g,left,y,cardW,29,false);g.fill(left+1,y+6,left+3,y+24,theme.accent);
-            label(g,tr(keys[i]),left+5,y+3,cardW-8,MUTED);label(g,Component.literal(values[i]),left+5,y+16,cardW-8,TEXT);
-            if(linked && i+1<keys.length){line(g,left+cardW+1,y+14,left+step-1,y+14,LINE);line(g,left+step-4,y+11,left+step-1,y+14,theme.accent);}
-        }return y+34;}
+    private int metricBand(GuiGraphics g,int y,String[] keys,String[] values){
+        int w=Math.min(page==Page.OVERVIEW?388:505,workRect.w()),x=workRect.x(),step=w/keys.length;
+        chrome.panel(g,x,y,w,34,false);
+        for(int i=0;i<keys.length;i++){
+            int l=x+i*step;if(i>0)g.fill(l,y+7,l+1,y+27,LINE);
+            label(g,tr(keys[i]),l+8,y+5,step-16,MUTED);
+            emphasis(g,Component.literal(values[i]),l+8,y+17,step-16,TEXT,1.32f);
+        }
+        return y+44;
+    }
     private String ports(String k){return live.number(k)==null?"—":reading(live.count(k));}
     private void resources(GuiGraphics g){
         var power=live.power();int y=bodyTop;
@@ -642,47 +718,55 @@ public final class OrbitalTerminalScreen extends Screen {
         return y+h+3;
     }
     private void schedule(GuiGraphics g){
-        if(workRect.w()<230){
-            manual(g,bodyTop,List.of(tr("field",tr("state"),stateLabel()),field("pending",metric("pending")),field("branches",metric("branchesProcessed")),
-                field("completed",metric("completed")),tr("field",tr("controlReceipt"),tr("ack."+control.outcome)),field("cursor",metric("branchCursor")),
-                field("branchLimit",metric("perWorker")),field("lastPaths",metric("lastPaths")),field("captureQueue",ports("captureQueuedMask")),
-                field("captureWork",ports("captureWorkingMask")),tr("scheduleLimits")));return;
-        }
-        int y=strip(g,true,new String[]{"pending","branches","completed"},new String[]{metric("pending"),metric("branchesProcessed"),metric("completed")});rows(g,y,List.of(
-         tr("field",tr("controlReceipt"),tr("ack."+control.outcome)),tr("field",tr("state"),stateLabel()),field("cursor",metric("branchCursor")),field("pending",metric("pending")),
-         field("branches",metric("branchesProcessed")),field("branchLimit",metric("perWorker")),field("lastPaths",metric("lastPaths")),
-         field("captureQueue",ports("captureQueuedMask")),field("captureWork",ports("captureWorkingMask")),tr("scheduleLimits")));}
+        int y=metricBand(g,bodyTop,new String[]{"pending","branches","completed"},
+                new String[]{metric("pending"),metric("branchesProcessed"),metric("completed")});
+        var receipt=tr(control.receiptKey());
+        manual(g,y,List.of(tr("field",tr("controlReceipt"),receipt.copy().withStyle(st->st.withColor(control.outcome.equals("applied")?TEXT:control.outcome.equals("denied")?WARN:MUTED))),
+                tr("field",tr("state"),stateLabel()),field("cursor",metric("branchCursor")),
+                field("branchLimit",metric("perWorker")),field("lastPaths",metric("lastPaths")),
+                field("captureQueue",ports("captureQueuedMask")),field("captureWork",ports("captureWorkingMask")),tr("scheduleLimits")));
+    }
+    private Part faultPart(){
+        Long position=live.number("faultPos");if(position==null||!live.valid(Util.getMillis()))return null;
+        var relative=BlockPos.of(position).subtract(OrbitalTerminalTopology.origin(host));
+        for(var item:OrbitalTerminalTopology.parts())if(item.offset().equals(relative))return item;
+        return null;
+    }
+    private void locateFault(){
+        var fault=faultPart();if(fault==null||!previewEnabled())return;
+        select(Page.ORBIT);volume=true;isolate=false;group=0;layer=0;selectedId=fault.id();cachedFilter=Integer.MIN_VALUE;
+        prepareParts();
+        if(structure!=null)focusPart();
+        rebuild("geometry");invalidateScene();
+    }
     private void diagnostics(GuiGraphics g){
-        long now=Util.getMillis();int x=workRect.x(),w=workRect.w(),y=bodyTop;
-        var link=live.link(now);boolean measured=live.fresh(now);
-        Component headline=stateLabel();
-        int color=link!=TerminalTelemetry.Link.LIVE||sampleStale()?WARN:live.number("faultPos")!=null?FAIL:
-                live.data.getBoolean("formed")&&measured?status(live.state()):MUTED;
-        chrome.panel(g,x,y,w,24,true);SpatialChrome.pageIcon(g,"diagnostics",x+5,y+5,13,color);
-        label(g,headline,x+24,y+8,w-29,color);
-        var r=new ArrayList<Component>();
+        int x=workRect.x(),w=Math.min(398,workRect.w()),y=bodyTop;
+        int color=conditionColor();
+        chrome.panel(g,x,y,w,44,true);
+        g.fill(x+3,y+7,x+5,y+36,color);SpatialChrome.pageIcon(g,"diagnostics",x+11,y+10,14,color);
+        label(g,tr("r7.finding"),x+34,y+7,w-44,MUTED);
+        emphasis(g,stateLabel(),x+34,y+21,w-44,color,1.25f);
+        var data=new ArrayList<Component>();
         if(live.number("faultPos")!=null){
-            r.add(field("faultPosition",coord()));
-            if(live.data.contains("fault")){
-                Component fault=null;try{fault=Component.Serializer.fromJson(live.data.getString("fault"));}catch(RuntimeException ignored){}
-                if(fault!=null)r.add(tr("field",tr("evidence"),fault));}
-            var world=BlockPos.of(live.number("faultPos"));var relative=world.subtract(OrbitalTerminalTopology.origin(host));
-            var partName=OrbitalTerminalTopology.parts().stream().filter(p->p.offset().equals(relative)).findFirst();
-            partName.ifPresent(p->r.add(field("module",p.id())));
+            data.add(field("faultPosition",coord()));
+            data.add(faultEvidence());
+            var related=faultPart();if(related!=null)data.add(field("module",related.id()));
+        }else{
+            String evidence=live.operatorEvidence(Util.getMillis());
+            if(!evidence.equals("link")&&!evidence.equals("stale"))data.add(tr("r63.condition."+evidence));
         }
-        if(!live.connected||live.gap)r.add(tr("reopen"));
-        else if(sampleStale())r.add(tr("sampleStale"));
-        else if(live.data.contains("formed")&&!live.data.getBoolean("formed"))r.add(tr("formHelp"));
-        r.add(tr("field",tr("transport"),tr("link."+key(link))));
-        r.add(tr("field",tr("spatial.formation"),live.data.contains("formed")?tr(link==TerminalTelemetry.Link.LIVE?(live.data.getBoolean("formed")?"yes":"no"):"unmeasured"):tr("unmeasured")));
-        r.add(field("sample",live.sampled<0?"—":live.sampled+" / "+live.serverTick));
-        r.add(tr("history"));for(var it=live.events.descendingIterator();it.hasNext();)r.add(event(it.next()));
-        manual(g,y+29,r);
+        if(!live.connected||live.gap)data.add(tr("reopen"));
+        else if(sampleStale())data.add(tr("sampleStale"));
+        else if(live.data.contains("formed")&&!live.data.getBoolean("formed"))data.add(tr("formHelp"));
+        data.add(Component.empty());
+        data.add(tr("history").copy().withStyle(net.minecraft.ChatFormatting.BOLD));
+        for(var it=live.events.descendingIterator();it.hasNext();)data.add(event(it.next()));
+        manual(g,y+54,data);
     }
     private void archive(GuiGraphics g){
         int x=workRect.x(),w=workRect.w(),y=bodyTop;
         label(g,tr("r6.archivePlate",archiveSection+1),x+4,y+3,w-8,MUTED);
-        label(g,tr("spatial.book."+archiveSection),x+4,y+17,w-8,TEXT);
+        emphasis(g,tr("spatial.book."+archiveSection),x+4,y+17,w-8,TEXT,1.34f);
         var lines=new ArrayList<Component>();
         switch(archiveSection){
             case 0->{lines.add(tr("spatial.guide.structure"));lines.add(field("origin",OrbitalTerminalTopology.origin(host).toShortString()));
@@ -698,68 +782,76 @@ public final class OrbitalTerminalScreen extends Screen {
     }
     /** Same flowing document and chapter convention as UKN; wrap instead of truncating prose. */
     private void manual(GuiGraphics g,int y,List<Component> paragraphs){
-        int x=workRect.x()+4,w=workRect.w()-9,rows=Math.max(0,(layout.bottom()-y)/12);
+        int x=workRect.x()+4,w=Math.max(1,Math.min(508,workRect.w()-9)),rows=Math.max(0,(layout.bottom()-y)/13);
         var lines=new ArrayList<net.minecraft.util.FormattedCharSequence>();
-        for(var para:paragraphs)lines.addAll(font.split(para,w));
+        for(var para:paragraphs){if(para.getString().isEmpty())lines.add(net.minecraft.util.FormattedCharSequence.EMPTY);else lines.addAll(font.split(para,w));}
         maxScroll=Math.max(0,lines.size()-rows);
         int start=scroll[page.ordinal()]=Math.min(scroll[page.ordinal()],maxScroll);
-        for(int j=start;j<Math.min(lines.size(),start+rows);j++)g.drawString(font,lines.get(j),x,y+12*(j-start),TEXT,false);
+        for(int j=start;j<Math.min(lines.size(),start+rows);j++)g.drawString(font,lines.get(j),x,y+13*(j-start),TEXT,false);
+        if(maxScroll>0&&rows>0){
+            int track=rows*13,thumb=Math.max(8,track*rows/lines.size()),pos=y+(track-thumb)*start/maxScroll;
+            g.fill(x+w+1,y,x+w+2,y+track,LINE);g.fill(x+w+1,pos,x+w+3,pos+thumb,MUTED);
+        }
     }
-    private Component event(TerminalTelemetry.Event e){return tr("event",Long.toString(e.tick()),Component.translatable("gt_shanhai.chaos.orbital.state."+e.state()),e.fault()==null?"—":BlockPos.of(e.fault()).toShortString());}
+    private Component event(TerminalTelemetry.Event e){
+        var state=Component.translatable("gt_shanhai.chaos.orbital.state."+e.state());
+        return e.fault()==null?tr("r7.event",Long.toString(e.tick()),state):tr("event",Long.toString(e.tick()),state,BlockPos.of(e.fault()).toShortString());
+    }
     private void side(GuiGraphics g,TerminalLayout.SceneRect area){
-        int w=area.w(),x=area.x(),top=area.y(),y=top-sideScroll;
-        int visibleHeight=inspectH,titleHeight=23,h=36;
-        boolean chart=page==Page.OVERVIEW||page==Page.ORBIT||page==Page.CLUSTER||page==Page.SCHEDULE;
-        boolean selection=page==Page.OVERVIEW&&structure!=null&&structure.selection()>=0;
-        boolean still=page==Page.OVERVIEW&&live.valid(Util.getMillis())&&Long.valueOf(0).equals(live.number("throughput"))&&Long.valueOf(0).equals(live.number("branchesProcessed"));
         if(page==Page.UNIVERSE){observationSide(g,area);return;}
-        int cards=switch(page){case OVERVIEW->3+(selection?1:0);case UNIVERSE,RESOURCES->3;case ORBIT,CLUSTER->visibleParts.isEmpty()?1:3;default->2;};
-        int preceding=titleHeight+cards*(h+4)-(still?12:0);
-        // Do not paint the top half of an unusable graph. A short viewport or a small sample
-        // window gets a measured count + actual reading; larger windows retain the time axis.
-        int chartHeight=chart?(live.samples.size()>=4&&visibleHeight-preceding>=61?62:29):0;
-        int contentHeight=preceding+chartHeight+3;
-        sideLimit=Math.max(0,contentHeight-visibleHeight);
-        if(sideScroll>sideLimit){sideScroll=sideLimit;y=top-sideScroll;}
-        g.enableScissor(x,top,Math.min(width,x+w),Math.min(height,top+visibleHeight));
-        try{
-        chrome.panel(g,x,top,w,Math.min(visibleHeight,contentHeight),true);
-        label(g,tr("r6.inspector."+key(page)).copy().withStyle(net.minecraft.ChatFormatting.BOLD),x+9,y+8,w-26,TEXT);
-        SpatialChrome.pageIcon(g,key(page),x+w-17,y+7,10,ACCENT);
-        y+=titleHeight;
+        int x=area.x(),y=area.y(),w=area.w(),h=area.h(),heading=25;
+        var values=new ArrayList<Component>();
         switch(page){
             case OVERVIEW->{
-                if(selection){var p=OrbitalTerminalTopology.parts().get(structure.selection());
-                    y=readout(g,x,y,w,h,tr("r6.selection"),tr("group."+p.group()),Component.literal(OrbitalTerminalTopology.origin(host).offset(p.offset()).toShortString()));}
-                y=readout(g,x,y,w,h,tr("r6.ledger"),tr("r6.queue",metric("pending")),tr("r6.done",metric("completed")));
-
-                y=readout(g,x,y,w,h,tr("r6.combined"),still?tr("r6.noAdvance"):tr("r6.throughput",metric("throughput")),
-                        still?null:tr("r6.branches",metric("branchesProcessed")));
-                y=readout(g,x,y,w,h,tr("r6.energy"),tr("r6.charge",metric("bufferEnergy")),tr("r6.input",metric("extracted")));
-                history(g,x,y,w,chartHeight);
+                if(structure!=null&&structure.selection()>=0){
+                    var chosen=OrbitalTerminalTopology.parts().get(structure.selection());
+                    values.add(tr("field",tr("group."+chosen.group()),chosen.id()));
+                    values.add(field("position",OrbitalTerminalTopology.origin(host).offset(chosen.offset()).toShortString()));
+                }
+                values.add(field("throughput",metric("throughput")));values.add(field("branches",metric("branchesProcessed")));
+                values.add(field("axisInput",metric("extracted")));
+                if(workRect.w()<=360)values.add(tr("r7.readiness",flag("formed"),flag("enabled")));
             }
             case ORBIT,CLUSTER->{
-                if(!visibleParts.isEmpty()){var p=visibleParts.get(Math.min(part,visibleParts.size()-1));
-                    y=readout(g,x,y,w,h,tr("selection"),tr("group."+p.group()),Component.literal(p.id()));
-                    y=readout(g,x,y,w,h,tr("position"),Component.literal(OrbitalTerminalTopology.origin(host).offset(p.offset()).toShortString()),tr("role."+p.group()));
+                if(!visibleParts.isEmpty()){
+                    var chosen=visibleParts.get(Math.min(part,visibleParts.size()-1));
+                    values.add(tr("field",tr("group."+chosen.group()),chosen.id()));
+                    if(page==Page.ORBIT&&isVolume())values.add(tr("role."+chosen.group()));
                 }
-                y=readout(g,x,y,w,h,tr("activeRoutes"),Component.literal(ports("dysonActive")),field("load",metric("load")));
-                history(g,x,y,w,chartHeight);
+                values.add(field("activeRoutes",ports("dysonActive")));
+                values.add(field("load",metric("load")));
             }
             case RESOURCES->{
-                y=readout(g,x,y,w,h,tr("spatial.energy"),field("axisInput",metric("extracted")),field("energy",metric("bufferEnergy")));
-                y=readout(g,x,y,w,h,tr("activeRoutes"),field("routes",ports("dysonAvailable")),field("dysonFee",metric("dysonSpent")));
-                readout(g,x,y,w,h,tr("flowMatter"),field("captureQueue",ports("captureQueuedMask")),field("captureWork",ports("captureWorkingMask")));
+                values.add(field("routes",ports("dysonAvailable")));values.add(field("dysonFee",metric("dysonSpent")));
+                values.add(tr("configuration"));values.add(field("capEnergy",live.numberText("perExtractor")));
             }
-            case SCHEDULE->{
-                y=readout(g,x,y,w,h,tr("spatial.capacity"),field("branches",metric("branchesProcessed")),field("completed",metric("completed")));
-                y=readout(g,x,y,w,h,tr("controlReceipt"),tr("ack."+control.outcome),field("cursor",metric("branchCursor")));history(g,x,y,w,chartHeight);
+            case SCHEDULE->{values.add(field("load",metric("load")));values.add(field("throughput",metric("throughput")));}
+            case DIAGNOSTICS->{
+                values.add(tr("field",tr("spatial.formation"),flag("formed")));
+                values.add(field("sequence",Long.toString(live.sequence)));
+                values.add(field("sample",live.sampled<0?"—":live.sampled+" / "+live.serverTick));
+                values.add(tr("sourceNote"));
             }
-            case DIAGNOSTICS->{y=readout(g,x,y,w,h,tr("transport"),tr("link."+key(live.link(Util.getMillis()))),field("sequence",Long.toString(live.sequence)));
-                readout(g,x,y,w,h,tr("faultPosition"),Component.literal(coord()),stateLabel());}
-            case ARCHIVE->{y=readout(g,x,y,w,h,tr("host"),Component.literal(host.toShortString()),Component.literal(dimension.toString()));
-                readout(g,x,y,w,h,tr("source"),tr("server"),field("anchors",Integer.toString(OrbitalTerminalTopology.parts().size())));}
+            case ARCHIVE->{
+                values.add(field("host",host.toShortString()));values.add(field("dimension",dimension.toString()));
+                values.add(tr("field",tr("source"),tr("server")));
+            }
+            case UNIVERSE->throw new IllegalStateException();
         }
+        var lines=new ArrayList<net.minecraft.util.FormattedCharSequence>();
+        for(var value:values)lines.addAll(font.split(value,w-20));
+        boolean chart=page==Page.OVERVIEW||page==Page.ORBIT||page==Page.CLUSTER||page==Page.SCHEDULE;
+        int preceding=heading+lines.size()*13+5,graph=chart?(live.samples.size()>=4?62:29):0,
+                actual=Math.min(h,preceding+graph+5);
+        inspectH=actual;sideLimit=Math.max(0,preceding+graph+5-actual);sideScroll=Math.min(sideScroll,sideLimit);
+        chrome.panel(g,x,y,w,actual,true);
+        label(g,tr("r6.inspector."+key(page)).copy().withStyle(net.minecraft.ChatFormatting.BOLD),x+9,y+8,w-25,TEXT);
+        SpatialChrome.pageIcon(g,key(page),x+w-17,y+7,10,theme.accent);
+        g.enableScissor(x,y+heading,Math.min(width,x+w),y+actual);
+        try{
+            int lineY=y+heading-sideScroll;
+            for(var line:lines){if(lineY+9>=y+heading&&lineY<y+actual)g.drawString(font,line,x+9,lineY,TEXT,false);lineY+=13;}
+            if(chart)history(g,x,y+preceding-sideScroll,w,graph);
         }finally{g.disableScissor();}
     }
     private void setObservationData(boolean open){
@@ -806,13 +898,6 @@ public final class OrbitalTerminalScreen extends Screen {
             }
         }finally{g.disableScissor();}
     }
-    private int readout(GuiGraphics g,int x,int y,int w,int h,Component k,Component a,Component b){
-
-        label(g,k,x+9,y+2,w-17,MUTED);
-        label(g,a,x+9,y+14,w-17,TEXT);
-        if(b!=null)label(g,b,x+9,y+26,w-17,0xffb8cbd0);
-        return y+h+4-(b==null?12:0);
-    }
     private void history(GuiGraphics g,int x,int y,int w,int h){
         int n=live.samples.size();if(h<=0)return;
         var sampleCount=tr("r6.range",n);
@@ -844,6 +929,10 @@ public final class OrbitalTerminalScreen extends Screen {
     public boolean mouseClicked(double x,double y,int b){
         focusAfterResize=null;
         if(toast.contains(x,y))return true;
+        if(modulePicker){
+            for(var item:List.copyOf(tabs))if(item.mouseClicked(x,y,b))return true;
+            toggleModules();return true;
+        }
         if(extraTools&&!palette.contains(x,y)){
             Tab more=controls.get("moreTools");
             if(more==null||!more.isMouseOver(x,y)){extraTools=false;dragging=false;rebuild("moreTools");return true;}
@@ -877,7 +966,7 @@ public final class OrbitalTerminalScreen extends Screen {
                 int i=visibleParts.indexOf(hit);if(i>=0){part=i;selectedId=hit.id();}
             }invalidateScene();}return true;}if(activeDrag&&b==0&&drag<3&&viewport!=null&&inView(x,y)){viewport.pick((x-frameX)/frameW,(y-frameY)/frameH);return true;}return super.mouseReleased(x,y,b);}
     public boolean mouseScrolled(double x,double y,double dy){
-        if(palette.contains(x,y))return true;
+        if(palette.contains(x,y)||modulePicker)return true;
         if(toast.contains(x,y))return true;
         if(overInspector(x,y)){sideScroll=Math.clamp(sideScroll-(int)Math.signum(dy)*18,0,sideLimit);return true;}
         if(modelPage()&&inModel(x,y)&&structure!=null){structure.zoom(dy);invalidateScene();return true;}
@@ -885,6 +974,16 @@ public final class OrbitalTerminalScreen extends Screen {
         if(x>=layout.content()&&x<layout.right()&&y>=bodyTop&&y<layout.bottom()){scroll[page.ordinal()]=Math.max(0,Math.min(maxScroll,scroll[page.ordinal()]-(int)Math.signum(dy)));return true;}
         return super.mouseScrolled(x,y,dy);}
     public boolean keyPressed(int k,int scan,int mods){
+        if(modulePicker){
+            if(k==GLFW.GLFW_KEY_ESCAPE){toggleModules();return true;}
+            if(k>=GLFW.GLFW_KEY_1&&k<=GLFW.GLFW_KEY_8){select(Page.values()[k-GLFW.GLFW_KEY_1]);return true;}
+            int at=Math.max(0,tabs.indexOf(getFocused()));
+            if(k==GLFW.GLFW_KEY_ENTER||k==GLFW.GLFW_KEY_KP_ENTER||k==GLFW.GLFW_KEY_SPACE){tabs.get(at).onPress();return true;}
+            int step=switch(k){case GLFW.GLFW_KEY_TAB->(mods&GLFW.GLFW_MOD_SHIFT)!=0?-1:1;
+                case GLFW.GLFW_KEY_LEFT->-1;case GLFW.GLFW_KEY_RIGHT->1;case GLFW.GLFW_KEY_UP->-2;case GLFW.GLFW_KEY_DOWN->2;default->0;};
+            if(step!=0)restoreFocus(tabs.get(Math.floorMod(at+step,tabs.size())));
+            return true;
+        }
         if(extraTools){
             if(k==GLFW.GLFW_KEY_ESCAPE){extraTools=false;rebuild("moreTools");return true;}
             var enabled=menuItems.stream().filter(t->t.visible&&t.active).toList();
@@ -893,7 +992,7 @@ public final class OrbitalTerminalScreen extends Screen {
             if(k==GLFW.GLFW_KEY_ENTER||k==GLFW.GLFW_KEY_KP_ENTER||k==GLFW.GLFW_KEY_SPACE){
                 enabled.get(Math.max(0,at)).onPress();return true;
             }
-            int stride=palette.w()>=154&&enabled.size()>2?2:1;
+            int stride=layout.paletteColumns(palette.w());
             int step=switch(k){case GLFW.GLFW_KEY_TAB->(mods&GLFW.GLFW_MOD_SHIFT)!=0?-1:1;
                 case GLFW.GLFW_KEY_LEFT->-1;case GLFW.GLFW_KEY_RIGHT->1;case GLFW.GLFW_KEY_UP->-stride;case GLFW.GLFW_KEY_DOWN->stride;default->0;};
             if(step!=0)restoreFocus(enabled.get(Math.floorMod(at+step,enabled.size())));
@@ -915,7 +1014,16 @@ public final class OrbitalTerminalScreen extends Screen {
                 }return true;
             }
         }
-        if(full&&k==GLFW.GLFW_KEY_ESCAPE){full=false;rebuild("full");return true;}
+        if(inspectorVisible()&&inspectH>0&&getFocused()==controls.get("inspect")){
+            int step=switch(k){case GLFW.GLFW_KEY_UP->-13;case GLFW.GLFW_KEY_DOWN->13;
+                case GLFW.GLFW_KEY_PAGE_UP->-Math.max(13,inspectH-27);case GLFW.GLFW_KEY_PAGE_DOWN->Math.max(13,inspectH-27);default->0;};
+            if(step!=0){sideScroll=Math.clamp(sideScroll+step,0,sideLimit);return true;}
+        }
+        if(k==GLFW.GLFW_KEY_ESCAPE){
+            if(control.armed()){control.disarm();rebuild("action");return true;}
+            if(inspectorVisible()){toggleInspector();return true;}
+            if(full){toggleFull();return true;}
+        }
         if(k>=GLFW.GLFW_KEY_1&&k<=GLFW.GLFW_KEY_8){select(Page.values()[k-GLFW.GLFW_KEY_1]);return true;}
         if(modelPage()&&structure!=null){switch(k){
             case GLFW.GLFW_KEY_LEFT->structure.orbit(-9,0);case GLFW.GLFW_KEY_RIGHT->structure.orbit(9,0);

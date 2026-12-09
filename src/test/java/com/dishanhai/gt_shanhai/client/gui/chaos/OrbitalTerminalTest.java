@@ -30,10 +30,14 @@ class OrbitalTerminalTest {
         var v=new TerminalTelemetry();
         for(int i=1;i<=300;i++){var d=new CompoundTag();d.putInt("load",i%100);d.putString("state",i%2==0?"stable":"high");v.accept(packet(i,i,true,d),i);}
         assertEquals(90,v.samples.size());assertEquals(64,v.events.size());assertEquals(211,v.samples.getFirst().tick());}
-    @Test void compactAndFullscreenGiveRealSpaceBackToViewport(){
+    @Test void fullscreenRemovesTheEntireNavigationAndGivesTheViewportItsHeight(){
         for(int w:new int[]{268,320,420,640,1024})for(int h:new int[]{160,240,450}){
-            var l=TerminalLayout.of(w,h,false,false);assertTrue(l.innerWidth()>=215);assertTrue(l.top()<l.bottom());
-            var f=TerminalLayout.of(w,h,false,true);assertEquals(0,f.side());assertEquals(0,f.nav());assertTrue(f.innerWidth()>l.innerWidth());}}
+            var empty=TerminalToastArea.EMPTY;
+            var l=TerminalLayout.of(w,h,false,empty);assertTrue(l.right()-l.content()>=215);assertTrue(l.top()<l.bottom());
+            var f=TerminalLayout.of(w,h,true,empty);assertTrue(f.full());assertEquals(0,f.content());
+            assertEquals(w,f.right());assertTrue(f.top()<l.top());
+        }
+    }
     @Test void topologyPositionsAndMasksComeFromArchive(){
         var all=OrbitalTerminalTopology.parts();assertEquals(86,all.size());assertEquals(all.size(),all.stream().map(OrbitalTerminalTopology.Part::id).distinct().count());
         var c=all.stream().filter(p->p.id().equals("controller")).findFirst().orElseThrow();assertEquals(BlockPos.ZERO,OrbitalTerminalTopology.origin(c.offset()));assertNull(c.field());
@@ -45,6 +49,20 @@ class OrbitalTerminalTest {
         c.receipt(req.id(),OrbitalTerminalPacket.Result.DENIED);assertEquals("denied",c.outcome);assertFalse(c.pending());
         c.arm(true,35);req=c.submit(7,120);c.tick(5120);assertEquals("timeout",c.outcome);assertFalse(c.pending());
         c.receipt(req.id(),OrbitalTerminalPacket.Result.APPLIED);assertEquals("timeout",c.outcome);
+    }
+    @Test void acceptedReceiptsDescribeTheSubmittedActionRatherThanCurrentTelemetry(){
+        var c=new TerminalControl();
+        assertEquals("ack.",c.receiptKey());
+        c.arm(true,80);var stop=c.submit(7,100);
+        c.observe(true,true,81); // A heartbeat is neither a receipt nor proof of shutdown.
+        assertEquals("ack.pending",c.receiptKey());
+        c.receipt(stop.id(),OrbitalTerminalPacket.Result.APPLIED);
+        assertEquals("ack.stop_applied",c.receiptKey());
+        c.arm(false,81);var start=c.submit(7,200);
+        c.receipt(stop.id(),OrbitalTerminalPacket.Result.APPLIED);
+        assertEquals("ack.pending",c.receiptKey());
+        c.receipt(start.id(),OrbitalTerminalPacket.Result.APPLIED);
+        assertEquals("ack.start_applied",c.receiptKey());
     }
     @Test void freshHeartbeatDoesNotResurrectStaleSample(){
         var v=new TerminalTelemetry();var a=new CompoundTag();a.putBoolean("formed",true);v.accept(packet(1,8,true,a),99);assertTrue(v.valid(99));

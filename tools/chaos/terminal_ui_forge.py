@@ -32,7 +32,7 @@ def capture(args):
     probe=Path(__file__).parent/'terminal_fixture'
     (dest/'kubejs/server_scripts/zz_terminal_observation.js').write_text((probe/'server.js').read_text(encoding='utf8').replace('/*OBS_UNFORMED*/false',str(args.unformed).lower()).replace('/*SPATIAL_STATES*/false',str(args.operating_states).lower()),encoding='utf8')
     script=probe/('before.js' if args.baseline else 'interactive.js' if args.interactive else 'after.js')
-    (dest/'kubejs/client_scripts/zz_terminal_observation.js').write_text(script.read_text(encoding='utf8').replace('/*SPATIAL*/false',str(args.spatial).lower()).replace('/*SPATIAL_STATES*/false',str(args.operating_states).lower()).replace('/*OBS_HOST_Y*/166','230' if args.unformed else '166'),encoding='utf8')
+    (dest/'kubejs/client_scripts/zz_terminal_observation.js').write_text(script.read_text(encoding='utf8').replace('/*SPATIAL*/false',str(args.spatial).lower()).replace('/*WORKSPACE*/false',str(args.workspace).lower()).replace('/*SPATIAL_STATES*/false',str(args.operating_states).lower()).replace('/*OBS_HOST_Y*/166','230' if args.unformed else '166'),encoding='utf8')
     af=dest/'launch.args'
     af.write_text('"-Dgt_shanhai.terminal.trace=true"'+chr(10)+launch_args(src/'forge.args',dest,6500,(args.width,args.height)),encoding='utf-8')
     (dest/'terminal-inputs.json').write_text(json.dumps({'candidate_sha256':hashlib.file_digest(args.jar.open('rb'),'sha256').hexdigest(),'size':[args.width,args.height],'gui_scale':args.scale,'shaderpack':shader['name'] if shader else None,'language':'zh_cn','fixture':src.name,'mode':'before' if args.baseline else 'after','site':'unformed' if args.unformed else 'reference machine'},indent=2))
@@ -65,6 +65,16 @@ def capture(args):
         if errors:missing.append(f'{len(errors)} high-severity OpenGL errors')
         for case in ('fullscreen-target' ,'server-response','denied-control','orbit-selected','orbit-returned','unformed-diagnostics','unformed-schedule'):
             if not (dest/'screenshots'/('chaos-terminal-'+case+'.png')).is_file():missing.append(case)
+    if args.workspace:
+        outcomes=[line.split('[CHAOS-TERMINAL] SPATIAL-CHECK ',1)[1] for line in log.splitlines() if '[CHAOS-TERMINAL] SPATIAL-CHECK ' in line]
+        for witness in ('workspace-opposite-receipt','workspace-restored-receipt','workspace-auth-denial',
+                        'workspace-observation-closed-default','studio-drawer-consumes-wheel-drag','workspace-observation-details-focus',
+                        'workspace-escape-only-parameters','workspace-escape-returns-focus','workspace-temporary-module-picker','workspace-overview-direct-controls',
+                        'workspace-keyboard-visible-arm','workspace-observation-direct-click','workspace-actual-fullscreen','workspace-fullscreen-return-focus','workspace-escape-only-module-picker',
+                        'workspace-five-native-toasts-honor-input','workspace-modules-native-draw'):
+            if not any(result.startswith('PASS '+witness) for result in outcomes):missing.append(witness)
+        for shot in ('workspace-details','workspace-primary-confirmation','workspace-native-toast','workspace-module-picker'):
+            if not (dest/'screenshots'/('chaos-terminal-'+shot+'.png')).is_file():missing.append(shot)
     if args.spatial:
         # A screenshot or successful JVM exit is not a passing interaction.
         records=[line.split('[CHAOS-TERMINAL] ',1)[1] for line in log.splitlines() if '[CHAOS-TERMINAL] ' in line]
@@ -114,6 +124,6 @@ if __name__=='__main__':
     p=argparse.ArgumentParser()
     for name in ('fixture','output','jar','ui','lib'): p.add_argument(name,type=Path)
     p.add_argument('--java',type=Path,default=Path('C:/Program Files/Java/jdk-21.0.11/bin/java.exe'))
-    p.add_argument('--operating-states',action='store_true');p.add_argument('--spatial',action='store_true');p.add_argument('--baseline',action='store_true');p.add_argument('--unformed',action='store_true')
+    p.add_argument('--operating-states',action='store_true');p.add_argument('--spatial',action='store_true');p.add_argument('--workspace',action='store_true');p.add_argument('--baseline',action='store_true');p.add_argument('--unformed',action='store_true')
     p.add_argument('--interactive',action='store_true');p.add_argument('--shaderpack',type=Path);p.add_argument('--width',type=int,default=1440);p.add_argument('--height',type=int,default=900);p.add_argument('--scale',type=int,default=2)
     capture(p.parse_args())
