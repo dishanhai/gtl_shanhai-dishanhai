@@ -16,11 +16,24 @@ import java.util.concurrent.CompletableFuture;
 public final class OrbitalTerminalStructure implements AutoCloseable {
     private static final int[][] CORNERS={{0,4,6,2},{1,3,7,5},{0,1,5,4},{2,6,7,3},{0,2,3,1},{4,5,7,6}};
     private static final float[] LIGHT={.69f,.92f,.48f,1.14f,.70f,1};
-    private final CompletableFuture<OrbitalTerminalMesh.Surface> source=OrbitalTerminalMesh.request();
+    private final boolean rift;
+    private final CompletableFuture<OrbitalTerminalMesh.Surface> source;
+    private final CompletableFuture<java.nio.ByteBuffer> packed;
     private final Matrix4f projected=new Matrix4f(),model=new Matrix4f(),projection=new Matrix4f();
     private final Vector3f center=new Vector3f(),goal=new Vector3f();
     // One immutable CPU vertex image per shared archive. OpenGL and all VBOs stay on the render thread.
-    private static final CompletableFuture<java.nio.ByteBuffer> PACKED=OrbitalTerminalMesh.request().thenApplyAsync(s->pack(s,s.faces()));
+    private static final class LegacyMesh {
+        static final CompletableFuture<java.nio.ByteBuffer> PACKED=OrbitalTerminalMesh.request().thenApplyAsync(s->pack(s,s.faces()));
+    }
+    private static final class RiftMesh {
+        static final CompletableFuture<java.nio.ByteBuffer> PACKED=OrbitalTerminalMesh.request(true).thenApplyAsync(s->pack(s,s.faces()));
+    }
+    public OrbitalTerminalStructure() { this(false); }
+    public OrbitalTerminalStructure(boolean rift) {
+        this.rift=rift;
+        source=OrbitalTerminalMesh.request(rift);
+        packed=rift ? RiftMesh.PACKED : LegacyMesh.PACKED;
+    }
     private VertexBuffer mesh,isolated;private String filter,uploadedFilter;private int section,builtSection;
     private float yaw=-.53f,pitch=.34f,zoom=1;
     private final OrbitalFocus focusMotion = new OrbitalFocus();
@@ -38,13 +51,13 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     public String cameraState(){return yaw+","+pitch+","+zoom+","+selection;}
     public int selection(){return selection;}
     public int blocks(){return blocks;}
-    public boolean failed(){return source.isCompletedExceptionally()||PACKED.isCompletedExceptionally();}
+    public boolean failed(){return source.isCompletedExceptionally()||packed.isCompletedExceptionally();}
     public boolean ready(){return mesh!=null;}
     private void takeCamera(){if(focusMotion.interrupt())goal.set(center);}
     public void orbit(double dx,double dy){takeCamera();yaw+=(float)dx*.01f;pitch=Math.clamp(pitch+(float)dy*.012f,-1.47f,1.47f);}
     public void zoom(double delta){takeCamera();zoom=Math.clamp(zoom*(float)Math.pow(1.14,delta),.48f,3.1f);}
     public void reset(){selection=-1;goal.zero();focusMotion.begin(center,goal,System.nanoTime());zoom=1;yaw=-.53f;pitch=.34f;}
-    public void select(int i,boolean focus){var list=OrbitalTerminalTopology.parts();if(i<0||i>=list.size())return;selection=i;
+    public void select(int i,boolean focus){var list=OrbitalTerminalTopology.parts(rift);if(i<0||i>=list.size())return;selection=i;
         if(focus){BlockPos p=list.get(i).offset();goal.set(p.getX(),p.getY(),p.getZ()).mul(.65f);focusMotion.begin(center,goal,System.nanoTime());}}
     private String hitOwner="-";
     public String hitOwner(){return hitOwner;}
@@ -58,7 +71,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
             double d=p.offset().distToCenterSqr(hit.x(),hit.y(),hit.z());
             if(d<best){best=d;chosen=p;}
         }
-        if(chosen==null)return false;select(OrbitalTerminalTopology.parts().indexOf(chosen),false);return true;
+        if(chosen==null)return false;select(OrbitalTerminalTopology.parts(rift).indexOf(chosen),false);return true;
     }
     private OrbitalTerminalMesh.Hit trace(float x,float y,int skip){
         var s=source.getNow(null);if(s==null||!ready())return null;
@@ -72,7 +85,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     String verifyRay(float x,float y){
         var a=trace(x,y,-1);if(a==null)return "";var b=trace(x,y,a.module());if(b==null)return "";
         var s=source.getNow(null);String name=s.modules()[a.module()];
-        if(OrbitalTerminalTopology.parts().stream().noneMatch(p->name.equals(p.module())))return "";
+        if(OrbitalTerminalTopology.parts(rift).stream().noneMatch(p->name.equals(p.module())))return "";
         var point=projected.transform(new Vector4f((float)a.x(),(float)a.y(),(float)a.z(),1));
         return name+"|"+s.modules()[b.module()]+"|"+(point.z/point.w*.5f+.5f);
     }
@@ -82,7 +95,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         projected.transform(out.set(x,y,z,1));
         if(out.w<=.001f)return false;out.set(out.x/out.w*.5f+.5f,.5f-out.y/out.w*.5f,out.z/out.w,1);return out.z>=-1&&out.z<=1;}
     void draw(float aspect,float clipX, boolean reduced){
-        if(mesh==null){if(!PACKED.isDone()||failed())return;
+        if(mesh==null){if(!packed.isDone()||failed())return;
             var surface=source.getNow(null);if(surface==null)return;mesh=upload(surface,surface.faces());blocks=surface.blocks();}
         if(builtSection!=section||!java.util.Objects.equals(uploadedFilter,filter)){
             if(isolated!=null){isolated.close();isolated=null;}
@@ -116,7 +129,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     }
     private VertexBuffer upload(OrbitalTerminalMesh.Surface s,int[] faces){
         try(var timing=StarLifterProfile.beginCritical(isolated()?"Chaos.Terminal.SliceUpload":"Chaos.Terminal.MeshUpload",true)){
-            var bytes=faces==s.faces()?PACKED.join().duplicate():pack(s,faces);
+            var bytes=faces==s.faces()?packed.join().duplicate():pack(s,faces);
             var b=new BufferBuilder(bytes.remaining()/6+16);b.begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_COLOR);
             b.putBulkData(bytes);var packed=b.end();var uploaded=new VertexBuffer(VertexBuffer.Usage.STATIC);
             uploaded.bind();try{uploaded.upload(packed);}finally{VertexBuffer.unbind();}

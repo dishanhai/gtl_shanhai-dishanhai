@@ -11,6 +11,8 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
@@ -29,6 +31,7 @@ final class OrbitalStructureScan extends MultiblockState {
 
     private static final Map<ServerLevel, Set<OrbitalStructureScan>> IN_FLIGHT = new IdentityHashMap<>();
 
+    final OrbitalLayout layout;
     private final OrbitalControllerPattern pattern;
     private final ChaosStructure structure;
     private final BlockPos origin;
@@ -38,11 +41,14 @@ final class OrbitalStructureScan extends MultiblockState {
     private int group, cell, visited, cellsRead;
     private BlockPos waiting;
 
-    OrbitalStructureScan(ServerLevel level, OrbitalControllerMachine machine) {
+    OrbitalStructureScan(ServerLevel level, OrbitalControllerMachine machine, OrbitalLayout layout) {
         super(level, machine.getPos());
-        pattern = (OrbitalControllerPattern) machine.getPattern();
-        structure = ChaosConstruction.orbitalStructure();
-        origin = controllerPos.subtract(OrbitalTopology.controllerOffset());
+        this.layout = layout;
+        pattern = layout == OrbitalLayout.RIFT
+                ? OrbitalControllerPattern.rift((com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition) machine.getDefinition())
+                : (OrbitalControllerPattern) machine.getPattern();
+        structure = ChaosConstruction.orbitalStructure(layout);
+        origin = layout.origin(controllerPos);
         lastController = machine;
         clean();
         IN_FLIGHT.computeIfAbsent(level, unused -> new HashSet<>()).add(this);
@@ -116,8 +122,17 @@ final class OrbitalStructureScan extends MultiblockState {
         return Result.RUNNING;
     }
 
+    static boolean validFacing(OrbitalLayout layout, Direction front) {
+        return layout == OrbitalLayout.LEGACY || front == Direction.NORTH;
+    }
+
+    private boolean validFacing(BlockState state) {
+        return validFacing(layout, state.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING).orElse(null));
+    }
+
     boolean requirementPresent(ServerLevel level) {
-        if (getPos().equals(controllerPos)) return getController() == lastController;
+        if (getPos().equals(controllerPos)) return getController() == lastController
+                && validFacing(level.getBlockState(controllerPos));
         return OrbitalControllerPattern.matchesBlock(predicate, level.getBlockState(getPos()));
     }
 
@@ -125,6 +140,10 @@ final class OrbitalStructureScan extends MultiblockState {
         var expected = pattern.constraintAt(origin, position);
         if (!update(position, expected)) return false;
         // This fixed archive has no pooled predicates; each explicit cell still uses its native predicate.
+        if (position.equals(controllerPos) && !validFacing(getBlockState())) {
+            setError(new PatternStringError("gt_shanhai.chaos.orbital.rift_north"));
+            return false;
+        }
         if (!expected.test(this)) {
             if (error == null || error.getClass() == com.gregtechceu.gtceu.api.pattern.error.PatternError.class) {
                 setError(OrbitalControllerPattern.archiveError());
@@ -183,7 +202,17 @@ final class OrbitalStructureScan extends MultiblockState {
         var saved = MultiblockWorldSavedData.getOrCreate(level);
         if (saved.mapping.get(controllerPos) != this) return;
         if (controllerPos.equals(position)) {
-            if (level.hasChunkAt(position)) super.onBlockStateChanged(position, level.getBlockState(position));
+            if (!level.hasChunkAt(position)) return;
+            var controller = getController();
+            var current = level.getBlockState(position);
+            if (controller instanceof OrbitalControllerMachine machine && controller == lastController
+                    && !validFacing(current)) {
+                match(position); // retain the facing-specific error as the reason for invalidation
+                machine.onStructureInvalid();
+                saved.removeMapping(this);
+            } else {
+                super.onBlockStateChanged(position, current);
+            }
             return;
         }
         if (hasError() || !(getController() instanceof OrbitalControllerMachine machine)

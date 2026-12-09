@@ -10274,5 +10274,11 @@
   "gui.gt_shanhai.chaos_terminal.spatial.dock.observe": "View",
   "gui.gt_shanhai.chaos_terminal.spatial.dock.diagnose": "Checks",
   "gui.gt_shanhai.chaos_terminal.spatial.dock.inspect": "Info",
-  "gui.gt_shanhai.chaos_terminal.spatial.coreProjection": "Primordial white hole · projected centre"
+  "gui.gt_shanhai.chaos_terminal.spatial.coreProjection": "Primordial white hole · projected centre",
+  "gt_shanhai.chaos.orbital.rift_north": "The Rift controller must face north, toward the operating floor.",
+  "gt_shanhai.chaos.orbital.jade.field_cost": "Field maintenance: %s units/sample",
+  "gui.gt_shanhai.chaos_terminal.fieldCost": "Field maintenance",
+  "gui.gt_shanhai.chaos_terminal.riftHall": "Rift Hall: three installed chambers, three reserved bays.",
+  "gui.gt_shanhai.chaos_terminal.riftEnergy": "The six extractors feed confinement and field maintenance. The operating reserve is eight units per sample; only the remainder funds branches.",
+  "gui.gt_shanhai.chaos_terminal.riftNodes": "The inner nodes remain part of the frame. They are not an energy source."
 }

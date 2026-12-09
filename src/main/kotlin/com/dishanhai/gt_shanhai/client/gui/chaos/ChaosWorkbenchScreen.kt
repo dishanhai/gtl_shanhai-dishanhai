@@ -43,12 +43,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val client get() = Minecraft.getInstance()
     private val live = TerminalTelemetry()
     private val commands = TerminalControl()
-    private val scene = ChaosWorkbenchScene()
+    private val rift = OrbitalTerminalTopology.isRift(session.changes())
+    private val scene = ChaosWorkbenchScene(rift)
     private val letters = TerminalTypography()
     private val keys = linkedMapOf<String, Key>()
     private val marker = Vector4f()
     private val openedAt = Util.getMillis()
-    private val origin = OrbitalTerminalTopology.origin(session.host())
+    private val origin = OrbitalTerminalTopology.origin(session.host(), session.changes())
     private val scrolls = IntArray(Page.entries.size)
     private val details = BooleanArray(Page.entries.size)
     private val cameras = arrayOfNulls<com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalTerminalStructure.View>(Page.entries.size)
@@ -95,7 +96,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private var tooltip: Component? = null
     private var pointerX = 0
     private var pointerY = 0
-    private val groups = listOf("all","controller","ring","shell","node","cluster","extractor","capture","decomposer","facility","microcosm")
+    private val groups = listOf("all","controller","ring","shell","node","cluster","extractor","capture","decomposer","facility","microcosm").filterNot { rift && it=="shell" }
     private val modelPage get() = page == Page.OVERVIEW || page == Page.ORBIT && !map
     private val preview get() = OrbitalClientConfig.quality() != OrbitalClientConfig.Quality.OFF
     private fun reading() = ChaosWorkbenchReadings(live, Util.getMillis())
@@ -485,7 +486,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
     }
 
-    private val parts by lazy { OrbitalTerminalTopology.parts() }
+    private val parts by lazy { OrbitalTerminalTopology.parts(rift) }
     private val partGroups by lazy { parts.groupBy { it.group() } }
     private fun visibleParts(): List<Part> = partGroups[groups[group]] ?: parts.takeIf { group==0 } ?: emptyList()
     private fun nextGroup() {
@@ -857,15 +858,16 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun resourceFlow(g: GuiGraphics,r: ChaosWorkbenchReadings) {
         val a=viewport
         val charge=listOf("axisInput" to r.value("extracted","power"),"energy" to r.value("bufferEnergy","power"))
-        val dyson=listOf("dysonRouted" to r.value("dysonDelivered","power"),"dysonFee" to r.value("dysonSpent","power"),
-            "activeRoutes" to r.count("dysonActive"))
+        val distribution=if(rift) listOf("fieldCost" to r.value("fieldSpent","power"))
+            else listOf("dysonRouted" to r.value("dysonDelivered","power"),"dysonFee" to r.value("dysonSpent","power"),
+                "activeRoutes" to r.count("dysonActive"))
         val y=if(a.width>=365) {
             val left=a.width/2-3
             maxOf(readout(g,a.copy(width=left),chaosText("workbench.inlet"),charge),
-                readout(g,WorkbenchArea(a.x+left+6,a.y,a.width-left-6,a.height),chaosText("workbench.transfer"),dyson))
-        } else readout(g,a,chaosText("workbench.resourceFlow"),charge+dyson)
+                readout(g,WorkbenchArea(a.x+left+6,a.y,a.width-left-6,a.height),chaosText("workbench.transfer"),distribution))
+        } else readout(g,a,chaosText("workbench.resourceFlow"),charge+distribution)
         telemetry(g,WorkbenchArea(a.x+8,y+6,a.width-16,a.bottom-y-6),
-            listOf(chaosText("dysonCircuit"),chaosText("energyStartup")))
+            if(rift) listOf(chaosText("riftEnergy")) else listOf(chaosText("dysonCircuit"),chaosText("energyStartup")))
     }
 
     private fun schedule(g: GuiGraphics,r: ChaosWorkbenchReadings) {
@@ -922,9 +924,11 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         text(g,chaosText("spatial.book.$chapter"),a.x+6,a.y+6,a.width-12,INK,Role.TITLE,15)
         val lines=when(chapter) {
             0 -> listOf(chaosText("spatial.guide.structure"),chaosText("field",chaosText("origin"),origin.toShortString()),
-                chaosText("field",chaosText("anchors"),parts.size),chaosText("spatial.guide.routes",OrbitalTerminalTopology.routes().size))
-            1 -> listOf(chaosText("energyStartup"),chaosText("flowEnergy"),chaosText("dysonCircuit"),chaosText("flowMatter"),chaosText("scheduleLimits"))
-            2 -> listOf(chaosText("renderNote"),chaosText("spatial.guide.camera"),chaosText("nodeLimits"))
+                chaosText("field",chaosText("anchors"),parts.size),
+                if(rift) chaosText("riftHall") else chaosText("spatial.guide.routes",OrbitalTerminalTopology.routes().size))
+            1 -> if(rift) listOf(chaosText("riftEnergy"),chaosText("flowMatter"),chaosText("scheduleLimits"))
+                 else listOf(chaosText("energyStartup"),chaosText("flowEnergy"),chaosText("dysonCircuit"),chaosText("flowMatter"),chaosText("scheduleLimits"))
+            2 -> listOf(chaosText("renderNote"),chaosText("spatial.guide.camera"),chaosText(if(rift) "riftNodes" else "nodeLimits"))
             else -> listOf(chaosText("field",chaosText("host"),session.host().toShortString()),
                 chaosText("field",chaosText("dimension"),session.dimension().toString()),
                 chaosText("sourceNote"))
@@ -960,11 +964,12 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     chaosText("r6.position"),Component.literal("X ${target.x()}   Y ${target.y()}   Z ${target.z()}"),
                     chaosText("modelRadius",target.radius().toString()),chaosText("seed"),r.value("seed"))
             }
-            Page.CLUSTER,Page.ORBIT -> selected?.let { p -> listOf(chaosText("group.${p.group()}"),chaosText("role.${p.group()}"),r.status(p))+
+            Page.CLUSTER,Page.ORBIT -> selected?.let { p -> listOf(chaosText("group.${p.group()}"),chaosText(if (rift && p.group()=="node") "riftNodes" else "role.${p.group()}"),r.status(p))+
                 facts("position" to Component.literal(origin.offset(p.offset()).toShortString()),
                     "module" to Component.literal(p.module()),"matrices" to Component.literal(p.matrices().toString())) }
-                ?: listOf(chaosText("noParts"),chaosText("nodeLimits"))
-            Page.RESOURCES -> facts("routes" to r.count("dysonAvailable"),"captureQueue" to r.count("captureQueuedMask"),
+                ?: listOf(chaosText("noParts"),chaosText(if(rift) "riftNodes" else "nodeLimits"))
+            Page.RESOURCES -> facts((if(rift) "fieldCost" to r.value("fieldSpent","power") else "routes" to r.count("dysonAvailable")),
+                "captureQueue" to r.count("captureQueuedMask"),
                 "captureWork" to r.count("captureWorkingMask"),"capEnergy" to r.value("perExtractor","power"))
             Page.SCHEDULE -> facts("cursor" to r.value("branchCursor"),"branchLimit" to r.value("perWorker"),
                 "lastPaths" to r.value("lastPaths"),"captureQueue" to r.count("captureQueuedMask"),"captureWork" to r.count("captureWorkingMask"))

@@ -37,7 +37,19 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
                               int captureWorkingMask, int ringMask, int throughput, boolean energized,
                               boolean computing, boolean materialWorking, boolean certifiedBefore, BlockPos faultPos,
                               OrbitalDrives drives, int dysonActive, long completed, int branchesProcessed,
-                              int captureQueuedMask) {
+                              int captureQueuedMask, boolean rift) {
+        public VisualState(BlockPos origin, long seed, String state, boolean formed, int stage, int load,
+                           int extracted, int pending, long stateSince, long stageSince, long startupSince,
+                           int extractorMask, int nodeMask, int shellMask, int clusterMask, int captureMask,
+                           int captureWorkingMask, int ringMask, int throughput, boolean energized,
+                           boolean computing, boolean materialWorking, boolean certifiedBefore, BlockPos faultPos,
+                           OrbitalDrives drives, int dysonActive, long completed, int branchesProcessed, int captureQueuedMask) {
+            this(origin, seed, state, formed, stage, load, extracted, pending, stateSince, stageSince, startupSince,
+                    extractorMask, nodeMask, shellMask, clusterMask, captureMask, captureWorkingMask, ringMask, throughput,
+                    energized, computing, materialWorking, certifiedBefore, faultPos, drives, dysonActive, completed,
+                    branchesProcessed, captureQueuedMask, false);
+        }
+
         public VisualState(BlockPos origin, long seed, String state, boolean formed, int stage, int load,
                            int extracted, int pending, long stateSince, long stageSince, long startupSince,
                            int extractorMask, int nodeMask, int shellMask, int clusterMask, int captureMask,
@@ -79,7 +91,7 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
         public int dysonNodeMask() { return OrbitalDysonNetwork.receivingNodes(dysonActive); }
 
         public Boolean moduleActive(String module) {
-            var topology = VisualTopology.INSTANCE;
+            var topology = rift ? OrbitalLayout.RIFT.topology() : VisualTopology.INSTANCE;
             return topology == null ? null : topology.moduleActive(module, this);
         }
 
@@ -107,7 +119,7 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
                     tag.contains("drives") ? OrbitalDrives.read(tag.getCompound("drives"))
                             : OrbitalDrives.legacy(tag.getLong("stateSince"), tag.getBoolean("energized"), tag.getInt("stage"), tag.getInt("load")),
                     tag.getInt("dysonActive") & OrbitalDysonNetwork.SHELL_MASK, tag.getLong("completed"),
-                    tag.getInt("branchesProcessed"), tag.getInt("captureQueuedMask"));
+                    tag.getInt("branchesProcessed"), tag.getInt("captureQueuedMask"), OrbitalTerminalTopology.isRift(tag));
         }
     }
 
@@ -144,8 +156,11 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
     public VisualState visualState() { return visual; }
 
     public static void acceptVisuals(ResourceLocation dimension, List<CompoundTag> snapshots) {
-        DIMENSION_VISUALS.put(dimension, snapshots.stream().filter(tag -> tag.contains("origin"))
-                .map(VisualState::read).toList());
+        var visuals = snapshots.stream().filter(tag -> tag.contains("origin")).map(VisualState::read).toList();
+        DIMENSION_VISUALS.put(dimension, visuals);
+        com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalMaterialPlayback.acceptLayouts(dimension,
+                visuals.stream().filter(VisualState::rift).map(VisualState::origin)
+                        .collect(java.util.stream.Collectors.toSet()));
     }
 
     public static Collection<VisualState> visibleIn(Level level) {

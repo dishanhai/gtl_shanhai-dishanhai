@@ -22,9 +22,28 @@ def compileChaos = tasks.register('compileChaosStructures', Exec) {
     }
 }
 
+// The checked-in Rift Hall source equals the approved Builder grid (besides its versioned resource ID).
+// Inflate it only into GTBSS build inputs; the JAR contains only the generated .gtstructure.bin.
+def riftSource = chaosSource.file('rift/chaos_orbital_rift.json.gz')
+def riftJson = layout.buildDirectory.file('chaos-structure/rift-source/chaos_orbital_rift.json')
+def stageRift = tasks.register('stageRiftStructure') {
+    inputs.file(riftSource).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(riftJson)
+    doLast {
+        def target = riftJson.get().asFile
+        target.parentFile.mkdirs()
+        riftSource.asFile.withInputStream { source ->
+            new java.util.zip.GZIPInputStream(source).withCloseable { input ->
+                target.withOutputStream { output -> input.transferTo(output) }
+            }
+        }
+    }
+}
+
 tasks.named('stageGTStructureSources', Sync) {
-    dependsOn compileChaos
+    dependsOn compileChaos, stageRift
     from(chaosGTBSS) { include 'assets/gt_shanhai/multiblock/chaos_orbital.json' }
+    from(riftJson) { into 'assets/gt_shanhai/multiblock' }
 }
 
 def chaosPackedResources = layout.buildDirectory.dir('chaos-structure/packed-resources')
@@ -44,6 +63,7 @@ def packChaos = tasks.register('packChaosRuntime', Exec) {
 tasks.named('processResources') {
     dependsOn packChaos
     from(chaosResources) { include '**/orbital-anchors.tsv' }
+    from(chaosSource.file('rift/orbital-rift-anchors.tsv')) { into 'assets/gt_shanhai/chaos' }
     from(chaosPackedResources)
 }
 

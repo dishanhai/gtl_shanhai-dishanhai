@@ -16,10 +16,14 @@ public final class OrbitalMaterialLayout {
     private OrbitalMaterialLayout() {}
 
     private static final class Index {
-        static final Long2ObjectOpenHashMap<byte[]> CELLS = build();
+        static final Long2ObjectOpenHashMap<byte[]> CELLS = build(OrbitalLayout.LEGACY);
+    }
+    private static final class RiftIndex {
+        static final Long2ObjectOpenHashMap<byte[]> CELLS = build(OrbitalLayout.RIFT);
+    }
 
-        private static Long2ObjectOpenHashMap<byte[]> build() {
-            var structure = ChaosConstruction.orbitalStructure();
+    private static Long2ObjectOpenHashMap<byte[]> build(OrbitalLayout layout) {
+            var structure = ChaosConstruction.orbitalStructure(layout);
             var devices = new HashMap<String, Byte>();
             for (Device device : Device.values()) {
                 if (device.hasAnimatedMaterial()) {
@@ -41,19 +45,26 @@ public final class OrbitalMaterialLayout {
                 }
             }
             return cells;
-        }
     }
 
     public static boolean contains(BlockPos origin, BlockPos pos, Device device) {
+        return contains(origin, pos, device, false);
+    }
+
+    public static boolean contains(BlockPos origin, BlockPos pos, Device device, boolean rift) {
         int x = pos.getX() - origin.getX(), y = pos.getY() - origin.getY(), z = pos.getZ() - origin.getZ();
         if (Math.abs(x) > 128 || Math.abs(y) > 112 || Math.abs(z) > 128) return false;
-        byte[] cells = Index.CELLS.get(SectionPos.asLong(x >> 4, y >> 4, z >> 4));
+        byte[] cells = (rift ? RiftIndex.CELLS : Index.CELLS).get(SectionPos.asLong(x >> 4, y >> 4, z >> 4));
         return cells != null && cells[(y & 15) << 8 | (z & 15) << 4 | (x & 15)] == device.ordinal() + 1;
     }
 
     public static void forEachSection(BlockPos origin, LongConsumer action) {
+        forEachSection(origin, false, action);
+    }
+
+    public static void forEachSection(BlockPos origin, boolean rift, LongConsumer action) {
         var sections = new LongOpenHashSet();
-        for (var entry : Index.CELLS.long2ObjectEntrySet()) {
+        for (var entry : (rift ? RiftIndex.CELLS : Index.CELLS).long2ObjectEntrySet()) {
             long key = entry.getLongKey();
             int x = origin.getX() + SectionPos.sectionToBlockCoord(SectionPos.x(key));
             int y = origin.getY() + SectionPos.sectionToBlockCoord(SectionPos.y(key));

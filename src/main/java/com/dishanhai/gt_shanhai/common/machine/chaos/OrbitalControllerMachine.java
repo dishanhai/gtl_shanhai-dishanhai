@@ -42,7 +42,7 @@ public final class OrbitalControllerMachine extends MultiblockControllerMachine 
                 .modelRenderer(() -> new ResourceLocation("gt_shanhai", "block/chaos_controller"))
                 .tooltips(Component.translatable(ChaosDeviceBlock.TEXT + "device.controller"))
                 .pattern(OrbitalControllerPattern::create)
-                .shapeInfo(OrbitalControllerPattern::preview)
+                .shapeInfos(OrbitalControllerPattern::previews)
                 .multiblockPreviewRenderer(true, true)
                 .register();
     }
@@ -117,13 +117,15 @@ public final class OrbitalControllerMachine extends MultiblockControllerMachine 
     }
 
     boolean advanceAutomaticScan(ServerLevel level, int budget) {
+        var layout = ChaosConstruction.orbitalLayout(level, getPos());
+        if (automaticScan != null && automaticScan.layout != layout) stopAutomaticScan(level);
         if (automaticScan == null) {
-            if (matchState != null && matchState.error != null && matchState.error != MultiblockState.UNLOAD_ERROR
+            if (matchState != null && matchState.layout == layout && matchState.error != null && matchState.error != MultiblockState.UNLOAD_ERROR
                     && matchState.getPos() != null && level.hasChunkAt(matchState.getPos())
                     && !matchState.requirementPresent(level)) {
                 return false;
             }
-            automaticScan = new OrbitalStructureScan(level, this);
+            automaticScan = new OrbitalStructureScan(level, this, layout);
         }
         var scan = automaticScan;
         var result = advanceScan(level, scan, budget);
@@ -170,7 +172,7 @@ public final class OrbitalControllerMachine extends MultiblockControllerMachine 
     public void onStructureFormed() {
         super.onStructureFormed();
         if (getLevel() instanceof ServerLevel level) {
-            ChaosConstruction.onOrbitalFormed(level, getPos());
+            ChaosConstruction.onOrbitalFormed(level, getPos(), matchState == null ? OrbitalLayout.LEGACY : matchState.layout);
         }
     }
 

@@ -7,7 +7,6 @@ import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.ChunkPos;
 
 import java.io.ByteArrayInputStream;
@@ -99,8 +98,20 @@ final class ChaosStructure {
     }
 
     static ChaosStructure load(String size) throws IOException {
-        if (size.equals("orbital"))
-            return readOrbitalGrid(GTStructureResources.load(new ResourceLocation("gt_shanhai", "chaos_orbital"), null));
+        var layout = OrbitalLayout.find(size);
+        if (layout != null) {
+            var grid = GTStructureResources.load(layout.resource, null);
+            var metadata = grid.metadata();
+            var offset = metadata.getAsJsonArray("origin");
+            var controller = metadata.getAsJsonArray("controller");
+            if (offset == null || controller == null || offset.size() != 3 || controller.size() != 3)
+                throw new IOException("Orbital GTBSS controller metadata missing");
+            var anchor = new BlockPos(exactInt(controller.get(0), "controller.x") - exactInt(offset.get(0), "origin.x"),
+                    exactInt(controller.get(1), "controller.y") - exactInt(offset.get(1), "origin.y"),
+                    exactInt(controller.get(2), "controller.z") - exactInt(offset.get(2), "origin.z"));
+            if (!anchor.equals(layout.controller())) throw new IOException("Orbital anchor does not match " + layout.resource);
+            return readOrbitalGrid(grid);
+        }
         var packed = ChaosResources.member(ChaosResources.preset(size));
         if (packed.isPresent()) return read(new ByteArrayInputStream(ChaosResources.restoreStructure(packed.get())));
         String resource = "/assets/gt_shanhai/chaos/" + size + ".cts";

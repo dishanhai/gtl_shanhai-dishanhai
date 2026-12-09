@@ -8,7 +8,13 @@ import java.util.List;
 public final class OrbitalTerminalTopology {
     public record Part(String id,String group,BlockPos offset,String module,int matrices,String field,int bit){}
     private static final class Holder {
-        static final List<Part> PARTS=OrbitalTopology.blueprint().anchors.entrySet().stream().map(e->{
+        static final List<Part> LEGACY = parts(OrbitalLayout.LEGACY);
+    }
+    private static final class RiftHolder {
+        static final List<Part> RIFT = parts(OrbitalLayout.RIFT);
+    }
+    private static List<Part> parts(OrbitalLayout layout) {
+        return layout.topology().anchors.entrySet().stream().map(e->{
             var a=e.getValue();var m=OrbitalTopology.Marker.read(e.getKey(),a);
             String fld=m==null?null:switch(m.group()){
                 case NODE->"nodeMask";case EXTRACTOR->"extractorMask";case RING->"ringMask";case SHELL->"shellMask";
@@ -29,7 +35,17 @@ public final class OrbitalTerminalTopology {
             default->-1;
         };
     }
-    public static BlockPos offset(){return OrbitalTopology.controllerOffset();}
-    public static List<Part> parts(){return Holder.PARTS;}
-    public static BlockPos origin(BlockPos controller){return controller.subtract(OrbitalTopology.controllerOffset());}
+    public static BlockPos offset(){return offset(false);}
+    public static BlockPos offset(boolean rift){return (rift ? OrbitalLayout.RIFT : OrbitalLayout.LEGACY).controller();}
+    public static List<Part> parts(){return parts(false);}
+    public static List<Part> parts(boolean rift){return rift ? RiftHolder.RIFT : Holder.LEGACY;}
+    public static boolean isRift(net.minecraft.nbt.CompoundTag data){
+        return data != null && OrbitalLayout.RIFT.preset.equals(data.getString("layout"));
+    }
+    public static BlockPos origin(BlockPos controller){return OrbitalLayout.LEGACY.origin(controller);}
+    public static BlockPos origin(BlockPos controller, net.minecraft.nbt.CompoundTag data){
+        if (data != null && data.contains("origin", net.minecraft.nbt.Tag.TAG_LONG))
+            return BlockPos.of(data.getLong("origin"));
+        return (isRift(data) ? OrbitalLayout.RIFT : OrbitalLayout.LEGACY).origin(controller);
+    }
 }

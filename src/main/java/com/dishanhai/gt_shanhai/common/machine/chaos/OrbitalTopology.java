@@ -16,14 +16,18 @@ import java.util.Set;
 
 final class OrbitalTopology {
     private static final class Blueprint {
-        private static final OrbitalTopology TOPOLOGY = load();
+        private static final OrbitalTopology TOPOLOGY = load(OrbitalLayout.LEGACY);
+    }
 
-        private static OrbitalTopology load() {
-            try {
-                return new OrbitalTopology();
-            } catch (IOException failure) {
-                throw new java.io.UncheckedIOException(failure);
-            }
+    private static final class RiftBlueprint {
+        private static final OrbitalTopology TOPOLOGY = load(OrbitalLayout.RIFT);
+    }
+
+    private static OrbitalTopology load(OrbitalLayout layout) {
+        try {
+            return new OrbitalTopology(layout);
+        } catch (IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
         }
     }
 
@@ -33,6 +37,10 @@ final class OrbitalTopology {
 
     static OrbitalTopology blueprint() {
         return Blueprint.TOPOLOGY;
+    }
+
+    static OrbitalTopology blueprint(OrbitalLayout layout) {
+        return layout == OrbitalLayout.RIFT ? RiftBlueprint.TOPOLOGY : Blueprint.TOPOLOGY;
     }
 
     final Map<String, Anchor> anchors;
@@ -69,10 +77,12 @@ final class OrbitalTopology {
 
     record Anchor(BlockPos offset, String module, int matrices) {}
 
-    OrbitalTopology() throws IOException {
+    OrbitalTopology() throws IOException { this(OrbitalLayout.LEGACY); }
+
+    private OrbitalTopology(OrbitalLayout layout) throws IOException {
         var anchors = new LinkedHashMap<String, Anchor>();
         var markers = new ArrayList<Marker>();
-        var path = "/assets/gt_shanhai/chaos/orbital-anchors.tsv";
+        var path = "/assets/gt_shanhai/chaos/" + layout.anchors;
         var stream = OrbitalTopology.class.getResourceAsStream(path);
         if (stream == null) throw new IOException("Missing " + path);
         try (var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
@@ -82,7 +92,7 @@ final class OrbitalTopology {
                 var offset = new BlockPos(Integer.parseInt(fields[1]), Integer.parseInt(fields[2]),
                         Integer.parseInt(fields[3]));
                 var anchor = new Anchor(offset, fields[5], Integer.parseInt(fields[6]));
-                anchors.put(fields[0], anchor);
+                if (anchors.put(fields[0], anchor) != null) throw new IllegalArgumentException("Duplicate orbital anchor");
                 var marker = Marker.read(fields[0], anchor);
                 if (marker != null) markers.add(marker);
             }
@@ -101,7 +111,7 @@ final class OrbitalTopology {
         telemetryModules = Map.copyOf(modules);
         matrices = anchors.entrySet().stream().filter(row -> row.getKey().startsWith("cluster_"))
                 .mapToInt(row -> row.getValue().matrices()).sum();
-        if (anchors.size() != 86 || matrices == 0 || !anchors.keySet().containsAll(
+        if (anchors.size() != layout.anchorCount || matrices == 0 || !anchors.keySet().containsAll(
                 Set.of("controller", "facility_relay", "facility_data", "facility_samples"))) {
             throw new IOException("Incomplete orbital topology");
         }
@@ -109,10 +119,10 @@ final class OrbitalTopology {
 
     Boolean moduleActive(String module, OrbitalControllerBlockEntity.VisualState state) {
         Marker marker = telemetryModules.get(module);
-        if (marker == null) return null;
+        if (marker == null || state.rift() && marker.group() == Group.NODE) return null;
         int mask = switch (marker.group()) {
             case CLUSTER -> state.operational() ? state.clusterMask() : 0;
-            case NODE -> state.dysonNodeMask();
+            case NODE -> state.rift() ? 0 : state.dysonNodeMask();
             case SHELL -> state.dysonActive();
             case EXTRACTOR -> state.energized() && state.stage() >= 3 ? state.extractorMask() : 0;
             case CAPTURE -> state.captureWorkingMask();

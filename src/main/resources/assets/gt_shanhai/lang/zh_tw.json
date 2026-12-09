@@ -7049,5 +7049,11 @@
   "gui.gt_shanhai.chaos_terminal.spatial.dock.observe": "觀測",
   "gui.gt_shanhai.chaos_terminal.spatial.dock.diagnose": "診斷",
   "gui.gt_shanhai.chaos_terminal.spatial.dock.inspect": "資訊",
-  "gui.gt_shanhai.chaos_terminal.spatial.coreProjection": "原初白洞 · 中心投影"
+  "gui.gt_shanhai.chaos_terminal.spatial.coreProjection": "原初白洞 · 中心投影",
+  "gt_shanhai.chaos.orbital.rift_north": "裂隙演算大廳的主控必須朝北，面向操作面。",
+  "gt_shanhai.chaos.orbital.jade.field_cost": "內場維持：每次取樣 %s 單位",
+  "gui.gt_shanhai.chaos_terminal.fieldCost": "內場維持支出",
+  "gui.gt_shanhai.chaos_terminal.riftHall": "裂隙演算大廳：三座已建艙室及三個擴建位。",
+  "gui.gt_shanhai.chaos_terminal.riftEnergy": "六向抽取承擔約束與內場維持。運轉每次取樣先支出八單位，其餘方可投入演算分支。",
+  "gui.gt_shanhai.chaos_terminal.riftNodes": "內節點保留在結構中，不提供額外能源。"
 }
