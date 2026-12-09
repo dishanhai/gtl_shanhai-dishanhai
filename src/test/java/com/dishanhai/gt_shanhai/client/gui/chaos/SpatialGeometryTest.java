@@ -90,7 +90,7 @@ final class SpatialGeometryTest {
             for(int count:new int[]{0,1,4,5})for(int occupied:new int[]{0,64,160}){
                 var toast=occupied==0?CLEAR:new TerminalLayout.SceneRect(w-160,0,160,occupied);
                 var l=TerminalLayout.of(w,h,false,toast);
-                var cmd=l.commands(79,52,count>0,25,toast);
+                var cmd=l.commands(79,52,count>0?20:-1,25,toast);
                 assertTrue(cmd.primary()>=24&&cmd.detail()>=20);
                 assertEquals(count>0,cmd.more()>0);assertTrue(cmd.x()>=l.pad());
                 assertTrue(cmd.x()+cmd.width()<=(occupied>l.dockY()?toast.x():w)-l.pad());
@@ -127,7 +127,7 @@ final class SpatialGeometryTest {
     @Test void sharedChromeScalesActionAndPaletteInNativeGuiUnits() {
         for(int[] s:new int[][]{{320,240},{427,267},{720,450},{1440,900},{1600,600},{481,271}}) {
             var l=TerminalLayout.of(s[0],s[1],false,CLEAR);
-            var band=l.commands(79,52,true,25,CLEAR);
+            var band=l.commands(79,52,20,25,CLEAR);
             assertTrue(l.metrics().actionHeight()>=18);
             assertTrue(l.dockY()+l.metrics().actionHeight()<=s[1]);
             var menu=l.palette(4,CLEAR,band);
@@ -137,6 +137,15 @@ final class SpatialGeometryTest {
             if(s[0]==1440) assertTrue(band.primary()>120);
         }
     }
+    @Test void dockReservesTheMeasuredToolCaptionWhenThereIsRoom() {
+        var wide=TerminalLayout.of(720,450,false,CLEAR);
+        for (int label : new int[]{18,22,32}) {
+            var slot=wide.commands(72,54,label,21,CLEAR);
+            assertTrue(slot.more()>=label+26,"full measured caption plus glyph/insets");
+        }
+        assertEquals(0,wide.commands(72,0,-1,21,CLEAR).more());
+        assertEquals(26,TerminalLayout.of(320,240,false,CLEAR).commands(72,54,32,21,CLEAR).more());
+    }
     @Test void approvedChaosWorkspaceKeepsActionsInTheirOwnStrip(){
         var wide=TerminalLayout.of(720,450,false,CLEAR);
         var drawer=wide.inspector(wide.metrics().drawerWidth(),1000,wide.top(),new TerminalLayout.SceneRect(548,0,172,64));
@@ -145,7 +154,7 @@ final class SpatialGeometryTest {
         assertEquals(464,wide.workspace(wide.top(),drawer,CLEAR).w());
         var small=TerminalLayout.of(320,240,false,CLEAR);
         assertEquals(new TerminalLayout.SceneRect(8,38,304,160),small.workspace(small.top(),CLEAR,CLEAR));
-        assertEquals(104,small.commands(55,30,true,30,CLEAR).primary());
+        assertEquals(104,small.commands(55,30,20,30,CLEAR).primary());
         assertEquals(26,small.metrics().dockActionHeight());
         assertEquals(206,small.dockY());
     }

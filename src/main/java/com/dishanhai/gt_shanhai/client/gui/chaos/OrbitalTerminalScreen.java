@@ -309,10 +309,11 @@ public final class OrbitalTerminalScreen extends Screen {
         int mainSlot=layout.metrics().units(12),bodySlot=layout.metrics().units(10);
         int mainLength=primaryId.equals("action")?Math.max(textWidth(tr("control.waiting"),Role.ACTION,mainSlot),Math.max(textWidth(tr("start"),Role.ACTION,mainSlot),textWidth(tr("stop"),Role.ACTION,mainSlot))):textWidth(main.getMessage(),Role.ACTION,mainSlot);
         int directLength=direct!=null&&direct.visible?textWidth(direct.getMessage(),Role.BODY,bodySlot):0;
-        commands=layout.commands(mainLength,directLength,!tools.isEmpty()||directLength>0,textWidth(detail,Role.BODY,bodySlot),toast);
+        int toolsWidth=tools.isEmpty()&&directLength==0?-1:textWidth(tr("r6.tools"),Role.BODY,bodySlot);
+        commands=layout.commands(mainLength,directLength,toolsWidth,textWidth(detail,Role.BODY,bodySlot),toast);
         if(directLength>0&&commands.direct()==0)tools.addFirst(page==Page.DIAGNOSTICS?"locateFault":"overviewFull");
         // A diagnostic shortcut uses the slot directly when present, without showing an empty tools menu.
-        if(tools.isEmpty()&&commands.more()>0)commands=layout.commands(mainLength,directLength,false,textWidth(detail,Role.BODY,bodySlot),toast);
+        if(tools.isEmpty()&&commands.more()>0)commands=layout.commands(mainLength,directLength,-1,textWidth(detail,Role.BODY,bodySlot),toast);
         int bx=commands.x(),dy=layout.dockY();
         int targetH=layout.metrics().dockActionHeight();
         main.row(bx,dy,commands.primary(),targetH);main.primary=true;
@@ -482,7 +483,7 @@ public final class OrbitalTerminalScreen extends Screen {
             +" gui="+width+"x"+height+" full="+full+" low="+low+" reduced="+reduced+" flat="+flat+" glass="+chrome.materialState()
             +" toast="+toast.x()+","+toast.y()+","+toast.w()+","+toast.h()+" inspector="+inspectorVisible()+" focus="+currentFocus()+" drawer="+inspectX+","+inspectY+","+inspectW+","+inspectH
             +" projectedBody="+(page==Page.UNIVERSE&&viewport!=null&&viewport.focusPoint(marker)?Math.round(width*marker.x)+","+Math.round(height*marker.y):"-")
-            +" receipt="+control.receiptKey()+" marker="+markerMode+","+markerExtent+" work="+bounds(workRect)+" scene="+(modelRect==null?"-":modelRect.x()+","+modelRect.y()+","+modelRect.w()+","+modelRect.h())
+            +" sentControls="+control.sequence()+" controlRevision="+live.numberText("controlRevision")+" receipt="+control.receiptKey()+" marker="+markerMode+","+markerExtent+" work="+bounds(workRect)+" scene="+(modelRect==null?"-":modelRect.x()+","+modelRect.y()+","+modelRect.w()+","+modelRect.h())
             +" layer="+layer+" isolate="+isolate+" volume="+volume+" selection="+(selectedId==null?"-":selectedId)
             +" moduleRect="+bounds(moduleRect)+" phaseRect="+bounds(phaseRect)+" confirmation="+bounds(confirmation)+" armed="+control.armed()
             +" modules="+modulePicker+" menuRect="+bounds(palette)+" menuNavEdge="+(layout.content()-layout.pad())+" primary="+primaryId+" commandY="+commandsY()+" dockY="+layout.dockY()+" navCount="+tabs.size()+" menu="+extraTools+" visibleTools="+controls.values().stream().filter(t->t.secondary&&t.visible).count()

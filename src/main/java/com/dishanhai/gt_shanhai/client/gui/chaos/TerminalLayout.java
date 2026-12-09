@@ -62,10 +62,10 @@ record TerminalLayout(TerminalViewport metrics,int pad,int headRight,int top,int
         return new SceneRect(width()-pad-naturalWidth,top,naturalWidth,h);
     }
     record CommandBand(int x,int width,int primary,int direct,int more,int detail) {}
-    CommandBand commands(int mainLabel,int directLabel,boolean tools,int detailLabel,SceneRect toast) {
+    CommandBand commands(int mainLabel,int directLabel,int toolsLabel,int detailLabel,SceneRect toast) {
         int available=Math.max(1,rightAt(dockY(),toast)-pad);
-        boolean compact=metrics.compact();
-        int more=tools?(compact?26:metrics.units(44)):0,detail=compact?52:metrics.units(82),primary=compact?104:Math.clamp(mainLabel+metrics.units(30),metrics.units(144),metrics.units(170));
+        boolean compact=metrics.compact(),tools=toolsLabel>=0;
+        int more=tools?(compact?26:Math.clamp(toolsLabel+metrics.units(26),metrics.units(44),metrics.units(84))):0,detail=compact?52:metrics.units(82),primary=compact?104:Math.clamp(mainLabel+metrics.units(30),metrics.units(144),metrics.units(170));
         int direct=directLabel==0?0:compact?54:Math.clamp(directLabel+metrics.units(24),metrics.units(80),metrics.units(145));
         int gaps=tools?8:4;
         if(available<primary+more+detail+gaps){more=tools?20:0;detail=20;}

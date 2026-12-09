@@ -101,6 +101,7 @@ def capture(args):
                         'workspace-observation-closed-default','studio-drawer-consumes-wheel-drag','workspace-observation-details-focus',
                         'workspace-escape-only-parameters','workspace-escape-returns-focus','workspace-temporary-module-picker','workspace-overview-direct-controls',
                         'workspace-keyboard-visible-arm','workspace-confirm-reachable-by-tab','workspace-explicit-cancel',
+                        'workspace-cancel-did-not-send-or-change-revision','workspace-menu-opens-normal-observation',
                         'workspace-observation-direct-click','workspace-actual-fullscreen','workspace-fullscreen-return-focus','workspace-escape-only-module-picker',
                         'workspace-five-native-toasts-honor-input','workspace-modules-native-draw','workspace-phase-visible-with-menu','workspace-sampled-material',
                         'workspace-glass-dark-pan','workspace-glass-dark-open','workspace-glass-bright-model','workspace-glass-bright-open'):
@@ -119,7 +120,7 @@ def capture(args):
         # A screenshot or successful JVM exit is not a passing interaction.
         records=[line.split('[CHAOS-TERMINAL] ',1)[1] for line in log.splitlines() if '[CHAOS-TERMINAL] ' in line]
         missing.extend(result for result in records if result.startswith(('SPATIAL-CHECK FAIL','FBO ERROR')))
-        for witness in ('r6-single-primary-no-duplicate-navigation', 'r6-real-utility-menu-open', 'r6-native-tool-invoked-and-focus-restored', 'r6-keyboard-trapped-escape-restores', 'r6-native-mouse-utility','r63-native-observation-data-open','r63-observation-actual-data-rows','r63-native-keyboard-fold-data','r631-real-svg-scope-restores','r631-params-fullscreen-keys-esc','r631-params-default-keys-esc'):
+        for witness in ('r6-single-primary-no-duplicate-navigation', 'r6-real-utility-menu-open', 'r6-native-tool-invoked-and-focus-restored', 'r6-reset-tool-focused', 'r6-keyboard-trapped-escape-restores', 'r6-native-mouse-utility','r63-native-observation-data-open','r63-observation-actual-data-rows','r63-native-keyboard-fold-data','r631-real-svg-scope-restores','r631-params-fullscreen-keys-esc','r631-params-default-keys-esc'):
             if not any(result.startswith('SPATIAL-CHECK PASS '+witness) for result in records):
                 missing.append(witness)
         if not any(result.startswith('SPATIAL-CHECK PASS r631-real-svg-scope-restores seed=true restored=true ') for result in records):

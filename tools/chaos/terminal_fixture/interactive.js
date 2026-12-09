@@ -50,7 +50,7 @@
     scr.mouseReleased(x+dx,y+dy,1);
     return moved;
  }
- var probeView=null,glok=0,probeRetry=0,oldQuality=null,orbitSaved=null,overviewSaved=null
+ var probeView=null,glok=0,probeRetry=0,oldQuality=null,orbitSaved=null,overviewSaved=null,cancelRevision=null,cancelSent=null
  function val(scr,key){var v=String(scr.captureState()).match(new RegExp('(?:^| )'+key+'=([^ ]+)'));return v?v[1]:'-'}
  function requireScene(b,n){log('SPATIAL-CHECK '+(b?'PASS ':'FAIL ')+n)}
  function drawer(m,scr,n){
@@ -264,27 +264,29 @@
         action(scr,'页面',true);
         requireScene(val(scr,'modules')=='true'&&val(scr,'navCount')=='8'&&val(scr,'focus')=='page.universe','workspace-temporary-module-picker');
         action(scr,'运行总览',true);
-        requireScene(val(scr,'modules')=='false'&&val(scr,'page')=='overview'&&val(scr,'primary')=='action'&&!!action(scr,'观测宇宙',false),'workspace-overview-direct-controls');
+        requireScene(val(scr,'modules')=='false'&&val(scr,'page')=='overview'&&val(scr,'primary')=='action'&&!!action(scr,'全屏观测',false)&&!action(scr,'观测宇宙',false),'workspace-overview-direct-controls');
         action(scr,'停止演算',true)||action(scr,'启动演算',true);
         m.setLastInputType(Java.loadClass('net.minecraft.client.InputType').KEYBOARD_TAB);
      }
      if(f==535){
         requireScene(confirm(scr,false)==(oldAction=='停止演算'?'确认停止':'确认启动')&&val(scr,'focus')=='cancelAction','workspace-keyboard-visible-arm');
-        var receipt=val(scr,'receipt');
+        var receipt=val(scr,'receipt');cancelRevision=val(scr,'controlRevision');cancelSent=val(scr,'sentControls');
         scr.keyPressed(258,0,0);
         requireScene(val(scr,'focus')=='confirmAction','workspace-confirm-reachable-by-tab');
         cap(m,'workspace-primary-confirmation');action(scr,'取消',true);
         requireScene(val(scr,'armed')=='false'&&val(scr,'receipt')==receipt&&val(scr,'focus')=='action','workspace-explicit-cancel');
      }
      if(f==538){
-        action(scr,'观测宇宙',true);
-        requireScene(val(scr,'page')=='universe','workspace-observation-direct-click');
+        requireScene(cancelSent!='-'&&cancelRevision!='-'&&cancelSent==val(scr,'sentControls')&&cancelRevision==val(scr,'controlRevision'),'workspace-cancel-did-not-send-or-change-revision');
         action(scr,'全屏观测',true);
+        requireScene(val(scr,'page')=='universe'&&val(scr,'full')=='true','workspace-observation-direct-click');
      }
      if(f==543){
         requireScene(val(scr,'full')=='true'&&val(scr,'navCount')=='0'&&val(scr,'inspector')=='false','workspace-actual-fullscreen');
         scr.keyPressed(256,0,0);
-        requireScene(val(scr,'full')=='false'&&val(scr,'navCount')=='0'&&val(scr,'focus')=='full','workspace-fullscreen-return-focus');
+        requireScene(val(scr,'full')=='false'&&val(scr,'page')=='overview'&&val(scr,'navCount')=='0'&&val(scr,'focus')=='overviewFull','workspace-fullscreen-return-focus');
+        action(scr,'更多工具',true);action(scr,'观测宇宙',true);
+        requireScene(val(scr,'page')=='universe'&&val(scr,'full')=='false'&&val(scr,'menu')=='false','workspace-menu-opens-normal-observation');
      }
      if(f==548){
         action(scr,'页面',true);scr.keyPressed(256,0,0);
@@ -363,15 +365,16 @@
      if(f==731){
         requireScene(val(scr,'primary')=='action'&&val(scr,'commandY')==val(scr,'dockY')&&val(scr,'navCount')=='0'&&val(scr,'visibleTools')=='0','r6-single-primary-no-duplicate-navigation');
         action(scr,'更多工具',true);
-        requireScene(val(scr,'menu')=='true'&&val(scr,'visibleTools')=='4'&&val(scr,'focus')=='diagnosticDetail','r6-real-utility-menu-open');
-        var beforeKey=val(scr,'camera');scr.keyPressed(258,0,0);var tabbed=val(scr,'focus')=='resetModel';
-        scr.keyPressed(263,0,0);var arrow=val(scr,'focus')=='diagnosticDetail';scr.keyPressed(256,0,0);
+        requireScene(val(scr,'menu')=='true'&&val(scr,'visibleTools')=='5'&&val(scr,'focus')=='observe','r6-real-utility-menu-open');
+        var beforeKey=val(scr,'camera');scr.keyPressed(258,0,0);var tabbed=val(scr,'focus')=='diagnosticDetail';
+        scr.keyPressed(263,0,0);var arrow=val(scr,'focus')=='observe';scr.keyPressed(256,0,0);
         requireScene(tabbed&&arrow&&val(scr,'focus')=='moreTools'&&val(scr,'menu')=='false'&&beforeKey==val(scr,'camera'),'r6-keyboard-trapped-escape-restores');
         action(scr,'更多工具',true);
      }
      if(f==732)cap(m,'menu-overview');
      if(f==733){
-        scr.keyPressed(258,0,0);scr.keyPressed(257,0,0);
+        scr.keyPressed(258,0,0);scr.keyPressed(258,0,0);
+        requireScene(val(scr,'focus')=='resetModel','r6-reset-tool-focused');scr.keyPressed(257,0,0);
         requireScene(val(scr,'menu')=='false'&&val(scr,'visibleTools')=='0'&&val(scr,'focus')=='moreTools','r6-native-tool-invoked-and-focus-restored');
      }
      if(f==736){action(scr,'更多工具',true);action(scr,'复位视角',true);requireScene(val(scr,'menu')=='false'&&val(scr,'focus')=='moreTools','r6-native-mouse-utility');}

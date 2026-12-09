@@ -66,7 +66,7 @@ class OrbitalTerminalTest {
                 assertTrue(slot.w() >= 50 && slot.h() >= 20);
                 assertTrue(menu.contains(slot.x() + slot.w() - 1, slot.y() + slot.h() - 1));
             }
-            var band = layout.commands(88, 56, true, 20, toast);
+            var band = layout.commands(88, 56, 20, 20, toast);
             var confirmation = layout.confirmation(band, 224, toast);
             assertTrue(confirmation.y() >= toast.h());
             assertEquals(224, confirmation.w());
