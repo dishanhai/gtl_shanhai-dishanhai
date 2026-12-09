@@ -14,6 +14,14 @@ record TerminalLayout(TerminalViewport metrics,int pad,int headRight,int top,int
     int content(){return full?0:pad;}
     int right(){return full?width():width()-pad;}
     int dockY(){return bottom+8;}
+    SceneRect moduleTrigger(int idealWidth,SceneRect toast) {
+        int x=pad-3, y=x, h=metrics.units(29), w=Math.min(idealWidth,headRight-x);
+        if(w<36 && toast.h()>y){
+            y=toast.h()+2;h=Math.min(h,dockY()-y-2);w=Math.min(idealWidth,width()-2*x);
+            if(h<metrics.actionHeight())return TerminalToastArea.EMPTY;
+        }
+        return new SceneRect(x,y,Math.max(1,w),h);
+    }
     SceneRect modulePicker(SceneRect toast, boolean overview){
         int y = top + (overview ? 58 : 5);
         if (bottom - y < 89) y = Math.max(top + 4, bottom - 89);
@@ -33,6 +41,7 @@ record TerminalLayout(TerminalViewport metrics,int pad,int headRight,int top,int
     }
     record SceneRect(int x,int y,int w,int h) {
         float clipCenterX(int screenWidth){return (2*x+w)/(float)screenWidth-1;}
+        boolean intersects(int bx,int by,int bw,int bh){return w>0 && h>0 && x<bx+bw && bx<x+w && y<by+bh && by<y+h;}
         boolean contains(double px,double py){return px>=x&&py>=y&&px<x+w&&py<y+h;}
     }
     private int rightAt(int y,SceneRect toast){return toast.h()>y?Math.min(right(),toast.x()-pad):right();}

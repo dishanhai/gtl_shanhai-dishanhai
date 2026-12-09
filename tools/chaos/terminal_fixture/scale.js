@@ -39,6 +39,7 @@
     chk('eightPageMenuAfterResize',value(s,'modules')=='true'&&tabs.size()==8);
     chk('focusInMenu',String(value(s,'focus')).indexOf('page.')==0);
     for(var i=0;i<tabs.size();i++){var r=rect(tabs.get(i));chk('menuBounds'+i,r[0]>=0&&r[1]>=0&&r[2]>0&&r[3]>0&&r[0]+r[2]<=s.width&&r[1]+r[3]<=s.height)}
+    if(row[0]=='tiny' && value(s,'toast').split(',')[2]==s.width)chk('modalDoesNotOverpaintDock',!btn(s,'action').visible);
     shot(m,row[0]+'-menu');log({type:'menu',name:row[0],requested:row.slice(1),pixel:[w.getWidth(),w.getHeight()],gui:[s.width,s.height],scale:w.getGuiScale(),optionValue:optionResult,enforcedUnicode:unicode,toast:value(s,'toast'),focus:value(s,'focus'),rects:menu});
     var routed=tabs.size()>1&&tap(s,tabs.get(1))&&value(s,'page')=='universe';chk('pointerRouteUniverse',routed);
     if(!routed)s.keyPressed(50,0,0);next(2,20);
@@ -59,6 +60,10 @@
      chk('primaryLeftFullscreenRight',primary[0]<s.width/5&&right[0]+right[2]>s.width*.8&&primary[1]==right[1]);
      chk('overviewFullscreen',tap(s,cb)&&value(s,'page')=='universe'&&value(s,'full')=='true');s.keyPressed(256,0,0);
      chk('returnOriginalPage',value(s,'page')=='overview'&&value(s,'full')=='false');
+     if(row[0]=='baseline'){
+      tap(s,btn(s,'overviewFull'));s.keyPressed(51,0,0);s.keyPressed(50,0,0);tap(s,btn(s,'full'));s.keyPressed(256,0,0);
+      chk('switchPageClearsFullscreenOrigin',value(s,'page')=='universe'&&value(s,'full')=='false');s.keyPressed(49,0,0);
+     }
     }
     if(row[0]=='compact'){chk('confirmActionArm',tap(s,btn(s,'action'))&&value(s,'armed')=='true');chk('cancelNoMutation',tap(s,btn(s,'cancelAction'))&&value(s,'armed')=='false');}log({type:'case',name:row[0],page:value(s,'page'),primary:rect(btn(s,'action')),camera:value(s,'camera'),checks:all});
     idx++;if(idx==cases.length){done=true;log({type:'complete',count:idx});s.onClose();m.stop()}else next(0,8);

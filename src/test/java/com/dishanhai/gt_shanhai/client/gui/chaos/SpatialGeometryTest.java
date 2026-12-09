@@ -154,6 +154,9 @@ final class SpatialGeometryTest {
         var layout=TerminalLayout.of(160,120,false,toast);
         var menu=layout.modulePicker(toast,true);
         assertEquals(4,layout.moduleColumns(menu));
+        var trigger=layout.moduleTrigger(144,toast);
+        assertTrue(trigger.h()>=18 && trigger.y()>=64 && trigger.y()+trigger.h()<layout.dockY());
+        assertTrue(menu.intersects(trigger.x(),trigger.y(),trigger.w(),trigger.h()));
         for(int i=0;i<8;i++) {
             var cell=layout.moduleSlot(menu,i);
             assertTrue(cell.w()>=18 && cell.h()>=18);

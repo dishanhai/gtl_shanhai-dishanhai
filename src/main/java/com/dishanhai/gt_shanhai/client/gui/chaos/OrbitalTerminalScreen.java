@@ -134,6 +134,12 @@ public final class OrbitalTerminalScreen extends Screen {
             var metrics=layout.metrics(); float zoom=height>=metrics.actionHeight()?metrics.chromeScale():1f;
             if(this==controls.get("modules")){
                 if(hover||modulePicker)chrome.panel(g,x,y,width,height,true);
+                if(height<metrics.units(25)){
+                    SpatialChrome.pageIcon(g,"identity",x+4,y+(height-12)/2,12,theme.accent);
+                    label(g,tr("page."+key(page)),x+20,y+(height-8)/2,width-23,TEXT);
+                    if(pointerKeyboardFocus()==this)g.renderOutline(x,y,width,height,theme.accent);
+                    return;
+                }
                 SpatialChrome.pageIcon(g,"identity",x+metrics.units(6),y+metrics.units(6),metrics.units(15),theme.accent);
                 var brand=tr("r6.brand").copy().withStyle(net.minecraft.ChatFormatting.BOLD);
                 var group=tr("r6.group");int room=width-metrics.units(49);
@@ -189,8 +195,9 @@ public final class OrbitalTerminalScreen extends Screen {
         if(!full){
             int textWidth=Math.max(font.width(tr("r6.brand").copy().withStyle(net.minecraft.ChatFormatting.BOLD))+8+font.width(tr("r6.group")),
                     font.width(tr("page."+key(page))));
-            int x=layout.pad()-3,y=layout.pad()-3,w=Math.min(layout.metrics().units(textWidth+51),Math.max(36,layout.headRight()-x));
-            var choose=addRenderableWidget(new Tab(x,y,w,layout.metrics().units(29),tr("r7.modules"),this::toggleModules,false,-1));
+            var trigger=layout.moduleTrigger(layout.metrics().units(textWidth+51),toast);
+            var choose=addRenderableWidget(new Tab(trigger.x(),trigger.y(),trigger.w(),trigger.h(),tr("r7.modules"),this::toggleModules,false,-1));
+            choose.visible=trigger.h()>0;
             controls.put("modules",choose);choose.setTooltip(Tooltip.create(tr("r7.choosePage",tr("page."+key(page)))));
             if(moduleRect.w()>0)for(Page p:Page.values()){
                 int i=p.ordinal();var slot=layout.moduleSlot(moduleRect,i);
@@ -276,7 +283,8 @@ public final class OrbitalTerminalScreen extends Screen {
         bx=detailX+commands.detail()+layout.metrics().gap();
         if(directLength>0){
             direct.glyph=page==Page.DIAGNOSTICS?SpatialChrome.Glyph.CONDITIONS:SpatialChrome.Glyph.FULL;
-            if(commands.direct()>0){direct.row(commands.x()+commands.width()-commands.direct(),dy,commands.direct(),targetH);direct.direct=true;}
+            if(commands.direct()>0){direct.row(commands.x()+commands.width()-commands.direct(),dy,commands.direct(),targetH);direct.direct=true;
+                if(page==Page.OVERVIEW&&layout.metrics().compact())direct.caption=Component.translatable("options.fullscreen");}
         }
         if(!tools.isEmpty()){Tab more=button("moreTools",bx,dy,commands.more(),tr(extraTools?"spatial.hideTools":"spatial.moreTools"),()->{modulePicker=false;extraTools=!extraTools;rebuild(extraTools?"firstTool":"moreTools");});
             more.row(bx,dy,commands.more(),targetH);more.glyph=SpatialChrome.Glyph.TOOLS;more.caption=tr("r6.tools");more.setTooltip(Tooltip.create(more.getMessage()));bx+=commands.more()+4;}
@@ -314,6 +322,10 @@ public final class OrbitalTerminalScreen extends Screen {
                 confirm.glyph = main.glyph;
             }
         }
+        // When a full-width toast leaves only a strip, this is a modal page chooser, not two overpainted toolbars.
+        if(moduleRect.w()>0)for(Tab control:controls.values()){
+            if(moduleRect.intersects(control.getX(),control.getY(),control.getWidth(),control.getHeight()))control.visible=false;
+        }
         bodyTop=layout.top();frameH=mapH=0;
         if("firstModule".equals(focus)&&!tabs.isEmpty())restoreFocus(tabs.get(page.ordinal()));
         else if("firstTool".equals(focus))restoreFocus(menuItems.stream().filter(t->t.active).findFirst().orElse(controls.get("moreTools")));
@@ -346,7 +358,7 @@ public final class OrbitalTerminalScreen extends Screen {
     private void select(Page p){if(page==p){if(modulePicker)toggleModules();return;}StarLifterTerminalSounds.NAVIGATE.play();dragging=false;groupByPage[page.ordinal()]=group;layerByPage[page.ordinal()]=layer;selectionByPage[page.ordinal()]=selectedId;
         if(structure!=null&&isStructurePage(page))cameras[page.ordinal()]=structure.view();
         if(!full)inspectorScroll[page.ordinal()]=sideScroll;
-        page=p;focusAfterResize=null;modulePicker=false;extraTools=false;drawerChanged=0;sideScroll=inspectorScroll[p.ordinal()];sideLimit=0;if(structure!=null&&isStructurePage(p))structure.view(cameras[p.ordinal()]);group=groupByPage[p.ordinal()];layer=layerByPage[p.ordinal()];selectedId=selectionByPage[p.ordinal()];part=0;cachedFilter=Integer.MIN_VALUE;full=false;control.disarm();transition=Util.getMillis();rebuild(null); restoreFocus(controls.get("modules"));}
+        page=p;overviewReturn=false;focusAfterResize=null;modulePicker=false;extraTools=false;drawerChanged=0;sideScroll=inspectorScroll[p.ordinal()];sideLimit=0;if(structure!=null&&isStructurePage(p))structure.view(cameras[p.ordinal()]);group=groupByPage[p.ordinal()];layer=layerByPage[p.ordinal()];selectedId=selectionByPage[p.ordinal()];part=0;cachedFilter=Integer.MIN_VALUE;full=false;control.disarm();transition=Util.getMillis();rebuild(null); restoreFocus(controls.get("modules"));}
     private static String key(Enum<?> e){return e.name().toLowerCase(Locale.ROOT);}
     private void request(OrbitalTerminalPacket.Action a){ShanhaiNetwork.CHANNEL.sendToServer(new OrbitalTerminalPacket.Request(session,a));}
     private boolean allowed(long now){return live.valid(now) && live.number("controlRevision")!=null && live.data.contains("enabled");}
