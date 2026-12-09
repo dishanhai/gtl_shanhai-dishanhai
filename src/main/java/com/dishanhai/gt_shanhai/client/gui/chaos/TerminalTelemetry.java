@@ -15,13 +15,14 @@ public final class TerminalTelemetry {
     public final CompoundTag data=new CompoundTag();
     final ArrayDeque<Sample> samples=new ArrayDeque<>();
     final ArrayDeque<Event> events=new ArrayDeque<>();
-    long sequence, sampled=-1, receipt=-1, serverTick=-1;
+    long sequence, sampled=-1, receipt=-1, snapshotReceipt=-1, serverTick=-1;
     boolean connected=true, gap;
     public boolean accept(OrbitalTerminalPacket p,long now) {
         if(p.sequence()<=sequence || gap)return false;
         if(p.sequence()!=sequence+1){gap=true;connected=false;return false;}
         sequence=p.sequence();receipt=now;serverTick=p.serverTick();connected=p.connected();
         if(!connected || p.changes()==null)return true;
+        snapshotReceipt=now;
         var oldState=data.getString("state");Long oldFault=number("faultPos");
         var delta=p.changes();
         if(delta.contains("_removed"))delta.getCompound("_removed").getAllKeys().forEach(data::remove);
@@ -42,15 +43,18 @@ public final class TerminalTelemetry {
     public Link link(long now){return !connected?Link.DISCONNECTED:receipt<0?Link.CONNECTING:now-receipt>6500?Link.STALE:Link.LIVE;}
     static int nextInterval(int ticks){return ticks==20?40:ticks==40?60:20;}
     boolean fresh(long now){return sampled>=0 && serverTick>=sampled && serverTick-sampled<=100 && (serverTick-sampled)*50+Math.max(0,now-receipt)<=5000;}
-    boolean valid(long now){return link(now)==Link.LIVE && fresh(now) && data.getBoolean("formed");}
+    /** Formation and permission are recomputed for each server snapshot, even when machine sampling stops. */
+    boolean controllerCurrent(long now){return link(now)==Link.LIVE && snapshotReceipt>=0 && now-snapshotReceipt<=6500;}
+    boolean valid(long now){return controllerCurrent(now) && fresh(now) && data.getBoolean("formed");}
     /** Mirror the server's actual branch, not a guessed power diagnosis from a zero reading. */
     String operatorEvidence(long now){
         var link=link(now);
         if(link==Link.DISCONNECTED||link==Link.STALE)return "link";
-        if(link!=Link.LIVE||!data.contains("formed"))return "unknown";
-        if(sampled>=0&&!fresh(now))return "stale";
+        if(!controllerCurrent(now)||!data.contains("formed"))return "unknown";
+        boolean formed=data.getBoolean("formed");
+        if(sampled>=0&&!fresh(now))return formed?"stale":"structure";
         if(number("faultPos")!=null||"fault".equals(state()))return "fault";
-        if(!data.getBoolean("formed"))return "structure";
+        if(!formed)return "structure";
         if(!fresh(now))return "unknown";
         return switch(state()){
             case "local_offline"->"offline";

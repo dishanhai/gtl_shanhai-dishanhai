@@ -52,6 +52,23 @@ class OrbitalTerminalTest {
         c.arm(true,35);req=c.submit(7,120);c.tick(5120);assertEquals("timeout",c.outcome);assertFalse(c.pending());
         c.receipt(req.id(),OrbitalTerminalPacket.Result.APPLIED);assertEquals("timeout",c.outcome);
     }
+    @Test void terminalReceiptRetainsEveryRealRejectionAndTimeoutNeverSendsAgain(){
+        var c=new TerminalControl();
+        long prior=0;
+        for(var result : new OrbitalTerminalPacket.Result[]{OrbitalTerminalPacket.Result.CONFLICT,
+                OrbitalTerminalPacket.Result.DENIED,OrbitalTerminalPacket.Result.STALE,OrbitalTerminalPacket.Result.THROTTLED}){
+            c.arm(true,1);var req=c.submit(7,100);
+            assertEquals(++prior,req.id());
+            assertEquals("ack.pending",c.receiptKey());
+            c.receipt(req.id(),result);
+            assertEquals("ack."+result.name().toLowerCase(java.util.Locale.ROOT),c.receiptKey());
+        }
+        c.arm(true,1);var req=c.submit(7,100);
+        c.tick(5100);c.tick(10000);
+        assertEquals(req.id(),c.sequence());
+        assertEquals("ack.timeout",c.receiptKey());
+        assertNull(c.submit(7,10001));
+    }
     @Test void acceptedReceiptsDescribeTheSubmittedActionRatherThanCurrentTelemetry(){
         var c=new TerminalControl();
         assertEquals("ack.",c.receiptKey());
@@ -95,7 +112,7 @@ class OrbitalTerminalTest {
         assertEquals(10,v.events.peekFirst().tick());assertFalse(v.fresh(0));assertFalse(v.valid(0));
     }
     @Test void operatorConditionsAreReportedNotGuessedFromAnEmptyBuffer(){
-        var t=new TerminalTelemetry();var d=t.data;t.connected=true;t.sequence=1;t.receipt=0;t.sampled=10;t.serverTick=10;
+        var t=new TerminalTelemetry();var d=t.data;t.connected=true;t.sequence=1;t.receipt=0;t.snapshotReceipt=0;t.sampled=10;t.serverTick=10;
         d.putBoolean("formed",true);d.putString("state","confinement");d.putBoolean("energized",false);d.putInt("bufferEnergy",0);
         assertEquals("calibrating",t.operatorEvidence(100));d.putString("state","protected");
         assertEquals("supply",t.operatorEvidence(100));d.putBoolean("energized",true);assertEquals("partial",t.operatorEvidence(100));
@@ -105,7 +122,7 @@ class OrbitalTerminalTest {
         d.putBoolean("formed",false);assertEquals("structure",t.operatorEvidence(100));
     }
     @Test void unknownOrMissingServerStateIsNotSuccess(){
-        var v=new TerminalTelemetry();v.connected=true;v.sequence=1;v.receipt=0;v.sampled=60;v.serverTick=60;
+        var v=new TerminalTelemetry();v.connected=true;v.sequence=1;v.receipt=0;v.snapshotReceipt=0;v.sampled=60;v.serverTick=60;
         v.data.putBoolean("formed",true);
         assertEquals("unknown",v.operatorEvidence(25));v.data.putString("state","future_mode");
         assertEquals("unknown",v.operatorEvidence(25));v.data.putString("state","local_offline");

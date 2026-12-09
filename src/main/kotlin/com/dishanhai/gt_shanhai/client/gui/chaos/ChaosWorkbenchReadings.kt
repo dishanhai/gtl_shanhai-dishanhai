@@ -14,6 +14,7 @@ internal fun phaseText(state: String): MutableComponent = Component.translatable
 internal class ChaosWorkbenchReadings(private val live: TerminalTelemetry, private val now: Long) {
     val condition = live.operatorEvidence(now)
     val current = live.valid(now)
+    val controllerCurrent = live.controllerCurrent(now)
     val fault = live.number("faultPos")?.takeIf { condition == "fault" }?.let(BlockPos::of)
     val canInspect = condition in NEEDS_INSPECTION
     val phase: Component = when {
@@ -58,7 +59,8 @@ internal class ChaosWorkbenchReadings(private val live: TerminalTelemetry, priva
 
     fun flags(key: String): Component = if (!live.data.contains(key)) chaosText("workbench.unreported") else {
         val v = chaosText(if (live.data.getBoolean(key)) "yes" else "no")
-        if (current) v else chaosText("lastValue", v)
+        val flagCurrent = if (key == "formed" || key == "enabled") controllerCurrent else current
+        if (flagCurrent) v else chaosText("lastValue", v)
     }
 
     fun count(key: String): Component = if (live.number(key) == null) chaosText("workbench.unreported")

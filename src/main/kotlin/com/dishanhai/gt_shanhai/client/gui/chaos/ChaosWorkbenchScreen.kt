@@ -57,7 +57,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private var page = Page.OVERVIEW
     private var full = false
     private var low = false
-    private var reduced = false
+    private var configuredReduced = false
+    private var reducedOverride: Boolean? = null
+    private val reduced get() = reducedOverride ?: configuredReduced
     private var flat = false
     private var highContrast = false
     private var showTools = false
@@ -71,6 +73,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private var toolsBox: WorkbenchArea? = null
     private var viewport = WorkbenchArea(0,0,0,0)
     private var ledgerStrip: WorkbenchArea? = null
+    private var drawnReceipt: String? = null
     private var commandDock: WorkbenchArea? = null
     private var toolDock: WorkbenchArea? = null
     private val scenePanels = ArrayList<WorkbenchArea>(3)
@@ -96,10 +99,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val modelPage get() = page == Page.OVERVIEW || page == Page.ORBIT && !map
     private val preview get() = OrbitalClientConfig.quality() != OrbitalClientConfig.Quality.OFF
     private fun reading() = ChaosWorkbenchReadings(live, Util.getMillis())
+    private val commandReceipt get() = commands.receiptKey().takeUnless { it == "ack." }
+    private fun observationView(now: Long = Util.getMillis()) =
+        if (page == Page.UNIVERSE && preview) scene.currentObservation(live, now) else null
 
     override fun init() {
         val settings = UiPreferences.configured()
-        reduced = settings.reducedMotion()
+        configuredReduced = settings.reducedMotion()
         highContrast = settings.highContrast()
         rebuild()
     }
@@ -172,7 +178,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun select(newPage: Page) {
         if (page == newPage && !full) return
         if (modelPage) cameras[page.ordinal] = scene.structure?.view()
-        if (page != newPage) routeSelectedAt = Util.getMillis()
+        if (page != newPage) {
+            routeSelectedAt = Util.getMillis()
+            scene.hideObservation()
+        }
         page = newPage
         full = false
         showNavigation(page.ordinal)
@@ -229,7 +238,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun buttonsState(now: Long): String {
         val r = ChaosWorkbenchReadings(live, now)
-        return "${r.canInspect}/${r.fault}/${allowed(now)}/${live.data.getBoolean("enabled")}/${commands.armed()}/${commands.receiptKey()}/$preview"
+        return "${r.canInspect}/${r.fault}/${allowed(now)}/${live.data.getBoolean("enabled")}/${commands.armed()}/${commands.receiptKey()}/$preview/${observationView(now) != null}"
     }
 
     private fun accepted(p: OrbitalTerminalPacket) {
@@ -290,9 +299,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         restoreId = wanted ?: keys.entries.firstOrNull { it.value === focused }?.key
         clearWidgets()
         keys.clear()
-        val oldNav = layout.navigation
+        val previous = layout
         layout = shape()
-        if (layout.navigation != oldNav) showNavigation(page.ordinal)
+        if (layout != previous) scene.hideObservation()
+        if (layout.navigation != previous.navigation) showNavigation(page.ordinal)
         navigation = emptyList()
         scene.invalidate()
         commandState = buttonsState(Util.getMillis())
@@ -339,6 +349,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun toolbar() {
         val now = Util.getMillis()
         val reading = ChaosWorkbenchReadings(live, now)
+        val observing = observationView(now) != null
         val machine = item("machine", if (commands.pending()) "control.waiting" else
             if (live.data.getBoolean("enabled")) "stop" else "start",
             if (live.data.getBoolean("enabled")) "pause" else "play", allowed(now) && !commands.pending(), ::commandButton)
@@ -350,7 +361,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val main = when (page) {
             Page.OVERVIEW -> if (reading.canInspect) diagnostics else machine
             Page.UNIVERSE -> item("full", if (full) "restore" else "fullscreen",
-                if (full) "close" else "fullscreen", preview, ::toggleFull)
+                if (full) "close" else "fullscreen", full || observing, ::toggleFull)
             Page.CLUSTER, Page.ORBIT -> item("filter", "filter", "distinct_io") { nextGroup() }
                 .copy(label=chaosText("filter", chaosText("group.${groups[group]}")))
             Page.RESOURCES -> diagnostics
@@ -362,7 +373,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
         val extras = when (page) {
             Page.OVERVIEW -> if (reading.canInspect) listOf(machine, observe) else listOf(observe, diagnostics)
-            Page.UNIVERSE -> listOf(item("lock","lockCore","locked",preview) { scene.universe?.lock(-1); scene.invalidate() })
+            Page.UNIVERSE -> listOf(item("lock","lockCore","locked",observing) {
+                observationView()?.let { it.lock(-1); scene.invalidate() }
+            })
             Page.CLUSTER, Page.ORBIT -> listOf(item("next","nextPart","ring") { nextPart() })
             Page.DIAGNOSTICS -> if (locate!=null && live.connected && !live.gap)
                 listOf(item("refresh","refresh","reset") { request(Action.REFRESH) }) else emptyList()
@@ -427,12 +440,18 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun tools(): List<Item> = when (page) {
         Page.OVERVIEW -> listOf(
-            item("overviewFull","fullscreen","fullscreen",preview) { select(Page.UNIVERSE); toggleFull() },
+            item("overviewFull","fullscreen","fullscreen",preview && live.valid(Util.getMillis()) && live.number("seed") != null) { select(Page.UNIVERSE); toggleFull() },
             item("fit","spatial.fit","fit",preview) { scene.structure?.reset(); scene.invalidate() },
             item("part","nextPart","distinct_io",preview) { nextPart() })
         Page.UNIVERSE -> listOf(
-            item("nextTarget","nextObject","star",preview) { scene.universe?.let { if(it.count()>0) it.lock(Math.floorMod(it.selection()+1,it.count())) }; scene.invalidate() },
-            item("fit","spatial.fit","fit",preview) { scene.universe?.reset(); scene.invalidate() },
+            item("nextTarget","nextObject","star",(observationView()?.count() ?: 0) > 0) {
+                observationView()?.let {
+                    if (it.count() > 0) { it.lock(Math.floorMod(it.selection()+1,it.count())); scene.invalidate() }
+                }
+            },
+            item("fit","spatial.fit","fit",observationView() != null) {
+                observationView()?.let { it.reset(); scene.invalidate() }
+            },
             item("quality",if(low) "qualityLow" else "qualityStd","render") { low=!low; scene.invalidate(); rebuild("tools") })
         Page.ORBIT -> listOf(
             item("projection",if(map) "spatial.volume" else "spatial.map","orthographic") { map=!map; rebuild("tools") },
@@ -444,7 +463,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             item("material",if(flat) "materialFlat" else "materialGlass","render") { flat=!flat; rebuild("tools") },
             item("cadence","cadence","clock") { cadence=TerminalTelemetry.nextInterval(cadence); rebuild("tools") }
                 .copy(label=chaosText("cadence",cadence)),
-            item("motion",if(reduced) "motionOff" else "motionOn","status_orbit") { reduced=!reduced; scene.invalidate(); rebuild("tools") })
+            item("motion",if(reduced) "motionOff" else "motionOn","status_orbit") { reducedOverride=!reduced; scene.invalidate(); rebuild("tools") })
         else -> emptyList()
     }
 
@@ -487,7 +506,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         return parts.find { it.offset()==offset }
     }
     private fun focusFault(part: Part) {
-        select(Page.ORBIT); group=0; layer=0; map=false; isolate=false; selectPart(part)
+        group=0; layer=0; map=false; isolate=false
+        scrolls[Page.ORBIT.ordinal]=0
+        select(Page.ORBIT)
+        selectPart(part)
     }
 
     override fun render(g: GuiGraphics, mouseX: Int, mouseY: Int, dt: Float) {
@@ -495,6 +517,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         pointerX=mouseX; pointerY=mouseY; tooltip=null; scrollMax=0
         partList=WorkbenchArea(0,0,0,0)
         detailsBox=null
+        drawnReceipt=null
         val now=Util.getMillis()
         val r=ChaosWorkbenchReadings(live,now)
         scenePanels.clear()
@@ -520,7 +543,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     rail(g)
                 }
                 when(page) {
-                    Page.OVERVIEW -> overview(g,r)
+                    Page.OVERVIEW -> {
+                        overview(g,r)
+                        if (!commands.armed()) showOverviewReceipt(g)
+                    }
                     Page.UNIVERSE -> observe(g,r)
                     Page.CLUSTER,Page.ORBIT -> engineering(g,r)
                     Page.RESOURCES -> resourceFlow(g,r)
@@ -646,6 +672,24 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
     }
 
+    /** The normal action dock always shows its own result without opening a detail pane. */
+    private fun showOverviewReceipt(g: GuiGraphics) {
+        val receipt = commandReceipt ?: return
+        if (viewport.width < 54 || viewport.height < 20) return
+        val label = chaosText(receipt)
+        val w = (letters.width(font,label,10,Role.BODY) + 24).coerceAtMost(viewport.width)
+        val badge = WorkbenchArea(viewport.x,viewport.bottom-19,w,17)
+        val ink = when (commands.outcome) {
+            "applied" -> FOCUS
+            "pending" -> LIGHT
+            else -> WARNING
+        }
+        scenePanel(g,badge)
+        g.fill(badge.x+5,badge.y+7,badge.x+8,badge.y+10,ink)
+        text(g,label,badge.x+13,badge.y+4,w-17,ink)
+        drawnReceipt=receipt
+    }
+
     private fun operatorReading(g: GuiGraphics, a: WorkbenchArea, r: ChaosWorkbenchReadings) {
         if (a.width < 108) return
         panel(g, a, .17f)
@@ -678,9 +722,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     private fun observe(g: GuiGraphics,r: ChaosWorkbenchReadings) {
-        val u=scene.universe
-        if(!preview || !r.current || u?.isCurrentObservation()!=true) {
-            val key=if(!preview) "previewOff" else if(!r.current) "r63.viewUnavailable" else "spatial.meshPending"
+        val u=observationView()
+        if(u==null) {
+            val key=if(!preview) "previewOff" else if(!r.current || live.number("seed")==null) "r63.viewUnavailable" else "spatial.meshPending"
             text(g,chaosText(key),viewport.x+8,viewport.y+8,viewport.width-16,LIGHT)
             return
         }
@@ -842,9 +886,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             if(filled>0) g.fill(x,begin+22,x+filled,begin+24,FOCUS)
             begin+28
         } else begin
-        val receipt=commands.receiptKey().takeUnless { it=="ack." }
         telemetry(g,WorkbenchArea(a.x+8,y+6,a.width-16,a.bottom-y-6),buildList {
-            if(receipt!=null) add(chaosText("field",chaosText("controlReceipt"),chaosText(receipt)))
+            commandReceipt?.let { add(chaosText("field",chaosText("controlReceipt"),chaosText(it))) }
             add(chaosText("scheduleLimits"))
         })
     }
@@ -862,7 +905,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val evidence=buildList {
             r.fault?.let { add(chaosText("field",chaosText("faultPosition"),it.toShortString())) }
             if(action!=null)add(action)
-            if(r.current)
+            if(live.data.contains("formed") || live.data.contains("enabled"))
                 add(chaosText("r7.readiness",r.flags("formed"),r.flags("enabled")))
         }
         if (a.bottom-y >= 26 && evidence.isNotEmpty()) {
@@ -890,8 +933,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     private fun event(e: TerminalTelemetry.Event): Component = phaseText(e.state()).copy()
-        .append("  ·  ").append(chaosText("eventTick",e.tick().toString()).withStyle(net.minecraft.ChatFormatting.GRAY))
-        .apply { e.fault()?.let { append("  ·  ").append(net.minecraft.core.BlockPos.of(it).toShortString()) } }
+        .append("  路  ").append(chaosText("eventTick",e.tick().toString()).withStyle(net.minecraft.ChatFormatting.GRAY))
+        .apply { e.fault()?.let { append("  路  ").append(net.minecraft.core.BlockPos.of(it).toShortString()) } }
 
     private fun facts(vararg rows: Pair<String,Component>) =
         rows.map { (key,v) -> chaosText("field",chaosText(key),v) }
@@ -900,14 +943,19 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val d=layout.inspector ?: return
         if(d.width<70 || d.height<44) return
         val top = d.y
-        val u=scene.universe
         val rows=when(page) {
             Page.OVERVIEW -> facts("spatial.formation" to r.flags("formed"),"workbench.permission" to r.flags("enabled"),
                 "branches" to r.value("branchesProcessed"),"throughput" to r.value("throughput","sample"),
                 "completed" to r.value("completed","sample"),"energy" to r.value("bufferEnergy","power")) + chaosText("sourceNote")
             Page.UNIVERSE -> {
-                val target=u?.targetInfo()?.takeIf { r.current && u.isCurrentObservation() }
-                if(target==null) listOf(chaosText(if(r.current)"freeCamera" else "r63.viewUnavailable"))
+                val u=observationView()
+                val target=u?.targetInfo()
+                if(target==null) listOf(chaosText(when {
+                    !preview -> "previewOff"
+                    !r.current || live.number("seed")==null -> "r63.viewUnavailable"
+                    u==null -> "spatial.meshPending"
+                    else -> "freeCamera"
+                }))
                 else listOf(chaosText("morph.${target.kind()}").withStyle(net.minecraft.ChatFormatting.BOLD),chaosText("r63.locked"),
                     chaosText("r6.position"),Component.literal("X ${target.x()}   Y ${target.y()}   Z ${target.z()}"),
                     chaosText("modelRadius",target.radius().toString()),chaosText("seed"),r.value("seed"))
@@ -925,8 +973,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 addAll(facts("sequence" to Component.literal(live.sequence.toString()),
                     "sample" to (live.sampled.takeIf{it>=0}?.let{Component.literal(it.toString())} ?: chaosText("workbench.unreported")),
                     "serverTick" to (live.serverTick.takeIf{it>=0}?.let{Component.literal(it.toString())} ?: chaosText("workbench.unreported"))))
-                val receipt=commands.receiptKey().takeUnless { it=="ack." }
-                if(receipt!=null) add(chaosText("field",chaosText("controlReceipt"),chaosText(receipt)))
+                commandReceipt?.let { add(chaosText("field",chaosText("controlReceipt"),chaosText(it))) }
                 if(live.events.isNotEmpty()) {
                     add(chaosText("workbench.history").withStyle(net.minecraft.ChatFormatting.BOLD))
                     addAll(live.events.descendingIterator().asSequence().map(::event).toList())
@@ -1001,7 +1048,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             return true
         }
         if(button in GLFW_MOUSE_BUTTON_LEFT..GLFW_MOUSE_BUTTON_RIGHT && preview && inScene(x,y) &&
-            (modelPage&&scene.structure?.ready()==true || page==Page.UNIVERSE&&scene.universe?.isCurrentObservation()==true)) {
+            (modelPage&&scene.structure?.ready()==true || observationView()!=null)) {
             dragButton=button;dragMotion=0.0;return true
         }
         return false
@@ -1012,7 +1059,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         dragMotion+=kotlin.math.abs(dx)+kotlin.math.abs(dy)
         if(!inScene(x,y)) return true
         if(modelPage) scene.structure?.orbit(dx,dy)
-        else if(button==GLFW_MOUSE_BUTTON_LEFT) scene.universe?.orbit(dx,dy) else scene.universe?.pan(dx,dy)
+        else observationView()?.let { if (button==GLFW_MOUSE_BUTTON_LEFT) it.orbit(dx,dy) else it.pan(dx,dy) }
         scene.invalidate()
         return true
     }
@@ -1025,7 +1072,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             val v=(y-viewport.y)/viewport.height
             if(modelPage) scene.structure?.let { structure ->
                 if(structure.pick(u.toFloat(),v.toFloat(),visibleParts())) selected=parts.getOrNull(structure.selection())
-            } else scene.universe?.pick(u,v)
+            } else observationView()?.pick(u,v)
             scene.invalidate()
         }
         return true
@@ -1048,7 +1095,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if(chromeAt(x,y))return true
         if(!inScene(x,y))return false
         if(modelPage&&preview) { scene.structure?.zoom(delta); scene.invalidate() }
-        else if(page==Page.UNIVERSE&&preview) { scene.universe?.zoom(delta); scene.invalidate() }
+        else if(page==Page.UNIVERSE) observationView()?.let { it.zoom(delta); scene.invalidate() }
         else scrolls[page.ordinal]=(scrolls[page.ordinal]+direction).coerceIn(0,scrollMax)
         return true
     }
@@ -1099,7 +1146,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             "formed=${live.data.getBoolean("formed")} computing=${live.data.getBoolean("computing")} load=${live.number("load")} " +
             "gui=${width}x${height} scene=${viewport.x},${viewport.y},${viewport.width},${viewport.height} camera=$camera " +
             "routes=${keys.keys.count{it.startsWith("page.")}} details=${detailsBox?.height ?: 0} " +
-            "armed=${commands.armed()} ack=${commands.receiptKey()} focus=${keys.entries.firstOrNull { it.value===focused }?.key}"
+            "armed=${commands.armed()} ack=${commands.receiptKey()} focus=${keys.entries.firstOrNull { it.value===focused }?.key} " +
+            "receiptView=${drawnReceipt ?: "none"} observing=${observationView()!=null} reduced=$reduced " +
+            "map=$map layer=$layer group=$group isolate=$isolate selected=${selected?.id()}"
     }
 
     companion object {

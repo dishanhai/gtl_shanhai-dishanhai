@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
 import com.dishanhai.gt_shanhai.config.OrbitalClientConfig;
+import com.dishanhai.gt_shanhai.client.renderer.RenderTargetBindings;
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.mojang.blaze3d.pipeline.TextureTarget;
@@ -121,13 +122,13 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
                             boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX){
         if(w<10||h<10||structure==null&&OrbitalClientConfig.quality()==OrbitalClientConfig.Quality.OFF)return;
         g.flush();
-        int active=glGetInteger(GL_ACTIVE_TEXTURE);RenderSystem.activeTexture(GL_TEXTURE0);
-        int binding=glGetInteger(GL_TEXTURE_BINDING_2D);
-        try{drawFrame(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,clipX);}
-        finally{RenderSystem.activeTexture(GL_TEXTURE0);RenderSystem.bindTexture(binding);RenderSystem.activeTexture(active);}
+        try (var bindings = new RenderTargetBindings()) {
+            bindings.useUnitZero();
+            drawFrame(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,clipX,bindings);
+        }
     }
     private void drawFrame(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,
-                           boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX){
+                           boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX,RenderTargetBindings bindings){
         if(archiveMode!=(structure!=null)){archiveMode=structure!=null;archiveCore=false;invalidate();}
         var window=Minecraft.getInstance().getWindow();
         glGetIntegerv(GL_VIEWPORT,parentViewport);
@@ -139,7 +140,6 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
             double clearDepth=glGetDouble(GL_DEPTH_CLEAR_VALUE);
             var oldProj=new Matrix4f(RenderSystem.getProjectionMatrix());var sorting=RenderSystem.getVertexSorting();
             var shader=RenderSystem.getShader();int tex=RenderSystem.getShaderTexture(0);
-            int read=glGetInteger(GL_READ_FRAMEBUFFER_BINDING),draw=glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
             int[] vp=parentViewport;float[] clear=new float[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
             boolean depth=glIsEnabled(GL_DEPTH_TEST),write=glGetBoolean(GL_DEPTH_WRITEMASK),blend=glIsEnabled(GL_BLEND),
                     cull=glIsEnabled(GL_CULL_FACE),scissor=glIsEnabled(GL_SCISSOR_TEST);
@@ -149,7 +149,10 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
             try(var timing=StarLifterProfile.begin(structure==null?"Chaos.Terminal.Observation":"Chaos.Terminal.ArchiveTarget",true)){
                 if(scissor)RenderSystem.disableScissor();
                 if(target==null)target=new TextureTarget(px,py,true,Minecraft.ON_OSX);
-                else if(target.width!=px||target.height!=py)target.resize(px,py,Minecraft.ON_OSX);
+                else if(target.width!=px||target.height!=py) {
+                    bindings.retiring(target);
+                    target.resize(px,py,Minecraft.ON_OSX);
+                }
                 RenderSystem.depthMask(true);
                 target.setClearColor(0,0,0,0);
                 target.clear(Minecraft.ON_OSX);
@@ -163,9 +166,9 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
                     int right = vp[0] + (int)Math.round((x+w) * sx);
                     int bottom = vp[1] + vp[3] - (int)Math.round((y+h) * sy);
                     int top = vp[1] + vp[3] - (int)Math.round(y * sy);
-                    glBindFramebuffer(GL_READ_FRAMEBUFFER,draw);
+                    glBindFramebuffer(GL_READ_FRAMEBUFFER,bindings.drawFramebuffer());
                     glBlitFramebuffer(left,bottom,right,top,0,0,px,py,GL_COLOR_BUFFER_BIT,GL_LINEAR);
-                    glBindFramebuffer(GL_READ_FRAMEBUFFER,read);
+                    glBindFramebuffer(GL_READ_FRAMEBUFFER,bindings.readFramebuffer());
                 }
                 if(structure!=null){
                     RenderSystem.enableDepthTest();RenderSystem.depthMask(true);RenderSystem.depthFunc(GL_LEQUAL);
@@ -200,7 +203,7 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
                 }
                 lastNanos=now;
             } finally {
-                glBindFramebuffer(GL_READ_FRAMEBUFFER,read);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,draw);
+                bindings.restoreFramebuffers();
                 glClearDepth(clearDepth);RenderSystem.clearColor(clear[0],clear[1],clear[2],clear[3]);
                 RenderSystem.viewport(vp[0],vp[1],vp[2],vp[3]);RenderSystem.setProjectionMatrix(oldProj,sorting);
                 if(depth)RenderSystem.enableDepthTest();else RenderSystem.disableDepthTest();RenderSystem.depthFunc(func);RenderSystem.depthMask(write);
@@ -224,5 +227,21 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
         }finally{if(structure!=null){RenderSystem.blendFuncSeparate(src,dst,srcA,dstA);if(!wasBlend)RenderSystem.disableBlend();}
             RenderSystem.setShader(()->shader);RenderSystem.setShaderTexture(0,tex);}
     }
-    public void close(){if(universe!=null)universe.close();staging.close();if(target!=null){target.destroyBuffers();target=null;}}
+    @Override public void close() {
+        try (var bindings = new RenderTargetBindings()) {
+            try {
+                ready = false;
+                if (universe != null) universe.close();
+                staging.close();
+                if (target != null) {
+                    var retired = target;
+                    target = null;
+                    bindings.retiring(retired);
+                    retired.destroyBuffers();
+                }
+            } finally {
+                bindings.forgetDeleted();
+            }
+        }
+    }
 }
