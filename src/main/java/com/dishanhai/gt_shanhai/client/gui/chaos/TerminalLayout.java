@@ -9,9 +9,11 @@ record TerminalLayout(int width,int height,int pad,int headRight,int top,int bot
     int content(){return full?0:pad;}
     int right(){return full?width:width-pad;}
     int dockY(){return bottom+4;}
-    SceneRect modulePicker(SceneRect toast){
-        int y=top+4,edge=rightAt(y,toast),w=Math.min(250,Math.max(1,edge-pad));
-        return new SceneRect(pad,y,w,Math.min(112,bottom-y-4));
+    SceneRect modulePicker(SceneRect toast, boolean overview){
+        int y = top + (overview ? 58 : 5);
+        if (bottom - y < 89) y = Math.max(top + 4, bottom - 89);
+        int w = Math.min(268, Math.max(1, rightAt(y, toast) - pad));
+        return new SceneRect(pad, y, w, Math.min(114, bottom - y - 3));
     }
     SceneRect moduleSlot(SceneRect menu,int index){
         int row=(menu.h()-10)/4,cell=(menu.w()-10)/2;
@@ -28,9 +30,9 @@ record TerminalLayout(int width,int height,int pad,int headRight,int top,int bot
         return new SceneRect(left,y,Math.max(1,edge-left),Math.max(1,bottom-y));
     }
     SceneRect structureRect(SceneRect work,boolean overview) {
-        int header=overview?37:2,footer=overview&&work.h()>=112?40:15;
-        int breathing=overview&&work.w()>515?work.w()/12:0;
-        return new SceneRect(work.x()+2,work.y()+header,Math.max(1,work.w()-4-breathing),Math.max(1,work.h()-header-footer));
+        int header = overview ? 18 : 2;
+        int footer = overview && work.h() >= 112 ? 31 : 15;
+        return new SceneRect(work.x()+2,work.y()+header,Math.max(1,work.w()-4),Math.max(1,work.h()-header-footer));
     }
     SceneRect inspector(int naturalWidth,int naturalHeight,int controlsBottom,SceneRect toast) {
         int x=width-pad-naturalWidth,top=Math.max(controlsBottom,toast.h()>controlsBottom?toast.h()+4:controlsBottom);
@@ -47,15 +49,23 @@ record TerminalLayout(int width,int height,int pad,int headRight,int top,int bot
         primary=Math.min(primary,Math.max(1,available-more-detail-gaps));
         if(available<primary+direct+more+detail+gaps+4)direct=0;
         int total=primary+direct+more+detail+gaps+(direct==0?0:4);
-        return new CommandBand(pad+Math.max(0,(available-total)/2),total,primary,direct,more,detail);
+        return new CommandBand(pad+Math.max(0,available-total),total,primary,direct,more,detail);
+    }
+    SceneRect confirmation(CommandBand band, int desiredWidth, SceneRect toast) {
+        int y = dockY() - 60;
+        if (toast.h() > y && toast.h() <= y + 5) y = toast.h();
+        int edge = rightAt(y, toast);
+        int w = Math.min(desiredWidth, Math.max(1, edge - pad));
+        int x = Math.max(pad, Math.min(band.x() + band.width() - w, edge - w));
+        return new SceneRect(x, y, w, dockY() - y - 7);
     }
     int paletteColumns(int w){return height<200&&w>=91?3:w<151?1:2;}
-    SceneRect palette(int count,SceneRect toast){
+    SceneRect palette(int count,SceneRect toast,CommandBand band){
         if(count==0)return TerminalToastArea.EMPTY;
         int y=bottom-8-19*count-3;
         int right=rightAt(y,toast),x=pad,w=Math.min(202,Math.max(1,right-x));
         int cols=paletteColumns(w),h=8+19*((count+cols-1)/cols);
         // Width being conservative permits the entire menu to remain valid if a tall Toast is visible.
-        return new SceneRect(Math.max(x,Math.min((width-w)/2,right-w)),bottom-h-3,w,h);
+        return new SceneRect(Math.max(x,Math.min(band.x()+band.width()-w,right-w)),bottom-h-3,w,h);
     }
 }

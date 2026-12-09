@@ -42,9 +42,30 @@ class OrbitalTerminalTest {
         var all=OrbitalTerminalTopology.parts();assertEquals(86,all.size());assertEquals(all.size(),all.stream().map(OrbitalTerminalTopology.Part::id).distinct().count());
         var c=all.stream().filter(p->p.id().equals("controller")).findFirst().orElseThrow();assertEquals(BlockPos.ZERO,OrbitalTerminalTopology.origin(c.offset()));assertNull(c.field());
         assertTrue(all.stream().filter(p->p.field()!=null).allMatch(p->p.bit()>=0&&p.bit()<32));}
+    @Test void overviewMenuAndConfirmationRespectPhaseAndToastBounds(){
+        for (int w : new int[]{320, 720}) {
+            int h = w == 320 ? 240 : 450;
+            var toast = new TerminalLayout.SceneRect(w - 160, 0, 160, 160);
+            var layout = TerminalLayout.of(w, h, false, toast);
+            var menu = layout.modulePicker(toast, true);
+            assertTrue(menu.y() >= layout.top() + 54);
+            assertTrue(menu.x() + menu.w() <= toast.x());
+            for (int i = 0; i < 8; i++) {
+                var slot = layout.moduleSlot(menu, i);
+                assertTrue(slot.w() >= 50 && slot.h() >= 20);
+                assertTrue(menu.contains(slot.x() + slot.w() - 1, slot.y() + slot.h() - 1));
+            }
+            var band = layout.commands(88, 56, true, 20, toast);
+            var confirmation = layout.confirmation(band, 224, toast);
+            assertTrue(confirmation.y() >= toast.h());
+            assertEquals(224, confirmation.w());
+            assertTrue(confirmation.y() + confirmation.h() < layout.dockY());
+        }
+    }
     @Test void confirmationIsFrozenAndHeartbeatsAreNotAcknowledgements(){
-        var c=new TerminalControl();c.arm(true,34);c.observe(true,false,35);assertFalse(c.armed());assertNull(c.submit(7,0));
-        c.arm(false,35);var req=c.submit(7,100);assertEquals(OrbitalTerminalPacket.Action.START,req.action());assertEquals(35,req.expectedRevision());
+        var c=new TerminalControl();c.arm(true,34);assertTrue(c.confirmingStop());c.disarm();assertNull(c.submit(7,0));
+        c.arm(true,34);c.observe(true,false,35);assertFalse(c.armed());assertNull(c.submit(7,0));
+        c.arm(false,35);assertFalse(c.confirmingStop());var req=c.submit(7,100);assertEquals(OrbitalTerminalPacket.Action.START,req.action());assertEquals(35,req.expectedRevision());
         c.receipt(0,OrbitalTerminalPacket.Result.NONE);c.receipt(req.id()+1,OrbitalTerminalPacket.Result.APPLIED);assertTrue(c.pending());
         c.receipt(req.id(),OrbitalTerminalPacket.Result.DENIED);assertEquals("denied",c.outcome);assertFalse(c.pending());
         c.arm(true,35);req=c.submit(7,120);c.tick(5120);assertEquals("timeout",c.outcome);assertFalse(c.pending());

@@ -8,10 +8,10 @@ import static org.junit.jupiter.api.Assertions.*;
 final class SpatialGeometryTest {
     private static final TerminalLayout.SceneRect CLEAR=TerminalToastArea.EMPTY;
     @Test void temporaryModulePickerFitsBelowTheIdentityAndAvoidsActualToasts(){
-        for(int slots:new int[]{0,2,3,5})for(int w:new int[]{268,320,384,480,720}){
+        for(boolean overview:new boolean[]{false,true})for(int slots:new int[]{0,2,3,5})for(int w:new int[]{268,320,384,480,720}){
             var toast=slots==0?CLEAR:new TerminalLayout.SceneRect(w-160,0,160,slots*32);
             var layout=TerminalLayout.of(w,240,false,toast);
-            var menu=layout.modulePicker(toast);var centers=new HashSet<String>();
+            var menu=layout.modulePicker(toast,overview);var centers=new HashSet<String>();
             for(int i=0;i<8;i++){
                 var slot=layout.moduleSlot(menu,i);
                 assertTrue(slot.w()>=16&&slot.h()>=16);
@@ -94,7 +94,7 @@ final class SpatialGeometryTest {
                 assertEquals(count>0,cmd.more()>0);assertTrue(cmd.x()>=l.pad());
                 assertTrue(cmd.x()+cmd.width()<=(occupied>l.dockY()?toast.x():w)-l.pad());
                 if(w>=320&&occupied==0)assertTrue(cmd.direct()>=57);
-                var menu=l.palette(count,toast);
+                var menu=l.palette(count,toast,cmd);
                 if(count==0)assertEquals(0,menu.w());else{
                     assertTrue(menu.y()+menu.h()<=l.dockY());assertTrue(menu.w()>=64);assertTrue(menu.x()>=l.content());
                     if(menu.y()<occupied)assertTrue(menu.x()+menu.w()<=toast.x());

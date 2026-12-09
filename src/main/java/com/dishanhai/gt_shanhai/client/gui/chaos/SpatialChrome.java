@@ -16,37 +16,34 @@ final class SpatialChrome implements AutoCloseable {
     static String navPath(){return navPath;}
     private static final String ROOT="/assets/gt_shanhai/textures/gui/";
     private final StellarSceneGlass glass=new StellarSceneGlass();
-    private boolean simple,lastSimple=true,refresh=true;
+    private boolean sampled, solid, refresh = true;
+    String materialState() { return sampled ? "sampled" : solid ? "flat" : "unavailable"; }
     void dirty(){refresh=true;}
     void scene(GuiGraphics g,int w,int h,int mx,int my,long age,boolean low,boolean flat,boolean contrast,boolean reduced,Runnable renderSubject) {
-        simple=low||flat||contrast;
+        solid = flat;
         final float t=reduced?0:(age%3600000)/1000f;
         Runnable scene=()->{
             ObservatorySky.drawAstral(g,0,0,w,h,AstralScene.OBSERVATORY,low?0:1,t*.22f,0,0,.56f);
-            g.fillGradient(0,0,w,h,0x4818202e,0x320a1220);g.flush();
+            g.fillGradient(0, 0, w, h, 0x43161718, 0x32101112);
+            g.flush();
             renderSubject.run();
         };
-        // One scaled sharp texture in economy mode; zero blur pyramids. Input forces refresh.
-        glass.appearance(mx/(float)Math.max(w,1),my/(float)Math.max(h,1),!simple&&!reduced,contrast,age);
-        glass.drawScene(g,w,h,low?460_000:1_100_000,simple?0:36,101,!simple,2,1,age,
-                low?12:30,refresh||lastSimple!=simple,true,scene);
-        lastSimple=simple;refresh=false;
+        // Keep one cached scene. The shader softens it only inside glass surfaces.
+        glass.appearance(mx / (float) Math.max(w, 1), my / (float) Math.max(h, 1), !solid && !reduced, contrast, age);
+        glass.drawScene(g, w, h, low ? 460_000 : 1_100_000, 0, 100, true, 2, 1, age,
+                low ? 12 : 30, refresh, true, scene);
+        sampled = !solid && glass.sceneAvailable();
+        refresh = false;
     }
     void panel(GuiGraphics g,int x,int y,int w,int h,boolean dense){
         if(w<1||h<1)return;
-        if(simple)RoundedCorners.draw(g,x,y,w,h,5,.65f,0x63778699,dense?0xed192333:0xd0182130);
-        else{
-            glass.panel(g,x,y,w,h,dense?StellarSceneGlass.Material.NAVIGATION_GLASS:StellarSceneGlass.Material.FLOATING_GLASS,.06f);
-            RoundedCorners.draw(g,x,y,w,h,5,0f,0,dense?0x871a2434:0x541b2534);
-        }
+        if (sampled) glass.panel(g, x, y, w, h, StellarSceneGlass.Material.TERMINAL_SMOKE, dense ? .52f : 0);
+        else RoundedCorners.draw(g, x, y, w, h, 7, .5f, 0x4f9b9b9b, dense ? 0xff222223 : 0xff1b1b1c);
     }
-    /** A brighter glass face and silver rim mark the primary command without a colored fill. */
-    void command(GuiGraphics g,int x,int y,int w,int h,boolean active,boolean hover,boolean armed){
-        if(active)panel(g,x,y,w,h,true);
-        int edge=!active?0x4577879b:armed?0xdda47a58:hover?0xffb9cce4:0xbab6c7dd;
-        int face=!active?0x50222d3d:armed?0x80504238:hover?0x8d7b8da6:0x746c7b91;
-        RoundedCorners.draw(g,x,y,w,h,4,.75f,edge,face);
-        if(active&&w>=24)g.fill(x+5,y+1,x+w-5,y+2,armed?0xaab58b62:0x87d7e1ee);
+    void command(GuiGraphics g, int x, int y, int w, int h, boolean active, boolean hover, boolean armed) {
+        int edge = !active ? 0x507f7f7f : armed ? 0xb4e3a366 : hover ? 0xbde8e8ea : 0x8ed7d7db;
+        int face = !active ? 0x2b1b1b1c : armed ? 0x985d3b24 : hover ? 0x796f6f74 : 0x505e5e63;
+        RoundedCorners.draw(g, x, y, w, h, 4, .65f, edge, face);
     }
     static String pageMesh(String name){return ROOT+"chaos_terminal/"+name+".svg";}
     static void pageIcon(GuiGraphics g,String name,int x,int y,int size,int color){

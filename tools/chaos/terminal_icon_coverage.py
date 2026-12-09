@@ -23,7 +23,8 @@ def measure(path, frame):
         inset=2;ww,hh=tile.size
         backing=[tile.getpixel((xx,yy)) for xx in range(ww) for yy in range(hh)
                  if xx<inset or yy<inset or xx>=ww-inset or yy>=hh-inset]
-        bg=Counter(backing).most_common(1)[0][0];fg=(0xdc,0xe7,0xf6)
+        bg=Counter(backing).most_common(1)[0][0]
+        fg=(0xed,0xed,0xf1) if ' glass=' in frame else (0xdc,0xe7,0xf6)
     else:
         bg=(0x16,0x37,0x39);fg=(0x86,0xdf,0xd0)
     axis=[a-b for a,b in zip(fg,bg)];length=sum(v*v for v in axis)

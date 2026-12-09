@@ -48,6 +48,28 @@ void main() {
     vec2 fragmentScale = vec2(length(dFdx(uv) * PanelSize), length(dFdy(uv) * PanelSize));
     vec2 pointerDelta = (screenUv - Pointer.xy) * OutputSize * fragmentScale;
     screenUv -= local * bevel * Optics.w / max(fragmentScale * OutputSize, vec2(1.0));
+    if (Mode == 3) {
+        if (coverage <= 0.0) discard;
+        // Sample the sharp cached scene only at visible glass pixels.
+        vec2 stepUv = Optics.y / max(fragmentScale * OutputSize, vec2(1.0));
+        vec2 opposite = vec2(stepUv.x, -stepUv.y);
+        vec3 background = texture(Scene, screenUv).rgb * .36;
+        background += .16 * (texture(Scene, screenUv + stepUv).rgb
+                           + texture(Scene, screenUv - stepUv).rgb
+                           + texture(Scene, screenUv + opposite).rgb
+                           + texture(Scene, screenUv - opposite).rgb);
+        float brightness = dot(background, vec3(.213, .715, .072));
+        float glare = smoothstep(.17, .78, brightness);
+        float transmission = (1.0 - Optics.x - .14 * Surface.x) * (1.0 - .36 * glare);
+        transmission *= 1.0 - .45 * Pointer.w;
+        vec3 face = mix(Tint, mix(background, vec3(brightness), .28), transmission);
+        float reflection = Pointer.z * exp(-dot(pointerDelta, pointerDelta) / 1050.0);
+        float silver = .017 * uv.y + rim * Optics.z * (.05 + .15 * uv.y + .04 * reflection);
+        face *= 1.0 - Surface.y * (1.0 - uv.y) * bevel;
+        fragColor = vec4(face + silver, coverage);
+        return;
+    }
+
     vec3 sharp = linearColor(texture(Scene, screenUv).rgb);
     vec3 luma = vec3(.213, .715, .072);
     vec3 backdrop = sharp;

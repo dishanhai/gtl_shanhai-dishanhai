@@ -60,6 +60,7 @@ public final class OrbitalTerminalScreen extends Screen {
     private boolean pointerDispatch,extraTools,modulePicker;
     private TerminalLayout.CommandBand commands;
     private TerminalLayout.SceneRect palette=TerminalToastArea.EMPTY,moduleRect=TerminalToastArea.EMPTY;
+    private TerminalLayout.SceneRect confirmation=TerminalToastArea.EMPTY,phaseRect=TerminalToastArea.EMPTY;
     private String primaryId;
     private net.minecraft.client.gui.components.events.GuiEventListener focusAfterClick;
     private String focusAfterResize;private long drawerChanged;private float drawerFrom=1,drawerTo=1;
@@ -108,14 +109,17 @@ public final class OrbitalTerminalScreen extends Screen {
         if(next!=null&&next.visible&&next.active)restoreFocus(next);
     }
     @Override protected void init(){
-        if(theme==null){SpatialAudio.LINK.play();theme=new TerminalStyle();low=theme.low;reduced=theme.reduced||low;flat=low||theme.highContrast;}
+        if(theme==null){SpatialAudio.LINK.play();theme=new TerminalStyle();low=theme.low;reduced=theme.reduced||low;}
         rebuild(null);
     }
     private final class Tab extends AbstractButton {
         final Runnable action;final boolean nav;final int idx;
-        Tab(int x,int y,int w,int h,Component c,Runnable r,boolean n,int index){super(x,y,w,h,c);action=r;nav=n;idx=index; if(n||font.width(c)>w-12)setTooltip(Tooltip.create(c));}
+        Tab(int x,int y,int w,int h,Component c,Runnable r,boolean n,int index){
+            super(x,y,w,h,c);action=r;nav=n;idx=index;
+            if(font.width(c)>w-(n?25:12))setTooltip(Tooltip.create(c));
+        }
         public void onPress(){
-            if(!nav&&controls.get("action")!=this)StarLifterTerminalSounds.ADJUST.play();
+            if(!nav&&controls.get("action")!=this&&controls.get("confirmAction")!=this)StarLifterTerminalSounds.ADJUST.play();
             if(secondary)extraTools=false;
             action.run();
             if(secondary)rebuild("moreTools");
@@ -124,7 +128,7 @@ public final class OrbitalTerminalScreen extends Screen {
         private SpatialChrome.Glyph glyph;private Component caption;private boolean primary,secondary,direct;
         protected void renderWidget(GuiGraphics g,int mx,int my,float dt){
             boolean selected=nav&&page.ordinal()==idx,hover=isHoveredOrFocused();
-            int x=getX(),y=getY(),fg=active?TEXT:0xff8999b0;
+            int x=getX(),y=getY(),fg=active?TEXT:0xff939396;
             if(this==controls.get("modules")){
                 if(hover||modulePicker)chrome.panel(g,x,y,width,height,true);
                 SpatialChrome.pageIcon(g,"identity",x+6,y+6,15,theme.accent);
@@ -139,7 +143,7 @@ public final class OrbitalTerminalScreen extends Screen {
                 line(g,mid-3,cy-sign,mid,cy+2*sign,theme.accent);line(g,mid,cy+2*sign,mid+3,cy-sign,theme.accent);
             }else if(nav){
                 if(selected||hover)g.fill(x,y,x+width,y+height,selected?SELECT:HOVER);
-                if(selected)g.fill(x+3,y+height-1,x+width-3,y+height,theme.accent);
+                if(selected)g.fill(x,y+5,x+1,y+height-5,theme.accent);
                 boolean text=width>=43;int sz=12,dx=text?6:(width-sz)/2;
                 SpatialChrome.pageIcon(g,key(Page.values()[idx]),x+dx,y+(height-sz)/2,sz,selected?theme.accent:MUTED);
                 if(text){
@@ -148,9 +152,9 @@ public final class OrbitalTerminalScreen extends Screen {
                 }
             }else{
                 if(primary){
-                    boolean armed=this==controls.get("action")&&control.armed();
+                    boolean armed=this==controls.get("confirmAction");
                     chrome.command(g,x,y,width,height,active,hover,armed);
-                    fg=!active?0xff94a1b4:armed?WARN:TEXT;
+                    fg=!active?0xff96969b:armed?WARN:TEXT;
                 }else if(direct||hover||secondary){
                     g.fill(x,y,x+width,y+height,hover?HOVER:SELECT);fg=active?(direct||hover?TEXT:MUTED):fg;
                 }else if(active)fg=MUTED;
@@ -163,7 +167,7 @@ public final class OrbitalTerminalScreen extends Screen {
                     label(g,primary?text.copy().withStyle(net.minecraft.ChatFormatting.BOLD):text,x+dx,y+(height-8)/2,width-dx-4,fg);
                 }
             }
-            if(pointerKeyboardFocus()==this)g.renderOutline(x,y,width,height,primary?0xfff8fbff:theme.accent);
+            if(pointerKeyboardFocus()==this)g.renderOutline(x,y,width,height,theme.accent);
         }
     }
     private net.minecraft.client.gui.components.events.GuiEventListener pointerKeyboardFocus(){
@@ -176,7 +180,8 @@ public final class OrbitalTerminalScreen extends Screen {
     private void rebuild(String focus){
         clearWidgets();tabs.clear();controls.clear();menuItems.clear();layout=TerminalLayout.of(width,height,full,toast);
         chrome.dirty();
-        moduleRect=modulePicker?layout.modulePicker(toast):TerminalToastArea.EMPTY;
+        moduleRect=modulePicker?layout.modulePicker(toast,page==Page.OVERVIEW):TerminalToastArea.EMPTY;
+        confirmation=TerminalToastArea.EMPTY;
         if(!full){
             int textWidth=Math.max(font.width(tr("r6.brand").copy().withStyle(net.minecraft.ChatFormatting.BOLD))+8+font.width(tr("r6.group")),
                     font.width(tr("page."+key(page))));
@@ -249,7 +254,7 @@ public final class OrbitalTerminalScreen extends Screen {
             case ORBIT->new String[]{"filter","layer","object","isolate"};case CLUSTER->new String[]{"layer","object"};
             case ARCHIVE->new String[]{"material","quality","sample","motion"};default->new String[0];}));
         Component detail=tr("r6.openDetails");
-        int mainLength=primaryId.equals("action")?Math.max(font.width(tr("confirm")),Math.max(font.width(tr("start")),font.width(tr("stop")))):font.width(main.getMessage());
+        int mainLength=primaryId.equals("action")?Math.max(font.width(tr("start")),font.width(tr("stop"))):font.width(main.getMessage());
         int directLength=direct!=null&&direct.visible?font.width(direct.getMessage()):0;
         commands=layout.commands(mainLength,directLength,!tools.isEmpty()||directLength>0,font.width(detail),toast);
         if(directLength>0&&commands.direct()==0)tools.addFirst(page==Page.DIAGNOSTICS?"locateFault":"observe");
@@ -272,13 +277,30 @@ public final class OrbitalTerminalScreen extends Screen {
         Tab inspect=button("inspect",bx,dy,commands.detail(),tr("spatial.inspector"),this::toggleInspector);
         inspect.glyph=SpatialChrome.Glyph.DETAILS;inspect.caption=detail;inspect.direct=inspectorVisible();
         inspect.setTooltip(Tooltip.create(tr(inspectorVisible()?"r6.closeDetails":"r6.openDetails")));
-        palette=extraTools?layout.palette(tools.size(),toast):TerminalToastArea.EMPTY;
+        palette=extraTools?layout.palette(tools.size(),toast,commands):TerminalToastArea.EMPTY;
         int cols=layout.paletteColumns(palette.w());int bw=(palette.w()-8-3*(cols-1))/cols;
         for(int k=0;k<tools.size();k++){
             Tab item=controls.get(tools.get(k));item.visible=extraTools;item.secondary=true;menuItems.add(item);
             if(!extraTools)continue;
             item.setX(palette.x()+4+k%cols*(bw+3));item.setY(palette.y()+4+k/cols*19);item.setWidth(bw);
             item.setTooltip(Tooltip.create(item.getMessage()));}
+        if (primaryId.equals("action")) {
+            main.active = allowed(Util.getMillis()) && !control.pending() && !control.armed();
+            if (control.armed()) {
+                var submit = tr(control.confirmingStop() ? "control.confirmStop" : "control.confirmStart");
+                var cancel = tr("control.cancel");
+                int submitWidth = font.width(submit) + 30, cancelWidth = font.width(cancel) + 20;
+                confirmation = layout.confirmation(commands, Math.max(224, submitWidth + cancelWidth + 23), toast);
+                int x = confirmation.x() + 8, y = confirmation.y() + confirmation.h() - 23;
+                int room = confirmation.w() - 21;
+                submitWidth = Math.min(submitWidth, Math.max(1, room - cancelWidth));
+                cancelWidth = Math.min(cancelWidth, Math.max(1, room - submitWidth));
+                button("cancelAction", x, y, cancelWidth, cancel, this::cancelMachine).direct = true;
+                var confirm = button("confirmAction", x + cancelWidth + 5, y, submitWidth, submit, this::confirmMachine);
+                confirm.primary = true;
+                confirm.glyph = main.glyph;
+            }
+        }
         bodyTop=layout.top();frameH=mapH=0;
         if("firstModule".equals(focus)&&!tabs.isEmpty())restoreFocus(tabs.get(page.ordinal()));
         else if("firstTool".equals(focus))restoreFocus(menuItems.stream().filter(t->t.active).findFirst().orElse(controls.get("moreTools")));
@@ -298,7 +320,7 @@ public final class OrbitalTerminalScreen extends Screen {
         dragging=false;extraTools=false;modulePicker=false;fullscreenInspector=false;drawerChanged=0;
         sideScroll=full?inspectorScroll[page.ordinal()]:0;full=!full;rebuild("full");
     }
-    private Component machineButtonLabel(){return tr(control.armed()?"confirm":live.data.getBoolean("enabled")?"stop":"start");}
+    private Component machineButtonLabel(){return tr(live.data.getBoolean("enabled")?"stop":"start");}
     private float drawerFraction(long now){return drawerFrom+(drawerTo-drawerFrom)*(float)(1-Math.exp(-Math.max(0,now-drawerChanged)/36d));}
     private void toggleInspector(){
         long now=Util.getMillis();boolean wasOpen=inspectorVisible();drawerFrom=drawerFraction(now);
@@ -316,8 +338,16 @@ public final class OrbitalTerminalScreen extends Screen {
     private boolean allowed(long now){return live.valid(now) && live.number("controlRevision")!=null && live.data.contains("enabled");}
     private void observeControl(long now){control.observe(allowed(now),live.data.getBoolean("enabled"),live.data.getLong("controlRevision"));}
     private void changeMachine(){
-        long now=Util.getMillis();if(!allowed(now)||control.pending())return;
-        if(!control.armed()){control.arm(live.data.getBoolean("enabled"),live.data.getLong("controlRevision"));rebuild("action");return;}
+        long now=Util.getMillis();if(!allowed(now)||control.pending()||control.armed())return;
+        control.arm(live.data.getBoolean("enabled"),live.data.getLong("controlRevision"));
+        rebuild("cancelAction");
+    }
+    private void cancelMachine(){
+        control.disarm();
+        rebuild("action");
+    }
+    private void confirmMachine(){
+        long now=Util.getMillis();
         observeControl(now);var request=control.submit(session,now);
         if(request!=null){StarLifterTerminalSounds.SUBMIT.play();ShanhaiNetwork.CHANNEL.sendToServer(request);}
         rebuild("action");
@@ -331,10 +361,11 @@ public final class OrbitalTerminalScreen extends Screen {
             cachedFilter=Integer.MIN_VALUE;rebuild(null);
         }
         long now=Util.getMillis();observeControl(now);control.tick(now);observeNotice(now);
+        if (!control.armed() && controls.containsKey("confirmAction")) rebuild("action");
         if(live.connected && now-lastRequest>=interval*50L){lastRequest=now;request(OrbitalTerminalPacket.Action.REFRESH);}
         Tab b=controls.get("action");
         if(b!=null){b.glyph=live.data.getBoolean("enabled")?SpatialChrome.Glyph.STOP:SpatialChrome.Glyph.START;
-            b.active=allowed(now)&&!control.pending();b.setMessage(machineButtonLabel());}
+            b.active=allowed(now)&&!control.pending()&&!control.armed();b.setMessage(machineButtonLabel());}
         Tab locate=controls.get("locateFault");
         if(locate!=null&&((faultPart()!=null&&previewEnabled())!=locate.active))rebuild(currentFocus());
         }}
@@ -374,12 +405,13 @@ public final class OrbitalTerminalScreen extends Screen {
         if(!Boolean.getBoolean("gt_shanhai.terminal.trace"))return "";
         return "page="+key(page)+" seed="+live.numberText("seed")+" state="+live.state()+" formed="+live.data.getBoolean("formed")
             +" energized="+live.data.getBoolean("energized")+" computing="+live.data.getBoolean("computing")+" branches="+live.numberText("branchesProcessed")+" pending="+live.numberText("pending")+" load="+live.numberText("load")+" sample="+live.sampled
-            +" gui="+width+"x"+height+" full="+full+" low="+low+" reduced="+reduced+" flat="+(flat||low||theme.highContrast)
+            +" gui="+width+"x"+height+" full="+full+" low="+low+" reduced="+reduced+" flat="+flat+" glass="+chrome.materialState()
             +" toast="+toast.x()+","+toast.y()+","+toast.w()+","+toast.h()+" inspector="+inspectorVisible()+" focus="+currentFocus()+" drawer="+inspectX+","+inspectY+","+inspectW+","+inspectH
             +" projectedBody="+(page==Page.UNIVERSE&&viewport!=null&&viewport.focusPoint(marker)?Math.round(width*marker.x)+","+Math.round(height*marker.y):"-")
             +" receipt="+control.receiptKey()+" marker="+markerMode+","+markerExtent+" work="+bounds(workRect)+" scene="+(modelRect==null?"-":modelRect.x()+","+modelRect.y()+","+modelRect.w()+","+modelRect.h())
             +" layer="+layer+" isolate="+isolate+" volume="+volume+" selection="+(selectedId==null?"-":selectedId)
-            +" moduleRect="+bounds(moduleRect)+" modules="+modulePicker+" menuRect="+bounds(palette)+" menuNavEdge="+(layout.content()-layout.pad())+" primary="+primaryId+" commandY="+commandsY()+" dockY="+layout.dockY()+" navCount="+tabs.size()+" menu="+extraTools+" visibleTools="+controls.values().stream().filter(t->t.secondary&&t.visible).count()
+            +" moduleRect="+bounds(moduleRect)+" phaseRect="+bounds(phaseRect)+" confirmation="+bounds(confirmation)+" armed="+control.armed()
+            +" modules="+modulePicker+" menuRect="+bounds(palette)+" menuNavEdge="+(layout.content()-layout.pad())+" primary="+primaryId+" commandY="+commandsY()+" dockY="+layout.dockY()+" navCount="+tabs.size()+" menu="+extraTools+" visibleTools="+controls.values().stream().filter(t->t.secondary&&t.visible).count()
             +" navPath="+SpatialChrome.navPath()+" navIcon="+captureNavIcon()+" advanced="+observationData+" dataScroll="+sideScroll+","+sideLimit+" dataRows="+(observationData?detailLines.size():0)+" evidence="+live.operatorEvidence(Util.getMillis())+" targetVia="+(target()==null?"free":viewport.fromPointer()?"pointer":"catalogue")+" solidHit="+(structure==null?"-":structure.hitOwner())+" previewAllocated="+(structureTarget!=null||viewport!=null||structure!=null)+" previewEnabled="+previewEnabled()+" camera="+(modelPage()&&structure!=null?structure.cameraState():page==Page.UNIVERSE&&viewport!=null?viewport.cameraState():"-");
     }
     private String captureNavIcon(){
@@ -404,9 +436,9 @@ public final class OrbitalTerminalScreen extends Screen {
     }
     public void removed(){chrome.close();releasePreviews();if(!stopped){stopped=true;if(minecraft!=null&&minecraft.getConnection()!=null)request(OrbitalTerminalPacket.Action.CLOSE);}super.removed();}
     private void label(GuiGraphics g,Component t,int x,int y,int w,int color){
-        if(w<=0)return;String s=t.getString();if(font.width(t)<=w){g.drawString(font,t,x,y,color,false);return;}String dots="…";String clipped=font.plainSubstrByWidth(s,Math.max(0,w-font.width(dots)))+dots;
+        if(w<=0)return;String s=t.getString();if(font.width(t)<=w){g.drawString(font,t,x,y,color,true);return;}String dots="…";String clipped=font.plainSubstrByWidth(s,Math.max(0,w-font.width(dots)))+dots;
         if(pointerX>=x&&pointerX<x+w&&pointerY>=y-2&&pointerY<y+11)overflow=t;
-        g.drawString(font,clipped,x,y,color,false);}
+        g.drawString(font,clipped,x,y,color,true);}
     private void invalidateScene(){chrome.dirty();if(structureTarget!=null)structureTarget.invalidate();if(viewport!=null)viewport.invalidate();}
     private void nextStructure(){
         var list=OrbitalTerminalTopology.parts();int n=structure.selection();for(int j=0;j<list.size();j++){
@@ -460,7 +492,7 @@ public final class OrbitalTerminalScreen extends Screen {
             }
         }
         inspectX=drawerRect.x();inspectY=drawerRect.y();inspectW=drawerRect.w();inspectH=drawerRect.h();
-        workRect=layout.workspace(bodyTop,drawerRect,toast);markerMode="none";markerExtent=0;
+        workRect=layout.workspace(bodyTop,drawerRect,toast);markerMode="none";markerExtent=0;phaseRect=TerminalToastArea.EMPTY;
         chrome.scene(g,width,height,mx,my,now-opened,low,flat,theme.highContrast,reduced,()->backdrop(g,now));
         if(!full)header(g,now);
         maxScroll=0;
@@ -471,8 +503,15 @@ public final class OrbitalTerminalScreen extends Screen {
         if(palette.w()>0)chrome.panel(g,palette.x(),palette.y(),palette.w(),palette.h(),true);
         if(moduleRect.w()>0)chrome.panel(g,moduleRect.x(),moduleRect.y(),moduleRect.w(),moduleRect.h(),true);
         chrome.panel(g,commands.x()-4,layout.dockY()-4,commands.width()+8,26,true);
-        int footerRoom=commands.x()-16-pad;
-        if(!full&&footerRoom>36)label(g,Component.literal(host.toShortString()),pad,height-15,footerRoom,MUTED);
+        if (control.armed() && confirmation.w() > 0) {
+            var a = confirmation;
+            chrome.panel(g, a.x(), a.y(), a.w(), a.h(), true);
+            var hint = tr(control.confirmingStop() ? "control.stopHint" : "control.startHint");
+            var lines = font.split(hint, Math.max(1, a.w() - 16));
+            for (int i = 0; i < Math.min(lines.size(), 2); i++) {
+                g.drawString(font, lines.get(i), a.x() + 8, a.y() + 6 + i * 10, TEXT, true);
+            }
+        }
         restoreResizedFocus();
         super.render(g,mx,my,delta);
         if(overflow!=null&&!toast.contains(mx,my))g.renderComponentTooltip(font,List.of(overflow),mx,my);
@@ -524,27 +563,27 @@ public final class OrbitalTerminalScreen extends Screen {
         if(raw){manual(g,y,List.of(tr("field",tr("state"),stateLabel()),tr("field",tr("operational"),flag("operational")),tr("field",tr("computing"),flag("computing")),field("load",metric("load")),field("throughput",metric("throughput")),field("completed",metric("completed")),field("pending",metric("pending")),field("energy",metric("bufferEnergy")),field("branches",metric("branchesProcessed")),field("seed",metric("seed")),structure!=null&&structure.ready()?tr("spatial.archiveModel",structure.blocks()):tr("unmeasured")));return;}
         long now=Util.getMillis();
         String evidence=live.operatorEvidence(now);
-        emphasis(g,stateLabel(),x+3,y+1,w-6,conditionColor(),1.30f);
-        if(!evidence.equals("none")){
-            var explanation=tr("r63.condition."+evidence);
-            int span=w>440?Math.min(220,w/3):w-6,left=w>440?x+w-span-5:x+3;
-            var lines=font.split(explanation,Math.max(1,span));
-            for(int i=0;i<Math.min(lines.size(),2);i++){
-                var message=lines.get(i);int lx=w>440?x+w-5-font.width(message):left;
-                g.drawString(font,message,lx,y+17+10*i,blocked()?WARN:MUTED,false);
-            }
+        Component state = stateLabel();
+        int sw = Math.min(w, Math.clamp(Math.round(font.width(state) * 1.42f) + 24, 144, 242));
+        int inner = Math.max(1, sw - 20);
+        var explanation = evidence.equals("none") ? List.<net.minecraft.util.FormattedCharSequence>of()
+                : font.split(tr("r63.condition."+evidence), inner);
+        int lines = Math.min(2, explanation.size());
+        phaseRect = new TerminalLayout.SceneRect(x, y, sw, 34 + lines * 10);
+        chrome.panel(g, x, y, sw, phaseRect.h(), false);
+        label(g, tr("state"), x + 10, y + 5, inner, MUTED);
+        emphasis(g, state, x + 10, y + 16, inner, conditionColor(), 1.42f);
+        for (int i = 0; i < lines; i++) {
+            g.drawString(font, explanation.get(i), x + 10, y + 33 + i * 10, blocked()?WARN:MUTED, true);
         }
-        var readiness=tr("r7.readiness",flag("formed"),flag("enabled"));
-        if(w>360&&font.width(readiness)<w/2)label(g,readiness,x+w-font.width(readiness)-5,y+4,font.width(readiness),MUTED);
         if(layout.bottom()-bodyTop>=112){
             int ly=layout.bottom()-37;
-            if(w>=190)metricBand(g,ly,new String[]{"pending","completed","energy"},
-                    new String[]{metric("pending"),metric("completed"),metric("bufferEnergy")});
+            if(w>=190)metricBand(g,ly,new String[]{"pending","completed"},
+                    new String[]{metric("pending"),metric("completed")});
             else metricBand(g,ly,new String[]{"pending"},new String[]{metric("pending")});
         }
-        if(w<=360&&layout.bottom()-bodyTop>=140)label(g,readiness,x+4,layout.bottom()-48,w-8,MUTED);
-        if(!previewEnabled()){label(g,tr("previewOff"),x+3,y+39,w-6,MUTED);return;}
-        if(structure==null||!structure.ready()){label(g,tr(structure!=null&&structure.failed()?"spatial.meshFailed":"spatial.meshPending"),x+3,y+39,w-6,MUTED);return;}
+        if(!previewEnabled()){label(g,tr("previewOff"),x+4,y+phaseRect.h()+5,w-8,MUTED);return;}
+        if(structure==null||!structure.ready()){label(g,tr(structure!=null&&structure.failed()?"spatial.meshFailed":"spatial.meshPending"),x+4,y+phaseRect.h()+5,w-8,MUTED);return;}
         if(structure.selection()>=0){var part=OrbitalTerminalTopology.parts().get(structure.selection());if(projectPart(part))
             marker(g,marker,tr("field",tr("group."+part.group()),part.id()));}
         else if(viewport!=null&&viewport.hasArchiveCore()&&structure.projectCore(marker)&&placeModelMarker())
@@ -556,10 +595,10 @@ public final class OrbitalTerminalScreen extends Screen {
         var pose=g.pose();pose.pushPose();
         try{
             pose.translate(x,y,0);pose.scale(factor,factor,1);
-            if(font.width(message)<=room)g.drawString(font,message.copy().withStyle(net.minecraft.ChatFormatting.BOLD),0,0,color,false);
+            if(font.width(message)<=room)g.drawString(font,message.copy().withStyle(net.minecraft.ChatFormatting.BOLD),0,0,color,true);
             else{
                 String text=font.plainSubstrByWidth(message.getString(),Math.max(0,room-7))+"…";
-                g.drawString(font,text,0,0,color,false);
+                g.drawString(font,text,0,0,color,true);
                 if(pointerX>=x&&pointerX<x+w&&pointerY>=y&&pointerY<y+12*factor)overflow=message;
             }
         }finally{pose.popPose();}
@@ -584,17 +623,18 @@ public final class OrbitalTerminalScreen extends Screen {
         markerExtent=r;
         if(body&&(x-r<left||x+r>right-3||y-r<top||y+r>bottom)){
             // No arbitrarily shrunken ring, and no line across an object larger than the canvas.
-            markerMode="edge";int tx=left,ty=top;g.fill(tx,ty,tx+tw+2,ty+13,0xe5152033);
+            markerMode="edge";int tx=left,ty=top;chrome.panel(g,tx,ty,tw+2,13,true);
             g.fill(tx,ty+2,tx+2,ty+11,theme.accent);label(g,name,tx+5,ty+3,tw-6,TEXT);return;
         }
         if(x<left||x>right-4||y<top||y>bottom)return;
-        markerMode="ring";int radius=r,color=0xffb3c9e2;
+        markerMode="ring";int radius=r,color=theme.accent;
         for(int quadrant=0;quadrant<4;quadrant++)for(int step=0;step<3;step++){
             double a=(quadrant*90+23+step*12)*Math.PI/180,b=a+Math.PI/15;
             line(g,x+(int)Math.round(radius*Math.cos(a)),y+(int)Math.round(radius*Math.sin(a)),x+(int)Math.round(radius*Math.cos(b)),y+(int)Math.round(radius*Math.sin(b)),color);
         }
         int tx=Math.clamp(x+radius+15,left,right-tw-2),ty=Math.clamp(y-radius-17,bodyTop+1,layout.bottom()-20);
-        line(g,x+(int)(radius*.72),y-(int)(radius*.72),tx+2,ty+9,0xffa4bee0);g.fill(tx,ty,tx+tw,ty+13,0xe5152033);label(g,name,tx+4,ty+3,tw-8,TEXT);
+        line(g,x+(int)(radius*.72),y-(int)(radius*.72),tx+2,ty+9,0xc8d8d8dc);
+        chrome.panel(g,tx,ty,tw,13,true);label(g,name,tx+4,ty+3,tw-8,TEXT);
     }
     private void universe(GuiGraphics g){
         frameX=0;frameY=0;frameW=width;frameH=height;
@@ -684,10 +724,10 @@ public final class OrbitalTerminalScreen extends Screen {
              tr("field",tr("availability"),tr(!live.valid(Util.getMillis())||p.field()==null||live.number(p.field())==null?"unmeasured":available(p)?"retained":"notRetained")),
              field("matrices",Integer.toString(p.matrices())),tr("nodeLimits")));}
     private int metricBand(GuiGraphics g,int y,String[] keys,String[] values){
-        int w=Math.min(page==Page.OVERVIEW?388:505,workRect.w()),x=workRect.x(),step=w/keys.length;
+        int w=Math.min(page==Page.OVERVIEW?253:505,workRect.w()),x=workRect.x(),step=w/keys.length;
         chrome.panel(g,x,y,w,34,false);
         for(int i=0;i<keys.length;i++){
-            int l=x+i*step;if(i>0)g.fill(l,y+7,l+1,y+27,LINE);
+            int l=x+i*step;
             label(g,tr(keys[i]),l+8,y+5,step-16,MUTED);
             emphasis(g,Component.literal(values[i]),l+8,y+17,step-16,TEXT,1.32f);
         }
@@ -712,7 +752,7 @@ public final class OrbitalTerminalScreen extends Screen {
         int x=workRect.x(),w=workRect.w(),h=Math.clamp((layout.bottom()-bodyTop-34)/3,21,35);
         if(y+h>layout.bottom()-5)return y;
         int mid=x+w/2,sp=w<280?11:22;
-        chrome.panel(g,x,y,w,h,false);SpatialChrome.pageIcon(g,icon,x+4,y+(h-13)/2,13,0xffb3c6e3);
+        chrome.panel(g,x,y,w,h,false);SpatialChrome.pageIcon(g,icon,x+4,y+(h-13)/2,13,theme.accent);
         label(g,tr(from),x+20,y+3,mid-x-20-sp,MUTED);label(g,Component.literal(a),x+20,y+h-11,mid-x-20-sp,TEXT);
         label(g,tr(to),mid+sp+4,y+3,w/2-sp-11,MUTED);label(g,Component.literal(b),mid+sp+4,y+h-11,w/2-sp-11,TEXT);
         int cy=y+h/2;if(motion)g.fill(mid-sp,cy,mid+sp,cy+1,LINE);else g.fill(mid,cy-2,mid+1,cy+3,LINE);
@@ -744,12 +784,12 @@ public final class OrbitalTerminalScreen extends Screen {
         rebuild("geometry");invalidateScene();
     }
     private void diagnostics(GuiGraphics g){
-        int x=workRect.x(),w=Math.min(398,workRect.w()),y=bodyTop;
+        int x=workRect.x(),w=Math.min(272,workRect.w()),y=bodyTop;
         int color=conditionColor();
         chrome.panel(g,x,y,w,44,true);
-        g.fill(x+3,y+7,x+5,y+36,color);SpatialChrome.pageIcon(g,"diagnostics",x+11,y+10,14,color);
-        label(g,tr("r7.finding"),x+34,y+7,w-44,MUTED);
-        emphasis(g,stateLabel(),x+34,y+21,w-44,color,1.25f);
+        SpatialChrome.pageIcon(g,"diagnostics",x+w-25,y+9,13,color);
+        label(g,tr("r7.finding"),x+10,y+7,w-39,MUTED);
+        emphasis(g,stateLabel(),x+10,y+21,w-20,color,1.42f);
         var data=new ArrayList<Component>();
         if(live.number("faultPos")!=null){
             data.add(field("faultPosition",coord()));
@@ -764,7 +804,13 @@ public final class OrbitalTerminalScreen extends Screen {
         else if(live.data.contains("formed")&&!live.data.getBoolean("formed"))data.add(tr("formHelp"));
         data.add(Component.empty());
         data.add(tr("history").copy().withStyle(net.minecraft.ChatFormatting.BOLD));
-        for(var it=live.events.descendingIterator();it.hasNext();)data.add(event(it.next()));
+        for(var it=live.events.descendingIterator();it.hasNext();){
+            var e = it.next();
+            var state = Component.translatable("gt_shanhai.chaos.orbital.state."+e.state());
+            state.append("   ").append(muted(tr("eventTick", Long.toString(e.tick()))));
+            if (e.fault()!=null) state.append("   ").append(muted(Component.literal(BlockPos.of(e.fault()).toShortString())));
+            data.add(state);
+        }
         manual(g,y+54,data);
     }
     private void archive(GuiGraphics g){
@@ -814,9 +860,10 @@ public final class OrbitalTerminalScreen extends Screen {
                 }
                 values.add(field("throughput",metric("throughput")));values.add(field("branches",metric("branchesProcessed")));
                 values.add(field("axisInput",metric("extracted")));
-                if(workRect.w()<=360)values.add(tr("r7.readiness",flag("formed"),flag("enabled")));
+                values.add(tr("r7.readiness",flag("formed"),flag("enabled")));
+                values.add(field("energy",metric("bufferEnergy")));
                 if(workRect.w()<190||layout.bottom()-bodyTop<112){
-                    values.add(field("completed",metric("completed")));values.add(field("energy",metric("bufferEnergy")));
+                    values.add(field("completed",metric("completed")));
                     if(layout.bottom()-bodyTop<112)values.add(field("pending",metric("pending")));
                 }
             }
@@ -837,7 +884,8 @@ public final class OrbitalTerminalScreen extends Screen {
             case DIAGNOSTICS->{
                 values.add(tr("field",tr("spatial.formation"),flag("formed")));
                 values.add(field("sequence",Long.toString(live.sequence)));
-                values.add(field("sample",live.sampled<0?"—":live.sampled+" / "+live.serverTick));
+                values.add(evidenceValue("sample", live.sampled<0?"—":Long.toString(live.sampled)));
+                values.add(evidenceValue("serverTick", live.serverTick<0?"—":Long.toString(live.serverTick)));
                 values.add(tr("sourceNote"));
             }
             case ARCHIVE->{
@@ -868,6 +916,12 @@ public final class OrbitalTerminalScreen extends Screen {
         if(item!=null)item.setMessage(tr(open?"r63.hideParams":"r63.showParams"));
         restoreFocus(item!=null&&item.visible?item:controls.get("inspect"));
     }
+    private static Component muted(Component text) {
+        return text.copy().withStyle(style -> style.withColor(MUTED & 0xffffff));
+    }
+    private Component evidenceValue(String name, String value) {
+        return tr("field", muted(tr(name)), value);
+    }
     private void observationSide(GuiGraphics g,TerminalLayout.SceneRect a){
         int x=a.x(),w=a.w(),top=a.y(),limit=a.h(),textWidth=w-18;
         var t=target();Long sd=live.number("seed");boolean point=t!=null&&viewport.fromPointer(),historical=!live.valid(Util.getMillis());
@@ -875,15 +929,15 @@ public final class OrbitalTerminalScreen extends Screen {
             detailWidth=textWidth;detailTarget=t;detailSeed=sd;detailPointer=point;detailHistorical=historical;
             var rows=new ArrayList<net.minecraft.util.FormattedCharSequence>();
             if(t!=null){
-                rows.addAll(font.split(tr(point?"spatial.pointerTarget":"spatial.catalogueTarget"),textWidth));
-                for(var c:new Component[]{Component.literal("X  "+Float.toString(t.x())),Component.literal("Y  "+Float.toString(t.y())),
-                        Component.literal("Z  "+Float.toString(t.z())),tr("modelRadius",Float.toString(t.radius()))})
+                rows.addAll(font.split(muted(tr(point?"spatial.pointerTarget":"spatial.catalogueTarget")),textWidth));
+                rows.addAll(font.split(muted(tr("r6.position")),textWidth));
+                for(var c:new Component[]{axis("X",t.x()),axis("Y",t.y()),axis("Z",t.z()),tr("modelRadius",Float.toString(t.radius()))})
                     rows.addAll(font.split(c,textWidth));
             } else rows.addAll(font.split(tr("noTarget"),textWidth));
-            rows.addAll(font.split(tr("seed"),textWidth));rows.addAll(font.split(sd!=null&&historical?tr("lastValue",Long.toString(sd)):Component.literal(sd==null?"—":Long.toString(sd)),textWidth));
+            rows.addAll(font.split(muted(tr("seed")),textWidth));rows.addAll(font.split(sd!=null&&historical?tr("lastValue",Long.toString(sd)):Component.literal(sd==null?"—":Long.toString(sd)),textWidth));
             detailLines=List.copyOf(rows);
         }
-        int buttonTop=Math.min(observationData?27:67,Math.max(1,limit-21)),headH=buttonTop+21,
+        int buttonTop=Math.min(observationData?27:53,Math.max(1,limit-21)),headH=buttonTop+21,
                 contentHeight=headH+(observationData?4+11*detailLines.size():0);
         sideLimit=Math.max(0,contentHeight-limit);sideScroll=Math.min(sideScroll,sideLimit);int y=top;
         g.enableScissor(x,top,Math.min(width,x+w),Math.min(height,top+limit));
@@ -895,7 +949,6 @@ public final class OrbitalTerminalScreen extends Screen {
             }
             if(!observationData&&buttonTop>=35)label(g,t==null?tr("noTarget"):tr("morph."+t.kind()),x+9,y+23,textWidth,TEXT);
             if(!observationData&&buttonTop>=48)label(g,tr(t!=null?"r63.locked":currentUniverse()?"freeCamera":"r63.viewUnavailable"),x+9,y+36,textWidth,t==null?MUTED:ACCENT);
-            if(!observationData&&buttonTop>=62)label(g,tr(!previewEnabled()?"previewOff":low?"qualityLow":"qualityStd"),x+9,y+50,textWidth,MUTED);
             var toggle=controls.get("observationData");
             if(toggle!=null){toggle.setX(x+5);toggle.setY(y+buttonTop);toggle.setWidth(w-10);
                 toggle.visible=toggle.getY()>=top&&toggle.getY()+toggle.getHeight()<=top+limit;}
@@ -905,6 +958,9 @@ public final class OrbitalTerminalScreen extends Screen {
                 finally{g.disableScissor();}
             }
         }finally{g.disableScissor();}
+    }
+    private static Component axis(String name, float value) {
+        return Component.empty().append(muted(Component.literal(name + "   "))).append(Float.toString(value));
     }
     private void history(GuiGraphics g,int x,int y,int w,int h){
         int n=live.samples.size();if(h<=0)return;
@@ -937,6 +993,12 @@ public final class OrbitalTerminalScreen extends Screen {
     public boolean mouseClicked(double x,double y,int b){
         focusAfterResize=null;
         if(toast.contains(x,y))return true;
+        if (control.armed()) {
+            if (controls.get("cancelAction").mouseClicked(x,y,b)) return true;
+            if (controls.get("confirmAction").mouseClicked(x,y,b)) return true;
+            if (b==0 && !confirmation.contains(x,y)) cancelMachine();
+            return true;
+        }
         if(modulePicker){
             for(var item:List.copyOf(tabs))if(item.mouseClicked(x,y,b))return true;
             toggleModules();return true;
@@ -974,7 +1036,7 @@ public final class OrbitalTerminalScreen extends Screen {
                 int i=visibleParts.indexOf(hit);if(i>=0){part=i;selectedId=hit.id();}
             }invalidateScene();}return true;}if(activeDrag&&b==0&&drag<3&&viewport!=null&&inView(x,y)){viewport.pick((x-frameX)/frameW,(y-frameY)/frameH);return true;}return super.mouseReleased(x,y,b);}
     public boolean mouseScrolled(double x,double y,double dy){
-        if(palette.contains(x,y)||modulePicker)return true;
+        if(palette.contains(x,y)||modulePicker||control.armed())return true;
         if(toast.contains(x,y))return true;
         if(overInspector(x,y)){sideScroll=Math.clamp(sideScroll-(int)Math.signum(dy)*18,0,sideLimit);return true;}
         if(modelPage()&&inModel(x,y)&&structure!=null){structure.zoom(dy);invalidateScene();return true;}
@@ -982,6 +1044,17 @@ public final class OrbitalTerminalScreen extends Screen {
         if(x>=layout.content()&&x<layout.right()&&y>=bodyTop&&y<layout.bottom()){scroll[page.ordinal()]=Math.max(0,Math.min(maxScroll,scroll[page.ordinal()]-(int)Math.signum(dy)));return true;}
         return super.mouseScrolled(x,y,dy);}
     public boolean keyPressed(int k,int scan,int mods){
+        if (control.armed()) {
+            var cancel = controls.get("cancelAction");
+            var confirm = controls.get("confirmAction");
+            switch (k) {
+                case GLFW.GLFW_KEY_ESCAPE -> cancelMachine();
+                case GLFW.GLFW_KEY_TAB, GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT -> restoreFocus(getFocused()==confirm?cancel:confirm);
+                case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_SPACE -> (getFocused()==confirm?confirm:cancel).onPress();
+                default -> { }
+            }
+            return true;
+        }
         if(modulePicker){
             if(k==GLFW.GLFW_KEY_ESCAPE){toggleModules();return true;}
             if(k>=GLFW.GLFW_KEY_1&&k<=GLFW.GLFW_KEY_8){select(Page.values()[k-GLFW.GLFW_KEY_1]);return true;}
@@ -1028,7 +1101,6 @@ public final class OrbitalTerminalScreen extends Screen {
             if(step!=0){sideScroll=Math.clamp(sideScroll+step,0,sideLimit);return true;}
         }
         if(k==GLFW.GLFW_KEY_ESCAPE){
-            if(control.armed()){control.disarm();rebuild("action");return true;}
             if(inspectorVisible()){toggleInspector();return true;}
             if(full){toggleFull();return true;}
         }

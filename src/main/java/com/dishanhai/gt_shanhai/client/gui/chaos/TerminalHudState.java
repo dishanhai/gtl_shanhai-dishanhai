@@ -15,7 +15,7 @@ final class TerminalHudState implements AutoCloseable {
             depthFunc=glGetInteger(GL_DEPTH_FUNC),active=glGetInteger(GL_ACTIVE_TEXTURE),
             activeBinding=glGetInteger(GL_TEXTURE_BINDING_2D),program=glGetInteger(GL_CURRENT_PROGRAM);
     private final ShaderInstance shader=RenderSystem.getShader();
-    private final int shader0=RenderSystem.getShaderTexture(0),shader1=RenderSystem.getShaderTexture(1),binding0,binding1;
+    private final int shader0=RenderSystem.getShaderTexture(0),shader1=RenderSystem.getShaderTexture(1),binding0,binding1,binding2;
     private final float red,green,blue,alpha;
     TerminalHudState(){
         float[] color=RenderSystem.getShaderColor();red=color[0];green=color[1];blue=color[2];alpha=color[3];
@@ -23,6 +23,8 @@ final class TerminalHudState implements AutoCloseable {
         else {RenderSystem.activeTexture(GL_TEXTURE0);binding0=glGetInteger(GL_TEXTURE_BINDING_2D);}
         if(active==GL_TEXTURE1)binding1=activeBinding;
         else {RenderSystem.activeTexture(GL_TEXTURE1);binding1=glGetInteger(GL_TEXTURE_BINDING_2D);}
+        if(active==GL_TEXTURE2)binding2=activeBinding;
+        else {RenderSystem.activeTexture(GL_TEXTURE2);binding2=glGetInteger(GL_TEXTURE_BINDING_2D);}
         RenderSystem.activeTexture(active);
     }
     @Override public void close(){
@@ -35,8 +37,9 @@ final class TerminalHudState implements AutoCloseable {
         RenderSystem.setShaderTexture(0,shader0);RenderSystem.setShaderTexture(1,shader1);
         RenderSystem.activeTexture(GL_TEXTURE0);RenderSystem.bindTexture(binding0);
         RenderSystem.activeTexture(GL_TEXTURE1);RenderSystem.bindTexture(binding1);
+        RenderSystem.activeTexture(GL_TEXTURE2);RenderSystem.bindTexture(binding2);
         RenderSystem.activeTexture(active);
-        if(active!=GL_TEXTURE0&&active!=GL_TEXTURE1)RenderSystem.bindTexture(activeBinding);
+        if(active!=GL_TEXTURE0&&active!=GL_TEXTURE1&&active!=GL_TEXTURE2)RenderSystem.bindTexture(activeBinding);
         ProgramManager.glUseProgram(program);
     }
 }

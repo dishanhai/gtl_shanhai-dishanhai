@@ -34,20 +34,30 @@ def capture(args):
     script=probe/('before.js' if args.baseline else 'interactive.js' if args.interactive else 'after.js')
     (dest/'kubejs/client_scripts/zz_terminal_observation.js').write_text(script.read_text(encoding='utf8').replace('/*SPATIAL*/false',str(args.spatial).lower()).replace('/*WORKSPACE*/false',str(args.workspace).lower()).replace('/*SPATIAL_STATES*/false',str(args.operating_states).lower()).replace('/*OBS_HOST_Y*/166','230' if args.unformed else '166'),encoding='utf8')
     af=dest/'launch.args'
-    af.write_text('"-Dgt_shanhai.terminal.trace=true"'+chr(10)+launch_args(src/'forge.args',dest,6500,(args.width,args.height)),encoding='utf-8')
+    native_properties=('jna.tmpdir','org.lwjgl.system.SharedLibraryExtractPath')
+    native_dir=(dest/'runtime-tmp').as_posix()
+    prefixes=tuple(f'-D{name}=' for name in native_properties)
+    launch=launch_args(src/'forge.args',dest,6500,(args.width,args.height))
+    properties=['"-Dgt_shanhai.terminal.trace=true"',*(json.dumps(f'-D{name}={native_dir}') for name in native_properties)]
+    af.write_text('\n'.join(properties+[line for line in launch.splitlines() if not line.lstrip('"').startswith(prefixes)])+'\n',encoding='utf-8')
     (dest/'terminal-inputs.json').write_text(json.dumps({'candidate_sha256':hashlib.file_digest(args.jar.open('rb'),'sha256').hexdigest(),'size':[args.width,args.height],'gui_scale':args.scale,'shaderpack':shader['name'] if shader else None,'language':'zh_cn','fixture':src.name,'mode':'before' if args.baseline else 'after','site':'unformed' if args.unformed else 'reference machine'},indent=2))
     # NVML on Windows exposes device-wide VRAM, not the allocation of this screen.
     smi=shutil.which('nvidia-smi'); sensors=None
-    if smi:
-        sensors=subprocess.Popen([smi,'--query-gpu=timestamp,name,memory.used,utilization.gpu','--format=csv,nounits','-l','1','-f',str(dest/'gpu-device.csv')],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    with (dest/'terminal-console.log').open('wb') as log:
-        proc=subprocess.Popen([str(args.java),'@'+str(af)],cwd=dest,stdout=log,stderr=subprocess.STDOUT)
-        try: code=proc.wait(timeout=660)
-        except subprocess.TimeoutExpired:
-            proc.terminate();proc.wait();raise
-        finally:
-            if sensors:
-                sensors.terminate();sensors.wait()
+    no_console=getattr(subprocess,'CREATE_NO_WINDOW',0)
+    try:
+        if smi:
+            sensors=subprocess.Popen([smi,'--query-gpu=timestamp,name,memory.used,utilization.gpu','--format=csv,nounits','-l','1','-f',str(dest/'gpu-device.csv')],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=no_console)
+        with (dest/'terminal-console.log').open('wb') as log:
+            proc=subprocess.Popen([str(args.java),'@'+str(af)],cwd=dest,stdout=log,stderr=subprocess.STDOUT,creationflags=no_console)
+            print(f'Forge fixture PID {proc.pid}: {dest}',flush=True)
+            try:
+                code=proc.wait(timeout=660)
+            finally:
+                if proc.poll() is None:
+                    proc.terminate();proc.wait()
+    finally:
+        if sensors and sensors.poll() is None:
+            sensors.terminate();sensors.wait()
     names=('before',) if args.baseline else ('overview','universe','cluster','orbit','resources','schedule','diagnostics','archive')
     missing=[name for name in names if not (dest/'screenshots'/('chaos-terminal-'+name+'.png')).is_file()]
     if args.interactive:
@@ -70,11 +80,21 @@ def capture(args):
         for witness in ('workspace-opposite-receipt','workspace-restored-receipt','workspace-auth-denial',
                         'workspace-observation-closed-default','studio-drawer-consumes-wheel-drag','workspace-observation-details-focus',
                         'workspace-escape-only-parameters','workspace-escape-returns-focus','workspace-temporary-module-picker','workspace-overview-direct-controls',
-                        'workspace-keyboard-visible-arm','workspace-observation-direct-click','workspace-actual-fullscreen','workspace-fullscreen-return-focus','workspace-escape-only-module-picker',
-                        'workspace-five-native-toasts-honor-input','workspace-modules-native-draw'):
+                        'workspace-keyboard-visible-arm','workspace-confirm-reachable-by-tab','workspace-explicit-cancel',
+                        'workspace-observation-direct-click','workspace-actual-fullscreen','workspace-fullscreen-return-focus','workspace-escape-only-module-picker',
+                        'workspace-five-native-toasts-honor-input','workspace-modules-native-draw','workspace-phase-visible-with-menu','workspace-sampled-material',
+                        'workspace-glass-dark-pan','workspace-glass-dark-open','workspace-glass-bright-model','workspace-glass-bright-open'):
             if not any(result.startswith('PASS '+witness) for result in outcomes):missing.append(witness)
-        for shot in ('workspace-details','workspace-primary-confirmation','workspace-native-toast','workspace-module-picker'):
+        for shot in ('workspace-details','workspace-primary-confirmation','workspace-native-toast','workspace-module-picker',
+                     'workspace-overview-menu','workspace-diagnostic-evidence','workspace-glass-dark-scene',
+                     'workspace-glass-dark','workspace-glass-bright-scene','workspace-glass-bright'):
             if not (dest/'screenshots'/('chaos-terminal-'+shot+'.png')).is_file():missing.append(shot)
+        from terminal_glass_coverage import measure_glass
+        try:
+            pixels=measure_glass(dest/'screenshots',log)
+            (dest/'glass-pixel-witness.json').write_text(json.dumps(pixels,indent=2))
+            if not pixels['passed']:missing.append('visible scene transmission between menu rows')
+        except (OSError,ValueError) as ex:missing.append('native glass capture: '+str(ex))
     if args.spatial:
         # A screenshot or successful JVM exit is not a passing interaction.
         records=[line.split('[CHAOS-TERMINAL] ',1)[1] for line in log.splitlines() if '[CHAOS-TERMINAL] ' in line]

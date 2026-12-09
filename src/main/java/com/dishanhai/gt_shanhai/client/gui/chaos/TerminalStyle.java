@@ -5,9 +5,9 @@ import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
 import net.minecraft.client.gui.GuiGraphics;
 
 final class TerminalStyle {
-    static final int LINE=0x59798499;
-    static final int TEXT=0xfff2f5fb,MUTED=0xffa9b6c8,ACCENT=0xffdce7f6,OK=0xffc8d8e6,WARN=0xffffc680,FAIL=0xffffa099;
-    static final int HOVER=0xaa39465b,SELECT=0x94424f63;
+    static final int LINE = 0x4ca7a7ab;
+    static final int TEXT = 0xfff5f5f7, MUTED = 0xffbdbdc1, ACCENT = 0xffededf1, OK = 0xffdedee1, WARN = 0xffffc680, FAIL = 0xffffa099;
+    static final int HOVER = 0x66818186, SELECT = 0x504b4b51;
     final boolean reduced,low,highContrast;
     final int accent;
     TerminalStyle(){

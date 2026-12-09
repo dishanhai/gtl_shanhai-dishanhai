@@ -38,6 +38,18 @@
     if(hidden&&click&&!expanded&&action(scr,'更多工具',true,true))return action(scr,needle,click,true);
     return '';
  }
+ function confirm(scr,click){return action(scr,'确认启动',click)||action(scr,'确认停止',click);}
+ function panBackground(scr,px,py){
+    var p=val(scr,'projectedBody').split(',').map(Number),work=val(scr,'work').split(',').map(Number);
+    if(p.length!=2||work.length!=4)return false;
+    var x=work[0]+work[2]*.5,y=work[1]+work[3]*.6;
+    var scale=scr.height*.0022/(2*Math.tan(28*Math.PI/180));
+    var dx=(px-p[0])/scale,dy=(py-p[1])/scale;
+    if(!scr.mouseClicked(x,y,1))return false;
+    var moved=scr.mouseDragged(x+dx,y+dy,1,dx,dy);
+    scr.mouseReleased(x+dx,y+dy,1);
+    return moved;
+ }
  var probeView=null,glok=0,probeRetry=0,oldQuality=null,orbitSaved=null,overviewSaved=null
  function val(scr,key){var v=String(scr.captureState()).match(new RegExp('(?:^| )'+key+'=([^ ]+)'));return v?v[1]:'-'}
  function requireScene(b,n){log('SPATIAL-CHECK '+(b?'PASS ':'FAIL ')+n)}
@@ -60,7 +72,8 @@
     if(!wasOpen)action(scr,'上下文遥测',true);
     var ctl=action(scr,'启动演算',false)||action(scr,'停止演算',false);
     if(ctl)action(scr,ctl,true)
-    requireScene(ctl!=''&&action(scr,'确认变更',false)!=''&&val(scr,'inspector')=='true',stage+'-primary-action-reachable');
+    requireScene(ctl!=''&&confirm(scr,false)!=''&&val(scr,'inspector')=='true',stage+'-primary-action-reachable');
+    scr.keyPressed(256,0,0);
     if(!wasOpen)action(scr,'上下文遥测',true);
     scr.keyPressed(49,0,0); // Navigating clears the armed flag; no control request is submitted by this check.
  }
@@ -102,7 +115,7 @@
     requireScene(safe,'native-toast-'+n+'-clear action='+button.getX()+','+button.getY()+','+button.getWidth()+' panel='+d.join(',')+' toast='+a.join(','));
     cap(m,'toast-'+n+'-narrow');if(n==5){var x=button.getX()+button.getWidth()/2,y=button.getY()+button.getHeight()/2;
         scr.mouseClicked(x,y,0);scr.mouseReleased(x,y,0);
-        requireScene(!!action(scr,'确认变更',false),'native-five-toast-primary-arms');scr.keyPressed(49,0,0);}
+        requireScene(!!confirm(scr,false),'native-five-toast-primary-arms');scr.keyPressed(256,0,0);}
  }
  function detailKeys(m,scr,label,full,needScroll){
     var before=val(scr,'camera'),opened=val(scr,'advanced')=='true'&&val(scr,'focus')=='observationData';
@@ -120,10 +133,12 @@
     var R=Java.loadClass('com.mojang.blaze3d.systems.RenderSystem'),GL=Java.loadClass('org.lwjgl.opengl.GL11'),
         PM=Java.loadClass('com.mojang.blaze3d.shaders.ProgramManager'),GR=Java.loadClass('net.minecraft.client.renderer.GameRenderer');
     function snap(){var active=GL.glGetInteger(0x84e0);R.activeTexture(0x84c0);var t0=GL.glGetInteger(0x8069);
-        R.activeTexture(0x84c1);var t1=GL.glGetInteger(0x8069);R.activeTexture(active);
+        R.activeTexture(0x84c1);var t1=GL.glGetInteger(0x8069);
+        R.activeTexture(0x84c2);var t2=GL.glGetInteger(0x8069);R.activeTexture(active);
         return [active,t0,t1,R.getShaderTexture(0),R.getShaderTexture(1),GL.glIsEnabled(0x0be2),GL.glGetInteger(0x80c9),
          GL.glGetInteger(0x80c8),GL.glGetInteger(0x80cb),GL.glGetInteger(0x80ca),GL.glIsEnabled(0x0b71),
-         GL.glGetBoolean(0x0b72),GL.glGetInteger(0x0b74),GL.glIsEnabled(0x0b44),GL.glGetInteger(0x8b8d)];}
+         GL.glGetBoolean(0x0b72),GL.glGetInteger(0x0b74),GL.glIsEnabled(0x0b44),GL.glGetInteger(0x8b8d),t2,
+         GL.glGetInteger(0x8caa),GL.glGetInteger(0x8ca6)];}
     // Rhino otherwise prefers the ResourceLocation / enum overload for JS Numbers.
     // Resolve these exact signatures for both seeding and cleanup.
     function shaderTexture(slot,id){R['setShaderTexture(int,int)'](slot,id);}
@@ -133,6 +148,7 @@
         if(v[10])R.enableDepthTest();else R.disableDepthTest();R.depthMask(v[11]);R.depthFunc(v[12]);
         if(v[13])R.enableCull();else R.disableCull();shaderTexture(0,v[3]);shaderTexture(1,v[4]);
         R.activeTexture(0x84c0);R.bindTexture(v[1]);R.activeTexture(0x84c1);R.bindTexture(v[2]);
+        R.activeTexture(0x84c2);R.bindTexture(v[15]);
         R.activeTexture(v[0]);PM.glUseProgram(v[14]);
     }
     function alloc(unit,id){
@@ -142,7 +158,7 @@
     }
     var old=snap(),a=GL.glGenTextures(),b=GL.glGenTextures(),entry=[],out=[],scope=false,seed=false,restored=false;
     try{
-        alloc(0x84c0,a);alloc(0x84c1,b);
+        alloc(0x84c0,a);alloc(0x84c1,b);alloc(0x84c2,a);
         // Deliberately differ: restoring the managed samplers is not restoring raw bindings.
         shaderTexture(0,b);shaderTexture(1,a);
         // Oculus TextureTracker.onSetShaderTexture also binds its slot-0 name to
@@ -152,7 +168,7 @@
         var program=GR.getPositionTexShader().getId();PM.glUseProgram(program);
         entry=snap();var managed=R.getShader();
         seed=GL.glIsTexture(a)&&GL.glIsTexture(b)&&a!=b&&
-             entry.join(',')==[0x84c1,a,b,b,a,true,1,0,0,1,true,false,513,false,program].join(',');
+             entry.join(',')==[0x84c1,a,b,b,a,true,1,0,0,1,true,false,513,false,program,a,old[16],old[17]].join(',');
         m.screen.render(g,-999,-999,0);out=snap();
         scope=entry.join(',')==out.join(',')&&managed==R.getShader()&&val(m.screen,'navPath')=='coverage';
     }finally{
@@ -208,12 +224,12 @@
    if(f==25)scr.keyPressed(256,0,0)
    if(f==34)scr.keyPressed(54,0,0)
    if(f==39){oldAction=action(scr,'停止演算',true)||action(scr,'启动演算',true);log('original command '+oldAction)}
-   if(f==42)action(scr,'确认变更',true)
+   if(f==42)confirm(scr,true)
    if(f==68){var other=action(scr,oldAction=='停止演算'?'启动演算':'停止演算',false);log('server-refreshed opposite command '+other);cap(m,'server-response');if(other)action(scr,other,true)}
-   if(f==72)action(scr,'确认变更',true)
+   if(f==72)confirm(scr,true)
    if(f==95){log('restored command '+action(scr,oldAction,false));m.player.connection.sendCommand('item replace entity @s weapon.mainhand with minecraft:stone')}
    if(f==111)action(scr,oldAction,true)
-   if(f==115)action(scr,'确认变更',true)
+   if(f==115)confirm(scr,true)
    if(f==132){cap(m,'denied-control');m.player.connection.sendCommand('item replace entity @s weapon.mainhand with minecraft:air')}
    if(f==140)scr.keyPressed(52,0,0)
    if(f==143)action(scr,'下一部件',true)
@@ -239,6 +255,7 @@
      if(f==517){inspectDrag(m,scr,'studio');action(scr,'展开观测参数',true);}
      if(f==525){
         requireScene(val(scr,'advanced')=='true'&&val(scr,'focus')=='observationData','workspace-observation-details-focus');
+        requireScene(val(scr,'glass')=='sampled','workspace-sampled-material');
         cap(m,'workspace-details');scr.keyPressed(256,0,0);
         requireScene(val(scr,'advanced')=='false'&&val(scr,'inspector')=='true','workspace-escape-only-parameters');
         scr.keyPressed(256,0,0);requireScene(val(scr,'inspector')=='false'&&val(scr,'focus')=='inspect','workspace-escape-returns-focus');
@@ -252,8 +269,12 @@
         m.setLastInputType(Java.loadClass('net.minecraft.client.InputType').KEYBOARD_TAB);
      }
      if(f==535){
-        requireScene(!!action(scr,'确认变更',false)&&val(scr,'focus')=='action','workspace-keyboard-visible-arm');
-        cap(m,'workspace-primary-confirmation');scr.keyPressed(256,0,0);
+        requireScene(confirm(scr,false)==(oldAction=='停止演算'?'确认停止':'确认启动')&&val(scr,'focus')=='cancelAction','workspace-keyboard-visible-arm');
+        var receipt=val(scr,'receipt');
+        scr.keyPressed(258,0,0);
+        requireScene(val(scr,'focus')=='confirmAction','workspace-confirm-reachable-by-tab');
+        cap(m,'workspace-primary-confirmation');action(scr,'取消',true);
+        requireScene(val(scr,'armed')=='false'&&val(scr,'receipt')==receipt&&val(scr,'focus')=='action','workspace-explicit-cancel');
      }
      if(f==538){
         action(scr,'观测宇宙',true);
@@ -280,6 +301,30 @@
         requireScene(val(scr,'navCount')=='8'&&val(scr,'modules')=='true','workspace-modules-native-draw');
         cap(m,'workspace-module-picker');scr.keyPressed(256,0,0);
      }
+     if(f==587){scr.keyPressed(49,0,0);action(scr,'页面',true);}
+     if(f==589){
+        var phase=val(scr,'phaseRect').split(',').map(Number),menu=val(scr,'moduleRect').split(',').map(Number);
+        requireScene(phase[3]>0&&menu[3]>0&&phase[1]+phase[3]<=menu[1],'workspace-phase-visible-with-menu');
+        cap(m,'workspace-overview-menu');scr.keyPressed(256,0,0);scr.keyPressed(55,0,0);
+     }
+     if(f==593)action(scr,'上下文遥测',true);
+     if(f==600){cap(m,'workspace-diagnostic-evidence');scr.keyPressed(256,0,0);}
+     if(f==604)scr.keyPressed(50,0,0);
+     if(f==610)action(scr,'复位视角',true);
+     if(f==615)requireScene(panBackground(scr,scr.width*.76,scr.height*.61),'workspace-glass-dark-pan');
+     if(f==619){cap(m,'workspace-glass-dark-scene');action(scr,'页面',true);}
+     if(f==623){
+        requireScene(val(scr,'modules')=='true'&&val(scr,'glass')=='sampled','workspace-glass-dark-open');
+        cap(m,'workspace-glass-dark');scr.keyPressed(256,0,0);
+     }
+     if(f==626)scr.keyPressed(49,0,0);
+     if(f==632)requireScene(val(scr,'page')=='overview'&&val(scr,'scene')!='-'&&val(scr,'camera')!='-','workspace-glass-bright-model');
+     if(f==637){cap(m,'workspace-glass-bright-scene');action(scr,'页面',true);}
+     if(f==641){
+        requireScene(val(scr,'modules')=='true'&&val(scr,'glass')=='sampled','workspace-glass-bright-open');
+        cap(m,'workspace-glass-bright');scr.keyPressed(256,0,0);
+     }
+     if(f==647){scr.keyPressed(50,0,0);scr.keyPressed(268,0,0);}
    }
    if(spatial){
      if(f==235){fullOrigDrawer=val(scr,'inspector')=='true';action(scr,'全屏观测',true);}
@@ -349,11 +394,11 @@
      if(f==831)cap(m,'field-manual')
      if(f==835)scr.keyPressed(49,0,0)
      if(f==838)action(scr,'复位视角',true)
-     if(f==847)cap(m,'glass-before')
+     if(f==847){requireScene(val(scr,'glass')=='sampled','workspace-glass-before');cap(m,'glass-before');}
      if(f==849)scr.keyPressed(56,0,0)
      if(f==852)action(scr,'材质',true)
      if(f==855)scr.keyPressed(49,0,0)
-     if(f==867)cap(m,'glass-after')
+     if(f==867){requireScene(val(scr,'glass')=='flat','workspace-glass-flat-labeled');cap(m,'glass-after');}
    }
    if(states){
      if(f>=1203&&f<=1219){if(f==1203)scr.keyPressed(50,0,0);if(f==1213)scr.keyPressed(49,0,0);
@@ -366,7 +411,7 @@
      if(f>=990&&f<1100&&!haveOff&&state.indexOf('state=protected')>=0&&state.indexOf('energized=false')>=0){cap(m,'state-power-limited');haveOff=true}
      if(f==1100){m.player.sendData('gtsh_terminal_case',{'case':'restore'});scr.keyPressed(54,0,0)}
      if(f==1104)action(scr,'停止演算',true)
-     if(f==1108)action(scr,'确认变更',true)
+     if(f==1108)confirm(scr,true)
      if(f==1150)scr.keyPressed(49,0,0)
      if(f>=1151&&f<1300&&!haveIdle&&state.indexOf('state=dormant')>=0){cap(m,'state-standby');haveIdle=true}
      if(f==1220||f==1252||f==1284||f==1316){

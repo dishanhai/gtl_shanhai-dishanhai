@@ -12,6 +12,7 @@ final class TerminalControl {
     private long sequence,pending,deadline;
     String outcome="";
     boolean armed(){return confirming!=null;}
+    boolean confirmingStop(){return armed()&&confirming.target()==Action.STOP;}
     boolean pending(){return pending!=0;}
     String receiptKey(){return "ack."+("applied".equals(outcome)?submitted==Action.STOP?"stop_applied":"start_applied":outcome);}
     boolean matches(long id){return pending()&&id==pending;}
