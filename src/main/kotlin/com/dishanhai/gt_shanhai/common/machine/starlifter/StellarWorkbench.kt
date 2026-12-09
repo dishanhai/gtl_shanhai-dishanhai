@@ -1963,7 +1963,7 @@ internal class StellarWorkbench(
                     add(if (evo.contains("lastSettledParallel", net.minecraft.nbt.Tag.TAG_LONG.toInt()))
                         ui("parallel", evo.getLong("lastSettledParallel")) to CYAN
                     else ui("parallel_no_receipt") to MUTED)
-                    measure(evo, "theoretical", "parallel_current_cap", MUTED)?.let(::add)
+                    StellarEngineeringInspection.parallelCap(evo)?.let { add(it to MUTED) }
                 }
             }))
         }

@@ -1,9 +1,27 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.network.chat.contents.TranslatableContents
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class StellarEngineeringLayoutTest {
+    @Test fun `live cap reads the synchronized long independently of settled and admitted jobs`() {
+        val snapshot = CompoundTag().apply {
+            putLong("parallel", 0L)
+            putLong("lastSettledParallel", 1L)
+        }
+        assertNull(StellarEngineeringInspection.parallelCap(snapshot))
+        snapshot.putString("theoretical", "64")
+        assertNull(StellarEngineeringInspection.parallelCap(snapshot))
+        for (cap in listOf(0L, 64L, Long.MAX_VALUE)) {
+            snapshot.putLong("theoretical", cap)
+            val contents = StellarEngineeringInspection.parallelCap(snapshot)!!.contents as TranslatableContents
+            assertTrue(contents.key.endsWith(".parallel_current_cap"))
+            assertArrayEquals(arrayOf<Any>(cap), contents.args)
+        }
+    }
+
     @Test fun `stellar tooltip clears the real photosphere or disappears without covering controls`() {
         for ((viewport, cx, cy, radius) in listOf(
                 listOf(410,224,168,115), listOf(250,95,100,57), listOf(310,240,135,72))) {

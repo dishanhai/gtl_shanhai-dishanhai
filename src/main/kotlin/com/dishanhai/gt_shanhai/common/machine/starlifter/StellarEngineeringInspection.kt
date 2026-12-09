@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter
 
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.Tag
 import net.minecraft.network.chat.Component
 import java.math.BigInteger
 
@@ -118,6 +119,10 @@ internal class StellarEngineeringInspection(private val sync: StarLifterTerminal
 
         fun readout(key: String, vararg args: Any) =
             Component.translatable(StarLifterTerminal.TEXT + "engineering_station." + key, *args)
+        fun parallelCap(tag: CompoundTag): Component? =
+            if (tag.contains("theoretical", Tag.TAG_LONG.toInt()))
+                readout("parallel_current_cap", tag.getLong("theoretical")) else null
+
         fun number(tag: CompoundTag, key: String): BigInteger? =
             if (tag.contains(key, 8)) tag.getString(key).toBigIntegerOrNull() else null
     }
