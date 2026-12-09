@@ -111,6 +111,7 @@ public final class TerminalIcons extends SimplePreparableReloadListener<Terminal
     }
 
     @Override protected void apply(Prepared prepared, ResourceManager resources, ProfilerFiller profiler) {
+        TerminalTypography.reloaded(resources);
         var textures = Minecraft.getInstance().getTextureManager();
         for (Atlas atlas : atlases.values()) textures.release(atlas.id);
         var uploaded = new HashMap<Integer, Atlas>();

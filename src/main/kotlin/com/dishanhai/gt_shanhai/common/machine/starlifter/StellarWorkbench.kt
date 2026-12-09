@@ -42,6 +42,8 @@ import com.dishanhai.sh_better_ui.kernel.api.layout.SplitActionRow
 import com.gregtechceu.gtceu.api.recipe.RecipeHelper
 import com.lowdragmc.lowdraglib.gui.modular.ModularUIGuiContainer
 import net.minecraft.Util
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.EditBox
@@ -73,6 +75,7 @@ internal class StellarWorkbench(
     private data class Confirmation(val title: Component, val details: List<Component>, val accept: Component,
                                     val origin: String?, val action: () -> Unit, val captureSupply: Boolean = false)
 
+    private val letters = TerminalTypography()
     private val client = Minecraft.getInstance()
     private val font get() = client.font
     private val sync = terminal.workbenchSync()
@@ -117,9 +120,6 @@ internal class StellarWorkbench(
         setResponder { pageScroll[Page.RENDER.ordinal] = 0 }
     }
     private val activeSearch get() = if (page == Page.RENDER) settingsSearch else search
-    private val wrapCache = object : LinkedHashMap<Pair<Component, Int>, List<net.minecraft.util.FormattedCharSequence>>(128, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Component, Int>, List<net.minecraft.util.FormattedCharSequence>>?) = size > 256
-    }
     private var page = Page.OVERVIEW
     private var mode = WorkbenchMode.current()
     private var beforeImmersion = WorkbenchMode.STANDARD
@@ -487,7 +487,7 @@ internal class StellarWorkbench(
                 if (wide) area.y + 3 else area.bottom - 19, statusWidth, 15)
             val titleX = area.x + 26
             val titleWidth = ((if (wide) statusBox.x else controls.x) - titleX - 5).coerceAtLeast(1)
-            line(g, work("title"), titleX, area.y + 5, titleWidth, INK)
+            line(g, work("title"), titleX, area.y + 5, titleWidth, INK, Role.TITLE, 11)
             val clock = sync.group("engineeringClock")
             val device = if (clock.contains("pos", 4)) StellarEngineeringInspection.readout("star_id_chip",
                 terminal.workbenchDevice(), BlockPos.of(clock.getLong("pos")).toShortString()) else terminal.workbenchDevice()
@@ -1496,7 +1496,7 @@ internal class StellarWorkbench(
                 if (bounds.y >= area.y && bounds.bottom <= area.bottom) button(g, id, bounds, label, card.icon,
                     selected = card.selected, status = controlState, pageY = pageY,
                     responseSince = response?.since(), action = action)
-                lines.forEachIndexed { row, text -> g.drawString(font, text, x + 6, y + 24 + row * 10, MUTED, false) }
+                lines.forEachIndexed { row, text -> letters.row(g, font, text, x + 6, y + 24 + row * 10, MUTED) }
                 if (message != null) line(g, message.first, x + 6, y + 24 + lines.size * 10, cellWidth - 12, message.second)
             }
             if (bounds.y < area.y || bounds.bottom > area.bottom) {
@@ -1854,7 +1854,7 @@ internal class StellarWorkbench(
                     val (message, color) = rowData
                     val rowTop = rowY
                     for (row in wrap(message, box.width - 16)) {
-                        if (rowY + 10 > bounds.y && rowY < bounds.bottom) g.drawString(font, row, box.x + 8, rowY, color, false)
+                        if (rowY + 10 > bounds.y && rowY < bounds.bottom) letters.row(g, font, row, box.x + 8, rowY, color)
                         rowY += 10
                     }
                     if (id == "diagnostic" && rowIndex == 0 && rowTop >= bounds.y && rowY <= bounds.bottom &&
@@ -2122,7 +2122,7 @@ internal class StellarWorkbench(
         var y = area.y - scroll
         for ((message, formatted, color) in lines) {
             for (row in formatted) {
-                if (y + 10 > area.y && y < area.bottom) g.drawString(font, row, area.x + 3, y, color, false)
+                if (y + 10 > area.y && y < area.bottom) letters.row(g, font, row, area.x + 3, y, color)
                 y += 10
             }
             val box = WorkbenchArea(area.x, y - formatted.size * 10, area.width, formatted.size * 10)
@@ -2169,7 +2169,7 @@ internal class StellarWorkbench(
         clip(g, body) {
             rows.forEachIndexed { index, (row, color) ->
                 val y = body.y + index * 11 - modalOffset
-                if (y in body.y - 10..<body.bottom) g.drawString(font, row, body.x, y, color, false)
+                if (y in body.y - 10..<body.bottom) letters.row(g, font, row, body.x, y, color)
             }
             var offset = rows.size * 11
             for (row in materials) {
@@ -2256,9 +2256,7 @@ internal class StellarWorkbench(
         })
     }
 
-    private fun wrap(message: Component, width: Int) = wrapCache.getOrPut(message to width.coerceAtLeast(1)) {
-        font.split(message, width.coerceAtLeast(1))
-    }
+    private fun wrap(message: Component, width: Int) = letters.wrap(font, message, width)
 
     private fun fill(g: GuiGraphics, box: WorkbenchArea, color: Int) { g.fill(box.x, box.y, box.right, box.bottom, color) }
 
@@ -2297,14 +2295,12 @@ internal class StellarWorkbench(
         try { draw(); g.flush() } finally { g.disableScissor() }
     }
 
-    private fun line(g: GuiGraphics, message: Component, x: Int, y: Int, width: Int, color: Int) {
+    private fun line(g: GuiGraphics, message: Component, x: Int, y: Int, width: Int, color: Int,
+                     role: Role = Role.BODY, slot: Int = 10) {
         if (width <= 0) return
-        val measured = wrap(message, width)
-        if (measured.size <= 1) g.drawString(font, message, x, y, color, false)
-        else {
-            g.drawString(font, font.plainSubstrByWidth(message.string, (width - font.width("…")).coerceAtLeast(0)) + "…", x, y, color, false)
-            if (WorkbenchArea(x, y, width, 11).contains(mouseX.toDouble(), mouseY.toDouble())) tooltip = listOf(message)
-        }
+        val em = role.em(owner.width, owner.height, slot)
+        if (letters.draw(g, font, message, x, y, width, em, color, role) &&
+            WorkbenchArea(x, y, width, slot).contains(mouseX.toDouble(), mouseY.toDouble())) tooltip = listOf(message)
     }
 
     private fun meter(g: GuiGraphics, area: WorkbenchArea, current: Int, total: Int, color: Int) {
@@ -2363,7 +2359,8 @@ internal class StellarWorkbench(
             }
             val offset = if (icon.isEmpty()) 4 else size + 6
             if (labels) line(g, face, area.x + offset, area.y + (area.height - 8) / 2, area.width - offset - 2,
-                if (status != State.IDLE || action == null || selected || focused || hover || color == WARNING) ink else INK)
+                if (status != State.IDLE || action == null || selected || focused || hover || color == WARNING) ink else INK,
+                if (id == "dock.power" || id == "status") Role.ACTION else Role.BODY, minOf(area.height - 4, 11))
         } finally {
             if (scale < 1f) g.pose().popPose()
         }
@@ -2394,7 +2391,7 @@ internal class StellarWorkbench(
         }
         if (tooltip.isEmpty()) return
         val width = (owner.width - 24).coerceIn(32, 250)
-        val rows = tooltip.flatMap { wrap(it, width) }
+        val rows = tooltip.flatMap { font.split(it, width) }
         if (rows.isNotEmpty()) g.renderTooltip(font, rows, x, y)
     }
 

@@ -50,6 +50,8 @@ import com.lowdragmc.lowdraglib.LDLib;
 import com.lowdragmc.lowdraglib.jei.JEIPlugin;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.runtime.IClickableIngredient;
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography;
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
@@ -74,6 +76,7 @@ import static com.dishanhai.sh_better_ui.client.api.ShBetterUiApi.motion;
 import static com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation.BlendCurve.SMOOTHSTEP;
 
 public final class StarLifterTerminalView extends WidgetGroup {
+    private final TerminalTypography letters = new TerminalTypography();
     private static final int BASE = 0x9f080e17, WELL = SPACE, PANEL = SURFACE, BRIGHT = INK, ALERT = FAULT;
     private static final EngineeringCatalog.Product CONTROLLER =
             EngineeringCatalog.product(new ResourceLocation(GTDishanhaiMod.MOD_ID, "star_lifter"));
@@ -349,7 +352,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
                 try {
                     BrandClient.draw(g, BrandRegistry.GROUP, 5, 8, 10);
                     BrandClient.draw(g, BrandRegistry.STAR_HARVESTER, 16, 8, 10);
-                    line(g, t("title"), 27, 6, 121, GOLD);
+                    line(g, t("title"), 27, 6, 121, GOLD, Role.TITLE, 12);
                     if (!immersive) line(g, CONTROLLER_PLATE, 27, 18, 121, MUTED);
                     g.flush();
                 } finally {
@@ -723,7 +726,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
     }
 
     private void valueMetric(GuiGraphics g, Box box, Component summary, List<MetricValue> values) {
-        line(g, summary, box.x, box.y, box.w, GOLD);
+        line(g, summary, box.x, box.y, box.w, GOLD, Role.FIGURE, box.h);
         Box hit = box.translate(actionShift, 0);
         if (!outgoing && hit.contains(pointerX, pointerY)) tooltip = new Hit(hit, null, TooltipTypes.VALUE, values);
     }
@@ -733,7 +736,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
     }
 
     private void metric(GuiGraphics g, Box box, Component value, Component exact, int color) {
-        line(g, value, box.x, box.y, box.w, color);
+        line(g, value, box.x, box.y, box.w, color, Role.FIGURE, box.h);
         var hit = box.translate(actionShift, 0);
         if (!outgoing && hit.contains(pointerX, pointerY)) tooltip = new Hit(hit, exact);
     }
@@ -817,9 +820,9 @@ public final class StarLifterTerminalView extends WidgetGroup {
                 : response.pending() ? GOLD : response.successful() ? CYAN : ALERT;
         var detail = Component.empty().append(status);
         if (!blocker.equals("sync")) detail.append("\n").append(supply.instructions());
-        var rows = font().split(detail, 153);
+        var rows = letters.wrap(font(), detail, 153);
         for (int i = 0; i < Math.min(4, rows.size()); i++) {
-            g.drawString(font(), rows.get(i), 111, 51 + 10 * i, tint(i == 0 ? color : BRIGHT), false);
+            letters.row(g, font(), rows.get(i), 111, 51 + 10 * i, tint(i == 0 ? color : BRIGHT));
         }
         var hint = new Box(109, 49, 156, 42).translate(actionShift, 0);
         if (hint.contains(pointerX, pointerY)) tooltip = new Hit(hint, detail, TooltipTypes.STATUS);
@@ -2262,7 +2265,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
             return;
         }
         if ("text".equals(action.icon)) {
-            line(g, action.text, box.x + 2, box.y + 2, box.w - 3, action.color);
+            line(g, action.text, box.x + 2, box.y + 2, box.w - 3, action.color, Role.ACTION, Math.min(11, box.h - 3));
             return;
         }
         int icon = box.h - 4;
@@ -2313,13 +2316,13 @@ public final class StarLifterTerminalView extends WidgetGroup {
     }
 
     private void line(GuiGraphics g, Component text, int x, int y, int width, int color) {
-        var font = font();
-        if (opacity < .03f) return;
-        color = tint(color);
-        if (font.width(text) <= width) {
-            g.drawString(font, text, x, y, color, false);
-        } else {
-            g.drawString(font, font.plainSubstrByWidth(text.getString(), width - font.width("…")) + "…", x, y, color, false);
+        line(g,text,x,y,width,color,Role.BODY,10);
+    }
+
+    private void line(GuiGraphics g, Component text, int x, int y, int width, int color, Role role, int slot) {
+        if (opacity < .03f || width <= 0) return;
+        int em = role.em(getSize().width, getSize().height, slot);
+        if (letters.draw(g,font(),text,x,y,width,em,tint(color),role)) {
             var box = new Box(x + actionShift, y, width, 10);
             if (!outgoing && box.contains(pointerX, pointerY)) tooltip = new Hit(box, text);
         }

@@ -1,0 +1,129 @@
+package com.dishanhai.gt_shanhai.client.gui.terminal;
+
+import com.mojang.blaze3d.font.GlyphInfo;
+import com.mojang.blaze3d.font.SheetGlyphInfo;
+import com.dishanhai.sh_better_ui.client.gui.scaled.MpTypography;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.font.FontSet;
+import net.minecraft.client.gui.font.glyphs.BakedGlyph;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FormattedCharSequence;
+import org.junit.jupiter.api.Test;
+
+import java.util.function.Function;
+
+import static com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class TerminalTypographyTest {
+    private final TerminalTypography type = new TerminalTypography();
+
+    // The real Minecraft font/splitter, with deterministic advances and no GPU or OS font dependency.
+    private static Font font(boolean proportional) {
+        var set = new FontSet(null, new ResourceLocation("gt_shanhai","terminal_text_test")) {
+            @Override public GlyphInfo getGlyphInfo(int cp, boolean filterFishy) {
+                return new GlyphInfo() {
+                    @Override public float getAdvance() {
+                        if (proportional && cp == '1') return 3;
+                        return Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN ? 9 : 6;
+                    }
+                    @Override public BakedGlyph bake(Function<SheetGlyphInfo, BakedGlyph> baker) {
+                        throw new AssertionError("Text layout must not bake glyphs");
+                    }
+                };
+            }
+        };
+        return new Font(id -> set, false);
+    }
+    private static String plain(FormattedCharSequence sequence) {
+        var out = new StringBuilder();
+        sequence.accept((index,style,cp) -> {out.appendCodePoint(cp); return true;});
+        return out.toString();
+    }
+
+    @Test void localizedLayoutNeverShrinksToFitAndRespectsFixedRows() {
+        assertEquals(13, TITLE.em(320,240,25));
+        assertEquals(16, TITLE.em(720,450,25));
+        assertEquals(18, TITLE.em(1100,650,25));
+        assertEquals(10, BODY.em(320,240,14)); assertEquals(11,ACTION.em(320,240,18));
+        assertEquals(11, TITLE.em(720,450,11)); // smaller original Star Lifter title slot
+        var f = font(false);
+        for (String message : new String[]{"警报：能源不足","警報：能源不足","Energy unavailable"}) {
+            var label = Component.literal(message);
+            var full = type.fit(f, label, 250,10,ALERT);
+            assertEquals(message, plain(full.ink()));
+            var cut = type.fit(f, label, 42,10,ALERT);
+            assertTrue(cut.abbreviated());
+            assertTrue(cut.width() * 10.0 / f.lineHeight <= 42);
+            assertEquals(message, label.getString());
+        }
+    }
+
+    @Test void exactLargeNumbersUseOneHonestMantissaOrOnlyEllipsis() {
+        var f = font(false);
+        for (String value : new String[]{"9223372036854775807", "-9223372036854775808", "98765432101234567890123456789"}) {
+            var raw = Component.literal(value);
+            assertEquals(value, plain(type.fit(f, raw,350,9,FIGURE).ink()));
+            var shortValue = type.fit(f, raw,60,9,FIGURE);
+            assertTrue(shortValue.abbreviated());
+            assertEquals(TerminalTypography.scientific(value),plain(shortValue.ink()));
+            assertEquals("…",plain(type.fit(f,raw,15,9,FIGURE).ink()));
+            assertEquals("",plain(type.fit(f,raw,2,9,FIGURE).ink()));
+            assertEquals(value,raw.getString());
+        }
+        assertEquals("≈9.22e18",TerminalTypography.scientific("9223372036854775807"));
+        assertEquals("≈-9.22e18",TerminalTypography.scientific("-9223372036854775808"));
+    }
+
+    @Test void decimalGridKeepsBaselineAndUnitStableUnderProportionalFont() {
+        var f = font(true);
+        var thin = type.fit(f,Component.literal("11.11%"),80,9,FIGURE);
+        var wide = type.fit(f,Component.literal("88.88%"),80,9,FIGURE);
+        assertEquals(wide.width(),thin.width());
+        assertEquals(wide.cells().get(2).x(),thin.cells().get(2).x());
+        assertEquals(wide.cells().get(5).x(),thin.cells().get(5).x());
+        assertNull(type.fit(font(false),Component.literal("11.11%"),80,9,FIGURE).cells());
+    }
+
+    @Test void multilineLabelsDiscloseTheOriginalWithoutJoiningContradictoryStates() {
+        var raw = Component.literal("当前缺电").withStyle(s -> s.withColor(0xffb744))
+                .append(Component.literal("\n历史：运行正常"));
+        var l = type.fit(font(false),raw,250,10,ALERT);
+        assertEquals("当前缺电…",plain(l.ink()));
+        assertTrue(l.abbreviated());
+        assertEquals("当前缺电\n历史：运行正常",raw.getString());
+    }
+
+    @Test void staleTextAndMissingValuesAreNeverCoercedIntoLiveNumbers() {
+        var f = font(true);
+        for (String s : new String[]{"—","上次：123","未连接","N/A","EU/t"}) {
+            var l = type.fit(f,Component.literal(s),100,9,FIGURE);
+            assertFalse(l.number()); assertEquals(s,plain(l.ink())); assertNull(l.cells());
+        }
+        assertTrue(type.fit(f,Component.literal("0"),100,9,FIGURE).number());
+    }
+
+    @Test void preservesUserFontsAndColorsAndInvalidatesOnResourceReload() {
+        var source = Component.literal("异常").withStyle(s->s.withColor(0xffb744));
+        assertEquals(MpTypography.FONT, TerminalTypography.face(source,BODY).getStyle().getFont());
+        assertEquals(0xffb744,TerminalTypography.face(source,TITLE).getStyle().getColor().getValue());
+        var icon = source.copy().withStyle(s -> s.withFont(new ResourceLocation("mod", "icons")));
+        assertSame(icon, TerminalTypography.face(icon,TITLE));
+        var f = font(false);
+        var before = type.fit(f,source,120,10,BODY);
+        assertSame(before,type.fit(f,source,120,10,BODY));
+        var wrapped = type.wrap(f,source,120);
+        assertSame(wrapped,type.wrap(f,source,120));
+        TerminalTypography.reloaded(true);
+        try {
+            assertEquals(new ResourceLocation("sh_better_ui", "system_pingfang"),
+                    TerminalTypography.face(source,BODY).getStyle().getFont());
+            assertSame(icon, TerminalTypography.face(icon, TITLE));
+        } finally {
+            TerminalTypography.reloaded(false);
+        }
+        assertNotSame(before,type.fit(f,source,120,10,BODY));
+        assertNotSame(wrapped,type.wrap(f,source,120));
+    }
+}
