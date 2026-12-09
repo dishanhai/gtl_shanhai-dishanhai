@@ -20,10 +20,12 @@ public final class PrimordialThreadBatchMerge {
 
     @Nullable
     public static GTRecipe merge(GTRecipe first, GTRecipe second) {
-        if (!isPaidDeterministicBatch(first) || !isPaidDeterministicBatch(second)
+        // Reject different recipe pools before checking the contents of every output.
+        if (first == null || second == null
                 || first.recipeType != second.recipeType || !Objects.equals(first.id, second.id)
                 || first.duration != second.duration || first.parallels != second.parallels
                 || first.ocTier != second.ocTier || first.isFuel != second.isFuel
+                || !isPaidDeterministicBatch(first) || !isPaidDeterministicBatch(second)
                 || ((WirelessGTRecipe) first).getWirelessEuTickInputs().signum()
                         != ((WirelessGTRecipe) second).getWirelessEuTickInputs().signum()
                 || !first.inputChanceLogics.equals(second.inputChanceLogics)
