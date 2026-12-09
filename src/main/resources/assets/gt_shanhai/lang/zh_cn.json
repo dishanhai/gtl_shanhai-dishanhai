@@ -10014,6 +10014,7 @@
   "gui.gt_shanhai.chaos_terminal.motionOn": "动效：启用",
   "gui.gt_shanhai.chaos_terminal.cadence": "刷新：%s Tick",
   "gui.gt_shanhai.chaos_terminal.materialFlat": "材质：纯色",
+  "gui.gt_shanhai.chaos_terminal.materialGlass": "材质：光学玻璃",
   "gui.gt_shanhai.chaos_terminal.materialLayer": "材质：分层",
   "gui.gt_shanhai.chaos_terminal.unformed": "结构未形成",
   "gui.gt_shanhai.chaos_terminal.initializing": "等待首次机器采样",

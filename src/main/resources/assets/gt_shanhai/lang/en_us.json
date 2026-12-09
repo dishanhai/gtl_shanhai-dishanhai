@@ -10014,6 +10014,7 @@
   "gui.gt_shanhai.chaos_terminal.motionOn": "Motion: on",
   "gui.gt_shanhai.chaos_terminal.cadence": "Refresh: %s ticks",
   "gui.gt_shanhai.chaos_terminal.materialFlat": "Surface: flat",
+  "gui.gt_shanhai.chaos_terminal.materialGlass": "Surface: optical glass",
   "gui.gt_shanhai.chaos_terminal.materialLayer": "Surface: layered",
   "gui.gt_shanhai.chaos_terminal.unformed": "Structure unformed",
   "gui.gt_shanhai.chaos_terminal.initializing": "Awaiting machine sample",
