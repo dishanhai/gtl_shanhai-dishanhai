@@ -27,6 +27,19 @@ final class TerminalStyle {
             default->MUTED;
         };
     }
+    /** Severity of actual operator evidence, not a guessed fault derived from a zero or absent packet. */
+    static int evidenceSeverity(String evidence){
+        return switch(evidence){
+            case "fault" -> 2;
+            case "link","stale","structure","offline","protect","partial","supply" -> 1;
+            default -> 0;
+        };
+    }
+    static int evidenceColor(String evidence,String state){
+        int severity=evidenceSeverity(evidence);
+        if(severity>0)return severity==2?FAIL:WARN;
+        return switch(evidence){case "unknown","disabled","stopping"->MUTED;default->status(state);};
+    }
     /** Pixel-exact, resolution-independent vector segment. Used for charts and topology as well as glyphs. */
     static void line(GuiGraphics g,int x,int y,int x2,int y2,int color){
         var pose=g.pose(); float dx=x2-x,dy=y2-y;pose.pushPose();

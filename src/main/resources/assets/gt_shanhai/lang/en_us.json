@@ -9949,6 +9949,7 @@
   "gui.gt_shanhai.chaos_terminal.confirm": "Confirm state change",
   "gui.gt_shanhai.chaos_terminal.control.confirmStart": "Confirm start",
   "gui.gt_shanhai.chaos_terminal.control.confirmStop": "Confirm stop",
+  "gui.gt_shanhai.chaos_terminal.control.waiting": "Waiting…",
   "gui.gt_shanhai.chaos_terminal.control.cancel": "Cancel",
   "gui.gt_shanhai.chaos_terminal.control.startHint": "Request startup. Check telemetry for running status.",
   "gui.gt_shanhai.chaos_terminal.control.stopHint": "Request shutdown. Check telemetry for progress.",

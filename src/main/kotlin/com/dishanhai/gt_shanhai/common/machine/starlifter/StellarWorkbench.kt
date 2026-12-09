@@ -23,6 +23,7 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresent
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.SPACE
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.VIOLET
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.WARNING
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalActionStyle
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig
 import com.dishanhai.gt_shanhai.config.CultureDisplayConfig
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterVisual
@@ -430,7 +431,9 @@ internal class StellarWorkbench(
         }
         val focusTarget = buttons.firstOrNull { it.id == focus && keyboardVisible(it, includeClipped = true) }
         if (focusTarget == null) changeFocus(null)
-        else if (focusVisible && keyboardVisible(focusTarget)) focusTarget.shape.outline(g, .5f, .85f, CYAN)
+        else if (focusVisible && keyboardVisible(focusTarget)) with(focusTarget.shape) {
+            TerminalActionStyle.focus(g, x(), y(), width(), height(), radius())
+        }
         if (pressed in sliders && !sliderAvailable(pressed)) cancelPress()
         val hovered = hit(mouseX.toDouble(), mouseY.toDouble())?.id
         if (hovered != hoveredControl) {
@@ -671,14 +674,14 @@ internal class StellarWorkbench(
                     val receipt = receipt(Command.WORK)
                     val blocked = workBlocker(status)
                     button(g, "dock.power", bounds, action.label, action.icon,
-                        face = receipt?.short ?: blocked?.first ?: action.label, status = receipt?.state ?: State.IDLE,
+                        primary = true, face = receipt?.short ?: blocked?.first ?: action.label, status = receipt?.state ?: State.IDLE,
                         intent = status.getBoolean("work"), detail = receipt?.message ?: blocked?.second,
                         material = if (blocked == null) Material.ENERGY_GLASS else Material.DISABLED_GLASS,
                         responseSince = receipt?.since,
                         action = action.action.takeIf { blocked == null && receipt?.state != State.PROCESSING })
                 }
                 "conditions" -> button(g, "dock.conditions", bounds, action.label, action.icon,
-                    material = Material.ENERGY_GLASS, detail = workBlocker(sync.group("status"))?.second, action = action.action)
+                    primary = true, material = Material.ENERGY_GLASS, detail = workBlocker(sync.group("status"))?.second, action = action.action)
                 "recipe" -> {
                     val available = StarLifterTerminalView.recipesAvailable()
                     button(g, "dock.recipe", bounds, action.label, action.icon, labels = width >= 72,
@@ -1416,7 +1419,8 @@ internal class StellarWorkbench(
     private fun receiptColor(state: State) = when (state) {
         State.COMPLETED -> GREEN
         State.FAILED -> FAULT
-        else -> CYAN
+        State.PROCESSING -> TerminalActionStyle.PENDING.ink
+        else -> INK
     }
 
     private fun receipt(command: Command): Receipt? = sync.response(command)?.let {
@@ -2200,7 +2204,7 @@ internal class StellarWorkbench(
         }
         val actionArea = WorkbenchArea(area.right - 12 - cell, area.bottom - 23, cell, 16)
         when {
-            supply == null -> button(g, "modal.confirm", actionArea, modal.accept, "", color = WARNING) {
+            supply == null -> button(g, "modal.confirm", actionArea, modal.accept, "", primary = true, color = WARNING) {
                 closeConfirmation()
                 modal.action()
             }
@@ -2208,7 +2212,7 @@ internal class StellarWorkbench(
                 closeConfirmation()
                 select(Page.NETWORK)
             }
-            else -> button(g, "modal.confirm", actionArea, modal.accept, "", color = WARNING,
+            else -> button(g, "modal.confirm", actionArea, modal.accept, "", primary = true, color = WARNING,
                 status = receipt?.state ?: State.IDLE, detail = receipt?.message ?: t(supply.blocker().ifEmpty { "capture.confirm" }),
                 responseSince = receipt?.since,
                 intent = supply.quote(), action = if (supply.blocker().isEmpty() && receipt?.state != State.PROCESSING) ({
@@ -2316,13 +2320,12 @@ internal class StellarWorkbench(
     }
 
     private fun button(g: GuiGraphics, id: String, area: WorkbenchArea, label: Component, icon: String, labels: Boolean = true,
-                       selected: Boolean = false, color: Int = CYAN, face: Component = label, status: State = State.IDLE,
+                       selected: Boolean = false, color: Int = TerminalActionStyle.SECONDARY, face: Component = label, status: State = State.IDLE,
                        iconAngle: Float = 0f, intent: Any? = label, navigationY: Int? = null, pageY: Int? = null,
                        material: Material = Material.CLEAR, detail: Component? = null, responseSince: Long? = null,
-                       action: (() -> Unit)?) {
+                       primary: Boolean = false, action: (() -> Unit)?) {
         if (area.width < 6 || area.height < 8) return
         val shape = geometry(area, material)
-        val ink = if (status == State.IDLE) (if (action != null) color else MUTED) else receiptColor(status)
         control(id, area, intent, shape, navigationY, pageY, action = action)
         val target = buttons.last()
         val hover = pointerEligible(target, mouseX.toDouble(), mouseY.toDouble())
@@ -2331,10 +2334,17 @@ internal class StellarWorkbench(
         val state = controlMotion.state(action != null, selected, hover, focused, down, status)
         val feedback = controlMotion.feedback(id, state, down)
         val quiet = material == Material.CLEAR && (id.startsWith("dock.") || id.startsWith("camera."))
-        if (!quiet || hover || focused || selected || down) scene.glass.panel(g, shape, material, feedback.emphasis)
+        val paint = if (!primary) null else when (status) {
+            State.PROCESSING -> TerminalActionStyle.PENDING
+            State.FAILED -> TerminalActionStyle.ERROR
+            State.COMPLETED -> TerminalActionStyle.SUCCESS
+            else -> TerminalActionStyle.action(action != null, color == WARNING, hover, down)
+        }
+        val ink = paint?.ink ?: if (status == State.IDLE) (if (action != null) color else MUTED) else receiptColor(status)
+        if (paint != null) paint.paint(g, area.x, area.y, area.width, area.height, shape.radius())
+        else if (!quiet || hover || focused || selected || down) scene.glass.panel(g, shape, material, feedback.emphasis)
         if (material == Material.DENSE && !selected && (hover || down)) shape.border(g, .75f, (ink and 0xffffff) or 0x78000000)
         if (selected) shape.border(g, .75f, (ink and 0xffffff) or (if (hover) 0xc0000000.toInt() else 0x88000000.toInt()))
-        if (focused) shape.border(g, 1.25f, INK)
         val size = (minOf(area.height, area.width) - 5).coerceIn(5, 13)
         val scale = 1f - if (reduced || !WorkbenchEffect.BUTTON_ELASTICITY.enabled()) 0f else .035f * feedback.press
         if (scale < 1f) {
@@ -2345,10 +2355,11 @@ internal class StellarWorkbench(
             g.pose().scale(scale, scale, 1f)
         }
         try {
-            if (icon.isNotEmpty()) {
+            val symbol = if (primary && status == State.PROCESSING && icon.isNotEmpty()) "clock" else icon
+            if (symbol.isNotEmpty()) {
                 val x = area.x + if (labels) 3 else (area.width - size) / 2
                 val y = area.y + (area.height - size) / 2
-                StarLifterTerminalGlyphs.draw(g, icon, x, y, size, ink, iconAngle)
+                StarLifterTerminalGlyphs.draw(g, symbol, x, y, size, ink, iconAngle)
                 if (!reduced && WorkbenchEffect.VECTOR_MOTION.enabled() && action != null && feedback.activation > .14f &&
                     (!selected || hover || focused)) {
                     val reveal = ((feedback.activation - .12f) * 1.55f).coerceIn(0f, 1f)
@@ -2359,7 +2370,7 @@ internal class StellarWorkbench(
             }
             val offset = if (icon.isEmpty()) 4 else size + 6
             if (labels) line(g, face, area.x + offset, area.y + (area.height - 8) / 2, area.width - offset - 2,
-                if (status != State.IDLE || action == null || selected || focused || hover || color == WARNING) ink else INK,
+                if (primary || status != State.IDLE || action == null || selected || focused || hover || color == WARNING || color == FAULT) ink else INK,
                 if (id == "dock.power" || id == "status") Role.ACTION else Role.BODY, minOf(area.height - 4, 11))
         } finally {
             if (scale < 1f) g.pose().popPose()
@@ -2822,8 +2833,8 @@ internal class StellarWorkbench(
     }
 
     private fun stateColor(status: net.minecraft.nbt.CompoundTag, tick: Double) = when {
-        !sync.ready() -> MUTED
-        !status.getBoolean("formed") -> FAULT
+        !sync.ready() || !status.contains("formed") -> MUTED
+        !status.getBoolean("formed") -> WARNING
         !status.getBoolean("work") -> MUTED
         reason != null -> WARNING
         else -> StellarTerminalPresentation.accent(visual.stage(tick))

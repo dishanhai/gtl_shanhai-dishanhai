@@ -11,6 +11,17 @@ import static org.junit.jupiter.api.Assertions.*;
 class OrbitalTerminalTest {
     private static OrbitalTerminalPacket packet(long seq,long tick,boolean online,CompoundTag fields){
         return new OrbitalTerminalPacket(new ResourceLocation("minecraft:overworld"),BlockPos.ZERO,1234,seq,tick,Math.max(tick,0),seq==1,online,0,OrbitalTerminalPacket.Result.NONE,fields);}
+    @Test void operatorEvidenceDoesNotPromoteConnectingOrOldFaultsToCurrentFaults(){
+        var v=new TerminalTelemetry();
+        assertEquals(TerminalStyle.MUTED,TerminalStyle.evidenceColor("unknown","fault"));
+        var f=new CompoundTag();f.putBoolean("formed",true);f.putString("state","fault");f.putLong("faultPos",123L);
+        v.accept(packet(1,20,true,f),200);
+        assertEquals(TerminalStyle.FAIL,TerminalStyle.evidenceColor(v.operatorEvidence(200),v.state()));
+        assertEquals(TerminalStyle.WARN,TerminalStyle.evidenceColor(v.operatorEvidence(5300),v.state()));
+        assertEquals(TerminalStyle.MUTED,TerminalStyle.evidenceColor("stopping","shutdown"));
+        assertEquals(TerminalStyle.OK,TerminalStyle.evidenceColor("none","stable"));
+    }
+
     @Test void deltaKeepsExactLedgerAndNeverConvertsMissingToZero(){
         var view=new TerminalTelemetry();var fields=new CompoundTag();fields.putLong("completed",Long.MAX_VALUE);fields.putInt("load",83);fields.putString("state","stable");
         assertTrue(view.accept(packet(1,100,true,fields),1));assertEquals("9223372036854775807",view.numberText("completed"));assertEquals("—",view.numberText("branchesProcessed"));

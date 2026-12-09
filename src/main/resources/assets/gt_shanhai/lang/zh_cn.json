@@ -9949,6 +9949,7 @@
   "gui.gt_shanhai.chaos_terminal.confirm": "确认变更运行状态",
   "gui.gt_shanhai.chaos_terminal.control.confirmStart": "确认启动",
   "gui.gt_shanhai.chaos_terminal.control.confirmStop": "确认停止",
+  "gui.gt_shanhai.chaos_terminal.control.waiting": "待回执",
   "gui.gt_shanhai.chaos_terminal.control.cancel": "取消",
   "gui.gt_shanhai.chaos_terminal.control.startHint": "请求启用演算。实际运行以遥测为准。",
   "gui.gt_shanhai.chaos_terminal.control.stopHint": "请求停止演算。停机进度以遥测为准。",

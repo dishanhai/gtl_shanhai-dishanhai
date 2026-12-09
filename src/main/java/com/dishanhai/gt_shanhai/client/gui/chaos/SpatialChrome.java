@@ -37,11 +37,6 @@ final class SpatialChrome implements AutoCloseable {
         if (sampled) glass.panel(g, x, y, w, h, StellarSceneGlass.Material.TERMINAL_SMOKE, dense ? .52f : 0);
         else RoundedCorners.draw(g, x, y, w, h, 7, .5f, 0x4f9b9b9b, dense ? 0xff222223 : 0xff1b1b1c);
     }
-    void command(GuiGraphics g, int x, int y, int w, int h, boolean active, boolean hover, boolean armed) {
-        int edge = !active ? 0x507f7f7f : armed ? 0xb4e3a366 : hover ? 0xbde8e8ea : 0x8ed7d7db;
-        int face = !active ? 0x2b1b1b1c : armed ? 0x985d3b24 : hover ? 0x796f6f74 : 0x505e5e63;
-        RoundedCorners.draw(g, x, y, w, h, 4, .65f, edge, face);
-    }
     static String pageMesh(String name){return ROOT+"chaos_terminal/"+name+".svg";}
     static void pageIcon(GuiGraphics g,String name,int x,int y,int size,int color){
         boolean atlas=TerminalIcons.drawIfPresent(g,"chaos/"+name,x,y,size,color);
@@ -53,7 +48,7 @@ final class SpatialChrome implements AutoCloseable {
     // in the actual UI type makes resource coverage exhaustive, including fallback before reload.
     enum Glyph {
         CONDITIONS("chaos/diagnostics","diagnostic"),FULL("chaos/fullscreen","fullscreen"),EXIT("chaos/exit-fullscreen","fullscreen"),
-        FILTER("chaos/filter","distinct_io"),MODEL("chaos/orbit","horizon_model"),START("chaos/start","play"),STOP("chaos/stop","pause"),
+        WAIT("chaos/pending","clock"),FILTER("chaos/filter","distinct_io"),MODEL("chaos/orbit","horizon_model"),START("chaos/start","play"),STOP("chaos/stop","pause"),
         REFRESH("chaos/refresh","reset"),MANUAL("chaos/archive","archive"),DETAILS("chaos/inspector","workbench_panels"),TOOLS("parts","inventory");
         final String atlas,fallback;
         Glyph(String atlas,String mesh){this.atlas=atlas;fallback=ROOT+"star_lifter/"+mesh+".svg";}

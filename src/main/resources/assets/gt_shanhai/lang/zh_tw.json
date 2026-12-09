@@ -6724,6 +6724,7 @@
   "gui.gt_shanhai.chaos_terminal.confirm": "確認變更運行狀態",
   "gui.gt_shanhai.chaos_terminal.control.confirmStart": "確認啟動",
   "gui.gt_shanhai.chaos_terminal.control.confirmStop": "確認停止",
+  "gui.gt_shanhai.chaos_terminal.control.waiting": "待回執",
   "gui.gt_shanhai.chaos_terminal.control.cancel": "取消",
   "gui.gt_shanhai.chaos_terminal.control.startHint": "請求啟用演算。實際運行以遙測為準。",
   "gui.gt_shanhai.chaos_terminal.control.stopHint": "請求停止演算。停機進度以遙測為準。",
