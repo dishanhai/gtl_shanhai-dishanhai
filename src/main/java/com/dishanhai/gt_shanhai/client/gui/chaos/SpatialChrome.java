@@ -1,8 +1,6 @@
 package com.dishanhai.gt_shanhai.client.gui.chaos;
 
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalIcons;
-import com.dishanhai.gt_shanhai.client.renderer.preview.AstralScene;
-import com.dishanhai.gt_shanhai.client.renderer.preview.ObservatorySky;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalGlyphs;
 import com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners;
@@ -21,9 +19,8 @@ final class SpatialChrome implements AutoCloseable {
     void dirty(){refresh=true;}
     void scene(GuiGraphics g,int w,int h,int mx,int my,long age,boolean low,boolean flat,boolean contrast,boolean reduced,Runnable renderSubject) {
         solid = flat;
-        final float t=reduced?0:(age%3600000)/1000f;
         Runnable scene=()->{
-            ObservatorySky.drawAstral(g,0,0,w,h,AstralScene.OBSERVATORY,low?0:1,t*.22f,0,0,.56f);
+            ChaosCatalogSky.draw(g, w, h, age, low, reduced);
             g.fillGradient(0, 0, w, h, 0x43161718, 0x32101112);
             g.flush();
             renderSubject.run();
