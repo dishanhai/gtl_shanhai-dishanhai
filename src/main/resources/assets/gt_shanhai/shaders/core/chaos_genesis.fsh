@@ -69,7 +69,8 @@ void main() {
         float clump=.60+.40*cos(dist*3.17-drift+.52*sin(dist*.73+GenesisState.y));
         flux=((.31+.71*clump)*a+.37*b)*core*inversesqrt(p2)+(.15+.35*variation)*veil;
         if(FineStreams!=0) {
-            vec3 sheath=width*(1.25*normal*cos(.65*twist+.87)+1.54*across*sin(.65*twist+.87));
+            float sheathPhase=.65*(dist*1.7-GenesisState.y)-chaosPhase(GenesisState.x,.46*.65)+.87;
+            vec3 sheath=width*(1.25*normal*cos(sheathPhase)+1.54*across*sin(sheathPhase));
             sheath-=ray*dot(sheath,ray);
             vec3 fine=fromAxis-sheath;
             flux+=.32*exp(-dot(fine,fine)/(.67*p2))*core*inversesqrt(p2)*(.52+.48*clump);

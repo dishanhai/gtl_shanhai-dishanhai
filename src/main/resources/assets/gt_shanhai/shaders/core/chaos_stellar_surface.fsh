@@ -53,7 +53,8 @@ vec3 spectrum(float heat) {
 }
 
 vec3 photosphere(vec3 n, vec3 d, float slow, float fast, float footprint) {
-    float spin=slow*(1.0-.19*n.y*n.y);
+    // Latitude shear must return to the same longitude when the orbital clock wraps.
+    float spin=slow-.19*n.y*n.y*(StarState.y+sin(slow-StarState.y));
     vec3 p=localDirection(n,spin);
     vec3 clock=vec3(sin(slow),cos(fast),sin(fast-slow));
     float mu=abs(dot(n,d)), limb=1.0-mu;
@@ -117,7 +118,7 @@ float prominence(vec3 p, vec3 foot, vec3 tangent, float span, float lift, float 
     return arc*(.52+.48*pulse(1.5*sin(4.6*u-time)));
 }
 
-vec3 atmosphere(vec3 point, float slow, float fast, out float alpha) {
+vec3 atmosphere(vec3 point, float slow, float fast, float flareCycle, out float alpha) {
     float radius=length(point), h=max(0.0,radius-1.0);
     vec3 n=point/max(radius,.0001);
     float scale=StarKind==WHITE_DWARF ? .018 : StarKind==RED_DWARF ? .083 :
@@ -141,7 +142,7 @@ vec3 atmosphere(vec3 point, float slow, float fast, out float alpha) {
         float lift=StarKind==RED_DWARF ? .40 : StarKind==SUPERGIANT ? .34 : .25;
         float loops=prominence(p,normalize(vec3(.89,.44,.13)),vec3(-.20,.61,.75),.39,lift,fast);
         loops+=prominence(p,normalize(vec3(-.34,-.22,.91)),vec3(.91,-.2,.17),.29,lift*.8,fast+2.4);
-        float flare=(StarKind==RED_DWARF ? 4.0 : 2.5)*(.44+.56*pulse(1.7*sin(.56*fast)));
+        float flare=(StarKind==RED_DWARF ? 4.0 : 2.5)*(.44+.56*pulse(1.7*sin(flareCycle)));
         emission+=mix(amber,vec3(1.0,.83,.65),loops*.5)*loops*flare*(1.0+.68*GenesisActivity);
     }
     float reach=StarKind==WHITE_DWARF ? 1.13 : StarKind==BLUE ? 2.0 : 1.75;
@@ -171,6 +172,7 @@ void main() {
     if(end<=begin) discard;
     float speed=StarKind==RED_DWARF ? .12 : StarKind==BLUE_WHITE ? .094 : StarKind==BLUE ? .078 : StarKind==SUPERGIANT ? .020 : .047;
     float slow=chaosPhase(StarState.x,speed)+StarState.y, fast=chaosPhase(StarState.x,speed*4.7)+StarState.y;
+    float flareCycle=chaosPhase(StarState.x,speed*4.7*.56)+StarState.y*.56;
     vec2 body=pocketSurfaces(o,ray,StarKind==SUPERGIANT ? 1.12 : 1.0,chord);
     float hit=body.x>=begin ? body.x : body.y;
     if(StarKind==SUPERGIANT && chord>0.0) hit=supergiantSurface(o,ray,body,slow,begin);
@@ -183,7 +185,7 @@ void main() {
         if(i>=CoronaSteps) break;
         vec3 point=o+ray*(begin+(float(i)+.5)*stepLength);
         float density;
-        vec3 emit=atmosphere(point,slow,fast,density);
+        vec3 emit=atmosphere(point,slow,fast,flareCycle,density);
         float pass=exp(-density*stepLength);
         light+=trans*emit*stepLength; trans*=pass;
     }

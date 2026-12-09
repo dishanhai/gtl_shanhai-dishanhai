@@ -135,7 +135,7 @@ final class OrbitalPrimordialOffscreen {
         }
     }
 
-    private static long render(ShaderInstance shader, OrbitalCelestialFrame frame, OrbitalPrimordialCore core,
+    static long render(ShaderInstance shader, OrbitalCelestialFrame frame, OrbitalPrimordialCore core,
                                TextureTarget scene, int samples, float lens) {
         var dest = frame.target();
         glBindFramebuffer(GL_READ_FRAMEBUFFER, scene.frameBufferId);

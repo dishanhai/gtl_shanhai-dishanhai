@@ -100,7 +100,14 @@ vec4 integratePlasma(vec3 p, vec3 d, vec2 span, float slow, float motion, float 
     return vec4(light, transmit);
 }
 
-void equatorialFlow(vec3 p, float r, float radial, float slow, float motion, float pulse,
+// Average thin Gaussian streams over the finite ray step rather than point-sampling them.
+// The widened footprint preserves integrated brightness instead of filling the sheet with bloom.
+float segmentRidge(float distance, float width, float sweep) {
+    float inv = inversesqrt(width * width + sweep * sweep / 6.0);
+    return (width * inv) * ridge(distance * inv);
+}
+
+void equatorialFlow(vec3 p, vec3 delta, float r, float radial, float slow, float motion, float pulse,
                     out vec3 emission, out float extinction) {
     float angle = atan(p.z, p.x + .000001);
     float azimuth = angle + .56 * sin(p.y * 2.2 + slow);
@@ -109,11 +116,24 @@ void equatorialFlow(vec3 p, float r, float radial, float slow, float motion, flo
     float shell = ridge((r - shellRadius) / .085) * fractures * (.24 + .76 * ridge(2.8 * sin(3.0 * azimuth + p.y * 4.0)));
     float spread = smoothstep(.91, 1.12, r) * (1.0 - smoothstep(1.7, 3.05, r));
     float lifted = p.y - .32 * sin(2.0 * angle - slow + radial * 1.8) - .16 * cos(3.0 * angle + radial);
-    float sheet = ridge(lifted / (.064 + .042 * radial));
-    float spiral = 2.0 * angle - 4.7 * radial + motion + .65 * sin(2.0 * angle + 2.5 * radial - slow);
-    float crest = sin(spiral);
-    float threads = ridge(6.4 * crest) + .52 * ridge(12.0 * (crest - .24 - .07*sin(radial*6.0)));
-    float streams = spread * sheet * (.025 + threads);
+    float streams = 0.0;
+    if (spread > 0.0) {
+        float radialSweep = dot(p.xz, delta.xz) / max(.01, radial);
+        float angularSweep = (p.x * delta.z - p.z * delta.x) / max(.01, radial * radial);
+        float liftSweep = delta.y - .32 * cos(2.0 * angle - slow + radial * 1.8) * (2.0 * angularSweep + 1.8 * radialSweep)
+                           + .16 * sin(3.0 * angle + radial) * (3.0 * angularSweep + radialSweep);
+        float sheet = segmentRidge(lifted, .064 + .042 * radial, liftSweep);
+        if (sheet > .00001) {
+            float spiral = 2.0 * angle - 4.7 * radial + motion + .65 * sin(2.0 * angle + 2.5 * radial - slow);
+            float crest = sin(spiral);
+            float crestSweep = cos(spiral) * (2.0 * angularSweep - 4.7 * radialSweep
+                    + .65 * cos(2.0 * angle + 2.5 * radial - slow) * (2.0 * angularSweep + 2.5 * radialSweep));
+            float threads = segmentRidge(crest, 1.0/6.4, crestSweep)
+                    + .52 * segmentRidge(crest - .24 - .07 * sin(radial*6.0), 1.0/12.0,
+                                        crestSweep - .42 * cos(radial*6.0) * radialSweep);
+            streams = spread * sheet * (.025 + threads);
+        }
+    }
     float wave = .5 + .5 * cos(6.0 * radial - pulse + .65 * sin(azimuth + slow));
     float age = fract(pulse / 6.2831853);
     float frontRadius = mix(1.19, 2.98, age) + .19 * sin(azimuth + p.y - slow) + .08 * cos(4.0 * azimuth + p.y);
@@ -137,11 +157,11 @@ void equatorialFlow(vec3 p, float r, float radial, float slow, float motion, flo
 }
 
 // Emission and extinction per unit length. Skip support outside the sheets and the thin jet envelope.
-void medium(vec3 p, float slow, float motion, float pulse, out vec3 emission, out float extinction) {
+void medium(vec3 p, vec3 delta, float slow, float motion, float forkPhase, float pulse, out vec3 emission, out float extinction) {
     emission=vec3(0.0); extinction=0.0;
     float h=abs(p.y), radial2=dot(p.xz,p.xz), r2=radial2+p.y*p.y;
     if (r2 < 9.3025 && (h < 1.36 || r2 < 2.5))
-        equatorialFlow(p,sqrt(r2),sqrt(radial2),slow,motion,pulse,emission,extinction);
+        equatorialFlow(p,delta,sqrt(r2),sqrt(radial2),slow,motion,pulse,emission,extinction);
     float widthBound = h < 4.25 ? .29 + .14*h : 1.04;
     if (h < .78 || h > 5.85 || radial2 > widthBound*widthBound) return;
     float signY = p.y < 0.0 ? -1.0 : 1.0;
@@ -156,7 +176,7 @@ void medium(vec3 p, float slow, float motion, float pulse, out vec3 emission, ou
     float winding = 2.0 * theta - signY * h * 5.7 + motion;
     float pitch = signY * (3.6 * h + .86 * sin(h * 1.41 - slow)) - motion;
     vec2 twist = vec2(cos(pitch), sin(pitch));
-    float branch = smoothstep(.9, 2.7, h) * smoothstep(-.68, .48, sin(travel * .77 + signY));
+    float branch = smoothstep(.9, 2.7, h) * smoothstep(-.68, .48, sin(.77 * (h * (3.02 + signY * .26) + signY * .72) - forkPhase + signY));
     vec2 fork = twist * (.72 + .69 * branch) + vec2(-twist.y, twist.x) * (.50 * branch);
     float braid = ridge(length(crossJet / width - fork) / (.22 + .13 * branch))
                 + .56 * ridge(length(crossJet / width + .77 * twist) / .27);
@@ -180,13 +200,14 @@ void integrateMedium(vec3 p, vec3 d, vec2 span, vec2 inner, vec2 jets, float slo
     float stepLength = (span.y - span.x) / float(CoreSteps);
     light = vec3(0.0);
     transmit = 1.0;
+    float forkPhase = chaosPhase(CoreState.x, 1.30 * .77) + .77 * CoreState.y;
     for (int i = 0; i < 96; ++i) {
         if (i >= CoreSteps || transmit < .006) break;
         float t = span.x + (float(i) + .5) * stepLength;
         if ((t < inner.x || t > inner.y) && (t < jets.x || t > jets.y)) continue;
         vec3 em;
         float ex;
-        medium(p + d * t, slow, motion, pulse, em, ex);
+        medium(p + d * t, d * stepLength, slow, motion, forkPhase, pulse, em, ex);
         float pass = exp(-ex * stepLength);
         float obscured = plasmaOcclusion.z * smoothstep(plasmaOcclusion.x, plasmaOcclusion.y, t);
         light += (1.0 - obscured) * transmit * em * (ex > .001 ? (1.0 - pass) / ex : stepLength);

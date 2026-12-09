@@ -80,6 +80,7 @@ void main() {
     float turn = clockPhase(.055);
     vec2 spin = vec2(cos(turn), sin(turn));
     float clock = clockPhase(.09);
+    float eddyClock = clockPhase(.09 * 5.7), currentClock = clockPhase(.09 * 2.7);
     for (int i = 0; i < 38; i++) {
         if (i >= steps) break;
         float t = begin + (float(i) + .5) * dt;
@@ -107,7 +108,7 @@ void main() {
         float advected = TAU * age - clock;
         float braid = 2.0 * advected + TAU * lane / 3.0 + .76 * shear;
         vec2 swirl = vec2(cos(braid), sin(braid));
-        float eddy = cos(5.7 * advected + 4.1 * shear);
+        float eddy = cos(5.7 * TAU * age - eddyClock + 4.1 * shear);
         vec2 widths = mix(vec2(.062, .097), vec2(.10, .12), station);
         float primary = ribbon(across - (.042 + .029 * eddy) * swirl, widths, footprint);
         float fork = smoothstep(.11,.36,station) * (1.0 - smoothstep(.65,.93,station));
@@ -119,7 +120,7 @@ void main() {
         }
         float ingress = smoothstep(0.0, .17, station) * (1.0 - smoothstep(.967, 1.0, station));
         float compression = smoothstep(.55, .94, station);
-        float current = .73 + .20 * cos(2.7 * advected + 2.4 * shear) + .07 * eddy;
+        float current = .73 + .20 * cos(2.7 * TAU * age - currentClock + 2.4 * shear) + .07 * eddy;
         float throat = max(0.0, 1.0 - radialSquared / .045) * compression;
         float density = ingress * (.50 + .50 * Activity.z) * (.62 + 1.35 * compression)
                 * ((2.70 * primary + 2.05 * fine) * current + .36 * throat);

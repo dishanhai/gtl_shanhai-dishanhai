@@ -389,8 +389,8 @@ def run(args):
     projection = "WIDTH / (float) HEIGHT, .1f, 900);\n        var rotation"
     code = inject(code, projection, f"""WIDTH / (float) HEIGHT,
                 useReplayCamera ? {near}f : .1f, useReplayCamera ? {far}f : 900);\n        var rotation""")
-    code = inject(code, "var site = new OrbitalRenderer.Site(BlockPos.ZERO, SEED);",
-                  '''if (name.equals("profile") || name.equals("warmup")) receipt = previewReceipt();
+    code = inject(code, "        var site = new OrbitalRenderer.Site(BlockPos.ZERO, SEED);",
+                  '''        if (name.equals("profile") || name.equals("warmup")) receipt = previewReceipt();
         var site = name.equals("profile") ? profilingSite : new OrbitalRenderer.Site(BlockPos.ZERO, SEED);''')
     target_setup = clear.removesuffix(pocket_branch).replace("occluder,", "occluder && !fullPreview,")
     code = inject(code, clear, attached+target_setup+import_targets+pocket_branch)
@@ -487,7 +487,9 @@ def run(args):
     manifest["frames"][ATTACHMENT_FRAME]=frame
     renderer=forge/"java/main/com/dishanhai/gt_shanhai/client/renderer/chaos/OrbitalKineticRenderer.class"
     checked_resources = ("kinetic/layout.json", "kinetic/meshes.json", "shaders/core/chaos_pocket.fsh",
-                         "shaders/core/chaos_kinetic.fsh")
+                         "shaders/core/chaos_kinetic.fsh", "shaders/core/chaos_primordial.fsh",
+                         "shaders/core/chaos_stellar_surface.fsh", "shaders/core/chaos_capture.fsh",
+                         "shaders/core/chaos_genesis.fsh")
     field_inputs = {name:sha256((assets/name).read_bytes()).hexdigest() for name in checked_resources}
     field_inputs.update({name:sha256((BASE/name).read_bytes()).hexdigest()
                          for name in ("opaque.rgba","opaque.depth","gyro.frames")})
