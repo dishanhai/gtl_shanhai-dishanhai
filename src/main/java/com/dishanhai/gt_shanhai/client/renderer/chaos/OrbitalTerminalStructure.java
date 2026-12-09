@@ -23,14 +23,14 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     private static final CompletableFuture<java.nio.ByteBuffer> PACKED=OrbitalTerminalMesh.request().thenApplyAsync(s->pack(s,s.faces()));
     private VertexBuffer mesh,isolated;private String filter,uploadedFilter;private int section,builtSection;
     private float yaw=-.53f,pitch=.34f,zoom=1;
-    private long previous;
+    private final OrbitalFocus focusMotion = new OrbitalFocus();
     private int selection=-1,blocks;
     public record View(float yaw,float pitch,float zoom,int selected,float cx,float cy,float cz,float gx,float gy,float gz){}
     public View view(){return new View(yaw,pitch,zoom,selection,center.x,center.y,center.z,goal.x,goal.y,goal.z);}
     public void view(View v){
-        if(v==null){reset();center.zero();previous=0;return;}
+        if(v==null){reset();center.zero();focusMotion.interrupt();return;}
         yaw=v.yaw;pitch=v.pitch;zoom=v.zoom;selection=v.selected;
-        center.set(v.cx,v.cy,v.cz);goal.set(v.gx,v.gy,v.gz);previous=0;
+        center.set(v.cx,v.cy,v.cz);goal.set(v.gx,v.gy,v.gz);focusMotion.begin(center,goal,System.nanoTime());
     }
     public void isolate(String module,int layer){filter=module;section=layer;}
     public void sectionView(int layer){if(layer==1){yaw=0;pitch=1.46f;}else if(layer==2){yaw=0;pitch=.04f;}}
@@ -40,11 +40,12 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     public int blocks(){return blocks;}
     public boolean failed(){return source.isCompletedExceptionally()||PACKED.isCompletedExceptionally();}
     public boolean ready(){return mesh!=null;}
-    public void orbit(double dx,double dy){yaw+=(float)dx*.01f;pitch=Math.clamp(pitch+(float)dy*.012f,-1.47f,1.47f);}
-    public void zoom(double delta){zoom=Math.clamp(zoom*(float)Math.pow(1.14,delta),.48f,3.1f);}
-    public void reset(){selection=-1;goal.zero();zoom=1;yaw=-.53f;pitch=.34f;}
+    private void takeCamera(){if(focusMotion.interrupt())goal.set(center);}
+    public void orbit(double dx,double dy){takeCamera();yaw+=(float)dx*.01f;pitch=Math.clamp(pitch+(float)dy*.012f,-1.47f,1.47f);}
+    public void zoom(double delta){takeCamera();zoom=Math.clamp(zoom*(float)Math.pow(1.14,delta),.48f,3.1f);}
+    public void reset(){selection=-1;goal.zero();focusMotion.begin(center,goal,System.nanoTime());zoom=1;yaw=-.53f;pitch=.34f;}
     public void select(int i,boolean focus){var list=OrbitalTerminalTopology.parts();if(i<0||i>=list.size())return;selection=i;
-        if(focus){BlockPos p=list.get(i).offset();goal.set(p.getX(),p.getY(),p.getZ()).mul(.65f);}}
+        if(focus){BlockPos p=list.get(i).offset();goal.set(p.getX(),p.getY(),p.getZ()).mul(.65f);focusMotion.begin(center,goal,System.nanoTime());}}
     private String hitOwner="-";
     public String hitOwner(){return hitOwner;}
     /** Resolve the first rendered archive surface, never a projected anchor behind a different module. */
@@ -89,9 +90,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
                 if((filter==null||m>0)&&s.slices()[section][m].length>0)isolated=upload(s,s.slices()[section][m]);}
             uploadedFilter=filter;builtSection=section;
         }
-        long now=System.nanoTime();
-        float t=reduced||previous==0?1:(float)-Math.expm1(-Math.min(.15,(now-previous)*1e-9)*11);
-        previous=now;center.lerp(goal,t);
+        focusMotion.sample(center,goal,System.nanoTime(),reduced);
         float halfHeight=Math.max(133,147/aspect)/zoom;
         projection.translation(clipX,0,0).perspective((float)(2*Math.atan(halfHeight/460f)),aspect,.5f,1150);
         model.identity().translate(0,0,-460).rotateX(pitch).rotateY(yaw).translate(-center.x,-center.y,-center.z);

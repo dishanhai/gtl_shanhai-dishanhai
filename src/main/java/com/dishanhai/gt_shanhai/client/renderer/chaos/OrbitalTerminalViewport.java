@@ -21,7 +21,7 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
     private final OrbitalTerminalTargets staging=new OrbitalTerminalTargets();
     private final OrbitalUniverse universe;
     private final Vector3f aim=new Vector3f(),goal=new Vector3f();
-    private long lastCamera;
+    private final OrbitalFocus focusMotion=new OrbitalFocus();
     private float offset;
     private final Matrix4f view=new Matrix4f(),projection=new Matrix4f(),projected=new Matrix4f();
     private float yaw=.6f,pitch=.25f,distance=49;
@@ -41,15 +41,17 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
     /** A structure-only viewport never constructs a speculative universe or renders fake telemetry. */
     public OrbitalTerminalViewport(){universe=null;}
     public OrbitalTerminalViewport(long seed){universe=new OrbitalUniverse(seed,staging);}
-    public void orbit(double dx,double dy){yaw+=(float)dx*.012f;pitch=Math.clamp(pitch+(float)dy*.012f,-1.47f,1.47f);lastNanos=0;}
-    public void zoom(double d){distance=Math.clamp(distance*(float)Math.pow(.87,d),2,135);lastNanos=0;}
-    public void pan(double dx,double dy){goal.set(aim);float s=distance*.0022f;aim.x-=dx*s*Math.cos(yaw);aim.z+=dx*s*Math.sin(yaw);aim.y+=dy*s;goal.set(aim);selected=-2;pointerSelected=false;targetInfo=null;lastNanos=0;}
+    private void freeAim(){goal.set(aim);selected=-2;pointerSelected=false;targetInfo=null;}
+    private void takeCamera(){if(focusMotion.interrupt())freeAim();}
+    public void orbit(double dx,double dy){takeCamera();yaw+=(float)dx*.012f;pitch=Math.clamp(pitch+(float)dy*.012f,-1.47f,1.47f);lastNanos=0;}
+    public void zoom(double d){takeCamera();distance=Math.clamp(distance*(float)Math.pow(.87,d),2,135);lastNanos=0;}
+    public void pan(double dx,double dy){focusMotion.interrupt();float s=distance*.0022f;aim.x-=dx*s*Math.cos(yaw);aim.z+=dx*s*Math.sin(yaw);aim.y+=dy*s;freeAim();lastNanos=0;}
     public String cameraState(){return yaw+","+pitch+","+distance+","+selected;}
     public int selection(){return selected;}
     public boolean isReady(){return ready;}
     public void lock(int i){
         var info=universe==null?null:universe.terminalTarget(i,sceneTime);if(info==null)return;
-        pointerSelected=false;selected=i;targetInfo=info;goal.set(info.x(),info.y(),info.z());lastNanos=0;
+        pointerSelected=false;selected=i;targetInfo=info;goal.set(info.x(),info.y(),info.z());focusMotion.begin(aim,goal,System.nanoTime());lastNanos=0;
     }
     public void reset(){yaw=.6f;pitch=.25f;distance=49;lock(-1);}
     public void center(float clipX){if(offset!=clipX){offset=clipX;lastNanos=0;}}
@@ -165,8 +167,7 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
                 }else{
                 sceneTime=reduced?0:seconds;targetInfo=universe.terminalTarget(selected,sceneTime);
                 if(targetInfo!=null)goal.set(targetInfo.x(),targetInfo.y(),targetInfo.z());
-                float blendTo=reduced||lastCamera==0?1:(float)-Math.expm1(-Math.min(.2,(now-lastCamera)*1e-9)*10);
-                lastCamera=now;aim.lerp(goal,blendTo);
+                focusMotion.sample(aim,goal,now,reduced);
                 projection.translation(offset,0,0).perspective((float)Math.toRadians(56),px/(float)py,.12f,450f);
                 view.identity().translate(0,0,-distance).rotateX(pitch).rotateY(yaw).translate(-aim.x,-aim.y,-aim.z);
                 projected.set(projection).mul(view);

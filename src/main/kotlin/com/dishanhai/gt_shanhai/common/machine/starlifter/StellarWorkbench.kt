@@ -1,7 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport
-
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalFeedback
 import com.dishanhai.gt_shanhai.client.branding.BrandClient
 import com.dishanhai.gt_shanhai.api.easteregg.EasterEggFormat.Event
 import com.dishanhai.gt_shanhai.client.personnel.PersonnelTraining
@@ -20,7 +20,6 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresent
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.INK
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.MUTED
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.RULE
-import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.SPACE
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.VIOLET
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.WARNING
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalActionStyle
@@ -95,7 +94,7 @@ internal class StellarWorkbench(
     private val inspectorMotion = motion().animation(Spring.PANEL, 0f)
     private val inspectorReveal = motion().animation(Spring.PANEL, 1f)
     private val selection = motion().animation(Spring.PANEL, 0f)
-    private val pageFade = motion().animation(Spring.HOVER, 1f)
+    private val feedbackMotion = TerminalFeedback()
     private val modalReveal = motion().animation(Spring.HOVER, 1f)
     private val guideOpacity = motion().animation(Spring.HOVER, 0f)
     private var enteredAt = -1L
@@ -288,7 +287,7 @@ internal class StellarWorkbench(
             val desired = !input.focus && input.showInspector && (!docked.inspectorDrawer || input.drawer)
             if (desired != inspectorRequested) {
                 if (measured == null || input.focus || docked.inspectorDrawer) inspectorReveal.snapTo(if (desired) 1f else 0f)
-                else inspectorReveal.animateTo(if (desired) 1f else 0f, now)
+                else TerminalFeedback.drawer(inspectorReveal, desired, now, reduced)
                 if (desired) inspectorOpenedAt = now + if (measured == null) 135 else 0
                 inspectorRequested = desired
             }
@@ -401,7 +400,7 @@ internal class StellarWorkbench(
             this.mouseY = -1
         }
         val emblem = drawHeader(g, status, tick)
-        if (!focusMode) drawSweep(g, layout.header, now - enteredAt, 440, CYAN)
+        if (!focusMode) drawSweep(g, layout.header, now - enteredAt, 340, MUTED)
         drawNavigation(g)
         drawWorkspace(g, partial, tick)
         if (dockedDrawerVisible()) {
@@ -479,6 +478,13 @@ internal class StellarWorkbench(
         val controls = WorkbenchArea(area.right - controlWidth - 3, area.y + 4, controlWidth, 18)
         val state = terminal.fullObservationStatus()
         val ink = stateColor(status, tick)
+        val alarm = when {
+            !sync.ready() || !status.contains("formed") -> 0
+            !status.getBoolean("formed") -> 1
+            status.getBoolean("work") && reason != null -> 1
+            else -> 0
+        }
+        val alertInk = (180 * feedbackMotion.warningAccent(alarm, now, !animateAccents)).roundToInt()
         val emblem = WorkbenchArea(area.x + 6, area.y + 5, 17, 17)
         if (focusMode) {
             glass(g, controls.inset(-3), Material.CLEAR)
@@ -506,6 +512,8 @@ internal class StellarWorkbench(
             val summary = if (reasons.isEmpty()) compact else StellarEngineeringInspection.readout("blocked_count", compact, reasons.size)
             button(g, "status", statusBox, summary, "status_orbit", color = ink, iconAngle = angle,
                 detail = reason, action = { select(Page.DIAGNOSTIC) })
+            if (alertInk > 0) g.fill(statusBox.x + 3, statusBox.bottom - 2, statusBox.x + 13,
+                statusBox.bottom - 1, (alertInk shl 24) or (ink and 0xffffff))
             val evo = sync.group("evolution")
             val link = sync.group("link").getString("state")
             if (wide) {
@@ -562,7 +570,6 @@ internal class StellarWorkbench(
         val area = layout.navigation
         if (area.height <= 0 || area.width <= 0) return
         glass(g, area)
-        drawSweep(g, area, now - enteredAt - 75, 330, CYAN)
         val step = NAV_STEP
         val top = area.y + NAV_HEADER
         navScroll = navScroll.coerceIn(0, (NAV_HEIGHT - area.height).coerceAtLeast(0))
@@ -616,8 +623,10 @@ internal class StellarWorkbench(
                 Page.NETWORK -> network(g, body)
             }
         }
-        val fade = ((1 - pageFade.sample(now, reduced)) * 65).roundToInt().coerceIn(0, 65)
-        if (fade > 0) fill(g, body, fade shl 24 or (SPACE and 0xffffff))
+        // Mark the page change without dimming the central star, controls or live readings.
+        val pageInk = (128 * feedbackMotion.pageAccent(now, !animateAccents)).roundToInt()
+        if (pageInk > 0) g.fill(body.x, body.y, minOf(body.right, body.x + 32), body.y + 1,
+            (pageInk shl 24) or (INK and 0xffffff))
     }
 
     private fun dockActions(): List<Shortcut> {
@@ -659,7 +668,6 @@ internal class StellarWorkbench(
     private fun drawDock(g: GuiGraphics, actions: List<Shortcut>) {
         val area = layout.dock
         glass(g, area)
-        if (!focusMode) drawSweep(g, area, now - enteredAt - 195, 360, CYAN)
         val available = (area.width - 8).coerceAtLeast(0)
         val preferred = actions.sumOf(::dockButtonWidth)
         var used = 0
@@ -2383,8 +2391,8 @@ internal class StellarWorkbench(
     private fun drawReceiptSweep(g: GuiGraphics, area: WorkbenchArea, since: Long, status: State, ink: Int) {
         if (!animateAccents) return
         val age = Util.getMillis() - since
-        val pending = status == State.PROCESSING
-        if (age >= 0) drawSweep(g, area, if (pending) age % 940 else age, if (pending) 940 else 520, ink, bottom = true)
+        val duration = if (status == State.FAILED) 200L else 180L
+        if (age in 0 until duration) drawSweep(g, area, age, duration, ink, bottom = true)
     }
 
     fun drawTooltip(g: GuiGraphics, x: Int, y: Int) {
@@ -2778,8 +2786,7 @@ internal class StellarWorkbench(
     }
 
     private fun fadeWorkspace(at: Long = motion().nowMs()) {
-        pageFade.snapTo(0f)
-        pageFade.animateTo(1f, at)
+        feedbackMotion.pageChanged(at, !animateAccents)
     }
 
     private fun loadPageLayouts() {
@@ -2868,7 +2875,7 @@ internal class StellarWorkbench(
         inspectorMotion.close()
         inspectorReveal.close()
         selection.close()
-        pageFade.close()
+        feedbackMotion.close()
         modalReveal.close()
         guideOpacity.close()
         transparency.close()

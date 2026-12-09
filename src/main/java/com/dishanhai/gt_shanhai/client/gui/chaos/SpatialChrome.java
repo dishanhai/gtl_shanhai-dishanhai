@@ -18,7 +18,7 @@ final class SpatialChrome implements AutoCloseable {
     String materialState() { return sampled ? "sampled" : solid ? "flat" : "unavailable"; }
     void dirty(){refresh=true;}
     void scene(GuiGraphics g,int w,int h,int mx,int my,long age,boolean low,boolean flat,boolean contrast,boolean reduced,Runnable renderSubject) {
-        solid = flat;
+        solid = flat || low || contrast;
         Runnable scene=()->{
             ChaosCatalogSky.draw(g, w, h, age, low, reduced);
             g.fillGradient(0, 0, w, h, 0x43161718, 0x32101112);

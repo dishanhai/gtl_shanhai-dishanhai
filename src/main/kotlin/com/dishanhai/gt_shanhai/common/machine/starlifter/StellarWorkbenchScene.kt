@@ -7,6 +7,7 @@ import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterMotion
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterVisual
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StellarSceneOption
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.WorkbenchEffect
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.util.Mth
@@ -96,13 +97,18 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
         framing = page
         previousStage = stage
         previousSpectrum = visual.spectrum()
+        val prefs = UiPreferences.configured()
+        val highContrast = WorkbenchEffect.HIGH_CONTRAST.enabled() || prefs.highContrast()
+        val glassDetail = rank >= 2 && !highContrast
+        // No shared blur targets in low quality, high contrast, or when backdrop blur is disabled.
+        val blur = if (glassDetail && prefs.backgroundBlur()) StellarSceneOption.BLUR.current() else 0
         glass.appearance(mx.toFloat() / width, my.toFloat() / height,
-            panelsInteractive && mx in 0 until width && my in 0 until height && idleMillis < 5_000 &&
-                !reduced && WorkbenchEffect.POINTER_REFLECTION.enabled(), WorkbenchEffect.HIGH_CONTRAST.enabled(), now)
+            glassDetail && panelsInteractive && mx in 0 until width && my in 0 until height && idleMillis < 5_000 &&
+                !reduced && WorkbenchEffect.POINTER_REFLECTION.enabled(), highContrast, now)
         val cap = StellarSceneOption.FRAME_CAP.current()
         val idleCap = if (idleMillis >= 180_000 && (cap == 0 || cap > 30)) 30 else cap
-        glass.drawScene(g, width, height, budget, StellarSceneOption.BLUR.current(), StellarSceneOption.DENSITY.current(),
-            rank >= 3 && WorkbenchEffect.GLASS_REFRACTION.enabled(), visual.spectrum(), visual.engineeringTier(), now, idleCap, refresh, true) {
+        glass.drawScene(g, width, height, budget, blur, StellarSceneOption.DENSITY.current(),
+            !highContrast && rank >= 3 && WorkbenchEffect.GLASS_REFRACTION.enabled(), visual.spectrum(), visual.engineeringTier(), now, idleCap, refresh, true) {
             g.fill(0, 0, width, height, StellarTerminalPresentation.SPACE)
             sky.draw(g, 0, 0, width, height, mx, my, StellarBackgroundRenderer.Page.OBSERVATION, visual, tick, heading,
                 pose[5].coerceAtMost(1f), .88f, still, pose[8], StellarBackgroundRenderer.STARS or StellarBackgroundRenderer.NEBULA, rank, null, now)

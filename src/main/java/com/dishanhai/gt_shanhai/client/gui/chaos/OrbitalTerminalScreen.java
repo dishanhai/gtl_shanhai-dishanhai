@@ -23,6 +23,10 @@ import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role;
 import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.glfw.GLFW;
 import java.util.*;
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalFeedback;
+import com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation;
+import com.dishanhai.sh_better_ui.client.gui.scaled.Spring;
+
 import static com.dishanhai.gt_shanhai.client.gui.chaos.TerminalStyle.*;
 
 public final class OrbitalTerminalScreen extends Screen {
@@ -67,12 +71,17 @@ public final class OrbitalTerminalScreen extends Screen {
     private TerminalLayout.SceneRect confirmation=TerminalToastArea.EMPTY,phaseRect=TerminalToastArea.EMPTY;
     private String primaryId;
     private net.minecraft.client.gui.components.events.GuiEventListener focusAfterClick;
-    private String focusAfterResize;private long drawerChanged;private float drawerFrom=1,drawerTo=1;
+    private String focusAfterResize;
+    private final TerminalFeedback feedback = new TerminalFeedback();
+    private final InterruptibleAnimation drawer = new InterruptibleAnimation(Spring.PANEL, 0f);
+    private String evidence="unknown";
+    private int severity;
+    private float warningAccent;
     private int inspectX,inspectY,inspectW,inspectH,archiveSection;
     private final int[] chapterScroll=new int[4];
     private long alertAt;private Component notice;private int noticeColor;private String seenOutcome="";
     private TerminalTelemetry.Link seenLink;private Long seenFault;
-    private long seed, lastRequest, transition,opened=Util.getMillis();
+    private long seed, lastRequest, opened=Util.getMillis();
     private boolean full,low,reduced,flat,stopped;
     private int group, layer, part,frameX,frameY,frameW,frameH,mapX,mapY,mapW,mapH,bodyTop,maxScroll;
     private int interval=20;
@@ -95,7 +104,7 @@ public final class OrbitalTerminalScreen extends Screen {
         }else if(mc.screen instanceof OrbitalTerminalScreen s && s.session==p.session() && s.host.equals(p.host()) && s.dimension.equals(p.dimension())){
             if(s.live.accept(p,Util.getMillis())){if(p.replyTo()>0 && s.control.matches(p.replyTo()) && Boolean.getBoolean("gt_shanhai.terminal.trace"))
                 com.dishanhai.gt_shanhai.GTDishanhaiMod.LOGGER.info("[TERMINAL-CONTROL] client session={} request={} result={}",p.session(),p.replyTo(),p.result());
-                s.control.receipt(p.replyTo(),p.result());s.observeControl(Util.getMillis());}
+                s.control.receipt(p.replyTo(),p.result());long now=Util.getMillis();s.sampleEvidence(now);s.observeControl(now);}
         }
     }
     @Override public void resize(Minecraft client,int width,int height){
@@ -114,7 +123,8 @@ public final class OrbitalTerminalScreen extends Screen {
         if(next!=null&&next.visible&&next.active)restoreFocus(next);
     }
     @Override protected void init(){
-        if(theme==null){SpatialAudio.LINK.play();theme=new TerminalStyle();low=theme.low;reduced=theme.reduced||low;}
+        if(theme==null){SpatialAudio.LINK.play();theme=new TerminalStyle();low=theme.low;reduced=theme.reduced;}
+        sampleEvidence(Util.getMillis());
         rebuild(null);
     }
     private final class Tab extends AbstractButton {
@@ -142,6 +152,7 @@ public final class OrbitalTerminalScreen extends Screen {
                     SpatialChrome.pageIcon(g,"identity",x+4,y+(height-12)/2,12,theme.accent);
                     int slot=Math.min(10,height-2);
                     label(g,tr("page."+key(page)),x+20,y+(height-em(Role.BODY,slot))/2,width-23,TEXT,Role.BODY,slot);
+                    pageAccent(g,x+20,y+height-2,width-23);
                     if(pointerKeyboardFocus()==this)TerminalActionStyle.focus(g,x,y,width,height,1);
                     return;
                 }
@@ -152,8 +163,9 @@ public final class OrbitalTerminalScreen extends Screen {
                 label(g,brand,x+metrics.units(28),y+metrics.units(5),room,TEXT,Role.TITLE,titleSlot);
                 int off=textWidth(brand,Role.TITLE,titleSlot)+metrics.units(8);
                 if(off+textWidth(group,Role.LABEL,bodySlot)<room)label(g,group,x+metrics.units(28)+off,y+metrics.units(5),room-off,MUTED,Role.LABEL,bodySlot);
-                int nameY=y+metrics.units(17),color=!reduced&&Util.getMillis()-transition<170?TEXT:MUTED;
-                label(g,tr("page."+key(page)),x+metrics.units(28),nameY,room,color,Role.BODY,bodySlot);
+                int nameY=y+metrics.units(17);
+                label(g,tr("page."+key(page)),x+metrics.units(28),nameY,room,MUTED,Role.BODY,bodySlot);
+                pageAccent(g,x+metrics.units(28),y+height-2,room);
                 int mid=x+width-12,cy=y+height/2,sign=modulePicker?-1:1;
                 line(g,mid-3,cy-sign,mid,cy+2*sign,theme.accent);line(g,mid,cy+2*sign,mid+3,cy-sign,theme.accent);
             }else if(nav){
@@ -190,8 +202,18 @@ public final class OrbitalTerminalScreen extends Screen {
                     label(g,text,x+dx,y+(height-em(role,slot))/2,width-dx-4,fg,role,slot);
                 }
             }
+            if(this==controls.get("inspect")){
+                float amount=drawer.sample(Util.getMillis(),reduced);
+                int length=Math.round(Math.max(0,width-6)*amount);
+                if(length>0)g.fill(x+3,y+height-2,x+3+length,y+height-1,LINE);
+            }
             if(pointerKeyboardFocus()==this)TerminalActionStyle.focus(g,x,y,width,height,primary?4:1);
         }
+    }
+    private void pageAccent(GuiGraphics g,int x,int y,int room){
+        float accent=feedback.pageAccent(Util.getMillis(),reduced);
+        if(accent>0f&&room>0)g.fill(x,y,x+Math.min(room,layout.metrics().units(28)),y+1,
+                Math.round(accent*128f)<<24 | (ACCENT&0xffffff));
     }
     private net.minecraft.client.gui.components.events.GuiEventListener pointerKeyboardFocus(){
         return minecraft!=null&&minecraft.getLastInputType().isKeyboard()?getFocused():null;
@@ -259,7 +281,11 @@ public final class OrbitalTerminalScreen extends Screen {
                 });
                 actionButton("motion",tr(reduced?"motionOff":"motionOn"),()->{reduced=!reduced;rebuild("motion");});
                 actionButton("sample",tr("cadence",interval),()->{interval=TerminalTelemetry.nextInterval(interval);rebuild("sample");});
-                actionButton("material",tr(flat?"materialFlat":"materialLayer"),()->{flat=!flat;rebuild("material");});
+                boolean opticsLocked = low || theme.highContrast;
+                var material = tr(flat || opticsLocked ? "materialFlat" : "materialLayer");
+                if (opticsLocked) material = material.copy().append(" · ").append(low ? tr("qualityLow")
+                        : Component.translatable("gt_shanhai.star_lifter.terminal.workbench.settings.effect.high_contrast"));
+                actionButton("material",material,()->{flat=!flat;rebuild("material");}).active=!opticsLocked;
                 actionButton("quality",tr(low?"qualityLow":"qualityStd"),()->{low=!low;rebuild("quality");});
             }
         }
@@ -357,23 +383,21 @@ public final class OrbitalTerminalScreen extends Screen {
     }
     private void toggleFull(){
         if(!full)inspectorScroll[page.ordinal()]=sideScroll;
-        dragging=false;extraTools=false;modulePicker=false;fullscreenInspector=false;drawerChanged=0;
-        sideScroll=full?inspectorScroll[page.ordinal()]:0;full=!full;
+        dragging=false;extraTools=false;modulePicker=false;fullscreenInspector=false;
+        sideScroll=full?inspectorScroll[page.ordinal()]:0;full=!full;drawer.snapTo(inspectorVisible()?1f:0f);
         if(!full&&overviewReturn){overviewReturn=false;select(Page.OVERVIEW);rebuild("overviewFull");}else rebuild("full");
     }
     private Component machineButtonLabel(){return tr(control.pending()?"control.waiting":live.data.getBoolean("enabled")?"stop":"start");}
-    private float drawerFraction(long now){return drawerFrom+(drawerTo-drawerFrom)*(float)(1-Math.exp(-Math.max(0,now-drawerChanged)/36d));}
     private void toggleInspector(){
-        long now=Util.getMillis();boolean wasOpen=inspectorVisible();drawerFrom=drawerFraction(now);
-        if(full)fullscreenInspector=!wasOpen;else inspectors[page.ordinal()]=!wasOpen;
-        drawerTo=inspectorVisible()?1:0;
-        if(drawerChanged==0||now-drawerChanged>=160)drawerFrom=wasOpen?1:0;
-        drawerChanged=now;dragging=false;rebuild("inspect");
+        boolean visible=!inspectorVisible();
+        if(full)fullscreenInspector=visible;else inspectors[page.ordinal()]=visible;
+        TerminalFeedback.drawer(drawer,visible,Util.getMillis(),reduced);
+        dragging=false;rebuild("inspect");
     }
     private void select(Page p){if(page==p){if(modulePicker)toggleModules();return;}StarLifterTerminalSounds.NAVIGATE.play();dragging=false;groupByPage[page.ordinal()]=group;layerByPage[page.ordinal()]=layer;selectionByPage[page.ordinal()]=selectedId;
         if(structure!=null&&isStructurePage(page))cameras[page.ordinal()]=structure.view();
         if(!full)inspectorScroll[page.ordinal()]=sideScroll;
-        page=p;overviewReturn=false;focusAfterResize=null;modulePicker=false;extraTools=false;drawerChanged=0;sideScroll=inspectorScroll[p.ordinal()];sideLimit=0;if(structure!=null&&isStructurePage(p))structure.view(cameras[p.ordinal()]);group=groupByPage[p.ordinal()];layer=layerByPage[p.ordinal()];selectedId=selectionByPage[p.ordinal()];part=0;cachedFilter=Integer.MIN_VALUE;full=false;control.disarm();transition=Util.getMillis();rebuild(null); restoreFocus(controls.get("modules"));}
+        page=p;overviewReturn=false;focusAfterResize=null;modulePicker=false;extraTools=false;sideScroll=inspectorScroll[p.ordinal()];sideLimit=0;if(structure!=null&&isStructurePage(p))structure.view(cameras[p.ordinal()]);group=groupByPage[p.ordinal()];layer=layerByPage[p.ordinal()];selectedId=selectionByPage[p.ordinal()];part=0;cachedFilter=Integer.MIN_VALUE;full=false;drawer.snapTo(inspectorVisible()?1f:0f);control.disarm();feedback.pageChanged(Util.getMillis(),reduced);rebuild(null); restoreFocus(controls.get("modules"));}
     private static String key(Enum<?> e){return e.name().toLowerCase(Locale.ROOT);}
     private void request(OrbitalTerminalPacket.Action a){ShanhaiNetwork.CHANNEL.sendToServer(new OrbitalTerminalPacket.Request(session,a));}
     private boolean allowed(long now){return live.valid(now) && live.number("controlRevision")!=null && live.data.contains("enabled");}
@@ -401,7 +425,7 @@ public final class OrbitalTerminalScreen extends Screen {
             if(!previewWasEnabled){if(structure!=null&&isStructurePage(page))cameras[page.ordinal()]=structure.view();releasePreviews();}
             cachedFilter=Integer.MIN_VALUE;rebuild(null);
         }
-        long now=Util.getMillis();observeControl(now);control.tick(now);observeNotice(now);
+        long now=Util.getMillis();sampleEvidence(now);observeControl(now);control.tick(now);observeNotice(now);
         if (!control.armed() && controls.containsKey("confirmAction")) rebuild("action");
         if(live.connected && now-lastRequest>=interval*50L){lastRequest=now;request(OrbitalTerminalPacket.Action.REFRESH);}
         Tab b=controls.get("action");
@@ -415,6 +439,10 @@ public final class OrbitalTerminalScreen extends Screen {
         Tab locate=controls.get("locateFault");
         if(locate!=null&&((faultPart()!=null&&previewEnabled())!=locate.active))rebuild(currentFocus());
         }}
+    private void sampleEvidence(long now){
+        evidence=live.operatorEvidence(now);
+        severity=TerminalStyle.evidenceSeverity(evidence);
+    }
     private void observeNotice(long now){
         var link=live.link(now);var fault=live.number("faultPos");
         if(seenLink!=null&&seenLink!=link)showNotice(tr("link."+key(link)),link==TerminalTelemetry.Link.LIVE?OK:WARN,now);
@@ -483,7 +511,7 @@ public final class OrbitalTerminalScreen extends Screen {
         if(structure!=null){structure.close();structure=null;}
         if(viewport!=null){viewport.close();viewport=null;}
     }
-    public void removed(){chrome.close();releasePreviews();if(!stopped){stopped=true;if(minecraft!=null&&minecraft.getConnection()!=null)request(OrbitalTerminalPacket.Action.CLOSE);}super.removed();}
+    public void removed(){feedback.close();drawer.close();chrome.close();releasePreviews();if(!stopped){stopped=true;if(minecraft!=null&&minecraft.getConnection()!=null)request(OrbitalTerminalPacket.Action.CLOSE);}super.removed();}
     private int em(Role role, int slot) { return role.em(width, height, slot); }
     private int textWidth(Component value, Role role, int slot) { return letters.width(font, value, em(role, slot), role); }
 
@@ -536,17 +564,10 @@ public final class OrbitalTerminalScreen extends Screen {
         var current=TerminalToastArea.viewport(minecraft.getToasts(),width);
         if(!toast.equals(current)){toast=current;rebuild(currentFocus());}
         overflow=null;pointerX=mx;pointerY=my;
-        int pad=layout.pad();long now=Util.getMillis();
-        boolean show=inspectorVisible();drawerRect=TerminalToastArea.EMPTY;
-        if(show||!reduced&&drawerChanged>0&&now-drawerChanged<160){
-            float progress=reduced||drawerChanged==0?(show?1:0):drawerFraction(now);
-            int nominal=layout.metrics().drawerWidth(),desired=layout.bottom()-bodyTop;
-            if(progress>.015f){
-                var area=layout.inspector(nominal,desired,bodyTop,toast);
-                int dx=Math.round((nominal+pad)*(1-progress));
-                if(area.h()>0)drawerRect=new TerminalLayout.SceneRect(area.x()+dx,area.y(),area.w(),area.h());
-            }
-        }
+        long now=Util.getMillis();boolean show=inspectorVisible();
+        // Layout, underlying capture size and hit targets switch once; animate only local chrome.
+        drawerRect=show?layout.inspector(layout.metrics().drawerWidth(),layout.bottom()-bodyTop,bodyTop,toast):TerminalToastArea.EMPTY;
+        warningAccent=feedback.warningAccent(severity,now,reduced||low);
         inspectX=drawerRect.x();inspectY=drawerRect.y();inspectW=drawerRect.w();inspectH=drawerRect.h();
         replaceScene=layout.metrics().compact()&&show&&drawerRect.h()>0;
         workRect=layout.workspace(bodyTop,drawerRect,toast);markerMode="none";markerExtent=0;phaseRect=TerminalToastArea.EMPTY;
@@ -555,7 +576,12 @@ public final class OrbitalTerminalScreen extends Screen {
         maxScroll=0;
         if(!replaceScene)switch(page){case OVERVIEW->overview(g);case UNIVERSE->universe(g);case CLUSTER,ORBIT->engineering(g);case RESOURCES->resources(g);case SCHEDULE->schedule(g);case DIAGNOSTICS->diagnostics(g);case ARCHIVE->archive(g);}
         Tab parameter=controls.get("observationData");if(parameter!=null)parameter.visible=false;
-        if(drawerRect.h()>0)drawDrawer(g,drawerRect);
+        if(drawerRect.h()>0){
+            drawDrawer(g,drawerRect);
+            int edge=Math.round(90f*(1f-drawer.sample(now,reduced)));
+            if(edge>0 && drawerRect.h()>8)g.fill(drawerRect.x()+1,drawerRect.y()+4,drawerRect.x()+2,
+                    drawerRect.y()+Math.min(34,drawerRect.h()-3),edge<<24 | (ACCENT&0xffffff));
+        }
         overlay(g,now);
         if(palette.w()>0)chrome.panel(g,palette.x(),palette.y(),palette.w(),palette.h(),true);
         if(moduleRect.w()>0)chrome.panel(g,moduleRect.x(),moduleRect.y(),moduleRect.w(),moduleRect.h(),true);
@@ -576,16 +602,18 @@ public final class OrbitalTerminalScreen extends Screen {
     private void header(GuiGraphics g,long now){
         int y=layout.pad()+6,edge=layout.headRight();
         var launcher=controls.get("modules");
-        var link=tr("r6.link."+key(live.link(now)));
+        var link=severity>0?stateLabel():tr("r6.link."+key(live.link(now)));
+        int ink=severity==2?FAIL:severity==1?WARN:linkColor();
         int w=font.width(link)+10,x=edge-w;
         if(x>launcher.getX()+launcher.getWidth()+10){
-            g.fill(x,y+3,x+3,y+6,linkColor());
-            label(g,link,x+7,y,w-7,linkColor());
+            g.fill(x,y+3,x+3,y+6,ink);
+            if(warningAccent>0f)g.fill(x-1,y+7,x+4,y+8,Math.round(185*warningAccent)<<24 | (ink&0xffffff));
+            label(g,link,x+7,y,w-7,ink);
         }
     }
     private int linkColor(){return switch(live.link(Util.getMillis())){case LIVE->OK;case STALE,DISCONNECTED->WARN;case CONNECTING->MUTED;};}
     private boolean sampleStale(){return live.sampled>=0 && !live.fresh(Util.getMillis());}
-    private int conditionColor(){return evidenceColor(live.operatorEvidence(Util.getMillis()),live.state());}
+    private int conditionColor(){return evidenceColor(evidence,live.state());}
     private Component stateLabel(){if(!live.connected)return tr("link.disconnected");
         if(live.link(Util.getMillis())!=TerminalTelemetry.Link.LIVE)return tr("link."+key(live.link(Util.getMillis())));
         if(sampleStale())return tr("sampleStale");
@@ -615,8 +643,6 @@ public final class OrbitalTerminalScreen extends Screen {
     private void overview(GuiGraphics g){
         int x=workRect.x(),y=bodyTop,w=workRect.w();
         if(raw){manual(g,y,List.of(tr("field",tr("state"),stateLabel()),tr("field",tr("operational"),flag("operational")),tr("field",tr("computing"),flag("computing")),field("load",metric("load")),field("throughput",metric("throughput")),field("completed",metric("completed")),field("pending",metric("pending")),field("energy",metric("bufferEnergy")),field("branches",metric("branchesProcessed")),field("seed",metric("seed")),structure!=null&&structure.ready()?tr("spatial.archiveModel",structure.blocks()):tr("unmeasured")));return;}
-        long now=Util.getMillis();
-        String evidence=live.operatorEvidence(now);
         Component state = stateLabel();
         int sw = Math.min(w, Math.clamp(textWidth(state,Role.TITLE,16) + 24, 144, 242));
         int inner = Math.max(1, sw - 20);
@@ -836,7 +862,6 @@ public final class OrbitalTerminalScreen extends Screen {
             data.add(faultEvidence());
             var related=faultPart();if(related!=null)data.add(field("module",related.id()));
         }else{
-            String evidence=live.operatorEvidence(Util.getMillis());
             if(!evidence.equals("link")&&!evidence.equals("stale"))data.add(tr("r63.condition."+evidence));
         }
         if(!live.connected||live.gap)data.add(tr("reopen"));
