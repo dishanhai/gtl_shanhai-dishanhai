@@ -48,7 +48,7 @@ void main() {
     vec2 fragmentScale = vec2(length(dFdx(uv) * PanelSize), length(dFdy(uv) * PanelSize));
     vec2 pointerDelta = (screenUv - Pointer.xy) * OutputSize * fragmentScale;
     screenUv -= local * bevel * Optics.w / max(fragmentScale * OutputSize, vec2(1.0));
-    if (Mode == 3) {
+    if (Mode == 3 || Mode == 4) {
         if (coverage <= 0.0) discard;
         // Sample the sharp cached scene only at visible glass pixels.
         vec2 stepUv = Optics.y / max(fragmentScale * OutputSize, vec2(1.0));
@@ -59,6 +59,17 @@ void main() {
                            + texture(Scene, screenUv + opposite).rgb
                            + texture(Scene, screenUv - opposite).rgb);
         float brightness = dot(background, vec3(.213, .715, .072));
+        if (Mode == 4) {
+            // Compress bright structures without removing their shape. Scene color is already LDR.
+            float transmission = clamp(1.0 - Optics.x - .14 * Surface.x, 0.0, 1.0);
+            vec3 relief = mix(background, vec3(brightness), .20) / (1.0 + 2.35 * brightness);
+            vec3 face = Tint * (1.0 - .48 * transmission) + relief * transmission;
+            float reflection = Pointer.z * exp(-dot(pointerDelta, pointerDelta) / 1050.0);
+            float silver = .014 * uv.y + rim * Optics.z * (.045 + .12 * uv.y + .04 * reflection);
+            face *= 1.0 - Surface.y * (1.0 - uv.y) * bevel;
+            fragColor = vec4(face + silver, coverage);
+            return;
+        }
         float glare = smoothstep(.17, .78, brightness);
         float transmission = (1.0 - Optics.x - .14 * Surface.x) * (1.0 - .36 * glare);
         transmission *= 1.0 - .45 * Pointer.w;

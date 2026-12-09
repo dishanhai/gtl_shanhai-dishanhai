@@ -7,7 +7,7 @@ import java.nio.ByteOrder;
 
 /** Fixed J2000 directions in the ICRS frame; V and B−V are stellar photometry, not artwork. */
 record ChaosSkyCatalog(float[] vertices, int lowCount) {
-    static final int COUNT = 8920;
+    static final int COUNT = 20125;
     static final int STRIDE = 5;
     private static final int RECORD_BYTES = 24;
     private static final float LIMIT = (float) (Math.PI * 2);
@@ -27,7 +27,7 @@ record ChaosSkyCatalog(float[] vertices, int lowCount) {
             short mag = in.getShort(), bv = in.getShort();
             int id = in.getInt();
             if (!(ra >= 0 && ra <= LIMIT && Math.abs(dec) <= LIMIT / 4)
-                    || mag < previous || mag > 6500 || id <= 0) {
+                    || mag < previous || mag > 7250 || id <= 0) {
                 throw new IOException("Invalid or unsorted HYG record: " + i);
             }
             int at = i * STRIDE;
@@ -37,7 +37,7 @@ record ChaosSkyCatalog(float[] vertices, int lowCount) {
             points[at + 2] = (float) Math.sin(dec);
             points[at + 3] = mag * .001f;
             points[at + 4] = bv * .001f;
-            if (mag <= 5500) low++;
+            if (mag <= 6500) low++;
             previous = mag;
         }
         return new ChaosSkyCatalog(points, low);
@@ -45,10 +45,10 @@ record ChaosSkyCatalog(float[] vertices, int lowCount) {
 
     record Camera(float cosRa, float sinRa, float cosDec, float sinDec, float phase) {}
     static Camera camera(long age, boolean reduced) {
-        // This is slow viewer orientation/rotation, not random physical movement of distant stars.
+        // Only the artistic gas varies with phase; observed stars retain a stable sky orientation.
         double phase = reduced ? 0 : Math.floorMod(age, 240_000) * (Math.PI * 2 / 240_000);
-        double ra = Math.toRadians(97 + 2.8 * Math.sin(phase));
-        double dec = Math.toRadians(-13.5 + 1.55 * Math.sin(2 * phase));
+        double ra = Math.toRadians(97);
+        double dec = Math.toRadians(-13.5);
         return new Camera((float) Math.cos(ra), (float) Math.sin(ra),
                 (float) Math.cos(dec), (float) Math.sin(dec), (float) phase);
     }

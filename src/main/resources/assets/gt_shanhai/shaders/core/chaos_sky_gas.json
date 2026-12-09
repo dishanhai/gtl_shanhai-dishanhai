@@ -3,6 +3,7 @@
   "fragment": "gt_shanhai:chaos_sky_gas",
   "attributes": [],
   "uniforms": [
+    {"name": "SkyLight", "type": "float", "count": 1, "values": [1]},
     {"name": "SkyCamera", "type": "float", "count": 4, "values": [1,0,1,0]},
     {"name": "SkyOptics", "type": "float", "count": 2, "values": [0.4245,1.6]},
     {"name": "SkyPhase", "type": "float", "count": 1, "values": [0]},

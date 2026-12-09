@@ -40,7 +40,8 @@ public final class StellarSceneGlass implements AutoCloseable {
         STRUCTURAL_ALLOY(0x192a3c, .96f, 2, 7, .34f, .03f, .17f),
         CREDENTIAL_ALLOY(0x233349, .94f, 7, 8, .61f, .09f, .23f),
         DISABLED_GLASS(0x192634, .94f, 0, 5, .19f, 0f, .06f),
-        TERMINAL_SMOKE(0x1a1a1b, .55f, 3.2f, 7, .58f, .42f, .11f);
+        TERMINAL_SMOKE(0x1a1a1b, .55f, 3.2f, 7, .58f, .42f, .11f),
+        WORKBENCH_OPTICAL(0x161b27, .28f, 1.05f, 6, .67f, 1.22f, .10f);
 
         final int tint;
         final float corner, shadow;
@@ -266,11 +267,13 @@ public final class StellarSceneGlass implements AutoCloseable {
             return;
         }
         g.flush();
-        try (var profile = StarLifterProfile.begin("StarLifterUI.GlassPanel", false); var state = new PaintState()) {
+        boolean optical = material == Material.WORKBENCH_OPTICAL;
+        try (var profile = StarLifterProfile.begin(optical ? "Chaos.Workbench.OpticalPane" : "StarLifterUI.GlassPanel", optical);
+             var state = new PaintState()) {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
-            boolean localFrost = material == Material.TERMINAL_SMOKE;
-            shader.safeGetUniform("Mode").set(localFrost ? 3 : 2);
+            boolean localFrost = optical || material == Material.TERMINAL_SMOKE;
+            shader.safeGetUniform("Mode").set(optical ? 4 : localFrost ? 3 : 2);
             shader.safeGetUniform("PanelSize").set((float) w, (float) h);
             shader.safeGetUniform("Corner").set(shape.radius());
             shader.safeGetUniform("Pointer").set(pointerX, pointerY, reflection, highContrast ? 1 : 0);

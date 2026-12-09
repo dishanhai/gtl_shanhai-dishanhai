@@ -20,18 +20,18 @@ class ChaosSkyCatalogTest {
     @Test
     void catalogKeepsMeasuredFluxOrderAndDirectionsAtBothQualityLevels() throws IOException {
         var catalog = ChaosSkyCatalog.read(new ByteArrayInputStream(resource()));
-        assertEquals(2865, catalog.lowCount());
-        assertEquals(8920 * ChaosSkyCatalog.STRIDE, catalog.vertices().length);
+        assertEquals(8920, catalog.lowCount());
+        assertEquals(20125 * ChaosSkyCatalog.STRIDE, catalog.vertices().length);
         var v = catalog.vertices();
         for (int i = 0; i < v.length; i += ChaosSkyCatalog.STRIDE) {
             assertEquals(1, Math.sqrt(v[i] * v[i] + v[i+1] * v[i+1] + v[i+2] * v[i+2]), 1e-7);
             if (i > 0) assertTrue(v[i+3] >= v[i-2]);
         }
-        assertEquals(5.5, v[(catalog.lowCount()-1)*5+3], .000001);
-        assertTrue(v[catalog.lowCount()*5+3] > 5.5);
+        assertEquals(6.5, v[(catalog.lowCount()-1)*5+3], .000001);
+        assertTrue(v[catalog.lowCount()*5+3] > 6.5);
         assertEquals(-1.44, v[3], .000001); // Sirius
         assertEquals(.009, v[4], .000001);
-        assertEquals(6.5, v[v.length-2], .000001);
+        assertEquals(7.25, v[v.length-2], .000001);
     }
 
     @Test
@@ -46,8 +46,8 @@ class ChaosSkyCatalogTest {
         double prev = Double.POSITIVE_INFINITY;
         for (int j = 0; j < ids.length; j++) {
             int i = 0;
-            while (i < 8920 && binary.getInt(i * 24 + 20) != ids[j]) i++;
-            assertTrue(i < 8920, "Orion anchor " + ids[j]);
+            while (i < ChaosSkyCatalog.COUNT && binary.getInt(i * 24 + 20) != ids[j]) i++;
+            assertTrue(i < ChaosSkyCatalog.COUNT, "Orion anchor " + ids[j]);
             float[] v = catalog.vertices();
             int at = i * 5;
             assertEquals(expectedRa[j], Math.toDegrees(Math.atan2(v[at+1], v[at])), .00001);
@@ -65,7 +65,12 @@ class ChaosSkyCatalogTest {
         var initial = ChaosSkyCatalog.camera(0, false);
         assertEquals(initial, ChaosSkyCatalog.camera(240000, false));
         assertEquals(initial, ChaosSkyCatalog.camera(61433, true));
-        assertNotEquals(initial, ChaosSkyCatalog.camera(32000, false));
+        var later = ChaosSkyCatalog.camera(32000, false);
+        assertNotEquals(initial.phase(), later.phase());
+        assertEquals(initial.cosRa(), later.cosRa());
+        assertEquals(initial.sinRa(), later.sinRa());
+        assertEquals(initial.cosDec(), later.cosDec());
+        assertEquals(initial.sinDec(), later.sinDec());
     }
 
     @Test

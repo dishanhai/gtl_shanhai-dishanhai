@@ -1,6 +1,6 @@
 package com.dishanhai.gt_shanhai.network;
 
-import com.dishanhai.gt_shanhai.client.gui.chaos.OrbitalTerminalScreen;
+import com.dishanhai.gt_shanhai.client.gui.chaos.ChaosWorkbenchScreen;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalSessions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -22,7 +22,7 @@ public record OrbitalTerminalPacket(ResourceLocation dimension, BlockPos host, l
     }
     public void handle(Supplier<NetworkEvent.Context> supplier) {
         var ctx=supplier.get();
-        ctx.enqueueWork(()-> OrbitalTerminalScreen.receive(this));ctx.setPacketHandled(true);
+        ctx.enqueueWork(()-> ChaosWorkbenchScreen.receive(this));ctx.setPacketHandled(true);
     }
     public enum Result { NONE, APPLIED, CONFLICT, STALE, DENIED, THROTTLED }
     public enum Action { REFRESH, START, STOP, CLOSE }

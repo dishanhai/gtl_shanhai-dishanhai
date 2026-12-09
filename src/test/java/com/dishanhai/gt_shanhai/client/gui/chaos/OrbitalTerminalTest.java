@@ -13,13 +13,11 @@ class OrbitalTerminalTest {
         return new OrbitalTerminalPacket(new ResourceLocation("minecraft:overworld"),BlockPos.ZERO,1234,seq,tick,Math.max(tick,0),seq==1,online,0,OrbitalTerminalPacket.Result.NONE,fields);}
     @Test void operatorEvidenceDoesNotPromoteConnectingOrOldFaultsToCurrentFaults(){
         var v=new TerminalTelemetry();
-        assertEquals(TerminalStyle.MUTED,TerminalStyle.evidenceColor("unknown","fault"));
+        assertEquals("unknown",v.operatorEvidence(200));
         var f=new CompoundTag();f.putBoolean("formed",true);f.putString("state","fault");f.putLong("faultPos",123L);
         v.accept(packet(1,20,true,f),200);
-        assertEquals(TerminalStyle.FAIL,TerminalStyle.evidenceColor(v.operatorEvidence(200),v.state()));
-        assertEquals(TerminalStyle.WARN,TerminalStyle.evidenceColor(v.operatorEvidence(5300),v.state()));
-        assertEquals(TerminalStyle.MUTED,TerminalStyle.evidenceColor("stopping","shutdown"));
-        assertEquals(TerminalStyle.OK,TerminalStyle.evidenceColor("none","stable"));
+        assertEquals("fault",v.operatorEvidence(200));
+        assertEquals("stale",v.operatorEvidence(5300));
     }
 
     @Test void deltaKeepsExactLedgerAndNeverConvertsMissingToZero(){
@@ -41,38 +39,10 @@ class OrbitalTerminalTest {
         var v=new TerminalTelemetry();
         for(int i=1;i<=300;i++){var d=new CompoundTag();d.putInt("load",i%100);d.putString("state",i%2==0?"stable":"high");v.accept(packet(i,i,true,d),i);}
         assertEquals(90,v.samples.size());assertEquals(64,v.events.size());assertEquals(211,v.samples.getFirst().tick());}
-    @Test void fullscreenRemovesTheEntireNavigationAndGivesTheViewportItsHeight(){
-        for(int w:new int[]{268,320,420,640,1024})for(int h:new int[]{160,240,450}){
-            var empty=TerminalToastArea.EMPTY;
-            var l=TerminalLayout.of(w,h,false,empty);assertTrue(l.right()-l.content()>=215);assertTrue(l.top()<l.bottom());
-            var f=TerminalLayout.of(w,h,true,empty);assertTrue(f.full());assertEquals(0,f.content());
-            assertEquals(w,f.right());assertTrue(f.top()<l.top());
-        }
-    }
     @Test void topologyPositionsAndMasksComeFromArchive(){
         var all=OrbitalTerminalTopology.parts();assertEquals(86,all.size());assertEquals(all.size(),all.stream().map(OrbitalTerminalTopology.Part::id).distinct().count());
         var c=all.stream().filter(p->p.id().equals("controller")).findFirst().orElseThrow();assertEquals(BlockPos.ZERO,OrbitalTerminalTopology.origin(c.offset()));assertNull(c.field());
         assertTrue(all.stream().filter(p->p.field()!=null).allMatch(p->p.bit()>=0&&p.bit()<32));}
-    @Test void overviewMenuAndConfirmationRespectPhaseAndToastBounds(){
-        for (int w : new int[]{320, 720}) {
-            int h = w == 320 ? 240 : 450;
-            var toast = new TerminalLayout.SceneRect(w - 160, 0, 160, 160);
-            var layout = TerminalLayout.of(w, h, false, toast);
-            var menu = layout.modulePicker(toast, true);
-            assertTrue(menu.y() >= layout.top() + 54);
-            assertTrue(menu.x() + menu.w() <= toast.x());
-            for (int i = 0; i < 8; i++) {
-                var slot = layout.moduleSlot(menu, i);
-                assertTrue(slot.w() >= 50 && slot.h() >= 20);
-                assertTrue(menu.contains(slot.x() + slot.w() - 1, slot.y() + slot.h() - 1));
-            }
-            var band = layout.commands(88, 56, 20, 20, toast);
-            var confirmation = layout.confirmation(band, 224, toast);
-            assertTrue(confirmation.y() >= toast.h());
-            assertEquals(224, confirmation.w());
-            assertTrue(confirmation.y() + confirmation.h() < layout.dockY());
-        }
-    }
     @Test void confirmationIsFrozenAndHeartbeatsAreNotAcknowledgements(){
         var c=new TerminalControl();c.arm(true,34);assertTrue(c.confirmingStop());c.disarm();assertNull(c.submit(7,0));
         c.arm(true,34);c.observe(true,false,35);assertFalse(c.armed());assertNull(c.submit(7,0));
@@ -133,12 +103,6 @@ class OrbitalTerminalTest {
         d.putLong("faultPos",0);assertEquals("fault",t.operatorEvidence(100));assertEquals("stale",t.operatorEvidence(5200));
         t.connected=false;assertEquals("link",t.operatorEvidence(5300));t.connected=true;d.remove("faultPos");
         d.putBoolean("formed",false);assertEquals("structure",t.operatorEvidence(100));
-    }
-    @Test void warningsAndLoadAreNotClassifiedAsConfirmedFaults(){
-        assertEquals(TerminalStyle.FAIL,TerminalStyle.status("fault"));
-        for(String s:new String[]{"local_offline","protected","unformed","shutdown"})assertEquals(TerminalStyle.WARN,TerminalStyle.status(s));
-        assertEquals(TerminalStyle.MUTED,TerminalStyle.status("future_state"));
-        assertNotEquals(TerminalStyle.FAIL,TerminalStyle.status("limit"));
     }
     @Test void unknownOrMissingServerStateIsNotSuccess(){
         var v=new TerminalTelemetry();v.connected=true;v.sequence=1;v.receipt=0;v.sampled=60;v.serverTick=60;

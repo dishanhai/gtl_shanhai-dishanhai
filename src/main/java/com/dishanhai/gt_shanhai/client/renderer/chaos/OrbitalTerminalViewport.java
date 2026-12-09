@@ -150,7 +150,23 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
                 if(scissor)RenderSystem.disableScissor();
                 if(target==null)target=new TextureTarget(px,py,true,Minecraft.ON_OSX);
                 else if(target.width!=px||target.height!=py)target.resize(px,py,Minecraft.ON_OSX);
-                RenderSystem.depthMask(true); target.setClearColor(structure==null?.02f:0,structure==null?.032f:0,structure==null?.065f:0,structure==null?1:0);target.clear(Minecraft.ON_OSX);target.bindWrite(true);
+                RenderSystem.depthMask(true);
+                target.setClearColor(0,0,0,0);
+                target.clear(Minecraft.ON_OSX);
+                target.bindWrite(true);
+                if (structure == null) {
+                    // The host is the actual local stellar atlas already drawn by the workbench, not a black
+                    // rectangle. Copy to our private target before the pocket captures its refraction input.
+                    double sx = vp[2] / (double)window.getGuiScaledWidth();
+                    double sy = vp[3] / (double)window.getGuiScaledHeight();
+                    int left = vp[0] + (int)Math.round(x * sx);
+                    int right = vp[0] + (int)Math.round((x+w) * sx);
+                    int bottom = vp[1] + vp[3] - (int)Math.round((y+h) * sy);
+                    int top = vp[1] + vp[3] - (int)Math.round(y * sy);
+                    glBindFramebuffer(GL_READ_FRAMEBUFFER,draw);
+                    glBlitFramebuffer(left,bottom,right,top,0,0,px,py,GL_COLOR_BUFFER_BIT,GL_LINEAR);
+                    glBindFramebuffer(GL_READ_FRAMEBUFFER,read);
+                }
                 if(structure!=null){
                     RenderSystem.enableDepthTest();RenderSystem.depthMask(true);RenderSystem.depthFunc(GL_LEQUAL);
                     RenderSystem.disableBlend();RenderSystem.disableCull();

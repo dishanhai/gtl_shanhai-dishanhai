@@ -53,7 +53,7 @@ public final class ChaosCatalogSky {
         return new ResourceLocation(GTDishanhaiMod.MOD_ID, path);
     }
 
-    static void draw(GuiGraphics g, int width, int height, long age, boolean low, boolean reduced) {
+    static void draw(GuiGraphics g, int width, int height, long age, boolean low, boolean reduced, boolean linked) {
         if (width <= 0 || height <= 0) return;
         if (gas == null || stars == null || catalog == null) {
             g.fill(0, 0, width, height, 0xff070c16);
@@ -63,9 +63,10 @@ public final class ChaosCatalogSky {
         glGetIntegerv(GL_VIEWPORT, VIEWPORT);
         if (VIEWPORT[2] <= 0 || VIEWPORT[3] <= 0) return;
         float aspect = VIEWPORT[2] / (float) VIEWPORT[3];
-        float pointScale = Math.clamp(VIEWPORT[3] / 780f, .70f, 1.9f);
+        float pointScale = Math.clamp(VIEWPORT[3] / 640f, .95f, 1.9f);
         var camera = ChaosSkyCatalog.camera(age, reduced);
         int count = low ? catalog.lowCount() : ChaosSkyCatalog.COUNT;
+        float light = linked ? 1f : .58f;
 
         int program = glGetInteger(GL_CURRENT_PROGRAM);
         int oldVao = glGetInteger(GL_VERTEX_ARRAY_BINDING);
@@ -81,7 +82,7 @@ public final class ChaosCatalogSky {
             glBindVertexArray(vao);
             RenderSystem.disableDepthTest();
             RenderSystem.disableCull();
-            applyCamera(gas, camera, aspect);
+            applyCamera(gas, camera, aspect, light);
             gas.safeGetUniform("SkyPhase").set(camera.phase());
             gas.safeGetUniform("SkyDetail").set(low ? 0f : 1f);
             try (var sample = StarLifterProfile.begin("Chaos.Terminal.CatalogGas", true)) {
@@ -95,7 +96,7 @@ public final class ChaosCatalogSky {
                 }
             }
 
-            applyCamera(stars, camera, aspect);
+            applyCamera(stars, camera, aspect, light);
             stars.safeGetUniform("PointScale").set(pointScale);
             try (var sample = StarLifterProfile.begin("Chaos.Terminal.CatalogStars", true)) {
                 stars.apply();
@@ -122,9 +123,10 @@ public final class ChaosCatalogSky {
         }
     }
 
-    private static void applyCamera(ShaderInstance shader, ChaosSkyCatalog.Camera camera, float aspect) {
+    private static void applyCamera(ShaderInstance shader, ChaosSkyCatalog.Camera camera, float aspect, float light) {
         shader.safeGetUniform("SkyCamera").set(camera.cosRa(), camera.sinRa(), camera.cosDec(), camera.sinDec());
         shader.safeGetUniform("SkyOptics").set(ChaosSkyCatalog.TAN_VERTICAL, aspect);
+        shader.safeGetUniform("SkyLight").set(light);
     }
 
     private static void uploadCatalog() {
