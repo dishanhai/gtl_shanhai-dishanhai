@@ -536,8 +536,12 @@ public final class OrbitalTerminalScreen extends Screen {
         }
         var readiness=tr("r7.readiness",flag("formed"),flag("enabled"));
         if(w>360&&font.width(readiness)<w/2)label(g,readiness,x+w-font.width(readiness)-5,y+4,font.width(readiness),MUTED);
-        if(layout.bottom()-bodyTop>=112)metricBand(g,layout.bottom()-37,new String[]{"pending","completed","energy"},
-                new String[]{metric("pending"),metric("completed"),metric("bufferEnergy")});
+        if(layout.bottom()-bodyTop>=112){
+            int ly=layout.bottom()-37;
+            if(w>=190)metricBand(g,ly,new String[]{"pending","completed","energy"},
+                    new String[]{metric("pending"),metric("completed"),metric("bufferEnergy")});
+            else metricBand(g,ly,new String[]{"pending"},new String[]{metric("pending")});
+        }
         if(w<=360&&layout.bottom()-bodyTop>=140)label(g,readiness,x+4,layout.bottom()-48,w-8,MUTED);
         if(!previewEnabled()){label(g,tr("previewOff"),x+3,y+39,w-6,MUTED);return;}
         if(structure==null||!structure.ready()){label(g,tr(structure!=null&&structure.failed()?"spatial.meshFailed":"spatial.meshPending"),x+3,y+39,w-6,MUTED);return;}
@@ -811,6 +815,10 @@ public final class OrbitalTerminalScreen extends Screen {
                 values.add(field("throughput",metric("throughput")));values.add(field("branches",metric("branchesProcessed")));
                 values.add(field("axisInput",metric("extracted")));
                 if(workRect.w()<=360)values.add(tr("r7.readiness",flag("formed"),flag("enabled")));
+                if(workRect.w()<190||layout.bottom()-bodyTop<112){
+                    values.add(field("completed",metric("completed")));values.add(field("energy",metric("bufferEnergy")));
+                    if(layout.bottom()-bodyTop<112)values.add(field("pending",metric("pending")));
+                }
             }
             case ORBIT,CLUSTER->{
                 if(!visibleParts.isEmpty()){
