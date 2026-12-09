@@ -10,6 +10,7 @@ import com.dishanhai.gt_shanhai.common.item.RecipeTypeSharedSearchSets;
 import com.dishanhai.gt_shanhai.common.item.SelectedRecipePattern;
 import com.dishanhai.gt_shanhai.common.item.WildcardPatternBridge;
 import com.dishanhai.gt_shanhai.common.machine.part.RecipeTypePatternBufferPartMachine;
+import com.google.common.collect.Iterators;
 import com.gregtechceu.gtceu.api.data.RotationState;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
@@ -32,6 +33,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 import java.util.*;
@@ -42,9 +44,9 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
         implements IMachineLife, IInteractedMachine, IUIMachine {
     private static final ManagedFieldHolder FIELDS = new ManagedFieldHolder(
             StellarCloudLibraryMachine.class, MultiblockControllerMachine.MANAGED_FIELD_HOLDER);
-    private static final Set<StellarCloudLibraryMachine> LOADED = Collections.newSetFromMap(new WeakHashMap<>());
     private static final String PREFIX = "gt_shanhai.cloud.";
     private static final int PAGE_SIZE = StellarCloudLibraryLayout.PAGE_SIZE;
+    private static final int CLASSIFICATION_UNITS_PER_TICK = 64;
     @Persisted private UUID owner, libraryId;
     @Persisted private final ItemStackTransfer inbox = new ItemStackTransfer(1) {
         @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate, boolean notify) {
@@ -58,7 +60,7 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
     @Persisted private UUID uploadOperation;
     @Persisted private CompoundTag uploadSnapshot = new CompoundTag();
     @DescSynced private boolean online;
-    private boolean removing;
+    private boolean loaded, removing;
 
     public StellarCloudLibraryMachine(IMachineBlockEntity holder) {
         super(holder);
@@ -129,11 +131,17 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
         // 山海：存檔中的成形狀態不能代替本次載入的結構檢查。
         if (getLevel() instanceof ServerLevel) isFormed = false;
         super.onLoad();
-        if (getLevel() instanceof ServerLevel) { LOADED.add(this); reconcileUpload(); }
+        if (getLevel() instanceof ServerLevel) { loaded = true; reconcileUpload(); }
     }
-    @Override public void onUnload() { LOADED.remove(this); super.onUnload(); }
+    @Override public void onUnload() { loaded = false; super.onUnload(); }
     @Override public void onMachineRemoved() {
-        if (!isRemote()) { reconcileUpload(); removing = true; LOADED.remove(this); clearInventory(inbox); clearInventory(output); }
+        if (!isRemote()) {
+            reconcileUpload();
+            loaded = false;
+            removing = true;
+            clearInventory(inbox);
+            clearInventory(output);
+        }
     }
     @Override public void saveCustomPersistedData(CompoundTag tag, boolean forDrop) {
         super.saveCustomPersistedData(tag, forDrop);
@@ -169,51 +177,42 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
     }
     private Set<String> patternTypes(ItemStack stack) {
         Set<String> result = new LinkedHashSet<>();
-        String type = PatternRecipeTypeHelper.canonicalRecipeTypeId(PatternRecipeTypeHelper.readRecipeTypeId(stack));
-        if (!type.isEmpty()) result.add(type);
-        if (SelectedRecipePattern.isPattern(stack)) {
-            for (var expanded : SelectedRecipePattern.expand(stack, getLevel())) {
-                if (expanded.recipe() != null && expanded.recipe().recipeType != null && expanded.recipe().recipeType.registryName != null)
-                    result.add(expanded.recipe().recipeType.registryName.toString());
-            }
-        } else if (WildcardPatternBridge.isWildcardPattern(stack)) {
-            for (var expanded : WildcardPatternBridge.expandPatterns(stack, getLevel())) {
-                String expandedType = PatternRecipeTypeHelper.readRecipeTypeId(expanded.getDefinition().toStack());
-                if (!expandedType.isEmpty()) result.add(PatternRecipeTypeHelper.canonicalRecipeTypeId(expandedType));
-            }
-        } else if (result.isEmpty()) {
-            var recipe = SelectedRecipePattern.matchEncodedPattern(stack, getLevel());
-            if (recipe != null && recipe.recipeType != null && recipe.recipeType.registryName != null) result.add(recipe.recipeType.registryName.toString());
-        }
+        patternTypeCandidates(stack, getLevel()).forEachRemaining(type -> {
+            if (type != null && !type.isEmpty()) result.add(type);
+        });
         return result;
     }
 
-    /** 分類游標由同一庫共用。昂貴解碼分批，最後一次合併索引，避免每個批次重啟星律掃描。 */
-    private void refreshClassification() {
-        var library = library(); if (library == null) return;
-        long revision = DShanhaiRecipeModifierAPI.getPatternCacheRevision();
-        if (library.classificationTarget != revision) {
-            library.classificationTarget = revision; library.classificationCursor = 0;
-            library.classificationTick = Long.MIN_VALUE;
-            library.classificationIds = library.catalog().ids(); library.classificationUpdates.clear();
+    private static Iterator<String> patternTypeCandidates(ItemStack stack, Level level) {
+        String explicitType = PatternRecipeTypeHelper.canonicalRecipeTypeId(PatternRecipeTypeHelper.readRecipeTypeId(stack));
+        Iterator<String> candidates = SelectedRecipePattern.iterateCloudRecipeTypes(stack, level);
+        if (candidates == null) {
+            if (WildcardPatternBridge.isWildcardPattern(stack)) {
+                candidates = Iterators.transform(WildcardPatternBridge.iterateExpansion(stack, level), pattern ->
+                        pattern == null ? null : PatternRecipeTypeHelper.canonicalRecipeTypeId(
+                                PatternRecipeTypeHelper.readRecipeTypeId(pattern.getDefinition().toStack())));
+            } else if (explicitType.isEmpty()) {
+                candidates = Iterators.transform(Collections.singleton(stack).iterator(), original -> {
+                    var recipe = SelectedRecipePattern.matchEncodedPattern(original, level);
+                    return recipe == null || recipe.recipeType == null || recipe.recipeType.registryName == null
+                            ? null : recipe.recipeType.registryName.toString();
+                });
+            } else {
+                candidates = Collections.emptyIterator();
+            }
         }
-        long tick = getLevel().getGameTime();
-        if (library.classificationTick == tick) return;
-        library.classificationTick = tick;
-        int limit = Math.min(library.classificationIds.size(), library.classificationCursor + 16);
-        while (library.classificationCursor < limit) {
-            UUID id = library.classificationIds.get(library.classificationCursor++);
-            var row = library.catalog().entry(id); if (row == null) continue;
-            ItemStack original = ItemStack.of(row.original());
-            try { library.classificationUpdates.put(id, patternTypes(original)); }
-            catch (RuntimeException unavailable) { library.classificationUpdates.put(id, Set.of()); }
-        }
-        if (library.classificationCursor == library.classificationIds.size() && !library.classificationUpdates.isEmpty()) {
-            long before = library.catalog().revision();
-            library.classificationUpdates.forEach(library.catalog()::reclassify); library.classificationUpdates.clear();
-            if (before != library.catalog().revision()) changed();
-        }
+        return explicitType.isEmpty() ? candidates : Iterators.concat(Iterators.singletonIterator(explicitType), candidates);
     }
+
+    /** Same catalog and server tick share one budget, even across multiple cores or dimensions. */
+    private void refreshClassification() {
+        var library = library();
+        if (library == null || !(getLevel() instanceof ServerLevel level)) return;
+        if (library.catalog().refreshClassification(DShanhaiRecipeModifierAPI::getPatternCacheRevision,
+                level.getServer().getTickCount(), CLASSIFICATION_UNITS_PER_TICK,
+                row -> patternTypeCandidates(ItemStack.of(row.original()), level))) changed();
+    }
+
     private String upload(Player player) {
         if (!actionAuthorized(player)) return PREFIX + "status.denied";
         if (uploadOperation != null) return reconcileUpload() ? PREFIX + "status.uploaded" : PREFIX + "status.recovery";
@@ -550,8 +549,9 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
         if (node == null || !node.isActive()) return terminalUploadFeedback(player, "no_library");
         IGrid grid = node.getGrid();
         StellarCloudLibraryMachine selected = null;
-        for (var main : List.copyOf(LOADED)) {
-            if (!main.connectedTo(level, grid)) continue;
+        for (var coreNode : grid.getMachineNodes(StellarCloudAECoreMachine.class)) {
+            var main = connectedController(level, grid, coreNode);
+            if (main == null) continue;
             var library = main.library();
             if (library == null || !library.authorized(player.getUUID())) continue;
             if (selected != null && !Objects.equals(selected.libraryId, main.libraryId)) {
@@ -580,13 +580,17 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
         return status.equals("uploaded");
     }
 
-    private boolean connectedTo(ServerLevel level, IGrid grid) {
-        if (!isFormed() || getLevel() == null || getLevel().getServer() != level.getServer()
-                || getHolder().getSelf().isRemoved()) return false;
-        var core = aeCore();
-        if (core == null || !aeBindingReady()) return false;
-        var node = core.getMainNode().getNode();
-        return node != null && node.isActive() && node.getGrid() == grid;
+    /** The native AE2 index supplies only core nodes belonging to this grid. Recheck live authority. */
+    private static @Nullable StellarCloudLibraryMachine connectedController(ServerLevel level, IGrid grid, IGridNode node) {
+        if (!node.isActive() || node.getGrid() != grid
+                || !(node.getOwner() instanceof StellarCloudAECoreMachine core) || node != core.getMainNode().getNode()
+                || core.getControllers().size() != 1
+                || !(core.getControllers().getFirst() instanceof StellarCloudLibraryMachine main)) return null;
+        if (!main.loaded || !main.isFormed() || main.getLevel() == null || main.getLevel().getServer() != level.getServer()
+                || main.getHolder().getSelf().isRemoved() || main.aeCore() != core) return null;
+        var library = main.library();
+        return library != null && Objects.equals(main.owner, library.owner()) && core.readyFor(main, main.owner)
+                ? main : null;
     }
 
     private static @Nullable StellarCloudLibraryMachine binding(RecipeTypePatternBufferPartMachine machine, @Nullable UUID expected) {
@@ -595,14 +599,15 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
         if (node == null || !node.isActive()) return null;
         IGrid grid = node.getGrid(); UUID actor = node.getOwningPlayerProfileId();
         StellarCloudLibraryMachine selected = null;
-        for (var main : List.copyOf(LOADED)) {
-            if (!main.connectedTo(level, grid)) continue;
+        for (var coreNode : grid.getMachineNodes(StellarCloudAECoreMachine.class)) {
+            var main = connectedController(level, grid, coreNode);
+            if (main == null) continue;
             if (selected != null && !Objects.equals(selected.libraryId, main.libraryId)) return null;
             selected = main;
         }
-        if (selected == null || selected.library() == null || !selected.library().authorized(actor)
-                || expected != null && !expected.equals(selected.libraryId)) return null;
-        return selected;
+        var selectedLibrary = selected == null ? null : selected.library();
+        return selectedLibrary != null && selectedLibrary.authorized(actor)
+                && (expected == null || expected.equals(selected.libraryId)) ? selected : null;
     }
     public static @Nullable StellarCloudSource resolve(RecipeTypePatternBufferPartMachine machine) {
         var core = binding(machine, null); return core == null ? null : new Source(machine, core.libraryId);
@@ -611,43 +616,48 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
         private final RecipeTypePatternBufferPartMachine machine; private final UUID library;
         private final StellarCloudSavedData store;
         private UUID runtimeExecutor;
-        private long candidateRevision = Long.MIN_VALUE;
-        private long publicationRevision;
-        private Set<String> candidateTypes = Set.of();
-        private List<Entry> candidateSnapshot = List.of();
         Source(RecipeTypePatternBufferPartMachine machine, UUID library) {
             this.machine = machine; this.library = library; this.store = StellarCloudSavedData.get((ServerLevel)machine.getLevel());
         }
         private StellarCloudSavedData data() { return store; }
         private StellarCloudCatalog catalog() { var value = data().library(library); return value == null ? null : value.catalog(); }
         @Override public String sourceId() { return "gt_shanhai:" + library; }
-        @Override public boolean available() { return binding(machine, library) != null; }
-        @Override public long revision() { return publicationRevision; }
-        @Override public List<Entry> candidates(Set<String> hostTypes) {
-            var core = binding(machine, library); if (core == null) return List.of();
-            core.refreshClassification();
-            var catalog = catalog(); long revision = catalog.revision();
-            Set<String> expandedTypes = new LinkedHashSet<>(hostTypes);
-            for (String type : catalog.types()) {
-                if (hostTypes.stream().anyMatch(host -> RecipeTypeSharedSearchSets.isShared(host, type))) expandedTypes.add(type);
-            }
-            if (revision == candidateRevision && expandedTypes.equals(candidateTypes)) return candidateSnapshot;
-            List<Entry> result = new ArrayList<>();
-            for (UUID id : catalog.candidates(expandedTypes)) { var row = catalog.entry(id); result.add(new Entry(id, ItemStack.of(row.original()), row.configuration())); }
-            candidateTypes = Set.copyOf(expandedTypes); candidateRevision = revision; candidateSnapshot = List.copyOf(result); publicationRevision++;
-            return candidateSnapshot;
-        }
-        @Override public boolean claim(UUID executor, UUID entry) {
-            boolean accepted = available() && bindRuntime(executor) && catalog().claim(executor, entry);
-            if (accepted) data().setDirty(); return accepted;
-        }
-        @Override public boolean owns(UUID executor, UUID entry) {
+        @Override public @Nullable Poll openPoll(UUID executor) {
+            var core = binding(machine, library);
             var catalog = catalog();
-            return catalog != null && available() && bindRuntime(executor) && owns(catalog, executor, entry);
+            if (core == null || catalog == null || !bindRuntime(executor)) return null;
+            return new Poll() {
+                @Override public void refreshClassification() { core.refreshClassification(); }
+                @Override public long revision() { return catalog.revision(); }
+                @Override public Iterator<UUID> candidates(Set<String> hostTypes) {
+                    Set<String> expanded = new LinkedHashSet<>(hostTypes);
+                    for (String type : catalog.types()) {
+                        if (hostTypes.stream().anyMatch(host -> RecipeTypeSharedSearchSets.isShared(host, type)))
+                            expanded.add(type);
+                    }
+                    return Iterators.transform(catalog.candidateRows(expanded),
+                            row -> row == null || row.withdrawRequested() ? null : row.id());
+                }
+                @Override public @Nullable Entry entry(UUID entry) {
+                    var row = catalog.entry(entry);
+                    return row == null || row.withdrawRequested() ? null
+                            : new Entry(entry, ItemStack.of(row.original()), row.configuration());
+                }
+                @Override public boolean owns(UUID entry) { return Source.owns(catalog, executor, entry); }
+                @Override public boolean claim(UUID entry) {
+                    boolean accepted = catalog.claim(executor, entry);
+                    if (accepted) data().setDirty();
+                    return accepted;
+                }
+            };
+        }
+
+        @Override public boolean owns(UUID executor, UUID entry) {
+            return checkOwnership(executor).test(entry);
         }
         @Override public java.util.function.Predicate<UUID> checkOwnership(UUID executor) {
             var catalog = catalog();
-            if (catalog == null || !available() || !bindRuntime(executor)) return entry -> false;
+            if (catalog == null || binding(machine, library) == null || !bindRuntime(executor)) return entry -> false;
             return entry -> owns(catalog, executor, entry);
         }
         private static boolean owns(StellarCloudCatalog catalog, UUID executor, UUID entry) {

@@ -86,7 +86,7 @@ public enum RecipeTypePatternBufferInfoProvider implements IBlockComponentProvid
                 }
                 tag.putString("strongMatchError", strongMatchError);
                 tag.putString("hostTypes", joinRecipeTypeNames(collectHostRecipeTypeIds(machine)));
-                tag.putString("patternTypes", joinRecipeTypeNames(collectPatternRecipeTypeIds(machine)));
+                tag.putString("patternTypes", joinRecipeTypeNames(machine.gtShanhai$getJadeRecipeTypeIds()));
             }
 
             data.put(DATA_KEY, tag);
@@ -165,19 +165,6 @@ public enum RecipeTypePatternBufferInfoProvider implements IBlockComponentProvid
             }
         }
         return result;
-    }
-
-    private static List<String> collectPatternRecipeTypeIds(RecipeTypePatternBufferPartMachine machine) {
-        int slotCount = machine.getPatternInventory().getSlots();
-        if (slotCount <= 0) return List.of();
-        LinkedHashSet<String> result = new LinkedHashSet<>();
-        for (int slot = 0; slot < slotCount; slot++) {
-            String recipeTypeId = PatternRecipeTypeHelper.readRecipeTypeId(machine.gtShanhai$getPatternStack(slot));
-            if (!recipeTypeId.isEmpty()) {
-                result.add(recipeTypeId);
-            }
-        }
-        return new ArrayList<>(result);
     }
 
     private static String joinRecipeTypeNames(List<String> recipeTypeIds) {

@@ -35,7 +35,7 @@ public final class StellarCloudLibraryRenderer extends WorkableCasingMachineRend
             poses.translate(anchor.x(), anchor.y(), anchor.z());
             var vertices = buffers.getBuffer(HostFxDraw.beamLayer());
             var matrix = poses.last().pose();
-            for (var quad : StellarCloudCoreGeometry.frame(seconds)) {
+            for (var quad : StellarCloudCoreGeometry.sharedFrame(seconds)) {
                 vertex(vertices, matrix, quad.a(), quad);
                 vertex(vertices, matrix, quad.b(), quad);
                 vertex(vertices, matrix, quad.c(), quad);

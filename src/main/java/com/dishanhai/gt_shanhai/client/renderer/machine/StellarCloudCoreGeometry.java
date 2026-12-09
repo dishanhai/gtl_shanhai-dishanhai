@@ -10,6 +10,8 @@ public final class StellarCloudCoreGeometry {
     public record Quad(Point a, Point b, Point c, Point d, float red, float green, float blue, float alpha) {}
     private static final int SEGMENTS = 64;
     private static final double TAU = Math.PI * 2;
+    private record SharedFrame(double time, List<Quad> quads) {}
+    private static volatile SharedFrame lastFrame;
 
     private StellarCloudCoreGeometry() {}
 
@@ -18,6 +20,15 @@ public final class StellarCloudCoreGeometry {
         return new Point(.5 + backX * StellarCloudLibraryStructure.CORE_Z,
                 .5 + StellarCloudLibraryStructure.CORE_Y - StellarCloudLibraryStructure.CONTROLLER_Y,
                 .5 + backZ * StellarCloudLibraryStructure.CORE_Z);
+    }
+
+    /** Every library rendered in the same frame draws identical world-time geometry. */
+    static List<Quad> sharedFrame(double time) {
+        SharedFrame cached = lastFrame;
+        if (cached != null && cached.time == time) return cached.quads;
+        List<Quad> quads = frame(time);
+        lastFrame = new SharedFrame(time, quads);
+        return quads;
     }
 
     public static List<Quad> frame(double time) {

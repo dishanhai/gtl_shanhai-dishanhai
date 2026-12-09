@@ -73,4 +73,14 @@ class StellarCloudCoreGeometryTest {
         assertFalse(source.contains("disableDepthTest"));
         assertFalse(source.contains("setBlock"));
     }
+
+    @Test void librariesReuseOneImmutableMeshForTheExactFrameTime() {
+        var first = StellarCloudCoreGeometry.sharedFrame(12.125);
+        assertEquals(StellarCloudCoreGeometry.frame(12.125), first);
+        for (int i = 0; i < 32; i++) assertSame(first, StellarCloudCoreGeometry.sharedFrame(12.125));
+        var next = StellarCloudCoreGeometry.sharedFrame(12.175);
+        assertNotEquals(first, next);
+        assertEquals(StellarCloudCoreGeometry.frame(12.175), next);
+        assertThrows(UnsupportedOperationException.class, first::clear);
+    }
 }

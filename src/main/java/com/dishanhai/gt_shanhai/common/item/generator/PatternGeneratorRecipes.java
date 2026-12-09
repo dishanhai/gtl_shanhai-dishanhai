@@ -4,6 +4,7 @@ import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
+import appeng.crafting.pattern.AEProcessingPattern;
 
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
@@ -109,6 +110,27 @@ public final class PatternGeneratorRecipes {
                 List.copyOf(encodedInputs), List.copyOf(encodedOutputs));
     }
 
+    /** Shape and amount limits of the pinned AE2 processing pattern, without constructing an item or NBT. */
+    public static boolean canEncodeDefinition(GTRecipe recipe, int scale, int outputScale) {
+        var inputs = new ArrayList<GenericStack>();
+        var outputs = new ArrayList<GenericStack>();
+        appendItems(recipe.getInputContents(ItemRecipeCapability.CAP), null, inputs, true);
+        appendFluids(recipe.getInputContents(FluidRecipeCapability.CAP), null, inputs);
+        appendItems(recipe.getOutputContents(ItemRecipeCapability.CAP), null, outputs, false);
+        appendFluids(recipe.getOutputContents(FluidRecipeCapability.CAP), null, outputs);
+        return fitsProcessingSlots(inputs, AEProcessingPattern.MAX_INPUT_SLOTS, PatternGeneratorScale.clamp(scale))
+                && fitsProcessingSlots(outputs, AEProcessingPattern.MAX_OUTPUT_SLOTS,
+                        PatternGeneratorScale.outputFactor(scale, outputScale));
+    }
+
+    static boolean fitsProcessingSlots(List<GenericStack> stacks, int limit, int factor) {
+        if (stacks.isEmpty() || stacks.size() > limit) return false;
+        for (GenericStack stack : stacks) {
+            if (stack.amount() <= 0 || stack.amount() > Long.MAX_VALUE / factor) return false;
+        }
+        return true;
+    }
+
     public static ItemStack encodeDefinition(Entry entry, int scale, int outputScale) {
         GenericStack[] inputs = scale(entry.encodedInputs(), PatternGeneratorScale.clamp(scale));
         GenericStack[] outputs = scale(entry.encodedOutputs(), PatternGeneratorScale.outputFactor(scale, outputScale));
@@ -159,11 +181,13 @@ public final class PatternGeneratorRecipes {
             if (ingredient == null || ingredient.isEmpty()) continue;
             ItemStack[] stacks = ingredient.getItems();
             if (stacks.length == 0 || stacks[0].isEmpty()) continue;
-            for (ItemStack stack : stacks) {
-                if (stack.isEmpty()) continue;
-                materials.add(new PatternGeneratorFilter.Material(
-                        BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
-                        false, BuiltInRegistries.ITEM.getId(stack.getItem())));
+            if (materials != null) {
+                for (ItemStack stack : stacks) {
+                    if (stack.isEmpty()) continue;
+                    materials.add(new PatternGeneratorFilter.Material(
+                            BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
+                            false, BuiltInRegistries.ITEM.getId(stack.getItem())));
+                }
             }
             ItemStack chosen = input ? chooseCircuit(ingredient, stacks[0]) : stacks[0];
             long amount = content.getContent() instanceof LongIngredient longIngredient ? longIngredient.getActualAmount()
@@ -185,11 +209,13 @@ public final class PatternGeneratorRecipes {
             if (ingredient == null || ingredient.isEmpty()) continue;
             var stacks = ingredient.getStacks();
             if (stacks.length == 0 || stacks[0].isEmpty()) continue;
-            for (var stack : stacks) {
-                if (stack.isEmpty()) continue;
-                materials.add(new PatternGeneratorFilter.Material(
-                        BuiltInRegistries.FLUID.getKey(stack.getFluid()).toString(),
-                        true, BuiltInRegistries.FLUID.getId(stack.getFluid())));
+            if (materials != null) {
+                for (var stack : stacks) {
+                    if (stack.isEmpty()) continue;
+                    materials.add(new PatternGeneratorFilter.Material(
+                            BuiltInRegistries.FLUID.getKey(stack.getFluid()).toString(),
+                            true, BuiltInRegistries.FLUID.getId(stack.getFluid())));
+                }
             }
             var chosen = stacks[0];
             AEFluidKey key = chosen.hasTag() ? AEFluidKey.of(chosen.getFluid(), chosen.getTag()) : AEFluidKey.of(chosen.getFluid());
