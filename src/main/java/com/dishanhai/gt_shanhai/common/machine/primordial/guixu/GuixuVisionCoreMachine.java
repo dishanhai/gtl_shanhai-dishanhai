@@ -467,6 +467,11 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
     /** 原始終焉引擎的模組位數；AR 遠端槽固定排在本機 24 槽之後。 */
     public static final int LINKED_ENGINE_MODULE_SLOTS = 16;
     public static final int SNAP_SLOTS = GuixuHostGeometry.SLOT_COUNT + LINKED_ENGINE_MODULE_SLOTS + 1;
+    private static final long LOCAL_MODULE_MASK = (1L << GuixuHostGeometry.SLOT_COUNT) - 1L;
+
+    /** Immutable geometry only; every sample still validates the live loaded chunk and module. */
+    private record LocalModuleSlots(BlockPos origin, Direction facing, BlockPos[] positions) {}
+    private volatile LocalModuleSlots localModuleSlots;
 
     public static final int OUT_PER_MODULE = 2;
 
@@ -841,8 +846,12 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
     }
 
     public void refreshHostRuntimeSnapshot() {
+        tryRefreshHostRuntimeSnapshot();
+    }
+
+    private boolean tryRefreshHostRuntimeSnapshot() {
         if (isRemote()) {
-            return;
+            return false;
         }
         snapRefreshCalls++;
         boolean failed = false;
@@ -868,6 +877,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
                     hostTotalEuUsedPerTick, hostTotalEuGenPerTick, failed,
                     failed ? (" err=" + (failure == null ? "?" : failure.getClass().getSimpleName())) : "");
         }
+        return !failed;
     }
 
     private void refreshHostRuntimeSnapshot$body() {
@@ -1224,8 +1234,9 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
             r.threads = Ints.saturatedCast(module.getRecipeLogicThreadMultiplier());
             if (last != null) {
 
-                r.euPerTick = working ? snapshotLong(snapshotSignedEuPerTick(last).max(BigInteger.ZERO)) : 0L;
-                r.genPerTick = working ? snapshotLong(snapshotSignedEuPerTick(last).negate().max(BigInteger.ZERO)) : 0L;
+                BigInteger rate = working ? snapshotSignedEuPerTick(last) : BigInteger.ZERO;
+                r.euPerTick = snapshotLong(rate);
+                r.genPerTick = snapshotLong(rate.negate());
                 final java.util.List<ItemStack> outs =
                         com.gregtechceu.gtceu.api.recipe.RecipeHelper.getOutputItems(last);
                 if (outs != null) {
@@ -1277,11 +1288,9 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
         }
         snapTickCalls++;
 
-        refreshProgressTick();
-        if (getOffsetTimer() % SNAPSHOT_INTERVAL_TICKS != 0L) {
-            return;
-        }
-        refreshHostRuntimeSnapshot();
+        // The complete sample already reads/publishes local progress. Do not resolve those
+        // positions twice in its tick. If it fails, still try to advance the progress-only view.
+        if (getOffsetTimer() % SNAPSHOT_INTERVAL_TICKS != 0L || !tryRefreshHostRuntimeSnapshot()) refreshProgressTick();
     }
 
     private static final int[] PROGRESS_UNKNOWN = {-1, -1};
@@ -1321,15 +1330,13 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
 
         }
 
-        final long mask = hostModuleMask;
+        final long mask = hostModuleMask & LOCAL_MODULE_MASK;
         if (mask != 0L) {
-            final BlockPos[] positions = getModuleScanPositions();
+            final BlockPos[] positions = localModulePositions();
             byte[] pct = null;                       // 懒复制：真变了才换新数组
             int[] rem = null;
-            for (int i = 0; i < SNAP_SLOTS && i < positions.length; i++) {
-                if ((mask & (1L << i)) == 0L) {
-                    continue;                        // 空槽：保持 -1（由完整快照维护，本来就是 -1）
-                }
+            for (long remaining = mask; remaining != 0L; remaining &= remaining - 1L) {
+                int i = Long.numberOfTrailingZeros(remaining);
                 final int[] pr = slotProgressAt(level, positions[i]);
                 final int p = clampPct(pr[0]);        // -1 保持 -1；0..100 原样
                 if (p == hostModProgressPct[i] && pr[1] == hostModRemainSec[i]) {
@@ -1358,11 +1365,8 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
 
     private int[] slotProgressAt(Level level, BlockPos pos) {
         try {
-            final MetaMachine machine = snapshotModuleAt(level, pos);
-            if (machine instanceof PrimordialOmegaEngineModuleBase module
-                    && module.isFormed() && module.getHost() == this) {
-                return moduleProgressOf(module);
-            }
+            final var module = snapshotModuleAt(level, pos);
+            if (module != null) return moduleProgressOf(module);
         } catch (Throwable ignored) {
 
         }
@@ -1413,8 +1417,8 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
         var modules = new PrimordialOmegaEngineModuleBase[SNAP_SLOTS];
         Level level = getLevel();
         if (isRemote() || !isFormed() || level == null) return modules;
-        BlockPos[] own = getModuleScanPositions();
-        for (int i = 0; i < Math.min(own.length, GuixuHostGeometry.SLOT_COUNT); i++) {
+        BlockPos[] own = localModulePositions();
+        for (int i = 0; i < own.length; i++) {
             modules[i] = snapshotModuleAt(level, own[i]);
         }
         var tentacle = GuixuNyarlathotepLink.resolveTarget(this);
@@ -2001,10 +2005,21 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
 
     // ------------------------------------------------------------------ 24 个模块槽位
 
-    /** 24 个槽位的世界坐标；每次实时算（换朝向/换位置都跟着变，不做跨朝向缓存）。 */
+    /** 24 个槽位的世界坐标。外部调用方不应能修改内部缓存。 */
     @Override
     public BlockPos[] getModuleScanPositions() {
-        return GuixuHostGeometry.slotPositions(getPos(), getFrontFacing());
+        return localModulePositions().clone();
+    }
+
+    private BlockPos[] localModulePositions() {
+        BlockPos origin = getPos();
+        Direction facing = getFrontFacing();
+        LocalModuleSlots slots = localModuleSlots;
+        if (slots == null || !slots.origin.equals(origin) || slots.facing != facing) {
+            slots = new LocalModuleSlots(origin.immutable(), facing, GuixuHostGeometry.slotPositions(origin, facing));
+            localModuleSlots = slots;
+        }
+        return slots.positions;
     }
 
     /** 本机 24 个模块位（基类常量 {@code MAX_MODULE_COUNT = 16} 是原始终焉引擎的）；超维度鏈接生效時再加引擎的 16 位。 */
@@ -2629,7 +2644,6 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
             GuixuNyarlathotepLink.reconcileHost(this);
             subscribeContainment();
             ensureSnapshotTick();
-            refreshModuleMask();
             refreshHostRuntimeSnapshot();
         }
         logModuleSlots();
@@ -2637,6 +2651,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
 
     @Override
     public void onUnload() {
+        localModuleSlots = null;
         nyarlathotepLinkLoaded = false;
         cancelNyarlathotepLink();
         GuixuNyarlathotepLink.pauseHost(this);
@@ -2656,6 +2671,7 @@ public class GuixuVisionCoreMachine extends PrimordialOmegaEngineMachine impleme
     /** 结构失效：把成型位翻回 false 并推同步（渲染器据此停特效并恢复真方块）。 */
     @Override
     public void onStructureInvalid() {
+        localModuleSlots = null;
         if (!isRemote() && isMatrixArmed() && getMultiblockState().error != MultiblockState.UNLOAD_ERROR) {
             failMatrix();
         }
