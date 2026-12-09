@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport
+
 import com.dishanhai.gt_shanhai.client.branding.BrandClient
 import com.dishanhai.gt_shanhai.api.easteregg.EasterEggFormat.Event
 import com.dishanhai.gt_shanhai.client.personnel.PersonnelTraining
@@ -231,6 +233,7 @@ internal class StellarWorkbench(
                                    val inspector: Int, val showInspector: Boolean, val drawer: Boolean,
                                    val inventory: Int, val overlay: Boolean, val focus: Boolean, val minimum: Int,
                                    val dock: Int)
+    private var terminalMetrics=TerminalViewport(owner.width,owner.height)
     private var measured: LayoutInput? = null
     private var navTarget = -1
     private var inspectorTarget = -1
@@ -247,7 +250,13 @@ internal class StellarWorkbench(
 
     private fun updateLayout(actions: List<Shortcut>) {
         val extent = drawer.sample(now, reduced).roundToInt().coerceAtLeast(0)
-        val labels = !compact && owner.width >= 525
+        if (!terminalMetrics.matches(owner.width,owner.height)) {
+            terminalMetrics=TerminalViewport(owner.width,owner.height)
+            cancelPress()
+            splitDrag=null
+            resizeStart=null
+        }
+        val labels = !compact && terminalMetrics.width() >= 525
         val nextNavWidth = if (labels) (Page.entries.take(Page.NETWORK.ordinal).maxOf { font.width(it.label) } + 29)
             .coerceIn(94, 155) else 28
         val nextInspectorWidth = preferredInspectorWidth.takeIf { it > 0 } ?: (owner.width / 4).coerceIn(132, 244)
@@ -268,7 +277,7 @@ internal class StellarWorkbench(
         val dockWidth = 8 + actions.sumOf { dockButtonWidth(it) }
         val overlay = page !in listOf(Page.EXTRACTION, Page.LINK, Page.NETWORK) ||
             owner.height < frame.inventoryHeight() + 162
-        val input = LayoutInput(owner.width, owner.height, labels && navMotion.sample(now, reduced) >= 82,
+        val input = LayoutInput(terminalMetrics.width(), terminalMetrics.height(), labels && navMotion.sample(now, reduced) >= 82,
             navMotion.sample(now, reduced).roundToInt(), inspectorMotion.sample(now, reduced).roundToInt(),
             showInspector, drawerInspectorOpen, extent, overlay, focusMode, minimum, dockWidth)
         if (input != measured || inspectorReveal.running()) {

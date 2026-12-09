@@ -19,6 +19,7 @@ def capture(args):
     shutil.copytree(src/'saves/OrbitalAccess',dest/'saves/OrbitalAccess',ignore=shutil.ignore_patterns('session.lock'))
     (dest/'mods').mkdir()
     for mod in (src/'mods').glob('*.jar'):
+        if args.without_modern_ui and mod.name.lower().startswith('modernui-forge-'): continue
         if mod.name.startswith(('gt_shanhai-','sh_better_ui','sh-common-lib')): continue
         try: os.link(mod,dest/'mods'/mod.name)
         except OSError: shutil.copy2(mod,dest/'mods'/mod.name)
@@ -31,7 +32,7 @@ def capture(args):
     (dest/'runtime-tmp').mkdir()
     probe=Path(__file__).parent/'terminal_fixture'
     (dest/'kubejs/server_scripts/zz_terminal_observation.js').write_text((probe/'server.js').read_text(encoding='utf8').replace('/*OBS_UNFORMED*/false',str(args.unformed).lower()).replace('/*SPATIAL_STATES*/false',str(args.operating_states).lower()),encoding='utf8')
-    script=probe/('before.js' if args.baseline else 'interactive.js' if args.interactive else 'after.js')
+    script=probe/('scale.js' if args.scale_matrix else 'before.js' if args.baseline else 'interactive.js' if args.interactive else 'after.js')
     (dest/'kubejs/client_scripts/zz_terminal_observation.js').write_text(script.read_text(encoding='utf8').replace('/*SPATIAL*/false',str(args.spatial).lower()).replace('/*WORKSPACE*/false',str(args.workspace).lower()).replace('/*SPATIAL_STATES*/false',str(args.operating_states).lower()).replace('/*OBS_HOST_Y*/166','230' if args.unformed else '166'),encoding='utf8')
     af=dest/'launch.args'
     native_properties=('jna.tmpdir','org.lwjgl.system.SharedLibraryExtractPath')
@@ -58,6 +59,25 @@ def capture(args):
     finally:
         if sensors and sensors.poll() is None:
             sensors.terminate();sensors.wait()
+    if args.scale_matrix:
+        events = []
+        for line in (dest/'terminal-console.log').read_text(encoding='utf8', errors='replace').splitlines():
+            if '[TERMINAL-SCALE] ' in line:
+                events.append(json.loads(line.split('[TERMINAL-SCALE] ', 1)[1]))
+        (dest/'scale-evidence.json').write_text(json.dumps(events, ensure_ascii=False, indent=2), encoding='utf8')
+        menus = {e['name']: e for e in events if e['type'] == 'menu'}
+        cases = {e['name']: e for e in events if e['type'] == 'case'}
+        failures = [e for e in events if e['type'] in ('checkFailed', 'error')]
+        for name, menu in menus.items():
+            if any(not (dest/'screenshots'/f'chaos-scale-{name}-{state}.png').is_file()
+                   for state in ('menu', 'universe', 'full', 'drawer', 'overview')):
+                failures.append(name + ': missing captured game frame')
+            pack_floor = not args.without_modern_ui and any(p.name.lower().startswith('modernui-forge-') for p in (dest/'mods').glob('*.jar')) and menu['requested'][2] == 1 and menu['scale'] == 2
+            if (menu['scale'] != menu['requested'][2] and not pack_floor) or menu['pixel'] != menu['requested'][:2]:
+                failures.append(name + ': unexpected native dimensions or GUI scale')
+        if code or set(menus) != set(cases) or len(cases) != 11 or failures or not events or events[-1]['type'] != 'complete':
+            raise RuntimeError(f'Incomplete native scale matrix ({len(cases)} cases): {failures}')
+        return
     names=('before',) if args.baseline else ('overview','universe','cluster','orbit','resources','schedule','diagnostics','archive')
     missing=[name for name in names if not (dest/'screenshots'/('chaos-terminal-'+name+'.png')).is_file()]
     if args.interactive:
@@ -145,5 +165,7 @@ if __name__=='__main__':
     for name in ('fixture','output','jar','ui','lib'): p.add_argument(name,type=Path)
     p.add_argument('--java',type=Path,default=Path('C:/Program Files/Java/jdk-21.0.11/bin/java.exe'))
     p.add_argument('--operating-states',action='store_true');p.add_argument('--spatial',action='store_true');p.add_argument('--workspace',action='store_true');p.add_argument('--baseline',action='store_true');p.add_argument('--unformed',action='store_true')
+    p.add_argument('--without-modern-ui',action='store_true',help='Only in this new fixture: compare vanilla GUI 1 without the optional ModernUI minimum of 2')
+    p.add_argument('--scale-matrix',action='store_true',help='Resize one real terminal through eleven framebuffer/GUI Scale combinations')
     p.add_argument('--interactive',action='store_true');p.add_argument('--shaderpack',type=Path);p.add_argument('--width',type=int,default=1440);p.add_argument('--height',type=int,default=900);p.add_argument('--scale',type=int,default=2)
     capture(p.parse_args())

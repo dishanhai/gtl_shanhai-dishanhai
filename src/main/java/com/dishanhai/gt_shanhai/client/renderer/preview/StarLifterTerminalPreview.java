@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport;
+
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry.Point;
@@ -344,8 +346,8 @@ public final class StarLifterTerminalPreview {
         var window = minecraft.getWindow();
         boolean workbench = storage == FULLSCREEN && budget > 0;
         if (workbench) glGetIntegerv(GL_VIEWPORT, WORKBENCH_VIEWPORT);
-        double densityX = (double) (workbench ? WORKBENCH_VIEWPORT[2] : window.getWidth()) / window.getGuiScaledWidth();
-        double densityY = (double) (workbench ? WORKBENCH_VIEWPORT[3] : window.getHeight()) / window.getGuiScaledHeight();
+        double densityX = TerminalViewport.pixelsPerGuiUnit(workbench ? WORKBENCH_VIEWPORT[2] : window.getWidth(), window.getGuiScaledWidth());
+        double densityY = TerminalViewport.pixelsPerGuiUnit(workbench ? WORKBENCH_VIEWPORT[3] : window.getHeight(), window.getGuiScaledHeight());
         if (textureLimit == 0) {
             textureLimit = glGetInteger(GL_MAX_TEXTURE_SIZE);
             sampleLimit = glGetInteger(GL_MAX_SAMPLES);

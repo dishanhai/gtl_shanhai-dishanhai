@@ -42,7 +42,8 @@ final class SpatialGeometryTest {
             assertEquals(width-2*l.pad(),closed.w());
             var tray=l.inspector(136,184,l.top(),CLEAR);
             var open=l.workspace(l.top(),tray,CLEAR);
-            assertEquals(tray.x()-8,open.x()+open.w());assertTrue(closed.w()-open.w()>=tray.w());
+            if(l.metrics().compact()){assertEquals(closed,open);assertEquals(closed.w(),tray.w());}
+            else{assertEquals(tray.x()-l.metrics().gap(),open.x()+open.w());assertTrue(closed.w()-open.w()>=tray.w());}
             assertTrue(tray.y()+tray.h()<l.dockY());
         }
     }
@@ -62,7 +63,7 @@ final class SpatialGeometryTest {
                     assertTrue(view.x()>=l.content()&&view.y()>l.top());
                     assertTrue(view.x()+view.w()<=l.right()&&view.y()+view.h()<=l.bottom());
                     assertFalse(view.contains(view.x()+2,l.top()-3));assertFalse(view.contains(view.x()+2,l.dockY()));
-                    if(aside.h()>0)assertTrue(view.x()+view.w()<=aside.x());
+                    if(aside.h()>0&&!l.metrics().compact())assertTrue(view.x()+view.w()<=aside.x());
                 }
             }
     }
@@ -73,7 +74,7 @@ final class SpatialGeometryTest {
         var work=l.workspace(l.top(),tmp,five);var view=l.structureRect(work,true);
         assertTrue(view.w()>=100&&view.h()>=60);assertTrue(view.x()+view.w()<five.x());
         l=TerminalLayout.of(320,240,false,CLEAR);
-        var back=l.inspector(145,184,l.top(),CLEAR);assertEquals(145,back.w());assertTrue(back.h()>100);
+        var back=l.inspector(145,184,l.top(),CLEAR);assertEquals(320-2*l.pad(),back.w());assertTrue(back.h()>100);
         assertTrue(l.workspace(l.top(),back,CLEAR).w()>=120);
     }
     @Test void opticalRadiusMatchesProjectedSphereAndNeverUsesAQuarterScreenCap(){
@@ -93,7 +94,7 @@ final class SpatialGeometryTest {
                 assertTrue(cmd.primary()>=24&&cmd.detail()>=20);
                 assertEquals(count>0,cmd.more()>0);assertTrue(cmd.x()>=l.pad());
                 assertTrue(cmd.x()+cmd.width()<=(occupied>l.dockY()?toast.x():w)-l.pad());
-                if(w>=320&&occupied==0)assertTrue(cmd.direct()>=57);
+                if(w>=320&&occupied==0)assertTrue(cmd.direct()>=54);
                 var menu=l.palette(count,toast,cmd);
                 if(count==0)assertEquals(0,menu.w());else{
                     assertTrue(menu.y()+menu.h()<=l.dockY());assertTrue(menu.w()>=64);assertTrue(menu.x()>=l.content());
@@ -122,6 +123,45 @@ final class SpatialGeometryTest {
                 if(side==26)assertTrue(distinct.add(java.util.Arrays.hashCode(pixels)),name);
             }
         }
+    }
+    @Test void sharedChromeScalesActionAndPaletteInNativeGuiUnits() {
+        for(int[] s:new int[][]{{320,240},{427,267},{720,450},{1440,900},{1600,600},{481,271}}) {
+            var l=TerminalLayout.of(s[0],s[1],false,CLEAR);
+            var band=l.commands(79,52,true,25,CLEAR);
+            assertTrue(l.metrics().actionHeight()>=18);
+            assertTrue(l.dockY()+l.metrics().actionHeight()<=s[1]);
+            var menu=l.palette(4,CLEAR,band);
+            assertTrue(menu.h()>=2*l.metrics().actionHeight());
+            assertTrue(menu.y()+menu.h()<l.dockY());
+            assertTrue(band.x()>=0 && band.x()+band.width()<=s[0]);
+            if(s[0]==1440) assertTrue(band.primary()>120);
+        }
+    }
+    @Test void approvedChaosWorkspaceKeepsActionsInTheirOwnStrip(){
+        var wide=TerminalLayout.of(720,450,false,CLEAR);
+        var drawer=wide.inspector(wide.metrics().drawerWidth(),1000,wide.top(),new TerminalLayout.SceneRect(548,0,172,64));
+        assertEquals(new TerminalLayout.SceneRect(484,68,224,332),drawer);
+        assertEquals(new TerminalLayout.SceneRect(12,46,696,354),wide.workspace(wide.top(),CLEAR,CLEAR));
+        assertEquals(464,wide.workspace(wide.top(),drawer,CLEAR).w());
+        var small=TerminalLayout.of(320,240,false,CLEAR);
+        assertEquals(new TerminalLayout.SceneRect(8,38,304,160),small.workspace(small.top(),CLEAR,CLEAR));
+        assertEquals(104,small.commands(55,30,true,30,CLEAR).primary());
+        assertEquals(26,small.metrics().dockActionHeight());
+        assertEquals(206,small.dockY());
+    }
+    @Test void fullWidthNativeToastOnTinyPhysicalWindowUsesTwoMenuRowsOrDefers() {
+        var toast=new TerminalLayout.SceneRect(0,0,160,64);
+        var layout=TerminalLayout.of(160,120,false,toast);
+        var menu=layout.modulePicker(toast,true);
+        assertEquals(4,layout.moduleColumns(menu));
+        for(int i=0;i<8;i++) {
+            var cell=layout.moduleSlot(menu,i);
+            assertTrue(cell.w()>=18 && cell.h()>=18);
+            assertTrue(cell.y()>=64 && cell.x()>=0 && cell.x()+cell.w()<=160 && cell.y()+cell.h()<=120);
+        }
+        var blocked=new TerminalLayout.SceneRect(0,0,160,120);
+        assertEquals(CLEAR,layout.modulePicker(blocked,true));
+        assertEquals(CLEAR,layout.moduleSlot(CLEAR,0));
     }
     @Test void nineUniqueArtworkMeshesParseWithProductionTessellator(){
         var signatures=new HashSet<>();

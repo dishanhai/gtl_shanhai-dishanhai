@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
 import com.dishanhai.gt_shanhai.config.OrbitalClientConfig;
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -16,6 +17,7 @@ import static org.lwjgl.opengl.GL33C.*;
 /** Independent GUI color/depth target; shaders and the underlying pocket pass stay owned by the world renderer. */
 public final class OrbitalTerminalViewport implements AutoCloseable {
     private TextureTarget target;
+    private final int[] parentViewport = new int[4];
     private final OrbitalTerminalTargets staging=new OrbitalTerminalTargets();
     private final OrbitalUniverse universe;
     private final Vector3f aim=new Vector3f(),goal=new Vector3f();
@@ -125,15 +127,18 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
     private void drawFrame(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,
                            boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX){
         if(archiveMode!=(structure!=null)){archiveMode=structure!=null;archiveCore=false;invalidate();}
-        int max=low?420:840, px=Math.max(32,Math.min(max,(int)Math.round(w*Minecraft.getInstance().getWindow().getGuiScale()))),
-            py=Math.max(24,Math.round(px*h/(float)w));
+        var window=Minecraft.getInstance().getWindow();
+        glGetIntegerv(GL_VIEWPORT,parentViewport);
+        double density=TerminalViewport.rasterDensity(w,h,window.getGuiScaledWidth(),window.getGuiScaledHeight(),
+                parentViewport[2],parentViewport[3],low?420:840);
+        int px=Math.max(1,(int)Math.round(w*density)), py=Math.max(1,(int)Math.round(h*density));
         long now=System.nanoTime();
         if(target==null || target.width!=px || target.height!=py || now-lastNanos>(low?100_000_000:33_333_333)){
             double clearDepth=glGetDouble(GL_DEPTH_CLEAR_VALUE);
             var oldProj=new Matrix4f(RenderSystem.getProjectionMatrix());var sorting=RenderSystem.getVertexSorting();
             var shader=RenderSystem.getShader();int tex=RenderSystem.getShaderTexture(0);
             int read=glGetInteger(GL_READ_FRAMEBUFFER_BINDING),draw=glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
-            int[] vp=new int[4];glGetIntegerv(GL_VIEWPORT,vp);float[] clear=new float[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
+            int[] vp=parentViewport;float[] clear=new float[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
             boolean depth=glIsEnabled(GL_DEPTH_TEST),write=glGetBoolean(GL_DEPTH_WRITEMASK),blend=glIsEnabled(GL_BLEND),
                     cull=glIsEnabled(GL_CULL_FACE),scissor=glIsEnabled(GL_SCISSOR_TEST);
             int func=glGetInteger(GL_DEPTH_FUNC),s=glGetInteger(GL_BLEND_SRC_RGB),d=glGetInteger(GL_BLEND_DST_RGB),

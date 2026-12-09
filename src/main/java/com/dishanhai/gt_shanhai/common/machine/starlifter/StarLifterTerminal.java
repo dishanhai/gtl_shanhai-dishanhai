@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalPreview;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterEntrance;
@@ -64,6 +65,7 @@ public final class StarLifterTerminal extends WidgetGroup {
         private List<SlotWidget> inventorySlots = List.of();
         private final List<Widget> lockedChrome = new java.util.ArrayList<>(3);
         private Position inventoryOrigin;
+        private TerminalViewport viewport;
 
         Frame(StarLifterControllerMachine machine) {
             super(machine, WIDTH + 8, HEIGHT + 94);
@@ -115,6 +117,10 @@ public final class StarLifterTerminal extends WidgetGroup {
         @Override
         @OnlyIn(Dist.CLIENT)
         public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+            var screen = getGui().getModularUIGui();
+            if (viewport == null || !viewport.matches(screen.width,screen.height)) viewport=new TerminalViewport(screen.width,screen.height);
+            int offset=viewport.frameOffset(getParentPosition().x,getSizeWidth(),26);
+            if(getSelfPositionX()!=offset)setSelfPositionX(offset);
             var workbench = StarLifterTerminalDisplay.workbench(this);
             if (workbench != null) {
                 workbench.draw(graphics, mouseX, mouseY, partialTicks);
