@@ -1,0 +1,14 @@
+{
+  "vertex": "gt_shanhai:chaos_core_hologram",
+  "fragment": "gt_shanhai:chaos_core_hologram",
+  "blend": {"func":"add","srcrgb":"srcalpha","dstrgb":"1-srcalpha","srcalpha":"0","dstalpha":"1"},
+  "attributes": ["Position","Color","UV0"],
+  "samplers": [],
+  "uniforms": [
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"HologramOpacity","type":"float","count":1,"values":[0]},
+    {"name":"HologramTime","type":"float","count":1,"values":[0]},
+    {"name":"HologramActivity","type":"float","count":1,"values":[0]}
+  ]
+}

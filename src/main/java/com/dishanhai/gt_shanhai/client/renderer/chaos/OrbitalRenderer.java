@@ -60,6 +60,7 @@ public final class OrbitalRenderer {
         releaseSharedResources();
         lightShader = null;
         OrbitalRingMesh.shader(null);
+        OrbitalCoreHologram.register(event);
         Util.backgroundExecutor().execute(OrbitalInstallationEffects::prepare);
         try (var ignored = StarLifterProfile.begin("Chaos.ResourceInitialization", false)) {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
@@ -241,6 +242,15 @@ public final class OrbitalRenderer {
                     }
                 }
                 if (hdr) OrbitalHdr.composite(game.getMainRenderTarget(), bloom);
+                // The local documentary projection is always LDR, with the world's ordinary depth.
+                if (configured && trustedDepth && !debug && OrbitalClientConfig.coreHologram()) {
+                    restore.apply();
+                    // The shader state cache can retain this material between draws; establish the LDR blend explicitly.
+                    RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                            GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
+                    for (var entry : visible) OrbitalCoreHologram.draw(game.level, entry.site(), entry.view(),
+                            entry.receipt(), reduced, budget.geometryDetail() >= 3);
+                }
                 frameDrawn = configured;
             } finally {
                 if (!trustedDepth && configured) OrbitalUniverse.endFinalDepth();
@@ -319,6 +329,7 @@ public final class OrbitalRenderer {
         OrbitalUniverse.clearShared();
         OrbitalRingMesh.close();
         OrbitalKineticRenderer.close();
+        OrbitalCoreHologram.close();
     }
 
     private record VisibleSite(Site site, View view, VisualState receipt, int pocketLod, boolean wantsDetail) {}
@@ -327,6 +338,7 @@ public final class OrbitalRenderer {
         final long seed;
         final Vec3 origin;
         final OrbitalEffectState state = new OrbitalEffectState();
+        final OrbitalCoreHologram.Fixture coreHologram = new OrbitalCoreHologram.Fixture();
         final IdentityHashMap<AABB, AABB> worldBounds = new IdentityHashMap<>();
         OrbitalUniverse universe;
         final Matrix4f pose = new Matrix4f();
