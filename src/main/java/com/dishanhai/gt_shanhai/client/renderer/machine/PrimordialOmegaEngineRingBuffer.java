@@ -18,11 +18,8 @@ import net.minecraftforge.client.model.data.ModelData;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexBuffer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,34 +32,16 @@ import java.util.Map;
  */
 public class PrimordialOmegaEngineRingBuffer {
 
-    private static VertexBuffer[] ringBuffers;
-    private static boolean ringBuildAttempted;
+    private static final OrbitRingMeshCache MESHES = new OrbitRingMeshCache();
 
     public static VertexBuffer[] getRingBuffers() {
-        if (ringBuffers == null && !ringBuildAttempted) {
-            ringBuildAttempted = true;
-            ringBuffers = buildAllBuffers();
-        }
-        return ringBuffers;
-    }
-
-    private static VertexBuffer[] buildAllBuffers() {
-        try {
-            // 与终焉矩阵共用当前 GTL Additions 的环资源。
+        return MESHES.get("primordial omega engine", () -> {
             String[][][] rings = loadAntichristRingData();
-            if (rings == null) rings = createFallbackPatterns();
-
-            int count = rings.length;
-            VertexBuffer[] buffers = new VertexBuffer[count];
-            for (int i = 0; i < count; i++) {
-                buffers[i] = buildRingBuffer(rings[i]);
-            }
-            return buffers;
-        } catch (Exception e) {
-            ringBuildAttempted = false;
-            return null;
-        }
+            return rings != null ? rings : createFallbackPatterns();
+        }, pattern -> OrbitRingMeshCache.upload(builder -> drawRing(pattern, builder)));
     }
+
+    public static void release() { MESHES.release(); }
 
     // ========== 当前依赖的神锻环数据 ==========
 
@@ -128,12 +107,7 @@ public class PrimordialOmegaEngineRingBuffer {
 
     // ========== 单环构建 ==========
 
-    private static VertexBuffer buildRingBuffer(String[][] pattern) {
-        VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        Tesselator tesselator = Tesselator.getInstance();
-        BufferBuilder builder = tesselator.getBuilder();
-        builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
-
+    private static void drawRing(String[][] pattern, BufferBuilder builder) {
         PoseStack poseStack = new PoseStack();
         RandomSource random = RandomSource.create();
 
@@ -179,10 +153,6 @@ public class PrimordialOmegaEngineRingBuffer {
             }
         }
 
-        buffer.bind();
-        buffer.upload(builder.end());
-        VertexBuffer.unbind();
-        return buffer;
     }
 
     // ========== 可见面计算 ==========

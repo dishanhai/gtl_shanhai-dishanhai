@@ -20,11 +20,8 @@ import net.minecraftforge.registries.ForgeRegistries;
 import com.dishanhai.gt_shanhai.client.ShanhaiRingHelper;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexBuffer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,32 +34,14 @@ import java.util.Map;
  */
 public class SpacetimeWaveMatrixRingBuffer {
 
-    private static VertexBuffer[] ringBuffers;
+    private static final OrbitRingMeshCache MESHES = new OrbitRingMeshCache();
 
     public static VertexBuffer[] getRingBuffers() {
-        if (ringBuffers == null) {
-            ringBuffers = buildAllBuffers();
-        }
-        return ringBuffers;
+        return MESHES.get("spacetime wave matrix", ShanhaiRingHelper::ringPatterns,
+                pattern -> OrbitRingMeshCache.upload(builder -> drawRing(pattern, builder)));
     }
 
-    private static VertexBuffer[] buildAllBuffers() {
-        try {
-            String[][][] rings = ShanhaiRingHelper.ringPatterns();
-            VertexBuffer[] buffers = new VertexBuffer[rings.length];
-            for (int i = 0; i < rings.length; i++) {
-                buffers[i] = buildRingBuffer(rings[i]);
-            }
-            return buffers;
-        } catch (Exception e) {
-            // 静默降级：返回空缓冲
-            VertexBuffer[] buffers = new VertexBuffer[3];
-            for (int i = 0; i < 3; i++) {
-                buffers[i] = new VertexBuffer(VertexBuffer.Usage.STATIC);
-            }
-            return buffers;
-        }
-    }
+    public static void release() { MESHES.release(); }
 
     // ========== 方块映射 ==========
 
@@ -90,12 +69,7 @@ public class SpacetimeWaveMatrixRingBuffer {
 
     // ========== 单环构建 ==========
 
-    private static VertexBuffer buildRingBuffer(String[][] pattern) {
-        VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        Tesselator tesselator = Tesselator.getInstance();
-        BufferBuilder builder = tesselator.getBuilder();
-        builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
-
+    private static void drawRing(String[][] pattern, BufferBuilder builder) {
         PoseStack poseStack = new PoseStack();
         RandomSource random = RandomSource.create();
 
@@ -141,10 +115,6 @@ public class SpacetimeWaveMatrixRingBuffer {
             }
         }
 
-        buffer.bind();
-        buffer.upload(builder.end());
-        VertexBuffer.unbind();
-        return buffer;
     }
 
     // ========== 可见面计算 ==========
