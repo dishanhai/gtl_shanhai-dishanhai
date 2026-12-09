@@ -179,6 +179,7 @@
   "gt_shanhai.star_lifter.terminal.engineering_station.ring_measured": "實際安裝資料：四環幾何及現場材質。",
   "gt_shanhai.star_lifter.terminal.engineering_station.ring_unverified": "結構未認證，不能作為實物觀測。",
   "gt_shanhai.star_lifter.terminal.engineering_station.inspect_conditions": "查看運行條件",
+  "gt_shanhai.star_lifter.terminal.engineering_station.conditions_short": "運行條件",
   "gt_shanhai.star_lifter.terminal.engineering_station.blocked_count": "%s · %s 項條件",
   "gt_shanhai.star_lifter.terminal.engineering_station.trend_paused": "已停機 · 暫無活動週期樣本",
   "gt_shanhai.star_lifter.terminal.engineering_station.forecast": "按近期本星消耗，預計剩餘 %s 個週期",

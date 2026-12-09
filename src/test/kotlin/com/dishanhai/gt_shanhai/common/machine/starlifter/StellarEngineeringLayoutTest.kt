@@ -6,6 +6,22 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class StellarEngineeringLayoutTest {
+    @Test fun `telemetry reveals one natural text width without changing the visible input panel`() {
+        fun at(f: Float) = StellarWorkbenchLayout.measure(720, 450, false, true, 0, inspectorWidth = 180, inspectorReveal = f)
+        val full = at(1f)
+        for (f in listOf(.312f, .55f, .8f, 1f, .48f)) {
+            val sample = at(f)
+            assertEquals(180, sample.inspectorContentWidth)
+            val visible = checkNotNull(sample.inspector)
+            assertEquals((180 * f).toInt(), visible.width)
+            assertEquals(full.inspector!!.right, visible.right)
+        }
+        val small = StellarWorkbenchLayout.measure(320, 240, true, true, 0)
+        assertEquals(small.inspector!!.width, small.inspectorContentWidth)
+        val obstruction = WorkbenchArea(650, 0, 70, 450)
+        assertEquals(full.excluding(obstruction).inspectorContentWidth, at(.8f).excluding(obstruction).inspectorContentWidth)
+    }
+
     @Test fun `live cap reads the synchronized long independently of settled and admitted jobs`() {
         val snapshot = CompoundTag().apply {
             putLong("parallel", 0L)

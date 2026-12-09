@@ -21,6 +21,8 @@ internal data class StellarWorkbenchLayout(
     val labels: Boolean,
     val inspectorDrawer: Boolean,
     val inspectorHandle: WorkbenchArea?,
+    // Text is shaped against the fully open pane; only the visible strip changes during a reveal.
+    val inspectorContentWidth: Int,
 ) {
     /** Remove the actual native toast footprint from overlapping panels, instead of moving or consuming toasts. */
     fun excluding(native: WorkbenchArea): StellarWorkbenchLayout {
@@ -36,7 +38,9 @@ internal data class StellarWorkbenchLayout(
                 else -> a.copy(width = 0, height = 0)
             }
         }
+        val fullPane = inspector?.let { it.copy(x = it.right - inspectorContentWidth, width = inspectorContentWidth) }
         return copy(header = free(header, 116, 24), navigation = free(navigation, 20, 16),
+            inspectorContentWidth = fullPane?.let { free(it, 100, 50).width } ?: 0,
             workspace = free(workspace, 60, 42), inspector = inspector?.let { free(it, 100, 50) }?.takeIf { it.width > 0 },
             dock = free(dock, 90, 18), inventory = free(inventory, 120, 32),
             inspectorHandle = inspectorHandle?.let { free(it, 1, 16) }?.takeIf { it.width > 0 })
@@ -99,7 +103,7 @@ internal data class StellarWorkbenchLayout(
                 WorkbenchArea(margin, margin, innerWidth, headerHeight), nav, work, inspector,
                 WorkbenchArea((width - dock) / 2, dockTop, dock, dockHeight),
                 WorkbenchArea((width - inventory) / 2, inventoryTop, inventory, inventoryExtent),
-                labels, inspector != null && !sideBySide, handle,
+                labels, inspector != null && !sideBySide, handle, if (inspector == null) 0 else targetPane,
             )
         }
     }

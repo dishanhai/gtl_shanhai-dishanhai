@@ -689,7 +689,8 @@ internal class StellarWorkbench(
                         action = action.action.takeIf { blocked == null && receipt?.state != State.PROCESSING })
                 }
                 "conditions" -> button(g, "dock.conditions", bounds, action.label, action.icon,
-                    primary = true, material = Material.ENERGY_GLASS, detail = workBlocker(sync.group("status"))?.second, action = action.action)
+                    primary = true, material = Material.ENERGY_GLASS, face = StellarEngineeringInspection.readout("conditions_short"),
+                    detail = workBlocker(sync.group("status"))?.second, action = action.action)
                 "recipe" -> {
                     val available = StarLifterTerminalView.recipesAvailable()
                     button(g, "dock.recipe", bounds, action.label, action.icon, labels = width >= 72,
@@ -1806,9 +1807,12 @@ internal class StellarWorkbench(
         }
         val preferred = moduleOrder[pageKey].orEmpty()
         val ordered = modules.sortedBy { preferred.indexOf(it.id).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE }
+        val readingWidth = (layout.inspectorContentWidth - 16).coerceAtLeast(1)
+        // Reveal the existing glass and controls immediately. Avoid flashing isolated glyphs in a thin moving slit.
+        val showReadings = panel.width >= minOf(88, layout.inspectorContentWidth)
         val heights = ordered.map { module ->
             if (moduleCollapsed(module.id)) 18 else 24 + module.visual +
-                module.rows.sumOf { (message, _) -> wrap(message, panel.width - 16).size * 10 + 4 }
+                module.rows.sumOf { (message, _) -> wrap(message, readingWidth).size * 10 + 4 }
         }
         val content = heights.sum() + 4 * (heights.size - 1).coerceAtLeast(0)
         val pager = content > panel.height && panel.height >= 48
@@ -1860,12 +1864,12 @@ internal class StellarWorkbench(
                 inspectorModuleChange?.takeIf { it.first == "$pageKey.$id" }?.let {
                     drawSweep(g, box, now - it.second, 360, CYAN, bottom = true)
                 }
-                if (collapsed) continue
+                if (collapsed || !showReadings) continue
                 var rowY = box.y + 21
                 for ((rowIndex, rowData) in module.rows.withIndex()) {
                     val (message, color) = rowData
                     val rowTop = rowY
-                    for (row in wrap(message, box.width - 16)) {
+                    for (row in wrap(message, readingWidth)) {
                         if (rowY + 10 > bounds.y && rowY < bounds.bottom) letters.row(g, font, row, box.x + 8, rowY, color)
                         rowY += 10
                     }

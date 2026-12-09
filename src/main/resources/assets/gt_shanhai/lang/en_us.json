@@ -69,6 +69,7 @@
   "gt_shanhai.star_lifter.terminal.engineering_station.ring_measured": "Installed four-ring geometry and sampled materials.",
   "gt_shanhai.star_lifter.terminal.engineering_station.ring_unverified": "Unverified structure; not an installed-object reading.",
   "gt_shanhai.star_lifter.terminal.engineering_station.inspect_conditions": "Inspect conditions",
+  "gt_shanhai.star_lifter.terminal.engineering_station.conditions_short": "Conditions",
   "gt_shanhai.star_lifter.terminal.engineering_station.blocked_count": "%s · %s conditions",
   "gt_shanhai.star_lifter.terminal.engineering_station.trend_paused": "Stopped · no active cycle samples",
   "gt_shanhai.star_lifter.terminal.engineering_station.forecast": "Recent home-star draw implies %s cycles remaining",

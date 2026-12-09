@@ -69,6 +69,7 @@
   "gt_shanhai.star_lifter.terminal.engineering_station.ring_measured": "真实安装数据：四环几何及现场材质。",
   "gt_shanhai.star_lifter.terminal.engineering_station.ring_unverified": "结构未认证，不能作为实物观测。",
   "gt_shanhai.star_lifter.terminal.engineering_station.inspect_conditions": "查看运行条件",
+  "gt_shanhai.star_lifter.terminal.engineering_station.conditions_short": "运行条件",
   "gt_shanhai.star_lifter.terminal.engineering_station.blocked_count": "%s · %s 项条件",
   "gt_shanhai.star_lifter.terminal.engineering_station.trend_paused": "已停机 · 暂无活动周期样本",
   "gt_shanhai.star_lifter.terminal.engineering_station.forecast": "按近期本星消耗，预计剩余 %s 个周期",
