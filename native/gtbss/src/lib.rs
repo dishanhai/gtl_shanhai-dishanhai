@@ -6,6 +6,8 @@ use serde::{
 use serde_json::{Map, Value, value::RawValue};
 use sha2::{Digest, Sha256};
 #[cfg(any(feature = "jni", test))]
+mod chaos_sky;
+#[cfg(any(feature = "jni", test))]
 mod guide_geometry;
 #[cfg(any(feature = "jni", test))]
 mod guide_graph;

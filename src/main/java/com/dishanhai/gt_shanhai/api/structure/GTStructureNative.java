@@ -13,6 +13,7 @@ public final class GTStructureNative {
     private static final System.Logger LOG = System.getLogger(GTStructureNative.class.getName());
     private static final LongAdder CALLS = new LongAdder(), COPIED_BYTES = new LongAdder(), NANOS = new LongAdder();
     private static Boolean available;
+    private static volatile boolean skyPlanUnavailable;
 
     private GTStructureNative() {}
 
@@ -100,6 +101,18 @@ public final class GTStructureNative {
         }
     }
 
+    /** Optional synchronous native batch. The caller uses a background thread and validates the v1 result. */
+    public static int[] chaosSkyPlan(Path directory, long universe, long origin, long dimensionHash, long epoch, long first) {
+        if (skyPlanUnavailable || !available(directory)) return null;
+        try {
+            return chaosSkyPlanNative(universe, origin, dimensionHash, epoch, first);
+        } catch (LinkageError error) {
+            // Older ABI-1 libraries do not have this additive export; other uses remain available.
+            skyPlanUnavailable = true;
+            return null;
+        }
+    }
+
     /** Optional bulk GTRB framing validation and CRC. A negative result lets the JVM validate independently. */
     public static long recipeArchiveChecksum(Path directory, byte[] input, int end, Runnable onCall) {
         if (!available(directory)) return -1;
@@ -154,6 +167,7 @@ public final class GTStructureNative {
     }
 
     private static native int nativeAbi();
+    private static native int[] chaosSkyPlanNative(long universe, long origin, long dimensionHash, long epoch, long first);
     private static native long recipeArchiveChecksumNative(byte[] input, int end);
     private static native byte[] compileNative(byte[] source) throws IOException;
     private static native float[] guideEllipsePathsNative(double[] profiles, int segments);
