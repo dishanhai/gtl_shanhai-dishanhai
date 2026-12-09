@@ -106,7 +106,7 @@ public final class ChaosOrbitalProvider implements IBlockComponentProvider {
         for (var candidate : OrbitalControllerBlockEntity.visibleIn(accessor.getLevel())) {
             var offset = accessor.getPosition().subtract(candidate.origin());
             if (Math.abs(offset.getX()) > 128 || Math.abs(offset.getY()) > 112 || Math.abs(offset.getZ()) > 128) continue;
-            var module = ChaosConstruction.orbitalModuleAt(offset, key, candidate.rift());
+            var module = ChaosConstruction.orbitalModuleAt(offset, key, candidate.rift(), candidate.sealedHall());
             if (module == null) continue;
             if (match != null) return new ModuleView(null, null);
             match = new ModuleView(candidate, module);
@@ -115,7 +115,7 @@ public final class ChaosOrbitalProvider implements IBlockComponentProvider {
         var nearby = OrbitalControllerBlockEntity.findVisible(accessor.getLevel(), accessor.getPosition());
         if (nearby != null) {
             var snapshot = nearby.visualState();
-            var module = ChaosConstruction.orbitalModuleAt(accessor.getPosition().subtract(snapshot.origin()), key, snapshot.rift());
+            var module = ChaosConstruction.orbitalModuleAt(accessor.getPosition().subtract(snapshot.origin()), key, snapshot.rift(), snapshot.sealedHall());
             if (module != null) return new ModuleView(snapshot, module);
         }
         return new ModuleView(null, null);

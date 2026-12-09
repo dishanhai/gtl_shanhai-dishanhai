@@ -12,3 +12,11 @@ Rift Hall is an additional, north-facing layout of the existing Chaos Computatio
 ## Acceptance
 
 The deterministic GTBSS test checks both resource IDs, exact cells/air, runtime anchor/preview, and all four controller-facing policies (only north is valid in Rift; the physical footprint is not independently rotated). The JVM ledger tests cover startup, no input, insufficient extraction, actual per-sample budget, no-Dyson policy, stop and serialization. Real Forge fixtures can exercise the operator build command, live archive matching/placement, native preview, the actual capture-port interaction and save/reopen on a copied test world; run them only on such a copy. A 2D offscreen design or successful Kotlin compile is not a real runtime acceptance.
+
+## Enclosed single-egress version
+
+Build a separate site with `/shanhai chaos build orbital_rift_sealed <x> <y> <z>`.
+The original open Rift (`orbital_rift`) and original orbital layout are separate presets and continue operating without world edits or ledger migration.
+The enclosed version uses the very same Rift control offset, confinement/extraction costs, and optional mounting geometry. It expects only one occupiable opening: east (+X), 3 wide by 5 high, at relative x=21, z=-1..1, y=32..36.
+Additional armor and quantum glass meet the old floor, with continuous walls and a lapped vault roof; basement optics stay glazed. Both maintenance stairs and all six bay fronts and service landings remain on the inside, with no added exterior passages.
+Filling the east opening or removing any required enclosure cell invalidates this version. The gate has no moving device or ownership logic. Neither a wall nor the unchanged optional hologram adds production or costs.

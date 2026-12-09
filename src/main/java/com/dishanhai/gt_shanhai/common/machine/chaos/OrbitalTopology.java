@@ -40,7 +40,7 @@ final class OrbitalTopology {
     }
 
     static OrbitalTopology blueprint(OrbitalLayout layout) {
-        return layout == OrbitalLayout.RIFT ? RiftBlueprint.TOPOLOGY : Blueprint.TOPOLOGY;
+        return layout.rift() ? RiftBlueprint.TOPOLOGY : Blueprint.TOPOLOGY;
     }
 
     final Map<String, Anchor> anchors;

@@ -42,12 +42,11 @@ public final class OrbitalControllerPattern extends BlockPattern {
         return forLayout(definition, OrbitalLayout.LEGACY);
     }
 
-    private static OrbitalControllerPattern rift;
-    static OrbitalControllerPattern rift(MultiblockMachineDefinition definition) {
-        synchronized (OrbitalControllerPattern.class) {
-            if (rift == null) rift = forLayout(definition, OrbitalLayout.RIFT);
-            return rift;
-        }
+    private static final java.util.Map<OrbitalLayout, OrbitalControllerPattern> RIFT_PATTERNS =
+            new java.util.EnumMap<>(OrbitalLayout.class);
+
+    static synchronized OrbitalControllerPattern rift(MultiblockMachineDefinition definition, OrbitalLayout layout) {
+        return RIFT_PATTERNS.computeIfAbsent(layout, key -> forLayout(definition, key));
     }
 
     private static OrbitalControllerPattern forLayout(MultiblockMachineDefinition definition, OrbitalLayout layout) {
@@ -120,7 +119,7 @@ public final class OrbitalControllerPattern extends BlockPattern {
     static java.util.List<MultiblockShapeInfo> previews(MultiblockMachineDefinition definition) {
         // Original order/default first; the Rift is an additional native preview, not a migration.
         return java.util.List.of(((OrbitalControllerPattern) definition.getPatternFactory().get()).preview.get(),
-                rift(definition).preview.get());
+                rift(definition, OrbitalLayout.RIFT).preview.get(), rift(definition, OrbitalLayout.SEALED).preview.get());
     }
 
     private static MultiblockShapeInfo buildPreview(ChaosStructure structure, BlockInfo[] palette,

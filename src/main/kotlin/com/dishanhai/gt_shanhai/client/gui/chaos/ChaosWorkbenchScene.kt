@@ -9,7 +9,7 @@ import com.dishanhai.gt_shanhai.config.OrbitalClientConfig
 import net.minecraft.client.gui.GuiGraphics
 
 /** Workbench scene adapter; all optical rendering and archive picking remain in the production renderers. */
-internal class ChaosWorkbenchScene(private val rift: Boolean = false) : AutoCloseable {
+internal class ChaosWorkbenchScene(private val rift: Boolean = false, private val sealedHall: Boolean = false) : AutoCloseable {
     val glass = StellarSceneGlass()
     var structure: OrbitalTerminalStructure? = null
         private set
@@ -20,7 +20,7 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false) : AutoClos
     private var observationArea: WorkbenchArea? = null
     var dirty = true
 
-    fun structureView(): OrbitalTerminalStructure = structure ?: OrbitalTerminalStructure(rift).also { structure = it }
+    fun structureView(): OrbitalTerminalStructure = structure ?: OrbitalTerminalStructure(rift,sealedHall).also { structure = it }
 
     fun currentObservation(live: TerminalTelemetry, now: Long): OrbitalTerminalViewport? =
         universe?.takeIf { observationArea != null && live.valid(now) && live.number("seed") == seed && it.isCurrentObservation() }

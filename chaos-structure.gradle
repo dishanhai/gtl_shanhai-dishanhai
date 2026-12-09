@@ -22,19 +22,22 @@ def compileChaos = tasks.register('compileChaosStructures', Exec) {
     }
 }
 
-// The checked-in Rift Hall source equals the approved Builder grid (besides its versioned resource ID).
-// Inflate it only into GTBSS build inputs; the JAR contains only the generated .gtstructure.bin.
-def riftSource = chaosSource.file('rift/chaos_orbital_rift.json.gz')
-def riftJson = layout.buildDirectory.file('chaos-structure/rift-source/chaos_orbital_rift.json')
+// Both authored Rift versions enter the same GTBSS compiler; the mod ships only their BIN.
+def riftIds = ['chaos_orbital_rift', 'chaos_orbital_rift_sealed']
+def riftSources = riftIds.collect { chaosSource.file("rift/${it}.json.gz") }
+def riftInputs = layout.buildDirectory.dir('chaos-structure/rift-source')
 def stageRift = tasks.register('stageRiftStructure') {
-    inputs.file(riftSource).withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.file(riftJson)
+    inputs.files(riftSources).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(riftInputs)
     doLast {
-        def target = riftJson.get().asFile
-        target.parentFile.mkdirs()
-        riftSource.asFile.withInputStream { source ->
-            new java.util.zip.GZIPInputStream(source).withCloseable { input ->
-                target.withOutputStream { output -> input.transferTo(output) }
+        def dir = riftInputs.get().asFile
+        dir.mkdirs()
+        riftSources.each { source ->
+            def target = new File(dir, source.asFile.name - '.gz')
+            source.asFile.withInputStream { compressed ->
+                new java.util.zip.GZIPInputStream(compressed).withCloseable { input ->
+                    target.withOutputStream { output -> input.transferTo(output) }
+                }
             }
         }
     }
@@ -43,7 +46,7 @@ def stageRift = tasks.register('stageRiftStructure') {
 tasks.named('stageGTStructureSources', Sync) {
     dependsOn compileChaos, stageRift
     from(chaosGTBSS) { include 'assets/gt_shanhai/multiblock/chaos_orbital.json' }
-    from(riftJson) { into 'assets/gt_shanhai/multiblock' }
+    from(riftInputs) { into 'assets/gt_shanhai/multiblock' }
 }
 
 def chaosPackedResources = layout.buildDirectory.dir('chaos-structure/packed-resources')

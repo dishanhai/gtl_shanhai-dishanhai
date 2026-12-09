@@ -9887,7 +9887,7 @@
   "gt_shanhai.personnel.terminal.footer.game": "Game",
   "gt_shanhai.personnel.terminal.footer.repose": "Lounge",
   "gt_shanhai.personnel.terminal.footer.observe": "Observe",
-  "gt_shanhai.chaos.size": "Available sizes are orbital, small, standard and full.",
+  "gt_shanhai.chaos.size": "Available sizes: orbital_rift_sealed, orbital_rift, orbital, small, standard and full.",
   "gt_shanhai.chaos.bounds": "The radius of %s exceeds this site's boundaries. Build height is %s to %s.",
   "gt_shanhai.chaos.existing": "This dimension already has a Chaos Computation site.",
   "gt_shanhai.chaos.busy": "A construction or verification job is already active.",

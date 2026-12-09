@@ -44,9 +44,16 @@ public final class OrbitalTerminalMesh {
         static final CompletableFuture<Surface> MESH=CompletableFuture.supplyAsync(()->surface(
                 ChaosConstruction.orbitalStructure(OrbitalLayout.RIFT),2));
     }
+    private static final class SealedHolder {
+        static final CompletableFuture<Surface> MESH=CompletableFuture.supplyAsync(()->surface(
+                ChaosConstruction.orbitalStructure(OrbitalLayout.SEALED),2));
+    }
     private OrbitalTerminalMesh(){}
     public static CompletableFuture<Surface> request(){return request(false);}
-    public static CompletableFuture<Surface> request(boolean rift){return rift ? RiftHolder.MESH : Holder.MESH;}
+    public static CompletableFuture<Surface> request(boolean rift){return request(rift, false);}
+    public static CompletableFuture<Surface> request(boolean rift, boolean sealed){
+        return sealed ? SealedHolder.MESH : rift ? RiftHolder.MESH : Holder.MESH;
+    }
     static Surface surface(ChaosStructure source,int step){
         int half=Math.floorDiv(source.radius,step)+2,side=2*half+1;
         byte[] cells=new byte[side*side*side];short[] owners=new short[cells.length];

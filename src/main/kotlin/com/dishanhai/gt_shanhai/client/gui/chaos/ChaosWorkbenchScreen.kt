@@ -44,7 +44,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val live = TerminalTelemetry()
     private val commands = TerminalControl()
     private val rift = OrbitalTerminalTopology.isRift(session.changes())
-    private val scene = ChaosWorkbenchScene(rift)
+    private val scene = ChaosWorkbenchScene(rift, OrbitalTerminalTopology.isSealed(session.changes()))
     private val letters = TerminalTypography()
     private val keys = linkedMapOf<String, Key>()
     private val marker = Vector4f()

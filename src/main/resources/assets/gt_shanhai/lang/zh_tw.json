@@ -6662,7 +6662,7 @@
   "gt_shanhai.personnel.terminal.footer.game": "返回遊戲",
   "gt_shanhai.personnel.terminal.footer.repose": "休息室",
   "gt_shanhai.personnel.terminal.footer.observe": "公共觀星",
-  "gt_shanhai.chaos.size": "可用規模為 orbital、small、standard 和 full。",
+  "gt_shanhai.chaos.size": "可用規模：orbital_rift_sealed（單口封閉）、orbital_rift、orbital、small、standard、full。",
   "gt_shanhai.chaos.bounds": "半徑 %s 的建築超出場地邊界。當前維度可建造高度為 %s 至 %s。",
   "gt_shanhai.chaos.existing": "當前維度已有混沌演算施工場地。",
   "gt_shanhai.chaos.busy": "施工或校驗正在進行。",

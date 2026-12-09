@@ -79,7 +79,8 @@ public final class ChaosConstruction {
     private static final String ORBITAL_TEXT = ChaosDeviceBlock.TEXT;
     private static final TagKey<net.minecraft.world.item.Item> FEEDSTOCK = TagKey.create(Registries.ITEM,
             new ResourceLocation(GTDishanhaiMod.MOD_ID, "chaos_feedstock"));
-    private static final Map<String, Integer> SIZES = Map.of("small", 64, "standard", 97, "full", 256, ORBITAL, 128, OrbitalLayout.RIFT.preset, 128);
+    private static final Map<String, Integer> SIZES = Map.of("small", 64, "standard", 97, "full", 256, ORBITAL, 128,
+            OrbitalLayout.RIFT.preset, 128, OrbitalLayout.SEALED.preset, 128);
     private static final List<String> MODES = List.of("dormant", "initializing", "running", "deep", "converging", "unstable");
     private static final Map<String, CompletableFuture<ChaosStructure>> ARCHIVES = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int READ_BUDGET = 4096, WRITE_BUDGET = 1024;
@@ -194,13 +195,16 @@ public final class ChaosConstruction {
     static OrbitalLayout orbitalLayout(ServerLevel level, BlockPos controller) {
         var site = orbitalSites(level).findController(controller);
         if (site != null) return site.layout();
-        // This only chooses what to scan. Three neighbouring marker blocks never certify a site.
-        return riftPart(level, controller.west(), "chaos_data_bus")
+        // Selection only: these markers never certify a site, and saved layouts always win.
+        boolean rift = riftPart(level, controller.west(), "chaos_data_bus")
                 && riftPart(level, controller.east(), "chaos_data_bus")
                 && riftPart(level, controller.south(), "chaos_armor")
                 && riftPart(level, controller.offset(-2, -1, 2), "casing_quantum_glass")
-                && riftPart(level, controller.offset(2, -1, 2), "casing_quantum_glass")
-                ? OrbitalLayout.RIFT : OrbitalLayout.LEGACY;
+                && riftPart(level, controller.offset(2, -1, 2), "casing_quantum_glass");
+        if (!rift) return OrbitalLayout.LEGACY;
+        return riftPart(level, controller.above(19), "casing_quantum_glass")
+                && riftPart(level, controller.offset(0, 19, 3), "chaos_ceramic")
+                ? OrbitalLayout.SEALED : OrbitalLayout.RIFT;
     }
 
     private static boolean riftPart(ServerLevel level, BlockPos position, String block) {
@@ -429,7 +433,11 @@ public final class ChaosConstruction {
     }
 
     public static String orbitalModuleAt(BlockPos relative, ResourceLocation block, boolean rift) {
-        var future = archive((rift ? OrbitalLayout.RIFT : OrbitalLayout.LEGACY).preset);
+        return orbitalModuleAt(relative, block, rift, false);
+    }
+
+    public static String orbitalModuleAt(BlockPos relative, ResourceLocation block, boolean rift, boolean sealed) {
+        var future = archive((sealed ? OrbitalLayout.SEALED : rift ? OrbitalLayout.RIFT : OrbitalLayout.LEGACY).preset);
         if (!future.isDone() || future.isCompletedExceptionally()) return null;
         var structure = future.join();
         int x = relative.getX(), y = relative.getY(), z = relative.getZ();
@@ -509,7 +517,7 @@ public final class ChaosConstruction {
             Job site = byOrigin.get(OrbitalLayout.LEGACY.origin(position));
             if (site != null && site.layout() == OrbitalLayout.LEGACY) return site;
             site = byOrigin.get(OrbitalLayout.RIFT.origin(position));
-            return site != null && site.layout() == OrbitalLayout.RIFT ? site : null;
+            return site != null && site.layout().rift() ? site : null;
         }
 
         Job getOrRegister(BlockPos origin, OrbitalLayout layout) {
@@ -1118,7 +1126,7 @@ public final class ChaosConstruction {
             int perWorker = OrbitalServerConfig.BRANCHES_PER_SAMPLE.get();
             boolean rechecking = everCertified && !formed && orbitalFault == null;
             boolean first;
-            if (layout() == OrbitalLayout.RIFT) {
+            if (layout().rift()) {
                 first = orbit.advanceRift(gameTick, formed, loaded, orbitalFault != null,
                         topology.matrices, universeSeed, extractors, perExtractor, perWorker, rechecking);
             } else {

@@ -28,11 +28,16 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     private static final class RiftMesh {
         static final CompletableFuture<java.nio.ByteBuffer> PACKED=OrbitalTerminalMesh.request(true).thenApplyAsync(s->pack(s,s.faces()));
     }
+    private static final class SealedMesh {
+        static final CompletableFuture<java.nio.ByteBuffer> PACKED=OrbitalTerminalMesh.request(true,true)
+                .thenApplyAsync(s->pack(s,s.faces()));
+    }
     public OrbitalTerminalStructure() { this(false); }
-    public OrbitalTerminalStructure(boolean rift) {
+    public OrbitalTerminalStructure(boolean rift) { this(rift,false); }
+    public OrbitalTerminalStructure(boolean rift, boolean sealed) {
         this.rift=rift;
-        source=OrbitalTerminalMesh.request(rift);
-        packed=rift ? RiftMesh.PACKED : LegacyMesh.PACKED;
+        source=OrbitalTerminalMesh.request(rift,sealed);
+        packed=sealed ? SealedMesh.PACKED : rift ? RiftMesh.PACKED : LegacyMesh.PACKED;
     }
     private VertexBuffer mesh,isolated;private String filter,uploadedFilter;private int section,builtSection;
     private float yaw=-.53f,pitch=.34f,zoom=1;

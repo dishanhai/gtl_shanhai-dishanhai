@@ -40,7 +40,11 @@ public final class OrbitalTerminalTopology {
     public static List<Part> parts(){return parts(false);}
     public static List<Part> parts(boolean rift){return rift ? RiftHolder.RIFT : Holder.LEGACY;}
     public static boolean isRift(net.minecraft.nbt.CompoundTag data){
-        return data != null && OrbitalLayout.RIFT.preset.equals(data.getString("layout"));
+        var layout = data == null ? null : OrbitalLayout.find(data.getString("layout"));
+        return layout != null && layout.rift();
+    }
+    public static boolean isSealed(net.minecraft.nbt.CompoundTag data){
+        return data != null && OrbitalLayout.SEALED.preset.equals(data.getString("layout"));
     }
     public static BlockPos origin(BlockPos controller){return OrbitalLayout.LEGACY.origin(controller);}
     public static BlockPos origin(BlockPos controller, net.minecraft.nbt.CompoundTag data){
