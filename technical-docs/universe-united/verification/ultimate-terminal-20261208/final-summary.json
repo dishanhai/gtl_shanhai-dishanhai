@@ -1,0 +1,421 @@
+{
+  "open_dispatch_ms": [
+    "21.5498"
+  ],
+  "windows": {
+    "closed": {
+      "cpu_ms": {
+        "n": 652,
+        "mean": 2.837,
+        "p95": 3.284,
+        "p99": 3.724,
+        "max": 28.888
+      },
+      "interval_ms": {
+        "n": 652,
+        "mean": 8.599,
+        "p95": 11.233,
+        "p99": 12.077,
+        "max": 39.742
+      },
+      "fps": 116.29,
+      "slowest_frame_fps_equivalent": 25.16
+    },
+    "open": {
+      "cpu_ms": {
+        "n": 413,
+        "mean": 2.805,
+        "p95": 3.231,
+        "p99": 3.55,
+        "max": 12.092
+      },
+      "interval_ms": {
+        "n": 413,
+        "mean": 8.476,
+        "p95": 10.358,
+        "p99": 11.147,
+        "max": 32.879
+      },
+      "fps": 117.98,
+      "slowest_frame_fps_equivalent": 30.41
+    },
+    "steady": {
+      "cpu_ms": {
+        "n": 651,
+        "mean": 2.86,
+        "p95": 3.59,
+        "p99": 4.011,
+        "max": 5.333
+      },
+      "interval_ms": {
+        "n": 651,
+        "mean": 8.594,
+        "p95": 10.317,
+        "p99": 10.842,
+        "max": 84.325
+      },
+      "fps": 116.36,
+      "slowest_frame_fps_equivalent": 11.86
+    },
+    "switch": {
+      "cpu_ms": {
+        "n": 642,
+        "mean": 2.717,
+        "p95": 3.342,
+        "p99": 3.806,
+        "max": 18.159
+      },
+      "interval_ms": {
+        "n": 642,
+        "mean": 8.806,
+        "p95": 10.431,
+        "p99": 13.696,
+        "max": 129.051
+      },
+      "fps": 113.56,
+      "slowest_frame_fps_equivalent": 7.75
+    },
+    "svg-guide": {
+      "cpu_ms": {
+        "n": 673,
+        "mean": 2.24,
+        "p95": 2.603,
+        "p99": 2.815,
+        "max": 4.715
+      },
+      "interval_ms": {
+        "n": 673,
+        "mean": 8.39,
+        "p95": 10.143,
+        "p99": 10.529,
+        "max": 11.199
+      },
+      "fps": 119.19,
+      "slowest_frame_fps_equivalent": 89.29
+    },
+    "items": {
+      "cpu_ms": {
+        "n": 665,
+        "mean": 2.366,
+        "p95": 2.854,
+        "p99": 3.144,
+        "max": 3.727
+      },
+      "interval_ms": {
+        "n": 665,
+        "mean": 8.44,
+        "p95": 10.17,
+        "p99": 10.728,
+        "max": 11.311
+      },
+      "fps": 118.48,
+      "slowest_frame_fps_equivalent": 88.41
+    },
+    "scroll": {
+      "cpu_ms": {
+        "n": 657,
+        "mean": 2.432,
+        "p95": 2.82,
+        "p99": 3.064,
+        "max": 81.98
+      },
+      "interval_ms": {
+        "n": 657,
+        "mean": 8.532,
+        "p95": 10.246,
+        "p99": 10.594,
+        "max": 86.596
+      },
+      "fps": 117.21,
+      "slowest_frame_fps_equivalent": 11.55
+    },
+    "item-tooltip": {
+      "cpu_ms": {
+        "n": 670,
+        "mean": 2.703,
+        "p95": 3.297,
+        "p99": 3.88,
+        "max": 4.595
+      },
+      "interval_ms": {
+        "n": 670,
+        "mean": 8.452,
+        "p95": 10.317,
+        "p99": 10.934,
+        "max": 11.677
+      },
+      "fps": 118.32,
+      "slowest_frame_fps_equivalent": 85.64
+    },
+    "network": {
+      "cpu_ms": {
+        "n": 659,
+        "mean": 2.151,
+        "p95": 2.643,
+        "p99": 2.95,
+        "max": 3.488
+      },
+      "interval_ms": {
+        "n": 659,
+        "mean": 8.57,
+        "p95": 10.228,
+        "p99": 10.667,
+        "max": 108.613
+      },
+      "fps": 116.69,
+      "slowest_frame_fps_equivalent": 9.21
+    },
+    "flow": {
+      "cpu_ms": {
+        "n": 665,
+        "mean": 2.001,
+        "p95": 2.326,
+        "p99": 2.564,
+        "max": 3.044
+      },
+      "interval_ms": {
+        "n": 665,
+        "mean": 8.435,
+        "p95": 10.008,
+        "p99": 10.515,
+        "max": 10.864
+      },
+      "fps": 118.55,
+      "slowest_frame_fps_equivalent": 92.05
+    },
+    "advanced": {
+      "cpu_ms": {
+        "n": 654,
+        "mean": 2.025,
+        "p95": 2.221,
+        "p99": 2.57,
+        "max": 82.521
+      },
+      "interval_ms": {
+        "n": 654,
+        "mean": 8.555,
+        "p95": 10.039,
+        "p99": 10.532,
+        "max": 85.398
+      },
+      "fps": 116.89,
+      "slowest_frame_fps_equivalent": 11.71
+    },
+    "danger": {
+      "cpu_ms": {
+        "n": 659,
+        "mean": 1.905,
+        "p95": 2.24,
+        "p99": 2.501,
+        "max": 3.564
+      },
+      "interval_ms": {
+        "n": 659,
+        "mean": 8.573,
+        "p95": 10.07,
+        "p99": 10.619,
+        "max": 90.817
+      },
+      "fps": 116.65,
+      "slowest_frame_fps_equivalent": 11.01
+    },
+    "balanced": {
+      "cpu_ms": {
+        "n": 658,
+        "mean": 2.078,
+        "p95": 2.432,
+        "p99": 2.699,
+        "max": 3.059
+      },
+      "interval_ms": {
+        "n": 658,
+        "mean": 8.533,
+        "p95": 10.053,
+        "p99": 10.695,
+        "max": 81.744
+      },
+      "fps": 117.19,
+      "slowest_frame_fps_equivalent": 12.23
+    },
+    "performance": {
+      "cpu_ms": {
+        "n": 668,
+        "mean": 1.932,
+        "p95": 2.278,
+        "p99": 2.575,
+        "max": 3.039
+      },
+      "interval_ms": {
+        "n": 668,
+        "mean": 8.447,
+        "p95": 10.088,
+        "p99": 10.521,
+        "max": 11.04
+      },
+      "fps": 118.39,
+      "slowest_frame_fps_equivalent": 90.58
+    },
+    "closed-after": {
+      "cpu_ms": {
+        "n": 669,
+        "mean": 2.336,
+        "p95": 2.874,
+        "p99": 3.429,
+        "max": 31.286
+      },
+      "interval_ms": {
+        "n": 669,
+        "mean": 8.451,
+        "p95": 10.785,
+        "p99": 11.322,
+        "max": 33.962
+      },
+      "fps": 118.33,
+      "slowest_frame_fps_equivalent": 29.44
+    },
+    "long-scroll": {
+      "cpu_ms": {
+        "n": 666,
+        "mean": 2.182,
+        "p95": 2.66,
+        "p99": 3.148,
+        "max": 3.668
+      },
+      "interval_ms": {
+        "n": 666,
+        "mean": 8.413,
+        "p95": 10.104,
+        "p99": 10.629,
+        "max": 11.239
+      },
+      "fps": 118.86,
+      "slowest_frame_fps_equivalent": 88.98
+    },
+    "reduced-motion": {
+      "cpu_ms": {
+        "n": 660,
+        "mean": 2.198,
+        "p95": 2.743,
+        "p99": 3.067,
+        "max": 3.4
+      },
+      "interval_ms": {
+        "n": 660,
+        "mean": 8.554,
+        "p95": 10.055,
+        "p99": 10.677,
+        "max": 98.334
+      },
+      "fps": 116.9,
+      "slowest_frame_fps_equivalent": 10.17
+    },
+    "bound": {
+      "cpu_ms": {
+        "n": 670,
+        "mean": 2.102,
+        "p95": 2.551,
+        "p99": 2.937,
+        "max": 3.413
+      },
+      "interval_ms": {
+        "n": 670,
+        "mean": 8.431,
+        "p95": 10.15,
+        "p99": 10.46,
+        "max": 10.974
+      },
+      "fps": 118.61,
+      "slowest_frame_fps_equivalent": 91.12
+    },
+    "offline": {
+      "cpu_ms": {
+        "n": 634,
+        "mean": 2.173,
+        "p95": 2.741,
+        "p99": 3.143,
+        "max": 20.705
+      },
+      "interval_ms": {
+        "n": 634,
+        "mean": 8.838,
+        "p95": 10.033,
+        "p99": 10.807,
+        "max": 161.614
+      },
+      "fps": 113.15,
+      "slowest_frame_fps_equivalent": 6.19
+    },
+    "scale4": {
+      "cpu_ms": {
+        "n": 664,
+        "mean": 2.02,
+        "p95": 2.365,
+        "p99": 2.66,
+        "max": 3.628
+      },
+      "interval_ms": {
+        "n": 664,
+        "mean": 8.431,
+        "p95": 9.984,
+        "p99": 10.454,
+        "max": 11.749
+      },
+      "fps": 118.61,
+      "slowest_frame_fps_equivalent": 85.11
+    },
+    "inventory-tooltip": {
+      "cpu_ms": {
+        "n": 665,
+        "mean": 3.987,
+        "p95": 4.81,
+        "p99": 5.453,
+        "max": 7.177
+      },
+      "interval_ms": {
+        "n": 665,
+        "mean": 8.431,
+        "p95": 10.169,
+        "p99": 10.528,
+        "max": 11.219
+      },
+      "fps": 118.61,
+      "slowest_frame_fps_equivalent": 89.13
+    },
+    "guide-shortcut": {
+      "cpu_ms": {
+        "n": 659,
+        "mean": 1.862,
+        "p95": 2.191,
+        "p99": 2.459,
+        "max": 2.943
+      },
+      "interval_ms": {
+        "n": 659,
+        "mean": 8.564,
+        "p95": 10.054,
+        "p99": 10.603,
+        "max": 84.0
+      },
+      "fps": 116.77,
+      "slowest_frame_fps_equivalent": 11.9
+    },
+    "scan-report": {
+      "cpu_ms": {
+        "n": 642,
+        "mean": 4.707,
+        "p95": 6.884,
+        "p99": 9.008,
+        "max": 102.992
+      },
+      "interval_ms": {
+        "n": 642,
+        "mean": 8.813,
+        "p95": 10.527,
+        "p99": 16.296,
+        "max": 107.387
+      },
+      "fps": 113.47,
+      "slowest_frame_fps_equivalent": 9.31
+    }
+  }
+}

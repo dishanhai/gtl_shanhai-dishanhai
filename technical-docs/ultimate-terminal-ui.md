@@ -2,7 +2,7 @@
 
 ## 原版入口与业务约束
 
-原版工作区基线为 `4379528d` 加既有本地改动。隔离 Forge 1.20.1 实例使用已有 Alpha.2 JAR，SHA-256 为 `d72ab2643e564dc6ed28f94a12664c2e226e3e4eb15e7855bbefa383c2a42e38`。简体中文，1440 × 900，GUI Scale 2，角色位于摘星者站点。首轮录制漏掉有效施工页与转场画面。补采目录 `tmp/ultimate-terminal-qa/bench-final-baseline/screenshots` 保存稳态施工页、稳态部件页及能观察到横向文字拖影的转场帧。
+原版工作区基线为 `4379528d` 加既有本地改动。隔离 Forge 1.20.1 实例使用已有 Alpha.2 JAR，SHA-256 为 `d72ab2643e564dc6ed28f94a12664c2e226e3e4eb15e7855bbefa383c2a42e38`。简体中文，1440 × 900，GUI Scale 2，角色位于摘星者站点。首轮录制漏掉有效施工页与转场画面。补采覆盖稳态施工页、稳态部件页及能观察到横向文字拖影的转场帧；施工画面已收录到 [终极终端实机证据索引](universe-united/verification/ultimate-terminal-20261208/README.md)。
 
 | 入口或数据 | 原有行为与职责 |
 | --- | --- |
@@ -54,24 +54,11 @@
 - Forge 1.20.1 使用 JDK 21、SHBUI 1.0.18 与 SHCLIB 0.4.1 构建。`jar releaseJar` 成功，最终 JAR 的 `verifyModJar` 成功。终端相关 JVM 定向回归 87 项通过。
 - `check_guidance_text.py` 报告零错误。26 个 SVG 使用 JSVG 光栅化至 16 × 16，均有可见内容且透明度图形各异。实际图标仍需从游戏截图检查。
 - 首轮客户端已确认服务端物品同步。测试复现了 Skija 原生库不可用导致首版候选图标缺失，后续候选改走静态 SVG 光栅化。首轮测试夹具传入了错误的 GUI Scale 数值类型，相关截图以修复后复验为准。
-- 最终候选为 [GTSH 4.9.6.Alpha.2 Forge 1.20.1](../tmp/ultimate-terminal-qa/build/libs/gt_shanhai-4.9.6.Alpha.2.jar)。构建件与隔离客户端实际加载件的 SHA-256 一致，为 `e8089b514136306e03a4cf955b0097362535a070f268ede6144ad3cdbf0d19e3`。
+- 最终候选为 GTSH 4.9.6.Alpha.2 Forge 1.20.1（历史本地构建件，不提供仓库下载）。构建件与隔离客户端实际加载件的 SHA-256 一致，为 `e8089b514136306e03a4cf955b0097362535a070f268ede6144ad3cdbf0d19e3`。
 
 ## 真实渲染
 
-| 场景 | PNG |
-| --- | --- |
-| 施工配置 | [原版](../tmp/ultimate-terminal-qa/bench-final-baseline/screenshots/settings-settled.png) · [候选](../tmp/ultimate-terminal-qa/release-client/screenshots/01-construction.png) |
-| 重复层数编辑 | [编辑为 128 层](../tmp/ultimate-terminal-qa/release-client/screenshots/02-repeat-input.png) |
-| 功能部件 | [分类](../tmp/ultimate-terminal-qa/release-client/screenshots/03-component-categories.png) · [选择与原生物品 Tooltip](../tmp/ultimate-terminal-qa/release-client/screenshots/04-component-selected.png) |
-| AE 网络 | [已绑定](../tmp/ultimate-terminal-qa/release-client/screenshots/05-ae-bound.png) · [未绑定](../tmp/ultimate-terminal-qa/release-client/screenshots/06-ae-unbound.png) |
-| 高级操作 | [高级页面](../tmp/ultimate-terminal-qa/release-client/screenshots/07-advanced.png) · [拆解激活](../tmp/ultimate-terminal-qa/release-client/screenshots/08-dismantle.png) |
-| 默认物品 Tooltip | [生存背包，拆解模式激活](../tmp/ultimate-terminal-qa/supplement-slot/screenshots/09-tooltip-default.png) |
-| 操作指南 | [终端内指南](../tmp/ultimate-terminal-qa/release-client/screenshots/11-guide.png) · [槽位 G 键打开的只读指南](../tmp/ultimate-terminal-qa/supplement-slot/screenshots/11-guide-key.png) |
-| 结构扫描 | [生存模式下左击控制器取得的服务端报告](../tmp/ultimate-terminal-qa/supplement-slot/screenshots/16-scan-report.png) |
-| GUI 缩放 | [Scale 2 侧栏](../tmp/ultimate-terminal-qa/release-client/screenshots/01-construction.png) · [Scale 4 顶部导航](../tmp/ultimate-terminal-qa/release-client/screenshots/12-narrow-scale.png) |
-| 语言 | [简体中文施工配置](../tmp/ultimate-terminal-qa/release-client/screenshots/01-construction.png) · [英文施工配置](../tmp/ultimate-terminal-qa/supplement/screenshots/english-construction.png) |
-| 材质 | [完整](../tmp/ultimate-terminal-qa/release-client/screenshots/01-construction.png) · [性能](../tmp/ultimate-terminal-qa/release-client/screenshots/14-performance-material.png) |
-| 页面转场 | [原版首个有效转场帧](../tmp/ultimate-terminal-qa/bench-final-baseline/screenshots/transition-first-rendered.png) · [候选切换后 38 ms](../tmp/ultimate-terminal-qa/release-client/screenshots/15-transition-38ms.png) |
+[原版施工](universe-united/verification/ultimate-terminal-20261208/baseline-construction.png) · [第一阶段施工](universe-united/verification/ultimate-terminal-20261208/phase1-construction.png) · [生存模式左击扫描回执](universe-united/verification/ultimate-terminal-20261208/phase1-scan-report.png)。其余历史画面为本地验收材料，本仓库未附原图；候选与测试范围见 [终极终端实机证据索引](universe-united/verification/ultimate-terminal-20261208/README.md)。
 
 ## 性能样本
 
@@ -89,7 +76,7 @@
 
 样本含整个客户端及后台区块活动。旧侧使用原先归档的完整 JAR，新侧使用当前工作区完整构建，数据无法单独归因给 UI。候选首次打开在英文补测中为 681.17 ms，随后 5 次热开调用为 2.22–8.96 ms。首次打开回退已经复现，原因仍待剖析。完整与性能材质的截图风险状态不同，用于观察材质表现。
 
-英文补测在实例内启用 SHDT。去掉打开后最初 2 秒，433 个稳定帧的客户端 `RenderTick` 平均 10.29 ms，P95 为 10.95 ms，属于整个客户端渲染回调区间。SHDT 文件的 GPU 字段为 `-1`。GPU 时间、显存、内存分配率与反复开关后的资源留存缺少配套采样。[SHDT 原始记录](../tmp/ultimate-terminal-qa/supplement/shdt-frames.jsonl)
+英文补测在实例内启用 SHDT。去掉打开后最初 2 秒，433 个稳定帧的客户端 `RenderTick` 平均 10.29 ms，P95 为 10.95 ms，属于整个客户端渲染回调区间。SHDT 文件的 GPU 字段为 `-1`。GPU 时间、显存、内存分配率与反复开关后的资源留存缺少配套采样。原始逐帧记录不随仓库分发。
 
 ## 尚待补充
 
@@ -120,7 +107,7 @@ Tooltip 的 Shift 展开目前即时切换，实机详细截图待采。材质�
 
 ### 第二阶段 · 构建与性能口径
 
-- [Forge 1.20.1 · 4.9.6.Alpha.2](../tmp/ultimate-terminal-phase2/build/libs/gt_shanhai-4.9.6.Alpha.2.jar) 的 SHA-256 为 `97a6c9f38d52202389a9db443348290f8e20c225203506587719c5ebc2b512f7`，与最终隔离实例中的加载件一致。JDK 21、Gradle 8.8，`jar releaseJar` 及最终件 `verifyModJar` 通过。45 项定向 JVM 测试通过，三语文案扫描零错误。
+- Forge 1.20.1 · 4.9.6.Alpha.2 历史本地构建件（不提供仓库下载） 的 SHA-256 为 `97a6c9f38d52202389a9db443348290f8e20c225203506587719c5ebc2b512f7`，与最终隔离实例中的加载件一致。JDK 21、Gradle 8.8，`jar releaseJar` 及最终件 `verifyModJar` 通过。45 项定向 JVM 测试通过，三语文案扫描零错误。
 - 原夹具 Modern UI 对失焦窗口限帧 30 FPS，且堆上限为 5 GiB。该条件下，关窗回到游戏时也观察到 FPS 14、最低 1 和 715 ms 级帧间隔。最早的关窗段实际停留在入职页面，该段排除。受控复测使用 RTX 4060 Laptop GPU、相同存档镜头、8 GiB 堆、120 FPS 上限，关闭失焦限帧和 VSync，两包顺序运行。
 - 每个稳定测试窗约 8.5 秒，统计取开始后 1.25–4.0 秒及 5.5 秒至结束前 0.15 秒，排除取图附近。首开窗用全段。SHDT 记录渲染起点间隔和客户端渲染线程 CPU，GPU 分段以 OpenGL 时间戳采样。JFR 分配值为采样权重。受控旧包首开窗口最大间隔为 221 ms，同一窗口记录到 146 ms GC 停顿。相机画面、帧率限制和 GC 会影响整体耗时，原截图的具体最低帧缺少同期记录。
 
@@ -145,24 +132,23 @@ Tooltip 的 Shift 展开目前即时切换，实机详细截图待采。材质�
 
 常规绘制只调用一次 UUK 底板路径，子组件共享已合成的背景。共享模糊路径有 OpenGL 状态查询，底板时间仍是主要终端 GPU 开销。尚缺驱动等待、状态切换计数、Framebuffer 复建及进程显存的独立实测。图集常驻像素约 5.12 MiB，纹理释放在资源重载时发生，长时间反复开关及重载的内存驻留仍待验证。
 
-[基线汇总](../tmp/ultimate-terminal-phase2/before-controlled-summary.json) · [候选汇总](../tmp/ultimate-terminal-phase2/final-summary.json) · [GPU 报告](../tmp/ultimate-terminal-phase2/final-gpu.md) · [分场景 GPU/CPU](../tmp/ultimate-terminal-phase2/final-stages.csv) · [基线突刺](../tmp/ultimate-terminal-phase2/before-low-frames.md) · [候选突刺](../tmp/ultimate-terminal-phase2/final-low-frames.md)
+[受控基线汇总](universe-united/verification/ultimate-terminal-20261208/before-controlled-summary.json) · [第二阶段候选汇总](universe-united/verification/ultimate-terminal-20261208/final-summary.json) · [GPU 报告](universe-united/verification/ultimate-terminal-20261208/final-gpu.md) · [分场景 GPU/CPU](universe-united/verification/ultimate-terminal-20261208/final-stages.csv)
 
 ### 第二阶段 · 实际渲染与交互
 
 最终候选有 24 张 PNG，由隔离 Forge 的主渲染目标直接读回，保留原始像素及实际业务状态。施工页和宽屏组为 GUI Scale 2，窄屏组为 Scale 4。
 
-| 场景 | 原始 PNG |
+| 场景 | 仓库可查看的原始 PNG |
 | --- | --- |
-| 施工 | [第一阶段](../tmp/ultimate-terminal-phase2/before-controlled/screenshots/steady.png) · [最终候选](../tmp/ultimate-terminal-phase2/final/screenshots/steady.png) |
-| 部件 | [分类与原生物品](../tmp/ultimate-terminal-phase2/final/screenshots/items.png) · [物品 Tooltip](../tmp/ultimate-terminal-phase2/final/screenshots/item-tooltip.png) · [长列表滚动](../tmp/ultimate-terminal-phase2/final/screenshots/long-scroll.png) |
-| AE 网络 | [未绑定且下单配置开启](../tmp/ultimate-terminal-phase2/final/screenshots/network.png) · [节点实际可用](../tmp/ultimate-terminal-phase2/final/screenshots/bound.png) · [节点移除后不可用](../tmp/ultimate-terminal-phase2/final/screenshots/offline.png) · [展开说明](../tmp/ultimate-terminal-phase2/final/screenshots/flow.png) |
-| 高级与危险提示 | [普通状态](../tmp/ultimate-terminal-phase2/final/screenshots/advanced.png) · [拆解启用](../tmp/ultimate-terminal-phase2/final/screenshots/danger.png) |
-| 指南与报告 | [指南](../tmp/ultimate-terminal-phase2/final/screenshots/svg-guide.png) · [背包物品 Tooltip](../tmp/ultimate-terminal-phase2/final/screenshots/inventory-tooltip.png) · [槽位 G 只读指南](../tmp/ultimate-terminal-phase2/final/screenshots/guide-shortcut.png) · [生存扫描服务端回执](../tmp/ultimate-terminal-phase2/final/screenshots/scan-report.png) |
-| 缩放与材质 | [Scale 4 顶部导航](../tmp/ultimate-terminal-phase2/final/screenshots/scale4.png) · [减少动效](../tmp/ultimate-terminal-phase2/final/screenshots/reduced-motion.png) · [均衡](../tmp/ultimate-terminal-phase2/final/screenshots/balanced.png) · [性能](../tmp/ultimate-terminal-phase2/final/screenshots/performance.png) |
-| 页面转场 | [48 ms 回调取景](../tmp/ultimate-terminal-phase2/final/screenshots/transition-first-48ms.png) · [103 ms 回调取景](../tmp/ultimate-terminal-phase2/final/screenshots/transition-follow-up-103ms.png) · [稳态](../tmp/ultimate-terminal-phase2/final/screenshots/transition-settled.png) |
+| 施工 | [受控基线：第一阶段候选](universe-united/verification/ultimate-terminal-20261208/phase2-control-phase1-construction.png) · [第二阶段候选](universe-united/verification/ultimate-terminal-20261208/phase2-construction.png) |
+| AE 网络 | [服务端确认可用](universe-united/verification/ultimate-terminal-20261208/phase2-ae-available.png) · [移除节点后不可用](universe-united/verification/ultimate-terminal-20261208/phase2-ae-unavailable.png) |
+| 生存扫描 | [左击控制器后的服务端回执](universe-united/verification/ultimate-terminal-20261208/phase2-scan-report.png) |
+| 缩放 | [GUI Scale 4 顶部导航](universe-united/verification/ultimate-terminal-20261208/phase2-scale4.png) |
+
+这里保留可核验的代表原图，未附的其余场景只保留原测试记录，不提供仓库下载。
 
 在集成服务端实际绑定 `minecraft:overworld` 的 `604, 204, 516`，获得可用回执。移除节点后，绑定位置保留，下一次服务端核验改为不可用。普通施工提示曾在拆解激活时出现，修正后用最终 JAR 复验。实际扫描从生存模式左键对应控制器打开服务端报告。
 
-SHDT 将真实 Forge 渲染回调与界面属性作为 `runtime` 样本。首轮 11 项交互断言均通过，Tooltip 入场、按钮和材质有 3 个属性观测缺口。补采沿用同一 JAR，从未悬停状态开始，实际检查按下、释放与服务端回读，并采集选定材质。第二轮 `motion --gate complete` 通过，11 项断言、9 项运动、2 项预期静止，零缺口。开场和滚动各观察到超目标预算的回调间隔。材质用例验证档位切换后的稳定属性，动画用例的完成区间可能包含到位后的静止样本。[首次动效报告](../tmp/ultimate-terminal-phase2/motion-report.md) · [补采动效报告](../tmp/ultimate-terminal-phase2/motion-recheck-report.md)
+SHDT 将真实 Forge 渲染回调与界面属性作为 `runtime` 样本。首轮 11 项交互断言均通过，Tooltip 入场、按钮和材质有 3 个属性观测缺口。补采沿用同一 JAR，从未悬停状态开始，实际检查按下、释放与服务端回读，并采集选定材质。第二轮 `motion --gate complete` 通过，11 项断言、9 项运动、2 项预期静止，零缺口。开场和滚动各观察到超目标预算的回调间隔。材质用例验证档位切换后的稳定属性，动画用例的完成区间可能包含到位后的静止样本。[SHDT 补采动效报告](universe-united/verification/ultimate-terminal-20261208/motion-recheck-report.md)
 
 待验收项包括独立专服、真实取料/下单/拆解全流程、未加载绑定区块的实机状态、繁中与英文实际排版、Shift 展开、外挂渲染器/光影兼容、逐屏视觉和高频长时交互。保留既有报告/弹窗业务和布局，报告已做真实入口复验。材质档位即时切换，局部材质明暗沿用状态弹簧。完整材质跨档渐变、物品档案 Shift 展开动画仍待补。
