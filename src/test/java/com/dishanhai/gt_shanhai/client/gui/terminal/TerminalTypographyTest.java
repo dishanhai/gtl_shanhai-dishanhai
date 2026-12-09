@@ -7,6 +7,8 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.font.FontSet;
 import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.locale.Language;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import org.junit.jupiter.api.Test;
@@ -60,6 +62,36 @@ class TerminalTypographyTest {
         }
     }
 
+    @Test void changingGameLanguageRefreshesTheSameCachedControl() throws Exception {
+        var previous = Language.getInstance();
+        var key = "gui.gt_shanhai.chaos_terminal.r6.brand";
+        var message = Component.translatable(key);
+        var f = font(false);
+        TerminalTypography.Line last = null;
+        try {
+            for (String locale : new String[]{"zh_cn","zh_tw","en_us"}) {
+                var strings = new java.util.HashMap<String,String>();
+                try (var in = com.dishanhai.gt_shanhai.api.pack.TextAssetPack.openBuiltin("lang/" + locale + ".json")) {
+                    assertNotNull(in,locale);
+                    Language.loadFromJson(in, strings::put);
+                }
+                assertTrue(strings.containsKey(key),locale);
+                Language.inject(new Language() {
+                    public String getOrDefault(String k, String fallback) { return strings.getOrDefault(k, fallback); }
+                    public boolean has(String k) { return strings.containsKey(k); }
+                    public boolean isDefaultRightToLeft() { return false; }
+                    public FormattedCharSequence getVisualOrder(FormattedText text) { return previous.getVisualOrder(text); }
+                });
+                var hit = type.fit(f,message,250,13,TITLE);
+                assertNotSame(last,hit);
+                assertEquals(strings.get(key),plain(hit.ink()),locale);
+                last = hit;
+            }
+        } finally {
+            Language.inject(previous);
+        }
+    }
+
     @Test void exactLargeNumbersUseOneHonestMantissaOrOnlyEllipsis() {
         var f = font(false);
         for (String value : new String[]{"9223372036854775807", "-9223372036854775808", "98765432101234567890123456789"}) {
@@ -81,6 +113,8 @@ class TerminalTypographyTest {
         var thin = type.fit(f,Component.literal("11.11%"),80,9,FIGURE);
         var wide = type.fit(f,Component.literal("88.88%"),80,9,FIGURE);
         assertEquals(wide.width(),thin.width());
+        assertEquals(thin.width(),type.width(f,Component.literal("11.11%"),9,FIGURE));
+        assertEquals(wide.width(),type.width(f,Component.literal("88.88%"),9,FIGURE));
         assertEquals(wide.cells().get(2).x(),thin.cells().get(2).x());
         assertEquals(wide.cells().get(5).x(),thin.cells().get(5).x());
         assertNull(type.fit(font(false),Component.literal("11.11%"),80,9,FIGURE).cells());

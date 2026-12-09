@@ -129,10 +129,13 @@ public final class TerminalTypography {
     }
 
     private int measured(Font font, Component styled, String numeric) {
-        float width = font.getSplitter().stringWidth(styled);
-        if (numeric != null && proportional) for (int i = 0; i < numeric.length(); i++) {
-            int d = numeric.charAt(i) - '0';
-            if (d >= 0 && d < 10) width += cell - digitWidths[d];
+        if (numeric == null || !proportional) return (int)Math.ceil(font.getSplitter().stringWidth(styled));
+        // This path draws separate cells; don't mix their advances with pair kerning for a full run.
+        float width = 0;
+        for (int i = 0; i < numeric.length(); i++) {
+            char c = numeric.charAt(i);
+            int d = c - '0';
+            width += d >= 0 && d < 10 ? cell : font.getSplitter().stringWidth(face(Component.literal(String.valueOf(c)), Role.FIGURE));
         }
         return (int)Math.ceil(width);
     }
@@ -191,7 +194,7 @@ public final class TerminalTypography {
 
     public int width(Font font, Component source, int em, Role role) {
         bind(font);
-        return (int)Math.ceil(font.getSplitter().stringWidth(face(source, role)) * em / nativeEm(role));
+        return (int)Math.ceil(cachedLine(font, source, role, Integer.MAX_VALUE).width * (double)em / nativeEm(role));
     }
 
     private int sourceWidth(int width, int em, Role role) {
@@ -200,7 +203,11 @@ public final class TerminalTypography {
 
     Line fit(Font font, Component source, int width, int em, Role role) {
         bind(font);
-        var key = new Key(source, role, sourceWidth(width, em, role));
+        return cachedLine(font, source, role, sourceWidth(width, em, role));
+    }
+
+    private Line cachedLine(Font font, Component source, Role role, int room) {
+        var key = new Key(source, role, room);
         return lines.computeIfAbsent(key, k -> prepare(font, k));
     }
 
