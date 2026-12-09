@@ -58,6 +58,8 @@ public final class TerminalTypography {
     private int generation = -1;
     private static final ResourceLocation PING_FANG = new ResourceLocation("sh_better_ui", "system_pingfang");
     private static final ResourceLocation PING_FANG_DEFINITION = new ResourceLocation("sh_better_ui", "font/system_pingfang.json");
+    // A font explicitly imported/activated by the player through SHBUI owns its normal/semibold aliases.
+    private static final ResourceLocation IMPORTED_UI_FONT = new ResourceLocation("sh_better_ui", "font/user_ui.ttf");
     private static boolean hasLocalPingFang;
     private static int faceGeneration;
     private float[] digitWidths;
@@ -66,7 +68,7 @@ public final class TerminalTypography {
 
     /** The existing terminal atlas reload hook invalidates font metrics, even for same-language resource reloads. */
     static void reloaded(ResourceManager resources) {
-        reloaded(resources.getResource(PING_FANG_DEFINITION).isPresent());
+        reloaded(resources.getResource(PING_FANG_DEFINITION).isPresent() && resources.getResource(IMPORTED_UI_FONT).isEmpty());
     }
     static void reloaded(boolean localPingFang) {
         hasLocalPingFang = localPingFang;
