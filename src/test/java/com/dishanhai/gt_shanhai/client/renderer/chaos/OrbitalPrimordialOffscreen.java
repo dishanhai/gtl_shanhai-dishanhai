@@ -87,7 +87,7 @@ final class OrbitalPrimordialOffscreen {
                     System.out.println("LENS CONTROL " + camera.name() + " " + changed + " pixels with channel delta >= 3");
                     if (chart) foreground(shader, frame, core, scene, steps, pixels);
                 }
-                if (camera.name().equals("front") || camera.name().equals("jets")) {
+                if (camera.name().equals("front") || camera.name().equals("near") || camera.name().equals("jets")) {
                     motion(output.resolve(camera.name() + "-motion"), shader, frame, core, scene, steps, pixels);
                 }
                 if (captureRelease && camera.name().equals("front")) {

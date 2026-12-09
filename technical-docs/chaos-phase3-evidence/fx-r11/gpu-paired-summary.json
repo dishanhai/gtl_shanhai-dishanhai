@@ -1,0 +1,55 @@
+{
+  "mode": "one GL context, alternated ABBA and BAAB, 8 warmup blocks and 64 measured blocks per camera",
+  "scope": "production white-hole whole_pass GL_TIME_ELAPSED, not application frame rate",
+  "visible_forge_running": false,
+  "hardware": "NVIDIA GeForce RTX 4060 Laptop GPU, 3.3.0 NVIDIA 621.24",
+  "sample_gpus": 128,
+  "views": {
+    "front": {
+      "r1": {
+        "n": 128,
+        "p50_ms": 0.140288,
+        "p95_ms": 0.15426559999999997,
+        "p99_ms": 0.16049152
+      },
+      "r11": {
+        "n": 128,
+        "p50_ms": 0.140288,
+        "p95_ms": 0.1559552,
+        "p99_ms": 0.162816
+      }
+    },
+    "near": {
+      "r1": {
+        "n": 128,
+        "p50_ms": 0.247808,
+        "p95_ms": 0.25564159999999997,
+        "p99_ms": 0.25954304
+      },
+      "r11": {
+        "n": 128,
+        "p50_ms": 0.24575999999999998,
+        "p95_ms": 0.25190399999999996,
+        "p99_ms": 0.25544704
+      }
+    },
+    "horizon": {
+      "r1": {
+        "n": 128,
+        "p50_ms": 0.35942399999999997,
+        "p95_ms": 0.36352,
+        "p99_ms": 0.36603904
+      },
+      "r11": {
+        "n": 128,
+        "p50_ms": 0.35020799999999996,
+        "p95_ms": 0.354304,
+        "p99_ms": 0.355328
+      }
+    }
+  },
+  "bit_exact_dec9_ordinary_chat_reference": [
+    "near-r1.png",
+    "near-r11.png"
+  ]
+}

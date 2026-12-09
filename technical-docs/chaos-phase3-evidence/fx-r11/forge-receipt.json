@@ -1,0 +1,1136 @@
+{
+  "forge-r1": {
+    "installed_jar_sha256": "4cb21ad155ca2c0838ec161ad88426b099566f786e3b8215e6bfb931ccf349fa",
+    "fixture": {
+      "resolution": [
+        1440,
+        900
+      ],
+      "program_exit": 0,
+      "freeze_cosmos": true,
+      "shdt_stride": 4,
+      "composition": {
+        "ldr_verified": true,
+        "enhanced_requested": true,
+        "enhanced_verified": true
+      },
+      "accepted": 116.0,
+      "completed_after": 59.0
+    },
+    "captures": {
+      "universe-front-day": {
+        "camera": [
+          5135.5,
+          140.61999988555908,
+          4124.5
+        ],
+        "yaw": 151.821,
+        "pitch": 21.668,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": false,
+        "bloom": false,
+        "reduced_motion": true,
+        "world_time": 6000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "055aacd3661e394b7438cc51bf6a8c1b38ba46f85fee81c431fbe4df1f6cbf0d",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 3.0
+        },
+        "app_frame_start": {
+          "samples": 42,
+          "mean_ms": 75.16854761904763,
+          "p50_ms": 8.4491,
+          "p95_ms": 693.6892,
+          "p99_ms": 719.2249,
+          "mean_fps": 13.303436499371728,
+          "slowest_one_percent_ms": 719.2249,
+          "one_percent_low_fps": 1.3903856776927495
+        },
+        "window_seconds": 3.1392848,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 11,
+            "mean_ms": 0.2352407272727273,
+            "p50_ms": 0.16896,
+            "p95_ms": 0.841728,
+            "p99_ms": 0.841728
+          },
+          "PrimordialLens": {
+            "samples": 11,
+            "mean_ms": 0.019362909090909094,
+            "p50_ms": 0.019456,
+            "p95_ms": 0.022528,
+            "p99_ms": 0.022528
+          },
+          "PrimordialGasIntegral": {
+            "samples": 11,
+            "mean_ms": 0.14885236363636364,
+            "p50_ms": 0.086016,
+            "p95_ms": 0.7424,
+            "p99_ms": 0.7424
+          },
+          "PrimordialGasResolve": {
+            "samples": 11,
+            "mean_ms": 0.06413963636363636,
+            "p50_ms": 0.062464,
+            "p95_ms": 0.077824,
+            "p99_ms": 0.077824
+          }
+        }
+      },
+      "universe-front-night": {
+        "camera": [
+          5135.5,
+          140.61999988555908,
+          4124.5
+        ],
+        "yaw": 151.821,
+        "pitch": 21.668,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": false,
+        "bloom": false,
+        "reduced_motion": true,
+        "world_time": 18000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "717e763c0eeb584a990fad3f7e84efba25d09079670d8fba160d64e13d95331a",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 9.0
+        },
+        "app_frame_start": {
+          "samples": 35,
+          "mean_ms": 85.88997714285713,
+          "p50_ms": 8.4236,
+          "p95_ms": 709.1678,
+          "p99_ms": 714.4498,
+          "mean_fps": 11.642802027257996,
+          "slowest_one_percent_ms": 714.4498,
+          "one_percent_low_fps": 1.399678465862822
+        },
+        "window_seconds": 3.0036746,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 9,
+            "mean_ms": 0.14609066666666667,
+            "p50_ms": 0.141312,
+            "p95_ms": 0.187392,
+            "p99_ms": 0.187392
+          },
+          "PrimordialLens": {
+            "samples": 9,
+            "mean_ms": 0.01683911111111111,
+            "p50_ms": 0.016384,
+            "p95_ms": 0.021504,
+            "p99_ms": 0.021504
+          },
+          "PrimordialGasIntegral": {
+            "samples": 9,
+            "mean_ms": 0.074752,
+            "p50_ms": 0.072704,
+            "p95_ms": 0.09728,
+            "p99_ms": 0.09728
+          },
+          "PrimordialGasResolve": {
+            "samples": 9,
+            "mean_ms": 0.05233777777777778,
+            "p50_ms": 0.0512,
+            "p95_ms": 0.06656,
+            "p99_ms": 0.06656
+          }
+        }
+      },
+      "universe-side": {
+        "camera": [
+          5091.5,
+          138.49999988555908,
+          4120.5
+        ],
+        "yaw": -129.61,
+        "pitch": 14.88,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": false,
+        "bloom": false,
+        "reduced_motion": true,
+        "world_time": 6000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "4966f2179851c583f1b14a1daafc7536cada2e6eabfe18a5d92b23d018dc5710",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 16.0
+        },
+        "app_frame_start": {
+          "samples": 57,
+          "mean_ms": 45.09378070175438,
+          "p50_ms": 8.3813,
+          "p95_ms": 682.9767,
+          "p99_ms": 732.2253,
+          "mean_fps": 22.176007077647736,
+          "slowest_one_percent_ms": 732.2253,
+          "one_percent_low_fps": 1.3656998740688147
+        },
+        "window_seconds": 2.5710172,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 14,
+            "mean_ms": 0.266752,
+            "p50_ms": 0.1536,
+            "p95_ms": 1.164288,
+            "p99_ms": 1.164288
+          },
+          "PrimordialLens": {
+            "samples": 14,
+            "mean_ms": 0.016896,
+            "p50_ms": 0.017408,
+            "p95_ms": 0.019456,
+            "p99_ms": 0.019456
+          },
+          "PrimordialGasIntegral": {
+            "samples": 14,
+            "mean_ms": 0.08623542857142856,
+            "p50_ms": 0.089088,
+            "p95_ms": 0.113664,
+            "p99_ms": 0.113664
+          },
+          "PrimordialGasResolve": {
+            "samples": 14,
+            "mean_ms": 0.160768,
+            "p50_ms": 0.043008,
+            "p95_ms": 1.027072,
+            "p99_ms": 1.027072
+          }
+        }
+      },
+      "universe-near": {
+        "camera": [
+          5130.5,
+          133.61999988555908,
+          4118.5
+        ],
+        "yaw": 155.556,
+        "pitch": 10.7,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": false,
+        "bloom": false,
+        "reduced_motion": true,
+        "world_time": 6000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "50e6d05164c105ec8d57930ac4e89cf9affa8154d9f86fc84ea57aed811458c0",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 26.0
+        },
+        "app_frame_start": {
+          "samples": 88,
+          "mean_ms": 31.090332954545456,
+          "p50_ms": 8.3604,
+          "p95_ms": 30.4573,
+          "p99_ms": 673.2666,
+          "mean_fps": 32.16433871782638,
+          "slowest_one_percent_ms": 673.2666,
+          "one_percent_low_fps": 1.485295720892734
+        },
+        "window_seconds": 2.7387898,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 22,
+            "mean_ms": 0.4151854545454546,
+            "p50_ms": 0.251904,
+            "p95_ms": 0.862208,
+            "p99_ms": 0.937984
+          },
+          "PrimordialLens": {
+            "samples": 22,
+            "mean_ms": 0.03002181818181818,
+            "p50_ms": 0.028672,
+            "p95_ms": 0.032768,
+            "p99_ms": 0.033792
+          },
+          "PrimordialGasIntegral": {
+            "samples": 22,
+            "mean_ms": 0.1651898181818182,
+            "p50_ms": 0.147456,
+            "p95_ms": 0.161792,
+            "p99_ms": 0.514048
+          },
+          "PrimordialGasResolve": {
+            "samples": 22,
+            "mean_ms": 0.21722763636363637,
+            "p50_ms": 0.069632,
+            "p95_ms": 0.672768,
+            "p99_ms": 0.756736
+          }
+        }
+      },
+      "universe-interior": {
+        "camera": [
+          5127.5,
+          132.61999988555908,
+          4101.5
+        ],
+        "yaw": 125.538,
+        "pitch": 28.239,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": false,
+        "bloom": false,
+        "reduced_motion": true,
+        "world_time": 6000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "c499f4da23befa0960e432833d9e06dd34266e9201d9b0a3cd8410f8c886414c",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 36.0
+        },
+        "app_frame_start": {
+          "samples": 81,
+          "mean_ms": 36.57877283950617,
+          "p50_ms": 10.0304,
+          "p95_ms": 18.4934,
+          "p99_ms": 763.8522,
+          "mean_fps": 27.33825993528055,
+          "slowest_one_percent_ms": 763.8522,
+          "one_percent_low_fps": 1.3091537865571377
+        },
+        "window_seconds": 2.9641403,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 20,
+            "mean_ms": 1.0084352,
+            "p50_ms": 0.780288,
+            "p95_ms": 1.897472,
+            "p99_ms": 1.906688
+          },
+          "PrimordialLens": {
+            "samples": 20,
+            "mean_ms": 0.1121792,
+            "p50_ms": 0.089088,
+            "p95_ms": 0.1024,
+            "p99_ms": 0.543744
+          },
+          "PrimordialGasIntegral": {
+            "samples": 20,
+            "mean_ms": 0.6889472000000001,
+            "p50_ms": 0.4864,
+            "p95_ms": 1.599488,
+            "p99_ms": 1.599488
+          },
+          "PrimordialGasResolve": {
+            "samples": 20,
+            "mean_ms": 0.2044416,
+            "p50_ms": 0.201728,
+            "p95_ms": 0.210944,
+            "p99_ms": 0.22016
+          }
+        }
+      },
+      "universe-front-day-enhanced": {
+        "camera": [
+          5135.5,
+          140.61999988555908,
+          4124.5
+        ],
+        "yaw": 151.821,
+        "pitch": 21.668,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": true,
+        "bloom": true,
+        "reduced_motion": true,
+        "world_time": 6000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "ce1088f71dda07a6ac3a1788b790efb00af9e793435c0a481819e98d64b75e8c",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 47.0
+        },
+        "app_frame_start": {
+          "samples": 223,
+          "mean_ms": 11.209704932735427,
+          "p50_ms": 8.3605,
+          "p95_ms": 10.3196,
+          "p99_ms": 10.991,
+          "mean_fps": 89.20841413762145,
+          "slowest_one_percent_ms": 216.9846,
+          "one_percent_low_fps": 4.60862199437195
+        },
+        "window_seconds": 2.5002272,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 56,
+            "mean_ms": 0.168576,
+            "p50_ms": 0.142336,
+            "p95_ms": 0.151552,
+            "p99_ms": 1.08032
+          },
+          "PrimordialLens": {
+            "samples": 56,
+            "mean_ms": 0.016201142857142855,
+            "p50_ms": 0.01536,
+            "p95_ms": 0.018432,
+            "p99_ms": 0.018432
+          },
+          "PrimordialGasIntegral": {
+            "samples": 56,
+            "mean_ms": 0.09929142857142857,
+            "p50_ms": 0.072704,
+            "p95_ms": 0.077824,
+            "p99_ms": 1.00352
+          },
+          "PrimordialGasResolve": {
+            "samples": 56,
+            "mean_ms": 0.050523428571428566,
+            "p50_ms": 0.050176,
+            "p95_ms": 0.053248,
+            "p99_ms": 0.057344
+          }
+        }
+      },
+      "universe-front-night-enhanced": {
+        "camera": [
+          5135.5,
+          140.61999988555908,
+          4124.5
+        ],
+        "yaw": 151.821,
+        "pitch": 21.668,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": true,
+        "bloom": true,
+        "reduced_motion": true,
+        "world_time": 18000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "7eaf933575b5d55048988d6545b2b6c22bf396d6d4564e51bb0efb9e7750704e",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 56.0
+        },
+        "app_frame_start": {
+          "samples": 229,
+          "mean_ms": 11.138898689956331,
+          "p50_ms": 8.3581,
+          "p95_ms": 10.625,
+          "p99_ms": 11.4014,
+          "mean_fps": 89.77548210413973,
+          "slowest_one_percent_ms": 218.23653333333334,
+          "one_percent_low_fps": 4.582184223356432
+        },
+        "window_seconds": 2.5549232,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 57,
+            "mean_ms": 0.15284547368421053,
+            "p50_ms": 0.13824,
+            "p95_ms": 0.14848,
+            "p99_ms": 0.922624
+          },
+          "PrimordialLens": {
+            "samples": 57,
+            "mean_ms": 0.015593543859649122,
+            "p50_ms": 0.01536,
+            "p95_ms": 0.018432,
+            "p99_ms": 0.018432
+          },
+          "PrimordialGasIntegral": {
+            "samples": 57,
+            "mean_ms": 0.08463270175438596,
+            "p50_ms": 0.070656,
+            "p95_ms": 0.0768,
+            "p99_ms": 0.846848
+          },
+          "PrimordialGasResolve": {
+            "samples": 57,
+            "mean_ms": 0.050014315789473685,
+            "p50_ms": 0.050176,
+            "p95_ms": 0.052224,
+            "p99_ms": 0.05632
+          }
+        }
+      }
+    }
+  },
+  "forge-r11": {
+    "installed_jar_sha256": "b97f47f3b40a42247ce8d935a69dc9dc6272f9e315de9a4c4e97fb7456e5bcfd",
+    "fixture": {
+      "resolution": [
+        1440,
+        900
+      ],
+      "program_exit": 0,
+      "freeze_cosmos": true,
+      "shdt_stride": 4,
+      "composition": {
+        "ldr_verified": true,
+        "enhanced_requested": true,
+        "enhanced_verified": true
+      },
+      "accepted": 123.0,
+      "completed_after": 64.0
+    },
+    "captures": {
+      "universe-front-day": {
+        "camera": [
+          5135.5,
+          140.61999988555908,
+          4124.5
+        ],
+        "yaw": 151.821,
+        "pitch": 21.668,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": false,
+        "bloom": false,
+        "reduced_motion": true,
+        "world_time": 6000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "687c018c2db86aa7c23600b79cd8bfaf2fcf9c7956aa44bb868324fbe8bbad42",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 7.0
+        },
+        "app_frame_start": {
+          "samples": 56,
+          "mean_ms": 49.069475000000004,
+          "p50_ms": 8.362,
+          "p95_ms": 576.0681,
+          "p99_ms": 587.3038,
+          "mean_fps": 20.379268374075735,
+          "slowest_one_percent_ms": 587.3038,
+          "one_percent_low_fps": 1.7026962876793919
+        },
+        "window_seconds": 2.7440025,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 14,
+            "mean_ms": 0.16010971428571427,
+            "p50_ms": 0.14336,
+            "p95_ms": 0.3072,
+            "p99_ms": 0.3072
+          },
+          "PrimordialLens": {
+            "samples": 14,
+            "mean_ms": 0.016091428571428572,
+            "p50_ms": 0.01536,
+            "p95_ms": 0.018432,
+            "p99_ms": 0.018432
+          },
+          "PrimordialGasIntegral": {
+            "samples": 14,
+            "mean_ms": 0.0871862857142857,
+            "p50_ms": 0.073728,
+            "p95_ms": 0.23552,
+            "p99_ms": 0.23552
+          },
+          "PrimordialGasResolve": {
+            "samples": 14,
+            "mean_ms": 0.05390628571428572,
+            "p50_ms": 0.052224,
+            "p95_ms": 0.059392,
+            "p99_ms": 0.059392
+          }
+        }
+      },
+      "universe-front-night": {
+        "camera": [
+          5135.5,
+          140.61999988555908,
+          4124.5
+        ],
+        "yaw": 151.821,
+        "pitch": 21.668,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": false,
+        "bloom": false,
+        "reduced_motion": true,
+        "world_time": 18000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "5bd7b3e1c2096a3f3dc4ac50d68daa830c55b3c27630c6a865777edf9f39d9d5",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 17.0
+        },
+        "app_frame_start": {
+          "samples": 131,
+          "mean_ms": 20.72193282442748,
+          "p50_ms": 8.3662,
+          "p95_ms": 10.2512,
+          "p99_ms": 552.0497,
+          "mean_fps": 48.25804660563215,
+          "slowest_one_percent_ms": 556.1205,
+          "one_percent_low_fps": 1.7981714394632098
+        },
+        "window_seconds": 2.7096917,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 33,
+            "mean_ms": 0.15198642424242426,
+            "p50_ms": 0.141312,
+            "p95_ms": 0.154624,
+            "p99_ms": 0.477184
+          },
+          "PrimordialLens": {
+            "samples": 33,
+            "mean_ms": 0.01504969696969697,
+            "p50_ms": 0.01536,
+            "p95_ms": 0.016384,
+            "p99_ms": 0.016384
+          },
+          "PrimordialGasIntegral": {
+            "samples": 33,
+            "mean_ms": 0.08306812121212122,
+            "p50_ms": 0.072704,
+            "p95_ms": 0.082944,
+            "p99_ms": 0.40448
+          },
+          "PrimordialGasResolve": {
+            "samples": 33,
+            "mean_ms": 0.0512310303030303,
+            "p50_ms": 0.0512,
+            "p95_ms": 0.054272,
+            "p99_ms": 0.054272
+          }
+        }
+      },
+      "universe-side": {
+        "camera": [
+          5091.5,
+          138.49999988555908,
+          4120.5
+        ],
+        "yaw": -129.61,
+        "pitch": 14.88,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": false,
+        "bloom": false,
+        "reduced_motion": true,
+        "world_time": 6000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "eca5ef13c7c60251400697c2a317fa98153e0ead55c6951dba966cbfb463a91c",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 24.0
+        },
+        "app_frame_start": {
+          "samples": 112,
+          "mean_ms": 18.17203392857143,
+          "p50_ms": 8.3598,
+          "p95_ms": 10.302,
+          "p99_ms": 537.3717,
+          "mean_fps": 55.02961330199396,
+          "slowest_one_percent_ms": 559.5069000000001,
+          "one_percent_low_fps": 1.7872880566799083
+        },
+        "window_seconds": 2.5814013,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 28,
+            "mean_ms": 0.11282285714285714,
+            "p50_ms": 0.111616,
+            "p95_ms": 0.119808,
+            "p99_ms": 0.121856
+          },
+          "PrimordialLens": {
+            "samples": 28,
+            "mean_ms": 0.0128,
+            "p50_ms": 0.012288,
+            "p95_ms": 0.013312,
+            "p99_ms": 0.013312
+          },
+          "PrimordialGasIntegral": {
+            "samples": 28,
+            "mean_ms": 0.06432914285714285,
+            "p50_ms": 0.063488,
+            "p95_ms": 0.07168,
+            "p99_ms": 0.07168
+          },
+          "PrimordialGasResolve": {
+            "samples": 28,
+            "mean_ms": 0.03328,
+            "p50_ms": 0.033792,
+            "p95_ms": 0.034816,
+            "p99_ms": 0.034816
+          }
+        }
+      },
+      "universe-near": {
+        "camera": [
+          5130.5,
+          133.61999988555908,
+          4118.5
+        ],
+        "yaw": 155.556,
+        "pitch": 10.7,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": false,
+        "bloom": false,
+        "reduced_motion": true,
+        "world_time": 6000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "8e9cfd3448385646c05f9f6914d2caebb903f872c7a6175a49fc9bfa75b07145",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 34.0
+        },
+        "app_frame_start": {
+          "samples": 168,
+          "mean_ms": 14.876280952380952,
+          "p50_ms": 8.3932,
+          "p95_ms": 10.1917,
+          "p99_ms": 544.1793,
+          "mean_fps": 67.22110204835502,
+          "slowest_one_percent_ms": 551.36825,
+          "one_percent_low_fps": 1.8136699021026328
+        },
+        "window_seconds": 2.4991615,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 42,
+            "mean_ms": 0.311296,
+            "p50_ms": 0.25088,
+            "p95_ms": 0.623616,
+            "p99_ms": 0.62464
+          },
+          "PrimordialLens": {
+            "samples": 42,
+            "mean_ms": 0.028330666666666667,
+            "p50_ms": 0.027648,
+            "p95_ms": 0.03072,
+            "p99_ms": 0.033792
+          },
+          "PrimordialGasIntegral": {
+            "samples": 42,
+            "mean_ms": 0.17542095238095237,
+            "p50_ms": 0.149504,
+            "p95_ms": 0.507904,
+            "p99_ms": 0.521216
+          },
+          "PrimordialGasResolve": {
+            "samples": 42,
+            "mean_ms": 0.10522819047619049,
+            "p50_ms": 0.069632,
+            "p95_ms": 0.436224,
+            "p99_ms": 0.44544
+          }
+        }
+      },
+      "universe-interior": {
+        "camera": [
+          5127.5,
+          132.61999988555908,
+          4101.5
+        ],
+        "yaw": 125.538,
+        "pitch": 28.239,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": false,
+        "bloom": false,
+        "reduced_motion": true,
+        "world_time": 6000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "29951ea8617a87cec28e25b3ef4d270cd702bcfb65716c1f2da8ff32b9ba1bcf",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 43.0
+        },
+        "app_frame_start": {
+          "samples": 157,
+          "mean_ms": 19.043206369426752,
+          "p50_ms": 8.3625,
+          "p95_ms": 10.4324,
+          "p99_ms": 553.5425,
+          "mean_fps": 52.51216526254042,
+          "slowest_one_percent_ms": 559.07245,
+          "one_percent_low_fps": 1.7886769416021127
+        },
+        "window_seconds": 2.9956104,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 39,
+            "mean_ms": 0.7668447179487179,
+            "p50_ms": 0.765952,
+            "p95_ms": 0.774144,
+            "p99_ms": 0.777216
+          },
+          "PrimordialLens": {
+            "samples": 39,
+            "mean_ms": 0.08646235897435897,
+            "p50_ms": 0.086016,
+            "p95_ms": 0.093184,
+            "p99_ms": 0.09728
+          },
+          "PrimordialGasIntegral": {
+            "samples": 39,
+            "mean_ms": 0.4751622564102564,
+            "p50_ms": 0.475136,
+            "p95_ms": 0.479232,
+            "p99_ms": 0.480256
+          },
+          "PrimordialGasResolve": {
+            "samples": 39,
+            "mean_ms": 0.20259446153846153,
+            "p50_ms": 0.202752,
+            "p95_ms": 0.203776,
+            "p99_ms": 0.207872
+          }
+        }
+      },
+      "universe-front-day-enhanced": {
+        "camera": [
+          5135.5,
+          140.61999988555908,
+          4124.5
+        ],
+        "yaw": 151.821,
+        "pitch": 21.668,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": true,
+        "bloom": true,
+        "reduced_motion": true,
+        "world_time": 6000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "8fc95f2cf9de1499a6c9f89960ae722a4ee65ac055b608641dfeca3514a8e976",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 53.0
+        },
+        "app_frame_start": {
+          "samples": 236,
+          "mean_ms": 10.783643644067796,
+          "p50_ms": 8.3964,
+          "p95_ms": 10.089,
+          "p99_ms": 10.9293,
+          "mean_fps": 92.73303467795056,
+          "slowest_one_percent_ms": 194.1394,
+          "one_percent_low_fps": 5.1509379342884545
+        },
+        "window_seconds": 2.5449812,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 59,
+            "mean_ms": 0.17352461016949153,
+            "p50_ms": 0.13824,
+            "p95_ms": 0.502784,
+            "p99_ms": 0.510976
+          },
+          "PrimordialLens": {
+            "samples": 59,
+            "mean_ms": 0.014978169491525424,
+            "p50_ms": 0.01536,
+            "p95_ms": 0.01536,
+            "p99_ms": 0.01536
+          },
+          "PrimordialGasIntegral": {
+            "samples": 59,
+            "mean_ms": 0.07062128813559322,
+            "p50_ms": 0.069632,
+            "p95_ms": 0.078848,
+            "p99_ms": 0.079872
+          },
+          "PrimordialGasResolve": {
+            "samples": 59,
+            "mean_ms": 0.08553003389830509,
+            "p50_ms": 0.0512,
+            "p95_ms": 0.411648,
+            "p99_ms": 0.423936
+          }
+        }
+      },
+      "universe-front-night-enhanced": {
+        "camera": [
+          5135.5,
+          140.61999988555908,
+          4124.5
+        ],
+        "yaw": 151.821,
+        "pitch": 21.668,
+        "width": 1440.0,
+        "height": 900.0,
+        "fov": 70.0,
+        "gui_scale": 2.0,
+        "graphics": "fancy",
+        "quality": "MEDIUM",
+        "hdr": true,
+        "bloom": true,
+        "reduced_motion": true,
+        "world_time": 18000.0,
+        "gamma": 1.0,
+        "shader_pack": {
+          "active": false,
+          "enabled": false,
+          "probe_failed": false
+        },
+        "png_sha256": "4e872009ea024131689ea872c64cb5e043f7ddf2e489ec168d39765f9b58a4f5",
+        "telemetry": {
+          "seed": "-9049056397827770569",
+          "state": "limit",
+          "formed": true,
+          "computing": true,
+          "energized": true,
+          "stage": 8.0,
+          "load": 100.0,
+          "throughput": 1.0,
+          "completed": 62.0
+        },
+        "app_frame_start": {
+          "samples": 231,
+          "mean_ms": 10.835942424242424,
+          "p50_ms": 8.3788,
+          "p95_ms": 10.0685,
+          "p99_ms": 10.594,
+          "mean_fps": 92.2854663534181,
+          "slowest_one_percent_ms": 193.4968,
+          "one_percent_low_fps": 5.168044122693502
+        },
+        "window_seconds": 2.5034789,
+        "gpu": {
+          "PrimordialWhiteHole": {
+            "samples": 58,
+            "mean_ms": 0.1704783448275862,
+            "p50_ms": 0.139264,
+            "p95_ms": 0.499712,
+            "p99_ms": 0.500736
+          },
+          "PrimordialLens": {
+            "samples": 58,
+            "mean_ms": 0.014971586206896552,
+            "p50_ms": 0.014336,
+            "p95_ms": 0.01536,
+            "p99_ms": 0.02048
+          },
+          "PrimordialGasIntegral": {
+            "samples": 58,
+            "mean_ms": 0.07764744827586206,
+            "p50_ms": 0.07168,
+            "p95_ms": 0.077824,
+            "p99_ms": 0.427008
+          },
+          "PrimordialGasResolve": {
+            "samples": 58,
+            "mean_ms": 0.07510510344827587,
+            "p50_ms": 0.050176,
+            "p95_ms": 0.406528,
+            "p99_ms": 0.412672
+          }
+        }
+      }
+    }
+  }
+}
