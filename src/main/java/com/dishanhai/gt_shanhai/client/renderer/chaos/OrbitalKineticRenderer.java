@@ -268,6 +268,12 @@ final class OrbitalKineticRenderer {
         try(var p=StarLifterProfile.begin("Chaos.Kinetic.SweptBounds",false)){
             for(int i=0;i<nodes.size();i++){
                 var n=nodes.get(i);
+                // The old opaque proxies would redraw the removed shell with both shell masks zero.
+                // Keep the registered inner-node blocks and shared ring animation in Rift Hall.
+                if (receipt.rift() && !n.kind.equals("ring")) {
+                    frame.groups[i] = -1;
+                    continue;
+                }
                 double extent=Math.max(n.bounds.getXsize(),Math.max(n.bounds.getYsize(),n.bounds.getZsize()));
                 // Project the size of an armor segment. A 176-block ring still fills the screen
                 // after the individual servers and coupling teeth have shrunk to a few pixels.
