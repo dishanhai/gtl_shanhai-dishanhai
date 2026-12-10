@@ -32,7 +32,7 @@ import java.util.List;
  */
 public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineModuleBase {
 
-    private static final long EU_PER_THEORETICAL_PARALLEL = 1048576L;
+    private static final int EU_EXPONENT_BONUS = 20;
     private static final long ZERO_POINT_RECIPE_DURATION = 200L;
     private static final ResourceLocation PROGRAMMED_CIRCUIT_ID =
             new ResourceLocation("gtceu", "programmed_circuit");
@@ -91,13 +91,13 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
         var directCircuit = circuitSlot.storage.getStackInSlot(0);
         if (isProgrammedCircuit(directCircuit)) {
             int directNumber = IntCircuitBehaviour.getCircuitConfiguration(directCircuit);
-            if (directNumber > 0) {
+            if (OmegaArmatureCircuit.isSupported(directNumber)) {
                 circuitNumber = directNumber;
                 circuitFound = true;
                 return;
             }
         }
-        for (int i = 20; i >= 1; i--) {
+        for (int i = OmegaArmatureCircuit.MAX_CIRCUIT; i >= 1; i--) {
             try {
                 if (MachineIO.notConsumableCircuit(this, i)) {
                     circuitNumber = i;
@@ -221,7 +221,7 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
     @Override
     public boolean onWorking() {
         boolean working = super.onWorking();
-        if (!working || !circuitFound) return working;
+        if (!working || !permitsGeneration()) return working;
         long workingTick = getOffsetTimer();
         if (lastThreadGenerationTick == workingTick) return working;
         lastThreadGenerationTick = workingTick;
@@ -245,7 +245,7 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
 
     /** 当前电路号（由 StartupUpdate 从编程电路自动读取） */
     public int getCircuitNumber() {
-        return circuitNumber;
+        return effectiveCircuit();
     }
 
     public boolean hasTargetWirelessGrid() {
@@ -254,13 +254,16 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
     }
 
     public boolean canStartGeneratingRecipe() {
-        // 编程电路决定并行；无电路时，暗能量倍增器可作为 1 号电路兜底
-        boolean circuitOrFallback = circuitFound || hasDarkEnergyMultiplierMounted();
-        // 高于 5 号电路必须先在 UI 点击 YES 接受风险；未确认或已拒绝一律阻止运行
-        if (circuitNumber > 5 && riskDecision != RISK_ACCEPTED) {
-            return false;
-        }
-        return isFormed() && hasProxies() && canModuleWork() && circuitOrFallback;
+        return isFormed() && hasProxies() && canModuleWork() && permitsGeneration();
+    }
+
+    private int effectiveCircuit() {
+        return OmegaArmatureCircuit.resolve(circuitNumber, hasDarkEnergyMultiplierMounted());
+    }
+
+    private boolean permitsGeneration() {
+        int circuit = effectiveCircuit();
+        return circuit > 0 && (circuit <= 5 || riskDecision == RISK_ACCEPTED);
     }
 
     /** 理论并行值（BigInteger），按电路号缓存——高电路号下每次构造都是数百万字节的分配。 */
@@ -270,16 +273,16 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
     }
 
     private void refreshCachedEuIfCircuitChanged() {
-        int circuit = circuitNumber;
+        int circuit = effectiveCircuit();
         if (circuit == cachedEuCircuitNumber) return;
         if (circuit <= 0) {
             cachedTheoreticalParallel = BigInteger.ZERO;
             cachedGeneratedEuPerTick = BigInteger.ZERO;
         } else {
-            int exponent = 128 * (1 << (circuit - 1));
+            int exponent = OmegaArmatureCircuit.exponent(circuit);
             cachedTheoreticalParallel = BigInteger.ONE.shiftLeft(exponent);
             cachedGeneratedEuPerTick =
-                    cachedTheoreticalParallel.multiply(BigInteger.valueOf(EU_PER_THEORETICAL_PARALLEL));
+                    BigInteger.ONE.shiftLeft(exponent + EU_EXPONENT_BONUS);
         }
         cachedEuCircuitNumber = circuit;
     }
@@ -296,7 +299,7 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
     /** 当前电路号对应发电量的真实十进制位数（>5 号警告用，此前固定写"几万亿位"是夸大的错误文案，
      *  实测 20 号电路（扫描上限）也只有约 3.2 亿位，远达不到万亿量级）。 */
     private long getCurrentCircuitDigitCount() {
-        return decimalDigitsOfPowerOfTwo(128 * (1 << (circuitNumber - 1)));
+        return decimalDigitsOfPowerOfTwo(OmegaArmatureCircuit.exponent(effectiveCircuit()) + EU_EXPONENT_BONUS);
     }
 
     public BigInteger getGeneratedEuPerTick() {
@@ -310,17 +313,10 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
 
     @Override
     public int getMaxParallel() {
-        if (!circuitFound) {
-            // 无编程电路：暗能量倍增器兜底 → 按 1 号电路计算
-            return hasDarkEnergyMultiplierMounted() ? 1 : 0;
-        }
-        return getCircuitParallel();
-    }
-
-    private int getCircuitParallel() {
-        if (circuitNumber <= 0) return 0;
-        if (circuitNumber >= 16) return Integer.MAX_VALUE;
-        return 1 << (circuitNumber - 1);
+        int circuit = effectiveCircuit();
+        if (circuit == 0) return 0;
+        if (circuit >= 16) return Integer.MAX_VALUE;
+        return 1 << (circuit - 1);
     }
 
     @Override
