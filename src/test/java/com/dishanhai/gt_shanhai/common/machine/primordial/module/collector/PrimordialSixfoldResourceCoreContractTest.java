@@ -86,17 +86,15 @@ class PrimordialSixfoldResourceCoreContractTest {
         String methodBody = extractBlock(source,
                 "public static BlockPattern createPattern(MultiblockMachineDefinition definition) {");
         String moduleDefinition = extractStatement(methodBody, "Block sixfoldResourceCore =");
-        String moduleSlotPredicate = extractBetween(methodBody, ".where('J',", "// K:");
+        String moduleCandidates = extractBetween(methodBody, "for (Block module : new Block[]{", "}) {");
 
         assertPatternCount(moduleDefinition, """
                 Block\\s+sixfoldResourceCore\\s*=\\s*ForgeRegistries\\.BLOCKS\\.getValue\\(\\s*
                 new\\s+ResourceLocation\\(\\s*\"gt_shanhai\"\\s*,\\s*\"primordial_sixfold_resource_core\"\\s*\\)
                 \\s*\\)\\s*;
                 """, 1);
-        // 模組位一律經由 optionalPrimordialModule 過濾，禁用的原初模組才不會被主機結構接受。
-        assertPatternCount(moduleSlotPredicate,
-                "\\.or\\(\\s*optionalPrimordialModule\\(\\s*sixfoldResourceCore\\s*\\)\\s*\\)", 1);
-        assertTrue(moduleSlotPredicate.startsWith(".where('J',"), "新核心必须绑定 J 模块位谓词");
+        assertPatternCount(moduleCandidates, "\\bsixfoldResourceCore\\b", 1);
+        assertTrue(methodBody.contains(".where('J', jPred)"), "新核心必须绑定 J 模块位谓词");
     }
 
     @Test

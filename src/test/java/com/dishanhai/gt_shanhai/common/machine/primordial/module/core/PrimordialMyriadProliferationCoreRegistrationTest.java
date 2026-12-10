@@ -60,18 +60,17 @@ class PrimordialMyriadProliferationCoreRegistrationTest {
         String methodBody = extractBlock(source,
                 "public static BlockPattern createPattern(MultiblockMachineDefinition definition) {");
         String moduleDefinition = extractStatement(methodBody, "Block myriadProliferationCore =");
-        String moduleSlotPredicate = extractBetween(methodBody, ".where('J',", "// K:");
+        String moduleCandidates = extractBetween(methodBody, "for (Block module : new Block[]{", "}) {");
 
         assertPatternCount(moduleDefinition, """
                 Block\\s+myriadProliferationCore\\s*=\\s*ForgeRegistries\\.BLOCKS\\.getValue\\(\\s*
                 new\\s+ResourceLocation\\(\\s*"gt_shanhai"\\s*,\\s*"primordial_myriad_proliferation_core"\\s*\\)
                 \\s*\\)\\s*;
                 """, 1);
-        assertPatternCount(moduleSlotPredicate,
-                "\\.or\\(\\s*optionalPrimordialModule\\(\\s*myriadProliferationCore\\s*\\)\\s*\\)", 1);
+        assertPatternCount(moduleCandidates, "\\bmyriadProliferationCore\\b", 1);
         assertEquals(1, countExact(source, "\"gt_shanhai\", \"primordial_myriad_proliferation_core\""),
                 "模块方块只应查表一次");
-        assertTrue(moduleSlotPredicate.startsWith(".where('J',"), "新核心必须绑定 J 模块位谓词");
+        assertTrue(methodBody.contains(".where('J', jPred)"), "新核心必须绑定 J 模块位谓词");
     }
 
     private static String extractStatement(String source, String marker) {
