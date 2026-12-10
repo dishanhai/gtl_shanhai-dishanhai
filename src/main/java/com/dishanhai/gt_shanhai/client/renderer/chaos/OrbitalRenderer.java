@@ -25,6 +25,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.event.level.LevelEvent;
@@ -53,6 +54,11 @@ public final class OrbitalRenderer {
     private static final AdaptiveBudget ADAPTIVE = new AdaptiveBudget();
 
     private OrbitalRenderer() {}
+
+    @SubscribeEvent
+    public static void kineticAssets(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener(OrbitalKineticRenderer.RELOAD);
+    }
 
     @SubscribeEvent
     public static void shaders(RegisterShadersEvent event) {
@@ -156,6 +162,8 @@ public final class OrbitalRenderer {
             RenderState restore = null;
             var visible = new ArrayList<VisibleSite>(receipts.size());
             int detailSites = 0;
+            boolean kinetic = OrbitalClientConfig.kinetic();
+            if (kinetic) OrbitalKineticRenderer.beginFrame();
             try {
                 for (VisualState receipt : receipts) {
                     if (!receipt.formed() && !receipt.certifiedBefore()) continue;
@@ -193,7 +201,7 @@ public final class OrbitalRenderer {
                             && instance.state.get(CORE) > .001f && instance.universe != null && instance.universe.catalogueReady();
                     if (wantsDetail) detailSites++;
                     visible.add(new VisibleSite(instance, camera, receipt, pocketLod, wantsDetail));
-                    if (OrbitalClientConfig.kinetic()) {
+                    if (kinetic) {
                         instance.kinetic = OrbitalKineticRenderer.prepare(instance.kinetic, camera, receipt, tick, reduced, budget);
                         OrbitalKineticRenderer.draw(instance.kinetic, instance.pose, false, daylight, mechanicalView);
                     } else instance.kinetic = null;
@@ -238,7 +246,7 @@ public final class OrbitalRenderer {
                         }
                         if (shader != null) OrbitalInstallationEffects.draw(POSE, shader, instance,
                                 camera.withFloor(budget.flowDetail()), receipt, time, budget);
-                        if (OrbitalClientConfig.kinetic()) OrbitalKineticRenderer.draw(instance.kinetic, POSE, true, daylight);
+                        if (kinetic) OrbitalKineticRenderer.draw(instance.kinetic, POSE, true, daylight);
                     }
                 }
                 if (hdr) OrbitalHdr.composite(game.getMainRenderTarget(), bloom);

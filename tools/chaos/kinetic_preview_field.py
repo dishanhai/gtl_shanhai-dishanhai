@@ -77,8 +77,8 @@ def inject(text, marker, replacement):
 
 
 def java_mesh_loader():
-    # The headless harness has no Minecraft singleton. Supply the exported orbital atlas sprites to
-    # the production bake method; registration, hierarchy, motion, projected LOD and culling run unchanged.
+    # The headless harness has no Minecraft singleton. Load the real geometry with the exported atlas
+    # before measuring steady state. The production renderer budgets these uploads across cold world frames.
     return """
     private static int previewAtlas;
     private static int kineticKernel;
@@ -156,17 +156,13 @@ def java_mesh_loader():
                 (mask==0?coats:masks)[i]=ctor.newInstance(id,contents,grid*16,grid*16,slot%grid*16,slot/grid*16);
             }
         }
-        var renderer=OrbitalKineticRenderer.class;
-        var keys=renderer.getDeclaredField("meshNames"); keys.setAccessible(true);
-        var meshes=renderer.getDeclaredField("meshes"); meshes.setAccessible(true);
-        var bake=renderer.getDeclaredMethod("bake",com.google.gson.JsonArray.class,coats.getClass(),masks.getClass());
-        bake.setAccessible(true);
-        var ordered=(java.util.List<?>)keys.get(null);
-        var cache=java.lang.reflect.Array.newInstance(meshes.getType().getComponentType(),ordered.size()*3);
-        int i=0;
-        for(Object key:ordered) for(var level:data.getAsJsonObject("meshes").getAsJsonArray(key.toString()))
-            java.lang.reflect.Array.set(cache,i++,bake.invoke(null,level.getAsJsonArray(),coats,masks));
-        meshes.set(null,cache);
+        try (var layout=Files.newBufferedReader(path.resolveSibling("layout.json"));
+             var meshSource=Files.newBufferedReader(path)) {
+            var prepared=OrbitalKineticRenderer.read(layout,meshSource);
+            OrbitalKineticRenderer.install(prepared);
+            var atlas=new OrbitalKineticRenderer.Atlas(coats,masks);
+            for (int group=0; group<prepared.geometry().length; group++) OrbitalKineticRenderer.upload(group,atlas);
+        }
         var image = javax.imageio.ImageIO.read(preview.resolve("atlas.png").toFile());
         int side = image.getWidth();
         var pixels = MemoryUtil.memAlloc(side*side*4);
