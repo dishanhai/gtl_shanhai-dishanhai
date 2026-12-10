@@ -84,7 +84,6 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private var routeSelectedAt = 0L
     private var detailsBox: WorkbenchArea? = null
     private var partList = WorkbenchArea(0,0,0,0)
-    private var partStart = 0
     private var partShown = emptyList<Part>()
     private var scrollMax = 0
     private var detailOffset = 0
@@ -113,7 +112,6 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     private fun shape(): StellarWorkbenchLayout {
-        native = StellarWorkbenchFoundation.notice(width, client)
         val normal = width >= 525
         val paneWidth = if (normal) (width / 4).coerceIn(140, 184) else (width * 2 / 5).coerceIn(72, 140)
         val base = StellarWorkbenchLayout.measure(width, height, false, details[page.ordinal], 0, full,
@@ -297,12 +295,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         keys[id] = addRenderableWidget(widget)
     }
 
-    private fun rebuild(wanted: String? = null) {
+    private fun rebuild(wanted: String? = null, measured: StellarWorkbenchLayout? = null) {
         restoreId = wanted ?: keys.entries.firstOrNull { it.value === focused }?.key
         clearWidgets()
         keys.clear()
         val previous = layout
-        layout = shape()
+        if (measured == null) native = StellarWorkbenchFoundation.notice(width, client)
+        layout = measured ?: shape()
         if (layout != previous) scene.hideObservation()
         if (layout.navigation != previous.navigation) showNavigation(page.ordinal)
         navigation = emptyList()
@@ -515,7 +514,14 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     override fun render(g: GuiGraphics, mouseX: Int, mouseY: Int, dt: Float) {
-        if (shape()!=layout) rebuild()
+        // Size, route, focus and drawer changes rebuild through their input handlers.
+        // Only vanilla toasts can change the layout independently between frames.
+        val notice = StellarWorkbenchFoundation.notice(width, client)
+        if (notice != native) {
+            native = notice
+            val measured = shape()
+            if (measured != layout) rebuild(measured = measured)
+        }
         pointerX=mouseX; pointerY=mouseY; tooltip=null; scrollMax=0
         partList=WorkbenchArea(0,0,0,0)
         detailsBox=null
@@ -806,7 +812,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         partList=WorkbenchArea(a.x+5,a.y+25,a.width-10,(a.height-26).coerceAtLeast(0))
         val cap=partList.height/row
         scrollMax=(available.size-cap).coerceAtLeast(0)
-        partStart=scrolls[page.ordinal].coerceIn(0,scrollMax)
+        val partStart=scrolls[page.ordinal].coerceIn(0,scrollMax)
         partShown=available.subList(partStart,minOf(available.size,partStart+cap))
         partShown.forEachIndexed { i,p ->
             val tile=WorkbenchArea(partList.x,partList.y+i*row,partList.width,row-2)
@@ -1007,15 +1013,19 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if(latest<=first)return
         g.fill(a.x,a.y,a.x+1,a.bottom,RULE)
         g.fill(a.x,a.bottom,a.right,a.bottom+1,RULE)
-        var previous: Pair<Int,Int>?=null
+        var px = a.x
+        var py = 0
+        var firstSample = true
         for(p in live.samples) {
             val xx=a.x+((p.tick()-first).toDouble()/(latest-first)*(a.width-1)).toInt()
             val yy=a.bottom-(p.load().coerceIn(0,100)*a.height/100)
-            previous?.let { (px,py) ->
+            if (!firstSample) {
                 g.fill(px,py,xx+1,py+1,LIGHT)
                 g.fill(xx,minOf(py,yy),xx+1,maxOf(py,yy)+1,LIGHT)
             }
-            previous=xx to yy
+            firstSample = false
+            px = xx
+            py = yy
         }
         text(g,chaosText(if(fresh)"workbench.historyReading" else "workbench.cachedReading",live.samples.size,
             live.samples.last.load()),a.x+4,a.y+4,a.width-8,if(fresh)INK else MUTED,Role.LABEL,9)
