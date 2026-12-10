@@ -5,6 +5,7 @@
   "attributes": ["Position","Color","UV0"],
   "samplers": [{"name":"GalaxyFrames"},{"name":"MatterAtlas"}],
   "uniforms": [
+    {"name":"PointDetail","type":"float","count":16,"values":[0]},
     {"name":"GalaxyFocus","type":"int","count":1,"values":[-1]},
     {"name":"MatterGrid","type":"float","count":2,"values":[96,12]},
     {"name":"MatterWeight","type":"float","count":1,"values":[0]},

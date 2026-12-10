@@ -135,10 +135,11 @@ class ShanhaiUltimateTerminalSourceTest {
         String packet = Files.readString(Path.of(
                 "src/main/java/com/dishanhai/gt_shanhai/network/UltimateTerminalConfigPacket.java"));
 
-        assertTrue(screen.contains("tr(\"tier_blocks\")"));
+        assertTrue(screen.contains("case COMPONENTS -> componentsPage()"));
+        assertTrue(screen.contains("BlockMap.tierBlockMap.keySet()"));
         assertTrue(screen.contains("BlockMapSelectorWidget.getBlock(key)"));
         assertTrue(screen.contains("getName()"));
-        assertTrue(screen.contains("ItemStack copy = Minecraft.getInstance().player.getItemInHand(hand).copy()"));
+        assertTrue(screen.contains("ItemStack config = stack.copy()"));
         assertTrue(packet.contains("ShanhaiUltimateTerminalConfig.setReplacement(terminal, packet.text, packet.value)"));
         assertFalse(screen.contains("Component.literal(family + \" : \""));
     }
@@ -217,24 +218,20 @@ class ShanhaiUltimateTerminalSourceTest {
 
         int hover = behavior.indexOf("public void appendHoverText");
         assertTrue(hover >= 0);
-        String hoverSection = behavior.substring(hover);
-        assertTrue(hoverSection.contains("ItemStack copy = itemStack.copy();"));
+        assertTrue(behavior.substring(hover).contains("UltimateTerminalTooltip.append"));
+        String hoverSection = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/client/gui/terminal/UltimateTerminalTooltip.java"));
+        assertTrue(hoverSection.contains("ItemStack stack = original.copy();"));
+        assertTrue(hoverSection.contains("Screen.hasShiftDown()"));
         for (String key : new String[]{
-                "tooltip.gt_shanhai.ultimate_terminal.status",
-                "tooltip.gt_shanhai.ultimate_terminal.modes",
-                "tooltip.gt_shanhai.ultimate_terminal.state_on",
-                "tooltip.gt_shanhai.ultimate_terminal.state_off",
-                "tooltip.gt_shanhai.ultimate_terminal.open",
-                "tooltip.gt_shanhai.ultimate_terminal.0",
-                "tooltip.gt_shanhai.ultimate_terminal.1",
-                "tooltip.gt_shanhai.ultimate_terminal.2",
-                "tooltip.gt_shanhai.ultimate_terminal.3",
-                "tooltip.gt_shanhai.ultimate_terminal.unbound",
-                "tooltip.gt_shanhai.ultimate_terminal.bound"
+                "device", "repeat_value", "state_on", "state_off", "compact_open",
+                "compact_scan", "compact_build", "unbound", "bound", "guide_key"
         }) {
-            assertTrue(hoverSection.contains(key), key);
-            assertTrue(zhCn.contains("\"" + key + "\":"), "zh_cn missing " + key);
-            assertTrue(enUs.contains("\"" + key + "\":"), "en_us missing " + key);
+            assertTrue(hoverSection.contains("\"" + key + "\""), key);
+            String translation = "\"tooltip.gt_shanhai.ultimate_terminal." + key + "\":";
+            assertTrue(zhCn.contains(translation), "zh_cn missing " + key);
+            assertTrue(enUs.contains(translation), "en_us missing " + key);
         }
+        assertTrue(hoverSection.contains("order_config_ae_off"));
+        assertTrue(hoverSection.contains("risk_dismantle.desc"));
     }
 }

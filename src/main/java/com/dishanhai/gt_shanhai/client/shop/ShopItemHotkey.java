@@ -74,7 +74,7 @@ public final class ShopItemHotkey {
                 ShopScreenOpener.requestOpenAt(entryKey);
             }
         }
-        addTooltip(tooltip, mapping, held);
+        addTooltip(tooltip, mapping, held, "gt_shanhai:ultimate_terminal".equals(id));
     }
 
     public static void onClientTick(TickEvent.ClientTickEvent event) {
@@ -101,8 +101,11 @@ public final class ShopItemHotkey {
         return InputConstants.isKeyDown(window, mapping.getKey().getValue());
     }
 
-    private static void addTooltip(List<Component> tooltip, KeyMapping mapping, boolean held) {
-        MutableComponent prompt = Component.literal("按住 [").withStyle(ChatFormatting.DARK_GRAY)
+    private static void addTooltip(List<Component> tooltip, KeyMapping mapping, boolean held, boolean terminal) {
+        MutableComponent prompt = terminal
+                ? Component.translatable("tooltip.gt_shanhai.ultimate_terminal.shop_key", mapping.getTranslatedKeyMessage())
+                        .withStyle(ChatFormatting.GRAY)
+                : Component.literal("按住 [").withStyle(ChatFormatting.DARK_GRAY)
                 .append(mapping.getTranslatedKeyMessage().copy().withStyle(ChatFormatting.GRAY))
                 .append(Component.literal("] 前往山海商店").withStyle(ChatFormatting.DARK_GRAY));
         int insertAt = Math.min(1, tooltip.size());

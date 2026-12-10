@@ -20,6 +20,8 @@
     {"name": "GalaxyOrder"}
   ],
   "uniforms": [
+    {"name":"HostDetail","type":"float","count":16,"values":[0]},
+    {"name":"HostCount","type":"int","count":1,"values":[0]},
     {"name":"PocketRadius","type":"float","count":1,"values":[0]},
     {"name":"LensStrength","type":"float","count":1,"values":[0]},
     {"name":"CosmicEvent","type":"float","count":4,"values":[0,0,0,0]},

@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.mixin.replay;
 
+import com.dishanhai.gt_shanhai.common.machine.chaos.ChaosConstruction;
 import com.dishanhai.gt_shanhai.common.time.replay.ShanhaiReplayRecorder;
 
 import net.minecraft.core.BlockPos;
@@ -58,6 +59,7 @@ public abstract class ShanhaiLevelChunkReplayMixin {
             require = 1)
     private void shanhai$recordForReplay(BlockPos pos, BlockState newState, boolean isMoving,
                                          CallbackInfoReturnable<BlockState> cir) {
+        ChaosConstruction.onOrbitalBlockWrite((LevelChunk) (Object) this, pos);
         try {
             ShanhaiReplayRecorder.onSetBlockState((Object) this, pos, newState);
         } catch (Throwable ignored) {

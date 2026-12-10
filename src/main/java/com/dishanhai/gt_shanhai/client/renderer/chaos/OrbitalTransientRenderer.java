@@ -14,10 +14,15 @@ final class OrbitalTransientRenderer {
     }
 
     static void draw(ShaderInstance shader,OrbitalCelestialFrame f,OrbitalPlanetarySystems.Event e,int source,int steps) {
+        draw(shader, f, e, source, steps, f.quality().lens());
+    }
+
+    static void draw(ShaderInstance shader, OrbitalCelestialFrame f, OrbitalPlanetarySystems.Event e,
+                     int source, int steps, float lensStrength) {
         float age=e.stage(f.seconds());
         boolean lens=e.kind()==OrbitalPlanetarySystems.Phenomenon.CLUSTER_LENS;
         if(!lens && (age>=.18f || !f.quality().events())) return;
-        if(lens && (source==0 || f.quality().lens()<=0)) return;
+        if(lens && (source==0 || lensStrength<=0)) return;
         var area=area(f,e);
         if(!area.visible()) return;
         var p=e.center();
@@ -29,6 +34,7 @@ final class OrbitalTransientRenderer {
             // The ROI includes the entire donor footprint. Reject samples outside its physically copied bounds.
             shader.safeGetUniform("InternalWindow").set(area.left()+.5f,area.bottom()+.5f,area.right()-.5f,area.top()-.5f);
             shader.safeGetUniform("Kind").set(e.kind().ordinal());
+            shader.safeGetUniform("LensStrength").set(lensStrength);
             shader.safeGetUniform("Samples").set(Math.clamp(steps,16,80));
             shader.safeGetUniform("PocketRadius").set(f.radius());
             shader.safeGetUniform("HasSceneDepth").set(f.sceneDepth()?1:0);

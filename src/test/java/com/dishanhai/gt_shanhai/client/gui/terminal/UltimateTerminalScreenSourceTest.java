@@ -5,24 +5,29 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 山海：終極終端設定介面必須沿用玻璃 Screen 的動效、模糊生命週期，且不得截斷文字或回退 ModularUI。 */
+/** Guards the terminal entry point, foreground isolation, and server setting bindings. */
 class UltimateTerminalScreenSourceTest {
     private static final Path ROOT = Path.of("src/main/java/com/dishanhai/gt_shanhai/");
 
     @Test void screenSharesGlassMotionAndCleansUp() throws Exception {
         String screen = Files.readString(ROOT.resolve("client/gui/terminal/UltimateTerminalScreen.java"));
-        assertTrue(screen.contains("extends ScaledScreen"));
-        assertTrue(screen.contains("GlassPanelTexture.root()"));
-        assertTrue(screen.contains("GlassBlur.requestPage"));
-        assertTrue(screen.contains("GlassBlur.warmUp()"));
+        assertTrue(screen.contains("extends Screen"));
+        String theme = Files.readString(ROOT.resolve("client/gui/terminal/TerminalTheme.java"));
+        assertTrue(theme.contains("GlassBlur.tryBackdrop"));
+        assertTrue(screen.indexOf("theme.panel(") < screen.indexOf("paintRow(g, row"));
+        assertFalse(screen.contains("GlassBlur.requestPage"));
+        String icons = Files.readString(ROOT.resolve("client/gui/terminal/TerminalIcons.java"));
+        assertTrue(icons.contains("SimplePreparableReloadListener"));
+        assertTrue(icons.indexOf("private static BufferedImage rasterize") < icons.indexOf("void draw(GuiGraphics"));
         String shared = Files.readString(ROOT.resolve("client/gui/terminal/TerminalGlassUi.java"));
         assertTrue(shared.contains("reduceMotion()"));
-        assertTrue(screen.contains("reduced()"));
+        assertTrue(screen.contains("theme.reduced"));
         assertTrue(screen.contains("void removed()"));
         assertTrue(screen.contains("GaussBlur.clear()"));
         assertTrue(screen.contains("GaussBlur.clearTopLayer()"));
-        String rendering = screen.substring(screen.indexOf("void renderScaledBackground"), screen.indexOf("private float slideOffset"));
+        String rendering = screen.substring(screen.indexOf("void render(GuiGraphics"), screen.indexOf("private int firstVisible"));
         assertFalse(rendering.contains("warmUp()"));
+        assertFalse(rendering.contains("font.width("));
         for (String forbidden : new String[]{"TextType.HIDE", "LEFT_HIDE", ".substring(", "trimText(", "plainSubstrByWidth("})
             assertFalse(screen.contains(forbidden), forbidden);
         assertTrue(Files.readString(ROOT.resolve("client/ClientInit.java"))

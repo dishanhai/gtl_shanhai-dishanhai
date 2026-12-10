@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.dishanhai.gt_shanhai.common.item.ShanhaiUltimateTerminalConfig;
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine;
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerPattern;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
@@ -49,15 +51,17 @@ public final class ShanhaiStructurePlanner {
     public static ShanhaiStructurePlan scan(IMultiController controller, ItemStack terminal,
                                             CandidatePriority priority) {
         Level level = controller.self().getLevel();
-        boolean mirrored = ShanhaiUltimateTerminalConfig.isMirrored(terminal);
+        boolean fixedOrientation = controller instanceof OrbitalControllerMachine;
+        boolean mirrored = !fixedOrientation && ShanhaiUltimateTerminalConfig.isMirrored(terminal);
         boolean noChambers = ShanhaiUltimateTerminalConfig.isNoChamberMode(terminal);
-        int repeatCount = ShanhaiUltimateTerminalConfig.getRepeatCount(terminal);
+        int repeatCount = fixedOrientation ? 1 : ShanhaiUltimateTerminalConfig.getRepeatCount(terminal);
         List<ShanhaiStructurePlan.Entry> entries = new ArrayList<>();
         CandidateCache candidateCache = new CandidateCache();
         for (ShanhaiStructurePatternAdapter.Slot slot
                 : ShanhaiStructurePatternAdapter.map(controller, repeatCount, mirrored)) {
             if (slot.pos().equals(controller.self().getPos())) continue;
-            entries.add(classify(level, slot.pos(), slot.predicate(), terminal, priority, candidateCache));
+            entries.add(classify(level, slot.pos(), slot.predicate(), terminal, priority, candidateCache,
+                    fixedOrientation));
         }
         List<ShanhaiStructurePlan.Entry> normalized = new ArrayList<>(entries.size());
         for (ShanhaiStructurePlan.Entry entry : entries) {
@@ -87,7 +91,8 @@ public final class ShanhaiStructurePlanner {
                                                          TraceabilityPredicate predicate,
                                                          ItemStack terminal,
                                                          CandidatePriority priority,
-                                                         CandidateCache candidateCache) {
+                                                         CandidateCache candidateCache,
+                                                         boolean fixedOrientation) {
         List<Candidate> allCandidates = collectCandidates(predicate, candidateCache);
         List<ItemStack> candidateItems = allCandidates.stream()
                 .map(Candidate::item)
@@ -120,7 +125,8 @@ public final class ShanhaiStructurePlanner {
         boolean hasBuildTarget = !desired.isEmpty()
                 || desiredState.getBlock() instanceof LiquidBlock;
         Block currentBlock = currentState.getBlock();
-        boolean currentAllowed = matchesCurrentBlock(predicate.hasAir(), currentState.isAir(), allCandidates.stream()
+        boolean currentAllowed = fixedOrientation ? OrbitalControllerPattern.matchesBlock(predicate, currentState)
+                : matchesCurrentBlock(predicate.hasAir(), currentState.isAir(), allCandidates.stream()
                 .map(candidate -> candidate.state().getBlock())
                 .anyMatch(block -> block == currentBlock)
                 && (!(currentBlock instanceof LiquidBlock) || currentState.getFluidState().isSource()));

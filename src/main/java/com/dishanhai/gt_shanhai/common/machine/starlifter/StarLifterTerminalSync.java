@@ -39,7 +39,7 @@ public final class StarLifterTerminalSync extends Widget {
         boolean successful() { return message.equals("action.applied") || message.equals("capture.restored"); }
     }
     private static final String[] GROUPS = {"status", "progress", "recipe", "structure", "link", "reserve", "cost",
-            "evolution", "evolutionGraph", "evolutionResearch", "evolutionEngineering", "evolutionLegacy", "evolutionNetwork",
+            "evolution", "plasmaCatalog", "evolutionGraph", "evolutionResearch", "evolutionEngineering", "evolutionLegacy", "evolutionNetwork",
             "evolutionComparison", "evolutionPrediction", "evolutionModifiers", "evolutionCeremonies", "evolutionAdmission",
             "evolutionExperiments", "evolutionCertification", "stellarTrainingRules", EngineeringRecognition.SYNC_GROUP};
     private static final PartAbility[] ABILITIES = {
@@ -634,7 +634,9 @@ public final class StarLifterTerminalSync extends Widget {
             put(delta, "link", link(level, formed));
         }
         if (initial || structureChanged || evolutionChanged || age % 10 == 0) {
-            var summary = machine.stellarEvolutionSummary(level);
+            var plasmaCatalog = new CompoundTag();
+            var summary = machine.evolution().summary(level, plasmaCatalog);
+            put(delta, "plasmaCatalog", plasmaCatalog);
             var recognition = new CompoundTag();
             boolean refreshPrediction = initial || structureChanged || evolutionChanged || age % 20 == 0;
             evolutionChanged = false;

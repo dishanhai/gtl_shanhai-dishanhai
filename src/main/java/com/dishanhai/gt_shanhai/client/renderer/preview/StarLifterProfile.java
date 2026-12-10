@@ -18,6 +18,9 @@ import static org.lwjgl.opengl.GL33.*;
 
 /** Opt-in capture for SHDT. GPU timestamps can span nested stages and other mods' elapsed queries. */
 public final class StarLifterProfile implements AutoCloseable {
+    // GPU probes flush these same samples without bootstrapping the game's block registries.
+    private static final org.apache.logging.log4j.Logger LOGGER =
+            org.apache.logging.log4j.LogManager.getLogger(GTDishanhaiMod.MOD_ID);
     private static final String OUTPUT = System.getProperty("gt_shanhai.starLifter.profile", "");
     private static final int MAX_SAMPLES = 300_000;
     private static final int MAX_PENDING = 512;
@@ -125,7 +128,7 @@ public final class StarLifterProfile implements AutoCloseable {
     static void previewStorage(int width, int height, int storageWidth, int storageHeight,
                                int samples, int mips, long pixels, long attachmentBytes) {
         if (OUTPUT.isEmpty()) return;
-        GTDishanhaiMod.LOGGER.info("Star Lifter preview viewport={}x{}, storage={}x{}, MSAA={}, atlasMip={}, pixels={}, attachmentBytes={}",
+        LOGGER.info("Star Lifter preview viewport={}x{}, storage={}x{}, MSAA={}, atlasMip={}, pixels={}, attachmentBytes={}",
                 width, height, storageWidth, storageHeight, samples, mips, pixels, attachmentBytes);
         // Allocation is infrequent and may fall outside the sampled stage stride.
         if (scene != null && hasCapacity()) {
@@ -231,10 +234,10 @@ public final class StarLifterProfile implements AutoCloseable {
                 }
             }
             wroteOutput = true;
-            GTDishanhaiMod.LOGGER.info("Star Lifter profile: {} samples, {} unavailable GPU results, capacity reached: {}, {}",
+            LOGGER.info("Star Lifter profile: {} samples, {} unavailable GPU results, capacity reached: {}, {}",
                     SAMPLES.size(), missedGpu, full, path);
         } catch (IOException error) {
-            GTDishanhaiMod.LOGGER.warn("Could not write Star Lifter profile", error);
+            LOGGER.warn("Could not write Star Lifter profile", error);
         } finally {
             SAMPLES.clear();
             missedGpu = 0;

@@ -329,7 +329,7 @@ final class StellarEvolutionTerminalData {
         var targets = StellarEvolutionRuntime.targets(data, site, configuration, progress);
         var request = configuration.request(site, progress);
         var batch = site.stock.predict(recipe, request.getBudgeted(),
-                site.requireFullBatch ? site.userLimit : 1, configuration.outputCapacity(), targets, progress.ledger(), site.priority);
+                site.minimumBatch(), configuration.outputCapacity(), targets, progress.ledger(), site.priority);
         var admissionLimit = request.admissionLimit(batch.minimum());
         result.putLong("theoretical", configuration.parallel());
         result.putLong("actual", batch.result().parallel());
@@ -375,7 +375,7 @@ final class StellarEvolutionTerminalData {
         var plan = StellarEvolutionRuntime.evaluate(rules, structure, progress, recipe, stage);
         var request = plan.request(site, progress);
         var batch = site.stock.predict(plan.recipe(), request.getBudgeted(),
-                site.requireFullBatch ? site.userLimit : 1, plan.outputCapacity(),
+                site.minimumBatch(), plan.outputCapacity(),
                 StellarEvolutionRuntime.targets(data, site, plan, progress), progress.ledger(), site.priority);
         var admissionLimit = request.admissionLimit(batch.minimum());
         var steps = new StellarEvaluationTrace();

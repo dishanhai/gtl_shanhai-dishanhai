@@ -151,8 +151,10 @@ public final class OrbitalRenderer {
             ShaderInstance shader = lightShader == null ? GameRenderer.getPositionColorShader() : lightShader;
             boolean configured = false;
             boolean hdr = false;
+            boolean frameDrawn = false;
             RenderState restore = null;
             var visible = new ArrayList<VisibleSite>(receipts.size());
+            int detailSites = 0;
             try {
                 for (VisualState receipt : receipts) {
                     if (!receipt.formed() && !receipt.certifiedBefore()) continue;
@@ -182,7 +184,14 @@ public final class OrbitalRenderer {
                     Vec3 relative = instance.origin.subtract(eye);
                     instance.pose.set(pose)
                             .translate((float) relative.x, (float) relative.y, (float) relative.z);
-                    visible.add(new VisibleSite(instance, camera, receipt));
+                    int pocketLod = -1;
+                    if (fields && camera.detail(OrbitalUniverse.modelBounds(), 430, 45) <= 4) {
+                        pocketLod = instance.projectedCoreDetail(camera, OrbitalUniverse.modelBounds());
+                    }
+                    boolean wantsDetail = pocketLod >= 0 && Math.max(pocketLod, budget.universeDetail()) < 4
+                            && instance.state.get(CORE) > .001f && instance.universe != null && instance.universe.catalogueReady();
+                    if (wantsDetail) detailSites++;
+                    visible.add(new VisibleSite(instance, camera, receipt, pocketLod, wantsDetail));
                     if (OrbitalClientConfig.kinetic()) {
                         instance.kinetic = OrbitalKineticRenderer.prepare(instance.kinetic, camera, receipt, tick, reduced, budget);
                         OrbitalKineticRenderer.draw(instance.kinetic, instance.pose, false, daylight, mechanicalView);
@@ -192,20 +201,22 @@ public final class OrbitalRenderer {
                     restore.apply();
                     // Resolve each domain before the optional HDR pass for the installation.
                     visible.sort(java.util.Comparator.comparingDouble(entry -> -entry.site.origin.distanceToSqr(eye)));
+                    int detailSlots = OrbitalCelestialSelection.frameLimit(budget.universeDetail(),
+                            budget.volume() == OrbitalClientConfig.VolumeQuality.ULTRA);
+                    int rank = detailSites;
                     for (var entry : visible) {
+                        if (entry.pocketLod < 0) continue;
+                        int share = entry.wantsDetail ? OrbitalCelestialSelection.siteShare(detailSlots, --rank, detailSites) : 0;
                         Site site = entry.site;
-                        var bounds = OrbitalUniverse.modelBounds();
-                        if (entry.view.detail(bounds, 430, 45) > 4) continue;
                         if (site.universe == null) try (var init = StarLifterProfile.begin("Chaos.Microcosm.Initialize", false)) {
                             site.universe = new OrbitalUniverse(entry.receipt.seed());
                         }
                         float load = site.state.load();
                         double time = site.state.seconds(reduced);
-                        int projected = site.projectedCoreDetail(entry.view, bounds);
-                        site.universe.drawPocket(game.getMainRenderTarget(), site.pose, projected,
+                        site.universe.drawPocket(game.getMainRenderTarget(), site.pose, entry.pocketLod,
                                 (float) (time % 18000), site.state.get(CORE), site.state.get(BOUNDARY),
                                 site.state.get(ENERGY) * (.35f + .65f * load), entry.receipt.extractorMask(),
-                                trustedDepth, bloom, budget);
+                                trustedDepth, bloom, budget, share);
                     }
                     if (trustedDepth && hdrRequested) hdr = OrbitalHdr.begin(game.getMainRenderTarget());
                     else OrbitalHdr.close();
@@ -230,16 +241,23 @@ public final class OrbitalRenderer {
                     }
                 }
                 if (hdr) OrbitalHdr.composite(game.getMainRenderTarget(), bloom);
+                frameDrawn = configured;
             } finally {
                 if (!trustedDepth && configured) OrbitalUniverse.endFinalDepth();
                 if (hdr) OrbitalHdr.restoreWorld(game.getMainRenderTarget());
                 if (restore != null) restore.close();
+                maintainSites(SITES.values(), ADAPTIVE, tick, quality == Quality.ADAPTIVE && frameDrawn, System.nanoTime());
             }
-            if (quality == Quality.ADAPTIVE && configured) {
-                ADAPTIVE.sample(System.nanoTime());
-                if (ADAPTIVE.pressure() != pressure) StarLifterProfile.mark("Chaos.AdaptiveBudget." + ADAPTIVE.pressure());
-            } else ADAPTIVE.suspend();
-            var entries = SITES.values().iterator();
+        }
+
+        // Even a rejected final-depth frame ages out resources, but it must not become a slow-frame sample.
+        static void maintainSites(Collection<Site> sites, AdaptiveBudget budget, double tick, boolean sample, long now) {
+            if (sample) {
+                int previous = budget.pressure();
+                budget.sample(now);
+                if (budget.pressure() != previous) StarLifterProfile.mark("Chaos.AdaptiveBudget." + budget.pressure());
+            } else budget.suspend();
+            var entries = sites.iterator();
             while (entries.hasNext()) {
                 Site instance = entries.next();
                 if (tick - instance.lastVisible > 160) {
@@ -303,7 +321,7 @@ public final class OrbitalRenderer {
         OrbitalKineticRenderer.close();
     }
 
-    private record VisibleSite(Site site, View view, VisualState receipt) {}
+    private record VisibleSite(Site site, View view, VisualState receipt, int pocketLod, boolean wantsDetail) {}
 
     static final class Site implements AutoCloseable {
         final long seed;

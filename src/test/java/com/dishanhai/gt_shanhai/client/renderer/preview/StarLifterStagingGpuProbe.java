@@ -54,6 +54,8 @@ public final class StarLifterStagingGpuProbe {
                 glfwMakeContextCurrent(window);
                 GL.createCapabilities();
                 RenderSystem.initRenderThread();
+                verifyCompositeDepthMask();
+                if (java.util.Arrays.asList(args).contains("--depth-only")) return;
                 verifyReuse();
                 verifyRefractionCapture();
                 verifySersPasses();
@@ -63,6 +65,27 @@ public final class StarLifterStagingGpuProbe {
         } finally {
             glfwTerminate();
         }
+    }
+
+    private static void verifyCompositeDepthMask() {
+        com.dishanhai.gt_shanhai.testutil.VanillaTestBootstrap.initialize();
+        var interrupted = new IllegalStateException("draw interrupted");
+        for (boolean before : new boolean[] {false, true}) {
+            for (boolean fail : new boolean[] {false, true}) {
+                RenderSystem.depthMask(before);
+                try {
+                    StarLifterRenderer.withOpaqueDepth(() -> {
+                        require(glGetBoolean(GL_DEPTH_WRITEMASK), "opaque pass writes depth");
+                        if (fail) throw interrupted;
+                    });
+                    require(!fail, "draw interruption propagated");
+                } catch (IllegalStateException failure) {
+                    if (failure != interrupted) throw failure;
+                }
+                require(glGetBoolean(GL_DEPTH_WRITEMASK) == before, "caller depth mask restored");
+            }
+        }
+        System.out.println("Oculus composite depth mask: both caller states restored after normal and interrupted draws.");
     }
 
     private static void verifySersPasses() throws IOException {

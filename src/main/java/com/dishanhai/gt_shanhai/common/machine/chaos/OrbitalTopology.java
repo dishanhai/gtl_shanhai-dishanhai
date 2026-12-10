@@ -111,7 +111,7 @@ final class OrbitalTopology {
         Marker marker = telemetryModules.get(module);
         if (marker == null) return null;
         int mask = switch (marker.group()) {
-            case CLUSTER -> state.computing() ? state.clusterMask() : 0;
+            case CLUSTER -> state.operational() ? state.clusterMask() : 0;
             case NODE -> state.dysonNodeMask();
             case SHELL -> state.dysonActive();
             case EXTRACTOR -> state.energized() && state.stage() >= 3 ? state.extractorMask() : 0;

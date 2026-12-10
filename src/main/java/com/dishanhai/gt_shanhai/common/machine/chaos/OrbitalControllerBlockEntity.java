@@ -36,7 +36,20 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
                               int extractorMask, int nodeMask, int shellMask, int clusterMask, int captureMask,
                               int captureWorkingMask, int ringMask, int throughput, boolean energized,
                               boolean computing, boolean materialWorking, boolean certifiedBefore, BlockPos faultPos,
-                              OrbitalDrives drives, int dysonActive, long completed) {
+                              OrbitalDrives drives, int dysonActive, long completed, int branchesProcessed,
+                              int captureQueuedMask) {
+        public VisualState(BlockPos origin, long seed, String state, boolean formed, int stage, int load,
+                           int extracted, int pending, long stateSince, long stageSince, long startupSince,
+                           int extractorMask, int nodeMask, int shellMask, int clusterMask, int captureMask,
+                           int captureWorkingMask, int ringMask, int throughput, boolean energized,
+                           boolean computing, boolean materialWorking, boolean certifiedBefore, BlockPos faultPos,
+                           OrbitalDrives drives, int dysonActive, long completed) {
+            this(origin, seed, state, formed, stage, load, extracted, pending, stateSince, stageSince, startupSince,
+                    extractorMask, nodeMask, shellMask, clusterMask, captureMask, captureWorkingMask, ringMask,
+                    throughput, energized, computing, materialWorking, certifiedBefore, faultPos, drives,
+                    dysonActive, completed, 0, 0);
+        }
+
         public VisualState(BlockPos origin, long seed, String state, boolean formed, int stage, int load,
                            int extracted, int pending, long stateSince, long stageSince, long startupSince,
                            int extractorMask, int nodeMask, int shellMask, int clusterMask, int captureMask,
@@ -57,6 +70,10 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
                     extractorMask, nodeMask, shellMask, clusterMask, captureMask, captureWorkingMask, ringMask,
                     throughput, energized, computing, materialWorking, certifiedBefore, faultPos,
                     OrbitalDrives.legacy(stateSince, energized, stage, load), 0);
+        }
+
+        public boolean operational() {
+            return computing || "stable".equals(state) || "high".equals(state) || "limit".equals(state);
         }
 
         public int dysonNodeMask() { return OrbitalDysonNetwork.receivingNodes(dysonActive); }
@@ -89,7 +106,8 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
                     tag.contains("faultPos") ? BlockPos.of(tag.getLong("faultPos")) : null,
                     tag.contains("drives") ? OrbitalDrives.read(tag.getCompound("drives"))
                             : OrbitalDrives.legacy(tag.getLong("stateSince"), tag.getBoolean("energized"), tag.getInt("stage"), tag.getInt("load")),
-                    tag.getInt("dysonActive") & OrbitalDysonNetwork.SHELL_MASK, tag.getLong("completed"));
+                    tag.getInt("dysonActive") & OrbitalDysonNetwork.SHELL_MASK, tag.getLong("completed"),
+                    tag.getInt("branchesProcessed"), tag.getInt("captureQueuedMask"));
         }
     }
 

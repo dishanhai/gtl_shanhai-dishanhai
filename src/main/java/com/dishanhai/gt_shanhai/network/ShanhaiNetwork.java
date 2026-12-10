@@ -20,7 +20,7 @@ import java.util.function.Supplier;
  */
 public class ShanhaiNetwork {
 
-    private static final String PROTOCOL_VERSION = "38";
+    private static final String PROTOCOL_VERSION = "39";
     private static final ResourceLocation CHANNEL_NAME = new ResourceLocation(GTDishanhaiMod.MOD_ID, "main");
     private static int packetId = 0;
 
@@ -619,6 +619,12 @@ public class ShanhaiNetwork {
         CHANNEL.registerMessage(packetId++, UltimateTerminalConfigPacket.class,
                 UltimateTerminalConfigPacket::encode, UltimateTerminalConfigPacket::new,
                 UltimateTerminalConfigPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(packetId++, UltimateTerminalNetworkStatus.Request.class,
+                UltimateTerminalNetworkStatus.Request::encode, UltimateTerminalNetworkStatus.Request::new,
+                UltimateTerminalNetworkStatus.Request::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(packetId++, UltimateTerminalNetworkStatus.Reply.class,
+                UltimateTerminalNetworkStatus.Reply::encode, UltimateTerminalNetworkStatus.Reply::new,
+                UltimateTerminalNetworkStatus.Reply::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(packetId++, ShanhaiTerminalReportPacket.class,
                 ShanhaiTerminalReportPacket::encode, ShanhaiTerminalReportPacket::new,
                 ShanhaiTerminalReportPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));

@@ -9,6 +9,7 @@ uniform vec4 Body,CopyRect,EventState,InternalWindow;
 uniform vec3 SpinAxis;
 uniform float PocketRadius;
 uniform int Kind,Samples,HasSceneDepth;
+uniform float DetailOpacity, LensStrength;
 out vec4 fragColor;
 float band(float x,float w){return exp(-x*x/(w*w));}
 float worldLimit(vec2 pixel,vec3 o,vec3 d) {
@@ -32,7 +33,7 @@ void main() {
         vec2 radial=uv-(.5+.5*c.xy/c.w);
         float taper=1.0-smoothstep(.64,1.0,impact);
         float bending=.145*taper/(impact*impact+.031);
-        vec2 donor=uv-radial*bending+vec2(radial.y,radial.x)*.13*taper;
+        vec2 donor=uv+LensStrength*(-radial*bending+vec2(radial.y,radial.x)*.13*taper);
         vec2 pixel=donor*Viewport;
         if(any(lessThan(pixel,InternalWindow.xy))||any(greaterThan(pixel,InternalWindow.zw))) discard;
         vec3 o=pocketUnproject(ClipToLocal,donor*2.0-1.0,-1.0);
@@ -40,7 +41,7 @@ void main() {
         vec2 other=pocketSurfaces(o,d,PocketRadius,chord);
         if(chord<=0.0 || worldLimit(pixel,o,d)<other.y) discard;
         gl_FragDepth=pocketDepth(LocalToClip,origin+along*ray);
-        fragColor=texture(PocketColor,donor);return;
+        fragColor=mix(texelFetch(PocketColor,ivec2(gl_FragCoord.xy),0),texture(PocketColor,donor),DetailOpacity);return;
     }
     if(impact>=1.05) discard;
     float span=sqrt(max(0.0,1.1025-impact*impact))*Body.w;
@@ -120,5 +121,5 @@ void main() {
     }
     if(trans>.9995) discard;
     gl_FragDepth=pocketDepth(LocalToClip,origin+lo*ray);
-    fragColor=vec4(light*EventState.w,1.0-trans);
+    fragColor=DetailOpacity*vec4(light*EventState.w,1.0-trans);
 }

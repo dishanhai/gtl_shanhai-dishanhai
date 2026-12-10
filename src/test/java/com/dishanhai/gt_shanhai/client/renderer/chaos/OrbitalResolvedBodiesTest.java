@@ -71,6 +71,54 @@ class OrbitalResolvedBodiesTest {
     }
 
     @Test
+    void detailBudgetIsSharedByAllEligibleSitesAndNearestGetsTheRemainder() {
+        for (int lod = 0; lod <= 4; lod++) {
+            int limit = OrbitalCelestialSelection.frameLimit(lod, false);
+            for (int sites = 1; sites <= 29; sites++) {
+                int sum = 0, previous = Integer.MAX_VALUE;
+                for (int rank = 0; rank < sites; rank++) {
+                    int slots = OrbitalCelestialSelection.siteShare(limit, rank, sites);
+                    assertTrue(slots >= 0 && slots <= previous);
+                    sum += slots;
+                    previous = slots;
+                }
+                assertEquals(limit, sum);
+            }
+        }
+        assertEquals(0, OrbitalCelestialSelection.frameLimit(4, false));
+        assertEquals(0, OrbitalCelestialSelection.siteShare(8, 0, 0));
+        assertTrue(OrbitalCelestialSelection.samples(2, false, 250) < OrbitalCelestialSelection.samples(2, false, 20));
+    }
+
+    @Test
+    void familyOptOutsLeaveTheCoarseFieldAvailable() {
+        var off = new com.dishanhai.gt_shanhai.config.OrbitalClientConfig.CosmicQuality(
+                1, true, 0, 0, true, 1, 1, 1, 1, false, 1);
+        assertFalse(OrbitalCelestialSelection.enabled(new OrbitalCelestialSelection.Compact(null, null), off, 0));
+        assertFalse(OrbitalCelestialSelection.enabled(new OrbitalCelestialSelection.Cloud(null, new Vector3f(), 1), off, 0));
+        var lens = new OrbitalPlanetarySystems.Event(OrbitalPlanetarySystems.Phenomenon.CLUSTER_LENS,
+                new Vector3f(), 1, new Vector3f(0,1,0), 0, 1);
+        var subject = new OrbitalCelestialSelection.Event(lens);
+        assertFalse(OrbitalCelestialSelection.enabled(subject, off, 0));
+        assertTrue(OrbitalCelestialSelection.enabled(subject, off, .4f));
+        assertTrue(OrbitalCelestialSelection.enabled(new OrbitalCelestialSelection.Planet(null), off, 0));
+    }
+
+    @Test
+    void zeroSlotsOrUnavailableShaderDiscardLastFramesSelection() {
+        long seed = -9049056397827770569L;
+        var scene = new OrbitalCosmicScene(seed);
+        var selection = new OrbitalCelestialSelection(seed, scene);
+        var view = new Matrix4f().lookAt(0, 0, 60, 0, 0, 0, 0, 1, 0);
+        var projection = new Matrix4f().perspective((float)Math.toRadians(70), 1.6f, .05f, 700);
+        assertTrue(selection.select(view, projection, 510, 0, 7, true, true, scene.primaryNebulaCount) > 0);
+        assertEquals(0, selection.select(view, projection, 510, 0, 0, true, true, scene.primaryNebulaCount));
+        assertEquals(0, selection.count());
+        assertEquals(0, selection.select(view, projection, 510, 0, 7, true, true, scene.primaryNebulaCount, s -> false));
+        assertEquals(0, selection.count());
+    }
+
+    @Test
     void cameraRankingPreservesIdentitySilhouetteAndFarToNearOrder() {
         long seed = -9049056397827770569L;
         var scene = new OrbitalCosmicScene(seed);

@@ -16,6 +16,7 @@
     var baseline = false
     var trainingOnly = false
     var step = 0, next = 0, deadline = 0, screen, terminal, workbench, scene, workspace, desk
+    var replacementSite, replacementPart
 
     function field(receiver, name) {
         var member = receiver.getClass().getDeclaredField(name)
@@ -227,8 +228,48 @@
                         'Locate brings the next remaining fault into the pickable scan view')
                     check(field(desk, 'engine').getHintsUsed() === 0, 'Scan and locate do not consume an assessment hint')
                     capture(client, 'practicum-next-fault')
+                    if (baseline) step = 23
                     break
                 case 21:
+                    var occupiedStructure = field(desk, 'active').getStructure()
+                    replacementSite = occupiedStructure.getFaults().iterator().next()
+                    replacementPart = occupiedStructure.target(replacementSite)
+                    var installedPart = occupiedStructure.actual(replacementSite)
+                    check(installedPart != null && installedPart.getSymbol() !== replacementPart.getSymbol(),
+                        'The next fault contains a real wrong-type component')
+                    var replacementPoint = call(field(desk, 'viewport'), 'screenPoint', replacementSite)
+                    workspace.pointer(Math.round(replacementPoint.x()), Math.round(replacementPoint.y()))
+                    workspace.press(replacementPoint.x(), replacementPoint.y(), 0)
+                    workspace.release(replacementPoint.x(), replacementPoint.y(), 0)
+                    check(field(desk, 'viewport').getSelection().contains(replacementSite), 'Click selects the occupied fault')
+                    if (!click(desk, workspace, 'palette')) return
+                    check(String(field(desk, 'paletteOpen')) === 'true', 'Part chooser opens from the construction controls')
+                    break
+                case 22:
+                    if (String(field(desk, 'paletteQuery')) === '') capture(client, 'practicum-component-picker')
+                    var replacementSymbol = String.fromCharCode(replacementPart.getSymbol())
+                    if (!click(desk, workspace, 'part_' + replacementSymbol)) {
+                        if (String(field(desk, 'paletteQuery')) === '') workspace.typed(replacementSymbol, 0)
+                        return
+                    }
+                    check(String(field(desk, 'paletteOpen')) === 'false' &&
+                        call(desk, 'toolPart').getSymbol() === replacementPart.getSymbol(),
+                        'Clicking a component equips the selected model')
+                    break
+                case 23:
+                    if (call(desk, 'toolPart').getTier() !== replacementPart.getTier()) {
+                        click(desk, workspace, 'tier_' + replacementPart.getTier())
+                        return
+                    }
+                    if (!click(desk, workspace, 'install')) return
+                    var repairedStructure = field(desk, 'active').getStructure()
+                    check(replacementPart.equals(repairedStructure.actual(replacementSite)) &&
+                        !repairedStructure.getFaults().contains(replacementSite),
+                        'Install replaces the occupied fault with the selected model and tier')
+                    check(field(desk, 'engine').getHintsUsed() === 0, 'Part selection and replacement do not consume a hint')
+                    break
+                case 24:
+                    if (!baseline) capture(client, 'practicum-component-replaced')
                     console.info('[STC-STRUCTURE] COMPLETE')
                     step = -1
                     client.stop()

@@ -486,6 +486,10 @@ public final class StellarEvolutionSavedData extends SavedData {
         CompoundTag lastHarvest = new CompoundTag();
         int highestSettledStage = -1;
 
+        long minimumBatch() {
+            return requireFullBatch && !StellarPlasmaSpectrum.isPlasma(harvestRecipe) ? userLimit : 1;
+        }
+
         Site(UUID owner, UUID home, StellarBatchLedger<AEKey> stock) {
             this.owner = owner;
             this.home = home;

@@ -82,6 +82,10 @@ public final class OrbitalUniverseOffscreen {
         bloomPreview = mode.equals("bloom");
         Path resourceRoot = args.length < 3 ? Path.of("src/main/resources") : Path.of(args[2]);
         Files.createDirectories(output);
+        if (args.length > 3 && args[3].equals("production-celestials")) {
+            System.setProperty("gt_shanhai.starLifter.profile", output.resolve("dispatch.csv").toAbsolutePath().toString());
+            System.setProperty("gt_shanhai.starLifter.profileStride", "1");
+        }
         if (!glfwInit()) throw new AssertionError("GLFW initialization failed");
         try {
             glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
@@ -338,6 +342,8 @@ public final class OrbitalUniverseOffscreen {
             if (Files.exists(resourceRoot.resolve("assets/gt_shanhai/shaders/core/chaos_pocket.fsh"))) expected++;
             if (Files.exists(resourceRoot.resolve("assets/gt_shanhai/shaders/core/chaos_primordial.fsh"))) expected++;
             if (Files.exists(resourceRoot.resolve("assets/gt_shanhai/shaders/core/chaos_genesis.fsh"))) expected++;
+            for (var name : java.util.List.of("chaos_stellar_surface", "chaos_compact", "chaos_nebula_detail", "chaos_planet", "chaos_transient"))
+                if (Files.exists(resourceRoot.resolve("assets/gt_shanhai/shaders/core/" + name + ".fsh"))) expected++;
             if (shaders.size() != expected) throw new AssertionError("Expected " + expected + " Chaos Computation shader programs");
             shaders.forEach(entry -> entry.getSecond().accept(entry.getFirst()));
             var target = new TextureTarget(WIDTH, HEIGHT, true, false);
@@ -383,6 +389,7 @@ public final class OrbitalUniverseOffscreen {
                     case "shell-mask" -> shellMask(output, target, ring);
                     case "transport" -> transportTimeline(output, target, universe, light);
                     case "extraction-channels" -> extractionChannels(output, target, universe, light);
+                    case "production-celestials" -> OrbitalProductionCelestialsOffscreen.run(output, target, universe, SEED);
                     case "celestial-composition" -> celestialComposition(output, target, universe, mode);
                     case "composition-day", "composition-night" ->
                         composition(output, target, universe, light, stage.equals("composition-day"));
@@ -1899,16 +1906,6 @@ public final class OrbitalUniverseOffscreen {
             choices.write("view\tid\tclass\tcenter\tradius\tview_depth\tpixels\tweight\topacity\n");
             for (var shot : shots) {
                 var view = new Matrix4f().lookAt(shot.eye.toVector3f(),shot.aim.toVector3f(),new org.joml.Vector3f(0,1,0));
-                float p = HEIGHT * projection.m11() * .5f;
-                float domainPixels = OrbitalCosmicScene.RADIUS * p / Math.max(OrbitalCosmicScene.RADIUS, -view.m32());
-                int limit = OrbitalCelestialSelection.detailLimit(enhanced ? 0 : 2, false, domainPixels);
-                var selection = universe.selectCelestials(view,projection,p,0,limit,true,true);
-                for (int i=0; i<selection.count(); i++) {
-                    var s=selection.visible[i];
-                    choices.write(String.format(Locale.ROOT,"%s\t%d\t%s\t%.6f,%.6f,%.6f\t%.6f\t%.6f\t%.4f\t%.6f\t%.6f%n",
-                            shot.name,s.id,s.subject.getClass().getSimpleName(),s.position.x,s.position.y,s.position.z,
-                            s.subject.radius(),s.depth,s.pixels,s.weight,s.opacity));
-                }
                 int query=glGenQueries();
                 try {
                     for(int rep=0; rep<18; rep++) {
@@ -1918,6 +1915,15 @@ public final class OrbitalUniverseOffscreen {
                         glEndQuery(GL_TIME_ELAPSED);
                         long gpu=org.lwjgl.opengl.GL33.glGetQueryObjectui64(query,GL_QUERY_RESULT);
                         if(rep<3) continue;
+                        var selection = universe.detailSelection();
+                        if (rep == 3) {
+                            for (int i=0; i<selection.count(); i++) {
+                                var s=selection.visible[i];
+                                choices.write(String.format(Locale.ROOT,"%s\t%d\t%s\t%.6f,%.6f,%.6f\t%.6f\t%.6f\t%.4f\t%.6f\t%.6f%n",
+                                        shot.name,s.id,s.subject.getClass().getSimpleName(),s.position.x,s.position.y,s.position.z,
+                                        s.subject.radius(),s.depth,s.pixels,s.weight,s.opacity));
+                            }
+                        }
                         if(gpu<=0) throw new AssertionError("Empty composition query");
                         poses.write(String.format(Locale.ROOT,"%s\t%s\t%s\t%d\t70\t0\t%d\t%d%n",
                                 shot.name,shot.eye,shot.aim,SEED,selection.count(),gpu));
@@ -2420,7 +2426,7 @@ public final class OrbitalUniverseOffscreen {
         }
     }
 
-    private static void prepareTarget(TextureTarget target, Matrix4f projection, boolean occluder, boolean daylight) {
+    static void prepareTarget(TextureTarget target, Matrix4f projection, boolean occluder, boolean daylight) {
         if (daylight) target.setClearColor(.52f, .65f, .84f, 1);
         else target.setClearColor(.019f, .026f, .044f, 1);
         RenderSystem.depthMask(true);
@@ -2436,7 +2442,7 @@ public final class OrbitalUniverseOffscreen {
                 GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
     }
 
-    private static void paintForeground(float depth) {
+    static void paintForeground(float depth) {
         RenderSystem.enableScissor(WIDTH / 3, HEIGHT / 3, WIDTH / 6, HEIGHT / 3);
         RenderSystem.clearColor(44 / 255f, 51 / 255f, 59 / 255f, 1);
         RenderSystem.clearDepth(depth);
@@ -2487,7 +2493,7 @@ public final class OrbitalUniverseOffscreen {
         return Math.round((float) Math.pow(Math.clamp(linear, 0, 1), 1 / 2.2) * 255);
     }
 
-    private static int[] read() {
+    static int[] read() {
         var read = MemoryUtil.memAlloc(WIDTH * HEIGHT * 4);
         try {
             glReadPixels(0, 0, WIDTH, HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, read);
@@ -2502,7 +2508,7 @@ public final class OrbitalUniverseOffscreen {
         }
     }
 
-    private static void save(Path output, String name, int[] pixels) throws java.io.IOException {
+    static void save(Path output, String name, int[] pixels) throws java.io.IOException {
         var image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
         for (int y = 0; y < HEIGHT; y++) {
             image.setRGB(0, HEIGHT - y - 1, WIDTH, 1, pixels, y * WIDTH, WIDTH);

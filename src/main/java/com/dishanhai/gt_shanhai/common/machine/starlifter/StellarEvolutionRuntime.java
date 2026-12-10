@@ -26,6 +26,7 @@ import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import javax.annotation.Nullable;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -871,7 +872,7 @@ final class StellarEvolutionRuntime {
         var recipe = configuration.recipe;
         var request = configuration.request(site, research);
         long requested = request.getBudgeted();
-        long minimum = site.requireFullBatch && !StellarPlasmaSpectrum.isPlasma(plan.source().getId()) ? site.userLimit : 1;
+        long minimum = site.minimumBatch();
         var protocol = site.experiments.activeProtocol(site.harvestRecipe);
         boolean observing = protocol != null && applies(rules, research, stage, protocol.getTechnology());
         observedExperiment = observing ? site.experiments : null;
@@ -1331,7 +1332,9 @@ final class StellarEvolutionRuntime {
         site.experiments.interrupt();
     }
 
-    CompoundTag summary(ServerLevel level) {
+    CompoundTag summary(ServerLevel level) { return summary(level, null); }
+
+    CompoundTag summary(ServerLevel level, @Nullable CompoundTag plasmaCatalog) {
         var summary = new CompoundTag();
         var site = site(level);
         var rules = StellarEvolutionConfig.current();
@@ -1358,14 +1361,8 @@ final class StellarEvolutionRuntime {
         summary.putInt("operating", stage);
         summary.putString("harvestId", site.harvestRecipe.toString());
         if (site.pendingHarvestRecipe != null) summary.putString("plasmaQueued", site.pendingHarvestRecipe.toString());
-        long availableSpectra = 0;
-        if (stage >= StellarPlasmaSpectrum.Group.BASIC.stage && !star.artificial()) {
-            for (int i = 0; i < StellarPlasmaSpectrum.ENTRIES.size(); i++) {
-                var entry = StellarPlasmaSpectrum.ENTRIES.get(i);
-                if (harvestAllowed(level, site, stage, entry.recipe())) availableSpectra |= 1L << i;
-            }
-        }
-        summary.putLong("plasmaAvailable", availableSpectra);
+        summary.putLong("plasmaAvailable", StellarPlasmaSpectrum.writeCatalog(plasmaCatalog, stage, !star.artificial(),
+                StellarEvolutionConfig.harvestRecipes(), entry -> harvest(level, entry.recipe()), StellarPlasmaSpectrum.Yield::from));
         summary.putInt("operatingTier", stage < 0 ? 0 : rules.stages().get(stage).tier());
         summary.putLong("parallelCap", stage < 0 ? 0 : rules.stages().get(stage).parallel());
         summary.putLong("theoretical", theoretical(rules, research, snapshot, stage));

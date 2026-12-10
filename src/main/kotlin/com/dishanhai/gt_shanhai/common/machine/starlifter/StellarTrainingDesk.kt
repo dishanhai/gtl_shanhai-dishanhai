@@ -87,6 +87,8 @@ internal class StellarTrainingDesk(
     private var scanRevision: Long? = null
     private var paletteOpen = false
     private var paletteQuery = ""
+    private var paletteScroll = 0
+    private var paletteOverflow = 0
     private enum class WorkView { OVERVIEW, RING, LOCAL, COMPONENT }
     private var workView = WorkView.LOCAL
     private var scanStarted = -1L
@@ -1640,8 +1642,10 @@ internal class StellarTrainingDesk(
                     x, row, w, CYAN)
                 row += 12
                 val actual = site.let(sim.structure::actual)
+                val expected = if (reveal) state.expected else if (scanned && site in sim.structure.faults)
+                    sim.structure.target(site) else null
                 val gap = 4
-                val column = if (target == null) w else (w - gap) / 2
+                val column = if (expected == null) w else (w - gap) / 2
                 fun card(left: Int, label: String, part: StellarTrainingStructure.Part?, color: Int): Int {
                     val name = part?.let { sim.structure.componentName(it.symbol) } ?: text("empty")
                     val lines = mc.font.split(name, column - 8).size.coerceIn(1, 5)
@@ -1656,7 +1660,7 @@ internal class StellarTrainingDesk(
                     return cardHeight
                 }
                 val a = card(x, "component_current", actual, MUTED)
-                val b = if (target != null) card(x + column + gap, "component_expected", state.expected, CYAN) else 0
+                val b = if (expected != null) card(x + column + gap, "component_expected", expected, CYAN) else 0
                 row += maxOf(a, b) + 5
                 if (reveal) {
                     row += paragraph(g, part(sim.structure, state.tool.symbol, state.tool.tier), x, row, w, GOLD, 4) + 3
@@ -1890,16 +1894,17 @@ internal class StellarTrainingDesk(
         }
         val pos = viewport.selection.lastOrNull()
         val actual = pos?.let(structure::actual)
-        val symbols = PALETTE
-        val palette = symbols[paletteIndex.coerceIn(symbols.indices)]
+        val palette = session.tool.symbol
         val y = bottom - 43
         val col = w / 4
         if (!compact) line(g, if (pos == null) text("materials", sim.materialsRemaining) else text("selected_at",
             pos.toShortString(), actual?.let { part(structure, it.symbol, it.tier) } ?: text("empty")),
             left + 3, y, w - 6, BRIGHT)
-        button(g, "palette", left, y + 11, col - 2, text("tool_catalog"), enabled, marked = paletteOpen, quiet = true) {
+        button(g, "palette", left, y + 11, col - 2, text("tool_select", structure.componentName(palette)),
+            enabled, marked = paletteOpen) {
             paletteOpen = !paletteOpen
             paletteQuery = ""
+            paletteScroll = 0
         }
         if (actions.lastOrNull()?.id == "palette" && actions.last().area.contains(mx.toDouble(), my.toDouble()) &&
             !paletteOpen) tooltip = part(structure, palette, tier)
@@ -2048,30 +2053,38 @@ internal class StellarTrainingDesk(
         val cell = w / columns
         val visible = ((bottom - top - 16) / 27).coerceAtLeast(1) * columns
         val primary = if (narrow && (session.task?.id == "type" || demo != null)) matches.indexOf(session.expected?.symbol) else -1
+        paletteOverflow = ((matches.size - visible + columns - 1) / columns).coerceAtLeast(0) * 27
         val offset = if (primary >= visible) primary / columns * columns
-            else (scroll / 27 * columns).coerceAtMost((matches.size - visible).coerceAtLeast(0))
-        overflow = ((matches.size - visible + columns - 1) / columns).coerceAtLeast(0) * 27
+            else (paletteScroll.coerceAtMost(paletteOverflow) / 27) * columns
         for ((index, symbol) in matches.drop(offset).take(visible).withIndex()) {
             val xx = x + index % columns * cell
             val yy = top + 16 + index / columns * 27
             val part = StellarTrainingStructure.Part(symbol, tier)
             val name = structure.componentName(symbol)
             val id = "part_" + symbol
-            g.fill(xx + 1, yy, xx + cell - 1, yy + 25, if (symbol == session.tool.symbol) 0xff2b495a.toInt()
-                else 0xff1d3549.toInt())
+            val bounds = ResearchArea((xx + 1).toDouble(), yy.toDouble(), (xx + cell - 1).toDouble(), (yy + 25).toDouble())
+            val hovered = bounds.contains(mx.toDouble(), my.toDouble())
+            g.fill(xx + 1, yy, xx + cell - 1, yy + 25, if (symbol == session.tool.symbol || hovered)
+                0xff2b495a.toInt() else 0xff1d3549.toInt())
+            if (focus == id) g.renderOutline(xx + 1, yy, cell - 2, 25, CYAN)
             g.renderItem(viewport.materials.stack(part), xx + 3, yy + 4)
             paragraph(g, name, xx + 23, yy + 2, cell - 25, BRIGHT, 2)
-            val bounds = ResearchArea((xx + 1).toDouble(), yy.toDouble(), (xx + cell - 1).toDouble(), (yy + 25).toDouble())
-            if (bounds.contains(mx.toDouble(), my.toDouble()))
+            if (hovered)
                 tooltip = if (narrow && symbol == session.expected?.symbol) text("tool_compatible", name) else name
             actions += Action(id, bounds, name, true) {
                 selectTool(symbol)
-                paletteOpen = false
-                scroll = 0
+                closePalette()
                 if (symbol == snapshot()?.expected?.symbol) observe(Type.SELECT, "work_type")
                 else if (guidedWork("type")) feedback = text("placement_type")
             }
         }
+    }
+
+    private fun closePalette() {
+        paletteOpen = false
+        paletteQuery = ""
+        paletteScroll = 0
+        focus = "palette"
     }
 
     private fun browseRegion(amount: Int) {
@@ -2194,7 +2207,7 @@ internal class StellarTrainingDesk(
         if (!action.enabled) return false
         val id = action.id
         if (demo != null) return id in DEMO_CONTROLS
-        if (paletteOpen && (id == "palette" || id.startsWith("part_"))) return true
+        if (paletteOpen) return id == "palette" || id.startsWith("part_")
         val goal = cue() ?: return true
         if (!strongFocus() || id in SAFETY_CONTROLS) return true
         if (constructionCourse && (id in BENCH_IDS || id in PRACTICAL_CONTROLS ||
@@ -2244,7 +2257,7 @@ internal class StellarTrainingDesk(
             actions.none { it.id == pressed && it.area.contains(x, y) }) {
             val symbol = requireNotNull(pressed).last()
             selectTool(symbol)
-            paletteOpen = false
+            closePalette()
             draggingPart = true
         }
         else if (page in BUILD_PAGES && pressed == null && demo == null && !paused) {
@@ -2298,7 +2311,8 @@ internal class StellarTrainingDesk(
     fun scroll(x: Double, y: Double, delta: Double) {
         when {
             page == Page.TREE && demo == null -> graph?.scroll(x, y, delta)
-            paletteOpen || objectiveBounds?.contains(x, y) == true ->
+            paletteOpen -> paletteScroll = (paletteScroll - (delta * 27).toInt()).coerceIn(0, paletteOverflow)
+            objectiveBounds?.contains(x, y) == true ->
                 scroll = (scroll - (delta * 27).toInt()).coerceIn(0, overflow)
             previewBounds?.contains(x, y) == true && demo == null ->
                 previewZoom = (previewZoom + delta.toFloat() * .09f).coerceIn(.5f, 1.8f)
@@ -2324,7 +2338,7 @@ internal class StellarTrainingDesk(
                 objectiveResize != null -> finishObjectiveResize(cancel = true)
                 demo != null -> cancelDemo()
                 draggingPart -> { draggingPart = false; pressed = null }
-                paletteOpen -> { paletteOpen = false; paletteQuery = ""; scroll = 0 }
+                paletteOpen -> closePalette()
                 viewport.cancel() -> Unit
                 confirmReset -> confirmReset = false
                 page == Page.READING -> go(readingReturn)
@@ -2342,9 +2356,11 @@ internal class StellarTrainingDesk(
                 mc.narrator.sayNow(enabled[next].text)
             }
             GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_SPACE -> actions.firstOrNull { allowed(it) && it.id == focus }?.let(::activate)
-            GLFW.GLFW_KEY_PAGE_UP -> if (page in BUILD_PAGES) browseRegion(-1) else scroll = (scroll - 48).coerceAtLeast(0)
-            GLFW.GLFW_KEY_PAGE_DOWN -> if (page in BUILD_PAGES) browseRegion(1) else scroll = (scroll + 48).coerceAtMost(overflow)
-            GLFW.GLFW_KEY_BACKSPACE -> if (paletteOpen) { paletteQuery = paletteQuery.dropLast(1); scroll = 0 }
+            GLFW.GLFW_KEY_PAGE_UP -> if (paletteOpen) paletteScroll = (paletteScroll - 27).coerceAtLeast(0)
+                else if (page in BUILD_PAGES) browseRegion(-1) else scroll = (scroll - 48).coerceAtLeast(0)
+            GLFW.GLFW_KEY_PAGE_DOWN -> if (paletteOpen) paletteScroll = (paletteScroll + 27).coerceAtMost(paletteOverflow)
+                else if (page in BUILD_PAGES) browseRegion(1) else scroll = (scroll + 48).coerceAtMost(overflow)
+            GLFW.GLFW_KEY_BACKSPACE -> if (paletteOpen) { paletteQuery = paletteQuery.dropLast(1); paletteScroll = 0 }
             GLFW.GLFW_KEY_Z -> if (page in BUILD_PAGES && demo == null && !paused && modifiers and GLFW.GLFW_MOD_CONTROL != 0) {
                 val id = if (modifiers and GLFW.GLFW_MOD_SHIFT != 0) "redo" else "undo"
                 actions.firstOrNull { it.id == id && allowed(it) }?.let(::activate)
@@ -2360,7 +2376,7 @@ internal class StellarTrainingDesk(
     fun typed(code: Char, modifiers: Int) {
         if (paletteOpen && !code.isISOControl() && paletteQuery.length < 32) {
             paletteQuery += code
-            scroll = 0
+            paletteScroll = 0
         } else if (page == Page.TREE && demo == null) graph?.typed(code, modifiers)
     }
 
