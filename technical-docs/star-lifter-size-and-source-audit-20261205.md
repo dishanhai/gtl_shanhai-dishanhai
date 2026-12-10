@@ -63,7 +63,7 @@
 | 指南 | 5 | 6,041 | 2,545 | 42.13% |
 | 路径含 `star_lifter` 的非 class 资源小计 | 380 | 1,526,096 | 798,825 | 52.34% |
 
-- **结构文件在源码树里最大。** 原始 JSON 为 4,935,290 B，编译成 137,579 B 的 `.gtstructure.bin`，入包后为 59,742 B，相当于源文件的 1.21%。旧结构夹具 `assets/gtladditions/structures/multiblock/star_lifter.bin` 没有进入该包。[构建规则](../gtbss.gradle#L120)
+- **结构文件在源码树里最大。** 原始 JSON 为 4,935,290 B，编译成 137,579 B 的 `.gtstructure.bin`，入包后为 59,742 B，相当于源文件的 1.21%。旧结构夹具 `assets/gtladditions/structures/multiblock/star_lifter.bin` 没有进入该包。[构建规则](../build.gradle#L874)
 - **直接资源的包内空间以声音为主。** 取 JAR 内名称含 `star_lifter` 的非目录、非 class 条目，得到上表 380 项。两个最大的直接声音是 `stellar_resonance.ogg`（98,131 → 96,339 B）和 `rotation.ogg`（66,221 → 64,827 B）。混沌也使用部分同名资源，评估删除收益时需检查调用者。[声音事件表](../src/main/resources/assets/gt_shanhai/sounds.json#L2)
 - **Rust 有独立的编译成本。** `star_lifter.rs` 只有 22,093 B，构建将 Wasm 转为 Chicory JVM 实现。上表 44,628 B 包含生成的运行支持类，已与手写 JVM 清单去重。两项代码合计 **3,081,830 B**，约占整个 JAR 的 **7.71%**。其中最大的生成条目是 `StarLifterModuleMachineFuncGroup_0.class`（58,966 → 23,308 B）。[Rust 源码](../src/main/rust/star_lifter.rs) · [编译入口](../src/build/java/CompileStarLifterWasm.java#L11)
 

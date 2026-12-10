@@ -98,7 +98,7 @@ GTSH 报告覆盖入口可观察的窗口，启动和世界数据准备可重叠
 
 | 范围 | 位置 |
 | --- | --- |
-| 早期服务与生成任务 | `early-genesis.gradle`、`src/earlyGenesis`、`src/genesisAssets` |
+| 早期服务与生成任务 | `build.gradle` 中的 `configureEarlyGenesis()`、`src/earlyGenesis`、`src/genesisAssets` |
 | 状态、输入和生命周期 | `ShanhaiLoadingState`、`ShanhaiLoadingClient`、`ChangelogClientEvents`、`ShanhaiAnnouncementBackgroundMixin` |
 | 布局、字形与过渡 | `ShanhaiLoadingRenderer`、`ShanhaiLoadingLayout`、`ShanhaiLoadingFont`、`ShanhaiLoadingRichText`、`LoadingSurfaceTransition` |
 | 摘星者 | `StarHarvesterBackdrop`、`StarHarvesterMotion`、`shaders/loading/star_harvester/composite.fsh`。移除世界画面的演示字标及设备状态文案调用 |

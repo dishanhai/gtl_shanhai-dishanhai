@@ -10,7 +10,7 @@
 
 - 保留原有主 LOGO、正式字标、标题、轨道构筑与真实进度的原位。以原有主徽的中心和尺寸定位右侧《星之火》，根据右边可用宽度等比缩小，背景合成边界止于主徽右侧。
 - 开屏与首帧回退都以纯黑为底。原有星图和雾光改用低亮度暖金，正式徽记与进度沿用原有配色。[共享着色器](../../src/main/resources/assets/gt_shanhai/shaders/loading/genesis/screen.fsh) 按原画亮度合成光丝与星尘，避免画作边界形成色块。《星之火》保留缓慢视差、核心脉冲、局部折射和尘埃漂移。
-- [主模组渲染](../../src/main/java/com/dishanhai/gt_shanhai/client/loading/GenesisPass.java) 从类路径准备原画，在渲染线程上传纹理并随加载场景释放。[Forge 早期服务](../../src/earlyGenesis/java/com/dishanhai/earlygenesis/EarlyGenesisPass.java) 在自己的 OpenGL 生命周期中使用同一原画与着色器。两份包由 [Gradle](../../early-genesis.gradle) 组装。游戏动效不依赖视频解码。
+- [主模组渲染](../../src/main/java/com/dishanhai/gt_shanhai/client/loading/GenesisPass.java) 从类路径准备原画，在渲染线程上传纹理并随加载场景释放。[Forge 早期服务](../../src/earlyGenesis/java/com/dishanhai/earlygenesis/EarlyGenesisPass.java) 在自己的 OpenGL 生命周期中使用同一原画与着色器。两份包由 [Gradle](../../build.gradle#L1308) 组装。游戏动效不依赖视频解码。
 - 极简模式以静止方式显示右侧《星之火》，并持续更新现有标题和任务进度。减少动效、关闭背景运动及原生加载完成继续由现有配置和回调控制。
 
 ## 恒星清晰度与右侧尺寸

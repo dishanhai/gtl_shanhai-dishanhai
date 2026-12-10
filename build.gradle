@@ -44,10 +44,10 @@ base {
 }
 
 sourceSets.main.resources { setSrcDirs(['src/main/resources', 'src/generated/resources']) }
-apply from: 'recipe-bin.gradle'
-apply from: 'gtbss.gradle'
-apply from: 'chaos-structure.gradle'
-apply from: 'text-bin.gradle'
+configureRecipeArchive()
+configureGtStructureCompiler()
+configureChaosAssets()
+configureTextArchive()
 
 configurations {
     starLifterWasmCompiler
@@ -437,13 +437,13 @@ tasks.register('releaseJar', Copy) {
 }
 
 tasks.named('build') { dependsOn 'devJar', 'releaseJar' }
-apply from: 'runtime-assets.gradle'
-apply from: 'original-resources.gradle'
-apply from: 'binary-code.gradle'
-apply from: 'easter-eggs.gradle'
+configureRuntimeAssets()
+configureOriginalResourcesJar()
+configureBinaryCodeArchive()
+configureEasterEggArchive()
 
-apply from: 'early-genesis.gradle'
-apply from: 'full-test.gradle'
+configureEarlyGenesis()
+configureFullTest()
 
 tasks.register('precompileUgb', JavaExec) {
     group = 'build'
@@ -703,3 +703,680 @@ tasks.register('verifyShBetterUiDependency') {
 }
 tasks.named('compileJava') { dependsOn 'verifyShBetterUiDependency' }
 tasks.named('compileKotlin') { dependsOn 'verifyShBetterUiDependency' }
+
+// Forge build sections. Method-local state keeps the task groups independent.
+
+void configureRecipeArchive() {
+    def recipeCompiler = sourceSets.create('gtRecipeCompiler')
+    recipeCompiler.java {
+        srcDirs 'src/main/java', 'src/build/java'
+        include '**/recipe/binary/RecipeBinaryArchive.java', '**/recipe/binary/RecipeBinarySchema.java',
+                'CompileGTRecipeArchive.java', 'MigratedKubeJsRecipes*.java'
+    }
+    dependencies { gtRecipeCompilerImplementation 'com.google.code.gson:gson:2.10.1' }
+
+    def recipeRoots = sourceSets.main.resources.srcDirs.toList()
+    def archive = layout.buildDirectory.file('recipe-bin/data/gt_shanhai/recipe_binary/recipes.bin')
+    def omitted = layout.buildDirectory.file('recipe-bin/omitted-recipes.txt')
+    def kubeJsOriginals = layout.buildDirectory.file('recipe-bin/kubejs-originals.zip')
+    def migratedIds = layout.buildDirectory.file('recipe-bin/data/gt_shanhai/recipe_binary/migrated-kubejs-ids.txt')
+    def compileRecipes = tasks.register('compileGTRecipeArchive', JavaExec) {
+        group = 'build'
+        description = 'Compiles Java-authored recipes and supported GT recipe JSON to the built-in archive.'
+        dependsOn tasks.named(recipeCompiler.classesTaskName)
+        // Independent producers may register their generated resource directory in the main source set.
+        // Forge runData uses main classes, so invoke it before build when regenerating its checked-in outputs.
+        dependsOn sourceSets.main.resources.sourceDirectories
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+        classpath = recipeCompiler.runtimeClasspath
+        mainClass = 'CompileGTRecipeArchive'
+        args archive.get().asFile, omitted.get().asFile, kubeJsOriginals.get().asFile, migratedIds.get().asFile, *recipeRoots
+        inputs.files(recipeRoots.collect { fileTree(it) { include 'data/*/recipes/**/*.json' } })
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.property('resourceRootOrder', recipeRoots.collect { project.relativePath(it) })
+        outputs.files(archive, omitted, kubeJsOriginals, migratedIds)
+        outputs.cacheIf { true }
+    }
+
+    tasks.named('processResources') {
+        dependsOn compileRecipes
+        from(archive) { into 'data/gt_shanhai/recipe_binary' }
+        from(migratedIds) { into 'data/gt_shanhai/recipe_binary' }
+        inputs.file(omitted)
+        def skipped = providers.fileContents(omitted).asText.map { it.readLines().toSet() }
+        exclude { entry -> !entry.isDirectory() && entry.path in skipped.get() }
+        doLast {
+            skipped.get().each { path -> delete new File(destinationDir, path) }
+        }
+    }
+}
+
+void configureGtStructureCompiler() {
+    // Compile the shared codec and Kotlin build entry without Forge/Minecraft.
+    def toolSources = sourceSets.create('gtStructureTool')
+    def toolJava = layout.buildDirectory.dir('gtbss/tool-java')
+    def toolClasses = layout.buildDirectory.dir('gtbss/tool-classes')
+    def stageToolJava = tasks.register('stageGTStructureToolJava', Sync) {
+        from('src/main/java') {
+            include 'com/dishanhai/gt_shanhai/api/structure/GTStructure.java',
+                    'com/dishanhai/gt_shanhai/api/structure/GTStructureBinary.java',
+                    'com/dishanhai/gt_shanhai/api/structure/GTStructureCache.java',
+                    'com/dishanhai/gt_shanhai/api/structure/GTStructureNative.java',
+                    'com/dishanhai/gt_shanhai/api/structure/GTStructureMb.java'
+        }
+        into toolJava
+    }
+    toolSources.java.setSrcDirs([stageToolJava])
+    toolSources.java.destinationDirectory.set(toolClasses)
+    tasks.named(toolSources.compileJavaTaskName) {
+        destinationDirectory.set(toolClasses)
+    }
+    tasks.named('compileGtStructureToolKotlin') { dependsOn stageToolJava }
+    dependencies {
+        gtStructureToolImplementation 'com.google.code.gson:gson:2.10.1'
+        gtStructureToolImplementation 'org.jetbrains.kotlin:kotlin-stdlib:2.2.21'
+    }
+
+    def resourcesRoot = file('src/main/resources')
+    def structureSources = ['assets/*/multiblock/**/*.json', 'assets/*/multiblock/**/*.mb']
+    def stagedStructures = layout.buildDirectory.dir('gtbss/sources')
+    def stageStructures = tasks.register('stageGTStructureSources', Sync) {
+        from(resourcesRoot) { include structureSources }
+        into(stagedStructures)
+        duplicatesStrategy = DuplicatesStrategy.FAIL
+    }
+    def legacyStarLifter = 'assets/gtladditions/structures/multiblock/star_lifter.bin'
+    def generated = layout.buildDirectory.dir('gtbss/resources')
+    def nativeRoot = file('native/gtbss')
+    def nativeSources = fileTree(nativeRoot) { include 'Cargo.toml', 'Cargo.lock', 'src/**/*.rs' }
+    def target = layout.buildDirectory.dir('gtbss/cargo')
+    def osName = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+    def windows = osName.startsWith('windows')
+    def mac = osName.startsWith('mac') || osName.startsWith('darwin')
+    def platform = windows ? 'windows' : mac ? 'macos' : osName.startsWith('linux') ? 'linux' : null
+    def arch = ['amd64': 'x86_64', 'x86_64': 'x86_64', 'arm64': 'aarch64', 'aarch64': 'aarch64'][
+            System.getProperty('os.arch')]
+    def cli = target.map { it.file('release/gtbss' + (windows ? '.exe' : '')) }
+    def library = target.map { it.file('release/' + System.mapLibraryName('gtbss_native')) }
+    def nativeResources = layout.buildDirectory.dir('gtbss/native-resources')
+    def configuredCli = providers.gradleProperty('gtStructureNativeCli').map { file(it) }
+    def backend = providers.gradleProperty('gtStructureBackend').getOrElse('AUTO').toUpperCase(Locale.ROOT)
+    if (!(backend in ['AUTO', 'JVM_ONLY', 'BUILD_NATIVE', 'RUNTIME_NATIVE', 'FULL_NATIVE'])) {
+        throw new GradleException("Unknown gtStructureBackend: $backend")
+    }
+    def bundled = backend in ['RUNTIME_NATIVE', 'FULL_NATIVE'] || (backend == 'AUTO' && platform != null && arch != null)
+    def buildNative = backend in ['BUILD_NATIVE', 'FULL_NATIVE'] || (backend == 'AUTO' && configuredCli.isPresent())
+    def buildCli = buildNative && !configuredCli.isPresent()
+
+    def nativeBuild = tasks.register('buildGTStructureNative', Exec) {
+        group = 'build'
+        inputs.files(nativeSources).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.property('jni', bundled)
+        if (bundled) outputs.file(library)
+        outputs.file(cli)
+        commandLine 'cargo', 'build', '--release', '--locked', '--manifest-path', new File(nativeRoot, 'Cargo.toml'),
+                '--target-dir', target.get().asFile
+        if (gradle.startParameter.offline) args '--offline'
+        if (bundled) args '--features', 'jni'
+        else args '--bin', 'gtbss'
+    }
+
+    def compiler = buildNative ? (configuredCli.orNull ?: cli.get().asFile) : null
+    def toolkit = { JavaExec task, String mode ->
+        task.group = 'gtbss'
+        task.dependsOn tasks.named(toolSources.classesTaskName), stageStructures
+        task.javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+        task.classpath = files(toolClasses) + toolSources.runtimeClasspath
+        task.mainClass = 'com.dishanhai.gt_shanhai.api.structure.GTStructureTool'
+        task.args mode, project.relativePath(stagedStructures.get().asFile)
+        task.inputs.dir(stagedStructures).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+    def compileStructures = tasks.register('compileGTStructures', JavaExec) {
+        toolkit(delegate, 'compile')
+        if (buildCli) dependsOn nativeBuild
+        inputs.property('backend', backend)
+        if (compiler != null) inputs.file(compiler).withPathSensitivity(PathSensitivity.NONE)
+        outputs.dir(generated)
+        outputs.cacheIf { true }
+        doFirst {
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            def update = { File file -> file.withInputStream { stream ->
+                byte[] buffer = new byte[8192]
+                int count
+                while ((count = stream.read(buffer)) != -1) digest.update(buffer, 0, count)
+            } }
+            if (compiler != null) update(compiler)
+            (toolSources.output.classesDirs.files + toolClasses.get().asFile).each { root ->
+                fileTree(root).files.sort { it.path }.each { update(it) }
+            }
+            def key = java.util.HexFormat.of().formatHex(digest.digest())
+            args project.relativePath(generated.get().asFile), key
+            if (compiler != null) args compiler
+        }
+    }
+
+    tasks.register('validateGTStructures', JavaExec) { toolkit(delegate, 'validate') }
+    def verifyStructures = tasks.register('verifyGTStructures', JavaExec) {
+        toolkit(delegate, 'verify')
+        dependsOn compileStructures
+        args project.relativePath(generated.get().asFile)
+    }
+    tasks.register('analyzeGTStructures', JavaExec) { toolkit(delegate, 'analyze') }
+    tasks.register('benchmarkGTStructures', JavaExec) { toolkit(delegate, 'benchmark'); maxHeapSize = '384m' }
+    tasks.register('probeGTStructureNative', JavaExec) {
+        toolkit(delegate, 'nativeProbe')
+        dependsOn nativeBuild
+        onlyIf { bundled }
+        systemProperty 'gtbss.native.path', library.get().asFile.path
+        args cli.get().asFile
+    }
+    tasks.register('cleanGTStructureCache', Delete) {
+        group = 'gtbss'
+        delete generated
+    }
+    tasks.named('check') { dependsOn verifyStructures }
+
+    tasks.named('processResources') {
+        dependsOn compileStructures
+        exclude(structureSources + legacyStarLifter)
+        from(generated) { include '**/*.gtstructure.bin' }
+        doLast {
+            // Upgrading an already built checkout must not retain the previous runtime JSON copies.
+            delete fileTree(destinationDir) { include(structureSources + legacyStarLifter) }
+        }
+    }
+    tasks.withType(Jar).configureEach {
+        if (name in ['jar', 'devJar', 'sourcesJar']) exclude(structureSources + legacyStarLifter)
+    }
+    // The old GTL format is only a regression fixture, not a runtime resource.
+    tasks.named('processTestResources') {
+        from(resourcesRoot) { include legacyStarLifter }
+    }
+
+    if (bundled) {
+        if (platform == null || arch == null) throw new GradleException("Unsupported GTBSS JNI host")
+        def bundle = tasks.register('packageGTStructureNative') {
+            dependsOn nativeBuild
+            inputs.file(library)
+            inputs.property('platform', "$platform-$arch")
+            outputs.dir(nativeResources)
+            doLast {
+                File source = library.get().asFile
+                File destination = nativeResources.get().file("META-INF/gtbss/native/$platform-$arch/${source.name}").asFile
+                destination.parentFile.mkdirs()
+                destination.bytes = source.bytes
+                def digest = java.security.MessageDigest.getInstance('SHA-256').digest(destination.bytes)
+                new File(destination.parentFile, source.name + '.sha256').text = java.util.HexFormat.of().formatHex(digest)
+            }
+        }
+        tasks.named('processResources') {
+            dependsOn bundle
+            from(nativeResources) {
+                include "META-INF/gtbss/native/$platform-$arch/${library.get().asFile.name}",
+                        "META-INF/gtbss/native/$platform-$arch/${library.get().asFile.name}.sha256"
+            }
+        }
+    }
+}
+
+void configureChaosAssets() {
+    def chaosSource = layout.projectDirectory.dir('tools/chaos')
+    def chaosResources = layout.buildDirectory.dir('chaos-structure/resources')
+    def chaosGTBSS = layout.buildDirectory.dir('chaos-structure/gtbss-source')
+    def orbitalGTBSS = chaosGTBSS.map { it.file('assets/gt_shanhai/multiblock/chaos_orbital.json') }
+    def python = providers.gradleProperty('chaosPython').orElse('python')
+
+    def compileChaos = tasks.register('compileChaosStructures', Exec) {
+        group = 'build'
+        description = 'Compile the sparse Chaos Computation structures'
+        inputs.files(fileTree(chaosSource) {
+            include 'compile.py', 'geometry.py', 'gtbss.py', 'orbital.py', 'orbital_effect_topology.py',
+                    'orbital_assets.py', 'orbital_materials.py', 'orbital_material_layout.py',
+                    'orbital_material_motion.py', 'structure/*.json'
+        }).withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.dir(chaosResources)
+        outputs.file(orbitalGTBSS)
+        outputs.cacheIf { true }
+        doFirst {
+            commandLine python.get(), '-B', chaosSource.file('compile.py').asFile,
+                    '--runtime', chaosResources.get().dir('assets/gt_shanhai/chaos').asFile,
+                    '--gtbss-json', orbitalGTBSS.get().asFile
+        }
+    }
+
+    // Both authored Rift versions enter the same GTBSS compiler; the mod ships only their BIN.
+    def riftIds = ['chaos_orbital_rift', 'chaos_orbital_rift_sealed']
+    def riftSources = riftIds.collect { chaosSource.file("rift/${it}.json.gz") }
+    def riftInputs = layout.buildDirectory.dir('chaos-structure/rift-source')
+    def stageRift = tasks.register('stageRiftStructure') {
+        inputs.files(riftSources).withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.dir(riftInputs)
+        doLast {
+            def dir = riftInputs.get().asFile
+            dir.mkdirs()
+            riftSources.each { source ->
+                def target = new File(dir, source.asFile.name - '.gz')
+                source.asFile.withInputStream { compressed ->
+                    new java.util.zip.GZIPInputStream(compressed).withCloseable { input ->
+                        target.withOutputStream { output -> input.transferTo(output) }
+                    }
+                }
+            }
+        }
+    }
+
+    tasks.named('stageGTStructureSources', Sync) {
+        dependsOn compileChaos, stageRift
+        from(chaosGTBSS) { include 'assets/gt_shanhai/multiblock/chaos_orbital.json' }
+        from(riftInputs) { into 'assets/gt_shanhai/multiblock' }
+    }
+
+    def chaosPackedResources = layout.buildDirectory.dir('chaos-structure/packed-resources')
+    def packChaos = tasks.register('packChaosRuntime', Exec) {
+        dependsOn compileChaos
+        inputs.dir(chaosResources).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.file(chaosSource.file('pack_runtime.py')).withPathSensitivity(PathSensitivity.RELATIVE)
+        def bundle = chaosPackedResources.map { it.file('assets/gt_shanhai/chaos/runtime.bin') }
+        outputs.file(bundle)
+        outputs.cacheIf { true }
+        doFirst {
+            commandLine python.get(), '-B', chaosSource.file('pack_runtime.py').asFile,
+                    chaosResources.get().dir('assets/gt_shanhai/chaos').asFile, bundle.get().asFile
+        }
+    }
+
+    tasks.named('processResources') {
+        dependsOn packChaos
+        from(chaosResources) { include '**/orbital-anchors.tsv' }
+        from(chaosSource.file('rift/orbital-rift-anchors.tsv')) { into 'assets/gt_shanhai/chaos' }
+        from(chaosPackedResources)
+    }
+
+    tasks.named('test') {
+        dependsOn packChaos
+        systemProperty 'gt_shanhai.chaos.legacyResources', chaosResources.get().dir('assets/gt_shanhai/chaos').asFile.absolutePath
+    }
+
+    def orbitalResources = layout.buildDirectory.dir('chaos-structure/orbital-resources')
+    def compileOrbitalAssets = tasks.register('compileOrbitalAssets', Exec) {
+        group = 'build'
+        description = 'Generate and validate the orbital Chaos Computation equipment assets'
+        inputs.files(chaosSource.file('orbital_assets.py'), chaosSource.file('orbital_materials.py'),
+                chaosSource.file('orbital_material_motion.py'),
+                chaosSource.file('orbital_material_layout.py'), chaosSource.file('orbital_asset_checks.py'),
+                chaosSource.file('geometry.py'), chaosSource.file('structure/orbital-devices.json'))
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.dir(orbitalResources)
+        outputs.cacheIf { true }
+        doFirst {
+            delete(orbitalResources)
+            commandLine python.get(), '-B', chaosSource.file('orbital_assets.py').asFile,
+                    orbitalResources.get().dir('assets/gt_shanhai').asFile
+        }
+    }
+
+    tasks.named('processResources') {
+        dependsOn compileOrbitalAssets
+        from(orbitalResources)
+    }
+}
+
+void configureTextArchive() {
+    def textCompiler = sourceSets.create('gtsTextCompiler')
+    textCompiler.java {
+        srcDirs 'src/main/java', 'src/build/java'
+        include 'com/dishanhai/gt_shanhai/api/pack/TextAssetBinary.java', 'CompileGtsTextAssets.java',
+                'ValidateWorldviewCatalog.java'
+    }
+    dependencies {
+        gtsTextCompilerImplementation 'com.google.code.gson:gson:2.10.1'
+        gtsTextCompilerImplementation 'com.github.weisj:jsvg:2.2.0'
+    }
+
+    def textPatterns = ['assets/gt_shanhai/lang/*.json', 'assets/gt_shanhai/guide/**/*.md',
+                        'assets/gt_shanhai/guides/**/*.md', 'assets/gt_shanhai/culture/catalog.json',
+                        'assets/gt_shanhai/worldview/catalog.json',
+                        'assets/gt_shanhai/textures/gui/culture/skeleton/marketing_*.svg']
+    def worldviewVectors = 'assets/gt_shanhai/guide/shared/blueprints/worldview/*.svg'
+    def archivedPatterns = textPatterns
+    def textRoots = sourceSets.main.resources.srcDirs.toList()
+    def output = layout.buildDirectory.dir('text-bin/assets/gt_shanhai/text_binary')
+    def compileText = tasks.register('compileGtsTextAssets', JavaExec) {
+        group = 'build'
+        description = 'Compiles and verifies built-in GTSH locales, Markdown, culture catalog and culture events.'
+        dependsOn tasks.named(textCompiler.classesTaskName)
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+        classpath = textCompiler.runtimeClasspath
+        mainClass = 'CompileGtsTextAssets'
+        args output.get().asFile, *textRoots
+        inputs.files(textRoots.collect { fileTree(it) { include archivedPatterns; include worldviewVectors } })
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.dir(output)
+        outputs.cacheIf { true }
+    }
+
+    tasks.named('processResources') {
+        dependsOn compileText
+        exclude archivedPatterns
+        from(output) { into 'assets/gt_shanhai/text_binary' }
+        doLast {
+            // Remove original copies left in build/resources from a previous build.
+            delete fileTree(destinationDir) { include archivedPatterns; include "data/gt_shanhai/culture_binary/events.bin" }
+        }
+    }
+    tasks.withType(Jar).configureEach {
+        if (name in ['jar', 'devJar', 'sourcesJar']) exclude archivedPatterns
+    }
+}
+
+void configureRuntimeAssets() {
+    def python = providers.gradleProperty('chaosPython').orElse('python')
+    def resources = tasks.named('processResources')
+    def compact = layout.buildDirectory.dir('runtime-assets')
+    def packer = layout.projectDirectory.file('tools/pack_runtime_assets.py')
+    def packRuntime = tasks.register('packReleaseRuntimeAssets', Exec) {
+        dependsOn resources
+        inputs.files(resources).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.file(packer)
+        outputs.dir(compact)
+        outputs.cacheIf { true }
+        doFirst {
+            commandLine python.get(), '-B', packer.asFile, resources.get().destinationDir, compact.get().asFile
+        }
+    }
+
+    tasks.named('test') { dependsOn packRuntime }
+
+    tasks.named('jar') {
+        dependsOn packRuntime
+        from(compact.map { it.dir('resources') })
+        def replaced = providers.fileContents(compact.map { it.file('replaced.txt') }).asText.map { it.readLines().toSet() }
+        exclude { entry ->
+            !entry.isDirectory() && entry.file.toPath().startsWith(resources.get().destinationDir.toPath()) &&
+                    entry.path in replaced.get()
+        }
+    }
+}
+
+void configureOriginalResourcesJar() {
+    // Reuse the exact reobfuscated runtime; swap only migrated source resources.
+    def originals = ['assets/*/multiblock/**/*.json', 'assets/*/multiblock/**/*.mb',
+                     'assets/gt_shanhai/lang/*.json', 'assets/gt_shanhai/guide/**/*.md',
+                     'assets/gt_shanhai/guides/**/*.md', 'assets/gt_shanhai/culture/catalog.json',
+                     'assets/gt_shanhai/worldview/catalog.json', 'data/*/recipes/**/*.json']
+    def binaries = ['assets/*/multiblock/**/*.gtstructure.bin', 'assets/gt_shanhai/text_binary/**',
+                    'data/gt_shanhai/recipe_binary/recipes.bin', 'data/gt_shanhai/recipe_binary/recipes.bin.xz']
+    def runtime = layout.buildDirectory.file("libs/${mod_id}-${mod_version}.jar")
+    def kubeJsOriginals = layout.buildDirectory.file('recipe-bin/kubejs-originals.zip')
+    def originalResourcesJar = tasks.register('originalResourcesJar', Zip) {
+        group = 'build'
+        description = 'Builds the reobfuscated mod with original structures, text and recipes instead of their binary archives.'
+        dependsOn 'releaseJar', 'compileGTRecipeArchive'
+        archiveBaseName = mod_id
+        archiveVersion = mod_version
+        archiveClassifier = 'original-resources'
+        archiveExtension = 'jar'
+        destinationDirectory = layout.buildDirectory.dir('libs')
+        reproducibleFileOrder = true
+        preserveFileTimestamps = false
+        from(runtime.map { zipTree(it.asFile) }) { exclude(binaries + 'data/*/recipes/**/*.json') }
+        from(sourceSets.main.resources.srcDirs) { include originals }
+        from(kubeJsOriginals.map { zipTree(it.asFile) })
+    }
+    tasks.named('assemble') { dependsOn originalResourcesJar }
+}
+
+void configureBinaryCodeArchive() {
+    // Store compiled JVM code together without changing any resource entry.
+    def original = tasks.named('originalResourcesJar', Zip).flatMap { it.archiveFile }
+    def isClass = { String path -> path.endsWith('.class') }
+    def codeEntry = 'gtsh-code-v1.bin'
+
+    def codeBin = tasks.register('packBinaryCode', Tar) {
+        dependsOn original
+        archiveFileName = codeEntry
+        destinationDirectory = layout.buildDirectory.dir('binary-code')
+        reproducibleFileOrder = true
+        preserveFileTimestamps = false
+        from(original.map { zipTree(it.asFile) }) {
+            include { isClass(it.path) }
+            includeEmptyDirs = false
+        }
+    }
+
+    def bundle = tasks.register('binaryCodeBuild', Zip) {
+        group = 'build'
+        description = 'Packages compiled classes as one BIN and preserves original resources.'
+        dependsOn original, codeBin
+        archiveBaseName = mod_id
+        archiveVersion = mod_version
+        archiveClassifier = 'binary-code'
+        destinationDirectory = layout.buildDirectory.dir('distributions')
+        reproducibleFileOrder = true
+        preserveFileTimestamps = false
+        duplicatesStrategy = DuplicatesStrategy.FAIL
+        from(original.map { zipTree(it.asFile) }) { exclude { isClass(it.path) } }
+        from(codeBin.flatMap { it.archiveFile })
+    }
+
+    def external = providers.gradleProperty('binaryCodeArchive')
+    def packed = external.map { file(it) }.orElse(bundle.flatMap { it.archiveFile }.map { it.asFile })
+    def unpackCode = tasks.register('extractBinaryCode', Copy) {
+        if (!external.isPresent()) dependsOn bundle
+        from(packed.map { zipTree(it) }) { include codeEntry }
+        into layout.buildDirectory.dir('binary-code/restore')
+    }
+
+    def restored = tasks.register('restoreBinaryCodeJar', Zip) {
+        group = 'build'
+        description = 'Reconstructs a Forge-installable JAR from the binary-code bundle.'
+        dependsOn unpackCode
+        archiveBaseName = mod_id
+        archiveVersion = mod_version
+        archiveClassifier = 'binary-code-restored'
+        archiveExtension = 'jar'
+        destinationDirectory = layout.buildDirectory.dir('libs')
+        reproducibleFileOrder = true
+        preserveFileTimestamps = false
+        duplicatesStrategy = DuplicatesStrategy.FAIL
+        from(packed.map { zipTree(it) }) { exclude codeEntry }
+        from(unpackCode.map { tarTree(new File(it.destinationDir, codeEntry)) })
+        doFirst {
+            new java.util.zip.ZipFile(packed.get()).withCloseable { zip ->
+                if (zip.getEntry(codeEntry) == null) throw new GradleException("Missing ${codeEntry} in ${packed.get()}")
+            }
+        }
+    }
+
+    tasks.register('verifyBinaryCodeBuild') {
+        group = 'verification'
+        description = 'Checks that only classes are moved and that all JAR entries restore byte-for-byte.'
+        dependsOn bundle, restored
+        doLast {
+            if (external.isPresent()) throw new GradleException('Verify the local build without -PbinaryCodeArchive.')
+            def hashes = { zip ->
+                zip.entries().findAll { !it.directory }.collectEntries { entry ->
+                    [(entry.name): zip.getInputStream(entry).withCloseable {
+                        java.security.MessageDigest.getInstance('SHA-256').digest(it.bytes).encodeHex().toString()
+                    }]
+                }
+            }
+            def input = new java.util.zip.ZipFile(original.get().asFile).withCloseable(hashes)
+            def output = new java.util.zip.ZipFile(restored.get().archiveFile.get().asFile).withCloseable(hashes)
+            def distributed = new java.util.zip.ZipFile(bundle.get().archiveFile.get().asFile).withCloseable(hashes)
+            def resources = input.findAll { path, digest -> !isClass(path) }
+            if (resources.size() == input.size() || !distributed.remove(codeEntry) || distributed != resources || input != output) {
+                throw new GradleException('Binary-code bundle did not preserve the original JAR entries.')
+            }
+            logger.lifecycle('Verified {} compiled classes and {} unchanged resource entries.',
+                    input.size() - resources.size(), resources.size())
+        }
+    }
+}
+
+void configureEasterEggArchive() {
+    def eeccCompiler = sourceSets.create('easterEggCompiler')
+    eeccCompiler.java {
+        srcDirs 'src/build/java', 'src/main/java'
+        include 'CompileEasterEggs.java', 'TestEasterEggCompiler.java',
+                'com/dishanhai/gt_shanhai/api/easteregg/EasterEggFormat.java',
+                'com/dishanhai/gt_shanhai/api/easteregg/EasterEggBinary.java',
+                'com/dishanhai/gt_shanhai/api/easteregg/EasterEggCultureCodec.java'
+    }
+    dependencies {
+        easterEggCompilerImplementation 'com.google.code.gson:gson:2.10.1'
+    }
+
+    def source = layout.projectDirectory.dir('src/main/eastereggs')
+    def resources = layout.buildDirectory.dir('easter-eggs/resources')
+    def binary = resources.map { it.file('data/gt_shanhai/easter_eggs.bin') }
+    def inputsTree = fileTree(source) { include '**/*.json' }
+
+    def compiler = { JavaExec task, String mode, Provider<RegularFile> output ->
+        task.dependsOn tasks.named(eeccCompiler.classesTaskName)
+        task.javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+        task.classpath = eeccCompiler.runtimeClasspath
+        task.mainClass = 'CompileEasterEggs'
+        task.inputs.files(inputsTree).withPathSensitivity(PathSensitivity.RELATIVE)
+        task.argumentProviders.add({ [mode, source.asFile.absolutePath, output.get().asFile.absolutePath] } as CommandLineArgumentProvider)
+    }
+
+    def compile = tasks.register('compileEasterEggs', JavaExec) {
+        group = 'build'
+        description = 'Validates, compiles and encodes the built-in Easter Egg sources.'
+        compiler(delegate, 'compile', binary)
+        outputs.file(binary)
+        outputs.cacheIf { true }
+    }
+    tasks.register('validateEasterEggs') {
+        group = 'verification'
+        description = 'Validates Easter Egg sources, including cross-file references.'
+        dependsOn compile
+    }
+    tasks.register('encodeEasterEggs') {
+        group = 'build'
+        description = 'Encodes Easter Egg sections during the single cacheable compilation pass.'
+        dependsOn compile
+    }
+    def verify = tasks.register('verifyEasterEggBinary', JavaExec) {
+        group = 'verification'
+        description = 'Compares the compiled binary to the source model and all translations.'
+        dependsOn compile
+        compiler(delegate, 'verify', binary)
+        inputs.file(binary).withPathSensitivity(PathSensitivity.NONE)
+    }
+
+    tasks.named('processResources') {
+        dependsOn compile
+        from(resources)
+    }
+    def testCompiler = tasks.register('testEasterEggCompiler', JavaExec) {
+        group = 'verification'
+        description = 'Runs compiler rejection tests and measures binary loading.'
+        dependsOn compile
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+        classpath = eeccCompiler.runtimeClasspath
+        mainClass = 'TestEasterEggCompiler'
+        inputs.file(binary).withPathSensitivity(PathSensitivity.NONE)
+        argumentProviders.add({ [layout.buildDirectory.dir('easter-eggs').get().asFile.absolutePath,
+                                 binary.get().asFile.absolutePath] } as CommandLineArgumentProvider)
+    }
+    tasks.named('check') { dependsOn verify, testCompiler }
+    tasks.matching { it.name == 'reobfJar' }.configureEach { dependsOn verify }
+
+    def checkPackage = { String name, String producer, Provider<RegularFile> artifact ->
+        def check = tasks.register(name, JavaExec) {
+            group = 'verification'
+            description = 'Checks the final Forge JAR for the exact compiled Easter Egg resource and plaintext leaks.'
+            dependsOn compile, producer
+            compiler(delegate, 'package', artifact)
+            inputs.file(artifact).withPathSensitivity(PathSensitivity.NONE)
+            inputs.file(binary).withPathSensitivity(PathSensitivity.NONE)
+            argumentProviders.add({ [binary.get().asFile.absolutePath] } as CommandLineArgumentProvider)
+        }
+        tasks.matching { it.name == producer }.configureEach { finalizedBy check }
+        check
+    }
+    def reobfuscated = checkPackage('verifyReobfuscatedEasterEggPackaging', 'reobfJar',
+            layout.buildDirectory.file('reobfJar/output.jar'))
+    tasks.named('releaseJar') { dependsOn reobfuscated }
+    checkPackage('verifyEasterEggPackaging', 'releaseJar', layout.buildDirectory.file("libs/${mod_id}-${mod_version}.jar"))
+    checkPackage('verifyOriginalEasterEggPackaging', 'originalResourcesJar',
+            tasks.named('originalResourcesJar', Zip).flatMap { it.archiveFile })
+}
+
+void configureEarlyGenesis() {
+    // Author: dishanhai
+    // Forge discovers this JAR in the SERVICE layer before it opens the game mod layer.
+    sourceSets {
+        main.resources.exclude 'assets/gt_shanhai/shaders/loading/genesis/fire-mesh.bin'
+        earlyGenesis
+        genesisAssets {
+            compileClasspath += sourceSets.main.output
+            runtimeClasspath += sourceSets.main.runtimeClasspath
+        }
+    }
+
+    dependencies {
+        earlyGenesisCompileOnly("net.minecraftforge:fmlloader:${minecraft_version}-${forge_version}") { transitive = false }
+        earlyGenesisCompileOnly("net.minecraftforge:fmlearlydisplay:${minecraft_version}-${forge_version}") { transitive = false }
+        ['lwjgl', 'lwjgl-glfw', 'lwjgl-opengl'].each { name -> earlyGenesisCompileOnly("org.lwjgl:${name}:3.3.1") }
+        genesisAssetsCompileOnly 'com.google.code.gson:gson:2.10'
+        genesisAssetsRuntimeOnly 'com.github.weisj:jsvg:2.2.0'
+    }
+
+    def earlyAssets = layout.buildDirectory.dir('generated/early-genesis')
+    tasks.register('compileEarlyGenesisAssets', JavaExec) {
+        dependsOn tasks.named('genesisAssetsClasses')
+        classpath = sourceSets.genesisAssets.runtimeClasspath
+        mainClass = 'com.dishanhai.gt_shanhai.client.loading.CompileEarlyGenesisAssets'
+        args earlyAssets.get().asFile.absolutePath
+        inputs.files(sourceSets.main.output, sourceSets.genesisAssets.output).withPropertyName('generatorAndSourceAssets')
+        outputs.dir earlyAssets
+    }
+
+    tasks.register('earlyGenesisJar', Jar) {
+        dependsOn tasks.named('compileEarlyGenesisAssets')
+        archiveBaseName = 'gt_shanhai-early-genesis'
+        from sourceSets.earlyGenesis.output
+        from earlyAssets
+        from('src/main/resources/assets/gt_shanhai/shaders/loading/genesis/fire-field.bin') {
+            into 'early_genesis'
+        }
+        manifest.attributes('Automatic-Module-Name': 'com.dishanhai.earlygenesis')
+    }
+    tasks.named('jar') {
+        dependsOn tasks.named('compileEarlyGenesisAssets')
+        from(earlyAssets.map { it.file('early_genesis/mark.bin') }) {
+            into 'assets/gt_shanhai/shaders/loading/genesis'
+        }
+    }
+    tasks.named('build') { dependsOn 'earlyGenesisJar' }
+}
+
+void configureFullTest() {
+    // Portable, headless regression entry. GPU and in-game acceptance are separate.
+    def windows = System.getProperty('os.name').startsWith('Windows')
+    def python = providers.gradleProperty('testPython').getOrElse(windows ? 'python' : 'python3')
+    def node = providers.gradleProperty('testNode').getOrElse('node')
+    def cargo = providers.gradleProperty('testCargo').getOrElse('cargo')
+    def testPython = tasks.register('testPython', Exec) {
+        group = 'verification'
+        commandLine python, '-B', 'tools/qa/run_python_tests.py'
+    }
+    def testKubeJs = tasks.register('testKubeJs', Exec) {
+        group = 'verification'
+        commandLine node, '--test', 'modpack/tests/armor-flight.test.cjs'
+    }
+    def testGTBSS = tasks.register('testGTBSS', Exec) {
+        group = 'verification'
+        commandLine cargo, 'test', '--locked', '--manifest-path', 'native/gtbss/Cargo.toml',
+                '--features', 'jni', '--target-dir', layout.buildDirectory.dir('gtbss/cargo-test').get().asFile
+        if (gradle.startParameter.offline) args '--offline'
+    }
+    tasks.register('fullTest') {
+        group = 'verification'
+        description = 'Runs JVM, native Rust/JNI, Python and KubeJS regressions.'
+        dependsOn 'check', 'probeGTStructureNative', testPython, testKubeJs, testGTBSS
+    }
+}

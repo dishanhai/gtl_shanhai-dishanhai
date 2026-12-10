@@ -8,7 +8,7 @@
 
 ## 已接入 GTBSS
 
-[构建入口](../gtbss.gradle#L26)发现 `src/main/resources/assets/*/multiblock/**/*.json`，生成 `build/gtbss/resources` 下的 `.gtstructure.bin`，由 `processResources` 引入。[默认 AUTO 打包](../gtbss.gradle#L150)使用 `.auto-binary` 选取随包 BIN。以下为当前本地 `build/libs/gt_shanhai-4.9.5.Alpha.1.jar` 的实际条目。
+[构建入口](../build.gradle#L780)发现 `src/main/resources/assets/*/multiblock/**/*.json`，生成 `build/gtbss/resources` 下的 `.gtstructure.bin`，由 `processResources` 引入。[默认 AUTO 打包](../build.gradle#L904)使用 `.auto-binary` 选取随包 BIN。以下为当前本地 `build/libs/gt_shanhai-4.9.5.Alpha.1.jar` 的实际条目。
 
 | 结构 | JSON 与加载入口 | 本地生成 BIN | 本地发布 JAR |
 | --- | --- | ---: | --- |

@@ -9,7 +9,7 @@ Forge 1.20.1 · 4.9.6.Alpha.1 · 网络协议 38
 - [打包器](../../../../tools/chaos/pack_runtime.py)读取四份 CTS1 和轨道特效 JSON，生成一个带索引的 `runtime.bin`。五个成员各自使用 4 MiB 字典的 LZMA2，并带独立的 XZ SHA-256 完整性校验。施工只解压选定的预设，星环特效按现有首次访问入口加载。
 - [CTS 读取器](../../../../src/main/java/com/dishanhai/gt_shanhai/common/machine/chaos/ChaosStructure.java)从分列数据恢复原始 CTS1 字节，经既有 SHA-256、区段和碰撞检查。原有预设键、存档字段、施工排序和阶段号继续沿用。
 - [拓扑读取器](../../../../src/main/java/com/dishanhai/gt_shanhai/common/machine/chaos/OrbitalEffectTopology.java)重建原有锚点、路径及表面。坐标、法线、采样顺序和净空值保持原样。相位使用版本固定的预测公式，预测误差由原始值覆盖。
-- [资源构建](../../../../chaos-structure.gradle)仍生成旧格式供蓝图工具和校验器使用。正式 JAR 收录 `runtime.bin` 与原有锚点 TSV。XZ Java 1.10 通过 Forge Jar-in-Jar 交付。
+- [资源构建](../../../../build.gradle#L922)仍生成旧格式供蓝图工具和校验器使用。正式 JAR 收录 `runtime.bin` 与原有锚点 TSV。XZ Java 1.10 通过 Forge Jar-in-Jar 交付。
 
 ## 正式 JAR 对比
 

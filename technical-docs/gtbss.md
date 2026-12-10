@@ -10,7 +10,7 @@
 | --- | --- |
 | `src/main/java/com/dishanhai/gt_shanhai/api/structure` | Java 流式解析、回退编译、BIN 读取、资源解析、缓存和 JNI 桥 |
 | `native/gtbss` | Rust 数据核心、CLI 和可选 JNI。Cargo 锁定依赖 |
-| `src/gtStructureTool/kotlin` 与 `gtbss.gradle` | 文件发现、并行构建、增量、逐格验证、发布选择和测量 |
+| `src/gtStructureTool/kotlin` 与 `build.gradle` 中的 `configureGtStructureCompiler()` | 文件发现、并行构建、增量、逐格验证、发布选择和测量 |
 | `StarLifterStructure`、`AetherophasicEngineLayout`、`PrimordialStructureTemplates` 与 `GuixuVisionCoreStructure` | 现有机器链接入口 |
 
 ## GTBS v1 协议
