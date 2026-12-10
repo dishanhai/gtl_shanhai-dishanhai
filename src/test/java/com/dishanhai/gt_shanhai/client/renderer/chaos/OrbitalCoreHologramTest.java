@@ -82,6 +82,35 @@ final class OrbitalCoreHologramTest {
         assertTrue(parts.get()>100);
     }
 
+    @Test void mapRouteNeverLeadsVisitorsThroughAnOccupiedChamber() throws java.io.IOException {
+        // Use the actual distributed-layout source, not another hand-drawn grid.
+        try (var raw = java.nio.file.Files.newInputStream(java.nio.file.Path.of(
+                "tools/chaos/rift/chaos_orbital_rift_sealed.json.gz"));
+             var rd = new java.io.InputStreamReader(new java.util.zip.GZIPInputStream(raw),
+                     java.nio.charset.StandardCharsets.UTF_8)) {
+            var layout = com.google.gson.JsonParser.parseReader(rd).getAsJsonObject();
+            var origin = layout.getAsJsonArray("origin"); var aisles = layout.getAsJsonArray("aisles");
+            var predicates = layout.getAsJsonObject("predicates");
+            int x = 21, z = 0;
+            for (var next : OrbitalCoreRelief.HOST_ROUTE) {
+                assertTrue(x == next.x() || z == next.z(), "orthogonal service route");
+                int dx = Integer.signum(next.x()-x), dz = Integer.signum(next.z()-z);
+                while (true) {
+                    for (int y=31; y<=33; y++) {
+                        char key = aisles.get(z+origin.get(2).getAsInt()).getAsJsonArray()
+                                .get(y+origin.get(1).getAsInt()).getAsString().charAt(x+origin.get(0).getAsInt());
+                        String type = predicates.getAsJsonObject(String.valueOf(key)).get("type").getAsString();
+                        assertTrue(y == 31 ? type.equals("block") : (type.equals("air") || type.equals("any")),
+                                "unwalkable cell " + x + "," + y + "," + z + " type=" + type);
+                    }
+                    if (x == next.x() && z == next.z()) break;
+                    x+=dx; z+=dz;
+                }
+            }
+            assertEquals(0,x); assertEquals(7,z); // in reach of the front face of the real controller.
+        }
+    }
+
     @Test void onlyActualWorkAnimatesTheStack() {
         for(var disabled:java.util.List.of(OFF, MAP))
             assertEquals(0,OrbitalCoreHologramMap.signal(disabled,64));

@@ -10,6 +10,10 @@ final class OrbitalCoreRelief {
     static final float NEAR_Z = 13.86f, FAR_Z = 14.93f, LIFT_Y = .043f;
     static final int HOST = 0xffe3abff, ROOM = 0xc4cfebe5, RESERVED = 0xa8b5c79a,
             PATH = 0xffdba8db, EDGE = 0xbacde6b4, GALLERY = 0xafa1d3c4, FIELD = 0xb9a8e6d0;
+    record Turn(int x, int z) {}
+    // Walkable centerline, starting just inside the east-facing arrow.
+    static final java.util.List<Turn> HOST_ROUTE = java.util.List.of(
+            new Turn(16,0), new Turn(16,1), new Turn(0,1), new Turn(0,7));
     private OrbitalCoreRelief() {}
 
     private static float u(float x, float z) { return .340f + x*.0118f + z*.0018f; }
@@ -69,7 +73,11 @@ final class OrbitalCoreRelief {
         stroke(v,SEALED_WALL,PATH,.0072f,22.7f,32,0,16.5f,32,0);
         stroke(v,SEALED_WALL,PATH,.0072f,18.6f,32,-1.2f,16.5f,32,0);
         stroke(v,SEALED_WALL,PATH,.0072f,18.6f,32,1.2f,16.5f,32,0);
-        line(v,32,15,0,0,0,0xe8cc9caa); line(v,32,0,0,0,7,0xe8cc9caa);
+        // The south edge of the sample bay is solid at z=0: follow the walkable row z=1.
+        for(int i=1;i<HOST_ROUTE.size();i++){
+            Turn a=HOST_ROUTE.get(i-1), b=HOST_ROUTE.get(i);
+            line(v,32,a.x,a.z,b.x,b.z,0xe8cc9caa);
+        }
         for(int s:new int[]{-1,1}){
             line(v,32,0,8,s*1.4f,9,HOST); line(v,32,s*1.4f,9,0,10,HOST);
             // Two side stairs meet a single rear crosswalk, not two more exterior exits.
