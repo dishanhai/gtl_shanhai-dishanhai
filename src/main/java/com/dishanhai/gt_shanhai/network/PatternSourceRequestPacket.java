@@ -18,16 +18,24 @@ import java.util.function.Supplier;
  */
 public class PatternSourceRequestPacket {
 
-    /** 单包条目上限：合法请求只发详情页可见的未缓存 AEKey，远低于此值；防恶意 varint 预分配 OOM。 */
-    static final int MAX_ENTRIES = 4096;
+    public static final int MAX_ENTRIES = 128;
 
+    private final long requestId;
+    private final int containerId;
+    private final int cpuSerial;
     private final List<AEKey> keys;
 
-    public PatternSourceRequestPacket(List<AEKey> keys) {
+    public PatternSourceRequestPacket(long requestId, int containerId, int cpuSerial, List<AEKey> keys) {
+        this.requestId = requestId;
+        this.containerId = containerId;
+        this.cpuSerial = cpuSerial;
         this.keys = keys;
     }
 
     public static void encode(PatternSourceRequestPacket msg, FriendlyByteBuf buf) {
+        buf.writeVarLong(msg.requestId);
+        buf.writeVarInt(msg.containerId);
+        buf.writeVarInt(msg.cpuSerial);
         buf.writeVarInt(msg.keys.size());
         for (AEKey key : msg.keys) {
             AEKey.writeKey(buf, key);
@@ -35,6 +43,9 @@ public class PatternSourceRequestPacket {
     }
 
     public static PatternSourceRequestPacket decode(FriendlyByteBuf buf) {
+        long requestId = buf.readVarLong();
+        int containerId = buf.readVarInt();
+        int cpuSerial = buf.readVarInt();
         int count = buf.readVarInt();
         if (count < 0 || count > MAX_ENTRIES) {
             throw new io.netty.handler.codec.DecoderException("PatternSourceRequestPacket entry count out of range: " + count);
@@ -44,14 +55,14 @@ public class PatternSourceRequestPacket {
             AEKey key = AEKey.readKey(buf);
             if (key != null) keys.add(key);
         }
-        return new PatternSourceRequestPacket(keys);
+        return new PatternSourceRequestPacket(requestId, containerId, cpuSerial, keys);
     }
 
     public static void handle(PatternSourceRequestPacket msg, Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
         ctx.get().enqueueWork(() -> {
             if (player == null || msg.keys.isEmpty()) return;
-            PatternSourceLookupHelper.resolveAndReply(player, msg.keys);
+            PatternSourceLookupHelper.resolveAndReply(player, msg.requestId, msg.containerId, msg.cpuSerial, msg.keys);
         });
         ctx.get().setPacketHandled(true);
     }

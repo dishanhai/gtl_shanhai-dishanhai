@@ -15,17 +15,27 @@ import java.util.function.Supplier;
 /** 服务端 -> 客户端：回填"物品对应的样板配方类型 + 供应它的样板总成坐标"，写入客户端缓存。 */
 public class PatternSourceResponsePacket {
 
+    private final long requestId;
+    private final int containerId;
+    private final int cpuSerial;
     private final List<AEKey> keys;
     private final List<BlockPos> positions;
     private final List<String> recipeTypeIds;
 
-    public PatternSourceResponsePacket(List<AEKey> keys, List<BlockPos> positions, List<String> recipeTypeIds) {
+    public PatternSourceResponsePacket(long requestId, int containerId, int cpuSerial,
+                                       List<AEKey> keys, List<BlockPos> positions, List<String> recipeTypeIds) {
+        this.requestId = requestId;
+        this.containerId = containerId;
+        this.cpuSerial = cpuSerial;
         this.keys = keys;
         this.positions = positions;
         this.recipeTypeIds = recipeTypeIds;
     }
 
     public static void encode(PatternSourceResponsePacket msg, FriendlyByteBuf buf) {
+        buf.writeVarLong(msg.requestId);
+        buf.writeVarInt(msg.containerId);
+        buf.writeVarInt(msg.cpuSerial);
         buf.writeVarInt(msg.keys.size());
         for (int i = 0; i < msg.keys.size(); i++) {
             AEKey.writeKey(buf, msg.keys.get(i));
@@ -35,6 +45,9 @@ public class PatternSourceResponsePacket {
     }
 
     public static PatternSourceResponsePacket decode(FriendlyByteBuf buf) {
+        long requestId = buf.readVarLong();
+        int containerId = buf.readVarInt();
+        int cpuSerial = buf.readVarInt();
         int count = buf.readVarInt();
         if (count < 0 || count > PatternSourceRequestPacket.MAX_ENTRIES) {
             throw new io.netty.handler.codec.DecoderException("PatternSourceResponsePacket entry count out of range: " + count);
@@ -52,11 +65,12 @@ public class PatternSourceResponsePacket {
                 recipeTypeIds.add(typeId);
             }
         }
-        return new PatternSourceResponsePacket(keys, positions, recipeTypeIds);
+        return new PatternSourceResponsePacket(requestId, containerId, cpuSerial, keys, positions, recipeTypeIds);
     }
 
     public static void handle(PatternSourceResponsePacket msg, Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> PatternSourceClientCache.putAll(msg.keys, msg.positions, msg.recipeTypeIds));
+        ctx.get().enqueueWork(() -> PatternSourceClientCache.accept(msg.requestId, msg.containerId,
+                msg.cpuSerial, msg.keys, msg.positions, msg.recipeTypeIds));
         ctx.get().setPacketHandled(true);
     }
 }
