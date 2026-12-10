@@ -38,20 +38,47 @@ final class OrbitalCoreHologramTest {
         assertEquals(3, calls.get());
     }
 
-    @Test void geometryIsBoundedInOneFacingPlaneAndHasABoundedStaticUpload() {
+    @Test void sectionHasTrueDepthAndFitsTheFrustumEvenDuringMaximumLift() {
         var seen = new AtomicInteger();
+        var colors = new HashSet<Integer>();
+        var depths = new HashSet<Float>();
         var roles = new HashSet<Integer>();
         OrbitalCoreHologramMap.draw((x,y,z,c,u,v) -> {
+            int role = (int)Math.floor(u/2);
+            float uv=u-2*role, travel=(role==2||role==3)?OrbitalCoreRelief.LIFT_Y:0;
             assertAll(() -> assertTrue(Float.isFinite(x)&&x>=4.21f&&x<=6.79f),
-                    () -> assertTrue(Float.isFinite(y)&&y>=34.01f&&y<=35.85f),
-                    () -> assertEquals(14.29f,z),
-                    () -> assertTrue(u>=0&&u<=1&&v>=0&&v<=1));
-            seen.incrementAndGet();
-            roles.add(c);
+                    () -> assertTrue(Float.isFinite(y)&&y-travel>=34.01f&&y+travel<=35.89f),
+                    () -> assertTrue(z>=OrbitalCoreRelief.NEAR_Z && z<=OrbitalCoreRelief.FAR_Z),
+                    () -> assertTrue(uv>=0&&uv<=1&&v>=0&&v<=1));
+            seen.incrementAndGet();colors.add(c);depths.add(z);roles.add(role);
         });
         assertEquals(0,seen.get()%4);
-        assertTrue(seen.get()>640 && seen.get()<1100, "vertex budget: "+seen.get());
-        assertTrue(roles.size()>=8);
+        assertTrue(seen.get()>700 && seen.get()<=1800, "vertex budget: "+seen.get());
+        assertTrue((seen.get()*24L)<=43_200L, "one bounded static Position/Color/UV mesh");
+        assertTrue(colors.size()>=8); assertTrue(depths.size()>16);
+        assertEquals(java.util.Set.of(0,1,2,3,4),roles);
+        assertTrue(java.util.Collections.max(depths)-java.util.Collections.min(depths)>.32f);
+    }
+
+    @Test void physicalPlatenSweepsStayAboveTheCrystalAndInsideTheOptionalFixture() {
+        var parts = new AtomicInteger();
+        OrbitalCoreHologramMap.draw((x,y,z,c,u,v)->{
+            if ((int)(u/2)!=3) return;
+            parts.incrementAndGet();
+            assertTrue(x>5 && x<6 && z>14 && z<15);
+            assertTrue(y-OrbitalCoreRelief.LIFT_Y>34.09f && y+OrbitalCoreRelief.LIFT_Y<34.42f);
+        });
+        assertTrue(parts.get()>100);
+    }
+
+    @Test void onlyActualWorkAnimatesTheStack() {
+        for(var disabled:java.util.List.of(OFF, MAP))
+            assertEquals(0,OrbitalCoreHologramMap.signal(disabled,64));
+        assertEquals(0,OrbitalCoreHologramMap.signal(SIGNAL,0));
+        assertEquals(0,OrbitalCoreHologramMap.signal(SIGNAL,-1));
+        assertTrue(OrbitalCoreHologramMap.signal(SIGNAL,8)>OrbitalCoreHologramMap.signal(SIGNAL,4));
+        assertEquals(1,OrbitalCoreHologramMap.signal(SIGNAL,64));
+        assertEquals(1,OrbitalCoreHologramMap.signal(SIGNAL,Integer.MAX_VALUE));
     }
 
     @Test void approvedSixComponentsAndThreeReservedRoomsRemainDistinct() {

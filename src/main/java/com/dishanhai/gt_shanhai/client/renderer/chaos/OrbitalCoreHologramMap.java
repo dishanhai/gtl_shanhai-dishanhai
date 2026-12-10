@@ -29,31 +29,27 @@ final class OrbitalCoreHologramMap {
         return energized && computing && !reducedMotion && !lowDetail ? Mode.SIGNAL : Mode.MAP;
     }
 
+    // A motion cue exists only if this sample actually progressed, not just because the controller
+    // is energized. 64 is one complete work item, not a theoretical site clock or a GT power rate.
+    static float chartFacing(double frontDistance) { return (float)Math.clamp((frontDistance-.08)/.22,0,1); }
+
+    static float signal(Mode mode, int processed) {
+        if (mode != Mode.SIGNAL || processed <= 0) return 0;
+        return .45f + .55f * Math.min(processed,64) / 64f;
+    }
+
     @FunctionalInterface interface Vertex {
         void add(float x, float y, float z, int rgba, float u, float v);
     }
 
     static void draw(Vertex v) {
-        quad(v,.015f,.026f,.985f,.978f,0x080e22c4);
+        quad(v,.015f,.026f,.985f,.978f,0x080e224a);
         box(v,.015f,.026f,.985f,.978f,.005f,OUTLINE,false);
         box(v,.029f,.049f,.971f,.954f,.0024f,FAINT,false);
         line(v,.661f,.100f,.661f,.898f,.003f,FAINT);
 
-        // X is east and -Z north. The physical lower deck has X=-21..21 and Z=-17..18.
-        box(v,.074f,.115f,.614f,.835f,.0036f,OUTLINE,false);
-        for (Room room : ROOMS) {
-            float lo=planX(room.x), hi=planX(room.x+8), bottom=planZ(room.z+7), top=planZ(room.z);
-            if (room.installed) quad(v,lo,bottom,hi,top,0xa28dce30);
-            box(v,lo,bottom,hi,top,.0031f,room.installed?ACTIVE_ROOM:RESERVE,!room.installed);
-            text(v,lo+.022f,bottom+.040f,room.label,.0115f,room.installed?ACTIVE_ROOM:RESERVE);
-        }
-        line(v,planX(22),planZ(.5f),planX(.5f),planZ(.5f),.003f,FAINT);
-        line(v,planX(.5f),planZ(.5f),planX(.5f),planZ(7.5f),.003f,INK);
-        quad(v,planX(-.16f),planZ(10.15f),planX(1.15f),planZ(9),ACTIVE_ROOM);
-        // Two observation windows are available as a simple pair of lines.
-        for (int x : new int[]{-2, 2})
-            quad(v,planX(x+.23f),planZ(16),planX(x+.77f),planZ(11),OUTLINE);
-        text(v,.080f,.878f,"32",.013f,INK);
+        OrbitalCoreRelief.draw(v);
+        text(v,.079f,.879f,"32",.013f,INK);
 
         // Upper gallery: two stairs at X ±18–19 and one rear crosswalk at Z 14–17.
         box(v,.704f,.555f,.928f,.868f,.0028f,FAINT,false);
@@ -83,8 +79,6 @@ final class OrbitalCoreHologramMap {
         }
     }
 
-    private static float planX(float x) { return .074f+(x+21)/43*.540f; }
-    private static float planZ(float z) { return .835f-(z+17)/36*.720f; }
     private static void ellipse(Vertex v,float x,float y,float rx,float ry,float width,int rgba) {
         final int n=20;
         for(int i=0;i<n;i++) {
@@ -118,7 +112,7 @@ final class OrbitalCoreHologramMap {
     private static final int[] GLYPHS = {0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x39,0x73};
     private static final int[][] STROKES = {{0,2,1,2},{1,2,1,1},{1,1,1,0},{0,0,1,0},
             {0,1,0,0},{0,2,0,1},{0,1,1,1}};
-    private static void text(Vertex v,float x,float y,String text,float scale,int c) {
+    static void text(Vertex v,float x,float y,String text,float scale,int c) {
         for(int i=0;i<text.length();i++,x+=1.45f*scale) {
             char ch=text.charAt(i);
             int mask = ch=='C'?GLYPHS[6]:ch=='R'?GLYPHS[7]:GLYPHS[ch-'0'];

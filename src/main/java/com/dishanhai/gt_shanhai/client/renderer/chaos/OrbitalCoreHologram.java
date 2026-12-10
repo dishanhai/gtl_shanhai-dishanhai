@@ -23,7 +23,7 @@ import java.util.function.BooleanSupplier;
 
 final class OrbitalCoreHologram {
     // Site poses are centered on the origin block; approved blueprint coordinates are corner-based.
-    private static final AABB BOUNDS = new AABB(4.21, 34.01, 14.19, 6.79, 35.85, 14.41).move(-.5,-.5,-.5);
+    private static final AABB BOUNDS = new AABB(4.21, 34.01, OrbitalCoreRelief.NEAR_Z, 6.79, 35.89, OrbitalCoreRelief.FAR_Z).move(-.5,-.5,-.5);
     private static final double DISTANCE = 27;
     private static ShaderInstance shader;
     private static VertexBuffer geometry;
@@ -70,7 +70,7 @@ final class OrbitalCoreHologram {
         }
         double range = camera.distance(BOUNDS);
         double frontal = BOUNDS.minZ - (camera.eye().z - site.origin.z);
-        if (frontal <= .30 || range < .42 || camera.detail(BOUNDS, DISTANCE, 2.5) > 4) return;
+        if (range < .42 || camera.detail(BOUNDS, DISTANCE, 2.5) > 4) return;
         boolean installed = site.coreHologram.installed(level.getGameTime(), () -> matches(level, state.origin()));
         var mode = OrbitalCoreHologramMap.mode(state.rift(), state.formed(), installed,
                 state.energized(), state.computing(), reducedMotion, lowDetail);
@@ -80,9 +80,13 @@ final class OrbitalCoreHologram {
         float rangeFade = (float) Math.clamp((DISTANCE - range) / 8,0,1);
         if (opacity <= 0 || rangeFade <= 0) return;
         if (geometry == null) upload();
+        // A relief chart is front-readable. The three physical die images and their mounts remain
+        // visible from both sides. Fade the graphic before the near-grazing/back-face case.
+        shader.safeGetUniform("ChartFacing").set(OrbitalCoreHologramMap.chartFacing(frontal));
         shader.safeGetUniform("HologramOpacity").set(opacity * rangeFade);
         shader.safeGetUniform("HologramTime").set((float)(site.state.seconds(reducedMotion) % 600));
-        shader.safeGetUniform("HologramActivity").set(mode == OrbitalCoreHologramMap.Mode.SIGNAL ? 1.0f : 0.0f);
+        shader.safeGetUniform("HologramActivity").set(OrbitalCoreHologramMap.signal(mode,state.branchesProcessed()));
+        shader.safeGetUniform("SealedHall").set(state.sealedHall() ? 1.0f : 0.0f);
         try (var profile = StarLifterProfile.begin("Chaos.CoreHologram", true)) {
             geometry.bind();
             geometry.drawWithShader(site.pose, RenderSystem.getProjectionMatrix(), shader);
