@@ -8,7 +8,6 @@ import com.github.weisj.jsvg.parser.LoaderContext;
 import com.github.weisj.jsvg.parser.SVGLoader;
 import com.github.weisj.jsvg.parser.resources.ResourcePolicy;
 import com.github.weisj.jsvg.view.ViewBox;
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -18,7 +17,6 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.PreparableReloadListener.PreparationBarrier;
@@ -55,7 +53,7 @@ final class StarLifterDossierArt extends SimplePreparableReloadListener<StarLift
     private Matrix4f matrix;
     private int vertices;
     StarLifterItemSpecifications reference;
-    record Prepared(NativeImage image, StarLifterItemSpecifications reference) {}
+    record Prepared(int[] image, StarLifterItemSpecifications reference) {}
 
     boolean ready() {
         return ready;
@@ -82,15 +80,16 @@ final class StarLifterDossierArt extends SimplePreparableReloadListener<StarLift
             var image = rasterize(stream);
             var parts = new BufferedImage(SIDE, 3 * CELL, BufferedImage.TYPE_INT_ARGB);
             paintSvg(components, parts, SIDE, parts.getHeight());
-            var pixels = new NativeImage(SIDE, ATLAS_HEIGHT, false);
+            var pixels = new int[SIDE * ATLAS_HEIGHT];
             copy(image, pixels, 0);
             copy(parts, pixels, CONTROL_BOTTOM);
             for (int i = 0; i < 12; i++) {
                 int alpha = Math.round(255 * (1 - Math.abs(i - 5.5f) / 5.5f));
-                pixels.setPixelRGBA(SIDE - 4, SIDE + i, alpha << 24 | 0xffffff);
-                pixels.setPixelRGBA(SIDE - 3, SIDE + i, alpha << 24 | 0xffffff);
+                int offset = (SIDE + i) * SIDE + SIDE;
+                pixels[offset - 4] = alpha << 24 | 0xffffff;
+                pixels[offset - 3] = alpha << 24 | 0xffffff;
             }
-            pixels.setPixelRGBA(SIDE - 2, SIDE, 0xffffffff);
+            pixels[SIDE * SIDE + SIDE - 2] = 0xffffffff;
             return new Prepared(pixels, data);
         } catch (IOException | RuntimeException failure) {
             GTDishanhaiMod.LOGGER.warn("Failed to load the Star Lifter tooltip SVG", failure);
@@ -98,14 +97,9 @@ final class StarLifterDossierArt extends SimplePreparableReloadListener<StarLift
         }
     }
 
-    private static void copy(BufferedImage source, NativeImage target, int top) {
+    private static void copy(BufferedImage source, int[] target, int top) {
         int[] colors = ((DataBufferInt) source.getRaster().getDataBuffer()).getData();
-        for (int y = 0; y < source.getHeight(); y++) {
-            for (int x = 0; x < SIDE; x++) {
-                int c = colors[y * SIDE + x];
-                target.setPixelRGBA(x, top + y, c & 0xff00ff00 | (c & 255) << 16 | c >>> 16 & 255);
-            }
-        }
+        System.arraycopy(colors, 0, target, top * SIDE, colors.length);
     }
 
     private static void paintSvg(InputStream stream, BufferedImage image, int width, int height) throws IOException {
@@ -146,11 +140,10 @@ final class StarLifterDossierArt extends SimplePreparableReloadListener<StarLift
         var image = prepared.image();
         var textures = Minecraft.getInstance().getTextureManager();
         if (ready) textures.release(ATLAS);
-        ready = image != null;
-        if (ready) {
-            var texture = new DynamicTexture(image);
-            texture.setFilter(true, false);
-            textures.register(ATLAS, texture);
+        ready = false;
+        if (image != null) {
+            StellarAtlasUpload.register(textures, ATLAS, SIDE, ATLAS_HEIGHT, image);
+            ready = true;
         }
     }
 
