@@ -10,7 +10,6 @@ import com.gregtechceu.gtceu.api.capability.recipe.RecipeCapability;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.api.recipe.content.Content;
-import com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
 
 import net.minecraft.resources.ResourceLocation;
@@ -183,23 +182,24 @@ public final class CoinForgeLoadGate {
             return false;
         }
         for (Content content : items) {
-            if (content == null || content.content == null) {
-                continue;
-            }
-            Object value = content.content;
-            if (value instanceof SizedIngredient sized) {
-                for (ItemStack stack : sized.getItems()) {
-                    if (isMachine(stack, machineIds)) return true;
-                }
-            } else if (value instanceof Ingredient ingredient) {
-                for (ItemStack stack : ingredient.getItems()) {
-                    if (isMachine(stack, machineIds)) return true;
-                }
-            } else if (value instanceof ItemStack stack && isMachine(stack, machineIds)) {
+            if (content != null && matchesOutputItem(content.content, machineIds)) {
                 return true;
             }
         }
         return false;
+    }
+
+    static boolean matchesOutputItem(Object value, Set<ResourceLocation> machineIds) {
+        // SizedIngredient is an Ingredient; both expose the registered item alternatives.
+        if (value instanceof Ingredient ingredient) {
+            for (ItemStack stack : ingredient.getItems()) {
+                if (isMachine(stack, machineIds)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return value instanceof ItemStack stack && isMachine(stack, machineIds);
     }
 
     private static boolean isMachine(ItemStack stack, Set<ResourceLocation> machineIds) {
