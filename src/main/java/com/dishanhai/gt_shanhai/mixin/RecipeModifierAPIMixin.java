@@ -89,8 +89,9 @@ public abstract class RecipeModifierAPIMixin {
         if (!gtShanhai$canCache(holder, typeId)) return;
 
         DShanhaiRuntimeRecipeCache.Key key = DShanhaiRuntimeRecipeCache.key(typeId, holder, "findRecipe");
-        if (DShanhaiRuntimeRecipeCache.contains(key)) {
-            cir.setReturnValue(DShanhaiRuntimeRecipeCache.get(key).orElse(null));
+        var cached = DShanhaiRuntimeRecipeCache.lookup(key);
+        if (cached != null) {
+            cir.setReturnValue(cached.orElse(null));
         }
     }
 
@@ -106,8 +107,9 @@ public abstract class RecipeModifierAPIMixin {
         }
 
         DShanhaiRuntimeRecipeCache.Key key = DShanhaiRuntimeRecipeCache.key(typeId, holder, "findRecipe");
-        if (DShanhaiRuntimeRecipeCache.contains(key)) {
-            cir.setReturnValue(DShanhaiRuntimeRecipeCache.get(key).orElse(null));
+        var cached = DShanhaiRuntimeRecipeCache.lookup(key);
+        if (cached != null) {
+            cir.setReturnValue(cached.orElse(null));
             return;
         }
 
@@ -151,11 +153,8 @@ public abstract class RecipeModifierAPIMixin {
         if (!DShanhaiRecipeModifierAPI.canUseRuntimeRecipeCache(typeId)) return;
 
         DShanhaiRuntimeRecipeCache.Key key = DShanhaiRuntimeRecipeCache.key(typeId, holder, "findCandidates");
-        if (!DShanhaiRuntimeRecipeCache.contains(key)) {
-            DShanhaiRuntimeRecipeCache.putCandidates(key, gtShanhai$collectCandidateRecipes(holder));
-        }
-
-        GTRecipe recipe = DShanhaiRuntimeRecipeCache.findFirstCandidate(key, predicate);
+        GTRecipe recipe = DShanhaiRuntimeRecipeCache.findFirstCandidate(
+                key, () -> gtShanhai$collectCandidateRecipes(holder), predicate);
         if (recipe == null) recipe = gtShanhai$findOverflow(holder, predicate);
         cir.setReturnValue(gtShanhai$applyRuntimeModifiers(holder, recipe, typeId));
     }

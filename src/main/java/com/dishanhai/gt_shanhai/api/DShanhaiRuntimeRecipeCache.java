@@ -18,13 +18,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 public final class DShanhaiRuntimeRecipeCache {
 
-    private static final Map<Key, CachedRecipe> CACHE = new ConcurrentHashMap<>();
+    static final int MAX_ENTRIES = 2048;
+    static final long MAX_WEIGHT = 4L * 1024 * 1024;
+    private static final LinkedHashMap<Key, CachedRecipe> CACHE = new LinkedHashMap<>(16, 0.75f, true);
+    // A weight for retained key text and candidate references, not an estimate of the recipe objects themselves.
+    private static long weight;
 
     // 运行期诊断计数器：仅在 DShanhaiConfig.COMMON.runtimeRecipeCacheDiagnostics 开启时自增，默认关闭不产生任何开销
     private static final LongAdder HIT_COUNT = new LongAdder();
@@ -50,27 +54,33 @@ public final class DShanhaiRuntimeRecipeCache {
     }
 
     public static boolean contains(Key key) {
-        return key != null && CACHE.containsKey(key);
+        synchronized (CACHE) {
+            return key != null && CACHE.containsKey(key);
+        }
     }
 
     public static Optional<GTRecipe> get(Key key) {
-        CachedRecipe cached = CACHE.get(key);
-        if (diagnosticsEnabled() && cached != null) {
+        Optional<GTRecipe> cached = lookup(key);
+        return cached == null ? Optional.empty() : cached;
+    }
+
+    /** null = cache miss, empty = cached negative lookup. Capture both atomically across eviction. */
+    public static Optional<GTRecipe> lookup(Key key) {
+        CachedRecipe cached = read(key);
+        if (cached == null) return null;
+        if (diagnosticsEnabled()) {
             if (cached.recipe == null) {
                 NEGATIVE_HIT_COUNT.increment();
             } else {
                 HIT_COUNT.increment();
             }
         }
-        return cached == null ? Optional.empty() : Optional.ofNullable(cached.recipe);
+        return Optional.ofNullable(cached.recipe);
     }
 
     public static void put(Key key, GTRecipe recipe) {
         if (key != null) {
-            CACHE.put(key, new CachedRecipe(recipe, null));
-            if (diagnosticsEnabled()) {
-                MISS_COUNT.increment();
-            }
+            store(key, recipe, null);
         }
     }
 
@@ -78,45 +88,87 @@ public final class DShanhaiRuntimeRecipeCache {
         if (key == null) {
             return;
         }
+        store(key, null, copyCandidates(candidates));
+    }
+
+    private static List<GTRecipe> copyCandidates(List<GTRecipe> candidates) {
         List<GTRecipe> copy = new ArrayList<>();
         if (candidates != null) {
             for (GTRecipe recipe : candidates) {
-                if (recipe != null) {
-                    copy.add(recipe);
-                }
+                if (recipe != null) copy.add(recipe);
             }
         }
-        CACHE.put(key, new CachedRecipe(null, Collections.unmodifiableList(copy)));
-        if (diagnosticsEnabled()) {
-            MISS_COUNT.increment();
-        }
+        return Collections.unmodifiableList(copy);
     }
 
     public static GTRecipe findFirstCandidate(Key key, Predicate<GTRecipe> predicate) {
-        CachedRecipe cached = CACHE.get(key);
-        if (cached == null || cached.candidates == null || predicate == null) {
-            return null;
+        return findFirstCandidate(key, null, predicate);
+    }
+
+    public static GTRecipe findFirstCandidate(Key key, Supplier<List<GTRecipe>> load, Predicate<GTRecipe> predicate) {
+        if (predicate == null) return null;
+        CachedRecipe cached = read(key);
+        List<GTRecipe> candidates;
+        if (cached != null && cached.candidates != null) {
+            candidates = cached.candidates;
+            if (diagnosticsEnabled()) HIT_COUNT.increment();
+        } else {
+            if (load == null) return null;
+            candidates = copyCandidates(load.get());
+            store(key, null, candidates);
         }
-        if (diagnosticsEnabled()) {
-            HIT_COUNT.increment();
-        }
-        for (GTRecipe recipe : cached.candidates) {
-            if (predicate.test(recipe)) {
-                return recipe;
-            }
+        // Keep the snapshot even if evicted or too large to retain. Never run recipe code under the cache lock.
+        for (GTRecipe recipe : candidates) {
+            if (predicate.test(recipe)) return recipe;
         }
         return null;
     }
 
+    private static CachedRecipe read(Key key) {
+        synchronized (CACHE) {
+            return CACHE.get(key);
+        }
+    }
+
+    private static void store(Key key, GTRecipe recipe, List<GTRecipe> candidates) {
+        if (key == null) return;
+        long entryWeight = 128 + 2 * (length(key.recipeTypeId) + length(key.scope)
+                + length(key.itemFingerprint) + length(key.fluidFingerprint))
+                + (candidates == null ? 0 : 8L * candidates.size());
+        synchronized (CACHE) {
+            CachedRecipe previous = CACHE.remove(key);
+            if (previous != null) weight -= previous.weight;
+            if (entryWeight <= MAX_WEIGHT) {
+                var oldest = CACHE.entrySet().iterator();
+                while (CACHE.size() >= MAX_ENTRIES || weight + entryWeight > MAX_WEIGHT) {
+                    weight -= oldest.next().getValue().weight;
+                    oldest.remove();
+                }
+                CACHE.put(key, new CachedRecipe(recipe, candidates, entryWeight));
+                weight += entryWeight;
+            }
+        }
+        if (diagnosticsEnabled()) MISS_COUNT.increment();
+    }
+
+    private static long length(String value) {
+        return value == null ? 0 : value.length();
+    }
+
     public static void clear() {
-        CACHE.clear();
+        synchronized (CACHE) {
+            CACHE.clear();
+            weight = 0;
+        }
         if (diagnosticsEnabled()) {
             CLEAR_COUNT.increment();
         }
     }
 
     public static int size() {
-        return CACHE.size();
+        synchronized (CACHE) {
+            return CACHE.size();
+        }
     }
 
     /** 运行期诊断统计快照：仅在诊断开关开启时才有意义（关闭时计数器恒为 0，不产生统计开销）。 */
@@ -126,7 +178,7 @@ public final class DShanhaiRuntimeRecipeCache {
         stats.put("negativeHit", NEGATIVE_HIT_COUNT.sum());
         stats.put("miss", MISS_COUNT.sum());
         stats.put("clear", CLEAR_COUNT.sum());
-        stats.put("cacheSize", (long) CACHE.size());
+        stats.put("cacheSize", (long) size());
         return stats;
     }
 
@@ -228,13 +280,5 @@ public final class DShanhaiRuntimeRecipeCache {
         }
     }
 
-    private static final class CachedRecipe {
-        private final GTRecipe recipe;
-        private final List<GTRecipe> candidates;
-
-        private CachedRecipe(GTRecipe recipe, List<GTRecipe> candidates) {
-            this.recipe = recipe;
-            this.candidates = candidates;
-        }
-    }
+    private record CachedRecipe(GTRecipe recipe, List<GTRecipe> candidates, long weight) {}
 }
