@@ -385,6 +385,35 @@ class StellarEvolutionTest {
     }
 
     @Test
+    void middlePromotionsChargeReducedFeeSeparatelyFromTheirResearch() throws Exception {
+        var rules = defaults();
+        long[][] prices = {{7, 75_000_000L, 10_000_000L}, {8, 7_500_000_000L, 1_000_000_000L}};
+        for (var price : prices) {
+            int target = (int) price[0];
+            var promotion = rules.stages().get(target);
+            String topic = promotion.prerequisite();
+            var required = rules.technologies().get(topic);
+            assertEquals(BigInteger.valueOf(price[1]), promotion.cost());
+            var researchFee = required.cost(0, 1);
+            assertEquals(BigInteger.valueOf(price[2]), researchFee);
+            var exact = promotion.cost().add(researchFee);
+            var prior = Map.of(required.prerequisites().getFirst(), 1);
+            var structure = structure(promotion.tier());
+            for (var balance : List.of(exact.subtract(ONE), exact)) {
+                var progress = new StellarEvolutionProgress(new StellarResearchLedger(balance, ZERO, ZERO),
+                        target - 1, prior, 0);
+                assertFalse(progress.canPromote(rules, structure));
+                assertEquals(1, progress.research(rules, structure, topic, 1, progress.revision()));
+                assertEquals(researchFee, progress.ledger().spent());
+                boolean enough = balance.equals(exact);
+                assertEquals(enough, progress.promote(rules, structure, progress.revision()));
+                assertEquals(enough ? target : target - 1, progress.stage());
+                assertEquals(enough ? exact : researchFee, progress.ledger().spent());
+            }
+        }
+    }
+
+    @Test
     void defaultTwelveRequiresPromotionResearchAndTierFourToOperate() throws Exception {
         var rules = defaults();
         var progress = new StellarEvolutionProgress(new StellarResearchLedger(BigInteger.TEN.pow(40), ZERO, ZERO),

@@ -60,7 +60,7 @@
                 var checked = run('execute positioned ' + originX + ' 128 4096 run shanhai chaos check')
                 console.info('[SERIES-JADE] RECERTIFY accepted=' + checked)
             } else {
-                var accepted = run('shanhai chaos build orbital ' + originX + ' 128 4096')
+                var accepted = run('shanhai chaos build orbital_legacy ' + originX + ' 128 4096')
                 console.info('[SERIES-JADE] BUILD accepted=' + accepted)
             }
         }

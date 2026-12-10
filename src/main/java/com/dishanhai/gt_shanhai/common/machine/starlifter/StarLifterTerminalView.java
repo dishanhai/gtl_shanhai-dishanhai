@@ -279,7 +279,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
         pointerY = my;
         now = motion().nowMs();
         var level = Minecraft.getInstance().level;
-        sceneTime = level == null ? 0 : level.getGameTime() + (double) partialTick;
+        sceneTime = frameTick(partialTick);
         reduced = reducedMotion();
         opening = frame.entrance(now);
         boolean minimal = StarLifterMotion.current() == StarLifterMotion.MINIMAL;
@@ -359,7 +359,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
                     g.disableScissor();
                 }
             }
-            Component state = terminalStatus(status);
+            Component state = terminalStatus(status, sceneTime);
             float skip = fullBoot ? phase(opening, .018f, .085f) * (1 - phase(opening, .89f, 1)) : 0;
             opacity = fullBoot ? phase(opening, .755f, .93f) : phase(opening, .29f, .58f);
             int stateInk = stateColor(visual, fault);
@@ -630,11 +630,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
                 || BrandLoading.reducedMotion();
     }
 
-    private static Component operationState(CompoundTag status) {
-        var visual = readVisual(status);
-        var level = Minecraft.getInstance().level;
-        if (level == null || !status.getBoolean("formed")) return t("state." + status.getString("state"));
-        var stage = visual.stage(level.getGameTime());
+    private static Component operationState(CompoundTag status, StarLifterLifecycle.Stage stage) {
         return switch (stage) {
             case STANDBY, ACTIVE -> t("state." + status.getString("state"));
             case HIGH_LOAD -> t("state.high_load");
@@ -655,7 +651,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
         if (sync.recipe() != null) {
             drawBatchReadout(g, x, 63, width);
         } else {
-            line(g, terminalStatus(sync.group("status")), x, 65, width, MUTED);
+            line(g, fullObservationStatus(sceneTime), x, 65, width, MUTED);
         }
         line(g, recipeName(), x, 104, width, MUTED);
         float completed = batchFeedback.sample(now);
@@ -1413,7 +1409,8 @@ public final class StarLifterTerminalView extends WidgetGroup {
     }
 
     List<Component> workbenchReasons() {
-        if (!sync.ready() || !sync.group("status").getBoolean("formed")) return List.of();
+        var status = sync.group("status");
+        if (!sync.ready() || !status.getBoolean("formed")) return List.of();
         var evolution = sync.group("evolution");
         var reasons = new ArrayList<Component>();
         if (captureBlocked()) reasons.add(StellarCaptureSupply.recoveryHint(sync.evolvedCapture()));
@@ -1421,17 +1418,22 @@ public final class StarLifterTerminalView extends WidgetGroup {
         if (evolution.getBoolean("missingFluidHatch")) reasons.add(t("recipe.missing_fluid_hatch"));
         if (evolution.getBoolean("missingItemBus")) reasons.add(t("recipe.missing_item_bus"));
         if (evolution.getBoolean("catalystMismatch")) reasons.add(t("recipe.catalyst_mismatch"));
-        if (reasons.isEmpty() && sync.group("status").getBoolean("work") && awaitingSettlement(evolution)) {
-            reasons.add(switch (evolution.getString("limit")) {
-                case "input", "output", "energy", "reserve", "sequence", "budget", "capacity" ->
-                        evolution.getLong("parallel") == 0
-                                ? t("recipe.last_settlement_limit", Component.translatable("gt_shanhai.star_lifter.evolution.limit."
-                                        + evolution.getString("limit"))) : t("recipe.awaiting_settlement");
-                default -> t("recipe.awaiting_settlement");
-            });
+        if (status.getBoolean("work")) {
+            String blocker = status.getString("captureBlocker");
+            boolean detailed = switch (blocker) {
+                case "energy" -> evolution.getBoolean("missingEnergyHatch");
+                case "input" -> evolution.getBoolean("missingFluidHatch") || evolution.getBoolean("missingItemBus");
+                default -> false;
+            };
+            var limit = detailed ? null : StellarCaptureSupply.currentLimitHint(blocker);
+            if (limit != null && !reasons.contains(limit)) reasons.add(limit);
+            if (reasons.isEmpty()) {
+                var legacy = legacySettlementHint(status, evolution);
+                if (legacy != null) reasons.add(legacy);
+            }
         }
         if (reasons.isEmpty()) {
-            var json = sync.group("status").getString("reason");
+            var json = status.getString("reason");
             if (!json.isEmpty()) {
                 var reason = Component.Serializer.fromJson(json);
                 if (reason != null) reasons.add(reason);
@@ -1452,31 +1454,50 @@ public final class StarLifterTerminalView extends WidgetGroup {
     }
     int observationRing() { return page == 0 || page == 4 ? ring : -1; }
 
-    Component fullObservationStatus() {
-        return terminalStatus(sync.group("status"));
+    static double frameTick(float partialTick) {
+        var level = Minecraft.getInstance().level;
+        return level == null ? 0 : level.getGameTime() + (double) partialTick;
     }
 
-    private Component terminalStatus(CompoundTag status) {
+    Component fullObservationStatus(double tick) {
+        return terminalStatus(sync.group("status"), tick);
+    }
+
+    private Component terminalStatus(CompoundTag status, double tick) {
         if (!sync.ready()) return t("sync");
         if (!status.getBoolean("formed")) {
             return t(sync.group("structure").getBoolean("unloaded") ? "diagnostic.unloaded" : "state.unformed");
         }
-        var stage = readVisual(status).stage(sceneTime);
+        var stage = readVisual(status).stage(tick);
         if (stage == StarLifterLifecycle.Stage.EMERGENCY || stage == StarLifterLifecycle.Stage.OVERLOAD
-                || stage == StarLifterLifecycle.Stage.SHUTDOWN) return operationState(status);
+                || stage == StarLifterLifecycle.Stage.SHUTDOWN) return operationState(status, stage);
         var evolution = sync.group("evolution");
         if (sync.evolvedCapture()) {
             if (captureBlocked()) return t("capture.network_short");
             if (!status.getBoolean("work")) return t("state.stopped");
-            if (evolution.getBoolean("missingEnergyHatch") || evolution.getBoolean("missingFluidHatch")
-                    || evolution.getBoolean("missingItemBus") || evolution.getBoolean("catalystMismatch")
-                    || awaitingSettlement(evolution)) {
+            if (!status.getString("captureBlocker").isEmpty() || evolution.getBoolean("missingEnergyHatch")
+                    || evolution.getBoolean("missingFluidHatch") || evolution.getBoolean("missingItemBus")
+                    || evolution.getBoolean("catalystMismatch")
+                    || !status.contains("captureBlocker") && awaitingSettlement(evolution)) {
                 return t("state.waiting");
             }
-            return operationState(status);
+            return operationState(status, stage);
         }
         return sync.group("reserve").getBoolean("depleted") ? t("state.depleted")
-                : !status.getBoolean("work") ? t("state.stopped") : operationState(status);
+                : !status.getBoolean("work") ? t("state.stopped") : operationState(status, stage);
+    }
+
+    @javax.annotation.Nullable static Component legacySettlementHint(CompoundTag status, CompoundTag evolution) {
+        // A current snapshot with an empty blocker is not a repeat of the previous failed settlement.
+        if (status.contains("captureBlocker") || !awaitingSettlement(evolution)) return null;
+        if (evolution.getLong("parallel") == 0) {
+            switch (evolution.getString("limit")) {
+                case "input", "output", "energy", "reserve", "sequence", "budget", "capacity":
+                    return t("recipe.last_settlement_limit", Component.translatable("gt_shanhai.star_lifter.evolution.limit."
+                            + evolution.getString("limit")));
+            }
+        }
+        return t("recipe.awaiting_settlement");
     }
 
     private static boolean awaitingSettlement(CompoundTag evolution) {
@@ -2212,7 +2233,7 @@ public final class StarLifterTerminalView extends WidgetGroup {
         int color = readOnly ? MUTED : response == null ? CYAN : pending ? GOLD : response.successful() ? CYAN : ALERT;
         Component hint = detail != null ? detail : readOnly ? t("action.read_only") : status;
         if (!sync.ready()) hint = t("sync");
-        else if (!available && hint == null) hint = fullObservationStatus();
+        else if (!available && hint == null) hint = fullObservationStatus(sceneTime);
         else if (command == WORK && hint == null) hint = Component.translatable(selected
                 ? "gt_shanhai.tooltip.action.pause" : "gt_shanhai.tooltip.action.resume");
         actions.add(new Action(box.translate(actionShift, 0), anchor(box), icon, quote != null || status == null ? label : status, color, selected,

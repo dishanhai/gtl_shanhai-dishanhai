@@ -77,9 +77,9 @@
                 cmd('gamemode creative @a')
                 cmd('tp @a 5120.5 168 4094.5')
             } else if (age === 140) {
-                assert(cmd('shanhai chaos build orbital 5121 128 4096') === 1, 'old site registration')
+                assert(cmd('shanhai chaos build orbital_legacy 5121 128 4096') === 1, 'old site registration')
                 assert(cmd('execute positioned 5121 166 4096 run shanhai chaos pause') === 1, 'old site pause')
-                assert(cmd('shanhai chaos build orbital 5122 128 4096') === 1, 'command rejected overlap with old site')
+                assert(cmd('shanhai chaos build orbital_legacy 5122 128 4096') === 1, 'command rejected overlap with old site')
                 assert(cmd('execute positioned 5122 166 4096 run shanhai chaos pause') === 1, 'second old site pause')
                 assert(cmd('shanhai chaos build small 5120 128 4128') === 1, 'legacy command rejected overlap with old sites')
                 assert(cmd('execute positioned 5120 128 4128 run shanhai chaos pause') === 1, 'legacy site pause')

@@ -45,8 +45,12 @@ import static java.math.BigInteger.ZERO;
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
 final class StellarEvolutionRuntime {
     private static final StellarStructureTiers UNAVAILABLE_STRUCTURE = new StellarStructureTiers();
+    static final int TRANSFER_PERIOD = 4;
     private record TransferTick(StellarEvolutionRuntime runtime, ServerLevel level, StellarEvolutionSavedData.Site site) {}
     private static final Map<MinecraftServer, List<TransferTick>> TRANSFERS = new WeakHashMap<>();
+    private record HarvestBlock(StellarEvolutionSavedData.Site site, net.minecraft.resources.ResourceLocation recipe,
+                                long tick, String limit) {}
+    private HarvestBlock harvestBlock;
     private long visualTick = Long.MIN_VALUE;
     private long settledTick = Long.MIN_VALUE;
     private int lastSettledStage = -1;
@@ -73,6 +77,27 @@ final class StellarEvolutionRuntime {
         // Recipe ticks can briefly skip a sample. Hold it for one broadcast interval so a missed sample cannot restart ignition.
         return sampleTick <= tick && sampleTick >= tick - StarLifterWorld.VISUAL_SYNC_TICKS
                 ? sampled : StarLifterVisualState.Mode.IDLE;
+    }
+
+    /** Only an actual transfer/settlement probe (or a proven request limit) is a confirmed blocker. */
+    String captureBlocker(StellarEvolutionSavedData.Site site, long tick) {
+        return machine.isWorkingEnabled() && machine.isStructureAvailable() ? harvestLimit(site, tick, "") : "";
+    }
+
+    private String harvestLimit(StellarEvolutionSavedData.Site site, long tick, String provisional) {
+        var sample = harvestBlock;
+        if (sample == null || sample.site() != site || !sample.recipe().equals(site.harvestRecipe)) return provisional;
+        return stableHarvestLimit(sample.limit(), sample.tick(), tick, provisional);
+    }
+
+    static String stableHarvestLimit(String confirmed, long sampledAt, long tick, String provisional) {
+        return !confirmed.isEmpty() && sampledAt <= tick && sampledAt >= tick - TRANSFER_PERIOD
+                ? confirmed : provisional;
+    }
+
+    private void observeHarvestBlock(StellarEvolutionSavedData.Site site, String limit) {
+        harvestBlock = new HarvestBlock(site, site.harvestRecipe, visualTick, limit);
+        applyVisualLimit(limit);
     }
 
     int visualLoad(long tick) { return visualMode(tick) == StarLifterVisualState.Mode.IDLE ? 0 : visualLoad; }
@@ -468,7 +493,7 @@ final class StellarEvolutionRuntime {
 
     void tick(ServerLevel level, StellarEvolutionSavedData.Site site) {
         if (!StellarEvolutionSavedData.canMutate() || !machine.isWorkingEnabled()) return;
-        if (level.getGameTime() % 4 == 0) {
+        if (level.getGameTime() % TRANSFER_PERIOD == 0) {
             queueTransfer(level, site);
         } else {
             advanceTick(level, site, null);
@@ -481,7 +506,7 @@ final class StellarEvolutionRuntime {
         } else if (pausedExportSubscription == null) {
             // GT suspends its recipe tick subscription when work is disabled.
             pausedExportSubscription = machine.subscribeServerTick(() -> {
-                if (level.getGameTime() % 4 != 0 || !StellarEvolutionSavedData.canMutate()) return;
+                if (level.getGameTime() % TRANSFER_PERIOD != 0 || !StellarEvolutionSavedData.canMutate()) return;
                 var site = site(level);
                 if (site != null && !site.holdOutput && !site.stock.outputs().isEmpty()) queueTransfer(level, site);
             });
@@ -544,7 +569,9 @@ final class StellarEvolutionRuntime {
         visualMode = StarLifterVisualState.Mode.IDLE;
         visualLoad = 0;
         visualProgress = 0;
+        if (journal != null) harvestBlock = null;
         if (!machine.isStructureAvailable() || !machine.ownsEvolution(site.owner)) {
+            harvestBlock = null;
             site.experiments.interrupt();
             return null;
         }
@@ -557,9 +584,9 @@ final class StellarEvolutionRuntime {
             data.setDirty();
         }
         var rules = StellarEvolutionConfig.current();
-        if (rules == null) return null;
-        if (!machine.isWorkingEnabled()) {
-            site.experiments.interrupt();
+        if (rules == null || !machine.isWorkingEnabled()) {
+            harvestBlock = null;
+            if (rules != null) site.experiments.interrupt();
             return null;
         }
         var data = StellarEvolutionSavedData.get(level.getServer());
@@ -857,6 +884,7 @@ final class StellarEvolutionRuntime {
         long tick = level.getGameTime();
         boolean transferTick = journal != null;
         if (plan == null && (!transferTick || tick % 20 != 0)) {
+            harvestBlock = null;
             interruptObservation();
             return null;
         }
@@ -875,6 +903,7 @@ final class StellarEvolutionRuntime {
         var stage = configuration.stage;
         if (stage < StellarEvolutionConfig.harvestRecipes().getOrDefault(site.harvestRecipe, Integer.MAX_VALUE)
                 || StellarPlasmaSpectrum.isPlasma(site.harvestRecipe) && data.star(site.home).artificial()) {
+            harvestBlock = null;
             site.experiments.interrupt();
             return queuedTechnology;
         }
@@ -889,16 +918,19 @@ final class StellarEvolutionRuntime {
         var admissionLimit = request.admissionLimit(minimum);
         if (admissionLimit != null) {
             publishSettlement(data, site, 0, admissionLimit);
-            applyVisualLimit(admissionLimit);
+            observeHarvestBlock(site, admissionLimit);
             return queuedTechnology;
         }
-        if (requested == 0) return queuedTechnology;
+        if (requested == 0) {
+            harvestBlock = null;
+            return queuedTechnology;
+        }
         visualMode = StarLifterVisualState.Mode.SCANNING;
 
         visualProgress = StarLifterVisualState.telemetryLevel(site.progress, configuration.duration);
         boolean scheduledWait = !transferTick && site.progress >= configuration.duration;
         if (scheduledWait && (!observing || protocol != StellarExperimentBook.Protocol.STABILITY)) {
-            if (site.lastParallel == 0) applyVisualLimit(site.lastLimit);
+            applyVisualLimit(harvestLimit(site, tick, ""));
             return queuedTechnology;
         }
         if (!transferTick) {
@@ -911,7 +943,10 @@ final class StellarEvolutionRuntime {
         catalystsAligned = plan.catalystsMatch(machine);
         catalystCheckTick = tick;
         if (!catalystsAligned) {
-            if (transferTick && observing && site.progress >= configuration.duration) site.experiments.awaitSettlement(tick);
+            if (transferTick) {
+                observeHarvestBlock(site, "catalyst");
+                if (observing && site.progress >= configuration.duration) site.experiments.awaitSettlement(tick);
+            } else applyVisualLimit(harvestLimit(site, tick, "catalyst"));
             return queuedTechnology;
         }
 
@@ -941,12 +976,14 @@ final class StellarEvolutionRuntime {
             }
             if (scheduledWait) {
                 if (observing) site.experiments.deferScheduledSettlement(tick, configuration.duration);
+                applyVisualLimit(harvestLimit(site, tick, ""));
                 return queuedTechnology;
             }
         }
 
         boolean advancing = site.progress < configuration.duration;
         if (advancing) {
+            harvestBlock = null;
             site.progress++;
             site.engineeringLog.add(StellarTerminalLog.TICKS, ONE);
             if (observing) site.experiments.advance(tick, site.progress, configuration.duration);
@@ -991,7 +1028,7 @@ final class StellarEvolutionRuntime {
             journal.checkpoint();
         } else {
             site.experiments.interrupt();
-            applyVisualLimit(site.lastLimit);
+            observeHarvestBlock(site, site.lastLimit);
         }
         return queuedTechnology;
     }
@@ -1009,8 +1046,11 @@ final class StellarEvolutionRuntime {
         if (transferTick) {
             if (awaitingSettlement) site.experiments.interrupt();
             publishSettlement(data, site, 0, reason);
+            observeHarvestBlock(site, reason);
+        } else {
+            // A cache miss between transfers cannot override the condition found by the actual probe.
+            applyVisualLimit(harvestLimit(site, visualTick, reason));
         }
-        applyVisualLimit(reason);
     }
 
     private void publishSettlement(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,

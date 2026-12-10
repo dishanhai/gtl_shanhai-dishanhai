@@ -35,7 +35,7 @@
             var found = level.getBlockEntity(control)
             var status = found == null ? null : found.getUpdateTag()
             if (status == null || !status.getBoolean('formed')) {
-                var result = run('shanhai chaos build orbital 4608 128 4096')
+                var result = run('shanhai chaos build orbital_legacy 4608 128 4096')
                 console.info('[ORBITAL-MATERIAL] build dispatched ' + result)
                 if (result === 0) run('shanhai chaos resume')
             }

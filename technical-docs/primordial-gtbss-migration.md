@@ -11,7 +11,7 @@
 
 源模板位于依赖 JAR 的 `assets/gtladditions/structures/multiblock/`，其模组元数据标注 LGPLv3.0。转换时按 GTLASB3 记录的轴顺序恢复原始层、行和列，再写入 GTBSS JSON。来源随 JSON 元数据进入编译后的 BIN。
 
-[GTBSS 打包](../gtbss.gradle#L150)在默认 AUTO 模式内置两份原初 BIN，并保留 JSON 降级源。BIN_ONLY 模式只打包对应 BIN。GTLAdditions 仍为工程提供无线供能、无线配方、模块位置计算与环形渲染资源。世线剥离震荡发生器隶属终焉创始现实修改矩阵，归墟附属模块也有各自的加载入口。相关条目见[迁移前盘点](gtbss-unmapped-structures-20261129.md)。
+[GTBSS 打包](../build.gradle#L904)在默认 AUTO 模式内置两份原初 BIN，并保留 JSON 降级源。BIN_ONLY 模式只打包对应 BIN。GTLAdditions 仍为工程提供无线供能、无线配方、模块位置计算与环形渲染资源。世线剥离震荡发生器隶属终焉创始现实修改矩阵，归墟附属模块也有各自的加载入口。相关条目见[迁移前盘点](gtbss-unmapped-structures-20261129.md)。
 
 ## 验证
 

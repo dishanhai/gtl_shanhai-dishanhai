@@ -88,6 +88,7 @@ public final class StellarSceneGlass implements AutoCloseable {
     private final TextureTarget[] levels = new TextureTarget[2];
     private TextureTarget scene;
     private int outputWidth, outputHeight, requestedWidth, requestedHeight, spectrum, blur, tint;
+    private final StellarTargetRetry retry = new StellarTargetRetry();
     private long lastScene;
     private boolean refraction, nativeScene, buffersReady;
     private final int[] viewport = new int[4], scissor = new int[4];
@@ -151,13 +152,15 @@ public final class StellarSceneGlass implements AutoCloseable {
         int sceneHeight = Math.max(1, (int) Math.floor(outputHeight * scale));
         boolean resize = sceneShader != shader || requestedWidth != sceneWidth || requestedHeight != sceneHeight
                 || blurChanged && (blur > 0 || !buffersReady) || blur > 0 && blurGeometryChanged;
-        if (resize) {
+        boolean allocate = retry.due(resize, buffersReady, now);
+        if (allocate) {
             g.flush();
             requestedWidth = sceneWidth;
             requestedHeight = sceneHeight;
             sceneShader = shader;
             buffersReady = reserve(sceneWidth, sceneHeight)
                     || reserve(Math.max(1, sceneWidth / 2), Math.max(1, sceneHeight / 2));
+            retry.result(buffersReady, now);
         } else if (blur == 0 && levels[0] != null) {
             try (var bindings = new FramebufferBindings()) { releaseLevels(); }
         }
@@ -165,7 +168,7 @@ public final class StellarSceneGlass implements AutoCloseable {
             drawBackground.run();
             return;
         }
-        if (refresh || resize || fps == 0 || fps > 0 && now - lastScene >= 1000 / fps) {
+        if (refresh || allocate || fps == 0 || fps > 0 && now - lastScene >= 1000 / fps) {
             capture(g, drawBackground);
             lastScene = now;
         }

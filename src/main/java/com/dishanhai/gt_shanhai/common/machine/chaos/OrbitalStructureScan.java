@@ -44,9 +44,7 @@ final class OrbitalStructureScan extends MultiblockState {
     OrbitalStructureScan(ServerLevel level, OrbitalControllerMachine machine, OrbitalLayout layout) {
         super(level, machine.getPos());
         this.layout = layout;
-        pattern = layout.rift()
-                ? OrbitalControllerPattern.rift((com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition) machine.getDefinition(), layout)
-                : (OrbitalControllerPattern) machine.getPattern();
+        pattern = OrbitalControllerPattern.forLayout(machine.getDefinition(), layout);
         structure = ChaosConstruction.orbitalStructure(layout);
         origin = layout.origin(controllerPos);
         lastController = machine;

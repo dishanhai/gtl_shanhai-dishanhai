@@ -37,6 +37,7 @@ import net.minecraft.server.level.TicketType;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -80,7 +81,7 @@ public final class ChaosConstruction {
     private static final TagKey<net.minecraft.world.item.Item> FEEDSTOCK = TagKey.create(Registries.ITEM,
             new ResourceLocation(GTDishanhaiMod.MOD_ID, "chaos_feedstock"));
     private static final Map<String, Integer> SIZES = Map.of("small", 64, "standard", 97, "full", 256, ORBITAL, 128,
-            OrbitalLayout.RIFT.preset, 128, OrbitalLayout.SEALED.preset, 128);
+            OrbitalLayout.LEGACY_BUILD, 128, OrbitalLayout.RIFT.preset, 128, OrbitalLayout.SEALED.preset, 128);
     private static final List<String> MODES = List.of("dormant", "initializing", "running", "deep", "converging", "unstable");
     private static final Map<String, CompletableFuture<ChaosStructure>> ARCHIVES = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int READ_BUDGET = 4096, WRITE_BUDGET = 1024;
@@ -122,12 +123,24 @@ public final class ChaosConstruction {
         Integer radius = SIZES.get(size);
         if (radius == null) return fail(source, "size");
         ServerLevel level = source.getLevel();
-        var layout = OrbitalLayout.find(size);
+        var layout = OrbitalLayout.forBuild(size, null);
         int height = layout != null ? ORBITAL_HEIGHT : radius;
         if (!inside(level, origin, radius, height)) return fail(source, "bounds", radius,
                 level.getMinBuildHeight(), level.getMaxBuildHeight()-1);
         if (layout != null) {
             var sites = orbitalSites(level);
+            if (ORBITAL.equals(size)) {
+                var existing = sites.byOrigin.get(origin);
+                if (existing != null) {
+                    layout = OrbitalLayout.forBuild(size, existing.layout());
+                } else {
+                    var legacyController = origin.offset(OrbitalLayout.LEGACY.controller());
+                    if (orbitalController(level, legacyController) != null
+                            && recognizeUnregisteredLayout(level, legacyController) == OrbitalLayout.LEGACY) {
+                        layout = OrbitalLayout.LEGACY;
+                    }
+                }
+            }
             Job site = sites.getOrRegister(origin, layout);
             if (site == null) return fail(source, "existing");
             if (site.active) return fail(source, "busy");
@@ -194,23 +207,16 @@ public final class ChaosConstruction {
 
     static OrbitalLayout orbitalLayout(ServerLevel level, BlockPos controller) {
         var site = orbitalSites(level).findController(controller);
-        if (site != null) return site.layout();
-        // Selection only: these markers never certify a site, and saved layouts always win.
-        boolean rift = riftPart(level, controller.west(), "chaos_data_bus")
-                && riftPart(level, controller.east(), "chaos_data_bus")
-                && riftPart(level, controller.south(), "chaos_armor")
-                && riftPart(level, controller.offset(-2, -1, 2), "casing_quantum_glass")
-                && riftPart(level, controller.offset(2, -1, 2), "casing_quantum_glass");
-        if (!rift) return OrbitalLayout.LEGACY;
-        return riftPart(level, controller.above(19), "casing_quantum_glass")
-                && riftPart(level, controller.offset(0, 19, 3), "chaos_ceramic")
-                ? OrbitalLayout.SEALED : OrbitalLayout.RIFT;
+        return site == null ? recognizeUnregisteredLayout(level, controller) : site.layout();
     }
 
-    private static boolean riftPart(ServerLevel level, BlockPos position, String block) {
-        if (!level.hasChunkAt(position)) return false;
-        var key = BuiltInRegistries.BLOCK.getKey(level.getBlockState(position).getBlock());
-        return key.getNamespace().equals("gt_shanhai") && key.getPath().equals(block);
+    static OrbitalLayout recognizeUnregisteredLayout(Level level, BlockPos controller) {
+        // Select only from loaded evidence; formation still requires the complete archive.
+        return OrbitalLayout.recognizeUnregistered(controller, (position, block) -> {
+            if (!level.hasChunkAt(position)) return false;
+            var key = BuiltInRegistries.BLOCK.getKey(level.getBlockState(position).getBlock());
+            return key.getNamespace().equals("gt_shanhai") && key.getPath().equals(block);
+        });
     }
 
     static void onOrbitalLoaded(ServerLevel level, OrbitalControllerMachine machine) {

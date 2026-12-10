@@ -50,11 +50,11 @@
                 cmd('forceload add 4480 3968 4736 4080')
                 cmd('forceload add 4480 4096 4736 4224')
             } else if (age === 180) {
-                assert(cmd('shanhai chaos build orbital 4608 32 4096') === 0, 'negative height test')
-                assert(cmd('shanhai chaos build orbital 4609 128 4096') === 1, 'old site registration')
+                assert(cmd('shanhai chaos build orbital_legacy 4608 32 4096') === 0, 'negative height test')
+                assert(cmd('shanhai chaos build orbital_legacy 4609 128 4096') === 1, 'old site registration')
                 assert(cmd('execute positioned 4609 166 4096 run shanhai chaos pause') === 1, 'old site pause')
-                assert(cmd('shanhai chaos build orbital 4608 128 4096') === 1, 'construction blocked by the old site bounds')
-                assert(cmd('shanhai chaos build orbital 4608 128 4096') === 0, 'duplicate active job accepted')
+                assert(cmd('shanhai chaos build orbital_legacy 4608 128 4096') === 1, 'construction blocked by the old site bounds')
+                assert(cmd('shanhai chaos build orbital_legacy 4608 128 4096') === 0, 'duplicate active job accepted')
                 began = now
                 phase = 1
                 log('START orbital construction')

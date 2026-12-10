@@ -8,6 +8,9 @@ enum OrbitalLayout {
     RIFT("orbital_rift", "chaos_orbital_rift", "orbital-rift-anchors.tsv", 62),
     SEALED("orbital_rift_sealed", "chaos_orbital_rift_sealed", "orbital-rift-anchors.tsv", 62);
 
+    static final OrbitalLayout DEFAULT = SEALED;
+    static final String LEGACY_BUILD = "orbital_legacy";
+
     final String preset;
     final ResourceLocation resource;
     final String anchors;
@@ -25,6 +28,21 @@ enum OrbitalLayout {
         if (RIFT.preset.equals(name)) return RIFT;
         if (SEALED.preset.equals(name)) return SEALED;
         return null;
+    }
+
+    // "orbital" remains the persisted ID of the old structure, but is the default build command.
+    static OrbitalLayout forBuild(String request, OrbitalLayout existing) {
+        if (LEGACY.preset.equals(request)) return existing == null ? DEFAULT : existing;
+        if (LEGACY_BUILD.equals(request)) return LEGACY;
+        return find(request);
+    }
+
+    static OrbitalLayout recognizeUnregistered(BlockPos controller,
+                                               java.util.function.BiPredicate<BlockPos, String> hasPart) {
+        // Positive legacy evidence only. Missing roof blocks never downgrade a sealed site.
+        return hasPart.test(controller.west(), "chaos_logic")
+                && hasPart.test(controller.east(), "chaos_logic")
+                && hasPart.test(controller.south(), "chaos_data_bus") ? LEGACY : DEFAULT;
     }
 
     boolean rift() { return this != LEGACY; }

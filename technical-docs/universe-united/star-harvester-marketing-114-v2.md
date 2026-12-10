@@ -10,7 +10,7 @@ Forge 1.20.1 客户端可以通过 `/shstarharvester preview` 观看。摘星者
 | [装饰 SVG](../../src/main/resources/assets/gt_shanhai/textures/gui/culture/skeleton/marketing_trim.svg) | 皇冠、高爆印章、装备边框、金翅膀、集团旗帜、绿火光晕、按钮和双向火环。 |
 | [骷髅 Blockbench](blockbench/star-harvester/skeleton_dancer.bbmodel) | 16 个关节组，含独立的骨盆、脊柱、胸腔、礼帽和两侧脚。 |
 | [地牢 Blockbench](blockbench/star-harvester/crypt_courtyard.bbmodel) | 双扇铁闸、透视石阶、两层后方拱顶及四盏远处火焰。静态照明烘焙在地牢贴图中，客户端添加低强度雾气、动态绿光和火星。 |
-| [资源编译入口](../../text-bin.gradle) | `compileGtsTextAssets` 光栅化两套 SVG，将透明图集写入 `catalog.bin`。图集经现有资源包以常规纹理路径提供给客户端。 |
+| [资源编译入口](../../build.gradle#L1024) | `compileGtsTextAssets` 光栅化两套 SVG，将透明图集写入 `catalog.bin`。图集经现有资源包以常规纹理路径提供给客户端。 |
 | [模型导出](gen_skeleton_models.py) | 将已保存的 Blockbench 项目导出为 GSH2 网格 BIN 和地牢 PNG。 `--skeleton-only` 可单独快速导出骨骼。 |
 | [声音和标题生成](gen_skeleton_opening.py) | `--fonts` 从 Noto Serif SC／TC 可变字体（SIL OFL 1.1）更新标题轮廓。 `--audio-only` 生成配乐与效果音。Windows SAPI 生成原创广告的三语配音。 |
 

@@ -6,6 +6,8 @@
 
 ## 本地构建和部署
 
+主 Forge 工程只使用根目录的 `build.gradle` 与 `settings.gradle`。资源编译、发布打包和回归测试在构建脚本中按职责分段；NeoForge 指南继续使用自己的 Gradle 工程。
+
 在 Windows 上设置 `JAVA_HOME` 为 JDK 21。新检出可运行 `.\gradlew.bat --version`，Wrapper 会下载并校验 Gradle 8.8。Forge 还需要 Rust 工具链和 `rustup target add wasm32-unknown-unknown`。默认构建运行 `check` 和 Forge JAR 校验。需要使用已有离线 Gradle 安装时，可以通过 `-GradleCommand` 指定。
 
 Forge 的可复现输入是已选定的 SHBUI Forge dev JAR 与 SHCLIB Forge 运行 JAR。共享库从源码准备时，在相邻目录检出对应的两个提交，再在 Git Bash 运行 `bash .github/build-forge.sh --dependencies-only`。此入口与 CI 复用同一套 Wrapper、依赖准备及产物选择，打印 SHBUI 开发包、运行包和 SHCLIB 运行包路径。使用无旧构建产物的共享库工作树，避免 1 个角色对应多个 JAR。NeoForge 指南使用明确选择的 NeoForge 1.21.1 SHBUI JAR。请将准备好的产物路径传给对应入口。

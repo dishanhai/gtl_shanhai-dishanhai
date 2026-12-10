@@ -137,7 +137,7 @@
         var s = secondary
         if (!s.started) {
             forceSecondary(command,true)
-            assert(command('shanhai chaos build orbital 5408 128 4096') === 1, 'second orbital construction request failed')
+            assert(command('shanhai chaos build orbital_legacy 5408 128 4096') === 1, 'second orbital construction request failed')
             s.started = now
             record('SECOND_BUILD', {origin:[5408,128,4096]})
         }

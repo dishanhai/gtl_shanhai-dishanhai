@@ -627,6 +627,8 @@ public final class StarLifterTerminalSync extends Widget {
         status.putBoolean("work", machine.isWorkingEnabled());
         status.putBoolean("show", machine.isShowEnabled());
         status.putBoolean("evolvedCapture", siteState != null);
+        String captureBlocker = siteState == null ? "" : machine.evolution().captureBlocker(siteState, level.getGameTime());
+        if (siteState != null) status.putString("captureBlocker", captureBlocker);
         if (getGui().entityPlayer instanceof ServerPlayer player) status.putBoolean("canControl", machine.canControlTerminal(player));
         if (!StellarEvolutionSavedData.canMutate()) status.putString("captureAccess", "action.replay_locked");
         else if (!StellarEvolutionSavedData.get(level.getServer()).available()) {
@@ -659,7 +661,7 @@ public final class StarLifterTerminalSync extends Widget {
             reserve.putLong("remaining", stellarReserve == null ? machine.captureRemaining()
                     : StellarBatchLedger.capacity(stellarReserve.remaining(), BigInteger.ONE));
             reserve.putBoolean("depleted", stellarReserve == null ? machine.captureDepleted()
-                    : mode == StarLifterVisualState.Mode.DEPLETED);
+                    : "reserve".equals(captureBlocker));
             reserve.putBoolean("recoverable", stellarReserve == null && machine.captureCanBeReactivated());
             put(delta, "reserve", reserve);
         }

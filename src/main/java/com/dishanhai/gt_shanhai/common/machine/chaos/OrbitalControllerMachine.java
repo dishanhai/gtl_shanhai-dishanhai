@@ -8,6 +8,8 @@ import com.gregtechceu.gtceu.api.item.MetaMachineItem;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
+import com.gregtechceu.gtceu.api.pattern.BlockPattern;
+import com.gregtechceu.gtceu.api.pattern.MultiblockShapeInfo;
 import com.gregtechceu.gtceu.api.pattern.MultiblockState;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldSavedData;
 import net.minecraft.core.BlockPos;
@@ -21,6 +23,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+
+import java.util.List;
 
 public final class OrbitalControllerMachine extends MultiblockControllerMachine {
     public static final String ID = "chaos_controller";
@@ -45,6 +49,32 @@ public final class OrbitalControllerMachine extends MultiblockControllerMachine 
                 .shapeInfos(OrbitalControllerPattern::previews)
                 .multiblockPreviewRenderer(true, true)
                 .register();
+    }
+
+    private OrbitalLayout currentLayout() {
+        var level = getLevel();
+        if (level instanceof ServerLevel server) {
+            if (server.getServer().isSameThread()) return ChaosConstruction.orbitalLayout(server, getPos());
+            var checked = matchState;
+            return checked == null ? OrbitalLayout.DEFAULT : checked.layout;
+        }
+        if (level == null) return OrbitalLayout.DEFAULT;
+        if (level.getBlockEntity(getPos()) instanceof OrbitalControllerBlockEntity entity) {
+            var visual = entity.visualState();
+            if (visual != null) {
+                return visual.sealedHall() ? OrbitalLayout.SEALED : visual.rift() ? OrbitalLayout.RIFT : OrbitalLayout.LEGACY;
+            }
+        }
+        return ChaosConstruction.recognizeUnregisteredLayout(level, getPos());
+    }
+
+    @Override
+    public BlockPattern getPattern() {
+        return OrbitalControllerPattern.forLayout(getDefinition(), currentLayout());
+    }
+
+    public List<MultiblockShapeInfo> worldPreviewShapes() {
+        return OrbitalControllerPattern.previews(getDefinition(), currentLayout());
     }
 
     @Override
@@ -172,7 +202,7 @@ public final class OrbitalControllerMachine extends MultiblockControllerMachine 
     public void onStructureFormed() {
         super.onStructureFormed();
         if (getLevel() instanceof ServerLevel level) {
-            ChaosConstruction.onOrbitalFormed(level, getPos(), matchState == null ? OrbitalLayout.LEGACY : matchState.layout);
+            ChaosConstruction.onOrbitalFormed(level, getPos(), matchState == null ? ChaosConstruction.orbitalLayout(level, getPos()) : matchState.layout);
         }
     }
 
