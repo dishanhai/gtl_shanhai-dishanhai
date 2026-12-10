@@ -14,9 +14,11 @@ import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 「禁用原初系列機器」的配方閘門。
@@ -33,21 +35,25 @@ public final class PrimordialSeriesRecipeGate {
         if (manager == null || !DShanhaiConfig.isPrimordialSeriesDisabled()) {
             return;
         }
-        int removed = stripManager(manager);
+        Set<ResourceLocation> disabledIds = disabledMachineIds();
+        if (disabledIds.isEmpty()) {
+            return;
+        }
+        int removed = stripManager(manager, disabledIds);
         if (removed > 0) {
             GTDishanhaiMod.LOGGER.info("[山海原初] 已移除 {} 條產出被禁用原初機器的配方", removed);
         }
-        stripLookups();
+        stripLookups(disabledIds);
     }
 
-    private static int stripManager(RecipeManager manager) {
+    private static int stripManager(RecipeManager manager, Set<ResourceLocation> disabledIds) {
         RecipeManagerReflectionUtil.RecipeManagerMaps maps = RecipeManagerReflectionUtil.resolve(manager);
         if (maps == null) {
             return 0;
         }
-        List<ResourceLocation> removeIds = new ArrayList<>();
+        Set<ResourceLocation> removeIds = new HashSet<>();
         for (Map.Entry<ResourceLocation, Recipe<?>> entry : maps.byNameMap().entrySet()) {
-            if (rejects(entry.getValue())) {
+            if (CoinForgeLoadGate.outputsAnyMachineId(entry.getValue(), disabledIds)) {
                 removeIds.add(entry.getKey());
             }
         }
@@ -57,15 +63,11 @@ public final class PrimordialSeriesRecipeGate {
         Map<RecipeType<?>, Map<ResourceLocation, Recipe<?>>> byType = new LinkedHashMap<>();
         for (Map.Entry<RecipeType<?>, Map<ResourceLocation, Recipe<?>>> entry : maps.recipesMap().entrySet()) {
             Map<ResourceLocation, Recipe<?>> next = new LinkedHashMap<>(entry.getValue());
-            for (ResourceLocation id : removeIds) {
-                next.remove(id);
-            }
+            next.keySet().removeAll(removeIds);
             byType.put(entry.getKey(), next);
         }
         Map<ResourceLocation, Recipe<?>> byName = new LinkedHashMap<>(maps.byNameMap());
-        for (ResourceLocation id : removeIds) {
-            byName.remove(id);
-        }
+        byName.keySet().removeAll(removeIds);
         try {
             maps.recipesField().set(manager, ImmutableMap.copyOf(byType));
             maps.byNameField().set(manager, ImmutableMap.copyOf(byName));
@@ -76,24 +78,26 @@ public final class PrimordialSeriesRecipeGate {
         return removeIds.size();
     }
 
-    /** 配方是否產出任意一台「被配置禁用的原初機器」。 */
-    static boolean rejects(Recipe<?> recipe) {
-        if (!(recipe instanceof GTRecipe)) {
-            return false;
-        }
+    private static Set<ResourceLocation> disabledMachineIds() {
+        Set<ResourceLocation> ids = new HashSet<>();
         for (String path : PrimordialSeriesMachines.disableableIds()) {
             ResourceLocation id = new ResourceLocation("gt_shanhai", path);
-            if (PrimordialSeriesMachines.isDisabled(id)
-                    && CoinForgeLoadGate.outputsMachineId(recipe, id)) {
-                return true;
+            if (PrimordialSeriesMachines.isDisabled(id)) {
+                ids.add(id);
             }
         }
-        return false;
+        return ids;
     }
 
     /** 移除 lookup 中對應的配方（資料包載入後 GT 自帶查找表）。 */
     public static void stripLookups() {
-        if (!DShanhaiConfig.isPrimordialSeriesDisabled()) {
+        if (DShanhaiConfig.isPrimordialSeriesDisabled()) {
+            stripLookups(disabledMachineIds());
+        }
+    }
+
+    private static void stripLookups(Set<ResourceLocation> disabledIds) {
+        if (disabledIds.isEmpty()) {
             return;
         }
         int removed = 0;
@@ -108,7 +112,7 @@ public final class PrimordialSeriesRecipeGate {
             List<GTRecipe> kept = new ArrayList<>();
             int rejected = 0;
             for (GTRecipe recipe : recipes) {
-                if (rejects(recipe)) {
+                if (CoinForgeLoadGate.outputsAnyMachineId(recipe, disabledIds)) {
                     rejected++;
                 } else {
                     kept.add(recipe);

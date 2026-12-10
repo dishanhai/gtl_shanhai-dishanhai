@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 禁用铸币工厂时，机器本身不注册；这里负责把已经进入数据包或 KubeJS 名表的对应配方拿掉。
@@ -33,6 +34,7 @@ import java.util.Map;
 public final class CoinForgeLoadGate {
     public static final ResourceLocation MACHINE_ID =
             new ResourceLocation("gt_shanhai", "primordial_coin_forge");
+    private static final Set<ResourceLocation> MACHINE_IDS = Set.of(MACHINE_ID);
     private static final String TYPE_PATH = "coin_forge";
 
     private CoinForgeLoadGate() {}
@@ -77,37 +79,11 @@ public final class CoinForgeLoadGate {
 
     /** 供原初系列禁用共用：這條配方是否產出指定機器。 */
     public static boolean outputsMachineId(Recipe<?> recipe, ResourceLocation machineId) {
-        return recipe instanceof GTRecipe gt && containsMachineId(gt.outputs, machineId);
+        return machineId != null && outputsAnyMachineId(recipe, Set.of(machineId));
     }
 
-    private static boolean containsMachineId(Map<RecipeCapability<?>, List<Content>> contents,
-                                             ResourceLocation machineId) {
-        if (contents == null || machineId == null) {
-            return false;
-        }
-        List<Content> items = contents.get(ItemRecipeCapability.CAP);
-        if (items == null) {
-            return false;
-        }
-        for (Content content : items) {
-            if (content == null || content.content == null) {
-                continue;
-            }
-            Object value = content.content;
-            if (value instanceof SizedIngredient sized) {
-                for (ItemStack stack : sized.getItems()) {
-                    if (machineId.equals(ForgeRegistries.ITEMS.getKey(stack.getItem()))) return true;
-                }
-            } else if (value instanceof Ingredient ingredient) {
-                for (ItemStack stack : ingredient.getItems()) {
-                    if (machineId.equals(ForgeRegistries.ITEMS.getKey(stack.getItem()))) return true;
-                }
-            } else if (value instanceof ItemStack stack
-                    && machineId.equals(ForgeRegistries.ITEMS.getKey(stack.getItem()))) {
-                return true;
-            }
-        }
-        return false;
+    static boolean outputsAnyMachineId(Recipe<?> recipe, Set<ResourceLocation> machineIds) {
+        return !machineIds.isEmpty() && recipe instanceof GTRecipe gt && containsMachineId(gt.outputs, machineIds);
     }
 
     private static int stripManager(RecipeManager manager) {
@@ -194,10 +170,11 @@ public final class CoinForgeLoadGate {
     }
 
     private static boolean outputsMachine(GTRecipe recipe) {
-        return containsMachine(recipe.outputs) || containsMachine(recipe.tickOutputs);
+        return containsMachineId(recipe.outputs, MACHINE_IDS) || containsMachineId(recipe.tickOutputs, MACHINE_IDS);
     }
 
-    private static boolean containsMachine(Map<RecipeCapability<?>, List<Content>> contents) {
+    private static boolean containsMachineId(Map<RecipeCapability<?>, List<Content>> contents,
+                                             Set<ResourceLocation> machineIds) {
         if (contents == null) {
             return false;
         }
@@ -212,21 +189,24 @@ public final class CoinForgeLoadGate {
             Object value = content.content;
             if (value instanceof SizedIngredient sized) {
                 for (ItemStack stack : sized.getItems()) {
-                    if (isMachine(stack)) return true;
+                    if (isMachine(stack, machineIds)) return true;
                 }
             } else if (value instanceof Ingredient ingredient) {
                 for (ItemStack stack : ingredient.getItems()) {
-                    if (isMachine(stack)) return true;
+                    if (isMachine(stack, machineIds)) return true;
                 }
-            } else if (value instanceof ItemStack stack && isMachine(stack)) {
+            } else if (value instanceof ItemStack stack && isMachine(stack, machineIds)) {
                 return true;
             }
         }
         return false;
     }
 
-    private static boolean isMachine(ItemStack stack) {
-        return stack != null && !stack.isEmpty()
-                && MACHINE_ID.equals(ForgeRegistries.ITEMS.getKey(stack.getItem()));
+    private static boolean isMachine(ItemStack stack, Set<ResourceLocation> machineIds) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        return id != null && machineIds.contains(id);
     }
 }
