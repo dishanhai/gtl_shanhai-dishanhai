@@ -52,7 +52,9 @@ class PrimordialDeepSpaceExtractionCoreContractTest {
         String structure = Files.readString(Path.of("src", "main", "java", "com", "dishanhai",
                 "gt_shanhai", "common", "machine", "primordial", "PrimordialOmegaEngineStructure.java"));
         assertTrue(structure.contains("\"primordial_deep_space_extraction_core\""));
-        assertTrue(structure.contains("optionalPrimordialModule(deepSpaceExtractionCore)"));
+        int jModules = structure.indexOf("for (Block module : new Block[]{");
+        assertTrue(jModules >= 0);
+        assertTrue(structure.substring(jModules, structure.indexOf("})", jModules)).contains("deepSpaceExtractionCore"));
     }
 
     @Test
