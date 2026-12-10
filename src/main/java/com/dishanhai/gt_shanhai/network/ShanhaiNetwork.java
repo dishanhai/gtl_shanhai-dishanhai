@@ -682,7 +682,9 @@ public class ShanhaiNetwork {
         var level = net.minecraft.client.Minecraft.getInstance().level;
         if (level == null) return;
         if (packet.add) {
-            com.dishanhai.gt_shanhai.client.ShanhaiRingHelper.hideRings(level, packet.pos, packet.facing);
+            // A formed packet may precede the first render. Real blocks stay visible until meshes exist.
+            if (!com.dishanhai.gt_shanhai.client.renderer.machine.PrimordialOmegaEngineRingBuffer.hasReadyMeshes()) return;
+            com.dishanhai.gt_shanhai.client.ShanhaiRingHelper.hideRings(level, packet.pos, packet.facing, true);
         } else {
             com.dishanhai.gt_shanhai.client.ShanhaiRingHelper.restoreRings(level, packet.pos, packet.facing);
         }

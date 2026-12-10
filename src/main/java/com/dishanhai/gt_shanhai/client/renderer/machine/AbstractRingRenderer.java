@@ -91,7 +91,8 @@ public abstract class AbstractRingRenderer extends WorkableCasingMachineRenderer
         var clientLevel = Minecraft.getInstance().level;
         if (clientLevel instanceof ClientLevel) {
             if (meshes != null && meshes.length != 0) {
-                ShanhaiRingHelper.hideRings(clientLevel, blockEntity.getBlockPos(), facing);
+                ShanhaiRingHelper.hideRings(clientLevel, blockEntity.getBlockPos(), facing,
+                        this instanceof PrimordialOmegaEngineRenderer);
             } else {
                 ShanhaiRingHelper.restoreRings(clientLevel, blockEntity.getBlockPos(), facing);
             }

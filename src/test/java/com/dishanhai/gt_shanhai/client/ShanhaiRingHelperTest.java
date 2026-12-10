@@ -126,6 +126,51 @@ class ShanhaiRingHelperTest {
         assertTrue(level.getBlockState(west).isAir(), "an unloaded snapshot cannot resurrect the removed block");
     }
 
+    @Test
+    void dismantlingCannotResurrectRemovedCellsOrReplaceIntactMaterials() throws Exception {
+        TestLevel level = testLevel();
+        BlockPos host = new BlockPos(24, 67, -120);
+        long[] offsets = ShanhaiRingHelper.ringOffsets(Direction.NORTH);
+        BlockPos broken = host.offset(BlockPos.of(offsets[0]));
+        BlockPos intact = Arrays.stream(offsets).mapToObj(BlockPos::of).map(host::offset)
+                .filter(p -> !p.equals(broken)).findFirst().orElseThrow();
+        var original = Blocks.OAK_LOG.defaultBlockState().setValue(
+                net.minecraft.world.level.block.RotatedPillarBlock.AXIS, Direction.Axis.X);
+        for (BlockPos p : java.util.List.of(broken, intact)) {
+            level.loaded.add(ChunkPos.asLong(p));
+            level.states.put(p, original);
+        }
+        ShanhaiRingHelper.hideRings(level, host, Direction.NORTH);
+        assertTrue(level.getBlockState(broken).isAir());
+        ShanhaiRingHelper.forgetServerUpdatedCell(level, broken);
+        ShanhaiRingHelper.restoreRings(level, host, Direction.NORTH);
+        assertTrue(level.getBlockState(broken).isAir());
+        assertSame(original, level.getBlockState(intact));
+
+        ShanhaiRingHelper.hideRings(level, host, Direction.NORTH);
+        TestChunk chunk = (TestChunk) unsafe().allocateInstance(TestChunk.class);
+        chunk.owner = level;
+        chunk.position = new ChunkPos(intact);
+        level.states.remove(intact);
+        ShanhaiRingHelper.onChunkLoad(new ChunkEvent.Load(chunk, false));
+        ShanhaiRingHelper.restoreRings(level, host, Direction.NORTH);
+        assertTrue(level.getBlockState(intact).isAir());
+    }
+
+    @Test
+    void omegaGeometryNeverMasksAReplacementOfAnotherMaterial() throws Exception {
+        TestLevel level = testLevel();
+        BlockPos host = new BlockPos(12, 70, 0);
+        BlockPos replaced = host.offset(BlockPos.of(ShanhaiRingHelper.ringOffsets(Direction.SOUTH)[0]));
+        level.loaded.add(ChunkPos.asLong(replaced));
+        level.states.put(replaced, Blocks.DIAMOND_BLOCK.defaultBlockState());
+        ShanhaiRingHelper.hideRings(level, host, Direction.SOUTH, true);
+        assertFalse(ShanhaiRingHelper.isBlockProtected(level, replaced));
+        assertEquals(0, level.writes);
+        ShanhaiRingHelper.restoreRings(level, host, Direction.SOUTH);
+        assertSame(Blocks.DIAMOND_BLOCK.defaultBlockState(), level.getBlockState(replaced));
+    }
+
     private static TestLevel testLevel() throws Exception {
         Unsafe unsafe = unsafe();
         TestLevel level = (TestLevel) unsafe.allocateInstance(TestLevel.class);

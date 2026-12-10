@@ -47,6 +47,7 @@ public class ShanhaiRingHelper {
     private static Level ledgerLevel;
     private static String[][][] ringPatterns;
     private static List<SparseRing> sparseRings;
+    private static char[] ringSymbols;
 
     private record SparseRing(int centerOffset, long[] cells) {}
 
@@ -70,6 +71,10 @@ public class ShanhaiRingHelper {
     }
 
     public static void hideRings(Level level, BlockPos machinePos, Direction facing) {
+        hideRings(level, machinePos, facing, false);
+    }
+
+    public static void hideRings(Level level, BlockPos machinePos, Direction facing, boolean omegaMaterials) {
         if (!level.isClientSide) return;
         if (ledgerLevel != level) {
             clearAll();
@@ -95,12 +100,14 @@ public class ShanhaiRingHelper {
         hidden.lastScan = tick;
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         BlockState air = Blocks.AIR.defaultBlockState();
-        for (long offset : offsets) {
+        for (int i = 0; i < offsets.length; i++) {
+            long offset = offsets[i];
             cursor.set(machinePos.getX() + BlockPos.getX(offset), machinePos.getY() + BlockPos.getY(offset),
                     machinePos.getZ() + BlockPos.getZ(offset));
             if (!level.isLoaded(cursor)) continue;
             BlockState state = level.getBlockState(cursor);
-            if (state.isAir()) continue;
+            if (state.isAir() || (omegaMaterials &&
+                    !com.dishanhai.gt_shanhai.client.renderer.machine.PrimordialRingMaterials.matches(ringSymbols[i], state))) continue;
             BlockPos pos = cursor.immutable();
             if (level.setBlock(pos, air, 122)) {
                 hidden.chunks.computeIfAbsent(ChunkPos.asLong(pos), ignored -> new Long2ObjectOpenHashMap<>())
@@ -150,6 +157,7 @@ public class ShanhaiRingHelper {
     private static long[] rotateSparseRings(Direction facing) {
         if (sparseRings == null) {
             var rings = new ArrayList<SparseRing>();
+            StringBuilder symbols = new StringBuilder();
             for (String[][] pattern : ringPatterns()) {
                 int centerX = pattern.length / 2, centerY = pattern[0].length / 2, centerZ = pattern[0][0].length() / 2;
                 var cells = new LongArrayList();
@@ -157,12 +165,16 @@ public class ShanhaiRingHelper {
                     for (int y = 0; y < pattern[x].length; y++) {
                         String row = pattern[x][y];
                         for (int z = 0; z < row.length(); z++) {
-                            if (row.charAt(z) != ' ') cells.add(BlockPos.asLong(x - centerX, centerY - y, z - centerZ));
+                            if (row.charAt(z) != ' ') {
+                                cells.add(BlockPos.asLong(x - centerX, centerY - y, z - centerZ));
+                                symbols.append(row.charAt(z));
+                            }
                         }
                     }
                 }
                 rings.add(new SparseRing(pattern.length == 94 ? -123 : -122, cells.toLongArray()));
             }
+            ringSymbols = symbols.toString().toCharArray();
             sparseRings = rings;
         }
         var offsets = new LongArrayList();
@@ -179,8 +191,28 @@ public class ShanhaiRingHelper {
         return offsets.toLongArray();
     }
 
+    /** Single- and section-block packets pass here even if both old and new states appear as AIR. */
+    public static void forgetServerUpdatedCell(Level level, BlockPos pos) {
+        if (level != ledgerLevel || HIDDEN.isEmpty()) return;
+        long chunk = ChunkPos.asLong(pos), cell = pos.asLong();
+        for (HiddenRing hidden : HIDDEN.values()) {
+            var states = hidden.chunks.get(chunk);
+            if (states != null) states.remove(cell);
+        }
+    }
+
+    // Forge posts Load even when a full chunk packet replaces an existing chunk in place.
+    @SubscribeEvent
+    public static void onChunkLoad(ChunkEvent.Load event) {
+        forgetChunk(event);
+    }
+
     @SubscribeEvent
     public static void onChunkUnload(ChunkEvent.Unload event) {
+        forgetChunk(event);
+    }
+
+    private static void forgetChunk(ChunkEvent event) {
         if (event.getLevel() != ledgerLevel) return;
         long chunk = event.getChunk().getPos().toLong();
         for (HiddenRing hidden : HIDDEN.values()) hidden.chunks.remove(chunk);

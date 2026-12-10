@@ -8,23 +8,19 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.model.data.ModelData;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 原始终焉引擎环形轨道顶点缓冲
@@ -35,77 +31,14 @@ public class PrimordialOmegaEngineRingBuffer {
     private static final OrbitRingMeshCache MESHES = new OrbitRingMeshCache();
 
     public static VertexBuffer[] getRingBuffers() {
-        return MESHES.get("primordial omega engine", () -> {
-            String[][][] rings = loadAntichristRingData();
-            return rings != null ? rings : createFallbackPatterns();
-        }, pattern -> OrbitRingMeshCache.upload(builder -> drawRing(pattern, builder)));
+        return MESHES.get("primordial omega engine",
+                com.dishanhai.gt_shanhai.client.ShanhaiRingHelper::ringPatterns,
+                pattern -> OrbitRingMeshCache.upload(builder -> drawRing(pattern, builder)));
     }
+
+    public static boolean hasReadyMeshes() { return MESHES.isReady(); }
 
     public static void release() { MESHES.release(); }
-
-    // ========== 当前依赖的神锻环数据 ==========
-
-    private static String[][][] loadAntichristRingData() {
-        try {
-            return com.dishanhai.gt_shanhai.client.ShanhaiRingHelper.ringPatterns();
-        } catch (Exception ignored) {
-            return null; // 回退内联
-        }
-    }
-
-    // ========== 回退内联环形图案 ==========
-
-    private static String[][][] createFallbackPatterns() {
-        return new String[][][] {
-            buildFallbackRing('G', 'C', 10, 18, 5, 40),
-            buildFallbackRing('D', 'E', 16, 26, 5, 28),
-            buildFallbackRing('F', 'H', 22, 36, 5, 16)
-        };
-    }
-
-    private static String[][] buildFallbackRing(char outerBlock, char innerBlock, int innerR, int outerR, int thickness, int pad) {
-        int ringSize = outerR * 2 + 1;
-        String[] slice = new String[ringSize];
-        for (int z = 0; z < ringSize; z++) {
-            StringBuilder sb = new StringBuilder();
-            for (int p = 0; p < pad; p++) sb.append(' ');
-            for (int x = 0; x < ringSize; x++) {
-                double dist = Math.sqrt(Math.pow(z - outerR, 2) + Math.pow(x - outerR, 2));
-                boolean inRing = dist >= innerR && dist <= outerR;
-                sb.append(inRing ? (dist < (innerR + outerR) / 2.0 ? innerBlock : outerBlock) : ' ');
-            }
-            slice[z] = sb.toString();
-        }
-        String[][] pattern = new String[thickness][];
-        for (int t = 0; t < thickness; t++) pattern[t] = slice;
-        return pattern;
-    }
-
-    // ========== 蒸汽时代方块映射 ==========
-
-    private static final Map<Character, Block> BLOCK_MAPPER = createBlockMapper();
-
-    private static Map<Character, Block> createBlockMapper() {
-        Map<Character, Block> map = new HashMap<>();
-        // 与 PrimordialOmegaEngineStructure 保持一致的主题
-        map.put('C', getBlock("gtceu", "bronze_pipe_casing"));
-        map.put('D', getBlock("gtceu", "firebricks"));
-        map.put('E', getBlock("gtceu", "industrial_steam_casing"));
-        map.put('F', getBlock("gtceu", "coke_oven_bricks"));
-        map.put('G', getBlock("gtceu", "bronze_machine_casing"));
-        map.put('H', getBlock("gtceu", "steam_machine_casing"));
-        map.put('I', getBlock("gtceu", "bronze_pipe_casing"));
-        map.put('J', getBlock("gtceu", "firebricks"));
-        map.put('K', getBlock("gtceu", "industrial_steam_casing"));
-        return map;
-    }
-
-    private static Block getBlock(String namespace, String path) {
-        Block block = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(namespace, path));
-        return block != null ? block : Blocks.AIR;
-    }
-
-    // ========== 单环构建 ==========
 
     private static void drawRing(String[][] pattern, BufferBuilder builder) {
         PoseStack poseStack = new PoseStack();
@@ -123,8 +56,10 @@ public class PrimordialOmegaEngineRingBuffer {
                     char c = row.charAt(x);
                     if (c == ' ') continue;
 
-                    Block block = BLOCK_MAPPER.get(c);
-                    if (block == null || block == Blocks.AIR) continue;
+                    Block block = PrimordialRingMaterials.block(c);
+                    if (block == null || block == Blocks.AIR) {
+                        throw new IllegalStateException("No Omega ring material registered for " + c);
+                    }
 
                     List<Direction> visibleFaces = getVisibleFaces(pattern, y, z, x);
                     if (visibleFaces.isEmpty()) continue;
@@ -194,7 +129,7 @@ public class PrimordialOmegaEngineRingBuffer {
     private static boolean shouldCullFace(char current, char neighbor) {
         if (neighbor == ' ') return false;
 
-        Block neighborBlock = BLOCK_MAPPER.get(neighbor);
+        Block neighborBlock = PrimordialRingMaterials.block(neighbor);
         if (neighborBlock == null || neighborBlock == Blocks.AIR) return false;
 
         if (current != neighbor) return false;

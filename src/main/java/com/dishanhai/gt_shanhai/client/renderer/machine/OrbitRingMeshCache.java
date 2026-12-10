@@ -38,6 +38,8 @@ final class OrbitRingMeshCache {
         return buffers;
     }
 
+    boolean isReady() { return buffers != null && buffers.length > 0; }
+
     void release() {
         close(buffers);
         buffers = null;
