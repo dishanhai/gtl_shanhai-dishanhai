@@ -15,6 +15,7 @@ import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
@@ -162,6 +163,7 @@ public final class StarLifterTerminalPreview {
 
     private static final class Storage {
         final StarLifterPreviewSamples samples = new StarLifterPreviewSamples();
+        final StellarTargetRetry retry = new StellarTargetRetry();
         TextureTarget target;
         StellarHdr hdr;
         StellarRadiusController.Snapshot radius;
@@ -368,12 +370,13 @@ public final class StarLifterTerminalPreview {
         boolean workbenchAllocated = false;
         if (workbench) {
             var request = new Allocation(storageWidth, storageHeight, desiredSamples, composite != null && observation != null);
-            workbenchAllocated = !request.equals(storage.workbenchRequest);
+            long now = Util.getMillis();
+            workbenchAllocated = storage.retry.due(!request.equals(storage.workbenchRequest), storage.target != null, now);
             if (workbenchAllocated) {
                 closeStorage(storage);
-                if (!reserveWorkbench(storage, request.width, request.height, request.samples)) {
-                    reserveWorkbench(storage, Math.max(1, request.width / 2), Math.max(1, request.height / 2), 0);
-                }
+                boolean ready = reserveWorkbench(storage, request.width, request.height, request.samples)
+                        || reserveWorkbench(storage, Math.max(1, request.width / 2), Math.max(1, request.height / 2), 0);
+                storage.retry.result(ready, now);
                 storage.workbenchRequest = request;
             }
             if (storage.target == null) {
