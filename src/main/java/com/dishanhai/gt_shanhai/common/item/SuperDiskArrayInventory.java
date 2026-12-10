@@ -23,11 +23,13 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
+import java.lang.ref.WeakReference;
 import java.math.BigInteger;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 public class SuperDiskArrayInventory implements StorageCell, IExternallyPersistedStorage {
     public static final String TAG_UUID = "shanhai_sda_uuid";
@@ -35,7 +37,9 @@ public class SuperDiskArrayInventory implements StorageCell, IExternallyPersiste
     public static final String TAG_TYPES = "shanhai_sda_types";
     public static final String TAG_RUNTIME_UUID = "shanhai_sda_runtime_uuid";
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
-    private static final Map<ItemStack, SuperDiskArrayInventory> INVENTORY_CACHE = new WeakHashMap<>();
+    // A cell holds its stack and save provider. Mounted slots own cells; the index must not own them.
+    private static final Map<ItemStack, WeakReference<SuperDiskArrayInventory>> INVENTORY_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private final ItemStack stack;
     private final ISaveProvider saveProvider;
@@ -83,15 +87,26 @@ public class SuperDiskArrayInventory implements StorageCell, IExternallyPersiste
             }
         }
 
-        SuperDiskArrayInventory cached = INVENTORY_CACHE.get(stack);
+        var reference = INVENTORY_CACHE.get(stack);
+        SuperDiskArrayInventory cached = reference == null ? null : reference.get();
         if (cached != null && uuid.equals(cached.uuid) && cached.saveProvider == saveProvider
                 && cached.readOnlyTemplate == readOnlyTemplate) {
             return cached;
         }
         SuperDiskArrayInventory inventory =
                 new SuperDiskArrayInventory(stack, saveProvider, uuid, readOnlyTemplate);
-        INVENTORY_CACHE.put(stack, inventory);
+        boolean migratedInline = !inventory.persisted;
+        if (migratedInline) inventory.persist();
+        INVENTORY_CACHE.put(stack, new WeakReference<>(inventory));
+        // Host callbacks can request this cell again; publish the fully loaded instance first.
+        if (migratedInline && saveProvider != null) saveProvider.saveChanges();
         return inventory;
+    }
+
+    public boolean isBackedBy(ItemStack carrier) {
+        if (stack != carrier || carrier.isEmpty()) return false;
+        var tag = carrier.getTag();
+        return tag != null && tag.hasUUID(TAG_UUID) && uuid.equals(tag.getUUID(TAG_UUID));
     }
 
     /**
@@ -279,7 +294,11 @@ public class SuperDiskArrayInventory implements StorageCell, IExternallyPersiste
         if (com.dishanhai.gt_shanhai.api.ae.DShanhaiSdaContentStore.hasStored(uuid)) {
             com.dishanhai.gt_shanhai.api.ae.DShanhaiSdaContentStore.persist(uuid, amounts);
         }
-        writeLightweightStatsInternal(true); // fromPersist=true：主动写入，结果可信
+        // An old mount can still flush its own UUID after the carrier was reassigned.
+        var tag = stack.getTag();
+        if (tag == null || !tag.hasUUID(TAG_UUID) || uuid.equals(tag.getUUID(TAG_UUID))) {
+            writeLightweightStatsInternal(true);
+        }
         persisted = true;
     }
 
@@ -426,12 +445,7 @@ public class SuperDiskArrayInventory implements StorageCell, IExternallyPersiste
                     com.dishanhai.gt_shanhai.api.ae.DShanhaiSdaContentStore.restore(uuid));
         }
         recalculateTotal();
-        if (migratedInline) {
-            persist();
-            if (saveProvider != null) saveProvider.saveChanges();
-        } else {
-            writeLightweightStats();
-        }
+        if (!migratedInline) writeLightweightStats();
     }
 
     private boolean migrateInlineCellNbt() {
