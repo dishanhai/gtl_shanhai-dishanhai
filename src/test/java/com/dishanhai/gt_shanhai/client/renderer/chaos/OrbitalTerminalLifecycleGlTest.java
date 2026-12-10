@@ -1,10 +1,13 @@
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
 import com.dishanhai.gt_shanhai.client.renderer.RenderTargetBindings;
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalMesh;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
+import net.minecraft.core.BlockPos;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -12,6 +15,9 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.lwjgl.opengl.GL;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
@@ -146,6 +152,73 @@ class OrbitalTerminalLifecycleGlTest {
                 }
             }
             assertFalse(glIsBuffer(vbo), "screen-owned VBO was deleted on close");
+        }
+        assertEquals(GL_NO_ERROR, glGetError());
+    }
+
+    @Test void switchingCutKeepsTheDrawnSurfaceAndDiscardsSupersededOrClosedRequests() throws Exception {
+        var queue = new ArrayDeque<Runnable>();
+        int a = 3 + 7 * (3 + 7 * 3), b = 2 + 7 * (3 + 7 * 3);
+        int[] first = {a << 3}, second = {b << 3, (b << 3) | 1}, all = {a << 3, b << 3};
+        var cells = new byte[343];
+        cells[a] = cells[b] = 1;
+        var owners = new short[cells.length];
+        owners[b] = 1;
+        int[][][] cuts = {{all, first, second},{all, first, second},{all, first, second}};
+        var surface = new OrbitalTerminalMesh.Surface(1,7,3,all,cells,owners,
+                new String[]{"controller"},new String[]{"alpha","beta"},cuts,2);
+        var resident = OrbitalTerminalStructure.class.getDeclaredField("isolated");
+        resident.setAccessible(true);
+        var filter = OrbitalTerminalStructure.class.getDeclaredField("uploadedFilter");
+        filter.setAccessible(true);
+        try (var screen = new OrbitalTerminalStructure(false, CompletableFuture.completedFuture(surface),
+                CompletableFuture.completedFuture(ByteBuffer.allocateDirect(all.length * 64)),queue::addLast)) {
+            screen.prepareGeometry();
+            assertTrue(screen.ready());
+            screen.isolate("alpha",1);
+            screen.prepareGeometry();
+            assertTrue(screen.switchingGeometry());
+            assertFalse(screen.isolated(), "whole archive remains active until a cut is uploaded");
+            assertNull(resident.get(screen));
+            screen.isolate("beta",2);
+            screen.prepareGeometry();
+            assertEquals(1,queue.size(), "only one queued pump for latest selection");
+            queue.removeFirst().run();
+            screen.prepareGeometry();
+            assertTrue(screen.isolated());
+            assertFalse(screen.switchingGeometry());
+            assertEquals("beta",filter.get(screen), "drawn geometry and pick filter switch together");
+            assertFalse(screen.pick(.25f,.25f,List.of())); // No selectable anchor, but still traces the surface.
+            assertEquals("beta:"+b,screen.hitOwner());
+            assertTrue(screen.project(new BlockPos(-1,0,0),new Vector4f()));
+            var old = (VertexBuffer)resident.get(screen);
+            assertNotNull(old);
+            old.bind();
+            try {
+                glBindBuffer(GL_ARRAY_BUFFER,glGetVertexAttribi(0,GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING));
+                assertEquals(second.length * 64,glGetBufferParameteri(GL_ARRAY_BUFFER,GL_BUFFER_SIZE));
+            } finally { VertexBuffer.unbind(); }
+
+            screen.isolate("alpha",1);
+            screen.prepareGeometry();
+            assertSame(old,resident.get(screen), "old cut retained while the new one is pending");
+            assertEquals("beta",filter.get(screen));
+            assertFalse(screen.pick(.25f,.25f,List.of()));
+            assertEquals("-",screen.hitOwner(), "input cannot pick a stale cut while switching");
+            assertFalse(screen.project(new BlockPos(-1,0,0),new Vector4f()));
+            screen.isolate(null,0);
+            screen.prepareGeometry();
+            assertFalse(screen.isolated());
+            assertFalse(screen.switchingGeometry());
+            assertTrue(old.isInvalid(), "superseded cut released when the preloaded full archive returns");
+
+            screen.isolate("alpha",1);
+            screen.prepareGeometry();
+            screen.close();
+            queue.removeFirst().run();
+            assertTrue(queue.isEmpty());
+            assertFalse(screen.ready());
+            assertNull(resident.get(screen), "closed screen never uploads a pending cut");
         }
         assertEquals(GL_NO_ERROR, glGetError());
     }

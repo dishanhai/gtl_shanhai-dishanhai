@@ -542,6 +542,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             viewport = viewport.copy(width = drawer.x - viewport.x - 6)
         if (modelPage && preview) scene.structureView().isolate(if (page==Page.ORBIT && isolate) selected?.module() else null,
             if(page==Page.ORBIT) layer else 0)
+        else scene.structure?.isolate(null,0)
         StarLifterProfile.begin("Chaos.Workbench",true).use {
             TerminalHudState().use {
                 val clientTick = client.level?.gameTime ?: -1L
@@ -787,7 +788,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if(modelPage && preview) {
             val p=selected;val s=scene.structure
             if(p!=null && s?.project(p.offset(),marker)==true) labelTarget(g,chaosText("group.${p.group()}"),7)
-            if(s?.ready()!=true) text(g,chaosText("spatial.meshPending"),a.x+8,a.y+6,a.width-16,LIGHT)
+            if(s?.ready()!=true || s.switchingGeometry())
+                text(g,chaosText(if(s?.failed()==true) "spatial.meshFailed" else "spatial.meshPending"),a.x+8,a.y+6,a.width-16,LIGHT)
             return
         }
         if(page==Page.ORBIT && map) {

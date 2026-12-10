@@ -5,6 +5,7 @@ import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
+import net.minecraft.Util;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.BlockPos;
 import org.joml.Matrix4f;
@@ -12,7 +13,9 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 import java.lang.Math;
 import java.nio.ByteBuffer;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
 /** Only this screen owns the GL buffer. Selection projects through exactly the matrix used to draw its mesh. */
 public final class OrbitalTerminalStructure implements AutoCloseable {
@@ -24,6 +27,9 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     private final boolean rift;
     private final CompletableFuture<OrbitalTerminalMesh.Surface> source;
     private final CompletableFuture<ByteBuffer> packed;
+    private final TerminalSceneQueue sliceJobs;
+    private record PackedSlice(ByteBuffer vertices,long packNanos){}
+    private CompletableFuture<PackedSlice> pendingSlice;
     private final Matrix4f projected=new Matrix4f(),model=new Matrix4f(),projection=new Matrix4f();
     private final Vector3f center=new Vector3f(),goal=new Vector3f();
     // One immutable CPU vertex image per shared archive. OpenGL and all VBOs stay on the render thread.
@@ -40,9 +46,15 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     public OrbitalTerminalStructure() { this(false); }
     public OrbitalTerminalStructure(boolean rift) { this(rift,false); }
     public OrbitalTerminalStructure(boolean rift, boolean sealed) {
+        this(rift,OrbitalTerminalMesh.request(rift,sealed),
+                sealed?SealedMesh.PACKED:rift?RiftMesh.PACKED:LegacyMesh.PACKED,Util.backgroundExecutor());
+    }
+    OrbitalTerminalStructure(boolean rift,CompletableFuture<OrbitalTerminalMesh.Surface> source,
+                             CompletableFuture<ByteBuffer> packed,Executor sliceExecutor) {
         this.rift=rift;
-        source=OrbitalTerminalMesh.request(rift,sealed);
-        packed=sealed ? SealedMesh.PACKED : rift ? RiftMesh.PACKED : LegacyMesh.PACKED;
+        this.source=source;
+        this.packed=packed;
+        sliceJobs=new TerminalSceneQueue(sliceExecutor);
     }
     private VertexBuffer mesh,isolated;private String filter,uploadedFilter;private int section,builtSection;
     private float yaw=-.53f,pitch=.34f,zoom=1;
@@ -55,13 +67,18 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         yaw=v.yaw;pitch=v.pitch;zoom=v.zoom;selection=v.selected;
         center.set(v.cx,v.cy,v.cz);goal.set(v.gx,v.gy,v.gz);focusMotion.begin(center,goal,System.nanoTime());
     }
-    public void isolate(String module,int layer){filter=module;section=layer;}
+    public void isolate(String module,int layer){
+        if(section==layer&&Objects.equals(filter,module))return;
+        cancelSlice();filter=module;section=layer;
+    }
     public void sectionView(int layer){if(layer==1){yaw=0;pitch=1.46f;}else if(layer==2){yaw=0;pitch=.04f;}}
-    boolean isolated(){return filter!=null||section!=0;}
+    boolean isolated(){return uploadedFilter!=null||builtSection!=0;}
+    public boolean switchingGeometry(){return builtSection!=section||!Objects.equals(uploadedFilter,filter);}
     public String cameraState(){return yaw+","+pitch+","+zoom+","+selection;}
     public int selection(){return selection;}
     public int blocks(){return blocks;}
-    public boolean failed(){return source.isCompletedExceptionally()||packed.isCompletedExceptionally();}
+    public boolean failed(){return source.isCompletedExceptionally()||packed.isCompletedExceptionally()
+            ||pendingSlice!=null&&pendingSlice.isCompletedExceptionally();}
     public boolean ready(){return mesh!=null;}
     private void takeCamera(){if(focusMotion.interrupt())goal.set(center);}
     public void orbit(double dx,double dy){takeCamera();yaw+=(float)dx*.01f;pitch=Math.clamp(pitch+(float)dy*.012f,-1.47f,1.47f);}
@@ -73,7 +90,8 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     public String hitOwner(){return hitOwner;}
     /** Resolve the first rendered archive surface, never a projected anchor behind a different module. */
     public boolean pick(float x,float y,java.util.List<OrbitalTerminalTopology.Part> candidates){
-        hitOwner="-";var s=source.getNow(null);if(!ready()||s==null||x<0||x>=1||y<0||y>=1)return false;
+        hitOwner="-";if(switchingGeometry()||!ready()||x<0||x>=1||y<0||y>=1)return false;
+        var s=source.getNow(null);if(s==null)return false;
         var hit=trace(x,y,-1);
         if(hit==null)return false;String owner=s.modules()[hit.module()];hitOwner=owner+":"+hit.cell();
         double best=Double.POSITIVE_INFINITY;OrbitalTerminalTopology.Part chosen=null;
@@ -84,7 +102,8 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         if(chosen==null)return false;select(OrbitalTerminalTopology.parts(rift).indexOf(chosen),false);return true;
     }
     private OrbitalTerminalMesh.Hit trace(float x,float y,int skip){
-        var s=source.getNow(null);if(s==null||!ready())return null;
+        if(!ready()||isolated()&&isolated==null)return null;
+        var s=source.getNow(null);if(s==null)return null;
         var inverse=new Matrix4f(projected).invert();
         var near=inverse.transform(new Vector4f(2*x-1,1-2*y,-1,1));near.div(near.w);
         var far=inverse.transform(new Vector4f(2*x-1,1-2*y,1,1));far.div(far.w);
@@ -99,20 +118,13 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         var point=projected.transform(new Vector4f((float)a.x(),(float)a.y(),(float)a.z(),1));
         return name+"|"+s.modules()[b.module()]+"|"+(point.z/point.w*.5f+.5f);
     }
-    public boolean project(BlockPos p,Vector4f out){return project(p.getX()+.5f,p.getY()+.5f,p.getZ()+.5f,out);}
+    public boolean project(BlockPos p,Vector4f out){return !switchingGeometry()&&project(p.getX()+.5f,p.getY()+.5f,p.getZ()+.5f,out);}
     public boolean projectCore(Vector4f out){var p=OrbitalUniverse.terminalCenter();return project((float)p.x,(float)p.y,(float)p.z,out);}
     private boolean project(float x,float y,float z,Vector4f out){if(!ready())return false;
         projected.transform(out.set(x,y,z,1));
         if(out.w<=.001f)return false;out.set(out.x/out.w*.5f+.5f,.5f-out.y/out.w*.5f,out.z/out.w,1);return out.z>=-1&&out.z<=1;}
     void draw(float aspect,float clipX, boolean reduced){
-        if(mesh==null){if(!packed.isDone()||failed())return;
-            var surface=source.getNow(null);if(surface==null)return;mesh=upload(surface,surface.faces());blocks=surface.blocks();}
-        if(builtSection!=section||!java.util.Objects.equals(uploadedFilter,filter)){
-            if(isolated!=null){isolated.close();isolated=null;}
-            if(isolated()){var s=source.getNow(null);int m=filter==null?0:java.util.Arrays.asList(s.modules()).indexOf(filter)+1;
-                if((filter==null||m>0)&&s.slices()[section][m].length>0)isolated=upload(s,s.slices()[section][m]);}
-            uploadedFilter=filter;builtSection=section;
-        }
+        prepareGeometry();if(!ready())return;
         focusMotion.sample(center,goal,System.nanoTime(),reduced);
         float halfHeight=Math.max(133,147/aspect)/zoom;
         projection.translation(clipX,0,0).perspective((float)(2*Math.atan(halfHeight/460f)),aspect,.5f,1150);
@@ -122,6 +134,41 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
             var visible=isolated()?isolated:mesh;if(visible==null)return;
             visible.bind();try{visible.drawWithShader(model,projection,GameRenderer.getPositionColorShader());}finally{VertexBuffer.unbind();}
         }
+    }
+
+    void prepareGeometry(){
+        if(ready()&&!switchingGeometry())return;
+        if(!packed.isDone()||source.isCompletedExceptionally()||packed.isCompletedExceptionally())return;
+        var surface=source.getNow(null);if(surface==null)return;
+        if(mesh==null){mesh=upload(packed.join(),false);blocks=surface.blocks();}
+        if(!switchingGeometry())return;
+        if(filter==null&&section==0){applySlice(null);return;}
+        if(pendingSlice==null){
+            int module=filter==null?0:java.util.Arrays.asList(surface.modules()).indexOf(filter)+1;
+            if(filter!=null&&module==0){applySlice(null);return;}
+            int[] faces=surface.slices()[section][module];
+            if(faces.length==0){applySlice(null);return;}
+            // Latest-wins, with only raw immutable CPU data captured by the worker.
+            pendingSlice=sliceJobs.submit(()->{
+                long start=System.nanoTime();
+                var vertices=pack(surface,faces);
+                return new PackedSlice(vertices,System.nanoTime()-start);
+            });
+        }
+        if(!pendingSlice.isDone()||pendingSlice.isCompletedExceptionally())return;
+        var prepared=pendingSlice.join(); // Completion already checked; no render-thread wait.
+        StarLifterProfile.workerDuration("Chaos.Terminal.SlicePackWorker",prepared.packNanos());
+        applySlice(upload(prepared.vertices(),true));
+    }
+
+    private void cancelSlice(){
+        if(pendingSlice!=null){pendingSlice.cancel(false);pendingSlice=null;}
+    }
+
+    private void applySlice(VertexBuffer next){
+        var retired=isolated;
+        isolated=next;uploadedFilter=filter;builtSection=section;pendingSlice=null;
+        if(retired!=null)retired.close();
     }
     Matrix4f model(){return model;}
     Matrix4f projection(){return projection;}
@@ -137,16 +184,10 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         if(name.contains("armor")||name.contains("deck")||name.contains("panel"))return 0x8395aa;
         return 0x66778b;
     }
-    private VertexBuffer upload(OrbitalTerminalMesh.Surface s,int[] faces){
-        // The first archive upload is still a full mesh even if a section is already requested.
-        boolean slice=faces!=s.faces();
+    private static VertexBuffer upload(ByteBuffer bytes,boolean slice){
         try(var timing=StarLifterProfile.beginCritical(slice?"Chaos.Terminal.SliceUpload":"Chaos.Terminal.MeshUpload",true)){
-            ByteBuffer bytes;
-            if(slice){
-                try(var packing=StarLifterProfile.beginCritical("Chaos.Terminal.SlicePack",false)){bytes=pack(s,faces);}
-            }else bytes=packed.join();
             var uploaded=uploadPacked(bytes,slice);
-            StarLifterProfile.draw(timing,0,faces.length*4,bytes.remaining());
+            StarLifterProfile.draw(timing,0,bytes.remaining()/16,bytes.remaining());
             return uploaded;
         }
     }
@@ -206,5 +247,10 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         }
         return b.flip().asReadOnlyBuffer();
     }
-    public void close(){if(isolated!=null){isolated.close();isolated=null;}if(mesh!=null){mesh.close();mesh=null;}}
+    public void close(){
+        cancelSlice();
+        if(isolated!=null){isolated.close();isolated=null;}
+        if(mesh!=null){mesh.close();mesh=null;}
+        filter=uploadedFilter=null;section=builtSection=0;
+    }
 }
