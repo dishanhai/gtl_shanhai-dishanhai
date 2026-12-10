@@ -24,6 +24,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 public final class OrbitalControllerPattern extends BlockPattern {
@@ -39,17 +42,16 @@ public final class OrbitalControllerPattern extends BlockPattern {
     }
 
     static BlockPattern create(MultiblockMachineDefinition definition) {
-        return forLayout(definition, OrbitalLayout.LEGACY);
+        return forLayout(definition, OrbitalLayout.DEFAULT);
     }
 
-    private static final java.util.Map<OrbitalLayout, OrbitalControllerPattern> RIFT_PATTERNS =
-            new java.util.EnumMap<>(OrbitalLayout.class);
+    private static final Map<OrbitalLayout, OrbitalControllerPattern> PATTERNS = new EnumMap<>(OrbitalLayout.class);
 
-    static synchronized OrbitalControllerPattern rift(MultiblockMachineDefinition definition, OrbitalLayout layout) {
-        return RIFT_PATTERNS.computeIfAbsent(layout, key -> forLayout(definition, key));
+    static synchronized OrbitalControllerPattern forLayout(MultiblockMachineDefinition definition, OrbitalLayout layout) {
+        return PATTERNS.computeIfAbsent(layout, key -> buildPattern(definition, key));
     }
 
-    private static OrbitalControllerPattern forLayout(MultiblockMachineDefinition definition, OrbitalLayout layout) {
+    private static OrbitalControllerPattern buildPattern(MultiblockMachineDefinition definition, OrbitalLayout layout) {
         try {
             ChaosStructure structure = ChaosConstruction.orbitalStructure(layout);
             BlockPos controller = layout.controller();
@@ -116,10 +118,12 @@ public final class OrbitalControllerPattern extends BlockPattern {
                 [position.getX() - origin.getX() + radius];
     }
 
-    static java.util.List<MultiblockShapeInfo> previews(MultiblockMachineDefinition definition) {
-        // Original order/default first; the Rift is an additional native preview, not a migration.
-        return java.util.List.of(((OrbitalControllerPattern) definition.getPatternFactory().get()).preview.get(),
-                rift(definition, OrbitalLayout.RIFT).preview.get(), rift(definition, OrbitalLayout.SEALED).preview.get());
+    static List<MultiblockShapeInfo> previews(MultiblockMachineDefinition definition) {
+        return previews(definition, OrbitalLayout.DEFAULT);
+    }
+
+    static List<MultiblockShapeInfo> previews(MultiblockMachineDefinition definition, OrbitalLayout layout) {
+        return List.of(forLayout(definition, layout).preview.get());
     }
 
     private static MultiblockShapeInfo buildPreview(ChaosStructure structure, BlockInfo[] palette,

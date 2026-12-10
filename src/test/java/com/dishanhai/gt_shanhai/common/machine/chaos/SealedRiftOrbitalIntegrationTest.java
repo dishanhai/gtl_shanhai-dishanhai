@@ -68,6 +68,37 @@ final class SealedRiftOrbitalIntegrationTest {
         }
     }
 
+    @Test
+    void newConstructionUsesSealedHallWhileOldPersistenceAndExplicitBuildsKeepTheirIdentity() {
+        assertSame(OrbitalLayout.SEALED, OrbitalLayout.DEFAULT);
+        assertSame(OrbitalLayout.SEALED, OrbitalLayout.forBuild("orbital", null));
+        for (var previous : OrbitalLayout.values()) {
+            assertSame(previous, OrbitalLayout.find(previous.preset));
+            assertSame(previous, OrbitalLayout.forBuild("orbital", previous));
+        }
+        assertSame(OrbitalLayout.LEGACY, OrbitalLayout.forBuild("orbital_legacy", null));
+        assertSame(OrbitalLayout.RIFT, OrbitalLayout.forBuild("orbital_rift", null));
+        assertSame(OrbitalLayout.SEALED, OrbitalLayout.forBuild("orbital_rift_sealed", null));
+        assertNull(OrbitalLayout.find("orbital_legacy"));
+        assertNull(OrbitalLayout.forBuild("full", null));
+    }
+
+    @Test
+    void builtLegacyMarkersStillSelectLegacyButMissingEnclosureNeverSelectsOpenRift() throws Exception {
+        for (var layout : OrbitalLayout.values()) {
+            var packed = cells(ChaosStructure.load(layout.preset));
+            packed.remove(new BlockPos(0,51,9));
+            packed.remove(new BlockPos(0,51,12));
+            assertSame(layout == OrbitalLayout.LEGACY ? OrbitalLayout.LEGACY : OrbitalLayout.SEALED,
+                    OrbitalLayout.recognizeUnregistered(layout.controller(), (position, key) -> {
+                        var material = packed.get(position);
+                        var expected = "gt_shanhai:" + key;
+                        return material != null && (material.equals(expected) || material.startsWith(expected + "["));
+                    }));
+        }
+        assertSame(OrbitalLayout.SEALED, OrbitalLayout.recognizeUnregistered(BlockPos.ZERO, (p, key) -> false));
+    }
+
     private static boolean reachesOutside(Set<BlockPos> blocked){
         var seen=new HashSet<BlockPos>();
         var pending=new ArrayDeque<BlockPos>();
