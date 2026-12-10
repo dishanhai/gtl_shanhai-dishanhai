@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.client.renderer.chaos;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalMesh;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.BlockPos;
@@ -10,26 +11,30 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import java.lang.Math;
+import java.nio.ByteBuffer;
 import java.util.concurrent.CompletableFuture;
 
 /** Only this screen owns the GL buffer. Selection projects through exactly the matrix used to draw its mesh. */
 public final class OrbitalTerminalStructure implements AutoCloseable {
     private static final int[][] CORNERS={{0,4,6,2},{1,3,7,5},{0,1,5,4},{2,6,7,3},{0,2,3,1},{4,5,7,6}};
     private static final float[] LIGHT={.69f,.92f,.48f,1.14f,.70f,1};
+    // 1.20.1 BufferBuilder uses raw native allocation and has no close method.
+    // The render thread reuses this CPU staging allocation; it never owns a GL object.
+    private static BufferBuilder staging;
     private final boolean rift;
     private final CompletableFuture<OrbitalTerminalMesh.Surface> source;
-    private final CompletableFuture<java.nio.ByteBuffer> packed;
+    private final CompletableFuture<ByteBuffer> packed;
     private final Matrix4f projected=new Matrix4f(),model=new Matrix4f(),projection=new Matrix4f();
     private final Vector3f center=new Vector3f(),goal=new Vector3f();
     // One immutable CPU vertex image per shared archive. OpenGL and all VBOs stay on the render thread.
     private static final class LegacyMesh {
-        static final CompletableFuture<java.nio.ByteBuffer> PACKED=OrbitalTerminalMesh.request().thenApplyAsync(s->pack(s,s.faces()));
+        static final CompletableFuture<ByteBuffer> PACKED=OrbitalTerminalMesh.request().thenApplyAsync(s->pack(s,s.faces()));
     }
     private static final class RiftMesh {
-        static final CompletableFuture<java.nio.ByteBuffer> PACKED=OrbitalTerminalMesh.request(true).thenApplyAsync(s->pack(s,s.faces()));
+        static final CompletableFuture<ByteBuffer> PACKED=OrbitalTerminalMesh.request(true).thenApplyAsync(s->pack(s,s.faces()));
     }
     private static final class SealedMesh {
-        static final CompletableFuture<java.nio.ByteBuffer> PACKED=OrbitalTerminalMesh.request(true,true)
+        static final CompletableFuture<ByteBuffer> PACKED=OrbitalTerminalMesh.request(true,true)
                 .thenApplyAsync(s->pack(s,s.faces()));
     }
     public OrbitalTerminalStructure() { this(false); }
@@ -133,19 +138,57 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         return 0x66778b;
     }
     private VertexBuffer upload(OrbitalTerminalMesh.Surface s,int[] faces){
-        try(var timing=StarLifterProfile.beginCritical(isolated()?"Chaos.Terminal.SliceUpload":"Chaos.Terminal.MeshUpload",true)){
-            var bytes=faces==s.faces()?packed.join().duplicate():pack(s,faces);
-            var b=new BufferBuilder(bytes.remaining()/6+16);b.begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_COLOR);
-            b.putBulkData(bytes);var packed=b.end();var uploaded=new VertexBuffer(VertexBuffer.Usage.STATIC);
-            uploaded.bind();try{uploaded.upload(packed);}finally{VertexBuffer.unbind();}
-            StarLifterProfile.draw(timing,0,faces.length*4,faces.length*4*16);return uploaded;
+        // The first archive upload is still a full mesh even if a section is already requested.
+        boolean slice=faces!=s.faces();
+        try(var timing=StarLifterProfile.beginCritical(slice?"Chaos.Terminal.SliceUpload":"Chaos.Terminal.MeshUpload",true)){
+            ByteBuffer bytes;
+            if(slice){
+                try(var packing=StarLifterProfile.beginCritical("Chaos.Terminal.SlicePack",false)){bytes=pack(s,faces);}
+            }else bytes=packed.join();
+            var uploaded=uploadPacked(bytes,slice);
+            StarLifterProfile.draw(timing,0,faces.length*4,bytes.remaining());
+            return uploaded;
         }
     }
-    private static java.nio.ByteBuffer pack(OrbitalTerminalMesh.Surface s,int[] faces){
+
+    static VertexBuffer uploadPacked(ByteBuffer bytes,boolean slice){
+        RenderSystem.assertOnRenderThread();
+        BufferBuilder.RenderedBuffer transfer;
+        try(var copying=StarLifterProfile.beginCritical(slice?"Chaos.Terminal.SliceStageCopy":"Chaos.Terminal.MeshStageCopy",false)){
+            if(staging==null)staging=new BufferBuilder(bytes.remaining()/6+16);
+            staging.begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_COLOR);
+            try{
+                staging.putBulkData(bytes.slice());
+                transfer=staging.end();
+            }finally{
+                if(staging.building()){
+                    var interrupted=staging.endOrDiscardIfEmpty();
+                    if(interrupted!=null)interrupted.release();
+                }
+            }
+        }
+        VertexBuffer uploaded=null;
+        boolean consumed=false,success=false;
+        try(var submitting=StarLifterProfile.beginCritical(slice?"Chaos.Terminal.SliceSubmit":"Chaos.Terminal.MeshSubmit",false)){
+            uploaded=new VertexBuffer(VertexBuffer.Usage.STATIC);
+            uploaded.bind();
+            consumed=true; // VertexBuffer.upload releases the transfer in its own finally block.
+            uploaded.upload(transfer);
+            success=true;
+            return uploaded;
+        }finally{
+            if(!consumed)transfer.release();
+            if(uploaded!=null){
+                try{VertexBuffer.unbind();}finally{if(!success)uploaded.close();}
+            }
+        }
+    }
+
+    private static ByteBuffer pack(OrbitalTerminalMesh.Surface s,int[] faces){
         int[] colors=new int[s.palette().length+1];
         for(int i=0;i<s.palette().length;i++)colors[i+1]=metal(s.palette()[i]);
         int stride=s.side(),plane=stride*stride;int[] axis={1,stride,plane};
-        var b=java.nio.ByteBuffer.allocateDirect(Math.multiplyExact(faces.length,64)).order(java.nio.ByteOrder.nativeOrder());
+        var b=ByteBuffer.allocateDirect(Math.multiplyExact(faces.length,64)).order(java.nio.ByteOrder.nativeOrder());
         for(int f:faces){
             int i=f>>>3,face=f&7,c=colors[s.materials()[i]&255];
             int x=i%s.side()-s.half(),y=i/s.side()%s.side()-s.half(),z=i/(s.side()*s.side())-s.half();

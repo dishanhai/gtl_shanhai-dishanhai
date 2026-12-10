@@ -3,11 +3,15 @@ package com.dishanhai.gt_shanhai.client.renderer.chaos;
 import com.dishanhai.gt_shanhai.client.renderer.RenderTargetBindings;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexBuffer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.lwjgl.opengl.GL;
+
+import java.nio.ByteBuffer;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
@@ -108,5 +112,41 @@ class OrbitalTerminalLifecycleGlTest {
             draw.destroyBuffers();
             RenderSystem.activeTexture(GL_TEXTURE0);
         }
+    }
+
+    @Test void archiveAndSliceReuseOneNativeStagingAndKeepExactVertexBytes() throws Exception {
+        var staging = OrbitalTerminalStructure.class.getDeclaredField("staging");
+        staging.setAccessible(true);
+        // Includes the byte count from the historical first-open sample and a distinct small slice.
+        var whole = ByteBuffer.allocateDirect(4_184_448);
+        var slice = ByteBuffer.allocateDirect(128);
+        for (int i = 0; i < whole.capacity(); i++) whole.put(i, (byte)(i * 37));
+        for (int i = 0; i < slice.capacity(); i++) slice.put(i, (byte)~i);
+        var readback = ByteBuffer.allocateDirect(whole.capacity());
+        Object firstOwner = null;
+        for (int i = 0; i < 16; i++) {
+            var expected = i % 2 == 0 ? whole : slice;
+            int vbo;
+            try (var mesh = OrbitalTerminalStructure.uploadPacked(expected.asReadOnlyBuffer(), i % 2 == 1)) {
+                if (i == 0) firstOwner = staging.get(null);
+                assertNotNull(firstOwner);
+                assertSame(firstOwner, staging.get(null), "all uploads share the bounded render-thread staging owner");
+                assertSame(DefaultVertexFormat.POSITION_COLOR, mesh.getFormat());
+                assertEquals(0, glGetInteger(GL_VERTEX_ARRAY_BINDING), "submit did not leave its VAO bound");
+                mesh.bind();
+                try {
+                    vbo = glGetVertexAttribi(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING);
+                    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+                    assertEquals(expected.capacity(), glGetBufferParameteri(GL_ARRAY_BUFFER, GL_BUFFER_SIZE));
+                    readback.clear().limit(expected.capacity());
+                    glGetBufferSubData(GL_ARRAY_BUFFER, 0, readback);
+                    assertTrue(expected.equals(readback), "uploaded data and order must be unchanged");
+                } finally {
+                    VertexBuffer.unbind();
+                }
+            }
+            assertFalse(glIsBuffer(vbo), "screen-owned VBO was deleted on close");
+        }
+        assertEquals(GL_NO_ERROR, glGetError());
     }
 }
