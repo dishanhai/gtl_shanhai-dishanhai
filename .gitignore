@@ -163,3 +163,7 @@ gt_shanhai.code-workspace
 /neoforge-1.21.1/tmp/guixu-industrial-build/project-cache-neo/
 /technical-docs/universe-united/
 /tools/chaos/__pycache__/
+
+# Local integration versions not selected by the Forge build.
+/libs/GTL-Enhancedcore-*.jar
+/libs/gtlcore-1.2.3.2-fix4.jar
