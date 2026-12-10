@@ -85,6 +85,12 @@ internal object EasterEggServerEvents {
     }
 
     @JvmStatic @SubscribeEvent
+    fun cloned(event: PlayerEvent.Clone) {
+        // Respawn/End return replaces the player without a logout. Do not transfer old entity callbacks.
+        (event.original as? ServerPlayer)?.let(players::remove)
+    }
+
+    @JvmStatic @SubscribeEvent
     fun stopped(event: ServerStoppedEvent) {
         players.keys.removeIf { it.server === event.server }
     }
