@@ -81,10 +81,7 @@ class OrbitalComputation {
         stageSince = -1L
         continuous = false
         if (!enabled) {
-            branchesProcessed = 0
-            captureWorkingMask = 0
-            dysonActiveMask = 0
-            fieldSpent = 0
+            clearSample()
             shutdownUntil = gameTick + SHUTDOWN_TICKS
             setState(State.SHUTDOWN, gameTick)
         }
@@ -121,14 +118,7 @@ class OrbitalComputation {
         val legacyShell = supplyType == Supply.LEGACY_SHELL
         val riftField = supplyType == Supply.RIFT_FIELD
         dysonRouteMask = if (legacyShell) routes and OrbitalDysonNetwork.SHELL_MASK else 0
-        dysonActiveMask = 0
-        fieldSpent = 0
-        throughput = 0
-        branchesProcessed = 0
-        captureWorkingMask = 0
-        extracted = 0
-        load = 0
-        energized = false
+        clearSample()
         if (!continuous) {
             setState(when {
                 fault -> State.FAULT
@@ -224,6 +214,18 @@ class OrbitalComputation {
         return (!initialized && state != State.PROTECTED).also { if (it) initialized = true }
     }
 
+    // These observations describe a single server sample, not the persisted ledger.
+    private fun clearSample() {
+        dysonActiveMask = 0
+        fieldSpent = 0
+        throughput = 0
+        branchesProcessed = 0
+        captureWorkingMask = 0
+        extracted = 0
+        load = 0
+        energized = false
+    }
+
     private fun setState(next: State, gameTick: Long, preserveDrives: Boolean = false) {
         // Re-reading an already certified archive suspends work. No new mechanical command was issued.
         val stopped = next in STOPPED && !(next == State.PROTECTED && computing)
@@ -270,7 +272,8 @@ class OrbitalComputation {
         startupComplete = enabled && if (tag.contains("startupComplete")) tag.getBoolean("startupComplete") else initialized
         step = if (startupComplete) STARTUP.size else tag.getInt("startupStep").coerceIn(0, STARTUP.size)
         stageTicks = tag.getInt("startupTicks").coerceIn(0, COMMISSIONING.max() - 1)
-        state = State.entries.firstOrNull { it.name == tag.getString("state") } ?: State.UNFORMED
+        val savedState = tag.getString("state")
+        state = State.entries.firstOrNull { it.name == savedState } ?: State.UNFORMED
         stateSince = if (tag.contains("stateSince")) tag.getLong("stateSince") else -1L
         drives = if (tag.contains("drives")) OrbitalDrives.read(tag.getCompound("drives"))
             else {
@@ -284,11 +287,10 @@ class OrbitalComputation {
         shutdownUntil = if (tag.contains("shutdownUntil")) tag.getLong("shutdownUntil") else -1L
         continuous = false
         lastTick = -1L
-        branchesProcessed = 0
-        captureWorkingMask = 0
+        startupSince = -1L
+        stageSince = -1L
         dysonRouteMask = 0
-        dysonActiveMask = 0
-        fieldSpent = 0
+        clearSample()
     }
 
     private fun endsInWindow(seed: Long, sample: Long, branch: Int): Boolean {

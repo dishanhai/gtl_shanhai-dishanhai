@@ -216,13 +216,14 @@ public final class ChaosConstruction {
     static void onOrbitalLoaded(ServerLevel level, OrbitalControllerMachine machine) {
         if (inside(level, OrbitalLayout.LEGACY.origin(machine.getPos()), SIZES.get(ORBITAL), ORBITAL_HEIGHT)
                 || inside(level, OrbitalLayout.RIFT.origin(machine.getPos()), SIZES.get(ORBITAL), ORBITAL_HEIGHT)) {
-            orbitalSites(level).controllers.add(machine);
+            var sites = orbitalSites(level);
+            if (sites.controllers.add(machine)) sites.scanOrder = null;
         }
     }
 
     static void onOrbitalUnloaded(ServerLevel level, OrbitalControllerMachine machine) {
         var sites = orbitalSites(level);
-        sites.controllers.remove(machine);
+        if (sites.controllers.remove(machine)) sites.scanOrder = null;
         var site = sites.findController(machine.getPos());
         if (site != null && site.scan != null && site.scan.lastController == machine) site.disposeScan(level);
     }
@@ -474,6 +475,9 @@ public final class ChaosConstruction {
         final Set<OrbitalControllerMachine> controllers = new LinkedHashSet<>();
         private Set<BlockPos> animatedOrigins = Set.of();
         private final Map<UUID, List<CompoundTag>> sentVisuals = new HashMap<>();
+        // Capture membership once per change; a registration callback cannot mutate a running traversal.
+        private Job[] workOrder;
+        private OrbitalControllerMachine[] scanOrder;
         int next;
         int nextAutomatic;
 
@@ -529,6 +533,7 @@ public final class ChaosConstruction {
             site.size = layout.preset;
             site.origin = origin.immutable();
             byOrigin.put(site.origin, site);
+            workOrder = null;
             return site;
         }
 
@@ -539,7 +544,8 @@ public final class ChaosConstruction {
                 if (!worked) advanceAutomatic(level);
                 return;
             }
-            Job[] sites = byOrigin.values().toArray(Job[]::new);
+            if (workOrder == null) workOrder = byOrigin.values().toArray(Job[]::new);
+            Job[] sites = workOrder;
             for (int i = 0; !worked && i < sites.length; i++) {
                 int index = (next+i)%sites.length;
                 Job site = sites[index];
@@ -554,15 +560,15 @@ public final class ChaosConstruction {
                 }
             }
             if (!worked) advanceAutomatic(level);
-            boolean update = gameTick % 20 == 0;
+            int phase = Math.floorMod(gameTick, 20);
             for (Job site : sites) {
-                if (Math.floorMod(gameTick, 20) == site.operationPhase()) site.operate(level);
+                if (phase == site.operationPhase()) site.operate(level);
                 if (site.isDirty()) {
                     setDirty();
                     site.setDirty(false);
                 }
             }
-            if (update) {
+            if (phase == 0) {
                 var current = new HashSet<BlockPos>();
                 for (Job site : sites) {
                     if (site.materialsRunning(level)) current.add(site.origin);
@@ -578,7 +584,8 @@ public final class ChaosConstruction {
 
         private boolean advanceAutomatic(ServerLevel level) {
             if (controllers.isEmpty()) return false;
-            var machines = controllers.toArray(OrbitalControllerMachine[]::new);
+            if (scanOrder == null) scanOrder = controllers.toArray(OrbitalControllerMachine[]::new);
+            var machines = scanOrder;
             for (int i = 0; i < machines.length; i++) {
                 int index = (nextAutomatic + i) % machines.length;
                 var machine = machines[index];
