@@ -24,6 +24,7 @@ import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
 import java.io.IOException
+import java.util.Optional
 
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = [Dist.CLIENT], bus = Mod.EventBusSubscriber.Bus.MOD)
 internal object StellarResearchMaterials {
@@ -37,8 +38,8 @@ internal object StellarResearchMaterials {
     @JvmStatic
     @SubscribeEvent
     fun register(event: RegisterClientReloadListenersEvent) {
-        event.registerReloadListener(object : SimplePreparableReloadListener<IntArray?>() {
-            override fun prepare(resources: ResourceManager, profiler: ProfilerFiller): IntArray? = try {
+        event.registerReloadListener(object : SimplePreparableReloadListener<Optional<IntArray>>() {
+            override fun prepare(resources: ResourceManager, profiler: ProfilerFiller): Optional<IntArray> = try {
                 resources.open(source).use { input ->
                     val policy = LoaderContext.builder().externalResourcePolicy(ResourcePolicy.DENY_ALL).build()
                     val svg = SVGLoader().load(input, null, policy) ?: throw IOException(source.toString())
@@ -51,19 +52,19 @@ internal object StellarResearchMaterials {
                     } finally {
                         graphics.dispose()
                     }
-                    (image.raster.dataBuffer as DataBufferInt).data
+                    Optional.of((image.raster.dataBuffer as DataBufferInt).data)
                 }
             } catch (error: Exception) {
                 GTDishanhaiMod.LOGGER.warn("Unable to load SVG research materials {}", source, error)
-                null
+                Optional.empty()
             }
 
-            override fun apply(image: IntArray?, resources: ResourceManager, profiler: ProfilerFiller) {
+            override fun apply(image: Optional<IntArray>, resources: ResourceManager, profiler: ProfilerFiller) {
                 val textures = Minecraft.getInstance().textureManager
                 if (ready) textures.release(atlas)
                 ready = false
-                if (image != null) {
-                    StellarAtlasUpload.register(textures, atlas, WIDTH, TILE, image)
+                if (image.isPresent) {
+                    StellarAtlasUpload.register(textures, atlas, WIDTH, TILE, image.get())
                     ready = true
                 }
             }
