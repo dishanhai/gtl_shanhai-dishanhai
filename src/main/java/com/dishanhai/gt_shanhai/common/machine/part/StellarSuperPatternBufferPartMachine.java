@@ -8,6 +8,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.storage.MEStorage;
 
+import com.google.common.collect.Iterators;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.gui.fancy.ConfiguratorPanel;
 import com.gregtechceu.gtceu.api.gui.fancy.IFancyConfigurator;
@@ -51,6 +52,8 @@ import org.gtlcore.gtlcore.utils.NumberUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 /**
@@ -181,24 +184,21 @@ public class StellarSuperPatternBufferPartMachine extends MEPatternBufferPartMac
     @Nullable
     protected AEItemKey findStockItemKey(Ingredient ingredient, Object2LongMap<AEItemKey> internal,
             Object2LongMap<AEItemKey> catalyst, long needAmount, boolean includeCatalyst) {
-        for (ItemStack item : ingredient.getItems()) {
-            if (!item.isEmpty()) {
-                AEItemKey key = AEItemKey.of(item);
-                long amount = NumberUtils.saturatedAdd(internal.getLong(key), stockItemHandler.getAvailableAmount(key));
-                if (includeCatalyst) amount = NumberUtils.saturatedAdd(amount, catalyst.getLong(key));
-                if (amount >= needAmount) return key;
-            }
-        }
-        java.util.Iterator<AEItemKey> iterator = stockItemHandler.configList.iterator();
-        while (iterator.hasNext()) {
-            AEItemKey key = iterator.next();
-            if (key.matches(ingredient)) {
-                long amount = NumberUtils.saturatedAdd(internal.getLong(key), stockItemHandler.getAvailableAmount(key));
-                if (includeCatalyst) amount = NumberUtils.saturatedAdd(amount, catalyst.getLong(key));
-                if (amount >= needAmount) return key;
-            }
+        var candidates = stockItemCandidates(ingredient);
+        while (candidates.hasNext()) {
+            AEItemKey key = candidates.next();
+            long amount = NumberUtils.saturatedAdd(internal.getLong(key), stockItemHandler.getAvailableAmount(key));
+            if (includeCatalyst) amount = NumberUtils.saturatedAdd(amount, catalyst.getLong(key));
+            if (amount >= needAmount) return key;
         }
         return null;
+    }
+
+    private Iterator<AEItemKey> stockItemCandidates(Ingredient ingredient) {
+        return Iterators.concat(
+                Iterators.transform(Iterators.filter(Iterators.forArray(ingredient.getItems()), item -> !item.isEmpty()),
+                        AEItemKey::of),
+                Iterators.filter(stockItemHandler.configList.iterator(), key -> key.matches(ingredient)));
     }
 
     @Nullable
@@ -333,24 +333,34 @@ public class StellarSuperPatternBufferPartMachine extends MEPatternBufferPartMac
             if (left.isEmpty() && leftCircuit < 0) return true;
             if (simulate && leftCircuit > 0 && leftCircuit != getCacheManager().getCircuitCache()) return false;
             Object2LongMap<AEItemKey> internal = getItemInventory();
-            Object2LongMap<AEItemKey> catalyst = getItemCatalystInventory();
-            for (Object2LongMap.Entry<Ingredient> entry : left.object2LongEntrySet()) {
-                if (entry.getLongValue() > 0 && findStockItemKey(entry.getKey(), internal, catalyst,
-                        entry.getLongValue(), simulate) == null) return false;
-            }
-            if (!simulate) {
-                ObjectIterator<Object2LongMap.Entry<Ingredient>> iterator = Object2LongMaps.fastIterator(left);
-                while (iterator.hasNext()) {
-                    Object2LongMap.Entry<Ingredient> entry = iterator.next();
-                    long amount = entry.getLongValue();
-                    if (amount <= 0) iterator.remove();
-                    else {
-                        AEItemKey key = findStockItemKey(entry.getKey(), internal,
-                                Object2LongMaps.emptyMap(), amount, false);
-                        if (key == null || !consumeStockItem(internal, key, amount)) return false;
-                        iterator.remove();
-                    }
+            if (simulate) {
+                Object2LongMap<AEItemKey> catalyst = getItemCatalystInventory();
+                for (Object2LongMap.Entry<Ingredient> entry : left.object2LongEntrySet()) {
+                    if (entry.getLongValue() > 0 && findStockItemKey(entry.getKey(), internal, catalyst,
+                            entry.getLongValue(), true) == null) return false;
                 }
+                return true;
+            }
+
+            var demands = new ArrayList<StellarItemReservationPlan.Demand<Ingredient>>(left.size());
+            var iterator = Object2LongMaps.fastIterator(left);
+            while (iterator.hasNext()) {
+                var entry = iterator.next();
+                long amount = entry.getLongValue();
+                if (amount > 0) demands.add(new StellarItemReservationPlan.Demand<>(entry.getKey(), amount));
+            }
+            var keys = StellarItemReservationPlan.select(demands,
+                    StellarSuperPatternBufferPartMachine.this::stockItemCandidates,
+                    internal::getLong, stockItemHandler::getAvailableAmount);
+            if (keys == null) return false;
+
+            // This guarantees a plan only against the observed inventory. ME's MODULATE can still return short.
+            iterator = Object2LongMaps.fastIterator(left);
+            int pick = 0;
+            while (iterator.hasNext()) {
+                long amount = iterator.next().getLongValue();
+                if (amount > 0 && !consumeStockItem(internal, keys.get(pick++), amount)) return false;
+                iterator.remove();
             }
             return true;
         }
