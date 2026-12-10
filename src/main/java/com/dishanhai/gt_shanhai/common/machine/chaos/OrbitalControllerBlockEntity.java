@@ -5,6 +5,7 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
@@ -37,7 +38,26 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
                               int captureWorkingMask, int ringMask, int throughput, boolean energized,
                               boolean computing, boolean materialWorking, boolean certifiedBefore, BlockPos faultPos,
                               OrbitalDrives drives, int dysonActive, long completed, int branchesProcessed,
-                              int captureQueuedMask, boolean rift, boolean sealedHall) {
+                              int captureQueuedMask, boolean rift, boolean sealedHall, long workSampleTick) {
+        /** The older public constructor intentionally represents work freshness as unknown. */
+        public VisualState(BlockPos origin, long seed, String state, boolean formed, int stage, int load,
+                           int extracted, int pending, long stateSince, long stageSince, long startupSince,
+                           int extractorMask, int nodeMask, int shellMask, int clusterMask, int captureMask,
+                           int captureWorkingMask, int ringMask, int throughput, boolean energized,
+                           boolean computing, boolean materialWorking, boolean certifiedBefore, BlockPos faultPos,
+                           OrbitalDrives drives, int dysonActive, long completed, int branchesProcessed,
+                           int captureQueuedMask, boolean rift, boolean sealedHall) {
+            this(origin, seed, state, formed, stage, load, extracted, pending, stateSince, stageSince, startupSince,
+                    extractorMask, nodeMask, shellMask, clusterMask, captureMask, captureWorkingMask, ringMask, throughput,
+                    energized, computing, materialWorking, certifiedBefore, faultPos, drives, dysonActive, completed,
+                    branchesProcessed, captureQueuedMask, rift, sealedHall, -1L);
+        }
+
+        public boolean hasRecentWork(long worldTick) {
+            return formed && energized && computing && branchesProcessed > 0 && workSampleTick >= 0
+                    && worldTick >= workSampleTick && worldTick - workSampleTick <= 2L * OrbitalComputation.WINDOW_TICKS;
+        }
+
         public VisualState(BlockPos origin, long seed, String state, boolean formed, int stage, int load,
                            int extracted, int pending, long stateSince, long stageSince, long startupSince,
                            int extractorMask, int nodeMask, int shellMask, int clusterMask, int captureMask,
@@ -120,7 +140,7 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
                             : OrbitalDrives.legacy(tag.getLong("stateSince"), tag.getBoolean("energized"), tag.getInt("stage"), tag.getInt("load")),
                     tag.getInt("dysonActive") & OrbitalDysonNetwork.SHELL_MASK, tag.getLong("completed"),
                     tag.getInt("branchesProcessed"), tag.getInt("captureQueuedMask"), OrbitalTerminalTopology.isRift(tag),
-                    OrbitalTerminalTopology.isSealed(tag));
+                    OrbitalTerminalTopology.isSealed(tag),tag.contains("workSampleTick",Tag.TAG_LONG) ? tag.getLong("workSampleTick") : -1L);
         }
     }
 

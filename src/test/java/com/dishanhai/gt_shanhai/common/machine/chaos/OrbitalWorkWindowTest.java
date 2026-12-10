@@ -196,4 +196,26 @@ class OrbitalWorkWindowTest {
         }
         assertEquals(0,l.getPending());
     }
+
+    @Test void lastWorldSignalCannotBeRenewedByRepeatedPollsOrAnOldPayload() {
+        var wire=new CompoundTag();wire.putBoolean("formed",true);wire.putBoolean("energized",true);
+        wire.putBoolean("computing",true);wire.putInt("branchesProcessed",8);
+        var old=OrbitalControllerBlockEntity.VisualState.read(wire);
+        assertEquals(-1L,old.workSampleTick());assertFalse(old.hasRecentWork(0));
+        wire.putInt("workSampleTick",100); // A wrongly typed or missing timestamp is unknown, not game tick 0.
+        assertFalse(OrbitalControllerBlockEntity.VisualState.read(wire).hasRecentWork(100));
+        wire.putLong("workSampleTick",100);
+        var fresh=OrbitalControllerBlockEntity.VisualState.read(wire);
+        assertFalse(fresh.hasRecentWork(99));assertTrue(fresh.hasRecentWork(100));
+        assertTrue(fresh.hasRecentWork(140));assertFalse(fresh.hasRecentWork(141));
+        assertFalse(OrbitalControllerBlockEntity.VisualState.read(wire).hasRecentWork(200));
+        assertFalse(fresh.hasRecentWork(Long.MAX_VALUE));
+        for(String gate:new String[]{"formed","energized","computing"}) {
+            wire.putBoolean(gate,false);
+            assertFalse(OrbitalControllerBlockEntity.VisualState.read(wire).hasRecentWork(100));
+            wire.putBoolean(gate,true);
+        }
+        wire.putInt("branchesProcessed",0);
+        assertFalse(OrbitalControllerBlockEntity.VisualState.read(wire).hasRecentWork(100));
+    }
 }

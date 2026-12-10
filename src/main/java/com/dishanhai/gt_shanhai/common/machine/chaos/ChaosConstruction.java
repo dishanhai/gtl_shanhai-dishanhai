@@ -1244,6 +1244,9 @@ public final class ChaosConstruction {
             tag.putBoolean("certifiedBefore", everCertified);
             tag.putBoolean("energized", orbit.getEnergized());
             tag.putBoolean("computing", orbit.getComputing());
+            // Visual/audio activity is a recent server fact, not a clock renewed by client polling.
+            // Only advancing windows carry this scalar; idle sites keep the existing delta suppression.
+            if (orbit.getComputing()) tag.putLong("workSampleTick", lastSampleTick);
             tag.putBoolean("operational", orbit.getOperational());
             tag.putInt("branchesProcessed", orbit.getBranchesProcessed());
             tag.putInt("extractorMask", available.extractors());
