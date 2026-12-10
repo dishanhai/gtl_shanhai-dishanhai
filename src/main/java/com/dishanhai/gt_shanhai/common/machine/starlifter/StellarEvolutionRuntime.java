@@ -48,8 +48,22 @@ final class StellarEvolutionRuntime {
     static final int TRANSFER_PERIOD = 4;
     private record TransferTick(StellarEvolutionRuntime runtime, ServerLevel level, StellarEvolutionSavedData.Site site) {}
     private static final Map<MinecraftServer, List<TransferTick>> TRANSFERS = new WeakHashMap<>();
-    private record HarvestBlock(StellarEvolutionSavedData.Site site, net.minecraft.resources.ResourceLocation recipe,
-                                long tick, String limit) {}
+    record HarvestBlock(StellarEvolutionSavedData.Site site, net.minecraft.resources.ResourceLocation recipe,
+                        long tick, String limit) {
+        boolean matches(StellarEvolutionSavedData.Site currentSite) {
+            return site == currentSite && recipe.equals(currentSite.harvestRecipe);
+        }
+
+        HarvestBlock recheck(StellarBatchLedger.Limit current, long now) {
+            boolean same = switch (limit) {
+                case "reserve" -> current == StellarBatchLedger.Limit.RESERVE;
+                case "input" -> current == StellarBatchLedger.Limit.INPUT;
+                case "energy" -> current == StellarBatchLedger.Limit.ENERGY;
+                default -> false;
+            };
+            return same ? new HarvestBlock(site, recipe, now, limit) : null;
+        }
+    }
     private HarvestBlock harvestBlock;
     private long visualTick = Long.MIN_VALUE;
     private long settledTick = Long.MIN_VALUE;
@@ -79,20 +93,24 @@ final class StellarEvolutionRuntime {
                 ? sampled : StarLifterVisualState.Mode.IDLE;
     }
 
-    /** Only an actual transfer/settlement probe (or a proven request limit) is a confirmed blocker. */
+    /** Only a real probe or a limit proven against the current configuration is a confirmed blocker. */
     String captureBlocker(StellarEvolutionSavedData.Site site, long tick) {
         return machine.isWorkingEnabled() && machine.isStructureAvailable() ? harvestLimit(site, tick, "") : "";
     }
 
     private String harvestLimit(StellarEvolutionSavedData.Site site, long tick, String provisional) {
         var sample = harvestBlock;
-        if (sample == null || sample.site() != site || !sample.recipe().equals(site.harvestRecipe)) return provisional;
+        if (sample == null || !sample.matches(site)) return provisional;
         return stableHarvestLimit(sample.limit(), sample.tick(), tick, provisional);
     }
 
     static String stableHarvestLimit(String confirmed, long sampledAt, long tick, String provisional) {
         return !confirmed.isEmpty() && sampledAt <= tick && sampledAt >= tick - TRANSFER_PERIOD
                 ? confirmed : provisional;
+    }
+
+    void clearHarvestBlock() {
+        harvestBlock = null;
     }
 
     private void observeHarvestBlock(StellarEvolutionSavedData.Site site, String limit) {
@@ -223,6 +241,7 @@ final class StellarEvolutionRuntime {
     void structureChanged() {
         structure = null;
         structureRevision++;
+        clearHarvestBlock();
         interruptObservation();
     }
 
@@ -927,6 +946,17 @@ final class StellarEvolutionRuntime {
         }
         visualMode = StarLifterVisualState.Mode.SCANNING;
 
+        // A skipped transfer is not recovery. Recheck the last confirmed admission/buffer block
+        // against live data without attempting imports or settlements between transfer ticks.
+        var previous = harvestBlock;
+        String confirmed = !transferTick && previous != null && previous.matches(site) ? previous.limit() : "";
+        boolean reserveConfirmed = "reserve".equals(confirmed);
+        boolean bufferConfirmed = "input".equals(confirmed) || "energy".equals(confirmed);
+        List<StellarBatchLedger.Target> targets = reserveConfirmed ? cachedTargets(data, site, configuration, research) : null;
+        var admission = reserveConfirmed ? site.stock.admissionBlock(recipe, minimum, configuration.outputCapacity, targets) : null;
+        var buffer = bufferConfirmed ? site.stock.bufferBlock(recipe, minimum) : null;
+        if (reserveConfirmed || bufferConfirmed) harvestBlock = previous.recheck(reserveConfirmed ? admission : buffer, tick);
+
         visualProgress = StarLifterVisualState.telemetryLevel(site.progress, configuration.duration);
         boolean scheduledWait = !transferTick && site.progress >= configuration.duration;
         if (scheduledWait && (!observing || protocol != StellarExperimentBook.Protocol.STABILITY)) {
@@ -934,7 +964,7 @@ final class StellarEvolutionRuntime {
             return queuedTechnology;
         }
         if (!transferTick) {
-            var missing = site.stock.bufferBlock(recipe, minimum);
+            var missing = bufferConfirmed ? buffer : site.stock.bufferBlock(recipe, minimum);
             if (missing != null) {
                 waitForBatch(data, site, missing, false, false);
                 return queuedTechnology;
@@ -950,7 +980,7 @@ final class StellarEvolutionRuntime {
             return queuedTechnology;
         }
 
-        var targets = cachedTargets(data, site, configuration, research);
+        if (targets == null) targets = cachedTargets(data, site, configuration, research);
         StellarBatchLedger.Intake intake = null;
         if (transferTick) {
             if (site.progress >= configuration.duration - 1) targets = orderTargets(targets, site.stock.sequence());
@@ -969,7 +999,7 @@ final class StellarEvolutionRuntime {
                 return queuedTechnology;
             }
         } else {
-            var admission = site.stock.admissionBlock(recipe, minimum, configuration.outputCapacity, targets);
+            if (!reserveConfirmed) admission = site.stock.admissionBlock(recipe, minimum, configuration.outputCapacity, targets);
             if (admission != null) {
                 waitForBatch(data, site, admission, false, false);
                 return queuedTechnology;
