@@ -12,6 +12,7 @@ internal fun phaseText(state: String): MutableComponent = Component.translatable
 
 /** Use the actual snapshot's age and flags; a transport heartbeat is not a machine measurement. */
 internal class ChaosWorkbenchReadings(private val live: TerminalTelemetry, private val now: Long) {
+    val window by lazy(LazyThreadSafetyMode.NONE) { ChaosWindowReadings.from(live, now) }
     val condition = live.operatorEvidence(now)
     val current = live.valid(now)
     val controllerCurrent = live.controllerCurrent(now)

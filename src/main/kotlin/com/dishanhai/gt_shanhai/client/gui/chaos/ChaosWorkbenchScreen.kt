@@ -71,6 +71,26 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private var isolate = false
     private var map = false
     private var chapter = 0
+    private val chapters = 4 + ChaosFieldManual.COUNT
+    private val trial = ChaosTrial()
+    private var trialNote: Component? = null
+    private var trialNoteTick = -1L
+    private val opening = ChaosShiftOpening(Minecraft.getInstance().connection)
+
+    private fun openChapter(index: Int) {
+        chapter = Math.floorMod(index, chapters)
+        trialNote = null
+        scrolls[Page.ARCHIVE.ordinal] = 0
+        detailOffset = 0
+        showTools = false
+        if (page != Page.ARCHIVE) select(Page.ARCHIVE) else rebuild("chapter")
+    }
+
+    private fun pinWindow() {
+        trialNote = chaosText(if (trial.capture(live, Util.getMillis())) "manual.pinned" else "manual.pinUnavailable")
+        trialNoteTick = live.sampled
+        rebuild("trial")
+    }
     private var confirmBox: WorkbenchArea? = null
     private var toolsBox: WorkbenchArea? = null
     private var viewport = WorkbenchArea(0,0,0,0)
@@ -238,7 +258,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun buttonsState(now: Long): String {
         val r = ChaosWorkbenchReadings(live, now)
-        return "${r.canInspect}/${r.fault}/${allowed(now)}/${live.data.getBoolean("enabled")}/${commands.armed()}/${commands.receiptKey()}/$preview/${observationView(now) != null}"
+        val canPin = page == Page.ARCHIVE && chapter == chapters-1 && trial.canCapture(live,now)
+        return "$canPin/${r.canInspect}/${r.fault}/${allowed(now)}/${live.data.getBoolean("enabled")}/${commands.armed()}/${commands.receiptKey()}/$preview/${observationView(now) != null}"
     }
 
     private fun accepted(p: OrbitalTerminalPacket) {
@@ -370,7 +391,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             Page.DIAGNOSTICS -> locate ?: if (live.connected && !live.gap)
                 item("refresh", "refresh", "reset") { request(Action.REFRESH) }
                 else item("closeOffline","workbench.close","close",run=::onClose)
-            Page.ARCHIVE -> item("chapter", "workbench.next", "archive") { chapter = (chapter + 1)%4; scrolls[page.ordinal]=0 }
+            Page.ARCHIVE -> if (chapter == chapters-1)
+                item("trial","manual.pin","archive",trial.canCapture(live,now),::pinWindow)
+                else item("chapter","workbench.next","archive") { openChapter(chapter+1) }
         }
         val extras = when (page) {
             Page.OVERVIEW -> if (reading.canInspect) listOf(machine, observe) else listOf(observe, diagnostics)
@@ -378,6 +401,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 observationView()?.let { it.lock(-1); scene.invalidate() }
             })
             Page.CLUSTER, Page.ORBIT -> listOf(item("next","nextPart","ring") { nextPart() })
+            Page.ARCHIVE -> if (chapter == chapters-1) listOf(item("chapter","workbench.next","archive") { openChapter(0) })
+                else listOf(item("manual","ops.handbook","archive") { openChapter(4) })
+            Page.SCHEDULE -> listOf(item("trialPage","ops.compare","archive") { openChapter(chapters-1) })
             Page.DIAGNOSTICS -> if (locate!=null && live.connected && !live.gap)
                 listOf(item("refresh","refresh","reset") { request(Action.REFRESH) }) else emptyList()
             else -> emptyList()
@@ -460,7 +486,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             item("isolate",if(isolate) "spatial.allParts" else "spatial.isolate","distinct_io",!map) { isolate=!isolate; scene.invalidate(); rebuild("tools") },
             item("fit","spatial.fit","fit",preview&&!map) { scene.structure?.reset(); scene.invalidate() })
         Page.ARCHIVE -> listOf(
-            item("prev","workbench.previous","archive") { chapter=(chapter+3)%4; scrolls[page.ordinal]=0 },
+            item("prev","workbench.previous","archive") { openChapter(chapter-1) },
+            item("trialPage","ops.compare","clock") { openChapter(chapters-1) },
+            item("replay","ops.replay","play",!reduced) { select(Page.OVERVIEW); opening.replay(Util.getMillis()) },
             item("material",if(flat) "materialFlat" else "materialGlass","render") { flat=!flat; rebuild("tools") },
             item("cadence","cadence","clock") { cadence=TerminalTelemetry.nextInterval(cadence); rebuild("tools") }
                 .copy(label=chaosText("cadence",cadence)),
@@ -548,6 +576,12 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 val clientTick = client.level?.gameTime ?: -1L
                 scene.draw(g,width,height,viewport,modelPage,observation,live,now,now-openedAt,
                     ((client.level?.gameTime ?: 0L)%240_000L+dt)/20f,clientTick,skyBound(),low,reduced,highContrast,mouseX,mouseY)
+                val openingTime = opening.elapsed(now,reduced || !live.connected || live.gap || r.condition=="fault")
+                if (openingTime != null) {
+                    opening.draw(g,font,letters,width,height,layout.header,openingTime,r)
+                    g.flush()
+                    return
+                }
                 if(!full) {
                     header(g, now)
                     rail(g)
@@ -628,7 +662,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val h = layout.header
         if (h.width <= 35 || h.height <= 21) return
         panel(g, h, .10f)
-        glyph(g, "status_orbit", h.x+8, h.y+(h.height-19)/2, 19, INK)
+        com.dishanhai.gt_shanhai.client.branding.BrandClient.drawCeremonial(g, (h.x+8).toFloat(),
+            (h.y+(h.height-19)/2).toFloat(),19f,com.dishanhai.gt_shanhai.client.branding.BrandClient.Tone.MONO_LIGHT,1f)
         g.fill(h.x+32, h.y+7, h.x+33, h.bottom-7, RULE)
         val left = h.x+39
         text(g, chaosText("workbench.shortBrand"), left, h.y+5, h.right-left-4, INK, Role.TITLE, 15)
@@ -713,21 +748,16 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val explanation = if (compact) r.compactExplanation else r.explanation
         text(g,explanation,a.x+15,a.y+(if(compact) 22 else 39),phaseWidth-21,LIGHT,Role.BODY,9)
 
-        val fields = if (compact) listOf("workbench.be.load" to r.latest("load","%"),
-            "workbench.be.pending" to r.latest("pending"), "workbench.be.completed" to r.latest("completed"))
-        else listOf("workbench.figure" to r.latest("load","%"),
-            "pending" to r.latest("pending","sample"), "completed" to r.latest("completed","sample"))
+        val window = r.window
+        // Three separate questions: what ran here, what finished here, what is still waiting?
+        val fields = listOf("ops.advanced" to window.reading("processedBranches"),
+            "ops.settled" to window.reading("completedSamples"), "workbench.be.pending" to r.latest("pending"))
         val step = (a.width-phaseWidth-4)/fields.size
         for ((i, field) in fields.withIndex()) {
             val x = a.x + phaseWidth + i*step
             g.fill(x,a.y+7,x+1,a.bottom-7,RULE)
-            text(g,chaosText(field.first),x+8,a.y+(if(compact) 5 else 7),step-12,MUTED,Role.LABEL,9)
-            text(g,field.second,x+8,a.y+(if(compact) 16 else 21),step-12,INK,Role.FIGURE,if(compact) 15 else 20)
-            if (i == 0 && !compact && r.current) live.number("load")?.takeIf { it in 0..100 }?.let {
-                val end = x + 8 + ((step-15) * it / 100).toInt()
-                g.fill(x+8,a.bottom-9,x+step-7,a.bottom-8,RULE)
-                if (end > x+8) g.fill(x+8,a.bottom-9,end,a.bottom-8,FOCUS)
-            }
+            text(g,chaosText(field.first),x+6,a.y+(if(compact) 5 else 7),step-9,MUTED,Role.LABEL,9)
+            text(g,field.second,x+6,a.y+(if(compact) 17 else 22),step-9,INK,Role.FIGURE,if(compact) 14 else 19)
         }
     }
 
@@ -867,41 +897,69 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun resourceFlow(g: GuiGraphics,r: ChaosWorkbenchReadings) {
         val a=viewport
-        val charge=listOf("axisInput" to r.value("extracted","power"),"energy" to r.value("bufferEnergy","power"))
-        val distribution=if(rift) listOf("fieldCost" to r.value("fieldSpent","power"))
-            else listOf("dysonRouted" to r.value("dysonDelivered","power"),"dysonFee" to r.value("dysonSpent","power"),
-                "activeRoutes" to r.count("dysonActive"))
-        val y=if(a.width>=365) {
-            val left=a.width/2-3
-            maxOf(readout(g,a.copy(width=left),chaosText("workbench.inlet"),charge),
-                readout(g,WorkbenchArea(a.x+left+6,a.y,a.width-left-6,a.height),chaosText("workbench.transfer"),distribution))
-        } else readout(g,a,chaosText("workbench.resourceFlow"),charge+distribution)
-        telemetry(g,WorkbenchArea(a.x+8,y+6,a.width-16,a.bottom-y-6),
-            if(rift) listOf(chaosText("riftEnergy")) else listOf(chaosText("dysonCircuit"),chaosText("energyStartup")))
+        val w=r.window
+        val last = if (rift) "ops.fieldRift" else "ops.fieldRoute"
+        val y=windowBand(g,a,"ops.energyReceipt", w.note(),
+            listOf("ops.draw" to w.reading("drawInternal"),"ops.confinement" to w.reading("confinementSpent"),
+                last to w.reading("fieldSpent"),"ops.branchWork" to w.reading("workSpent")))
+        val room=WorkbenchArea(a.x,y+6,a.width,(a.bottom-y-6).coerceAtLeast(0))
+        val rows=facts("ops.bufferTransition" to w.transition("bufferBefore","bufferAfter"),
+            "ops.sourceCeiling" to w.reading("sourceCeilingInternal")) +
+            listOf(chaosText("ops.units"),chaosText(if (rift) "riftEnergy" else "dysonCircuit"))
+        if(room.height>20) {
+            panel(g,room.copy(height=minOf(room.height,20+rows.sumOf{letters.wrap(font,it,room.width-22).size*13})),.12f)
+            telemetry(g,room.inset(8),rows)
+        }
+    }
+
+    /** One stamped row, not an animated simulation: each figure is taken from the *same* accepted window. */
+    private fun windowBand(g:GuiGraphics,a:WorkbenchArea,title:String,source:Component,
+                           cols:List<Pair<String,Component>>): Int {
+        if(a.width<54 || a.height<36) return a.y
+        val slim=a.width<292
+        val h=minOf(a.height,if(slim) 68 else 82)
+        panel(g,a.copy(height=h),.18f)
+        val pad=if(slim) 6 else 10
+        text(g,chaosText(title),a.x+pad,a.y+6,a.width-pad*2,INK,Role.TITLE,if(slim) 12 else 16)
+        text(g,source,a.x+pad,a.y+(if(slim) 22 else 25),a.width-pad*2,MUTED,Role.LABEL,9)
+        val w=(a.width-2*pad)/cols.size
+        cols.forEachIndexed { i,(key,value) ->
+            val x=a.x+pad+i*w
+            if(i>0) g.fill(x-3,a.y+39,x-2,a.y+h-7,RULE)
+            text(g,chaosText(key),x+1,a.y+(if(slim) 36 else 42),w-5,LIGHT,Role.LABEL,9)
+            text(g,value,x+1,a.y+(if(slim) 49 else 56),w-5,INK,Role.FIGURE,if(slim) 13 else 17)
+        }
+        return a.y+h
     }
 
     private fun schedule(g: GuiGraphics,r: ChaosWorkbenchReadings) {
         val a=viewport
-        val begin=readout(g,a,chaosText("workbench.sampleFlow"),listOf(
-            "pending" to r.value("pending","sample"),"completed" to r.value("completed","sample"),
-            "branches" to r.value("branchesProcessed"),"workbench.sampleCompleted" to r.value("throughput","sample")))
-        val pending=live.number("pending")
+        val w=r.window
+        val y=windowBand(g,a,"ops.branchReceipt",w.note(),listOf(
+            "ops.capacity" to w.reading("capacityBranches"),"ops.supply" to w.reading("supplyBranches"),
+            "ops.request" to w.reading("requestedBranches"),"ops.advanced" to w.reading("processedBranches")))
+        val room=WorkbenchArea(a.x,y+6,a.width,(a.bottom-y-6).coerceAtLeast(0))
+        if(room.height<14)return
         val total=OrbitalComputation.BRANCHES.toLong()
-        val progress=if(r.current && pending!=null && pending>0)
-            live.number("branchCursor")?.takeIf { it in 0L until total } else null
-        val y=if(progress!=null && a.bottom-begin>=33) {
-            val x=a.x+9
-            val room=a.width-18
-            text(g,chaosText("workbench.progress",progress,total),x,begin+7,room,LIGHT)
-            g.fill(x,begin+22,x+room,begin+24,RULE)
-            val filled=(room*progress/total).toInt()
-            if(filled>0) g.fill(x,begin+22,x+filled,begin+24,FOCUS)
-            begin+28
-        } else begin
-        telemetry(g,WorkbenchArea(a.x+8,y+6,a.width-16,a.bottom-y-6),buildList {
+        val head=live.number("branchCursor")?.takeIf{r.current && (live.number("pending") ?: 0)>0 && it in 0L until total}
+        val lines=buildList {
+            add(chaosText("field",chaosText("ops.queueChange"),w.transition("backlogBefore","backlogAfter")))
+            add(chaosText("field",chaosText("ops.settled"),w.reading("completedSamples")))
             commandReceipt?.let { add(chaosText("field",chaosText("controlReceipt"),chaosText(it))) }
-            add(chaosText("scheduleLimits"))
-        })
+            add(chaosText("ops.receiptLimit"))
+        }
+        val bar = head!=null && room.height>=48
+        val barHeight=if(bar) 29 else 0
+        val body = 14 + lines.sumOf{letters.wrap(font,it,room.width-22).size*13}
+        panel(g,room.copy(height=minOf(room.height,body+barHeight)),.12f)
+        if(head!=null && bar) {
+            val x=room.x+9;val y0=room.y+6;val span=room.width-18
+            text(g,chaosText("workbench.progress",head,total),x,y0,span,LIGHT,Role.LABEL)
+            g.fill(x,y0+16,x+span,y0+18,RULE)
+            val n=(span*head/total).toInt()
+            if(n>0)g.fill(x,y0+16,x+n,y0+18,FOCUS)
+        }
+        telemetry(g,WorkbenchArea(room.x+8,room.y+7+barHeight,room.width-16,room.height-9-barHeight),lines)
     }
 
     private fun diagnostics(g: GuiGraphics,r: ChaosWorkbenchReadings) {
@@ -931,8 +989,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun archive(g: GuiGraphics) {
         val a=viewport
-        text(g,chaosText("spatial.book.$chapter"),a.x+6,a.y+6,a.width-12,INK,Role.TITLE,15)
-        val lines=when(chapter) {
+        val field = if (chapter >= 4) ChaosFieldManual.page(chapter-4,live,Util.getMillis(),trial) else null
+        val title = field?.title ?: chaosText("spatial.book.$chapter")
+        val label = chaosText("ops.chapterCount",chapter+1,chapters)
+        val measure = minOf(a.width/3,letters.width(font,label,9,Role.LABEL)+4)
+        text(g,title,a.x+8,a.y+7,a.width-measure-17,INK,Role.TITLE,15)
+        text(g,label,a.right-measure-6,a.y+9,measure,MUTED,Role.LABEL,9)
+        val lines=field?.lines ?: when(chapter) {
             0 -> listOf(chaosText("spatial.guide.structure"),chaosText("field",chaosText("origin"),origin.toShortString()),
                 chaosText("field",chaosText("anchors"),parts.size),
                 if(rift) chaosText("riftHall") else chaosText("spatial.guide.routes",OrbitalTerminalTopology.routes().size))
@@ -943,12 +1006,20 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 chaosText("field",chaosText("dimension"),session.dimension().toString()),
                 chaosText("sourceNote"))
         }
-        telemetry(g,a.inset(6).let { it.copy(y=it.y+26,height=it.height-26) },lines)
+        val body = a.inset(5).let { it.copy(y=it.y+25,height=(it.height-25).coerceAtLeast(0)) }
+        val note = trialNote?.takeIf { chapter==chapters-1 && trialNoteTick==live.sampled }
+        val rows = if (note==null) lines else listOf(note)+lines
+        val height = minOf(body.height,16+rows.sumOf{letters.wrap(font,it,(body.width-22).coerceAtLeast(1)).size*13})
+        if (height>12 && body.width>25) {
+            val card=body.copy(height=height)
+            panel(g,card,.13f)
+            telemetry(g,card.inset(7),rows)
+        }
     }
 
     private fun event(e: TerminalTelemetry.Event): Component = phaseText(e.state()).copy()
-        .append("  路  ").append(chaosText("eventTick",e.tick().toString()).withStyle(net.minecraft.ChatFormatting.GRAY))
-        .apply { e.fault()?.let { append("  路  ").append(net.minecraft.core.BlockPos.of(it).toShortString()) } }
+        .append("  ·  ").append(chaosText("eventTick",e.tick().toString()).withStyle(net.minecraft.ChatFormatting.GRAY))
+        .apply { e.fault()?.let { append("  ·  ").append(net.minecraft.core.BlockPos.of(it).toShortString()) } }
 
     private fun facts(vararg rows: Pair<String,Component>) =
         rows.map { (key,v) -> chaosText("field",chaosText(key),v) }
@@ -972,17 +1043,22 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 }))
                 else listOf(chaosText("morph.${target.kind()}").withStyle(net.minecraft.ChatFormatting.BOLD),chaosText("r63.locked"),
                     chaosText("r6.position"),Component.literal("X ${target.x()}   Y ${target.y()}   Z ${target.z()}"),
-                    chaosText("modelRadius",target.radius().toString()),chaosText("seed"),r.value("seed"))
+                    chaosText("modelRadius",target.radius().toString()),chaosText("ops.visualScope"))
             }
-            Page.CLUSTER,Page.ORBIT -> selected?.let { p -> listOf(chaosText("group.${p.group()}"),chaosText(if (rift && p.group()=="node") "riftNodes" else "role.${p.group()}"),r.status(p))+
+            Page.CLUSTER,Page.ORBIT -> selected?.let { p -> listOf(chaosText("ops.layoutSource"),chaosText("group.${p.group()}"),chaosText(if (rift && p.group()=="node") "riftNodes" else "role.${p.group()}"),r.status(p))+
                 facts("position" to Component.literal(origin.offset(p.offset()).toShortString()),
                     "module" to Component.literal(p.module()),"matrices" to Component.literal(p.matrices().toString())) }
                 ?: listOf(chaosText("noParts"),chaosText(if(rift) "riftNodes" else "nodeLimits"))
             Page.RESOURCES -> facts((if(rift) "fieldCost" to r.value("fieldSpent","power") else "routes" to r.count("dysonAvailable")),
                 "captureQueue" to r.count("captureQueuedMask"),
                 "captureWork" to r.count("captureWorkingMask"),"capEnergy" to r.value("perExtractor","power"))
-            Page.SCHEDULE -> facts("cursor" to r.value("branchCursor"),"branchLimit" to r.value("perWorker"),
-                "lastPaths" to r.value("lastPaths"),"captureQueue" to r.count("captureQueuedMask"),"captureWork" to r.count("captureWorkingMask"))
+            Page.SCHEDULE -> facts("ops.lastPaths" to (if(r.current && (live.number("completed") ?: 0)>0)
+                    r.value("lastPaths") else chaosText("workbench.unreported")),
+                "ops.kernel" to (if(r.current && (live.number("completed") ?: 0)>0 && live.number("lastKernelVersion") in 1L..2L)
+                    r.value("lastKernelVersion") else chaosText("workbench.unreported")),
+                "ops.cursorChange" to r.window.transition("cursorBefore","cursorAfter"),
+                "branchLimit" to r.value("perWorker"),"completed" to r.value("completed","sample"),
+                "captureQueue" to r.count("captureQueuedMask"),"captureWork" to r.count("captureWorkingMask"))
             Page.DIAGNOSTICS -> buildList {
                 add(chaosText("sourceNote"))
                 addAll(facts("sequence" to Component.literal(live.sequence.toString()),
@@ -1017,20 +1093,30 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         g.fill(a.x,a.bottom,a.right,a.bottom+1,RULE)
         var px = a.x
         var py = 0
-        var firstSample = true
+        var previousTick: Long? = null
+        var hover: TerminalTelemetry.Sample? = null
+        var nearest = Int.MAX_VALUE
+        val within = a.contains(pointerX.toDouble(),pointerY.toDouble())
         for(p in live.samples) {
             val xx=a.x+((p.tick()-first).toDouble()/(latest-first)*(a.width-1)).toInt()
             val yy=a.bottom-(p.load().coerceIn(0,100)*a.height/100)
-            if (!firstSample) {
+            // A missing server window is not a flat line. Slower refresh can deliberately leave gaps.
+            if (previousTick != null && p.tick()-previousTick==20L) {
                 g.fill(px,py,xx+1,py+1,LIGHT)
                 g.fill(xx,minOf(py,yy),xx+1,maxOf(py,yy)+1,LIGHT)
             }
-            firstSample = false
+            g.fill(xx,yy,xx+1,yy+1,LIGHT)
+            val distance=kotlin.math.abs(pointerX-xx)
+            if(within && distance<nearest) { hover=p; nearest=distance }
+            previousTick=p.tick()
             px = xx
             py = yy
         }
         text(g,chaosText(if(fresh)"workbench.historyReading" else "workbench.cachedReading",live.samples.size,
             live.samples.last.load()),a.x+4,a.y+4,a.width-8,if(fresh)INK else MUTED,Role.LABEL,9)
+        if (within && nearest<=5) hover?.let {
+            tooltip=chaosText("ops.chartPoint",it.tick().toString(),it.load(),first.toString(),latest.toString())
+        }
     }
 
     private fun confirmation(g: GuiGraphics,a: WorkbenchArea) {
@@ -1049,6 +1135,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun inScene(x: Double,y: Double) = viewport.contains(x,y) && !chromeAt(x,y) && confirmBox==null
 
     override fun mouseClicked(x: Double,y: Double,button: Int): Boolean {
+        if (opening.dismiss()) return true
         if(native?.contains(x,y)==true)return true
         if(super.mouseClicked(x,y,button)) {
             if(focused != null && focused !in children()) keys[restoreId]?.takeIf { it.active }?.let(::setFocused)
@@ -1098,6 +1185,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     override fun mouseScrolled(x: Double,y: Double,delta: Double): Boolean {
+        if (opening.showing) return true
         val direction=if(delta>0)-1 else if(delta<0)1 else 0
         if(native?.contains(x,y)==true || confirmBox!=null || toolsBox?.contains(x,y)==true) return true
         if(navigationArea().contains(x,y)) {
@@ -1120,6 +1208,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     override fun keyPressed(key: Int, scan: Int, mods: Int): Boolean {
+        if (opening.dismiss()) return true
         if(key==GLFW_KEY_ESCAPE) when {
             commands.armed() -> { cancel(); return true }
             showTools -> { showTools=false; rebuild("tools"); return true }
@@ -1166,15 +1255,19 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val sky=live.sky(skyBound())
         val opticalTick=live.skyTick(client.level?.gameTime ?: -1L)
         val camera=if(modelPage)scene.structure?.cameraState() else if(page==Page.UNIVERSE)scene.universe?.cameraState() else null
-        return "page=${page.id} full=$full phase=${live.state()} live=${r.current} condition=${r.condition} seed=${live.number("seed")} " +
-            "formed=${live.data.getBoolean("formed")} computing=${live.data.getBoolean("computing")} load=${live.number("load")} " +
+        val w=r.window
+        return "page=${page.id} full=$full opening=${opening.showing} chapter=$chapter trialReady=${trial.canCapture(live,Util.getMillis())} " +
+            "window=${w.state} windowTick=${live.data.getCompound("workWindow").getLong("tick")} sampleTick=${live.sampled} processed=${w.quantity("processedBranches")} completedNow=${w.quantity("completedSamples")} phase=${live.state()} live=${r.current} condition=${r.condition} seed=${live.number("seed")} " +
+            "formed=${live.data.getBoolean("formed")} enabled=${live.data.getBoolean("enabled")} computing=${live.data.getBoolean("computing")} load=${live.number("load")} " +
             "gui=${width}x${height} scene=${viewport.x},${viewport.y},${viewport.width},${viewport.height} camera=$camera " +
             "skyStage=${sky.stage(opticalTick)} skyRoster=${sky.roster(opticalTick)} skyReady=${sky.ready()} skyLegacy=${sky.legacy()} " +
             "skyMask=${sky.fullMask(opticalTick,reduced)} skyPose=${sky.opticalSignature()} skyTick=$opticalTick " +
             "routes=${keys.keys.count{it.startsWith("page.")}} details=${detailsBox?.height ?: 0} " +
             "armed=${commands.armed()} ack=${commands.receiptKey()} focus=${keys.entries.firstOrNull { it.value===focused }?.key} " +
             "receiptView=${drawnReceipt ?: "none"} observing=${observationView()!=null} reduced=$reduced " +
-            "map=$map layer=$layer group=$group isolate=$isolate selected=${selected?.id()}"
+            "map=$map layer=$layer group=$group isolate=$isolate selected=${selected?.id()} " +
+            "optical=${!flat && !highContrast && scene.glass.sceneAvailable()} backlog=${live.number("pending")} " +
+            "settlements=${live.number("completed")} cursor=${live.number("branchCursor")} lastKernel=${live.number("lastKernelVersion")}"
     }
 
     companion object {
