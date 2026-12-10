@@ -25,6 +25,17 @@ final class OrbitalCoreHologramTest {
         assertEquals(SIGNAL, OrbitalCoreHologramMap.mode(true,true,true,true,true,false,false));
     }
 
+    @Test void projectorRemainsAReadableBlueprintAfterWorkReceiptExpires() {
+        var fresh = new com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerBlockEntity.VisualState(
+                net.minecraft.core.BlockPos.ZERO,1,"computing",true,8,100,72,2,0,0,0,63,0,0,0,0,0,7,1,
+                true,true,true,true,null,null,0,18,8,0,true,true,100);
+        assertEquals(MAP, OrbitalCoreHologram.mode(fresh,99,true,false,false));
+        assertEquals(SIGNAL, OrbitalCoreHologram.mode(fresh,100,true,false,false));
+        assertEquals(SIGNAL, OrbitalCoreHologram.mode(fresh,140,true,false,false));
+        assertEquals(MAP, OrbitalCoreHologram.mode(fresh,141,true,false,false));
+        assertEquals(OFF, OrbitalCoreHologram.mode(fresh,141,false,false,false));
+    }
+
     @Test void fixtureChecksAreRateLimitedAndCanBeInvalidatedAtTheSameTick() {
         var monitor = new OrbitalCoreHologram.Fixture();
         var calls = new AtomicInteger();

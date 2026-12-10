@@ -72,8 +72,7 @@ final class OrbitalCoreHologram {
         double frontal = BOUNDS.minZ - (camera.eye().z - site.origin.z);
         if (range < .42 || camera.detail(BOUNDS, DISTANCE, 2.5) > 4) return;
         boolean installed = site.coreHologram.installed(level.getGameTime(), () -> matches(level, state.origin()));
-        var mode = OrbitalCoreHologramMap.mode(state.rift(), state.formed(), installed,
-                state.energized(), state.computing(), reducedMotion, lowDetail);
+        var mode = mode(state, level.getGameTime(), installed, reducedMotion, lowDetail);
         if (mode == OrbitalCoreHologramMap.Mode.OFF) return;
 
         var opacity = (float) OrbitalClientConfig.coreHologramOpacity();
@@ -94,6 +93,12 @@ final class OrbitalCoreHologram {
         } finally {
             VertexBuffer.unbind();
         }
+    }
+
+    static OrbitalCoreHologramMap.Mode mode(VisualState state, long worldTick, boolean installed,
+                                             boolean reducedMotion, boolean lowDetail) {
+        return OrbitalCoreHologramMap.mode(state.rift(), state.formed(), installed,
+                state.energized(), state.hasRecentWork(worldTick), reducedMotion, lowDetail);
     }
 
     private static boolean matches(ClientLevel level, BlockPos origin) {

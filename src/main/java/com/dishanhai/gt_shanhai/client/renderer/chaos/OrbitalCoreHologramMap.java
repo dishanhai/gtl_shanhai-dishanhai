@@ -24,9 +24,9 @@ final class OrbitalCoreHologramMap {
     private OrbitalCoreHologramMap() {}
 
     static Mode mode(boolean rift, boolean formed, boolean installed, boolean energized,
-                     boolean computing, boolean reducedMotion, boolean lowDetail) {
+                     boolean recentWork, boolean reducedMotion, boolean lowDetail) {
         if (!rift || !formed || !installed) return Mode.OFF;
-        return energized && computing && !reducedMotion && !lowDetail ? Mode.SIGNAL : Mode.MAP;
+        return energized && recentWork && !reducedMotion && !lowDetail ? Mode.SIGNAL : Mode.MAP;
     }
 
     // A motion cue exists only if this sample actually progressed, not just because the controller
