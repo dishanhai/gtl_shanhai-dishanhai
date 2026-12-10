@@ -1,0 +1,91 @@
+package com.dishanhai.gt_shanhai.client.gui.chaos
+
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology.Part
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology
+import net.minecraft.core.BlockPos
+import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.MutableComponent
+
+internal fun chaosText(key: String, vararg args: Any): MutableComponent =
+    Component.translatable("gui.gt_shanhai.chaos_terminal.$key", *args)
+internal fun phaseText(state: String): MutableComponent = Component.translatable("gt_shanhai.chaos.orbital.state.$state")
+
+/** Use the actual snapshot's age and flags; a transport heartbeat is not a machine measurement. */
+internal class ChaosWorkbenchReadings(private val live: TerminalTelemetry, private val now: Long) {
+    val condition = live.operatorEvidence(now)
+    val current = live.valid(now)
+    val controllerCurrent = live.controllerCurrent(now)
+    val fault = live.number("faultPos")?.takeIf { condition == "fault" }?.let(BlockPos::of)
+    val canInspect = condition in NEEDS_INSPECTION
+    val phase: Component = when {
+        condition == "link" -> chaosText(if (live.connected) "link.stale" else "link.disconnected")
+        condition == "stale" -> chaosText("sampleStale")
+        condition == "fault" -> phaseText("fault")
+        condition == "structure" -> chaosText("unformed")
+        condition == "unknown" -> chaosText("initializing")
+        else -> phaseText(live.state())
+    }
+
+    val explanation: Component get() = explain(false)
+    val compactExplanation: Component get() = explain(true)
+
+    private fun explain(compact: Boolean): Component {
+        if (condition != "none") return when(condition) {
+            "fault" -> faultDescription() ?: chaosText("r63.condition.fault")
+            "structure" -> chaosText("workbench.structureReason")
+            "stale" -> chaosText("workbench.staleReason")
+            else -> chaosText("r63.condition.$condition")
+        }
+        return when {
+            live.state() !in STEADY -> chaosText("workbench.starting")
+            !live.data.contains("computing") -> chaosText("workbench.awaiting")
+            live.data.getBoolean("computing") -> live.number("branchesProcessed")?.takeIf { it > 0 }?.let {
+                chaosText(if (compact) "workbench.be.advanced" else "workbench.advanced",it)
+            } ?: chaosText("workbench.advancing")
+            live.number("pending") == 0L -> chaosText("workbench.idle")
+            else -> chaosText("workbench.notAdvancing")
+        }
+    }
+
+    fun value(key: String, unit: String = ""): Component {
+        val n = live.number(key) ?: return chaosText("workbench.unreported")
+        val display = when (unit) {
+            "power" -> chaosText("workbench.powerUnit", n.toString())
+            "sample" -> chaosText("workbench.sampleUnit", n.toString())
+            else -> Component.literal("$n$unit")
+        }
+        return if (current) display else chaosText("lastValue",display)
+    }
+
+    fun flags(key: String): Component = if (!live.data.contains(key)) chaosText("workbench.unreported") else {
+        val v = chaosText(if (live.data.getBoolean(key)) "yes" else "no")
+        val flagCurrent = if (key == "formed" || key == "enabled") controllerCurrent else current
+        if (flagCurrent) v else chaosText("lastValue", v)
+    }
+
+    fun count(key: String): Component = if (live.number(key) == null) chaosText("workbench.unreported")
+        else Component.literal(live.count(key)).let { if (current) it else chaosText("lastValue", it) }
+
+    fun latest(key: String, unit: String = ""): Component =
+        if (current) value(key, unit) else Component.literal("—")
+
+    fun status(part: Part): Component {
+        val field = part.field()
+        if (!current || field == null || part.bit() < 0 || live.number(field) == null) return chaosText("unmeasured")
+        if (live.data.getInt(field) and (1 shl part.bit()) == 0) return chaosText("notRetained")
+        val active = OrbitalTerminalTopology.activeMask(part, live.data)
+        return chaosText(if (active >= 0 && active and (1 shl part.bit()) != 0) "workingSample" else "retained")
+    }
+
+    fun faultDescription(): Component? {
+        if (condition != "fault") return null
+        val serialized = live.data.getString("fault")
+        if (serialized.isEmpty()) return null
+        return runCatching { Component.Serializer.fromJson(serialized) }.getOrNull()
+    }
+
+    companion object {
+        private val NEEDS_INSPECTION = setOf("link","stale","fault","structure","offline","protect","partial","supply")
+        private val STEADY = setOf("stable", "high", "limit")
+    }
+}

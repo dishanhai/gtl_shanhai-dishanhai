@@ -111,9 +111,9 @@ internal class CultureToast(val notice: CultureNotice) {
         }
     }
 
-    fun render(g: GuiGraphics, worldHud: Boolean) {
+    fun render(g: GuiGraphics, worldHud: Boolean, reserved: Layout? = null) {
         if (finished || pausedAt != null) return
-        val layout = layout(g.guiWidth(), g.guiHeight(), font.lineHeight, worldHud) ?: return
+        val layout = reserved ?: layout(g.guiWidth(), g.guiHeight(), font.lineHeight, worldHud) ?: return
         val elapsed = D.now() - began
         val motion = !CultureArt.reduced()
         val width = layout.width

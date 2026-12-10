@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
 public final class OrbitalMaterialPlayback {
     private static final Map<ResourceLocation, Set<BlockPos>> ORIGINS = new ConcurrentHashMap<>();
+    private static final Map<ResourceLocation, Set<BlockPos>> RIFTS = new ConcurrentHashMap<>();
 
     private OrbitalMaterialPlayback() {}
 
@@ -37,12 +38,29 @@ public final class OrbitalMaterialPlayback {
         var changed = new HashSet<>(previous);
         changed.removeAll(next);
         for (var origin : next) if (!previous.contains(origin)) changed.add(origin);
-        for (var origin : changed) {
-            OrbitalMaterialLayout.forEachSection(origin, section -> {
-                int x = SectionPos.x(section), z = SectionPos.z(section);
-                if (level.getChunkSource().hasChunk(x, z)) game.levelRenderer.setSectionDirty(x, SectionPos.y(section), z);
-            });
+        Set<BlockPos> rift = RIFTS.getOrDefault(packet.dimension(), Set.of());
+        for (var origin : changed) refresh(game, level, origin, rift.contains(origin));
+    }
+
+    public static void acceptLayouts(ResourceLocation dimension, Set<BlockPos> rift) {
+        var previous = rift.isEmpty() ? RIFTS.remove(dimension) : RIFTS.put(dimension, Set.copyOf(rift));
+        if (previous == null) previous = Set.of();
+        var game = Minecraft.getInstance();
+        var level = game.level;
+        if (level == null || !dimension.equals(level.dimension().location()) || previous.equals(rift)) return;
+        for (var origin : ORIGINS.getOrDefault(dimension, Set.of())) {
+            if (previous.contains(origin) != rift.contains(origin)) {
+                refresh(game, level, origin, false);
+                refresh(game, level, origin, true);
+            }
         }
+    }
+
+    private static void refresh(Minecraft game, Level level, BlockPos origin, boolean rift) {
+        OrbitalMaterialLayout.forEachSection(origin, rift, section -> {
+            int x = SectionPos.x(section), z = SectionPos.z(section);
+            if (level.getChunkSource().hasChunk(x, z)) game.levelRenderer.setSectionDirty(x, SectionPos.y(section), z);
+        });
     }
 
     static boolean running(BlockAndTintGetter world, BlockPos pos, Device device) {
@@ -50,7 +68,8 @@ public final class OrbitalMaterialPlayback {
         if (level == null || world instanceof Level && world != level) return false;
         Set<BlockPos> sites = ORIGINS.get(level.dimension().location());
         if (sites != null) {
-            for (var origin : sites) if (OrbitalMaterialLayout.contains(origin, pos, device)) return true;
+            var rift = RIFTS.getOrDefault(level.dimension().location(), Set.of());
+            for (var origin : sites) if (OrbitalMaterialLayout.contains(origin, pos, device, rift.contains(origin))) return true;
         }
         return false;
     }
@@ -58,5 +77,6 @@ public final class OrbitalMaterialPlayback {
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         ORIGINS.clear();
+        RIFTS.clear();
     }
 }

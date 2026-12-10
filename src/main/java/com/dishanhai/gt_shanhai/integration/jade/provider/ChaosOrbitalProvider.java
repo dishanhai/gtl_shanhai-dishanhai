@@ -59,12 +59,18 @@ public final class ChaosOrbitalProvider implements IBlockComponentProvider {
                     || SeriesTooltipInput.details())) {
                 tooltip.add(Component.translatable(TEXT+"jade.capacity", Integer.bitCount(snapshot.clusterMask()),
                         Integer.bitCount(snapshot.nodeMask())), UID);
-                tooltip.add(Component.translatable(TEXT+"jade.network", Integer.bitCount(snapshot.shellMask()),
-                        Integer.bitCount(snapshot.captureMask())), UID);
+                if (!snapshot.rift()) {
+                    tooltip.add(Component.translatable(TEXT+"jade.network", Integer.bitCount(snapshot.shellMask()),
+                            Integer.bitCount(snapshot.captureMask())), UID);
+                }
                 tooltip.add(Component.translatable(TEXT+"jade.extraction",
                         snapshot.extracted(), snapshot.throughput()), UID);
-                tooltip.add(Component.translatable(SERIES + "jade.exchange",
-                        tag.getInt("dysonDelivered"), tag.getInt("dysonSpent")), UID);
+                if (snapshot.rift()) {
+                    tooltip.add(Component.translatable(TEXT + "jade.field_cost", tag.getInt("fieldSpent")), UID);
+                } else {
+                    tooltip.add(Component.translatable(SERIES + "jade.exchange",
+                            tag.getInt("dysonDelivered"), tag.getInt("dysonSpent")), UID);
+                }
             }
             if (tag.contains("fault")) {
                 var fault = Component.Serializer.fromJson(tag.getString("fault"));
@@ -100,7 +106,7 @@ public final class ChaosOrbitalProvider implements IBlockComponentProvider {
         for (var candidate : OrbitalControllerBlockEntity.visibleIn(accessor.getLevel())) {
             var offset = accessor.getPosition().subtract(candidate.origin());
             if (Math.abs(offset.getX()) > 128 || Math.abs(offset.getY()) > 112 || Math.abs(offset.getZ()) > 128) continue;
-            var module = ChaosConstruction.orbitalModuleAt(offset, key);
+            var module = ChaosConstruction.orbitalModuleAt(offset, key, candidate.rift(), candidate.sealedHall());
             if (module == null) continue;
             if (match != null) return new ModuleView(null, null);
             match = new ModuleView(candidate, module);
@@ -109,7 +115,7 @@ public final class ChaosOrbitalProvider implements IBlockComponentProvider {
         var nearby = OrbitalControllerBlockEntity.findVisible(accessor.getLevel(), accessor.getPosition());
         if (nearby != null) {
             var snapshot = nearby.visualState();
-            var module = ChaosConstruction.orbitalModuleAt(accessor.getPosition().subtract(snapshot.origin()), key);
+            var module = ChaosConstruction.orbitalModuleAt(accessor.getPosition().subtract(snapshot.origin()), key, snapshot.rift(), snapshot.sealedHall());
             if (module != null) return new ModuleView(snapshot, module);
         }
         return new ModuleView(null, null);

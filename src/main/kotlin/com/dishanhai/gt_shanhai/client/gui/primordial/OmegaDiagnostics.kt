@@ -34,12 +34,12 @@ internal class OmegaDiagnostics(private val parent: Screen?, private val monitor
         fun label() = text("port.$name")
 
         fun detail(reading: OmegaMonitor.Reading): Component = when {
-            this == WIRELESS -> text(if (reading.balance.value() == null) "unknown" else "diagnostics.account_found")
+            this == WIRELESS -> text(if (!reading.hasBalance) "unknown" else "diagnostics.account_found")
             !reading.data.getBoolean("formed") -> text("unknown")
             else -> text(if (this == MODULES) "port.mounted" else "port.handlers", reading.data.getInt(tag))
         }
 
-        fun connected(reading: OmegaMonitor.Reading) = if (this == WIRELESS) reading.balance.value() != null
+        fun connected(reading: OmegaMonitor.Reading) = if (this == WIRELESS) reading.hasBalance
             else reading.data.getBoolean("formed") && reading.data.getInt(tag) > 0
     }
 
@@ -73,7 +73,7 @@ internal class OmegaDiagnostics(private val parent: Screen?, private val monitor
         exact.setMaxLength(value.length.coerceAtLeast(1))
         exact.value = value
         exact.moveCursorToStart()
-        exact.setSuggestion(if (value.isEmpty()) text("unknown").string else null)
+        exact.setSuggestion(if (value.isEmpty()) monitor.current.balanceLabel().string else null)
     }
 
     private fun button(x: Int, y: Int, w: Int, label: Component, action: () -> Unit): Button =
@@ -88,7 +88,7 @@ internal class OmegaDiagnostics(private val parent: Screen?, private val monitor
     private fun update() {
         val reading = monitor.current
         if (reading === lastReading && format == lastFormat) return
-        if (reading.balance != lastReading?.balance) {
+        if (reading.balance != lastReading?.balance || reading.balanceBits != lastReading?.balanceBits) {
             copied = false
             updateExact()
         }
@@ -105,8 +105,8 @@ internal class OmegaDiagnostics(private val parent: Screen?, private val monitor
             add(text("thread_effective", reading.capacity))
             add(text("grid_draw", reading.power.compact()))
             add(text("grid_supply", reading.supply.compact()))
-            add(text("grid_balance", reading.balance.format(format, 8)))
-            add(text("diagnostics.grid_link", text(if (reading.balance.exact() == null) "unknown" else "diagnostics.account_found")))
+            add(text("grid_balance", reading.balanceLabel(format, 8)))
+            add(text("diagnostics.grid_link", text(if (!reading.hasBalance) "unknown" else "diagnostics.account_found")))
             if (tag.getBoolean("formed")) {
                 add(text("items_io", tag.getInt("itemsIn"), tag.getInt("itemsOut")))
                 add(text("fluids_io", tag.getInt("fluidsIn"), tag.getInt("fluidsOut")))

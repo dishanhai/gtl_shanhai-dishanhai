@@ -15,6 +15,7 @@ import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.feature.IFancyUIMachine;
+import com.gregtechceu.gtceu.api.machine.feature.IMachineLife;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.api.machine.feature.IInteractedMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
@@ -30,6 +31,7 @@ import com.lowdragmc.lowdraglib.gui.widget.LabelWidget;
 import com.lowdragmc.lowdraglib.gui.widget.SlotWidget;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
 import com.lowdragmc.lowdraglib.gui.widget.WidgetGroup;
+import com.lowdragmc.lowdraglib.misc.ItemStackTransfer;
 import com.lowdragmc.lowdraglib.syncdata.annotation.DescSynced;
 import com.lowdragmc.lowdraglib.syncdata.annotation.Persisted;
 import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
@@ -45,6 +47,7 @@ import appeng.api.storage.StorageCells;
 import appeng.api.storage.cells.ISaveProvider;
 import appeng.api.storage.cells.StorageCell;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
@@ -61,7 +64,7 @@ import static com.dishanhai.gt_shanhai.GTDishanhaiMod.LOGGER;
 import static com.dishanhai.gt_shanhai.GTDishanhaiMod.MOD_ID;
 
 public class SingularityDataHubMachine extends MultiblockControllerMachine
-        implements IInteractedMachine, IFancyUIMachine, IGridConnectedMachine, IStorageProvider, ISaveProvider {
+        implements IInteractedMachine, IFancyUIMachine, IMachineLife, IGridConnectedMachine, IStorageProvider, ISaveProvider {
 
     public static final ManagedFieldHolder MANAGED_FIELD_HOLDER = new ManagedFieldHolder(
             SingularityDataHubMachine.class, MultiblockControllerMachine.MANAGED_FIELD_HOLDER);
@@ -76,25 +79,83 @@ public class SingularityDataHubMachine extends MultiblockControllerMachine
     private boolean isOnline;
 
     private transient List<MEDiskHatchPartMachine> cachedHatches;
-    private transient List<VirtualCellStorage> cachedVirtualCells;
+    private transient DiskRuntime diskRuntime;
+
+    record DiskRuntime(ItemStack carrier, StorageCell cell, List<VirtualCellStorage> virtualCells) {
+        boolean matches(ItemStack stack) {
+            return carrier == stack && !stack.isEmpty()
+                    && (!(cell instanceof SuperDiskArrayInventory array) || array.isBackedBy(stack));
+        }
+
+        void persist() {
+            if (cell != null) cell.persist();
+            if (!(cell instanceof SuperDiskArrayInventory array) || array.isBackedBy(carrier)) {
+                SuperDiskArrayItem.flushVirtualCells(carrier, virtualCells);
+            }
+        }
+    }
 
     // ============ 构造 ============
 
     public SingularityDataHubMachine(IMachineBlockEntity holder, Object... args) {
         super(holder);
-        this.diskArraySlot = new NotifiableItemStackHandler(this, 1, IO.BOTH) {
+        this.diskArraySlot = new NotifiableItemStackHandler(this, 1, IO.BOTH, IO.BOTH, DiskSlotTransfer::new) {
             @Override
             public int getSlotLimit(int slot) { return 1; }
         };
         this.diskArraySlot.storage.setOnContentsChanged(() -> {
+            dropReplacedDisk(diskArraySlot.getStackInSlot(0));
             if (!isRemote()) {
-                cachedVirtualCells = null;
                 IStorageProvider.requestUpdate(getMainNode());
                 markDirty();
             }
         });
         this.nodeHolder = new GridNodeHolder(this);
         getMainNode().addService(IStorageProvider.class, this);
+    }
+
+    private final class DiskSlotTransfer extends ItemStackTransfer {
+        private DiskSlotTransfer(int size) {
+            super(size);
+        }
+
+        @Override
+        public void setStackInSlot(int slot, ItemStack stack) {
+            dropReplacedDisk(stack);
+            super.setStackInSlot(slot, stack);
+        }
+
+        @Override
+        public ItemStack extractItem(int slot, int amount, boolean simulate, boolean notifyChanges) {
+            if (!simulate) persistDisk();
+            ItemStack extracted = super.extractItem(slot, amount, simulate, notifyChanges);
+            if (!simulate) dropReplacedDisk(getStackInSlot(slot));
+            return extracted;
+        }
+
+        @Override
+        public CompoundTag serializeNBT() {
+            persistDisk();
+            return super.serializeNBT();
+        }
+
+        @Override
+        public void deserializeNBT(CompoundTag nbt) {
+            releaseDisk();
+            super.deserializeNBT(nbt);
+        }
+    }
+
+    @Override
+    public void onUnload() {
+        releaseDisk();
+        cachedHatches = null;
+        super.onUnload();
+    }
+
+    @Override
+    public void onMachineRemoved() {
+        releaseDisk();
     }
 
     @Override
@@ -133,43 +194,37 @@ public class SingularityDataHubMachine extends MultiblockControllerMachine
 
     @Override
     public void saveChanges() {
-        flushDirtyVirtualCells();
-        // 取出即分家依赖真实 saveProvider（见 getSdaCell）；saveProvider 不再是 null 后，
-        // SDA 自身的 persist() 不会被 SuperDiskArrayInventory 内部兜底自动调用，需在此显式触发。
-        StorageCell sdaCell = getSdaCell();
-        if (sdaCell != null) sdaCell.persist();
+        // Do not resolve the slot from the save callback. Inline migration may be creating its first inventory.
+        persistDisk();
         markDirty();
+    }
+
+    private void persistDisk() {
+        if (diskRuntime != null && !isRemote()) diskRuntime.persist();
+    }
+
+    private void releaseDisk() {
+        persistDisk();
+        diskRuntime = null;
+    }
+
+    private void dropReplacedDisk(ItemStack stack) {
+        if (diskRuntime != null && !diskRuntime.matches(stack)) releaseDisk();
     }
 
     // ============ 挂载 ============
 
-    private StorageCell getSdaCell() {
+    private DiskRuntime getDiskRuntime() {
         var stack = diskArraySlot.getStackInSlot(0);
-        if (stack.isEmpty()) return null;
-        // 必须传真实 saveProvider（this），而非 null——否则 SuperDiskArrayInventory.create()
-        // 会跳过"取出即分家"认领逻辑，插入的 SDA 若仍带着商店/任务模板的固定 UUID，
-        // 会直接读写共享 backend，导致不同玩家的磁盘阵列互相串内容。
-        return StorageCells.getCellInventory(stack, this);
-    }
-
-    private List<VirtualCellStorage> getOrCreateVirtualCells() {
-        if (cachedVirtualCells == null) {
-            var stack = diskArraySlot.getStackInSlot(0);
-            if (stack.isEmpty() || !(stack.getItem() instanceof SuperDiskArrayItem)) {
-                cachedVirtualCells = List.of();
-            } else {
-                cachedVirtualCells = SuperDiskArrayItem.readVirtualCells(stack);
-            }
+        dropReplacedDisk(stack);
+        if (diskRuntime == null && !stack.isEmpty()) {
+            // Only a real provider claims an independent UUID instead of writing through a shared template.
+            var cell = StorageCells.getCellInventory(stack, this);
+            List<VirtualCellStorage> virtualCells = stack.getItem() instanceof SuperDiskArrayItem
+                    ? SuperDiskArrayItem.readVirtualCells(stack) : List.of();
+            diskRuntime = new DiskRuntime(stack, cell, virtualCells);
         }
-        return cachedVirtualCells;
-    }
-
-    private void flushDirtyVirtualCells() {
-        if (cachedVirtualCells == null || cachedVirtualCells.isEmpty()) return;
-        var stack = diskArraySlot.getStackInSlot(0);
-        if (stack.isEmpty() || !(stack.getItem() instanceof SuperDiskArrayItem)) return;
-        SuperDiskArrayItem.flushVirtualCells(stack, cachedVirtualCells);
-        for (var vc : cachedVirtualCells) vc.clearDirty();
+        return diskRuntime;
     }
 
     // ============ IGridConnectedMachine ============
@@ -193,8 +248,10 @@ public class SingularityDataHubMachine extends MultiblockControllerMachine
 
     @Override
     public void mountInventories(IStorageMounts mounts) {
-        flushDirtyVirtualCells();
-        var sdaCell = getSdaCell();
+        var disk = getDiskRuntime();
+        if (disk == null) return;
+        if (!isRemote()) disk.persist();
+        var sdaCell = disk.cell();
         if (sdaCell != null) {
             // 收集 SDA 内的子载体（infinity_cell 等）
             KeyCounter contents = new KeyCounter();
@@ -250,7 +307,7 @@ public class SingularityDataHubMachine extends MultiblockControllerMachine
                     new MEDiskHatchPartMachine.FilteredMEStorage(mountedSda, carrierFilterState)), 10);
             }
         }
-        for (var vcs : getOrCreateVirtualCells()) {
+        for (var vcs : disk.virtualCells()) {
             mounts.mount(new MEDiskHatchPartMachine.NormalizedFluidKeyStorage(vcs), 10);
         }
     }
@@ -265,8 +322,9 @@ public class SingularityDataHubMachine extends MultiblockControllerMachine
     @Override
     public Widget createUIWidget() {
         var hatches = getDiskHatches();
-        var sdaCell = getSdaCell();
-        var virtualCells = getOrCreateVirtualCells();
+        var disk = getDiskRuntime();
+        var sdaCell = disk == null ? null : disk.cell();
+        List<VirtualCellStorage> virtualCells = disk == null ? List.of() : disk.virtualCells();
 
         int cellSize = 18;
         int gridRowSize = 9;

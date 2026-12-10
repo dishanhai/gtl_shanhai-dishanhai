@@ -2,9 +2,12 @@ package com.dishanhai.gt_shanhai.common.machine.part.cloud;
 
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -100,5 +103,122 @@ class StellarCloudCatalogTest {
         assertTrue(catalog.claim(owner, id)); assertEquals(revision, catalog.revision());
         assertTrue(catalog.leaseRevision() > leases);
         catalog.release(owner, id); assertEquals(revision, catalog.revision());
+    }
+
+    @Test void sixteenFullBundlesConsumeOnlyOneSharedSliceAndPublishOnce() {
+        var catalog = new StellarCloudCatalog();
+        for (int i = 0; i < 16; i++)
+            catalog.upload(UUID.randomUUID(), pattern("bundle" + i), new CompoundTag(), Set.of("old"));
+        long initial = catalog.revision();
+        var first = catalog.entry(catalog.ids().getFirst());
+        var evaluated = new AtomicInteger();
+        int tick = 0;
+        int highWater = 0;
+        boolean published;
+        do {
+            int before = evaluated.get();
+            published = catalog.refreshClassification(() -> 12, tick, 64, row -> new Iterator<>() {
+                int candidate;
+                @Override public boolean hasNext() { return candidate < 4096; }
+                @Override public String next() {
+                    evaluated.incrementAndGet();
+                    return ++candidate == 4096 ? "new" : null;
+                }
+            });
+            highWater = Math.max(highWater, evaluated.get() - before);
+            assertFalse(catalog.refreshClassification(() -> 12, tick, 64, row -> fail("no second slice in one tick")));
+            if (!published) {
+                assertEquals(initial, catalog.revision());
+                assertEquals(Set.of("old"), first.types());
+            }
+            assertTrue(tick++ < 2048, "bounded progress");
+        } while (!published);
+        assertEquals(65_536, evaluated.get());
+        assertEquals(64, highWater);
+        assertEquals(initial + 1, catalog.revision());
+        assertEquals(16, catalog.candidates(Set.of("new")).size());
+        assertTrue(catalog.candidates(Set.of("old")).isEmpty());
+        assertSame(first, catalog.entry(first.id()), "publication must not reconstruct the original row");
+    }
+
+    @Test void secondReloadDiscardsOldIndexAndLiveUploadWithdrawalLeaseArePreserved() {
+        var catalog = new StellarCloudCatalog();
+        var owner = UUID.randomUUID();
+        var first = catalog.upload(UUID.randomUUID(), pattern("a"), new CompoundTag(), Set.of("old")).entry();
+        var removed = catalog.upload(UUID.randomUUID(), pattern("b"), new CompoundTag(), Set.of("old")).entry();
+        var last = catalog.upload(UUID.randomUUID(), pattern("c"), new CompoundTag(), Set.of("old")).entry();
+        assertTrue(catalog.claim(owner, first));
+        assertFalse(catalog.refreshClassification(() -> 1, 120, 4, row -> List.of("discarded").iterator()));
+        assertTrue(catalog.requestWithdrawal(first));
+        assertNotNull(catalog.withdraw(removed));
+        assertFalse(catalog.refreshClassification(() -> 2, 120, 64, row -> fail("new revision does not double slice")));
+        UUID live = catalog.upload(UUID.randomUUID(), pattern("live"), new CompoundTag(), Set.of("new")).entry();
+        assertEquals(Set.of("old"), catalog.entry(last).types());
+        assertTrue(catalog.refreshClassification(() -> 2, 121, 64, row -> {
+            assertNotEquals(live, row.id());
+            return List.of("new").iterator();
+        }));
+        assertEquals(List.of(live, last), catalog.candidates(Set.of("discarded", "new")));
+        assertTrue(catalog.owns(owner, first));
+        assertTrue(catalog.entry(first).withdrawRequested());
+        assertNull(catalog.entry(removed));
+        var loaded = StellarCloudCatalog.load(catalog.save());
+        assertTrue(loaded.owns(owner, first));
+        assertTrue(loaded.entry(first).withdrawRequested());
+        assertEquals(List.of(last, live), loaded.candidates(Set.of("new")));
+        assertEquals(catalog.revision(), loaded.revision());
+    }
+
+    @Test void emptyNoOpAndMalformedRowsRemainAtomicThroughPublication() {
+        var catalog = new StellarCloudCatalog();
+        assertFalse(catalog.refreshClassification(() -> 10, 50, 64, row -> fail("empty world")));
+        UUID id = catalog.upload(UUID.randomUUID(), pattern("bad"), new CompoundTag(), Set.of("old")).entry();
+        long initial = catalog.revision();
+        assertFalse(catalog.refreshClassification(() -> 11, 51, 8, row -> List.of("old").iterator()));
+        assertEquals(initial, catalog.revision());
+        assertFalse(catalog.refreshClassification(() -> 12, 52, 2, row -> new Iterator<>() {
+            boolean failed;
+            @Override public boolean hasNext() { return true; }
+            @Override public String next() {
+                if (failed) throw new IllegalArgumentException("damaged data");
+                failed = true;
+                return "not-published";
+            }
+        }));
+        assertEquals(Set.of("old"), catalog.entry(id).types());
+        assertTrue(catalog.refreshClassification(() -> 12, 53, 64, row -> fail("resume existing cursor")));
+        assertTrue(catalog.entry(id).types().isEmpty());
+        assertEquals(List.of(id), catalog.candidates(Set.of("any_host_type")));
+    }
+
+    @Test void lazyCursorMergesTypesWithoutDuplicatingRowsOrReadingAnotherType() {
+        var catalog = new StellarCloudCatalog();
+        UUID both = catalog.upload(UUID.randomUUID(), pattern("both"), new CompoundTag(), Set.of("a", "b")).entry();
+        catalog.upload(UUID.randomUUID(), pattern("other"), new CompoundTag(), Set.of("c"));
+        UUID unknown = catalog.upload(UUID.randomUUID(), pattern("unknown"), new CompoundTag(), Set.of()).entry();
+        var cursor = catalog.candidateRows(Set.of("a", "b"));
+        assertEquals(unknown, cursor.next().id());
+        assertEquals(both, cursor.next().id());
+        assertNull(cursor.next(), "the already seen type entry spends a bounded candidate unit");
+        assertFalse(cursor.hasNext());
+        assertEquals(List.of(unknown, both), catalog.candidates(Set.of("a", "b")));
+    }
+
+    @Test void neverPublishesIfRecipeRevisionChangesInsideTheLastSlice() {
+        var catalog = new StellarCloudCatalog();
+        UUID id = catalog.upload(UUID.randomUUID(), pattern("original"), new CompoundTag(), Set.of("old")).entry();
+        var recipeRevision = new AtomicLong(42L);
+        assertFalse(catalog.refreshClassification(recipeRevision::get, 100, 64, row -> new Iterator<>() {
+            boolean ready = true;
+            @Override public boolean hasNext() { return ready; }
+            @Override public String next() {
+                ready = false;
+                recipeRevision.incrementAndGet();
+                return "stale";
+            }
+        }));
+        assertEquals(Set.of("old"), catalog.entry(id).types());
+        assertTrue(catalog.refreshClassification(recipeRevision::get, 101, 64, row -> List.of("new").iterator()));
+        assertEquals(Set.of("new"), catalog.entry(id).types());
     }
 }

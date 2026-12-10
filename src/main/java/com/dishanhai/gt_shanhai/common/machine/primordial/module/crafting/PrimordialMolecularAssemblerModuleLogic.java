@@ -157,6 +157,9 @@ public class PrimordialMolecularAssemblerModuleLogic extends PrimordialModuleRec
     }
 
     @Override
+    protected boolean throttleBlockedThreadOutput() { return false; }
+
+    @Override
     public void onRecipeFinish() {
         if (TRACE) {
             GTDishanhaiMod.LOGGER.info(

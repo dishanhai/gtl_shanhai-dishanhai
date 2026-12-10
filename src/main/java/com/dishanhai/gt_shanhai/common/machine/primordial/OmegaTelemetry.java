@@ -12,7 +12,26 @@ import org.gtlcore.gtlcore.api.recipe.RecipeResult;
 
 /** Server-side display data shared by the container and Jade. */
 public final class OmegaTelemetry {
+    private static final int MAX_EXACT_BALANCE_BITS = 1024;
+
     private OmegaTelemetry() {}
+
+    static void putBalance(CompoundTag snapshot, java.math.BigInteger balance) {
+        if (balance == null) return;
+        int bits = balance.bitLength();
+        if (bits <= MAX_EXACT_BALANCE_BITS) {
+            snapshot.putByteArray("balance", balance.toByteArray());
+        } else {
+            snapshot.putInt("balanceBits", bits);
+        }
+    }
+
+    public static Component formatBalance(CompoundTag snapshot, OmegaPrecision.Mode mode, int digits) {
+        int bits = snapshot.getInt("balanceBits");
+        if (bits > MAX_EXACT_BALANCE_BITS) return PrimordialIdentity.text("balance_size", bits);
+        var value = OmegaPrecision.fromCopy(snapshot.getByteArray("balance"));
+        return Component.literal(mode == null ? value.compact(digits) : value.format(mode, digits));
+    }
 
     public static CompoundTag capture(PrimordialOmegaEngineMachine engine) {
         return capture(engine, false);
@@ -58,7 +77,7 @@ public final class OmegaTelemetry {
         value.putByteArray("supply", work.getByteArray("production"));
         value.putDouble("energyFactor", logic.energyFactorForDisplay());
         value.putDouble("timeFactor", logic.timeFactorForDisplay());
-        if (balance != null) value.putByteArray("balance", balance.toByteArray());
+        putBalance(value, balance);
 
         var caps = engine.getCapabilitiesProxy();
         if (formed) {

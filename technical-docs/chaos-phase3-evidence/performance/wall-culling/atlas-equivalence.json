@@ -1,0 +1,120 @@
+{
+  "aggregate": [
+    {
+      "seed": "-9049056397827770569",
+      "stars": "24792",
+      "galaxies": "1707",
+      "nebulae": "16",
+      "bridges": "72",
+      "sha256": "69669fd0bfe465d250026bcb448414227201e95d9bc26b9a994ab100aedcb564"
+    },
+    {
+      "seed": "424242",
+      "stars": "31711",
+      "galaxies": "1978",
+      "nebulae": "15",
+      "bridges": "70",
+      "sha256": "7bbd0c487c0ab3743017d744f432e3490c79054b7b4f06ee55e190aa580f6bd0"
+    },
+    {
+      "seed": "31415926",
+      "stars": "20477",
+      "galaxies": "1276",
+      "nebulae": "11",
+      "bridges": "70",
+      "sha256": "df8e96ade17153d8173f55c7f695f2337072b6e01b0dd4905002eb5de8d1dc7d"
+    }
+  ],
+  "planes": [
+    {
+      "plane": "-9049056397827770569-matter",
+      "size": 3538944,
+      "sha256": "99b8ec66d62061fe6e1889b5e53cb60d79ca0cbe150448fda85213f9cceb6d0b"
+    },
+    {
+      "plane": "-9049056397827770569-nebula",
+      "size": 3538944,
+      "sha256": "ed579d87ba3706c289046ca6e9214f2ed1853c312d7c5e550077f01205c77a85"
+    },
+    {
+      "plane": "-9049056397827770569-occupied",
+      "size": 13824,
+      "sha256": "dc1383182241f92c26f7e331c45e852b168385b9060bfe7dfecb514d351d24a5"
+    },
+    {
+      "plane": "-9049056397827770569-primary-matter",
+      "size": 3538944,
+      "sha256": "a1a11ca25a8bdea83b33f6293b9b8cdab14cbe817f3c1d739f7d3643f5c3d180"
+    },
+    {
+      "plane": "-9049056397827770569-primary-nebula",
+      "size": 3538944,
+      "sha256": "a14c802b9f0a3900f94397c3e88a97a970ffcd9aa93b53767793cc3ded9ac116"
+    },
+    {
+      "plane": "-9049056397827770569-primary-occupied",
+      "size": 13824,
+      "sha256": "5db9903797e033217ea9530f448ba164c90029646631f83a461e487368249acb"
+    },
+    {
+      "plane": "31415926-matter",
+      "size": 3538944,
+      "sha256": "1727f51dc106c2cf704e3ed99403aa0e1360a469a8d120f0f93955c1b665159a"
+    },
+    {
+      "plane": "31415926-nebula",
+      "size": 3538944,
+      "sha256": "faadf26ef5f36471cca78edf5c8a9b002d82447c18bdd811b7dcdaf94ce3ccd3"
+    },
+    {
+      "plane": "31415926-occupied",
+      "size": 13824,
+      "sha256": "ffa220ef2de103ce50fd26f7251adff92a50406ed87bdc40406e2ff33af3613a"
+    },
+    {
+      "plane": "31415926-primary-matter",
+      "size": 3538944,
+      "sha256": "ae0358542cd16044da538bb05cd0c8210b01478562902f8ad16660fcc15d78a6"
+    },
+    {
+      "plane": "31415926-primary-nebula",
+      "size": 3538944,
+      "sha256": "54ffd4f513a5570be6327c6ca8f89b6c17c4a28971c9c1f3e20ee99b9de5bc44"
+    },
+    {
+      "plane": "31415926-primary-occupied",
+      "size": 13824,
+      "sha256": "4db20b699cb85dd16ffe16fb0b78fef04ee6f0386516d2e3dc4d8db8e78e587b"
+    },
+    {
+      "plane": "424242-matter",
+      "size": 3538944,
+      "sha256": "97b5a29233f71beaf2f7a2b64f079379803e5f56618293baeabf72ac8307b492"
+    },
+    {
+      "plane": "424242-nebula",
+      "size": 3538944,
+      "sha256": "4e9b95f2adc7043ae0c185b072877aeb040f091b185b623ffe1bc02a27fcc8b4"
+    },
+    {
+      "plane": "424242-occupied",
+      "size": 13824,
+      "sha256": "1c8716d8fe889ce3377f3d1d5e3db9a5ada970093cc4bb493481aa58da9ff4d5"
+    },
+    {
+      "plane": "424242-primary-matter",
+      "size": 3538944,
+      "sha256": "186158196e5519194bdea24020abad36fb6c1e19a8e36b976ac99eeb971e9edb"
+    },
+    {
+      "plane": "424242-primary-nebula",
+      "size": 3538944,
+      "sha256": "36f2a4d00124f5cfd66f9e58a07a90701e88c79bd5239a1f1abd9994724ebbde"
+    },
+    {
+      "plane": "424242-primary-occupied",
+      "size": 13824,
+      "sha256": "f7528578200ec0257f9fe6888127e22b301301f3a88fa8f69e3085e5b3fef535"
+    }
+  ]
+}

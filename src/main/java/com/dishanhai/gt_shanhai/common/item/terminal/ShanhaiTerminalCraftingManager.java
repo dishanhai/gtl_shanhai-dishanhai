@@ -27,6 +27,8 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.server.ServerLifecycleHooks;
@@ -43,6 +45,8 @@ public final class ShanhaiTerminalCraftingManager {
     }
 
     private static final long CALC_TIMEOUT_TICKS = 400;
+    // A plan holds AE calculation data while awaiting a second click. Leave time to read the report.
+    private static final int CONFIRM_TIMEOUT_TICKS = 2 * 60 * 20;
 
     private static final class WorkItem {
         final AEKey key;
@@ -69,6 +73,7 @@ public final class ShanhaiTerminalCraftingManager {
         final List<WorkItem> items;
         Phase phase = Phase.CALCULATING;
         long ticks;
+        int confirmDeadline;
         /** 没有合成流程、没进入计算的缺口；合成报告里单独列出。 */
         List<WorkItem> unavailable = List.of();
 
@@ -246,7 +251,9 @@ public final class ShanhaiTerminalCraftingManager {
 
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || ACTIVE_CALCULATIONS.isEmpty()) return;
+        if (event.phase != TickEvent.Phase.END) return;
+        int now = event.getServer().getTickCount();
+        if (now % 20 == 0) expireReadyOrders(now);
         for (Map.Entry<UUID, Session> entry : ACTIVE_CALCULATIONS.entrySet()) {
             Session session = entry.getValue();
             if (session.phase != Phase.CALCULATING && session.phase != Phase.RETRY_CALCULATING) {
@@ -268,13 +275,15 @@ public final class ShanhaiTerminalCraftingManager {
             List<String> failures = new ArrayList<>();
             for (WorkItem item : session.items) {
                 if (item.submitted) continue;
+                Future<ICraftingPlan> future = item.future;
+                item.future = null; // A completed Future may retain the crafting simulation, not just its plan.
                 try {
-                    if (item.future == null) {
+                    if (future == null) {
                         item.plan = null;
                         failures.add(item.displayName + " 当前无可用合成流程");
                         continue;
                     }
-                    item.plan = item.future.get();
+                    item.plan = future.get();
                     if (item.plan != null && !item.plan.simulation()) {
                         usable++;
                     } else {
@@ -287,7 +296,11 @@ public final class ShanhaiTerminalCraftingManager {
             }
             ServerPlayer player = findPlayer(session.playerId);
             if (session.phase == Phase.RETRY_CALCULATING) {
-                session.phase = usable == 0 ? Phase.SUBMITTED : Phase.READY_TO_SUBMIT;
+                if (usable == 0) {
+                    ORDER_SESSIONS.remove(session.terminalId, session);
+                } else {
+                    markReady(session, now);
+                }
                 if (player != null) {
                     player.sendSystemMessage(Component.literal(usable == 0
                             ? "§e[山海终端] 失败任务暂时仍不可提交；材料或配方就绪后再次普通右击重试"
@@ -310,7 +323,7 @@ public final class ShanhaiTerminalCraftingManager {
                         "合成方案均不可提交；补料后请开关一次 AE 模式再试", ChatFormatting.RED);
                 continue;
             }
-            session.phase = Phase.READY_TO_SUBMIT;
+            markReady(session, now);
             if (player != null) player.sendSystemMessage(Component.literal(
                     "§e[山海终端] 合成方案已就绪；再次右击同一控制器确认下单"
                             + (failures.isEmpty() ? "" : " §7（跳过 " + failures.size() + " 项）")));
@@ -318,6 +331,57 @@ public final class ShanhaiTerminalCraftingManager {
                     "合成方案已就绪；再次右击同一控制器确认下单"
                             + (failures.isEmpty() ? "" : "（跳过 " + failures.size() + " 项）"), ChatFormatting.YELLOW);
         }
+    }
+
+    private static void markReady(Session session, int now) {
+        session.confirmDeadline = now + CONFIRM_TIMEOUT_TICKS;
+        session.phase = Phase.READY_TO_SUBMIT;
+    }
+
+    private static boolean confirmationExpired(Session session, int now) {
+        // Subtraction keeps short deadlines valid when the server's int counter wraps.
+        return session.phase == Phase.READY_TO_SUBMIT && now - session.confirmDeadline >= 0;
+    }
+
+    static void expireReadyOrders(int now) {
+        for (Session session : ORDER_SESSIONS.values()) {
+            if (confirmationExpired(session, now)) discardOrder(session);
+        }
+    }
+
+    private static void discardOrder(Session session) {
+        if (ORDER_SESSIONS.remove(session.terminalId, session)) {
+            ACTIVE_CALCULATIONS.remove(session.terminalId, session);
+            cancel(session);
+        }
+    }
+
+    static void clearPlayerSessions(UUID playerId) {
+        for (Session session : ORDER_SESSIONS.values()) {
+            if (playerId.equals(session.playerId)) discardOrder(session);
+        }
+        SESSIONS.values().removeIf(session -> playerId.equals(session.playerId));
+        // Submitted amounts still protect outstanding jobs when this player returns.
+    }
+
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) clearPlayerSessions(player.getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        clearStoppedServer();
+    }
+
+    static void clearStoppedServer() {
+        ACTIVE_CALCULATIONS.values().forEach(ShanhaiTerminalCraftingManager::cancel);
+        ACTIVE_CALCULATIONS.clear();
+        ORDER_SESSIONS.clear();
+        SESSIONS.clear();
+        // These ledgers describe the stopped server only; never carry them into another world.
+        SUBMITTED_AMOUNTS.clear();
+        BLOCKED_AMOUNTS.clear();
     }
 
     // ---------- 合成报告 ----------
@@ -477,7 +541,12 @@ public final class ShanhaiTerminalCraftingManager {
 
     private static Session validOrderSession(ServerPlayer player, ItemStack terminal,
                                              ShanhaiStructurePlan currentPlan) {
-        return validSession(ORDER_SESSIONS, player, terminal, currentPlan, true);
+        Session session = validSession(ORDER_SESSIONS, player, terminal, currentPlan, true);
+        if (session != null && confirmationExpired(session, player.server.getTickCount())) {
+            discardOrder(session);
+            return null;
+        }
+        return session;
     }
 
     private static Session validSession(Map<UUID, Session> sessions, ServerPlayer player, ItemStack terminal,

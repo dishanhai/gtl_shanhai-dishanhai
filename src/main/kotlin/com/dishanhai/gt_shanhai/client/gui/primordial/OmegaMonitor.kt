@@ -76,6 +76,10 @@ internal class OmegaMonitor(private val engine: PrimordialOmegaEngineMachine) : 
         val power = number("draw")
         val supply = number("supply")
         val balance = number("balance")
+        val balanceBits = data.getInt("balanceBits")
+        val hasBalance = balance.value() != null || balanceBits > 0
+        fun balanceLabel(mode: OmegaPrecision.Mode? = null, digits: Int = 4): Component =
+            OmegaTelemetry.formatBalance(data, mode, digits)
         val reason: Component? = data.getString("reason").takeIf(String::isNotEmpty)?.let(Component.Serializer::fromJson)
         val threads: Component = if (state == "syncing") text("unknown") else text("thread_live", running, configured)
         val parallelDisplay: String = OmegaPrecision.parse(parallel.toString().takeIf { parallel >= 0 && state != "syncing" }).compact()

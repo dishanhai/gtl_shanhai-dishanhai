@@ -5,13 +5,12 @@ import com.github.weisj.jsvg.parser.LoaderContext
 import com.github.weisj.jsvg.parser.SVGLoader
 import com.github.weisj.jsvg.parser.resources.ResourcePolicy
 import com.github.weisj.jsvg.view.ViewBox
-import com.mojang.blaze3d.platform.NativeImage
+import com.dishanhai.gt_shanhai.client.gui.starlifter.StellarAtlasUpload
 import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.RenderType
-import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.resources.ResourceManager
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener
@@ -39,9 +38,9 @@ internal object StellarResearchMaterials {
     @JvmStatic
     @SubscribeEvent
     fun register(event: RegisterClientReloadListenersEvent) {
-        event.registerReloadListener(object : SimplePreparableReloadListener<Optional<NativeImage>>() {
-            override fun prepare(resources: ResourceManager, profiler: ProfilerFiller): Optional<NativeImage> = try {
-                Optional.of(resources.open(source).use { input ->
+        event.registerReloadListener(object : SimplePreparableReloadListener<Optional<IntArray>>() {
+            override fun prepare(resources: ResourceManager, profiler: ProfilerFiller): Optional<IntArray> = try {
+                resources.open(source).use { input ->
                     val policy = LoaderContext.builder().externalResourcePolicy(ResourcePolicy.DENY_ALL).build()
                     val svg = SVGLoader().load(input, null, policy) ?: throw IOException(source.toString())
                     val image = BufferedImage(WIDTH, TILE, BufferedImage.TYPE_INT_ARGB)
@@ -53,27 +52,20 @@ internal object StellarResearchMaterials {
                     } finally {
                         graphics.dispose()
                     }
-                    val data = (image.raster.dataBuffer as DataBufferInt).data
-                    NativeImage(WIDTH, TILE, false).also { pixels ->
-                        data.forEachIndexed { index, color ->
-                            pixels.setPixelRGBA(index % WIDTH, index / WIDTH,
-                                color and 0xff00ff00.toInt() or ((color and 255) shl 16) or ((color ushr 16) and 255))
-                        }
-                    }
-                })
+                    Optional.of((image.raster.dataBuffer as DataBufferInt).data)
+                }
             } catch (error: Exception) {
                 GTDishanhaiMod.LOGGER.warn("Unable to load SVG research materials {}", source, error)
                 Optional.empty()
             }
 
-            override fun apply(image: Optional<NativeImage>, resources: ResourceManager, profiler: ProfilerFiller) {
+            override fun apply(image: Optional<IntArray>, resources: ResourceManager, profiler: ProfilerFiller) {
                 val textures = Minecraft.getInstance().textureManager
                 if (ready) textures.release(atlas)
-                ready = image.isPresent
-                image.ifPresent { pixels ->
-                    val texture = DynamicTexture(pixels)
-                    texture.setFilter(true, false)
-                    textures.register(atlas, texture)
+                ready = false
+                if (image.isPresent) {
+                    StellarAtlasUpload.register(textures, atlas, WIDTH, TILE, image.get())
+                    ready = true
                 }
             }
         })

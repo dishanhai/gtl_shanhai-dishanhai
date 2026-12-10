@@ -16,6 +16,7 @@ uniform float SelectionSweep;
 uniform float Engineering;
 uniform float StructureTransparency;
 uniform int StructureDepthOnly;
+uniform float StudyBackDepth;
 uniform float MaterialTier;
 uniform vec4 MaterialTimeline;
 uniform vec4 MaterialMotion;
@@ -39,6 +40,7 @@ in vec3 localPosition;
 in vec3 localView;
 in float faceTone;
 in float cameraDistance;
+in float studyViewZ;
 flat in vec3 surfaceNormal;
 flat in float surfaceRole;
 flat in float arcRadius;
@@ -84,6 +86,7 @@ vec2 maskUv() {
 }
 
 void main() {
+    if (WorldSurface == 0 && StudyBackDepth < 0.0 && studyViewZ > StudyBackDepth) discard;
     if (WorldSurface == 0 && StructureDepthOnly != 0) {
         fragColor = vec4(0.0);
         return;

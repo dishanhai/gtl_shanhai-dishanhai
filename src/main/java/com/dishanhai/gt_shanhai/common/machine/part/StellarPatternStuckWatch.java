@@ -49,14 +49,13 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
 public final class StellarPatternStuckWatch {
 
-    private static final Map<SlotKey, Watch> PENDING = new HashMap<>();
+    private static final StellarPatternWatchQueue<SlotKey, Watch> PENDING = new StellarPatternWatchQueue<>();
     private static final int TICKS_PER_SECOND = 20;
 
     private StellarPatternStuckWatch() {}
@@ -97,16 +96,12 @@ public final class StellarPatternStuckWatch {
             }
         }
 
-        synchronized (PENDING) {
-            PENDING.put(watch.key(), watch);
-        }
+        PENDING.put(watch.key(), watch, watch.dueTick);
     }
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
-        synchronized (PENDING) {
-            PENDING.clear();
-        }
+        PENDING.clear();
     }
 
     @SubscribeEvent
@@ -115,17 +110,8 @@ public final class StellarPatternStuckWatch {
 
         MinecraftServer server = event.getServer();
         long now = server.getTickCount();
-        List<Watch> due = new ArrayList<>();
-        synchronized (PENDING) {
-            Iterator<Watch> iterator = PENDING.values().iterator();
-            while (iterator.hasNext()) {
-                Watch watch = iterator.next();
-                if (watch.dueTick <= now) {
-                    iterator.remove();
-                    due.add(watch);
-                }
-            }
-        }
+        List<Watch> due = PENDING.ready(now);
+        if (due.isEmpty()) return;
         Map<MachineKey, MachineAssessment> assessments = new HashMap<>();
         for (Watch watch : due) {
             process(server, watch, assessments);
@@ -157,9 +143,7 @@ public final class StellarPatternStuckWatch {
         if (!waiting && !watch.mintRestrictions.isEmpty()) watch.warningTick = Math.min(watch.warningTick, watch.initialWarningTick);
         if (waiting || now < watch.warningTick) {
             watch.dueTick = now + Math.min(TICKS_PER_SECOND, watch.timeout);
-            synchronized (PENDING) {
-                PENDING.putIfAbsent(watch.key(), watch);
-            }
+            PENDING.putIfAbsent(watch.key(), watch, watch.dueTick);
             return;
         }
 

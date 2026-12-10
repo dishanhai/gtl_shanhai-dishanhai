@@ -5,12 +5,16 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.storage.IOWorker;
 import net.minecraft.world.level.chunk.storage.RegionFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.UUID;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -179,6 +183,82 @@ class StellarPortJournalTest {
             journal.checkpoint();
             assertTrue(journal.requiresCheckpoint());
             assertTrue(journal.hasPortReceipt());
+        }
+    }
+
+    @Test
+    void liveDimensionWritesKeepTheTwoRegionAfterImagesDistinct() throws Exception {
+        var firstDirectory = world.resolve("first");
+        var secondDirectory = world.resolve("second");
+        try (var first = new IOWorker(firstDirectory, true, "StellarTestFirst") {};
+             var second = new IOWorker(secondDirectory, true, "StellarTestSecond") {}) {
+            StellarPortJournal.submitChunkWrites(Map.of(
+                    first, chunksAtSamePosition("controller"), second, chunksAtSamePosition("drive"))).join();
+            assertEquals("controller", readChunk(firstDirectory).getString("Kind"));
+            assertEquals("drive", readChunk(secondDirectory).getString("Kind"));
+        }
+    }
+
+    @Test
+    void liveDimensionWritesOverlapButWaitForEveryFlush() throws Exception {
+        try (var first = new ControlledWorker(world.resolve("first"));
+             var second = new ControlledWorker(world.resolve("second"))) {
+            var all = StellarPortJournal.submitChunkWrites(Map.of(
+                    first, chunksAtSamePosition("controller"), second, chunksAtSamePosition("drive")));
+            assertEquals("controller", first.image.getString("Kind"));
+            assertEquals("drive", second.image.getString("Kind"));
+            assertFalse(first.syncRequested);
+            assertFalse(second.syncRequested);
+            first.stored.complete(null);
+            second.stored.complete(null);
+            assertTrue(first.syncRequested);
+            assertTrue(second.syncRequested);
+            first.synced.complete(null);
+            assertFalse(all.isDone(), "one completed dimension must not retire the redo record");
+            second.synced.complete(null);
+            all.join();
+        }
+    }
+
+    @Test
+    void liveDimensionFailureDoesNotReportSuccess() throws Exception {
+        try (var first = new ControlledWorker(world.resolve("first"));
+             var second = new ControlledWorker(world.resolve("second"))) {
+            var all = StellarPortJournal.submitChunkWrites(Map.of(
+                    first, chunksAtSamePosition("controller"), second, chunksAtSamePosition("drive")));
+            var failure = new IllegalStateException("region sync failed");
+            first.stored.complete(null);
+            second.stored.complete(null);
+            first.synced.completeExceptionally(failure);
+            assertFalse(all.isDone(), "even after failure the other dimension must finish syncing");
+            second.synced.complete(null);
+            assertSame(failure, assertThrows(CompletionException.class, all::join).getCause());
+        }
+    }
+
+    private static final class ControlledWorker extends IOWorker {
+        private final CompletableFuture<Void> stored = new CompletableFuture<>();
+        private final CompletableFuture<Void> synced = new CompletableFuture<>();
+        private CompoundTag image;
+        private boolean syncRequested;
+
+        private ControlledWorker(Path directory) {
+            super(directory, true, "StellarTest");
+        }
+
+        @Override
+        public CompletableFuture<Void> store(ChunkPos pos, CompoundTag tag) {
+            assertEquals(new ChunkPos(4, 8), pos);
+            assertNull(image);
+            image = tag;
+            return stored;
+        }
+
+        @Override
+        public CompletableFuture<Void> synchronize(boolean sync) {
+            assertTrue(sync);
+            syncRequested = true;
+            return synced;
         }
     }
 }

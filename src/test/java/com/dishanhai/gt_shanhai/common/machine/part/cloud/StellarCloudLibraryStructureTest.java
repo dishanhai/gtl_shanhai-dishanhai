@@ -158,10 +158,12 @@ class StellarCloudLibraryStructureTest {
         assertTrue(machine.contains(".pattern(StellarCloudLibraryStructure::createPattern)"));
         assertTrue(machine.contains("RotationState.NON_Y_AXIS"));
         assertTrue(machine.contains("return online && isFormed();"));
-        assertTrue(machine.contains("private boolean connectedTo(ServerLevel level, IGrid grid)"));
-        assertTrue(machine.contains("if (!isFormed() || getLevel() == null"));
-        assertTrue(machine.contains("if (!main.connectedTo(level, grid)) continue;"),
-                "遠端上傳與星律供給都應透過同一成形及網路檢查");
+        assertTrue(machine.contains("StellarCloudLibraryMachine connectedController(ServerLevel level, IGrid grid, IGridNode node)"));
+        assertTrue(machine.contains("if (!main.loaded || !main.isFormed() || main.getLevel() == null"));
+        assertEquals(2, machine.split("grid.getMachineNodes", -1).length - 1,
+                "遠端上傳與星律供給都只查 AE2 同網格的核心節點");
+        assertEquals(2, machine.split("connectedController\\(level, grid, coreNode\\)", -1).length - 1);
+        assertFalse(machine.contains("LOADED"), "不要掃描世界上的全部樣板庫");
         int onLoad = machine.indexOf("@Override public void onLoad()");
         int superLoad = machine.indexOf("super.onLoad()", onLoad);
         assertTrue(machine.substring(onLoad, superLoad).contains("isFormed = false"),

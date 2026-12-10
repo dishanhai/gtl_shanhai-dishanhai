@@ -149,6 +149,11 @@ public final class StarLifterTerminalDisplay {
         return true;
     }
 
+    /** Optional SHDT capture label from the native active workbench; no sampled tabs are inferred. */
+    public static String measuredScene(Screen screen) {
+        return isActive(screen) ? active.workbench.profileScene() : "";
+    }
+
     public static boolean isActive(Screen screen) {
         return active != null && active.screen == screen;
     }

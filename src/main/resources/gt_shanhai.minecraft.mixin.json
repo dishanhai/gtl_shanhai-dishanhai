@@ -12,6 +12,7 @@
     "StarLifterCollisionMixin"
   ],
   "client": [
+    "ShanhaiRingServerUpdateMixin",
     "ShanhaiLoadingOverlayMixin",
     "ShanhaiVanillaLoadingOverlayMixin",
     "ShanhaiLoadingReloadProfilerMixin",

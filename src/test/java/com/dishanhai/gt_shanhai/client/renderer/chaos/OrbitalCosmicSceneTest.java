@@ -1,6 +1,7 @@
 // Author: dishanhai
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -10,6 +11,38 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class OrbitalCosmicSceneTest {
     private static final long LIVE_SEED = -9049056397827770569L;
+
+    @Test
+    void wallZeroOutsideItsRadiusDoesNotChangeDensityAtTheTaper() {
+        float radius = 4f;
+        var flat = new OrbitalCosmicScene.Wall(new Vector3f(), new Vector3f(0, 1, 0), radius, .61f);
+        assertTrue(flat.sample(Math.nextDown(radius), 0, 0) > 0f);
+        assertEquals(0f, flat.sample(radius, 0, 0));
+        assertEquals(0f, flat.sample(Math.nextUp(radius), 0, 0));
+
+        var tilted = new OrbitalCosmicScene.Wall(new Vector3f(.31f, -.27f, .73f),
+                new Vector3f(.49f, .74f, -.40f).normalize(), 4.73f, .57f);
+        for (var wall : java.util.List.of(flat, tilted)) {
+            for (float x : new float[]{-12f, -radius, -3f, -.4f, 0f, .8f, Math.nextDown(radius), radius, Math.nextUp(radius), 12f}) {
+                for (float y : new float[]{-2f, -.5f, 0f, .4f, .9f, 3f}) {
+                    for (float z : new float[]{-8f, -2.2f, -.3f, 0f, 1.7f, 8f}) {
+                        assertEquals(Float.floatToRawIntBits(wallBeforeCulling(wall, x, y, z)),
+                                Float.floatToRawIntBits(wall.sample(x, y, z)));
+                    }
+                }
+            }
+        }
+    }
+
+    private static float wallBeforeCulling(OrbitalCosmicScene.Wall wall, float x, float y, float z) {
+        var center = wall.center();
+        var normal = wall.normal();
+        float dx = x - center.x, dy = y - center.y, dz = z - center.z;
+        float planar = dx * normal.x + dy * normal.y + dz * normal.z;
+        float side = Math.max(0f, 1 - (dx * dx + dy * dy + dz * dz - planar * planar) / (wall.radius() * wall.radius()));
+        float fold = .62f * (float) Math.sin(dx * .74f + dz * .31f) + .39f * (float) Math.cos(dy * .82f - dz * .63f);
+        return side * side * Math.max(0f, 1 - Math.abs(planar - fold) / wall.width());
+    }
 
     @Test
     void featuredGalaxyAndCurvedClusterBridgesRetainTheirWorldAnchors() {

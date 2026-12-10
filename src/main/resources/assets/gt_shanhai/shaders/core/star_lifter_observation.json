@@ -12,6 +12,7 @@
         {"name": "MaterialSweep", "type": "float", "count": 1, "values": [1]},
         {"name": "SelectionSweep", "type": "float", "count": 1, "values": [1]},
         {"name": "Engineering", "type": "float", "count": 1, "values": [0]},
+        {"name": "StudyBackDepth", "type": "float", "count": 1, "values": [0]},
         {"name": "StructureTransparency", "type": "float", "count": 1, "values": [0]},
         {"name": "StructureDepthOnly", "type": "int", "count": 1, "values": [0]},
         {"name": "MaterialTier", "type": "float", "count": 1, "values": [1]},

@@ -81,7 +81,12 @@ class PrimordialSeriesMachinesContractTest {
     void engineStructureSkipsDisabledModules() throws Exception {
         String source = Files.readString(ENGINE_STRUCTURE_SOURCE);
         assertTrue(source.contains("PrimordialSeriesMachines.isDisabled(new ResourceLocation(\"gt_shanhai\", id))"));
-        assertTrue(source.contains("optionalPrimordialModule("));
+        String pattern = source.substring(0, source.indexOf("public static java.util.List<Block> allModuleBlocks"));
+        assertTrue(pattern.contains("module != null && module != Blocks.AIR"));
+        assertTrue(pattern.contains("&& !(module == coinForge && DShanhaiConfig.isCoinForgeDisabled())"));
+        assertTrue(pattern.contains("&& !PrimordialSeriesMachines.isDisabled(ForgeRegistries.BLOCKS.getKey(module))"));
+        assertTrue(pattern.contains(".where('J', jPred)"));
+        assertFalse(pattern.contains("Blocks.BARRIER"), "禁用的候选不能由屏障占位");
     }
 
     @Test

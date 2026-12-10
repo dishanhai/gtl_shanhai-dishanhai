@@ -173,7 +173,14 @@ public final class PrimordialThreadScheduler<T> {
                     break;
                 }
             }
-            if (!merged) restore(nextIndex(), reservation, task);
+            if (!merged) {
+                // The first free lane index is also its insertion point in the sorted list.
+                // A freshly admitted lane need not repeat persisted-data validation or sort the list.
+                int index = (int) nextIndex();
+                lanes.add(index, new Lane<>(index, reservation, task));
+                activeThreads++;
+                addReservation(reservation);
+            }
             dirty = true;
             share = admissionShare(capacity, threads, tracksActualParallel, independentRecipePools);
         }

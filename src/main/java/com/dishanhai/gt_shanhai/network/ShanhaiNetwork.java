@@ -20,7 +20,7 @@ import java.util.function.Supplier;
  */
 public class ShanhaiNetwork {
 
-    private static final String PROTOCOL_VERSION = "39";
+    private static final String PROTOCOL_VERSION = "42";
     private static final ResourceLocation CHANNEL_NAME = new ResourceLocation(GTDishanhaiMod.MOD_ID, "main");
     private static int packetId = 0;
 
@@ -660,6 +660,10 @@ public class ShanhaiNetwork {
         CHANNEL.registerMessage(packetId++, OrbitalVisualPacket.class,
                 OrbitalVisualPacket::encode, OrbitalVisualPacket::new,
                 OrbitalVisualPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(packetId++, OrbitalTerminalPacket.class, OrbitalTerminalPacket::encode,
+                OrbitalTerminalPacket::new, OrbitalTerminalPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(packetId++, OrbitalTerminalPacket.Request.class, OrbitalTerminalPacket.Request::encode,
+                OrbitalTerminalPacket.Request::new, OrbitalTerminalPacket.Request::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         RecipeSyncPacket.init();
         StarLifterHudNetwork.init();
         com.dishanhai.gt_shanhai.common.machine.aetherophasic.AetherophasicStructureReload.init();
@@ -678,7 +682,9 @@ public class ShanhaiNetwork {
         var level = net.minecraft.client.Minecraft.getInstance().level;
         if (level == null) return;
         if (packet.add) {
-            com.dishanhai.gt_shanhai.client.ShanhaiRingHelper.hideRings(level, packet.pos, packet.facing);
+            // A formed packet may precede the first render. Real blocks stay visible until meshes exist.
+            if (!com.dishanhai.gt_shanhai.client.renderer.machine.PrimordialOmegaEngineRingBuffer.hasReadyMeshes()) return;
+            com.dishanhai.gt_shanhai.client.ShanhaiRingHelper.hideRings(level, packet.pos, packet.facing, true);
         } else {
             com.dishanhai.gt_shanhai.client.ShanhaiRingHelper.restoreRings(level, packet.pos, packet.facing);
         }

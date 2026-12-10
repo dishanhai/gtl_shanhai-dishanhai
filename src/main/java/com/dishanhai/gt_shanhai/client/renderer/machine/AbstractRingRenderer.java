@@ -84,24 +84,27 @@ public abstract class AbstractRingRenderer extends WorkableCasingMachineRenderer
         if (!(meta instanceof IMultiController controller)) return;
 
         Direction facing = meta.getFrontFacing();
+        boolean formed = controller.isFormed();
+        VertexBuffer[] meshes = formed && facing.getAxis().isHorizontal() ? getRingBuffers(meta) : null;
 
-        // 环方块隐藏/恢复（每帧，与修改矩阵一致）
+        // 只有可替代的轨道模型就绪时才隐藏原方块；失败时保留物理环而不是空白。
         var clientLevel = Minecraft.getInstance().level;
         if (clientLevel instanceof ClientLevel) {
-            if (controller.isFormed()) {
-                ShanhaiRingHelper.hideRings(clientLevel, blockEntity.getBlockPos(), facing);
+            if (meshes != null && meshes.length != 0) {
+                ShanhaiRingHelper.hideRings(clientLevel, blockEntity.getBlockPos(), facing,
+                        this instanceof PrimordialOmegaEngineRenderer);
             } else {
                 ShanhaiRingHelper.restoreRings(clientLevel, blockEntity.getBlockPos(), facing);
             }
         }
 
-        if (!controller.isFormed()) return;
+        if (!formed) return;
 
         float smoothTick = getSmoothTick(meta, partialTick);
         boolean isWorking = smoothTick > 0;
 
         // 轨道环
-        renderAllRings(getRingBuffers(meta), facing, smoothTick, isWorking, poseStack);
+        renderAllRings(meshes, facing, smoothTick, isWorking, poseStack);
 
         // 特殊效果（由子类自行处理 centerPos 定位）
         renderSpecialEffects(meta, blockEntity, smoothTick, isWorking, facing, partialTick, poseStack, buffer);

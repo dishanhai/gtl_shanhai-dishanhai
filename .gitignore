@@ -14,9 +14,7 @@ NUL
 /lib/
 /lib_source/
 /origin-Integrate/
-/.idea/
 /tmp/
-/run/
 /docs/
 
 # IDE 和编辑器
@@ -27,14 +25,12 @@ NUL
 # 开发工具和临时文件
 /scripts/
 /tools/
-/tmp/
 /todo/
 /logs/
 
 # 项目私有配置
 /.claude/
 /.learnings/
-/.worktrees/
 
 # 资源和文档
 /extracted_textures/
@@ -74,6 +70,7 @@ Thumbs.db
 !/AGENTS.md
 !/.github/*check_guidance_text.py
 !/.github/*forge_candidate.py
+!/.github/*resolve_forge_dependencies.py
 
 # 观星台正式验收复用离屏探针
 !/tools/
@@ -111,6 +108,7 @@ Thumbs.db
 /tools/qa/*
 !/tools/qa/Record-VisualAcceptance.ps1
 !/tools/qa/run_python_tests.py
+!/tools/qa/requirements.txt
 __pycache__/
 
 # 但保留 src/ 内的所有资源文件
@@ -144,7 +142,6 @@ __pycache__/
 
 # 保留根目录的关键构建文件和配置
 !.gitignore
-!build.gradle
 !settings.gradle
 !gradle.properties
 !build.bat
@@ -156,6 +153,8 @@ __pycache__/
 !README.md
 !pack.mcmeta
 build.gradle
+!/build.gradle
+!/neoforge-1.21.1/build.gradle
 CLAUDE.md
 !lgpl-3.0.txt
 docs/superpowers/plans/2026-07-19-primordial-myriad-proliferation-core.md
@@ -164,3 +163,7 @@ gt_shanhai.code-workspace
 /neoforge-1.21.1/tmp/guixu-industrial-build/project-cache-neo/
 /technical-docs/universe-united/
 /tools/chaos/__pycache__/
+
+# Local integration versions not selected by the Forge build.
+/libs/GTL-Enhancedcore-*.jar
+/libs/gtlcore-1.2.3.2-fix4.jar

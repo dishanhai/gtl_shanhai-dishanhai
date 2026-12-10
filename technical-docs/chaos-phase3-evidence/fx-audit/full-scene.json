@@ -1,0 +1,84 @@
+{
+  "control-scene": {
+    "receipt": "simulated limit / 100",
+    "seed": -9049056397827770569,
+    "dimensions": [
+      1440,
+      900
+    ],
+    "eye": [
+      15.0,
+      12.119999885559082,
+      28.0
+    ],
+    "target": [
+      14.56114039630731,
+      11.750772111447446,
+      27.180809485485053
+    ],
+    "yaw": 151.821,
+    "pitch": 21.668,
+    "fov": 70.0,
+    "world_time": 6000.0,
+    "quality": "MEDIUM",
+    "mode": "ldr",
+    "bloom": false,
+    "geometry_nodes": 233,
+    "gimbal_count": 24,
+    "input_sha256": {
+      "kinetic/layout.json": "03e333a4f4ba07da409a09cd6181385a99e63009b9ae7fc65512dc8a59073b8b",
+      "kinetic/meshes.json": "a069a728ade9ddec867c713b1ab8c4fab83ab1bf1a6873241d06a3115e01bfe2",
+      "shaders/core/chaos_pocket.fsh": "17bb25a6c410dc4c6829e68bb5201972c17e9c283eacd778f774272efdc6fade",
+      "shaders/core/chaos_kinetic.fsh": "7ce7a43adbdba6a93711ee3eab6675fc2aad4575c5f995b4006ac81f192a1d73",
+      "shaders/core/chaos_primordial.fsh": "b21fe410958b539d4db8671e411c6c6de692e548f7b87da2054dca30071489b6",
+      "shaders/core/chaos_stellar_surface.fsh": "d5444bfdd67317bf4c1ea86f0bb75a9c1623efe4ff673eba6d241178fa784103",
+      "shaders/core/chaos_capture.fsh": "ad5135117bbc6f80fccf06620a150ae145b2cd7f6bd0bc3c2e83424472e27187",
+      "shaders/core/chaos_genesis.fsh": "8bbef1ed7e8e52339469705dc728a1caf063bf3ed771439edde6485319c3537f",
+      "opaque.rgba": "d9b2a3f0dbd49c310583eb4e3ae37e972989d540a02e8f61b01da7923cb81ea6",
+      "opaque.depth": "fa0d127ec513732424156cfda29e4e6818d5f5b18448062d4633eb6ada4be749",
+      "gyro.frames": "acac6e0ec3d43d4765b07030081944d94364c81c2b875bf88afe5434b33c4d21"
+    },
+    "png_sha256": "f70d88700de13b15d4e6f79faaaa1ed8c675ed4885e028c5b45f6169d43c3414"
+  },
+  "fixed-scene": {
+    "receipt": "simulated limit / 100",
+    "seed": -9049056397827770569,
+    "dimensions": [
+      1440,
+      900
+    ],
+    "eye": [
+      15.0,
+      12.119999885559082,
+      28.0
+    ],
+    "target": [
+      14.56114039630731,
+      11.750772111447446,
+      27.180809485485053
+    ],
+    "yaw": 151.821,
+    "pitch": 21.668,
+    "fov": 70.0,
+    "world_time": 6000.0,
+    "quality": "MEDIUM",
+    "mode": "ldr",
+    "bloom": false,
+    "geometry_nodes": 233,
+    "gimbal_count": 24,
+    "input_sha256": {
+      "kinetic/layout.json": "03e333a4f4ba07da409a09cd6181385a99e63009b9ae7fc65512dc8a59073b8b",
+      "kinetic/meshes.json": "a069a728ade9ddec867c713b1ab8c4fab83ab1bf1a6873241d06a3115e01bfe2",
+      "shaders/core/chaos_pocket.fsh": "17bb25a6c410dc4c6829e68bb5201972c17e9c283eacd778f774272efdc6fade",
+      "shaders/core/chaos_kinetic.fsh": "7ce7a43adbdba6a93711ee3eab6675fc2aad4575c5f995b4006ac81f192a1d73",
+      "shaders/core/chaos_primordial.fsh": "ff4b82f04becd8af34971cc84ef691bf0df3158b2a8866f5785a0a508cee3f94",
+      "shaders/core/chaos_stellar_surface.fsh": "f7de2d151f4f06b028b5a0fc7aca8c34cbf89aebc386a9d7c76d326b1772695e",
+      "shaders/core/chaos_capture.fsh": "894e3735731306d024ee1dd9d150f3c7eb521f548fcfeacf9f13afc1e4c4e99b",
+      "shaders/core/chaos_genesis.fsh": "a661bb9468e11a4d9b25c92ac41810333e74701b715f4834338048bb3a3d2c6d",
+      "opaque.rgba": "d9b2a3f0dbd49c310583eb4e3ae37e972989d540a02e8f61b01da7923cb81ea6",
+      "opaque.depth": "fa0d127ec513732424156cfda29e4e6818d5f5b18448062d4633eb6ada4be749",
+      "gyro.frames": "acac6e0ec3d43d4765b07030081944d94364c81c2b875bf88afe5434b33c4d21"
+    },
+    "png_sha256": "1b18970db000c4329b27349865da69de69b5a32e4b06a6df86ec105103e450be"
+  }
+}

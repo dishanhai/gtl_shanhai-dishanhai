@@ -10,7 +10,6 @@ import net.minecraftforge.registries.ForgeRegistries;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 
 
@@ -115,6 +114,27 @@ public class PrimordialOmegaEngineStructure {
         // B 点：青铜机器外壳（装饰，无仓室）
         var bPred = Predicates.blocks(bronzeMachineCasing);
 
+        // J 点：未注册或禁用的模块不参与匹配，也不会出现在结构预览中。
+        var jPred = Predicates.blocks(ForgeRegistries.BLOCKS.getValue(
+                new ResourceLocation("kubejs", "steam_assembly_block")));
+        for (Block module : new Block[]{
+                voidInductionArmature, biologicalCore, chaoticEphemeralFurnace, matterRecombinatorCore,
+                causalWeavingMatrix, singularityInversionCore, worldFragmentsCollector, assemblyLineModule,
+                criticalProcessingModule, multidimensionalImplosionCore, supercriticalMatterGenerationCore, cosmicReactor,
+                molecularRiftCore, tianqiongAssemblyCore, eternalSmeltingFurnace, worldlineTraversalMatrix,
+                quantumDistortionMatrix, shaoguangAggregationCore, weiyangReconstructionModule, taixuSmeltingFurnace,
+                antiEntropyCondensationCore, divergenceGenerator, matterCaster, engravingModule,
+                coinForge, massEnergyCore, flameCrackingKiln, abyssalRefinery,
+                cosmicOriginCore, sixfoldResourceCore, deepSpaceExtractionCore, myriadProliferationCore,
+                molecularAssemblerModule, universeSimulationCore
+        }) {
+            if (module != null && module != Blocks.AIR
+                    && !(module == coinForge && DShanhaiConfig.isCoinForgeDisabled())
+                    && !PrimordialSeriesMachines.isDisabled(ForgeRegistries.BLOCKS.getKey(module))) {
+                jPred = jPred.or(Predicates.blocks(module));
+            }
+        }
+
         return PrimordialStructureTemplates.hostPattern()
                 // A: 外圈外壳 — 蒸汽机器外壳 + 全仓室能力
                 .where('A', aPred)
@@ -135,42 +155,7 @@ public class PrimordialOmegaEngineStructure {
                 // I: 内部填充 — 青铜管道外壳（与 C 不重叠，C 是核心圈、I 是内部）
                 .where('I', Predicates.blocks(bronzePipeCasing))
                 // J: 16顶点模块位 — 首选 steam_assembly_block，模块控制器为候选
-                .where('J', Predicates.blocks(ForgeRegistries.BLOCKS.getValue(
-                        new ResourceLocation("kubejs", "steam_assembly_block")))
-                        .or(optionalPrimordialModule(voidInductionArmature))
-                        .or(optionalPrimordialModule(biologicalCore))
-                        .or(optionalPrimordialModule(chaoticEphemeralFurnace))
-                        .or(optionalPrimordialModule(matterRecombinatorCore))
-                        .or(optionalPrimordialModule(causalWeavingMatrix))
-                        .or(optionalPrimordialModule(singularityInversionCore))
-                        .or(optionalPrimordialModule(worldFragmentsCollector))
-                        .or(optionalPrimordialModule(assemblyLineModule))
-                        .or(optionalPrimordialModule(criticalProcessingModule))
-                        .or(optionalPrimordialModule(multidimensionalImplosionCore))
-                        .or(optionalPrimordialModule(supercriticalMatterGenerationCore))
-                        .or(optionalPrimordialModule(cosmicReactor))
-                        .or(optionalPrimordialModule(molecularRiftCore))
-                        .or(optionalPrimordialModule(tianqiongAssemblyCore))
-                        .or(optionalPrimordialModule(eternalSmeltingFurnace))
-                        .or(optionalPrimordialModule(worldlineTraversalMatrix))
-                        .or(optionalPrimordialModule(quantumDistortionMatrix))
-                        .or(optionalPrimordialModule(shaoguangAggregationCore))
-                        .or(optionalPrimordialModule(weiyangReconstructionModule))
-                        .or(optionalPrimordialModule(taixuSmeltingFurnace))
-                        .or(optionalPrimordialModule(antiEntropyCondensationCore))
-                        .or(optionalPrimordialModule(divergenceGenerator))
-                        .or(optionalPrimordialModule(matterCaster))
-                        .or(optionalPrimordialModule(engravingModule))
-                        .or(optionalModule(coinForge))
-                        .or(optionalPrimordialModule(massEnergyCore))
-                        .or(optionalPrimordialModule(flameCrackingKiln))
-                        .or(optionalPrimordialModule(abyssalRefinery))
-                        .or(optionalPrimordialModule(cosmicOriginCore))
-                        .or(optionalPrimordialModule(sixfoldResourceCore))
-                        .or(optionalPrimordialModule(deepSpaceExtractionCore))
-                        .or(optionalPrimordialModule(myriadProliferationCore))
-                        .or(optionalPrimordialModule(molecularAssemblerModule))
-                        .or(optionalPrimordialModule(universeSimulationCore)))
+                .where('J', jPred)
                 // K: 内部填充 — 青铜砖块（不再与 A 冲突）
                 .where('K', Predicates.blocks(bronzeBrickCasing))
                 .where('~', Predicates.controller(Predicates.blocks(definition.getBlock())))
@@ -232,24 +217,6 @@ public class PrimordialOmegaEngineStructure {
             blocks.add(block);
         }
         return java.util.List.copyOf(blocks);
-    }
-
-    private static TraceabilityPredicate optionalModule(Block block) {
-        if (block == null || block == Blocks.AIR) {
-            return Predicates.blocks(Blocks.BARRIER);
-        }
-        return Predicates.blocks(block);
-    }
-
-    /** 已禁用的原初系列模組在結構裡等同不存在。 */
-    private static TraceabilityPredicate optionalPrimordialModule(Block block) {
-        if (block == null || block == Blocks.AIR) {
-            return Predicates.blocks(Blocks.BARRIER);
-        }
-        if (PrimordialSeriesMachines.isDisabled(ForgeRegistries.BLOCKS.getKey(block))) {
-            return Predicates.blocks(Blocks.BARRIER);
-        }
-        return Predicates.blocks(block);
     }
 
     private PrimordialOmegaEngineStructure() {}

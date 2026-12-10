@@ -7,6 +7,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.menu.me.crafting.CraftingStatusMenu;
 
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.item.PatternRecipeTypeHelper;
 import com.dishanhai.gt_shanhai.mixin.CraftingStatusMenuAccessor;
 import com.dishanhai.gt_shanhai.network.PatternSourceResponsePacket;
@@ -19,6 +20,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.network.PacketDistributor;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,7 +34,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.HashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * "合成状态"详情页物品溯源：给一批 AEKey，找出玩家当前打开的合成状态菜单绑定的量子CPU
@@ -42,31 +48,52 @@ import java.util.concurrent.ConcurrentHashMap;
  * 只读查询，不改任何机器/样板状态；每次调用只读 {@link MEPatternBufferPartMachineBase#getAvailablePatterns()}
  * （星律实例的重写会自动带上通配符展开），复用星律自身"AE2身份只读"纪律同款的 {@link PatternRecipeTypeHelper#peekRecipeTypeId}。
  */
+@Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class PatternSourceLookupHelper {
 
     private static final Logger LOG = LoggerFactory.getLogger("gt_shanhai:pattern_source");
 
     /** 同一玩家两次全网扫描的最小间隔（毫秒）——扫描在主线程同步执行，必须限频防刷。 */
-    private static final long PER_PLAYER_COOLDOWN_MS = 250L;
+    private static final long PER_PLAYER_COOLDOWN = TimeUnit.MILLISECONDS.toNanos(250);
 
-    private static final Map<UUID, Long> LAST_QUERY_MS = new ConcurrentHashMap<>();
+    // Request work and both lifecycle callbacks run on the server thread.
+    private static final Map<UUID, Long> LAST_QUERY = new HashMap<>();
 
     private PatternSourceLookupHelper() {
     }
 
-    public static void resolveAndReply(ServerPlayer player, List<AEKey> keys) {
-        long now = System.currentTimeMillis();
-        Long last = LAST_QUERY_MS.get(player.getUUID());
-        if (last != null && now - last < PER_PLAYER_COOLDOWN_MS) return;
-        LAST_QUERY_MS.put(player.getUUID(), now);
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) LAST_QUERY.remove(player.getUUID());
+    }
 
-        long queryStart = System.nanoTime();
-        if (!(player.containerMenu instanceof CraftingStatusMenu statusMenu)) return;
+    @SubscribeEvent
+    public static void onStopped(ServerStoppedEvent event) {
+        LAST_QUERY.clear();
+    }
+
+    public static void resolveAndReply(ServerPlayer player, long requestId, int containerId,
+                                       int cpuSerial, List<AEKey> keys) {
+        long now = System.nanoTime();
+        if (player.server.getPlayerList().getPlayer(player.getUUID()) != player) return;
+        if (!(player.containerMenu instanceof CraftingStatusMenu statusMenu)
+                || statusMenu.containerId != containerId || statusMenu.getSelectedCpuSerial() != cpuSerial) return;
+        Long last = LAST_QUERY.get(player.getUUID());
+        if (last != null && now - last < PER_PLAYER_COOLDOWN) return;
+        LAST_QUERY.put(player.getUUID(), now);
+
+        long queryStart = now;
         ICraftingCPU cpu = ((CraftingStatusMenuAccessor) statusMenu).gtShanhai$getSelectedCpuRaw();
-        if (!(cpu instanceof QuantumCraftingCPU quantumCpu)) return;
+        if (!(cpu instanceof QuantumCraftingCPU quantumCpu)) {
+            reply(player, requestId, containerId, cpuSerial, List.of(), List.of(), List.of());
+            return;
+        }
         IGrid grid = quantumCpu.getGrid();
         Level level = quantumCpu.getLevel();
-        if (grid == null || level == null) return;
+        if (grid == null || level == null) {
+            reply(player, requestId, containerId, cpuSerial, List.of(), List.of(), List.of());
+            return;
+        }
 
         Set<AEKey> wantedKeys = new HashSet<>(keys);
         Set<AEKey> foundSet = new HashSet<>();
@@ -103,16 +130,17 @@ public final class PatternSourceLookupHelper {
                     foundTypes.add(typeId);
                 }
             }
-            if (foundKeys.size() >= keys.size()) break;
+            if (foundKeys.size() >= wantedKeys.size()) break;
         }
 
-        if (foundKeys.isEmpty()) {
-            LOG.debug("[PatternSource] no match found");
-            return;
-        }
         long totalElapsed = System.nanoTime() - queryStart;
         LOG.debug("[PatternSource] done totalMs={} replied={}", totalElapsed / 1_000_000.0, foundKeys.size());
+        reply(player, requestId, containerId, cpuSerial, foundKeys, foundPositions, foundTypes);
+    }
+
+    private static void reply(ServerPlayer player, long requestId, int containerId, int cpuSerial,
+                              List<AEKey> foundKeys, List<BlockPos> foundPositions, List<String> foundTypes) {
         ShanhaiNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
-                new PatternSourceResponsePacket(foundKeys, foundPositions, foundTypes));
+                new PatternSourceResponsePacket(requestId, containerId, cpuSerial, foundKeys, foundPositions, foundTypes));
     }
 }

@@ -114,6 +114,50 @@ class OrbitalComputationTest {
     }
 
     @Test
+    void rereadAndShutdownClearTheLastSampleWithoutChangingTheLedger() {
+        var clock = new Clock();
+        var site = clock.site;
+        site.toggle(0);
+        assertTrue(site.offer(2));
+        assertTrue(site.offer(4));
+        clock.commission();
+        assertTrue(clock.tick());
+        for (int i = 0; site.getCompleted() == 0 && i < OrbitalComputation.BRANCHES; i++) clock.tick();
+        assertEquals(1, site.getCompleted());
+        assertEquals(1, site.getThroughput());
+        assertTrue(site.getLoad() > 0);
+        assertTrue(site.getExtracted() > 0);
+        assertTrue(site.getEnergized());
+
+        var ledger = site.save();
+        site.read(ledger);
+        assertEquals(ledger, site.save());
+        assertEquals(-1L, site.getStageSince());
+        assertEquals(-1L, site.getStartupSince());
+        assertNoSample(site);
+
+        clock.tick();
+        assertTrue(site.getComputing());
+        assertTrue(site.getEnergized());
+        int cursor = site.getCursor();
+        site.toggle(clock.now);
+        assertEquals(OrbitalComputation.State.SHUTDOWN, site.getState());
+        assertNoSample(site);
+        assertEquals(cursor, site.getCursor());
+        assertEquals(1, site.getCompleted());
+        assertEquals(1 << 4, site.getCaptureQueuedMask());
+    }
+
+    private static void assertNoSample(OrbitalComputation site) {
+        assertFalse(site.getComputing());
+        assertFalse(site.getEnergized());
+        assertEquals(0, site.getLoad());
+        assertEquals(0, site.getThroughput());
+        assertEquals(0, site.getExtracted());
+        assertEquals(0, site.getCaptureWorkingMask());
+    }
+
+    @Test
     void protectionLimitsWorkAndFeedBufferIsBounded() {
         var clock = new Clock();
         var site = clock.site;

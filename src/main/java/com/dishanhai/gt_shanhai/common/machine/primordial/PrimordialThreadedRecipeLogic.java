@@ -45,6 +45,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
     private static final ManagedFieldHolder THREAD_FIELDS =
             new ManagedFieldHolder(PrimordialThreadedRecipeLogic.class, MANAGED_FIELD_HOLDER);
     private static final Frame EMPTY_FRAME = new Frame();
+    private static final int OUTPUT_RETRY_TICKS = 5;
     private PrimordialThreadScheduler<Frame> threads = new PrimordialThreadScheduler<>();
     private boolean initialized;
     private boolean tickingThreads;
@@ -54,6 +55,10 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
     private long allowance;
     private long continuousTicks;
     private long completedThreadBatches;
+    private long outputWake;
+    private long lastHandlerChange;
+    private boolean handlerChangeObserved;
+    private int outputRetryPhase;
     private RecipeThreadPriority<GTRecipe> priority;
     private boolean priorityInputHandled;
     private long observedInputParallel;
@@ -492,8 +497,19 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
 
     @Override public void updateTickSubscription() {
         if (tickingThreads) return; // 本 tick 的狀態切換及扣料通知不能自我喚醒。
-        if (threads != null) threads.requestRetry();
+        if (threads != null) {
+            threads.requestRetry();
+            noteHandlerChange(getMachine().getOffsetTimer());
+        }
         super.updateTickSubscription();
+    }
+
+    final void noteHandlerChange(long now) {
+        // Shared GTCEu handler notifications do not identify the changed slot. React promptly after
+        // a quiet period; an AE bus notifying continuously cannot make every blocked batch poll again.
+        if (!handlerChangeObserved || now < lastHandlerChange || now - lastHandlerChange > 1L) outputWake++;
+        handlerChangeObserved = true;
+        lastHandlerChange = now;
     }
 
     @Override protected GTRecipe getGTRecipe() {
@@ -548,10 +564,11 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
 
     protected Component threadPauseReason() { return null; }
 
-    private boolean advanceFrame(Frame frame) {
+    private boolean advanceFrame(Frame frame, long now) {
         apply(frame);
         Component pause = threadPauseReason();
         if (pause != null) {
+            frame.outputRetryDelay = 0; // eligibility changed; retry promptly when the interlock releases
             setWaiting(pause);
             captureInto(frame);
             return false;
@@ -565,8 +582,30 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
         if (progress > before) continuousTicks += frame.batchCount;
         if (fuelTime > 0) fuelTime--;
         if (progress >= duration) {
+            if (frame.outputRetryDelay != 0 && frame.outputWake == outputWake && now >= frame.lastOutputCheck
+                    && now - frame.lastOutputCheck < frame.outputRetryDelay) {
+                captureInto(frame);
+                return false;
+            }
             if (!canFinishThreadBatch(lastRecipe)) {
-                setWaiting(Component.translatable("gt_shanhai.primordial.threads.waiting_output"));
+                if (throttleBlockedThreadOutput()) {
+                    // Even when many lanes finish together, spread their fallback probes over the window.
+                    int phaseNow = Math.floorMod(now, OUTPUT_RETRY_TICKS);
+                    if (frame.outputRetryDelay == 0) {
+                        frame.outputRetryPhase = phaseNow;
+                        if (threads.lanes().size() > 1) {
+                            frame.outputRetryPhase = (phaseNow + outputRetryPhase + 1) % OUTPUT_RETRY_TICKS;
+                            outputRetryPhase = (outputRetryPhase + 1) % OUTPUT_RETRY_TICKS;
+                        }
+                    }
+                    frame.outputRetryDelay = OUTPUT_RETRY_TICKS
+                            - Math.floorMod(phaseNow - frame.outputRetryPhase, OUTPUT_RETRY_TICKS);
+                    frame.lastOutputCheck = now;
+                    frame.outputWake = outputWake;
+                }
+                if (!isOutputWait(access().shanhai$threadWaitingReason())) {
+                    setWaiting(Component.translatable("gt_shanhai.primordial.threads.waiting_output"));
+                }
             } else {
                 setNativeDrain(false);
                 try { onRecipeFinish(); }
@@ -624,7 +663,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
                     tracksActualParallel(), independentPools,
                     new PrimordialThreadScheduler.Runner<>() {
                         public boolean advance(Frame frame) {
-                            return advanceFrame(frame);
+                            return advanceFrame(frame, now);
                         }
 
                         @Override public long reservation(Frame frame, long share) {
@@ -726,6 +765,9 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
         return RecipeRunnerHelper.matchRecipeOutput(machine, recipe);
     }
 
+    /** The molecular assembler's return protocol does not simulate stock hatch insertion. */
+    protected boolean throttleBlockedThreadOutput() { return true; }
+
     private boolean nativeDrainRequested() {
         return machine instanceof ISuspendableMachine suspendable
                 ? suspendable.gtlcore$isSuspendAfterFinish() : drainRequested;
@@ -740,6 +782,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
         setNativeDrain(false);
         if (threads != null) {
             importLegacyBatch();
+            if (enabled && !threads.isEnabled()) outputWake++;
             threads.setEnabled(enabled);
             threads.requestSearch();
         }
@@ -748,6 +791,7 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
 
     @Override public void inValid() {
         importLegacyBatch();
+        outputWake++;
         Status previous = getStatus();
         for (var lane : displayLanes()) { apply(lane.task()); super.inValid(); }
         project(previous);
@@ -834,6 +878,9 @@ public abstract class PrimordialThreadedRecipeLogic extends SelectableRecipeType
         long inputParallel;
         Map<Identity, Long> sourceReservations;
         int progress, duration, fuel, maxFuel;
+        // Runtime-only: a restored paid frame may check output immediately without another energy/input transaction.
+        int outputRetryDelay, outputRetryPhase;
+        long lastOutputCheck, outputWake;
         long continuous;
         Status status = Status.IDLE;
         boolean active, dirty, pendingSetup;

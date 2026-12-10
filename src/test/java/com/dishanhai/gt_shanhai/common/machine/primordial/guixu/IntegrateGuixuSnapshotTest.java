@@ -6,6 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.math.BigInteger;
 import com.dishanhai.gt_shanhai.common.machine.primordial.module.matter.PrimordialSupercriticalMatterGenerationCore;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import sun.misc.Unsafe;
 import com.gregtechceu.gtceu.api.capability.IEnergyContainer;
 import java.lang.reflect.Proxy;
@@ -145,6 +147,34 @@ class IntegrateGuixuSnapshotTest {
         assertEquals(Integer.MAX_VALUE, module.getHostOutputMultiplier());
         host.formed = false;
         assertEquals(1, module.getHostOutputMultiplier());
+    }
+
+    @Test void cachedSlotGeometryFollowsBothHostRotationAndRelocation() throws Exception {
+        var field = Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        var host = (SlotsHost) ((Unsafe) field.get(null)).allocateInstance(SlotsHost.class);
+        host.origin = new BlockPos(-27, 86, 93);
+        host.facing = Direction.SOUTH;
+        BlockPos[] original = host.getModuleScanPositions();
+        assertArrayEquals(GuixuHostGeometry.slotPositions(host.origin, host.facing), original);
+        original[0] = BlockPos.ZERO;
+        assertNotEquals(BlockPos.ZERO, host.getModuleScanPositions()[0], "external callers must not mutate cache");
+
+        host.facing = Direction.WEST;
+        BlockPos[] rotated = host.getModuleScanPositions();
+        assertArrayEquals(GuixuHostGeometry.slotPositions(host.origin, host.facing), rotated);
+        assertFalse(java.util.Arrays.equals(original, rotated));
+
+        host.origin = host.origin.offset(400, -23, -310);
+        assertArrayEquals(GuixuHostGeometry.slotPositions(host.origin, host.facing), host.getModuleScanPositions());
+    }
+
+    private static final class SlotsHost extends GuixuVisionCoreMachine {
+        BlockPos origin;
+        Direction facing;
+        SlotsHost() { super(null); }
+        @Override public BlockPos getPos() { return origin; }
+        @Override public Direction getFrontFacing() { return facing; }
     }
 
     private static final class BonusHost extends GuixuVisionCoreMachine {

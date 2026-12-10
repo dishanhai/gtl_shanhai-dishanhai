@@ -22,9 +22,31 @@ def compileChaos = tasks.register('compileChaosStructures', Exec) {
     }
 }
 
+// Both authored Rift versions enter the same GTBSS compiler; the mod ships only their BIN.
+def riftIds = ['chaos_orbital_rift', 'chaos_orbital_rift_sealed']
+def riftSources = riftIds.collect { chaosSource.file("rift/${it}.json.gz") }
+def riftInputs = layout.buildDirectory.dir('chaos-structure/rift-source')
+def stageRift = tasks.register('stageRiftStructure') {
+    inputs.files(riftSources).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(riftInputs)
+    doLast {
+        def dir = riftInputs.get().asFile
+        dir.mkdirs()
+        riftSources.each { source ->
+            def target = new File(dir, source.asFile.name - '.gz')
+            source.asFile.withInputStream { compressed ->
+                new java.util.zip.GZIPInputStream(compressed).withCloseable { input ->
+                    target.withOutputStream { output -> input.transferTo(output) }
+                }
+            }
+        }
+    }
+}
+
 tasks.named('stageGTStructureSources', Sync) {
-    dependsOn compileChaos
+    dependsOn compileChaos, stageRift
     from(chaosGTBSS) { include 'assets/gt_shanhai/multiblock/chaos_orbital.json' }
+    from(riftInputs) { into 'assets/gt_shanhai/multiblock' }
 }
 
 def chaosPackedResources = layout.buildDirectory.dir('chaos-structure/packed-resources')
@@ -44,6 +66,7 @@ def packChaos = tasks.register('packChaosRuntime', Exec) {
 tasks.named('processResources') {
     dependsOn packChaos
     from(chaosResources) { include '**/orbital-anchors.tsv' }
+    from(chaosSource.file('rift/orbital-rift-anchors.tsv')) { into 'assets/gt_shanhai/chaos' }
     from(chaosPackedResources)
 }
 

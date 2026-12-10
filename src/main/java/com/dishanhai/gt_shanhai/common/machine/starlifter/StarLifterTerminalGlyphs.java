@@ -9,7 +9,7 @@ import org.joml.Matrix4f;
 import java.util.HashMap;
 import java.util.Map;
 
-final class StarLifterTerminalGlyphs {
+public final class StarLifterTerminalGlyphs {
     private static final Map<String, RecipeButtonSvgMesh.IconMesh> ICONS = new HashMap<>();
 
     private StarLifterTerminalGlyphs() {}
@@ -23,8 +23,12 @@ final class StarLifterTerminalGlyphs {
     }
 
     static void draw(GuiGraphics graphics, String name, int x, int y, int width, int height, int color, float angle) {
-        var mesh = ICONS.computeIfAbsent(name, icon -> RecipeButtonSvgMesh.loadResource(
-                "/assets/gt_shanhai/textures/gui/star_lifter/" + icon + ".svg"));
+        drawResource(graphics, "/assets/gt_shanhai/textures/gui/star_lifter/" + name + ".svg", x, y, width, height, color, angle);
+    }
+
+    /** Batch immutable bundled engineering glyphs through the same tessellator in both terminals. */
+    public static void drawResource(GuiGraphics graphics, String path, int x, int y, int width, int height, int color, float angle) {
+        var mesh = ICONS.computeIfAbsent(path, RecipeButtonSvgMesh::loadResource);
         var matrix = new Matrix4f(graphics.pose().last().pose()).translate(x, y, 0)
                 .scale((float) width / RecipeButtonSvgMesh.VIEW_SIZE, (float) height / RecipeButtonSvgMesh.VIEW_SIZE, 1);
         if (angle != 0) {

@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport;
+
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry.Point;
@@ -165,7 +167,7 @@ public final class StarLifterTerminalPreview {
         StellarRadiusController.Snapshot radius;
         double lastMeterTick = Double.NaN;
         float stellarSize = 1;
-        boolean bloom = true;
+        boolean bloom = true, certifiedRings;
         int requestedSamples, lastWidth, lastHeight;
         Allocation workbenchRequest;
 
@@ -249,6 +251,18 @@ public final class StarLifterTerminalPreview {
         return Mth.lerp(stellar, Envelope.RADIUS / .89f, .65f) / Math.min(1, aspect);
     }
 
+    /** Fit the real photosphere from the previous frame; do not resample the surface or undo the user's size setting. */
+    public static float studyZoom(float aspect, int workWidth, int workHeight, int canvasHeight) {
+        if (FULLSCREEN.radius == null || FULLSCREEN.stellarSize <= 0 || canvasHeight <= 0) return 2.35f;
+        float radius = FULLSCREEN.radius.photosphereRadius() / FULLSCREEN.stellarSize;
+        return fitStudy(fitSpan(aspect, 0), radius, workWidth, workHeight, canvasHeight);
+    }
+
+    static float fitStudy(float span, float radius, int workWidth, int workHeight, int canvasHeight) {
+        return radius > 0 && canvasHeight > 0 ? Mth.clamp(span * Math.min(.55f * workWidth, .67f * workHeight) /
+                (radius * canvasHeight), 1.4f, 5.2f) : 2.35f;
+    }
+
     static void register(RegisterShadersEvent event) {
         composite = null;
         observation = null;
@@ -290,8 +304,14 @@ public final class StarLifterTerminalPreview {
 
     public static void drawWorkbench(GuiGraphics graphics, int width, int height, View view, Vec3 fault,
                                      float mx, float my, int budget, float stellarSize, boolean bloom) {
+        drawWorkbench(graphics, width, height, view, fault, mx, my, budget, stellarSize, bloom, view.installation() != null);
+    }
+
+    public static void drawWorkbench(GuiGraphics graphics, int width, int height, View view, Vec3 fault,
+                                     float mx, float my, int budget, float stellarSize, boolean bloom,
+                                     boolean certifiedRings) {
         draw(graphics, 0, 0, width, height, view, fault, mx, my, FULLSCREEN,
-                width, height, width, height, budget, stellarSize, bloom);
+                width, height, width, height, budget, stellarSize, bloom, certifiedRings);
     }
 
     public static void drawWorkbenchDiagnostics(GuiGraphics graphics, int x, int y, int width, int height) {
@@ -308,26 +328,26 @@ public final class StarLifterTerminalPreview {
                 -1, false, .24f, 0, StarLifterMotion.MINIMAL, state, still ? 0 : state.ringTicks(tick), visualTick,
                 span, 1, .23f, 1, 0, 0, 1, 0, 0);
         draw(graphics, 0, 0, width, height, view, null, -1, -1, ARCHIVE,
-                width, height, width, height, 480_000, 1, false);
+                width, height, width, height, 480_000, 1, false, false);
     }
 
     private static void draw(GuiGraphics graphics, float x, float y, float w, float h, View view, Vec3 fault,
                              float mx, float my, Storage storage, float reserveWidth, float reserveHeight,
                              float qualityWidth, float qualityHeight) {
         draw(graphics, x, y, w, h, view, fault, mx, my, storage, reserveWidth, reserveHeight,
-                qualityWidth, qualityHeight, 0, 1, true);
+                qualityWidth, qualityHeight, 0, 1, true, false);
     }
 
     private static void draw(GuiGraphics graphics, float x, float y, float w, float h, View view, Vec3 fault,
                              float mx, float my, Storage storage, float reserveWidth, float reserveHeight,
-                             float qualityWidth, float qualityHeight, int budget, float stellarSize, boolean bloom) {
+                             float qualityWidth, float qualityHeight, int budget, float stellarSize, boolean bloom, boolean certifiedRings) {
         graphics.flush();
         var minecraft = Minecraft.getInstance();
         var window = minecraft.getWindow();
         boolean workbench = storage == FULLSCREEN && budget > 0;
         if (workbench) glGetIntegerv(GL_VIEWPORT, WORKBENCH_VIEWPORT);
-        double densityX = (double) (workbench ? WORKBENCH_VIEWPORT[2] : window.getWidth()) / window.getGuiScaledWidth();
-        double densityY = (double) (workbench ? WORKBENCH_VIEWPORT[3] : window.getHeight()) / window.getGuiScaledHeight();
+        double densityX = TerminalViewport.pixelsPerGuiUnit(workbench ? WORKBENCH_VIEWPORT[2] : window.getWidth(), window.getGuiScaledWidth());
+        double densityY = TerminalViewport.pixelsPerGuiUnit(workbench ? WORKBENCH_VIEWPORT[3] : window.getHeight(), window.getGuiScaledHeight());
         if (textureLimit == 0) {
             textureLimit = glGetInteger(GL_MAX_TEXTURE_SIZE);
             sampleLimit = glGetInteger(GL_MAX_SAMPLES);
@@ -386,14 +406,15 @@ public final class StarLifterTerminalPreview {
         try (var profile = profile("HitTest")) {
             hit = pick(view, mx, my, photosphere);
         }
-        if (radiusChanged || hit != hovered || allocate || workbenchAllocated || activeWidth != desiredWidth || activeHeight != desiredHeight) {
+        if (radiusChanged || certifiedRings != storage.certifiedRings || hit != hovered || allocate || workbenchAllocated || activeWidth != desiredWidth || activeHeight != desiredHeight) {
             hovered = hit;
             try (var profile = StarLifterProfile.begin("UIPreview", true)) {
                 if (rawRadius == null) rawRadius = radiusScene.sample(view, overrides).withDisplayScale(stellarSize);
                 storage.stellarSize = stellarSize;
                 storage.bloom = bloom;
+                storage.certifiedRings = certifiedRings;
                 render(view, storage, profile, rawRadius, desiredWidth, desiredHeight,
-                        allocate ? storageWidth : 0, storageHeight, desiredSamples, workbenchAllocated);
+                        allocate ? storageWidth : 0, storageHeight, desiredSamples, workbenchAllocated, workbench);
             }
             presented = storage;
             rendered = view;
@@ -613,10 +634,53 @@ public final class StarLifterTerminalPreview {
         }
     }
 
+    /** The view that was actually presented, never the ordinary terminal's previous camera. */
+    public static View workbenchView() { return presented == FULLSCREEN ? rendered : null; }
+
+    /** A bounded world-anchored label: prefer the previous visible mesh point; try two spread alternatives.
+     * The caller owns cursors per terminal. An occluded point is discarded, never drawn through geometry. */
+    public static Vector3f workbenchRingAnchor(int ring, int[] cursors) {
+        if (workbenchView() == null || rendered.starOnly() || ring < 0 || ring >= cursors.length ||
+                rendered.isolate() && ring != rendered.ring()) return null;
+        var part = new GuidePart(ring, StarLifterGeometry.Surface.BEAM);
+        var anchors = StarLifterRingPicking.anchors(ring, part.surface());
+        if (anchors.isEmpty()) return null;
+        var orientation = StarLifterGeometry.RINGS.get(ring).orientation(rendered.ringTicks());
+        var heading = new Quaternionf().rotateY((float) Math.toRadians(rendered.heading()));
+        var center = rendered.ringCenter(ring, new Vector3f());
+        for (int attempt = 0; attempt < 3; attempt++) {
+            int index = Math.floorMod(cursors[ring], anchors.size());
+            var world = heading.transform(orientation.transform(new Vector3f(anchors.get(index))).add(center));
+            var projected = PROJECTION.transformProject(CAMERA.transformPosition(new Vector3f(world)));
+            float x = (projected.x + 1) * .5f, y = (1 - projected.y) * .5f;
+            if (inside(x, y) && Math.abs(projected.z) < 1) {
+                var origin = rayPoint(x,y,-1);
+                var hit = hit(rendered, x, y, presented.radius.photosphereRadius());
+                if (hit != null && hit.ring() == ring && hit.surface() == part.surface()
+                        && Math.abs(hit.distance() - origin.distance(world)) < .012f) return projected.set(x,y,projected.z);
+            }
+            cursors[ring] = (index + Math.max(1, anchors.size() / 7) + 1) % anchors.size();
+        }
+        return null;
+    }
+
     public static Vector3f workbenchStellarCenter() {
         if (presented != FULLSCREEN || rendered == null) return null;
         var point = PROJECTION.transformProject(CAMERA.transformPosition(new Vector3f()));
         return point.set((point.x + 1) * .5f, (1 - point.y) * .5f, point.z);
+    }
+
+    /** Upper-right rectangle corner of the projected photosphere in normalized GUI coordinates.
+     * Independent horizontal and vertical extents, not a fictitious point on its surface. */
+    public static Vector3f workbenchStellarUpperRight() {
+        if (workbenchView() == null || FULLSCREEN.radius == null) return null;
+        var p = CAMERA.transformPosition(new Vector3f());
+        float r = FULLSCREEN.radius.photosphereRadius();
+        // Include perspective expansion of a spherical silhouette at close range.
+        float d = -p.z;
+        if (rendered.perspective() && d > r) r *= 1f / (float) Math.sqrt(1f - (r * r) / (d * d));
+        PROJECTION.transformProject(p.add(r, r, 0));
+        return p.set((p.x + 1) * .5f, (1 - p.y) * .5f, p.z);
     }
 
     /** Project baked mesh positions and retain a position only when its surface is the nearest ray hit. */
@@ -659,7 +723,7 @@ public final class StarLifterTerminalPreview {
 
     private static void render(View view, Storage storage, StarLifterProfile profile,
                                StellarRadiusController.Snapshot radius,
-                               int width, int height, int allocateWidth, int allocateHeight, int desiredSamples, boolean workbenchAllocated) {
+                               int width, int height, int allocateWidth, int allocateHeight, int desiredSamples, boolean workbenchAllocated, boolean workbench) {
         int read = glGetInteger(GL_READ_FRAMEBUFFER_BINDING), draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
         int[] viewport = new int[4];
         glGetIntegerv(GL_VIEWPORT, viewport);
@@ -731,7 +795,7 @@ public final class StarLifterTerminalPreview {
             storage.radius = activity.radius();
             try (var linear = storage.hdr == null ? null : StellarHdr.beginLinear()) {
                 StarLifterRenderer.drawTerminal(CAMERA, PROJECTION, view, hovered, quality, fixed, profile,
-                        activity, observation, samples);
+                        activity, observation, samples, workbench && storage.certifiedRings);
             }
             RenderSystem.disableScissor();
             RenderSystem.colorMask(true, true, true, true);

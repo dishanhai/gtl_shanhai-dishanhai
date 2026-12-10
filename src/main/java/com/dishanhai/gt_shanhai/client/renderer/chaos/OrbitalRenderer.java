@@ -25,6 +25,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.event.level.LevelEvent;
@@ -55,11 +56,17 @@ public final class OrbitalRenderer {
     private OrbitalRenderer() {}
 
     @SubscribeEvent
+    public static void kineticAssets(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener(OrbitalKineticRenderer.RELOAD);
+    }
+
+    @SubscribeEvent
     public static void shaders(RegisterShadersEvent event) {
         SITES.values().forEach(Site::close);
         releaseSharedResources();
         lightShader = null;
         OrbitalRingMesh.shader(null);
+        OrbitalCoreHologram.register(event);
         Util.backgroundExecutor().execute(OrbitalInstallationEffects::prepare);
         try (var ignored = StarLifterProfile.begin("Chaos.ResourceInitialization", false)) {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
@@ -155,6 +162,8 @@ public final class OrbitalRenderer {
             RenderState restore = null;
             var visible = new ArrayList<VisibleSite>(receipts.size());
             int detailSites = 0;
+            boolean kinetic = OrbitalClientConfig.kinetic();
+            if (kinetic) OrbitalKineticRenderer.beginFrame();
             try {
                 for (VisualState receipt : receipts) {
                     if (!receipt.formed() && !receipt.certifiedBefore()) continue;
@@ -192,7 +201,7 @@ public final class OrbitalRenderer {
                             && instance.state.get(CORE) > .001f && instance.universe != null && instance.universe.catalogueReady();
                     if (wantsDetail) detailSites++;
                     visible.add(new VisibleSite(instance, camera, receipt, pocketLod, wantsDetail));
-                    if (OrbitalClientConfig.kinetic()) {
+                    if (kinetic) {
                         instance.kinetic = OrbitalKineticRenderer.prepare(instance.kinetic, camera, receipt, tick, reduced, budget);
                         OrbitalKineticRenderer.draw(instance.kinetic, instance.pose, false, daylight, mechanicalView);
                     } else instance.kinetic = null;
@@ -237,10 +246,19 @@ public final class OrbitalRenderer {
                         }
                         if (shader != null) OrbitalInstallationEffects.draw(POSE, shader, instance,
                                 camera.withFloor(budget.flowDetail()), receipt, time, budget);
-                        if (OrbitalClientConfig.kinetic()) OrbitalKineticRenderer.draw(instance.kinetic, POSE, true, daylight);
+                        if (kinetic) OrbitalKineticRenderer.draw(instance.kinetic, POSE, true, daylight);
                     }
                 }
                 if (hdr) OrbitalHdr.composite(game.getMainRenderTarget(), bloom);
+                // The local documentary projection is always LDR, with the world's ordinary depth.
+                if (configured && trustedDepth && !debug && OrbitalClientConfig.coreHologram()) {
+                    restore.apply();
+                    // The shader state cache can retain this material between draws; establish the LDR blend explicitly.
+                    RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                            GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
+                    for (var entry : visible) OrbitalCoreHologram.draw(game.level, entry.site(), entry.view(),
+                            entry.receipt(), reduced, budget.geometryDetail() >= 3);
+                }
                 frameDrawn = configured;
             } finally {
                 if (!trustedDepth && configured) OrbitalUniverse.endFinalDepth();
@@ -319,6 +337,7 @@ public final class OrbitalRenderer {
         OrbitalUniverse.clearShared();
         OrbitalRingMesh.close();
         OrbitalKineticRenderer.close();
+        OrbitalCoreHologram.close();
     }
 
     private record VisibleSite(Site site, View view, VisualState receipt, int pocketLod, boolean wantsDetail) {}
@@ -327,6 +346,7 @@ public final class OrbitalRenderer {
         final long seed;
         final Vec3 origin;
         final OrbitalEffectState state = new OrbitalEffectState();
+        final OrbitalCoreHologram.Fixture coreHologram = new OrbitalCoreHologram.Fixture();
         final IdentityHashMap<AABB, AABB> worldBounds = new IdentityHashMap<>();
         OrbitalUniverse universe;
         final Matrix4f pose = new Matrix4f();

@@ -125,3 +125,21 @@ pub extern "system" fn Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureN
         }
     }
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_chaosSkyPlanNative(
+    env: JNIEnv,
+    _class: JClass,
+    universe: jlong,
+    origin: jlong,
+    dimension_hash: jlong,
+    epoch: jlong,
+    first: jlong,
+) -> jni::sys::jintArray {
+    catch_unwind(AssertUnwindSafe(|| {
+        let words=super::chaos_sky::plan(universe as u64,origin as u64,dimension_hash as u64,epoch,first)?;
+        let output=env.new_int_array(words.len() as jint).ok()?;
+        env.set_int_array_region(&output,0,&words).ok()?;
+        Some(output.into_raw())
+    })).ok().flatten().unwrap_or(ptr::null_mut())
+}

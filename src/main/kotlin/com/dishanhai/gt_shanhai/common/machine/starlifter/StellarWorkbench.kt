@@ -1,9 +1,12 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalFeedback
 import com.dishanhai.gt_shanhai.client.branding.BrandClient
 import com.dishanhai.gt_shanhai.api.easteregg.EasterEggFormat.Event
 import com.dishanhai.gt_shanhai.client.personnel.PersonnelTraining
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalPreview
+import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass.Material
 import com.dishanhai.gt_shanhai.common.branding.BrandRegistry
@@ -17,9 +20,9 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresent
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.INK
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.MUTED
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.RULE
-import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.SPACE
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.VIOLET
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTerminalPresentation.WARNING
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalActionStyle
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig
 import com.dishanhai.gt_shanhai.config.CultureDisplayConfig
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterVisual
@@ -39,6 +42,8 @@ import com.dishanhai.sh_better_ui.kernel.api.layout.SplitActionRow
 import com.gregtechceu.gtceu.api.recipe.RecipeHelper
 import com.lowdragmc.lowdraglib.gui.modular.ModularUIGuiContainer
 import net.minecraft.Util
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.EditBox
@@ -61,6 +66,7 @@ internal class StellarWorkbench(
         OVERVIEW("overview"), STAR("star"), EXTRACTION("extraction"), LINK("link"),
         DIAGNOSTIC("diagnostic"), POWER("power"), RENDER("render"), NETWORK("network");
         val label get() = work("page.$icon")
+        val measuredNames = WorkbenchMode.entries.map { "StellarWorkbench/$name/${it.name}" }
     }
 
     private data class Button(val id: String, val area: WorkbenchArea, val action: (() -> Unit)?,
@@ -69,9 +75,11 @@ internal class StellarWorkbench(
     private data class Confirmation(val title: Component, val details: List<Component>, val accept: Component,
                                     val origin: String?, val action: () -> Unit, val captureSupply: Boolean = false)
 
+    private val letters = TerminalTypography()
     private val client = Minecraft.getInstance()
     private val font get() = client.font
     private val sync = terminal.workbenchSync()
+    private val engineering = StellarEngineeringInspection(sync)
     private val personality = terminal.workbenchPersonality()
     private val scene = StellarWorkbenchScene(terminal)
     private val controlMotion = StellarResearchControls()
@@ -86,7 +94,7 @@ internal class StellarWorkbench(
     private val inspectorMotion = motion().animation(Spring.PANEL, 0f)
     private val inspectorReveal = motion().animation(Spring.PANEL, 1f)
     private val selection = motion().animation(Spring.PANEL, 0f)
-    private val pageFade = motion().animation(Spring.HOVER, 1f)
+    private val feedbackMotion = TerminalFeedback()
     private val modalReveal = motion().animation(Spring.HOVER, 1f)
     private val guideOpacity = motion().animation(Spring.HOVER, 0f)
     private var enteredAt = -1L
@@ -112,9 +120,6 @@ internal class StellarWorkbench(
         setResponder { pageScroll[Page.RENDER.ordinal] = 0 }
     }
     private val activeSearch get() = if (page == Page.RENDER) settingsSearch else search
-    private val wrapCache = object : LinkedHashMap<Pair<Component, Int>, List<net.minecraft.util.FormattedCharSequence>>(128, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Component, Int>, List<net.minecraft.util.FormattedCharSequence>>?) = size > 256
-    }
     private var page = Page.OVERVIEW
     private var mode = WorkbenchMode.current()
     private var beforeImmersion = WorkbenchMode.STANDARD
@@ -124,6 +129,15 @@ internal class StellarWorkbench(
         navigation == WorkbenchNavigation.AUTO && mode == WorkbenchMode.PROFESSIONAL
     private var preferredInspectorWidth = ShanhaiUiClientConfig.workbenchInspectorWidth()
     private var layout = StellarWorkbenchLayout.measure(owner.width, owner.height, false, false, 0)
+    private var measuredNoticeLayout: StellarWorkbenchLayout? = null
+    private var ordinaryLayout = layout
+    private var nativeNoticeSize = 0
+    private var nativeNotice: WorkbenchArea? = null
+    private var reservedNoticeLayout: StellarWorkbenchLayout? = null
+    private var nextNoticeArea: WorkbenchArea? = null
+    var cultureNoticeArea: WorkbenchArea? = null
+        private set
+    fun mayShowCultureNotice() = nextNoticeArea != null && confirmation == null && !focusMode && !openDrawer && !drawerInspectorOpen
     private var viewport: WorkbenchArea? = null
     private var tooltip: List<Component> = emptyList()
     private var pressed: String? = null
@@ -165,6 +179,11 @@ internal class StellarWorkbench(
     private var inspectorContent = 0
     private var selectedRing = -1
     private var isolatedRing = false
+    private var hudLayer = 0
+    private var hudOpacity = 100
+    private val hudAnchors = IntArray(4)
+    private var previousAtlas: StarLifterMaterialState? = null
+    private val materialStats = Array(4) { IntArray(3) }
     private var compareStandard = false
     private var locateFault = false
     private var locatedFaultPosition = 0L
@@ -183,7 +202,11 @@ internal class StellarWorkbench(
     private var lastWorkFeedback = 0
     private var visualSource: net.minecraft.nbt.CompoundTag? = null
     private var visual = StarLifterVisualState.IDLE
+    private var showStellarShell = false
     private var reason: Component? = null
+    private var reasons = emptyList<Component>()
+    private var reasonEvolution: net.minecraft.nbt.CompoundTag? = null
+    private var reasonReserve: net.minecraft.nbt.CompoundTag? = null
     private val volumeSlider = UiSlider(Bounds(0, 0, 50, 18), 0, 100, 5, 75, UiPreferences.configured(),
         { Component.translatable("gt_shanhai.engineering.sound.volume", it) }, { }).apply {
         setOnCommit({
@@ -210,6 +233,7 @@ internal class StellarWorkbench(
                                    val inspector: Int, val showInspector: Boolean, val drawer: Boolean,
                                    val inventory: Int, val overlay: Boolean, val focus: Boolean, val minimum: Int,
                                    val dock: Int)
+    private var terminalMetrics=TerminalViewport(owner.width,owner.height)
     private var measured: LayoutInput? = null
     private var navTarget = -1
     private var inspectorTarget = -1
@@ -226,7 +250,13 @@ internal class StellarWorkbench(
 
     private fun updateLayout(actions: List<Shortcut>) {
         val extent = drawer.sample(now, reduced).roundToInt().coerceAtLeast(0)
-        val labels = !compact && owner.width >= 525
+        if (!terminalMetrics.matches(owner.width,owner.height)) {
+            terminalMetrics=TerminalViewport(owner.width,owner.height)
+            cancelPress()
+            splitDrag=null
+            resizeStart=null
+        }
+        val labels = !compact && terminalMetrics.width() >= 525
         val nextNavWidth = if (labels) (Page.entries.take(Page.NETWORK.ordinal).maxOf { font.width(it.label) } + 29)
             .coerceIn(94, 155) else 28
         val nextInspectorWidth = preferredInspectorWidth.takeIf { it > 0 } ?: (owner.width / 4).coerceIn(132, 244)
@@ -247,7 +277,7 @@ internal class StellarWorkbench(
         val dockWidth = 8 + actions.sumOf { dockButtonWidth(it) }
         val overlay = page !in listOf(Page.EXTRACTION, Page.LINK, Page.NETWORK) ||
             owner.height < frame.inventoryHeight() + 162
-        val input = LayoutInput(owner.width, owner.height, labels && navMotion.sample(now, reduced) >= 82,
+        val input = LayoutInput(terminalMetrics.width(), terminalMetrics.height(), labels && navMotion.sample(now, reduced) >= 82,
             navMotion.sample(now, reduced).roundToInt(), inspectorMotion.sample(now, reduced).roundToInt(),
             showInspector, drawerInspectorOpen, extent, overlay, focusMode, minimum, dockWidth)
         if (input != measured || inspectorReveal.running()) {
@@ -257,7 +287,7 @@ internal class StellarWorkbench(
             val desired = !input.focus && input.showInspector && (!docked.inspectorDrawer || input.drawer)
             if (desired != inspectorRequested) {
                 if (measured == null || input.focus || docked.inspectorDrawer) inspectorReveal.snapTo(if (desired) 1f else 0f)
-                else inspectorReveal.animateTo(if (desired) 1f else 0f, now)
+                else TerminalFeedback.drawer(inspectorReveal, desired, now, reduced)
                 if (desired) inspectorOpenedAt = now + if (measured == null) 135 else 0
                 inspectorRequested = desired
             }
@@ -267,8 +297,6 @@ internal class StellarWorkbench(
             }
             measured = input
         }
-        val inventoryVisible = confirmation == null && !dockedDrawerVisible() && (openDrawer || drawer.running())
-        frame.layoutWorkbenchInventory(layout.inventory, inventoryVisible, openDrawer)
     }
 
     private fun measure(input: LayoutInput, inspect: Boolean, reveal: Float = 1f) = StellarWorkbenchLayout.measure(input.width, input.height,
@@ -279,6 +307,18 @@ internal class StellarWorkbench(
     private fun dockedDrawerVisible() = layout.inspectorDrawer && layout.inspector != null
 
     fun draw(g: GuiGraphics, mouseX: Int, mouseY: Int, partial: Float) {
+        if (!StarLifterProfile.enterTerminal(this)) {
+            drawWorkbench(g, mouseX, mouseY, partial)
+            return
+        }
+        try {
+            StarLifterTerminalPreview.profile("ShellCPU").use { drawWorkbench(g, mouseX, mouseY, partial) }
+        } finally {
+            StarLifterProfile.exitTerminal()
+        }
+    }
+
+    private fun drawWorkbench(g: GuiGraphics, mouseX: Int, mouseY: Int, partial: Float) {
         now = motion().nowMs()
         if (enteredAt < 0L) enteredAt = now
         controlMotion.begin(now, 1, reduced, 1f)
@@ -293,14 +333,38 @@ internal class StellarWorkbench(
         deviceArea = null
         sliders.values.forEach { it.visible = false }
         val status = sync.group("status")
-        if (status !== visualSource) {
-            visualSource = status
-            visual = StarLifterVisualState.load(status)
-            reason = terminal.workbenchReason()
+        val evolutionState = sync.group("evolution")
+        val reserveState = sync.group("reserve")
+        if (status !== visualSource || evolutionState !== reasonEvolution || reserveState !== reasonReserve) {
+            if (status !== visualSource) visual = StarLifterVisualState.load(status)
+            visualSource = status; reasonEvolution = evolutionState; reasonReserve = reserveState
+            reasons = terminal.workbenchReasons()
+            reason = StarLifterTerminalView.joinWorkbenchReasons(reasons)
         }
         val tick = (client.level?.gameTime ?: 0L) + partial.toDouble()
         val dock = dockActions()
-        StarLifterTerminalPreview.profile("WorkbenchLayout").use { updateLayout(dock) }
+        StarLifterTerminalPreview.profile("WorkbenchLayout").use {
+            layout = ordinaryLayout
+            updateLayout(dock)
+            val footprint = StellarNativeNotice.size(client.toasts)
+            if (ordinaryLayout !== layout || measuredNoticeLayout == null || nativeNoticeSize != footprint) {
+                ordinaryLayout = layout
+                nativeNoticeSize = footprint
+                val width = (footprint ushr 8).coerceAtMost(owner.width)
+                nativeNotice = if (width == 0) null else WorkbenchArea(owner.width-width, 0, width, footprint and 255)
+                val safe = nativeNotice?.let(ordinaryLayout::excluding) ?: ordinaryLayout
+                measuredNoticeLayout = safe
+                nextNoticeArea = safe.cultureNotice(owner.width, font.lineHeight)?.takeUnless { nativeNotice?.overlaps(it) == true }
+                reservedNoticeLayout = nextNoticeArea?.let(safe::withCultureNotice)
+            }
+            layout = measuredNoticeLayout ?: ordinaryLayout
+            cultureNoticeArea = if (mayShowCultureNotice() &&
+                com.dishanhai.gt_shanhai.client.culture.CultureClient.hasVisibleNotice()) nextNoticeArea else null
+            if (cultureNoticeArea != null) reservedNoticeLayout?.let { layout = it }
+            val inventoryVisible = layout.inventory.height > 0 && confirmation == null && !dockedDrawerVisible() &&
+                (openDrawer || drawer.running())
+            frame.layoutWorkbenchInventory(layout.inventory, inventoryVisible, openDrawer)
+        }
         val structure = sync.group("structure")
         val observing = page == Page.OVERVIEW
         val diagnostic = page == Page.DIAGNOSTIC
@@ -326,16 +390,17 @@ internal class StellarWorkbench(
             if (observing || diagnostic && !compareStandard)
                 transparency.sample(now, reduced) * (if (diagnostic) .24f else 1f) else 0f,
             diagnostic && compareStandard,
-            if (diagnostic && locateFault && located(structure)) terminal.workbenchFault(structure) else null,
+            if (!focusMode && located(structure) && (diagnostic && locateFault || (diagnostic || observing) && hudLayer and 8 != 0))
+                terminal.workbenchFault(structure) else null,
             visual, status.getFloat("heading"), mode == WorkbenchMode.PROFESSIONAL, scenePointer, now - lastActivity,
-            confirmation == null && !dockedDrawerVisible())
+            confirmation == null && !dockedDrawerVisible(), showStellarShell)
         val modal = confirmation
         if (modal != null || dockedDrawerVisible()) {
             this.mouseX = -1
             this.mouseY = -1
         }
         val emblem = drawHeader(g, status, tick)
-        if (!focusMode) drawSweep(g, layout.header, now - enteredAt, 440, CYAN)
+        if (!focusMode) drawSweep(g, layout.header, now - enteredAt, 340, MUTED)
         drawNavigation(g)
         drawWorkspace(g, partial, tick)
         if (dockedDrawerVisible()) {
@@ -365,7 +430,9 @@ internal class StellarWorkbench(
         }
         val focusTarget = buttons.firstOrNull { it.id == focus && keyboardVisible(it, includeClipped = true) }
         if (focusTarget == null) changeFocus(null)
-        else if (focusVisible && keyboardVisible(focusTarget)) focusTarget.shape.outline(g, .5f, .85f, CYAN)
+        else if (focusVisible && keyboardVisible(focusTarget)) with(focusTarget.shape) {
+            TerminalActionStyle.focus(g, x(), y(), width(), height(), radius())
+        }
         if (pressed in sliders && !sliderAvailable(pressed)) cancelPress()
         val hovered = hit(mouseX.toDouble(), mouseY.toDouble())?.id
         if (hovered != hoveredControl) {
@@ -406,42 +473,65 @@ internal class StellarWorkbench(
 
     private fun drawHeader(g: GuiGraphics, status: net.minecraft.nbt.CompoundTag, tick: Double): WorkbenchArea {
         val area = layout.header
+        if (area.width < 116 || area.height < 24) return WorkbenchArea(0, 0, 0, 0)
         val controlWidth = if (focusMode) 2 * 22 else 4 * 22
         val controls = WorkbenchArea(area.right - controlWidth - 3, area.y + 4, controlWidth, 18)
         val state = terminal.fullObservationStatus()
         val ink = stateColor(status, tick)
+        val alarm = when {
+            !sync.ready() || !status.contains("formed") -> 0
+            !status.getBoolean("formed") -> 1
+            status.getBoolean("work") && reason != null -> 1
+            else -> 0
+        }
+        val alertInk = (180 * feedbackMotion.warningAccent(alarm, now, !animateAccents)).roundToInt()
         val emblem = WorkbenchArea(area.x + 6, area.y + 5, 17, 17)
         if (focusMode) {
             glass(g, controls.inset(-3), Material.CLEAR)
         } else {
             glass(g, area)
-            val wide = area.height == 37
+            val wide = area.height == 37 && area.width >= 430
             val statusWidth = if (wide) (area.width / 3).coerceIn(140, 310) else area.width - 12
             val statusBox = WorkbenchArea(if (wide) controls.x - statusWidth - 5 else area.x + 6,
-                if (wide) area.y + 3 else area.y + 27, statusWidth, 15)
+                if (wide) area.y + 3 else area.bottom - 19, statusWidth, 15)
             val titleX = area.x + 26
             val titleWidth = ((if (wide) statusBox.x else controls.x) - titleX - 5).coerceAtLeast(1)
-            line(g, work("title"), titleX, area.y + 5, titleWidth, INK)
-            line(g, terminal.workbenchDevice(), titleX, area.y + 16, titleWidth, MUTED)
-            deviceArea = WorkbenchArea(titleX, area.y + 16, minOf(titleWidth, font.width(terminal.workbenchDevice())), 9)
+            line(g, work("title"), titleX, area.y + 5, titleWidth, INK, Role.TITLE, 11)
+            val clock = sync.group("engineeringClock")
+            val device = if (clock.contains("pos", 4)) StellarEngineeringInspection.readout("star_id_chip",
+                terminal.workbenchDevice(), BlockPos.of(clock.getLong("pos")).toShortString()) else terminal.workbenchDevice()
+            if (wide || area.height >= 44) {
+                line(g, device, titleX, area.y + 16, titleWidth, MUTED)
+                deviceArea = WorkbenchArea(titleX, area.y + 16, minOf(titleWidth, font.width(device)), 9)
+            }
+            if (deviceArea?.contains(mouseX.toDouble(), mouseY.toDouble()) == true && clock.contains("pos",4))
+                tooltip = listOf(StellarEngineeringInspection.readout("site", clock.getString("dimension"),
+                    BlockPos.of(clock.getLong("pos")).toShortString()))
             val angle = if (!backgroundStill && status.getBoolean("work") && reason == null) (tick % 96 * .06545).toFloat() else 0f
-            button(g, "status", statusBox, state, "status_orbit", color = ink, iconAngle = angle, action = { select(Page.DIAGNOSTIC) })
+            val compact = if (sync.ready() && !status.getBoolean("work")) t("boot.log.summary.disabled") else state
+            val summary = if (reasons.isEmpty()) compact else StellarEngineeringInspection.readout("blocked_count", compact, reasons.size)
+            button(g, "status", statusBox, summary, "status_orbit", color = ink, iconAngle = angle,
+                detail = reason, action = { select(Page.DIAGNOSTIC) })
+            if (alertInk > 0) g.fill(statusBox.x + 3, statusBox.bottom - 2, statusBox.x + 13,
+                statusBox.bottom - 1, (alertInk shl 24) or (ink and 0xffffff))
             val evo = sync.group("evolution")
             val link = sync.group("link").getString("state")
             if (wide) {
                 line(g, work("brand"), titleX, area.y + 26, titleWidth, GOLD)
                 val available = statusBox.width - 4
-                val condition = reason
                 val resonance = link.takeUnless(String::isEmpty)?.let { t("link.$it") }
-                val conditionWidth = if (condition != null && resonance != null) available / 2 else available
-                condition?.let {
-                    val bounds = WorkbenchArea(statusBox.x + 2, area.y + 22, conditionWidth, 11)
-                    control("status.condition", bounds, it) { select(Page.DIAGNOSTIC) }
-                    line(g, it, bounds.x, bounds.y, bounds.width - 3, WARNING)
+                val readOnly = sync.ready() && !sync.controlsAllowed()
+                var next = statusBox.x + 2
+                if (readOnly) {
+                    // Access is information, not a disabled imitation of the power command.
+                    val text = work("receipt.read_only")
+                    val bounds = WorkbenchArea(next, area.y + 22, minOf(available, font.width(text) + 2), 11)
+                    line(g, text, bounds.x, bounds.y, bounds.width, MUTED)
+                    if (bounds.contains(mouseX.toDouble(), mouseY.toDouble())) tooltip = listOf(t("action.read_only"))
+                    next += bounds.width + 6
                 }
                 resonance?.let {
-                    val offset = if (condition != null) conditionWidth else 0
-                    val bounds = WorkbenchArea(statusBox.x + 2 + offset, area.y + 22, available - offset, 11)
+                    val bounds = WorkbenchArea(next, area.y + 22, (statusBox.right - next).coerceAtLeast(0), 11)
                     control("status.link", bounds, it) { select(Page.LINK) }
                     line(g, it, bounds.x, bounds.y, bounds.width - 3, VIOLET)
                 }
@@ -480,7 +570,6 @@ internal class StellarWorkbench(
         val area = layout.navigation
         if (area.height <= 0 || area.width <= 0) return
         glass(g, area)
-        drawSweep(g, area, now - enteredAt - 75, 330, CYAN)
         val step = NAV_STEP
         val top = area.y + NAV_HEADER
         navScroll = navScroll.coerceIn(0, (NAV_HEIGHT - area.height).coerceAtLeast(0))
@@ -534,32 +623,51 @@ internal class StellarWorkbench(
                 Page.NETWORK -> network(g, body)
             }
         }
-        val fade = ((1 - pageFade.sample(now, reduced)) * 65).roundToInt().coerceIn(0, 65)
-        if (fade > 0) fill(g, body, fade shl 24 or (SPACE and 0xffffff))
+        // Mark the page change without dimming the central star, controls or live readings.
+        val pageInk = (128 * feedbackMotion.pageAccent(now, !animateAccents)).roundToInt()
+        if (pageInk > 0) g.fill(body.x, body.y, minOf(body.right, body.x + 32), body.y + 1,
+            (pageInk shl 24) or (INK and 0xffffff))
     }
 
     private fun dockActions(): List<Shortcut> {
         val working = sync.group("status").getBoolean("work")
-        val power = Shortcut("power", if (working) "pause" else "play", workLabel(working)) { toggleWork(working) }
+        val offerConditions = workBlocker(sync.group("status")) != null
+        val conditions = Shortcut("conditions", "diagnostic", StellarEngineeringInspection.readout("inspect_conditions"), ::openConditions)
+        val primary = if (offerConditions) conditions else
+            Shortcut("power", if (working) "pause" else "play", workLabel(working)) { toggleWork(working) }
         val inventory = Shortcut("inventory", "inventory", work("inventory"), ::toggleInventory)
         val research = researchShortcut("research", "dock.research")
-        return if (focusMode) listOf(power, research, inventory) else listOf(
-            power, research,
-            Shortcut("recipe", "recipe", work("recipes")) { if (frame.checkInventoryIdle()) StarLifterTerminalView.openRecipes() },
-            Shortcut("diagnostic", "diagnostic", Page.DIAGNOSTIC.label) { select(Page.DIAGNOSTIC) },
-            Shortcut("archive", "archive", t("overview.events"), terminal::openEventLog),
-            Shortcut("workbench_panels", "workbench_panels", work("inspector"), ::toggleInspector),
-            inventory,
-        )
+        return if (focusMode) listOf(primary, research, inventory) else buildList {
+            add(primary)
+            add(research)
+            add(Shortcut("recipe", "recipe", work("recipes")) { if (frame.checkInventoryIdle()) StarLifterTerminalView.openRecipes() })
+            if (!offerConditions) add(Shortcut("diagnostic", "diagnostic", Page.DIAGNOSTIC.label, ::openConditions))
+            add(Shortcut("archive", "archive", t("overview.events"), terminal::openEventLog))
+            add(Shortcut("workbench_panels", "workbench_panels", work("inspector"), ::toggleInspector))
+            add(inventory)
+        }
     }
 
-    private fun dockButtonWidth(action: Shortcut) =
-        if (action.id == "power") (maxOf(font.width(workLabel(true)), font.width(workLabel(false))) + 25).coerceIn(80, 158) else 25
+    private fun openConditions() {
+        if (!frame.checkInventoryIdle()) return
+        if (focusMode) setMode(WorkbenchMode.STANDARD)
+        select(Page.DIAGNOSTIC)
+        val input = measured ?: return
+        if (measure(input, true).inspectorDrawer) drawerInspectorOpen = true
+        hiddenInspectors.remove(pageKey)
+        inspectorScroll = 0
+        savePageLayouts()
+    }
+
+    private fun dockButtonWidth(action: Shortcut) = when (action.id) {
+        "power" -> (maxOf(font.width(workLabel(true)), font.width(workLabel(false))) + 25).coerceIn(80, 158)
+        "conditions" -> (font.width(action.label) + 27).coerceIn(76, 158)
+        else -> 25
+    }
 
     private fun drawDock(g: GuiGraphics, actions: List<Shortcut>) {
         val area = layout.dock
         glass(g, area)
-        if (!focusMode) drawSweep(g, area, now - enteredAt - 195, 360, CYAN)
         val available = (area.width - 8).coerceAtLeast(0)
         val preferred = actions.sumOf(::dockButtonWidth)
         var used = 0
@@ -574,11 +682,15 @@ internal class StellarWorkbench(
                     val receipt = receipt(Command.WORK)
                     val blocked = workBlocker(status)
                     button(g, "dock.power", bounds, action.label, action.icon,
-                        face = receipt?.short ?: blocked?.first ?: action.label, status = receipt?.state ?: State.IDLE,
+                        primary = true, face = receipt?.short ?: blocked?.first ?: action.label, status = receipt?.state ?: State.IDLE,
                         intent = status.getBoolean("work"), detail = receipt?.message ?: blocked?.second,
+                        material = if (blocked == null) Material.ENERGY_GLASS else Material.DISABLED_GLASS,
                         responseSince = receipt?.since,
                         action = action.action.takeIf { blocked == null && receipt?.state != State.PROCESSING })
                 }
+                "conditions" -> button(g, "dock.conditions", bounds, action.label, action.icon,
+                    primary = true, material = Material.ENERGY_GLASS, face = StellarEngineeringInspection.readout("conditions_short"),
+                    detail = workBlocker(sync.group("status"))?.second, action = action.action)
                 "recipe" -> {
                     val available = StarLifterTerminalView.recipesAvailable()
                     button(g, "dock.recipe", bounds, action.label, action.icon, labels = width >= 72,
@@ -605,6 +717,34 @@ internal class StellarWorkbench(
         val model = WorkbenchArea(area.x, area.y + 20, area.width, (area.height - 20).coerceAtLeast(0))
         drawModel(g, model, partial, tick, false)
         cameraTools(g, area, true)
+        if (area.width >= 155 && area.height >= 100 && sync.ready()) drawEngineeringStrip(g, area)
+    }
+
+    /** A low edge strip, not a replacement for the physical scene. All three readouts navigate to their source. */
+    private fun drawEngineeringStrip(g: GuiGraphics, area: WorkbenchArea) {
+        val evo = sync.group("evolution")
+        if (!evo.contains("remaining", 8)) return
+        val clock = sync.group("engineeringClock")
+        val receipt = sync.group("engineeringStats")
+        val cols = if (area.width >= 256) 3 else 2
+        val w = minOf(area.width - 8, cols * 116)
+        val strip = WorkbenchArea(area.x + (area.width - w)/2, area.bottom-28, w, 25)
+        glass(g, strip, Material.DENSE)
+        fun column(i: Int, key: String, value: String?, unit: String, destination: Page, ink: Int) {
+            val a = WorkbenchArea(strip.x + i*w/cols + 2, strip.y+1, w/cols-4, 23)
+            val title = StellarEngineeringInspection.readout(key)
+            line(g, title, a.x+2, a.y+1, a.width-4, MUTED)
+            val exact = value?.toBigIntegerOrNull()
+            val short = if (exact == null) StellarEngineeringInspection.readout("no_data") else Component.literal(display(exact)+unit)
+            line(g, short, a.x+2, a.y+12, a.width-4, if (exact == null) MUTED else ink)
+            control("engineering.strip."+key, a, title) { select(destination) }
+            if (a.contains(mouseX.toDouble(),mouseY.toDouble())) tooltip = listOf(title,
+                if (exact == null) short else Component.literal(exact.toString()+unit))
+        }
+        column(0, "kpi_reserve", evo.getString("accessible"), " SU", Page.STAR, GOLD)
+        val available = receipt.contains("since",4) && receipt.getLong("since") >= 0
+        column(1, "kpi_cycles", if (available) receipt.getString("cycles") else null, "", Page.EXTRACTION, CYAN)
+        if (cols == 3) column(2, "kpi_energy", if(clock.contains("tick",4)) evo.getString("energyBuffered") else null, " EU", Page.POWER, INK)
     }
 
     private fun drawModel(g: GuiGraphics, area: WorkbenchArea, partial: Float, tick: Double, star: Boolean) {
@@ -645,10 +785,14 @@ internal class StellarWorkbench(
             val py = (projectedStar.y * owner.height).roundToInt() - size / 2
             StarLifterTerminalGlyphs.draw(g, "stellar_observation_ripple", px, py, size, fadeCue(CYAN, age))
         }
+        if (hudLayer != 0 && !focusMode && confirmation == null && !openDrawer)
+            StarLifterTerminalPreview.profile("TelemetryHUD").use { drawEngineeringAnchors(g, area) }
         if (!sceneInput(x.toDouble(), y.toDouble())) return
         val part = StarLifterTerminalPreview.pickWorkbenchTarget(x.toFloat() / owner.width, y.toFloat() / owner.height) ?: return
         if (part.ring() < 0) {
-            if (tooltip.isEmpty()) tooltip = listOf(t("preview.surface"))
+            if (page == Page.STAR && !showStellarShell) {
+                if (!focusMode && hudLayer and 2 == 0) stellarEdgeCaption(g, area, t("preview.surface"), CYAN)
+            } else if (!focusMode && tooltip.isEmpty()) tooltip = listOf(t("preview.surface"))
         } else if (page != Page.STAR && !focusMode) clip(g, area) {
             val label = work("camera.ring_surface", part.ring() + 1, work("surface.${part.surface().name.lowercase(Locale.ROOT)}"))
             val labelWidth = (font.width(label) + 8).coerceAtMost(area.width - 8)
@@ -660,6 +804,91 @@ internal class StellarWorkbench(
             glass(g, box, Material.DENSE)
             line(g, label, box.x + 4, box.y + 2, box.width - 8, GOLD)
         }
+    }
+
+    /** Keep each stellar caption outside the real photosphere and within the unoccluded workspace. */
+    private fun stellarEdgeCaption(g: GuiGraphics, area: WorkbenchArea, text: Component, ink: Int) {
+        val center = StarLifterTerminalPreview.workbenchStellarCenter() ?: return
+        val edge = StarLifterTerminalPreview.workbenchStellarUpperRight() ?: return
+        val cx = (center.x * owner.width).roundToInt()
+        val cy = (center.y * owner.height).roundToInt()
+        val rx = ((edge.x - center.x) * owner.width).roundToInt()
+        val ry = ((center.y - edge.y) * owner.height).roundToInt()
+        val mark = StellarEngineeringInspection.outsideSurface(area, cx, cy, rx, ry, font.width(text) + 8) ?: return
+        g.fill(mark.x, mark.y, mark.right, mark.bottom, 0xdc111f2e.toInt())
+        line(g, text, mark.x + 4, mark.y + 2, mark.width - 8, ink)
+    }
+
+    private fun drawEngineeringAnchors(g: GuiGraphics, area: WorkbenchArea) {
+        if (StarLifterTerminalPreview.workbenchView() == null) return
+        val occupied = ArrayList<WorkbenchArea>(5)
+        fun label(pos: org.joml.Vector3f?, text: Component, ink: Int) {
+            if (pos == null || pos.z !in -1f..1f) return
+            val px = (pos.x * owner.width).roundToInt()
+            val py = (pos.y * owner.height).roundToInt()
+            if (!area.contains(px.toDouble(), py.toDouble())) return
+            val w = minOf(font.width(text) + 6, area.width / 2)
+            val bx = if (px + w + 7 < area.right) px + 5 else px - w - 5
+            val by = py - 13
+            val box = WorkbenchArea(bx, by, w, 12)
+            if (bx < area.x || box.right > area.right || by < area.y + 17 || box.bottom > area.bottom - 4 ||
+                occupied.any { bx < it.right + 2 && box.right > it.x-2 && by < it.bottom+2 && box.bottom > it.y-2 }) return
+            occupied += box
+            val alphaInk = (ink and 0xffffff) or ((hudOpacity * 255 / 100) shl 24)
+            g.fill(box.x, box.y, box.right, box.bottom, ((hudOpacity * 215 / 100) shl 24) or 0x13202d)
+            g.fill(px-1, py-1, px+2, py+2, alphaInk)
+            g.hLine(minOf(px, if (bx > px) bx else box.right), maxOf(px, if (bx > px) bx else box.right), py-1, alphaInk)
+            line(g, text, bx+3, by+2, w-6, alphaInk)
+        }
+        if (hudLayer and 2 != 0) {
+            val evo = sync.group("evolution")
+            val center = StarLifterTerminalPreview.workbenchStellarCenter()
+            if (evo.hasUUID("star") && center != null && StarLifterTerminalPreview.pickWorkbenchTarget(center.x,center.y)?.ring() == -1) {
+                val info = StellarEngineeringInspection.readout("star_id_chip", localizedStarType(evo), evo.getUUID("star").toString().take(8))
+                if (page == Page.STAR && !showStellarShell) stellarEdgeCaption(g, area, info, GOLD) else label(center, info, GOLD)
+            }
+        }
+        if (hudLayer and 5 != 0) {
+            val targets = if (selectedRing in 0..3) listOf(selectedRing) else if (area.width >= 245) listOf(0,1,2,3) else listOf(0,3)
+            for (ring in targets) {
+                val sample = if (hudLayer and 4 != 0) materialSamples(ring) else null
+                if (hudLayer and 1 == 0 && sample == null) continue
+                val badge = if (sample != null) StellarEngineeringInspection.readout("material_badge", ring + 1, sample[0], sample[1])
+                    else t("preview.ring", ring+1)
+                label(StarLifterTerminalPreview.workbenchRingAnchor(ring, hudAnchors), badge, if (sample == null) CYAN else GOLD)
+            }
+        }
+    }
+
+    private fun ringEngineeringRows(ring: Int, tick: Double): List<Pair<Component,Int>> = buildList {
+        val view = StarLifterTerminalPreview.workbenchView()
+        val geometry = StarLifterGeometry.RINGS[ring]
+        if (view != null) {
+            val period = if (geometry.spatialPeriod() == 0) geometry.rimPeriod() else geometry.spatialPeriod()
+            val angle = if (geometry.spatialPeriod() == 0) geometry.rimDegrees(view.ringTicks()) else geometry.spatialDegrees(view.ringTicks())
+            add(StellarEngineeringInspection.readout("ring_angle", String.format(Locale.ROOT, "%.1f", if (kotlin.math.abs(angle) < .05) 0.0 else angle.toDouble()),
+                String.format(Locale.ROOT, "%.3f", (if (terminal.observationPaused()) 0.0 else 360.0*view.visual().ringSpeed(view.gameTick())/period).let { if (kotlin.math.abs(it) < .0005) 0.0 else it })) to CYAN)
+        }
+        val sample = materialSamples(ring)
+        if (sample == null) add(StellarEngineeringInspection.readout("ring_unknown") to MUTED)
+        else add(StellarEngineeringInspection.readout("ring_material", sample[0], sample[1], sample[2]) to GOLD)
+        add(work("ring.global_load", (visual.ring().loadAt(tick)*100).roundToInt()) to MUTED)
+    }
+
+    private fun materialSamples(ring: Int): IntArray? {
+        val atlas = StarLifterTerminalPreview.workbenchView()?.installation()?.materials() ?: return null
+        if (atlas !== previousAtlas) {
+            val stride = StarLifterMaterialLayout.SECTORS * StarLifterMaterialLayout.RING_SURFACES
+            for (r in 0..3) {
+                val sample = materialStats[r]; sample[0] = 5; sample[1] = 0; sample[2] = 0
+                for (i in r*stride until minOf((r+1)*stride, atlas.size())) {
+                    val tier = atlas.target(i)
+                    if (tier > 0) { sample[0] = minOf(sample[0],tier); sample[1] = maxOf(sample[1],tier); sample[2]++ }
+                }
+            }
+            previousAtlas = atlas
+        }
+        return materialStats[ring].takeIf { it[2] > 0 }
     }
 
     private fun fadeCue(ink: Int, age: Long): Int {
@@ -720,12 +949,33 @@ internal class StellarWorkbench(
             t(if (focusMode) "preview.exit" else "preview.immersive"), "fullscreen", false, focusMode) {
             setMode(if (focusMode) beforeImmersion else WorkbenchMode.IMMERSIVE)
         }
+        if (page == Page.STAR && area.width >= 105) {
+            button(g, "camera.shell", WorkbenchArea(area.x + 87, area.y, 18, 16),
+                StellarEngineeringInspection.readout("stellar_shell"), "overview", false, showStellarShell,
+                detail = StellarEngineeringInspection.readout(if (!sync.group("status").getBoolean("formed"))
+                    "ring_unverified" else if (StarLifterTerminalPreview.workbenchView()?.installation() != null)
+                    "ring_measured" else "ring_certified")) {
+                showStellarShell = !showStellarShell
+            }
+        }
         if (rings && area.width >= 172) {
             button(g, "camera.star", WorkbenchArea(area.x + 88, area.y, 17, 16), t("preview.focus_star"), "star", false,
                 action = { selectedRing = -1; camera.fit(now) })
             for (i in 0..3) button(g, "camera.ring.$i", WorkbenchArea(area.x + 106 + i * 16, area.y, 15, 16),
                 t("preview.ring", i + 1), "", selected = selectedRing == i, face = Component.literal((i + 1).toString())) {
                 selectRing(i)
+            }
+        }
+        val layersX = if (rings) 232 else if (page == Page.STAR) 108 else 85
+        if (layersX + 18 <= area.width) {
+            val label = StellarEngineeringInspection.readout("hud_layer", if (hudLayer >= 4)
+                StellarEngineeringInspection.readout("hud_count", Integer.bitCount(hudLayer)) else
+                StellarEngineeringInspection.readout(listOf("hud_off", "hud_rings", "hud_star", "hud_both")[hudLayer]))
+            button(g, "camera.layers", WorkbenchArea(area.x + layersX, area.y, 18, 16),
+                label, "chart", false, hudLayer != 0, detail = StellarEngineeringInspection.readout("hud_opacity", hudOpacity)) {
+                if (net.minecraft.client.gui.screens.Screen.hasShiftDown()) hudOpacity = if (hudOpacity <= 50) 100 else hudOpacity - 25
+                else hudLayer = (hudLayer and 12) or ((hudLayer + 1) and 3)
+                savePageLayouts()
             }
         }
         if (rings && area.width >= 232) {
@@ -1145,6 +1395,7 @@ internal class StellarWorkbench(
 
     private fun diagnostics(structure: net.minecraft.nbt.CompoundTag): List<Pair<Component, Int>> = buildList {
         val status = sync.group("status")
+        reasons.forEach { add(it to WARNING) }
         if (!sync.ready()) add(t("sync") to MUTED)
         else if (structure.getBoolean("unloaded")) add(t("diagnostic.unloaded") to WARNING)
         else if (located(structure)) {
@@ -1155,9 +1406,11 @@ internal class StellarWorkbench(
             add(work("diagnostic.repair") to INK)
         } else if (!status.getBoolean("formed")) add(work("diagnostic.no_position") to WARNING)
         else add(t("state.formed") to CYAN)
-        if (status.getBoolean("formed")) add(t("evolution.tree.system.tier", visual.engineeringTier()) to MUTED)
-        for (cause in portBlockers()) add(cause to WARNING)
-        reason?.let { add(it to WARNING) }
+        if (status.getBoolean("formed")) {
+            add(StellarEngineeringInspection.readout("stage_tier", visual.engineeringTier()) to GOLD)
+            val evolution = sync.group("evolution")
+            if (evolution.contains("operating")) add(StellarEngineeringInspection.readout("station_operating", evolution.getInt("operating")) to INK)
+        }
         if (sync.response(Command.STRUCTURE_CHECK) != null) {
             feedback(Command.STRUCTURE_CHECK)?.let { add(it) }
         } else if (lastChecked != null) add(work("diagnostic.requested", lastChecked!!) to MUTED)
@@ -1175,7 +1428,8 @@ internal class StellarWorkbench(
     private fun receiptColor(state: State) = when (state) {
         State.COMPLETED -> GREEN
         State.FAILED -> FAULT
-        else -> CYAN
+        State.PROCESSING -> TerminalActionStyle.PENDING.ink
+        else -> INK
     }
 
     private fun receipt(command: Command): Receipt? = sync.response(command)?.let {
@@ -1255,7 +1509,7 @@ internal class StellarWorkbench(
                 if (bounds.y >= area.y && bounds.bottom <= area.bottom) button(g, id, bounds, label, card.icon,
                     selected = card.selected, status = controlState, pageY = pageY,
                     responseSince = response?.since(), action = action)
-                lines.forEachIndexed { row, text -> g.drawString(font, text, x + 6, y + 24 + row * 10, MUTED, false) }
+                lines.forEachIndexed { row, text -> letters.row(g, font, text, x + 6, y + 24 + row * 10, MUTED) }
                 if (message != null) line(g, message.first, x + 6, y + 24 + lines.size * 10, cellWidth - 12, message.second)
             }
             if (bounds.y < area.y || bounds.bottom > area.bottom) {
@@ -1375,6 +1629,17 @@ internal class StellarWorkbench(
                 toggle(StarLifterVisual.PREVIEW_MOTION)
                 val light = ShanhaiUiClientConfig.StarLifterLight.current()
                 settingsAction("light", t("preview.light", mode("preview.light", light)), light::cycle)
+                for ((bit, key) in listOf(1 to "rings", 2 to "star", 4 to "material", 8 to "fault")) {
+                    settingsAction("hud_" + key, t("control.toggle", StellarEngineeringInspection.readout("layer." + key),
+                        t(if (hudLayer and bit != 0) "on" else "off"))) {
+                        hudLayer = hudLayer xor bit
+                        savePageLayouts()
+                    }
+                }
+                settingsAction("hud_opacity", StellarEngineeringInspection.readout("opacity", hudOpacity)) {
+                    hudOpacity = if (hudOpacity <= 50) 100 else hudOpacity - 25
+                    savePageLayouts()
+                }
             }
             2 -> StarLifterVisual.entries.drop(3).forEach(::toggle)
             3 -> ShanhaiUiClientConfig.StarLifterFx.entries.forEach { fx ->
@@ -1477,8 +1742,8 @@ internal class StellarWorkbench(
     private data class InspectorModule(val id: String, val title: Component,
                                        val rows: List<Pair<Component, Int>> = emptyList(), val visual: Int = 0)
 
-    private fun drawInspector(g: GuiGraphics, bounds: WorkbenchArea, tick: Double) {
-        if (bounds.height < 16) return
+    private fun drawInspector(g: GuiGraphics, panel: WorkbenchArea, tick: Double) {
+        if (panel.height < 16) return
         val status = sync.group("status")
         val phase = sync.group("progress")
         val evolution = sync.group("evolution")
@@ -1486,13 +1751,13 @@ internal class StellarWorkbench(
         val connection = link.getString("state")
         val ready = sync.ready()
         val modules = buildList {
-            add(InspectorModule("conditions", work("module.conditions"), buildList {
+            if (page != Page.DIAGNOSTIC) add(InspectorModule("conditions", work("module.conditions"), buildList {
                 add(terminal.fullObservationStatus() to stateColor(status, tick))
-                reason?.let { add(it to WARNING) }
+                reasons.forEach { add(it to WARNING) }
                 if (connection.isNotEmpty() && page != Page.LINK) add(t("link.$connection") to VIOLET)
             }))
             if (ready && page in listOf(Page.OVERVIEW, Page.STAR, Page.EXTRACTION)) {
-                add(InspectorModule("reserve", work("telemetry.reserve"), buildList {
+                if (page != Page.STAR || !evolution.hasUUID("star")) add(InspectorModule("reserve", work("telemetry.reserve"), buildList {
                     add(telemetry("overview.reserve", terminal.workbenchReserve(), GOLD))
                     if (evolution.contains("accessible")) add(telemetry("evolution.network.accessible", terminal.workbenchAccessible(), INK))
                 }))
@@ -1508,14 +1773,14 @@ internal class StellarWorkbench(
             if (ready) when (page) {
                 Page.OVERVIEW -> {
                     if (selectedRing >= 0) add(InspectorModule("ring", t("preview.ring", selectedRing + 1),
-                        listOf(work("ring.global_load", (visual.ring().loadAt(tick) * 100).roundToInt()) to MUTED)))
+                        ringEngineeringRows(selectedRing, tick)))
                     add(InspectorModule("trend", t("overview.progress_history"), visual = 23))
                 }
                 Page.STAR -> if (evolution.contains("stage")) add(InspectorModule("research", t("evolution.tree.title"), buildList {
                     add(t("evolution.stage", StellarEvolutionCommands.stageName(evolution.getInt("stage")),
                         StellarEvolutionCommands.stageName(evolution.getInt("operating"))) to GOLD)
-                    val points = evolution.getString("research")
-                    add(t("evolution.entry.stats", points, evolution.getLong("parallel")) to readoutColor("research", points, INK))
+                    val points = StellarEngineeringInspection.number(evolution, "research")
+                    if (points != null) add(t("evolution.entry.stats", display(points), evolution.getLong("parallel")) to readoutColor("research", points, INK))
                     if (evolution.contains("nextTechnology")) add(work("research.next", t("evolution.tech.${evolution.getString("nextTechnology")}")) to MUTED)
                 })) else Unit
                 Page.LINK -> add(InspectorModule("link", Page.LINK.label, resonanceRows(link, connection, false)))
@@ -1531,26 +1796,46 @@ internal class StellarWorkbench(
                     work("settings.${SETTING_GROUPS[lastSettingGroup]}_detail") to MUTED)))
                 else -> Unit
             }
+            if (ready) {
+                val priority = if (page == Page.STAR) setOf("engineeringStar") else if (page == Page.POWER || page == Page.EXTRACTION) setOf("engineeringLedger") else emptySet()
+                val (first, rest) = engineeringModules().partition { it.id in priority }
+                addAll(minOf(1,size), first); addAll(rest)
+            }
             if (page in listOf(Page.OVERVIEW, Page.POWER)) terminal.workbenchLatestEvent()?.let {
                 add(InspectorModule("events", t("overview.events"), listOf(it to MUTED)))
             }
         }
         val preferred = moduleOrder[pageKey].orEmpty()
         val ordered = modules.sortedBy { preferred.indexOf(it.id).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE }
+        val readingWidth = (layout.inspectorContentWidth - 16).coerceAtLeast(1)
+        // Reveal the existing glass and controls immediately. Avoid flashing isolated glyphs in a thin moving slit.
+        val showReadings = panel.width >= minOf(88, layout.inspectorContentWidth)
         val heights = ordered.map { module ->
             if (moduleCollapsed(module.id)) 18 else 24 + module.visual +
-                module.rows.sumOf { (message, _) -> wrap(message, bounds.width - 16).size * 10 + 4 }
+                module.rows.sumOf { (message, _) -> wrap(message, readingWidth).size * 10 + 4 }
         }
-        inspectorContent = (heights.sum() + 4 * (heights.size - 1) - bounds.height).coerceAtLeast(0)
+        val content = heights.sum() + 4 * (heights.size - 1).coerceAtLeast(0)
+        val pager = content > panel.height && panel.height >= 48
+        val bounds = if (pager) panel.copy(height = panel.height - 18) else panel
+        inspectorContent = (content - bounds.height).coerceAtLeast(0)
         inspectorScroll = inspectorScroll.coerceIn(0, inspectorContent)
         var top = bounds.y - inspectorScroll
+        var nextSection: Int? = null
+        var previousSection = 0
         clip(g, bounds) {
             for ((index, module) in ordered.withIndex()) {
                 val height = heights[index]
                 val box = WorkbenchArea(bounds.x, top, bounds.width, height)
                 top += height + 4
-                if (box.bottom <= bounds.y || box.y >= bounds.bottom) continue
-                glass(g, box, Material.DENSE)
+                val origin = box.y - bounds.y + inspectorScroll
+                if (origin < inspectorScroll) previousSection = origin
+                if (box.bottom <= bounds.y) continue
+                if (pager && box.y > bounds.y && box.bottom > bounds.bottom && height <= bounds.height) {
+                    if (nextSection == null) nextSection = origin
+                    continue
+                }
+                if (box.y >= bounds.bottom) continue
+                glass(g, box, if (page == Page.STAR) Material.DEEP_SPACE_GLASS else Material.DENSE)
                 drawSweep(g, box, now - inspectorOpenedAt - index.coerceAtMost(5) * 44L, 340, CYAN)
                 val id = module.id
                 val collapsed = moduleCollapsed(id)
@@ -1579,13 +1864,13 @@ internal class StellarWorkbench(
                 inspectorModuleChange?.takeIf { it.first == "$pageKey.$id" }?.let {
                     drawSweep(g, box, now - it.second, 360, CYAN, bottom = true)
                 }
-                if (collapsed) continue
+                if (collapsed || !showReadings) continue
                 var rowY = box.y + 21
                 for ((rowIndex, rowData) in module.rows.withIndex()) {
                     val (message, color) = rowData
                     val rowTop = rowY
-                    for (row in wrap(message, box.width - 16)) {
-                        if (rowY + 10 > bounds.y && rowY < bounds.bottom) g.drawString(font, row, box.x + 8, rowY, color, false)
+                    for (row in wrap(message, readingWidth)) {
+                        if (rowY + 10 > bounds.y && rowY < bounds.bottom) letters.row(g, font, row, box.x + 8, rowY, color)
                         rowY += 10
                     }
                     if (id == "diagnostic" && rowIndex == 0 && rowTop >= bounds.y && rowY <= bounds.bottom &&
@@ -1603,13 +1888,183 @@ internal class StellarWorkbench(
                     }
                     rowY += 4
                 }
+                if (id == "engineeringPlot") {
+                    val controls = WorkbenchArea(box.x + 5, rowY, box.width - 10, 15)
+                    if (controls.y >= bounds.y && controls.bottom <= bounds.bottom) {
+                        val half = (controls.width - 2) / 2
+                        button(g, "plot.metric", WorkbenchArea(controls.x, controls.y, half, 15),
+                            engineering.metric(), "", labels = true) { engineering.switchMetric() }
+                        button(g, "plot.range", WorkbenchArea(controls.x + half + 2, controls.y, controls.width - half - 2, 15),
+                            engineering.rangeLabel(), "", labels = true) { engineering.switchRange() }
+                    }
+                    val chart = WorkbenchArea(box.x + 7, rowY + 18, box.width - 14, 32)
+                    if (chart.y < bounds.bottom && chart.bottom > bounds.y) engineering.chart(g, chart, mouseX,
+                        if (bounds.contains(mouseX.toDouble(), mouseY.toDouble())) mouseY else -1)?.let { tooltip = listOf(it) }
+                }
+                if (id == "engineeringJournal" && module.visual > 0 && rowY >= bounds.y && rowY + 15 <= bounds.bottom) {
+                    val width = (box.width - 12) / 2
+                    button(g, "engineering.filter", WorkbenchArea(box.x + 5, rowY, width, 15),
+                        engineering.filterLabel(), "", labels = true) { engineering.switchFilter() }
+                    button(g, "engineering.page", WorkbenchArea(box.x + width + 7, rowY, width, 15),
+                        engineering.eventPage(), "", labels = true) { engineering.switchEventPage() }
+                }
                 if (id == "trend") {
                     if (terminal.workbenchHasProgressSamples()) terminal.workbenchProgressHistory(g, box.x + 8, rowY, box.width - 16, 18)
-                    else line(g, work("telemetry.no_samples"), box.x + 8, rowY, box.width - 16, MUTED)
+                    else line(g, if (ready && !status.getBoolean("work")) StellarEngineeringInspection.readout("trend_paused")
+                        else work("telemetry.no_samples"), box.x + 8, rowY, box.width - 16, MUTED)
                 }
             }
         }
+        if (pager) {
+            val bar = WorkbenchArea(panel.x, bounds.bottom + 2, panel.width, 16)
+            val back = if (inspectorScroll > 0) ({ inspectorScroll = maxOf(previousSection, inspectorScroll - bounds.height + 12).coerceAtLeast(0) }) else null
+            button(g, "inspector.previous", WorkbenchArea(bar.x, bar.y, 22, bar.height),
+                StellarEngineeringInspection.readout("previous_readouts"), "", labels = true, face = Component.literal("‹"), action = back)
+            val forward = if (inspectorScroll < inspectorContent) ({
+                inspectorScroll = minOf(nextSection ?: Int.MAX_VALUE, inspectorScroll + bounds.height - 12, inspectorContent)
+            }) else null
+            button(g, "inspector.next", WorkbenchArea(bar.x + 25, bar.y, bar.width - 25, bar.height),
+                StellarEngineeringInspection.readout(if (forward == null) "last_readouts" else "more_readouts"), "", action = forward)
+        }
     }
+
+    private var engineeringAt = -1000L
+    private var engineeringPage: Page? = null
+    private var engineeringMode: WorkbenchMode? = null
+    private var engineeringControls = -1L
+    private var engineeringRows = emptyList<InspectorModule>()
+
+    private fun engineeringModules(): List<InspectorModule> {
+        val time = Util.getMillis()
+        if (engineeringPage != page || engineeringMode != mode || engineeringControls != engineering.controlsRevision || time-engineeringAt >= 500) {
+            engineeringRows = collectEngineeringModules()
+            engineeringAt = time; engineeringPage = page; engineeringMode = mode; engineeringControls = engineering.controlsRevision
+        }
+        return engineeringRows
+    }
+
+    private fun collectEngineeringModules(): List<InspectorModule> = buildList {
+        val evo = sync.group("evolution")
+        val stats = sync.group("engineeringStats")
+        val clock = sync.group("engineeringClock")
+        val site = evo.hasUUID("star")
+        val recorded = stats.contains("since", 4) && stats.getLong("since") >= 0
+        fun ui(key: String, vararg args: Any): Component = StellarEngineeringInspection.readout(key, *args)
+        fun num(tag: net.minecraft.nbt.CompoundTag, field: String) = StellarEngineeringInspection.number(tag, field)
+        fun measure(tag: net.minecraft.nbt.CompoundTag, field: String, key: String, ink: Int): Pair<Component, Int>? =
+            num(tag, field)?.let { ui(key, display(it)) to ink }
+        if (page == Page.STAR && site) add(InspectorModule("engineeringStar", ui("star_file"), buildList {
+            add(ui("catalog_type", localizedStarType(evo), ui(if (evo.getBoolean("artificial")) "artificial" else "natural")) to GOLD)
+            val remaining = num(evo, "remaining")
+            val accessible = num(evo, "accessible")
+            if (remaining != null && remaining == accessible) add(ui("joint_reserve", display(remaining)) to GOLD)
+            else {
+                remaining?.let { add(telemetry("overview.reserve", it, GOLD)) }
+                accessible?.let { add(telemetry("evolution.network.accessible", it, INK)) }
+            }
+            measure(evo, "original", "original", INK)?.let(::add)
+            measure(evo, "extracted", "extracted", INK)?.let(::add)
+            num(evo, "original")?.takeIf { it.signum() > 0 }?.let { initial ->
+                num(evo, "extracted")?.let { used ->
+                    add(ui("fraction", used.toBigDecimal().multiply(100.toBigDecimal())
+                        .divide(initial.toBigDecimal(), 2, java.math.RoundingMode.HALF_UP).toPlainString()) to GOLD)
+                }
+            }
+        }))
+        if (page == Page.OVERVIEW || page == Page.EXTRACTION || page == Page.POWER) {
+            add(InspectorModule("engineeringLedger", ui("accounting"), buildList {
+                if (!recorded) add(ui("not_recorded") to MUTED) else {
+                    add(ui("since", stats.getLong("since")) to MUTED)
+                    val fields = when (page) {
+                        Page.POWER -> listOf("intakeEu" to "intake_sum", "spentEu" to "spent_sum")
+                        Page.EXTRACTION -> listOf("cycles" to "settlements", "harvestSu" to "harvested",
+                            "exportItems" to "export_items", "exportFluid" to "export_fluid")
+                        else -> listOf("cycles" to "settlements", "runTicks" to "active_ticks")
+                    }
+                    for ((field, key) in fields) measure(stats, field, key, INK)?.let(::add)
+                }
+                if (page == Page.POWER) measure(evo, "energyBuffered", "buffer", GOLD)?.let(::add)
+                if (page == Page.EXTRACTION) {
+                    add(if (evo.contains("lastSettledParallel", net.minecraft.nbt.Tag.TAG_LONG.toInt()))
+                        ui("parallel", evo.getLong("lastSettledParallel")) to CYAN
+                    else ui("parallel_no_receipt") to MUTED)
+                    StellarEngineeringInspection.parallelCap(evo)?.let { add(it to MUTED) }
+                }
+            }))
+        }
+        if ((page == Page.POWER || page == Page.EXTRACTION) && evo.contains("energyPerJob", 8)) {
+            add(InspectorModule("engineeringQuote", ui("quote"), buildList {
+                val cost = num(evo, "energyPerJob") ?: return@buildList
+                val jobs = evo.getLong("budgetedJobs")
+                val count = BigInteger.valueOf(jobs)
+                val period = evo.getInt("harvestDuration")
+                add(ui("quote_jobs", evo.getLong("minimumJobs"), evo.getLong("desiredJobs"), jobs) to MUTED)
+                add(ui("quote_energy", display(cost), display(cost * count)) to GOLD)
+                if (period > 0 && jobs > 0) add(ui("quote_power",
+                    (cost * count).toBigDecimal().divide(period.toBigDecimal(), 2, java.math.RoundingMode.HALF_UP).toPlainString(), period) to INK)
+                if (page == Page.EXTRACTION) {
+                    for ((field,key) in listOf("itemsPerJob" to "quote_items", "fluidPerJob" to "quote_fluid")) {
+                        num(evo,field)?.takeIf { it.signum() > 0 }?.let { add(ui(key, display(it * count)) to INK) }
+                    }
+                }
+            }))
+        }
+        if (recorded && (page == Page.EXTRACTION || page == Page.POWER || page == Page.STAR)) {
+            val advancing = sync.group("status").getString("state") == "working" &&
+                sync.group("status").getBoolean("work") && sync.lastServerPacket() > 0 &&
+                Util.getMillis() - sync.lastServerPacket() < 5000
+            val accessible = num(evo, "accessible")
+            add(InspectorModule("engineeringPlot", ui("trends"), engineering.rates(advancing, accessible).map { it to INK }, 52))
+            if (page == Page.STAR && accessible != null && engineering.forecast(advancing, accessible) != null) {
+                val rows = buildList<Pair<Component,Int>> {
+                    val minimum = evo.getLong("minimumJobs")
+                    val jobs = evo.getLong("budgetedJobs")
+                    for ((field,n) in listOf("homeQuoteMin" to minimum, "homeQuoteConfigured" to jobs).distinctBy { it.second }) {
+                        num(evo,field)?.takeIf { it.signum() > 0 && n > 0 }?.let { debit ->
+                            add(ui("scenario", n, (accessible/debit).toString(), display(debit)) to GOLD)
+                        }
+                    }
+                }
+                if (rows.isNotEmpty()) add(InspectorModule("engineeringScenarios", ui("single_star"), rows + (ui("scenario_note") to MUTED)))
+            }
+        }
+        if (page == Page.STAR && site) add(InspectorModule("engineeringGrowth", ui("growth"), buildList {
+            measure(evo, "research", "available_rp", GOLD)?.let(::add)
+            measure(evo, "invested", "spent_rp", INK)?.let(::add)
+            measure(evo, "nextStageCost", "next_rp", MUTED)?.let(::add)
+        }))
+        if (page == Page.STAR && site) add(InspectorModule("engineeringIdentity", ui("source"), listOf(
+            ui("catalog_id", evo.getUUID("star").toString()) to INK)))
+        if (page == Page.POWER || page == Page.DIAGNOSTIC || mode == WorkbenchMode.PROFESSIONAL && page == Page.OVERVIEW)
+            add(InspectorModule("engineeringJournal", ui("journal"),
+                (if (recorded) engineering.events(5) else listOf(ui("not_recorded"))).map { it to MUTED }, if (recorded) 16 else 0))
+        if (page == Page.DIAGNOSTIC || page == Page.RENDER) {
+            val age = Util.getMillis() - sync.lastServerPacket()
+            add(InspectorModule("engineeringSync", ui(if (clock.contains("tick", 4) && sync.lastServerPacket() > 0) "server_source" else "source"), buildList source@ {
+                if (!clock.contains("tick", 4) || sync.lastServerPacket() <= 0) {
+                    add(ui("not_recorded") to MUTED); return@source
+                }
+                val pos = BlockPos.of(clock.getLong("pos"))
+                add(ui("site", clock.getString("dimension"), pos.toShortString()) to INK)
+                add(ui("sync", clock.getLong("tick"), (age.coerceAtLeast(0)/1000)) to if (age < 5000) CYAN else WARNING)
+                if (clock.contains("mspt", 5)) add(ui("mspt", String.format(Locale.ROOT, "%.1f", clock.getFloat("mspt"))) to INK)
+                if (page == Page.RENDER) {
+                    if (lastSettingGroup == 1) add(ui("layer.unavailable") to MUTED)
+                    var measured = false
+                    for (metric in StarLifterProfile.TerminalMetric.entries) {
+                        val ns = StarLifterProfile.terminalNanoseconds(this@StellarWorkbench, metric)
+                        if (ns < 0L) continue
+                        measured = true
+                        add(ui("probe." + metric.name.lowercase(Locale.ROOT),
+                            String.format(Locale.ROOT, "%.2f", ns / 1_000_000.0)) to CYAN)
+                    }
+                    add(ui(if (measured) "vram_missing" else "gpu_unreported") to MUTED)
+                }
+            }))
+        }
+    }
+
+    fun profileScene(): String = page.measuredNames[mode.ordinal]
 
     private fun moduleCollapsed(id: String): Boolean = "$pageKey.$id" in collapsedModules
 
@@ -1632,9 +2087,35 @@ internal class StellarWorkbench(
             "overview.reserve" -> terminal.workbenchReserve()
             "evolution.network.accessible" -> terminal.workbenchAccessible()
             "overview.job_energy" -> terminal.workbenchEnergy()
-            else -> return null
+            "evolution.entry.stats" -> {
+                val evo = sync.group("evolution")
+                val points = StellarEngineeringInspection.number(evo,"research") ?: return null
+                return t("evolution.entry.stats", points.toString(), evo.getLong("parallel"))
+            }
+            else -> {
+                val suffix = key.substringAfter(".engineering_station.", "")
+                val statKey = when(suffix) {
+                    "settlements" -> "cycles"; "active_ticks" -> "runTicks"; "harvested" -> "harvestSu"; "intake_sum" -> "intakeEu"
+                    "spent_sum" -> "spentEu"; "export_items" -> "exportItems"; "export_fluid" -> "exportFluid"; else -> ""
+                }
+                val evoKey = when(suffix) {
+                    "joint_reserve" -> "remaining"; "original","extracted","invested" -> suffix; "spent_rp" -> "invested"; "available_rp" -> "research"
+                    "next_rp" -> "nextStageCost"; "buffer" -> "energyBuffered"; else -> ""
+                }
+                when {
+                    statKey.isNotEmpty() -> StellarEngineeringInspection.number(sync.group("engineeringStats"),statKey)
+                    evoKey.isNotEmpty() -> StellarEngineeringInspection.number(sync.group("evolution"),evoKey)
+                    else -> null
+                } ?: return null
+            }
         }
         return Component.translatable(key, value.toString())
+    }
+
+    private fun localizedStarType(evo: net.minecraft.nbt.CompoundTag): Component {
+        val id = evo.getString("stellarType")
+        val key = StarLifterTerminal.TEXT + "evolution.network.type." + id
+        return if (net.minecraft.client.resources.language.I18n.exists(key)) Component.translatable(key) else Component.literal(id)
     }
 
     private fun display(amount: BigInteger): String {
@@ -1657,7 +2138,7 @@ internal class StellarWorkbench(
         var y = area.y - scroll
         for ((message, formatted, color) in lines) {
             for (row in formatted) {
-                if (y + 10 > area.y && y < area.bottom) g.drawString(font, row, area.x + 3, y, color, false)
+                if (y + 10 > area.y && y < area.bottom) letters.row(g, font, row, area.x + 3, y, color)
                 y += 10
             }
             val box = WorkbenchArea(area.x, y - formatted.size * 10, area.width, formatted.size * 10)
@@ -1704,7 +2185,7 @@ internal class StellarWorkbench(
         clip(g, body) {
             rows.forEachIndexed { index, (row, color) ->
                 val y = body.y + index * 11 - modalOffset
-                if (y in body.y - 10..<body.bottom) g.drawString(font, row, body.x, y, color, false)
+                if (y in body.y - 10..<body.bottom) letters.row(g, font, row, body.x, y, color)
             }
             var offset = rows.size * 11
             for (row in materials) {
@@ -1735,7 +2216,7 @@ internal class StellarWorkbench(
         }
         val actionArea = WorkbenchArea(area.right - 12 - cell, area.bottom - 23, cell, 16)
         when {
-            supply == null -> button(g, "modal.confirm", actionArea, modal.accept, "", color = WARNING) {
+            supply == null -> button(g, "modal.confirm", actionArea, modal.accept, "", primary = true, color = WARNING) {
                 closeConfirmation()
                 modal.action()
             }
@@ -1743,7 +2224,7 @@ internal class StellarWorkbench(
                 closeConfirmation()
                 select(Page.NETWORK)
             }
-            else -> button(g, "modal.confirm", actionArea, modal.accept, "", color = WARNING,
+            else -> button(g, "modal.confirm", actionArea, modal.accept, "", primary = true, color = WARNING,
                 status = receipt?.state ?: State.IDLE, detail = receipt?.message ?: t(supply.blocker().ifEmpty { "capture.confirm" }),
                 responseSince = receipt?.since,
                 intent = supply.quote(), action = if (supply.blocker().isEmpty() && receipt?.state != State.PROCESSING) ({
@@ -1791,9 +2272,7 @@ internal class StellarWorkbench(
         })
     }
 
-    private fun wrap(message: Component, width: Int) = wrapCache.getOrPut(message to width.coerceAtLeast(1)) {
-        font.split(message, width.coerceAtLeast(1))
-    }
+    private fun wrap(message: Component, width: Int) = letters.wrap(font, message, width)
 
     private fun fill(g: GuiGraphics, box: WorkbenchArea, color: Int) { g.fill(box.x, box.y, box.right, box.bottom, color) }
 
@@ -1832,14 +2311,12 @@ internal class StellarWorkbench(
         try { draw(); g.flush() } finally { g.disableScissor() }
     }
 
-    private fun line(g: GuiGraphics, message: Component, x: Int, y: Int, width: Int, color: Int) {
+    private fun line(g: GuiGraphics, message: Component, x: Int, y: Int, width: Int, color: Int,
+                     role: Role = Role.BODY, slot: Int = 10) {
         if (width <= 0) return
-        val measured = wrap(message, width)
-        if (measured.size <= 1) g.drawString(font, message, x, y, color, false)
-        else {
-            g.drawString(font, font.plainSubstrByWidth(message.string, (width - font.width("…")).coerceAtLeast(0)) + "…", x, y, color, false)
-            if (WorkbenchArea(x, y, width, 11).contains(mouseX.toDouble(), mouseY.toDouble())) tooltip = listOf(message)
-        }
+        val em = role.em(owner.width, owner.height, slot)
+        if (letters.draw(g, font, message, x, y, width, em, color, role) &&
+            WorkbenchArea(x, y, width, slot).contains(mouseX.toDouble(), mouseY.toDouble())) tooltip = listOf(message)
     }
 
     private fun meter(g: GuiGraphics, area: WorkbenchArea, current: Int, total: Int, color: Int) {
@@ -1855,13 +2332,12 @@ internal class StellarWorkbench(
     }
 
     private fun button(g: GuiGraphics, id: String, area: WorkbenchArea, label: Component, icon: String, labels: Boolean = true,
-                       selected: Boolean = false, color: Int = CYAN, face: Component = label, status: State = State.IDLE,
+                       selected: Boolean = false, color: Int = TerminalActionStyle.SECONDARY, face: Component = label, status: State = State.IDLE,
                        iconAngle: Float = 0f, intent: Any? = label, navigationY: Int? = null, pageY: Int? = null,
                        material: Material = Material.CLEAR, detail: Component? = null, responseSince: Long? = null,
-                       action: (() -> Unit)?) {
+                       primary: Boolean = false, action: (() -> Unit)?) {
         if (area.width < 6 || area.height < 8) return
         val shape = geometry(area, material)
-        val ink = if (status == State.IDLE) (if (action != null) color else MUTED) else receiptColor(status)
         control(id, area, intent, shape, navigationY, pageY, action = action)
         val target = buttons.last()
         val hover = pointerEligible(target, mouseX.toDouble(), mouseY.toDouble())
@@ -1869,8 +2345,17 @@ internal class StellarWorkbench(
         val focused = focusVisible && focus == id && keyboardVisible(target)
         val state = controlMotion.state(action != null, selected, hover, focused, down, status)
         val feedback = controlMotion.feedback(id, state, down)
-        scene.glass.panel(g, shape, material, feedback.emphasis)
-        if (material == Material.DENSE && !selected) shape.border(g, .75f, (ink and 0xffffff) or 0xa0000000.toInt())
+        val quiet = material == Material.CLEAR && (id.startsWith("dock.") || id.startsWith("camera."))
+        val paint = if (!primary) null else when (status) {
+            State.PROCESSING -> TerminalActionStyle.PENDING
+            State.FAILED -> TerminalActionStyle.ERROR
+            State.COMPLETED -> TerminalActionStyle.SUCCESS
+            else -> TerminalActionStyle.action(action != null, color == WARNING, hover, down)
+        }
+        val ink = paint?.ink ?: if (status == State.IDLE) (if (action != null) color else MUTED) else receiptColor(status)
+        if (paint != null) paint.paint(g, area.x, area.y, area.width, area.height, shape.radius())
+        else if (!quiet || hover || focused || selected || down) scene.glass.panel(g, shape, material, feedback.emphasis)
+        if (material == Material.DENSE && !selected && (hover || down)) shape.border(g, .75f, (ink and 0xffffff) or 0x78000000)
         if (selected) shape.border(g, .75f, (ink and 0xffffff) or (if (hover) 0xc0000000.toInt() else 0x88000000.toInt()))
         val size = (minOf(area.height, area.width) - 5).coerceIn(5, 13)
         val scale = 1f - if (reduced || !WorkbenchEffect.BUTTON_ELASTICITY.enabled()) 0f else .035f * feedback.press
@@ -1882,10 +2367,11 @@ internal class StellarWorkbench(
             g.pose().scale(scale, scale, 1f)
         }
         try {
-            if (icon.isNotEmpty()) {
+            val symbol = if (primary && status == State.PROCESSING && icon.isNotEmpty()) "clock" else icon
+            if (symbol.isNotEmpty()) {
                 val x = area.x + if (labels) 3 else (area.width - size) / 2
                 val y = area.y + (area.height - size) / 2
-                StarLifterTerminalGlyphs.draw(g, icon, x, y, size, ink, iconAngle)
+                StarLifterTerminalGlyphs.draw(g, symbol, x, y, size, ink, iconAngle)
                 if (!reduced && WorkbenchEffect.VECTOR_MOTION.enabled() && action != null && feedback.activation > .14f &&
                     (!selected || hover || focused)) {
                     val reveal = ((feedback.activation - .12f) * 1.55f).coerceIn(0f, 1f)
@@ -1896,7 +2382,8 @@ internal class StellarWorkbench(
             }
             val offset = if (icon.isEmpty()) 4 else size + 6
             if (labels) line(g, face, area.x + offset, area.y + (area.height - 8) / 2, area.width - offset - 2,
-                if (status != State.IDLE || action == null) ink else INK)
+                if (primary || status != State.IDLE || action == null || selected || focused || hover || color == WARNING || color == FAULT) ink else INK,
+                if (id == "dock.power" || id == "status") Role.ACTION else Role.BODY, minOf(area.height - 4, 11))
         } finally {
             if (scale < 1f) g.pose().popPose()
         }
@@ -1908,8 +2395,8 @@ internal class StellarWorkbench(
     private fun drawReceiptSweep(g: GuiGraphics, area: WorkbenchArea, since: Long, status: State, ink: Int) {
         if (!animateAccents) return
         val age = Util.getMillis() - since
-        val pending = status == State.PROCESSING
-        if (age >= 0) drawSweep(g, area, if (pending) age % 940 else age, if (pending) 940 else 520, ink, bottom = true)
+        val duration = if (status == State.FAILED) 200L else 180L
+        if (age in 0 until duration) drawSweep(g, area, age, duration, ink, bottom = true)
     }
 
     fun drawTooltip(g: GuiGraphics, x: Int, y: Int) {
@@ -1927,7 +2414,7 @@ internal class StellarWorkbench(
         }
         if (tooltip.isEmpty()) return
         val width = (owner.width - 24).coerceIn(32, 250)
-        val rows = tooltip.flatMap { wrap(it, width) }
+        val rows = tooltip.flatMap { font.split(it, width) }
         if (rows.isNotEmpty()) g.renderTooltip(font, rows, x, y)
     }
 
@@ -1978,13 +2465,14 @@ internal class StellarWorkbench(
         resources.cancelPress()
     }
 
-    private fun sceneInput(x: Double, y: Double) = confirmation == null && !dockedDrawerVisible() &&
+    private fun sceneInput(x: Double, y: Double) = nativeNotice?.contains(x, y) != true && confirmation == null && !dockedDrawerVisible() &&
         StarLifterVisual.PREVIEW.enabled() && viewport?.contains(x, y) == true && hit(x, y) == null &&
         !layout.navigation.contains(x, y) && (focusMode || !layout.header.contains(x, y)) &&
         !layout.dock.contains(x, y) && !layout.inventory.contains(x, y) && layout.inspector?.contains(x, y) != true
 
     /** True consumes input before the native menu. False passes a slot gesture to LDLib. */
     fun press(x: Double, y: Double, button: Int): Boolean {
+        if (nativeNotice?.contains(x, y) == true) { cancelPress(); return true }
         activity()
         focusVisible = false
         if (!frame.canHideInventory() && confirmation == null && !dockedDrawerVisible()) {
@@ -2127,6 +2615,7 @@ internal class StellarWorkbench(
     }
 
     fun scroll(x: Double, y: Double, delta: Double): Boolean {
+        if (nativeNotice?.contains(x, y) == true) return true
         activity()
         val step = (delta * 18).roundToInt()
         val inspector = layout.inspector
@@ -2231,7 +2720,7 @@ internal class StellarWorkbench(
             changeFocus(SEARCH)
             return true
         }
-        if (modifiers and GLFW_MOD_ALT != 0 && key in GLFW_KEY_1..GLFW_KEY_7) {
+        if (modifiers and GLFW_MOD_ALT != 0 && key in GLFW_KEY_1..GLFW_KEY_8) {
             select(Page.entries[key - GLFW_KEY_1]); return true
         }
         if (key == GLFW_KEY_R && viewport != null) { cameras[page]?.reset(motion().nowMs()); return true }
@@ -2301,19 +2790,28 @@ internal class StellarWorkbench(
     }
 
     private fun fadeWorkspace(at: Long = motion().nowMs()) {
-        pageFade.snapTo(0f)
-        pageFade.animateTo(1f, at)
+        feedbackMotion.pageChanged(at, !animateAccents)
     }
 
     private fun loadPageLayouts() {
         hiddenInspectors.clear()
         collapsedModules.clear()
+        collapsedModules += "star.engineeringIdentity"
+        collapsedModules += "diagnostic.engineeringSync"
         moduleOrder.clear()
+        hudLayer = 0; hudOpacity = 100
         for (entry in ShanhaiUiClientConfig.workbenchPageLayouts().split(';')) {
             val parts = entry.split(':', limit = 4)
+            if (parts.size == 3 && parts[0] == "spatialHUD") {
+                hudLayer = parts[1].toIntOrNull()?.coerceIn(0,15) ?: 0
+                hudOpacity = parts[2].toIntOrNull()?.coerceIn(50,100) ?: 100
+                continue
+            }
             if (parts.size != 4 || Page.entries.none { it.icon == parts[0] }) continue
             val key = parts[0]
             if (parts[1] == "1") hiddenInspectors += key
+            // Keep persisted expansion states, including deliberately expanded secondary information.
+            collapsedModules.removeAll { it.startsWith("$key.") }
             collapsedModules += parts[2].split(',').filter(String::isNotEmpty).map { "$key.$it" }
             moduleOrder[key] = parts[3].split(',').filter(String::isNotEmpty)
         }
@@ -2325,7 +2823,7 @@ internal class StellarWorkbench(
             val collapsed = collapsedModules.filter { it.startsWith("$key.") }.joinToString(",") { it.substringAfter('.') }
             "$key:${if (key in hiddenInspectors) 1 else 0}:$collapsed:${moduleOrder[key].orEmpty().joinToString(",")}"
         }
-        ShanhaiUiClientConfig.saveWorkbenchPageLayouts(preference)
+        ShanhaiUiClientConfig.saveWorkbenchPageLayouts("$preference;spatialHUD:$hudLayer:$hudOpacity")
     }
 
     private fun restoreLayout() {
@@ -2346,8 +2844,8 @@ internal class StellarWorkbench(
     }
 
     private fun stateColor(status: net.minecraft.nbt.CompoundTag, tick: Double) = when {
-        !sync.ready() -> MUTED
-        !status.getBoolean("formed") -> FAULT
+        !sync.ready() || !status.contains("formed") -> MUTED
+        !status.getBoolean("formed") -> WARNING
         !status.getBoolean("work") -> MUTED
         reason != null -> WARNING
         else -> StellarTerminalPresentation.accent(visual.stage(tick))
@@ -2370,6 +2868,7 @@ internal class StellarWorkbench(
     }
 
     override fun close() {
+        StarLifterProfile.releaseTerminal(this)
         cancelPress()
         cameras.values.forEach(StarLifterCamera::close)
         scene.close()
@@ -2380,7 +2879,7 @@ internal class StellarWorkbench(
         inspectorMotion.close()
         inspectorReveal.close()
         selection.close()
-        pageFade.close()
+        feedbackMotion.close()
         modalReveal.close()
         guideOpacity.close()
         transparency.close()

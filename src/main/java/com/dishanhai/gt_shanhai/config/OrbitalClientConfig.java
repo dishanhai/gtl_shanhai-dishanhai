@@ -93,7 +93,8 @@ public final class OrbitalClientConfig {
             PARALLAX_QUALITY, BOUNDARY_QUALITY, LENS_QUALITY, COSMIC_COLOR;
     private static final ForgeConfigSpec.BooleanValue STARTUP_MOTION;
     private static final ForgeConfigSpec.BooleanValue HDR, BLOOM;
-    private static final ForgeConfigSpec.BooleanValue KINETIC, FIELDS;
+    private static final ForgeConfigSpec.BooleanValue KINETIC, FIELDS, CORE_HOLOGRAM;
+    private static final ForgeConfigSpec.DoubleValue CORE_HOLOGRAM_OPACITY;
     private static final double POCKET_REFRACTION_DEFAULT = .65, GALACTIC_LENS_DEFAULT = .38;
     private static final ForgeConfigSpec.DoubleValue AUDIO, POCKET_REFRACTION, GALACTIC_LENS;
     private static final ForgeConfigSpec.BooleanValue DYNAMIC_RESOLUTION;
@@ -111,6 +112,10 @@ public final class OrbitalClientConfig {
         GALACTIC_LENS = builder.defineInRange("galacticLens", GALACTIC_LENS_DEFAULT, 0, 1);
         KINETIC = builder.define("kineticAssemblies", true);
         FIELDS = builder.define("energyFields", true);
+        CORE_HOLOGRAM = builder.comment("Local blueprint projection on the optional Rift hall fixtures.")
+                .define("coreHologram", true);
+        CORE_HOLOGRAM_OPACITY = builder.comment("Opacity of the Rift blueprint projection, independent of HDR.")
+                .defineInRange("coreHologramOpacity", .85, 0, 1);
         MECHANICAL_VIEW = builder.defineEnum("mechanicalView", MechanicalView.NORMAL);
         AUDIO = builder.defineInRange("spatialAudio", .65, 0, 1);
         builder.push("custom");
@@ -237,5 +242,7 @@ public final class OrbitalClientConfig {
     public static MechanicalView mechanicalView() { return SPEC.isLoaded() ? MECHANICAL_VIEW.get() : MechanicalView.NORMAL; }
     public static boolean kinetic() { return !SPEC.isLoaded() || KINETIC.get(); }
     public static boolean fields() { return !SPEC.isLoaded() || FIELDS.get(); }
+    public static boolean coreHologram() { return !SPEC.isLoaded() || CORE_HOLOGRAM.get(); }
+    public static double coreHologramOpacity() { return !SPEC.isLoaded() ? .85 : CORE_HOLOGRAM_OPACITY.get(); }
     public static float spatialAudio() { return SPEC.isLoaded() ? AUDIO.get().floatValue() : .65f; }
 }

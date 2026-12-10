@@ -53,6 +53,9 @@ final class OrbitalInstallationEffects {
         DuctPaths.DATA.size();
     }
 
+    // Legacy duct effects are based on the legacy GTBSS topology, not on the redesigned hall.
+    private static final AABB RIFT_CORE_EDIT = new AABB(-23,31,-21,24,55,22);
+
     private static final class DuctPaths {
         private static final List<Path> ENERGY = powered(ENERGY_DUCT_SEGMENT);
         private static final List<Path> MATTER = powered(MATTER_DUCT_SEGMENT);
@@ -260,11 +263,11 @@ final class OrbitalInstallationEffects {
                 if (passes.contains(Pass.ENERGY_DUCT)) batch("EnergyNetwork", () -> ducts(DuctPaths.ENERGY, camera,
                         receipt.extractorMask(), time, ENERGY_COLOR, power, 4.5f));
             }
-            if (receipt.dysonActive() != 0 && passes.contains(Pass.DYSON_TRANSFER)) {
+            if (!receipt.rift() && receipt.dysonActive() != 0 && passes.contains(Pass.DYSON_TRANSFER)) {
                 batch("DysonTransfer", () -> dysonTransfer(camera, receipt.dysonActive(), time));
             }
             float nodes = state.get(NODES);
-            if (nodes > .015f && passes.contains(Pass.NODE)) batch("DysonNodes", () -> nodes(topology, nodeCamera, receipt, time, nodes, nodeDetail));
+            if (!receipt.rift() && nodes > .015f && passes.contains(Pass.NODE)) batch("DysonNodes", () -> nodes(topology, nodeCamera, receipt, time, nodes, nodeDetail));
             var transport = Transport.at(receipt, dataCamera.floor(), time, output);
             if (site.kinetic != null && (passes.contains(Pass.CAUSAL_RING) || passes.contains(Pass.DATA_RING)
                     || passes.contains(Pass.EXPANSION_RING))) {
@@ -281,7 +284,7 @@ final class OrbitalInstallationEffects {
                     && (transport.selectedClusters() != 0 || transport.heartbeat() > 0))
                 batch("DataNetwork", () -> dataDucts(dataCamera, receipt, time, data, transport));
             float shell = state.get(SHELL);
-            if (shell > .015f && passes.contains(Pass.SHELL)) OrbitalRingMesh.drawShell(pose, camera, shell,
+            if (!receipt.rift() && shell > .015f && passes.contains(Pass.SHELL)) OrbitalRingMesh.drawShell(pose, camera, shell,
                     (float) (time % 18000), receipt.shellMask(), receipt.dysonActive(), shellDetail);
             float compute = state.get(COMPUTE);
             if (compute > .015f && transport.load() > 0 && transport.clusterOpacity() > 0 && passes.contains(Pass.COMPUTE))
@@ -533,14 +536,24 @@ final class OrbitalInstallationEffects {
                                   Transport transport) {
         if (transport.heartbeat() > 0) {
             float alpha = strength * transport.heartbeat();
-            heartbeat(DuctPaths.CONTROLLER_TERMINAL, view, alpha);
-            heartbeat(DuctPaths.RING_TERMINAL, view, alpha);
+            if (!receipt.rift()) {
+                heartbeat(DuctPaths.CONTROLLER_TERMINAL, view, alpha);
+                heartbeat(DuctPaths.RING_TERMINAL, view, alpha);
+            } else {
+                var controller = com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology.offset(true);
+                var face = new Vec3(controller.getX() + .5, controller.getY() + .5, controller.getZ() - .02);
+                if (heartbeatVisible(view, new AABB(face,face).inflate(.15), face))
+                    beacon(face, .065, DATA_COLOR, alpha);
+            }
             return;
         }
         boolean ring = enabled(receipt.ringMask(), 1);
         float activity = strength * (.48f + .52f * transport.load());
         double clock = time * 10;
         for (Path path : DuctPaths.DATA) {
+            // Never paint a path to the previous controller/relay or through rooms rebuilt in this layout.
+            if (receipt.rift() && (path.bounds().intersects(RIFT_CORE_EDIT)
+                    || path.source().equals("facility_relay") || path.target().equals("controller"))) continue;
             boolean relay = path.source().equals("facility_relay");
             float pathActivity = activity;
             if (relay || path.source().equals("ring_1")) {

@@ -187,7 +187,7 @@ object OmegaConsole {
             if (shown !== live) {
                 val next = listOf(Component.literal(live.parallelDisplay),
                     if (live.state == "syncing") text("unknown") else text("metric.running", live.running),
-                    display(live.power), display(live.balance))
+                    display(live.power), if (live.balanceBits > 0) live.balanceLabel() else display(live.balance))
                 if (shown != null) for (i in next.indices) if (next[i] != metrics[i]) changes[i] = now
                 metrics = next
                 ports = if (live.data.getBoolean("formed")) text("metric.ports",

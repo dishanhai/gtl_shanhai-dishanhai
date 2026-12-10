@@ -20,6 +20,7 @@ out vec3 localPosition;
 out vec3 localView;
 out float faceTone;
 out float cameraDistance;
+out float studyViewZ;
 flat out vec3 surfaceNormal;
 flat out float surfaceRole;
 flat out float arcRadius;
@@ -57,6 +58,7 @@ void main() {
     localView = -transpose(mat3(ModelViewMat)) * cameraPosition.xyz;
     faceTone = Color.r;
     cameraDistance = length(cameraPosition.xyz);
+    studyViewZ = cameraPosition.z;
     surfaceNormal = faceNormal;
     surfaceRole = round((Color.r - Color.g) * 255.0);
     arcRadius = float((UV2.x & 15) | ((UV2.y & 15) << 4)) / 160.0;

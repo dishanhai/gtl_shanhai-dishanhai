@@ -57,7 +57,9 @@ class PrimordialUniverseSimulationCoreContractTest {
         String structure = Files.readString(Path.of("src", "main", "java", "com", "dishanhai",
                 "gt_shanhai", "common", "machine", "primordial", "PrimordialOmegaEngineStructure.java"));
         assertTrue(structure.contains("\"primordial_universe_simulation_core\""));
-        assertTrue(structure.contains("optionalPrimordialModule(universeSimulationCore)"));
+        int jModules = structure.indexOf("for (Block module : new Block[]{");
+        assertTrue(jModules >= 0);
+        assertTrue(structure.substring(jModules, structure.indexOf("})", jModules)).contains("universeSimulationCore"));
     }
 
     @Test

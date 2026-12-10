@@ -9,7 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 
 /** Client-only terminal feedback. The sounds are local and are never broadcast in the world. */
-enum StarLifterTerminalSounds {
+public enum StarLifterTerminalSounds {
     NAVIGATE("navigate", .48f), OPEN("open", .45f), CLOSE("close", .45f),
     ADJUST("adjust", .43f), FOCUS("focus", .46f),
     ENABLE("enable", .48f), DISABLE("disable", .48f),
@@ -38,7 +38,7 @@ enum StarLifterTerminalSounds {
         return enabled ? ENABLE : DISABLE;
     }
 
-    void play() {
+    public void play() {
         float gain = ShanhaiUiClientConfig.engineeringVolume();
         long time = Util.getMillis();
         if (gain > 0 && time - playedAt >= 90) {

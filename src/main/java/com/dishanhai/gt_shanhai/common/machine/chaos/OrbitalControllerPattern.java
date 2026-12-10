@@ -39,9 +39,20 @@ public final class OrbitalControllerPattern extends BlockPattern {
     }
 
     static BlockPattern create(MultiblockMachineDefinition definition) {
+        return forLayout(definition, OrbitalLayout.LEGACY);
+    }
+
+    private static final java.util.Map<OrbitalLayout, OrbitalControllerPattern> RIFT_PATTERNS =
+            new java.util.EnumMap<>(OrbitalLayout.class);
+
+    static synchronized OrbitalControllerPattern rift(MultiblockMachineDefinition definition, OrbitalLayout layout) {
+        return RIFT_PATTERNS.computeIfAbsent(layout, key -> forLayout(definition, key));
+    }
+
+    private static OrbitalControllerPattern forLayout(MultiblockMachineDefinition definition, OrbitalLayout layout) {
         try {
-            ChaosStructure structure = ChaosConstruction.orbitalStructure();
-            BlockPos controller = OrbitalTopology.controllerOffset();
+            ChaosStructure structure = ChaosConstruction.orbitalStructure(layout);
+            BlockPos controller = layout.controller();
             var palette = new TraceabilityPredicate[structure.palette.length + 1];
             var blocks = new BlockInfo[palette.length];
             palette[0] = Predicates.air();
@@ -105,8 +116,10 @@ public final class OrbitalControllerPattern extends BlockPattern {
                 [position.getX() - origin.getX() + radius];
     }
 
-    static MultiblockShapeInfo preview(MultiblockMachineDefinition definition) {
-        return ((OrbitalControllerPattern) definition.getPatternFactory().get()).preview.get();
+    static java.util.List<MultiblockShapeInfo> previews(MultiblockMachineDefinition definition) {
+        // Original order/default first; the Rift is an additional native preview, not a migration.
+        return java.util.List.of(((OrbitalControllerPattern) definition.getPatternFactory().get()).preview.get(),
+                rift(definition, OrbitalLayout.RIFT).preview.get(), rift(definition, OrbitalLayout.SEALED).preview.get());
     }
 
     private static MultiblockShapeInfo buildPreview(ChaosStructure structure, BlockInfo[] palette,

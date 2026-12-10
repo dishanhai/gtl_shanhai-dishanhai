@@ -102,11 +102,12 @@ final class OrbitalCosmicScene {
         }
     }
 
-    private record Wall(Vector3f center, Vector3f normal, float radius, float width) {
+    record Wall(Vector3f center, Vector3f normal, float radius, float width) {
         float sample(float x, float y, float z) {
             float dx = x - center.x, dy = y - center.y, dz = z - center.z;
             float planar = dx * normal.x + dy * normal.y + dz * normal.z;
             float side = Math.max(0f, 1 - (dx * dx + dy * dy + dz * dz - planar * planar) / (radius * radius));
+            if (side == 0f) return 0f;
             float fold = .62f * sin(dx * .74f + dz * .31f) + .39f * cos(dy * .82f - dz * .63f);
             return side * side * Math.max(0f, 1 - Math.abs(planar - fold) / width);
         }

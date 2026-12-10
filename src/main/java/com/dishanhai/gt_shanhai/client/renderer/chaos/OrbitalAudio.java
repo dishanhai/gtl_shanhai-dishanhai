@@ -156,7 +156,7 @@ public final class OrbitalAudio {
     private static void mixMechanics(Minecraft game, OrbitalControllerBlockEntity.VisualState site, Vec3 origin,
                                      Vec3 listener, long tick, float gain, Transition before) {
         Vec3 local = listener.subtract(origin);
-        for (int stage = 4; stage <= 7; stage++) {
+        for (int stage = site.rift() ? 5 : 4; stage <= 7; stage++) {
             var drive = site.drives().at(stage);
             var motion = drive.sample(tick);
             var state = motion.getState();

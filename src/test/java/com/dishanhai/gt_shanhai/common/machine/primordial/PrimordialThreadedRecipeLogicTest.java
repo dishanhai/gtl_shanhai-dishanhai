@@ -94,7 +94,7 @@ class PrimordialThreadedRecipeLogicTest {
         assertEquals(inputs, logic.inputTransactions); assertEquals(lookups, logic.lookups);
         logic.outputAvailable = false; tick(logic, 3);
         assertEquals(0, logic.getRecipeThreadSnapshot().completedBatches());
-        logic.outputAvailable = true; tick(logic, 4);
+        logic.outputAvailable = true; logic.noteHandlerChange(3); tick(logic, 4);
         state = logic.getRecipeThreadSnapshot();
         assertEquals(1, state.completedBatches()); assertEquals(1, state.active());
         logic.setWorkingEnabled(false);
@@ -306,6 +306,7 @@ class PrimordialThreadedRecipeLogicTest {
         assertEquals(5, logic.getActiveRecipeThreadCount());
         assertEquals(20, logic.getReservedThreadParallel());
         logic.outputAvailable = true;
+        logic.noteHandlerChange(20);
         tick(logic, 21);
         assertEquals(0, logic.getActiveRecipeThreadCount());
         assertEquals(5, logic.getRecipeThreadSnapshot().completedBatches());
@@ -822,10 +823,94 @@ class PrimordialThreadedRecipeLogicTest {
         assertEquals(Map.of("blocked", 1), logic.energyTicks);
         assertEquals(1, logic.inputTransactions);
         logic.outputAvailable = true;
+        logic.noteHandlerChange(3);
         tick(logic, 4);
         assertEquals(List.of("blocked"), logic.finished);
         assertTrue(logic.running().isEmpty());
         assertEquals(Map.of("blocked", 1), logic.energyTicks);
+    }
+
+    @Test void ninetySixBlockedBatchesSpreadFallbackChecksWithoutRepeatingEnergyOrInputs() throws Exception {
+        Probe logic = probe();
+        logic.parallelCapacity = Long.MAX_VALUE;
+        logic.module.configuredThreads = 96;
+        logic.module.overdriver = logic.useActualParallel = logic.usePriority = true;
+        for (int i = 0; i < 96; i++) {
+            var batch = new WirelessGTRecipe(recipe("blocked_pool_" + i, 1), BigInteger.valueOf(-1));
+            batch.data.putLong(PrimordialModuleRecipeLogic.ACTUAL_PARALLEL_KEY, Long.MAX_VALUE);
+            logic.pending.add(batch);
+        }
+        logic.outputAvailable = false;
+        logic.noteHandlerChange(0);
+        tick(logic, 0);
+        for (int i = 1; i <= 20; i++) {
+            logic.noteHandlerChange(i); // noisy handler changes cannot wake every blocked lane
+            int before = logic.outputChecks;
+            tick(logic, i);
+            if (i == 1) assertEquals(96, logic.outputChecks - before);
+            else assertTrue(logic.outputChecks - before <= 20, "fall back in five staggered cohorts");
+        }
+        assertEquals(461, logic.outputChecks, "original completion matcher ran 96 × 20 = 1920 times");
+        assertEquals(96, logic.inputTransactions);
+        assertEquals(96, logic.energyTicks.values().stream().mapToInt(Integer::intValue).sum());
+        assertEquals(0, logic.getRecipeThreadSnapshot().completedBatches());
+        assertEquals(96, logic.getActiveRecipeThreadCount());
+
+        // No notification: callback-limited AE hatches must still release every paid frame within five ticks.
+        logic.outputAvailable = true;
+        for (int i = 21; i <= 25; i++) tick(logic, i);
+        assertEquals(96, Set.copyOf(logic.finished).size());
+        assertEquals(96, logic.getRecipeThreadSnapshot().completedBatches());
+        assertEquals(96, logic.inputTransactions);
+        assertEquals(96, logic.energyTicks.values().stream().mapToInt(Integer::intValue).sum());
+        assertEquals(0, logic.getReservedThreadParallel());
+    }
+
+    @Test void waitingOutputSaveKeepsPaidBatchAndDoesNotPersistItsRetryDelay() throws Exception {
+        Probe original = probe();
+        original.outputAvailable = false;
+        original.queue("paid_waiting", 1);
+        tick(original, 0);
+        tick(original, 1);
+        CompoundTag save = new CompoundTag();
+        original.saveRecipeThreads(save);
+
+        Probe restored = probe();
+        restored.loadRecipeThreads(save);
+        tick(restored, 2);
+        assertEquals(List.of("paid_waiting"), restored.finished);
+        assertEquals(0, restored.inputTransactions);
+        assertTrue(restored.energyTicks.isEmpty());
+        assertEquals(1, restored.getRecipeThreadSnapshot().completedBatches());
+    }
+
+    @Test void scarceOutputRoomSettlesOnlyOnePaidLaneAtATimeWithoutReplayingIt() throws Exception {
+        Probe logic = probe();
+        logic.testOutputRoom = new int[]{1, 2, 0}; // item space, fluid space, committed batches
+        logic.queue("first_out", 1);
+        logic.queue("second_out", 1);
+        tick(logic, 0);
+        tick(logic, 1);
+        tick(logic, 2);
+        assertArrayEquals(new int[]{1, 2, 0}, logic.testOutputRoom, "partial fit may not flush part of a batch");
+        assertEquals(2, logic.inputTransactions);
+        assertEquals(2, logic.getActiveRecipeThreadCount());
+        assertEquals(0, logic.getRecipeThreadSnapshot().completedBatches());
+
+        logic.testOutputRoom[0]++;
+        logic.noteHandlerChange(2);
+        tick(logic, 3);
+        assertArrayEquals(new int[]{0, 1, 1}, logic.testOutputRoom);
+        assertEquals(List.of("first_out"), logic.finished);
+        assertEquals(1, logic.getRecipeThreadSnapshot().completedBatches());
+        assertEquals(1, logic.getActiveRecipeThreadCount());
+
+        logic.testOutputRoom[0] = 2;
+        for (int i = 4; i <= 8; i++) tick(logic, i); // no notification for the second hatch change
+        assertArrayEquals(new int[]{0, 0, 2}, logic.testOutputRoom);
+        assertEquals(List.of("first_out", "second_out"), logic.finished);
+        assertEquals(2, logic.inputTransactions);
+        assertEquals(Map.of("first_out", 1, "second_out", 1), logic.energyTicks);
     }
 
     @Test void allIdleThreadsUseOneLazyLookupAndFullCapacityDoesNotSearch() throws Exception {
@@ -1271,8 +1356,9 @@ class PrimordialThreadedRecipeLogicTest {
         long parallelCapacity;
         boolean outputAvailable, failWorking, refuseSetup;
         boolean usePriority, useActualParallel;
+        int[] testOutputRoom;
         String blockedRecipe;
-        int lookups, candidateLookups, inputTransactions, blockedFinishLookups, setupAttempts, capacityChecks;
+        int lookups, candidateLookups, inputTransactions, blockedFinishLookups, setupAttempts, capacityChecks, outputChecks;
         RecipeResult recipeResult, workingResult;
         Component threadPause;
         Map<GTRecipe, GTRecipe> preparedBatches;
@@ -1306,7 +1392,10 @@ class PrimordialThreadedRecipeLogicTest {
             };
         }
         @Override protected long estimateThreadRecipeTicks(GTRecipe recipe) { return 20L; }
-        @Override protected boolean canFinishThreadBatch(GTRecipe recipe) { return outputAvailable; }
+        @Override protected boolean canFinishThreadBatch(GTRecipe recipe) {
+            outputChecks++;
+            return outputAvailable && (testOutputRoom == null || testOutputRoom[0] >= 2 && testOutputRoom[1] >= 1);
+        }
         @Override protected Component threadPauseReason() { return threadPause; }
         @Override public void setRecipeStatus(RecipeResult result) { recipeResult = result; }
         @Override public RecipeResult getRecipeStatus() { return recipeResult; }
@@ -1369,6 +1458,11 @@ class PrimordialThreadedRecipeLogicTest {
         }
 
         @Override public void onRecipeFinish() {
+            if (testOutputRoom != null) {
+                testOutputRoom[0] -= 2;
+                testOutputRoom[1]--;
+                testOutputRoom[2]++;
+            }
             finished.add(lastRecipe.id.getPath());
             assertNull(getGTRecipe(), "完成回呼必須經過集中 admission gate");
             // 模擬 GTLAdd 原生完成回呼會消耗 machine 級等待停機旗標。

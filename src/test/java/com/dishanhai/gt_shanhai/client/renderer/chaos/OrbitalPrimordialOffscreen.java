@@ -87,7 +87,7 @@ final class OrbitalPrimordialOffscreen {
                     System.out.println("LENS CONTROL " + camera.name() + " " + changed + " pixels with channel delta >= 3");
                     if (chart) foreground(shader, frame, core, scene, steps, pixels);
                 }
-                if (camera.name().equals("front") || camera.name().equals("jets")) {
+                if (camera.name().equals("front") || camera.name().equals("near") || camera.name().equals("jets")) {
                     motion(output.resolve(camera.name() + "-motion"), shader, frame, core, scene, steps, pixels);
                 }
                 if (captureRelease && camera.name().equals("front")) {
@@ -135,7 +135,7 @@ final class OrbitalPrimordialOffscreen {
         }
     }
 
-    private static long render(ShaderInstance shader, OrbitalCelestialFrame frame, OrbitalPrimordialCore core,
+    static long render(ShaderInstance shader, OrbitalCelestialFrame frame, OrbitalPrimordialCore core,
                                TextureTarget scene, int samples, float lens) {
         var dest = frame.target();
         glBindFramebuffer(GL_READ_FRAMEBUFFER, scene.frameBufferId);
@@ -151,7 +151,7 @@ final class OrbitalPrimordialOffscreen {
         try {
             glBeginQuery(GL_TIME_ELAPSED, query);
             OrbitalPrimordialRenderer.draw(shader, frame, core, OrbitalPrimordialRenderer.area(frame, core),
-                    OrbitalPrimordialRenderer.lensArea(frame,core), scene.getColorTextureId(), lens, samples);
+                    OrbitalPrimordialRenderer.lensArea(frame,core), scene.getColorTextureId(), lens, samples, OrbitalUniverse.VOLUME_TARGET);
             glEndQuery(GL_TIME_ELAPSED);
             return glGetQueryObjectui64(query, GL_QUERY_RESULT);
         } finally {

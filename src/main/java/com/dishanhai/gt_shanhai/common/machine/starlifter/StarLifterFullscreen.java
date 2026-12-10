@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport;
+
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalPreview;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarBackgroundRenderer;
@@ -29,6 +31,7 @@ public final class StarLifterFullscreen {
     private static StarLifterFullscreen active;
 
     private final Screen owner;
+    private TerminalViewport viewport;
     private final StarLifterTerminalView terminal;
     private final StellarBackgroundRenderer background = new StellarBackgroundRenderer();
     private final StarLifterCamera camera = new StarLifterCamera(.42f, .20f);
@@ -50,6 +53,7 @@ public final class StarLifterFullscreen {
 
     private StarLifterFullscreen(Screen owner, StarLifterTerminalView terminal) {
         this.owner = owner;
+        viewport = new TerminalViewport(owner.width, owner.height);
         this.terminal = terminal;
         original = terminal.observationPose();
         presented = terminal.observationBounds();
@@ -226,7 +230,12 @@ public final class StarLifterFullscreen {
     }
 
     private void draw(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
-        int width = owner.width, height = owner.height;
+        if (!viewport.matches(owner.width,owner.height)) {
+            viewport=new TerminalViewport(owner.width,owner.height);
+            pressed=null;
+            camera.cancel(now);
+        }
+        int width = viewport.width(), height = viewport.height();
         if (width <= 0 || height <= 0) return;
         camera.advance(now, reduced);
         var start = terminal.observationBounds();

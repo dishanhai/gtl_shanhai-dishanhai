@@ -469,6 +469,47 @@ public final class SelectedRecipePattern {
         return contents.recipes().stream().map(id -> expandOne(id, contents, level)).iterator();
     }
 
+    /**
+     * Cloud catalog classification. Each next() consumes one stored row, even if it is invalid,
+     * duplicated, no longer registered or already represented by an eligible recipe of the same type.
+     * A null iterator means this is not a selected-recipe pattern.
+     */
+    @Nullable
+    public static Iterator<String> iterateCloudRecipeTypes(ItemStack stack, @Nullable Level level) {
+        if (stack.isEmpty() || DShanhaiItems.SELECTED_RECIPE_PATTERN == null
+                || stack.getItem() != DShanhaiItems.SELECTED_RECIPE_PATTERN.get()) return null;
+        var root = stack.getTag();
+        if (level == null || root == null || !root.contains(TAG, Tag.TAG_COMPOUND)) return Collections.emptyIterator();
+        var data = root.getCompound(TAG);
+        if (data.getInt("version") != VERSION || !data.contains("recipes", Tag.TAG_LIST))
+            return Collections.emptyIterator();
+        var ids = data.getList("recipes", Tag.TAG_STRING);
+        int scale = PatternGeneratorScale.clamp(data.getInt("scale"));
+        int outputScale = PatternGeneratorScale.clamp(data.getInt("outputScale"));
+        var manager = level.getRecipeManager();
+        return new Iterator<>() {
+            private final Set<String> seen = new HashSet<>();
+            private final Set<String> eligibleTypes = new HashSet<>();
+            private int cursor;
+
+            @Override public boolean hasNext() {
+                return cursor < ids.size() && seen.size() < MAX_RECIPES;
+            }
+
+            @Override public String next() {
+                if (!hasNext()) throw new java.util.NoSuchElementException();
+                String id = ids.getString(cursor++);
+                ResourceLocation key = ResourceLocation.tryParse(id);
+                if (key == null || !seen.add(id)) return null;
+                if (!(manager.byKey(key).orElse(null) instanceof GTRecipe recipe)
+                        || recipe.recipeType == null || recipe.recipeType.registryName == null) return null;
+                String type = recipe.recipeType.registryName.toString();
+                return !eligibleTypes.contains(type) && PatternGeneratorRecipes.canEncodeDefinition(recipe, scale, outputScale)
+                        && eligibleTypes.add(type) ? type : null;
+            }
+        };
+    }
+
     /** 只读配方内容取名，不编码样板。客户端终端搜索母槽时用，配方未同步到的条目直接略过。 */
     public static SearchNames searchNames(ItemStack bundle, @Nullable Level level) {
         Set<String> outputs = new LinkedHashSet<>();

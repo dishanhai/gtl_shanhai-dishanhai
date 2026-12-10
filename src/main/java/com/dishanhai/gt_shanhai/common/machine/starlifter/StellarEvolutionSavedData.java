@@ -319,6 +319,8 @@ public final class StellarEvolutionSavedData extends SavedData {
         var server = level.getServer();
         if (!canMutate() || unavailable || pendingPorts != null) throw new IllegalStateException("Stellar ledger is unavailable");
         boolean durable = false;
+        var profiler = server.getProfiler();
+        profiler.push("snapshot_ports");
         try {
             if (movement != null) {
                 var chunks = movement.snapshot();
@@ -342,6 +344,7 @@ public final class StellarEvolutionSavedData extends SavedData {
                     }
                 }
             }
+            profiler.popPush("write_ledger");
             var destination = ledgerFile(server);
             var checkpoint = saveImage();
             writeAtomic(destination, checkpoint);
@@ -349,12 +352,17 @@ public final class StellarEvolutionSavedData extends SavedData {
             setDirty(false);
             if (movement != null) {
                 movement.committed();
-                if (pendingPorts != null) finishPorts(level, destination, checkpoint);
+                if (pendingPorts != null) {
+                    profiler.popPush("apply_after_images");
+                    finishPorts(level, destination, checkpoint);
+                }
                 movement.markClassicReserveSaved();
             }
         } catch (IOException | RuntimeException failure) {
             if (!durable) pendingPorts = null;
             throw abort(level, kind, failure);
+        } finally {
+            profiler.pop();
         }
     }
 
@@ -398,10 +406,18 @@ public final class StellarEvolutionSavedData extends SavedData {
             if (target == null) throw new IOException("Stellar port dimension unavailable: " + group.getKey().location());
             targets.put(target, group.getValue());
         }
-        targets.forEach(StellarPortJournal::writeLive);
-        writeAfterImages(files);
+        var profiler = level.getServer().getProfiler();
+        profiler.push("sync_regions");
+        try {
+            StellarPortJournal.writeLive(targets);
+            profiler.popPush("sync_other_stores");
+            writeAfterImages(files);
+        } finally {
+            profiler.pop();
+        }
         // Keep the redo record until all changed stores are durable.
         pendingPorts = null;
+        profiler.push("retire_redo");
         try {
             checkpoint.getCompound("data").remove(PORT_COMMIT);
             writeAtomic(destination, checkpoint);
@@ -411,6 +427,8 @@ public final class StellarEvolutionSavedData extends SavedData {
         } catch (IOException | RuntimeException failure) {
             pendingPorts = pending;
             throw failure;
+        } finally {
+            profiler.pop();
         }
     }
 
@@ -467,6 +485,7 @@ public final class StellarEvolutionSavedData extends SavedData {
         final UUID home;
         final ArrayList<UUID> targets;
         final StellarBatchLedger<AEKey> stock;
+        final StellarTerminalLog engineeringLog = new StellarTerminalLog();
         CompoundTag certifications = new CompoundTag();
         CompoundTag taskHistory = new CompoundTag();
         StellarModernizationProject modernization;
@@ -793,6 +812,7 @@ public final class StellarEvolutionSavedData extends SavedData {
                     amount(saved, "Energy"), requiredLong(saved, "Sequence"));
             var site = new Site(owner, home, stock);
             site.certifications = saved.getCompound("Certifications");
+            site.engineeringLog.load(saved.getCompound("TerminalObservations"));
             var taskHistory = saved.getCompound("ResearchTasks");
             if (!taskHistory.isEmpty()) {
                 if (taskHistory.getInt("Version") != 1) throw new IllegalArgumentException("Unknown stellar task history version");
@@ -893,6 +913,7 @@ public final class StellarEvolutionSavedData extends SavedData {
             saved.put("Position", GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, position).result().orElseThrow());
             saved.putUUID("Owner", site.owner);
             saved.putUUID("Home", site.home);
+            if (site.engineeringLog.started()) saved.put("TerminalObservations", site.engineeringLog.save());
             saved.putInt("ControllerTier", site.controllerTier);
             if (!site.certifications.isEmpty()) saved.put("Certifications", site.certifications);
             if (!site.taskHistory.isEmpty()) {

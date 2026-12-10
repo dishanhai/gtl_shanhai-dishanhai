@@ -22,11 +22,6 @@ public final class StellarCloudSavedData extends SavedData {
         private final UUID id, owner;
         private final Set<UUID> members = new LinkedHashSet<>();
         private final StellarCloudCatalog catalog;
-        long classificationTarget = Long.MIN_VALUE;
-        long classificationTick = Long.MIN_VALUE;
-        List<UUID> classificationIds = List.of();
-        int classificationCursor;
-        final Map<UUID, Set<String>> classificationUpdates = new LinkedHashMap<>();
         private Library(UUID id, UUID owner, StellarCloudCatalog catalog) {
             this.id = id; this.owner = owner; this.catalog = catalog;
         }

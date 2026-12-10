@@ -18,6 +18,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.model.data.ModelData;
 import org.gtlcore.gtlcore.client.ClientUtil;
 
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
 import java.util.List;
 
 /**
@@ -40,12 +46,13 @@ final class PrimordialOmegaEngineModelBuffers {
 
     private static BakedModel[] bakedModels;
     private static VertexBuffer[] buffers;
+    private static BakedModel[] failedModels;
 
     private PrimordialOmegaEngineModelBuffers() {}
 
     static VertexBuffer[] getBuffers() {
         BakedModel[] currentModels = readCurrentModels();
-        if (currentModels == null) return null;
+        if (currentModels == null || java.util.Arrays.equals(currentModels, failedModels)) return null;
         if (buffers == null || bakedModels == null || modelsChanged(currentModels)) {
             rebuild(currentModels);
         }
@@ -99,13 +106,15 @@ final class PrimordialOmegaEngineModelBuffers {
             }
             bakedModels = currentModels;
             buffers = rebuilt;
+            failedModels = null;
         } catch (RuntimeException exception) {
             for (VertexBuffer buffer : rebuilt) {
                 if (buffer != null) buffer.close();
             }
             bakedModels = null;
             buffers = null;
-            GTDishanhaiMod.LOGGER.warn("鸿蒙微型宇宙模型 VBO 构建失败，将在下一帧重试", exception);
+            failedModels = currentModels;
+            GTDishanhaiMod.LOGGER.warn("鸿蒙微型宇宙模型 VBO 构建失败，将在模型重载后重试", exception);
         }
     }
 
@@ -127,10 +136,33 @@ final class PrimordialOmegaEngineModelBuffers {
         );
 
         VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        buffer.bind();
-        buffer.upload(builder.end());
-        VertexBuffer.unbind();
-        return buffer;
+        try {
+            buffer.bind();
+            buffer.upload(builder.end());
+            return buffer;
+        } catch (RuntimeException exception) {
+            buffer.close();
+            throw exception;
+        } finally {
+            VertexBuffer.unbind();
+        }
+    }
+
+    @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+    public static final class Reload {
+        @SubscribeEvent
+        public static void register(RegisterClientReloadListenersEvent event) {
+            event.registerReloadListener((ResourceManagerReloadListener) resources -> {
+                if (RenderSystem.isOnRenderThread()) reset();
+                else RenderSystem.recordRenderCall(PrimordialOmegaEngineModelBuffers::reset);
+            });
+        }
+    }
+
+    private static void reset() {
+        closeBuffers();
+        bakedModels = null;
+        failedModels = null;
     }
 
     private static void closeBuffers() {

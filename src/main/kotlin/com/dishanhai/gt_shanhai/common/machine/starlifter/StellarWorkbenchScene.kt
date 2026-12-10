@@ -7,6 +7,7 @@ import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterMotion
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterVisual
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StellarSceneOption
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.WorkbenchEffect
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.util.Mth
@@ -19,7 +20,7 @@ import kotlin.math.exp
 internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalView) : AutoCloseable {
     enum class Framing(val yaw: Float, val pitch: Float, val zoom: Float, val exposure: Float,
                        val stellar: Float = 0f, val perspective: Float = 0f) {
-        OVERVIEW(0f, 0f, 1f, 1f), STAR(0f, 0f, 1.65f, 1f, .80f),
+        OVERVIEW(0f, 0f, 1f, 1f), STAR(0f, 0f, 2.35f, 1f, 1f),
         EXTRACTION(.20f, .22f, 1.08f, .79f), LINK(.71f, .28f, 1.28f, .58f, perspective = .25f),
         DIAGNOSTIC(0f, 0f, 1f, .73f), POWER(-.28f, .38f, 1.18f, .48f),
         RENDER(0f, 0f, 1.30f, .82f), NETWORK(.60f, .36f, 1.14f, .42f),
@@ -41,7 +42,7 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
              partial: Float, tick: Double, now: Long, page: Framing, observer: StarLifterCamera?,
              still: Boolean, reduced: Boolean, ring: Int, isolated: Boolean, separation: Float,
              transparency: Float, standard: Boolean, fault: Vec3?, visual: StarLifterVisualState, heading: Float,
-             professional: Boolean, interactivePointer: Boolean, idleMillis: Long, panelsInteractive: Boolean) {
+             professional: Boolean, interactivePointer: Boolean, idleMillis: Long, panelsInteractive: Boolean, showStellarShell: Boolean) {
         if (width <= 0 || height <= 0) return
         val fit = observer ?: camera
         fit.advance(now, reduced)
@@ -65,11 +66,17 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
         }
         goal[0] = (if (manual) fit.yaw() else page.yaw) + parallaxX
         goal[1] = (if (manual) fit.pitch() else page.pitch) + parallaxY + if (diagnostic) 0f else ringFraming * .28f
-        goal[2] = fit.zoom() * page.zoom * framingScale * StellarSceneOption.ZOOM.current() / 100f
+        val contextualRings = page == Framing.STAR && showStellarShell
+        // Frame the photographic surface against the working area, not the entire framebuffer.
+        // Width is height-limited at narrow GUI scales; manual zoom and the player's display scale still apply.
+        val zoom = if (contextualRings) 1.65f else if (page == Framing.STAR)
+            StarLifterTerminalPreview.studyZoom(width.toFloat() / height, workspace.width, workspace.height, height)
+        else page.zoom
+        goal[2] = fit.zoom() * zoom * framingScale * StellarSceneOption.ZOOM.current() / 100f
         goal[3] = (workspace.x + workspace.width * .5f) / width - .5f + fit.panX() * workspace.width / width
         goal[4] = (workspace.y + workspace.height * (if (diagnostic) .5f else .51f)) / height - .5f + fit.panY() * workspace.height / height
         goal[5] = page.exposure * StellarSceneOption.BRIGHTNESS.current() / 100f * if (professional) .67f else 1f
-        goal[6] = page.stellar
+        goal[6] = if (contextualRings) .80f else page.stellar
         goal[7] = if (diagnostic) 0f else (page.perspective + ringFraming * .22f).coerceAtLeast(0f)
         goal[8] = if (diagnostic) .65f else .15f
         val dragging = fit.owns(GLFW_MOUSE_BUTTON_LEFT) || fit.owns(GLFW_MOUSE_BUTTON_MIDDLE)
@@ -90,24 +97,30 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
         framing = page
         previousStage = stage
         previousSpectrum = visual.spectrum()
+        val prefs = UiPreferences.configured()
+        val highContrast = WorkbenchEffect.HIGH_CONTRAST.enabled() || prefs.highContrast()
+        val glassDetail = rank >= 2 && !highContrast
+        // No shared blur targets in low quality, high contrast, or when backdrop blur is disabled.
+        val blur = if (glassDetail && prefs.backgroundBlur()) StellarSceneOption.BLUR.current() else 0
         glass.appearance(mx.toFloat() / width, my.toFloat() / height,
-            panelsInteractive && mx in 0 until width && my in 0 until height && idleMillis < 5_000 &&
-                !reduced && WorkbenchEffect.POINTER_REFLECTION.enabled(), WorkbenchEffect.HIGH_CONTRAST.enabled(), now)
+            glassDetail && panelsInteractive && mx in 0 until width && my in 0 until height && idleMillis < 5_000 &&
+                !reduced && WorkbenchEffect.POINTER_REFLECTION.enabled(), highContrast, now)
         val cap = StellarSceneOption.FRAME_CAP.current()
         val idleCap = if (idleMillis >= 180_000 && (cap == 0 || cap > 30)) 30 else cap
-        glass.drawScene(g, width, height, budget, StellarSceneOption.BLUR.current(), StellarSceneOption.DENSITY.current(),
-            rank >= 3 && WorkbenchEffect.GLASS_REFRACTION.enabled(), visual.spectrum(), visual.engineeringTier(), now, idleCap, refresh, true) {
+        glass.drawScene(g, width, height, budget, blur, StellarSceneOption.DENSITY.current(),
+            !highContrast && rank >= 3 && WorkbenchEffect.GLASS_REFRACTION.enabled(), visual.spectrum(), visual.engineeringTier(), now, idleCap, refresh, true) {
             g.fill(0, 0, width, height, StellarTerminalPresentation.SPACE)
             sky.draw(g, 0, 0, width, height, mx, my, StellarBackgroundRenderer.Page.OBSERVATION, visual, tick, heading,
                 pose[5].coerceAtMost(1f), .88f, still, pose[8], StellarBackgroundRenderer.STARS or StellarBackgroundRenderer.NEBULA, rank, null, now)
             if (view != null) {
                 val composed = view.workbench(pose[0], pose[1], pose[2], pose[3], pose[4], pose[6], pose[5], pose[7],
                     frozen ?: view, quality)
-                    .structurePresentation(standard, separation, transparency)
+                    .structurePresentation(standard, separation, maxOf(transparency, ((pose[6] - .80f) * 5f).coerceIn(0f, 1f)))
                 val inside = workspace.contains(mx.toDouble(), my.toDouble())
                 StarLifterTerminalPreview.drawWorkbench(g, width, height, composed, fault,
                     if (inside && manual && interactivePointer) mx.toFloat() / width else -1f, my.toFloat() / height,
-                    budget, StellarSceneOption.STELLAR_SIZE.current() / 100f, StellarSceneOption.BLOOM.current() != 0)
+                    budget, StellarSceneOption.STELLAR_SIZE.current() / 100f, StellarSceneOption.BLOOM.current() != 0,
+                    terminal.workbenchSync().group("status").getBoolean("formed"))
             }
         }
         if (view != null) {

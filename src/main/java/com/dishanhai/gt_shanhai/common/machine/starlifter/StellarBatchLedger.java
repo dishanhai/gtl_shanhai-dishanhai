@@ -333,6 +333,12 @@ public final class StellarBatchLedger<K> {
         return 0;
     }
 
+    /** Conditional engineering quote for one star at a specified batch size. Uses actual ledger rounding. */
+    static BigInteger singleStarDebit(Recipe<?> recipe, long jobs) {
+        if (jobs <= 0) return ZERO;
+        return reserveDebitFor(jobs, scaledReserveCost(recipe, jobs));
+    }
+
     private static BigInteger scaledReserveCost(Recipe<?> recipe, long parallel) {
         return recipe.reserve().multiply(BigInteger.valueOf(recipe.reserveCost().percent(parallel)));
     }

@@ -39,7 +39,9 @@ public final class StellarSceneGlass implements AutoCloseable {
         ENERGY_GLASS(0x326477, .94f, 4, 5, .69f, .09f, .10f),
         STRUCTURAL_ALLOY(0x192a3c, .96f, 2, 7, .34f, .03f, .17f),
         CREDENTIAL_ALLOY(0x233349, .94f, 7, 8, .61f, .09f, .23f),
-        DISABLED_GLASS(0x192634, .94f, 0, 5, .19f, 0f, .06f);
+        DISABLED_GLASS(0x192634, .94f, 0, 5, .19f, 0f, .06f),
+        TERMINAL_SMOKE(0x1a1a1b, .55f, 3.2f, 7, .58f, .42f, .11f),
+        WORKBENCH_OPTICAL(0x161b27, .28f, 1.05f, 6, .67f, 1.22f, .10f);
 
         final int tint;
         final float corner, shadow;
@@ -248,6 +250,10 @@ public final class StellarSceneGlass implements AutoCloseable {
         }
     }
 
+    public boolean sceneAvailable() {
+        return shader != null && sceneShader == shader && buffersReady;
+    }
+
     public void panel(GuiGraphics g, int x, int y, int w, int h, Material material, float emphasis) {
         panel(g, geometry(x, y, w, h, material), material, emphasis);
     }
@@ -255,22 +261,25 @@ public final class StellarSceneGlass implements AutoCloseable {
     public void panel(GuiGraphics g, Geometry shape, Material material, float emphasis) {
         int w = shape.width(), h = shape.height();
         if (w <= 0 || h <= 0) return;
-        if (shader == null || sceneShader != shader || !buffersReady) {
+        if (!sceneAvailable()) {
             RoundedCorners.draw(g, shape.x(), shape.y(), w, h, shape.radius(), .6f,
                     0x407fa5be, Math.round(material.optics.scattering() * 255) << 24 | material.tint);
             return;
         }
         g.flush();
-        try (var profile = StarLifterProfile.begin("StarLifterUI.GlassPanel", false); var state = new PaintState()) {
+        boolean optical = material == Material.WORKBENCH_OPTICAL;
+        try (var profile = StarLifterProfile.begin(optical ? "Chaos.Workbench.OpticalPane" : "StarLifterUI.GlassPanel", optical);
+             var state = new PaintState()) {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
-            shader.safeGetUniform("Mode").set(2);
+            boolean localFrost = optical || material == Material.TERMINAL_SMOKE;
+            shader.safeGetUniform("Mode").set(optical ? 4 : localFrost ? 3 : 2);
             shader.safeGetUniform("PanelSize").set((float) w, (float) h);
             shader.safeGetUniform("Corner").set(shape.radius());
             shader.safeGetUniform("Pointer").set(pointerX, pointerY, reflection, highContrast ? 1 : 0);
             float density = material == Material.INVENTORY ? StellarSceneOption.INVENTORY_DENSITY.current() : tint;
-            // Preserve the sampled model contours beneath the full-screen terminal panels.
-            float diffusion = material.optics.blurRadius() * blur / (nativeScene ? 250f : 100f);
+            float diffusion = material.optics.blurRadius();
+            if (!localFrost) diffusion *= blur / (nativeScene ? 250f : 100f);
             shader.safeGetUniform("Optics").set(material.optics.scattering() * density / 100f,
                     diffusion, material.optics.edgeHighlight(),
                     refraction ? material.optics.refraction() : 0);

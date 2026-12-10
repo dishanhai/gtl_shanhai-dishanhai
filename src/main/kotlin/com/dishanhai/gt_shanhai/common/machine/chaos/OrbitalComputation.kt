@@ -52,7 +52,10 @@ class OrbitalComputation {
     var dysonActiveMask = 0
         private set
     val dysonQuanta: Int get() = OrbitalDysonNetwork.delivered(dysonActiveMask)
-    val dysonSpent: Int get() = if (dysonActiveMask == 0) 0 else DYSON_COST
+    val dysonSpent: Int get() = if (dysonActiveMask == 0) 0 else OPERATING_FIELD_COST
+    var fieldSpent = 0
+        private set
+    private enum class Supply { LEGACY_SHELL, RIFT_FIELD, NO_SHELL_MODEL }
     var branchesProcessed = 0
         private set
     val computing: Boolean get() = branchesProcessed > 0
@@ -78,9 +81,7 @@ class OrbitalComputation {
         stageSince = -1L
         continuous = false
         if (!enabled) {
-            branchesProcessed = 0
-            captureWorkingMask = 0
-            dysonActiveMask = 0
+            clearSample()
             shutdownUntil = gameTick + SHUTDOWN_TICKS
             setState(State.SHUTDOWN, gameTick)
         }
@@ -97,19 +98,27 @@ class OrbitalComputation {
     @JvmOverloads
     fun advance(gameTick: Long, formed: Boolean, loaded: Boolean, fault: Boolean, matrices: Int, seed: Long,
                 connectedExtractors: Int, perAxis: Int, branchesPerWorker: Int, certificationPending: Boolean = false,
-                dysonRoutes: Int? = null): Boolean {
+                dysonRoutes: Int? = null): Boolean = advanceSample(gameTick, formed, loaded, fault, matrices, seed,
+        connectedExtractors, perAxis, branchesPerWorker, certificationPending,
+        if (dysonRoutes == null) Supply.NO_SHELL_MODEL else Supply.LEGACY_SHELL, dysonRoutes ?: 0)
+
+    /** The Rift uses the same extraction ledger and reserve, not the shell-less simulation overload. */
+    fun advanceRift(gameTick: Long, formed: Boolean, loaded: Boolean, fault: Boolean, matrices: Int, seed: Long,
+                    connectedExtractors: Int, perAxis: Int, branchesPerWorker: Int,
+                    certificationPending: Boolean): Boolean = advanceSample(gameTick, formed, loaded, fault, matrices,
+        seed, connectedExtractors, perAxis, branchesPerWorker, certificationPending, Supply.RIFT_FIELD, 0)
+
+    private fun advanceSample(gameTick: Long, formed: Boolean, loaded: Boolean, fault: Boolean, matrices: Int, seed: Long,
+                              connectedExtractors: Int, perAxis: Int, branchesPerWorker: Int,
+                              certificationPending: Boolean, supplyType: Supply, routes: Int): Boolean {
         if (gameTick <= lastTick) return false
         val elapsed = if (continuous && lastTick >= 0L) min(20L, gameTick - lastTick).toInt() else 0
         lastTick = gameTick
         continuous = formed && loaded && !fault && enabled
-        dysonRouteMask = (dysonRoutes ?: 0) and OrbitalDysonNetwork.SHELL_MASK
-        dysonActiveMask = 0
-        throughput = 0
-        branchesProcessed = 0
-        captureWorkingMask = 0
-        extracted = 0
-        load = 0
-        energized = false
+        val legacyShell = supplyType == Supply.LEGACY_SHELL
+        val riftField = supplyType == Supply.RIFT_FIELD
+        dysonRouteMask = if (legacyShell) routes and OrbitalDysonNetwork.SHELL_MASK else 0
+        clearSample()
         if (!continuous) {
             setState(when {
                 fault -> State.FAULT
@@ -123,28 +132,39 @@ class OrbitalComputation {
             return false
         }
         val supply = connectedExtractors * perAxis
-        val dysonAvailable = dysonRoutes == null || OrbitalDysonNetwork.receivingNodes(dysonRouteMask) == 0xff
-        val dysonCost = if (dysonRoutes == null) 0 else DYSON_COST
+        val fieldAvailable = !legacyShell || OrbitalDysonNetwork.receivingNodes(dysonRouteMask) == 0xff
+        val fieldCost = if (legacyShell || riftField) OPERATING_FIELD_COST else 0
         if (!startupComplete) {
             val durations = if (initialized) RESTART else COMMISSIONING
             if (step == 0) step = 1
+            if (riftField && step == DYSON_STAGE) {
+                step++
+                stageTicks = 0
+            }
             if (step < EXTRACTION_STAGE || supply >= CONFINEMENT_COST &&
-                    (step < DYSON_STAGE || dysonAvailable && supply >= CONFINEMENT_COST + dysonCost)) {
+                    (step < DYSON_STAGE || fieldAvailable && supply >= CONFINEMENT_COST + fieldCost)) {
                 stageTicks += elapsed
             }
             if (stageTicks >= durations[step - 1]) {
                 stageTicks = 0
-                if (step == STARTUP.size) startupComplete = true else step++
+                if (step == STARTUP.size) startupComplete = true else {
+                    step++
+                    if (riftField && step == DYSON_STAGE) step++
+                }
             }
             stageSince = gameTick - stageTicks
             if (!startupComplete) {
-                startupSince = stageSince - (if (initialized) RESTART_OFFSETS else COMMISSIONING_OFFSETS)[step - 1]
+                val skippedTicks = if (riftField && step > DYSON_STAGE) durations[DYSON_STAGE - 1] else 0
+                startupSince = stageSince - (if (initialized) RESTART_OFFSETS else COMMISSIONING_OFFSETS)[step - 1] + skippedTicks
                 if (step >= EXTRACTION_STAGE) {
-                    val useDyson = step >= DYSON_STAGE
-                    val budget = CONFINEMENT_COST + if (useDyson && dysonAvailable) dysonCost else 0
+                    val fieldOnline = step >= DYSON_STAGE
+                    val budget = CONFINEMENT_COST + if (fieldOnline && fieldAvailable) fieldCost else 0
                     extracted = min(supply, budget)
-                    energized = extracted >= budget && (!useDyson || dysonAvailable)
-                    if (useDyson && energized) dysonActiveMask = dysonRouteMask
+                    energized = extracted >= budget && (!fieldOnline || fieldAvailable)
+                    if (fieldOnline && energized) {
+                        if (legacyShell) dysonActiveMask = dysonRouteMask
+                        if (riftField) fieldSpent = fieldCost
+                    }
                 }
                 setState(if (step >= EXTRACTION_STAGE && !energized) State.PROTECTED else STARTUP[step - 1], gameTick)
                 return false
@@ -154,14 +174,15 @@ class OrbitalComputation {
         if (stageSince < 0) stageSince = gameTick
         val capacity = min(matrices, BRANCHES)
         val requested = min(min(capacity, pending * branchesPerWorker), BRANCHES - cursor)
-        val target = CONFINEMENT_COST + if (dysonAvailable) dysonCost + requested else 0
+        val target = CONFINEMENT_COST + if (fieldAvailable) fieldCost + requested else 0
         extracted = min(supply, max(0, target - energy))
         energy += extracted
-        energized = dysonAvailable && energy >= CONFINEMENT_COST + dysonCost
+        energized = fieldAvailable && energy >= CONFINEMENT_COST + fieldCost
         energy = max(0, energy - CONFINEMENT_COST)
         if (energized) {
-            energy -= dysonCost
-            dysonActiveMask = dysonRouteMask
+            energy -= fieldCost
+            if (legacyShell) dysonActiveMask = dysonRouteMask
+            if (riftField) fieldSpent = fieldCost
         }
         val work = if (energized) min(requested, energy) else 0
         if (work > 0) {
@@ -191,6 +212,18 @@ class OrbitalComputation {
             else -> State.STABLE
         }, gameTick)
         return (!initialized && state != State.PROTECTED).also { if (it) initialized = true }
+    }
+
+    // These observations describe a single server sample, not the persisted ledger.
+    private fun clearSample() {
+        dysonActiveMask = 0
+        fieldSpent = 0
+        throughput = 0
+        branchesProcessed = 0
+        captureWorkingMask = 0
+        extracted = 0
+        load = 0
+        energized = false
     }
 
     private fun setState(next: State, gameTick: Long, preserveDrives: Boolean = false) {
@@ -239,7 +272,8 @@ class OrbitalComputation {
         startupComplete = enabled && if (tag.contains("startupComplete")) tag.getBoolean("startupComplete") else initialized
         step = if (startupComplete) STARTUP.size else tag.getInt("startupStep").coerceIn(0, STARTUP.size)
         stageTicks = tag.getInt("startupTicks").coerceIn(0, COMMISSIONING.max() - 1)
-        state = State.entries.firstOrNull { it.name == tag.getString("state") } ?: State.UNFORMED
+        val savedState = tag.getString("state")
+        state = State.entries.firstOrNull { it.name == savedState } ?: State.UNFORMED
         stateSince = if (tag.contains("stateSince")) tag.getLong("stateSince") else -1L
         drives = if (tag.contains("drives")) OrbitalDrives.read(tag.getCompound("drives"))
             else {
@@ -253,10 +287,10 @@ class OrbitalComputation {
         shutdownUntil = if (tag.contains("shutdownUntil")) tag.getLong("shutdownUntil") else -1L
         continuous = false
         lastTick = -1L
-        branchesProcessed = 0
-        captureWorkingMask = 0
+        startupSince = -1L
+        stageSince = -1L
         dysonRouteMask = 0
-        dysonActiveMask = 0
+        clearSample()
     }
 
     private fun endsInWindow(seed: Long, sample: Long, branch: Int): Boolean {
@@ -280,8 +314,8 @@ class OrbitalComputation {
         private const val MAX_FEED = 64
         private const val CONFINEMENT_COST = 6
         private const val DYSON_STAGE = 4
-        // One facility unit is twelve link quanta; eight sectors consume two units per sample.
-        private const val DYSON_COST = 2
+        // Both operating layouts debit two units after confinement; legacy spends them on its eight shell sectors.
+        private const val OPERATING_FIELD_COST = 2
         private const val EXTRACTION_STAGE = 3
         private const val SHUTDOWN_TICKS = 40L
         private val STARTUP = arrayOf(State.INITIALIZING, State.CONFINEMENT, State.EXTRACTION, State.DYSON_SYNC,

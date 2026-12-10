@@ -2,6 +2,7 @@
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.api.pack.RuntimeAssetPack;
 import com.dishanhai.gt_shanhai.config.OrbitalClientConfig.Budget;
 import com.dishanhai.gt_shanhai.config.OrbitalClientConfig.MechanicalView;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
@@ -10,10 +11,15 @@ import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalKinematics;
 import com.google.gson.*;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
+import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.ResourceProvider;
+import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
+import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.phys.*;
 import net.minecraftforge.client.event.RegisterShadersEvent;
@@ -22,8 +28,12 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.system.MemoryStack;
+import org.slf4j.Logger;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.nio.FloatBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import static org.lwjgl.opengl.GL11.*;
@@ -32,24 +42,33 @@ import static org.lwjgl.opengl.GL31.glDrawArraysInstanced;
 
 /** Immutable atlas meshes shared by every site. Only rigid transforms are uploaded during playback. */
 final class OrbitalKineticRenderer {
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final int[][] FACES = {{0,1,3,2},{4,6,7,5},{0,4,5,1},{2,3,7,6},{0,2,6,4},{1,5,7,3}};
     private static final int[] TRIANGLES = {0,1,2,0,2,3};
     private static final int BATCH = 32;
+    private static final int LODS = 3;
     private static final FloatBuffer MATRICES = BufferUtils.createFloatBuffer(BATCH * 16);
+    private static final ResourceLocation LAYOUT = key("kinetic/layout.json");
+    private static final ResourceLocation MESHES = key("kinetic/meshes.json");
     private static ShaderInstance shader;
     static ShaderInstance shader() { return shader; }
     private static int partsUniform;
-    private static List<Node> nodes = List.of();
-    private static List<String> meshNames = List.of();
-    private static List<Coupling> couplings = List.of();
+    private static final Assets EMPTY = new Assets(List.of(), List.of(), List.of(), new Geometry[0]);
+    private static Assets assets = EMPTY;
     private static Mesh[] meshes = {};
+    private static final Residency RESIDENCY = new Residency();
+    private static Atlas atlas;
+    private static BufferBuilder staging;
+    private static int stagingCapacity;
     private static long residentBytes;
 
     private record Mesh(VertexBuffer gpu, int vertices, int firstEmissive) {}
 
+    record Assets(List<Node> nodes, List<Coupling> couplings, List<String> materials, Geometry[] geometry) {}
+
     record Coupling(Vec3 face, Vec3 axis, AABB bounds, int ring) {}
 
-    static List<Coupling> couplings() { return couplings; }
+    static List<Coupling> couplings() { return assets.couplings; }
     private record Node(String id, String kind, String name, int index, int mesh, int parent, Matrix4f rest,
                         Vector3f axis, Vector3f scale, float rpm, float travel, float slide, AABB bounds, Vec3 pivot) {
         int drive() { return kind.equals("ring") ? 1+index : kind.equals("panel") ? 3 : 0; }
@@ -57,9 +76,6 @@ final class OrbitalKineticRenderer {
 
     static void register(RegisterShadersEvent event) throws IOException {
         shader = null;
-        try (var reader = event.getResourceProvider().getResourceOrThrow(key("kinetic/layout.json")).openAsReader()) {
-            loadLayout(JsonParser.parseReader(reader).getAsJsonObject());
-        }
         event.registerShader(new ShaderInstance(event.getResourceProvider(), key("chaos_kinetic"),
                 DefaultVertexFormat.NEW_ENTITY), loaded -> {
             shader = loaded;
@@ -69,11 +85,35 @@ final class OrbitalKineticRenderer {
 
     private static ResourceLocation key(String path) { return new ResourceLocation(GTDishanhaiMod.MOD_ID,path); }
 
-    private static JsonObject json(String name) throws IOException {
-        var manager = Minecraft.getInstance().getResourceManager();
-        try (var r = manager.getResourceOrThrow(key("kinetic/"+name+".json")).openAsReader()) {
-            return JsonParser.parseReader(r).getAsJsonObject();
+    static final SimplePreparableReloadListener<Assets> RELOAD = new SimplePreparableReloadListener<>() {
+        @Override protected Assets prepare(ResourceManager resources, ProfilerFiller profiler) {
+            return readPack(resources);
         }
+
+        @Override protected void apply(Assets prepared, ResourceManager resources, ProfilerFiller profiler) {
+            install(prepared);
+        }
+    };
+
+    static Assets readPack(ResourceProvider resources) {
+        try (var layout = resources.getResourceOrThrow(LAYOUT).openAsReader();
+             var meshes = resources.getResourceOrThrow(MESHES).openAsReader()) {
+            return read(layout, meshes);
+        } catch (IOException | RuntimeException failure) {
+            LOGGER.warn("Could not prepare orbital pack geometry; using built-in assets", failure);
+            try (var layout = builtin(LAYOUT); var meshes = builtin(MESHES)) {
+                return read(layout, meshes);
+            } catch (IOException | RuntimeException fallbackFailure) {
+                LOGGER.warn("Could not prepare built-in orbital geometry; skipping mechanical overlays", fallbackFailure);
+                return EMPTY;
+            }
+        }
+    }
+
+    private static Reader builtin(ResourceLocation id) throws IOException {
+        var stream = RuntimeAssetPack.openBuiltin(id);
+        if (stream == null) throw new IOException("Missing built-in orbital asset " + id);
+        return new InputStreamReader(stream, StandardCharsets.UTF_8);
     }
 
     private static float[] array(JsonObject obj,String name) {
@@ -88,26 +128,25 @@ final class OrbitalKineticRenderer {
         return new Vector3f(v[0],v[1],v[2]);
     }
 
-    private static void initialize() throws IOException {
-        var input=json("meshes");
-        var materials=input.getAsJsonArray("materials");
-        var atlas=Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        var coats=new TextureAtlasSprite[materials.size()];
-        var masks=new TextureAtlasSprite[materials.size()];
+    record Atlas(TextureAtlasSprite[] coats, TextureAtlasSprite[] masks) {}
+
+    private static Atlas resolveAtlas(List<String> materials) {
+        var sprites = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+        var coats = new TextureAtlasSprite[materials.size()];
+        var masks = new TextureAtlasSprite[materials.size()];
         for(int i=0;i<coats.length;i++) {
-            var path="block/chaos/"+materials.get(i).getAsString();
-            coats[i]=atlas.apply(key(path));
-            masks[i]=atlas.apply(key(path+"_emissive"));
+            var path="block/chaos/"+materials.get(i);
+            coats[i]=sprites.apply(key(path));
+            masks[i]=sprites.apply(key(path+"_emissive"));
         }
-        var definitions=input.getAsJsonObject("meshes");
-        meshes=new Mesh[meshNames.size()*3];
-        for(int i=0;i<meshNames.size();i++) {
-            var levels=definitions.getAsJsonArray(meshNames.get(i));
-            for(int lod=0;lod<3;lod++) meshes[i*3+lod]=bake(levels.get(lod).getAsJsonArray(),coats,masks);
-        }
+        return new Atlas(coats, masks);
     }
 
-    private static void loadLayout(JsonObject layout) {
+    /** CPU only. The reload preparation thread does not touch Minecraft, the stitched atlas, or GL. */
+    static Assets read(Reader layoutSource, Reader meshSource) {
+        var layout = JsonParser.parseReader(layoutSource).getAsJsonObject();
+        var input = JsonParser.parseReader(meshSource).getAsJsonObject();
+        var materials = input.getAsJsonArray("materials").asList().stream().map(JsonElement::getAsString).toList();
         var keys=new ArrayList<String>();
         var loaded=new ArrayList<Node>();
         var parked=new ArrayList<Matrix4f>();
@@ -123,30 +162,54 @@ final class OrbitalKineticRenderer {
             var name=n.get("mesh").getAsString();
             if(!keys.contains(name)) keys.add(name);
             loaded.add(new Node(n.get("id").getAsString(),n.get("kind").getAsString(),name,
-                    n.get("index").getAsInt(),keys.indexOf(name)*3,parent,rest,vector(n,"axis"),
+                    n.get("index").getAsInt(),keys.indexOf(name)*LODS,parent,rest,vector(n,"axis"),
                     vector(n,"scale"),n.get("rpm").getAsFloat(),n.get("travel").getAsFloat(),
                     n.has("slide") ? n.get("slide").getAsFloat() : 0,
                     new AABB(b[0],b[1],b[2],b[3],b[4],b[5]),new Vec3(global.m30(),global.m31(),global.m32())));
         }
-        nodes=List.copyOf(loaded);
-        meshNames=List.copyOf(keys);
         var sockets = new ArrayList<Coupling>();
-        for (Node n : nodes) {
+        for (Node n : loaded) {
             if (!n.id.contains("_coupler_")) continue;
             var axis = new Vec3(0, Math.signum(n.pivot.y), 0);
             var face = n.pivot.add(axis.scale(n.scale.y * .5));
             sockets.add(new Coupling(face, axis, new AABB(face, face).inflate(.75), n.index));
         }
-        couplings = List.copyOf(sockets);
+        var definitions = input.getAsJsonObject("meshes");
+        var geometry = new Geometry[keys.size() * LODS];
+        for (int i = 0; i < keys.size(); i++) {
+            var levels = definitions.getAsJsonArray(keys.get(i));
+            for (int lod = 0; lod < LODS; lod++) {
+                geometry[i * LODS + lod] = bake(levels.get(lod).getAsJsonArray(), materials.size());
+            }
+        }
+        return new Assets(List.copyOf(loaded), List.copyOf(sockets), materials, geometry);
     }
 
-    private static Mesh bake(JsonArray parts,TextureAtlasSprite[] coats,TextureAtlasSprite[] masks) {
-        var b=new BufferBuilder(32768);
-        b.begin(VertexFormat.Mode.TRIANGLES,DefaultVertexFormat.NEW_ENTITY);
+    record Geometry(List<Triangle> triangles, int firstEmissive) {
+        int vertices() { return triangles.size() * 3; }
+        int bytes() { return vertices() * DefaultVertexFormat.NEW_ENTITY.getVertexSize(); }
+
+        BufferBuilder.RenderedBuffer pack(BufferBuilder builder, Atlas atlas) {
+            builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.NEW_ENTITY);
+            for (var triangle : triangles) {
+                var coat = atlas.coats[triangle.material];
+                var mask = atlas.masks[triangle.material];
+                put(builder, coat, mask, triangle.a, triangle.normal, triangle.light, triangle.corner);
+                put(builder, coat, mask, triangle.b, triangle.normal, triangle.light, triangle.corner + 1);
+                put(builder, coat, mask, triangle.c, triangle.normal, triangle.light, triangle.corner + 2);
+            }
+            return builder.end();
+        }
+    }
+
+    private record Triangle(Vector3f a, Vector3f b, Vector3f c, Vector3f normal, int material, int light, int corner) {}
+
+    static Geometry bake(JsonArray parts, int materials) {
         // Store the masked pieces at the tail so the energy pass can skip the unlit armor entirely.
         var ordered = new ArrayList<>(parts.asList());
         ordered.sort(Comparator.comparingDouble(item -> item.getAsJsonObject().get("light").getAsDouble()));
-        int emitted = 0, firstEmissive = -1;
+        var triangles = new ArrayList<Triangle>();
+        int firstEmissive = -1;
         for(var item:ordered) {
             var box=item.getAsJsonObject();
             var points=box.getAsJsonArray("corners");
@@ -155,9 +218,10 @@ final class OrbitalKineticRenderer {
                 var a=points.get(i).getAsJsonArray();
                 p[i]=new Vector3f(a.get(0).getAsFloat(),a.get(1).getAsFloat(),a.get(2).getAsFloat());
             }
-            int material=box.get("material").getAsInt();
+            int material = Objects.checkIndex(box.get("material").getAsInt(), materials);
             float light=box.get("light").getAsFloat();
-            if (light > 0 && firstEmissive < 0) firstEmissive = emitted;
+            if (light > 0 && firstEmissive < 0) firstEmissive = triangles.size() * 3;
+            int red = Math.round(light * 255);
             int mask=box.get("faces").getAsInt();
             for(int side=0;side<6;side++){
                 if ((mask & (1<<side))==0) continue;
@@ -165,43 +229,121 @@ final class OrbitalKineticRenderer {
                 // The second triangle can have a different normal on beveled spherical caps.
                 for(int t=0;t<6;t+=3){
                     var a=p[f[TRIANGLES[t]]];
-                    var ab=new Vector3f(p[f[TRIANGLES[t+1]]]).sub(a);
-                    var ac=new Vector3f(p[f[TRIANGLES[t+2]]]).sub(a);
-                    var normal=ab.cross(ac);
+                    var b=p[f[TRIANGLES[t+1]]];
+                    var c=p[f[TRIANGLES[t+2]]];
+                    var normal=new Vector3f(b).sub(a).cross(new Vector3f(c).sub(a));
                     if(normal.lengthSquared()<1e-18f) continue;
                     normal.normalize();
-                    for(int j=t;j<t+3;j++){
-                        int corner=TRIANGLES[j];
-                        var v=p[f[corner]];
-                        float u=corner==1||corner==2?15.98f:.02f;
-                        float w=corner>=2?15.98f:.02f;
-                        b.vertex(v.x,v.y,v.z).color(Math.round(light*255),255,255,255)
-                                .uv(coats[material].getU(u),coats[material].getV(w)).overlayCoords(0,0)
-                                .uv2(Math.round(masks[material].getU(u)*32767),Math.round(masks[material].getV(w)*32767))
-                                .normal(normal.x,normal.y,normal.z).endVertex();
-                        emitted++;
-                    }
+                    triangles.add(new Triangle(a, b, c, normal, material, red, t));
                 }
             }
         }
-        var packed=b.end();
-        int count=packed.drawState().vertexCount();
-        var gpu=new VertexBuffer(VertexBuffer.Usage.STATIC);
-        gpu.bind();
-        try { gpu.upload(packed); } finally { VertexBuffer.unbind(); }
-        residentBytes+=(long)count*DefaultVertexFormat.NEW_ENTITY.getVertexSize();
-        return new Mesh(gpu,count,firstEmissive < 0 ? count : firstEmissive);
+        return new Geometry(List.copyOf(triangles), firstEmissive < 0 ? triangles.size() * 3 : firstEmissive);
+    }
+
+    private static void put(BufferBuilder builder, TextureAtlasSprite coat, TextureAtlasSprite mask,
+                            Vector3f position, Vector3f normal, int light, int vertex) {
+        int corner = TRIANGLES[vertex];
+        float u = corner == 1 || corner == 2 ? 15.98f : .02f;
+        float v = corner >= 2 ? 15.98f : .02f;
+        builder.vertex(position.x, position.y, position.z).color(light, 255, 255, 255)
+                .uv(coat.getU(u), coat.getV(v)).overlayCoords(0, 0)
+                .uv2(Math.round(mask.getU(u) * 32767), Math.round(mask.getV(v) * 32767))
+                .normal(normal.x, normal.y, normal.z).endVertex();
+    }
+
+    static void install(Assets prepared) {
+        close();
+        assets = prepared;
+        meshes = new Mesh[prepared.geometry.length];
+        int largest = Arrays.stream(prepared.geometry).mapToInt(Geometry::bytes).max().orElse(0);
+        // BufferBuilder grows in 2 MiB chunks. Budget one staging buffer including the endVertex lookahead.
+        stagingCapacity = (largest + DefaultVertexFormat.NEW_ENTITY.getVertexSize() + 5) / 6;
+    }
+
+    static void beginFrame() { RESIDENCY.beginFrame(); }
+
+    /** Only one VBO may be submitted per world frame across all sites. Cover visible shapes cheaply first. */
+    static final class Residency {
+        private final BitSet ready = new BitSet(), failed = new BitSet();
+        private boolean mayUpload;
+
+        void beginFrame() { mayUpload = true; }
+        void installed(int group) { ready.set(group); }
+        void failed(int group) { failed.set(group); }
+
+        int request(int[] wanted) {
+            if (!mayUpload) return -1;
+            for (int group : wanted) {
+                if (group < 0 || drawable(group) >= 0) continue;
+                for (int i = endOfFamily(group); i >= group; i--) {
+                    if (!failed.get(i)) return take(i);
+                }
+            }
+            for (int group : wanted) {
+                if (group >= 0 && !ready.get(group) && !failed.get(group)) return take(group);
+            }
+            return -1;
+        }
+
+        private int take(int group) { mayUpload = false; return group; }
+
+        int drawable(int group) {
+            if (group < 0) return -1;
+            int next = ready.nextSetBit(group);
+            return next >= 0 && next <= endOfFamily(group) ? next : -1;
+        }
+
+        private static int endOfFamily(int group) { return group - group % LODS + LODS - 1; }
+
+        void clear() { ready.clear(); failed.clear(); mayUpload = false; }
+    }
+
+    /** Atlas lookup, vertex encoding and OpenGL stay on the render thread. */
+    static void upload(int group, Atlas sprites) {
+        var geometry = assets.geometry[group];
+        int bytes = geometry.bytes();
+        var gpu = new VertexBuffer(VertexBuffer.Usage.STATIC);
+        try {
+            if (staging == null) staging = new BufferBuilder(stagingCapacity);
+            gpu.bind();
+            gpu.upload(geometry.pack(staging, sprites));
+            meshes[group] = new Mesh(gpu, geometry.vertices(), geometry.firstEmissive);
+            RESIDENCY.installed(group);
+            residentBytes += bytes;
+        } catch (RuntimeException | Error failure) {
+            gpu.close();
+            staging = null;
+            throw failure;
+        } finally {
+            VertexBuffer.unbind();
+        }
+    }
+
+    private static void makeVisible(int[] groups) {
+        int requested = RESIDENCY.request(groups);
+        if (requested >= 0) {
+            try (var profile = StarLifterProfile.beginCritical("Chaos.Kinetic.MeshUpload", false)) {
+                if (atlas == null) atlas = resolveAtlas(assets.materials);
+                upload(requested, atlas);
+                StarLifterProfile.draw(profile, 0, 0, assets.geometry[requested].bytes());
+            } catch (RuntimeException ex) {
+                RESIDENCY.failed(requested);
+                LOGGER.warn("Could not upload orbital mechanical mesh group " + requested, ex);
+            }
+        }
+        for (int i = 0; i < groups.length; i++) groups[i] = RESIDENCY.drawable(groups[i]);
     }
 
     static Vec3 anchor(String kind,int index) {
-        for(var n:nodes) if(n.kind.equals(kind)&&n.index==index&&(n.rpm!=0||n.travel!=0)) return n.pivot;
+        for(var n:assets.nodes) if(n.kind.equals(kind)&&n.index==index&&(n.rpm!=0||n.travel!=0)) return n.pivot;
         return null;
     }
 
     static Vec3 nearestRing(int index, Vec3 eye) {
         Vec3 best=null;
         double distance=Double.POSITIVE_INFINITY;
-        for(var n:nodes) if(n.kind.equals("ring") && n.index==index && n.rpm!=0) {
+        for(var n:assets.nodes) if(n.kind.equals("ring") && n.index==index && n.rpm!=0) {
             double a=Math.atan2(eye.z-n.pivot.z,eye.x-n.pivot.x);
             var p=n.pivot.add(n.scale.x*Math.cos(a),0,n.scale.z*Math.sin(a));
             double d=p.distanceToSqr(eye);
@@ -212,6 +354,7 @@ final class OrbitalKineticRenderer {
 
     /** Frames are owned by each site. Batches only reference the current site's matrices. */
     static final class Frame {
+        private final Assets source;
         final Matrix4f[] joints, models;
         final OrbitalKinematics.Sample[] states = new OrbitalKinematics.Sample[4];
         final Matrix4f[][] gyro = new Matrix4f[8][3];
@@ -219,7 +362,9 @@ final class OrbitalKineticRenderer {
         final float[][] gyroRadius = new float[8][3];
         final AABB[] swept;
         final int[] groups;
-        Frame(){
+        Frame(Assets source){
+            this.source = source;
+            var nodes = source.nodes;
             int size=nodes.size();
             joints=new Matrix4f[size]; models=new Matrix4f[size]; groups=new int[size];
             swept=new AABB[size];
@@ -249,25 +394,21 @@ final class OrbitalKineticRenderer {
 
     private static Frame prepare(Frame frame, OrbitalRenderer.View view, VisualState receipt, double tick,
                                  boolean reduced, int ringDetail, int shellDetail, int nodeDetail) {
-        if(shader==null) return null;
-        if(meshes.length==0){
-            try(var profile=StarLifterProfile.begin("Chaos.Kinetic.MeshUpload",false)){
-                initialize();
-                StarLifterProfile.draw(profile,0,0,Math.toIntExact(residentBytes));
-            } catch(IOException | RuntimeException ex){
-                close();
-                shader=null;
-                GTDishanhaiMod.LOGGER.error("Could not initialize orbital mechanical assemblies",ex);
-                return null;
-            }
-        }
-        if(frame==null) frame=new Frame();
+        var nodes = assets.nodes;
+        if (shader == null || nodes.isEmpty()) return null;
+        if (frame == null || frame.source != assets) frame = new Frame(assets);
         try(var p=StarLifterProfile.begin("Chaos.Kinetic.Motion",false)){
             for(int i=0;i<4;i++) frame.states[i]=view.site().state.sampleDrive(i, receipt, tick);
         }
         try(var p=StarLifterProfile.begin("Chaos.Kinetic.SweptBounds",false)){
             for(int i=0;i<nodes.size();i++){
                 var n=nodes.get(i);
+                // The old opaque proxies would redraw the removed shell with both shell masks zero.
+                // Keep the registered inner-node blocks and shared ring animation in Rift Hall.
+                if (receipt.rift() && !n.kind.equals("ring")) {
+                    frame.groups[i] = -1;
+                    continue;
+                }
                 double extent=Math.max(n.bounds.getXsize(),Math.max(n.bounds.getYsize(),n.bounds.getZsize()));
                 // Project the size of an armor segment. A 176-block ring still fills the screen
                 // after the individual servers and coupling teeth have shrunk to a few pixels.
@@ -279,9 +420,10 @@ final class OrbitalKineticRenderer {
                     default -> shellDetail;
                 };
                 int detail = view.detail(frame.swept[i], 460, extent, floor);
-                frame.groups[i]=detail>4?-1:n.mesh+Math.min(2,detail/2);
+                frame.groups[i]=detail>4?-1:n.mesh+Math.min(LODS-1,detail/2);
             }
         }
+        makeVisible(frame.groups);
         try(var p=StarLifterProfile.begin("Chaos.Kinetic.InstanceMatrices",false)){
             for(int i=0;i<nodes.size();i++){
                 var n=nodes.get(i);
@@ -313,13 +455,13 @@ final class OrbitalKineticRenderer {
     }
 
     static void draw(Frame frame, Matrix4f view, boolean field, float daylight, MechanicalView debug) {
-        if (frame == null || shader == null) return;
+        if (frame == null || frame.source != assets || shader == null || residentBytes == 0) return;
         int atlas = Minecraft.getInstance().getTextureManager().getTexture(InventoryMenu.BLOCK_ATLAS).getId();
         draw(frame, view, field, daylight, debug, atlas);
     }
 
     static void draw(Frame frame, Matrix4f view, boolean field, float daylight, MechanicalView debug, int atlas) {
-        if (frame == null || shader == null) return;
+        if (frame == null || frame.source != assets || shader == null || residentBytes == 0) return;
         shader.safeGetUniform("ModelViewMat").set(view);
         shader.safeGetUniform("ProjMat").set(RenderSystem.getProjectionMatrix());
         shader.safeGetUniform("Field").set(field?1:0);
@@ -349,6 +491,7 @@ final class OrbitalKineticRenderer {
             int instances=0;
             for(int group=0;group<meshes.length;group++){
                 var mesh=meshes[group];
+                if (mesh == null) continue;
                 int first = field ? mesh.firstEmissive : 0;
                 if(first == mesh.vertices) continue;
                 int count=0;
@@ -380,6 +523,10 @@ final class OrbitalKineticRenderer {
 
     static void close(){
         for(var mesh:meshes) if(mesh!=null) mesh.gpu.close();
-        meshes=new Mesh[0]; residentBytes=0;
+        Arrays.fill(meshes, null);
+        RESIDENCY.clear();
+        atlas = null;
+        staging = null;
+        residentBytes = 0;
     }
 }

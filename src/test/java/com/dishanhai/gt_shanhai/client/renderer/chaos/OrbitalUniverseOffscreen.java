@@ -278,6 +278,13 @@ public final class OrbitalUniverseOffscreen {
                             return new ByteArrayInputStream(shader.getBytes(StandardCharsets.UTF_8));
                         }
                     }));
+            if (stage.equals("phase-continuity")) {
+                try (var core = new ShaderInstance(resources,new ResourceLocation("gt_shanhai","chaos_primordial"),DefaultVertexFormat.POSITION);
+                     var star = new ShaderInstance(resources,new ResourceLocation("gt_shanhai","chaos_stellar_surface"),DefaultVertexFormat.POSITION)) {
+                    OrbitalPhaseOffscreen.run(output,core,star,WIDTH,HEIGHT,SEED);
+                } finally { OrbitalUniverse.clearShared(); }
+                return;
+            }
             if (stage.equals("primordial") || stage.equals("primordial-release")) {
                 try (var shader = new ShaderInstance(resources, new ResourceLocation("gt_shanhai", "chaos_primordial"),
                         DefaultVertexFormat.POSITION)) {

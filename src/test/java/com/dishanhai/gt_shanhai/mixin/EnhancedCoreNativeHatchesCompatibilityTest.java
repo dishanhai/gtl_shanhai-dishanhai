@@ -97,8 +97,10 @@ public class EnhancedCoreNativeHatchesCompatibilityTest {
         }
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         String descriptor = "(L" + GT + "pattern/predicates/SimplePredicate;)Z";
-        try (ZipFile jar = new ZipFile("libs/GTL-Enhancedcore-" + version + ".jar")) {
-            new ClassReader(jar.getInputStream(jar.getEntry(original + ".class"))).accept(
+        String fixture = "/enhancedcore-iv-native-hatches/" + version + ".classdata";
+        try (InputStream in = EnhancedCoreNativeHatchesCompatibilityTest.class.getResourceAsStream(fixture)) {
+            assertNotNull(in, "Missing compatibility fixture: " + fixture);
+            new ClassReader(in).accept(
                 new ClassVisitor(Opcodes.ASM9, new ClassRemapper(writer, remapper)) {
                     @Override public MethodVisitor visitMethod(int access, String name, String desc, String signature, String[] exceptions) {
                         return super.visitMethod(access, patched && name.equals("materials") && desc.equals(descriptor)

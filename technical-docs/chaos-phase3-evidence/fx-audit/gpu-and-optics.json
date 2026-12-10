@@ -1,0 +1,206 @@
+{
+  "gpu_ABBA_samples_median_p95_ms": {
+    "front": [
+      [
+        36,
+        0.13722,
+        0.14541
+      ],
+      [
+        36,
+        0.13926,
+        0.14746
+      ]
+    ],
+    "side": [
+      [
+        36,
+        0.20736,
+        0.22067
+      ],
+      [
+        36,
+        0.21299,
+        0.22758
+      ]
+    ],
+    "near": [
+      [
+        36,
+        0.47514,
+        1.0304
+      ],
+      [
+        36,
+        0.51046,
+        1.29818
+      ]
+    ],
+    "horizon": [
+      [
+        36,
+        0.9175,
+        1.63456
+      ],
+      [
+        36,
+        0.74035,
+        1.71648
+      ]
+    ],
+    "jets": [
+      [
+        36,
+        0.27648,
+        0.30464
+      ],
+      [
+        36,
+        0.26982,
+        0.32051
+      ]
+    ],
+    "lens": [
+      [
+        36,
+        0.34816,
+        0.37427
+      ],
+      [
+        36,
+        0.35123,
+        0.36557
+      ]
+    ],
+    "galaxy-lens": [
+      [
+        36,
+        0.3328,
+        0.34304
+      ],
+      [
+        36,
+        0.35942,
+        0.38093
+      ]
+    ],
+    "pole": [
+      [
+        36,
+        0.22323,
+        0.2304
+      ],
+      [
+        36,
+        0.23706,
+        0.26291
+      ]
+    ]
+  },
+  "warm_reference_pixels_mae_before_after": {
+    "front": [
+      13658,
+      2.3148,
+      2.0193
+    ],
+    "side": [
+      11932,
+      2.6619,
+      2.2598
+    ],
+    "near": [
+      97266,
+      3.236,
+      1.9663
+    ],
+    "horizon": [
+      168479,
+      3.9191,
+      1.8979
+    ],
+    "jets": [
+      45587,
+      3.1653,
+      1.7266
+    ],
+    "lens": [
+      31765,
+      2.6743,
+      1.9424
+    ],
+    "galaxy-lens": [
+      33988,
+      2.6888,
+      1.9655
+    ],
+    "pole": [
+      35316,
+      2.895,
+      3.3167
+    ]
+  },
+  "wrap_baseline": [
+    {
+      "case": "jet",
+      "rate_rad_per_s": "1.3000000",
+      "cycle_s": "4.833512352",
+      "step_s": "0.0020",
+      "left_rgb_delta": "39855",
+      "seam_rgb_delta": "617645",
+      "right_rgb_delta": "39853",
+      "pass": "false"
+    },
+    {
+      "case": "star-surface",
+      "rate_rad_per_s": "0.0470000",
+      "cycle_s": "133.333333333",
+      "step_s": "0.0020",
+      "left_rgb_delta": "58233",
+      "seam_rgb_delta": "7658535",
+      "right_rgb_delta": "57904",
+      "pass": "false"
+    },
+    {
+      "case": "star-flare",
+      "rate_rad_per_s": "0.2209000",
+      "cycle_s": "28.436018957",
+      "step_s": "0.0020",
+      "left_rgb_delta": "63163",
+      "seam_rgb_delta": "78607",
+      "right_rgb_delta": "63415",
+      "pass": "true"
+    }
+  ],
+  "wrap_fixed": [
+    {
+      "case": "jet",
+      "rate_rad_per_s": "1.3000000",
+      "cycle_s": "4.833512352",
+      "step_s": "0.0020",
+      "left_rgb_delta": "29289",
+      "seam_rgb_delta": "29337",
+      "right_rgb_delta": "29559",
+      "pass": "true"
+    },
+    {
+      "case": "star-surface",
+      "rate_rad_per_s": "0.0470000",
+      "cycle_s": "133.333333333",
+      "step_s": "0.0020",
+      "left_rgb_delta": "57869",
+      "seam_rgb_delta": "58260",
+      "right_rgb_delta": "57939",
+      "pass": "true"
+    },
+    {
+      "case": "star-flare",
+      "rate_rad_per_s": "0.2209000",
+      "cycle_s": "28.436018957",
+      "step_s": "0.0020",
+      "left_rgb_delta": "63870",
+      "seam_rgb_delta": "64781",
+      "right_rgb_delta": "63699",
+      "pass": "true"
+    }
+  ]
+}

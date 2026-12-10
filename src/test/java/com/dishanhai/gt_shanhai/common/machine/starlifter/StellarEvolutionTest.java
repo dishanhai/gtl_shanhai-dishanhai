@@ -325,6 +325,28 @@ class StellarEvolutionTest {
     }
 
     @Test
+    void tracedParallelMatchesProductionAcrossOperatingStagesAndStructureTiers() throws Exception {
+        var rules = defaults();
+        var research = new StellarEvolutionProgress(new StellarResearchLedger(), 14,
+                Map.of("basic_parallel", 1, "infinite_parallel", 63), 0);
+        for (int tier = 1; tier <= 4; tier++) {
+            var structure = structure(tier);
+            for (int stage = -1; stage < rules.stages().size(); stage++) {
+                var trace = new StellarEvaluationTrace();
+                long production = StellarEvolutionRuntime.theoretical(rules, research, structure, stage);
+                assertEquals(production, StellarEvolutionRuntime.theoretical(rules, research, structure, stage, trace));
+                if (stage < 0) {
+                    assertEquals(0, production);
+                    assertTrue(trace.steps().isEmpty());
+                } else {
+                    assertEquals("hard_cap", trace.steps().getLast().key());
+                    assertEquals(BigInteger.valueOf(production), trace.steps().getLast().output());
+                }
+            }
+        }
+    }
+
+    @Test
     void t3ProtocolAndPromotionRequireEveryT2BranchTechnology() throws Exception {
         var rules = defaults();
         var tiers = structure(1);

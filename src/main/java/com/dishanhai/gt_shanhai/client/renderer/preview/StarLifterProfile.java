@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarResearchOverlay;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalDisplay;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL;
 
@@ -27,6 +28,7 @@ public final class StarLifterProfile implements AutoCloseable {
     private static final int QUERY_DELAY = 3;
     private static final int STAGE_STRIDE = Math.max(1, Integer.getInteger("gt_shanhai.starLifter.profileStride", 4));
     private static final boolean WORKSPACE_ONLY = Boolean.getBoolean("gt_shanhai.starLifter.profileWorkspaceOnly");
+    private static final boolean TERMINAL_ONLY = Boolean.getBoolean("gt_shanhai.starLifter.profileTerminalOnly");
     private static final long EPOCH_OFFSET_NS = System.currentTimeMillis() * 1_000_000L - System.nanoTime();
     private static final List<StarLifterProfile> SAMPLES = new ArrayList<>();
     private static final ArrayDeque<StarLifterProfile> PENDING = new ArrayDeque<>();
@@ -38,9 +40,58 @@ public final class StarLifterProfile implements AutoCloseable {
     private static boolean wroteOutput;
     private static String scene;
 
+    /** Last completed SHDT result in this terminal only; recording is opt-in, never creates a second GPU probe. */
+    public enum TerminalMetric {
+        SCENE("UIPreview", true), RINGS("UIPreview.DynamicRings", true), STAR("UIPreview.StellarSurface", true),
+        COMPOSITE("StarLifterUI.Composite", true), HUD("StarLifterUI.TelemetryHUD", false),
+        WORKBENCH("StarLifterUI.ShellCPU", false);
+        private final String stage;
+        public final boolean gpu;
+        TerminalMetric(String stage, boolean gpu) { this.stage = stage; this.gpu = gpu; }
+    }
+    private static final TerminalMetric[] TERMINAL_METRICS = TerminalMetric.values();
+    private static final StarLifterProfile[] readings = new StarLifterProfile[TERMINAL_METRICS.length];
+    private static Object terminalOwner;
+    private static long terminalGeneration;
+    private static boolean insideTerminal;
+
+    public static boolean enterTerminal(Object owner) {
+        if (scene == null) return false;
+        if (terminalOwner != owner) {
+            java.util.Arrays.fill(readings, null);
+            terminalOwner = owner;
+            terminalGeneration++;
+        }
+        insideTerminal = true;
+        return true;
+    }
+    public static void exitTerminal() { insideTerminal = false; }
+    public static void releaseTerminal(Object owner) {
+        if (terminalOwner != owner) return;
+        insideTerminal = false;
+        terminalOwner = null;
+        terminalGeneration++;
+        java.util.Arrays.fill(readings, null);
+    }
+    public static long terminalNanoseconds(Object owner, TerminalMetric metric) {
+        StarLifterProfile last = readings[metric.ordinal()];
+        if (owner != terminalOwner || last == null || System.nanoTime() - last.start > 2_000_000_000L) return -1;
+        return metric.gpu ? last.gpu : last.cpu;
+    }
+    private void publishTerminal(boolean gpuReady) {
+        if (terminalScope == 0 || terminalScope != terminalGeneration || terminalOwner == null) return;
+        for (var metric : TERMINAL_METRICS) {
+            if (metric.gpu == gpuReady && metric.stage.equals(stage)) {
+                readings[metric.ordinal()] = this;
+                break;
+            }
+        }
+    }
+
     private final String stage;
     private final String sampleScene;
     private final long sampleFrame;
+    private final long terminalScope;
     private final long start;
     private long cpu, gpu = -1;
     private int beginQuery, endQuery;
@@ -54,12 +105,16 @@ public final class StarLifterProfile implements AutoCloseable {
         this.stage = stage;
         this.sampleScene = scene;
         this.sampleFrame = frame;
+        this.terminalScope = insideTerminal ? terminalGeneration : 0;
         this.start = start;
     }
 
-    public static StarLifterProfile begin(String stage, boolean gpu) {
+    public static StarLifterProfile begin(String stage, boolean gpu) { return begin(stage,gpu,false); }
+    /** A one-time allocation is not repeatable on another sampled frame. Keep such samples if profiling is enabled. */
+    public static StarLifterProfile beginCritical(String stage, boolean gpu) { return begin(stage,gpu,true); }
+    private static StarLifterProfile begin(String stage,boolean gpu,boolean critical) {
         if (scene == null || !hasCapacity()) return null;
-        if (frame % STAGE_STRIDE != 0 && !stage.equals("ResourceUpdate")
+        if (!critical && frame % STAGE_STRIDE != 0 && !stage.equals("ResourceUpdate")
                 && !stage.startsWith("Observatory.Target") && !stage.startsWith("Repose.Target")) return null;
         String name = preview && !stage.equals("ResourceUpdate") ? "UIPreview." + stage : stage;
         var sample = new StarLifterProfile(name, System.nanoTime());
@@ -147,6 +202,7 @@ public final class StarLifterProfile implements AutoCloseable {
             PENDING.addLast(this);
         }
         cpu = System.nanoTime() - start;
+        publishTerminal(false);
         if (hasCapacity()) SAMPLES.add(this);
     }
 
@@ -157,8 +213,13 @@ public final class StarLifterProfile implements AutoCloseable {
         poll();
         long pollElapsed = pollStarted == 0 ? 0 : System.nanoTime() - pollStarted;
         frameStart = System.nanoTime();
-        String current = WORKSPACE_ONLY && !StellarResearchOverlay.isActive(Minecraft.getInstance().screen)
-                ? "" : System.getProperty("gt_shanhai.starLifter.profileScene", "live").replace(',', '_');
+        String current;
+        if (TERMINAL_ONLY) {
+            current = StarLifterTerminalDisplay.measuredScene(Minecraft.getInstance().screen);
+        } else {
+            current = WORKSPACE_ONLY && !StellarResearchOverlay.isActive(Minecraft.getInstance().screen)
+                    ? "" : System.getProperty("gt_shanhai.starLifter.profileScene", "live").replace(',', '_');
+        }
         if (!current.equals(scene)) previousFrame = 0;
         scene = current.isEmpty() ? null : current;
         if (scene != null && previousFrame != 0) recordFrame("FrameStartInterval", frameStart - previousFrame);
@@ -197,6 +258,7 @@ public final class StarLifterProfile implements AutoCloseable {
             if (frame - sample.sampleFrame < QUERY_DELAY || glGetQueryObjecti(sample.endQuery, GL_QUERY_RESULT_AVAILABLE) == 0) return;
             sample.gpu = glGetQueryObjectui64(sample.endQuery, GL_QUERY_RESULT)
                     - glGetQueryObjectui64(sample.beginQuery, GL_QUERY_RESULT);
+            sample.publishTerminal(true);
             QUERIES.addLast(sample.beginQuery);
             QUERIES.addLast(sample.endQuery);
             PENDING.removeFirst();
@@ -242,6 +304,7 @@ public final class StarLifterProfile implements AutoCloseable {
             SAMPLES.clear();
             missedGpu = 0;
             full = false;
+            releaseTerminal(terminalOwner);
             scene = null;
         }
     }
