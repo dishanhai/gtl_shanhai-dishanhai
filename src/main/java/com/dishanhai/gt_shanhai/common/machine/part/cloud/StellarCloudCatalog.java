@@ -50,16 +50,21 @@ public final class StellarCloudCatalog {
     }
 
     public Upload upload(UUID operation, CompoundTag original, CompoundTag configuration, Set<String> types) {
-        return upload(operation, original, configuration, types, () -> true);
+        return upload(Objects.requireNonNull(operation), original, configuration, types, () -> true);
     }
 
-    /** Checks duplicates before debiting a live source. A failed debit leaves the catalog unchanged. */
-    @Nullable Upload upload(UUID operation, CompoundTag original, CompoundTag configuration, Set<String> types,
+    /** A live terminal debits in this call and never recovers by operation ID. Do not log a receipt. */
+    @Nullable Upload uploadFromLiveSource(CompoundTag original, CompoundTag configuration, Set<String> types,
             BooleanSupplier debitSource) {
-        Objects.requireNonNull(operation);
+        return upload(null, original, configuration, types, debitSource);
+    }
+
+    /** Both paths check duplicates before any debit. Only a recoverable machine operation persists a receipt. */
+    private @Nullable Upload upload(@Nullable UUID operation, CompoundTag original, CompoundTag configuration,
+            Set<String> types, BooleanSupplier debitSource) {
         Objects.requireNonNull(original);
         if (original.isEmpty()) throw new IllegalArgumentException("Empty cloud original");
-        UUID receipt = receipts.get(operation);
+        UUID receipt = operation == null ? null : receipts.get(operation);
         if (receipt != null) return new Upload(receipt, false);
         CompoundTag single = original.copy();
         single.putByte("Count", (byte) 1);
@@ -77,7 +82,8 @@ public final class StellarCloudCatalog {
             // Newly uploaded rows already use the current recipes. Retain their order ahead of reclassified rows.
             pendingClassification.index.put(row, index.memberships.get(row.id));
         }
-        receipts.put(operation, id); revision++;
+        if (operation != null) receipts.put(operation, id);
+        revision++;
         return new Upload(id, true);
     }
 

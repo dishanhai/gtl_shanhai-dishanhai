@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.part.cloud;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.Test;
 import java.util.Iterator;
 import java.util.List;
@@ -36,17 +37,56 @@ class StellarCloudCatalogTest {
         BooleanSupplier debit = () -> debits.incrementAndGet() == 1;
         var original = pattern("ae2:processing_pattern");
 
-        assertTrue(catalog.upload(UUID.randomUUID(), original, new CompoundTag(), Set.of(), debit).inserted());
-        assertFalse(catalog.upload(UUID.randomUUID(), original, new CompoundTag(), Set.of(), debit).inserted());
+        var first = catalog.uploadFromLiveSource(original, new CompoundTag(), Set.of(), debit);
+        assertTrue(first.inserted());
+        var reopened = StellarCloudCatalog.load(catalog.save());
+        var duplicate = reopened.uploadFromLiveSource(original, new CompoundTag(), Set.of(), debit);
+        assertFalse(duplicate.inserted());
+        assertEquals(first.entry(), duplicate.entry());
         assertEquals(1, debits.get());
-        assertEquals(1, catalog.size());
+        assertEquals(1, reopened.size());
+        assertTrue(reopened.save().getList("receipts", Tag.TAG_COMPOUND).isEmpty());
     }
-    @Test void remoteUploadWithAnUnavailableSourceLeavesCatalogUntouched() {
+    @Test void remoteUploadWithAnUnavailableSourceLeavesCatalogUntouchedUntilRetry() {
         var catalog = new StellarCloudCatalog();
-        assertNull(catalog.upload(UUID.randomUUID(), pattern("ae2:processing_pattern"),
-                new CompoundTag(), Set.of(), () -> false));
-        assertEquals(0, catalog.size());
-        assertEquals(0L, catalog.revision());
+        var original = pattern("ae2:processing_pattern");
+        var before = catalog.save();
+        var attempts = new AtomicInteger();
+        assertNull(catalog.uploadFromLiveSource(original, new CompoundTag(), Set.of("x"),
+                () -> attempts.incrementAndGet() == 2));
+        assertEquals(before, catalog.save());
+        assertTrue(catalog.uploadFromLiveSource(original, new CompoundTag(), Set.of("x"),
+                () -> attempts.incrementAndGet() == 2).inserted());
+        assertEquals(2, attempts.get());
+        assertEquals(1, catalog.size());
+        assertEquals(1L, catalog.revision());
+        assertTrue(catalog.save().getList("receipts", Tag.TAG_COMPOUND).isEmpty());
+    }
+    @Test void liveUploadAndWithdrawalDoNotGrowHistoricalReceiptsAcrossReopen() {
+        var catalog = new StellarCloudCatalog();
+        UUID recovery = new UUID(7, 19);
+        var original = pattern("ae2:processing_pattern");
+        UUID historical = catalog.upload(recovery, original, new CompoundTag(), Set.of("x")).entry();
+        assertNotNull(catalog.withdraw(historical));
+        var oldReceipts = catalog.save().getList("receipts", Tag.TAG_COMPOUND);
+
+        var debits = new AtomicInteger();
+        for (int i = 0; i < 64; i++) {
+            var live = catalog.uploadFromLiveSource(original, new CompoundTag(), Set.of("x"), () -> {
+                debits.incrementAndGet();
+                return true;
+            });
+            assertTrue(live.inserted());
+            assertEquals(original.getString("id"), catalog.withdraw(live.entry()).getString("id"));
+        }
+        assertEquals(64, debits.get());
+        var reopened = StellarCloudCatalog.load(catalog.save());
+        assertEquals(0, reopened.size());
+        assertEquals(oldReceipts, reopened.save().getList("receipts", Tag.TAG_COMPOUND));
+        assertEquals(historical, reopened.receipt(recovery));
+        assertEquals(new StellarCloudCatalog.Upload(historical, false),
+                reopened.upload(recovery, original, new CompoundTag(), Set.of("x")));
+        assertEquals(0, reopened.size());
     }
     @Test void exclusiveLeaseBlocksWithdrawalAndForeignRelease() {
         var catalog = new StellarCloudCatalog(); UUID entry = catalog.upload(UUID.randomUUID(), pattern("a"), new CompoundTag(), Set.of("x")).entry();
@@ -152,7 +192,7 @@ class StellarCloudCatalogTest {
         assertTrue(catalog.requestWithdrawal(first));
         assertNotNull(catalog.withdraw(removed));
         assertFalse(catalog.refreshClassification(() -> 2, 120, 64, row -> fail("new revision does not double slice")));
-        UUID live = catalog.upload(UUID.randomUUID(), pattern("live"), new CompoundTag(), Set.of("new")).entry();
+        UUID live = catalog.uploadFromLiveSource(pattern("live"), new CompoundTag(), Set.of("new"), () -> true).entry();
         assertEquals(Set.of("old"), catalog.entry(last).types());
         assertTrue(catalog.refreshClassification(() -> 2, 121, 64, row -> {
             assertNotEquals(live, row.id());

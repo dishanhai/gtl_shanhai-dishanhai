@@ -567,7 +567,7 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
         } catch (RuntimeException malformed) {
             return terminalUploadFeedback(player, "invalid");
         }
-        var result = selected.library().catalog().upload(UUID.randomUUID(),
+        var result = selected.library().catalog().uploadFromLiveSource(
                 original.copyWithCount(1).save(new CompoundTag()), new CompoundTag(), types, debitSource);
         if (result == null) return terminalUploadFeedback(player, "missing_blank");
         if (!result.inserted()) return terminalUploadFeedback(player, "duplicate");
