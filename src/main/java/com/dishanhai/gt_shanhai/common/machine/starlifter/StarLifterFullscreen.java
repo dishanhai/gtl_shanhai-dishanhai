@@ -266,7 +266,7 @@ public final class StarLifterFullscreen {
         graphics.fillGradient(0, 0, width, 37, fadeColor(0xb40b1026, controls), 0x000b1026);
         if (controls >= .04f) {
             graphics.drawString(font, TITLE, 12, 10, fadeColor(TEXT_COLOR, controls), false);
-            graphics.drawString(font, terminal.fullObservationStatus(), 12, 22, fadeColor(ACCENT, controls), false);
+            graphics.drawString(font, terminal.fullObservationStatus(StarLifterTerminalView.frameTick(partial)), 12, 22, fadeColor(ACCENT, controls), false);
         }
 
         boolean paused = terminal.observationPaused();

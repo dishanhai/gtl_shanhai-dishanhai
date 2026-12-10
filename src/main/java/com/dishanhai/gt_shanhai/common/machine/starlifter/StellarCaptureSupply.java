@@ -9,6 +9,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -66,6 +67,18 @@ record StellarCaptureSupply(CompoundTag quote, List<Material> materials, String 
 
     static Component recoveryHint(boolean evolution) {
         return text(evolution ? "capture.network_wait" : "capture.classic_wait");
+    }
+
+    @Nullable
+    static Component currentLimitHint(String limit) {
+        return switch (limit) {
+            case "reserve" -> recoveryHint(true);
+            case "catalyst" -> text("recipe.catalyst_mismatch");
+            case "input", "output", "energy", "sequence", "budget", "capacity" ->
+                    Component.translatable("gt_shanhai.star_lifter.evolution.limit",
+                            Component.translatable("gt_shanhai.star_lifter.evolution.limit." + limit));
+            default -> null;
+        };
     }
 
     private static Component text(String key, Object... args) {

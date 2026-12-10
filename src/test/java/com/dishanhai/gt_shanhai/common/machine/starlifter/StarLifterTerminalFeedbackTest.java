@@ -28,6 +28,21 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StarLifterTerminalFeedbackTest {
     @Test
+    void newStateDoesNotPresentHistoricalSettlementAsACurrentBlocker() {
+        var status = new CompoundTag();
+        var evolution = new CompoundTag();
+        evolution.putString("limit", "energy");
+        evolution.putLong("parallel", 0);
+        evolution.putInt("harvestDuration", 2_800);
+        evolution.putInt("progress", 2_800);
+        var legacy = (TranslatableContents) StarLifterTerminalView.legacySettlementHint(status, evolution).getContents();
+        assertEquals(StarLifterTerminal.TEXT + "recipe.last_settlement_limit", legacy.getKey());
+
+        status.putString("captureBlocker", "");
+        assertNull(StarLifterTerminalView.legacySettlementHint(status, evolution), "Normal settlement is not a blocker");
+    }
+
+    @Test
     void networkReserveExplainsWhenOnlyDeeperLayersRemain() {
         var reserve = new StellarReserve(BigInteger.valueOf(5_751_231));
         reserve.extract(2, BigInteger.valueOf(2_012_930));

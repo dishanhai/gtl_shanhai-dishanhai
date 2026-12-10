@@ -264,7 +264,7 @@ public final class StarLifterHudTelemetry {
         long parallels = active == null ? 0 : active.parallels();
         var energy = machine.getEnergyContainer();
         var links = StellarResonanceLinks.get(level.getServer()).endpoint(level, pos, true);
-        Component reason = mode == StarLifterVisualState.Mode.DEPLETED ? StellarCaptureSupply.recoveryHint(true) : null;
+        Component reason = StellarCaptureSupply.currentLimitHint(machine.evolution().captureBlocker(site, level.getGameTime()));
         return new Snapshot(pos, incarnation, state, visuals, links.resonant(),
                 StellarBatchLedger.capacity(reserve.remaining(), BigInteger.ONE),
                 StellarBatchLedger.capacity(reserve.original(), BigInteger.ONE),
