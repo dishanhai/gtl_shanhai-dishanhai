@@ -50,14 +50,17 @@ internal data class ChaosFieldPage(val title: Component, val lines: List<Compone
 private fun manual(key: String, vararg args: Any): Component = chaosText("manual.$key", *args)
 
 internal object ChaosFieldManual {
-    const val COUNT = 5
+    const val RESEARCH = 4
+    const val COUNT = 6
 
     /** No research toll, stars/other machines/previous clicks never affect commissioning or production. */
     fun page(index: Int, live: TerminalTelemetry, nowMs: Long, trial: ChaosTrial): ChaosFieldPage {
         val current = live.valid(nowMs)
         val completed = if (current) live.number("completed")?.takeIf { it >= 0 } else null
         val chapter = index.coerceIn(0, COUNT-1)
-        val evidence = when (chapter) {
+        if (chapter == RESEARCH) return ChaosEngineeringResearch.page(live, nowMs)
+        val key = if (chapter == COUNT-1) 4 else chapter
+        val evidence = when (key) {
             0 -> listOf(when {
                 !live.controllerCurrent(nowMs) || !live.data.contains("formed") -> manual("unreported")
                 live.data.getBoolean("formed") -> manual("certified")
@@ -88,6 +91,6 @@ internal object ChaosFieldManual {
             })
             else -> trial.rows(live, nowMs)
         }
-        return ChaosFieldPage(manual("chapter.$chapter"), listOf(manual("purpose.$chapter"))+evidence+manual("action.$chapter"))
+        return ChaosFieldPage(manual("chapter.$key"), listOf(manual("purpose.$key"))+evidence+manual("action.$key"))
     }
 }
