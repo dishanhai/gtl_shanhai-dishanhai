@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -156,22 +157,35 @@ final class StellarPortJournal implements AutoCloseable {
         });
     }
 
-    static void writeLive(ServerLevel level, ListTag snapshots) {
-        var worker = ((ShanhaiChunkStorageAccessor) level.getChunkSource().chunkMap).shanhai$getWorker();
-        writeChunks(worker, snapshots);
+    static void writeLive(Map<ServerLevel, ListTag> targets) {
+        var workers = new LinkedHashMap<IOWorker, ListTag>();
+        targets.forEach((level, snapshots) -> {
+            var worker = ((ShanhaiChunkStorageAccessor) level.getChunkSource().chunkMap).shanhai$getWorker();
+            workers.put(worker, snapshots);
+        });
+        submitChunkWrites(workers).join();
+    }
+
+    // Dimensions have independent region workers. Start all writes, but do not allow the
+    // caller to clear the durable redo record until every storage worker has synced.
+    static CompletableFuture<Void> submitChunkWrites(Map<IOWorker, ListTag> workers) {
+        var flushes = workers.entrySet().stream()
+                .map(entry -> writeChunks(entry.getKey(), entry.getValue()))
+                .toArray(CompletableFuture[]::new);
+        return CompletableFuture.allOf(flushes);
     }
 
     static void writeBeforeWorldLoad(Path directory, ListTag snapshots) throws java.io.IOException {
         try (var worker = new RecoveryWorker(directory)) {
-            writeChunks(worker, snapshots);
+            writeChunks(worker, snapshots).join();
         }
     }
 
-    private static void writeChunks(IOWorker worker, ListTag snapshots) {
+    private static CompletableFuture<Void> writeChunks(IOWorker worker, ListTag snapshots) {
         var writes = snapshots.stream().map(CompoundTag.class::cast)
                 .map(tag -> worker.store(new ChunkPos(tag.getInt("xPos"), tag.getInt("zPos")), tag))
                 .toArray(CompletableFuture[]::new);
-        CompletableFuture.allOf(writes).thenCompose(ignored -> worker.synchronize(true)).join();
+        return CompletableFuture.allOf(writes).thenCompose(ignored -> worker.synchronize(true));
     }
 
     private static final class RecoveryWorker extends IOWorker {
