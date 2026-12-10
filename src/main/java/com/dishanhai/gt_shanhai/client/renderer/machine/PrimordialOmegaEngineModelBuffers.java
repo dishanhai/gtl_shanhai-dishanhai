@@ -18,6 +18,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.model.data.ModelData;
 import org.gtlcore.gtlcore.client.ClientUtil;
 
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
 import java.util.List;
 
 /**
@@ -140,6 +146,23 @@ final class PrimordialOmegaEngineModelBuffers {
         } finally {
             VertexBuffer.unbind();
         }
+    }
+
+    @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+    public static final class Reload {
+        @SubscribeEvent
+        public static void register(RegisterClientReloadListenersEvent event) {
+            event.registerReloadListener((ResourceManagerReloadListener) resources -> {
+                if (RenderSystem.isOnRenderThread()) reset();
+                else RenderSystem.recordRenderCall(PrimordialOmegaEngineModelBuffers::reset);
+            });
+        }
+    }
+
+    private static void reset() {
+        closeBuffers();
+        bakedModels = null;
+        failedModels = null;
     }
 
     private static void closeBuffers() {
