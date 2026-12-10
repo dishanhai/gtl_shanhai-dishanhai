@@ -221,10 +221,6 @@ public final class StellarEvolutionProgress {
         return levels;
     }
 
-    BigInteger parallelMultiplier(StellarEvolutionRules rules, int operatingStage) {
-        return parallelMultiplier(rules, operatingStage, null);
-    }
-
     BigInteger parallelMultiplier(StellarEvolutionRules rules, int operatingStage, StellarEvaluationTrace trace) {
         var maximum = BigInteger.valueOf(Long.MAX_VALUE);
         var multiplier = ONE;
