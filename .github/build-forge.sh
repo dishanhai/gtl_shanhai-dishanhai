@@ -48,14 +48,11 @@ gradle --no-daemon --console=plain -p "$project" "${deps[@]}" \
 # Select the reobfuscated release, never the raw, dev or sources JAR.
 version="$(sed -n 's/^mod_version=//p' "$project/gradle.properties" | tr -d '\r')"
 archive="$project/build/libs/gt_shanhai-${version}.jar"
-gradle --no-daemon --console=plain -p "$project" "${deps[@]}" verifyModJar "-PshanhaiVerifyJar=$archive"
-
-mkdir -p "$project/build/ci-artifacts"
-cp "$archive" "$project/build/ci-artifacts/"
 original="$project/build/libs/gt_shanhai-${version}-original-resources.jar"
-gradle --no-daemon --console=plain -p "$project" "${deps[@]}" verifyModJar "-PshanhaiVerifyJar=$original"
-mkdir -p "$project/build/ci-original-artifacts"
-cp "$original" "$project/build/ci-original-artifacts/"
+for jar in "$archive" "$original"; do
+    gradle --no-daemon --console=plain -p "$project" "${deps[@]}" verifyModJar "-PshanhaiVerifyJar=$jar"
+done
+
 write_manifest() (
     archive_for_manifest="$1"
     printf 'loader=Forge 1.20.1\nstatus=regression-passed\nclient_smoke=not-run\n'
@@ -69,5 +66,11 @@ write_manifest() (
         sha256sum -- "${jar#"$shared/"}"
     done
 )
-write_manifest "$archive" > "$project/build/ci-artifacts/build-manifest.txt"
-write_manifest "$original" > "$project/build/ci-original-artifacts/build-manifest.txt"
+stage_verified_jar() {
+    local archive="$1" output="$project/build/$2"
+    mkdir -p "$output"
+    cp "$archive" "$output/"
+    write_manifest "$archive" > "$output/build-manifest.txt"
+}
+stage_verified_jar "$archive" ci-artifacts
+stage_verified_jar "$original" ci-original-artifacts
