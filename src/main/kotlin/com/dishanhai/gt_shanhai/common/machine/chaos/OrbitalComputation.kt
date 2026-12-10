@@ -2,6 +2,7 @@
 package com.dishanhai.gt_shanhai.common.machine.chaos
 
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.Tag
 import kotlin.math.max
 import kotlin.math.min
 
@@ -35,6 +36,15 @@ class OrbitalComputation {
         private set
     var lastPaths = 0
         private set
+    // Old paid feed is the prefix of the FIFO: new offers always append with the current kernel.
+    private var legacyPending = 0
+    var lastKernelVersion = 0
+        private set
+    val activeKernelVersion: Int get() = when {
+        pending == 0 -> 0
+        legacyPending > 0 -> LEGACY_KERNEL
+        else -> CURRENT_KERNEL
+    }
     var throughput = 0
         private set
     var extracted = 0
@@ -71,8 +81,14 @@ class OrbitalComputation {
     private var lastTick = -1L
     private var continuous = false
     private var shutdownUntil = -1L
+    private var lastWindow: OrbitalWorkWindow? = null
+
+    // Only the authenticated terminal asks for NBT. World ticks keep one immutable sample, not a history.
+    fun workWindowSnapshot(): CompoundTag? = lastWindow?.encode()
 
     fun toggle(gameTick: Long) {
+        if (!enabled && completed == Long.MAX_VALUE) return
+        lastWindow = null
         enabled = !enabled
         step = 0
         stageTicks = 0
@@ -88,7 +104,8 @@ class OrbitalComputation {
     }
 
     fun offer(captureSector: Int): Boolean {
-        if (pending >= MAX_FEED || completed == Long.MAX_VALUE) return false
+        // Every accepted item needs a representable completion, including all items already in the queue.
+        if (pending >= MAX_FEED || pending.toLong() >= Long.MAX_VALUE - completed) return false
         require(captureSector in 0..6 && captureSector % 2 == 0)
         samples.addLast(captureSector)
         return true
@@ -112,7 +129,7 @@ class OrbitalComputation {
                               connectedExtractors: Int, perAxis: Int, branchesPerWorker: Int,
                               certificationPending: Boolean, supplyType: Supply, routes: Int): Boolean {
         if (gameTick <= lastTick) return false
-        val elapsed = if (continuous && lastTick >= 0L) min(20L, gameTick - lastTick).toInt() else 0
+        val elapsed = if (continuous && lastTick >= 0L) min(WINDOW_TICKS.toLong(), gameTick - lastTick).toInt() else 0
         lastTick = gameTick
         continuous = formed && loaded && !fault && enabled
         val legacyShell = supplyType == Supply.LEGACY_SHELL
@@ -120,6 +137,7 @@ class OrbitalComputation {
         dysonRouteMask = if (legacyShell) routes and OrbitalDysonNetwork.SHELL_MASK else 0
         clearSample()
         if (!continuous) {
+            lastWindow = OrbitalWorkWindow(gameTick, "inactive")
             setState(when {
                 fault -> State.FAULT
                 formed && enabled && !loaded -> State.LOCAL_OFFLINE
@@ -154,6 +172,7 @@ class OrbitalComputation {
             }
             stageSince = gameTick - stageTicks
             if (!startupComplete) {
+                lastWindow = OrbitalWorkWindow(gameTick, "commissioning")
                 val skippedTicks = if (riftField && step > DYSON_STAGE) durations[DYSON_STAGE - 1] else 0
                 startupSince = stageSince - (if (initialized) RESTART_OFFSETS else COMMISSIONING_OFFSETS)[step - 1] + skippedTicks
                 if (step >= EXTRACTION_STAGE) {
@@ -173,11 +192,15 @@ class OrbitalComputation {
         startupSince = -1L
         if (stageSince < 0) stageSince = gameTick
         val capacity = min(matrices, BRANCHES)
+        val openingEnergy = energy
+        val openingQueue = pending
+        val openingCursor = cursor
         val requested = min(min(capacity, pending * branchesPerWorker), BRANCHES - cursor)
         val target = CONFINEMENT_COST + if (fieldAvailable) fieldCost + requested else 0
         extracted = min(supply, max(0, target - energy))
         energy += extracted
         energized = fieldAvailable && energy >= CONFINEMENT_COST + fieldCost
+        val confinementSpent = min(energy, CONFINEMENT_COST)
         energy = max(0, energy - CONFINEMENT_COST)
         if (energized) {
             energy -= fieldCost
@@ -188,22 +211,29 @@ class OrbitalComputation {
         if (work > 0) {
             branchesProcessed = work
             val port = samples.first()
+            val kernel = activeKernelVersion
             if (port >= 0) captureWorkingMask = 1 shl port
             repeat(work) { branch ->
-                if (endsInWindow(seed, completed, cursor + branch)) paths++
+                if (endsInWindow(seed, completed, cursor + branch, kernel)) paths++
             }
             cursor += work
             energy -= work
             if (cursor == BRANCHES) {
                 samples.removeFirst()
+                if (kernel == LEGACY_KERNEL) legacyPending--
                 completed++
                 lastPaths = paths
+                lastKernelVersion = kernel
                 cursor = 0
                 paths = 0
                 throughput = 1
                 if (completed == Long.MAX_VALUE) enabled = false
             }
         }
+        val supplyBranches = if (!fieldAvailable) 0 else min(capacity, max(0, openingEnergy + supply - CONFINEMENT_COST - fieldCost))
+        lastWindow = OrbitalWorkWindow.Settled(gameTick, capacity, supplyBranches, requested, branchesProcessed,
+            throughput, supply, extracted, confinementSpent, if (energized) fieldCost else 0,
+            openingEnergy, energy, openingQueue, pending, openingCursor, cursor)
         load = if (capacity == 0) 0 else work * 100 / capacity
         setState(when {
             !energized || work < requested -> State.PROTECTED
@@ -216,6 +246,7 @@ class OrbitalComputation {
 
     // These observations describe a single server sample, not the persisted ledger.
     private fun clearSample() {
+        lastWindow = null
         dysonActiveMask = 0
         fieldSpent = 0
         throughput = 0
@@ -242,10 +273,12 @@ class OrbitalComputation {
         putInt("energy", energy)
         putInt("pending", pending)
         putIntArray("samplePorts", samples.toIntArray())
+        putInt("legacyPending", legacyPending)
         putInt("cursor", cursor)
         putInt("paths", paths)
         putLong("completed", completed)
         putInt("lastPaths", lastPaths)
+        putInt("lastKernelVersion", lastKernelVersion)
         putInt("startupStep", step)
         putInt("startupTicks", stageTicks)
         putBoolean("startupComplete", startupComplete)
@@ -264,10 +297,17 @@ class OrbitalComputation {
             val sector = savedPorts.getOrElse(index) { -1 }
             samples.addLast(if (sector in 0..6 && sector % 2 == 0) sector else -1)
         }
+        legacyPending = if (tag.contains("legacyPending", Tag.TAG_INT.toInt()))
+            tag.getInt("legacyPending").coerceIn(0, pending) else pending
         cursor = if (pending > 0) tag.getInt("cursor").coerceIn(0, BRANCHES - 1) else 0
         paths = tag.getInt("paths").coerceIn(0, cursor)
         completed = tag.getLong("completed").coerceAtLeast(0)
         lastPaths = tag.getInt("lastPaths").coerceIn(0, BRANCHES)
+        lastKernelVersion = when {
+            completed == 0L -> 0
+            !tag.contains("lastKernelVersion", Tag.TAG_INT.toInt()) -> LEGACY_KERNEL
+            else -> tag.getInt("lastKernelVersion").takeIf { it == LEGACY_KERNEL || it == CURRENT_KERNEL } ?: 0
+        }
         if (completed == Long.MAX_VALUE) enabled = false
         startupComplete = enabled && if (tag.contains("startupComplete")) tag.getBoolean("startupComplete") else initialized
         step = if (startupComplete) STARTUP.size else tag.getInt("startupStep").coerceIn(0, STARTUP.size)
@@ -293,13 +333,15 @@ class OrbitalComputation {
         clearSample()
     }
 
-    private fun endsInWindow(seed: Long, sample: Long, branch: Int): Boolean {
-        // Fixed-point logistic map so receipts are reproducible across machines.
+    private fun endsInWindow(seed: Long, sample: Long, branch: Int, kernel: Int): Boolean {
+        // x is Q16 and r is Q10 (3.4375..3.68359375). Q10 * Q16 * Q16 -> Q16: shift 26.
+        // Old saves keep their exact shift (28) until all already accepted samples have settled.
         val partition = (seed xor (seed ushr 32) xor sample).toInt() and 0xffff
         var population = 128 + (branch * 977 + partition) % 65280
         val growth = 3520 + branch * 4
+        val shift = if (kernel == LEGACY_KERNEL) 28 else 26
         repeat(24) {
-            population = (growth.toLong() * population * (65536 - population) shr 28).toInt()
+            population = (growth.toLong() * population * (65536 - population) shr shift).toInt()
         }
         return population in 16384..49152
     }
@@ -311,6 +353,9 @@ class OrbitalComputation {
         private val TRIPPED = setOf(State.FAULT, State.PROTECTED, State.LOCAL_OFFLINE)
         private val STOPPED = TRIPPED + setOf(State.DORMANT, State.SHUTDOWN, State.UNFORMED)
         const val BRANCHES = 64
+        private const val LEGACY_KERNEL = 1
+        const val CURRENT_KERNEL = 2
+        const val WINDOW_TICKS = 20
         private const val MAX_FEED = 64
         private const val CONFINEMENT_COST = 6
         private const val DYSON_STAGE = 4

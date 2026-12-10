@@ -566,7 +566,7 @@ public final class ChaosConstruction {
                 }
             }
             if (!worked) advanceAutomatic(level);
-            int phase = Math.floorMod(gameTick, 20);
+            int phase = Math.floorMod(gameTick, OrbitalComputation.WINDOW_TICKS);
             for (Job site : sites) {
                 if (phase == site.operationPhase()) site.operate(level);
                 if (site.isDirty()) {
@@ -649,6 +649,10 @@ public final class ChaosConstruction {
             }
             boolean formed = isOrbitalFormed(level, position);
             if (player.isShiftKeyDown() && formed) {
+                if (!site.orbit.getEnabled() && site.orbit.getCompleted() == Long.MAX_VALUE) {
+                    player.displayClientMessage(orbitalReadout(site), true);
+                    return;
+                }
                 site.orbit.toggle(level.getGameTime());
                 site.controlRevision++;
                 sites.setDirty();
@@ -713,9 +717,14 @@ public final class ChaosConstruction {
             data.putLong("controlRevision",site.controlRevision);
             data.putInt("bufferEnergy", site.orbit.getEnergy());
             data.putInt("branchCursor", site.orbit.getCursor());
+            data.putInt("activeKernelVersion", site.orbit.getActiveKernelVersion());
+            data.putInt("lastKernelVersion", site.orbit.getLastKernelVersion());
+            data.putInt("newKernelVersion", OrbitalComputation.CURRENT_KERNEL);
             data.putInt("perExtractor", OrbitalServerConfig.ENERGY_PER_EXTRACTOR.get());
             data.putInt("perWorker", OrbitalServerConfig.BRANCHES_PER_SAMPLE.get());
             // Only the authenticated terminal subscription calls this snapshot path.
+            var window = site.orbit.workWindowSnapshot();
+            if (window != null) data.put("workWindow", window);
             data.put("sky", sky.snapshot(player, site.universeSeed, site.origin.asLong(), site.firstComputeTick()));
         }
         return data;
@@ -727,6 +736,7 @@ public final class ChaosConstruction {
             return OrbitalTerminalPacket.Result.DENIED;
         var result=OrbitalTerminalSessions.checkChange(expected,site.controlRevision,site.orbit.getEnabled(),enabled,site.lastSampleTick,level.getGameTime());
         if(result!=OrbitalTerminalPacket.Result.APPLIED)return result;
+        if(enabled && site.orbit.getCompleted()==Long.MAX_VALUE)return OrbitalTerminalPacket.Result.DENIED;
         site.orbit.toggle(level.getGameTime());site.controlRevision++;sites.setDirty();
         p.displayClientMessage(Component.translatable(ORBITAL_TEXT+(enabled ? "start_requested" : "stop_requested")), true);
         return result;
@@ -1196,7 +1206,7 @@ public final class ChaosConstruction {
         private int operationPhase = -1;
 
         int operationPhase() {
-            if (operationPhase < 0) operationPhase = Math.floorMod(it.unimi.dsi.fastutil.HashCommon.mix(origin.asLong()), 20);
+            if (operationPhase < 0) operationPhase = Math.floorMod(it.unimi.dsi.fastutil.HashCommon.mix(origin.asLong()), OrbitalComputation.WINDOW_TICKS);
             return operationPhase;
         }
 
