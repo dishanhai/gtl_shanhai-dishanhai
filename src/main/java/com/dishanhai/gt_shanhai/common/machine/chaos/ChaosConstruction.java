@@ -720,6 +720,7 @@ public final class ChaosConstruction {
             data.putInt("activeKernelVersion", site.orbit.getActiveKernelVersion());
             data.putInt("lastKernelVersion", site.orbit.getLastKernelVersion());
             data.putInt("newKernelVersion", OrbitalComputation.CURRENT_KERNEL);
+            data.put("researchProof", site.orbit.researchProofSnapshot());
             data.putInt("perExtractor", OrbitalServerConfig.ENERGY_PER_EXTRACTOR.get());
             data.putInt("perWorker", OrbitalServerConfig.BRANCHES_PER_SAMPLE.get());
             // Only the authenticated terminal subscription calls this snapshot path.

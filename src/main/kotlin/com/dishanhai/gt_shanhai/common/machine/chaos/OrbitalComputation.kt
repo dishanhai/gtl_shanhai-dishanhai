@@ -82,9 +82,11 @@ class OrbitalComputation {
     private var continuous = false
     private var shutdownUntil = -1L
     private var lastWindow: OrbitalWorkWindow? = null
+    private val research = OrbitalResearchProof()
 
     // Only the authenticated terminal asks for NBT. World ticks keep one immutable sample, not a history.
     fun workWindowSnapshot(): CompoundTag? = lastWindow?.encode()
+    fun researchProofSnapshot(): CompoundTag = research.snapshot(completed)
 
     fun toggle(gameTick: Long) {
         if (!enabled && completed == Long.MAX_VALUE) return
@@ -230,6 +232,7 @@ class OrbitalComputation {
                 if (completed == Long.MAX_VALUE) enabled = false
             }
         }
+        research.observe(openingQueue, openingCursor, requested, branchesProcessed, throughput)
         val supplyBranches = if (!fieldAvailable) 0 else min(capacity, max(0, openingEnergy + supply - CONFINEMENT_COST - fieldCost))
         lastWindow = OrbitalWorkWindow.Settled(gameTick, capacity, supplyBranches, requested, branchesProcessed,
             throughput, supply, extracted, confinementSpent, if (energized) fieldCost else 0,
@@ -279,6 +282,7 @@ class OrbitalComputation {
         putLong("completed", completed)
         putInt("lastPaths", lastPaths)
         putInt("lastKernelVersion", lastKernelVersion)
+        put("researchProof", research.save())
         putInt("startupStep", step)
         putInt("startupTicks", stageTicks)
         putBoolean("startupComplete", startupComplete)
@@ -302,6 +306,7 @@ class OrbitalComputation {
         cursor = if (pending > 0) tag.getInt("cursor").coerceIn(0, BRANCHES - 1) else 0
         paths = tag.getInt("paths").coerceIn(0, cursor)
         completed = tag.getLong("completed").coerceAtLeast(0)
+        research.read(tag.get("researchProof"), completed)
         lastPaths = tag.getInt("lastPaths").coerceIn(0, BRANCHES)
         lastKernelVersion = when {
             completed == 0L -> 0
