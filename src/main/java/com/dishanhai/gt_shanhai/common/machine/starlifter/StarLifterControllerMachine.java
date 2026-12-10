@@ -457,7 +457,11 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public void onStructureInvalid() {
+        // GT resets the recipe status to IDLE; this is not an owner's resume request.
+        boolean preservePause = getLevel() instanceof ServerLevel level && placedOwner != null
+                && !isWorkingEnabled() && evolution.site(level) != null;
         super.onStructureInvalid();
+        if (preservePause && isWorkingEnabled()) getRecipeLogic().setWorkingEnabled(false);
         evolutionActive = false;
         evolution.stopPausedExport();
         evolution.structureChanged();
