@@ -156,7 +156,7 @@ public enum PrimordialOmegaEngineInfoProvider implements IBlockComponentProvider
         }
         tooltip.add(PrimordialIdentity.text("active_protocols", protocols.isEmpty() ? PrimordialIdentity.text("no_protocols") : names), UID);
         tooltip.add(PrimordialIdentity.text("grid_draw", OmegaPrecision.fromCopy(snapshot.getByteArray("draw")).compact()), UID);
-        tooltip.add(PrimordialIdentity.text("grid_balance", OmegaPrecision.fromCopy(snapshot.getByteArray("balance")).compact()), UID);
+        tooltip.add(PrimordialIdentity.text("grid_balance", OmegaTelemetry.formatBalance(snapshot, null, 4)), UID);
         tooltip.add(PrimordialIdentity.text("modifiers", factor(snapshot.getDouble("energyFactor")),
                 factor(snapshot.getDouble("timeFactor"))), UID);
         if (expanded) {

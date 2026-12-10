@@ -40,12 +40,13 @@ final class PrimordialOmegaEngineModelBuffers {
 
     private static BakedModel[] bakedModels;
     private static VertexBuffer[] buffers;
+    private static BakedModel[] failedModels;
 
     private PrimordialOmegaEngineModelBuffers() {}
 
     static VertexBuffer[] getBuffers() {
         BakedModel[] currentModels = readCurrentModels();
-        if (currentModels == null) return null;
+        if (currentModels == null || java.util.Arrays.equals(currentModels, failedModels)) return null;
         if (buffers == null || bakedModels == null || modelsChanged(currentModels)) {
             rebuild(currentModels);
         }
@@ -99,13 +100,15 @@ final class PrimordialOmegaEngineModelBuffers {
             }
             bakedModels = currentModels;
             buffers = rebuilt;
+            failedModels = null;
         } catch (RuntimeException exception) {
             for (VertexBuffer buffer : rebuilt) {
                 if (buffer != null) buffer.close();
             }
             bakedModels = null;
             buffers = null;
-            GTDishanhaiMod.LOGGER.warn("鸿蒙微型宇宙模型 VBO 构建失败，将在下一帧重试", exception);
+            failedModels = currentModels;
+            GTDishanhaiMod.LOGGER.warn("鸿蒙微型宇宙模型 VBO 构建失败，将在模型重载后重试", exception);
         }
     }
 
@@ -127,10 +130,16 @@ final class PrimordialOmegaEngineModelBuffers {
         );
 
         VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        buffer.bind();
-        buffer.upload(builder.end());
-        VertexBuffer.unbind();
-        return buffer;
+        try {
+            buffer.bind();
+            buffer.upload(builder.end());
+            return buffer;
+        } catch (RuntimeException exception) {
+            buffer.close();
+            throw exception;
+        } finally {
+            VertexBuffer.unbind();
+        }
     }
 
     private static void closeBuffers() {

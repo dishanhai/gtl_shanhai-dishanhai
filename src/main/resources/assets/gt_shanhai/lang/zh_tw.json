@@ -1753,6 +1753,7 @@
   "gt_shanhai.primordial.engine.diagnostics.core": "查看執行中任務、能量曲線、介面與主機事件",
   "gt_shanhai.primordial.engine.diagnostics.copy": "複製完整電網餘額",
   "gt_shanhai.primordial.engine.diagnostics.copied": "已複製餘額",
+  "gt_shanhai.primordial.engine.balance_size": "%s 位（省略精確值）",
   "gt_shanhai.primordial.engine.diagnostics.exact": "完整電網餘額",
   "gt_shanhai.primordial.engine.diagnostics.topology": "介面拓撲",
   "gt_shanhai.primordial.engine.diagnostics.readings": "執行讀數",

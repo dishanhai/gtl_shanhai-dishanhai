@@ -1599,6 +1599,7 @@
   "gt_shanhai.primordial.engine.diagnostics.core": "查看运行任务、能量曲线、接口与主机事件",
   "gt_shanhai.primordial.engine.diagnostics.copy": "复制完整电网余额",
   "gt_shanhai.primordial.engine.diagnostics.copied": "已复制余额",
+  "gt_shanhai.primordial.engine.balance_size": "%s 位（省略精确值）",
   "gt_shanhai.primordial.engine.diagnostics.exact": "完整电网余额",
   "gt_shanhai.primordial.engine.diagnostics.topology": "接口拓扑",
   "gt_shanhai.primordial.engine.diagnostics.readings": "运行读数",

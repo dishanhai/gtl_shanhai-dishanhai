@@ -1599,6 +1599,7 @@
   "gt_shanhai.primordial.engine.diagnostics.core": "Inspect jobs, power history, interfaces and machine events",
   "gt_shanhai.primordial.engine.diagnostics.copy": "Copy grid balance",
   "gt_shanhai.primordial.engine.diagnostics.copied": "Balance copied",
+  "gt_shanhai.primordial.engine.balance_size": "%s bits (exact value omitted)",
   "gt_shanhai.primordial.engine.diagnostics.exact": "Exact grid balance",
   "gt_shanhai.primordial.engine.diagnostics.topology": "Interface map",
   "gt_shanhai.primordial.engine.diagnostics.readings": "Live readings",
