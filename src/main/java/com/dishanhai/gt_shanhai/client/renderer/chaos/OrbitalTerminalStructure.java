@@ -16,7 +16,9 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 import java.lang.Math;
 import java.nio.ByteBuffer;
+import java.util.BitSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
@@ -44,7 +46,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     private final Vector4f selectionMarker=new Vector4f();
     private boolean markerDirty=true,markerVisible;
     private final TerminalSceneQueue sliceJobs;
-    private record PackedSlice(ByteBuffer vertices,long packNanos){}
+    private record PackedSlice(ByteBuffer vertices,BitSet modules,int faces,long packNanos){}
     private CompletableFuture<PackedSlice> pendingSlice;
     private final Matrix4f projected=new Matrix4f(),nextProjection=new Matrix4f(),model=new Matrix4f(),projection=new Matrix4f();
     private final Vector3f center=new Vector3f(),goal=new Vector3f();
@@ -61,7 +63,10 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         this.textured=packed==null;
         sliceJobs=new TerminalSceneQueue(sliceExecutor);
     }
-    private VertexBuffer mesh,isolated;private String filter,uploadedFilter;private int section,builtSection;
+    private VertexBuffer mesh,isolated;
+    private Set<String> filter,uploadedFilter;
+    private BitSet drawnModules;
+    private int section,builtSection,drawnFaces;
     private float yaw=OrbitalArchiveFraming.YAW,pitch=OrbitalArchiveFraming.PITCH,zoom=1;
     private final OrbitalFocus focusMotion = new OrbitalFocus();
     private int selection=-1,blocks;
@@ -73,8 +78,12 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         center.set(v.cx,v.cy,v.cz);goal.set(v.gx,v.gy,v.gz);focusMotion.begin(center,goal,System.nanoTime());
     }
     public void isolate(String module,int layer){
-        if(section==layer&&Objects.equals(filter,module))return;
-        cancelSlice();filter=module;section=layer;
+        showModules(module==null?null:Set.of(module),layer);
+    }
+    /** null means the complete archive, an empty set deliberately leaves no selectable geometry. */
+    public void showModules(Set<String> modules,int layer){
+        if(section==layer&&Objects.equals(filter,modules))return;
+        cancelSlice();filter=modules==null?null:Set.copyOf(modules);section=layer;
     }
     public void sectionView(int layer){if(layer==1){yaw=0;pitch=1.46f;}else if(layer==2){yaw=0;pitch=.04f;}}
     boolean isolated(){return uploadedFilter!=null||builtSection!=0;}
@@ -86,8 +95,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     public int detailStep(){var s=source.isCompletedExceptionally()?null:source.getNow(null);return s==null?0:s.step();}
     public int visibleQuads(){var meshView=source.isCompletedExceptionally()?null:source.getNow(null);
         if(meshView==null||!ready()||isolated()&&isolated==null)return 0;
-        int module=uploadedFilter==null?0:java.util.Arrays.asList(meshView.modules()).indexOf(uploadedFilter)+1;
-        return meshView.slices()[builtSection][module].length;
+        return isolated()?drawnFaces:meshView.faces().length;
     }
     public boolean failed(){return source.isCompletedExceptionally()||packed!=null&&packed.isCompletedExceptionally()
             ||pendingSlice!=null&&pendingSlice.isCompletedExceptionally();}
@@ -97,7 +105,26 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     public void zoom(double delta){takeCamera();zoom=Math.clamp(zoom*(float)Math.pow(1.14,delta),.48f,3.1f);}
     public void reset(){clearSelection();goal.zero();focusMotion.begin(center,goal,System.nanoTime());zoom=1;yaw=OrbitalArchiveFraming.YAW;pitch=OrbitalArchiveFraming.PITCH;}
     public void select(int i,boolean focus){var list=OrbitalTerminalTopology.parts(rift);if(i<0||i>=list.size())return;if(selection!=i)markerDirty=true;selection=i;
-        if(focus){BlockPos p=list.get(i).offset();goal.set(p.getX(),p.getY(),p.getZ()).mul(.65f);focusMotion.begin(center,goal,System.nanoTime());}}
+        if(focus){
+            var part=list.get(i);
+            var p=part.offset(); goal.set(p.getX()+.5f,p.getY()+.5f,p.getZ()+.5f);
+            var s=source.isCompletedExceptionally()?null:source.getNow(null);
+            int module=s==null?-1:java.util.Arrays.asList(s.modules()).indexOf(part.module());
+            // Multiple live anchors may share a module; use the exact anchor instead of centering
+            // a different endpoint. Modules with one anchor use their actual archive extents.
+            if(module>=0&&list.stream().filter(other->part.module().equals(other.module())).count()==1){
+                int[] faces=s.slices()[section][module+1];
+                if(faces.length>0){
+                    int minX=Integer.MAX_VALUE,minY=minX,minZ=minX,maxX=Integer.MIN_VALUE,maxY=maxX,maxZ=maxX;
+                    for(int face:faces){int id=face>>>3,x=id%s.side(),y=id/s.side()%s.side(),z=id/(s.side()*s.side());
+                        minX=Math.min(x,minX);maxX=Math.max(x,maxX);minY=Math.min(y,minY);maxY=Math.max(y,maxY);
+                        minZ=Math.min(z,minZ);maxZ=Math.max(z,maxZ);}
+                    goal.set((minX+maxX+1)*.5f-s.half(),(minY+maxY+1)*.5f-s.half(),(minZ+maxZ+1)*.5f-s.half())
+                            .mul(s.step());
+                }
+            }
+            focusMotion.begin(center,goal,System.nanoTime());
+        }}
     private String hitOwner="-";
     public String hitOwner(){return hitOwner;}
     /** Resolve the first rendered archive surface, never a projected anchor behind a different module. */
@@ -149,9 +176,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         var inverse=new Matrix4f(projected).invert();
         var near=inverse.transform(new Vector4f(2*x-1,1-2*y,-1,1));near.div(near.w);
         var far=inverse.transform(new Vector4f(2*x-1,1-2*y,1,1));far.div(far.w);
-        int wanted=uploadedFilter==null?-1:java.util.Arrays.asList(s.modules()).indexOf(uploadedFilter);
-        if(uploadedFilter!=null&&wanted<0)return null;
-        return OrbitalTerminalMesh.hit(s,near.x,near.y,near.z,far.x,far.y,far.z,builtSection,wanted,skip);
+        return OrbitalTerminalMesh.hitSelected(s,near.x,near.y,near.z,far.x,far.y,far.z,builtSection,drawnModules,skip);
     }
     String verifyRay(float x,float y){
         var a=trace(x,y,-1);if(a==null)return "";var b=trace(x,y,a.module());if(b==null)return "";
@@ -216,25 +241,24 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
             mesh=upload(prepared.vertices(),false,textured);framing=prepared.framing();blocks=surface.blocks();
         }
         if(!switchingGeometry())return;
-        if(filter==null&&section==0){applySlice(null);return;}
+        if(filter==null&&section==0){applySlice(null,null,0);return;}
         if(pendingSlice==null){
-            int module=filter==null?0:java.util.Arrays.asList(surface.modules()).indexOf(filter)+1;
-            if(filter!=null&&module==0){applySlice(null);return;}
             int layer=section;
-            int[] faces=surface.slices()[layer][module];
-            if(faces.length==0){applySlice(null);return;}
+            BitSet included=filter==null?null:new BitSet(surface.modules().length);
+            if(included!=null)for(int i=0;i<surface.modules().length;i++)if(filter.contains(surface.modules()[i]))included.set(i);
             var finish=materials;
             // Latest-wins, with only raw immutable CPU data captured by the worker.
             pendingSlice=sliceJobs.submit(()->{
                 long start=System.nanoTime();
-                var vertices=pack(surface,faces,null,finish,layer,module-1);
-                return new PackedSlice(vertices,System.nanoTime()-start);
+                var faces=OrbitalTerminalMesh.selectedFaces(surface,layer,included);
+                var vertices=faces.length==0?null:pack(surface,faces,null,finish,layer,included);
+                return new PackedSlice(vertices,included,faces.length,System.nanoTime()-start);
             });
         }
         if(!pendingSlice.isDone()||pendingSlice.isCompletedExceptionally())return;
         var prepared=pendingSlice.join(); // Completion already checked; no render-thread wait.
         StarLifterProfile.workerDuration("Chaos.Terminal.SlicePackWorker",prepared.packNanos());
-        applySlice(upload(prepared.vertices(),true,textured));
+        applySlice(prepared.vertices()==null?null:upload(prepared.vertices(),true,textured),prepared.modules(),prepared.faces());
     }
 
     private void prepareMaterials(OrbitalTerminalMesh.Surface surface){
@@ -247,7 +271,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
             cancelSlice();
             mesh.close();mesh=null;
             if(isolated!=null){isolated.close();isolated=null;}
-            uploadedFilter=null;builtSection=0;frameProjected=false;markerDirty=true;
+            uploadedFilter=null;drawnModules=null;drawnFaces=0;builtSection=0;frameProjected=false;markerDirty=true;
         }
         if(detailCache==null||detailCache.surface()!=surface||detailCache.generation()!=generation){
             var snapshot=OrbitalArchiveMaterials.capture(game,surface.palette());
@@ -262,9 +286,10 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         if(pendingSlice!=null){pendingSlice.cancel(false);pendingSlice=null;}
     }
 
-    private void applySlice(VertexBuffer next){
+    private void applySlice(VertexBuffer next,BitSet modules,int faces){
         var retired=isolated;
         isolated=next;uploadedFilter=filter;builtSection=section;pendingSlice=null;markerDirty=true;
+        drawnModules=modules;drawnFaces=faces;
         if(retired!=null)retired.close();
     }
     Matrix4f model(){return model;}
@@ -330,18 +355,18 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
 
     static PackedArchive packArchive(OrbitalTerminalMesh.Surface surface,OrbitalArchiveMaterials textures){
         var measure=new OrbitalArchiveFraming.Measure();
-        var vertices=pack(surface,surface.faces(),measure,textures,0,-1);
+        var vertices=pack(surface,surface.faces(),measure,textures,0,null);
         return new PackedArchive(vertices,measure.finish());
     }
 
-    private static boolean occupied(OrbitalTerminalMesh.Surface s,int i,int layer,int module){
-        return s.material(i)!=0&&(module<0||s.owner(i)==module)
+    private static boolean occupied(OrbitalTerminalMesh.Surface s,int i,int layer,BitSet modules){
+        return s.material(i)!=0&&(modules==null||modules.get(s.owner(i)))
                 &&(layer!=1||i/s.side()%s.side()>=s.half())
                 &&(layer!=2||i/(s.side()*s.side())>=s.half());
     }
 
     private static ByteBuffer pack(OrbitalTerminalMesh.Surface s,int[] faces,OrbitalArchiveFraming.Measure measure,
-                                   OrbitalArchiveMaterials textures,int layer,int module){
+                                   OrbitalArchiveMaterials textures,int layer,BitSet modules){
         int[] colors=new int[s.palette().length+1];
         for(int i=0;i<s.palette().length;i++)colors[i+1]=metal(s.palette()[i]);
         int stride=s.side(),plane=stride*stride;int[] axis={1,stride,plane};
@@ -356,8 +381,8 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
             // True neighboring archive occupancy shades corners; no per-frame structure walk.
             for(int q:CORNERS[face]){
                 int u=((q>>p&1)==0?-1:1)*axis[p],v=((q>>t&1)==0?-1:1)*axis[t];
-                int sideU=occupied(s,out+u,layer,module)?1:0,sideV=occupied(s,out+v,layer,module)?1:0;
-                int occ=sideU+sideV+(sideU+sideV==2||occupied(s,out+u+v,layer,module)?1:0);
+                int sideU=occupied(s,out+u,layer,modules)?1:0,sideV=occupied(s,out+v,layer,modules)?1:0;
+                int occ=sideU+sideV+(sideU+sideV==2||occupied(s,out+u+v,layer,modules)?1:0);
                 float lit=shade*(1-.094f*occ);
                 float vx=(x+(q&1))*s.step(),vy=(y+(q>>1&1))*s.step(),vz=(z+(q>>2))*s.step();
                 if(measure!=null)measure.include(vx,vy,vz);
@@ -374,6 +399,6 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         if(mesh!=null){mesh.close();mesh=null;}
         if(archiveTexture!=0){RenderSystem.deleteTexture(archiveTexture);archiveTexture=0;}
         frameProjected=false;markerDirty=true;
-        filter=uploadedFilter=null;section=builtSection=0;
+        filter=uploadedFilter=null;drawnModules=null;drawnFaces=0;section=builtSection=0;
     }
 }

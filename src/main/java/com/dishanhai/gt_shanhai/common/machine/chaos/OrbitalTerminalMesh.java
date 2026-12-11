@@ -2,7 +2,9 @@ package com.dishanhai.gt_shanhai.common.machine.chaos;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import java.util.BitSet;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.IntPredicate;
 
 /** Surface LOD derived once from the same decoded predicate grid used to build the machine.
  * No level, block entity, GPU object or player is retained by this immutable CPU cache. */
@@ -42,6 +44,13 @@ public final class OrbitalTerminalMesh {
         return hit(s,ox,oy,oz,ex,ey,ez,layer,onlyModule,-1);
     }
     public static Hit hit(Surface s,double ox,double oy,double oz,double ex,double ey,double ez,int layer,int onlyModule,int skip){
+        return trace(s,ox,oy,oz,ex,ey,ez,layer,owner->owner!=skip&&(onlyModule<0||owner==onlyModule));
+    }
+    public static Hit hitSelected(Surface s,double ox,double oy,double oz,double ex,double ey,double ez,
+                                  int layer,BitSet modules,int skip){
+        return trace(s,ox,oy,oz,ex,ey,ez,layer,owner->owner!=skip&&(modules==null||modules.get(owner)));
+    }
+    private static Hit trace(Surface s,double ox,double oy,double oz,double ex,double ey,double ez,int layer,IntPredicate visible){
         double[] origin={ox,oy,oz},delta={ex-ox,ey-oy,ez-oz},stride=new double[3],next=new double[3];
         int n=s.side,half=s.half,step=s.step;double first=0,last=1,lo=-half*step,hi=(n-half)*step;
         for(int k=0;k<3;k++){
@@ -61,13 +70,30 @@ public final class OrbitalTerminalMesh {
             int id=x+n*(y+n*z);
             if(s.material(id)!=0&&(layer!=1||y>=half)&&(layer!=2||z>=half)){
                 int owner=s.owner(id);
-                if(owner!=skip&&(onlyModule<0||owner==onlyModule))
+                if(visible.test(owner))
                     return new Hit(id,owner,ox+first*delta[0],oy+first*delta[1],oz+first*delta[2]);
             }
             first=Math.min(next[0],Math.min(next[1],next[2]));
             for(int k=0;k<3;k++)if(next[k]<=first+1e-11){cell[k]+=sign[k];next[k]+=stride[k];}
         }
         return null;
+    }
+
+    /** Combine existing module surfaces, dropping shared internal faces without touching the game structure. */
+    public static int[] selectedFaces(Surface s,int layer,BitSet modules) {
+        if(modules==null)return s.slices[layer][0];
+        if(modules.cardinality()==1)return s.slices[layer][modules.nextSetBit(0)+1];
+        var faces=new IntArrayList();
+        int n=s.side(), plane=n*n;
+        int[] delta={-1,1,-n,n,-plane,plane};
+        for(int module=modules.nextSetBit(0);module>=0;module=modules.nextSetBit(module+1)) {
+            for(int face:s.slices[layer][module+1]) {
+                int neighbor=(face>>>3)+delta[face&7];
+                if(s.material(neighbor)==0||!modules.get(s.owner(neighbor))
+                        ||layer==1&&neighbor/n%n<s.half()||layer==2&&neighbor/plane<s.half()) faces.add(face);
+            }
+        }
+        return faces.toIntArray();
     }
     private record Cached(OrbitalLayout layout, CompletableFuture<Surface> surface) {}
     private static Cached cached;

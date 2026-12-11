@@ -50,22 +50,23 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
     private final Matrix4f view=new Matrix4f(),projection=new Matrix4f(),projected=new Matrix4f();
     private float yaw=.6f,pitch=.25f,distance=49;
     private int selected=-1;
+    private int inspected=-2;
     private long lastNanos;
     private float sceneTime;
     public record Target(String kind,float x,float y,float z,float radius){}
-    private Target targetInfo;
-    private boolean pointerSelected;
-    public boolean fromPointer(){return pointerSelected;}
+    private Target targetInfo,inspectedInfo;
+    public boolean fromPointer(){return inspectedInfo!=null;}
     private final Vector3f near=new Vector3f(),far=new Vector3f();
     private final Matrix4f inverse=new Matrix4f();
 
-    public Target targetInfo(){return ready?targetInfo:null;}
+    public Target targetInfo(){return ready?(inspectedInfo!=null?inspectedInfo:targetInfo):null;}
+    public Target cameraTarget(){return ready?targetInfo:null;}
     private boolean ready,archiveMode,archiveCore;
     public boolean hasArchiveCore(){return ready&&archiveMode&&archiveCore;}
     /** A structure-only viewport never constructs a speculative universe or renders fake telemetry. */
     public OrbitalTerminalViewport(){universe=null;}
     public OrbitalTerminalViewport(long seed){universe=new OrbitalUniverse(seed,staging);}
-    private void freeAim(){goal.set(aim);selected=-2;pointerSelected=false;targetInfo=null;}
+    private void freeAim(){goal.set(aim);selected=-2;clearInspection();targetInfo=null;}
     private void takeCamera(){if(focusMotion.interrupt())freeAim();}
     public void orbit(double dx,double dy){takeCamera();yaw+=(float)dx*.012f;pitch=Math.clamp(pitch+(float)dy*.012f,-1.47f,1.47f);lastNanos=0;}
     public void zoom(double d){takeCamera();distance=Math.clamp(distance*(float)Math.pow(.87,d),2,135);lastNanos=0;}
@@ -73,16 +74,29 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
     public String cameraState(){return yaw+","+pitch+","+distance+","+selected;}
     public int selection(){return selected;}
     public boolean isReady(){return ready;}
+    public boolean observationFailed(){return universe!=null&&(!OrbitalUniverse.terminalShadersReady()||universe.terminalLoadFailed());}
     public void lock(int i){
         var info=universe==null?null:universe.terminalTarget(i,sceneTime);if(info==null)return;
-        pointerSelected=false;selected=i;targetInfo=info;goal.set(info.x(),info.y(),info.z());focusMotion.begin(aim,goal,System.nanoTime());lastNanos=0;
+        clearInspection();selected=i;targetInfo=info;goal.set(info.x(),info.y(),info.z());focusMotion.begin(aim,goal,System.nanoTime());lastNanos=0;
     }
+    public void clearInspection(){inspected=-2;inspectedInfo=null;}
+    public void lockInspection(){if(inspectedInfo!=null)lock(inspected);}
+    public void unlock(){focusMotion.interrupt();freeAim();lastNanos=0;}
     public void reset(){yaw=.6f;pitch=.25f;distance=49;lock(-1);}
     public void center(float clipX){if(offset!=clipX){offset=clipX;lastNanos=0;}}
     public boolean focusPoint(Vector4f out){
-        if(!ready||selected==-2)return false;
-        projected.transform(out.set(goal.x,goal.y,goal.z,1));if(out.w<=.001f)return false;
-        out.set(out.x/out.w*.5f+.5f,.5f-out.y/out.w*.5f,out.z/out.w,1);return out.z>=-1&&out.z<=1;
+        var object=targetInfo();
+        // A catalogue lock can follow an LOD-culled or obscured target, but it cannot claim a visible pin.
+        return projectObject(object,out)&&rayId(out.x,out.y)==(fromPointer()?inspected:selected);
+    }
+    public boolean corePoint(Vector4f out){
+        return isCurrentObservation()&&projectObject(universe.terminalTarget(-1,sceneTime),out)&&rayId(out.x,out.y)==-1;
+    }
+    private boolean projectObject(Target object,Vector4f out){
+        if(!isCurrentObservation()||object==null)return false;
+        projected.transform(out.set(object.x(),object.y(),object.z(),1));if(out.w<=.001f)return false;
+        out.set(out.x/out.w*.5f+.5f,.5f-out.y/out.w*.5f,out.z/out.w,1);
+        return out.z>=-1&&out.z<=1;
     }
     /** Bounding radius of the actual projected sphere about its projected centre. For an
      * off-axis sphere include the shift between its perspective silhouette and centre. */
@@ -93,14 +107,25 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
             (Math.sqrt(d2+lateral*lateral)+lateral*radius/depth)/d2));
     }
     public int markerRadius(int height){
-        if(targetInfo==null)return 0;
-        view.transformPosition(far.set(goal));
-        return opticalExtent(Math.hypot(far.x,far.y),-far.z,targetInfo.radius(),Math.abs(projection.m11())*height*.5);
+        return markerRadius(targetInfo(),height);
+    }
+    public int coreMarkerRadius(int height){
+        return isCurrentObservation()?markerRadius(universe.terminalTarget(-1,sceneTime),height):0;
+    }
+    private int markerRadius(Target object,int height){
+        if(object==null)return 0;
+        // At this point view carries the archive-origin translation; target coordinates are core-relative.
+        var center=OrbitalUniverse.terminalCenter();
+        view.transformPosition(far.set(object.x()+(float)center.x,object.y()+(float)center.y,object.z()+(float)center.z));
+        return opticalExtent(Math.hypot(far.x,far.y),-far.z,object.radius(),Math.abs(projection.m11())*height*.5);
     }
     public int count(){return universe==null?0:universe.terminalTargetCount();}
     public boolean isCurrentObservation(){return ready&&!archiveMode&&universe!=null&&universe.hasTerminalFrame();}
     public boolean pick(double ux,double uy){
-        int hit=rayId(ux,uy);if(hit< -1)return false;lock(hit);pointerSelected=true;return true;
+        int hit=rayId(ux,uy);
+        inspected=hit;
+        inspectedInfo=universe==null?null:universe.terminalTarget(hit,sceneTime);
+        return inspectedInfo!=null;
     }
     private int rayId(double ux,double uy){
         if(!ready||target==null||archiveMode||universe==null||ux<0||ux>=1||uy<0||uy>=1)return -2;
@@ -223,7 +248,7 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
                     RenderSystem.disableBlend();RenderSystem.disableCull();
                     archiveCore=false;structure.draw(px/(float)py,clipX,reduced);ready=structure.ready();
                     if(ready&&!structure.isolated()&&universe!=null&&core>0&&OrbitalClientConfig.quality()!=OrbitalClientConfig.Quality.OFF
-                            &&OrbitalUniverse.terminalShadersReady()&&universe.ready()){
+                            &&!observationFailed()&&universe.ready()){
                         // Same seed, same archive-local camera and the opaque structure's private depth.
                         RenderSystem.setProjectionMatrix(structure.projection(),VertexSorting.DISTANCE_TO_ORIGIN);
                         RenderSystem.enableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();
@@ -233,6 +258,7 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
                     }
                 }else{
                 sceneTime=reduced?0:seconds;targetInfo=universe.terminalTarget(selected,sceneTime);
+                inspectedInfo=universe.terminalTarget(inspected,sceneTime);
                 if(targetInfo!=null)goal.set(targetInfo.x(),targetInfo.y(),targetInfo.z());
                 focusMotion.sample(aim,goal,now,reduced);
                 projection.translation(offset,0,0).perspective((float)Math.toRadians(56),w/(float)h,.12f,450f);
@@ -242,7 +268,7 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
                 RenderSystem.setProjectionMatrix(projection,VertexSorting.DISTANCE_TO_ORIGIN);
                 RenderSystem.enableDepthTest();RenderSystem.depthFunc(GL_LEQUAL);RenderSystem.depthMask(false);
                 RenderSystem.disableCull();RenderSystem.enableBlend();RenderSystem.blendFuncSeparate(GL_SRC_ALPHA,GL_ONE,GL_ZERO,GL_ONE);
-                ready=OrbitalUniverse.terminalShadersReady()&&universe.ready();
+                ready=!observationFailed()&&universe.ready();
                 if(ready){
                     var quality=low?OrbitalClientConfig.Quality.LOW:OrbitalClientConfig.quality();
                     if(OrbitalClientConfig.quality()!=OrbitalClientConfig.Quality.OFF)universe.drawPocket(target,view,low?2:0,reduced?0:seconds,core,.35f,extraction,mask,true,false,OrbitalClientConfig.budget(quality,0));

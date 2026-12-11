@@ -17,6 +17,7 @@ import org.lwjgl.opengl.GL;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -219,7 +220,7 @@ class OrbitalTerminalLifecycleGlTest {
             screen.prepareGeometry();
             assertTrue(screen.isolated());
             assertFalse(screen.switchingGeometry());
-            assertEquals("beta",filter.get(screen), "drawn geometry and pick filter switch together");
+            assertEquals(Set.of("beta"),filter.get(screen), "drawn geometry and pick filter switch together");
             assertFalse(screen.pick(.25f,.25f,List.of())); // No selectable anchor, but still traces the surface.
             assertEquals("beta:"+b,screen.hitOwner());
             assertTrue(screen.project(new BlockPos(-1,0,0),new Vector4f()));
@@ -234,7 +235,7 @@ class OrbitalTerminalLifecycleGlTest {
             screen.isolate("alpha",1);
             screen.prepareGeometry();
             assertSame(old,resident.get(screen), "old cut retained while the new one is pending");
-            assertEquals("beta",filter.get(screen));
+            assertEquals(Set.of("beta"),filter.get(screen));
             assertFalse(screen.pick(.25f,.25f,List.of()));
             assertEquals("-",screen.hitOwner(), "input cannot pick a stale cut while switching");
             assertFalse(screen.project(new BlockPos(-1,0,0),new Vector4f()));

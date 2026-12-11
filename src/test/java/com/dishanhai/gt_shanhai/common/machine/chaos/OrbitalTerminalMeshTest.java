@@ -5,6 +5,27 @@ import java.nio.file.*;
 import org.junit.jupiter.api.Test;
 
 final class OrbitalTerminalMeshTest {
+    @Test void multiModuleFiltersShareExactlyTheSurfaceUsedForPicking() {
+        int n=7,h=3, a=3+n*(3+n*2), b=3+n*(3+n*3), c=3+n*(3+n*4);
+        byte[] cells=new byte[n*n*n]; short[] owners=new short[cells.length];
+        for(int id:new int[]{a,b,c})cells[id]=1;
+        owners[b]=1; owners[c]=2;
+        int[] A={a<<3|4,a<<3|5}, B={b<<3|4,b<<3|5}, C={c<<3|4,c<<3|5};
+        int[][][] faces={{{a<<3|4,c<<3|5},A,B,C},{{a<<3|4,c<<3|5},A,B,C},{{b<<3|4,c<<3|5},new int[0],B,C}};
+        var surf=new OrbitalTerminalMesh.Surface(1,n,h,faces[0][0],cells,owners,new String[]{"surface"},
+                new String[]{"front","middle","rear"},faces,3);
+        var midAndRear=new java.util.BitSet(); midAndRear.set(1,3);
+        assertArrayEquals(new int[]{b<<3|4,c<<3|5},OrbitalTerminalMesh.selectedFaces(surf,0,midAndRear));
+        assertEquals(b,OrbitalTerminalMesh.hitSelected(surf,.5,.5,-20,.5,.5,20,0,midAndRear,-1).cell());
+        assertEquals(c,OrbitalTerminalMesh.hitSelected(surf,.5,.5,20,.5,.5,-20,0,midAndRear,-1).cell());
+        var frontAndMiddle=new java.util.BitSet(); frontAndMiddle.set(0,2);
+        assertArrayEquals(B,OrbitalTerminalMesh.selectedFaces(surf,2,frontAndMiddle),"cut exposes a face even across an otherwise retained module");
+        assertEquals(b,OrbitalTerminalMesh.hitSelected(surf,.5,.5,-20,.5,.5,20,2,frontAndMiddle,-1).cell());
+        var empty=new java.util.BitSet();
+        assertArrayEquals(new int[0],OrbitalTerminalMesh.selectedFaces(surf,0,empty));
+        assertNull(OrbitalTerminalMesh.hitSelected(surf,.5,.5,-20,.5,.5,20,0,empty,-1));
+    }
+
     @Test void rayChoosesFrontSurfaceNotRearAnchorAndHonoursRealCuts(){
         int n=7,h=3;byte[] cells=new byte[n*n*n];short[] owners=new short[cells.length];int rear=3+n*(3+n*4),front=3+n*(3+n*2);
         cells[rear]=1;owners[rear]=1;cells[front]=1;owners[front]=0;
