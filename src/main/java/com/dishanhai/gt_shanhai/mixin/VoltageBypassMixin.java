@@ -1,13 +1,10 @@
 package com.dishanhai.gt_shanhai.mixin;
 
-import com.dishanhai.gt_shanhai.api.machine.part.IMaintenanceBypassPart;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
-import com.gregtechceu.gtceu.api.capability.recipe.CWURecipeCapability;
-import com.gregtechceu.gtceu.api.capability.recipe.EURecipeCapability;
+import com.dishanhai.gt_shanhai.common.util.HubMachineHelper;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.IMachineFeature;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.logic.OCParams;
 import com.gregtechceu.gtceu.api.recipe.logic.OCResult;
@@ -37,13 +34,8 @@ public class VoltageBypassMixin {
             if (!(meta instanceof IMultiController controller)) return;
             if (!controller.isFormed()) return;
 
-            for (IMultiPart part : controller.getParts()) {
-                if (part instanceof IMaintenanceBypassPart bp && bp.isVoltageBypassEnabled()) {
-                    recipe.inputs.remove(EURecipeCapability.CAP);
-                    recipe.tickInputs.remove(EURecipeCapability.CAP);
-                    recipe.tickInputs.remove(CWURecipeCapability.CAP);
-                    return;
-                }
+            if (HubMachineHelper.voltageBypass(controller) != null) {
+                HubMachineHelper.stripConsumerCosts(recipe);
             }
         } catch (Exception ignored) {}
     }

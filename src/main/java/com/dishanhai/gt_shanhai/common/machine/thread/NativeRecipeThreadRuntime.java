@@ -85,7 +85,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         return controller.getParts().stream().anyMatch(IRecipeThreadSource.class::isInstance);
     }
 
-    public boolean isManaged() { return initialized || hasSource(); }
+    public boolean isManaged() { return invalidating || ticking || !scheduler.lanes().isEmpty() || hasSource(); }
     public boolean isTicking() { return ticking; }
     public boolean isFinishing() { return finishing; }
     public boolean isAdmitting() { return admitting; }
@@ -197,7 +197,14 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
 
     /** Returns true when the native tick has been handled, including a paused machine. */
     public boolean tick() {
-        if (!isManaged() || ticking) return false;
+        if (ticking) return false;
+        boolean source = hasSource();
+        if (!source && scheduler.lanes().isEmpty()) {
+            initialized = false;
+            lastTick = Long.MIN_VALUE;
+            chanceCapabilities.clear();
+            return false;
+        }
         initialize();
         if (lastTick == timer()) return true;
         lastTick = timer();
@@ -250,7 +257,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
                 }
 
                 @Override public Frame start(long share) {
-                    if (drain) return null;
+                    if (drain || !source) return null;
                     apply(emptyFrame());
                     sources.clear(); paidRecipe = null;
                     currentShare = allowance = share; admittedParallel = 0L; admitting = true;
@@ -602,8 +609,18 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
 
     public void load(CompoundTag tag) {
         if (!tag.contains(SAVE_KEY, Tag.TAG_LIST)) return;
+        var rows = tag.getList(SAVE_KEY, Tag.TAG_COMPOUND);
+        // Old releases also wrote an empty list after unmounting the last hatch.
+        // Do not take over or overwrite the native recipe based on that empty payload.
+        if (rows.isEmpty()) {
+            scheduler = new PrimordialThreadScheduler<>();
+            initialized = false;
+            lastTick = Long.MIN_VALUE;
+            chanceCapabilities.clear();
+            return;
+        }
         var restored = new PrimordialThreadScheduler<Frame>();
-        for (Tag element : tag.getList(SAVE_KEY, Tag.TAG_COMPOUND)) {
+        for (Tag element : rows) {
             CompoundTag data = (CompoundTag) element;
             restored.restore(data.getLong("index"), data.getLong("reserved"), Frame.load(data, recipePayload()));
         }

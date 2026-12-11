@@ -2,6 +2,8 @@ package com.dishanhai.gt_shanhai.common.machine.output;
 
 import com.dishanhai.gt_shanhai.api.machine.output.IOutputMultiplierSource;
 import com.dishanhai.gt_shanhai.common.item.PatternRecipeTypeHelper;
+import com.dishanhai.gt_shanhai.common.machine.part.DShanhaiMaintenanceHatchMachine;
+import com.dishanhai.gt_shanhai.common.util.HubMachineHelper;
 import com.dishanhai.gt_shanhai.common.machine.wave.GravitationalWaveBroadcastManager;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
@@ -121,11 +123,14 @@ public final class OutputMultiplierResolver {
                 if (!(controller instanceof IMultiController multiController)) continue;
                 Iterable<? extends IMultiPart> parts = multiController.getParts();
                 if (parts == null) continue;
+                var hub = HubMachineHelper.findHub(multiController);
+                collectHub(multiController, hub, max, universal);
                 for (IMultiPart part : parts) {
                     collectOutputSource(part, max);
                     collectOutputSource(part, universal);
                     collectForgeOfTheAntichristMultiplier(part, max, "", true);
-                    if (hubThreads && part instanceof IThreadModifierPart threadPart) {
+                    if (hub == null && hubThreads && !(part instanceof DShanhaiMaintenanceHatchMachine)
+                            && part instanceof IThreadModifierPart threadPart) {
                         int threads = threadPart.getThreadCount();
                         max.addThread(threads);
                         universal.addThread(threads);
@@ -162,18 +167,32 @@ public final class OutputMultiplierResolver {
 
         Iterable<? extends IMultiPart> parts = multiController.getParts();
         if (parts == null) return;
+        var hub = HubMachineHelper.findHub(multiController);
+        collectHub(multiController, hub, accumulator);
         for (IMultiPart part : parts) {
             collectOutputSource(part, accumulator);
             collectForgeOfTheAntichristMultiplier(part, accumulator, recipeTypeId, includeAnyForgeRecipeType);
-            if (DShanhaiConfig.COMMON.hubOutputMultiplier.get()
+            if (hub == null && DShanhaiConfig.COMMON.hubOutputMultiplier.get()
+                    && !(part instanceof DShanhaiMaintenanceHatchMachine)
                     && part instanceof IThreadModifierPart threadPart) {
                 accumulator.addThread(threadPart.getThreadCount());
             }
         }
     }
 
+    private static void collectHub(IMultiController controller, DShanhaiMaintenanceHatchMachine hub,
+            Accumulator accumulator, Accumulator... others) {
+        if (hub == null) return;
+        // Native setup combines the same factors. The integer AE contract may only promise
+        // a guaranteed lower bound; floor once, after e.g. 1.5 × 2, not each input factor.
+        double exact = HubMachineHelper.outputMultiplier(hub, HubMachineHelper.outputThreads(controller, hub));
+        Object key = hub.getOutputMultiplierSourceKey();
+        accumulator.addSource(key, (long) exact);
+        for (Accumulator other : others) other.addSource(key, (long) exact);
+    }
+
     private static void collectOutputSource(Object candidate, Accumulator accumulator) {
-        if (!(candidate instanceof IOutputMultiplierSource source)) return;
+        if (candidate instanceof DShanhaiMaintenanceHatchMachine || !(candidate instanceof IOutputMultiplierSource source)) return;
         accumulator.addSource(source.getOutputMultiplierSourceKey(),
                 source.getOutputMultiplierContribution());
     }

@@ -35,7 +35,7 @@ public class InfiniteCWUContainer extends NotifiableRecipeHandlerTrait<Integer> 
                                             String slotName, boolean simulate) {
         // 电压绕过关闭时不提供无限算力
         if (getMachine() instanceof com.dishanhai.gt_shanhai.common.machine.part.DShanhaiMaintenanceHatchMachine hatch
-                && !hatch.isVoltageBypassEnabled()) {
+                && !hatch.suppliesBypassEnergy()) {
             return left;
         }
         return null;
@@ -49,7 +49,7 @@ public class InfiniteCWUContainer extends NotifiableRecipeHandlerTrait<Integer> 
     @Override
     public double getTotalContentAmount() {
         if (getMachine() instanceof com.dishanhai.gt_shanhai.common.machine.part.DShanhaiMaintenanceHatchMachine hatch
-                && !hatch.isVoltageBypassEnabled()) {
+                && !hatch.suppliesBypassEnergy()) {
             return 0;
         }
         return Integer.MAX_VALUE;

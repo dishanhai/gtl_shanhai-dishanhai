@@ -9,6 +9,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
 import com.gregtechceu.gtceu.api.capability.IDataAccessHatch;
+import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
+import com.dishanhai.gt_shanhai.common.util.HubMachineHelper;
 import com.gregtechceu.gtceu.api.capability.IParallelHatch;
 import com.gregtechceu.gtceu.api.capability.recipe.CWURecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.EURecipeCapability;
@@ -161,16 +163,16 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
                 GTValues.V[14], Long.MAX_VALUE) {
             @Override public long getInputVoltage() { return getTierVoltage(energyTier); }
             @Override public long getOutputVoltage() { return getTierVoltage(energyTier); }
-            @Override public long getEnergyCapacity() { return Long.MAX_VALUE; }
-            @Override public long getEnergyStored() { return Long.MAX_VALUE; }
-            @Override public long getInputAmperage() { return Long.MAX_VALUE; }
-            @Override public long getOutputAmperage() { return Long.MAX_VALUE; }
+            @Override public long getEnergyCapacity() { return suppliesBypassEnergy() ? Long.MAX_VALUE : 0L; }
+            @Override public long getEnergyStored() { return getEnergyCapacity(); }
+            @Override public long getInputAmperage() { return suppliesBypassEnergy() ? Long.MAX_VALUE : 0L; }
+            @Override public long getOutputAmperage() { return suppliesBypassEnergy() ? Long.MAX_VALUE : 0L; }
             @Override
             public java.util.List<Long> handleRecipeInner(com.gregtechceu.gtceu.api.capability.recipe.IO io,
                                                            com.gregtechceu.gtceu.api.recipe.GTRecipe recipe,
                                                            java.util.List<Long> left,
                                                            String slotName, boolean simulate) {
-                return null; // 全部 EU 需求已满足，不消耗任何能量
+                return suppliesBypassEnergy() ? null : left;
             }
         });
         moduleSlot = new ItemStackTransfer(1) {
@@ -387,12 +389,12 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
 
     /** 配方概率绕过是否已解锁且由玩家启用。 */
     public boolean isChanceBypassEnabled() {
-        return bypassChance && isChanceBypassUnlocked();
+        return hubEnabled() && bypassChance && isChanceBypassUnlocked();
     }
 
     /** 获取当前产出倍率（解锁且启用时有效，否则返回1.0） */
     public float getOutputMultiplier() {
-        if (!isOutputUnlocked() || !outputMultiplierEnabled) return 1.0f;
+        if (!hubEnabled() || !isOutputUnlocked() || !outputMultiplierEnabled) return 1.0f;
         return outputMultiplier;
     }
 
@@ -403,11 +405,10 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
 
     @Override
     public long getOutputMultiplierContribution() {
-        long multiplier = Math.max(1L, (long) getOutputMultiplier());
-        return hasCreateRealityModifierModule() ? multiplier * 2L : multiplier;
+        return (long) HubMachineHelper.outputMultiplier(this, 1);
     }
 
-    private boolean hasCreateRealityModifierModule() {
+    public boolean hasCreateRealityModifierModule() {
         ItemStack moduleStack = moduleSlot.getStackInSlot(0);
         if (moduleStack.isEmpty()) return false;
         String moduleId = BuiltInRegistries.ITEM.getKey(moduleStack.getItem()).toString();
@@ -422,6 +423,7 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
             maxParallel = DEFAULT_MAX_PARALLEL;
             currentParallel = 1;  // 无模块时重置为1，不干扰主机并行
             durationMultiplier = Mth.clamp(durationMultiplier, minMultiplier, maxMultiplier);
+            updateThreadCount();
             return;
         }
 
@@ -479,6 +481,10 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
     public void setDurationMultiplier(float value) {
         durationMultiplier = Mth.clamp(value, minMultiplier, maxMultiplier);
     }
+
+    public float getMinDurationMultiplier() { return minMultiplier; }
+    public float getMaxDurationMultiplier() { return maxMultiplier; }
+    public boolean isCrossRecipeThreadEnabled() { return threadEnabled; }
 
     // ========== IPparallelHatch（可调并行，long 存储，int 接口） ==========
 
@@ -569,18 +575,32 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
     @Override public boolean isBatchModeEnabled() { return batchEnabled; }
     @Override public void setBatchModeEnabled(boolean enabled) { this.batchEnabled = enabled; }
 
-    @Override public boolean isVoltageBypassEnabled() { return bypassVoltage; }
-    @Override public boolean isConditionBypassEnabled() { return bypassConditions; }
+    private static boolean hubEnabled() { return DShanhaiConfig.COMMON.maintenanceHatchEnabled.get(); }
+    public boolean suppliesBypassEnergy() {
+        if (!isVoltageBypassEnabled()) return false;
+        boolean selected = false;
+        for (var controller : getControllers()) {
+            if (!controller.isFormed()) continue;
+            // Raw traits have no caller/controller context. Do not leak an active
+            // controller's bypass into another host that selected a different hub.
+            if (HubMachineHelper.findHub(controller) != this) return false;
+            selected = true;
+        }
+        return selected;
+    }
+
+    @Override public boolean isVoltageBypassEnabled() { return hubEnabled() && bypassVoltage; }
+    @Override public boolean isConditionBypassEnabled() { return hubEnabled() && bypassConditions; }
     @Override public long getBypassVoltage() { return getTierVoltage(energyTier); }
-    public boolean isTemperatureBypassEnabled() { return bypassTemperature; }
+    public boolean isTemperatureBypassEnabled() { return hubEnabled() && bypassTemperature; }
 
     // ========== IDataAccessHatch（创造数据访问——绕过配方研究需求） ==========
 
-    @Override public boolean isCreative() { return bypassResearch; }
+    @Override public boolean isCreative() { return hubEnabled() && bypassResearch; }
 
     @Override
     public boolean isRecipeAvailable(GTRecipe recipe, java.util.Collection<IDataAccessHatch> seen) {
-        return true;  // 创造模式，永远可用
+        return isCreative() || !HubMachineHelper.requiresResearch(recipe);
     }
 
     // ========== IMaintenanceMachine（接管主机维护系统，消除 1.25x） ==========
@@ -594,12 +614,8 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
     @Override public int getTimeActive() { return 0; }
     @Override public void setTimeActive(int time) {}
     @Override public GTRecipe modifyRecipe(GTRecipe recipe) {
-        if (bypassVoltage) {
-            recipe.inputs.remove(EURecipeCapability.CAP);
-            recipe.tickInputs.remove(EURecipeCapability.CAP);
-            recipe.tickInputs.remove(CWURecipeCapability.CAP);
-        }
-        if (bypassTemperature
+        if (isVoltageBypassEnabled()) HubMachineHelper.stripConsumerCosts(recipe);
+        if (isTemperatureBypassEnabled()
                 && (recipe.data.contains("ebf_temp") || recipe.data.contains("blastFurnaceTemp"))) {
             // GTRecipe.copy() 仍共享 data，先隔离注册配方。
             // 电弧炉检查 contains("ebf_temp")；保留键并清零，不能删除必需键。
@@ -742,13 +758,13 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
                     break;
                 case "padd":
                     if (cd.button == 1) steps = currentParallel; // 右键：以当前值为步进
-                    currentParallel = clampLong(currentParallel + steps, 1, maxParallel);
+                    currentParallel = HubMachineHelper.addUpTo(currentParallel, steps, maxParallel);
                     break;
                 case "tsub":
                     threadCount = Math.max(0, threadCount - steps);
                     break;
                 case "tadd":
-                    threadCount = Math.min(threadMax, threadCount + steps);
+                    threadCount = HubMachineHelper.addUpTo(threadCount, steps, threadMax);
                     break;
                 case "thread_toggle":
                     threadEnabled = !threadEnabled;
@@ -856,7 +872,7 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
         list.add(Component.literal(
                 String.format("§7  [%.2f~%.2f] §8步进:C+S=%.0f C=%.0f S=%.0f §7←越小越快",
                         minMultiplier, maxMultiplier,
-                        DURATION_STEP * 100, DURATION_STEP * 10, DURATION_STEP)));
+                        DURATION_STEP * 10_000, DURATION_STEP * 1_000, DURATION_STEP * 100)));
         var durMod = Component.translatable("gtceu.maintenance.configurable_duration.modify");
         durMod.append(" ");
         durMod.append(ComponentPanelWidget.withButton(Component.literal("[-]"), "sub"));
@@ -1046,7 +1062,7 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
             list.add(Component.literal(" §b✓ 已放入: " + inSlot.getHoverName().getString()));
         }
         list.add(Component.literal(""));
-        list.add(Component.literal("§8§o或任意带 MinDuration/MaxDuration/MaxParallel NBT 物品"));
+        list.add(Component.literal("§8§o或带 MinDuration / MaxDuration 的物品（可选 MaxParallel）"));
     }
 
     private static String formatBigNum(long n) {
