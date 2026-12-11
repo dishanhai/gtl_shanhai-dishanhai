@@ -821,11 +821,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     ((client.level?.gameTime ?: 0L)%240_000L+dt)/20f,clientTick,skyBound(),low,reduced,highContrast,mouseX,mouseY, archiveStage=archiveStage)
                 if (openingTime == null) drawWorkbenchChrome(g, mouseX, mouseY, dt, now, r, true)
                 else {
-                    val visible = (height * opening.chrome(openingTime)).toInt()
-                    if (visible > 0) clip(g,WorkbenchArea(0,0,width,visible)) {
+                    val chrome=opening.chrome(openingTime)
+                    if (chrome > 0f && (scene.glass.sceneAvailable() || !opening.ceremonial)) {
                         drawWorkbenchChrome(g, -1000, -1000, dt, now, r, !opening.ceremonial)
+                        scene.glass.coverChrome(g,width,height,1f-chrome)
                     }
-                    opening.draw(g,font,letters,width,height,layout.header,openingTime,r,linkLabel(now))
+                    if (opening.docked(openingTime)) headerIdentity(g)
+                    else opening.draw(g,font,letters,width,height,layout.header,openingTime,r,linkLabel(now))
                 }
                 g.flush()
             }
@@ -933,13 +935,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if (h.width <= 35 || h.height <= 21) return
         panel(g, h, .10f)
         g.fill(h.x+32, h.y+7, h.x+33, h.bottom-7, RULE)
-        if (drawIdentity) {
-            com.dishanhai.gt_shanhai.client.branding.BrandClient.drawCeremonial(g, (h.x+8).toFloat(),
-                (h.y+(h.height-19)/2).toFloat(),19f,com.dishanhai.gt_shanhai.client.branding.BrandClient.Tone.MONO_LIGHT,1f)
-            val left = h.x+39
-            text(g, chaosText("workbench.shortBrand"), left, h.y+5, h.right-left-4, INK, Role.TITLE, 15)
-            text(g, if (layout.labels) chaosText("r6.group") else page.title, left, h.y+22, h.right-left-4, MUTED, Role.LABEL, 9)
-        }
+        if (drawIdentity) headerIdentity(g)
         val link = live.link(now)
         val label = linkLabel(now)
         val w = letters.width(font, label, 9, Role.LABEL) + 22
@@ -950,6 +946,16 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             g.fill(badge.x+8, badge.y+8, badge.x+11, badge.y+11, ink)
             text(g, label, badge.x+16, badge.y+5, w-21, ink, Role.LABEL, 9)
         }
+    }
+
+    private fun headerIdentity(g: GuiGraphics) {
+        val h=layout.header
+        if (h.width<=35 || h.height<=21) return
+        com.dishanhai.gt_shanhai.client.branding.BrandClient.drawCeremonial(g,(h.x+8).toFloat(),
+            (h.y+(h.height-19)/2).toFloat(),19f,com.dishanhai.gt_shanhai.client.branding.BrandClient.Tone.MONO_LIGHT,1f)
+        val left=h.x+39
+        text(g,chaosText("workbench.shortBrand"),left,h.y+5,h.right-left-4,INK,Role.TITLE,15)
+        text(g,if (layout.labels) chaosText("r6.group") else page.title,left,h.y+22,h.right-left-4,MUTED,Role.LABEL,9)
     }
 
     private fun phaseInk(r: ChaosWorkbenchReadings) = when {

@@ -27,6 +27,8 @@ class ChaosShiftOpeningTest {
         intro.replay(1100);
         assertEquals(100L,intro.elapsed(1200,false));
         assertTrue(intro.getCeremonial());
+        assertFalse(intro.docked(4999));
+        assertTrue(intro.docked(5000));
         assertEquals(0f,intro.chrome(5000));
         assertTrue(intro.chrome(5300) > 0 && intro.chrome(5300) < 1);
         assertEquals(1f,intro.chrome(ChaosShiftOpening.DURATION));

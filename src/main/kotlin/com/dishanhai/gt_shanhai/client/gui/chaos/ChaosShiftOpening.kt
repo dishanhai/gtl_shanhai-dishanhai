@@ -40,7 +40,9 @@ internal class ChaosShiftOpening(connection: Any?) {
 
     fun replay(now: Long) { start = now; duration = DURATION }
 
-    /** Uncovers a single drawing of the real chrome; the underlying scene never cuts or restarts. */
+    fun docked(time: Long): Boolean = ceremonial && time >= DOCKED_AT
+
+    /** Dissolves a single drawing of the real chrome over the same underlying scene. */
     fun chrome(time: Long): Float = if (duration == QUICK) ease(time,0L,QUICK) else ease(time,DOCKED_AT,DURATION)
 
     fun draw(g: GuiGraphics, font: Font, letters: TerminalTypography, w: Int, h: Int,
@@ -96,10 +98,6 @@ internal class ChaosShiftOpening(connection: Any?) {
         draw(chaosText("workbench.shortBrand"),terminalX,terminalY,terminalWidth,terminalEm,0xf2f2f4,
             identity,Role.TITLE)
 
-        val headerIdentity = ease(time,DOCKED_AT,DOCKED_AT+240L)
-        draw(chaosText(if (compact) "page.overview" else "r6.group"),header.x+39,header.y+22,
-            (header.width-43).coerceAtLeast(8),Role.LABEL.em(w,h,9),0xaab0bc,headerIdentity,Role.LABEL)
-
         val diagnostics = ease(time,2380,2770)*stageOut
         if (diagnostics>.035f) {
             val y = titleTop + headingEm + 13
@@ -115,7 +113,7 @@ internal class ChaosShiftOpening(connection: Any?) {
                 0xb9c4d5,ease(time,2650,3020)*stageOut,Role.LABEL)
         }
 
-        val hint = ease(time, 500, 950) * (1f - ease(time, 4400, 5100))
+        val hint = ease(time, 500, 950) * (1f - ease(time, 4400, DOCKED_AT))
         draw(chaosText("ops.skip"),left,h-21,beginWidth+42,9,0xc5cfdd,hint,Role.LABEL)
     }
 

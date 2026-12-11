@@ -4,6 +4,7 @@ uniform sampler2D Scene;
 uniform sampler2D Soft;
 uniform sampler2D Dense;
 uniform int Mode;
+uniform float SceneOpacity;
 uniform vec2 Texel;
 uniform vec2 OutputSize;
 uniform vec2 PanelSize;
@@ -34,7 +35,7 @@ void main() {
 
     vec2 screenUv = gl_FragCoord.xy / OutputSize;
     if (Mode == 0) {
-        fragColor = vec4(texture(Scene, screenUv).rgb, 1.0);
+        fragColor = vec4(texture(Scene, screenUv).rgb, SceneOpacity);
         return;
     }
 

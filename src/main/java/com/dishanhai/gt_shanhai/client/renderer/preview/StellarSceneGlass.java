@@ -172,9 +172,23 @@ public final class StellarSceneGlass implements AutoCloseable {
             capture(g, drawBackground);
             lastScene = now;
         }
+        presentScene(g, width, height, 1);
+    }
+
+    /** Dissolve chrome against the same scene just presented, without a second capture or a moving scissor. */
+    public void coverChrome(GuiGraphics g, int width, int height, float opacity) {
+        if (sceneAvailable() && opacity > 0) presentScene(g, width, height, Math.min(opacity, 1));
+    }
+
+    private void presentScene(GuiGraphics g, int width, int height, float opacity) {
         g.flush();
         try (var profile = StarLifterProfile.begin("StarLifterUI.ScenePresent", true); var state = new PaintState()) {
+            if (opacity < 1) {
+                RenderSystem.enableBlend();
+                RenderSystem.blendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            }
             shader.safeGetUniform("Mode").set(0);
+            shader.safeGetUniform("SceneOpacity").set(opacity);
             shader.safeGetUniform("OutputSize").set((float) outputWidth, (float) outputHeight);
             samplers(scene, scene, scene);
             quad(g.pose().last().pose(), 0, 0, width, height);

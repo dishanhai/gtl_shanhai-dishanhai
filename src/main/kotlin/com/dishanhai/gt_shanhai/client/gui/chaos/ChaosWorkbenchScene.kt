@@ -20,6 +20,7 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
     private var seed: Long? = null
     private var observationArea: WorkbenchArea? = null
     private var sky = ChaosSkyPresentation.WAITING
+    private val route = ChaosSceneRoute()
     var dirty = true
 
     fun structureView(): OrbitalTerminalStructure = structure ?: OrbitalTerminalStructure(rift,sealedHall).also { structure = it }
@@ -49,7 +50,9 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
             seed = requested
             dirty = true
         }
-        if (!observation || requested == null || observationArea != frame) hideObservation()
+        val observing = enabled && observation && requested != null
+        if (route.changed(enabled && model, observing, frame)) dirty = true
+        if (!observing || observationArea != frame) hideObservation()
         glass.appearance(mx / width.toFloat(), my / height.toFloat(), !still && !highContrast && mx in 0 until width && my in 0 until height,
             highContrast, now)
         // Only the already captured viewport and sky are sampled; no secondary blur target.
