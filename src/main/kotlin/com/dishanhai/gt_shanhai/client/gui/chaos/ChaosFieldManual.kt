@@ -25,6 +25,9 @@ internal class ChaosTrial {
         return Observation(live.sampled, done, head.toInt())
     }
 
+    fun baseline(): Observation? = mark
+    fun current(live: TerminalTelemetry, nowMs: Long): Observation? = observation(live,nowMs)
+
     fun canCapture(live: TerminalTelemetry, nowMs: Long): Boolean =
         observation(live, nowMs)?.let { mark?.tick != it.tick } == true
 
@@ -91,6 +94,6 @@ internal object ChaosFieldManual {
             })
             else -> trial.rows(live, nowMs)
         }
-        return ChaosFieldPage(manual("chapter.$key"), listOf(manual("purpose.$key"))+evidence+manual("action.$key"))
+        return ChaosFieldPage(manual("chapter.$key"), listOf(manual("purpose.$key"),manual("action.$key"),chaosText("shell.siteEvidence").withStyle(net.minecraft.ChatFormatting.BOLD))+evidence)
     }
 }

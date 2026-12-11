@@ -16,7 +16,7 @@ class ChaosFieldManualTest {
         val p=OrbitalTerminalPacket(ResourceLocation("minecraft:overworld"),BlockPos.ZERO,9,seq,tick,tick,seq==1L,true,0,OrbitalTerminalPacket.Result.NONE,payload)
         assertTrue(live.accept(p,100+seq))
     }
-    private fun key(page: ChaosFieldPage, index:Int)=(page.lines[index].contents as TranslatableContents).key
+    private fun evidence(page: ChaosFieldPage)=(page.lines.last().contents as TranslatableContents).key
     @Test fun demonstrationCrossesBoundaryWithoutDroppingOrDuplicatingHead() {
         val t=ChaosTrial(); val live=TerminalTelemetry()
         reading(live,1,100,17,56)
@@ -30,8 +30,8 @@ class ChaosFieldManualTest {
         assertFalse(a.canCapture(live,1))
         reading(live,1,20,0,4)
         assertTrue(a.capture(live,101));assertFalse(a.capture(live,6101))
-        assertTrue(key(ChaosFieldManual.page(2,live,101,a),1).endsWith(".noReceipt"))
-        assertTrue(key(ChaosFieldManual.page(2,live,6101,a),1).endsWith(".unreported"))
+        assertTrue(evidence(ChaosFieldManual.page(2,live,101,a)).endsWith(".noReceipt"))
+        assertTrue(evidence(ChaosFieldManual.page(2,live,6101,a)).endsWith(".unreported"))
         assertTrue((ChaosTrial().rows(live,101)[0].contents as TranslatableContents).key.endsWith(".empty"))
     }
     @Test fun ledgerResetAndClockRollbackNeverMasqueradeAsNegativeWork() {
@@ -41,9 +41,14 @@ class ChaosFieldManualTest {
         assertNull(ChaosTrial.Observation(11,1,59).advancedFrom(a))
         assertEquals(BigInteger.valueOf(Long.MAX_VALUE).shiftLeft(6), ChaosTrial.Observation(20,Long.MAX_VALUE,0).advancedFrom(ChaosTrial.Observation(1,0,0)))
     }
+    @Test fun fieldEvidenceFollowsRatherThanInterruptsHandbookInstructions() {
+        val page=ChaosFieldManual.page(1,TerminalTelemetry(),1,ChaosTrial())
+        val keys=page.lines.map { (it.contents as TranslatableContents).key.substringAfter("chaos_terminal.") }
+        assertEquals(listOf("manual.purpose.1","manual.action.1","shell.siteEvidence","manual.unreported"),keys)
+    }
     @Test fun zeroIsValidOnlyAfterSettlement() {
         val t=ChaosTrial();val live=TerminalTelemetry();reading(live,1,20,1,0,0)
-        assertTrue(key(ChaosFieldManual.page(2,live,101,t),1).endsWith(".paths"))
+        assertTrue(evidence(ChaosFieldManual.page(2,live,101,t)).endsWith(".paths"))
         for(i in 0 until ChaosFieldManual.COUNT)assertTrue(ChaosFieldManual.page(i,TerminalTelemetry(),0,t).lines.isNotEmpty())
     }
 }

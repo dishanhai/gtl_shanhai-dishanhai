@@ -41,7 +41,8 @@ public final class StellarSceneGlass implements AutoCloseable {
         CREDENTIAL_ALLOY(0x233349, .94f, 7, 8, .61f, .09f, .23f),
         DISABLED_GLASS(0x192634, .94f, 0, 5, .19f, 0f, .06f),
         TERMINAL_SMOKE(0x1a1a1b, .55f, 3.2f, 7, .58f, .42f, .11f),
-        WORKBENCH_OPTICAL(0x161b27, .28f, 1.05f, 6, .67f, 1.22f, .10f);
+        WORKBENCH_OPTICAL(0x151921, .66f, 2.25f, 4, .58f, .80f, .12f),
+        CHAOS_OVERLAY(0x161a23, .84f, 3.50f, 4, .60f, .55f, .16f);
 
         final int tint;
         final float corner, shadow;
@@ -284,7 +285,7 @@ public final class StellarSceneGlass implements AutoCloseable {
             return;
         }
         g.flush();
-        boolean optical = material == Material.WORKBENCH_OPTICAL;
+        boolean optical = material == Material.WORKBENCH_OPTICAL || material == Material.CHAOS_OVERLAY;
         try (var profile = StarLifterProfile.begin(optical ? "Chaos.Workbench.OpticalPane" : "StarLifterUI.GlassPanel", optical);
              var state = new PaintState()) {
             RenderSystem.enableBlend();
