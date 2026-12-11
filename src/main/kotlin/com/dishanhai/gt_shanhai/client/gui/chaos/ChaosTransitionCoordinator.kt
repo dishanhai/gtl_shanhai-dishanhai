@@ -1,0 +1,103 @@
+package com.dishanhai.gt_shanhai.client.gui.chaos
+
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
+
+/** All values are sampled with the frame's monotonic time. Retargeting preserves the displayed value and speed. */
+internal class ChaosTransitionCoordinator {
+    data class Motion(val value: Float, val speed: Float)
+    class Track(initial: Float, private val bounded: Boolean = true) {
+        private var from = Motion(initial, 0f)
+        private var target = initial
+        private var since = 0L
+        private var length = 0L
+
+        fun snap(value: Float) {
+            from = Motion(value, 0f)
+            target = value
+            length = 0L
+        }
+
+        fun to(value: Float, now: Long, duration: Long) {
+            if (value == target) return
+            from = sample(now)
+            target = value
+            since = now
+            length = duration
+        }
+
+        fun sample(now: Long): Motion {
+            if (length <= 0L || now - since >= length) return Motion(target, 0f)
+            val p = ((now - since).coerceAtLeast(0L) / length.toFloat()).coerceAtMost(1f)
+            val p2 = p*p
+            val p3 = p2*p
+            val p4 = p3*p
+            val p5 = p4*p
+            val ease = 10*p3 - 15*p4 + 6*p5
+            val tangent = p - 6*p3 + 8*p4 - 3*p5
+            val delta = target - from.value
+            val value = from.value + delta*ease + from.speed*length*tangent
+            val velocity = delta*(30*p2 - 60*p3 + 30*p4)/length +
+                from.speed*(1 - 18*p2 + 32*p3 - 15*p4)
+            return if (bounded && (value < 0f || value > 1f)) Motion(value.coerceIn(0f, 1f), 0f)
+                else Motion(value, velocity)
+        }
+    }
+
+    class Viewport {
+        private var axes: List<Track>? = null
+        fun reset() { axes=null }
+        fun frame(goal: WorkbenchArea, now: Long, duration: Long): WorkbenchArea {
+            val values=intArrayOf(goal.x,goal.y,goal.width,goal.height)
+            val channels=axes ?: values.map { Track(it.toFloat(),false) }.also { axes=it }
+            val sample=IntArray(values.size) { i ->
+                val channel=channels[i]
+                if(duration==0L) channel.snap(values[i].toFloat())
+                else channel.to(values[i].toFloat(),now,duration)
+                channel.sample(now).value.roundToInt()
+            }
+            return WorkbenchArea(sample[0],sample[1],sample[2].coerceAtLeast(1),sample[3].coerceAtLeast(1))
+        }
+    }
+
+    private data class Destination(val id: Any, val apply: () -> Unit)
+    private val page = Track(1f)
+    val drawer = Track(0f)
+    val observation = Viewport()
+    private var pending: Destination? = null
+    private var arrival = 208L
+
+    fun request(id: Any, visible: Any, now: Long, immediate: Boolean, reduced: Boolean, incoming: Long, apply: () -> Unit) {
+        if (immediate) {
+            pending = null
+            page.snap(1f)
+            if (id != visible) apply()
+            return
+        }
+        if (pending?.id == id) return
+        if (id == visible) {
+            pending = null
+            page.to(1f, now, if (reduced) 60L else 170L)
+            return
+        }
+        pending = Destination(id, apply)
+        page.to(0f, now, if (reduced) 50L else 112L)
+        arrival = if (reduced) 60L else incoming
+    }
+
+    fun frame(now: Long): Float {
+        val visible = page.sample(now)
+        val next = pending
+        if (next != null && visible.value <= .00001f && abs(visible.speed) <= .00001f) {
+            pending = null
+            next.apply()
+            page.snap(0f)
+            page.to(1f, now, arrival)
+            return 0f
+        }
+        return visible.value
+    }
+
+    fun settled(now: Long): Boolean = pending == null && page.sample(now).value >= .99999f
+}

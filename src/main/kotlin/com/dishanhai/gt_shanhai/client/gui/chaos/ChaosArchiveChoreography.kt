@@ -24,11 +24,12 @@ internal class ChaosArchiveChoreography {
     private var origin: Frame?=null
     private var target: Frame?=null
     private var start=0L
+    private var duration=365L
     val moving get()=origin!=null
 
     fun hide() { shown=null; origin=null; target=null }
 
-    fun present(raster: WorkbenchArea, area: WorkbenchArea, now: Long, reduced: Boolean): Frame? {
+    fun present(raster: WorkbenchArea, area: WorkbenchArea, now: Long, reduced: Boolean, millis: Long = 365L): Frame? {
         if(raster.width<10 || raster.height<10 || area.width<10 || area.height<10) {
             hide()
             return null
@@ -49,15 +50,16 @@ internal class ChaosArchiveChoreography {
             origin=before
             target=goal
             start=now
+            duration=millis
         }
         val a=origin ?: return goal.also { shown=it }
-        val t=((now-start)/365f).coerceIn(0f,1f)
+        val t=((now-start)/duration.toFloat()).coerceIn(0f,1f)
         if(t>=1f) {
             origin=null
             shown=goal
             return goal
         }
-        val e=1f-(1f-t)*(1f-t)*(1f-t)*(1f-t)
+        val e=t*t*t*(10f+t*(-15f+6f*t))
         fun m(a: Float,b: Float)=a+(b-a)*e
         fun m(a: Int,b: Int)=m(a.toFloat(),b.toFloat()).toInt()
         return Frame(raster,WorkbenchArea(

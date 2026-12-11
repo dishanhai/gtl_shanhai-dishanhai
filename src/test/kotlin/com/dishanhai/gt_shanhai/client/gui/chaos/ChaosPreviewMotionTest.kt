@@ -14,10 +14,10 @@ class ChaosPreviewMotionTest {
         val initial=motion.begin(ChaosPreviewMotion.intro(reset),reset,Kind.INTRO,100L,false)
         assertTrue(initial.zoom()<=.76f)
         assertEquals(Kind.INTRO,motion.running)
-        val middle=motion.sample(340L,false)!!
+        val middle=motion.sample(100L+Kind.INTRO.duration.toLong()/2,false)!!
         assertTrue(middle.zoom() in .82f.. .95f)
         assertTrue(middle.yaw() in initial.yaw()..reset.yaw())
-        assertEquals(reset,motion.sample(580L,false))
+        assertEquals(reset,motion.sample(100L+Kind.INTRO.duration.toLong(),false))
         assertNull(motion.running)
         assertNull(motion.sample(900L,false))
     }

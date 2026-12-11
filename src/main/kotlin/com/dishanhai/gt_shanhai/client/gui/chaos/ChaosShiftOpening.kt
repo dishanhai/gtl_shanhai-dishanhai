@@ -40,10 +40,18 @@ internal class ChaosShiftOpening(connection: Any?) {
 
     fun replay(now: Long) { start = now; duration = DURATION }
 
+    data class Layers(val identity: Float,val navigation: Float,val content: Float,val commands: Float)
+
     fun docked(time: Long): Boolean = ceremonial && time >= DOCKED_AT
 
+    fun layers(time: Long): Layers = if (!ceremonial) {
+        val v=chrome(time)
+        Layers(v,v,v,v)
+    } else Layers(ease(time,4980L,5240L),ease(time,5080L,5380L),
+        ease(time,5180L,5480L),ease(time,5280L,5580L))
+
     /** Dissolves a single drawing of the real chrome over the same underlying scene. */
-    fun chrome(time: Long): Float = if (duration == QUICK) ease(time,0L,QUICK) else ease(time,DOCKED_AT,DURATION)
+    fun chrome(time: Long): Float = if (duration == QUICK) ease(time,0L,QUICK) else ease(time,4980L,DURATION)
 
     fun draw(g: GuiGraphics, font: Font, letters: TerminalTypography, w: Int, h: Int,
              header: WorkbenchArea, time: Long, readings: ChaosWorkbenchReadings, link: Component) {
@@ -118,9 +126,9 @@ internal class ChaosShiftOpening(connection: Any?) {
     }
 
     companion object {
-        const val DURATION = 5600L
+        const val DURATION = 5700L
         const val QUICK = 320L
-        private const val DOCKED_AT = 5000L
+        private const val DOCKED_AT = 5240L
         private var last = WeakReference<Any?>(null)
         private fun ease(now: Long, from: Long, to: Long): Float {
             val x = ((now-from)/(to-from).toFloat()).coerceIn(0f,1f)

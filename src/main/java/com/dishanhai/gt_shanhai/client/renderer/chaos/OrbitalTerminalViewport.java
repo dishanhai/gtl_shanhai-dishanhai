@@ -135,7 +135,11 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
         }return "";
     }
     public void draw(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,boolean low,boolean reduced){
-        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,null,0,null);
+        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,null,0,null,w,h);
+    }
+    public void drawStable(GuiGraphics g,int x,int y,int w,int h,int surfaceW,int surfaceH,float seconds,
+                           float core,float extraction,int mask,boolean low,boolean reduced){
+        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,null,0,null,surfaceW,surfaceH);
     }
     public void drawArchive(GuiGraphics g,int x,int y,int w,int h,OrbitalTerminalStructure structure,float seconds,float core,float extraction,int mask,boolean low,boolean reduced){
         drawArchive(g,x,y,w,h,structure,seconds,core,extraction,mask,low,reduced,null);
@@ -143,40 +147,43 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
     public void drawArchive(GuiGraphics g,int x,int y,int w,int h,OrbitalTerminalStructure structure,float seconds,
                             float core,float extraction,int mask,boolean low,boolean reduced,
                             TerminalArchiveBlit.Placement placement){
-        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,0,placement);
+        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,0,placement,w,h);
     }
     public void invalidate(){lastNanos=0;}
     private void drawTarget(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,
                             boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX,
-                            TerminalArchiveBlit.Placement placement){
+                            TerminalArchiveBlit.Placement placement,int rasterW,int rasterH){
         if(w<10||h<10||structure==null&&OrbitalClientConfig.quality()==OrbitalClientConfig.Quality.OFF)return;
         var quad=placement==null ? new TerminalArchiveBlit.Quad(x,y,x+w,y+h,0,1,1,0) : placement.visible();
         if(quad==null)return;
         g.flush();
         try (var bindings = new RenderTargetBindings()) {
             bindings.useUnitZero();
-            drawFrame(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,clipX,bindings,quad);
+            drawFrame(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,clipX,bindings,quad,rasterW,rasterH);
         }
     }
+    private int previousX,previousY,previousW,previousH;
     private void drawFrame(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,
                            boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX,RenderTargetBindings bindings,
-                           TerminalArchiveBlit.Quad quad){
+                           TerminalArchiveBlit.Quad quad,int rasterW,int rasterH){
         boolean modeChanged=archiveMode!=(structure!=null);
         if(modeChanged){archiveMode=structure!=null;archiveCore=false;invalidate();}
         var window=Minecraft.getInstance().getWindow();
         glGetIntegerv(GL_VIEWPORT,parentViewport);
         int maxEdge=low?420:archiveMode?1220:840;
-        double density=TerminalViewport.rasterDensity(w,h,window.getGuiScaledWidth(),window.getGuiScaledHeight(),
+        double density=TerminalViewport.rasterDensity(rasterW,rasterH,window.getGuiScaledWidth(),window.getGuiScaledHeight(),
                 parentViewport[2],parentViewport[3],maxEdge);
         // Near-native sampling for detail, with explicit pixel and maximum-edge bounds.
         if(archiveMode&&!low){
             double budget=Math.sqrt(700_000/((double)w*h));
             density=Math.min(budget,Math.min(maxEdge/(double)Math.max(w,h),density*1.12));
         }
-        int px=Math.max(1,(int)Math.round(w*density)), py=Math.max(1,(int)Math.round(h*density));
+        int px=Math.max(1,(int)Math.round(rasterW*density)), py=Math.max(1,(int)Math.round(rasterH*density));
+        boolean moved=!archiveMode&&(previousX!=x||previousY!=y||previousW!=w||previousH!=h);
+        previousX=x;previousY=y;previousW=w;previousH=h;
         long now=System.nanoTime();
         boolean resize=target==null||target.width!=px||target.height!=py;
-        if(resize||modeChanged||now-lastNanos>(low?100_000_000:33_333_333)){
+        if(resize||modeChanged||moved||now-lastNanos>(low?100_000_000:33_333_333)){
             double clearDepth=glGetDouble(GL_DEPTH_CLEAR_VALUE);
             var oldProj=new Matrix4f(RenderSystem.getProjectionMatrix());var sorting=RenderSystem.getVertexSorting();
             var shader=RenderSystem.getShader();int tex=RenderSystem.getShaderTexture(0);
@@ -228,7 +235,7 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
                 sceneTime=reduced?0:seconds;targetInfo=universe.terminalTarget(selected,sceneTime);
                 if(targetInfo!=null)goal.set(targetInfo.x(),targetInfo.y(),targetInfo.z());
                 focusMotion.sample(aim,goal,now,reduced);
-                projection.translation(offset,0,0).perspective((float)Math.toRadians(56),px/(float)py,.12f,450f);
+                projection.translation(offset,0,0).perspective((float)Math.toRadians(56),w/(float)h,.12f,450f);
                 view.identity().translate(0,0,-distance).rotateX(pitch).rotateY(yaw).translate(-aim.x,-aim.y,-aim.z);
                 projected.set(projection).mul(view);
                 Vec3 center=OrbitalUniverse.terminalCenter();view.translate(-(float)center.x,-(float)center.y,-(float)center.z);

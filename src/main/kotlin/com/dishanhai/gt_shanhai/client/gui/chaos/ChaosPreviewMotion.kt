@@ -5,7 +5,7 @@ import kotlin.math.PI
 
 /** A single camera move from the last drawn pose. No motion is driven by telemetry. */
 internal class ChaosPreviewMotion {
-    enum class Kind(val duration: Float) { INTRO(480f), ROUTE(350f), FOCUS(450f), RESET(410f) }
+    enum class Kind(val duration: Float) { INTRO(320f), ROUTE(208f), FOCUS(450f), RESET(410f) }
 
     private data class Leg(val from: View, val goal: View, val kind: Kind, val begin: Long)
     private var leg: Leg? = null

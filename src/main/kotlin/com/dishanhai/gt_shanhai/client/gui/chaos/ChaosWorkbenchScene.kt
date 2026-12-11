@@ -75,7 +75,7 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
                         seconds,power,matter,mask,low,still,placement)
                 } else if (observation && requested != null) {
                     universe?.let {
-                        it.draw(g, frame.x, frame.y, frame.width, frame.height, seconds, power, matter, mask, low, still)
+                        it.drawStable(g,frame.x,frame.y,frame.width,frame.height,width,height,seconds,power,matter,mask,low,still)
                         observationArea = frame.takeIf { _ -> it.isCurrentObservation() }
                     }
                 }
