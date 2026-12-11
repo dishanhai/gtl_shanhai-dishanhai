@@ -29,10 +29,18 @@ class ArcanicAstrographMaintenanceCapabilitySourceTest {
         assertTrue(source.contains("HubMachineHelper.permitsResearch(controller, hub, recipe)"));
         assertTrue(source.contains("\"maintenanceMachine\""));
         assertTrue(source.contains("\"dataAccessHatch\""));
-        assertTrue(source.contains("parallelPreserved=true"));
         assertTrue(source.contains("method = \"upDate\""));
         assertTrue(mixinConfig.contains("\"ArcanicAstrographMaintenanceCapabilityMixin\""));
         assertFalse(source.contains("hatch.modifyRecipe("));
         assertFalse(source.contains("getDurationMultiplier("));
+    }
+
+    @Test
+    void rebindsOnlySecondaryHubParallelRouteAfterNativeUpdate() throws Exception {
+        String source = Files.readString(SOURCE).replaceAll("\\s+", " ");
+        assertTrue(source.contains("@Inject(method = \"upDate\", at = @At(\"TAIL\"), remap = false)"));
+        assertTrue(source.contains("boolean parallelNormalized = self instanceof IRecipeCapabilityMachine capabilities"
+                + " && capabilities.getParallelHatch() instanceof DShanhaiMaintenanceHatchMachine nativeHub"
+                + " && nativeHub != hatch && gtShanhai$setField(self, \"parallelHatch\", hatch);"));
     }
 }
