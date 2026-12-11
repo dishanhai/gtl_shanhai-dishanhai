@@ -4,9 +4,11 @@ package com.dishanhai.gt_shanhai.common.machine.thread;
 import com.dishanhai.gt_shanhai.api.machine.IRecipeThreadDisplay;
 import com.dishanhai.gt_shanhai.api.machine.RecipeThreadSnapshot;
 import com.dishanhai.gt_shanhai.api.machine.part.IRecipeThreadSource;
+import com.dishanhai.gt_shanhai.common.machine.part.DShanhaiMaintenanceHatchMachine;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialThreadRecipeIdentity;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialThreadScheduler;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialThreadedRecipeLogic;
+import com.dishanhai.gt_shanhai.common.util.HubMachineHelper;
 import com.dishanhai.gt_shanhai.mixin.PrimordialRecipeThreadStateAccessor;
 import com.dishanhai.gt_shanhai.mixin.RecipeThreadStateAccessor;
 import com.gregtechceu.gtceu.api.capability.IParallelHatch;
@@ -167,7 +169,10 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         if (logic.machine instanceof ParallelMachine parallel) return Math.max(1L, parallel.getMaxParallel());
         long total = 1L;
         if (logic.machine instanceof IMultiController controller) {
+            // 普通宿主的线程预算也只从选中枢纽取得枢纽并行值。
+            var hub = HubMachineHelper.findHub(controller);
             for (var part : controller.getParts()) {
+                if (hub != null && part instanceof DShanhaiMaintenanceHatchMachine && part != hub) continue;
                 if (part instanceof IParallelHatch parallel) total = Math.max(total, parallel.getCurrentParallel());
             }
         }

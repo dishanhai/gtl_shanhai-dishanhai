@@ -43,4 +43,15 @@ class ArcanicAstrographMaintenanceCapabilitySourceTest {
                 + " && capabilities.getParallelHatch() instanceof DShanhaiMaintenanceHatchMachine nativeHub"
                 + " && nativeHub != hatch && gtShanhai$setField(self, \"parallelHatch\", hatch);"));
     }
+
+    @Test
+    void ordinaryThreadBudgetDoesNotRestoreSecondaryHubParallelism() throws Exception {
+        String source = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/common/machine/thread/",
+                "NativeRecipeThreadRuntime.java")).replaceAll("\\s+", " ");
+        String ordinaryBudget = source.substring(source.indexOf("long total = 1L;"), source.indexOf("return total;"));
+        assertTrue(ordinaryBudget.contains("var hub = HubMachineHelper.findHub(controller);"));
+        assertTrue(ordinaryBudget.contains("if (hub != null && part instanceof DShanhaiMaintenanceHatchMachine"
+                + " && part != hub) continue; if (part instanceof IParallelHatch parallel)"
+                + " total = Math.max(total, parallel.getCurrentParallel());"));
+    }
 }
