@@ -76,8 +76,8 @@ public class MaintenanceBypassRecipeMixin {
             if (scale && totalMul > 1.0) {
                 var modifier = ContentModifier.multiplier(totalMul);
                 GTRecipe multiplied = recipe.copy(modifier, false);
-                recipe.outputs.putAll(multiplied.outputs);
-                recipe.tickOutputs.putAll(multiplied.tickOutputs);
+                if (!multiplied.outputs.isEmpty()) recipe.outputs.putAll(multiplied.outputs);
+                if (!multiplied.tickOutputs.isEmpty()) recipe.tickOutputs.putAll(multiplied.tickOutputs);
                 gtShanhai$multiplyGeneratedEU(recipe, modifier);
             }
         } catch (Exception ignored) {}

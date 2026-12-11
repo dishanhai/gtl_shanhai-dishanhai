@@ -404,6 +404,14 @@ class NativeRecipeThreadRuntimeTest {
         assertPaidShape(p, 2, 3);
     }
 
+    @Test void strippingConsumerCostsIgnoresOmittedImmutableCapabilityMaps() {
+        // GTRecipeSerializer uses Map.of() for omitted capability maps, as in a resumed paid recipe.
+        GTRecipe decoded = new GTRecipe(null, new ResourceLocation("gt_shanhai", "omitted_tick_costs"),
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                List.of(), List.of(), new CompoundTag(), 20, false);
+        assertDoesNotThrow(() -> com.dishanhai.gt_shanhai.common.util.HubMachineHelper.stripConsumerCosts(decoded));
+    }
+
     private static final String TEST_OUTPUT = "test_hub_setup_output";
 
     private static void assertPaidShape(Probe probe, int duration, int output) {
