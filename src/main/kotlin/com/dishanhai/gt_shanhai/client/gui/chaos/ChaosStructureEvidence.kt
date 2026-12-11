@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.gui.chaos
 
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology.Part
 import net.minecraft.core.BlockPos
@@ -18,8 +19,8 @@ internal object ChaosStructureEvidence {
         EXACT_FAULT("structure.exactFault", "structure.exactFault"),
     }
 
-    fun anchorAt(parts: List<Part>, origin: BlockPos, position: BlockPos?): Part? =
-        position?.subtract(origin)?.let { offset -> parts.firstOrNull { it.offset()==offset } }
+    fun anchorAt(parts: List<Part>, origin: BlockPos, position: BlockPos?, orientation: OrbitalOrientation = OrbitalOrientation.NORTH): Part? =
+        position?.let { orientation.local(origin,it) }?.let { offset -> parts.firstOrNull { it.offset()==offset } }
 
     fun state(part: Part, live: TerminalTelemetry, current: Boolean,
               controllerCurrent: Boolean, exactFault: Boolean): State {

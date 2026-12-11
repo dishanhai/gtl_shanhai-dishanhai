@@ -42,13 +42,35 @@ final class ChaosStructure {
     record SectionKey(int x, int y, int z) {}
 
     static BlockPos position(BlockPos origin, Section section, int entry) {
+        return position(origin, section, entry, OrbitalOrientation.NORTH);
+    }
+
+    static BlockPos position(BlockPos origin, Section section, int entry, OrbitalOrientation orientation) {
         int local = Section.cell(entry);
-        return origin.offset(section.x() * 16 + (local & 15), section.y() * 16 + (local >> 8),
-                section.z() * 16 + (local >> 4 & 15));
+        int x = section.x() * 16 + (local & 15), y = section.y() * 16 + (local >> 8), z = section.z() * 16 + (local >> 4 & 15);
+        return orientation.world(origin,x,y,z);
     }
 
     List<ChunkPos> requiredChunks(BlockPos origin) {
+        return requiredChunks(origin, OrbitalOrientation.NORTH);
+    }
+
+    List<ChunkPos> requiredChunks(BlockPos origin, OrbitalOrientation orientation) {
         var chunks = new LongOpenHashSet();
+        if (orientation != OrbitalOrientation.NORTH) {
+            for (var entry : footprint.entrySet()) {
+                var section = entry.getKey();
+                int[] rows = entry.getValue();
+                for (int z = 0; z < rows.length; z++) {
+                    for (int bits = rows[z]; bits != 0; bits &= bits - 1) {
+                        var world = orientation.world(origin, section.getMinBlockX() + Integer.numberOfTrailingZeros(bits),
+                                0, section.getMinBlockZ() + z);
+                        chunks.add(ChunkPos.asLong(world.getX() >> 4, world.getZ() >> 4));
+                    }
+                }
+            }
+            return chunks.longStream().mapToObj(ChunkPos::new).toList();
+        }
         int baseX = origin.getX() >> 4, baseZ = origin.getZ() >> 4;
         int splitX = (1 << (16 - (origin.getX() & 15))) - 1;
         int splitZ = 16 - (origin.getZ() & 15);

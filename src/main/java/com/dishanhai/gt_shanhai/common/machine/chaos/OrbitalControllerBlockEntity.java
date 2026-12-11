@@ -38,7 +38,19 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
                               int captureWorkingMask, int ringMask, int throughput, boolean energized,
                               boolean computing, boolean materialWorking, boolean certifiedBefore, BlockPos faultPos,
                               OrbitalDrives drives, int dysonActive, long completed, int branchesProcessed,
-                              int captureQueuedMask, boolean rift, boolean sealedHall, long workSampleTick) {
+                              int captureQueuedMask, boolean rift, boolean sealedHall, long workSampleTick, OrbitalOrientation orientation) {
+        public VisualState(BlockPos origin, long seed, String state, boolean formed, int stage, int load,
+                           int extracted, int pending, long stateSince, long stageSince, long startupSince,
+                           int extractorMask, int nodeMask, int shellMask, int clusterMask, int captureMask,
+                           int captureWorkingMask, int ringMask, int throughput, boolean energized,
+                           boolean computing, boolean materialWorking, boolean certifiedBefore, BlockPos faultPos,
+                           OrbitalDrives drives, int dysonActive, long completed, int branchesProcessed,
+                           int captureQueuedMask, boolean rift, boolean sealedHall, long workSampleTick) {
+            this(origin,seed,state,formed,stage,load,extracted,pending,stateSince,stageSince,startupSince,extractorMask,
+                    nodeMask,shellMask,clusterMask,captureMask,captureWorkingMask,ringMask,throughput,energized,computing,
+                    materialWorking,certifiedBefore,faultPos,drives,dysonActive,completed,branchesProcessed,
+                    captureQueuedMask,rift,sealedHall,workSampleTick,OrbitalOrientation.NORTH);
+        }
         /** The older public constructor intentionally represents work freshness as unknown. */
         public VisualState(BlockPos origin, long seed, String state, boolean formed, int stage, int load,
                            int extracted, int pending, long stateSince, long stageSince, long startupSince,
@@ -140,7 +152,8 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
                             : OrbitalDrives.legacy(tag.getLong("stateSince"), tag.getBoolean("energized"), tag.getInt("stage"), tag.getInt("load")),
                     tag.getInt("dysonActive") & OrbitalDysonNetwork.SHELL_MASK, tag.getLong("completed"),
                     tag.getInt("branchesProcessed"), tag.getInt("captureQueuedMask"), OrbitalTerminalTopology.isRift(tag),
-                    OrbitalTerminalTopology.isSealed(tag),tag.contains("workSampleTick",Tag.TAG_LONG) ? tag.getLong("workSampleTick") : -1L);
+                    OrbitalTerminalTopology.isSealed(tag),tag.contains("workSampleTick",Tag.TAG_LONG) ? tag.getLong("workSampleTick") : -1L,
+                    OrbitalTerminalTopology.isRift(tag) ? OrbitalOrientation.read(tag) : OrbitalOrientation.NORTH);
         }
     }
 
@@ -180,8 +193,8 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
         var visuals = snapshots.stream().filter(tag -> tag.contains("origin")).map(VisualState::read).toList();
         DIMENSION_VISUALS.put(dimension, visuals);
         com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalMaterialPlayback.acceptLayouts(dimension,
-                visuals.stream().filter(VisualState::rift).map(VisualState::origin)
-                        .collect(java.util.stream.Collectors.toSet()));
+                visuals.stream().filter(VisualState::rift)
+                        .collect(java.util.stream.Collectors.toMap(VisualState::origin, VisualState::orientation, (a, b) -> b)));
     }
 
     public static Collection<VisualState> visibleIn(Level level) {

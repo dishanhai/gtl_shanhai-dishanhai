@@ -1,6 +1,8 @@
 // Author: dishanhai
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation;
+
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.dishanhai.gt_shanhai.client.guide.GuixuMemorialScore;
@@ -145,7 +147,7 @@ public final class OrbitalAudio {
                 if (before != null && site.hasRecentWork(tick) && OrbitalReceiptEdge.isSingleStep(
                         before.completed(), site.completed(), tick - before.observed(), before.workSample(),
                         site.workSampleTick(), tick, site.throughput()) && (before.completed() == 0 || tick >= nextSignal)) {
-                    var receiptSource = OrbitalReceiptEdge.closestStation(listener, origin, site.rift(), site.captureWorkingMask());
+                    var receiptSource = OrbitalReceiptEdge.closestStation(listener, origin, site.rift(), site.captureWorkingMask(), site.orientation());
                     double distance = listener.distanceToSqr(receiptSource);
                     if (distance < 48 * 48) {
                         boolean first = before.completed() == 0;
@@ -168,7 +170,7 @@ public final class OrbitalAudio {
                     for (var anchor : topology.anchors(band.kind)) {
                         if (anchor.index() >= 0 && (mask & (1 << anchor.index())) == 0) continue;
                         if (band == Band.NODE && !anchor.powered()) continue;
-                        Vec3 position = origin.add(anchor.position());
+                        Vec3 position = origin.add(site.orientation().rotate(anchor.position()));
                         double distance = listener.distanceTo(position);
                         if (distance >= band.range) continue;
                         float falloff = (float) (1 - distance / band.range);
@@ -216,7 +218,8 @@ public final class OrbitalAudio {
 
     private static void mixMechanics(Minecraft game, OrbitalControllerBlockEntity.VisualState site, Vec3 origin,
                                      Vec3 listener, long tick, float gain, Transition before) {
-        Vec3 local = listener.subtract(origin);
+        var orientation = site.orientation();
+        Vec3 local = orientation.inverse().rotate(listener.subtract(origin));
         for (int stage = site.rift() ? 5 : 4; stage <= 7; stage++) {
             var drive = site.drives().at(stage);
             var motion = drive.sample(tick);
@@ -227,29 +230,29 @@ public final class OrbitalAudio {
             var band = stage == 4 ? Band.GYRO : Band.ROTOR;
             Vec3 source = stage == 4 ? nearestAnchor("node", 8, site.nodeMask(), local)
                     : (site.ringMask() & (1 << (stage - 5))) == 0 ? null : OrbitalKineticRenderer.nearestRing(stage - 5, local);
-            mechanicalLayer(band, source, local, origin, gain,
+            mechanicalLayer(band, source, local, origin, orientation, gain,
                     (float) (stage == 4 ? motion.getInnerSpeed() : motion.getSpeed()));
             if (stage == 7) {
                 var panel = nearestAnchor("panel", 24, site.shellMask(), local);
                 float rate = (float) Math.abs(motion.getDeployment() - drive.sample(tick - 5).getDeployment());
-                mechanicalLayer(Band.PANEL, panel, local, origin, gain, Math.min(1, 21 * rate));
+                mechanicalLayer(Band.PANEL, panel, local, origin, orientation, gain, Math.min(1, 21 * rate));
                 if (prior != state && (state == OrbitalKinematics.State.UNLOCKING || state == OrbitalKinematics.State.LOCKED)) {
-                    playCue(game, state == OrbitalKinematics.State.LOCKED ? "lock" : "unlock", panel, local, origin, gain);
+                    playCue(game, state == OrbitalKinematics.State.LOCKED ? "lock" : "unlock", panel, local, origin, orientation, gain);
                 }
             }
             if (prior == state) continue;
-            if (stage > 4 && state == OrbitalKinematics.State.STARTING) playCue(game, "spin_up", source, local, origin, gain);
-            if (stage > 4 && state == OrbitalKinematics.State.BRAKING) playCue(game, "brake", source, local, origin, gain);
+            if (stage > 4 && state == OrbitalKinematics.State.STARTING) playCue(game, "spin_up", source, local, origin, orientation, gain);
+            if (stage > 4 && state == OrbitalKinematics.State.BRAKING) playCue(game, "brake", source, local, origin, orientation, gain);
             if (stage == 7 && prior == OrbitalKinematics.State.SYNCHRONIZING
                     && (state == OrbitalKinematics.State.RUNNING || state == OrbitalKinematics.State.HIGH_LOAD)) {
-                playCue(game, "exchange_sync", nearestAnchor("panel", 24, site.shellMask(), local), local, origin, gain);
+                playCue(game, "exchange_sync", nearestAnchor("panel", 24, site.shellMask(), local), local, origin, orientation, gain);
             }
         }
     }
 
-    private static void playCue(Minecraft game, String name, Vec3 source, Vec3 listener, Vec3 origin, float gain) {
+    private static void playCue(Minecraft game, String name, Vec3 source, Vec3 listener, Vec3 origin, OrbitalOrientation orientation, float gain) {
         if (source == null || source.distanceToSqr(listener) > 48 * 48) return;
-        Vec3 position = origin.add(source);
+        Vec3 position = origin.add(orientation.rotate(source));
         game.getSoundManager().play(new SimpleSoundInstance(cue("kinetic_" + name), SoundSource.BLOCKS,
                 .48f * gain, .89f, SoundInstance.createUnseededRandom(), position.x, position.y, position.z));
     }
@@ -266,14 +269,14 @@ public final class OrbitalAudio {
         return closest;
     }
 
-    private static void mechanicalLayer(Band band, Vec3 local, Vec3 listener, Vec3 origin, float gain, float speed) {
+    private static void mechanicalLayer(Band band, Vec3 local, Vec3 listener, Vec3 origin, OrbitalOrientation orientation, float gain, float speed) {
         if (speed <= .001f || local == null) return;
         double attenuation = 1 - listener.distanceTo(local) / band.range;
         if (attenuation <= 0) return;
         float volume = (float) (band.volume * gain * attenuation * attenuation * Math.min(1, speed));
         int index = band.ordinal();
         if (MIX[index] == null || MIX[index].volume() < volume) {
-            MIX[index] = new Source(origin.add(local), volume, band.pitch + .22f * speed);
+            MIX[index] = new Source(origin.add(orientation.rotate(local)), volume, band.pitch + .22f * speed);
         }
     }
 

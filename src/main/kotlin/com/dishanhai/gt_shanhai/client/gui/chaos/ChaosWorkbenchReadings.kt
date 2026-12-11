@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.chaos
 
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology.Part
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
@@ -77,7 +78,7 @@ internal class ChaosWorkbenchReadings(private val live: TerminalTelemetry, priva
     })
 
     private fun partEvidence(part: Part, origin: BlockPos?) = ChaosStructureEvidence.state(
-        part,live,current,controllerCurrent,origin!=null && fault==origin.offset(part.offset()))
+        part,live,current,controllerCurrent,origin!=null && fault==OrbitalOrientation.read(live.data).world(origin,part.offset()))
 
     fun status(part: Part, origin: BlockPos? = null): Component = chaosText(partEvidence(part,origin).detail)
 

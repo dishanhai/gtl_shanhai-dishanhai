@@ -1,6 +1,8 @@
 
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation;
+
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerBlockEntity.VisualState;
@@ -69,9 +71,9 @@ final class OrbitalCoreHologram {
             return;
         }
         double range = camera.distance(BOUNDS);
-        double frontal = BOUNDS.minZ - (camera.eye().z - site.origin.z);
+        double frontal = BOUNDS.minZ - camera.localEye().z;
         if (range < .42 || camera.detail(BOUNDS, DISTANCE, 2.5) > 4) return;
-        boolean installed = site.coreHologram.installed(level.getGameTime(), () -> matches(level, state.origin()));
+        boolean installed = site.coreHologram.installed(level.getGameTime(), () -> matches(level, state.origin(), state.orientation()));
         var mode = mode(state, level.getGameTime(), installed, reducedMotion, lowDetail);
         if (mode == OrbitalCoreHologramMap.Mode.OFF) return;
 
@@ -101,10 +103,10 @@ final class OrbitalCoreHologram {
                 state.energized(), state.hasRecentWork(worldTick), reducedMotion, lowDetail);
     }
 
-    private static boolean matches(ClientLevel level, BlockPos origin) {
+    private static boolean matches(ClientLevel level, BlockPos origin, OrbitalOrientation orientation) {
         for(int i=0;i<IDS.length;i++) {
             var part = OrbitalCoreHologramMap.PARTS.get(i);
-            BlockPos pos = origin.offset(part.x(),part.y(),part.z());
+            BlockPos pos = orientation.world(origin, part.x(),part.y(),part.z());
             if (!level.hasChunkAt(pos) || !BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).equals(IDS[i]))
                 return false;
         }

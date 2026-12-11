@@ -1,6 +1,8 @@
 // Author: dishanhai
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation;
+
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.blackhole.BlackHoleIris;
 import com.dishanhai.gt_shanhai.client.renderer.blackhole.BlackHoleLensRenderer;
@@ -171,9 +173,9 @@ public final class OrbitalRenderer {
                     View camera;
                     try (var ignored = StarLifterProfile.begin("Chaos.AnchorCulling", false)) {
                         instance = SITES.get(receipt.origin());
-                        if (instance == null || instance.seed != receipt.seed()) {
+                        if (instance == null || instance.seed != receipt.seed() || instance.orientation != receipt.orientation()) {
                             if (instance != null) instance.close();
-                            instance = new Site(receipt.origin(), receipt.seed());
+                            instance = new Site(receipt.origin(), receipt.seed(), receipt.orientation());
                             instance.lastVisible = tick;
                             SITES.put(receipt.origin(), instance);
                         }
@@ -192,7 +194,8 @@ public final class OrbitalRenderer {
                     instance.state.update(receipt, tick, startup, reduced);
                     Vec3 relative = instance.origin.subtract(eye);
                     instance.pose.set(pose)
-                            .translate((float) relative.x, (float) relative.y, (float) relative.z);
+                            .translate((float) relative.x, (float) relative.y, (float) relative.z)
+                            .rotateY(instance.orientation.modelYaw());
                     int pocketLod = -1;
                     if (fields && camera.detail(OrbitalUniverse.modelBounds(), 430, 45) <= 4) {
                         pocketLod = instance.projectedCoreDetail(camera, OrbitalUniverse.modelBounds());
@@ -345,6 +348,7 @@ public final class OrbitalRenderer {
     static final class Site implements AutoCloseable {
         final long seed;
         final Vec3 origin;
+        final OrbitalOrientation orientation;
         final OrbitalEffectState state = new OrbitalEffectState();
         final OrbitalCoreHologram.Fixture coreHologram = new OrbitalCoreHologram.Fixture();
         final IdentityHashMap<AABB, AABB> worldBounds = new IdentityHashMap<>();
@@ -355,7 +359,10 @@ public final class OrbitalRenderer {
         private int coreLod;
         double lastVisible;
 
-        Site(BlockPos origin, long seed) {
+        Site(BlockPos origin, long seed) { this(origin, seed, OrbitalOrientation.NORTH); }
+
+        Site(BlockPos origin, long seed, OrbitalOrientation orientation) {
+            this.orientation = orientation;
             this.origin = Vec3.atCenterOf(origin);
             this.seed = seed;
         }
@@ -390,8 +397,11 @@ public final class OrbitalRenderer {
             return detail == floor ? this : new View(site, eye, frustum, projection, detail, visibleDistance, lodBias);
         }
 
+        Vec3 localEye() { return site.orientation.inverse().rotate(eye.subtract(site.origin)); }
+
         double distance(AABB local) {
-            double x = eye.x - site.origin.x, y = eye.y - site.origin.y, z = eye.z - site.origin.z;
+            var point = localEye();
+            double x = point.x, y = point.y, z = point.z;
             double dx = Math.max(0, Math.max(local.minX - x, x - local.maxX));
             double dy = Math.max(0, Math.max(local.minY - y, y - local.maxY));
             double dz = Math.max(0, Math.max(local.minZ - z, z - local.maxZ));
@@ -407,7 +417,8 @@ public final class OrbitalRenderer {
             if (distance > Math.min(limit, visibleDistance) || extent * projection < distance * .7) return 5;
             var world = site.worldBounds.get(local);
             if (world == null) {
-                world = local.move(site.origin);
+                world = new AABB(site.orientation.rotate(new Vec3(local.minX, local.minY, local.minZ)),
+                        site.orientation.rotate(new Vec3(local.maxX, local.maxY, local.maxZ))).move(site.origin);
                 site.worldBounds.put(local, world);
             }
             return frustum.isVisible(world) ? detailForProjection(distance, extent, minimum) : 5;
