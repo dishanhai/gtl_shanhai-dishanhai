@@ -124,7 +124,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private var inputScope: List<Any>? = null
     private val heldActionKeys = mutableSetOf<Int>()
     private val alertEdge = ChaosFaultEdge()
-    private fun invalidateInput() { capture.invalidate(); dragButton=-1 }
+    private fun invalidateInput() { capture.invalidate(); presentedKeys.clear(); dragButton=-1 }
     private fun syncInputScope() {
         val scope=listOf<Any>(page,full,commands.armed(),showTools,details[page.ordinal],corePlan,map,
             chapter,width,height)
@@ -146,6 +146,18 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         trialNoteTick = live.sampled
         rebuild("trial")
     }
+    private data class SurfacePaint(val box:WorkbenchArea, val stopping:Boolean, val widgets:List<Key>,
+                                    val headers:List<Pair<String,WorkbenchArea>> = emptyList())
+    private val popupMotion=ChaosTransitionCoordinator.Panel<SurfacePaint>(180,150)
+    private val confirmationMotion=ChaosTransitionCoordinator.Panel<SurfacePaint>(180,140)
+    private var currentPopup:SurfacePaint?=null
+    private var currentModal:SurfacePaint?=null
+    private var paintedOffset=0
+    private var layerAlpha=1f
+    private var interactivePaint=true
+    private val presentedKeys=mutableMapOf<String,WorkbenchArea>()
+    private var presentedEpoch=-1L
+    private var outgoingModalBox:WorkbenchArea?=null
     private var confirmBox: WorkbenchArea? = null
     private var toolsBox: WorkbenchArea? = null
     private var viewport = WorkbenchArea(0,0,0,0)
@@ -268,7 +280,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         fullscreenTransition=fullscreen!=full || fullscreenTransition && !transition.settled(now)
         val incoming=if(!fullscreenTransition) 200L else if(fullscreen) 300L else 240L
         transition.request(Route(target,fullscreen),Route(page,full),now,
-            opening.showing || !scene.glass.sceneAvailable(),reduced,incoming) {
+            opening.showing,reduced,incoming) {
             before()
             if (page != target) select(target,focus)
             if (full != fullscreen) changeFull(fullscreen)
@@ -460,7 +472,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         // Mouse activation is bound to down + up below. Key activation uses the same single feedback event.
         override fun playDownSound(manager: net.minecraft.client.sounds.SoundManager) {}
         override fun onPress() {
-            if (!id.startsWith("page.") && glyph!="fullscreen" && !transition.settled(Util.getMillis()) && confirmBox == null) return
+            if(commands.armed() && !modalKey)return
+            if (!id.startsWith("page.") && id!="full" && !transition.settled(Util.getMillis()) && confirmBox == null) return
             if (!reduced) {
                 pressedKey = id
                 pressAt = Util.getMillis()
@@ -476,10 +489,18 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             }
             invoke()
         }
+        val modalKey get()=id=="cancel" || id=="submit"
+        fun inBox(outer:WorkbenchArea)=box.x>=outer.x && box.y>=outer.y && box.right<=outer.right && box.bottom<=outer.bottom
+        fun paint(g:GuiGraphics,mx:Int,my:Int,dt:Float) {
+            if(interactivePaint && active && layerAlpha>.15f)presentedKeys[id]=box.copy(y=box.y+paintedOffset)
+            // Never schedule vanilla tooltips for a ghost or a control covered by a live modal.
+            if(interactivePaint) render(g,mx,my-paintedOffset,dt)
+            else renderWidget(g,-1000,-1000,dt)
+        }
         override fun updateWidgetNarration(n: NarrationElementOutput) = defaultButtonNarrationText(n)
         override fun renderWidget(g: GuiGraphics, mx: Int, my: Int, dt: Float) {
-            val mouse = isHovered && active
-            val focused = isFocused && client.lastInputType.isKeyboard
+            val mouse = interactivePaint && isHovered && active
+            val focused = interactivePaint && isFocused && client.lastInputType.isKeyboard
             val hover = hoverMotion.getOrPut(id) { ChaosInteractionMotion.Hover() }
                 .level(if (mouse) 1f else 0f, frameTime, reduced || !active)
             val press = if (active && pressedKey == id && !reduced)
@@ -496,13 +517,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     ChaosInteractionMotion.tint(paint.edge, TerminalActionStyle.HOVER.edge, hover),
                     TerminalActionStyle.PRESSED.edge, press) else paint.edge
                 com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners.draw(g,
-                    box.x.toFloat(), box.y.toFloat(), box.width.toFloat(), box.height.toFloat(), 4f, 1f, edge, face)
+                    box.x.toFloat(), box.y.toFloat(), box.width.toFloat(), box.height.toFloat(), 4f, 1f, layerInk(edge), layerInk(face))
             } else if (hover > 0f || selected || focused || press > 0f) {
                 // Tint the existing glass insert; keep the widget's rectangle and glyph fixed.
                 val alpha = (if (selected) 41 else if (focused) 24 else 0) + (hover*30f).toInt()
                 com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners.draw(g,
                     box.x.toFloat(), box.y.toFloat(), box.width.toFloat(), box.height.toFloat(), 4f, 0f, 0,
-                    (alpha shl 24) or 0xcdd6e5)
+                    layerInk((alpha shl 24) or 0xcdd6e5))
                 if (selected) {
                     val track = box.height-6
                     val top = box.y + (box.height-track)/2
@@ -512,7 +533,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             if (press > 0f) {
                 val alpha = (press * 155f).toInt()
                 val rgb = if (paint == TerminalActionStyle.READY || paint == TerminalActionStyle.ARMED) 0x48566b else 0xe2e5ec
-                g.fill(box.x+4, box.bottom-3, box.right-4, box.bottom-1, (alpha shl 24) or rgb)
+                g.fill(box.x+4, box.bottom-3, box.right-4, box.bottom-1, layerInk((alpha shl 24) or rgb))
             }
             val icon = minOf(12, box.height - 4, box.width - 4)
             val labelWidth = box.width - icon - 12
@@ -525,11 +546,11 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 val wrap=if(primary && box.height>=24 && letters.width(font,label,10,Role.ACTION)>labelWidth)
                     letters.wrap(font,label,labelWidth) else emptyList()
                 if(wrap.size==2) wrap.forEachIndexed { i,row ->
-                    letters.row(g,font,row,left,box.y+(box.height-22)/2+i*11,ink)
+                    letters.row(g,font,row,left,box.y+(box.height-22)/2+i*11,layerInk(ink))
                 } else text(g,label,left,box.y+(box.height-10)/2,labelWidth,ink,
                     if(primary) Role.ACTION else Role.BODY,10)
             }
-            if (focused) TerminalActionStyle.focus(g, box.x, box.y, box.width, box.height, 4f)
+            if (focused && layerAlpha>.85f) TerminalActionStyle.focus(g, box.x, box.y, box.width, box.height, 4f)
         }
     }
 
@@ -567,6 +588,22 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         commandDock = null
         toolDock = null
         toolHeaders=emptyList(); toolScroll=null; overflowActions=emptyList()
+        if(commands.armed()) showTools=false
+        toolbar() // Primary precedes page controls in the accessible registration order.
+        val count = navigationRows()
+        navOffset = navOffset.coerceIn(0, Page.entries.size-count)
+        navigation = sections(count)
+        for (section in navigation) {
+            val area = section.box
+            repeat(section.count) { i ->
+                val target = Page.entries[section.first+i]
+                val tab = WorkbenchArea(area.x+2, area.y+navHeading+i*navStep, area.width-4, navStep-1)
+                key("page.${target.id}", tab, target.title, target.glyph,
+                    selected = page == target, captions = layout.labels) { navigate(target) }
+            }
+        }
+        if(page==Page.ARCHIVE && !showTools && !layout.inspectorDrawer) archiveKeys()
+        if (showTools && !commands.armed()) toolRows()
         if (commands.armed()) {
             val w = minOf(292, width - 18)
             val y = (height - 103) / 2
@@ -577,28 +614,14 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             key("submit", WorkbenchArea(box.right-bw-9,box.bottom-30,bw,22),
                 chaosText(if (commands.confirmingStop()) "control.confirmStop" else "control.confirmStart"),
                 if (commands.confirmingStop()) "pause" else "play", primary=true, run=::submit)
-        } else {
-            toolbar() // Primary precedes page controls in the accessible registration order.
-            val count = navigationRows()
-            navOffset = navOffset.coerceIn(0, Page.entries.size-count)
-            navigation = sections(count)
-            for (section in navigation) {
-                val area = section.box
-                repeat(section.count) { i ->
-                    val target = Page.entries[section.first+i]
-                    val tab = WorkbenchArea(area.x+2, area.y+navHeading+i*navStep, area.width-4, navStep-1)
-                    key("page.${target.id}", tab, target.title, target.glyph,
-                        selected = page == target, captions = layout.labels) { navigate(target) }
-                }
-            }
-            if(page==Page.ARCHIVE && !showTools && !layout.inspectorDrawer) archiveKeys()
-            if (showTools) toolRows()
         }
+        currentPopup=toolsBox?.let { b -> SurfacePaint(b,false,keys.values.filter { it.id.startsWith("tool.") },toolHeaders) }
+        currentModal=confirmBox?.let { b -> SurfacePaint(b,commands.confirmingStop(),keys.values.filter { it.modalKey }) }
         restoreFocus()
     }
 
     private fun restoreFocus() {
-        val target = keys[restoreId]?.takeIf { it.active }
+        val target = keys[restoreId]?.takeIf { it.active && (!commands.armed() || it.modalKey) }
             ?: keys[if (commands.armed()) "cancel" else "page.${page.id}"]?.takeIf { it.active }
             ?: keys.values.firstOrNull { it.active }
         target?.let(::setFocused)
@@ -895,7 +918,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         rebuild("filter")
     }
     private fun selectPart(part: Part, focus: Boolean = false) {
-        if(part!=selected || focus) selectedAt=Util.getMillis()
+        if(part!=selected || focus) {
+            selectedAt=Util.getMillis()
+            if(!reduced)StarLifterTerminalSounds.FOCUS.play()
+        }
         selected=part
         detailOffset=0
         if(modelPage && preview) {
@@ -943,6 +969,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             val measured = shape()
             if (measured != layout || showTools) rebuild(measured = measured)
         }
+        presentedKeys.clear()
         pointerX=mouseX; pointerY=mouseY; tooltip=null; scrollMax=0
         partList=WorkbenchArea(0,0,0,0)
         partTargets=emptyList()
@@ -1005,8 +1032,11 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     val ceremonial=openingTail?.full ?: opening.ceremonial
                     val handoff=openingTail?.progress ?: 0f
                     val layers=opening.layers(sample,ceremonial,handoff)
-                    if (layers.identity>0f && (scene.glass.sceneAvailable() || !ceremonial)) {
-                        drawWorkbenchChrome(g,-1000,-1000,dt,now,r,!ceremonial)
+                    if (layers.identity>0f) {
+                        val fallback=!scene.glass.sceneAvailable()
+                        if(fallback) layerAlpha=layers.identity
+                        try { drawWorkbenchChrome(g,-1000,-1000,dt,now,r,!ceremonial) }
+                        finally { layerAlpha=1f }
                         val work=layout.workspace
                         val bottom=ledgerStrip?.y ?: layout.dock.y
                         val top=layout.header.bottom+2
@@ -1046,10 +1076,24 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         details(g,r)
         commandDock?.let { panel(g, it, .04f) }
         toolDock?.let { panel(g, it, .12f) }
-        toolsBox?.let { panel(g,it,.23f) }
-        toolHeaders.forEach { (group,b) -> text(g,chaosText("shell.group.$group"),b.x+5,b.y+4,b.width-10,LIGHT,Role.LABEL,9) }
-        confirmBox?.let { confirmation(g,it) }
-        super.render(g,mouseX,mouseY,dt)
+        val popup=popupMotion.frame(currentPopup,now,reduced)
+        val modal=confirmationMotion.frame(currentModal,now,reduced)
+        outgoingModalBox=modal?.takeIf { !it.interactive && it.alpha>.025f }?.content?.box
+        val popupWidgets=currentPopup?.widgets.orEmpty()
+        // The real underlying toolbar stays visible during confirmation, but cannot receive input or hover.
+        interactivePaint=!commands.armed()
+        try {
+            keys.values.forEach { if(!it.modalKey && it !in popupWidgets)it.paint(g,mouseX,mouseY,dt) }
+        } finally { interactivePaint=true }
+        popup?.let { pane -> paintLayer(g,pane,if(reduced)0 else 3) {
+            panel(g,it.box,.23f)
+            it.headers.forEach { (group,b) -> text(g,chaosText("shell.group."+group),b.x+5,b.y+4,b.width-10,LIGHT,Role.LABEL,9) }
+            it.widgets.forEach { widget -> widget.paint(g,mouseX,mouseY,dt) }
+        }}
+        modal?.let { pane -> paintLayer(g,pane,if(reduced)0 else 2) {
+            confirmation(g,it.box,it.stopping)
+            it.widgets.forEach { widget -> widget.paint(g,mouseX,mouseY,dt) }
+        }}
         if (routeInk < 1f && confirmBox == null) {
             val workspace=layout.workspace
             val left=minOf(workspace.x,layout.inspector?.x ?: workspace.x)
@@ -1057,8 +1101,27 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             cover(g,WorkbenchArea(left,workspace.y,right-left,(layout.dock.bottom-workspace.y).coerceAtLeast(0)),routeInk)
             if(fullscreenTransition && !full) cover(g,layout.navigation,routeInk)
         }
+        presentedEpoch=capture.generation
         if(!opening.showing && !commands.armed() && native?.contains(mouseX.toDouble(),mouseY.toDouble())!=true)
             tooltip?.let { g.renderTooltip(font,it,mouseX,mouseY) }
+    }
+
+    private fun layerInk(color:Int):Int {
+        if(layerAlpha>=1f)return color
+        return (color and 0x00ffffff) or (((color ushr 24)*layerAlpha+.5f).toInt() shl 24)
+    }
+    private inline fun paintLayer(g:GuiGraphics,pane:ChaosTransitionCoordinator.Panel.Paint<SurfacePaint>,
+                                  distance:Int,draw:(SurfacePaint)->Unit) {
+        if(pane.alpha<.025f)return // Minecraft treats tiny font alpha as opaque.
+        val before=layerAlpha
+        layerAlpha*=pane.alpha
+        interactivePaint=pane.interactive
+        paintedOffset=kotlin.math.round(distance*(1f-pane.alpha)).toInt()
+        val pose=g.pose()
+        pose.pushPose();pose.translate(0f,paintedOffset.toFloat(),0f)
+        try {draw(pane.content)} finally {
+            pose.popPose();layerAlpha=before;interactivePaint=true;paintedOffset=0
+        }
     }
 
     private fun panel(g: GuiGraphics, area: WorkbenchArea, strength: Float = .08f) {
@@ -1068,9 +1131,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             val alpha=when { highContrast -> 246; overlay -> 224; else -> 198 }
             com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners.draw(g,
                 area.x.toFloat(),area.y.toFloat(),area.width.toFloat(),area.height.toFloat(),4f,1f,
-                0xff647383.toInt(),(alpha shl 24) or 0x151921)
-        } else scene.glass.panel(g,area.x,area.y,area.width,area.height,
-            if(highContrast || overlay) Material.CHAOS_OVERLAY else Material.WORKBENCH_OPTICAL,strength)
+                layerInk(0xff647383.toInt()),layerInk((alpha shl 24) or 0x151921))
+        } else {
+            val material=if(highContrast || overlay) Material.CHAOS_OVERLAY else Material.WORKBENCH_OPTICAL
+            val shape=com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass.geometry(
+                area.x,area.y,area.width,area.height,material)
+            scene.glass.panel(g,shape,material,strength,layerAlpha)
+        }
     }
     private fun scenePanel(g: GuiGraphics, area: WorkbenchArea) {
         scenePanels.add(area)
@@ -1079,8 +1146,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun text(g: GuiGraphics, label: Component, x: Int, y: Int, room: Int, color: Int = INK,
                      role: Role = Role.BODY, slot: Int = 10) {
-        if(room<1) return
-        if(letters.draw(g,font,label,x,y,room,role.em(width,height,slot),color,role) &&
+        if(room<1 || (layerInk(color) ushr 24)<4) return
+        if(letters.draw(g,font,label,x,y,room,role.em(width,height,slot),layerInk(color),role) &&
             WorkbenchArea(x,y,room,slot+3).contains(pointerX.toDouble(),pointerY.toDouble())) tooltip=label
     }
     private fun cover(g: GuiGraphics, area: WorkbenchArea, ink: Float) {
@@ -1092,7 +1159,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun glyph(g: GuiGraphics, icon: String, x: Int, y: Int, size: Int, ink: Int = LIGHT) {
         if(size<=0)return
         val group=if(icon.startsWith("chaos_")) "chaos_terminal" else "star_lifter"
-        StarLifterTerminalGlyphs.drawResource(g,"/assets/gt_shanhai/textures/gui/$group/$icon.svg",x,y,size,size,ink,0f)
+        StarLifterTerminalGlyphs.drawResource(g,"/assets/gt_shanhai/textures/gui/$group/$icon.svg",x,y,size,size,layerInk(ink),0f)
     }
     private fun clip(g: GuiGraphics, a: WorkbenchArea, block: () -> Unit) {
         if(a.width<=0||a.height<=0) return
@@ -2059,27 +2126,30 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
     }
 
-    private fun confirmation(g: GuiGraphics,a: WorkbenchArea) {
-        g.fill(0,0,width,height,0x9b080a10.toInt())
+    private fun confirmation(g: GuiGraphics,a: WorkbenchArea,stopping:Boolean) {
+        // Local surround, not a full-screen opaque curtain. Keep the machine and native Toast visible.
+        val surround=a.copy(x=a.x-4,y=a.y-4,width=a.width+8,height=a.height+8)
+        com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners.draw(g,surround.x.toFloat(),surround.y.toFloat(),
+            surround.width.toFloat(),surround.height.toFloat(),7f,1f,layerInk(0x646e7c92),layerInk(0xc00c101a.toInt()))
         panel(g,a,.44f)
-        val stopping=commands.confirmingStop()
         text(g,chaosText(if(stopping)"control.confirmStop" else "control.confirmStart"),a.x+10,a.y+10,a.width-20,INK,Role.TITLE,15)
         letters.wrap(font,chaosText(if(stopping)"control.stopHint" else "control.startHint"),a.width-20)
-            .take(3).forEachIndexed { i,v -> letters.row(g,font,v,a.x+10,a.y+33+i*11,LIGHT) }
+            .take(3).forEachIndexed { i,v -> letters.row(g,font,v,a.x+10,a.y+33+i*11,layerInk(LIGHT)) }
     }
 
     private fun chromeAt(x: Double,y: Double) = native?.contains(x,y)==true || ledgerStrip?.contains(x,y)==true ||
         detailsBox?.contains(x,y)==true || exitingInspectorClip?.contains(x,y)==true || toolsBox?.contains(x,y)==true || commandDock?.contains(x,y)==true ||
         toolDock?.contains(x,y)==true || scenePanels.any { it.contains(x,y) }
 
-    private fun inScene(x: Double,y: Double) = transition.settled(Util.getMillis()) &&
+    private fun inScene(x: Double,y: Double) = presentedEpoch==capture.generation && transition.settled(Util.getMillis()) &&
         viewport.contains(x,y) && !chromeAt(x,y) && confirmBox==null
 
     // These are the actual pointer surfaces in paint order. Notification and modal layers never fall through.
     private fun pointerSurface(x: Double,y: Double,button:Int): String? {
-        if(native?.contains(x,y)==true) return null
+        if(native?.contains(x,y)==true || outgoingModalBox?.contains(x,y)==true) return null
         if(button==GLFW_MOUSE_BUTTON_LEFT) keys.values.lastOrNull {
-            it.visible && it.box.contains(x,y) && (toolsBox?.contains(x,y)!=true || toolsBox?.let { box -> it.box.x>=box.x && it.box.y>=box.y && it.box.right<=box.right && it.box.bottom<=box.bottom }==true)
+            it.visible && (!commands.armed() || it.modalKey) && presentedKeys[it.id]?.contains(x,y)==true &&
+                (toolsBox?.contains(x,y)!=true || toolsBox?.let(it::inBox)==true)
         }?.let { return if(it.active) "key:"+it.id else null }
         if(confirmBox!=null || chromeAt(x,y) || navigationArea().contains(x,y) || !inScene(x,y)) return null
         if(button==GLFW_MOUSE_BUTTON_LEFT) {
@@ -2204,7 +2274,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             page==Page.ORBIT && returnToOverview -> { leaveStructure(); return true }
         }
         if(key==GLFW_KEY_TAB) {
-            val ordered=keys.values.filter { it.active && it.visible }.sortedBy { when {
+            val ordered=keys.values.filter { it.active && it.visible && (!commands.armed() || it.modalKey) }.sortedBy { when {
                 commands.armed() -> if(it.id=="cancel") 0 else 1
                 it.primary -> 0
                 it.id.startsWith("page.") -> 2
@@ -2216,6 +2286,16 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 val next=if(current<0) { if(reverse) ordered.lastIndex else 0 }
                     else Math.floorMod(current+(if(reverse) -1 else 1),ordered.size)
                 setFocused(ordered[next])
+            }
+            return true
+        }
+        if(commands.armed()){
+            if(key==GLFW_KEY_LEFT || key==GLFW_KEY_RIGHT) {
+                keys[if(focused===keys["cancel"]) "submit" else "cancel"]?.let(::setFocused)
+                return true
+            }
+            if(key==GLFW_KEY_ENTER || key==GLFW_KEY_KP_ENTER || key==GLFW_KEY_SPACE) {
+                (focused as? Key)?.takeIf { it.modalKey && it.active }?.onPress()
             }
             return true
         }
@@ -2250,6 +2330,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     override fun isPauseScreen() = false
     override fun removed() {
         invalidateInput()
+        popupMotion.clear(); confirmationMotion.clear(); currentPopup=null;currentModal=null
         commands.close()
         heldActionKeys.clear()
         scene.close()

@@ -43,7 +43,7 @@ void main() {
     vec2 q = abs(local) * PanelSize * .5 - PanelSize * .5 + Corner;
     float distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - Corner;
     float aa = max(fwidth(distance) * .65, .12);
-    float coverage = 1.0 - smoothstep(-aa, aa, distance);
+    float coverage = SceneOpacity * (1.0 - smoothstep(-aa, aa, distance));
     float rim = 1.0 - smoothstep(.1, 1.25, abs(distance + .6));
     float bevel = 1.0 - smoothstep(0.0, 3.0, abs(distance));
     vec2 fragmentScale = vec2(length(dFdx(uv) * PanelSize), length(dFdy(uv) * PanelSize));

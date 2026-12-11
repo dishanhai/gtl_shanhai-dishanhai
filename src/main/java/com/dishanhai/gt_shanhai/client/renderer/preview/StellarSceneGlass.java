@@ -277,11 +277,18 @@ public final class StellarSceneGlass implements AutoCloseable {
     }
 
     public void panel(GuiGraphics g, Geometry shape, Material material, float emphasis) {
+        panel(g, shape, material, emphasis, 1f);
+    }
+
+    /** Alpha blends this individual optical surface onto the live underlying scene and UI. */
+    public void panel(GuiGraphics g, Geometry shape, Material material, float emphasis, float opacity) {
+        if (!(opacity > 0)) return;
+        opacity = Math.min(1, opacity);
         int w = shape.width(), h = shape.height();
         if (w <= 0 || h <= 0) return;
         if (!sceneAvailable()) {
             RoundedCorners.draw(g, shape.x(), shape.y(), w, h, shape.radius(), .6f,
-                    0x407fa5be, Math.round(material.optics.scattering() * 255) << 24 | material.tint);
+                    (Math.round(0x40 * opacity) << 24) | 0x7fa5be, Math.round(material.optics.scattering() * 255 * opacity) << 24 | material.tint);
             return;
         }
         g.flush();
@@ -292,6 +299,7 @@ public final class StellarSceneGlass implements AutoCloseable {
             RenderSystem.defaultBlendFunc();
             boolean localFrost = optical || material == Material.TERMINAL_SMOKE;
             shader.safeGetUniform("Mode").set(optical ? 4 : localFrost ? 3 : 2);
+            shader.safeGetUniform("SceneOpacity").set(opacity);
             shader.safeGetUniform("PanelSize").set((float) w, (float) h);
             shader.safeGetUniform("Corner").set(shape.radius());
             shader.safeGetUniform("Pointer").set(pointerX, pointerY, reflection, highContrast ? 1 : 0);

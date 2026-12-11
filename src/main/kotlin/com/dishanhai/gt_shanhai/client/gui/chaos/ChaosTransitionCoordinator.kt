@@ -44,6 +44,26 @@ internal class ChaosTransitionCoordinator {
         }
     }
 
+    /** A closed panel stops handling input immediately but paints its last measured contents to the end of its fade. */
+    class Panel<T>(private val opening:Long, private val closing:Long) {
+        data class Paint<T>(val content:T, val alpha:Float, val interactive:Boolean)
+        private val opacity=Track(0f)
+        private var last:T?=null
+        private var desired=false
+        fun frame(content:T?,now:Long,reduced:Boolean):Paint<T>? {
+            if(content!=null)last=content
+            if((content!=null)!=desired) {
+                desired=content!=null
+                val ms=if(reduced)110L else if(desired)opening else closing
+                opacity.to(if(desired)1f else 0f,now,ms)
+            }
+            val amount=opacity.sample(now).value
+            if(!desired && amount<=0f)last=null
+            return last?.let { Paint(it,amount,desired) }
+        }
+        fun clear() { last=null; desired=false; opacity.snap(0f) }
+    }
+
     class Viewport {
         private var axes: List<Track>? = null
         fun reset() { axes=null }

@@ -49,6 +49,23 @@ class ChaosTransitionCoordinatorTest {
         assertFalse(edge.observe("stale",false));assertFalse(edge.observe("fault",true))
         assertFalse(edge.observe("none",true));assertTrue(edge.observe("fault",true))
     }
+    @Test fun modalAndToolsRetainPaintButNotInputAcrossReverseAndRemoval() {
+        for((up,down) in listOf(180L to 140L,180L to 150L)){
+            val p=ChaosTransitionCoordinator.Panel<String>(up,down)
+            assertNull(p.frame(null,0,false))
+            assertEquals(0f,p.frame("old",10,false)!!.alpha)
+            val halfway=p.frame("updated",100,false)!!
+            assertEquals(.5f,halfway.alpha,.0001f)
+            val closing=p.frame(null,100,false)!!
+            assertFalse(closing.interactive);assertEquals("updated",closing.content);assertEquals(halfway.alpha,closing.alpha)
+            val reverse=p.frame(null,130,false)!!
+            assertEquals(reverse.alpha,p.frame("new",130,false)!!.alpha)
+            assertEquals(1f,p.frame("new",310,false)!!.alpha)
+            assertFalse(p.frame(null,310,true)!!.interactive);assertNull(p.frame(null,420,true))
+            p.frame("saved",500,false);p.clear();assertNull(p.frame(null,501,false))
+        }
+    }
+
     @Test fun drawerCanReverseAtThreePointsWithoutPositionOrVelocityReset() {
         for (time in longArrayOf(65,130,195)) {
             val t=ChaosTransitionCoordinator.Track(0f)
