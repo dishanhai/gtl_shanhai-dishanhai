@@ -1,6 +1,8 @@
 package com.dishanhai.gt_shanhai.common.item;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.api.TextFormatParser;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraft.resources.ResourceLocation;
@@ -96,8 +98,8 @@ public final class PackMigratedItems {
 
         @Override
         public Component getName(ItemStack stack) {
-            // Preserve the legacy KubeJS name syntax consumed by the FCS font hooks.
-            return styledName == null ? super.getName(stack) : Component.literal(styledName);
+            return styledName == null ? super.getName(stack)
+                    : TextFormatParser.normalizeFcsComponent(Component.literal(styledName));
         }
     }
 
@@ -144,8 +146,26 @@ public final class PackMigratedItems {
         var expected = BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(kubeTab)
                 ? kubeTab : ResourceLocation.fromNamespaceAndPath(GTDishanhaiMod.MOD_ID, "machine");
         if (!tab.equals(expected)) return;
-        for (Entry entry : ITEMS) {
-            if (ForgeRegistries.ITEMS.getValue(entry.id()) instanceof MigratedItem item) event.accept(item);
+        for (int i = 0; i < ITEMS.length; i++) {
+            Entry entry = ITEMS[i];
+            if (!(ForgeRegistries.ITEMS.getValue(entry.id()) instanceof MigratedItem item)) continue;
+            ItemStack anchor = tab.equals(kubeTab) && entry.styledName() != null ? findPackAnchor(event, i) : null;
+            if (anchor == null) event.accept(item);
+            else event.getEntries().putBefore(anchor, item.getDefaultInstance(), CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
         }
+    }
+
+    private static ItemStack findPackAnchor(BuildCreativeModeTabContentsEvent event, int index) {
+        // Only use the actual entries present in the pack tab; never use a numeric position.
+        // ideal_ashes follows the trio in the legacy startup script.
+        var nextPackItem = ResourceLocation.fromNamespaceAndPath("dishanhai", "ideal_ashes");
+        for (var existing : event.getEntries()) {
+            var id = ForgeRegistries.ITEMS.getKey(existing.getKey().getItem());
+            if (nextPackItem.equals(id)) return existing.getKey();
+            for (int i = index + 1; i < ITEMS.length; i++) {
+                if (ITEMS[i].id().equals(id)) return existing.getKey();
+            }
+        }
+        return null;
     }
 }
