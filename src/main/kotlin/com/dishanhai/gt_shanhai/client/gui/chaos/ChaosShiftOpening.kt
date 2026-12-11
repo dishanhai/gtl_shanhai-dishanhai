@@ -10,68 +10,124 @@ import net.minecraft.network.chat.Component
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
-/** The seal and live workbench share a scene and a final anchor. This is not a fictitious boot progress bar. */
+/** One identity over the live scene, then the same crest docks into the workbench. */
 internal class ChaosShiftOpening(connection: Any?) {
-    var showing = connection != null && last.get() !== connection
-        private set
+    private var duration = when {
+        connection == null -> 0L
+        last.get() === connection -> QUICK
+        else -> DURATION
+    }
+    val showing get() = duration > 0L
+    val ceremonial get() = duration == DURATION
     private var start = -1L
 
-    init { if (showing) last = WeakReference(connection) }
+    init { if (duration == DURATION) last = WeakReference(connection) }
 
-    fun elapsed(now: Long, skip: Boolean): Long? {
-        if (skip) dismiss()
+    fun elapsed(now: Long, reduced: Boolean): Long? {
+        if (reduced) dismiss()
         if (!showing) return null
-        if (start < 0) start = now
-        val elapsed=(now-start).coerceAtLeast(0L)
-        if (elapsed >= DURATION) { dismiss(); return null }
-        return elapsed
+        if (start < 0L) start = now
+        val time = (now-start).coerceAtLeast(0L)
+        if (time >= duration) { dismiss(); return null }
+        return time
     }
 
     fun dismiss(): Boolean {
-        val was=showing
-        showing=false
+        val was = showing
+        duration = 0L
         return was
     }
-    fun replay(now: Long) { start=now; showing=true }
 
-    fun draw(g:GuiGraphics,font:Font,letters:TerminalTypography,w:Int,h:Int,header:WorkbenchArea,
-             time:Long,readings:ChaosWorkbenchReadings) {
-        val t=time/DURATION.toFloat()
-        val dock=smooth((t-.70f)/.30f)
-        val reveal=smooth(t/.10f)
-        val large=(minOf(w,h)*.24f).coerceIn(44f,96f)
-        val x=(w*.106f)*(1-dock)+(header.x+8)*dock
-        val y=(h*.35f)*(1-dock)+(header.y+(header.height-19)/2)*dock
-        val size=large+(19-large)*dock
-        val veil=(.48f*(1-dock)*reveal)
-        if (veil>0f) {
-            // The right-hand machine stays in the same real 3D pass. No second starfield, capture or FBO.
-            g.fillGradient(0,0,w,h,ink(0x081320,veil*.58f),ink(0x070b14,veil))
+    fun replay(now: Long) { start = now; duration = DURATION }
+
+    /** Uncovers a single drawing of the real chrome; the underlying scene never cuts or restarts. */
+    fun chrome(time: Long): Float = if (duration == QUICK) ease(time,0L,QUICK) else ease(time,4300L,DURATION)
+
+    fun draw(g: GuiGraphics, font: Font, letters: TerminalTypography, w: Int, h: Int,
+             header: WorkbenchArea, time: Long, readings: ChaosWorkbenchReadings, link: Component) {
+        if (duration != DURATION) return
+        val arrival = ease(time, 0, 650)
+        val morph = ease(time, 1530, 2390)
+        val dock = ease(time, 3860, DURATION)
+        val stageOut = 1f - ease(time, 3650, 4450)
+        val compact = w < 525
+        val left = (w * (if (compact) .075f else .104f)).roundToInt()
+        val top = (h * .235f).roundToInt()
+        val large = (minOf(w, h) * .22f).roundToInt().coerceIn(44, 91)
+        val badge = if (compact) minOf(large, 34) else 52
+        val fixedEdge = (w * if (compact) .56f else .48f).roundToInt()
+        val titleTop = minOf(top + large + 12, (h * .53f).roundToInt())
+        val beginWidth = (fixedEdge - left).coerceAtLeast(72)
+
+        // Left-local exposure control and a ceremonial keyline. Never cover the right-hand scene in black.
+        if (stageOut > 0f) {
+            g.fill(0, 0, fixedEdge, h, rgba(0x081320, .50f * arrival * stageOut))
+            for (i in 0 until 8) {
+                val edgeWidth = (w*.016f).roundToInt().coerceAtLeast(2)
+                val strength = .50f * (1f - (i+.5f)/8f) * arrival * stageOut
+                g.fill(fixedEdge+i*edgeWidth,0,fixedEdge+(i+1)*edgeWidth,h,rgba(0x081320,strength))
+            }
+            g.fill(left,top-14,left+(beginWidth*.86f*arrival).roundToInt(),top-13,rgba(0xb6c0d3,.55f*stageOut))
         }
-        BrandClient.drawCeremonial(g,x,y,size,BrandClient.Tone.MONO_LIGHT,reveal.coerceAtLeast(.03f))
-        val left=x.roundToInt()
-        val baseline=(h*.35f+large+9).roundToInt()
-        val textW=(w-left-9).coerceAtLeast(20)
-        fun line(source:Component,dy:Int,em:Int,rgb:Int,opacity:Float,role:Role) {
-            if (opacity<.04f) return
-            letters.draw(g,font,source,left,baseline+dy,textW,role.em(w,h,em),ink(rgb,opacity),role)
+
+        val crestX = mix(mix(left,left+4,morph),header.x+8,dock)
+        val crestY = mix(top,header.y+(header.height-19)/2,dock)
+        val crestSide = mix(mix(large,badge,morph),19,dock)
+        BrandClient.drawCeremonial(g,crestX.toFloat(),crestY.toFloat(),crestSide.toFloat(),
+            BrandClient.Tone.MONO_LIGHT, (.30f + .70f*arrival).coerceAtMost(1f))
+
+        val textRise = (5f*(1f-arrival)).roundToInt()
+        fun draw(source: Component, x: Int, y: Int, width: Int, em: Int, rgb: Int, opacity: Float, role: Role) {
+            // Vanilla treats very low text alpha as absent alpha; don't submit those frames.
+            if (opacity < .035f) return
+            letters.draw(g,font,source,x,y,width,em,rgba(rgb,opacity),role)
         }
-        val brand=reveal*(1-smooth((t-.28f)/.13f))
-        val ops=smooth((t-.34f)/.13f)*(1-dock)
-        line(chaosText("r6.group"),0,if (w<420) 18 else 24,0xf1f2f6,brand,Role.TITLE)
-        line(chaosText("ops.openSeal"),if(w<420) 20 else 27,10,0xc2c8d1,brand,Role.LABEL)
-        line(chaosText("workbench.shortBrand"),0,if (w<420) 18 else 24,0xf1f2f6,ops,Role.TITLE)
-        val status = if(readings.controllerCurrent) chaosText("ops.openLink",readings.phase)
-                     else chaosText("ops.openWait")
-        line(status,if(w<420) 20 else 27,10,0xd5d8de,ops,Role.LABEL)
-        if (t < .92f) letters.draw(g,font,chaosText("ops.skip"),left,h-16,textW,
-            Role.LABEL.em(w,h,9),0xffadb4c1.toInt(),Role.LABEL)
+        val headingEm = if (compact) 18 else 25
+        val companyOpacity = arrival * (1f - ease(time, 1550, 1910))
+        draw(chaosText("r6.group"),left,titleTop+textRise,beginWidth,headingEm,0xf3f3f5,companyOpacity,Role.TITLE)
+        draw(chaosText("ops.openSeal"),left,titleTop+headingEm+10,beginWidth,if(compact) 9 else 11,
+            0xc5cddd,companyOpacity,Role.LABEL)
+
+        val terminalX = mix(left,header.x+39,dock)
+        val terminalY = mix(titleTop,header.y+5,dock)
+        val terminalWidth = mix(beginWidth,header.width-43,dock).coerceAtLeast(8)
+        val terminalEm = mix(headingEm,Role.TITLE.em(w,h,15),dock)
+        val identity = ease(time,1875,2290)
+        draw(chaosText("workbench.shortBrand"),terminalX,terminalY,terminalWidth,terminalEm,0xf2f2f4,
+            identity,Role.TITLE)
+
+        val headerIdentity = ease(time,4870,DURATION)
+        draw(chaosText(if (compact) "page.overview" else "r6.group"),header.x+39,header.y+22,
+            (header.width-43).coerceAtLeast(8),Role.LABEL.em(w,h,9),0xaab0bc,headerIdentity,Role.LABEL)
+
+        val diagnostics = ease(time,2380,2770)*stageOut
+        if (diagnostics>.035f) {
+            val y = titleTop + headingEm + 13
+            val high = if (readings.condition == "fault") 0xffa7a6 else
+                if (readings.canInspect || !readings.controllerCurrent) 0xffd49c else 0xdfebfc
+            val controller = if (readings.controllerCurrent || (readings.condition == "fault" || readings.condition == "stale" || readings.condition == "link"))
+                readings.phase else chaosText("ops.openWait")
+            g.fill(left,y+1,left+2,y+31,rgba(high,.85f*diagnostics))
+            draw(chaosText("field",chaosText("r6.current"),controller),left+8,y,beginWidth-8,10,high,diagnostics,Role.ACTION)
+            draw(chaosText("field",chaosText("spatial.formation"),readings.formationText()),left+8,y+13,
+                beginWidth-8,10,0xcbd4e1,ease(time,2510,2850)*stageOut,Role.BODY)
+            if (y+44 < h-23) draw(chaosText("field",chaosText("transport"),link),left+8,y+26,beginWidth-8,9,
+                0xb9c4d5,ease(time,2650,3020)*stageOut,Role.LABEL)
+        }
+
+        val hint = ease(time, 500, 950) * (1f - ease(time, 4400, 5100))
+        draw(chaosText("ops.skip"),left,h-21,beginWidth+42,9,0xc5cfdd,hint,Role.LABEL)
     }
 
     companion object {
-        const val DURATION=5600L
-        private var last=WeakReference<Any?>(null)
-        private fun smooth(v:Float):Float { val x=v.coerceIn(0f,1f); return x*x*(3f-2f*x) }
-        private fun ink(rgb:Int,opacity:Float)=rgb or ((opacity.coerceIn(0f,1f)*255).roundToInt() shl 24)
+        const val DURATION = 5600L
+        const val QUICK = 320L
+        private var last = WeakReference<Any?>(null)
+        private fun ease(now: Long, from: Long, to: Long): Float {
+            val x = ((now-from)/(to-from).toFloat()).coerceIn(0f,1f)
+            return x*x*(3f-2f*x)
+        }
+        private fun mix(a: Int, b: Int, ratio: Float) = (a + (b-a)*ratio).roundToInt()
+        private fun rgba(rgb: Int, opacity: Float) = rgb or ((opacity.coerceIn(0f,1f)*255).roundToInt() shl 24)
     }
 }
