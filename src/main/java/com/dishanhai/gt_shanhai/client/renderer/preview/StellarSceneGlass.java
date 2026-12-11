@@ -41,7 +41,8 @@ public final class StellarSceneGlass implements AutoCloseable {
         CREDENTIAL_ALLOY(0x233349, .94f, 7, 8, .61f, .09f, .23f),
         DISABLED_GLASS(0x192634, .94f, 0, 5, .19f, 0f, .06f),
         TERMINAL_SMOKE(0x1a1a1b, .55f, 3.2f, 7, .58f, .42f, .11f),
-        WORKBENCH_OPTICAL(0x161b27, .28f, 1.05f, 6, .67f, 1.22f, .10f);
+        WORKBENCH_OPTICAL(0x151921, .66f, 2.25f, 4, .58f, .80f, .12f),
+        CHAOS_OVERLAY(0x161a23, .84f, 3.50f, 4, .60f, .55f, .16f);
 
         final int tint;
         final float corner, shadow;
@@ -172,9 +173,23 @@ public final class StellarSceneGlass implements AutoCloseable {
             capture(g, drawBackground);
             lastScene = now;
         }
+        presentScene(g, width, height, 1);
+    }
+
+    /** Dissolve chrome against the same scene just presented, without a second capture or a moving scissor. */
+    public void coverChrome(GuiGraphics g, int width, int height, float opacity) {
+        if (sceneAvailable() && opacity > 0) presentScene(g, width, height, Math.min(opacity, 1));
+    }
+
+    private void presentScene(GuiGraphics g, int width, int height, float opacity) {
         g.flush();
         try (var profile = StarLifterProfile.begin("StarLifterUI.ScenePresent", true); var state = new PaintState()) {
+            if (opacity < 1) {
+                RenderSystem.enableBlend();
+                RenderSystem.blendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            }
             shader.safeGetUniform("Mode").set(0);
+            shader.safeGetUniform("SceneOpacity").set(opacity);
             shader.safeGetUniform("OutputSize").set((float) outputWidth, (float) outputHeight);
             samplers(scene, scene, scene);
             quad(g.pose().last().pose(), 0, 0, width, height);
@@ -262,21 +277,29 @@ public final class StellarSceneGlass implements AutoCloseable {
     }
 
     public void panel(GuiGraphics g, Geometry shape, Material material, float emphasis) {
+        panel(g, shape, material, emphasis, 1f);
+    }
+
+    /** Alpha blends this individual optical surface onto the live underlying scene and UI. */
+    public void panel(GuiGraphics g, Geometry shape, Material material, float emphasis, float opacity) {
+        if (!(opacity > 0)) return;
+        opacity = Math.min(1, opacity);
         int w = shape.width(), h = shape.height();
         if (w <= 0 || h <= 0) return;
         if (!sceneAvailable()) {
             RoundedCorners.draw(g, shape.x(), shape.y(), w, h, shape.radius(), .6f,
-                    0x407fa5be, Math.round(material.optics.scattering() * 255) << 24 | material.tint);
+                    (Math.round(0x40 * opacity) << 24) | 0x7fa5be, Math.round(material.optics.scattering() * 255 * opacity) << 24 | material.tint);
             return;
         }
         g.flush();
-        boolean optical = material == Material.WORKBENCH_OPTICAL;
+        boolean optical = material == Material.WORKBENCH_OPTICAL || material == Material.CHAOS_OVERLAY;
         try (var profile = StarLifterProfile.begin(optical ? "Chaos.Workbench.OpticalPane" : "StarLifterUI.GlassPanel", optical);
              var state = new PaintState()) {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             boolean localFrost = optical || material == Material.TERMINAL_SMOKE;
             shader.safeGetUniform("Mode").set(optical ? 4 : localFrost ? 3 : 2);
+            shader.safeGetUniform("SceneOpacity").set(opacity);
             shader.safeGetUniform("PanelSize").set((float) w, (float) h);
             shader.safeGetUniform("Corner").set(shape.radius());
             shader.safeGetUniform("Pointer").set(pointerX, pointerY, reflection, highContrast ? 1 : 0);

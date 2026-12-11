@@ -8,6 +8,8 @@
     {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
     {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
     {"name":"HologramOpacity","type":"float","count":1,"values":[0]},
+    {"name":"ChartFacing","type":"float","count":1,"values":[1]},
+    {"name":"SealedHall","type":"float","count":1,"values":[0]},
     {"name":"HologramTime","type":"float","count":1,"values":[0]},
     {"name":"HologramActivity","type":"float","count":1,"values":[0]}
   ]

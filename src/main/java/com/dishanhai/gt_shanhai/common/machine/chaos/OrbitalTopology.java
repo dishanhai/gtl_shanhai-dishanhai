@@ -131,10 +131,10 @@ final class OrbitalTopology {
         return (mask & (1 << marker.bit())) != 0;
     }
 
-    Availability availability(ServerLevel level, BlockPos origin) {
+    Availability availability(ServerLevel level, BlockPos origin, OrbitalOrientation orientation) {
         int[] masks = new int[Group.values().length];
         for (Marker marker : markers) {
-            if (level.hasChunkAt(origin.offset(marker.anchor().offset()))) {
+            if (level.hasChunkAt(orientation.world(origin, marker.anchor().offset()))) {
                 masks[marker.group().ordinal()] |= 1 << marker.bit();
             }
         }

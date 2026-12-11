@@ -4,6 +4,7 @@ uniform sampler2D Scene;
 uniform sampler2D Soft;
 uniform sampler2D Dense;
 uniform int Mode;
+uniform float SceneOpacity;
 uniform vec2 Texel;
 uniform vec2 OutputSize;
 uniform vec2 PanelSize;
@@ -34,7 +35,7 @@ void main() {
 
     vec2 screenUv = gl_FragCoord.xy / OutputSize;
     if (Mode == 0) {
-        fragColor = vec4(texture(Scene, screenUv).rgb, 1.0);
+        fragColor = vec4(texture(Scene, screenUv).rgb, SceneOpacity);
         return;
     }
 
@@ -42,7 +43,7 @@ void main() {
     vec2 q = abs(local) * PanelSize * .5 - PanelSize * .5 + Corner;
     float distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - Corner;
     float aa = max(fwidth(distance) * .65, .12);
-    float coverage = 1.0 - smoothstep(-aa, aa, distance);
+    float coverage = SceneOpacity * (1.0 - smoothstep(-aa, aa, distance));
     float rim = 1.0 - smoothstep(.1, 1.25, abs(distance + .6));
     float bevel = 1.0 - smoothstep(0.0, 3.0, abs(distance));
     vec2 fragmentScale = vec2(length(dFdx(uv) * PanelSize), length(dFdy(uv) * PanelSize));

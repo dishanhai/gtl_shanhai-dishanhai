@@ -17,6 +17,7 @@ import org.lwjgl.opengl.GL;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -120,6 +121,38 @@ class OrbitalTerminalLifecycleGlTest {
         }
     }
 
+    @Test void archiveAtlasOwnsFourMipLevelsAndRestoresTextureAndUnpackState() {
+        int parent=glGenTextures();
+        RenderSystem.activeTexture(GL_TEXTURE0);
+        RenderSystem.bindTexture(parent);
+        RenderSystem.pixelStore(GL_UNPACK_ROW_LENGTH,39);
+        RenderSystem.pixelStore(GL_UNPACK_SKIP_PIXELS,2);
+        RenderSystem.pixelStore(GL_UNPACK_SKIP_ROWS,1);
+        int[] pixels=new int[OrbitalArchiveAtlas.WIDTH*OrbitalArchiveAtlas.heightFor(1)];
+        int[] white=new int[256];java.util.Arrays.fill(white,0xffffffff);
+        OrbitalArchiveAtlas.copyTile(pixels,0,white);
+        int texture=0;
+        try{
+            texture=new OrbitalArchiveAtlas(OrbitalArchiveAtlas.heightFor(1),pixels).upload();
+            assertEquals(parent,glGetInteger(GL_TEXTURE_BINDING_2D));
+            assertEquals(39,glGetInteger(GL_UNPACK_ROW_LENGTH));
+            assertEquals(2,glGetInteger(GL_UNPACK_SKIP_PIXELS));
+            assertEquals(1,glGetInteger(GL_UNPACK_SKIP_ROWS));
+            RenderSystem.bindTexture(texture);
+            assertEquals(GL_LINEAR_MIPMAP_LINEAR,glGetTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER));
+            assertEquals(OrbitalArchiveAtlas.MAX_MIP,glGetTexParameteri(GL_TEXTURE_2D,org.lwjgl.opengl.GL12.GL_TEXTURE_MAX_LEVEL));
+            for(int level=0;level<=OrbitalArchiveAtlas.MAX_MIP;level++)
+                assertEquals(OrbitalArchiveAtlas.WIDTH>>level,glGetTexLevelParameteri(GL_TEXTURE_2D,level,GL_TEXTURE_WIDTH));
+            assertEquals(GL_NO_ERROR,glGetError());
+        }finally{
+            RenderSystem.pixelStore(GL_UNPACK_ROW_LENGTH,0);
+            RenderSystem.pixelStore(GL_UNPACK_SKIP_PIXELS,0);
+            RenderSystem.pixelStore(GL_UNPACK_SKIP_ROWS,0);
+            if(texture!=0)RenderSystem.deleteTexture(texture);
+            RenderSystem.deleteTexture(parent);
+        }
+    }
+
     @Test void archiveAndSliceReuseOneNativeStagingAndKeepExactVertexBytes() throws Exception {
         var staging = OrbitalTerminalStructure.class.getDeclaredField("staging");
         staging.setAccessible(true);
@@ -172,7 +205,7 @@ class OrbitalTerminalLifecycleGlTest {
         var filter = OrbitalTerminalStructure.class.getDeclaredField("uploadedFilter");
         filter.setAccessible(true);
         try (var screen = new OrbitalTerminalStructure(false, CompletableFuture.completedFuture(surface),
-                CompletableFuture.completedFuture(ByteBuffer.allocateDirect(all.length * 64)),queue::addLast)) {
+                CompletableFuture.completedFuture(OrbitalTerminalStructure.packArchive(surface)),queue::addLast)) {
             screen.prepareGeometry();
             assertTrue(screen.ready());
             screen.isolate("alpha",1);
@@ -187,7 +220,7 @@ class OrbitalTerminalLifecycleGlTest {
             screen.prepareGeometry();
             assertTrue(screen.isolated());
             assertFalse(screen.switchingGeometry());
-            assertEquals("beta",filter.get(screen), "drawn geometry and pick filter switch together");
+            assertEquals(Set.of("beta"),filter.get(screen), "drawn geometry and pick filter switch together");
             assertFalse(screen.pick(.25f,.25f,List.of())); // No selectable anchor, but still traces the surface.
             assertEquals("beta:"+b,screen.hitOwner());
             assertTrue(screen.project(new BlockPos(-1,0,0),new Vector4f()));
@@ -202,7 +235,7 @@ class OrbitalTerminalLifecycleGlTest {
             screen.isolate("alpha",1);
             screen.prepareGeometry();
             assertSame(old,resident.get(screen), "old cut retained while the new one is pending");
-            assertEquals("beta",filter.get(screen));
+            assertEquals(Set.of("beta"),filter.get(screen));
             assertFalse(screen.pick(.25f,.25f,List.of()));
             assertEquals("-",screen.hitOwner(), "input cannot pick a stale cut while switching");
             assertFalse(screen.project(new BlockPos(-1,0,0),new Vector4f()));

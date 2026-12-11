@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "kind": "教学依赖，非付费或服务器权限门槛",
+  "nodes": [
+    {
+      "id": "S0",
+      "title": "安全与工况",
+      "availability": "既有",
+      "logic": "NONE",
+      "depends": [],
+      "evidence": "不要求样本或科技",
+      "capability": "看懂主控、待机、未加载和真实故障",
+      "fallback": "任意时刻均可阅读、按原生联锁控制；不是解锁凭证。"
+    },
+    {
+      "id": "S1",
+      "title": "认证交接",
+      "availability": "本轮",
+      "logic": "ALL",
+      "depends": [
+        "S0"
+      ],
+      "evidence": "controllerCurrent 且 formed",
+      "capability": "在工程档案核对本场站认证",
+      "fallback": "缺结构则保持公开指引，不能代替服务器检查。"
+    },
+    {
+      "id": "S2",
+      "title": "首件判读",
+      "availability": "本轮",
+      "logic": "ALL",
+      "depends": [
+        "S1"
+      ],
+      "evidence": "当前场站 completed≥1",
+      "capability": "展示最后一次判窗命中与核心算法版本",
+      "fallback": "未结算不显示零命中；不要求玩家亲自投料。"
+    },
+    {
+      "id": "S3",
+      "title": "留取实验基线",
+      "availability": "本轮",
+      "logic": "ALL",
+      "depends": [
+        "S1"
+      ],
+      "evidence": "新鲜 tick、completed 与 branchCursor 均存在",
+      "capability": "在同一终端保存一个读数，不写存档",
+      "fallback": "可在首件前留取，对照分支推进，无额外耗材。"
+    },
+    {
+      "id": "S4",
+      "title": "判窗取证",
+      "availability": "本轮",
+      "logic": "ALL",
+      "depends": [
+        "S2"
+      ],
+      "evidence": "最后回执与命中存在；核缺失不推算",
+      "capability": "对照命中与“已结算”，区分旧核与新核结果",
+      "fallback": "命中值为零并非失败。此章不是研究点商店。"
+    },
+    {
+      "id": "S5",
+      "title": "跨窗差分",
+      "availability": "本轮",
+      "logic": "ALL",
+      "depends": [
+        "S3"
+      ],
+      "evidence": "同会话第二份新鲜读数、tick 正向、计数单调",
+      "capability": "精确核对经过分支数、结算数、游戏 tick 差",
+      "fallback": "不等窗不得直接比较总数；不推墙钟秒。"
+    },
+    {
+      "id": "X1",
+      "title": "可恢复的实验工单",
+      "availability": "提案",
+      "logic": "ANY",
+      "depends": [
+        "S4",
+        "S5"
+      ],
+      "evidence": "显式选择一条有效记录",
+      "capability": "恢复或导出匿名工程摘要",
+      "fallback": "每场站最多16条；数据版本和配置变化标明；基础工具不锁。"
+    },
+    {
+      "id": "X2",
+      "title": "跨部门共同观测",
+      "availability": "提案",
+      "logic": "ALL",
+      "depends": [
+        "X1"
+      ],
+      "evidence": "摘星者记录或本场站第二条有效记录，二选一",
+      "capability": "在同一档案并排理解恒星物质与因果计算两类工程",
+      "fallback": "无摘星者也可完成，无新增强制材料、跨世界传送或产出。"
+    }
+  ]
+}

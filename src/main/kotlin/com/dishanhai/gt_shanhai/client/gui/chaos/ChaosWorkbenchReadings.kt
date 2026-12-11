@@ -1,7 +1,8 @@
 package com.dishanhai.gt_shanhai.client.gui.chaos
 
-import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology.Part
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology.Part
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
@@ -12,6 +13,7 @@ internal fun phaseText(state: String): MutableComponent = Component.translatable
 
 /** Use the actual snapshot's age and flags; a transport heartbeat is not a machine measurement. */
 internal class ChaosWorkbenchReadings(private val live: TerminalTelemetry, private val now: Long) {
+    val window by lazy(LazyThreadSafetyMode.NONE) { ChaosWindowReadings.from(live, now) }
     val condition = live.operatorEvidence(now)
     val current = live.valid(now)
     val controllerCurrent = live.controllerCurrent(now)
@@ -31,6 +33,11 @@ internal class ChaosWorkbenchReadings(private val live: TerminalTelemetry, priva
 
     private fun explain(compact: Boolean): Component {
         if (condition != "none") return when(condition) {
+            "supply" -> chaosText(when {
+                OrbitalTerminalTopology.isRift(live.data) -> "r63.condition.supply.field"
+                OrbitalTerminalTopology.isLegacy(live.data) -> "r63.condition.supply"
+                else -> "r63.condition.supply.unidentified"
+            })
             "fault" -> faultDescription() ?: chaosText("r63.condition.fault")
             "structure" -> chaosText("workbench.structureReason")
             "stale" -> chaosText("workbench.staleReason")
@@ -69,13 +76,19 @@ internal class ChaosWorkbenchReadings(private val live: TerminalTelemetry, priva
     fun latest(key: String, unit: String = ""): Component =
         if (current) value(key, unit) else Component.literal("—")
 
-    fun status(part: Part): Component {
-        val field = part.field()
-        if (!current || field == null || part.bit() < 0 || live.number(field) == null) return chaosText("unmeasured")
-        if (live.data.getInt(field) and (1 shl part.bit()) == 0) return chaosText("notRetained")
-        val active = OrbitalTerminalTopology.activeMask(part, live.data)
-        return chaosText(if (active >= 0 && active and (1 shl part.bit()) != 0) "workingSample" else "retained")
-    }
+    fun formationText(): Component = chaosText(when {
+        live.number("formed")==null -> "structure.unreported"
+        !controllerCurrent -> "structure.notCurrent"
+        live.data.getBoolean("formed") -> "structure.formed"
+        else -> "structure.unformed"
+    })
+
+    private fun partEvidence(part: Part, origin: BlockPos?) = ChaosStructureEvidence.state(
+        part,live,current,controllerCurrent,origin!=null && fault==OrbitalOrientation.read(live.data).world(origin,part.offset()))
+
+    fun status(part: Part, origin: BlockPos? = null): Component = chaosText(partEvidence(part,origin).detail)
+
+    fun compactStatus(part: Part, origin: BlockPos? = null): Component = chaosText(partEvidence(part,origin).compact)
 
     fun faultDescription(): Component? {
         if (condition != "fault") return null

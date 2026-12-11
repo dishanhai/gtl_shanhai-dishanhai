@@ -387,7 +387,7 @@ final class OrbitalInstallationEffects {
             arc(lip, u, v, .72, .018, -wave * TURN, TURN * .37, sides, CORE_COLOR, strength * .11f);
             int strands = detail <= 2 ? 2 + (int) Math.round(2 * load) : 2;
             int steps = detail < 2 ? 26 : 14;
-            Vec3 eye = view.eye().subtract(view.site().origin);
+            Vec3 eye = view.localEye();
             for (int lane = 0; lane < strands; lane++) {
                 double phase = TURN * (lane * .381966 + path.index() * .137 - time * .023);
                 Vec3 last = source;
@@ -428,7 +428,7 @@ final class OrbitalInstallationEffects {
                     var a = new Vec3(joint.m00(), joint.m01(), joint.m02());
                     var b = new Vec3(joint.m20(), joint.m21(), joint.m22());
                     double r = kinetic.gyroRadius[node.index()][orbit];
-                    if (center.add(view.site().origin).distanceToSqr(view.eye()) > 300 * 300) continue;
+                    if (center.distanceToSqr(view.localEye()) > 300 * 300) continue;
                     var sample = kinetic.states[0];
                     float signal = (float)(strength * sample.getGlow());
                     double phase = time == 0 ? 0 : TURN * (sample.getInnerPhase() % 1);
@@ -450,7 +450,7 @@ final class OrbitalInstallationEffects {
             // The supported converter core occupies the central plane and a vertical shaft. Its field
             // sits around that actual core, within the real open frame. The local oscillator can run isolated.
             double coreRadius = radius * (.40 + .025 * Math.sin(phase * 2));
-            Vec3 eyeOffset = view.eye().subtract(view.site().origin).subtract(center);
+            Vec3 eyeOffset = view.localEye().subtract(center);
             double projectedRadius = coreRadius * view.projection() / Math.max(1, eyeOffset.length());
             int sectors = Math.clamp((int) Math.ceil(3.8 * Math.sqrt(projectedRadius)), 8, 24);
             nodeCore(center, u, v, n, eyeOffset.normalize(), coreRadius, phase, color, strength, sectors);
@@ -589,7 +589,7 @@ final class OrbitalInstallationEffects {
     }
 
     static boolean heartbeatVisible(OrbitalRenderer.View view, AABB bounds, Vec3 terminal) {
-        return view.detail(bounds, 64, 3) <= 4 && view.eye().subtract(view.site().origin).distanceToSqr(terminal) <= 64 * 64;
+        return view.detail(bounds, 64, 3) <= 4 && view.localEye().distanceToSqr(terminal) <= 64 * 64;
     }
 
     private static void compute(OrbitalRenderer.View view, double time, float strength, Transport transport) {

@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.config.OrbitalClientConfig;
 import com.dishanhai.gt_shanhai.client.renderer.RenderTargetBindings;
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport;
@@ -10,13 +11,35 @@ import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RegisterShadersEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraft.world.phys.Vec3;
 import org.joml.*;
+import java.io.IOException;
 import java.lang.Math;
 import static org.lwjgl.opengl.GL33C.*;
 
 /** Independent GUI color/depth target; shaders and the underlying pocket pass stay owned by the world renderer. */
+@Mod.EventBusSubscriber(modid=GTDishanhaiMod.MOD_ID,value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.MOD)
 public final class OrbitalTerminalViewport implements AutoCloseable {
+    private static ShaderInstance archivePresent;
+
+    @SubscribeEvent
+    public static void registerArchivePresent(RegisterShadersEvent event){
+        archivePresent=null;
+        try{
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                    new ResourceLocation(GTDishanhaiMod.MOD_ID,"chaos_archive_present"),
+                    DefaultVertexFormat.POSITION_TEX),shader->archivePresent=shader);
+        }catch(IOException failure){
+            GTDishanhaiMod.LOGGER.warn("Chaos archive present shader is unavailable",failure);
+        }
+    }
+
     private TextureTarget target;
     private final int[] parentViewport = new int[4];
     private final OrbitalTerminalTargets staging=new OrbitalTerminalTargets();
@@ -27,22 +50,23 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
     private final Matrix4f view=new Matrix4f(),projection=new Matrix4f(),projected=new Matrix4f();
     private float yaw=.6f,pitch=.25f,distance=49;
     private int selected=-1;
+    private int inspected=-2;
     private long lastNanos;
     private float sceneTime;
     public record Target(String kind,float x,float y,float z,float radius){}
-    private Target targetInfo;
-    private boolean pointerSelected;
-    public boolean fromPointer(){return pointerSelected;}
+    private Target targetInfo,inspectedInfo;
+    public boolean fromPointer(){return inspectedInfo!=null;}
     private final Vector3f near=new Vector3f(),far=new Vector3f();
     private final Matrix4f inverse=new Matrix4f();
 
-    public Target targetInfo(){return ready?targetInfo:null;}
+    public Target targetInfo(){return ready?(inspectedInfo!=null?inspectedInfo:targetInfo):null;}
+    public Target cameraTarget(){return ready?targetInfo:null;}
     private boolean ready,archiveMode,archiveCore;
     public boolean hasArchiveCore(){return ready&&archiveMode&&archiveCore;}
     /** A structure-only viewport never constructs a speculative universe or renders fake telemetry. */
     public OrbitalTerminalViewport(){universe=null;}
     public OrbitalTerminalViewport(long seed){universe=new OrbitalUniverse(seed,staging);}
-    private void freeAim(){goal.set(aim);selected=-2;pointerSelected=false;targetInfo=null;}
+    private void freeAim(){goal.set(aim);selected=-2;clearInspection();targetInfo=null;}
     private void takeCamera(){if(focusMotion.interrupt())freeAim();}
     public void orbit(double dx,double dy){takeCamera();yaw+=(float)dx*.012f;pitch=Math.clamp(pitch+(float)dy*.012f,-1.47f,1.47f);lastNanos=0;}
     public void zoom(double d){takeCamera();distance=Math.clamp(distance*(float)Math.pow(.87,d),2,135);lastNanos=0;}
@@ -50,16 +74,29 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
     public String cameraState(){return yaw+","+pitch+","+distance+","+selected;}
     public int selection(){return selected;}
     public boolean isReady(){return ready;}
+    public boolean observationFailed(){return universe!=null&&(!OrbitalUniverse.terminalShadersReady()||universe.terminalLoadFailed());}
     public void lock(int i){
         var info=universe==null?null:universe.terminalTarget(i,sceneTime);if(info==null)return;
-        pointerSelected=false;selected=i;targetInfo=info;goal.set(info.x(),info.y(),info.z());focusMotion.begin(aim,goal,System.nanoTime());lastNanos=0;
+        clearInspection();selected=i;targetInfo=info;goal.set(info.x(),info.y(),info.z());focusMotion.begin(aim,goal,System.nanoTime());lastNanos=0;
     }
+    public void clearInspection(){inspected=-2;inspectedInfo=null;}
+    public void lockInspection(){if(inspectedInfo!=null)lock(inspected);}
+    public void unlock(){focusMotion.interrupt();freeAim();lastNanos=0;}
     public void reset(){yaw=.6f;pitch=.25f;distance=49;lock(-1);}
     public void center(float clipX){if(offset!=clipX){offset=clipX;lastNanos=0;}}
     public boolean focusPoint(Vector4f out){
-        if(!ready||selected==-2)return false;
-        projected.transform(out.set(goal.x,goal.y,goal.z,1));if(out.w<=.001f)return false;
-        out.set(out.x/out.w*.5f+.5f,.5f-out.y/out.w*.5f,out.z/out.w,1);return out.z>=-1&&out.z<=1;
+        var object=targetInfo();
+        // A catalogue lock can follow an LOD-culled or obscured target, but it cannot claim a visible pin.
+        return projectObject(object,out)&&rayId(out.x,out.y)==(fromPointer()?inspected:selected);
+    }
+    public boolean corePoint(Vector4f out){
+        return isCurrentObservation()&&projectObject(universe.terminalTarget(-1,sceneTime),out)&&rayId(out.x,out.y)==-1;
+    }
+    private boolean projectObject(Target object,Vector4f out){
+        if(!isCurrentObservation()||object==null)return false;
+        projected.transform(out.set(object.x(),object.y(),object.z(),1));if(out.w<=.001f)return false;
+        out.set(out.x/out.w*.5f+.5f,.5f-out.y/out.w*.5f,out.z/out.w,1);
+        return out.z>=-1&&out.z<=1;
     }
     /** Bounding radius of the actual projected sphere about its projected centre. For an
      * off-axis sphere include the shift between its perspective silhouette and centre. */
@@ -70,14 +107,25 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
             (Math.sqrt(d2+lateral*lateral)+lateral*radius/depth)/d2));
     }
     public int markerRadius(int height){
-        if(targetInfo==null)return 0;
-        view.transformPosition(far.set(goal));
-        return opticalExtent(Math.hypot(far.x,far.y),-far.z,targetInfo.radius(),Math.abs(projection.m11())*height*.5);
+        return markerRadius(targetInfo(),height);
+    }
+    public int coreMarkerRadius(int height){
+        return isCurrentObservation()?markerRadius(universe.terminalTarget(-1,sceneTime),height):0;
+    }
+    private int markerRadius(Target object,int height){
+        if(object==null)return 0;
+        // At this point view carries the archive-origin translation; target coordinates are core-relative.
+        var center=OrbitalUniverse.terminalCenter();
+        view.transformPosition(far.set(object.x()+(float)center.x,object.y()+(float)center.y,object.z()+(float)center.z));
+        return opticalExtent(Math.hypot(far.x,far.y),-far.z,object.radius(),Math.abs(projection.m11())*height*.5);
     }
     public int count(){return universe==null?0:universe.terminalTargetCount();}
     public boolean isCurrentObservation(){return ready&&!archiveMode&&universe!=null&&universe.hasTerminalFrame();}
     public boolean pick(double ux,double uy){
-        int hit=rayId(ux,uy);if(hit< -1)return false;lock(hit);pointerSelected=true;return true;
+        int hit=rayId(ux,uy);
+        inspected=hit;
+        inspectedInfo=universe==null?null:universe.terminalTarget(hit,sceneTime);
+        return inspectedInfo!=null;
     }
     private int rayId(double ux,double uy){
         if(!ready||target==null||archiveMode||universe==null||ux<0||ux>=1||uy<0||uy>=1)return -2;
@@ -112,31 +160,55 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
         }return "";
     }
     public void draw(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,boolean low,boolean reduced){
-        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,null,0);
+        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,null,0,null,w,h);
+    }
+    public void drawStable(GuiGraphics g,int x,int y,int w,int h,int surfaceW,int surfaceH,float seconds,
+                           float core,float extraction,int mask,boolean low,boolean reduced){
+        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,null,0,null,surfaceW,surfaceH);
     }
     public void drawArchive(GuiGraphics g,int x,int y,int w,int h,OrbitalTerminalStructure structure,float seconds,float core,float extraction,int mask,boolean low,boolean reduced){
-        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,0);
+        drawArchive(g,x,y,w,h,structure,seconds,core,extraction,mask,low,reduced,null);
+    }
+    public void drawArchive(GuiGraphics g,int x,int y,int w,int h,OrbitalTerminalStructure structure,float seconds,
+                            float core,float extraction,int mask,boolean low,boolean reduced,
+                            TerminalArchiveBlit.Placement placement){
+        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,0,placement,w,h);
     }
     public void invalidate(){lastNanos=0;}
     private void drawTarget(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,
-                            boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX){
+                            boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX,
+                            TerminalArchiveBlit.Placement placement,int rasterW,int rasterH){
         if(w<10||h<10||structure==null&&OrbitalClientConfig.quality()==OrbitalClientConfig.Quality.OFF)return;
+        var quad=placement==null ? new TerminalArchiveBlit.Quad(x,y,x+w,y+h,0,1,1,0) : placement.visible();
+        if(quad==null)return;
         g.flush();
         try (var bindings = new RenderTargetBindings()) {
             bindings.useUnitZero();
-            drawFrame(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,clipX,bindings);
+            drawFrame(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,clipX,bindings,quad,rasterW,rasterH);
         }
     }
+    private int previousX,previousY,previousW,previousH;
     private void drawFrame(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,
-                           boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX,RenderTargetBindings bindings){
-        if(archiveMode!=(structure!=null)){archiveMode=structure!=null;archiveCore=false;invalidate();}
+                           boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX,RenderTargetBindings bindings,
+                           TerminalArchiveBlit.Quad quad,int rasterW,int rasterH){
+        boolean modeChanged=archiveMode!=(structure!=null);
+        if(modeChanged){archiveMode=structure!=null;archiveCore=false;invalidate();}
         var window=Minecraft.getInstance().getWindow();
         glGetIntegerv(GL_VIEWPORT,parentViewport);
-        double density=TerminalViewport.rasterDensity(w,h,window.getGuiScaledWidth(),window.getGuiScaledHeight(),
-                parentViewport[2],parentViewport[3],low?420:840);
-        int px=Math.max(1,(int)Math.round(w*density)), py=Math.max(1,(int)Math.round(h*density));
+        int maxEdge=low?420:archiveMode?1220:840;
+        double density=TerminalViewport.rasterDensity(rasterW,rasterH,window.getGuiScaledWidth(),window.getGuiScaledHeight(),
+                parentViewport[2],parentViewport[3],maxEdge);
+        // Near-native sampling for detail, with explicit pixel and maximum-edge bounds.
+        if(archiveMode&&!low){
+            double budget=Math.sqrt(700_000/((double)w*h));
+            density=Math.min(budget,Math.min(maxEdge/(double)Math.max(w,h),density*1.12));
+        }
+        int px=Math.max(1,(int)Math.round(rasterW*density)), py=Math.max(1,(int)Math.round(rasterH*density));
+        boolean moved=!archiveMode&&(previousX!=x||previousY!=y||previousW!=w||previousH!=h);
+        previousX=x;previousY=y;previousW=w;previousH=h;
         long now=System.nanoTime();
-        if(target==null || target.width!=px || target.height!=py || now-lastNanos>(low?100_000_000:33_333_333)){
+        boolean resize=target==null||target.width!=px||target.height!=py;
+        if(resize||modeChanged||moved||now-lastNanos>(low?100_000_000:33_333_333)){
             double clearDepth=glGetDouble(GL_DEPTH_CLEAR_VALUE);
             var oldProj=new Matrix4f(RenderSystem.getProjectionMatrix());var sorting=RenderSystem.getVertexSorting();
             var shader=RenderSystem.getShader();int tex=RenderSystem.getShaderTexture(0);
@@ -149,10 +221,11 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
             try(var timing=StarLifterProfile.begin(structure==null?"Chaos.Terminal.Observation":"Chaos.Terminal.ArchiveTarget",true)){
                 if(scissor)RenderSystem.disableScissor();
                 if(target==null)target=new TextureTarget(px,py,true,Minecraft.ON_OSX);
-                else if(target.width!=px||target.height!=py) {
+                else if(resize) {
                     bindings.retiring(target);
                     target.resize(px,py,Minecraft.ON_OSX);
                 }
+                if(resize||modeChanged)target.setFilterMode(archiveMode?GL_LINEAR:GL_NEAREST);
                 RenderSystem.depthMask(true);
                 target.setClearColor(0,0,0,0);
                 target.clear(Minecraft.ON_OSX);
@@ -175,7 +248,7 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
                     RenderSystem.disableBlend();RenderSystem.disableCull();
                     archiveCore=false;structure.draw(px/(float)py,clipX,reduced);ready=structure.ready();
                     if(ready&&!structure.isolated()&&universe!=null&&core>0&&OrbitalClientConfig.quality()!=OrbitalClientConfig.Quality.OFF
-                            &&OrbitalUniverse.terminalShadersReady()&&universe.ready()){
+                            &&!observationFailed()&&universe.ready()){
                         // Same seed, same archive-local camera and the opaque structure's private depth.
                         RenderSystem.setProjectionMatrix(structure.projection(),VertexSorting.DISTANCE_TO_ORIGIN);
                         RenderSystem.enableDepthTest();RenderSystem.depthMask(false);RenderSystem.enableBlend();
@@ -185,16 +258,17 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
                     }
                 }else{
                 sceneTime=reduced?0:seconds;targetInfo=universe.terminalTarget(selected,sceneTime);
+                inspectedInfo=universe.terminalTarget(inspected,sceneTime);
                 if(targetInfo!=null)goal.set(targetInfo.x(),targetInfo.y(),targetInfo.z());
                 focusMotion.sample(aim,goal,now,reduced);
-                projection.translation(offset,0,0).perspective((float)Math.toRadians(56),px/(float)py,.12f,450f);
+                projection.translation(offset,0,0).perspective((float)Math.toRadians(56),w/(float)h,.12f,450f);
                 view.identity().translate(0,0,-distance).rotateX(pitch).rotateY(yaw).translate(-aim.x,-aim.y,-aim.z);
                 projected.set(projection).mul(view);
                 Vec3 center=OrbitalUniverse.terminalCenter();view.translate(-(float)center.x,-(float)center.y,-(float)center.z);
                 RenderSystem.setProjectionMatrix(projection,VertexSorting.DISTANCE_TO_ORIGIN);
                 RenderSystem.enableDepthTest();RenderSystem.depthFunc(GL_LEQUAL);RenderSystem.depthMask(false);
                 RenderSystem.disableCull();RenderSystem.enableBlend();RenderSystem.blendFuncSeparate(GL_SRC_ALPHA,GL_ONE,GL_ZERO,GL_ONE);
-                ready=OrbitalUniverse.terminalShadersReady()&&universe.ready();
+                ready=!observationFailed()&&universe.ready();
                 if(ready){
                     var quality=low?OrbitalClientConfig.Quality.LOW:OrbitalClientConfig.quality();
                     if(OrbitalClientConfig.quality()!=OrbitalClientConfig.Quality.OFF)universe.drawPocket(target,view,low?2:0,reduced?0:seconds,core,.35f,extraction,mask,true,false,OrbitalClientConfig.budget(quality,0));
@@ -214,18 +288,39 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
             }
         }
         var shader=RenderSystem.getShader();int tex=RenderSystem.getShaderTexture(0);
+        boolean archive=structure!=null;
         boolean wasBlend=glIsEnabled(GL_BLEND);
         int src=glGetInteger(GL_BLEND_SRC_RGB),dst=glGetInteger(GL_BLEND_DST_RGB),srcA=glGetInteger(GL_BLEND_SRC_ALPHA),dstA=glGetInteger(GL_BLEND_DST_ALPHA);
+        int equation=archive?glGetInteger(GL_BLEND_EQUATION_RGB):0;
+        int equationA=archive?glGetInteger(GL_BLEND_EQUATION_ALPHA):0;
+        int sampler=archive?glGetIntegeri(GL_SAMPLER_BINDING,0):0;
         try{
-            if(structure!=null){RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();}
-            RenderSystem.setShader(GameRenderer::getPositionTexShader);RenderSystem.setShaderTexture(0,target.getColorTextureId());
+            if(archive){
+                RenderSystem.enableBlend();
+                // The shader declares these same factors: its cached BlendMode must never
+                // override our premultiplied blit with vanilla position_tex SRC_ALPHA.
+                RenderSystem.blendEquation(GL_FUNC_ADD);
+                RenderSystem.blendFuncSeparate(GL_ONE,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA);
+                glBindSampler(0,0);
+            }
+            RenderSystem.setShader(()->archive&&archivePresent!=null?archivePresent:GameRenderer.getPositionTexShader());
+            RenderSystem.setShaderTexture(0,target.getColorTextureId());
             var m=g.pose().last().pose();var b=Tesselator.getInstance().getBuilder();
             b.begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX);
-            b.vertex(m,x,y+h,0).uv(0,0).endVertex();b.vertex(m,x+w,y+h,0).uv(1,0).endVertex();
-            b.vertex(m,x+w,y,0).uv(1,1).endVertex();b.vertex(m,x,y,0).uv(0,1).endVertex();
+            b.vertex(m,quad.left(),quad.bottom(),0).uv(quad.uLeft(),quad.vBottom()).endVertex();
+            b.vertex(m,quad.right(),quad.bottom(),0).uv(quad.uRight(),quad.vBottom()).endVertex();
+            b.vertex(m,quad.right(),quad.top(),0).uv(quad.uRight(),quad.vTop()).endVertex();
+            b.vertex(m,quad.left(),quad.top(),0).uv(quad.uLeft(),quad.vTop()).endVertex();
             BufferUploader.drawWithShader(b.end());
-        }finally{if(structure!=null){RenderSystem.blendFuncSeparate(src,dst,srcA,dstA);if(!wasBlend)RenderSystem.disableBlend();}
-            RenderSystem.setShader(()->shader);RenderSystem.setShaderTexture(0,tex);}
+        }finally{
+            if(archive){
+                glBindSampler(0,sampler);
+                glBlendEquationSeparate(equation,equationA);
+                RenderSystem.blendFuncSeparate(src,dst,srcA,dstA);
+                if(!wasBlend)RenderSystem.disableBlend();
+            }
+            RenderSystem.setShader(()->shader);RenderSystem.setShaderTexture(0,tex);
+        }
     }
     @Override public void close() {
         try (var bindings = new RenderTargetBindings()) {

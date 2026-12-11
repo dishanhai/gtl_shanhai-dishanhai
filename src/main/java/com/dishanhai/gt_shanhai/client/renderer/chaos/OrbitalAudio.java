@@ -1,8 +1,11 @@
 // Author: dishanhai
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation;
+
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
+import com.dishanhai.gt_shanhai.client.guide.GuixuMemorialScore;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerBlockEntity;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalEffectTopology;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalKinematics;
@@ -56,12 +59,35 @@ public final class OrbitalAudio {
     }
 
     private record Source(Vec3 position, float volume, float pitch) {}
-    private record Transition(long since, long observed, OrbitalControllerBlockEntity.VisualState mechanical) {}
+    private record Transition(long since, long observed, long completed, long workSample, OrbitalControllerBlockEntity.VisualState mechanical) {}
     private static final Band[] BANDS = Band.values();
     private static final Layer[] LAYERS = new Layer[BANDS.length];
     private static final Source[] MIX = new Source[BANDS.length];
     private static final HashMap<BlockPos, Transition> RECEIPTS = new HashMap<>();
+    private record Signal(String name, Vec3 position, Vec3 siteOrigin, int priority, double distance, boolean first) {
+        boolean precedes(Signal other) {
+            return other == null || priority > other.priority || (priority == other.priority && distance < other.distance);
+        }
+    }
     private static ClientLevel current;
+    private static long nextSignal, nextWarning;
+    private static FirstSolution score;
+    private static final boolean TRACE = Boolean.getBoolean("gt_shanhai.chaos.traceAudio");
+
+    /** Optional QA evidence from an actual attached sound channel, not just an event requested by the mixer. */
+    @SubscribeEvent
+    public static void traceSource(net.minecraftforge.client.event.sound.SoundEvent.SoundSourceEvent event) {
+        if (!TRACE) return;
+        var id = event.getSound().getLocation();
+        if (id.getNamespace().equals(GTDishanhaiMod.MOD_ID) && id.getPath().startsWith("chaos_orbital.")) {
+            GTDishanhaiMod.LOGGER.info("[CHAOS-AUDIO] source={} playing={}", id, event.getChannel().playing());
+        }
+    }
+
+    private static void stopScore(Minecraft game) {
+        if (score != null) game.getSoundManager().stop(score);
+        score = null;
+    }
 
     private OrbitalAudio() {}
 
@@ -77,6 +103,7 @@ public final class OrbitalAudio {
         float gain = OrbitalClientConfig.spatialAudio();
         var sites = OrbitalControllerBlockEntity.visibleIn(current);
         if (gain <= 0 || sites.isEmpty()) {
+            stopScore(game);
             RECEIPTS.clear();
             for (Layer layer : LAYERS) if (layer != null) layer.target = null;
             return;
@@ -85,29 +112,47 @@ public final class OrbitalAudio {
             java.util.Arrays.fill(MIX, null);
             long tick = current.getGameTime();
             Vec3 listener = game.player.getEyePosition();
+            Signal signal = null;
+            boolean scoreOwnerLive = false;
             var topology = OrbitalEffectTopology.get();
             for (var site : sites) {
                 Vec3 origin = Vec3.atCenterOf(site.origin());
                 if (listener.distanceToSqr(origin) > 210 * 210) continue;
+                if (score != null && score.siteOrigin.equals(origin))
+                    scoreOwnerLive = site.formed() && site.operational() && !site.state().equals("protected");
                 boolean mechanical = OrbitalClientConfig.kinetic() && OrbitalClientConfig.quality() != OrbitalClientConfig.Quality.OFF
                         && site.certifiedBefore();
-                var before = RECEIPTS.put(site.origin(), new Transition(site.stateSince(), tick,
+                var before = RECEIPTS.put(site.origin(), new Transition(site.stateSince(), tick, site.completed(), site.workSampleTick(),
                         mechanical ? site : null));
                 if (mechanical) {
                     mixMechanics(game, site, origin, listener, tick, gain, before);
                 }
                 long age = tick - site.stateSince();
                 if (before != null && before.since() != site.stateSince() && age >= 0 && age < 21) {
-                    String signal = switch (site.state()) {
+                    String eventName = switch (site.state()) {
                         case "initializing" -> OrbitalClientConfig.startupMotion() ? "start" : "";
                         case "causal_sync", "expansion_sync" -> "sync";
                         case "fault", "protected", "local_offline" -> "warning";
                         default -> "";
                     };
                     Vec3 source = site.faultPos() == null ? origin : Vec3.atCenterOf(site.faultPos());
-                    if (!signal.isEmpty() && listener.distanceToSqr(source) < 80 * 80) {
-                        game.getSoundManager().play(new SimpleSoundInstance(cue(signal), SoundSource.BLOCKS,
-                                gain * .4f, .85f, SoundInstance.createUnseededRandom(), source.x, source.y, source.z));
+                    boolean warn = eventName.equals("warning");
+                    double distance = listener.distanceToSqr(source);
+                    if (!eventName.isEmpty() && distance < 80 * 80 && tick >= (warn ? nextWarning : nextSignal)) {
+                        var candidate = new Signal(eventName, source, origin, warn ? 3 : 1, distance, false);
+                        if (candidate.precedes(signal)) signal = candidate;
+                    }
+                }
+                // Only a witnessed settled sample, never a pre-existing counter on first observation.
+                if (before != null && site.hasRecentWork(tick) && OrbitalReceiptEdge.isSingleStep(
+                        before.completed(), site.completed(), tick - before.observed(), before.workSample(),
+                        site.workSampleTick(), tick, site.throughput()) && (before.completed() == 0 || tick >= nextSignal)) {
+                    var receiptSource = OrbitalReceiptEdge.closestStation(listener, origin, site.rift(), site.captureWorkingMask(), site.orientation());
+                    double distance = listener.distanceToSqr(receiptSource);
+                    if (distance < 48 * 48) {
+                        boolean first = before.completed() == 0;
+                        var candidate = new Signal("receipt", receiptSource, origin, first ? 2 : 0, distance, first);
+                        if (candidate.precedes(signal)) signal = candidate;
                     }
                 }
                 for (Band band : BANDS) {
@@ -125,7 +170,7 @@ public final class OrbitalAudio {
                     for (var anchor : topology.anchors(band.kind)) {
                         if (anchor.index() >= 0 && (mask & (1 << anchor.index())) == 0) continue;
                         if (band == Band.NODE && !anchor.powered()) continue;
-                        Vec3 position = origin.add(anchor.position());
+                        Vec3 position = origin.add(site.orientation().rotate(anchor.position()));
                         double distance = listener.distanceTo(position);
                         if (distance >= band.range) continue;
                         float falloff = (float) (1 - distance / band.range);
@@ -136,6 +181,24 @@ public final class OrbitalAudio {
                             MIX[index] = new Source(position, volume, band.pitch + activity * .08f);
                         }
                     }
+                }
+            }
+            if (score != null && (!scoreOwnerLive || (tick - score.started > 40 && !game.getSoundManager().isActive(score)))) stopScore(game);
+            if (signal != null) {
+                Vec3 source = signal.position();
+                if (signal.priority() == 3) {
+                    nextWarning = tick + 80;
+                    stopScore(game);
+                }
+                nextSignal = tick + (signal.name().equals("receipt") ? 100 : 10);
+                if (TRACE) GTDishanhaiMod.LOGGER.info("[CHAOS-AUDIO] event={} worldTick={} first={} origin={} station={}",
+                        signal.name(), tick, signal.first(), BlockPos.containing(signal.siteOrigin()), BlockPos.containing(source));
+                game.getSoundManager().play(new SimpleSoundInstance(cue(signal.name()), SoundSource.BLOCKS,
+                        gain * .4f, 1f, SoundInstance.createUnseededRandom(), source.x, source.y, source.z));
+                if (signal.first() && OrbitalClientConfig.firstSolutionMusic() && !GuixuMemorialScore.blocksBackground()
+                        && (score == null || !game.getSoundManager().isActive(score))) {
+                    score = new FirstSolution(current, signal.siteOrigin(), source, gain, tick);
+                    game.getSoundManager().play(score);
                 }
             }
             RECEIPTS.values().removeIf(value -> tick - value.observed() > 100);
@@ -155,7 +218,8 @@ public final class OrbitalAudio {
 
     private static void mixMechanics(Minecraft game, OrbitalControllerBlockEntity.VisualState site, Vec3 origin,
                                      Vec3 listener, long tick, float gain, Transition before) {
-        Vec3 local = listener.subtract(origin);
+        var orientation = site.orientation();
+        Vec3 local = orientation.inverse().rotate(listener.subtract(origin));
         for (int stage = site.rift() ? 5 : 4; stage <= 7; stage++) {
             var drive = site.drives().at(stage);
             var motion = drive.sample(tick);
@@ -166,29 +230,29 @@ public final class OrbitalAudio {
             var band = stage == 4 ? Band.GYRO : Band.ROTOR;
             Vec3 source = stage == 4 ? nearestAnchor("node", 8, site.nodeMask(), local)
                     : (site.ringMask() & (1 << (stage - 5))) == 0 ? null : OrbitalKineticRenderer.nearestRing(stage - 5, local);
-            mechanicalLayer(band, source, local, origin, gain,
+            mechanicalLayer(band, source, local, origin, orientation, gain,
                     (float) (stage == 4 ? motion.getInnerSpeed() : motion.getSpeed()));
             if (stage == 7) {
                 var panel = nearestAnchor("panel", 24, site.shellMask(), local);
                 float rate = (float) Math.abs(motion.getDeployment() - drive.sample(tick - 5).getDeployment());
-                mechanicalLayer(Band.PANEL, panel, local, origin, gain, Math.min(1, 21 * rate));
+                mechanicalLayer(Band.PANEL, panel, local, origin, orientation, gain, Math.min(1, 21 * rate));
                 if (prior != state && (state == OrbitalKinematics.State.UNLOCKING || state == OrbitalKinematics.State.LOCKED)) {
-                    playCue(game, state == OrbitalKinematics.State.LOCKED ? "lock" : "unlock", panel, local, origin, gain);
+                    playCue(game, state == OrbitalKinematics.State.LOCKED ? "lock" : "unlock", panel, local, origin, orientation, gain);
                 }
             }
             if (prior == state) continue;
-            if (stage > 4 && state == OrbitalKinematics.State.STARTING) playCue(game, "spin_up", source, local, origin, gain);
-            if (stage > 4 && state == OrbitalKinematics.State.BRAKING) playCue(game, "brake", source, local, origin, gain);
+            if (stage > 4 && state == OrbitalKinematics.State.STARTING) playCue(game, "spin_up", source, local, origin, orientation, gain);
+            if (stage > 4 && state == OrbitalKinematics.State.BRAKING) playCue(game, "brake", source, local, origin, orientation, gain);
             if (stage == 7 && prior == OrbitalKinematics.State.SYNCHRONIZING
                     && (state == OrbitalKinematics.State.RUNNING || state == OrbitalKinematics.State.HIGH_LOAD)) {
-                playCue(game, "exchange_sync", nearestAnchor("panel", 24, site.shellMask(), local), local, origin, gain);
+                playCue(game, "exchange_sync", nearestAnchor("panel", 24, site.shellMask(), local), local, origin, orientation, gain);
             }
         }
     }
 
-    private static void playCue(Minecraft game, String name, Vec3 source, Vec3 listener, Vec3 origin, float gain) {
+    private static void playCue(Minecraft game, String name, Vec3 source, Vec3 listener, Vec3 origin, OrbitalOrientation orientation, float gain) {
         if (source == null || source.distanceToSqr(listener) > 48 * 48) return;
-        Vec3 position = origin.add(source);
+        Vec3 position = origin.add(orientation.rotate(source));
         game.getSoundManager().play(new SimpleSoundInstance(cue("kinetic_" + name), SoundSource.BLOCKS,
                 .48f * gain, .89f, SoundInstance.createUnseededRandom(), position.x, position.y, position.z));
     }
@@ -205,14 +269,14 @@ public final class OrbitalAudio {
         return closest;
     }
 
-    private static void mechanicalLayer(Band band, Vec3 local, Vec3 listener, Vec3 origin, float gain, float speed) {
+    private static void mechanicalLayer(Band band, Vec3 local, Vec3 listener, Vec3 origin, OrbitalOrientation orientation, float gain, float speed) {
         if (speed <= .001f || local == null) return;
         double attenuation = 1 - listener.distanceTo(local) / band.range;
         if (attenuation <= 0) return;
         float volume = (float) (band.volume * gain * attenuation * attenuation * Math.min(1, speed));
         int index = band.ordinal();
         if (MIX[index] == null || MIX[index].volume() < volume) {
-            MIX[index] = new Source(origin.add(local), volume, band.pitch + .22f * speed);
+            MIX[index] = new Source(origin.add(orientation.rotate(local)), volume, band.pitch + .22f * speed);
         }
     }
 
@@ -230,7 +294,33 @@ public final class OrbitalAudio {
             LAYERS[i] = null;
         }
         RECEIPTS.clear();
+        if (score != null) sounds.stop(score);
+        score = null;
+        nextSignal = nextWarning = 0;
         current = null;
+    }
+
+    /** Non-looping; the MUSIC slider affects only the score, not machine feedback. */
+    private static final class FirstSolution extends AbstractTickableSoundInstance {
+        private final ClientLevel level;
+        private final Vec3 siteOrigin, listeningStation;
+        private final long started;
+        FirstSolution(ClientLevel level, Vec3 siteOrigin, Vec3 listeningStation, float gain, long started) {
+            super(cue("first_solution"), SoundSource.MUSIC, SoundInstance.createUnseededRandom());
+            this.level = level;
+            this.siteOrigin = siteOrigin;
+            this.listeningStation = listeningStation;
+            this.started = started;
+            relative = true;
+            attenuation = Attenuation.NONE;
+            volume = gain * .42f;
+        }
+        @Override public void tick() {
+            var game = Minecraft.getInstance();
+            if (game.level != level || game.player == null || !OrbitalClientConfig.firstSolutionMusic()
+                    || OrbitalClientConfig.spatialAudio() <= 0 || GuixuMemorialScore.blocksBackground()
+                    || game.player.getEyePosition().distanceToSqr(listeningStation) > 56 * 56) stop();
+        }
     }
 
     private static final class Layer extends AbstractTickableSoundInstance {

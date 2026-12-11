@@ -96,6 +96,7 @@ public final class OrbitalClientConfig {
     private static final ForgeConfigSpec.BooleanValue KINETIC, FIELDS, CORE_HOLOGRAM;
     private static final ForgeConfigSpec.DoubleValue CORE_HOLOGRAM_OPACITY;
     private static final double POCKET_REFRACTION_DEFAULT = .65, GALACTIC_LENS_DEFAULT = .38;
+    private static final ForgeConfigSpec.BooleanValue FIRST_SOLUTION_MUSIC;
     private static final ForgeConfigSpec.DoubleValue AUDIO, POCKET_REFRACTION, GALACTIC_LENS;
     private static final ForgeConfigSpec.BooleanValue DYNAMIC_RESOLUTION;
     private static final ForgeConfigSpec.DoubleValue MINIMUM_SCALE, MAXIMUM_SCALE;
@@ -118,6 +119,7 @@ public final class OrbitalClientConfig {
                 .defineInRange("coreHologramOpacity", .85, 0, 1);
         MECHANICAL_VIEW = builder.defineEnum("mechanicalView", MechanicalView.NORMAL);
         AUDIO = builder.defineInRange("spatialAudio", .65, 0, 1);
+        FIRST_SOLUTION_MUSIC = builder.comment("Play the original short score when a nearby site settles its first sample while you are present. Uses the Music volume; no catch-up on login.").define("firstSolutionMusic", true);
         builder.push("custom");
         GEOMETRY_LOD = builder.comment("Default mechanical mesh LOD and stellar detail. 0 is finest, 2 is coarsest.")
                 .defineInRange("geometryLod", 1, 0, 2);
@@ -244,5 +246,6 @@ public final class OrbitalClientConfig {
     public static boolean fields() { return !SPEC.isLoaded() || FIELDS.get(); }
     public static boolean coreHologram() { return !SPEC.isLoaded() || CORE_HOLOGRAM.get(); }
     public static double coreHologramOpacity() { return !SPEC.isLoaded() ? .85 : CORE_HOLOGRAM_OPACITY.get(); }
+    public static boolean firstSolutionMusic() { return !SPEC.isLoaded() || FIRST_SOLUTION_MUSIC.get(); }
     public static float spatialAudio() { return SPEC.isLoaded() ? AUDIO.get().floatValue() : .65f; }
 }

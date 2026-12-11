@@ -43,6 +43,9 @@ public final class OrbitalTerminalTopology {
         var layout = data == null ? null : OrbitalLayout.find(data.getString("layout"));
         return layout != null && layout.rift();
     }
+    public static boolean isLegacy(net.minecraft.nbt.CompoundTag data) {
+        return data != null && OrbitalLayout.LEGACY.preset.equals(data.getString("layout"));
+    }
     public static boolean isSealed(net.minecraft.nbt.CompoundTag data){
         return data != null && OrbitalLayout.SEALED.preset.equals(data.getString("layout"));
     }
@@ -50,6 +53,6 @@ public final class OrbitalTerminalTopology {
     public static BlockPos origin(BlockPos controller, net.minecraft.nbt.CompoundTag data){
         if (data != null && data.contains("origin", net.minecraft.nbt.Tag.TAG_LONG))
             return BlockPos.of(data.getLong("origin"));
-        return (isRift(data) ? OrbitalLayout.RIFT : OrbitalLayout.LEGACY).origin(controller);
+        return (isRift(data) ? OrbitalLayout.RIFT : OrbitalLayout.LEGACY).origin(controller, OrbitalOrientation.read(data));
     }
 }

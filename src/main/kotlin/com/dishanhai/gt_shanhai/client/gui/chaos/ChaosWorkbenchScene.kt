@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.client.gui.chaos
 import com.dishanhai.gt_shanhai.client.renderer.RenderTargetBindings
 import com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalTerminalStructure
 import com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalTerminalViewport
+import com.dishanhai.gt_shanhai.client.renderer.chaos.TerminalArchiveBlit
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
 import com.dishanhai.gt_shanhai.config.OrbitalClientConfig
@@ -19,6 +20,7 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
     private var seed: Long? = null
     private var observationArea: WorkbenchArea? = null
     private var sky = ChaosSkyPresentation.WAITING
+    private val route = ChaosSceneRoute()
     var dirty = true
 
     fun structureView(): OrbitalTerminalStructure = structure ?: OrbitalTerminalStructure(rift,sealedHall).also { structure = it }
@@ -30,7 +32,8 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
 
     fun draw(g: GuiGraphics, width: Int, height: Int, frame: WorkbenchArea, model: Boolean, observation: Boolean,
              live: TerminalTelemetry, now: Long, age: Long, seconds: Float, clientTick: Long, playerBound: Boolean,
-             low: Boolean, still: Boolean, highContrast: Boolean, mx: Int, my: Int) {
+             low: Boolean, still: Boolean, highContrast: Boolean, mx: Int, my: Int,
+             archiveStage: ChaosArchiveChoreography.Frame? = null) {
         if (width <= 0 || height <= 0) return
         val enabled = OrbitalClientConfig.quality() != OrbitalClientConfig.Quality.OFF
         val fresh = live.valid(now)
@@ -47,7 +50,9 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
             seed = requested
             dirty = true
         }
-        if (!observation || requested == null || observationArea != frame) hideObservation()
+        val observing = enabled && observation && requested != null
+        if (route.changed(enabled && model, observing, frame)) dirty = true
+        if (!observing || observationArea != frame) hideObservation()
         glass.appearance(mx / width.toFloat(), my / height.toFloat(), !still && !highContrast && mx in 0 until width && my in 0 until height,
             highContrast, now)
         // Only the already captured viewport and sky are sampled; no secondary blur target.
@@ -60,11 +65,17 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
             if (enabled && frame.width > 10 && frame.height > 10) {
                 if (model) {
                     val viewport = universe ?: archive ?: OrbitalTerminalViewport().also { archive = it }
-                    viewport.drawArchive(g, frame.x, frame.y, frame.width, frame.height, structureView(),
-                        seconds, power, matter, mask, low, still)
+                    val raster=archiveStage?.raster ?: frame
+                    val placement=archiveStage?.let { frame ->
+                        val clip=frame.clip
+                        TerminalArchiveBlit.Placement(frame.x,frame.y,frame.width,frame.height,
+                            clip.x.toFloat(),clip.y.toFloat(),clip.right.toFloat(),clip.bottom.toFloat())
+                    }
+                    viewport.drawArchive(g,raster.x,raster.y,raster.width,raster.height,structureView(),
+                        seconds,power,matter,mask,low,still,placement)
                 } else if (observation && requested != null) {
                     universe?.let {
-                        it.draw(g, frame.x, frame.y, frame.width, frame.height, seconds, power, matter, mask, low, still)
+                        it.drawStable(g,frame.x,frame.y,frame.width,frame.height,width,height,seconds,power,matter,mask,low,still)
                         observationArea = frame.takeIf { _ -> it.isCurrentObservation() }
                     }
                 }
@@ -72,6 +83,9 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
         }
         dirty = false
     }
+
+    /** Used by the moving composite; do not invalidate/reallocate the archive render texture. */
+    fun recompose() { dirty=true }
 
     fun invalidate() {
         dirty = true

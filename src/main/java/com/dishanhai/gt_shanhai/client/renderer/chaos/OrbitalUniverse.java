@@ -173,6 +173,7 @@ final class OrbitalUniverse implements AutoCloseable {
 
     static Vec3 terminalCenter(){return PocketBounds.MODEL.position();}
     static boolean terminalShadersReady(){return pocketShader!=null&&primordialShader!=null;}
+    boolean terminalLoadFailed(){return pending!=null&&pending.isCompletedExceptionally();}
     int terminalTargetCount() {return terminalGalaxies.size()+(celestials==null?0:celestials.stars.size());}
     OrbitalTerminalViewport.Target terminalTarget(int index,float time){
         if(index==-1 && primordial!=null)return new OrbitalTerminalViewport.Target("primordial",0,0,0,primordial.radius());
