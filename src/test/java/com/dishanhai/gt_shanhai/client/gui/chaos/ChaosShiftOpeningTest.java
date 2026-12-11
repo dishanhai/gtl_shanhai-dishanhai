@@ -13,15 +13,23 @@ class ChaosShiftOpeningTest {
         assertTrue(one.dismiss());
         assertFalse(one.dismiss());
         assertNull(one.elapsed(800,false));
-        assertFalse(new ChaosShiftOpening(connection).getShowing());
+        var quick = new ChaosShiftOpening(connection);
+        assertEquals(0L, quick.elapsed(900,false));
+        assertEquals(.5f, quick.chrome(ChaosShiftOpening.QUICK / 2), .0001f);
+        assertEquals(319L, quick.elapsed(1219,false));
+        assertNull(quick.elapsed(1220,false));
         assertTrue(new ChaosShiftOpening(new Object()).getShowing());
     }
 
-    @Test void reducedMotionOrFaultStopsImmediatelyAndExplicitReplayHasAFiniteLifetime() {
+    @Test void reducedMotionStopsImmediatelyAndExplicitReplayHasAFiniteLifetime() {
         var intro = new ChaosShiftOpening(new Object());
         assertNull(intro.elapsed(990,true));
         intro.replay(1100);
         assertEquals(100L,intro.elapsed(1200,false));
+        assertTrue(intro.getCeremonial());
+        assertEquals(0f,intro.chrome(4299));
+        assertTrue(intro.chrome(4900) > 0 && intro.chrome(4900) < 1);
+        assertEquals(1f,intro.chrome(ChaosShiftOpening.DURATION));
         assertNull(intro.elapsed(1100+ChaosShiftOpening.DURATION,false));
         assertFalse(intro.getShowing());
     }
