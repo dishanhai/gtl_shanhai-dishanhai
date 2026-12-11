@@ -172,7 +172,7 @@ class OrbitalTerminalLifecycleGlTest {
         var filter = OrbitalTerminalStructure.class.getDeclaredField("uploadedFilter");
         filter.setAccessible(true);
         try (var screen = new OrbitalTerminalStructure(false, CompletableFuture.completedFuture(surface),
-                CompletableFuture.completedFuture(ByteBuffer.allocateDirect(all.length * 64)),queue::addLast)) {
+                CompletableFuture.completedFuture(OrbitalTerminalStructure.packArchive(surface)),queue::addLast)) {
             screen.prepareGeometry();
             assertTrue(screen.ready());
             screen.isolate("alpha",1);

@@ -129,14 +129,19 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
     }
     private void drawFrame(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,
                            boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX,RenderTargetBindings bindings){
-        if(archiveMode!=(structure!=null)){archiveMode=structure!=null;archiveCore=false;invalidate();}
+        boolean modeChanged=archiveMode!=(structure!=null);
+        if(modeChanged){archiveMode=structure!=null;archiveCore=false;invalidate();}
         var window=Minecraft.getInstance().getWindow();
         glGetIntegerv(GL_VIEWPORT,parentViewport);
+        int maxEdge=low?420:840;
         double density=TerminalViewport.rasterDensity(w,h,window.getGuiScaledWidth(),window.getGuiScaledHeight(),
-                parentViewport[2],parentViewport[3],low?420:840);
+                parentViewport[2],parentViewport[3],maxEdge);
+        // A little oversampling at small/medium sizes, with the existing maximum target allocation.
+        if(archiveMode&&!low)density=Math.min(maxEdge/(double)Math.max(w,h),density*1.25);
         int px=Math.max(1,(int)Math.round(w*density)), py=Math.max(1,(int)Math.round(h*density));
         long now=System.nanoTime();
-        if(target==null || target.width!=px || target.height!=py || now-lastNanos>(low?100_000_000:33_333_333)){
+        boolean resize=target==null||target.width!=px||target.height!=py;
+        if(resize||modeChanged||now-lastNanos>(low?100_000_000:33_333_333)){
             double clearDepth=glGetDouble(GL_DEPTH_CLEAR_VALUE);
             var oldProj=new Matrix4f(RenderSystem.getProjectionMatrix());var sorting=RenderSystem.getVertexSorting();
             var shader=RenderSystem.getShader();int tex=RenderSystem.getShaderTexture(0);
@@ -149,10 +154,11 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
             try(var timing=StarLifterProfile.begin(structure==null?"Chaos.Terminal.Observation":"Chaos.Terminal.ArchiveTarget",true)){
                 if(scissor)RenderSystem.disableScissor();
                 if(target==null)target=new TextureTarget(px,py,true,Minecraft.ON_OSX);
-                else if(target.width!=px||target.height!=py) {
+                else if(resize) {
                     bindings.retiring(target);
                     target.resize(px,py,Minecraft.ON_OSX);
                 }
+                if(resize||modeChanged)target.setFilterMode(archiveMode?GL_LINEAR:GL_NEAREST);
                 RenderSystem.depthMask(true);
                 target.setClearColor(0,0,0,0);
                 target.clear(Minecraft.ON_OSX);
@@ -217,7 +223,11 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
         boolean wasBlend=glIsEnabled(GL_BLEND);
         int src=glGetInteger(GL_BLEND_SRC_RGB),dst=glGetInteger(GL_BLEND_DST_RGB),srcA=glGetInteger(GL_BLEND_SRC_ALPHA),dstA=glGetInteger(GL_BLEND_DST_ALPHA);
         try{
-            if(structure!=null){RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();}
+            if(structure!=null){
+                RenderSystem.enableBlend();
+                // Transparent black + opaque geometry become premultiplied coverage when filtered.
+                RenderSystem.blendFuncSeparate(GL_ONE,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA);
+            }
             RenderSystem.setShader(GameRenderer::getPositionTexShader);RenderSystem.setShaderTexture(0,target.getColorTextureId());
             var m=g.pose().last().pose();var b=Tesselator.getInstance().getBuilder();
             b.begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX);
