@@ -199,6 +199,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private var routeInk = 1f
     private var fullscreenTransition = false
     private var frameTime = 0L
+    private val frameEvidence=if(TRACE && java.lang.Boolean.getBoolean("gt_shanhai.terminal.traceFrames"))
+        ChaosFrameEvidence() else null
+    private var toolInk=0f
+    private var modalInk=0f
     private var detailsBox: WorkbenchArea? = null
     private var exitingInspectorClip: WorkbenchArea? = null
     private var partList = WorkbenchArea(0,0,0,0)
@@ -993,6 +997,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             if (measured != layout || showTools) rebuild(measured = measured)
         }
         presentedKeys.clear()
+        toolInk=0f; modalInk=0f
         pointerX=mouseX; pointerY=mouseY; tooltip=null; scrollMax=0
         partList=WorkbenchArea(0,0,0,0)
         partTargets=emptyList()
@@ -1074,9 +1079,30 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     else if(ceremonial)opening.draw(g,font,letters,width,height,layout.header,sample,r,linkLabel(now),handoff)
                 }
                 g.flush()
+                frameEvidence?.let { evidence ->
+                    val t=openingTime ?: openingTail?.sample
+                    val mode=when{
+                        openingTail!=null -> "skip"
+                        openingTime==null -> "workbench"
+                        opening.ceremonial -> "full"
+                        else -> "quick"
+                    }
+                    val layers=t?.let { opening.layers(it,openingTail?.full ?: opening.ceremonial,openingTail?.progress ?: 0f) }
+                    val ink=layers?.let { "${it.identity},${it.navigation},${it.content},${it.commands}" } ?: "1,1,1,1"
+                    val camera=if(modelPage)scene.structure?.cameraState() else if(page==Page.UNIVERSE)scene.universe?.cameraState() else null
+                    fun rectangle(a:WorkbenchArea?)=a?.let{"${it.x},${it.y},${it.width},${it.height}"} ?: "-"
+                    val actions=presentedKeys.entries.joinToString(";") { it.key+":"+rectangle(it.value) }
+                    val focus=keys.entries.firstOrNull { it.value===focused }?.key ?: "-"
+                    evidence.append(listOf(System.nanoTime(),now,page.id,transition.destination ?: "-",full,reduced,routeInk,
+                        mode,t ?: -1,ink,drawerProgress,toolInk,modalInk,rectangle(viewport),camera ?: "-",live.sampled,
+                        live.sequence,capture.generation,presentedEpoch,focus,rectangle(native),actions).joinToString("\t"))
+                }
             }
         }
     }
+
+    /** QA can drain once per client tick. A positive discard count explicitly invalidates whole-interval coverage. */
+    fun workbenchDrainFrames():String=frameEvidence?.drain() ?: ""
 
     private fun drawWorkbenchChrome(g: GuiGraphics, mouseX: Int, mouseY: Int, dt: Float, now: Long,
                                     r: ChaosWorkbenchReadings, drawIdentity: Boolean) {
@@ -1101,6 +1127,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         toolDock?.let { panel(g, it, .12f) }
         val popup=popupMotion.frame(currentPopup,now,reduced)
         val modal=confirmationMotion.frame(currentModal,now,reduced)
+        toolInk=popup?.alpha ?: 0f; modalInk=modal?.alpha ?: 0f
         outgoingModalBox=modal?.takeIf { !it.interactive && it.alpha>.025f }?.content?.box
         val popupWidgets=currentPopup?.widgets.orEmpty()
         // The real underlying toolbar stays visible during confirmation, but cannot receive input or hover.

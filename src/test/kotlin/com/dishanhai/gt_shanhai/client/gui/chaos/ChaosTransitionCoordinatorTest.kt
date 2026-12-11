@@ -66,6 +66,16 @@ class ChaosTransitionCoordinatorTest {
         }
     }
 
+    @Test fun traceEvidenceIsBoundedOrderedAndDisclosesLoss() {
+        val trace=ChaosFrameEvidence(2)
+        trace.append("a");trace.append("b");trace.append("c")
+        val batch=trace.drain().lines()
+        assertEquals("# discardedBeforeDrain=1",batch.first())
+        assertEquals("2\tb",batch[2]);assertEquals("3\tc",batch[3])
+        assertEquals("# discardedBeforeDrain=0",trace.drain().lineSequence().first())
+        trace.append("d");assertEquals("4\td",trace.drain().lines()[2])
+    }
+
     @Test fun drawerCanReverseAtThreePointsWithoutPositionOrVelocityReset() {
         for (time in longArrayOf(65,130,195)) {
             val t=ChaosTransitionCoordinator.Track(0f)
