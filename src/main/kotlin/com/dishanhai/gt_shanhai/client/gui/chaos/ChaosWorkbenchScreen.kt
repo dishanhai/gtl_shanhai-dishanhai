@@ -9,6 +9,7 @@ import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass.Material
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalComputation
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology.Part
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalGlyphs
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalSounds
@@ -52,7 +53,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val keys = linkedMapOf<String, Key>()
     private val marker = Vector4f()
     private val openedAt = Util.getMillis()
-    private val origin = OrbitalTerminalTopology.origin(session.host(), session.changes())
+    private val orientation get() = OrbitalOrientation.read(live.data)
+    private val entrance get() = chaosText("structure.eastPlan",
+        chaosText("direction." + orientation.rotation().rotate(net.minecraft.core.Direction.EAST).getName()))
+    private val origin get() = OrbitalTerminalTopology.origin(session.host(), live.data)
     private val scrolls = IntArray(Page.entries.size)
     private val details = BooleanArray(Page.entries.size)
     private val cameras = arrayOfNulls<com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalTerminalStructure.View>(Page.entries.size)
@@ -651,7 +655,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if(available.isNotEmpty()) selectPart(available[((selected?.let(available::indexOf) ?: -1)+1)%available.size])
     }
     private fun faultPart(r: ChaosWorkbenchReadings): Part? =
-        ChaosStructureEvidence.anchorAt(parts,origin,r.fault)
+        ChaosStructureEvidence.anchorAt(parts,origin,r.fault,orientation)
     private fun focusFault(part: Part) {
         filters[Page.ORBIT.ordinal]=0; layer=0; map=false; corePlan=false; isolate=false; returnToOverview=false
         val index=parts.indexOf(part)
@@ -1122,7 +1126,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         coreSpots=targets
         fun description(id: String) = when (id) {
             "host" -> chaosText("structure.hostPlan")
-            "east" -> chaosText("structure.eastPlan")
+            "east" -> entrance
             else -> chaosText(if(id.startsWith("C")) "structure.plannedBay" else "structure.reserveBay",id)
         }
         val pointed=targets.entries.firstOrNull { it.value.contains(pointerX.toDouble(),pointerY.toDouble()) }?.key
@@ -1331,7 +1335,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     chaosText("modelRadius",target.radius().toString()),chaosText("ops.visualScope"))
             }
             Page.CLUSTER,Page.ORBIT -> if (page==Page.ORBIT && corePlan) listOf(chaosText("structure.archivePlan"),
-                chaosText("structure.planLegend"),chaosText("structure.eastPlan"))
+                chaosText("structure.planLegend"),entrance)
                 else selected?.let { partFacts(it,r) } ?: listOf(
                     chaosText("structure.assembly",layoutName(),r.formationText()),
                     chaosText("noParts"),
@@ -1382,7 +1386,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun partFacts(p: Part,r: ChaosWorkbenchReadings) = listOf(
         partTitle(p),r.status(p,origin),chaosText(if (rift && p.group()=="node") "riftNodes" else "role.${p.group()}")) +
-        facts("position" to Component.literal(origin.offset(p.offset()).toShortString()),
+        facts("position" to Component.literal(orientation.world(origin,p.offset()).toShortString()),
             "module" to Component.literal(p.module()),"structure.anchorId" to Component.literal(p.id())) +
         (if (p.matrices()>0) facts("structure.designMatrices" to Component.literal(p.matrices().toString())) else emptyList()) +
         chaosText("ops.layoutSource")

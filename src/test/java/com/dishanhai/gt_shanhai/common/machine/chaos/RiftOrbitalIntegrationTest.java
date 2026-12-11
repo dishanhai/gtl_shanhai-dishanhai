@@ -116,10 +116,12 @@ final class RiftOrbitalIntegrationTest {
     }
 
     @Test
-    void allHorizontalFacingsPreserveLegacyPolicyAndRiftRequiresTheNorthInteractionFace() {
+    void allHorizontalFacingsPreserveLegacyPolicyAndRiftFollowsTheController() {
         for (Direction d : Direction.Plane.HORIZONTAL) {
             assertTrue(OrbitalStructureScan.validFacing(OrbitalLayout.LEGACY,d));
-            assertEquals(d==Direction.NORTH,OrbitalStructureScan.validFacing(OrbitalLayout.RIFT,d),d.toString());
+            assertTrue(OrbitalStructureScan.validFacing(OrbitalLayout.RIFT,d),d.toString());
+            assertSame(OrbitalOrientation.NORTH, OrbitalLayout.LEGACY.orientation(d));
+            assertSame(d, OrbitalLayout.RIFT.orientation(d).front());
         }
     }
 

@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.chaos;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 
 enum OrbitalLayout {
@@ -45,8 +46,10 @@ enum OrbitalLayout {
                 && hasPart.test(controller.south(), "chaos_data_bus") ? LEGACY : DEFAULT;
     }
 
+    OrbitalOrientation orientation(Direction front) { return rift() ? OrbitalOrientation.from(front) : OrbitalOrientation.NORTH; }
     boolean rift() { return this != LEGACY; }
     OrbitalTopology topology() { return OrbitalTopology.blueprint(this); }
     BlockPos controller() { return topology().anchors.get("controller").offset(); }
-    BlockPos origin(BlockPos at) { return at.subtract(controller()); }
+    BlockPos origin(BlockPos at) { return origin(at, OrbitalOrientation.NORTH); }
+    BlockPos origin(BlockPos at, OrbitalOrientation orientation) { return at.subtract(orientation.rotate(controller())); }
 }

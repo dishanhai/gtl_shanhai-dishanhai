@@ -34,7 +34,8 @@ final class OrbitalStructureScan extends MultiblockState {
     final OrbitalLayout layout;
     private final OrbitalControllerPattern pattern;
     private final ChaosStructure structure;
-    private final BlockPos origin;
+    final BlockPos origin;
+    final OrbitalOrientation orientation;
     private final Map<ChunkPos, WeakReference<LevelChunk>> chunks = new HashMap<>();
     private final LongLinkedOpenHashSet dirty = new LongLinkedOpenHashSet();
     private final Long2ObjectOpenHashMap<IMultiPart> parts = new Long2ObjectOpenHashMap<>();
@@ -42,11 +43,16 @@ final class OrbitalStructureScan extends MultiblockState {
     private BlockPos waiting;
 
     OrbitalStructureScan(ServerLevel level, OrbitalControllerMachine machine, OrbitalLayout layout) {
+        this(level, machine, layout, ChaosConstruction.archiveOrientation(level, machine.getPos(), layout));
+    }
+
+    OrbitalStructureScan(ServerLevel level, OrbitalControllerMachine machine, OrbitalLayout layout, OrbitalOrientation orientation) {
         super(level, machine.getPos());
         this.layout = layout;
         pattern = OrbitalControllerPattern.forLayout(machine.getDefinition(), layout);
         structure = ChaosConstruction.orbitalStructure(layout);
-        origin = layout.origin(controllerPos);
+        this.orientation = orientation;
+        origin = layout.origin(controllerPos, orientation);
         lastController = machine;
         clean();
         IN_FLIGHT.computeIfAbsent(level, unused -> new HashSet<>()).add(this);
@@ -72,6 +78,10 @@ final class OrbitalStructureScan extends MultiblockState {
 
     Result advance(ServerLevel level, int budget) {
         cellsRead = 0;
+        if (level.hasChunkAt(controllerPos) && !facingStillMatches(level.getBlockState(controllerPos))) {
+            match(controllerPos);
+            return Result.FAILED;
+        }
         if (waiting != null && !level.hasChunkAt(waiting)) return Result.WAITING;
         waiting = null;
         // A chunk reloaded during a multi-tick scan is a different snapshot, even if no edit hook ran.
@@ -94,7 +104,7 @@ final class OrbitalStructureScan extends MultiblockState {
             if (revisit && dirty.isEmpty()) return Result.PASSED;
             var section = revisit ? null : structure.sections.get(group);
             var position = revisit ? BlockPos.of(dirty.firstLong())
-                    : ChaosStructure.position(origin, section, section.entries()[cell]);
+                    : ChaosStructure.position(origin, section, section.entries()[cell], orientation);
             var chunkPos = new ChunkPos(position);
             if (!chunks.containsKey(chunkPos)) {
                 var chunk = level.getChunkSource().getChunkNow(chunkPos.x, chunkPos.z);
@@ -121,28 +131,29 @@ final class OrbitalStructureScan extends MultiblockState {
     }
 
     static boolean validFacing(OrbitalLayout layout, Direction front) {
-        return layout == OrbitalLayout.LEGACY || front == Direction.NORTH;
+        return layout == OrbitalLayout.LEGACY || (front != null && front.getAxis().isHorizontal());
     }
 
-    private boolean validFacing(BlockState state) {
-        return validFacing(layout, state.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING).orElse(null));
+    private boolean facingStillMatches(BlockState state) {
+        return layout == OrbitalLayout.LEGACY
+                || state.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING).orElse(null) == orientation.front();
     }
 
     boolean requirementPresent(ServerLevel level) {
         if (getPos().equals(controllerPos)) return getController() == lastController
-                && validFacing(level.getBlockState(controllerPos));
-        return OrbitalControllerPattern.matchesBlock(predicate, level.getBlockState(getPos()));
+                && facingStillMatches(level.getBlockState(controllerPos));
+        return OrbitalControllerPattern.matchesBlock(predicate, level.getBlockState(getPos()), orientation);
     }
 
     private boolean match(BlockPos position) {
-        var expected = pattern.constraintAt(origin, position);
+        var expected = pattern.constraintAt(orientation.local(origin, position));
         if (!update(position, expected)) return false;
         // This fixed archive has no pooled predicates; each explicit cell still uses its native predicate.
-        if (position.equals(controllerPos) && !validFacing(getBlockState())) {
-            setError(new PatternStringError("gt_shanhai.chaos.orbital.rift_north"));
+        if (position.equals(controllerPos) && !facingStillMatches(getBlockState())) {
+            setError(new PatternStringError("gt_shanhai.chaos.orbital.facing_changed"));
             return false;
         }
-        if (!expected.test(this)) {
+        if (!OrbitalControllerPattern.matchesAt(this, expected, orientation)) {
             if (error == null || error.getClass() == com.gregtechceu.gtceu.api.pattern.error.PatternError.class) {
                 setError(OrbitalControllerPattern.archiveError());
             }
@@ -204,7 +215,7 @@ final class OrbitalStructureScan extends MultiblockState {
             var controller = getController();
             var current = level.getBlockState(position);
             if (controller instanceof OrbitalControllerMachine machine && controller == lastController
-                    && !validFacing(current)) {
+                    && !facingStillMatches(current)) {
                 match(position); // retain the facing-specific error as the reason for invalidation
                 machine.onStructureInvalid();
                 saved.removeMapping(this);

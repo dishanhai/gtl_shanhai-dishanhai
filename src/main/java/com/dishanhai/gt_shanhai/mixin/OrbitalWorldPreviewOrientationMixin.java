@@ -34,7 +34,7 @@ public abstract class OrbitalWorldPreviewOrientationMixin {
     }, at = @At(value = "INVOKE",
             target = "Lcom/gregtechceu/gtceu/api/machine/multiblock/MultiblockControllerMachine;getFrontFacing()Lnet/minecraft/core/Direction;"))
     private static Direction gtShanhai$worldFront(MultiblockControllerMachine controller) {
-        return controller instanceof OrbitalControllerMachine ? Direction.NORTH : controller.getFrontFacing();
+        return controller instanceof OrbitalControllerMachine orbital ? orbital.archiveOrientation().front() : controller.getFrontFacing();
     }
 
     @Redirect(method = {

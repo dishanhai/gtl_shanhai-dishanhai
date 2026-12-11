@@ -13,6 +13,7 @@ import com.gregtechceu.gtceu.api.pattern.MultiblockShapeInfo;
 import com.gregtechceu.gtceu.api.pattern.MultiblockState;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldSavedData;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -68,13 +69,30 @@ public final class OrbitalControllerMachine extends MultiblockControllerMachine 
         return ChaosConstruction.recognizeUnregisteredLayout(level, getPos());
     }
 
+    public OrbitalOrientation archiveOrientation() {
+        // A placed controller identifies its local basis. Legacy geometry was always world-aligned.
+        var level = getLevel();
+        if (level instanceof ServerLevel server && server.getServer().isSameThread())
+            return ChaosConstruction.archiveOrientation(server, getPos(), currentLayout());
+        return currentLayout().orientation(getFrontFacing());
+    }
+
+    @Override
+    public void setFrontFacing(Direction facing) {
+        if (getLevel() instanceof ServerLevel level && level.getServer().isSameThread()) {
+            if (!ChaosConstruction.canChangeFacing(level, getPos(), facing)) return;
+            if (facing != getFrontFacing()) stopAutomaticScan(level);
+        }
+        super.setFrontFacing(facing);
+    }
+
     @Override
     public BlockPattern getPattern() {
         return OrbitalControllerPattern.forLayout(getDefinition(), currentLayout());
     }
 
     public List<MultiblockShapeInfo> worldPreviewShapes() {
-        return OrbitalControllerPattern.previews(getDefinition(), currentLayout());
+        return OrbitalControllerPattern.worldPreviews(getDefinition(), currentLayout(), archiveOrientation());
     }
 
     @Override
@@ -148,14 +166,16 @@ public final class OrbitalControllerMachine extends MultiblockControllerMachine 
 
     boolean advanceAutomaticScan(ServerLevel level, int budget) {
         var layout = ChaosConstruction.orbitalLayout(level, getPos());
-        if (automaticScan != null && automaticScan.layout != layout) stopAutomaticScan(level);
+        var orientation = ChaosConstruction.archiveOrientation(level, getPos(), layout);
+        if (automaticScan != null && (automaticScan.layout != layout || automaticScan.orientation != orientation))
+            stopAutomaticScan(level);
         if (automaticScan == null) {
-            if (matchState != null && matchState.layout == layout && matchState.error != null && matchState.error != MultiblockState.UNLOAD_ERROR
+            if (matchState != null && matchState.layout == layout && matchState.orientation == orientation && matchState.error != null && matchState.error != MultiblockState.UNLOAD_ERROR
                     && matchState.getPos() != null && level.hasChunkAt(matchState.getPos())
                     && !matchState.requirementPresent(level)) {
                 return false;
             }
-            automaticScan = new OrbitalStructureScan(level, this, layout);
+            automaticScan = new OrbitalStructureScan(level, this, layout, orientation);
         }
         var scan = automaticScan;
         var result = advanceScan(level, scan, budget);
@@ -202,7 +222,7 @@ public final class OrbitalControllerMachine extends MultiblockControllerMachine 
     public void onStructureFormed() {
         super.onStructureFormed();
         if (getLevel() instanceof ServerLevel level) {
-            ChaosConstruction.onOrbitalFormed(level, getPos(), matchState == null ? ChaosConstruction.orbitalLayout(level, getPos()) : matchState.layout);
+            if (matchState != null) ChaosConstruction.onOrbitalFormed(level, getPos(), matchState.layout, matchState.orientation);
         }
     }
 

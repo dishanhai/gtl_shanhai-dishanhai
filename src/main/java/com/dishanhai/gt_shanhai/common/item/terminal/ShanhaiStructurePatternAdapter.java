@@ -28,8 +28,8 @@ public final class ShanhaiStructurePatternAdapter {
     public static List<Slot> map(IMultiController controller, int repeatCount, boolean mirrored) {
         PatternShape shape = readShape(controller.getPattern());
         BlockPos center = controller.self().getPos();
-        // The orbital GT pattern checks the archive in world coordinates.
-        boolean fixedOrientation = controller instanceof OrbitalControllerMachine;
+        // Chaos coordinates use its resolved archive orientation, never the terminal mirror/pitch switches.
+        var orbital = controller instanceof OrbitalControllerMachine machine ? machine.archiveOrientation() : null;
         Direction facing = controller.self().getFrontFacing();
         Direction upwards = controller.self().getUpwardsFacing();
         List<Slot> slots = new ArrayList<>();
@@ -46,7 +46,7 @@ public final class ShanhaiStructurePatternAdapter {
                     for (int column = 0; column < shape.blockMatches()[aisle][row].length; column++, x++) {
                         TraceabilityPredicate predicate = shape.blockMatches()[aisle][row][column];
                         if (predicate == null || predicate.isAny()) continue;
-                        BlockPos pos = fixedOrientation ? center.offset(x, y, z)
+                        BlockPos pos = orbital != null ? orbital.world(center, x, y, z)
                                 : center.offset(setActualRelativeOffset(
                                         x, y, z, facing, upwards, mirrored, shape.structureDir()));
                         slots.add(new Slot(pos, z, predicate));

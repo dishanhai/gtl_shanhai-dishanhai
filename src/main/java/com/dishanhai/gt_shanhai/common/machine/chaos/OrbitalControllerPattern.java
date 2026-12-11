@@ -31,14 +31,19 @@ import java.util.function.Supplier;
 
 public final class OrbitalControllerPattern extends BlockPattern {
     private final Supplier<MultiblockShapeInfo> preview;
+    private final Map<OrbitalOrientation, MultiblockShapeInfo> worldPreviews = new EnumMap<>(OrbitalOrientation.class);
+    private final java.util.function.Function<OrbitalOrientation, MultiblockShapeInfo> worldPreview;
     private final TraceabilityPredicate[][][] constraints;
+    private final OrbitalLayout layout;
 
     private OrbitalControllerPattern(TraceabilityPredicate[][][] cells, int[][] repetitions, int[] center,
-                                     Supplier<MultiblockShapeInfo> preview) {
+                                     java.util.function.Function<OrbitalOrientation, MultiblockShapeInfo> worldPreview, OrbitalLayout layout) {
         super(cells, new RelativeDirection[]{RelativeDirection.RIGHT, RelativeDirection.UP, RelativeDirection.BACK},
                 repetitions, center);
-        this.preview = Suppliers.memoize(preview::get);
+        this.preview = Suppliers.memoize(() -> worldPreview.apply(OrbitalOrientation.NORTH));
+        this.worldPreview = worldPreview;
         constraints = cells;
+        this.layout = layout;
     }
 
     static BlockPattern create(MultiblockMachineDefinition definition) {
@@ -91,7 +96,7 @@ public final class OrbitalControllerPattern extends BlockPattern {
             int z = controller.getZ() + radius;
             return new OrbitalControllerPattern(cells, repetitions,
                     new int[]{controller.getX() + radius, controller.getY() + height, z, z, z},
-                    () -> buildPreview(structure, blocks, controller, definition));
+                    orientation -> buildPreview(structure, blocks, controller, definition, orientation), layout);
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException failure) {
             throw new IllegalStateException("Cannot resolve the orbital GTBSS pattern", failure);
         }
@@ -101,21 +106,28 @@ public final class OrbitalControllerPattern extends BlockPattern {
         private final BlockStateParser.BlockResult expected;
 
         private ArchivePredicate(BlockStateParser.BlockResult expected, BlockInfo block) {
-            super(state -> ChaosConstruction.matches(state.getBlockState(), expected), () -> new BlockInfo[]{block});
+            super(state -> ChaosConstruction.matches(state.getBlockState(), expected,
+                    state.getController() instanceof OrbitalControllerMachine machine
+                            ? machine.archiveOrientation() : OrbitalOrientation.NORTH), () -> new BlockInfo[]{block});
             this.expected = expected;
         }
     }
 
-    public static boolean matchesBlock(TraceabilityPredicate predicate, BlockState state) {
+    public static boolean matchesBlock(TraceabilityPredicate predicate, BlockState state, OrbitalOrientation orientation) {
         return predicate instanceof ArchivePredicate archive
-                ? ChaosConstruction.matches(state, archive.expected) : state.isAir();
+                ? ChaosConstruction.matches(state, archive.expected, orientation) : state.isAir();
     }
 
-    TraceabilityPredicate constraintAt(BlockPos origin, BlockPos position) {
+    static boolean matchesAt(MultiblockState state, TraceabilityPredicate predicate, OrbitalOrientation orientation) {
+        return predicate instanceof ArchivePredicate
+                ? matchesBlock(predicate, state.getBlockState(), orientation) : predicate.test(state);
+    }
+
+    TraceabilityPredicate constraintAt(BlockPos position) {
         int radius = constraints.length / 2;
-        return constraints[position.getZ() - origin.getZ() + radius]
-                [position.getY() - origin.getY() + ChaosConstruction.ORBITAL_HEIGHT]
-                [position.getX() - origin.getX() + radius];
+        return constraints[position.getZ() + radius]
+                [position.getY() + ChaosConstruction.ORBITAL_HEIGHT]
+                [position.getX() + radius];
     }
 
     static List<MultiblockShapeInfo> previews(MultiblockMachineDefinition definition) {
@@ -126,11 +138,29 @@ public final class OrbitalControllerPattern extends BlockPattern {
         return List.of(forLayout(definition, layout).preview.get());
     }
 
+    static List<MultiblockShapeInfo> worldPreviews(MultiblockMachineDefinition definition, OrbitalLayout layout,
+                                                       OrbitalOrientation orientation) {
+        var pattern = forLayout(definition, layout);
+        if (orientation == OrbitalOrientation.NORTH) return List.of(pattern.preview.get());
+        synchronized (pattern.worldPreviews) {
+            return List.of(pattern.worldPreviews.computeIfAbsent(orientation, pattern.worldPreview));
+        }
+    }
+
     private static MultiblockShapeInfo buildPreview(ChaosStructure structure, BlockInfo[] palette,
-                                                    BlockPos controller, MultiblockMachineDefinition definition) {
+                                                    BlockPos controller, MultiblockMachineDefinition definition, OrbitalOrientation orientation) {
         int radius = structure.radius;
         int height = ChaosConstruction.ORBITAL_HEIGHT;
         int width = radius * 2 + 1;
+        // GT rotates the coordinates and machine states itself. Ordinary palette states need the same rotation here.
+        if (orientation != OrbitalOrientation.NORTH) {
+            palette = palette.clone();
+            for (int i=1; i<palette.length; i++) {
+                var state = palette[i].getBlockState();
+                if (!(state.getBlock() instanceof com.gregtechceu.gtceu.api.block.MetaMachineBlock))
+                    palette[i] = new BlockInfo(state.rotate(orientation.rotation()));
+            }
+        }
         var blocks = new BlockInfo[width][height * 2 + 1][];
         var empty = new BlockInfo[0];
         for (var slice : blocks) Arrays.fill(slice, empty);
@@ -162,7 +192,8 @@ public final class OrbitalControllerPattern extends BlockPattern {
         if (!savePredicate && state.getWorld() instanceof ServerLevel
                 && state.getController() instanceof OrbitalControllerMachine machine
                 && state == machine.getMultiblockState()) return machine.checkPattern();
-        boolean matched = super.checkPatternAt(state, center, Direction.NORTH, Direction.NORTH, false, savePredicate);
+        var orientation = layout.orientation(front);
+        boolean matched = super.checkPatternAt(state, center, orientation.front(), Direction.NORTH, false, savePredicate);
         if (!matched && state.error != null && state.error.getClass() == PatternError.class) {
             state.setError(archiveError());
         }

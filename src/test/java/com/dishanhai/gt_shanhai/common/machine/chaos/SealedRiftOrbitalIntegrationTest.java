@@ -64,7 +64,7 @@ final class SealedRiftOrbitalIntegrationTest {
             assertEquals(layout!=OrbitalLayout.LEGACY,receipt.rift());
             assertEquals(layout==OrbitalLayout.SEALED,receipt.sealedHall());
             for(var facing:Direction.Plane.HORIZONTAL)
-                assertEquals(layout==OrbitalLayout.LEGACY||facing==Direction.NORTH,OrbitalStructureScan.validFacing(layout,facing));
+                assertTrue(OrbitalStructureScan.validFacing(layout,facing));
         }
     }
 

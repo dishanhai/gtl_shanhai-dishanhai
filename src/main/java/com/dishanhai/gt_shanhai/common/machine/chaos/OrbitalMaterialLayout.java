@@ -52,7 +52,12 @@ public final class OrbitalMaterialLayout {
     }
 
     public static boolean contains(BlockPos origin, BlockPos pos, Device device, boolean rift) {
-        int x = pos.getX() - origin.getX(), y = pos.getY() - origin.getY(), z = pos.getZ() - origin.getZ();
+        return contains(origin,pos,device,rift,OrbitalOrientation.NORTH);
+    }
+
+    public static boolean contains(BlockPos origin, BlockPos pos, Device device, boolean rift, OrbitalOrientation orientation) {
+        var local = orientation.local(origin, pos);
+        int x = local.getX(), y = local.getY(), z = local.getZ();
         if (Math.abs(x) > 128 || Math.abs(y) > 112 || Math.abs(z) > 128) return false;
         byte[] cells = (rift ? RiftIndex.CELLS : Index.CELLS).get(SectionPos.asLong(x >> 4, y >> 4, z >> 4));
         return cells != null && cells[(y & 15) << 8 | (z & 15) << 4 | (x & 15)] == device.ordinal() + 1;
@@ -63,17 +68,21 @@ public final class OrbitalMaterialLayout {
     }
 
     public static void forEachSection(BlockPos origin, boolean rift, LongConsumer action) {
+        forEachSection(origin,rift,OrbitalOrientation.NORTH,action);
+    }
+
+    public static void forEachSection(BlockPos origin, boolean rift, OrbitalOrientation orientation, LongConsumer action) {
         var sections = new LongOpenHashSet();
         for (var entry : (rift ? RiftIndex.CELLS : Index.CELLS).long2ObjectEntrySet()) {
             long key = entry.getLongKey();
-            int x = origin.getX() + SectionPos.sectionToBlockCoord(SectionPos.x(key));
-            int y = origin.getY() + SectionPos.sectionToBlockCoord(SectionPos.y(key));
-            int z = origin.getZ() + SectionPos.sectionToBlockCoord(SectionPos.z(key));
+            int x = SectionPos.sectionToBlockCoord(SectionPos.x(key));
+            int y = SectionPos.sectionToBlockCoord(SectionPos.y(key));
+            int z = SectionPos.sectionToBlockCoord(SectionPos.z(key));
             byte[] cells = entry.getValue();
             for (int i = 0; i < cells.length; i++) {
                 if (cells[i] != 0) {
-                    sections.add(SectionPos.asLong((x + (i & 15)) >> 4, (y + (i >> 8)) >> 4,
-                            (z + ((i >> 4) & 15)) >> 4));
+                    var world = orientation.world(origin, x + (i & 15), y + (i >> 8), z + ((i >> 4) & 15));
+                    sections.add(SectionPos.asLong(world));
                 }
             }
         }
