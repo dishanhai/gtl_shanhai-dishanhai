@@ -42,6 +42,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -246,8 +247,10 @@ public final class ChaosConstruction {
     static OrbitalOrientation archiveOrientation(ServerLevel level, BlockPos controller, OrbitalLayout layout) {
         var site = orbitalSites(level).findController(controller);
         if (site != null) return site.orientation;
-        var machine = orbitalController(level, controller);
-        return layout.orientation(machine == null ? null : machine.getFrontFacing());
+        // Reading the block entity here re-enters onLoad during LevelChunk registration.
+        return layout.orientation(level.hasChunkAt(controller)
+                ? level.getBlockState(controller).getOptionalValue(BlockStateProperties.HORIZONTAL_FACING).orElse(null)
+                : null);
     }
 
     static boolean canChangeFacing(ServerLevel level, BlockPos controller, Direction front) {
