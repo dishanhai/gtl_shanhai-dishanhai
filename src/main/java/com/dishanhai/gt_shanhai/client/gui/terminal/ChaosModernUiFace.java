@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.gui.terminal;
 
+import java.awt.Font;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Array;
@@ -18,7 +19,7 @@ public final class ChaosModernUiFace {
     private static volatile boolean engineObserved;
     private static final java.util.concurrent.atomic.AtomicBoolean hookReported = new java.util.concurrent.atomic.AtomicBoolean();
 
-    record Binding(String family, Object collection, Object[] faces) {
+    record Binding(String family, Object collection, Object[] faces, String source) {
         boolean owns(Object face) {
             if (face != null) for (Object match : faces) if (face == match) return true;
             return false;
@@ -52,9 +53,9 @@ public final class ChaosModernUiFace {
 
         String stage = "system-font-collection";
         try {
-            var candidate = candidate(owner, face.getFamily(Locale.ROOT));
+            var candidate = candidate(owner, face);
             if (candidate == null) {
-                ChaosSystemFace.traceModernFallback("exact-family-not-in-engine-registry");
+                ChaosSystemFace.traceModernFallback("exact-family-not-in-engine");
                 return;
             }
 
@@ -79,7 +80,7 @@ public final class ChaosModernUiFace {
                 return;
             }
             binding = candidate;
-            ChaosSystemFace.traceModernBound(candidate.family());
+            ChaosSystemFace.traceModernBound(candidate.family(), candidate.source());
         } catch (Throwable unavailable) {
             var exception = unchecked(unavailable);
             // Report the stage and exception kind, never message/stack/path/player data.
@@ -111,13 +112,19 @@ public final class ChaosModernUiFace {
         }
     }
 
-    static Binding candidate(MethodHandles.Lookup owner, String name) throws Throwable {
+    static Binding candidate(MethodHandles.Lookup owner, Font localFace) throws Throwable {
         var loader = owner.lookupClass().getClassLoader();
         Class<?> familyType = Class.forName(FONT_API + "FontFamily", false, loader);
+        String name = localFace.getFamily(Locale.ROOT);
         var getFamily = owner.findStatic(familyType, "getSystemFontWithAlias", MethodType.methodType(familyType, String.class));
         Object family = getFamily.invoke(name);
         var familyName = owner.findVirtual(familyType, "getFamilyName", MethodType.methodType(String.class, Locale.class));
-        if (family == null || !name.equalsIgnoreCase((String)familyName.invoke(family, Locale.ROOT))) return null;
+        String source = "engine-system-registry";
+        if (family == null || !name.equalsIgnoreCase((String)familyName.invoke(family, Locale.ROOT))) {
+            family = wrapExactSystemFamily(owner, familyType, localFace);
+            source = "java2d-exact";
+        }
+        if (!name.equalsIgnoreCase((String)familyName.invoke(family, Locale.ROOT))) return null;
 
         Object families = Array.newInstance(familyType, 1);
         Array.set(families, 0, family);
@@ -128,7 +135,16 @@ public final class ChaosModernUiFace {
         Class<?> fontType = Class.forName(FONT_API + "Font", false, loader);
         var pick = owner.findVirtual(familyType, "getClosestMatch", MethodType.methodType(fontType, int.class));
         for (int i = 0; i < styles.length; i++) styles[i] = pick.invoke(family, i);
-        return new Binding(name, collection, styles);
+        return new Binding(name, collection, styles, source);
+    }
+
+    // ModernUI's internal non-registering AWT constructor builds the four OutlineFont matches.
+    // The lookup here originates inside the same ModernUI module; no add-opens, font path,
+    // file I/O, resource-pack copy, font-family substitution, or global registry edit.
+    static Object wrapExactSystemFamily(MethodHandles.Lookup owner, Class<?> familyType, Font localFace) throws Throwable {
+        return MethodHandles.privateLookupIn(familyType, owner)
+                .findConstructor(familyType, MethodType.methodType(void.class, Font.class, boolean.class))
+                .invoke(localFace, false);
     }
 
     static boolean beginDraw() {

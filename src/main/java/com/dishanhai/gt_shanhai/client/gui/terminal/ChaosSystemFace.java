@@ -48,11 +48,11 @@ public final class ChaosSystemFace {
             org.apache.logging.log4j.LogManager.getLogger("gt_shanhai").info(
                 "[CHAOS-FONT] stage=atlas-glyph-returned family={} renderer=modernui scope=chaos", family);
     }
-    static void traceModernBound(String family) {
+    static void traceModernBound(String family, String source) {
         if (TRACE) {
             uploadReported.set(false);
             org.apache.logging.log4j.LogManager.getLogger("gt_shanhai").info(
-                "[CHAOS-FONT] stage=alias-readback-confirmed family={} renderer=modernui scope=chaos", family);
+                "[CHAOS-FONT] stage=alias-readback-confirmed family={} renderer=modernui scope=chaos source={}", family, source);
         }
     }
     static void traceModernFallback(String reason) {

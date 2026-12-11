@@ -39,7 +39,7 @@ class ChaosSystemFaceTest {
     }
     @Test void proofMatchesNativeFaceIdentityAndKeepsTheVanillaPathSeparable() {
         var selected = new String("font");
-        var binding = new ChaosModernUiFace.Binding("family", new Object(), new Object[]{selected});
+        var binding = new ChaosModernUiFace.Binding("family", new Object(), new Object[]{selected}, "test");
         assertTrue(binding.owns(selected));
         assertFalse(binding.owns(new String("font")));
         assertFalse(binding.owns(null));
