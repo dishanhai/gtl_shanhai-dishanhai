@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.chaos;
 
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.config.OrbitalClientConfig;
 import com.dishanhai.gt_shanhai.client.renderer.RenderTargetBindings;
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport;
@@ -10,13 +11,35 @@ import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RegisterShadersEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraft.world.phys.Vec3;
 import org.joml.*;
+import java.io.IOException;
 import java.lang.Math;
 import static org.lwjgl.opengl.GL33C.*;
 
 /** Independent GUI color/depth target; shaders and the underlying pocket pass stay owned by the world renderer. */
+@Mod.EventBusSubscriber(modid=GTDishanhaiMod.MOD_ID,value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.MOD)
 public final class OrbitalTerminalViewport implements AutoCloseable {
+    private static ShaderInstance archivePresent;
+
+    @SubscribeEvent
+    public static void registerArchivePresent(RegisterShadersEvent event){
+        archivePresent=null;
+        try{
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                    new ResourceLocation(GTDishanhaiMod.MOD_ID,"chaos_archive_present"),
+                    DefaultVertexFormat.POSITION_TEX),shader->archivePresent=shader);
+        }catch(IOException failure){
+            GTDishanhaiMod.LOGGER.warn("Chaos archive present shader is unavailable",failure);
+        }
+    }
+
     private TextureTarget target;
     private final int[] parentViewport = new int[4];
     private final OrbitalTerminalTargets staging=new OrbitalTerminalTargets();
@@ -223,22 +246,37 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
             }
         }
         var shader=RenderSystem.getShader();int tex=RenderSystem.getShaderTexture(0);
+        boolean archive=structure!=null;
         boolean wasBlend=glIsEnabled(GL_BLEND);
         int src=glGetInteger(GL_BLEND_SRC_RGB),dst=glGetInteger(GL_BLEND_DST_RGB),srcA=glGetInteger(GL_BLEND_SRC_ALPHA),dstA=glGetInteger(GL_BLEND_DST_ALPHA);
+        int equation=archive?glGetInteger(GL_BLEND_EQUATION_RGB):0;
+        int equationA=archive?glGetInteger(GL_BLEND_EQUATION_ALPHA):0;
+        int sampler=archive?glGetIntegeri(GL_SAMPLER_BINDING,0):0;
         try{
-            if(structure!=null){
+            if(archive){
                 RenderSystem.enableBlend();
-                // Transparent black + opaque geometry become premultiplied coverage when filtered.
+                // The shader declares these same factors: its cached BlendMode must never
+                // override our premultiplied blit with vanilla position_tex SRC_ALPHA.
+                RenderSystem.blendEquation(GL_FUNC_ADD);
                 RenderSystem.blendFuncSeparate(GL_ONE,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA);
+                glBindSampler(0,0);
             }
-            RenderSystem.setShader(GameRenderer::getPositionTexShader);RenderSystem.setShaderTexture(0,target.getColorTextureId());
+            RenderSystem.setShader(()->archive&&archivePresent!=null?archivePresent:GameRenderer.getPositionTexShader());
+            RenderSystem.setShaderTexture(0,target.getColorTextureId());
             var m=g.pose().last().pose();var b=Tesselator.getInstance().getBuilder();
             b.begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX);
             b.vertex(m,x,y+h,0).uv(0,0).endVertex();b.vertex(m,x+w,y+h,0).uv(1,0).endVertex();
             b.vertex(m,x+w,y,0).uv(1,1).endVertex();b.vertex(m,x,y,0).uv(0,1).endVertex();
             BufferUploader.drawWithShader(b.end());
-        }finally{if(structure!=null){RenderSystem.blendFuncSeparate(src,dst,srcA,dstA);if(!wasBlend)RenderSystem.disableBlend();}
-            RenderSystem.setShader(()->shader);RenderSystem.setShaderTexture(0,tex);}
+        }finally{
+            if(archive){
+                glBindSampler(0,sampler);
+                glBlendEquationSeparate(equation,equationA);
+                RenderSystem.blendFuncSeparate(src,dst,srcA,dstA);
+                if(!wasBlend)RenderSystem.disableBlend();
+            }
+            RenderSystem.setShader(()->shader);RenderSystem.setShaderTexture(0,tex);
+        }
     }
     @Override public void close() {
         try (var bindings = new RenderTargetBindings()) {

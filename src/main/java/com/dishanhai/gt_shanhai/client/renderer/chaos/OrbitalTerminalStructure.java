@@ -188,6 +188,9 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     private void drawTextured(VertexBuffer visible){
         int texture=RenderSystem.getShaderTexture(0);
         int previous=glGetIntegeri(GL_SAMPLER_BINDING,0);
+        float[] shaderColor=RenderSystem.getShaderColor();
+        float red=shaderColor[0],green=shaderColor[1],blue=shaderColor[2],alpha=shaderColor[3];
+        RenderSystem.setShaderColor(1,1,1,1);
         RenderSystem.setShaderTexture(0,archiveTexture);
         try{
             glBindSampler(0,0); // Sample the preview texture's own mip chain, not a bound world override.
@@ -196,6 +199,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         }finally{
             VertexBuffer.unbind();
             glBindSampler(0,previous);
+            RenderSystem.setShaderColor(red,green,blue,alpha);
             RenderSystem.setShaderTexture(0,texture);
         }
     }
