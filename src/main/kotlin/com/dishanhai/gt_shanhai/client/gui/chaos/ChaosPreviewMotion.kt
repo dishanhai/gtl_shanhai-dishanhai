@@ -2,7 +2,6 @@ package com.dishanhai.gt_shanhai.client.gui.chaos
 
 import com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalTerminalStructure.View
 import kotlin.math.PI
-import kotlin.math.abs
 
 /** A single camera move from the last drawn pose. No motion is driven by telemetry. */
 internal class ChaosPreviewMotion {
@@ -49,14 +48,6 @@ internal class ChaosPreviewMotion {
 
         fun intro(target: View) = View(target.yaw()-.24f,target.pitch()+.12f,target.zoom()*.76f,
             target.selected(),target.cx(),target.cy(),target.cz(),target.cx(),target.cy(),target.cz())
-
-        fun route(from: View, oldHeight: Int, height: Int): View {
-            if (height < 1 || oldHeight < 1) return from
-            val scale=(oldHeight.toFloat()/height).coerceIn(.83f,1.12f)
-            if (abs(scale-1f)<.025f) return from
-            return View(from.yaw(),from.pitch(),(from.zoom()*scale).coerceIn(.48f,3.1f),
-                from.selected(),from.cx(),from.cy(),from.cz(),from.cx(),from.cy(),from.cz())
-        }
 
         fun pulse(now: Long, started: Long, reduced: Boolean): Float {
             if (reduced || started<0) return 0f

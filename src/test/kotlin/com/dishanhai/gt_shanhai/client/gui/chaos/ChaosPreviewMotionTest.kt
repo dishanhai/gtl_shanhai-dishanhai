@@ -53,16 +53,14 @@ class ChaosPreviewMotionTest {
         assertEquals(0f,ChaosPreviewMotion.pulse(510L,200L,false))
     }
 
-    @Test fun routingAdjustsViewportScaleAndKeepsSavedPoseAndSelection() {
+    @Test fun routeKeepsSavedPoseAndSelection() {
         val m=ChaosPreviewMotion()
-        val from=ChaosPreviewMotion.route(reset,294,354)
-        assertTrue(from.zoom() in .83f.. .84f)
+        val from=reset
         val target=View(-.22f,.54f,1.25f,7,8f,9f,10f,8f,9f,10f)
         val first=m.begin(from,target,Kind.ROUTE,20L,false)
         assertEquals(from.zoom(),first.zoom())
         assertEquals(7,first.selected())
         assertEquals(target,m.sample(370L,false))
-        assertEquals(reset,ChaosPreviewMotion.route(reset,122,122))
     }
 }
 

@@ -7,6 +7,10 @@ import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
 import com.dishanhai.gt_shanhai.config.OrbitalClientConfig
 import net.minecraft.client.gui.GuiGraphics
+import org.lwjgl.opengl.GL11.*
+import org.lwjgl.system.MemoryStack
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /** Workbench scene adapter; all optical rendering and archive picking remain in the production renderers. */
 internal class ChaosWorkbenchScene(private val rift: Boolean = false, private val sealedHall: Boolean = false) : AutoCloseable {
@@ -30,7 +34,8 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
 
     fun draw(g: GuiGraphics, width: Int, height: Int, frame: WorkbenchArea, model: Boolean, observation: Boolean,
              live: TerminalTelemetry, now: Long, age: Long, seconds: Float, clientTick: Long, playerBound: Boolean,
-             low: Boolean, still: Boolean, highContrast: Boolean, mx: Int, my: Int) {
+             low: Boolean, still: Boolean, highContrast: Boolean, mx: Int, my: Int,
+             archiveStage: ChaosArchiveChoreography.Frame? = null) {
         if (width <= 0 || height <= 0) return
         val enabled = OrbitalClientConfig.quality() != OrbitalClientConfig.Quality.OFF
         val fresh = live.valid(now)
@@ -60,8 +65,12 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
             if (enabled && frame.width > 10 && frame.height > 10) {
                 if (model) {
                     val viewport = universe ?: archive ?: OrbitalTerminalViewport().also { archive = it }
-                    viewport.drawArchive(g, frame.x, frame.y, frame.width, frame.height, structureView(),
-                        seconds, power, matter, mask, low, still)
+                    val raster=archiveStage?.raster ?: frame
+                    val draw={
+                        viewport.drawArchive(g,raster.x,raster.y,raster.width,raster.height,structureView(),
+                            seconds,power,matter,mask,low,still)
+                    }
+                    if(archiveStage==null) draw() else placeArchive(g,width,height,archiveStage,draw)
                 } else if (observation && requested != null) {
                     universe?.let {
                         it.draw(g, frame.x, frame.y, frame.width, frame.height, seconds, power, matter, mask, low, still)
@@ -72,6 +81,48 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
         }
         dirty = false
     }
+
+    /** Camera-independent composition. The model pixels and projected selection share this transform. */
+    private fun placeArchive(g: GuiGraphics,width: Int,height: Int,frame: ChaosArchiveChoreography.Frame,
+                             draw: () -> Unit) {
+        MemoryStack.stackPush().use { stack ->
+            val vp=stack.mallocInt(4)
+            glGetIntegerv(GL_VIEWPORT,vp)
+            val clipped=glIsEnabled(GL_SCISSOR_TEST)
+            val previous=if(clipped) stack.mallocInt(4).also { glGetIntegerv(GL_SCISSOR_BOX,it) } else null
+            val a=frame.clip
+            val sx=vp[2].toDouble()/width
+            val sy=vp[3].toDouble()/height
+            fun px(x: Int)=vp[0]+floor(x*sx).toInt()
+            fun py(y: Int)=vp[1]+floor((height-y)*sy).toInt()
+            var x=px(a.x)
+            var y=py(a.bottom)
+            var right=vp[0]+ceil(a.right*sx).toInt()
+            var top=vp[1]+ceil((height-a.y)*sy).toInt()
+            if(previous!=null) {
+                x=maxOf(x,previous[0]);y=maxOf(y,previous[1])
+                right=minOf(right,previous[0]+previous[2]);top=minOf(top,previous[1]+previous[3])
+            }
+            if(right<=x || top<=y) return
+            g.flush()
+            glEnable(GL_SCISSOR_TEST)
+            glScissor(x,y,right-x,top-y)
+            g.pose().pushPose()
+            try {
+                g.pose().translate(frame.x-frame.raster.x*frame.scale,frame.y-frame.raster.y*frame.scale,0f)
+                g.pose().scale(frame.scale,frame.scale,1f)
+                draw()
+                g.flush()
+            } finally {
+                g.pose().popPose()
+                if(previous!=null) glScissor(previous[0],previous[1],previous[2],previous[3])
+                else glDisable(GL_SCISSOR_TEST)
+            }
+        }
+    }
+
+    /** Used by the moving composite; do not invalidate/reallocate the archive render texture. */
+    fun recompose() { dirty=true }
 
     fun invalidate() {
         dirty = true
