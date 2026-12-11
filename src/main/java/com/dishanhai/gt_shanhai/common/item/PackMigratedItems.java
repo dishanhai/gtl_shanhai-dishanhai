@@ -4,6 +4,8 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -18,9 +20,10 @@ import java.util.function.Predicate;
 
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class PackMigratedItems {
-    record Entry(String path, Rarity rarity, int count, String... tooltip) {
+    record Entry(String path, Rarity rarity, int count, String styledName, String[] tooltip) {
+        Entry(String path, Rarity rarity, int count, String... tooltip) { this(path, rarity, count, null, tooltip); }
         Entry(String path, String... tooltip) { this(path, Rarity.COMMON, 64, tooltip); }
-        Item create() { return new MigratedItem(new Item.Properties().rarity(rarity).stacksTo(count)); }
+        Item create() { return new MigratedItem(new Item.Properties().rarity(rarity).stacksTo(count), styledName); }
         ResourceLocation id() { return ResourceLocation.fromNamespaceAndPath("dishanhai", path); }
     }
 
@@ -75,14 +78,27 @@ public final class PackMigratedItems {
         new Entry("gravitational_lens", Rarity.COMMON, 64,
                 "{ultimateRainbow}扭曲时空的透镜，引力波天线发射器的核心组件",
                 "{white_blue}将引力聚焦为毁灭性的扭曲力场，撕裂空间本身",
-                "{golden}——倒悬于大地之上的审判之钉的\"眼睛\"——")
+                "{golden}——倒悬于大地之上的审判之钉的\"眼睛\"——"),
+        new Entry("taixu_dust", Rarity.COMMON, 64, "&$body_silver-太虚尘埃", new String[]{"{bodySilver}虚空风化后的碎屑，触感冰凉。投入熔炼炉可替代任意基础燃料{/}"}),
+        new Entry("taixu_crystal_core", Rarity.COMMON, 64, "&$electric-太虚晶核", new String[]{"{bodySilver}太虚尘埃在高压下结晶而成，内部偶尔闪过不属于当前维度的光。{/}", "{bodySilver}用于合成太虚熔炼炉的升级部件。{/}"}),
+        new Entry("taixu_liquid_droplet", Rarity.COMMON, 64, "&$water-太虚液滴", new String[]{"{bodySilver}从虚空中冷凝出的流体，流动无声。{/}", "{bodySilver}可作为真空零点能发生器的增效燃料。{/}"})
     };
 
     private PackMigratedItems() {}
 
     /** Distinguishes native entries from legacy or custom items in the creative tab. */
     private static final class MigratedItem extends Item {
-        MigratedItem(Properties props) { super(props); }
+        private final String styledName;
+        MigratedItem(Properties props, String styledName) {
+            super(props);
+            this.styledName = styledName;
+        }
+
+        @Override
+        public Component getName(ItemStack stack) {
+            // Preserve the legacy KubeJS name syntax consumed by the FCS font hooks.
+            return styledName == null ? super.getName(stack) : Component.literal(styledName);
+        }
     }
 
     @SubscribeEvent
@@ -93,7 +109,7 @@ public final class PackMigratedItems {
             unclaimed(id -> (kube && Legacy.declares(id)) || ForgeRegistries.ITEMS.containsKey(id))
                     .forEach(entry -> {
                         helper.register(entry.id(), entry.create());
-                        if (FMLEnvironment.dist == Dist.CLIENT) Client.registerTooltip(entry.id(), entry.tooltip());
+                        if (FMLEnvironment.dist == Dist.CLIENT) Client.registerTooltip(entry);
                     });
         });
     }
@@ -103,8 +119,13 @@ public final class PackMigratedItems {
     }
 
     private static final class Client {
-        static void registerTooltip(ResourceLocation id, String[] lines) {
-            com.dishanhai.gt_shanhai.api.DShanhaiItemTooltipAPI.register(id.toString(), lines);
+        static void registerTooltip(Entry entry) {
+            String id = entry.id().toString();
+            if (entry.styledName() != null) {
+                com.dishanhai.gt_shanhai.api.TooltipEffectAPI.register(id, entry.tooltip());
+            } else {
+                com.dishanhai.gt_shanhai.api.DShanhaiItemTooltipAPI.register(id, entry.tooltip());
+            }
         }
     }
 

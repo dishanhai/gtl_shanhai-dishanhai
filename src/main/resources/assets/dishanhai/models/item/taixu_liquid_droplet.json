@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "dishanhai_item:item/taixu_liquid_droplet"
+  }
+}

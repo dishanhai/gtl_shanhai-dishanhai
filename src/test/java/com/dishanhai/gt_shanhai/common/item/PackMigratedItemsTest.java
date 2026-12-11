@@ -15,7 +15,7 @@ class PackMigratedItemsTest {
     private static final List<String> IDS = List.of("copper_coin", "cupronickel_coin", "silver_coin",
             "gold_coin", "platinum_coin", "osmium_coin", "naquadah_coin", "neutronium_coin",
             "gravitational_medium", "gravitational_antenna", "gravitational_vibration_string", "artificial_neutron_star",
-            "strong_interaction_droplet", "gravitational_lens");
+            "strong_interaction_droplet", "gravitational_lens", "taixu_dust", "taixu_crystal_core", "taixu_liquid_droplet");
     private static final Map<String, Rarity> RARITIES = Map.of(
             "gravitational_medium", Rarity.EPIC, "gravitational_antenna", Rarity.RARE,
             "gravitational_vibration_string", Rarity.RARE, "artificial_neutron_star", Rarity.EPIC,
@@ -51,8 +51,8 @@ class PackMigratedItemsTest {
             assertFalse(names.get("item.dishanhai." + path).getAsString().isBlank());
             assertEquals(RARITIES.getOrDefault(path, Rarity.COMMON), entry.rarity());
             assertEquals(path.equals("strong_interaction_droplet") ? 16 : 64, entry.count());
-            assertEquals(path.endsWith("_coin") || path.equals("gravitational_lens") ? 3 : 2, entry.tooltip().length);
-            if (!path.endsWith("_coin")) assertTrue(Files.isRegularFile(assets.resolve(texture + ".mcmeta")));
+            assertEquals(path.endsWith("_coin") || path.equals("gravitational_lens") ? 3 : path.equals("taixu_dust") ? 1 : 2, entry.tooltip().length);
+            if (!path.endsWith("_coin") && !path.startsWith("taixu_")) assertTrue(Files.isRegularFile(assets.resolve(texture + ".mcmeta")));
         }
     }
 }
