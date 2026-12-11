@@ -70,7 +70,7 @@ public final class ChaosSystemFace {
         var out = Component.empty();
         source.visit((original, span) -> {
             Style base = strong ? original.withBold(true) : original;
-            if (!original.getFont().equals(Style.DEFAULT_FONT)) {
+            if (original.isObfuscated() || !original.getFont().equals(Style.DEFAULT_FONT)) {
                 out.append(Component.literal(span).setStyle(original));
                 return Optional.empty();
             }

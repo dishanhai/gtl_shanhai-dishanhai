@@ -110,6 +110,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private var layer = 0
     private var isolate = false
     private var map = false
+    private var certificateNode=ChaosEngineeringResearch.Node.FIRST
     private var chapter = 0
     private val chapters = 4 + ChaosFieldManual.COUNT
     private val chapterScroll = IntArray(chapters)
@@ -466,7 +467,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun buttonsState(now: Long): String {
         val r = ChaosWorkbenchReadings(live, now)
         val canPin = page == Page.ARCHIVE && chapter == chapters-1 && trial.canCapture(live,now)
-        return "$canPin/${r.canInspect}/${r.fault}/$copiedFault/${allowed(now)}/${live.data.getBoolean("enabled")}/${commands.armed()}/${commands.receiptKey()}/$preview/${observationView(now) != null}"
+        val certification=if(page==Page.ARCHIVE && chapter==4+ChaosFieldManual.RESEARCH)
+            ChaosEngineeringResearch.proof(live.data,r.controllerCurrent) else null
+        return "$certification/$canPin/${r.canInspect}/${r.fault}/$copiedFault/${allowed(now)}/${live.data.getBoolean("enabled")}/${commands.armed()}/${commands.receiptKey()}/$preview/${observationView(now) != null}"
     }
 
     private fun accepted(p: OrbitalTerminalPacket) {
@@ -587,7 +590,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             !active && id=="machine" -> chaosText(if(commands.pending()) "control.waiting" else "spatial.conditionsAction")
             else -> label
         }
-        widget.setTooltip(Tooltip.create(hint))
+        widget.setTooltip(Tooltip.create(letters.selectedFace(hint,Role.BODY)))
         keys[id] = addRenderableWidget(widget)
     }
 
@@ -832,7 +835,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             item("material",if(flat) "materialFlat" else "materialGlass","render") { flat=!flat; rebuild("tools") },
             item("cadence","cadence","clock") { cadence=TerminalTelemetry.nextInterval(cadence); rebuild("tools") }
                 .copy(label=chaosText("cadence",cadence)),
-            item("motion",if(reduced) "motionOff" else "motionOn","status_orbit") { reducedOverride=!reduced; scene.invalidate(); rebuild("tools") })
+            item("motion",if(reduced) "motionOff" else "motionOn","status_orbit") { reducedOverride=!reduced; scene.invalidate(); rebuild("tools") }) +
+            if(chapter==4+ChaosFieldManual.RESEARCH && proofDiagram(readingPlane().body).isEmpty()) {
+                val proof=ChaosEngineeringResearch.proof(live.data,live.controllerCurrent(Util.getMillis()))
+                ChaosEngineeringResearch.Node.entries.map { node ->
+                    Item("cert.${node.id}",node.label(proof),"diagnostic",true) { inspectCertificate(node) }
+                }
+            } else emptyList()
         else -> emptyList()
     }
 
@@ -1158,7 +1167,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
         presentedEpoch=capture.generation
         if(!opening.showing && !commands.armed() && native?.contains(mouseX.toDouble(),mouseY.toDouble())!=true)
-            tooltip?.let { g.renderTooltip(font,it,mouseX,mouseY) }
+            tooltip?.let { g.renderTooltip(font,letters.selectedFace(it,Role.BODY),mouseX,mouseY) }
     }
 
     private fun layerInk(color:Int):Int {
@@ -1567,7 +1576,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private data class PartRow(val group: String, val part: Part? = null)
     private data class PartMeasureKey(val source: List<Part>, val sequence: Long, val current: Boolean,
         val controllerCurrent: Boolean, val fault: net.minecraft.core.BlockPos?, val width: Int, val compact: Boolean,
-        val language: net.minecraft.locale.Language)
+        val language: net.minecraft.locale.Language,val fontGeneration:Long)
     private data class PartMeasure(val ySize: Int, val name: List<net.minecraft.util.FormattedCharSequence>,
         val status: List<net.minecraft.util.FormattedCharSequence>)
     private fun partCatalogue(parts: List<Part>): List<PartRow> = buildList {
@@ -1606,7 +1615,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val compact=w<316
         val detailWidth=if(compact) partList.width-16 else partList.width*41/100
         val idWidth=if(compact) detailWidth else partList.width-detailWidth-22
-        val key=PartMeasureKey(available,live.sequence,r.current,r.controllerCurrent,r.fault,w,compact,net.minecraft.locale.Language.getInstance())
+        val key=PartMeasureKey(available,live.sequence,r.current,r.controllerCurrent,r.fault,w,compact,net.minecraft.locale.Language.getInstance(),letters.metricsGeneration())
         if(partMeasureKey!=key) {
             partMeasureKey=key
             val archiveOrigin=origin
@@ -2020,7 +2029,38 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if(!layout.labels || a.width<408 || a.height<118 || full) return null
         return WorkbenchArea(a.x,a.y,minOf(138,(a.width-268).coerceAtLeast(0)),a.height)
     }
+    private data class ReadingPlane(val paper:WorkbenchArea,val body:WorkbenchArea,val header:Int,val countWidth:Int)
+    private fun readingPlane():ReadingPlane {
+        val work=layout.workspace
+        val x=archiveIndexArea()?.right?.plus(8) ?: work.x
+        val paper=WorkbenchArea(x,work.y,minOf(390,(work.right-x).coerceAtLeast(0)),work.height)
+        val count=letters.width(font,chaosText("ops.chapterCount",chapter+1,chapters),9,Role.LABEL)+4
+        val head=if(letters.width(font,chapterTitle(chapter),13,Role.TITLE)+count+24>paper.width)38 else 26
+        return ReadingPlane(paper,WorkbenchArea(x+8,work.y+head,(paper.width-16).coerceAtLeast(0),
+            (work.height-head-7).coerceAtLeast(0)),head,count)
+    }
+    private fun proofDiagram(body:WorkbenchArea):List<WorkbenchArea> {
+        if(chapter!=4+ChaosFieldManual.RESEARCH || body.height<101 || body.width<154) return emptyList()
+        val side=((body.width-10)/2).coerceAtMost(151)
+        val mid=body.x+body.width/2
+        return listOf(WorkbenchArea(mid-side/2,body.y,side,20),
+            WorkbenchArea(mid-4-side,body.y+28,side,20),WorkbenchArea(mid+4,body.y+28,side,20),
+            WorkbenchArea(mid-side/2,body.y+56,side,20))
+    }
+
+    private fun inspectCertificate(node:ChaosEngineeringResearch.Node) {
+        certificateNode=node
+        details[page.ordinal]=true;detailOffset=0
+        rebuild(if(shape().inspectorDrawer) "details" else "cert.${node.id}")
+    }
     private fun archiveKeys() {
+        val proof=ChaosEngineeringResearch.proof(live.data,live.controllerCurrent(Util.getMillis()))
+        proofDiagram(readingPlane().body).forEachIndexed { i,b ->
+            val node=ChaosEngineeringResearch.Node.entries[i]
+            key("cert.${node.id}",b,node.label(proof),"diagnostic",selected=node==certificateNode) {
+                inspectCertificate(node)
+            }
+        }
         val a=archiveIndexArea() ?: return
         val rows=((a.height-26)/22).coerceIn(1,chapters)
         val first=(chapter-rows/2).coerceIn(0,chapters-rows)
@@ -2034,20 +2074,19 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun archive(g: GuiGraphics) {
         val index=archiveIndexArea()
         index?.let { panel(g,it);text(g,chaosText("shell.chapterIndex"),it.x+8,it.y+7,it.width-16,LIGHT,Role.LABEL,10) }
-        val work=layout.workspace
-        val x=index?.right?.plus(8) ?: work.x
-        val a=WorkbenchArea(x,work.y,minOf(390,(work.right-x).coerceAtLeast(0)),work.height)
+        val plane=readingPlane()
+        val a=plane.paper
         if(a.width<42 || a.height<50)return
         val now=frameTime
         val field=if(chapter>=4) ChaosFieldManual.page(chapter-4,live,now,trial) else null
         val title=field?.title ?: chapterTitle(chapter)
         val counter=chaosText("ops.chapterCount",chapter+1,chapters)
-        val cw=letters.width(font,counter,9,Role.LABEL)+4
-        val headerH=if(letters.width(font,title,13,Role.TITLE)+cw+24>a.width) 38 else 26
+        val cw=plane.countWidth
+        val headerH=plane.header
         panel(g,a,.12f)
         text(g,title,a.x+8,a.y+6,a.width-16-(if(headerH==26)cw+4 else 0),INK,Role.TITLE,13)
         text(g,counter,a.right-8-cw,a.y+(if(headerH==26)8 else 23),cw,MUTED,Role.LABEL,9)
-        val body=WorkbenchArea(a.x+8,a.y+headerH,a.width-16,(a.height-headerH-7).coerceAtLeast(0))
+        val body=plane.body
         val rows=field?.lines ?: when(chapter) {
             0 -> listOf(chaosText("spatial.guide.structure"),
                 chaosText("field",chaosText("dimension"),session.dimension().toString()),
@@ -2060,6 +2099,21 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             2 -> listOf(chaosText("renderNote"),chaosText("spatial.guide.camera"),chaosText(if(rift) "riftNodes" else "nodeLimits"))
             else -> buildList<Component> {
                 add(section("shell.session"));add(chaosText("sourceNote"))
+                val r=reading()
+                val evidence=ChaosDataEvidence(live,now,r)
+                val receipt=evidence.settlement()
+                add(r.window.note())
+                val windowCursor=r.window.quantity("cursorBefore")!=null && r.window.quantity("cursorAfter")!=null
+                if(windowCursor) add(chaosText("field",chaosText("ops.cursorChange"),r.window.transition("cursorBefore","cursorAfter")))
+                val done=receipt.completed
+                when {
+                    done.validity!=ChaosDataValidity.CURRENT -> add(chaosText("workbench.unreported"))
+                    done.value==0L -> add(chaosText("manual.noReceipt"))
+                    else -> {
+                        receipt.paths?.let { add(chaosText("field",chaosText("ops.lastPaths"),it.toString())) }
+                        receipt.kernel?.let { add(chaosText("field",chaosText("ops.kernel"),it.toString())) }
+                    }
+                }
                 if(live.events.isEmpty())add(chaosText("shell.noEvents"))
                 else addAll(live.events.descendingIterator().asSequence().map(::event).toList())
                 add(section("shell.receipts"))
@@ -2073,6 +2127,18 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             }
         }
         var header=0
+        val cert=proofDiagram(body)
+        if(cert.size==4){
+            // These paths show relationships only. Node state and all receipts come from proof().
+            fun central(b:WorkbenchArea)=b.x+b.width/2
+            for ((from,to) in listOf(0 to 1,0 to 2,1 to 3,2 to 3)){
+                val aNode=cert[from];val bNode=cert[to];val x1=central(aNode);val x2=central(bNode)
+                val y=aNode.bottom+3
+                g.fill(x1,aNode.bottom,x1+1,y+1,RULE);g.fill(minOf(x1,x2),y,maxOf(x1,x2)+1,y+1,RULE)
+                g.fill(x2,y,x2+1,bNode.y,RULE)
+            }
+            header=80
+        }
         if(chapter==chapters-1 && body.height>=108){
             val stacked=body.width<280
             val h=if(stacked) 60 else 32
@@ -2168,7 +2234,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     addAll(live.events.descendingIterator().asSequence().map(::event).toList())
                 }
             }
-            Page.ARCHIVE -> facts("host" to Component.literal(session.host().toShortString()),
+            Page.ARCHIVE -> if(chapter==4+ChaosFieldManual.RESEARCH)
+                ChaosEngineeringResearch.evidence(certificateNode,live,frameTime)
+            else facts("host" to Component.literal(session.host().toShortString()),
                 "dimension" to Component.literal(session.dimension().toString())) + chaosText("sourceNote")
         }
         if(d.bottom-top<32) return

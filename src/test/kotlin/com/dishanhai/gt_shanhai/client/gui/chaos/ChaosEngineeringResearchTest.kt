@@ -37,4 +37,10 @@ class ChaosEngineeringResearchTest {
         data.getCompound("researchProof").remove("wideWindow")
         assertNull(ChaosEngineeringResearch.proof(data,true).wide)
     }
+    @org.junit.jupiter.api.Test fun graphReadsEachNodeFromItsOwnReceiptNotFromAnAdjacentNode() {
+        val p=ChaosEngineeringResearch.Proof(first=true,tail=null,wide=false,full=true)
+        org.junit.jupiter.api.Assertions.assertEquals(listOf(true,null,false,true),
+            ChaosEngineeringResearch.Node.entries.map { it.flag(p) })
+        org.junit.jupiter.api.Assertions.assertEquals(4,ChaosEngineeringResearch.Node.entries.map { it.id }.distinct().size)
+    }
 }

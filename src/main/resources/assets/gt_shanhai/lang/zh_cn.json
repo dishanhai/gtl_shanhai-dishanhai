@@ -1,4 +1,8 @@
 {
+  "gui.gt_shanhai.chaos_terminal.manual.research.node.first": "首件签收",
+  "gui.gt_shanhai.chaos_terminal.manual.research.node.tail": "跨窗收束",
+  "gui.gt_shanhai.chaos_terminal.manual.research.node.wide": "宽批稳定",
+  "gui.gt_shanhai.chaos_terminal.manual.research.node.full": "满窗合流",
   "gui.gt_shanhai.chaos_terminal.shell.backPage": "返回%s",
   "gui.gt_shanhai.chaos_terminal.shell.trialReading": "刻 %s · 累计 %s 份 · 游标 %s/64",
   "gui.gt_shanhai.chaos_terminal.shell.group.observation": "观测",

@@ -57,6 +57,10 @@ public final class TerminalTypography {
     public TerminalTypography() { this(false); }
     private TerminalTypography(boolean platformFace) { this.platformFace = platformFace; }
     public static TerminalTypography forChaos() { return new TerminalTypography(true); }
+    /** Used by a caller that retains already-shaped lines across frames. */
+    public long metricsGeneration() {
+        return ((long)faceGeneration << 32) | (platformFace ? Integer.toUnsignedLong(ChaosSystemFace.failureGeneration()) : 0L);
+    }
     public Component selectedFace(Component source, Role role) {
         return platformFace ? ChaosSystemFace.style(source,role.strong) : face(source,role);
     }

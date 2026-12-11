@@ -31,6 +31,26 @@ internal object ChaosEngineeringResearch {
         return Proof(first,tail,wide,full,mastered,info.flag("partialHistory")==true,true)
     }
 
+    enum class Node(val id: String) {
+        FIRST("first"), TAIL("tail"), WIDE("wide"), FULL("full");
+        fun flag(p: Proof): Boolean? = when(this) {
+            FIRST -> p.first; TAIL -> p.tail; WIDE -> p.wide; FULL -> p.full
+        }
+        fun title()=say("node.$id")
+        fun label(p: Proof)=title().copy().append(" · ").append(stamp(flag(p)))
+    }
+
+    fun evidence(node: Node, live: TerminalTelemetry, now: Long):List<Component> {
+        val p=proof(live.data,live.controllerCurrent(now))
+        return buildList {
+            add(node.label(p))
+            add(say("next.${node.id}"))
+            if(p.partialHistory)add(say("partial"))
+            if(!p.recording)add(say("unknown"))
+            addAll(lenses(node,p,live,now))
+        }
+    }
+
     fun page(live:TerminalTelemetry, now:Long):ChaosFieldPage {
         val p=proof(live.data,live.controllerCurrent(now))
         val rows=buildList<Component> {
@@ -44,20 +64,26 @@ internal object ChaosEngineeringResearch {
             add(say(when {p.first==null || p.tail==null || p.wide==null || p.full==null -> "unknown"
                 !p.first -> "next.first";!p.tail -> "next.tail";!p.wide -> "next.wide"
                 !p.full -> "next.full";p.mastered==true -> "mastered";else -> "unknown"}))
+            Node.entries.forEach { addAll(lenses(it,p,live,now)) }
+        }
+        return ChaosFieldPage(say("title"),rows)
+    }
+    private fun lenses(node:Node,p:Proof,live:TerminalTelemetry,now:Long)=buildList<Component> {
             // Knowledge lenses only. Basic controls, fault diagnosis and all chapters remain available at every rank.
-            if(p.first==true) add(say("lens.first"))
-            if(p.first==true && p.tail==true && live.valid(now)) {
+            if(node==Node.FIRST && p.first==true) add(say("lens.first"))
+            if(node==Node.TAIL && p.first==true && p.tail==true && live.valid(now)) {
                 val depth=live.number("pending");val cursor=live.number("branchCursor")
                 if(depth==0L) add(say("lens.empty"))
                 else if(depth!=null && depth>0 && cursor!=null && cursor in 0L..63L)
                     add(say("lens.tail",64L-cursor))
             }
+            if(node!=Node.WIDE && node!=Node.FULL)return@buildList
             val window=ChaosWindowReadings.from(live,now)
-            if(p.first==true && p.wide==true) {
+            if(node==Node.WIDE && p.first==true && p.wide==true) {
                 val ask=window.quantity("requestedBranches");val worked=window.quantity("processedBranches")
                 if(ask!=null && worked!=null) add(say("lens.wide",ask,worked))
             }
-            if(p.first==true && p.tail==true && p.wide==true) {
+            if(node==Node.FULL && p.first==true && p.tail==true && p.wide==true) {
                 val per=live.number("perWorker")?.takeIf { it in 1L..16L }
                 if(per!=null && live.valid(now))add(say("lens.queue",(64L+per-1)/per))
                 val capacity=window.quantity("capacityBranches");val supply=window.quantity("supplyBranches")
@@ -66,7 +92,5 @@ internal object ChaosEngineeringResearch {
                 else if(p.mastered==true && capacity!=null && supply!=null)
                     add(say("lens.capacity",capacity,supply))
             }
-        }
-        return ChaosFieldPage(say("title"),rows)
     }
 }

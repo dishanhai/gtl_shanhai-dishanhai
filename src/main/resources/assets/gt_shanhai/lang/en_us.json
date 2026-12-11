@@ -1,4 +1,8 @@
 {
+  "gui.gt_shanhai.chaos_terminal.manual.research.node.first": "First receipt",
+  "gui.gt_shanhai.chaos_terminal.manual.research.node.tail": "Cross-window",
+  "gui.gt_shanhai.chaos_terminal.manual.research.node.wide": "Wide batch",
+  "gui.gt_shanhai.chaos_terminal.manual.research.node.full": "Full convergence",
   "gui.gt_shanhai.chaos_terminal.shell.backPage": "Back to %s",
   "gui.gt_shanhai.chaos_terminal.shell.trialReading": "Tick %s · %s settled · cursor %s/64",
   "gui.gt_shanhai.chaos_terminal.shell.group.observation": "Observation",
