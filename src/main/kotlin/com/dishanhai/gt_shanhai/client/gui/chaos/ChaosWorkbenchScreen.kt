@@ -1255,6 +1255,25 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun linkLabel(now: Long): Component =
         chaosText("r6.link.${live.link(now).name.lowercase(java.util.Locale.ROOT)}")
 
+    private data class IdentityLines(val linkOnTitle:Boolean,val width:Int,val areaWidth:Int,
+        val language:net.minecraft.locale.Language,val fontGeneration:Long)
+    private var cachedIdentity:IdentityLines?=null
+    private fun identityLines():IdentityLines {
+        val h=layout.header
+        val language=net.minecraft.locale.Language.getInstance()
+        val generation=letters.metricsGeneration()
+        cachedIdentity?.let { if(it.areaWidth==h.width && it.language===language && it.fontGeneration==generation)return it }
+        val a=ChaosShiftOpening.anchor(h)
+        val link=listOf("connecting","live","stale","disconnected").maxOf {
+            letters.width(font,chaosText("r6.link.$it"),8,Role.LABEL)
+        }+2
+        val group=letters.width(font,chaosText("r6.group"),8,Role.LABEL)
+        val name=letters.width(font,chaosText("workbench.shortBrand"),a.textSlot,Role.TITLE)
+        // Reserve the largest localized link state, not the current state. A reconnect never moves the label.
+        return IdentityLines(group+link+4>a.room && name+link+4<=a.room,
+            link.coerceAtMost((h.width-38)/2),h.width,language,generation).also { cachedIdentity=it }
+    }
+
     private fun header(g: GuiGraphics, now: Long, drawIdentity: Boolean) {
         val h = layout.header
         if (h.width <= 35 || h.height <= 21) return
@@ -1263,10 +1282,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if (drawIdentity) headerIdentity(g) else headerSubtitle(g)
         // Link remains attached to the identity, never pushed across the screen by a native notification.
         val label=linkLabel(now)
-        val max=(h.width-38)/2
-        val w=(letters.width(font,label,8,Role.LABEL)+3).coerceAtMost(max)
+        val identity=identityLines()
+        val w=identity.width
         val ink=if(live.link(now)==TerminalTelemetry.Link.LIVE) LIGHT else WARNING
-        text(g,label,h.right-w-4,h.y+16,w,ink,Role.LABEL,8)
+        text(g,label,h.right-w-4,h.y+(if(identity.linkOnTitle)5 else 16),w,ink,Role.LABEL,8)
         val fullTitle=page.title
         val pw=letters.width(font,fullTitle,13,Role.TITLE)+16
         val pageBadge=WorkbenchArea(h.right+8,h.y,pw,h.height)
@@ -1290,8 +1309,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun headerSubtitle(g: GuiGraphics) {
         val h=layout.header
         val left=h.x+37
-        val badge=(letters.width(font,linkLabel(frameTime),8,Role.LABEL)+3).coerceAtMost((h.width-38)/2)
-        text(g,chaosText("r6.group"),left,h.y+16,h.right-left-badge-8,MUTED,Role.LABEL,8)
+        val lines=identityLines()
+        val end=if(lines.linkOnTitle) h.right-4 else h.right-lines.width-8
+        text(g,chaosText("r6.group"),left,h.y+16,end-left,MUTED,Role.LABEL,8)
     }
 
     private fun phaseInk(r: ChaosWorkbenchReadings) = when {
