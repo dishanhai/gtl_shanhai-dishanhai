@@ -4,6 +4,7 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalActionStyle
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role
+import com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalCoreHologramMap
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass.Material
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalComputation
@@ -45,7 +46,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val skyViewer = Minecraft.getInstance().player
     private val commands = TerminalControl()
     private val rift = OrbitalTerminalTopology.isRift(session.changes())
-    private val scene = ChaosWorkbenchScene(rift, OrbitalTerminalTopology.isSealed(session.changes()))
+    private val sealed = OrbitalTerminalTopology.isSealed(session.changes())
+    private val scene = ChaosWorkbenchScene(rift, sealed)
     private val letters = TerminalTypography()
     private val keys = linkedMapOf<String, Key>()
     private val marker = Vector4f()
@@ -65,8 +67,19 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private var flat = false
     private var highContrast = false
     private var showTools = false
-    private var selected: Part? = null
-    private var group = 0
+    private val selections = arrayOfNulls<Part>(Page.entries.size)
+    private var selected: Part?
+        get() = selections[page.ordinal]
+        set(part) { selections[page.ordinal] = part }
+    private var returnToOverview = false
+    private var copiedFault: net.minecraft.core.BlockPos? = null
+    private var corePlan = false
+    private var coreSpot: String? = null
+    private var coreSpots = emptyMap<String, WorkbenchArea>()
+    private val filters = IntArray(Page.entries.size)
+    private var group: Int
+        get() = filters[page.ordinal]
+        set(value) { filters[page.ordinal] = value }
     private var layer = 0
     private var isolate = false
     private var map = false
@@ -124,7 +137,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private var pointerX = 0
     private var pointerY = 0
     private val groups = listOf("all","controller","ring","shell","node","cluster","extractor","capture","decomposer","facility","microcosm").filterNot { rift && it=="shell" }
-    private val modelPage get() = page == Page.OVERVIEW || page == Page.ORBIT && !map
+    private val modelPage get() = page == Page.OVERVIEW || page == Page.ORBIT && !map && !corePlan
     private val preview get() = OrbitalClientConfig.quality() != OrbitalClientConfig.Quality.OFF
     private fun reading() = ChaosWorkbenchReadings(live, Util.getMillis())
     private val commandReceipt get() = commands.receiptKey().takeUnless { it == "ack." }
@@ -202,7 +215,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             .coerceIn(0, Page.entries.size-rows)
     }
 
-    private fun select(newPage: Page) {
+    private fun select(newPage: Page, focus: String? = null) {
         if (page == newPage && !full) return
         if (modelPage) cameras[page.ordinal] = scene.structure?.view()
         if (page != newPage) {
@@ -216,9 +229,38 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         detailOffset = 0
         dragButton = -1
         commands.disarm()
-        if (modelPage) scene.structure?.view(cameras[page.ordinal])
+        if (modelPage && preview) {
+            val structure = scene.structureView()
+            structure.view(cameras[page.ordinal])
+            selected?.let { structure.select(parts.indexOf(it), false) } ?: structure.clearSelection()
+        }
         StarLifterTerminalSounds.NAVIGATE.play()
-        rebuild("page.${page.id}")
+        rebuild(focus ?: "page.${page.id}")
+    }
+
+    private fun enterStructure() {
+        cameras[Page.ORBIT.ordinal] = scene.structure?.view()
+        selections[Page.ORBIT.ordinal] = selected
+        returnToOverview = true
+        map = false
+        corePlan = false
+        layer = 0
+        isolate = false
+        filters[Page.ORBIT.ordinal] = 0
+        select(Page.ORBIT, "overviewBack")
+    }
+
+    private fun leaveStructure() {
+        returnToOverview = false
+        select(Page.OVERVIEW, "structure")
+    }
+
+    private fun resetStructure() {
+        selected = null
+        scene.structure?.reset()
+        detailOffset = 0
+        scene.invalidate()
+        rebuild("fit")
     }
 
     private fun toggleFull() {
@@ -266,7 +308,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun buttonsState(now: Long): String {
         val r = ChaosWorkbenchReadings(live, now)
         val canPin = page == Page.ARCHIVE && chapter == chapters-1 && trial.canCapture(live,now)
-        return "$canPin/${r.canInspect}/${r.fault}/${allowed(now)}/${live.data.getBoolean("enabled")}/${commands.armed()}/${commands.receiptKey()}/$preview/${observationView(now) != null}"
+        return "$canPin/${r.canInspect}/${r.fault}/$copiedFault/${allowed(now)}/${live.data.getBoolean("enabled")}/${commands.armed()}/${commands.receiptKey()}/$preview/${observationView(now) != null}"
     }
 
     private fun accepted(p: OrbitalTerminalPacket) {
@@ -412,15 +454,19 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             if (live.data.getBoolean("enabled")) "pause" else "play", allowed(now) && !commands.pending(), ::commandButton)
         val diagnostics = item("conditions", "spatial.conditionsAction", "diagnostic") { select(Page.DIAGNOSTICS) }
         val observe = item("observe", "workbench.observe", "star") { select(Page.UNIVERSE) }
-        val locate = if(page==Page.DIAGNOSTICS) faultPart(reading)?.takeIf { preview }?.let { p ->
+        val locate = if(page==Page.DIAGNOSTICS) faultPart(reading)?.let { p ->
             item("locate","r7.locate","locate") { focusFault(p) }
         } else null
         val main = when (page) {
             Page.OVERVIEW -> if (reading.canInspect) diagnostics else machine
             Page.UNIVERSE -> item("full", if (full) "restore" else "fullscreen",
                 if (full) "close" else "fullscreen", full || observing, ::toggleFull)
-            Page.CLUSTER, Page.ORBIT -> item("filter", "filter", "distinct_io") { nextGroup() }
-                .copy(label=chaosText("filter", chaosText("group.${groups[group]}")))
+            Page.ORBIT -> when {
+                returnToOverview -> item("overviewBack", "structure.back", "overview", run=::leaveStructure)
+                corePlan -> item("closeCorePlan", "structure.closePlan", "close", run=::closeCorePlan)
+                else -> filterItem()
+            }
+            Page.CLUSTER -> filterItem()
             Page.RESOURCES -> diagnostics
             Page.SCHEDULE -> machine
             Page.DIAGNOSTICS -> locate ?: if (live.connected && !live.gap)
@@ -431,17 +477,33 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 else item("chapter","workbench.next","archive") { openChapter(chapter+1) }
         }
         val extras = when (page) {
-            Page.OVERVIEW -> if (reading.canInspect) listOf(machine, observe) else listOf(observe, diagnostics)
+            Page.OVERVIEW -> listOf(item("structure", "structure.open", "ring", run=::enterStructure)) +
+                if (reading.canInspect) listOf(machine, observe) else listOf(observe, diagnostics)
             Page.UNIVERSE -> listOf(item("lock","lockCore","locked",observing) {
                 observationView()?.let { it.lock(-1); scene.invalidate() }
             })
-            Page.CLUSTER, Page.ORBIT -> listOf(item("next","nextPart","ring") { nextPart() })
+            Page.CLUSTER -> listOf(item("next","nextPart","ring") { nextPart() })
+            Page.ORBIT -> when {
+                corePlan && returnToOverview -> listOf(item("closeCorePlan","structure.closePlan","close",run=::closeCorePlan))
+                corePlan -> emptyList()
+                returnToOverview -> listOf(filterItem(), item("next","nextPart","ring") { nextPart() })
+                else -> listOf(item("next","nextPart","ring") { nextPart() })
+            }
             Page.ARCHIVE -> if (chapter == chapters-1) listOf(item("chapter","workbench.next","archive") { openChapter(0) })
                 else listOf(item("manual","ops.handbook","archive") { openChapter(4) })
             Page.SCHEDULE -> listOf(item("trialPage","ops.compare","archive") { openChapter(chapters-1) },
                 item("certification","manual.research.title","diagnostic") { openChapter(4+ChaosFieldManual.RESEARCH) })
-            Page.DIAGNOSTICS -> if (locate!=null && live.connected && !live.gap)
-                listOf(item("refresh","refresh","reset") { request(Action.REFRESH) }) else emptyList()
+            Page.DIAGNOSTICS -> buildList {
+                reading.fault?.let { pos ->
+                    add(item("copyFault", if (copiedFault==pos) "structure.copied" else "structure.copyFault", "archive") {
+                        client.keyboardHandler.setClipboard(pos.toShortString())
+                        copiedFault=pos
+                        rebuild("copyFault")
+                    })
+                }
+                if(locate!=null && live.connected && !live.gap)
+                    add(item("refresh","refresh","reset") { request(Action.REFRESH) })
+            }
             else -> emptyList()
         }
         val items = listOf(main) + extras + listOfNotNull(
@@ -452,6 +514,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val d = layout.dock
         panelDock(items, d)
     }
+
+    private fun filterItem() = item("filter", "filter", "distinct_io") { nextGroup() }
+        .copy(label=chaosText("filter",chaosText("group.${groups[group]}")))
 
     private fun panelDock(items: List<Item>, d: WorkbenchArea) {
         if (d.height <= 0 || d.width < 95) return
@@ -478,6 +543,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             } else {
                 val name = when (a.id) {
                     "observe" -> chaosText("workbench.be.shortObserve")
+                    "structure" -> chaosText("structure.shortOpen")
                     "details" -> a.label
                     else -> null
                 }
@@ -504,8 +570,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun tools(): List<Item> = when (page) {
         Page.OVERVIEW -> listOf(
             item("overviewFull","fullscreen","fullscreen",preview && live.valid(Util.getMillis()) && live.number("seed") != null) { select(Page.UNIVERSE); toggleFull() },
-            item("fit","spatial.fit","fit",preview) { scene.structure?.reset(); scene.invalidate() },
-            item("part","nextPart","distinct_io",preview) { nextPart() })
+            item("fit","spatial.fit","fit",preview,::resetStructure),
+            item("part","nextPart","distinct_io") { nextPart() })
         Page.UNIVERSE -> listOf(
             item("nextTarget","nextObject","star",(observationView()?.count() ?: 0) > 0) {
                 observationView()?.let {
@@ -516,11 +582,26 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 observationView()?.let { it.reset(); scene.invalidate() }
             },
             item("quality",if(low) "qualityLow" else "qualityStd","render") { low=!low; scene.invalidate(); rebuild("tools") })
-        Page.ORBIT -> listOf(
-            item("projection",if(map) "spatial.volume" else "spatial.map","orthographic") { map=!map; rebuild("tools") },
-            item("section","slice.$layer","ring") { layer=(layer+1)%3; scene.structure?.sectionView(layer); scene.invalidate(); rebuild("tools") },
-            item("isolate",if(isolate) "spatial.allParts" else "spatial.isolate","distinct_io",!map) { isolate=!isolate; scene.invalidate(); rebuild("tools") },
-            item("fit","spatial.fit","fit",preview&&!map) { scene.structure?.reset(); scene.invalidate() })
+        Page.ORBIT -> if (corePlan) emptyList() else buildList {
+            if (sealed) add(item("corePlan","structure.corePlan","orthographic",run=::openCorePlan))
+            add(item("focusPart","structure.focus","locate",preview&&!map&&selected!=null) {
+                selected?.let { selectPart(it, true) }
+            })
+            add(item("projection",if(map) "spatial.volume" else "spatial.map","orthographic") {
+                map=!map
+                if (!map && preview) selected?.let { scene.structureView().select(parts.indexOf(it), false) }
+                rebuild("tools")
+            })
+            add(item("section","slice.$layer","ring") {
+                layer=if(map) (if(layer==2) 0 else 2) else (layer+1)%3
+                if(!map) scene.structure?.sectionView(layer)
+                scene.invalidate(); rebuild("tools")
+            })
+            add(item("isolate",if(isolate) "spatial.allParts" else "spatial.isolate","distinct_io",preview&&!map&&selected!=null) {
+                isolate=!isolate; scene.invalidate(); rebuild("tools")
+            })
+            add(item("fit","spatial.fit","fit",preview&&!map,::resetStructure))
+        }
         Page.ARCHIVE -> listOf(
             item("prev","workbench.previous","archive") { openChapter(chapter-1) },
             item("trialPage","ops.compare","clock") { openChapter(chapters-1) },
@@ -555,27 +636,28 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val partGroups by lazy { parts.groupBy { it.group() } }
     private fun visibleParts(): List<Part> = partGroups[groups[group]] ?: parts.takeIf { group==0 } ?: emptyList()
     private fun nextGroup() {
-        group=(group+1)%groups.size; selected=null; scrolls[page.ordinal]=0
+        group=(group+1)%groups.size; selected=null; isolate=false; detailOffset=0; scrolls[page.ordinal]=0
+        if(modelPage) scene.structure?.clearSelection()
         rebuild("filter")
     }
-    private fun selectPart(part: Part) {
+    private fun selectPart(part: Part, focus: Boolean = false) {
         selected=part
-        if (modelPage) scene.structureView().select(parts.indexOf(part),true)
+        detailOffset=0
+        if (modelPage && preview) scene.structureView().select(parts.indexOf(part),focus)
         scene.invalidate()
     }
     private fun nextPart() {
         val available=visibleParts()
         if(available.isNotEmpty()) selectPart(available[((selected?.let(available::indexOf) ?: -1)+1)%available.size])
     }
-    private fun faultPart(r: ChaosWorkbenchReadings): Part? {
-        val offset=r.fault?.subtract(origin) ?: return null
-        return parts.find { it.offset()==offset }
-    }
+    private fun faultPart(r: ChaosWorkbenchReadings): Part? =
+        ChaosStructureEvidence.anchorAt(parts,origin,r.fault)
     private fun focusFault(part: Part) {
-        group=0; layer=0; map=false; isolate=false
-        scrolls[Page.ORBIT.ordinal]=0
+        filters[Page.ORBIT.ordinal]=0; layer=0; map=false; corePlan=false; isolate=false; returnToOverview=false
+        val index=parts.indexOf(part)
+        scrolls[Page.ORBIT.ordinal]=index.coerceAtLeast(0)
         select(Page.ORBIT)
-        selectPart(part)
+        selectPart(part,preview)
     }
 
     override fun render(g: GuiGraphics, mouseX: Int, mouseY: Int, dt: Float) {
@@ -589,6 +671,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
         pointerX=mouseX; pointerY=mouseY; tooltip=null; scrollMax=0
         partList=WorkbenchArea(0,0,0,0)
+        coreSpots=emptyMap()
         detailsBox=null
         drawnReceipt=null
         val now=Util.getMillis()
@@ -770,11 +853,17 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun overview(g: GuiGraphics,r: ChaosWorkbenchReadings) {
         ledgerStrip?.let { operatorReading(g, it, r) }
         val s=scene.structure
-        if(!preview || s?.ready()!=true) {
-            text(g,chaosText(if(!preview) "previewOff" else if(s?.failed()==true) "spatial.meshFailed" else "spatial.meshPending"),
-                viewport.x+8,viewport.y+7,viewport.width-16,LIGHT)
-        } else if(selected!=null && s.project(selected!!.offset(),marker)) {
-            labelTarget(g,chaosText("group.${selected!!.group()}"),7)
+        if (!preview || s?.failed()==true) {
+            partRows(g,r,true)
+        } else {
+            structureBadge(g,r)
+            if (s?.ready()!=true || s.switchingGeometry()) {
+                text(g,chaosText("spatial.meshPending"),
+                    viewport.x+8,viewport.y+44,viewport.width-16,LIGHT)
+            } else selected?.let { p ->
+                if (s.projectSelection(marker))
+                    labelTarget(g,partTitle(p),7)
+            }
         }
     }
 
@@ -873,6 +962,27 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         text(g,label,left+6,yy+4,w-10,FOCUS)
     }
 
+    private fun partTitle(part: Part) = if (part.id() == "controller") chaosText("group.controller") else
+        chaosText("structure.part",chaosText("group.${part.group()}"),part.id().substringAfter('_',part.id()))
+
+    private fun layoutName() = chaosText("structure.layout."+when {
+        sealed -> "sealed"
+        rift -> "rift"
+        else -> "legacy"
+    })
+
+    private fun structureBadge(g: GuiGraphics, r: ChaosWorkbenchReadings) {
+        if (viewport.width < 72 || viewport.height < 55) return
+        val heading = selected?.let(::partTitle) ?: chaosText("structure.title")
+        val description = selected?.let { r.compactStatus(it,origin) }
+            ?: chaosText("structure.assembly",layoutName(),r.formationText())
+        val w = maxOf(letters.width(font,heading,12,Role.TITLE),letters.width(font,description,9,Role.LABEL)) + 19
+        val box = WorkbenchArea(viewport.x+5,viewport.y+5,minOf(viewport.width-10,w),33)
+        scenePanel(g,box)
+        text(g,heading,box.x+8,box.y+5,box.width-16,INK,Role.TITLE,12)
+        text(g,description,box.x+8,box.y+20,box.width-16,LIGHT,Role.LABEL,9)
+    }
+
     private var plot = WorkbenchArea(0,0,0,0)
     private fun plotPoint(part: Part): Pair<Int,Int> {
         val p=part.offset()
@@ -881,11 +991,16 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
     private fun engineering(g: GuiGraphics,r: ChaosWorkbenchReadings) {
         val a=viewport
-        if(modelPage && preview) {
+        if(page==Page.ORBIT && corePlan) {
+            drawCorePlan(g)
+            return
+        }
+        if(modelPage && preview && scene.structure?.failed()!=true) {
             val p=selected;val s=scene.structure
-            if(p!=null && s?.project(p.offset(),marker)==true) labelTarget(g,chaosText("group.${p.group()}"),7)
+            structureBadge(g,r)
+            if(p!=null && s?.projectSelection(marker)==true) labelTarget(g,partTitle(p),7)
             if(s?.ready()!=true || s.switchingGeometry())
-                text(g,chaosText(if(s?.failed()==true) "spatial.meshFailed" else "spatial.meshPending"),a.x+8,a.y+6,a.width-16,LIGHT)
+                text(g,chaosText(if(s?.failed()==true) "spatial.meshFailed" else "spatial.meshPending"),a.x+8,a.y+44,a.width-16,LIGHT)
             return
         }
         if(page==Page.ORBIT && map) {
@@ -904,10 +1019,20 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             }
             return
         }
-        text(g,page.title,a.x+6,a.y+5,a.width-12,INK,Role.TITLE,14)
-        val available=visibleParts()
+        partRows(g,r,false)
+    }
+
+    private fun partRows(g: GuiGraphics, r: ChaosWorkbenchReadings, overview: Boolean) {
+        val a=viewport
+        if (a.width < 45 || a.height < 54) return
+        val title = if (overview) chaosText("structure.title") else page.title
+        text(g,title,a.x+6,a.y+5,a.width-12,INK,Role.TITLE,13)
+        val listReason = if (!preview) "structure.listMode" else if (modelPage && scene.structure?.failed()==true) "spatial.meshFailed" else null
+        listReason?.let { text(g,chaosText(it),a.x+6,a.y+20,a.width-12,MUTED,Role.LABEL,9) }
+        val available=if (overview) parts else visibleParts()
         val row=23
-        partList=WorkbenchArea(a.x+5,a.y+25,a.width-10,(a.height-26).coerceAtLeast(0))
+        val top=if (listReason!=null) 34 else 25
+        partList=WorkbenchArea(a.x+5,a.y+top,a.width-10,(a.height-top).coerceAtLeast(0))
         val cap=partList.height/row
         scrollMax=(available.size-cap).coerceAtLeast(0)
         val partStart=scrolls[page.ordinal].coerceIn(0,scrollMax)
@@ -916,9 +1041,94 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             val tile=WorkbenchArea(partList.x,partList.y+i*row,partList.width,row-2)
             panel(g,tile,if(p==selected).23f else .06f)
             val detailWidth=(tile.width*2/5).coerceAtLeast(30)
-            text(g,chaosText("field",chaosText("group.${p.group()}"),p.id()),tile.x+7,tile.y+6,tile.width-detailWidth-8)
-            text(g,r.status(p),tile.right-detailWidth,tile.y+6,detailWidth-6,if(p==selected)FOCUS else MUTED)
+            text(g,partTitle(p),tile.x+7,tile.y+6,tile.width-detailWidth-8)
+            text(g,r.compactStatus(p,origin),tile.right-detailWidth,tile.y+6,detailWidth-6,if(p==selected)FOCUS else MUTED,Role.LABEL,9)
+            if (tile.contains(pointerX.toDouble(),pointerY.toDouble())) tooltip=partTitle(p).append("  /  ").append(r.status(p,origin))
         }
+    }
+
+    private fun openCorePlan() {
+        coreSpot=null
+        corePlan=true
+        showTools=false
+        rebuild("closeCorePlan")
+    }
+
+    private fun closeCorePlan() {
+        corePlan=false
+        coreSpot=null
+        rebuild(if(returnToOverview) "overviewBack" else "tools")
+    }
+
+    private fun drawCorePlan(g: GuiGraphics) {
+        val a=viewport
+        val w=minOf(398,a.width-10)
+        val h=minOf(242,a.height-6)
+        if (w<96 || h<100) return
+        val box=WorkbenchArea(a.x+(a.width-w)/2,a.y+(a.height-h)/2,w,h)
+        panel(g,box,.18f)
+        text(g,chaosText("structure.corePlan"),box.x+9,box.y+7,w-18,INK,Role.TITLE,13)
+        text(g,chaosText("structure.archivePlan"),box.x+9,box.y+23,w-18,LIGHT,Role.LABEL,9)
+        val availableWidth=box.width-26
+        val availableHeight=box.height-68
+        val unit=minOf(availableWidth/49f,availableHeight/35f)
+        val cx=box.x+w/2
+        val cy=box.y+35+((availableHeight-35*unit)/2).toInt()
+        fun x(px: Int) = cx + (px*unit).toInt()
+        fun y(z: Int) = cy + ((z+17)*unit).toInt()
+        fun line(ax: Int, ay: Int, bx: Int, by: Int, c: Int) =
+            g.fill(minOf(ax,bx),minOf(ay,by),maxOf(ax,bx)+1,maxOf(ay,by)+1,c)
+        line(x(-21),y(-17),x(21),y(-17),LIGHT)
+        line(x(-21),y(-17),x(-21),y(18),LIGHT)
+        line(x(-21),y(18),x(21),y(18),LIGHT)
+        line(x(21),y(-17),x(21),y(-2),LIGHT)
+        line(x(21),y(2),x(21),y(18),LIGHT)
+        val targets = linkedMapOf<String, WorkbenchArea>()
+        fun target(id: String, t: WorkbenchArea) {
+            targets[id]=t
+            if (coreSpot==id) g.renderOutline(t.x,t.y,t.width,t.height,FOCUS)
+        }
+        for (room in OrbitalCoreHologramMap.ROOMS) {
+            val p = WorkbenchArea(x(room.x()),y(room.z()),(8*unit).toInt(),(7*unit).toInt())
+            if (room.installed()) {
+                g.fill(p.x,p.y,p.right,p.bottom,0x3e8498c9)
+                g.renderOutline(p.x,p.y,p.width,p.height,MUTED)
+            } else {
+                for (dx in 0 until p.width step 4) {
+                    line(p.x+dx,p.y,p.x+(dx+1).coerceAtMost(p.width-1),p.y,RULE)
+                    line(p.x+dx,p.bottom-1,p.x+(dx+1).coerceAtMost(p.width-1),p.bottom-1,RULE)
+                }
+                for (dy in 0 until p.height step 4) {
+                    line(p.x,p.y+dy,p.x,p.y+(dy+1).coerceAtMost(p.height-1),RULE)
+                    line(p.right-1,p.y+dy,p.right-1,p.y+(dy+1).coerceAtMost(p.height-1),RULE)
+                }
+            }
+            text(g,Component.literal(room.label()),p.x+1,p.y+(p.height-8).coerceAtLeast(0)/2,p.width-2,LIGHT,Role.LABEL,8)
+            target(room.label(),p)
+        }
+        val controller=parts.firstOrNull { it.id()=="controller" }?.offset()
+        if (controller!=null) {
+            val px=x(controller.x); val py=y(controller.z)
+            val t=WorkbenchArea(px-5,py-5,11,11)
+            g.fill(px-3,py-3,px+4,py+4,0xffc7b6ee.toInt())
+            text(g,chaosText("group.controller"),px+6,py-4,(x(15)-px-7).coerceAtLeast(0),INK,Role.LABEL,8)
+            target("host",t)
+        }
+        val gate=WorkbenchArea(x(21)-4,y(0)-5,14,11)
+        line(gate.x+2,y(0),gate.right-3,y(0),0xffc7b6ee.toInt())
+        line(gate.x+2,y(0),gate.x+5,y(0)-3,0xffc7b6ee.toInt())
+        line(gate.x+2,y(0),gate.x+5,y(0)+3,0xffc7b6ee.toInt())
+        target("east",gate)
+        coreSpots=targets
+        fun description(id: String) = when (id) {
+            "host" -> chaosText("structure.hostPlan")
+            "east" -> chaosText("structure.eastPlan")
+            else -> chaosText(if(id.startsWith("C")) "structure.plannedBay" else "structure.reserveBay",id)
+        }
+        val pointed=targets.entries.firstOrNull { it.value.contains(pointerX.toDouble(),pointerY.toDouble()) }?.key
+        pointed?.let { tooltip=description(it) }
+        text(g,coreSpot?.let(::description) ?: chaosText("structure.planLegend"),
+            box.x+9,box.bottom-20,box.width-18,LIGHT,Role.BODY,9)
     }
 
     private fun readout(g: GuiGraphics,a: WorkbenchArea,title: Component,fields: List<Pair<String,Component>>): Int {
@@ -1040,8 +1250,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val y=condition(g,a,r,chaosText("r7.finding"))
         val action=when {
             !live.connected || live.gap -> chaosText("reopen")
+            r.fault!=null && faultPart(r)!=null -> chaosText("workbench.locateHint")
+            r.fault!=null -> chaosText("structure.faultNoAnchor")
             r.condition=="structure" -> chaosText("formHelp")
-            r.fault!=null && faultPart(r)!=null && preview -> chaosText("workbench.locateHint")
             r.condition=="stale" || r.condition=="unknown" || r.condition=="link" -> chaosText("workbench.refreshHint")
             else -> null
         }
@@ -1102,9 +1313,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if(d.width<70 || d.height<44) return
         val top = d.y
         val rows=when(page) {
-            Page.OVERVIEW -> facts("spatial.formation" to r.flags("formed"),"workbench.permission" to r.flags("enabled"),
-                "branches" to r.value("branchesProcessed"),"throughput" to r.value("throughput","sample"),
-                "completed" to r.value("completed","sample"),"energy" to r.value("bufferEnergy","power")) + chaosText("sourceNote")
+            Page.OVERVIEW -> selected?.let { partFacts(it,r) }
+                ?: facts("spatial.formation" to r.flags("formed"),"workbench.permission" to r.flags("enabled"),
+                    "branches" to r.value("branchesProcessed"),"throughput" to r.value("throughput","sample"),
+                    "completed" to r.value("completed","sample"),"energy" to r.value("bufferEnergy","power")) + chaosText("sourceNote")
             Page.UNIVERSE -> {
                 val u=observationView()
                 val target=u?.targetInfo()
@@ -1118,10 +1330,12 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     chaosText("r6.position"),Component.literal("X ${target.x()}   Y ${target.y()}   Z ${target.z()}"),
                     chaosText("modelRadius",target.radius().toString()),chaosText("ops.visualScope"))
             }
-            Page.CLUSTER,Page.ORBIT -> selected?.let { p -> listOf(chaosText("ops.layoutSource"),chaosText("group.${p.group()}"),chaosText(if (rift && p.group()=="node") "riftNodes" else "role.${p.group()}"),r.status(p))+
-                facts("position" to Component.literal(origin.offset(p.offset()).toShortString()),
-                    "module" to Component.literal(p.module()),"matrices" to Component.literal(p.matrices().toString())) }
-                ?: listOf(chaosText("noParts"),chaosText(if(rift) "riftNodes" else "nodeLimits"))
+            Page.CLUSTER,Page.ORBIT -> if (page==Page.ORBIT && corePlan) listOf(chaosText("structure.archivePlan"),
+                chaosText("structure.planLegend"),chaosText("structure.eastPlan"))
+                else selected?.let { partFacts(it,r) } ?: listOf(
+                    chaosText("structure.assembly",layoutName(),r.formationText()),
+                    chaosText("noParts"),
+                    chaosText("ops.layoutSource"))
             Page.RESOURCES -> facts((if(rift) "fieldCost" to r.value("fieldSpent","power") else "routes" to r.count("dysonAvailable")),
                 "captureQueue" to r.count("captureQueuedMask"),
                 "captureWork" to r.count("captureWorkingMask"),"capEnergy" to r.value("perExtractor","power"))
@@ -1147,20 +1361,31 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 "dimension" to Component.literal(session.dimension().toString())) + chaosText("sourceNote")
         }
         if(d.bottom-top<32) return
-        val chart=page==Page.OVERVIEW && live.samples.size>=2 && d.bottom-top>=108
+        val chart=page==Page.OVERVIEW && selected==null && live.samples.size>=2 && d.bottom-top>=108
         val needed=26+rows.sumOf { letters.wrap(font,it,d.width-19).size*13 }+if(chart)48 else 0
         val panel=WorkbenchArea(d.x,top,d.width,minOf(d.bottom-top,needed.coerceAtLeast(45)))
         panel(g,panel,.19f)
         detailsBox=panel
         val reveal = inspectorReveal.frame(page, frameTime, reduced)
         sweep(g,panel,reveal)
-        val title=if(page==Page.OVERVIEW) "workbench.source" else "r6.inspector.${page.id}"
+        val title=when {
+            page==Page.OVERVIEW && selected!=null -> "r6.inspector.orbit"
+            page==Page.OVERVIEW -> "workbench.source"
+            else -> "r6.inspector.${page.id}"
+        }
         text(g,chaosText(title),panel.x+8,top+7,panel.width-16,INK,Role.TITLE,12)
         // Only inert text glides in; scrollbar, chart hover and drawer interception keep their original coordinates.
         telemetry(g,WorkbenchArea(panel.x+8,top+22,panel.width-16,panel.height-26-(if(chart)48 else 0)),
             rows,true,((1f-reveal)*12).toInt())
         if(chart) sampleChart(g,WorkbenchArea(panel.x+10,panel.bottom-43,panel.width-20,35),r.current)
     }
+
+    private fun partFacts(p: Part,r: ChaosWorkbenchReadings) = listOf(
+        partTitle(p),r.status(p,origin),chaosText(if (rift && p.group()=="node") "riftNodes" else "role.${p.group()}")) +
+        facts("position" to Component.literal(origin.offset(p.offset()).toShortString()),
+            "module" to Component.literal(p.module()),"structure.anchorId" to Component.literal(p.id())) +
+        (if (p.matrices()>0) facts("structure.designMatrices" to Component.literal(p.matrices().toString())) else emptyList()) +
+        chaosText("ops.layoutSource")
 
     private fun sampleChart(g: GuiGraphics,a: WorkbenchArea,fresh: Boolean) {
         val first=live.samples.first.tick()
@@ -1224,6 +1449,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             partShown.getOrNull((y-partList.y).toInt()/23)?.let(::selectPart)
             return true
         }
+        if(button==GLFW_MOUSE_BUTTON_LEFT && page==Page.ORBIT && corePlan) {
+            coreSpots.entries.firstOrNull { it.value.contains(x,y) }?.let { coreSpot=it.key }
+            return true
+        }
         if(button==GLFW_MOUSE_BUTTON_LEFT && page==Page.ORBIT && map && plot.contains(x,y)) {
             visibleParts().minByOrNull { p -> val (a,b)=plotPoint(p); (a-x)*(a-x)+(b-y)*(b-y) }?.let { p ->
                 val (a,b)=plotPoint(p)
@@ -1255,7 +1484,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             val u=(x-viewport.x)/viewport.width
             val v=(y-viewport.y)/viewport.height
             if(modelPage) scene.structure?.let { structure ->
-                if(structure.pick(u.toFloat(),v.toFloat(),visibleParts())) selected=parts.getOrNull(structure.selection())
+                if(structure.pick(u.toFloat(),v.toFloat(),if(page==Page.OVERVIEW) parts else visibleParts()))
+                    parts.getOrNull(structure.selection())?.let { selectPart(it) }
             } else observationView()?.pick(u,v)
             scene.invalidate()
         }
@@ -1279,7 +1509,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
         if(chromeAt(x,y))return true
         if(!inScene(x,y))return false
-        if(modelPage&&preview) { scene.structure?.zoom(delta); scene.invalidate() }
+        if(partList.contains(x,y)) scrolls[page.ordinal]=(scrolls[page.ordinal]+direction).coerceIn(0,scrollMax)
+        else if(modelPage&&preview) { scene.structure?.zoom(delta); scene.invalidate() }
         else if(page==Page.UNIVERSE) observationView()?.let { it.zoom(delta); scene.invalidate() }
         else scrolls[page.ordinal]=(scrolls[page.ordinal]+direction).coerceIn(0,scrollMax)
         return true
@@ -1292,9 +1523,18 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             showTools -> { showTools=false; rebuild("tools"); return true }
             full -> { toggleFull(); return true }
             details[page.ordinal] -> { details[page.ordinal]=false; detailOffset=0; rebuild("details"); return true }
+            page==Page.ORBIT && corePlan -> { closeCorePlan(); return true }
+            page==Page.ORBIT && returnToOverview -> { leaveStructure(); return true }
         }
         if(!commands.armed() && !full && key in GLFW_KEY_1..GLFW_KEY_8) {
             select(Page.entries[key-GLFW_KEY_1]); return true
+        }
+        if (page==Page.ORBIT && corePlan && !commands.armed() &&
+            (key==GLFW_KEY_LEFT || key==GLFW_KEY_RIGHT) && coreSpots.isNotEmpty()) {
+            val ids=coreSpots.keys.toList()
+            val next=coreSpot?.let(ids::indexOf) ?: if(key==GLFW_KEY_LEFT) 0 else -1
+            coreSpot=ids[Math.floorMod(next+(if(key==GLFW_KEY_LEFT) -1 else 1),ids.size)]
+            return true
         }
         val nav=Page.entries.indexOfFirst { focused!=null && keys["page.${it.id}"]===focused }
         if(nav>=0 && !full && !commands.armed()) {
@@ -1349,6 +1589,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             "armed=${commands.armed()} ack=${commands.receiptKey()} focus=${keys.entries.firstOrNull { it.value===focused }?.key} " +
             "receiptView=${drawnReceipt ?: "none"} observing=${observationView()!=null} reduced=$reduced " +
             "map=$map layer=$layer group=$group isolate=$isolate selected=${selected?.id()} " +
+            "layout=${if(sealed) "sealed" else if(rift) "rift" else "legacy"} " +
+            "corePlan=$corePlan coreSpot=$coreSpot preview=$preview modelReady=${scene.structure?.ready()==true} " +
+            "drawer=${layout.inspectorDrawer} listRows=${if(partList.height>0) partShown.size else 0} " +
+            "modelHit=${scene.structure?.hitOwner()} coreTargets=${coreSpots.keys.joinToString(",")} " +
             "optical=${!flat && !highContrast && scene.glass.sceneAvailable()} backlog=${live.number("pending")} " +
             "settlements=${live.number("completed")} cursor=${live.number("branchCursor")} lastKernel=${live.number("lastKernelVersion")} " +
             "research=${proof.getString("status").ifEmpty{"unavailable"}} proofs=$sharedProof"

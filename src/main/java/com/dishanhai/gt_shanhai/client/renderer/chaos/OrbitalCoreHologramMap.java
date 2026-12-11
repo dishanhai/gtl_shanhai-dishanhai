@@ -4,7 +4,7 @@ package com.dishanhai.gt_shanhai.client.renderer.chaos;
 import java.util.List;
 
 /** Static map of the approved Rift hall, in blueprint-origin coordinates; this is not telemetry. */
-final class OrbitalCoreHologramMap {
+public final class OrbitalCoreHologramMap {
     static final float X = 4.25f, Y = 34.42f, Z = 14.29f, W = 2.5f, H = 1.43f;
     private static final int OUTLINE = 0xa9c3e5a2, INK = 0xd7e4f7d4, FAINT = 0x7186a16b;
     private static final int ACTIVE_ROOM = 0xd2bcf5d9, RESERVE = 0xc7b68b96;
@@ -16,8 +16,8 @@ final class OrbitalCoreHologramMap {
             new Part(4, 32, 14, "chaos_beam"), new Part(5, 32, 14, "chaos_armor"),
             new Part(6, 32, 14, "chaos_beam"), new Part(4, 33, 14, "chaos_stabilizer"),
             new Part(5, 33, 14, "chaos_phase_crystal"), new Part(6, 33, 14, "chaos_stabilizer"));
-    record Room(int x, int z, boolean installed, String label) {}
-    static final List<Room> ROOMS = List.of(
+    public record Room(int x, int z, boolean installed, String label) {}
+    public static final List<Room> ROOMS = List.of(
             new Room(-15,-6,true,"C1"), new Room(8,-6,true,"C2"), new Room(-15,7,true,"C3"),
             new Room(-15,-15,false,"R1"), new Room(8,-15,false,"R2"), new Room(8,7,false,"R3"));
 
