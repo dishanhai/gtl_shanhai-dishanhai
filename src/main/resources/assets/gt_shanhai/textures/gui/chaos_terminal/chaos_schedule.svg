@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v8m0-4h3c3 0 3-4 5-4m-5 4c3 0 3 4 5 4"/><circle cx="4" cy="3" r="1"/><circle cx="4" cy="13" r="1"/><path d="M11 3l2 1-2 1m0 6 2 1-2 1"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+  <polyline points="4,4 4,12"/>
+  <polyline points="4,8 7,8 9,7 10.5,5 12,4"/>
+  <polyline points="7,8 9,9 10.5,11 12,12"/>
+  <polyline points="5,3 4.97,3.26 4.87,3.5 4.71,3.71 4.5,3.87 4.26,3.97 4,4 3.74,3.97 3.5,3.87 3.29,3.71 3.13,3.5 3.03,3.26 3,3 3.03,2.74 3.13,2.5 3.29,2.29 3.5,2.13 3.74,2.03 4,2 4.26,2.03 4.5,2.13 4.71,2.29 4.87,2.5 4.97,2.74 5,3"/>
+  <polyline points="5,13 4.97,13.26 4.87,13.5 4.71,13.71 4.5,13.87 4.26,13.97 4,14 3.74,13.97 3.5,13.87 3.29,13.71 3.13,13.5 3.03,13.26 3,13 3.03,12.74 3.13,12.5 3.29,12.29 3.5,12.13 3.74,12.03 4,12 4.26,12.03 4.5,12.13 4.71,12.29 4.87,12.5 4.97,12.74 5,13"/>
+  <polyline points="11,3 13,4 11,5"/>
+  <polyline points="11,11 13,12 11,13"/>
+</svg>

@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M5 5C1 6 1 9 3 10c3 2 9-1 11-4M11.5 3.5h2m-1-1v2"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+  <polyline points="11,8 10.9,8.78 10.6,9.5 10.12,10.12 9.5,10.6 8.78,10.9 8,11 7.22,10.9 6.5,10.6 5.88,10.12 5.4,9.5 5.1,8.78 5,8 5.1,7.22 5.4,6.5 5.88,5.88 6.5,5.4 7.22,5.1 8,5 8.78,5.1 9.5,5.4 10.12,5.88 10.6,6.5 10.9,7.22 11,8"/>
+  <polyline points="5,5 3.6,5.8 2.3,7.2 2,8.4 2.8,9.9 4.6,10.5 7.6,10.3 10.2,9.3 12.7,7.5 14,6"/>
+  <polyline points="11.5,3.5 13.5,3.5"/>
+  <polyline points="12.5,2.5 12.5,4.5"/>
+</svg>
