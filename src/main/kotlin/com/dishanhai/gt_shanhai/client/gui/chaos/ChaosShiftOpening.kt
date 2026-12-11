@@ -41,14 +41,14 @@ internal class ChaosShiftOpening(connection: Any?) {
     fun replay(now: Long) { start = now; duration = DURATION }
 
     /** Uncovers a single drawing of the real chrome; the underlying scene never cuts or restarts. */
-    fun chrome(time: Long): Float = if (duration == QUICK) ease(time,0L,QUICK) else ease(time,4300L,DURATION)
+    fun chrome(time: Long): Float = if (duration == QUICK) ease(time,0L,QUICK) else ease(time,DOCKED_AT,DURATION)
 
     fun draw(g: GuiGraphics, font: Font, letters: TerminalTypography, w: Int, h: Int,
              header: WorkbenchArea, time: Long, readings: ChaosWorkbenchReadings, link: Component) {
         if (duration != DURATION) return
         val arrival = ease(time, 0, 650)
         val morph = ease(time, 1530, 2390)
-        val dock = ease(time, 3860, DURATION)
+        val dock = ease(time, 3650, DOCKED_AT)
         val stageOut = 1f - ease(time, 3650, 4450)
         val compact = w < 525
         val left = (w * (if (compact) .075f else .104f)).roundToInt()
@@ -96,7 +96,7 @@ internal class ChaosShiftOpening(connection: Any?) {
         draw(chaosText("workbench.shortBrand"),terminalX,terminalY,terminalWidth,terminalEm,0xf2f2f4,
             identity,Role.TITLE)
 
-        val headerIdentity = ease(time,4870,DURATION)
+        val headerIdentity = ease(time,DOCKED_AT,DOCKED_AT+240L)
         draw(chaosText(if (compact) "page.overview" else "r6.group"),header.x+39,header.y+22,
             (header.width-43).coerceAtLeast(8),Role.LABEL.em(w,h,9),0xaab0bc,headerIdentity,Role.LABEL)
 
@@ -122,6 +122,7 @@ internal class ChaosShiftOpening(connection: Any?) {
     companion object {
         const val DURATION = 5600L
         const val QUICK = 320L
+        private const val DOCKED_AT = 5000L
         private var last = WeakReference<Any?>(null)
         private fun ease(now: Long, from: Long, to: Long): Float {
             val x = ((now-from)/(to-from).toFloat()).coerceIn(0f,1f)
