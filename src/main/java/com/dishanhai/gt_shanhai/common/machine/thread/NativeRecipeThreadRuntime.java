@@ -85,7 +85,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         return controller.getParts().stream().anyMatch(IRecipeThreadSource.class::isInstance);
     }
 
-    public boolean isManaged() { return initialized || hasSource(); }
+    public boolean isManaged() { return invalidating || ticking || !scheduler.lanes().isEmpty() || hasSource(); }
     public boolean isTicking() { return ticking; }
     public boolean isFinishing() { return finishing; }
     public boolean isAdmitting() { return admitting; }
@@ -195,9 +195,22 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         }
     }
 
+    private void releaseIdleOwnership() {
+        if (!initialized) return;
+        initialized = false;
+        scheduler = new PrimordialThreadScheduler<>();
+        lastTick = Long.MIN_VALUE;
+        chanceCapabilities.clear();
+    }
+
     /** Returns true when the native tick has been handled, including a paused machine. */
     public boolean tick() {
-        if (!isManaged() || ticking) return false;
+        if (ticking) return false;
+        boolean source = hasSource();
+        if (!source && scheduler.lanes().isEmpty()) {
+            releaseIdleOwnership();
+            return false;
+        }
         initialize();
         if (lastTick == timer()) return true;
         lastTick = timer();
@@ -250,7 +263,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
                 }
 
                 @Override public Frame start(long share) {
-                    if (drain) return null;
+                    if (drain || !source) return null;
                     apply(emptyFrame());
                     sources.clear(); paidRecipe = null;
                     currentShare = allowance = share; admittedParallel = 0L; admitting = true;
@@ -280,6 +293,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
             CONTEXT.set(previousContext);
             ticking = admitting = finishing = false;
             project(previous);
+            if (!source && scheduler.lanes().isEmpty()) releaseIdleOwnership();
         }
         return true;
     }
@@ -433,7 +447,12 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
     }
 
     public boolean canStart(GTRecipe recipe) {
-        if (!admitting || recipe instanceof IWirelessGTRecipe || paidRecipe != null) return true;
+        if (!admitting || skipPaidInput()) return true;
+        if (logic.machine instanceof IMultiController controller) {
+            // setupRecipe has already scaled outputs before the first real IO.IN.
+            if (com.dishanhai.gt_shanhai.common.util.HubMachineHelper.hasHub(controller) && !canFinish(recipe)) return false;
+        }
+        if (recipe instanceof IWirelessGTRecipe) return true;
         if (logic.machine instanceof IOverclockMachine machine) {
             long voltage = machine.getOverclockVoltage();
             return inputEUt(recipe) <= remainingVoltage(voltage, true)
@@ -602,8 +621,18 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
 
     public void load(CompoundTag tag) {
         if (!tag.contains(SAVE_KEY, Tag.TAG_LIST)) return;
+        var rows = tag.getList(SAVE_KEY, Tag.TAG_COMPOUND);
+        // Old releases also wrote an empty list after unmounting the last hatch.
+        // Do not take over or overwrite the native recipe based on that empty payload.
+        if (rows.isEmpty()) {
+            scheduler = new PrimordialThreadScheduler<>();
+            initialized = false;
+            lastTick = Long.MIN_VALUE;
+            chanceCapabilities.clear();
+            return;
+        }
         var restored = new PrimordialThreadScheduler<Frame>();
-        for (Tag element : tag.getList(SAVE_KEY, Tag.TAG_COMPOUND)) {
+        for (Tag element : rows) {
             CompoundTag data = (CompoundTag) element;
             restored.restore(data.getLong("index"), data.getLong("reserved"), Frame.load(data, recipePayload()));
         }

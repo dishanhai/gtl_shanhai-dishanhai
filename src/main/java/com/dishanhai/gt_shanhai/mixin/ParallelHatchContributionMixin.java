@@ -174,16 +174,8 @@ public class ParallelHatchContributionMixin {
             try {
                 if (!((Object) this instanceof IMultiController controller)) return;
                 if (!controller.isFormed()) return;
-                long maxVoltage = 0;
-                for (IMultiPart part : controller.getParts()) {
-                    if (part instanceof IMaintenanceBypassPart bp && bp.isVoltageBypassEnabled()) {
-                        long v = bp.getBypassVoltage();
-                        if (v > maxVoltage) maxVoltage = v;
-                    }
-                }
-                if (maxVoltage > 0) {
-                    cir.setReturnValue(maxVoltage);
-                }
+                var bypass = com.dishanhai.gt_shanhai.common.util.HubMachineHelper.voltageBypass(controller);
+                if (bypass != null && bypass.getBypassVoltage() > 0) cir.setReturnValue(bypass.getBypassVoltage());
             } catch (Exception ignored) {}
         }
     }

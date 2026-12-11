@@ -37,10 +37,6 @@ public interface IMaintenanceBypassPart {
      * Mixin 的 IllegalClassLoadError（mixin 包下的类不允许被正常途径加载）。
      */
     static boolean anyVoltageBypassEnabled(IMultiController controller) {
-        if (controller == null || !controller.isFormed()) return false;
-        for (IMultiPart part : controller.getParts()) {
-            if (part instanceof IMaintenanceBypassPart bp && bp.isVoltageBypassEnabled()) return true;
-        }
-        return false;
+        return com.dishanhai.gt_shanhai.common.util.HubMachineHelper.voltageBypass(controller) != null;
     }
 }

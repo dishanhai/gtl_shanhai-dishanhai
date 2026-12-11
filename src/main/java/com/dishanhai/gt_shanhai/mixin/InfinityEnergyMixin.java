@@ -1,11 +1,10 @@
 package com.dishanhai.gt_shanhai.mixin;
 
-import com.dishanhai.gt_shanhai.api.machine.part.IMaintenanceBypassPart;
+import com.dishanhai.gt_shanhai.common.util.HubMachineHelper;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.IMachineFeature;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.api.misc.EnergyContainerList;
 
 import org.slf4j.Logger;
@@ -33,15 +32,9 @@ public class InfinityEnergyMixin {
             if (!(meta instanceof IMultiController controller)) return;
             if (!controller.isFormed()) return;
 
-            for (IMultiPart part : controller.getParts()) {
-                if (part instanceof IMaintenanceBypassPart bp && bp.isVoltageBypassEnabled()) {
-                    // 动态读取电压，UI 改 tier 无需重新成型
-                    cir.setReturnValue(bp.createInfinityEnergyContainer(
-                            cir.getReturnValue(), bp::getBypassVoltage));
-                    LOG.debug("[infinityEnergy] 注入无限能源 voltage={} machine={}",
-                            bp.getBypassVoltage(), meta.getClass().getSimpleName());
-                    return;
-                }
+            var bypass = HubMachineHelper.voltageBypass(controller);
+            if (bypass != null) {
+                cir.setReturnValue(bypass.createInfinityEnergyContainer(cir.getReturnValue(), bypass::getBypassVoltage));
             }
         } catch (Exception ignored) {}
     }

@@ -229,6 +229,28 @@ class NativeRecipeThreadRuntimeTest {
         assertEquals(0, p.runtime.getActiveRecipeThreadCount());
     }
 
+    @Test void detachedLastSourceDrainsOnlyPaidLanesBeforeReturningToNative() throws Exception {
+        Probe p = probe();
+        p.queue("paid", 2); p.runtime.tickAt(0);
+        p.runtime.source = false;
+        p.queue("pending", 1); p.runtime.onThreadInputsChanged();
+        p.outputAvailable = false;
+        p.runtime.tickAt(1); p.runtime.tickAt(2);
+        assertTrue(p.runtime.isManaged());
+        assertEquals(1, p.inputs);
+        assertTrue(p.finished.isEmpty());
+        p.outputAvailable = true; p.runtime.tickAt(3);
+        assertEquals(List.of("paid"), p.finished);
+        assertEquals(1, p.inputs);
+        assertFalse(p.runtime.isManaged());
+        CompoundTag saved = new CompoundTag(); p.runtime.save(saved);
+        assertTrue(saved.isEmpty());
+        assertFalse(p.runtime.tick());
+        p.runtime.source = true;
+        p.runtime.tickAt(4);
+        assertEquals(2, p.inputs);
+    }
+
     @Test void capacityDowngradeDoesNotStartAnExtraOrderUntilReservationsFit() throws Exception {
         Probe p = probe(); p.queue("first", 20); p.runtime.tickAt(0);
         p.queue("second", 20); p.runtime.onThreadInputsChanged(); p.runtime.tickAt(1);

@@ -44,18 +44,21 @@ public enum HubInfoProvider implements IBlockComponentProvider, IServerDataProvi
 
             // 耗时倍率
             tag.putFloat("durMul", hub.getDurationMultiplier());
+            tag.putFloat("durMin", hub.getMinDurationMultiplier());
+            tag.putFloat("durMax", hub.getMaxDurationMultiplier());
             // 并行
             tag.putLong("parallel", hub.getRawParallel());
             // 线程
             tag.putLong("thread", hub.getRawThreadCount());
-            tag.putBoolean("threadOn", hub.getThreadCount() > 0);
+            tag.putBoolean("threadOn", hub.isCrossRecipeThreadEnabled());
 
             // 绕过状态
             tag.putBoolean("volt", hub.isVoltageBypassEnabled());
             tag.putBoolean("cond", hub.isConditionBypassEnabled());
             tag.putBoolean("temp", hub.isTemperatureBypassEnabled());
             tag.putBoolean("research", hub.isCreative());
-            tag.putBoolean("chance", hub.isChanceBypassUnlocked());
+            tag.putBoolean("chanceUnlocked", hub.isChanceBypassUnlocked());
+            tag.putBoolean("chance", hub.isChanceBypassEnabled());
 
             // 电压等级
             tag.putInt("energyTier", hub.getEnergyTier());
@@ -93,8 +96,8 @@ public enum HubInfoProvider implements IBlockComponentProvider, IServerDataProvi
         }
 
         float dur = data.getFloat("durMul");
-        line(tooltip, helper, "duration", String.format("%.2f", dur), String.format("%.2f", 0.01f),
-                String.format("%.2f", 10000.0f));
+        line(tooltip, helper, "duration", String.format("%.2f", dur), String.format("%.3f", data.getFloat("durMin")),
+                String.format("%.3f", data.getFloat("durMax")));
 
         long par = data.getLong("parallel");
         line(tooltip, helper, "parallel", data.getBoolean("overdriver") ? "§d∞ MAX" : formatNum(par));
@@ -112,8 +115,9 @@ public enum HubInfoProvider implements IBlockComponentProvider, IServerDataProvi
             bypassLine.append(" ").append(Component.translatable(TEXT + "bypass." + field)
                     .withStyle(data.getBoolean(field) ? ChatFormatting.GREEN : ChatFormatting.GRAY));
         }
-        if (data.getBoolean("chance")) {
-            bypassLine.append(" ").append(Component.translatable(TEXT + "bypass.chance").withStyle(ChatFormatting.GREEN));
+        if (data.getBoolean("chanceUnlocked")) {
+            bypassLine.append(" ").append(Component.translatable(TEXT + "bypass.chance")
+                    .withStyle(data.getBoolean("chance") ? ChatFormatting.GREEN : ChatFormatting.GRAY));
         }
         tooltip.add(helper.text(bypassLine));
 

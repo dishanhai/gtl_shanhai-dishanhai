@@ -1,6 +1,10 @@
 package com.dishanhai.gt_shanhai.mixin;
 
-import com.dishanhai.gt_shanhai.common.machine.part.DShanhaiMaintenanceHatchMachine;
+import com.dishanhai.gt_shanhai.common.util.HubMachineHelper;
+import com.gregtechceu.gtceu.api.recipe.GTRecipe;
+import com.gregtechceu.gtceu.api.recipe.logic.OCParams;
+import com.gregtechceu.gtceu.api.recipe.logic.OCResult;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableMultiblockMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
@@ -34,16 +38,24 @@ public abstract class ArcanicAstrographMaintenanceCapabilityMixin {
         if (!(self instanceof IMultiController controller) || !controller.isFormed()) {
             return;
         }
-        for (var part : controller.getParts()) {
-            if (part instanceof DShanhaiMaintenanceHatchMachine hatch) {
-                boolean maintenance = gtShanhai$setField(self, "maintenanceMachine", hatch);
-                boolean data = gtShanhai$setField(self, "dataAccessHatch", hatch);
-                GT_SHANHAI$LOG.debug(
-                        "[hubCapabilities] hub=true maintenance={} data={} parallelPreserved=true",
-                        maintenance, data);
-                return;
-            }
-        }
+        var hatch = HubMachineHelper.findHub(controller);
+        if (hatch == null) return;
+        boolean maintenance = gtShanhai$setField(self, "maintenanceMachine", hatch);
+        boolean data = gtShanhai$setField(self, "dataAccessHatch", hatch);
+        GT_SHANHAI$LOG.debug("[hubCapabilities] hub=true maintenance={} data={} parallelPreserved=true",
+                maintenance, data);
+    }
+
+    // Maintenance and data access dispatch the same method on a hub. Enforce research separately,
+    // otherwise the maintenance call would also reject the recipe before a real data hatch can validate it.
+    @Inject(method = "doModifyRecipe", at = @At("HEAD"), cancellable = true)
+    private void gtShanhai$checkHubResearch(GTRecipe recipe, OCParams params, OCResult result,
+                                          CallbackInfoReturnable<GTRecipe> cir) {
+        if (!HubMachineHelper.requiresResearch(recipe)) return;
+        Object self = this;
+        if (!(self instanceof IMultiController controller)) return;
+        var hub = HubMachineHelper.findMountedHub(controller);
+        if (hub != null && !HubMachineHelper.permitsResearch(controller, hub, recipe)) cir.setReturnValue(null);
     }
 
     @Unique

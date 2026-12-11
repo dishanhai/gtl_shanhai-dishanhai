@@ -1,7 +1,14 @@
 package com.dishanhai.gt_shanhai.common.util;
 
 import com.dishanhai.gt_shanhai.common.machine.part.DShanhaiMaintenanceHatchMachine;
+import com.dishanhai.gt_shanhai.api.machine.part.IMaintenanceBypassPart;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
+import com.gregtechceu.gtceu.api.capability.IDataAccessHatch;
+import com.gregtechceu.gtceu.api.capability.recipe.CWURecipeCapability;
+import com.gregtechceu.gtceu.api.capability.recipe.EURecipeCapability;
+import com.gregtechceu.gtceu.common.recipe.condition.ResearchCondition;
+import com.gregtechceu.gtceu.config.ConfigHolder;
+import com.gtladd.gtladditions.api.machine.feature.IThreadModifierPart;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
@@ -27,35 +34,94 @@ public final class HubMachineHelper {
      * 调用点若位于每 tick 路径必须先做节流或缓存。
      */
     public static boolean hasHub(IMultiController controller) {
-        try {
-            if (!DShanhaiConfig.COMMON.maintenanceHatchEnabled.get()) {
-                return false;
-            }
-            if (controller == null || !controller.isFormed()) {
-                return false;
-            }
-            for (IMultiPart part : controller.getParts()) {
-                if (part instanceof DShanhaiMaintenanceHatchMachine) {
-                    return true;
-                }
-            }
-        } catch (Exception ignored) {}
-        return false;
+        return findHub(controller) != null;
+    }
+
+    public static DShanhaiMaintenanceHatchMachine findHub(IMultiController controller) {
+        return DShanhaiConfig.COMMON.maintenanceHatchEnabled.get() ? findMountedHub(controller) : null;
+    }
+
+    /** 方块坐标在结构重扫后仍然稳定，不依赖部件遍历顺序。 */
+    public static DShanhaiMaintenanceHatchMachine findMountedHub(IMultiController controller) {
+        if (controller == null || !controller.isFormed()) return null;
+        DShanhaiMaintenanceHatchMachine selected = null;
+        for (IMultiPart part : controller.getParts()) {
+            if (part instanceof DShanhaiMaintenanceHatchMachine hatch
+                    && (selected == null || hatch.getPos().compareTo(selected.getPos()) < 0)) selected = hatch;
+        }
+        return selected;
+    }
+
+    /** Also accepts other existing bypass part types, but only the selected Terminus hub. */
+    public static IMaintenanceBypassPart voltageBypass(IMultiController controller) {
+        if (controller == null || !controller.isFormed()) return null;
+        var hub = findHub(controller);
+        IMaintenanceBypassPart result = hub != null && hub.isVoltageBypassEnabled() ? hub : null;
+        for (IMultiPart part : controller.getParts()) {
+            if (!(part instanceof DShanhaiMaintenanceHatchMachine)
+                    && part instanceof IMaintenanceBypassPart bypass && bypass.isVoltageBypassEnabled()
+                    && (result == null || bypass.getBypassVoltage() > result.getBypassVoltage())) result = bypass;
+        }
+        return result;
     }
 
     public static boolean hasChanceBypass(IMultiController controller) {
-        try {
-            if (controller == null || !controller.isFormed()) {
-                return false;
-            }
-            for (IMultiPart part : controller.getParts()) {
-                if (part instanceof DShanhaiMaintenanceHatchMachine hatch
-                        && hatch.isChanceBypassEnabled()) {
-                    return true;
-                }
-            }
-        } catch (Exception ignored) {}
+        var hub = findHub(controller);
+        return hub != null && hub.isChanceBypassEnabled();
+    }
+
+    public static boolean requiresResearch(GTRecipe recipe) {
+        return ConfigHolder.INSTANCE.machines.enableResearch
+                && recipe.conditions.stream().anyMatch(ResearchCondition.class::isInstance);
+    }
+
+    public static boolean permitsResearch(IMultiController controller, DShanhaiMaintenanceHatchMachine hub, GTRecipe recipe) {
+        if (!requiresResearch(recipe) || hub.isCreative()) return true;
+        for (IMultiPart part : controller.getParts()) {
+            if (part instanceof IDataAccessHatch data && !(part instanceof DShanhaiMaintenanceHatchMachine)
+                    && (data.isCreative() || data.isRecipeAvailable(recipe))) return true;
+        }
         return false;
+    }
+
+    /** Clamp before addition so no valid positive value can wrap. */
+    public static long addUpTo(long current, long increment, long maximum) {
+        long value = Math.max(0L, Math.min(current, maximum));
+        return value + Math.min(increment, maximum - value);
+    }
+
+    public static int outputThreads(IMultiController controller, DShanhaiMaintenanceHatchMachine hub) {
+        for (IMultiPart part : controller.getParts()) {
+            if (part instanceof IThreadModifierPart thread
+                    && (!(part instanceof DShanhaiMaintenanceHatchMachine)
+                        || (part == hub && DShanhaiConfig.COMMON.hubOutputMultiplier.get()))) {
+                int threads = thread.getThreadCount();
+                if (threads > 1) return threads;
+            }
+        }
+        return 1;
+    }
+
+    public static double outputMultiplier(DShanhaiMaintenanceHatchMachine hub, int threads) {
+        if (hub == null || !DShanhaiConfig.COMMON.maintenanceHatchEnabled.get()) return 1;
+        return outputMultiplier(hub.getOutputMultiplier(), threads, hub.hasCreateRealityModifierModule());
+    }
+
+    static double outputMultiplier(float configured, int threads, boolean createModule) {
+        return (double) configured * threads * (createModule ? 2 : 1);
+    }
+
+
+    public static void stripConsumerCosts(GTRecipe recipe) {
+        recipe.inputs.remove(EURecipeCapability.CAP);
+        // 部分机器用负 EU/t 表示发电，保留生成量。
+        var tickEU = recipe.tickInputs.get(EURecipeCapability.CAP);
+        if (tickEU != null) {
+            var generated = tickEU.stream().filter(content -> content.getContent() instanceof Long eu && eu < 0).toList();
+            if (generated.isEmpty()) recipe.tickInputs.remove(EURecipeCapability.CAP);
+            else if (generated.size() != tickEU.size()) recipe.tickInputs.put(EURecipeCapability.CAP, generated);
+        }
+        recipe.tickInputs.remove(CWURecipeCapability.CAP);
     }
 
     /**

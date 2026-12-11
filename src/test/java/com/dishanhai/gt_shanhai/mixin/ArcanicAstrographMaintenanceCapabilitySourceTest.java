@@ -24,7 +24,9 @@ class ArcanicAstrographMaintenanceCapabilitySourceTest {
         assertFalse(source.contains("instanceof ArcanicAstrograph"));
         assertTrue(source.contains("maintenanceHatchEnabled.get()"));
         assertTrue(source.contains("!controller.isFormed()"));
-        assertTrue(source.contains("DShanhaiMaintenanceHatchMachine hatch"));
+        assertTrue(source.contains("HubMachineHelper.findHub(controller)"));
+        assertTrue(source.contains("HubMachineHelper.findMountedHub(controller)"));
+        assertTrue(source.contains("HubMachineHelper.permitsResearch(controller, hub, recipe)"));
         assertTrue(source.contains("\"maintenanceMachine\""));
         assertTrue(source.contains("\"dataAccessHatch\""));
         assertTrue(source.contains("parallelPreserved=true"));
