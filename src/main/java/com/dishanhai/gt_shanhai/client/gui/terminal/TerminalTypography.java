@@ -236,10 +236,11 @@ public final class TerminalTypography {
         bind(font);
         float scale = 10f / regularEm;
         var pose = g.pose(); pose.pushPose();
+        boolean trace = platformFace && ChaosModernUiFace.beginDraw();
         try {
             pose.translate(x,y,0); pose.scale(scale,scale,1);
             g.drawString(font,row,0,0,color,false);
-        } finally { pose.popPose(); }
+        } finally { ChaosModernUiFace.endDraw(trace); pose.popPose(); }
     }
 
     private float nativeEm(Role role) { return role.strong ? strongEm : regularEm; }
@@ -252,12 +253,13 @@ public final class TerminalTypography {
         float scale = em / nativeEm(role);
         var pose = g.pose();
         pose.pushPose();
+        boolean trace = platformFace && ChaosModernUiFace.beginDraw();
         try {
             int offset = line.number ? Math.max(0, width - (int)Math.ceil(line.width * scale)) : 0;
             pose.translate(x + offset, y, 0); pose.scale(scale, scale, 1);
             if (line.cells == null) g.drawString(font, line.ink, 0, 0, argb, false);
             else for (var digit : line.cells) g.drawString(font, digit.glyph, digit.x, 0, argb, false);
-        } finally { pose.popPose(); }
+        } finally { ChaosModernUiFace.endDraw(trace); pose.popPose(); }
         return line.abbreviated;
     }
 }

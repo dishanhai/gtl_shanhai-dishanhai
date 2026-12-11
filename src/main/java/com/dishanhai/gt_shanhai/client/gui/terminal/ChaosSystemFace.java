@@ -40,6 +40,17 @@ public final class ChaosSystemFace {
             org.apache.logging.log4j.LogManager.getLogger("gt_shanhai").info(
                 "[CHAOS-FONT] stage=glyph-upload-returned family={} renderer=vanilla-atlas",face.getFamily(Locale.ROOT));
     }
+    static boolean tracePending() { return TRACE && !uploadReported.get(); }
+    static void traceModernGlyph(String family) {
+        if (TRACE && com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread() &&
+                uploadReported.compareAndSet(false, true))
+            org.apache.logging.log4j.LogManager.getLogger("gt_shanhai").info(
+                "[CHAOS-FONT] stage=atlas-glyph-returned family={} renderer=modernui scope=chaos", family);
+    }
+    static void traceModernFallback() {
+        if (TRACE) org.apache.logging.log4j.LogManager.getLogger("gt_shanhai").info(
+            "[CHAOS-FONT] stage=default-fallback renderer=modernui scope=chaos");
+    }
     private ChaosSystemFace() {}
 
     static String family(String os) {
@@ -60,7 +71,11 @@ public final class ChaosSystemFace {
         }
     }
 
-    static synchronized void invalidate() { cached = null; }
+    static synchronized void invalidate() {
+        cached = null;
+        ChaosModernUiFace.invalidate();
+        if (TRACE) uploadReported.set(false);
+    }
     static Font current() {
         Optional<Font> value = cached;
         if (value == null) synchronized (ChaosSystemFace.class) {
@@ -71,8 +86,8 @@ public final class ChaosSystemFace {
     }
 
     static Component style(Component source, boolean strong) {
-        Font f = attached ? current() : null;
-        if (f == null) return strong ? source.copy().withStyle(s -> s.withBold(true)) : source;
+        Font f = platformRequested() ? current() : null;
+        if (f == null || !ChaosModernUiFace.supports(f, attached)) return strong ? source.copy().withStyle(s -> s.withBold(true)) : source;
         try {
             return style(source,strong,f::canDisplay);
         } catch (RuntimeException | LinkageError | InternalError | java.awt.AWTError unavailable) {

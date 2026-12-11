@@ -20,6 +20,16 @@ class ChaosSystemFaceTest {
         assertNull(ChaosSystemFace.resolve("GTSH definitely missing font xyz"));
         assertNull(ChaosSystemFace.resolve(null));
     }
+    @Test void optionalBridgeOnlyOwnsItsExactPrivateKeyAndFaceInstances() {
+        assertNull(ChaosModernUiFace.forAlias(Style.DEFAULT_FONT));
+        assertNull(ChaosModernUiFace.forAlias(new ResourceLocation("gt_shanhai", "chaos_local_legacy")));
+        assertNull(ChaosModernUiFace.forAlias(new ResourceLocation("other", "chaos_local")));
+        var selected = new String("font");
+        var binding = new ChaosModernUiFace.Binding("family", new Object(), new Object[]{selected});
+        assertTrue(binding.owns(selected));
+        assertFalse(binding.owns(new String("font")));
+        assertFalse(binding.owns(null));
+    }
     @Test void splitsByActualCodePointAndRetainsExplicitIconStylesAndOriginalText() {
         var icon=new ResourceLocation("test","icon");
         var raw=Component.literal("甲𠮷B").append(Component.literal("X").setStyle(Style.EMPTY.withFont(icon)));
