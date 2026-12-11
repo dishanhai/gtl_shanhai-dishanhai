@@ -11,9 +11,18 @@ internal class ChaosWindowReadings private constructor(val state: State, private
         COMMISSIONING("commissioning"), SETTLED("settled")
     }
 
-    fun quantity(key: String): Int? =
-        data?.takeIf { state == State.SETTLED && it.contains(key, Tag.TAG_INT.toInt()) }
-            ?.getInt(key)?.takeIf { it >= 0 }
+    val tick: Long? get() = data?.getLong("tick")
+
+    fun quantity(key: String): Int? = evidence(key).takeIf { it.validity == ChaosDataValidity.CURRENT }?.value
+
+    fun evidence(key: String): ChaosDataReading<Int> {
+        val value = data?.takeIf {
+            it.getString("status") == "settled" && state != State.INVALIDATED && it.contains(key, Tag.TAG_INT.toInt())
+        }?.getInt(key)?.takeIf { it >= 0 }
+        if (state == State.COMMISSIONING || state == State.INACTIVE || state == State.INVALIDATED)
+            return ChaosDataReading(null, ChaosDataValidity.UNAVAILABLE, ChaosDataSource.WINDOW, tick)
+        return ChaosDataReading.observed(value, state == State.SETTLED, ChaosDataSource.WINDOW, tick)
+    }
 
     fun reading(key: String): Component = quantity(key)?.let { Component.literal(it.toString()) }
         ?: chaosText("workbench.unreported")
@@ -28,6 +37,7 @@ internal class ChaosWindowReadings private constructor(val state: State, private
     fun period(): Int? = data?.getInt("periodTicks")?.takeIf { it > 0 }
 
     companion object {
+        private val WINDOW_PHASES = setOf("settled", "commissioning", "inactive")
         fun from(live: TerminalTelemetry, now: Long): ChaosWindowReadings {
             if (!live.data.contains("workWindow", Tag.TAG_COMPOUND.toInt())) return ChaosWindowReadings(State.MISSING, null)
             val w = live.data.getCompound("workWindow")
@@ -35,7 +45,9 @@ internal class ChaosWindowReadings private constructor(val state: State, private
                 !w.contains("tick", Tag.TAG_LONG.toInt()) || !w.contains("periodTicks", Tag.TAG_INT.toInt()) ||
                 w.getInt("periodTicks") <= 0) return ChaosWindowReadings(State.MISSING, null)
             if (!live.controllerCurrent(now) || !live.fresh(now) || w.getLong("tick") != live.sampled)
-                return ChaosWindowReadings(State.STALE, null)
+                return ChaosWindowReadings(State.STALE, w.takeIf {
+                    it.getLong("tick") in 0L..live.sampled && it.getString("status") in WINDOW_PHASES
+                })
             val state = when(w.getString("status")) {
                 "inactive" -> State.INACTIVE
                 "commissioning" -> State.COMMISSIONING
