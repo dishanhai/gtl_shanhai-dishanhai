@@ -351,6 +351,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun resetStructure() {
         selected=null
+        if(page==Page.ORBIT) isolate=false
         selectedAt=-1L
         scene.structure?.let { structure ->
             animateCamera(structure,ChaosPreviewMotion.Kind.RESET) { structure.reset() }
@@ -693,12 +694,12 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             Page.UNIVERSE -> listOf(item("lock","lockCore","locked",observing) {
                 observationView()?.let { it.lock(-1); scene.invalidate() }
             })
-            Page.CLUSTER -> listOf(item("next","nextPart","ring") { nextPart() })
+            Page.CLUSTER -> listOf(item("next","nextPart","ring",visibleParts().isNotEmpty()) { nextPart() })
             Page.ORBIT -> when {
                 corePlan && returnToOverview -> listOf(item("closeCorePlan","structure.closePlan","close",run=::closeCorePlan))
                 corePlan -> emptyList()
-                returnToOverview -> listOf(filterItem(), item("next","nextPart","ring") { nextPart() })
-                else -> listOf(item("next","nextPart","ring") { nextPart() })
+                returnToOverview -> listOf(filterItem(), item("next","nextPart","ring",orbitHasNext()) { nextPart() })
+                else -> listOf(item("next","nextPart","ring",orbitHasNext()) { nextPart() })
             }
             Page.ARCHIVE -> listOfNotNull(archiveCaller?.let { link ->
                 Item("archiveBack",chaosText("shell.backPage",link.page.title),"archive",true,::returnFromArchive)
@@ -801,7 +802,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             add(item("projection",if(map) "spatial.volume" else "spatial.map","orthographic") {
                 takePreviewCamera()
                 map=!map
-                if (!map && preview) selected?.let { scene.structureView().select(parts.indexOf(it), false) }
+                if (!map && preview) {
+                    clearHiddenStructureSelection()
+                    selected?.let { scene.structureView().select(parts.indexOf(it), false) }
+                }
                 rebuild("tools")
             })
             add(item("section","slice.$layer","ring") {
@@ -925,6 +929,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         (layer!=1 || part.offset().y>=0) && (layer!=2 || part.offset().z>=0) &&
             (!isolate || selected?.module()==part.module())
     }
+    private fun orbitHasNext() = (if(modelPage && preview) shownStructureParts() else visibleParts()).isNotEmpty()
     private fun clearHiddenStructureSelection() {
         if (selected?.let { it !in shownStructureParts() }==true) {
             selected=null; isolate=false; detailOffset=0
@@ -967,7 +972,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         scene.invalidate()
     }
     private fun nextPart() {
-        val available=if (page==Page.ORBIT && modelPage) shownStructureParts() else visibleParts()
+        val available=if (page==Page.ORBIT && modelPage && preview) shownStructureParts() else visibleParts()
         if(available.isNotEmpty()) {
             val next=available[((selected?.let(available::indexOf) ?: -1)+1)%available.size]
             selectPart(next)
@@ -1866,6 +1871,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             chaosText("field",chaosText("ops.sourceCeiling"),pageData.capacity()),
             chaosText("ops.units")) + (if(rift) listOf(chaosText("riftEnergy")) else listOf(
                 chaosText("dysonCircuit"),chaosText("data.dysonSeparate"),
+                chaosText("field",chaosText("routes"),evidence.count("dysonAvailable").label { Component.literal(it.toString()) }),
                 chaosText("field",chaosText("data.routeDelivered"),
                     evidence.number("dysonDelivered").label { Component.literal(it.toString()) }),
                 chaosText("field",chaosText("data.routeSpent"),
