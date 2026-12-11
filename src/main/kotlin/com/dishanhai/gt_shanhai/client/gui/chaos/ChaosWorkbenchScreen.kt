@@ -797,7 +797,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun protectedProjection(): WorkbenchArea? {
         val u=if(page==Page.UNIVERSE) observationView() else null
-        val radius=if(u!=null && u.focusPoint(marker))u.markerRadius(viewport.height) else -1
+        val radius=if(u!=null && u.corePoint(marker)) u.coreMarkerRadius(viewport.height) else -1
         if(radius>=0) {
             val x=viewport.x+(marker.x*viewport.width).toInt()
             val y=viewport.y+(marker.y*viewport.height).toInt()
@@ -813,7 +813,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun toolRows() {
         val actions=when(menu) {
-            Menu.FILTERS -> groups.mapIndexed { i,g -> item("filter.$g","group.$g","distinct_io") { applyFilterIndex(i) } }
+            Menu.FILTERS -> groups.mapIndexed { i,g -> item("filter.$g","group.$g","distinct_io") { applyGroup(i) } }
             Menu.CHAPTERS -> (0 until chapters).map { i -> Item("index.$i",chapterTitle(i),"archive",true) { openChapter(i) } }
             Menu.TOOLS -> (overflowActions+tools()).distinctBy { it.id }
         }
@@ -860,14 +860,6 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         i<4 -> chaosText("spatial.book.$i")
         i==4+ChaosFieldManual.RESEARCH -> chaosText("manual.research.title")
         else -> chaosText("manual.chapter.${if(i==chapters-1) 4 else i-4}")
-    }
-
-    private fun applyFilterIndex(i: Int) {
-        if(group!=i) {
-            group=i; selected=null; scene.structure?.clearSelection(); isolate=false
-            scrolls[page.ordinal]=0; detailOffset=0; scene.invalidate()
-        }
-        rebuild("filter")
     }
 
     private fun scrollTools(delta:Int) {
@@ -1889,7 +1881,14 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 add(section("shell.session"));add(chaosText("sourceNote"))
                 if(live.events.isEmpty())add(chaosText("shell.noEvents"))
                 else addAll(live.events.descendingIterator().asSequence().map(::event).toList())
-                add(section("shell.receipts"));add(chaosText(commands.receiptKey()))
+                add(section("shell.receipts"))
+                val history=commands.history()
+                if(history.isEmpty()) add(chaosText(commands.receiptKey()))
+                else history.asReversed().forEach { receipt ->
+                    val line=Component.literal("#${receipt.id()} · ").append(chaosText(receipt.key()))
+                    if(receipt.late()) line.append(" · ").append(chaosText("shell.receiptLate"))
+                    add(line)
+                }
             }
         }
         var header=0
