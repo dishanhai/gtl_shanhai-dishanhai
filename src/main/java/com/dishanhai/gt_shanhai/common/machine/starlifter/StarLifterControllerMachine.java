@@ -360,6 +360,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
                 if (getLevel() instanceof ServerLevel level) evolution.refreshPausedExport(level);
                 if (!enabled) {
                     evolutionActive = false;
+                    evolution.clearHarvestBlock();
                     evolution.interruptObservation();
                 }
             }

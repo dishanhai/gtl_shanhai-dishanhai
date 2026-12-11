@@ -6,6 +6,7 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 import static java.math.BigInteger.ONE;
 import static java.math.BigInteger.TEN;
@@ -59,6 +60,56 @@ class StellarHarvestInterlockTest {
         assertEquals(ZERO, home.accessible(2));
         assertEquals(ONE, remote.extracted());
         assertEquals("", StellarEvolutionRuntime.stableHarvestLimit("", 104, 104, ""));
+    }
+
+    @Test
+    void actualAdmissionRenewsAReserveBlockAcrossAMissedTransferButNotAfterRecovery() {
+        var home = depletedOpenLayers();
+        var site = new StellarEvolutionSavedData.Site(new UUID(0L, 1L), new UUID(0L, 2L), new StellarBatchLedger<>());
+        var confirmed = new StellarEvolutionRuntime.HarvestBlock(site, site.harvestRecipe, 76, "reserve");
+        var targets = List.of(new StellarBatchLedger.Target(home, 2));
+        var stock = new StellarBatchLedger<String>(Map.of(), Map.of(), ZERO, 0);
+        assertEquals(StellarBatchLedger.Limit.INPUT, stock.bufferBlock(RECIPE, 1));
+        for (long tick = 77; tick <= 83; tick++) {
+            if (tick != 80) {
+                confirmed = confirmed.recheck(stock.admissionBlock(RECIPE, 1, TEN, targets), tick);
+                assertNotNull(confirmed);
+                assertTrue(confirmed.matches(site));
+            }
+            assertEquals("reserve", StellarEvolutionRuntime.stableHarvestLimit(confirmed.limit(), confirmed.tick(), tick, ""));
+        }
+        assertEquals(BigInteger.valueOf(130_300_000), home.remaining());
+        assertEquals(ZERO, home.accessible(2));
+
+        // A valid selected remote target restores admission even if the home is unchanged and the input buffer is empty.
+        var recovered = List.of(new StellarBatchLedger.Target(home, 2),
+                new StellarBatchLedger.Target(new StellarReserve(TEN), 2));
+        assertNull(confirmed.recheck(stock.admissionBlock(RECIPE, 1, TEN, recovered), 84));
+        assertNull(confirmed.recheck(stock.admissionBlock(RECIPE, 1, ZERO, targets), 84));
+        assertFalse(confirmed.matches(new StellarEvolutionSavedData.Site(site.owner, site.home, new StellarBatchLedger<>())));
+    }
+
+    @Test
+    void actualBufferShortageSurvivesAMissedTransferAndClearsWhenSupplied() {
+        var site = new StellarEvolutionSavedData.Site(new UUID(0L, 1L), new UUID(0L, 2L), new StellarBatchLedger<>());
+        for (var kind : List.of(StellarBatchLedger.Limit.INPUT, StellarBatchLedger.Limit.ENERGY)) {
+            var stock = new StellarBatchLedger<String>(kind == StellarBatchLedger.Limit.INPUT ? Map.of() : Map.of("input", ONE),
+                    Map.of(), kind == StellarBatchLedger.Limit.ENERGY ? ZERO : ONE, 0);
+            var reason = kind.name().toLowerCase(Locale.ROOT);
+            var confirmed = new StellarEvolutionRuntime.HarvestBlock(site, site.harvestRecipe, 76, reason);
+            for (long tick = 77; tick <= 83; tick++) {
+                if (tick != 80) {
+                    confirmed = confirmed.recheck(stock.bufferBlock(RECIPE, 1), tick);
+                    assertNotNull(confirmed);
+                }
+                assertEquals(reason, StellarEvolutionRuntime.stableHarvestLimit(confirmed.limit(), confirmed.tick(), tick, ""));
+            }
+            assertNull(confirmed.recheck(kind == StellarBatchLedger.Limit.INPUT
+                    ? StellarBatchLedger.Limit.ENERGY : StellarBatchLedger.Limit.INPUT, 83));
+            if (kind == StellarBatchLedger.Limit.INPUT) stock.depositInput("input", 1);
+            else stock.depositEnergy(1);
+            assertNull(confirmed.recheck(stock.bufferBlock(RECIPE, 1), 84));
+        }
     }
 
     @Test
