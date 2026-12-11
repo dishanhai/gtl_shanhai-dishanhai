@@ -133,11 +133,14 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
         if(modeChanged){archiveMode=structure!=null;archiveCore=false;invalidate();}
         var window=Minecraft.getInstance().getWindow();
         glGetIntegerv(GL_VIEWPORT,parentViewport);
-        int maxEdge=low?420:840;
+        int maxEdge=low?420:archiveMode?1220:840;
         double density=TerminalViewport.rasterDensity(w,h,window.getGuiScaledWidth(),window.getGuiScaledHeight(),
                 parentViewport[2],parentViewport[3],maxEdge);
-        // A little oversampling at small/medium sizes, with the existing maximum target allocation.
-        if(archiveMode&&!low)density=Math.min(maxEdge/(double)Math.max(w,h),density*1.25);
+        // Near-native sampling for detail, with explicit pixel and maximum-edge bounds.
+        if(archiveMode&&!low){
+            double budget=Math.sqrt(700_000/((double)w*h));
+            density=Math.min(budget,Math.min(maxEdge/(double)Math.max(w,h),density*1.12));
+        }
         int px=Math.max(1,(int)Math.round(w*density)), py=Math.max(1,(int)Math.round(h*density));
         long now=System.nanoTime();
         boolean resize=target==null||target.width!=px||target.height!=py;

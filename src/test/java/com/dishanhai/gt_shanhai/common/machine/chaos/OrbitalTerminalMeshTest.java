@@ -50,4 +50,53 @@ final class OrbitalTerminalMeshTest {
         System.out.printf("Archive geometry %d blocks / %d exposed faces, %.2f ms including checks%n",
             original,surf.faces().length,(System.nanoTime()-before)/1e6);
     }
+
+    @Test void oneBlockMeshesPreserveTheThreeRealStructureLayoutsAndTheirHoles() {
+        for(var layout:OrbitalLayout.values()){
+            var blueprint=ChaosConstruction.orbitalStructure(layout);
+            var start=System.nanoTime();
+            var exact=OrbitalTerminalMesh.request(layout.rift(),layout==OrbitalLayout.SEALED).join();
+            var coarse=OrbitalTerminalMesh.surface(blueprint,2);
+            int side=exact.side(),half=exact.half(),count=0,holes=0,preserved=0;
+            int[] directions={-1,1,-side,side,-side*side,side*side};
+            for(var section:blueprint.sections){
+                if(section.stage()==ChaosStructure.CLEARANCE)continue;
+                for(int entry:section.entries()){
+                    int mat=ChaosStructure.Section.material(entry),cell=ChaosStructure.Section.cell(entry);
+                    if(mat==0)continue;
+                    int x=section.x()*16+(cell&15)+half,y=section.y()*16+(cell>>8)+half,
+                            z=section.z()*16+(cell>>4&15)+half;
+                    int i=x+side*(y+side*z);
+                    assertEquals(mat,exact.material(i));assertEquals(ChaosStructure.Section.part(entry),exact.owner(i));
+                    count++;
+                }
+            }
+            for(int face:exact.faces()){
+                int i=face>>>3,d=face&7,n=i+directions[d];
+                assertNotEquals(0,exact.material(i));
+                assertEquals(0,exact.material(n),"no faces between two occupied blocks in the full view");
+                int x=n%side-half,y=n/side%side-half,z=n/(side*side)-half;
+                int cs=coarse.side(),ch=coarse.half();
+                int c=Math.floorDiv(x,2)+ch+cs*(Math.floorDiv(y,2)+ch+cs*(Math.floorDiv(z,2)+ch));
+                if(coarse.material(c)!=0)holes++;
+            }
+            for(int layer=1;layer<=2;layer++){
+                for(int face:exact.slices()[layer][0]){
+                    int i=face>>>3,d=face&7;
+                    if(exact.material(i+directions[d])!=0){
+                        assertEquals(half,layer==1?i/side%side:i/(side*side));
+                        assertEquals(layer==1?2:4,d);preserved++;
+                    }
+                }
+            }
+            assertEquals(1,exact.step());
+            assertEquals(count,exact.blocks());
+            assertTrue(holes>0,"coarse phantom coverage must not fill real spaces");
+            assertTrue(preserved>0,"the exact cut exposes the original interfaces");
+            assertTrue(exact.faces().length>2*coarse.faces().length);
+            assertTrue(96L*exact.faces().length < 24L*1024*1024,"single archive VBO kept within its reviewed budget");
+            System.out.printf("%s: %,d blocks / %,d exact quads vs %,d coarse; %,d exposed air interfaces lost at 2x, %,d cut interfaces; %.2f ms including checks%n",
+                    layout,count,exact.faces().length,coarse.faces().length,holes,preserved,(System.nanoTime()-start)/1e6);
+        }
+    }
 }

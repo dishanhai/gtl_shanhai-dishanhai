@@ -6,7 +6,11 @@ import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.resources.model.BakedModel;
+import static org.lwjgl.opengl.GL33C.*;
+import static org.lwjgl.opengl.GL12.GL_TEXTURE_MAX_LEVEL;
 import net.minecraft.core.BlockPos;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -26,7 +30,15 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     private static BufferBuilder staging;
     private final boolean rift;
     private final CompletableFuture<OrbitalTerminalMesh.Surface> source;
-    private final CompletableFuture<PackedArchive> packed;
+    private CompletableFuture<PackedArchive> packed;
+    private final boolean textured;
+    private OrbitalArchiveMaterials materials;
+    private BakedModel resourceGeneration;
+    private int atlasSampler;
+    // Only the last viewed archive is retained, and UVs are scoped to the active resource reload.
+    private record Detail(OrbitalTerminalMesh.Surface surface,BakedModel generation,OrbitalArchiveMaterials materials,
+                          CompletableFuture<PackedArchive> packed){}
+    private static Detail detailCache;
     record PackedArchive(ByteBuffer vertices, OrbitalArchiveFraming framing) {}
     private OrbitalArchiveFraming framing;
     private boolean frameProjected;
@@ -37,28 +49,17 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     private CompletableFuture<PackedSlice> pendingSlice;
     private final Matrix4f projected=new Matrix4f(),nextProjection=new Matrix4f(),model=new Matrix4f(),projection=new Matrix4f();
     private final Vector3f center=new Vector3f(),goal=new Vector3f();
-    // One immutable CPU vertex image per shared archive. OpenGL and all VBOs stay on the render thread.
-    private static final class LegacyMesh {
-        static final CompletableFuture<PackedArchive> PACKED=OrbitalTerminalMesh.request().thenApplyAsync(OrbitalTerminalStructure::packArchive);
-    }
-    private static final class RiftMesh {
-        static final CompletableFuture<PackedArchive> PACKED=OrbitalTerminalMesh.request(true).thenApplyAsync(OrbitalTerminalStructure::packArchive);
-    }
-    private static final class SealedMesh {
-        static final CompletableFuture<PackedArchive> PACKED=OrbitalTerminalMesh.request(true,true)
-                .thenApplyAsync(OrbitalTerminalStructure::packArchive);
-    }
     public OrbitalTerminalStructure() { this(false); }
     public OrbitalTerminalStructure(boolean rift) { this(rift,false); }
     public OrbitalTerminalStructure(boolean rift, boolean sealed) {
-        this(rift,OrbitalTerminalMesh.request(rift,sealed),
-                sealed?SealedMesh.PACKED:rift?RiftMesh.PACKED:LegacyMesh.PACKED,Util.backgroundExecutor());
+        this(rift,OrbitalTerminalMesh.request(rift,sealed),null,Util.backgroundExecutor());
     }
     OrbitalTerminalStructure(boolean rift,CompletableFuture<OrbitalTerminalMesh.Surface> source,
                              CompletableFuture<PackedArchive> packed,Executor sliceExecutor) {
         this.rift=rift;
         this.source=source;
         this.packed=packed;
+        this.textured=packed==null;
         sliceJobs=new TerminalSceneQueue(sliceExecutor);
     }
     private VertexBuffer mesh,isolated;private String filter,uploadedFilter;private int section,builtSection;
@@ -83,7 +84,13 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     public int selection(){return selection;}
     public void clearSelection(){selection=-1;markerDirty=true;}
     public int blocks(){return blocks;}
-    public boolean failed(){return source.isCompletedExceptionally()||packed.isCompletedExceptionally()
+    public int detailStep(){var s=source.isCompletedExceptionally()?null:source.getNow(null);return s==null?0:s.step();}
+    public int visibleQuads(){var meshView=source.isCompletedExceptionally()?null:source.getNow(null);
+        if(meshView==null||!ready()||isolated()&&isolated==null)return 0;
+        int module=uploadedFilter==null?0:java.util.Arrays.asList(meshView.modules()).indexOf(uploadedFilter)+1;
+        return meshView.slices()[builtSection][module].length;
+    }
+    public boolean failed(){return source.isCompletedExceptionally()||packed!=null&&packed.isCompletedExceptionally()
             ||pendingSlice!=null&&pendingSlice.isCompletedExceptionally();}
     public boolean ready(){return mesh!=null;}
     private void takeCamera(){if(focusMotion.interrupt())goal.set(center);}
@@ -171,36 +178,93 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         frameProjected=visible!=null;
         if(!frameProjected)return;
         try(var timing=StarLifterProfile.begin("Chaos.Terminal.Structure",true)){
-            visible.bind();try{visible.drawWithShader(model,projection,GameRenderer.getPositionColorShader());}finally{VertexBuffer.unbind();}
+            if(!textured){
+                visible.bind();
+                try{visible.drawWithShader(model,projection,GameRenderer.getPositionColorShader());}
+                finally{VertexBuffer.unbind();}
+            }else drawTextured(visible);
+        }
+    }
+
+    private void drawTextured(VertexBuffer visible){
+        int texture=RenderSystem.getShaderTexture(0);
+        int previous=glGetIntegeri(GL_SAMPLER_BINDING,0);
+        RenderSystem.setShaderTexture(0,materials.atlasId());
+        try{
+            if(atlasSampler==0){
+                atlasSampler=glGenSamplers();
+                glSamplerParameteri(atlasSampler,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+                int mip;
+                int bound=glGetInteger(GL_TEXTURE_BINDING_2D);
+                glBindTexture(GL_TEXTURE_2D,materials.atlasId());
+                try{
+                    mip=Math.min(4,glGetTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAX_LEVEL));
+                    while(mip>0&&glGetTexLevelParameteri(GL_TEXTURE_2D,mip,GL_TEXTURE_WIDTH)==0)mip--;
+                }finally{glBindTexture(GL_TEXTURE_2D,bound);}
+                glSamplerParameteri(atlasSampler,GL_TEXTURE_MIN_FILTER,mip==0?GL_LINEAR:GL_LINEAR_MIPMAP_LINEAR);
+                glSamplerParameterf(atlasSampler,GL_TEXTURE_MAX_LOD,mip);
+            }
+            glBindSampler(0,atlasSampler);
+            visible.bind();
+            visible.drawWithShader(model,projection,GameRenderer.getPositionColorTexShader());
+        }finally{
+            VertexBuffer.unbind();
+            glBindSampler(0,previous);
+            RenderSystem.setShaderTexture(0,texture);
         }
     }
 
     void prepareGeometry(){
-        if(ready()&&!switchingGeometry())return;
-        if(!packed.isDone()||source.isCompletedExceptionally()||packed.isCompletedExceptionally())return;
+        if(source.isCompletedExceptionally())return;
         var surface=source.getNow(null);if(surface==null)return;
+        if(textured)prepareMaterials(surface);
+        if(ready()&&!switchingGeometry())return;
+        if(packed==null||!packed.isDone()||packed.isCompletedExceptionally())return;
         if(mesh==null){
             var prepared=packed.join();
-            mesh=upload(prepared.vertices(),false);framing=prepared.framing();blocks=surface.blocks();
+            mesh=upload(prepared.vertices(),false,textured);framing=prepared.framing();blocks=surface.blocks();
         }
         if(!switchingGeometry())return;
         if(filter==null&&section==0){applySlice(null);return;}
         if(pendingSlice==null){
             int module=filter==null?0:java.util.Arrays.asList(surface.modules()).indexOf(filter)+1;
             if(filter!=null&&module==0){applySlice(null);return;}
-            int[] faces=surface.slices()[section][module];
+            int layer=section;
+            int[] faces=surface.slices()[layer][module];
             if(faces.length==0){applySlice(null);return;}
+            var finish=materials;
             // Latest-wins, with only raw immutable CPU data captured by the worker.
             pendingSlice=sliceJobs.submit(()->{
                 long start=System.nanoTime();
-                var vertices=pack(surface,faces,null);
+                var vertices=pack(surface,faces,null,finish,layer,module-1);
                 return new PackedSlice(vertices,System.nanoTime()-start);
             });
         }
         if(!pendingSlice.isDone()||pendingSlice.isCompletedExceptionally())return;
         var prepared=pendingSlice.join(); // Completion already checked; no render-thread wait.
         StarLifterProfile.workerDuration("Chaos.Terminal.SlicePackWorker",prepared.packNanos());
-        applySlice(upload(prepared.vertices(),true));
+        applySlice(upload(prepared.vertices(),true,textured));
+    }
+
+    private void prepareMaterials(OrbitalTerminalMesh.Surface surface){
+        var game=Minecraft.getInstance();
+        var generation=game.getModelManager().getMissingModel();
+        if(packed!=null&&generation==resourceGeneration)return;
+        resourceGeneration=generation;
+        if(atlasSampler!=0){glDeleteSamplers(atlasSampler);atlasSampler=0;}
+        if(mesh!=null){
+            cancelSlice();
+            mesh.close();mesh=null;
+            if(isolated!=null){isolated.close();isolated=null;}
+            uploadedFilter=null;builtSection=0;frameProjected=false;markerDirty=true;
+        }
+        if(detailCache==null||detailCache.surface()!=surface||detailCache.generation()!=generation){
+            var snapshot=OrbitalArchiveMaterials.capture(game,surface.palette());
+            var pending=CompletableFuture.supplyAsync(()->packArchive(surface,snapshot));
+            detailCache=new Detail(surface,generation,snapshot,pending);
+        }
+        materials=detailCache.materials();
+        packed=detailCache.packed();
     }
 
     private void cancelSlice(){
@@ -228,20 +292,22 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         if(name.contains("armor")||name.contains("deck")||name.contains("panel"))return 0x9b9da4;
         return 0x787e88;
     }
-    private static VertexBuffer upload(ByteBuffer bytes,boolean slice){
+    private static VertexBuffer upload(ByteBuffer bytes,boolean slice,boolean textured){
         try(var timing=StarLifterProfile.beginCritical(slice?"Chaos.Terminal.SliceUpload":"Chaos.Terminal.MeshUpload",true)){
-            var uploaded=uploadPacked(bytes,slice);
-            StarLifterProfile.draw(timing,0,bytes.remaining()/16,bytes.remaining());
+            var uploaded=uploadPacked(bytes,slice,textured);
+            StarLifterProfile.draw(timing,0,bytes.remaining()/(textured?24:16),bytes.remaining());
             return uploaded;
         }
     }
 
-    static VertexBuffer uploadPacked(ByteBuffer bytes,boolean slice){
+    static VertexBuffer uploadPacked(ByteBuffer bytes,boolean slice){return uploadPacked(bytes,slice,false);}
+
+    private static VertexBuffer uploadPacked(ByteBuffer bytes,boolean slice,boolean textured){
         RenderSystem.assertOnRenderThread();
         BufferBuilder.RenderedBuffer transfer;
         try(var copying=StarLifterProfile.beginCritical(slice?"Chaos.Terminal.SliceStageCopy":"Chaos.Terminal.MeshStageCopy",false)){
             if(staging==null)staging=new BufferBuilder(bytes.remaining()/6+16);
-            staging.begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_COLOR);
+            staging.begin(VertexFormat.Mode.QUADS,textured?DefaultVertexFormat.POSITION_COLOR_TEX:DefaultVertexFormat.POSITION_COLOR);
             try{
                 staging.putBulkData(bytes.slice());
                 transfer=staging.end();
@@ -269,32 +335,44 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         }
     }
 
-    static PackedArchive packArchive(OrbitalTerminalMesh.Surface surface){
+    static PackedArchive packArchive(OrbitalTerminalMesh.Surface surface){return packArchive(surface,null);}
+
+    static PackedArchive packArchive(OrbitalTerminalMesh.Surface surface,OrbitalArchiveMaterials textures){
         var measure=new OrbitalArchiveFraming.Measure();
-        var vertices=pack(surface,surface.faces(),measure);
+        var vertices=pack(surface,surface.faces(),measure,textures,0,-1);
         return new PackedArchive(vertices,measure.finish());
     }
 
-    private static ByteBuffer pack(OrbitalTerminalMesh.Surface s,int[] faces,OrbitalArchiveFraming.Measure measure){
+    private static boolean occupied(OrbitalTerminalMesh.Surface s,int i,int layer,int module){
+        return s.material(i)!=0&&(module<0||s.owner(i)==module)
+                &&(layer!=1||i/s.side()%s.side()>=s.half())
+                &&(layer!=2||i/(s.side()*s.side())>=s.half());
+    }
+
+    private static ByteBuffer pack(OrbitalTerminalMesh.Surface s,int[] faces,OrbitalArchiveFraming.Measure measure,
+                                   OrbitalArchiveMaterials textures,int layer,int module){
         int[] colors=new int[s.palette().length+1];
         for(int i=0;i<s.palette().length;i++)colors[i+1]=metal(s.palette()[i]);
         int stride=s.side(),plane=stride*stride;int[] axis={1,stride,plane};
-        var b=ByteBuffer.allocateDirect(Math.multiplyExact(faces.length,64)).order(java.nio.ByteOrder.nativeOrder());
+        var b=ByteBuffer.allocateDirect(Math.multiplyExact(faces.length,textures==null?64:96)).order(java.nio.ByteOrder.nativeOrder());
         for(int f:faces){
-            int i=f>>>3,face=f&7,c=colors[s.materials()[i]&255];
+            int i=f>>>3,face=f&7,mat=s.material(i);
+            int c=textures!=null&&!textures.fallback()[mat]?0xffffff:colors[mat];
+            float[] uv=textures==null?null:textures.faces()[mat][face];
             int x=i%s.side()-s.half(),y=i/s.side()%s.side()-s.half(),z=i/(s.side()*s.side())-s.half();
             float shade=LIGHT[face];
             int normal=face/2,p=(normal+1)%3,t=(normal+2)%3,out=i+((face&1)==0?-axis[normal]:axis[normal]);
             // True neighboring archive occupancy shades corners; no per-frame structure walk.
             for(int q:CORNERS[face]){
                 int u=((q>>p&1)==0?-1:1)*axis[p],v=((q>>t&1)==0?-1:1)*axis[t];
-                int sideU=s.materials()[out+u]==0?0:1,sideV=s.materials()[out+v]==0?0:1;
-                int occ=sideU+sideV+(sideU+sideV==2||s.materials()[out+u+v]!=0?1:0);
+                int sideU=occupied(s,out+u,layer,module)?1:0,sideV=occupied(s,out+v,layer,module)?1:0;
+                int occ=sideU+sideV+(sideU+sideV==2||occupied(s,out+u+v,layer,module)?1:0);
                 float lit=shade*(1-.094f*occ);
                 float vx=(x+(q&1))*s.step(),vy=(y+(q>>1&1))*s.step(),vz=(z+(q>>2))*s.step();
                 if(measure!=null)measure.include(vx,vy,vz);
                 b.putFloat(vx).putFloat(vy).putFloat(vz)
                     .put((byte)Math.min(255,(int)((c>>16&255)*lit))).put((byte)Math.min(255,(int)((c>>8&255)*lit))).put((byte)Math.min(255,(int)((c&255)*lit))).put((byte)255);
+                if(uv!=null)b.putFloat(uv[2*q]).putFloat(uv[2*q+1]);
             }
         }
         return b.flip().asReadOnlyBuffer();
@@ -303,6 +381,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         cancelSlice();
         if(isolated!=null){isolated.close();isolated=null;}
         if(mesh!=null){mesh.close();mesh=null;}
+        if(atlasSampler!=0){glDeleteSamplers(atlasSampler);atlasSampler=0;}
         frameProjected=false;markerDirty=true;
         filter=uploadedFilter=null;section=builtSection=0;
     }
