@@ -1817,75 +1817,133 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun resourceFlow(g: GuiGraphics,r: ChaosWorkbenchReadings) {
         val a=viewport
-        val w=r.window
-        val last = if (rift) "ops.fieldRift" else "ops.fieldRoute"
-        val y=windowBand(g,a,"ops.energyReceipt", w,
-            listOf("ops.draw" to w.reading("drawInternal"),"ops.confinement" to w.reading("confinementSpent"),
-                last to w.reading("fieldSpent"),"ops.branchWork" to w.reading("workSpent")))
+        val pageData=ChaosWorkWindowPage(ChaosDataEvidence(live,frameTime,r))
+        val y=windowBand(g,a,"ops.energyReceipt",pageData,pageData.energy(rift))
         val room=WorkbenchArea(a.x,y+6,a.width,(a.bottom-y-6).coerceAtLeast(0))
-        val rows=(if(w.state==ChaosWindowReadings.State.SETTLED)
-            facts("ops.bufferTransition" to w.transition("bufferBefore","bufferAfter"),
-                "ops.sourceCeiling" to w.reading("sourceCeilingInternal"))
-            else if(live.number("bufferEnergy")!=null) facts("energy" to r.value("bufferEnergy","power")) else emptyList()) +
-            listOf(chaosText("ops.units"),chaosText(if (rift) "riftEnergy" else "dysonCircuit"))
-        if(room.height>20) {
-            panel(g,room.copy(height=minOf(room.height,20+rows.sumOf{letters.wrap(font,it,room.width-22).size*13})),.12f)
-            telemetry(g,room.inset(8),rows)
+        if(room.height<22) return
+        val summary=listOf(
+            chaosText("field",chaosText("energy"),pageData.energyBuffer()),
+            chaosText("field",chaosText("ops.bufferTransition"),pageData.transition("bufferBefore","bufferAfter")))
+        panel(g,room,.12f)
+        val body=if(room.width>=405&&room.height>=80&&pageData.currentSpend()!=null) room.copy(width=room.width*56/100) else room
+        telemetry(g,body.inset(8),summary+energyNotes(pageData))
+        if(body.width<room.width) pageData.currentSpend()?.let { paid ->
+            val right=WorkbenchArea(body.right+4,room.y+8,room.right-body.right-12,room.height-16)
+            spendBreakdown(g,right,pageData.energy(rift).drop(1),paid)
         }
     }
 
-    /** One stamped row, not an animated simulation: each figure is taken from the *same* accepted window. */
-    private fun windowBand(g:GuiGraphics,a:WorkbenchArea,title:String,window:ChaosWindowReadings,
-                           cols:List<Pair<String,Component>>): Int {
-        if(a.width<54 || a.height<36) return a.y
-        val slim=a.width<292
-        val settled=window.state==ChaosWindowReadings.State.SETTLED
-        val h=minOf(a.height,if(!settled) 42 else if(slim) 68 else 82)
-        panel(g,a.copy(height=h),.18f)
-        val pad=if(slim) 6 else 10
-        text(g,chaosText(title),a.x+pad,a.y+6,a.width-pad*2,INK,Role.TITLE,if(slim) 12 else 16)
-        text(g,window.note(),a.x+pad,a.y+(if(slim) 22 else 25),a.width-pad*2,MUTED,Role.LABEL,9)
-        if(!settled) return a.y+h
-        val w=(a.width-2*pad)/cols.size
-        cols.forEachIndexed { i,(key,value) ->
-            val x=a.x+pad+i*w
-            if(i>0) g.fill(x-3,a.y+39,x-2,a.y+h-7,RULE)
-            text(g,chaosText(key),x+1,a.y+(if(slim) 36 else 42),w-5,LIGHT,Role.LABEL,9)
-            text(g,value,x+1,a.y+(if(slim) 49 else 56),w-5,INK,Role.FIGURE,if(slim) 13 else 17)
+    private fun energyNotes(pageData: ChaosWorkWindowPage): List<Component> {
+        val evidence=pageData.evidence
+        return listOf(
+            chaosText("field",chaosText("ops.sourceCeiling"),pageData.capacity()),
+            chaosText("ops.units")) + (if(rift) listOf(chaosText("riftEnergy")) else listOf(
+                chaosText("dysonCircuit"),chaosText("data.dysonSeparate"),
+                chaosText("field",chaosText("data.routeDelivered"),
+                    evidence.number("dysonDelivered").label { Component.literal(it.toString()) }),
+                chaosText("field",chaosText("data.routeSpent"),
+                    evidence.number("dysonSpent").label { chaosText("workbench.powerUnit",it.toString()) })))
+    }
+
+    private fun spendBreakdown(g: GuiGraphics, area: WorkbenchArea, columns: List<ChaosWorkWindowPage.Metric>, paid: List<Int>) {
+        val sum=paid.sumOf { it.toLong() }
+        text(g,chaosText(if(sum>0) "data.spendShares" else "data.noSpend"),area.x,area.y,area.width,LIGHT,Role.LABEL,9)
+        if(sum==0L) return
+        columns.forEachIndexed { i,metric ->
+            val y=area.y+16+i*16
+            if(y+14>area.bottom) return@forEachIndexed
+            val gauge=(area.width*paid[i].toLong()/sum).toInt()
+            text(g,chaosText(metric.label),area.x,y,area.width-30,MUTED,Role.LABEL,9)
+            text(g,metric.rendered(),area.right-29,y,28,INK,Role.FIGURE,10)
+            g.fill(area.x,y+12,area.right,y+13,RULE)
+            if(gauge>0) g.fill(area.x,y+12,area.x+gauge,y+13,FOCUS)
         }
-        return a.y+h
+    }
+
+    /** Four columns at spacious widths, a 2×2 matrix when cramped. Readings retain provenance. */
+    private fun windowBand(g:GuiGraphics,a:WorkbenchArea,title:String,data:ChaosWorkWindowPage,
+                           metrics:List<ChaosWorkWindowPage.Metric>): Int {
+        if(a.width<60 || a.height<36) return a.y
+        val columns=if(a.width>=390) 4 else 2
+        val pad=8
+        val w=(a.width-pad*2)/columns
+        val captions=metrics.map { letters.wrap(font,chaosText(it.label),w-14) }
+        val heights=captions.chunked(columns).map { row -> 21+11*row.maxOf { it.size.coerceIn(1,2) } }
+        val h=(36+heights.sum()+5).coerceAtMost(a.height)
+        val band=a.copy(height=h)
+        panel(g,band,.18f)
+        text(g,chaosText(title),a.x+pad,a.y+6,a.width-pad*2,INK,Role.TITLE,if(columns==2) 13 else 16)
+        val note=data.window.note()
+        val stamp=data.stamp
+        val stampWidth=letters.width(font,stamp,9,Role.LABEL)+4
+        val hasRoom=stamp!=note && stampWidth+letters.width(font,note,9,Role.LABEL)+25 < a.width
+        text(g,note,a.x+pad,a.y+23,a.width-pad*2-(if(hasRoom) stampWidth+6 else 0),MUTED,Role.LABEL,9)
+        if(hasRoom) text(g,stamp,a.right-pad-stampWidth,a.y+23,stampWidth,MUTED,Role.LABEL,9)
+        clip(g,band) {
+            var y=a.y+36
+            for((row,items) in metrics.chunked(columns).withIndex()) {
+                val rh=heights[row]
+                if(y+rh>band.bottom) break
+                g.fill(a.x+pad,y,a.right-pad,y+1,RULE)
+                items.forEachIndexed { i,metric ->
+                    val x=a.x+pad+i*w
+                    if(i>0) g.fill(x,y+3,x+1,y+rh-3,RULE)
+                    val label=captions[row*columns+i]
+                    label.take(2).forEachIndexed { j,line -> letters.row(g,font,line,x+6,y+4+j*11,LIGHT) }
+                    text(g,metric.rendered(),x+6,y+rh-15,w-13,
+                        if(metric.reading.validity==ChaosDataValidity.CURRENT) INK else MUTED,Role.FIGURE,if(columns==2) 13 else 16)
+                }
+                y+=rh
+            }
+        }
+        return band.bottom
     }
 
     private fun schedule(g: GuiGraphics,r: ChaosWorkbenchReadings) {
         val a=viewport
-        val w=r.window
-        val y=windowBand(g,a,"ops.branchReceipt",w,listOf(
-            "ops.capacity" to w.reading("capacityBranches"),"ops.supply" to w.reading("supplyBranches"),
-            "ops.request" to w.reading("requestedBranches"),"ops.advanced" to w.reading("processedBranches")))
+        val data=ChaosWorkWindowPage(ChaosDataEvidence(live,frameTime,r))
+        val y=windowBand(g,a,"ops.branchReceipt",data,data.branches())
         val room=WorkbenchArea(a.x,y+6,a.width,(a.bottom-y-6).coerceAtLeast(0))
-        if(room.height<14)return
-        val total=OrbitalComputation.BRANCHES.toLong()
-        val head=live.number("branchCursor")?.takeIf{r.current && (live.number("pending") ?: 0)>0 && it in 0L until total}
-        val lines=buildList {
-            if(w.state==ChaosWindowReadings.State.SETTLED) {
-                add(chaosText("field",chaosText("ops.queueChange"),w.transition("backlogBefore","backlogAfter")))
-                add(chaosText("field",chaosText("ops.settled"),w.reading("completedSamples")))
-            } else if(live.number("pending")!=null) add(chaosText("field",chaosText("pending"),r.value("pending","sample")))
-            commandReceipt?.let { add(chaosText("field",chaosText("controlReceipt"),chaosText(it))) }
-            add(chaosText("ops.receiptLimit"))
+        if(room.height<20) return
+        val visible=minOf(room.height,66)
+        val summary=room.copy(height=visible)
+        panel(g,summary,.13f)
+        val head=data.head()
+        val total=OrbitalComputation.BRANCHES
+        val progress=when {
+            head==null -> chaosText("workbench.unreported")
+            !head.waiting -> chaosText("data.queueEmpty")
+            head.cursor==null -> chaosText("data.cursorUnreported")
+            else -> chaosText("data.cursorRatio",head.cursor,total)
         }
-        val bar = head!=null && room.height>=48
-        val barHeight=if(bar) 29 else 0
-        val body = 14 + lines.sumOf{letters.wrap(font,it,room.width-22).size*13}
-        panel(g,room.copy(height=minOf(room.height,body+barHeight)),.12f)
-        if(head!=null && bar) {
-            val x=room.x+9;val y0=room.y+6;val span=room.width-18
-            text(g,chaosText("workbench.progress",head,total),x,y0,span,LIGHT,Role.LABEL)
-            g.fill(x,y0+16,x+span,y0+18,RULE)
-            val n=(span*head/total).toInt()
-            if(n>0)g.fill(x,y0+16,x+n,y0+18,FOCUS)
+        val split=summary.x+summary.width*62/100
+        val sx=summary.x+8
+        val yy=summary.y+6
+        clip(g,summary) {
+            text(g,chaosText("data.headSample"),sx,yy,split-sx-10,MUTED,Role.LABEL,9)
+            text(g,progress,sx,yy+12,split-sx-10,INK,Role.FIGURE,13)
+            text(g,chaosText("data.settledWindow"),split+7,yy,summary.right-split-14,MUTED,Role.LABEL,9)
+            text(g,data.settled(),split+7,yy+12,summary.right-split-14,INK,Role.FIGURE,16)
+            val span=split-sx-12
+            if(head?.cursor!=null && visible>=39 && span>0) {
+                val filled=(span.toLong()*head.cursor/total).toInt()
+                g.fill(sx,yy+27,sx+span,yy+29,RULE)
+                if(filled>0)g.fill(sx,yy+27,sx+filled,yy+29,FOCUS)
+            }
+            if(visible>=46) {
+                val backlog=data.window.evidence("backlogAfter")
+                val row=if(backlog.value!=null) chaosText("field",chaosText("ops.queueChange"),data.transition("backlogBefore","backlogAfter"))
+                    else chaosText("field",chaosText("pending"),r.value("pending","sample"))
+                text(g,row,sx,yy+35,summary.width-16,LIGHT,Role.LABEL,9)
+            }
+            if(visible>=59) commandReceipt?.let { text(g,chaosText("field",chaosText("controlReceipt"),chaosText(it)),
+                sx,yy+48,summary.width-16,LIGHT,Role.LABEL,9) }
         }
-        telemetry(g,WorkbenchArea(room.x+8,room.y+7+barHeight,room.width-16,room.height-9-barHeight),lines)
+        val trend=WorkbenchArea(a.x,summary.bottom+6,a.width,(a.bottom-summary.bottom-6).coerceAtLeast(0))
+        if(trend.height>=55) {
+            panel(g,trend,.10f)
+            sampleChart(g,WorkbenchArea(trend.x+10,trend.y+10,trend.width-20,trend.height-22),r.current,true)
+        }
     }
 
     private fun diagnostics(g: GuiGraphics,r: ChaosWorkbenchReadings) {
@@ -2057,16 +2115,15 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     chaosText("structure.assembly",layoutName(),r.formationText()),
                     chaosText("noParts"),
                     chaosText("ops.layoutSource"))
-            Page.RESOURCES -> facts((if(rift) "fieldCost" to r.value("fieldSpent","power") else "routes" to r.count("dysonAvailable")),
-                "captureQueue" to r.count("captureQueuedMask"),
-                "captureWork" to r.count("captureWorkingMask"),"capEnergy" to r.value("perExtractor","power"))
-            Page.SCHEDULE -> facts("ops.lastPaths" to (if(r.current && (live.number("completed") ?: 0)>0)
-                    r.value("lastPaths") else chaosText("workbench.unreported")),
-                "ops.kernel" to (if(r.current && (live.number("completed") ?: 0)>0 && live.number("lastKernelVersion") in 1L..2L)
-                    r.value("lastKernelVersion") else chaosText("workbench.unreported")),
-                "ops.cursorChange" to r.window.transition("cursorBefore","cursorAfter"),
-                "branchLimit" to r.value("perWorker"),"completed" to r.value("completed","sample"),
-                "captureQueue" to r.count("captureQueuedMask"),"captureWork" to r.count("captureWorkingMask"))
+            Page.RESOURCES -> {
+                val data=ChaosWorkWindowPage(ChaosDataEvidence(live,frameTime,r))
+                listOf(data.window.note(),data.stamp).distinct() + facts(
+                    "energy" to data.energyBuffer(),
+                    "ops.bufferTransition" to data.transition("bufferBefore","bufferAfter")) +
+                    data.energy(rift).map { chaosText("field",chaosText(it.label),it.rendered()) } + energyNotes(data) +
+                    facts("capEnergy" to data.evidence.number("perExtractor").label { chaosText("workbench.powerUnit",it.toString()) })
+            }
+            Page.SCHEDULE -> scheduleDetails(ChaosWorkWindowPage(ChaosDataEvidence(live,frameTime,r)))
             Page.DIAGNOSTICS -> buildList {
                 add(chaosText("sourceNote"))
                 addAll(facts("sequence" to Component.literal(live.sequence.toString()),
@@ -2082,8 +2139,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 "dimension" to Component.literal(session.dimension().toString())) + chaosText("sourceNote")
         }
         if(d.bottom-top<32) return
-        val chart=page==Page.OVERVIEW && selected==null && live.samples.size>=2 && d.bottom-top>=108
-        val needed=26+rows.sumOf { letters.wrap(font,it,d.width-19).size*13 }+if(chart)48 else 0
+        val chart=(page==Page.OVERVIEW && selected==null && live.samples.size>=2 || page==Page.SCHEDULE) && d.bottom-top>=108
+        val chartSpace=if(chart) (if(page==Page.SCHEDULE) 63 else 48) else 0
+        val needed=26+rows.sumOf { letters.wrap(font,it,d.width-19).size*13 }+chartSpace
         val panel=WorkbenchArea(d.x,top,d.width,minOf(d.bottom-top,needed.coerceAtLeast(45)))
         if (exposure<=0f) return
         val shift=if(reduced) 0 else ((1f-exposure)*minOf(6,(width-panel.right).coerceAtLeast(0))).toInt()
@@ -2100,12 +2158,39 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 else -> "r6.inspector.${page.id}"
             }
             text(g,chaosText(title),panel.x+8,top+7,panel.width-16,INK,Role.TITLE,12)
-            telemetry(g,WorkbenchArea(panel.x+8,top+22,panel.width-16,panel.height-26-(if(chart)48 else 0)),rows,true)
-            if(chart) sampleChart(g,WorkbenchArea(panel.x+10,panel.bottom-43,panel.width-20,35),r.current,
+            telemetry(g,WorkbenchArea(panel.x+8,top+22,panel.width-16,panel.height-26-chartSpace),rows,true)
+            if(chart) sampleChart(g,WorkbenchArea(panel.x+10,panel.bottom-chartSpace+5,panel.width-20,chartSpace-13),r.current,
                 target!=null && exposure>=.99f)
             g.flush()
         } finally { g.pose().popPose() }
         cover(g,shown,exposure)
+    }
+
+    private fun scheduleDetails(data: ChaosWorkWindowPage): List<Component> {
+        val evidence=data.evidence
+        val settlement=evidence.settlement()
+        fun count(key: String)=evidence.count(key).label { Component.literal(it.toString()) }
+        fun last(key: String,valid: Long?) = if(valid==null) chaosText("workbench.unreported")
+            else evidence.number(key).label { Component.literal(it.toString()) }
+        val head=data.head()
+        return listOf(data.window.note(),data.stamp).distinct()+facts(
+            "data.headSample" to when {
+                head==null -> chaosText("workbench.unreported")
+                !head.waiting -> chaosText("data.queueEmpty")
+                head.cursor==null -> chaosText("data.cursorUnreported")
+                else -> chaosText("data.cursorRatio",head.cursor,OrbitalComputation.BRANCHES)
+            },
+            "ops.queueChange" to data.transition("backlogBefore","backlogAfter"),
+            "pending" to evidence.number("pending").label { chaosText("workbench.sampleUnit",it.toString()) },
+            "ops.cursorChange" to data.transition("cursorBefore","cursorAfter"),
+            "data.settledWindow" to data.settled(),
+            "completed" to settlement.completed.label { chaosText("workbench.sampleUnit",it.toString()) },
+            "ops.lastPaths" to last("lastPaths",settlement.paths),
+            "ops.kernel" to last("lastKernelVersion",settlement.kernel),
+            "branchLimit" to evidence.number("perWorker").label { Component.literal(it.toString()) },
+            "captureQueue" to count("captureQueuedMask"),
+            "captureWork" to count("captureWorkingMask"),
+            "controlReceipt" to chaosText(commandReceipt ?: "ack.")) + chaosText("ops.receiptLimit")
     }
 
     private fun partFacts(p: Part,r: ChaosWorkbenchReadings) = listOf(
@@ -2115,37 +2200,52 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         (if (p.matrices()>0) facts("structure.designMatrices" to Component.literal(p.matrices().toString())) else emptyList()) +
         chaosText("ops.layoutSource")
 
+    private var plottedAt = Long.MIN_VALUE
+    private var plottedSamples = emptyList<ChaosDataEvidence.LoadPoint>()
     private fun sampleChart(g: GuiGraphics,a: WorkbenchArea,fresh: Boolean,interactive: Boolean) {
-        val first=live.samples.first.tick()
-        val latest=live.samples.last.tick()
-        if(latest<=first)return
-        g.fill(a.x,a.y,a.x+1,a.bottom,RULE)
-        g.fill(a.x,a.bottom,a.right,a.bottom+1,RULE)
-        var px = a.x
-        var py = 0
-        var previousTick: Long? = null
-        var hover: TerminalTelemetry.Sample? = null
+        if(a.width<59 || a.height<21)return
+        if(plottedAt!=live.sampled) {
+            plottedAt=live.sampled
+            plottedSamples=ChaosDataEvidence(live,frameTime,ChaosWorkbenchReadings(live,frameTime)).loadTrend()
+        }
+        val points=plottedSamples
+        if(points.size<2) {
+            text(g,chaosText("spatial.samples",points.size),a.x,a.y,a.width,MUTED,Role.LABEL,9)
+            points.lastOrNull()?.let {
+                val caption=if(fresh) chaosText("r6.trendNow",it.percent) else chaosText("workbench.cachedReading",1,it.percent)
+                text(g,caption,a.x,a.y+12,a.width,LIGHT,Role.LABEL,9)
+            }
+            return
+        }
+        val first=points.first().tick
+        val latest=points.last().tick
+        val full=a.height>=47
+        val graph=WorkbenchArea(a.x,a.y+12,a.width,a.height-(if(full) 24 else 14))
+        g.fill(graph.x,graph.y,graph.x+1,graph.bottom,RULE)
+        g.fill(graph.x,graph.bottom,graph.right,graph.bottom+1,RULE)
+        var px=graph.x
+        var py=graph.bottom
+        var hover: ChaosDataEvidence.LoadPoint?=null
         var nearest = Int.MAX_VALUE
-        val within = interactive && a.contains(pointerX.toDouble(),pointerY.toDouble())
-        for(p in live.samples) {
-            val xx=a.x+((p.tick()-first).toDouble()/(latest-first)*(a.width-1)).toInt()
-            val yy=a.bottom-(p.load().coerceIn(0,100)*a.height/100)
-            // A missing server window is not a flat line. Slower refresh can deliberately leave gaps.
-            if (previousTick != null && p.tick()-previousTick==20L) {
+        val within=interactive && graph.contains(pointerX.toDouble(),pointerY.toDouble())
+        for(p in points) {
+            val xx=graph.x+((p.tick-first).toDouble()/(latest-first)*(graph.width-1)).toInt()
+            val yy=graph.bottom-1-(p.percent*(graph.height-1)/100)
+            if(p.continues) {
                 g.fill(px,py,xx+1,py+1,LIGHT)
                 g.fill(xx,minOf(py,yy),xx+1,maxOf(py,yy)+1,LIGHT)
             }
             g.fill(xx,yy,xx+1,yy+1,LIGHT)
             val distance=kotlin.math.abs(pointerX-xx)
             if(within && distance<nearest) { hover=p; nearest=distance }
-            previousTick=p.tick()
             px = xx
             py = yy
         }
-        text(g,chaosText(if(fresh)"workbench.historyReading" else "workbench.cachedReading",live.samples.size,
-            live.samples.last.load()),a.x+4,a.y+4,a.width-8,if(fresh)INK else MUTED,Role.LABEL,9)
+        text(g,chaosText(if(fresh)"workbench.historyReading" else "workbench.cachedReading",points.size,
+            points.last().percent),a.x,a.y,a.width,if(fresh)INK else MUTED,Role.LABEL,9)
+        if(full) text(g,chaosText("data.tickRange",first.toString(),latest.toString()),a.x,a.bottom-9,a.width,MUTED,Role.LABEL,8)
         if (within && nearest<=5) hover?.let {
-            tooltip=chaosText("ops.chartPoint",it.tick().toString(),it.load(),first.toString(),latest.toString())
+            tooltip=chaosText("ops.chartPoint",it.tick.toString(),it.percent,first.toString(),latest.toString())
         }
     }
 

@@ -49,9 +49,15 @@ internal class ChaosDataEvidence(
             else -> null
         }?.takeIf { it >= 0 }
         val configuration = key == "perExtractor" || key == "perWorker"
-        return ChaosDataReading.observed(value, if (configuration) reading.controllerCurrent else reading.current,
-            if (configuration) ChaosDataSource.CONFIGURATION else ChaosDataSource.MACHINE_SAMPLE,
-            if (configuration) null else sampleTick)
+        // terminalSnapshot overlays today's controller buffer separately from its last settled window.
+        val snapshot = configuration || key == "bufferEnergy"
+        val source = when {
+            configuration -> ChaosDataSource.CONFIGURATION
+            snapshot -> ChaosDataSource.CONTROLLER
+            else -> ChaosDataSource.MACHINE_SAMPLE
+        }
+        return ChaosDataReading.observed(value, if (snapshot) reading.controllerCurrent else reading.current,
+            source, if (snapshot) null else sampleTick)
     }
 
     fun flag(key: String): ChaosDataReading<Boolean> {
