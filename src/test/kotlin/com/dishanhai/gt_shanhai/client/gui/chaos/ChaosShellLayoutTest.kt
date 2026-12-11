@@ -45,4 +45,34 @@ class ChaosShellLayoutTest {
         assertFalse(safe.overlaps(work.dock))
         assertEquals(38,work.dock.x)
     }
+    @Test fun referenceWideArchiveKeepsTheSameIndexAndPaperWithOrWithoutEvidence() {
+        for(nav in 104..144) {
+            val reading=ChaosShellLayout.solve(720,450,false,false,nav,archive=true)
+            val evidence=ChaosShellLayout.solve(720,450,true,false,nav,archive=true)
+            val index=ChaosShellLayout.archiveIndex(reading)!!
+            assertEquals(reading.workspace,evidence.workspace)
+            assertEquals(index,ChaosShellLayout.archiveIndex(evidence))
+            assertEquals(reading.dock,evidence.dock)
+            assertTrue(reading.workspace.right-index.right-8>=250)
+            assertTrue(evidence.inspector!!.width>=150)
+            assertFalse(evidence.inspector.overlaps(reading.workspace))
+            assertFalse(evidence.inspectorDrawer)
+        }
+    }
+
+    @Test fun archiveIndexChangesOnlyAtViewportBreakpointsNotWhenTogglingEvidence() {
+        for(w in 200..940 step 9) for(h in 156..610 step 13) {
+            val closed=ChaosShellLayout.solve(w,h,false,false,144,archive=true)
+            val open=ChaosShellLayout.solve(w,h,true,false,144,archive=true)
+            assertEquals(closed.workspace,open.workspace)
+            assertEquals(ChaosShellLayout.archiveIndex(closed),ChaosShellLayout.archiveIndex(open))
+            assertFalse(open.inspector!!.overlaps(open.dock))
+            ChaosShellLayout.archiveIndex(open)?.let { index ->
+                assertFalse(index.overlaps(open.inspector))
+            }
+        }
+        val narrow=ChaosShellLayout.solve(320,240,true,false,104,archive=true)
+        assertNull(ChaosShellLayout.archiveIndex(narrow))
+        assertTrue(narrow.inspectorDrawer)
+    }
 }

@@ -13,7 +13,13 @@ internal object ChaosShellLayout {
         else -> Density.RAIL
     }
 
-    fun solve(w: Int, h: Int, inspector: Boolean, fullscreen: Boolean, minNavText: Int): StellarWorkbenchLayout {
+    private const val ARCHIVE_INDEX_MIN=120
+    private const val ARCHIVE_PAPER_MIN=250
+    private const val ARCHIVE_EVIDENCE_MIN=150
+    private const val ARCHIVE_GAP=8
+
+    fun solve(w: Int, h: Int, inspector: Boolean, fullscreen: Boolean, minNavText: Int,
+              archive: Boolean = false): StellarWorkbenchLayout {
         val mode = density(w,h)
         val margin = minOf(if (mode == Density.WIDE) 8 else 6, w.coerceAtLeast(0)/4, h.coerceAtLeast(0)/4)
         val gap = if(mode == Density.WIDE) 8 else 6
@@ -31,18 +37,40 @@ internal object ChaosShellLayout {
         val top = if(fullscreen) 0 else minOf(brand.bottom+gap,dockY)
         val left = if(fullscreen) margin else minOf(margin+navWidth+gap,margin+inner)
         val areaW=(w-margin-left).coerceAtLeast(0)
-        val paneW = when(mode) {
+        val bottom=(dockY-if(showLabels)10 else 8).coerceAtLeast(top)
+        val paneDefault=when(mode) {
             Density.WIDE -> (areaW / 3).coerceIn(176,208)
             else -> areaW
         }.coerceAtMost(areaW)
-        val separate=showLabels && areaW-paneW-gap>=264
-        val bottom=(dockY-if(showLabels)10 else 8).coerceAtLeast(top)
+        // The archive owns stable chapter/paper columns. Reserve an evidence track only
+        // when it fits; otherwise the evidence floats over the existing reading surface.
+        val archiveSpare=areaW-ARCHIVE_INDEX_MIN-ARCHIVE_PAPER_MIN-2*ARCHIVE_GAP
+        val separate=showLabels && if(archive) archiveSpare>=ARCHIVE_EVIDENCE_MIN && bottom-top>=118
+            else areaW-paneDefault-gap>=264
+        val paneW=if(archive && separate)
+            minOf((areaW/4).coerceIn(ARCHIVE_EVIDENCE_MIN,paneDefault),archiveSpare) else paneDefault
         val nav=if(fullscreen) empty else WorkbenchArea(margin,top,navWidth,bottom-top)
         val work=if(fullscreen) WorkbenchArea(0,0,w,h) else WorkbenchArea(left,top,
-            if(inspector && separate) areaW-paneW-gap else areaW,bottom-top)
+            if((inspector || archive) && separate) areaW-paneW-gap else areaW,bottom-top)
         val side=if(inspector && !fullscreen) WorkbenchArea(w-margin-paneW,top,paneW,bottom-top) else null
         return StellarWorkbenchLayout(brand,nav,work,side,WorkbenchArea(left,dockY,areaW,dockH),
             empty,showLabels,side!=null && !separate,null,if(side!=null)paneW else 0)
+    }
+
+    fun archiveIndex(layout: StellarWorkbenchLayout): WorkbenchArea? {
+        val work=layout.workspace
+        // The dock spans the full pane budget, unaffected by showing evidence.
+        if(!layout.labels || layout.navigation.width==0 || layout.dock.width<408 || work.height<118) return null
+        val w=minOf(138,work.width-ARCHIVE_PAPER_MIN-ARCHIVE_GAP)
+        return if(w>=ARCHIVE_INDEX_MIN) work.copy(width=w) else null
+    }
+
+    /** Preserve a menu's first row, only moving to keep its returning action visible after a resize. */
+    fun toolWindowOffset(offset: Int, count: Int, visible: Int, target: Int = -1): Int {
+        val max=(count-visible).coerceAtLeast(0)
+        val clamped=offset.coerceIn(0,max)
+        if(target !in 0 until count || visible<=0) return clamped
+        return clamped.coerceIn((target-visible+1).coerceAtLeast(0),target).coerceAtMost(max)
     }
 
     /** Only the transient pane may move below a real Toast. Neither the camera nor primary moves. */

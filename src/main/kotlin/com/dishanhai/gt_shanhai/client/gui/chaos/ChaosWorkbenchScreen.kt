@@ -115,12 +115,11 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val chapters = 4 + ChaosFieldManual.COUNT
     private val chapterScroll = IntArray(chapters)
     private var diagnosticReturn: String? = null
-    private data class ArchiveLink(val page: Page, val key: String)
+    private data class ArchiveLink(val page: Page, val call: ChaosArchiveInvocation)
     private var archiveCaller: ArchiveLink? = null
     private fun returnFromArchive() {
         val link=archiveCaller ?: return
-        archiveCaller=null
-        navigate(link.page,focus=link.key)
+        navigate(link.page,focus=link.call.actionId,archiveReturn=link.call)
     }
     private val trial = ChaosTrial()
     private var trialNote: Component? = null
@@ -139,22 +138,15 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if(scope!=inputScope) { inputScope=scope; invalidateInput() }
     }
 
-    private fun openChapter(index: Int) {
-        if(page!=Page.ARCHIVE) {
-            val id=when(index) {
-                chapters-1 -> "trialPage"
-                4+ChaosFieldManual.RESEARCH -> "certification"
-                else -> "manual"
-            }
-            archiveCaller=ArchiveLink(page,if(keys.containsKey(id)) id else "tools")
-        }
+    private fun openChapter(index: Int, source: ChaosArchiveInvocation? = null) {
+        val caller=source?.takeUnless { page==Page.ARCHIVE }?.let { ArchiveLink(page,it) }
         chapterScroll[chapter]=scrolls[Page.ARCHIVE.ordinal]
         chapter = Math.floorMod(index, chapters)
         trialNote = null
         scrolls[Page.ARCHIVE.ordinal] = chapterScroll[chapter]
         detailOffset = 0
         showTools = false
-        if (page != Page.ARCHIVE) navigate(Page.ARCHIVE) else rebuild("chapter")
+        if (page != Page.ARCHIVE) navigate(Page.ARCHIVE) { archiveCaller=caller } else rebuild("chapter")
     }
 
     private fun pinWindow() {
@@ -238,7 +230,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun shape(inspecting: Boolean=details[page.ordinal]): StellarWorkbenchLayout {
         val navWidth = if (width >= 560)
             Page.entries.maxOf { letters.width(font,it.title,10,Role.BODY) } + 32 else 104
-        val geometry = ChaosShellLayout.solve(width,height,inspecting,full,navWidth)
+        val geometry = ChaosShellLayout.solve(width,height,inspecting,full,navWidth,archive=page==Page.ARCHIVE)
         val pane=geometry.inspector ?: return geometry
         val whole=geometry.navigation.let { n -> WorkbenchArea(geometry.workspace.x,n.y,
             geometry.dock.right-geometry.workspace.x,n.height) }
@@ -293,7 +285,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     private data class Route(val page: Page, val fullscreen: Boolean)
-    private fun navigate(target: Page, fullscreen: Boolean = false, focus: String? = null, before: () -> Unit = {}) {
+    private fun navigate(target: Page, fullscreen: Boolean = false, focus: String? = null,
+                         archiveReturn: ChaosArchiveInvocation? = null, before: () -> Unit = {}) {
         val now=Util.getMillis()
         val targetRoute=Route(target,fullscreen)
         if(targetRoute!=(transition.destination ?: Route(page,full))) invalidateInput()
@@ -302,11 +295,11 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         transition.request(Route(target,fullscreen),Route(page,full),now,
             opening.showing,reduced,incoming) {
             before()
-            if (page != target) select(target,focus)
+            if (page != target) select(target,focus,archiveReturn)
             if (full != fullscreen) changeFull(fullscreen)
         }
     }
-    private fun select(newPage: Page, focus: String? = null) {
+    private fun select(newPage: Page, focus: String? = null, archiveReturn: ChaosArchiveInvocation? = null) {
         if (page == newPage && !full) return
         val from=(previewPrime ?: scene.structure?.view())?.takeIf { modelPage && preview }
         if(from!=null) cameras[page.ordinal]=from
@@ -333,6 +326,18 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
         StarLifterTerminalSounds.NAVIGATE.play()
         rebuild(focus ?: "page.${page.id}")
+        archiveReturn?.let(::restoreArchiveCaller)
+    }
+
+    private fun restoreArchiveCaller(source: ChaosArchiveInvocation) {
+        val target=source.restore(source.actionId in keys,
+            "tools" in keys && overflowActions.any { it.id==source.actionId && it.active })
+        if(target.offset!=null) {
+            menu=Menu.TOOLS; showTools=true; toolOffset=target.offset
+            rebuild(target.focus)
+            // An extremely small or Toast-covered viewport may not have room for the popup.
+            if(target.focus !in keys) { showTools=false; rebuild("tools") }
+        } else if(target.focus!=source.actionId) rebuild(target.focus)
     }
 
     private fun enterStructure() = navigate(Page.ORBIT,focus="overviewBack") {
@@ -627,8 +632,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     selected = page == target, captions = layout.labels) { navigate(target) }
             }
         }
-        if(page==Page.ARCHIVE && !showTools && !layout.inspectorDrawer) archiveKeys()
-        if (showTools && !commands.armed()) toolRows()
+        if(page==Page.ARCHIVE && !showTools) archiveKeys()
+        if (showTools && !commands.armed()) toolRows(restoreId)
         if (commands.armed()) {
             val w = minOf(292, width - 18)
             val y = (height - 103) / 2
@@ -653,9 +658,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     private data class Item(val id: String,val label: Component,val glyph: String,val active: Boolean = true,
-                            val run: () -> Unit)
+                            val run: () -> Unit,val fromTools: ((Int) -> Unit)? = null)
     private fun item(id: String, label: String, glyph: String, active: Boolean = true, run: () -> Unit) =
         Item(id, chaosText(label), glyph, active, run)
+
+    private fun archiveItem(id:String,label:String,glyph:String,index:Int) =
+        item(id,label,glyph) { openChapter(index,ChaosArchiveInvocation(id)) }
+            .copy(fromTools={ offset -> openChapter(index,ChaosArchiveInvocation(id,offset)) })
 
     private fun toolbar() {
         val now = Util.getMillis()
@@ -710,8 +719,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 menu=Menu.CHAPTERS;showTools=true;toolOffset=0;rebuild("tools")
             }) else if (chapter == chapters-1) listOf(item("chapter","workbench.next","archive") { openChapter(0) })
                 else listOf(item("manual","ops.handbook","archive") { openChapter(4) })
-            Page.SCHEDULE -> listOf(item("trialPage","ops.compare","archive") { openChapter(chapters-1) },
-                item("certification","manual.research.title","diagnostic") { openChapter(4+ChaosFieldManual.RESEARCH) })
+            Page.SCHEDULE -> listOf(archiveItem("trialPage","ops.compare","archive",chapters-1),
+                archiveItem("certification","manual.research.title","diagnostic",4+ChaosFieldManual.RESEARCH))
             Page.DIAGNOSTICS -> buildList {
                 reading.fault?.let { pos ->
                     add(item("copyFault", if (copiedFault==pos) "structure.copied" else "structure.copyFault", "archive") {
@@ -839,7 +848,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             if(chapter==4+ChaosFieldManual.RESEARCH && proofDiagram(readingPlane().body).isEmpty()) {
                 val proof=ChaosEngineeringResearch.proof(live.data,live.controllerCurrent(Util.getMillis()))
                 ChaosEngineeringResearch.Node.entries.map { node ->
-                    Item("cert.${node.id}",node.label(proof),"diagnostic",true) { inspectCertificate(node) }
+                    Item("cert.${node.id}",node.label(proof),"diagnostic",run={ inspectCertificate(node) })
                 }
             } else emptyList()
         else -> emptyList()
@@ -870,10 +879,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         return WorkbenchArea(frame.screenX(marker.x).toInt()-16,frame.screenY(marker.y).toInt()-16,32,32)
     }
 
-    private fun toolRows() {
+    private fun toolRows(focus:String?) {
         val actions=when(menu) {
             Menu.FILTERS -> groups.mapIndexed { i,g -> item("filter.$g","group.$g","distinct_io") { applyGroup(i) } }
-            Menu.CHAPTERS -> (0 until chapters).map { i -> Item("index.$i",chapterTitle(i),"archive",true) { openChapter(i) } }
+            Menu.CHAPTERS -> (0 until chapters).map { i -> Item("index.$i",chapterTitle(i),"archive",run={ openChapter(i) }) }
             Menu.TOOLS -> (overflowActions+tools()).distinctBy { it.id }
         }
         val work=if(full) layout.workspace.copy(height=(layout.dock.y-4).coerceAtLeast(0)) else layout.workspace
@@ -897,14 +906,17 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val overflow=rows.size*22+8>box.height
         toolPageRows=if(oneRow) 1 else ((box.height-8-(if(overflow)24 else 0))/22).coerceAtLeast(1)
         toolCount=rows.size
-        toolOffset=toolOffset.coerceIn(0,(rows.size-toolPageRows).coerceAtLeast(0))
+        val anchorId=focus?.takeIf { it.startsWith("tool.") }?.substring(5)
+        val anchor=if(anchorId!=null) rows.indexOfFirst { it.second?.id==anchorId } else -1
+        toolOffset=ChaosShellLayout.toolWindowOffset(toolOffset,rows.size,toolPageRows,anchor)
         val side=if(oneRow && overflow) minOf(22,(box.width-12)/4) else 0
         val headers=mutableListOf<Pair<String,WorkbenchArea>>()
         rows.drop(toolOffset).take(toolPageRows).forEachIndexed { i,(group,a) ->
             val b=WorkbenchArea(box.x+4+side,box.y+4+i*22,box.width-8-side*2,20)
             if(a==null) headers+=group to b else key("tool.${a.id}",b,a.label,a.glyph,active=a.active,
                 selected=(a.id=="index.$chapter" || a.id=="filter.${groups[this.group]}")) {
-                showTools=false; a.run()
+                showTools=false
+                if(a.fromTools!=null) a.fromTools.invoke(toolOffset) else a.run()
                 if(!showTools && keys.containsKey("tool.${a.id}")) rebuild("tools")
             }
         }
@@ -926,7 +938,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     private fun scrollTools(delta:Int) {
-        val next=(toolOffset+delta).coerceIn(0,(toolCount-toolPageRows).coerceAtLeast(0))
+        val next=ChaosShellLayout.toolWindowOffset(toolOffset+delta,toolCount,toolPageRows)
         if(next!=toolOffset){ toolOffset=next; rebuild("tools") }
     }
 
@@ -2044,11 +2056,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun section(key: String): Component = chaosText(key).withStyle(net.minecraft.ChatFormatting.BOLD)
 
     /** Same chapter registry for keyboard, menu, reading surface and physical page counter. */
-    private fun archiveIndexArea(): WorkbenchArea? {
-        val a=layout.workspace
-        if(!layout.labels || a.width<408 || a.height<118 || full) return null
-        return WorkbenchArea(a.x,a.y,minOf(138,(a.width-268).coerceAtLeast(0)),a.height)
-    }
+    private fun archiveIndexArea(): WorkbenchArea? = ChaosShellLayout.archiveIndex(layout)
     private data class ReadingPlane(val paper:WorkbenchArea,val body:WorkbenchArea,val header:Int,val countWidth:Int)
     private fun readingPlane():ReadingPlane {
         val work=layout.workspace
@@ -2075,13 +2083,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
     private fun archiveKeys() {
         val proof=ChaosEngineeringResearch.proof(live.data,live.controllerCurrent(Util.getMillis()))
-        proofDiagram(readingPlane().body).forEachIndexed { i,b ->
+        if(!layout.inspectorDrawer) proofDiagram(readingPlane().body).forEachIndexed { i,b ->
             val node=ChaosEngineeringResearch.Node.entries[i]
             key("cert.${node.id}",b,node.label(proof),"diagnostic",selected=node==certificateNode) {
                 inspectCertificate(node)
             }
         }
-        val a=archiveIndexArea() ?: return
+        val a=archiveIndexArea()?.takeUnless { layout.inspector?.overlaps(it)==true } ?: return
         val rows=((a.height-26)/22).coerceIn(1,chapters)
         val first=(chapter-rows/2).coerceIn(0,chapters-rows)
         repeat(rows) { row ->
@@ -2600,7 +2608,11 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             listOf("first","tailWindow","wideWindow","fullWindow","mastered").joinToString(",") { k ->
                 if (proof.contains(k)) proof.getBoolean(k).toString() else "unknown"
             } else "unavailable"
+        fun rect(a:WorkbenchArea?)=a?.let { "${it.x},${it.y},${it.width},${it.height}" } ?: "-"
+        val archiveIndex=if(page==Page.ARCHIVE) archiveIndexArea() else null
+        val archivePaper=if(page==Page.ARCHIVE) readingPlane().paper else null
         return "page=${page.id} full=$full opening=${opening.showing} chapter=$chapter trialReady=${trial.canCapture(live,Util.getMillis())} " +
+            "archiveIndex=${rect(archiveIndex)} archivePaper=${rect(archivePaper)} toolMenu=${if(toolsBox!=null) menu.name else "-"} toolOffset=${if(toolsBox!=null) toolOffset else -1} " +
             "window=${w.state} windowTick=${live.data.getCompound("workWindow").getLong("tick")} sampleTick=${live.sampled} processed=${w.quantity("processedBranches")} completedNow=${w.quantity("completedSamples")} phase=${live.state()} live=${r.current} condition=${r.condition} seed=${live.number("seed")} " +
             "formed=${live.data.getBoolean("formed")} enabled=${live.data.getBoolean("enabled")} computing=${live.data.getBoolean("computing")} load=${live.number("load")} " +
             "archiveRaster=${archiveStage?.let { "${it.raster.width}x${it.raster.height}" }} " +
