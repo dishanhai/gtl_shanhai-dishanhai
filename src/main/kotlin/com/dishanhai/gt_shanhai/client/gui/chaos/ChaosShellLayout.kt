@@ -49,7 +49,14 @@ internal object ChaosShellLayout {
     fun avoid(area: WorkbenchArea, notice: WorkbenchArea?): WorkbenchArea {
         if(notice == null || !area.overlaps(notice)) return area
         val y=(notice.bottom+2).coerceIn(area.y,area.bottom)
-        return area.copy(y=y,height=area.bottom-y)
+        val below=area.copy(y=y,height=area.bottom-y)
+        if(below.height>=66) return below
+        // Several stacked Toasts may reach the bottom of the workspace. Try a readable
+        // side strip first; this affects only the transient surface, never the raster or dock.
+        val left=(notice.x-2-area.x).coerceIn(0,area.width)
+        val right=(notice.right+2).coerceIn(area.x,area.right)
+        val sides=listOf(area.copy(width=left),area.copy(x=right,width=area.right-right))
+        return sides.filter { it.width>=96 && it.height>=54 }.maxByOrNull { it.width } ?: below
     }
 
     /** Fixed lead width per logical size, independent of selection, translation or status. */

@@ -1,4 +1,5 @@
 {
+  "gui.gt_shanhai.chaos_terminal.shell.backPage": "Back to %s",
   "gui.gt_shanhai.chaos_terminal.shell.trialReading": "Tick %s · %s settled · cursor %s/64",
   "gui.gt_shanhai.chaos_terminal.shell.group.observation": "Observation",
   "gui.gt_shanhai.chaos_terminal.shell.group.engineering": "Engineering",

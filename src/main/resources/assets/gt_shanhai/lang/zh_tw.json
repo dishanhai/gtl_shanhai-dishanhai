@@ -1,4 +1,5 @@
 {
+  "gui.gt_shanhai.chaos_terminal.shell.backPage": "返回%s",
   "gui.gt_shanhai.chaos_terminal.shell.trialReading": "刻 %s · 累計 %s 份 · 游標 %s/64",
   "gui.gt_shanhai.chaos_terminal.shell.group.observation": "觀測",
   "gui.gt_shanhai.chaos_terminal.shell.group.engineering": "工程",

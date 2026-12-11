@@ -114,6 +114,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val chapters = 4 + ChaosFieldManual.COUNT
     private val chapterScroll = IntArray(chapters)
     private var diagnosticReturn: String? = null
+    private data class ArchiveLink(val page: Page, val key: String)
+    private var archiveCaller: ArchiveLink? = null
+    private fun returnFromArchive() {
+        val link=archiveCaller ?: return
+        archiveCaller=null
+        navigate(link.page,focus=link.key)
+    }
     private val trial = ChaosTrial()
     private var trialNote: Component? = null
     private var trialNoteTick = -1L
@@ -132,6 +139,14 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     private fun openChapter(index: Int) {
+        if(page!=Page.ARCHIVE) {
+            val id=when(index) {
+                chapters-1 -> "trialPage"
+                4+ChaosFieldManual.RESEARCH -> "certification"
+                else -> "manual"
+            }
+            archiveCaller=ArchiveLink(page,if(keys.containsKey(id)) id else "tools")
+        }
         chapterScroll[chapter]=scrolls[Page.ARCHIVE.ordinal]
         chapter = Math.floorMod(index, chapters)
         trialNote = null
@@ -296,6 +311,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         selectedAt=-1L
         anchorMotion.hide()
         if (page != newPage) scene.hideObservation()
+        if(page==Page.ARCHIVE) archiveCaller=null
+        if(page==Page.ORBIT) diagnosticReturn=null
         page = newPage
         full = false
         showNavigation(page.ordinal)
@@ -679,7 +696,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 returnToOverview -> listOf(filterItem(), item("next","nextPart","ring") { nextPart() })
                 else -> listOf(item("next","nextPart","ring") { nextPart() })
             }
-            Page.ARCHIVE -> if (archiveIndexArea()==null) listOf(item("chapterIndex","shell.chapterIndex","archive") {
+            Page.ARCHIVE -> listOfNotNull(archiveCaller?.let { link ->
+                Item("archiveBack",chaosText("shell.backPage",link.page.title),"archive",true,::returnFromArchive)
+            }) + if (archiveIndexArea()==null) listOf(item("chapterIndex","shell.chapterIndex","archive") {
                 menu=Menu.CHAPTERS;showTools=true;toolOffset=0;rebuild("tools")
             }) else if (chapter == chapters-1) listOf(item("chapter","workbench.next","archive") { openChapter(0) })
                 else listOf(item("manual","ops.handbook","archive") { openChapter(4) })
@@ -843,9 +862,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val work=if(full) layout.workspace.copy(height=(layout.dock.y-4).coerceAtLeast(0)) else layout.workspace
         if(actions.isEmpty() || work.width<40 || work.height<32) return
         val byGroup=actions.groupBy { if(menu==Menu.FILTERS) "filters" else if(menu==Menu.CHAPTERS) "archive" else toolGroup(it.id) }
-        val rows=byGroup.flatMap { (k,vs) -> listOf(k to null) + vs.map { k to it } }
+        val grouped=byGroup.flatMap { (k,vs) -> listOf(k to null) + vs.map { k to it } }
         val w=minOf(work.width,174)
-        val wantedH=minOf(work.height,rows.size*22+8)
+        val wantedH=minOf(work.height,grouped.size*22+8)
         val target=protectedProjection()
         val candidates=listOf(work.right-w,work.x).map { x ->
             ChaosShellLayout.avoid(WorkbenchArea(x,work.bottom-wantedH,w,wantedH),native)
@@ -855,13 +874,17 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             ?: ChaosShellLayout.avoid(work,native)
         if(box.height<32)return
         toolsBox=box
+        // In a one-row work area, page laterally; do not put pagination on top of the action.
+        val oneRow=box.height<54
+        val rows=if(oneRow) grouped.filter { it.second!=null } else grouped
         val overflow=rows.size*22+8>box.height
-        toolPageRows=((box.height-8-(if(overflow)24 else 0))/22).coerceAtLeast(1)
+        toolPageRows=if(oneRow) 1 else ((box.height-8-(if(overflow)24 else 0))/22).coerceAtLeast(1)
         toolCount=rows.size
         toolOffset=toolOffset.coerceIn(0,(rows.size-toolPageRows).coerceAtLeast(0))
+        val side=if(oneRow && overflow) minOf(22,(box.width-12)/4) else 0
         val headers=mutableListOf<Pair<String,WorkbenchArea>>()
         rows.drop(toolOffset).take(toolPageRows).forEachIndexed { i,(group,a) ->
-            val b=WorkbenchArea(box.x+4,box.y+4+i*22,box.width-8,20)
+            val b=WorkbenchArea(box.x+4+side,box.y+4+i*22,box.width-8-side*2,20)
             if(a==null) headers+=group to b else key("tool.${a.id}",b,a.label,a.glyph,active=a.active,
                 selected=(a.id=="index.$chapter" || a.id=="filter.${groups[this.group]}")) {
                 showTools=false; a.run()
@@ -870,10 +893,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
         toolHeaders=headers
         if(overflow) {
-            val y=box.bottom-24
-            val cell=(box.width-12)/2
-            key("tool.prev",WorkbenchArea(box.x+4,y,cell,20),chaosText("workbench.previous"),"archive",active=toolOffset>0) { scrollTools(-toolPageRows) }
-            key("tool.next",WorkbenchArea(box.right-cell-4,y,cell,20),chaosText("workbench.next"),"archive",
+            val y=if(oneRow) box.y+4 else box.bottom-24
+            val cell=if(oneRow) side-2 else (box.width-12)/2
+            key("tool.page.prev",WorkbenchArea(box.x+4,y,cell,20),chaosText("workbench.previous"),"archive",active=toolOffset>0) { scrollTools(-toolPageRows) }
+            key("tool.page.next",WorkbenchArea(box.right-cell-4,y,cell,20),chaosText("workbench.next"),"archive",
                 active=toolOffset+toolPageRows<rows.size) { scrollTools(toolPageRows) }
             toolScroll=box
         }
@@ -2272,6 +2295,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 val focus=diagnosticReturn;diagnosticReturn=null;navigate(Page.DIAGNOSTICS,focus=focus);return true
             }
             page==Page.ORBIT && returnToOverview -> { leaveStructure(); return true }
+            page==Page.ARCHIVE && archiveCaller!=null -> { returnFromArchive(); return true }
         }
         if(key==GLFW_KEY_TAB) {
             val ordered=keys.values.filter { it.active && it.visible && (!commands.armed() || it.modalKey) }.sortedBy { when {

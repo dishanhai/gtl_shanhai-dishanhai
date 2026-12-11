@@ -36,4 +36,13 @@ class ChaosShellLayoutTest {
         assertEquals(WorkbenchArea(0,0,320,240),f.workspace)
         assertEquals(0,f.navigation.width);assertNull(f.inspector)
     }
+    @Test fun tallNativeToastMovesOnlyTheTransientSurfaceBesideIt() {
+        val work=ChaosShellLayout.solve(320,240,true,false,104)
+        val toast=WorkbenchArea(160,0,160,197)
+        val safe=ChaosShellLayout.avoid(work.inspector!!,toast)
+        assertTrue(safe.width>=96 && safe.height>=54)
+        assertFalse(safe.overlaps(toast))
+        assertFalse(safe.overlaps(work.dock))
+        assertEquals(38,work.dock.x)
+    }
 }
