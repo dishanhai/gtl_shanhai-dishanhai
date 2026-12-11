@@ -135,23 +135,32 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
         }return "";
     }
     public void draw(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,boolean low,boolean reduced){
-        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,null,0);
+        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,null,0,null);
     }
     public void drawArchive(GuiGraphics g,int x,int y,int w,int h,OrbitalTerminalStructure structure,float seconds,float core,float extraction,int mask,boolean low,boolean reduced){
-        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,0);
+        drawArchive(g,x,y,w,h,structure,seconds,core,extraction,mask,low,reduced,null);
+    }
+    public void drawArchive(GuiGraphics g,int x,int y,int w,int h,OrbitalTerminalStructure structure,float seconds,
+                            float core,float extraction,int mask,boolean low,boolean reduced,
+                            TerminalArchiveBlit.Placement placement){
+        drawTarget(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,0,placement);
     }
     public void invalidate(){lastNanos=0;}
     private void drawTarget(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,
-                            boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX){
+                            boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX,
+                            TerminalArchiveBlit.Placement placement){
         if(w<10||h<10||structure==null&&OrbitalClientConfig.quality()==OrbitalClientConfig.Quality.OFF)return;
+        var quad=placement==null ? new TerminalArchiveBlit.Quad(x,y,x+w,y+h,0,1,1,0) : placement.visible();
+        if(quad==null)return;
         g.flush();
         try (var bindings = new RenderTargetBindings()) {
             bindings.useUnitZero();
-            drawFrame(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,clipX,bindings);
+            drawFrame(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,clipX,bindings,quad);
         }
     }
     private void drawFrame(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,
-                           boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX,RenderTargetBindings bindings){
+                           boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX,RenderTargetBindings bindings,
+                           TerminalArchiveBlit.Quad quad){
         boolean modeChanged=archiveMode!=(structure!=null);
         if(modeChanged){archiveMode=structure!=null;archiveCore=false;invalidate();}
         var window=Minecraft.getInstance().getWindow();
@@ -265,8 +274,10 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
             RenderSystem.setShaderTexture(0,target.getColorTextureId());
             var m=g.pose().last().pose();var b=Tesselator.getInstance().getBuilder();
             b.begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX);
-            b.vertex(m,x,y+h,0).uv(0,0).endVertex();b.vertex(m,x+w,y+h,0).uv(1,0).endVertex();
-            b.vertex(m,x+w,y,0).uv(1,1).endVertex();b.vertex(m,x,y,0).uv(0,1).endVertex();
+            b.vertex(m,quad.left(),quad.bottom(),0).uv(quad.uLeft(),quad.vBottom()).endVertex();
+            b.vertex(m,quad.right(),quad.bottom(),0).uv(quad.uRight(),quad.vBottom()).endVertex();
+            b.vertex(m,quad.right(),quad.top(),0).uv(quad.uRight(),quad.vTop()).endVertex();
+            b.vertex(m,quad.left(),quad.top(),0).uv(quad.uLeft(),quad.vTop()).endVertex();
             BufferUploader.drawWithShader(b.end());
         }finally{
             if(archive){
