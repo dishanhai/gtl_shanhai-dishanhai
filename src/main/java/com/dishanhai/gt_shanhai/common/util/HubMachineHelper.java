@@ -111,6 +111,7 @@ public final class HubMachineHelper {
         return (double) configured * threads * (createModule ? 2 : 1);
     }
 
+
     public static void stripConsumerCosts(GTRecipe recipe) {
         recipe.inputs.remove(EURecipeCapability.CAP);
         // 部分机器用负 EU/t 表示发电，保留生成量。

@@ -180,7 +180,10 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
             public int getSlotLimit(int slot) { return 1; }
         };
         moduleSlot.setFilter(this::isValidModule);
-        moduleSlot.setOnContentsChanged(this::updateRangeFromModule);
+        moduleSlot.setOnContentsChanged(() -> {
+            updateRangeFromModule();
+            onHubSettingsChanged();
+        });
 
         astralSlot = new ItemStackTransfer(1) {
             @Override
@@ -194,14 +197,17 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
             }
         };
         astralSlot.setFilter(this::isValidAstral);
-        astralSlot.setOnContentsChanged(this::updateThreadCount);
+        astralSlot.setOnContentsChanged(() -> {
+            updateThreadCount();
+            onHubSettingsChanged();
+        });
 
         tearSlot = new ItemStackTransfer(1) {
             @Override
             public int getSlotLimit(int slot) { return 1; }
         };
         tearSlot.setFilter(this::isValidTear);
-        tearSlot.setOnContentsChanged(this::onTearChanged);
+        tearSlot.setOnContentsChanged(this::onHubSettingsChanged);
 
         threadBoostSlot = new ItemStackTransfer(1) {
             @Override public int getSlotLimit(int slot) { return 64; }
@@ -329,8 +335,10 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
         return "dishanhai:big_tear".equals(id);
     }
 
-    private void onTearChanged() {
-        // 大反冲插入/拔出仅影响产出倍率解锁状态，无需额外逻辑
+    private void onHubSettingsChanged() {
+        if (isRemote()) return;
+        markDirty();
+        RecipeThreadSources.changed(this);
     }
 
     // ========== 线程增强槽（世线残片/超限器） ==========
@@ -806,7 +814,10 @@ public class DShanhaiMaintenanceHatchMachine extends MultiblockPartMachine
                 case "omul_toggle":
                     outputMultiplierEnabled = !outputMultiplierEnabled;
                     break;
+                default:
+                    return;
             }
+            onHubSettingsChanged();
         });
         scrollGroup.addWidget(textPanel);
         group.addWidget(scrollGroup);

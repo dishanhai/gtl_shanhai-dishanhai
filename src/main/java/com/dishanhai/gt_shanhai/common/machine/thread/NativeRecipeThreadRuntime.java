@@ -195,14 +195,20 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         }
     }
 
+    private void releaseIdleOwnership() {
+        if (!initialized) return;
+        initialized = false;
+        scheduler = new PrimordialThreadScheduler<>();
+        lastTick = Long.MIN_VALUE;
+        chanceCapabilities.clear();
+    }
+
     /** Returns true when the native tick has been handled, including a paused machine. */
     public boolean tick() {
         if (ticking) return false;
         boolean source = hasSource();
         if (!source && scheduler.lanes().isEmpty()) {
-            initialized = false;
-            lastTick = Long.MIN_VALUE;
-            chanceCapabilities.clear();
+            releaseIdleOwnership();
             return false;
         }
         initialize();
@@ -287,6 +293,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
             CONTEXT.set(previousContext);
             ticking = admitting = finishing = false;
             project(previous);
+            if (!source && scheduler.lanes().isEmpty()) releaseIdleOwnership();
         }
         return true;
     }
@@ -440,7 +447,12 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
     }
 
     public boolean canStart(GTRecipe recipe) {
-        if (!admitting || recipe instanceof IWirelessGTRecipe || paidRecipe != null) return true;
+        if (!admitting || skipPaidInput()) return true;
+        if (logic.machine instanceof IMultiController controller) {
+            // setupRecipe has already scaled outputs before the first real IO.IN.
+            if (com.dishanhai.gt_shanhai.common.util.HubMachineHelper.hasHub(controller) && !canFinish(recipe)) return false;
+        }
+        if (recipe instanceof IWirelessGTRecipe) return true;
         if (logic.machine instanceof IOverclockMachine machine) {
             long voltage = machine.getOverclockVoltage();
             return inputEUt(recipe) <= remainingVoltage(voltage, true)

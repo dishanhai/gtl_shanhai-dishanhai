@@ -65,7 +65,7 @@ public class MaintenanceBypassRecipeMixin {
             if (hatch == null) return;
 
             float multiplier = hatch.getDurationMultiplier();
-            if (multiplier != 1.0f) recipe.duration = Math.max(1, (int) (recipe.duration * (double) multiplier));
+            if (multiplier != 1.0f) recipe.duration = Math.max(1, (int) (recipe.duration * multiplier));
             if (hatch.isVoltageBypassEnabled()) HubMachineHelper.stripConsumerCosts(recipe);
 
             double totalMul = HubMachineHelper.outputMultiplier(hatch, HubMachineHelper.outputThreads(controller, hatch));
