@@ -53,6 +53,13 @@ public final class TerminalTypography {
 
     private static final java.util.regex.Pattern DECIMAL =
             java.util.regex.Pattern.compile("-?[0-9]+(?:[.][0-9]+)?(?:[eE][+-]?[0-9]+)?%?");
+    private final boolean platformFace;
+    public TerminalTypography() { this(false); }
+    private TerminalTypography(boolean platformFace) { this.platformFace = platformFace; }
+    public static TerminalTypography forChaos() { return new TerminalTypography(true); }
+    public Component selectedFace(Component source, Role role) {
+        return platformFace ? ChaosSystemFace.style(source,role.strong) : face(source,role);
+    }
     private Font lastFont;
     private Language lastLanguage;
     private int generation = -1;
@@ -72,6 +79,7 @@ public final class TerminalTypography {
     }
     static void reloaded(boolean localPingFang) {
         hasLocalPingFang = localPingFang;
+        ChaosSystemFace.invalidate();
         faceGeneration++;
     }
 
@@ -84,8 +92,8 @@ public final class TerminalTypography {
         generation = faceGeneration;
         // CJK character advances reflect the actual selected resource face (SHBUI OTF vs bitmap).
         // Never assume an 11-GU TTF is the same size as Minecraft's nominal 9-GU line.
-        regularEm = Math.max(font.lineHeight, font.getSplitter().stringWidth(face(Component.literal("国"), Role.BODY)));
-        strongEm = Math.max(font.lineHeight, font.getSplitter().stringWidth(face(Component.literal("国"), Role.TITLE)));
+        regularEm = Math.max(font.lineHeight, font.getSplitter().stringWidth(selectedFace(Component.literal("国"), Role.BODY)));
+        strongEm = Math.max(font.lineHeight, font.getSplitter().stringWidth(selectedFace(Component.literal("国"), Role.TITLE)));
         digitWidths = null;
     }
 
@@ -104,7 +112,7 @@ public final class TerminalTypography {
         digitWidths = new float[10];
         cell = 0; proportional = false;
         for (int i = 0; i < 10; i++) {
-            var digit = face(Component.literal(Integer.toString(i)), Role.FIGURE);
+            var digit = selectedFace(Component.literal(Integer.toString(i)), Role.FIGURE);
             digitWidths[i] = font.getSplitter().stringWidth(digit);
             cell = Math.max(cell, digitWidths[i]);
             proportional |= digitWidths[i] != digitWidths[0];
@@ -135,13 +143,13 @@ public final class TerminalTypography {
         for (int i = 0; i < numeric.length(); i++) {
             char c = numeric.charAt(i);
             int d = c - '0';
-            width += d >= 0 && d < 10 ? cell : font.getSplitter().stringWidth(face(Component.literal(String.valueOf(c)), Role.FIGURE));
+            width += d >= 0 && d < 10 ? cell : font.getSplitter().stringWidth(selectedFace(Component.literal(String.valueOf(c)), Role.FIGURE));
         }
         return (int)Math.ceil(width);
     }
 
     private Line prepare(Font font, Key key) {
-        Component styled = face(key.source, key.role);
+        Component styled = selectedFace(key.source, key.role);
         // A single-line control may be given a multi-line failure/translation. Show the first line
         // with its span styles and a disclosure marker, never concatenate lines into a different claim.
         boolean multiline = styled.getString().indexOf('\n') >= 0;
@@ -163,11 +171,11 @@ public final class TerminalTypography {
         boolean shorter = multiline || size > key.available;
         if (value != null && shorter) {
             String compact = integer(value) ? scientific(value) : value;
-            styled = face(Component.literal(compact), key.role);
+            styled = selectedFace(Component.literal(compact), key.role);
             value = compact;
             size = measured(font, styled, value);
             // Neither a partial mantissa nor a chopped exponent should masquerade as a valid reading.
-            if (size > key.available) { styled = face(Component.literal("…"), key.role); size = font.width(styled); value = null; }
+            if (size > key.available) { styled = selectedFace(Component.literal("…"), key.role); size = font.width(styled); value = null; }
         }
         var glyphs = styled.getVisualOrderText();
         if (size <= key.available) return new Line(glyphs, size, shorter, number,
@@ -182,7 +190,7 @@ public final class TerminalTypography {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
             int d = c - '0';
-            var glyph = face(Component.literal(String.valueOf(c)), Role.FIGURE);
+            var glyph = selectedFace(Component.literal(String.valueOf(c)), Role.FIGURE);
             boolean digit = d >= 0 && d <= 9;
             float actual = digit ? digitWidths[d] : font.getSplitter().stringWidth(glyph);
             float advance = digit ? cell : actual;
@@ -215,7 +223,7 @@ public final class TerminalTypography {
     public List<FormattedCharSequence> wrap(Font font, Component source, int width) {
         bind(font);
         var key = new WrapKey(source, Math.max(1,sourceWidth(width, 10, Role.BODY)));
-        return wrapped.computeIfAbsent(key, k -> font.split(face(k.source, Role.BODY), k.available));
+        return wrapped.computeIfAbsent(key, k -> font.split(selectedFace(k.source, Role.BODY), k.available));
     }
 
     public void row(GuiGraphics g, Font font, FormattedCharSequence row, int x, int y, int color) {

@@ -52,7 +52,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val rift = OrbitalTerminalTopology.isRift(session.changes())
     private val sealed = OrbitalTerminalTopology.isSealed(session.changes())
     private val scene = ChaosWorkbenchScene(rift, sealed)
-    private val letters = TerminalTypography()
+    private val letters = TerminalTypography.forChaos()
     private val keys = linkedMapOf<String, Key>()
     private val marker = Vector4f()
     private val openedAt = Util.getMillis()

@@ -1,0 +1,82 @@
+package com.dishanhai.gt_shanhai.client.gui.terminal;
+
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.ResourceLocation;
+
+import java.awt.Font;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.IntPredicate;
+
+/** Reads only the system font service. No font file path, font export or redistribution. */
+public final class ChaosSystemFace {
+    public static final ResourceLocation ID = new ResourceLocation("gt_shanhai", "chaos_local");
+    static final int SCALE = 3;
+    private static volatile Optional<Font> cached;
+    private static volatile boolean attached;
+    public static void attached() { attached = true; }
+    private ChaosSystemFace() {}
+
+    static String family(String os) {
+        String name = os.toLowerCase(Locale.ROOT);
+        if (name.startsWith("windows")) return "Microsoft YaHei";
+        if (name.startsWith("mac") || name.equals("darwin")) return "PingFang SC";
+        return null;
+    }
+
+    // Do not enumerate every face or accept Java's silent substitution of Dialog.
+    static Font resolve(String family) {
+        if (family == null) return null;
+        try {
+            Font font = new Font(family, Font.PLAIN, 10 * SCALE);
+            return family.equalsIgnoreCase(font.getFamily(Locale.ROOT)) ? font : null;
+        } catch (RuntimeException | LinkageError | java.awt.AWTError unavailable) {
+            return null;
+        }
+    }
+
+    static synchronized void invalidate() { cached = null; }
+    static Font current() {
+        Optional<Font> value = cached;
+        if (value == null) synchronized (ChaosSystemFace.class) {
+            value = cached;
+            if (value == null) cached = value = Optional.ofNullable(resolve(family(System.getProperty("os.name", ""))));
+        }
+        return value.orElse(null);
+    }
+
+    static Component style(Component source, boolean strong) {
+        Font f = attached ? current() : null;
+        if (f == null) return strong ? source.copy().withStyle(s -> s.withBold(true)) : source;
+        return style(source,strong,f::canDisplay);
+    }
+
+    // Preserve explicit icon/mod faces, rich span style, translation and vanilla bidi ordering.
+    // Missing glyphs go to the *actual* minecraft:default rather than an emulated replacement glyph.
+    static Component style(Component source, boolean strong, IntPredicate supported) {
+        var out = Component.empty();
+        source.visit((original, span) -> {
+            Style base = strong ? original.withBold(true) : original;
+            if (!original.getFont().equals(Style.DEFAULT_FONT)) {
+                out.append(Component.literal(span).setStyle(original));
+                return Optional.empty();
+            }
+            int start = 0;
+            Style previous = null;
+            for (int off = 0; off < span.length();) {
+                int codePoint = span.codePointAt(off);
+                Style use = supported.test(codePoint) && !Character.isISOControl(codePoint) ? base.withFont(ID) : base;
+                if (previous != null && !previous.equals(use)) {
+                    out.append(Component.literal(span.substring(start, off)).setStyle(previous));
+                    start = off;
+                }
+                previous = use;
+                off += Character.charCount(codePoint);
+            }
+            if (previous != null) out.append(Component.literal(span.substring(start)).setStyle(previous));
+            return Optional.empty();
+        }, Style.EMPTY);
+        return out;
+    }
+}

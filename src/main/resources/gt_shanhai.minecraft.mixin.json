@@ -30,6 +30,7 @@
     "KerrBlockOutlineMixin",
     "RecipeEditorPickerHoldMixin",
     "WobbleFontMixin",
+    "ChaosScopedFontSetMixin",
     "ComponentWrapFcsNormalizeMixin"
   ]
 }
