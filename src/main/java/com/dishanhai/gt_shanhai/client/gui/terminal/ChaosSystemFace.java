@@ -18,6 +18,7 @@ public final class ChaosSystemFace {
     private static volatile int failureGeneration;
     public static boolean platformRequested() { return family(System.getProperty("os.name", "")) != null; }
     static int failureGeneration() { return failureGeneration; }
+    static synchronized void metricsChanged() { failureGeneration++; }
     static synchronized void disable() {
         if (cached != null && cached.isEmpty()) return;
         cached=Optional.empty(); failureGeneration++;
@@ -47,9 +48,16 @@ public final class ChaosSystemFace {
             org.apache.logging.log4j.LogManager.getLogger("gt_shanhai").info(
                 "[CHAOS-FONT] stage=atlas-glyph-returned family={} renderer=modernui scope=chaos", family);
     }
-    static void traceModernFallback() {
+    static void traceModernBound(String family) {
+        if (TRACE) {
+            uploadReported.set(false);
+            org.apache.logging.log4j.LogManager.getLogger("gt_shanhai").info(
+                "[CHAOS-FONT] stage=alias-readback-confirmed family={} renderer=modernui scope=chaos", family);
+        }
+    }
+    static void traceModernFallback(String reason) {
         if (TRACE) org.apache.logging.log4j.LogManager.getLogger("gt_shanhai").info(
-            "[CHAOS-FONT] stage=default-fallback renderer=modernui scope=chaos");
+            "[CHAOS-FONT] stage=default-fallback renderer=modernui scope=chaos reason={}", reason);
     }
     private ChaosSystemFace() {}
 
@@ -73,7 +81,6 @@ public final class ChaosSystemFace {
 
     static synchronized void invalidate() {
         cached = null;
-        ChaosModernUiFace.invalidate();
         if (TRACE) uploadReported.set(false);
     }
     static Font current() {
@@ -85,9 +92,9 @@ public final class ChaosSystemFace {
         return value.orElse(null);
     }
 
-    static Component style(Component source, boolean strong) {
+    static Component style(Component source, boolean strong, boolean modernRenderer) {
         Font f = platformRequested() ? current() : null;
-        if (f == null || !ChaosModernUiFace.supports(f, attached)) return strong ? source.copy().withStyle(s -> s.withBold(true)) : source;
+        if (f == null || !ChaosModernUiFace.supports(modernRenderer, attached)) return strong ? source.copy().withStyle(s -> s.withBold(true)) : source;
         try {
             return style(source,strong,f::canDisplay);
         } catch (RuntimeException | LinkageError | InternalError | java.awt.AWTError unavailable) {

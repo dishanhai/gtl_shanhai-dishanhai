@@ -20,15 +20,32 @@ class ChaosSystemFaceTest {
         assertNull(ChaosSystemFace.resolve("GTSH definitely missing font xyz"));
         assertNull(ChaosSystemFace.resolve(null));
     }
-    @Test void optionalBridgeOnlyOwnsItsExactPrivateKeyAndFaceInstances() {
-        assertNull(ChaosModernUiFace.forAlias(Style.DEFAULT_FONT));
-        assertNull(ChaosModernUiFace.forAlias(new ResourceLocation("gt_shanhai", "chaos_local_legacy")));
-        assertNull(ChaosModernUiFace.forAlias(new ResourceLocation("other", "chaos_local")));
+    @Test void optionalBridgeWritesAndVerifiesJustItsOwnKeyOrRestoresIt() {
+        var table = new java.util.HashMap<ResourceLocation, Object>();
+        var fallback = new Object();
+        var selected = new Object();
+        var placeholder = new Object();
+        table.put(Style.DEFAULT_FONT, fallback);
+        table.put(ChaosSystemFace.ID, placeholder);
+        assertFalse(ChaosModernUiFace.writeAndVerify(table, selected, () -> fallback));
+        assertSame(placeholder, table.get(ChaosSystemFace.ID));
+        assertThrows(IllegalStateException.class, () ->
+                ChaosModernUiFace.writeAndVerify(table, selected, () -> { throw new IllegalStateException(); }));
+        assertSame(placeholder, table.get(ChaosSystemFace.ID));
+        assertTrue(ChaosModernUiFace.writeAndVerify(table, selected, () -> table.get(ChaosSystemFace.ID)));
+        assertSame(fallback, table.get(Style.DEFAULT_FONT));
+        assertSame(selected, table.get(ChaosSystemFace.ID));
+        assertEquals(2, table.size());
+    }
+    @Test void proofMatchesNativeFaceIdentityAndKeepsTheVanillaPathSeparable() {
         var selected = new String("font");
         var binding = new ChaosModernUiFace.Binding("family", new Object(), new Object[]{selected});
         assertTrue(binding.owns(selected));
         assertFalse(binding.owns(new String("font")));
         assertFalse(binding.owns(null));
+        assertFalse(ChaosModernUiFace.supports(true, true));
+        assertFalse(ChaosModernUiFace.supports(false, false));
+        assertTrue(ChaosModernUiFace.supports(false, true));
     }
     @Test void splitsByActualCodePointAndRetainsExplicitIconStylesAndOriginalText() {
         var icon=new ResourceLocation("test","icon");

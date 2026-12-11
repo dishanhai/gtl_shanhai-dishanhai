@@ -62,7 +62,11 @@ public final class TerminalTypography {
         return ((long)faceGeneration << 32) | (platformFace ? Integer.toUnsignedLong(ChaosSystemFace.failureGeneration()) : 0L);
     }
     public Component selectedFace(Component source, Role role) {
-        return platformFace ? ChaosSystemFace.style(source,role.strong) : face(source,role);
+        if (!platformFace) return face(source, role);
+        var actual = lastFont != null ? lastFont : net.minecraft.client.Minecraft.getInstance().font;
+        boolean modernRenderer = actual != null && actual.getSplitter().getClass().getName()
+                .startsWith("icyllis.modernui.");
+        return ChaosSystemFace.style(source, role.strong, modernRenderer);
     }
     private Font lastFont;
     private Language lastLanguage;

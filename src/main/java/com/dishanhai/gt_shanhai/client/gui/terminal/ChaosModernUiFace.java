@@ -1,103 +1,138 @@
 package com.dishanhai.gt_shanhai.client.gui.terminal;
 
-import java.awt.Font;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Array;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.Supplier;
+import net.minecraft.resources.ResourceLocation;
 
 import static com.dishanhai.gt_shanhai.client.gui.terminal.ChaosSystemFace.ID;
 
-/**
- * Optional ModernUI text engine adapter.  It owns a single private alias, not the
- * selected/default font, a font file, a game pack, a GPU texture or a global registration.
- */
+/** Writes the one Chaos alias through the active ModernUI engine at its own reload boundary. */
 public final class ChaosModernUiFace {
-    private static final String MOD = "icyllis.modernui.mc.ModernUIMod";
-    private static final String ENGINE = "icyllis.modernui.mc.text.TextLayoutEngine";
     private static final String FONT_API = "icyllis.modernui.graphics.text.";
     private static final ThreadLocal<Boolean> drawingChaos = new ThreadLocal<>();
-    private static final Binding VANILLA = new Binding(null, null, null);
-    private static final Binding UNAVAILABLE = new Binding("", null, null);
     private static volatile Binding binding;
-    // Exposed only during the one readiness check through the actual ModernUI alias lookup.
-    private static volatile Binding probe;
+    private static volatile boolean engineObserved;
+    private static final java.util.concurrent.atomic.AtomicBoolean hookReported = new java.util.concurrent.atomic.AtomicBoolean();
 
     record Binding(String family, Object collection, Object[] faces) {
         boolean owns(Object face) {
-            if (face != null && faces != null) for (Object match : faces) if (face == match) return true;
+            if (face != null) for (Object match : faces) if (face == match) return true;
             return false;
         }
     }
 
     private ChaosModernUiFace() {}
 
-    static synchronized void invalidate() { binding = null; }
-
-    static boolean supports(Font localFace, boolean vanillaAttached) {
-        Binding current = binding;
-        if (current == null) current = bind(localFace);
-        return current == VANILLA ? vanillaAttached : current.collection() != null;
+    static boolean supports(boolean modernRenderer, boolean vanillaAttached) {
+        if (!modernRenderer) return vanillaAttached;
+        if (!engineObserved && ChaosSystemFace.tracePending() && hookReported.compareAndSet(false, true))
+            ChaosSystemFace.traceModernFallback("engine-resource-hook-not-observed");
+        return binding != null;
     }
 
-    private static synchronized Binding bind(Font localFace) {
-        if (binding != null) return binding;
-        Binding resolved = UNAVAILABLE;
-        ClassLoader loader = ChaosModernUiFace.class.getClassLoader();
-        try {
-            Class<?> mod = Class.forName(MOD, false, loader);
-            if (!Boolean.TRUE.equals(mod.getMethod("isTextEngineEnabled").invoke(null))) {
-                resolved = VANILLA;
-            } else {
-                Class<?> engineClass = Class.forName(ENGINE, false, loader);
-                Object engine = engineClass.getMethod("getInstance").invoke(null);
-                if (engine != null) {
-                    Binding candidate = candidate(loader, localFace.getFamily(Locale.ROOT));
-                    // Signature/loader changes must not send user strings to the space-only pack alias.
-                    if (candidate != null) {
-                        probe = candidate;
-                        try {
-                            Object result = engineClass.getMethod("getFontCollection", ID.getClass()).invoke(engine, ID);
-                            if (result == candidate.collection()) resolved = candidate;
-                        } finally { probe = null; }
-                    }
-                }
-            }
-        } catch (ClassNotFoundException absent) {
-            // An absent mod is vanilla; a missing type in an installed ModernUI is not.
-            if (MOD.equals(absent.getMessage())) resolved = VANILLA;
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError | InternalError | java.awt.AWTError unsupported) {
-            // Keep that engine's default when this optional version or platform face is unusable.
+    /**
+     * Called by woven TextLayoutEngine, after it has loaded the real font table. Use
+     * that exact engine and its ordinary class lookup (no opens, no reflective singleton,
+     * no early bootstrap, no broader access). A resource reload replaces the alias afresh.
+     */
+    public static void resourcesApplied(Object engine, MethodHandles.Lookup owner) {
+        if (!ChaosSystemFace.platformRequested()) return;
+        engineObserved = true;
+        binding = null;
+        var face = ChaosSystemFace.current();
+        if (face == null) {
+            ChaosSystemFace.traceModernFallback("system-family-unavailable");
+            ChaosSystemFace.metricsChanged();
+            return;
         }
-        binding = resolved;
-        if (resolved == UNAVAILABLE) ChaosSystemFace.traceModernFallback();
-        return resolved;
+
+        String stage = "system-font-collection";
+        try {
+            var candidate = candidate(owner, face.getFamily(Locale.ROOT));
+            if (candidate == null) {
+                ChaosSystemFace.traceModernFallback("exact-family-not-in-engine-registry");
+                return;
+            }
+
+            stage = "engine-font-table";
+            var getter = owner.unreflectGetter(owner.lookupClass().getDeclaredField("mFontCollections"));
+            Object value = getter.invoke(engine);
+            if (!(value instanceof Map<?, ?>)) {
+                ChaosSystemFace.traceModernFallback("engine-font-table-type");
+                return;
+            }
+            @SuppressWarnings("unchecked") var table = (Map<ResourceLocation, Object>)value;
+
+            stage = "engine-alias-lookup";
+            var lookup = owner.findVirtual(owner.lookupClass(), "getFontCollection",
+                    MethodType.methodType(candidate.collection().getClass(), ResourceLocation.class));
+            stage = "alias-write-or-verify";
+            if (!writeAndVerify(table, candidate.collection(), () -> {
+                try { return lookup.invoke(engine, ID); }
+                catch (Throwable unavailable) { throw unchecked(unavailable); }
+            })) {
+                ChaosSystemFace.traceModernFallback("engine-alias-readback-mismatch");
+                return;
+            }
+            binding = candidate;
+            ChaosSystemFace.traceModernBound(candidate.family());
+        } catch (Throwable unavailable) {
+            var exception = unchecked(unavailable);
+            // Report the stage and exception kind, never message/stack/path/player data.
+            Throwable cause = exception.getCause() == null ? exception : exception.getCause();
+            ChaosSystemFace.traceModernFallback(stage + "-" + cause.getClass().getSimpleName());
+        } finally {
+            ChaosSystemFace.metricsChanged();
+        }
     }
 
-    static Binding candidate(ClassLoader loader, String name) throws ReflectiveOperationException {
+    private static RuntimeException unchecked(Throwable t) {
+        if (t instanceof Error fatal && !(fatal instanceof LinkageError ||
+                fatal instanceof InternalError || fatal instanceof java.awt.AWTError)) throw fatal;
+        return t instanceof RuntimeException ex ? ex : new IllegalStateException(t);
+    }
+
+    // Leave the pre-existing entry exactly as it was if the real engine cannot consume ours.
+    static boolean writeAndVerify(Map<ResourceLocation, Object> table, Object collection, Supplier<Object> actual) {
+        Object original = table.put(ID, collection);
+        boolean retained = false;
+        try {
+            retained = actual.get() == collection;
+            return retained;
+        } finally {
+            if (!retained) {
+                if (original == null) table.remove(ID);
+                else table.put(ID, original);
+            }
+        }
+    }
+
+    static Binding candidate(MethodHandles.Lookup owner, String name) throws Throwable {
+        var loader = owner.lookupClass().getClassLoader();
         Class<?> familyType = Class.forName(FONT_API + "FontFamily", false, loader);
-        Object family = familyType.getMethod("getSystemFontWithAlias", String.class).invoke(null, name);
-        if (family == null || !name.equalsIgnoreCase((String) familyType.getMethod("getFamilyName", Locale.class)
-                .invoke(family, Locale.ROOT))) return null;
+        var getFamily = owner.findStatic(familyType, "getSystemFontWithAlias", MethodType.methodType(familyType, String.class));
+        Object family = getFamily.invoke(name);
+        var familyName = owner.findVirtual(familyType, "getFamilyName", MethodType.methodType(String.class, Locale.class));
+        if (family == null || !name.equalsIgnoreCase((String)familyName.invoke(family, Locale.ROOT))) return null;
+
         Object families = Array.newInstance(familyType, 1);
         Array.set(families, 0, family);
         Class<?> collectionType = Class.forName(FONT_API + "FontCollection", false, loader);
-        Object collection = collectionType.getConstructor(families.getClass()).newInstance(families);
+        Object collection = owner.findConstructor(collectionType, MethodType.methodType(void.class, families.getClass()))
+                .asFixedArity().invoke(families);
         Object[] styles = new Object[4];
-        var pick = familyType.getMethod("getClosestMatch", int.class);
+        Class<?> fontType = Class.forName(FONT_API + "Font", false, loader);
+        var pick = owner.findVirtual(familyType, "getClosestMatch", MethodType.methodType(fontType, int.class));
         for (int i = 0; i < styles.length; i++) styles[i] = pick.invoke(family, i);
         return new Binding(name, collection, styles);
     }
 
-    /** Normal ModernUI keys and operation stay entirely on its existing path. */
-    public static Object forAlias(net.minecraft.resources.ResourceLocation id) {
-        if (!ID.equals(id)) return null;
-        Binding current = binding;
-        if (current == null) current = probe;
-        return current == null ? null : current.collection();
-    }
-
     static boolean beginDraw() {
-        if (!ChaosSystemFace.tracePending() || binding == null || binding.collection() == null ||
-                drawingChaos.get() != null) return false;
+        if (!ChaosSystemFace.tracePending() || binding == null || drawingChaos.get() != null) return false;
         drawingChaos.set(Boolean.TRUE);
         return true;
     }
