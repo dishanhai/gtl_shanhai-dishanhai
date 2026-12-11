@@ -21,14 +21,25 @@ import java.util.function.Function;
 
 /** Only newly used glyphs are rasterized. Baking, caching, upload target and teardown belong to vanilla FontSet. */
 public final class ChaosSystemGlyphs implements GlyphProvider {
-    private static final FontRenderContext FRC = new FontRenderContext(null, true, true);
+    private static class RasterContext {
+        static final FontRenderContext FRC = new FontRenderContext(null,true,true);
+    }
     private static final int S = ChaosSystemFace.SCALE;
     @Override public IntSet getSupportedGlyphs() { return IntSets.EMPTY_SET; } // no global preload or obfuscated candidates
     @Override public GlyphInfo getGlyph(int cp) {
         Font f = ChaosSystemFace.current();
-        if (f == null || !f.canDisplay(cp)) return null;
+        if (f == null || !Character.isValidCodePoint(cp)) return null;
+        try {
+            return f.canDisplay(cp) ? fromFont(f,cp) : null;
+        } catch (RuntimeException | LinkageError | InternalError | java.awt.AWTError unavailable) {
+            ChaosSystemFace.disable();
+            return null;
+        }
+    }
+
+    private static GlyphInfo fromFont(Font f,int cp) {
         var vector = vector(f,cp);
-        var bounds = vector.getPixelBounds(FRC, 0, 0);
+        var bounds = vector.getPixelBounds(RasterContext.FRC, 0, 0);
         float advance = (float)vector.getGlyphPosition(vector.getNumGlyphs()).getX() / S;
         return new GlyphInfo() {
             @Override public float getAdvance() { return advance; }
@@ -43,7 +54,12 @@ public final class ChaosSystemGlyphs implements GlyphProvider {
                     // Vanilla subtracts 3 GU at draw time; align the baseline to the 8-GU text baseline.
                     @Override public float getBearingY() { return 11f+(float)bounds.y/S; }
                     @Override public void upload(int x, int y) {
-                        byte[] mask = coverage(vector(f,cp),bounds);
+                        byte[] mask;
+                        try { mask=coverage(vector(f,cp),bounds); }
+                        catch (RuntimeException | LinkageError | InternalError | java.awt.AWTError unavailable) {
+                            // Next layout resolves the original text through the regular game face.
+                            ChaosSystemFace.disable(); return;
+                        }
                         var image = new NativeImage(NativeImage.Format.LUMINANCE,bounds.width,bounds.height,false);
                         try {
                             for(int j=0;j<bounds.height;j++) for(int i=0;i<bounds.width;i++)
@@ -62,7 +78,7 @@ public final class ChaosSystemGlyphs implements GlyphProvider {
 
     static GlyphVector vector(Font f,int cp) {
         char[] chars=Character.toChars(cp);
-        return f.layoutGlyphVector(FRC,chars,0,chars.length,Font.LAYOUT_LEFT_TO_RIGHT);
+        return f.layoutGlyphVector(RasterContext.FRC,chars,0,chars.length,Font.LAYOUT_LEFT_TO_RIGHT);
     }
 
     static byte[] coverage(GlyphVector v, Rectangle r) {

@@ -21,7 +21,7 @@ public abstract class ChaosScopedFontSetMixin {
     // Bind after vanilla enumerates the pack whitelist: do not ask Java2D about 1.1M code points on reload.
     @Inject(method={"reload(Ljava/util/List;)V","m_95071_(Ljava/util/List;)V"},at=@At("RETURN"),remap=false,require=0)
     private void gtsh$attachChaosFace(List<GlyphProvider> loaded, CallbackInfo ci) {
-        if (ChaosSystemFace.ID.equals(name)) {
+        if (ChaosSystemFace.ID.equals(name) && ChaosSystemFace.platformRequested()) {
             providers.add(0,new ChaosSystemGlyphs());
             ChaosSystemFace.attached();
         }

@@ -62,7 +62,7 @@ public final class TerminalTypography {
     }
     private Font lastFont;
     private Language lastLanguage;
-    private int generation = -1;
+    private int generation = -1, localFailure = -1;
     private static final ResourceLocation PING_FANG = new ResourceLocation("sh_better_ui", "system_pingfang");
     private static final ResourceLocation PING_FANG_DEFINITION = new ResourceLocation("sh_better_ui", "font/system_pingfang.json");
     // A font explicitly imported/activated by the player through SHBUI owns its normal/semibold aliases.
@@ -85,7 +85,9 @@ public final class TerminalTypography {
 
     private void bind(Font font) {
         var language = Language.getInstance();
-        if (font == lastFont && language == lastLanguage && generation == faceGeneration) return;
+        int local = platformFace ? ChaosSystemFace.failureGeneration() : 0;
+        if (font == lastFont && language == lastLanguage && generation == faceGeneration && local == localFailure) return;
+        localFailure = local;
         lines.clear(); wrapped.clear();
         lastFont = font;
         lastLanguage = language;
