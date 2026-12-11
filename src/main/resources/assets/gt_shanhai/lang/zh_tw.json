@@ -7046,6 +7046,7 @@
   "gui.gt_shanhai.chaos_terminal.r6.group": "寰宇聯合集團",
   "gui.gt_shanhai.chaos_terminal.r6.expand": "展開",
   "gui.gt_shanhai.chaos_terminal.r6.collapse": "收起",
+  "gui.gt_shanhai.chaos_terminal.structure.cameraHint": "按一下選取 · 拖曳旋轉 · 滾輪縮放",
   "gui.gt_shanhai.chaos_terminal.structure.open": "查看結構",
   "gui.gt_shanhai.chaos_terminal.structure.shortOpen": "結構",
   "gui.gt_shanhai.chaos_terminal.structure.back": "返回總覽",

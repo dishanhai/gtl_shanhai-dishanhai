@@ -10271,6 +10271,7 @@
   "gui.gt_shanhai.chaos_terminal.r6.group": "Universal Union Group",
   "gui.gt_shanhai.chaos_terminal.r6.expand": "Expand",
   "gui.gt_shanhai.chaos_terminal.r6.collapse": "Fold",
+  "gui.gt_shanhai.chaos_terminal.structure.cameraHint": "Click to select · drag to orbit · scroll to zoom",
   "gui.gt_shanhai.chaos_terminal.structure.open": "Open structure",
   "gui.gt_shanhai.chaos_terminal.structure.shortOpen": "Structure",
   "gui.gt_shanhai.chaos_terminal.structure.back": "Back to overview",

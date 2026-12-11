@@ -10271,6 +10271,7 @@
   "gui.gt_shanhai.chaos_terminal.r6.group": "寰宇联合集团",
   "gui.gt_shanhai.chaos_terminal.r6.expand": "展开",
   "gui.gt_shanhai.chaos_terminal.r6.collapse": "收起",
+  "gui.gt_shanhai.chaos_terminal.structure.cameraHint": "点击选中 · 拖动旋转 · 滚轮缩放",
   "gui.gt_shanhai.chaos_terminal.structure.open": "查看结构",
   "gui.gt_shanhai.chaos_terminal.structure.shortOpen": "结构",
   "gui.gt_shanhai.chaos_terminal.structure.back": "返回总览",
