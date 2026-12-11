@@ -101,7 +101,14 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val scenePanels = ArrayList<WorkbenchArea>(3)
     private var navOffset = 0
     private var navigation = emptyList<NavSection>()
-    private var routeSelectedAt = 0L
+    private val hoverMotion = mutableMapOf<String, ChaosInteractionMotion.Hover>()
+    private var pressedKey: String? = null
+    private var pressAt = -1L
+    private var routeFlash = -1L
+    private val inspectorReveal = ChaosInteractionMotion.Reveal()
+    private val toolsReveal = ChaosInteractionMotion.Reveal()
+    private val confirmReveal = ChaosInteractionMotion.Reveal()
+    private var frameTime = 0L
     private var detailsBox: WorkbenchArea? = null
     private var partList = WorkbenchArea(0,0,0,0)
     private var partShown = emptyList<Part>()
@@ -199,7 +206,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if (page == newPage && !full) return
         if (modelPage) cameras[page.ordinal] = scene.structure?.view()
         if (page != newPage) {
-            routeSelectedAt = Util.getMillis()
+            routeFlash = if (reduced) -1L else Util.getMillis()
             scene.hideObservation()
         }
         page = newPage
@@ -273,27 +280,55 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     private var restoreId: String? = null
-    private inner class Key(val box: WorkbenchArea, label: Component, val glyph: String, val primary: Boolean,
+    private inner class Key(val id: String, val box: WorkbenchArea, label: Component, val glyph: String, val primary: Boolean,
                             val selected: Boolean, val captions: Boolean, val shortLabel: Component?,
                             private val invoke: () -> Unit) :
         AbstractButton(box.x, box.y, box.width, box.height, label) {
-        override fun onPress() = invoke()
+        override fun onPress() {
+            if (!reduced) {
+                pressedKey = id
+                pressAt = Util.getMillis()
+            }
+            invoke()
+        }
         override fun updateWidgetNarration(n: NarrationElementOutput) = defaultButtonNarrationText(n)
         override fun renderWidget(g: GuiGraphics, mx: Int, my: Int, dt: Float) {
             val mouse = isHovered && active
             val focused = isFocused && client.lastInputType.isKeyboard
-            val paint = if (!primary) null else if (commands.pending() && this === keys["machine"])
-                TerminalActionStyle.PENDING else TerminalActionStyle.action(active, this === keys["submit"], mouse, false)
+            val hover = hoverMotion.getOrPut(id) { ChaosInteractionMotion.Hover() }
+                .level(if (mouse) 1f else 0f, frameTime, reduced || !active)
+            val press = if (active && pressedKey == id && !reduced)
+                ChaosInteractionMotion.press(frameTime, pressAt) else 0f
+            val paint = if (!primary) null else if (commands.pending() && id == "machine")
+                TerminalActionStyle.PENDING else TerminalActionStyle.action(active, id == "submit", false, false)
             val ink = paint?.ink ?: if (!active) MUTED else if (mouse || selected || focused) INK else LIGHT
-            if (paint != null) paint.paint(g, box.x, box.y, box.width, box.height, 4f)
-            else if (mouse || selected || focused) {
-                // The base rail already refracts the scene; paint the selected insert, not another pane.
-                val progress = if (!selected || reduced) 1f else ((Util.getMillis()-routeSelectedAt)/140f).coerceIn(0f,1f)
-                val alpha = if (selected) 25 + (16 * progress).toInt() else 24
+            if (paint != null) {
+                // Keep the semantic armed/pending/disabled colors and the keyboard ring distinct.
+                val face = if (paint == TerminalActionStyle.READY) ChaosInteractionMotion.tint(
+                    ChaosInteractionMotion.tint(paint.face, TerminalActionStyle.HOVER.face, hover),
+                    TerminalActionStyle.PRESSED.face, press) else paint.face
+                val edge = if (paint == TerminalActionStyle.READY) ChaosInteractionMotion.tint(
+                    ChaosInteractionMotion.tint(paint.edge, TerminalActionStyle.HOVER.edge, hover),
+                    TerminalActionStyle.PRESSED.edge, press) else paint.edge
+                com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners.draw(g,
+                    box.x.toFloat(), box.y.toFloat(), box.width.toFloat(), box.height.toFloat(), 4f, 1f, edge, face)
+            } else if (hover > 0f || selected || focused || press > 0f) {
+                // Tint the existing glass insert; keep the widget's rectangle and glyph fixed.
+                val entry = if (selected && !reduced) 1f - ChaosInteractionMotion.reveal(frameTime, routeFlash) else 0f
+                val alpha = (if (selected) 41 else if (focused) 24 else 0) + ((hover + entry) * 30f).toInt()
                 com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners.draw(g,
                     box.x.toFloat(), box.y.toFloat(), box.width.toFloat(), box.height.toFloat(), 4f, 0f, 0,
                     (alpha shl 24) or 0xcdd6e5)
-                if (selected) g.fill(box.x+2, box.y+3, box.x+3, box.bottom-3, FOCUS)
+                if (selected) {
+                    val track = ((box.height-6) * (1f - .65f * entry)).toInt()
+                    val top = box.y + (box.height-track)/2
+                    g.fill(box.x+2, top, box.x+3, top+track, FOCUS)
+                }
+            }
+            if (press > 0f) {
+                val alpha = (press * 155f).toInt()
+                val rgb = if (paint == TerminalActionStyle.READY || paint == TerminalActionStyle.ARMED) 0x48566b else 0xe2e5ec
+                g.fill(box.x+4, box.bottom-3, box.right-4, box.bottom-1, (alpha shl 24) or rgb)
             }
             val icon = minOf(12, box.height - 4, box.width - 4)
             val labelWidth = box.width - icon - 12
@@ -310,7 +345,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     selected: Boolean = false, captions: Boolean = true, active: Boolean = true,
                     shortLabel: Component? = null, run: () -> Unit) {
         if (box.width < 16 || box.height < 13) return
-        val widget = Key(box, label, icon, primary, selected, captions, shortLabel, run)
+        val widget = Key(id, box, label, icon, primary, selected, captions, shortLabel, run)
         widget.active = active
         widget.setTooltip(Tooltip.create(label))
         keys[id] = addRenderableWidget(widget)
@@ -557,6 +592,11 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         detailsBox=null
         drawnReceipt=null
         val now=Util.getMillis()
+        frameTime = now
+        if (reduced) {
+            routeFlash = -1L
+            pressedKey = null
+        }
         val r=ChaosWorkbenchReadings(live,now)
         scenePanels.clear()
         viewport = layout.workspace
@@ -600,10 +640,18 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     Page.DIAGNOSTICS -> diagnostics(g,r)
                     Page.ARCHIVE -> archive(g)
                 }
+                if (!full && confirmBox == null && !reduced)
+                    sweep(g, layout.workspace, ChaosInteractionMotion.reveal(now, routeFlash))
                 details(g,r)
+                inspectorReveal.hideIf(detailsBox == null)
+                toolsReveal.hideIf(toolsBox == null)
+                confirmReveal.hideIf(confirmBox == null)
                 commandDock?.let { panel(g, it, .04f) }
                 toolDock?.let { panel(g, it, .12f) }
-                toolsBox?.let { panel(g,it,.23f) }
+                toolsBox?.let {
+                    panel(g,it,.23f)
+                    sweep(g,it,toolsReveal.frame(page, now, reduced))
+                }
                 confirmBox?.let { confirmation(g,it) }
                 super.render(g,mouseX,mouseY,dt)
                 if(native?.contains(mouseX.toDouble(),mouseY.toDouble())!=true)
@@ -619,6 +667,17 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             area.x.toFloat(),area.y.toFloat(),area.width.toFloat(),area.height.toFloat(),5f,1f,RULE,0xf31b222e.toInt())
         else scene.glass.panel(g,area.x,area.y,area.width,area.height,Material.WORKBENCH_OPTICAL,strength)
     }
+    // Reveal is visual only: it never moves or delays the focus, hit region, text, or live scene.
+    private fun sweep(g: GuiGraphics, a: WorkbenchArea, reveal: Float) {
+        if (reveal <= 0f || reveal >= 1f || a.width < 28 || a.height < 10) return
+        val left = a.x + 8
+        val end = left + ((a.width - 16) * reveal).toInt()
+        if (end <= left) return
+        val opacity = ((1f - reveal * reveal) * 158f).toInt()
+        g.fill(left, a.y+2, end, a.y+3, (opacity shl 24) or 0xb9c9ed)
+        g.fill(maxOf(left,end-14), a.y+2, end, a.y+4, (opacity shl 24) or 0xe9efff)
+    }
+
     private fun scenePanel(g: GuiGraphics, area: WorkbenchArea) {
         scenePanels.add(area)
         panel(g,area)
@@ -881,7 +940,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         return a.y+h
     }
 
-    private fun telemetry(g: GuiGraphics,a: WorkbenchArea, paragraphs: List<Component>, detail: Boolean = false) {
+    private fun telemetry(g: GuiGraphics,a: WorkbenchArea, paragraphs: List<Component>, detail: Boolean = false,
+                          slide: Int = 0) {
         if(a.height<11 || a.width<10) return
         val lines=paragraphs.flatMap { letters.wrap(font,it,a.width-6) }
         val shown=a.height/13
@@ -892,7 +952,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             scrollMax=max;scrolls[page.ordinal]=scrolls[page.ordinal].coerceIn(0,max);scrolls[page.ordinal]
         }
         clip(g,a) {
-            for(i in from until minOf(from+shown,lines.size)) letters.row(g,font,lines[i],a.x,a.y+(i-from)*13,LIGHT)
+            for(i in from until minOf(from+shown,lines.size)) letters.row(g,font,lines[i],a.x+slide,a.y+(i-from)*13,LIGHT)
             if(max>0) {
                 val bar=(a.height*shown/lines.size).coerceAtLeast(8)
                 val top=a.y+(a.height-bar)*from/max
@@ -1092,9 +1152,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val panel=WorkbenchArea(d.x,top,d.width,minOf(d.bottom-top,needed.coerceAtLeast(45)))
         panel(g,panel,.19f)
         detailsBox=panel
+        val reveal = inspectorReveal.frame(page, frameTime, reduced)
+        sweep(g,panel,reveal)
         val title=if(page==Page.OVERVIEW) "workbench.source" else "r6.inspector.${page.id}"
         text(g,chaosText(title),panel.x+8,top+7,panel.width-16,INK,Role.TITLE,12)
-        telemetry(g,WorkbenchArea(panel.x+8,top+22,panel.width-16,panel.height-26-(if(chart)48 else 0)),rows,true)
+        // Only inert text glides in; scrollbar, chart hover and drawer interception keep their original coordinates.
+        telemetry(g,WorkbenchArea(panel.x+8,top+22,panel.width-16,panel.height-26-(if(chart)48 else 0)),
+            rows,true,((1f-reveal)*12).toInt())
         if(chart) sampleChart(g,WorkbenchArea(panel.x+10,panel.bottom-43,panel.width-20,35),r.current)
     }
 
@@ -1136,6 +1200,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         g.fill(0,0,width,height,0x9b080a10.toInt())
         panel(g,a,.44f)
         val stopping=commands.confirmingStop()
+        sweep(g,a,confirmReveal.frame(stopping, frameTime, reduced))
         text(g,chaosText(if(stopping)"control.confirmStop" else "control.confirmStart"),a.x+10,a.y+10,a.width-20,INK,Role.TITLE,15)
         letters.wrap(font,chaosText(if(stopping)"control.stopHint" else "control.startHint"),a.width-20)
             .take(3).forEachIndexed { i,v -> letters.row(g,font,v,a.x+10,a.y+33+i*11,LIGHT) }
