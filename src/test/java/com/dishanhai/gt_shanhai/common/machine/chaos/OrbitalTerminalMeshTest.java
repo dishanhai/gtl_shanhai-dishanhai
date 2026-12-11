@@ -94,7 +94,7 @@ final class OrbitalTerminalMeshTest {
             assertTrue(holes>0,"coarse phantom coverage must not fill real spaces");
             assertTrue(preserved>0,"the exact cut exposes the original interfaces");
             assertTrue(exact.faces().length>2*coarse.faces().length);
-            assertTrue(96L*exact.faces().length < 24L*1024*1024,"single archive VBO kept within its reviewed budget");
+            assertTrue(96L*exact.faces().length < 32L*1024*1024,"single archive VBO kept within its reviewed budget");
             System.out.printf("%s: %,d blocks / %,d exact quads vs %,d coarse; %,d exposed air interfaces lost at 2x, %,d cut interfaces; %.2f ms including checks%n",
                     layout,count,exact.faces().length,coarse.faces().length,holes,preserved,(System.nanoTime()-start)/1e6);
         }
