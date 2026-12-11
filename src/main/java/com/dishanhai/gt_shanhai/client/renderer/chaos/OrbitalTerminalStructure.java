@@ -10,7 +10,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.resources.model.BakedModel;
 import static org.lwjgl.opengl.GL33C.*;
-import static org.lwjgl.opengl.GL12.GL_TEXTURE_MAX_LEVEL;
 import net.minecraft.core.BlockPos;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -34,7 +33,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     private final boolean textured;
     private OrbitalArchiveMaterials materials;
     private BakedModel resourceGeneration;
-    private int atlasSampler;
+    private int archiveTexture;
     // Only the last viewed archive is retained, and UVs are scoped to the active resource reload.
     private record Detail(OrbitalTerminalMesh.Surface surface,BakedModel generation,OrbitalArchiveMaterials materials,
                           CompletableFuture<PackedArchive> packed){}
@@ -189,27 +188,18 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
     private void drawTextured(VertexBuffer visible){
         int texture=RenderSystem.getShaderTexture(0);
         int previous=glGetIntegeri(GL_SAMPLER_BINDING,0);
-        RenderSystem.setShaderTexture(0,materials.atlasId());
+        float[] shaderColor=RenderSystem.getShaderColor();
+        float red=shaderColor[0],green=shaderColor[1],blue=shaderColor[2],alpha=shaderColor[3];
+        RenderSystem.setShaderColor(1,1,1,1);
+        RenderSystem.setShaderTexture(0,archiveTexture);
         try{
-            if(atlasSampler==0){
-                atlasSampler=glGenSamplers();
-                glSamplerParameteri(atlasSampler,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-                int mip;
-                int bound=glGetInteger(GL_TEXTURE_BINDING_2D);
-                glBindTexture(GL_TEXTURE_2D,materials.atlasId());
-                try{
-                    mip=Math.min(4,glGetTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAX_LEVEL));
-                    while(mip>0&&glGetTexLevelParameteri(GL_TEXTURE_2D,mip,GL_TEXTURE_WIDTH)==0)mip--;
-                }finally{glBindTexture(GL_TEXTURE_2D,bound);}
-                glSamplerParameteri(atlasSampler,GL_TEXTURE_MIN_FILTER,mip==0?GL_LINEAR:GL_LINEAR_MIPMAP_LINEAR);
-                glSamplerParameterf(atlasSampler,GL_TEXTURE_MAX_LOD,mip);
-            }
-            glBindSampler(0,atlasSampler);
+            glBindSampler(0,0); // Sample the preview texture's own mip chain, not a bound world override.
             visible.bind();
             visible.drawWithShader(model,projection,GameRenderer.getPositionColorTexShader());
         }finally{
             VertexBuffer.unbind();
             glBindSampler(0,previous);
+            RenderSystem.setShaderColor(red,green,blue,alpha);
             RenderSystem.setShaderTexture(0,texture);
         }
     }
@@ -222,6 +212,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         if(packed==null||!packed.isDone()||packed.isCompletedExceptionally())return;
         if(mesh==null){
             var prepared=packed.join();
+            if(textured&&archiveTexture==0)archiveTexture=materials.atlas().upload();
             mesh=upload(prepared.vertices(),false,textured);framing=prepared.framing();blocks=surface.blocks();
         }
         if(!switchingGeometry())return;
@@ -251,7 +242,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         var generation=game.getModelManager().getMissingModel();
         if(packed!=null&&generation==resourceGeneration)return;
         resourceGeneration=generation;
-        if(atlasSampler!=0){glDeleteSamplers(atlasSampler);atlasSampler=0;}
+        if(archiveTexture!=0){RenderSystem.deleteTexture(archiveTexture);archiveTexture=0;}
         if(mesh!=null){
             cancelSlice();
             mesh.close();mesh=null;
@@ -381,7 +372,7 @@ public final class OrbitalTerminalStructure implements AutoCloseable {
         cancelSlice();
         if(isolated!=null){isolated.close();isolated=null;}
         if(mesh!=null){mesh.close();mesh=null;}
-        if(atlasSampler!=0){glDeleteSamplers(atlasSampler);atlasSampler=0;}
+        if(archiveTexture!=0){RenderSystem.deleteTexture(archiveTexture);archiveTexture=0;}
         frameProjected=false;markerDirty=true;
         filter=uploadedFilter=null;section=builtSection=0;
     }

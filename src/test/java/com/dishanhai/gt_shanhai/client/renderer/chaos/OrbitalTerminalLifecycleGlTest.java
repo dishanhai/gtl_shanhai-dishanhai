@@ -120,6 +120,38 @@ class OrbitalTerminalLifecycleGlTest {
         }
     }
 
+    @Test void archiveAtlasOwnsFourMipLevelsAndRestoresTextureAndUnpackState() {
+        int parent=glGenTextures();
+        RenderSystem.activeTexture(GL_TEXTURE0);
+        RenderSystem.bindTexture(parent);
+        RenderSystem.pixelStore(GL_UNPACK_ROW_LENGTH,39);
+        RenderSystem.pixelStore(GL_UNPACK_SKIP_PIXELS,2);
+        RenderSystem.pixelStore(GL_UNPACK_SKIP_ROWS,1);
+        int[] pixels=new int[OrbitalArchiveAtlas.WIDTH*OrbitalArchiveAtlas.heightFor(1)];
+        int[] white=new int[256];java.util.Arrays.fill(white,0xffffffff);
+        OrbitalArchiveAtlas.copyTile(pixels,0,white);
+        int texture=0;
+        try{
+            texture=new OrbitalArchiveAtlas(OrbitalArchiveAtlas.heightFor(1),pixels).upload();
+            assertEquals(parent,glGetInteger(GL_TEXTURE_BINDING_2D));
+            assertEquals(39,glGetInteger(GL_UNPACK_ROW_LENGTH));
+            assertEquals(2,glGetInteger(GL_UNPACK_SKIP_PIXELS));
+            assertEquals(1,glGetInteger(GL_UNPACK_SKIP_ROWS));
+            RenderSystem.bindTexture(texture);
+            assertEquals(GL_LINEAR_MIPMAP_LINEAR,glGetTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER));
+            assertEquals(OrbitalArchiveAtlas.MAX_MIP,glGetTexParameteri(GL_TEXTURE_2D,org.lwjgl.opengl.GL12.GL_TEXTURE_MAX_LEVEL));
+            for(int level=0;level<=OrbitalArchiveAtlas.MAX_MIP;level++)
+                assertEquals(OrbitalArchiveAtlas.WIDTH>>level,glGetTexLevelParameteri(GL_TEXTURE_2D,level,GL_TEXTURE_WIDTH));
+            assertEquals(GL_NO_ERROR,glGetError());
+        }finally{
+            RenderSystem.pixelStore(GL_UNPACK_ROW_LENGTH,0);
+            RenderSystem.pixelStore(GL_UNPACK_SKIP_PIXELS,0);
+            RenderSystem.pixelStore(GL_UNPACK_SKIP_ROWS,0);
+            if(texture!=0)RenderSystem.deleteTexture(texture);
+            RenderSystem.deleteTexture(parent);
+        }
+    }
+
     @Test void archiveAndSliceReuseOneNativeStagingAndKeepExactVertexBytes() throws Exception {
         var staging = OrbitalTerminalStructure.class.getDeclaredField("staging");
         staging.setAccessible(true);
