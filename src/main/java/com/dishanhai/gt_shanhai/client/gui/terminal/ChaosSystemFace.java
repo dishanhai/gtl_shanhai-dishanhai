@@ -22,7 +22,24 @@ public final class ChaosSystemFace {
         if (cached != null && cached.isEmpty()) return;
         cached=Optional.empty(); failureGeneration++;
     }
-    public static void attached() { attached = true; }
+    private static final boolean TRACE = Boolean.getBoolean("gt_shanhai.terminal.trace");
+    private static final java.util.concurrent.atomic.AtomicBoolean uploadReported = new java.util.concurrent.atomic.AtomicBoolean();
+    public static void attached() {
+        attached = true;
+        if (TRACE) {
+            uploadReported.set(false);
+            org.apache.logging.log4j.LogManager.getLogger("gt_shanhai").info(
+                "[CHAOS-FONT] stage=provider-attached alias=gt_shanhai:chaos_local");
+        }
+    }
+
+    /** Opt-in evidence for this process/reload, never the character, text, player, username, or font path. */
+    static void uploaded(Font face) {
+        if (TRACE && com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread() &&
+                uploadReported.compareAndSet(false,true))
+            org.apache.logging.log4j.LogManager.getLogger("gt_shanhai").info(
+                "[CHAOS-FONT] stage=glyph-upload-returned family={} renderer=vanilla-atlas",face.getFamily(Locale.ROOT));
+    }
     private ChaosSystemFace() {}
 
     static String family(String os) {

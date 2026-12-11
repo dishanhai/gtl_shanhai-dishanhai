@@ -66,6 +66,7 @@ public final class ChaosSystemGlyphs implements GlyphProvider {
                                 image.setPixelLuminance(i,j,mask[j*bounds.width+i]);
                             // Transfer ownership to vanilla, including its queued render-thread upload.
                             image.upload(0,x,y,0,0,bounds.width,bounds.height,false,true);
+                            ChaosSystemFace.uploaded(f);
                         } catch (RuntimeException | Error failed) {
                             image.close();
                             throw failed;
