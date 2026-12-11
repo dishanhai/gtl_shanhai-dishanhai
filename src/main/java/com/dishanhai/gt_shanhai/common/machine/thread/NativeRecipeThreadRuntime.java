@@ -56,7 +56,8 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
     private static final ThreadLocal<NativeRecipeThreadRuntime> CONTEXT = new ThreadLocal<>();
     protected final RecipeLogic logic;
     private PrimordialThreadScheduler<Frame> scheduler = new PrimordialThreadScheduler<>();
-    private boolean initialized, ticking, admitting, finishing, drain, invalidating, replayingPaid;
+    private boolean initialized, ticking, admitting, finishing, drain, invalidating, paidHubScaled;
+    private Frame replayingPaid;
     private long allowance, admittedParallel, currentShare, lastTick = Long.MIN_VALUE, continuous;
     private long completedThreadBatches;
     private RecipeThreadPriority<GTRecipe> priority;
@@ -227,9 +228,9 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
                 @Override public boolean advance(Frame frame) {
                     apply(frame);
                     if (frame.pending) {
-                        replayingPaid = true;
+                        replayingPaid = frame;
                         try { logic.setupRecipe(frame.recipe); }
-                        finally { replayingPaid = false; }
+                        finally { replayingPaid = null; }
                         if (logic.getDuration() <= 0 || logic.isIdle()) {
                             apply(frame);
                             logic.setWaiting(Component.translatable("gt_shanhai.primordial.threads.waiting_setup"));
@@ -265,7 +266,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
                 @Override public Frame start(long share) {
                     if (drain || !source) return null;
                     apply(emptyFrame());
-                    sources.clear(); paidRecipe = null;
+                    sources.clear(); paidRecipe = null; paidHubScaled = false;
                     currentShare = allowance = share; admittedParallel = 0L; admitting = true;
                     priority = capacity() > 1L ? new RecipeThreadPriority<>(
                             NativeRecipeThreadRuntime.this::estimateRecipeTicks, recipe -> recipe.duration) : null;
@@ -281,7 +282,9 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
                         state().shanhai$progress(0);
                         state().shanhai$duration(Math.max(1, paidRecipe.duration));
                         logic.setWaiting(Component.translatable("gt_shanhai.primordial.threads.waiting_setup"));
-                        return capture(true);
+                        Frame pending = capture(true);
+                        pending.hubScaled = paidHubScaled;
+                        return pending;
                     } finally {
                         priority = virtualPriority = null;
                         admitting = false; allowance = admittedParallel = 0L; paidRecipe = null; sources.clear();
@@ -332,7 +335,22 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         return Math.max(Math.max(1L, real), recipe.parallels);
     }
 
-    public boolean skipPaidInput() { return replayingPaid || admitting && paidRecipe != null; }
+    /** Return false only when this exact paid snapshot has already received the hub multipliers. */
+    public static boolean claimPaidHubScaling(IRecipeLogicMachine machine, GTRecipe recipe) {
+        var runtime = CONTEXT.get();
+        if (runtime == null || runtime.logic.machine != machine) return true;
+        Frame replay = runtime.replayingPaid;
+        if (replay != null && replay.recipe == recipe) {
+            if (replay.hubScaled) return false;
+            replay.hubScaled = true;
+        } else if (runtime.admitting && runtime.paidRecipe == recipe) {
+            if (runtime.paidHubScaled) return false;
+            runtime.paidHubScaled = true;
+        }
+        return true;
+    }
+
+    public boolean skipPaidInput() { return replayingPaid != null || admitting && paidRecipe != null; }
 
     public static Boolean inputDecision(IRecipeLogicMachine machine, GTRecipe recipe) {
         var runtime = CONTEXT.get();
@@ -649,7 +667,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         GTRecipe recipe, origin;
         int progress, duration;
         long reservation;
-        boolean active, dirty, pending;
+        boolean active, dirty, pending, hubScaled;
         RecipeLogic.Status status = RecipeLogic.Status.IDLE;
         Component reason;
         OCParams ocParams = new OCParams(); OCResult ocResult = new OCResult();
@@ -667,6 +685,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
             data.put("sources", recipe.data.getList(PrimordialThreadRecipeIdentity.KEY, 10).copy());
             data.putInt("progress", progress); data.putInt("duration", duration);
             data.putBoolean("pending", pending); data.putBoolean("dirty", dirty); data.putBoolean("active", active);
+            if (pending && hubScaled) data.putBoolean("hubScaled", true);
             data.putString("status", status.name());
             if (reason != null) data.putString("reason", Component.Serializer.toJson(reason));
             CompoundTag chance = new CompoundTag();
@@ -704,6 +723,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
             frame.reservation = Math.max(0L, data.getLong("reserved"));
             frame.progress = Math.max(0, Math.min(frame.duration, data.getInt("progress")));
             frame.pending = data.getBoolean("pending"); frame.dirty = data.getBoolean("dirty");
+            frame.hubScaled = data.getBoolean("hubScaled");
             frame.active = data.getBoolean("active"); frame.status = RecipeLogic.Status.valueOf(data.getString("status"));
             if (data.contains("reason")) frame.reason = Component.Serializer.fromJson(data.getString("reason"));
             CompoundTag chances = data.getCompound("chances");
