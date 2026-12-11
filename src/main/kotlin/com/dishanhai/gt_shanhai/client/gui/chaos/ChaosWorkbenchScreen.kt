@@ -108,9 +108,19 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val trial = ChaosTrial()
     private var trialNote: Component? = null
     private var trialNoteTick = -1L
-    private val opening = ChaosShiftOpening(Minecraft.getInstance().connection)
+    private val opening = ChaosShiftOpening(Minecraft.getInstance().connection, session.dimension() to session.host())
     private var openingKey: Int? = null
-    private var openingButton: Int? = null
+    private var openingCueArmed=true
+    private val capture = ChaosInputCapture()
+    private var inputScope: List<Any>? = null
+    private val heldActionKeys = mutableSetOf<Int>()
+    private val alertEdge = ChaosFaultEdge()
+    private fun invalidateInput() { capture.invalidate(); dragButton=-1 }
+    private fun syncInputScope() {
+        val scope=listOf<Any>(page,full,commands.armed(),showTools,details[page.ordinal],corePlan,map,
+            chapter,width,height)
+        if(scope!=inputScope) { inputScope=scope; invalidateInput() }
+    }
 
     private fun openChapter(index: Int) {
         chapter = Math.floorMod(index, chapters)
@@ -240,8 +250,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private data class Route(val page: Page, val fullscreen: Boolean)
     private fun navigate(target: Page, fullscreen: Boolean = false, focus: String? = null, before: () -> Unit = {}) {
         val now=Util.getMillis()
+        val targetRoute=Route(target,fullscreen)
+        if(targetRoute!=(transition.destination ?: Route(page,full))) invalidateInput()
         fullscreenTransition=fullscreen!=full || fullscreenTransition && !transition.settled(now)
-        val incoming=if(!fullscreenTransition) 208L else if(fullscreen) 308L else 248L
+        val incoming=if(!fullscreenTransition) 200L else if(fullscreen) 300L else 240L
         transition.request(Route(target,fullscreen),Route(page,full),now,
             opening.showing || !scene.glass.sceneAvailable(),reduced,incoming) {
             before()
@@ -394,6 +406,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     override fun tick() {
         val now = Util.getMillis()
         updateCommand(now)
+        // Alert only on confirmed entry to a real fault. A stale or disconnected sample cannot re-arm it.
+        if(alertEdge.observe(live.operatorEvidence(now),live.valid(now))) StarLifterTerminalSounds.REJECT.play()
         if (live.connected && now - lastRefresh >= cadence * 50L) {
             lastRefresh = now
             request(Action.REFRESH)
@@ -410,10 +424,16 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun accepted(p: OrbitalTerminalPacket) {
         val now = Util.getMillis()
-        if (!live.accept(p, now, client.level?.gameTime ?: -1L)) return
-        if (commands.matches(p.replyTo()) && TRACE) GTDishanhaiMod.LOGGER.info(
+        // receive() already validated dimension, host and session. A delta gap must not erase
+        // an independently correlated receipt or allow its stale telemetry to overwrite the machine.
+        val currentTelemetry=live.accept(p, now, client.level?.gameTime ?: -1L)
+        val receipt=commands.receipt(p.replyTo(),p.result(),now)
+        if (receipt!=null && receipt.id()==commands.sequence()) {
+            (if(receipt.state()=="applied") StarLifterTerminalSounds.ADJUST else StarLifterTerminalSounds.REJECT).play()
+        }
+        if (receipt!=null && TRACE) GTDishanhaiMod.LOGGER.info(
             "[CHAOS-WORKBENCH-CONTROL] client session={} request={} result={}", p.session(), p.replyTo(), p.result())
-        commands.receipt(p.replyTo(), p.result())
+        if(!currentTelemetry && receipt==null && !live.gap) return
         updateCommand(now)
         if (buttonsState(now) != commandState) rebuild()
     }
@@ -423,11 +443,23 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                             val selected: Boolean, val captions: Boolean, val shortLabel: Component?,
                             private val invoke: () -> Unit) :
         AbstractButton(box.x, box.y, box.width, box.height, label) {
+        // Native menu clicks on pointer-down are not safe for a confirmation that may replace the widget.
+        // Mouse activation is bound to down + up below. Key activation uses the same single feedback event.
+        override fun playDownSound(manager: net.minecraft.client.sounds.SoundManager) {}
         override fun onPress() {
             if (!id.startsWith("page.") && glyph!="fullscreen" && !transition.settled(Util.getMillis()) && confirmBox == null) return
             if (!reduced) {
                 pressedKey = id
                 pressAt = Util.getMillis()
+            }
+            if (id!="submit" && !id.startsWith("page.")) {
+                val cue=when(id) {
+                    "machine" -> StarLifterTerminalSounds.OPEN
+                    "cancel" -> StarLifterTerminalSounds.CLOSE
+                    "details","tools","full" -> if(reduced) null else StarLifterTerminalSounds.ADJUST
+                    else -> StarLifterTerminalSounds.FOCUS
+                }
+                cue?.play()
             }
             invoke()
         }
@@ -491,6 +523,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     private fun rebuild(wanted: String? = null, measured: StellarWorkbenchLayout? = null) {
+        syncInputScope()
         restoreId = wanted ?: keys.entries.firstOrNull { it.value === focused }?.key
         clearWidgets()
         keys.clear()
@@ -809,7 +842,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         ledgerStrip = null
         val observation = page == Page.UNIVERSE
         if (observation) viewport=transition.observation.frame(viewport,now,
-            if(reduced) 0L else if(full) 308L else 248L)
+            if(reduced) 0L else if(full) 300L else 240L)
         else transition.observation.reset()
         if (page == Page.OVERVIEW && viewport.height >= 91) {
             val h = ledgerHeight(layout.labels)
@@ -827,18 +860,26 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
         if(previousArchive!=archiveStage) scene.recompose()
         val openingTime = opening.elapsed(now,reduced)
-        previewFrame(now,true,opening.ceremonial && openingTime!=null && openingTime<4900L)
+        val openingTail=if(openingTime==null) opening.tail(now) else null
+        if(openingTime!=null && openingCueArmed){
+            if(opening.ceremonial && !reduced)StarLifterTerminalSounds.BOOT.play()
+            openingCueArmed=false
+        } else if(openingTime==null)openingCueArmed=true
+        previewFrame(now,true,opening.ceremonial && openingTime!=null && openingTime<4800L)
         StarLifterProfile.begin("Chaos.Workbench",true).use {
             TerminalHudState().use {
                 val clientTick = client.level?.gameTime ?: -1L
                 scene.draw(g,width,height,viewport,modelPage,observation,live,now,now-openedAt,
                     ((client.level?.gameTime ?: 0L)%240_000L+dt)/20f,clientTick,skyBound(),low,reduced,highContrast,mouseX,mouseY,
                     archiveStage=archiveStage)
-                if (openingTime == null) drawWorkbenchChrome(g, mouseX, mouseY, dt, now, r, true)
+                if (openingTime == null && openingTail==null) drawWorkbenchChrome(g, mouseX, mouseY, dt, now, r, true)
                 else {
-                    val layers=opening.layers(openingTime)
-                    if (layers.identity>0f && (scene.glass.sceneAvailable() || !opening.ceremonial)) {
-                        drawWorkbenchChrome(g,-1000,-1000,dt,now,r,!opening.ceremonial)
+                    val sample=openingTime ?: openingTail!!.sample
+                    val ceremonial=openingTail?.full ?: opening.ceremonial
+                    val handoff=openingTail?.progress ?: 0f
+                    val layers=opening.layers(sample,ceremonial,handoff)
+                    if (layers.identity>0f && (scene.glass.sceneAvailable() || !ceremonial)) {
+                        drawWorkbenchChrome(g,-1000,-1000,dt,now,r,!ceremonial)
                         val work=layout.workspace
                         val bottom=ledgerStrip?.y ?: layout.dock.y
                         val top=layout.header.bottom+2
@@ -849,8 +890,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                         cover(g,WorkbenchArea(railRight,top,width-railRight,(bottom-top).coerceAtLeast(0)),layers.content)
                         cover(g,WorkbenchArea(railRight,bottom,width-railRight,(height-bottom).coerceAtLeast(0)),layers.commands)
                     }
-                    if (opening.docked(openingTime)) headerIdentity(g,subtitle=false)
-                    else opening.draw(g,font,letters,width,height,layout.header,openingTime,r,linkLabel(now))
+                    if (ceremonial && opening.docked(sample)) headerIdentity(g,subtitle=false)
+                    else if(ceremonial)opening.draw(g,font,letters,width,height,layout.header,sample,r,linkLabel(now),handoff)
                 }
                 g.flush()
             }
@@ -888,7 +929,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             cover(g,WorkbenchArea(left,workspace.y,right-left,(layout.dock.bottom-workspace.y).coerceAtLeast(0)),routeInk)
             if(fullscreenTransition && !full) cover(g,layout.navigation,routeInk)
         }
-        if(!opening.showing && native?.contains(mouseX.toDouble(),mouseY.toDouble())!=true)
+        if(!opening.showing && !commands.armed() && native?.contains(mouseX.toDouble(),mouseY.toDouble())!=true)
             tooltip?.let { g.renderTooltip(font,it,mouseX,mouseY) }
     }
 
@@ -969,10 +1010,11 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun headerIdentity(g: GuiGraphics, subtitle: Boolean = true) {
         val h=layout.header
         if (h.width<=35 || h.height<=21) return
-        com.dishanhai.gt_shanhai.client.branding.BrandClient.drawCeremonial(g,(h.x+8).toFloat(),
-            (h.y+(h.height-19)/2).toFloat(),19f,com.dishanhai.gt_shanhai.client.branding.BrandClient.Tone.MONO_LIGHT,1f)
-        val left=h.x+39
-        text(g,chaosText("workbench.shortBrand"),left,h.y+5,h.right-left-4,INK,Role.TITLE,15)
+        val a=ChaosShiftOpening.anchor(h)
+        com.dishanhai.gt_shanhai.client.branding.BrandClient.drawCeremonial(g,a.x.toFloat(),a.y.toFloat(),
+            a.side.toFloat(),com.dishanhai.gt_shanhai.client.branding.BrandClient.Tone.MONO_LIGHT,1f)
+        text(g,chaosText("workbench.shortBrand"),a.textX,a.textY,a.room,0xff000000.toInt() or ChaosShiftOpening.TITLE_RGB,
+            Role.TITLE,a.textSlot)
         if (subtitle) headerSubtitle(g)
     }
 
@@ -1653,40 +1695,37 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun inScene(x: Double,y: Double) = transition.settled(Util.getMillis()) &&
         viewport.contains(x,y) && !chromeAt(x,y) && confirmBox==null
 
+    // These are the actual pointer surfaces in paint order. Notification and modal layers never fall through.
+    private fun pointerSurface(x: Double,y: Double,button:Int): String? {
+        if(native?.contains(x,y)==true) return null
+        if(button==GLFW_MOUSE_BUTTON_LEFT) keys.values.lastOrNull {
+            it.visible && it.box.contains(x,y) && (toolsBox?.contains(x,y)!=true || toolsBox?.let { box -> it.box.x>=box.x && it.box.y>=box.y && it.box.right<=box.right && it.box.bottom<=box.bottom }==true)
+        }?.let { return if(it.active) "key:"+it.id else null }
+        if(confirmBox!=null || chromeAt(x,y) || navigationArea().contains(x,y) || !inScene(x,y)) return null
+        if(button==GLFW_MOUSE_BUTTON_LEFT) {
+            if(partList.contains(x,y)) return partShown.getOrNull((y-partList.y).toInt()/23)?.let { "part:"+it.id() }
+            if(page==Page.ORBIT && corePlan) return coreSpots.entries.firstOrNull { it.value.contains(x,y) }?.key?.let { "core:"+it }
+            if(page==Page.ORBIT && map && plot.contains(x,y)) return visibleParts().minByOrNull { p ->
+                val (a,b)=plotPoint(p); (a-x)*(a-x)+(b-y)*(b-y)
+            }?.takeIf { p -> val(a,b)=plotPoint(p); (a-x)*(a-x)+(b-y)*(b-y)<=72 }?.let { "part:"+it.id() }
+        }
+        return if(button in GLFW_MOUSE_BUTTON_LEFT..GLFW_MOUSE_BUTTON_RIGHT && preview &&
+            (modelPage && scene.structure?.ready()==true || observationView()!=null)) "scene" else null
+    }
+
     override fun mouseClicked(x: Double,y: Double,button: Int): Boolean {
-        if (opening.dismiss()) { openingButton = button; return true }
-        if(native?.contains(x,y)==true)return true
-        if(super.mouseClicked(x,y,button)) {
-            if(focused != null && focused !in children()) restoreFocus()
-            return true
-        }
-        if(confirmBox!=null || chromeAt(x,y) || navigationArea().contains(x,y)) return true
-        if(button==GLFW_MOUSE_BUTTON_LEFT && partList.contains(x,y)) {
-            partShown.getOrNull((y-partList.y).toInt()/23)?.let(::selectPart)
-            return true
-        }
-        if(button==GLFW_MOUSE_BUTTON_LEFT && page==Page.ORBIT && corePlan) {
-            coreSpots.entries.firstOrNull { it.value.contains(x,y) }?.let { coreSpot=it.key }
-            return true
-        }
-        if(button==GLFW_MOUSE_BUTTON_LEFT && page==Page.ORBIT && map && plot.contains(x,y)) {
-            visibleParts().minByOrNull { p -> val (a,b)=plotPoint(p); (a-x)*(a-x)+(b-y)*(b-y) }?.let { p ->
-                val (a,b)=plotPoint(p)
-                if((a-x)*(a-x)+(b-y)*(b-y)<=72)selectPart(p)
-            }
-            return true
-        }
-        if(button in GLFW_MOUSE_BUTTON_LEFT..GLFW_MOUSE_BUTTON_RIGHT && preview && inScene(x,y) &&
-            (modelPage&&scene.structure?.ready()==true || observationView()!=null)) {
-            dragButton=button;dragMotion=0.0;return true
-        }
-        return false
+        if(opening.skip(Util.getMillis(),reduced)) { invalidateInput(); return true }
+        val surface=pointerSurface(x,y,button)
+        capture.press(button,surface)
+        if(surface?.startsWith("key:")==true) keys[surface.substring(4)]?.let(::setFocused)
+        if(surface=="scene") { dragButton=button; dragMotion=0.0 }
+        return true
     }
 
     override fun mouseDragged(x: Double,y: Double,button: Int,dx: Double,dy: Double): Boolean {
-        if(dragButton!=button)return super.mouseDragged(x,y,button,dx,dy)
+        if(dragButton!=button || !capture.owns(button,"scene"))return true
         dragMotion+=kotlin.math.abs(dx)+kotlin.math.abs(dy)
-        if(!inScene(x,y)) return true
+        if(dragMotion<3.0 || !inScene(x,y)) return true
         if(modelPage) {
             takePreviewCamera()
             scene.structure?.orbit(dx,dy)
@@ -1697,9 +1736,16 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     override fun mouseReleased(x: Double,y: Double,button: Int): Boolean {
-        if (openingButton == button) { openingButton = null; return true }
-        if (dragButton!=button)return super.mouseReleased(x,y,button)
-        dragButton=-1
+        val surface=pointerSurface(x,y,button)
+        val wasDragging=dragButton==button
+        if(wasDragging)dragButton=-1
+        if(!capture.release(button,surface)||surface==null)return true
+        when {
+            surface.startsWith("key:") -> { keys[surface.substring(4)]?.onPress(); return true }
+            surface.startsWith("part:") -> { parts.firstOrNull { it.id()==surface.substring(5) }?.let(::selectPart); return true }
+            surface.startsWith("core:") -> { coreSpot=surface.substring(5); return true }
+            surface!="scene" || !wasDragging -> return true
+        }
         if(button==GLFW_MOUSE_BUTTON_LEFT && dragMotion<3.0 && inScene(x,y)) {
             val u=(x-viewport.x)/viewport.width
             val v=(y-viewport.y)/viewport.height
@@ -1747,24 +1793,44 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     override fun keyReleased(key: Int, scan: Int, mods: Int): Boolean {
+        heldActionKeys.remove(key)
         if (openingKey == key) { openingKey = null; return true }
         return super.keyReleased(key, scan, mods)
     }
 
     override fun keyPressed(key: Int, scan: Int, mods: Int): Boolean {
         if (openingKey == key) return true
-        if (opening.dismiss()) { openingKey = key; return true }
-        if(key==GLFW_KEY_ESCAPE && !transition.settled(Util.getMillis()) && !commands.armed()) {
-            if(fullscreenTransition) toggleFull() else navigate(page,full)
-            return true
+        if (opening.skip(Util.getMillis(),reduced)) { openingKey = key; invalidateInput(); return true }
+        if(key==GLFW_KEY_ENTER || key==GLFW_KEY_KP_ENTER || key==GLFW_KEY_SPACE) {
+            if(!heldActionKeys.add(key))return true
         }
         if(key==GLFW_KEY_ESCAPE) when {
             commands.armed() -> { cancel(); return true }
             showTools -> { showTools=false; rebuild("tools"); return true }
+            !full && details[page.ordinal] -> { details[page.ordinal]=false; detailOffset=0; rebuild("details"); return true }
+            !transition.settled(Util.getMillis()) -> {
+                if(fullscreenTransition) toggleFull() else navigate(page,full)
+                return true
+            }
             full -> { toggleFull(); return true }
-            details[page.ordinal] -> { details[page.ordinal]=false; detailOffset=0; rebuild("details"); return true }
             page==Page.ORBIT && corePlan -> { closeCorePlan(); return true }
             page==Page.ORBIT && returnToOverview -> { leaveStructure(); return true }
+        }
+        if(key==GLFW_KEY_TAB) {
+            val ordered=keys.values.filter { it.active && it.visible }.sortedBy { when {
+                commands.armed() -> if(it.id=="cancel") 0 else 1
+                it.primary -> 0
+                it.id.startsWith("page.") -> 2
+                else -> 1
+            }}
+            if(ordered.isNotEmpty()){
+                val current=ordered.indexOfFirst { it===focused }
+                val reverse=(mods and GLFW_MOD_SHIFT)!=0
+                val next=if(current<0) { if(reverse) ordered.lastIndex else 0 }
+                    else Math.floorMod(current+(if(reverse) -1 else 1),ordered.size)
+                setFocused(ordered[next])
+            }
+            return true
         }
         if(!commands.armed() && !full && key in GLFW_KEY_1..GLFW_KEY_8) {
             navigate(Page.entries[key-GLFW_KEY_1]); return true
@@ -1783,11 +1849,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 GLFW_KEY_DOWN -> nav+1
                 GLFW_KEY_HOME -> 0
                 GLFW_KEY_END -> Page.entries.lastIndex
-                GLFW_KEY_TAB -> nav+(if((mods and GLFW_MOD_SHIFT)!=0) -1 else 1)
                 else -> -1
             }
-            if(next in Page.entries.indices &&
-                (key!=GLFW_KEY_TAB || next !in navOffset until navOffset+navigationRows())) {
+            if(next in Page.entries.indices) {
                 showNavigation(next)
                 rebuild("page.${Page.entries[next].id}")
                 return true
@@ -1798,6 +1862,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     override fun isPauseScreen() = false
     override fun removed() {
+        invalidateInput()
+        commands.close()
+        heldActionKeys.clear()
         scene.close()
         if(client.connection!=null) request(Action.CLOSE)
         super.removed()

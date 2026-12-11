@@ -1,6 +1,5 @@
 package com.dishanhai.gt_shanhai.client.gui.chaos
 
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
 
@@ -66,9 +65,13 @@ internal class ChaosTransitionCoordinator {
     val drawer = Track(0f)
     val observation = Viewport()
     private var pending: Destination? = null
-    private var arrival = 208L
+    private var arrival = 200L
+    private var handoffAt = 0L
+    private var routeTarget: Any? = null
+    val destination get() = routeTarget
 
     fun request(id: Any, visible: Any, now: Long, immediate: Boolean, reduced: Boolean, incoming: Long, apply: () -> Unit) {
+        routeTarget=id
         if (immediate) {
             pending = null
             page.snap(1f)
@@ -81,22 +84,21 @@ internal class ChaosTransitionCoordinator {
             page.to(1f, now, if (reduced) 60L else 170L)
             return
         }
+        if(pending==null) handoffAt=now + (if(reduced) 50L else 120L)
         pending = Destination(id, apply)
-        page.to(0f, now, if (reduced) 50L else 112L)
+        page.to(0f, now, if (reduced) 50L else 120L)
         arrival = if (reduced) 60L else incoming
     }
 
     fun frame(now: Long): Float {
-        val visible = page.sample(now)
         val next = pending
-        if (next != null && visible.value <= .00001f && abs(visible.speed) <= .00001f) {
+        if (next != null && now >= handoffAt) {
             pending = null
             next.apply()
             page.snap(0f)
-            page.to(1f, now, arrival)
-            return 0f
+            page.to(1f, handoffAt, arrival)
         }
-        return visible.value
+        return page.sample(now).value
     }
 
     fun settled(now: Long): Boolean = pending == null && page.sample(now).value >= .99999f

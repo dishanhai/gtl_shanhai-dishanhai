@@ -47,10 +47,10 @@ class OrbitalTerminalTest {
         var c=new TerminalControl();c.arm(true,34);assertTrue(c.confirmingStop());c.disarm();assertNull(c.submit(7,0));
         c.arm(true,34);c.observe(true,false,35);assertFalse(c.armed());assertNull(c.submit(7,0));
         c.arm(false,35);assertFalse(c.confirmingStop());var req=c.submit(7,100);assertEquals(OrbitalTerminalPacket.Action.START,req.action());assertEquals(35,req.expectedRevision());
-        c.receipt(0,OrbitalTerminalPacket.Result.NONE);c.receipt(req.id()+1,OrbitalTerminalPacket.Result.APPLIED);assertTrue(c.pending());
-        c.receipt(req.id(),OrbitalTerminalPacket.Result.DENIED);assertEquals("denied",c.outcome);assertFalse(c.pending());
+        c.receipt(0,OrbitalTerminalPacket.Result.NONE,200);c.receipt(req.id()+1,OrbitalTerminalPacket.Result.APPLIED,200);assertTrue(c.pending());
+        c.receipt(req.id(),OrbitalTerminalPacket.Result.DENIED,200);assertEquals("denied",c.outcome);assertFalse(c.pending());
         c.arm(true,35);req=c.submit(7,120);c.tick(5120);assertEquals("timeout",c.outcome);assertFalse(c.pending());
-        c.receipt(req.id(),OrbitalTerminalPacket.Result.APPLIED);assertEquals("timeout",c.outcome);
+        c.receipt(req.id(),OrbitalTerminalPacket.Result.APPLIED,5200);assertEquals("applied",c.outcome);assertTrue(c.history().get(1).late());
     }
     @Test void terminalReceiptRetainsEveryRealRejectionAndTimeoutNeverSendsAgain(){
         var c=new TerminalControl();
@@ -60,7 +60,7 @@ class OrbitalTerminalTest {
             c.arm(true,1);var req=c.submit(7,100);
             assertEquals(++prior,req.id());
             assertEquals("ack.pending",c.receiptKey());
-            c.receipt(req.id(),result);
+            c.receipt(req.id(),result,200);
             assertEquals("ack."+result.name().toLowerCase(java.util.Locale.ROOT),c.receiptKey());
         }
         c.arm(true,1);var req=c.submit(7,100);
@@ -69,18 +69,38 @@ class OrbitalTerminalTest {
         assertEquals("ack.timeout",c.receiptKey());
         assertNull(c.submit(7,10001));
     }
+    @Test void lateReceiptIsAttributedOnceInBoundedHistoryAndNeverRearmsClosedSessions(){
+        var c=new TerminalControl(); c.arm(false,33); var a=c.submit(7,0);
+        c.tick(5000); c.arm(true,35); var b=c.submit(7,5010);
+        assertNull(c.receipt(1234,OrbitalTerminalPacket.Result.APPLIED,5011));
+        var late=c.receipt(a.id(),OrbitalTerminalPacket.Result.DENIED,5012);
+        assertTrue(late.late());assertEquals("ack.denied",late.key());assertEquals(5012,late.receivedAt());
+        assertEquals("ack.pending",c.receiptKey());
+        assertNull(c.receipt(a.id(),OrbitalTerminalPacket.Result.APPLIED,5013));
+        var ok=c.receipt(b.id(),OrbitalTerminalPacket.Result.APPLIED,5014);
+        assertFalse(ok.late());assertEquals("ack.stop_applied",ok.key());
+        for(int i=0;i<25;i++) {c.arm(true,40+i); var r=c.submit(7,6000+i);c.receipt(r.id(),OrbitalTerminalPacket.Result.DENIED,6000+i);}
+        assertEquals(16,c.history().size());assertFalse(c.matches(a.id()));
+        c.arm(false,42); var last=c.submit(7,9000);c.close();assertTrue(c.history().isEmpty());
+        assertNull(c.receipt(last.id(),OrbitalTerminalPacket.Result.APPLIED,10000)); assertFalse(c.pending());
+    }
+    @Test void lateArrivalBeforeNextClientTickStillKeepsItsRealTiming(){
+        var c=new TerminalControl();c.arm(false,33);var a=c.submit(7,100);
+        assertTrue(c.receipt(a.id(),OrbitalTerminalPacket.Result.APPLIED,5100).late());
+        assertEquals("ack.start_applied",c.receiptKey());assertFalse(c.armed());
+    }
     @Test void acceptedReceiptsDescribeTheSubmittedActionRatherThanCurrentTelemetry(){
         var c=new TerminalControl();
         assertEquals("ack.",c.receiptKey());
         c.arm(true,80);var stop=c.submit(7,100);
         c.observe(true,true,81); // A heartbeat is neither a receipt nor proof of shutdown.
         assertEquals("ack.pending",c.receiptKey());
-        c.receipt(stop.id(),OrbitalTerminalPacket.Result.APPLIED);
+        c.receipt(stop.id(),OrbitalTerminalPacket.Result.APPLIED,200);
         assertEquals("ack.stop_applied",c.receiptKey());
         c.arm(false,81);var start=c.submit(7,200);
-        c.receipt(stop.id(),OrbitalTerminalPacket.Result.APPLIED);
+        c.receipt(stop.id(),OrbitalTerminalPacket.Result.APPLIED,200);
         assertEquals("ack.pending",c.receiptKey());
-        c.receipt(start.id(),OrbitalTerminalPacket.Result.APPLIED);
+        c.receipt(start.id(),OrbitalTerminalPacket.Result.APPLIED,200);
         assertEquals("ack.start_applied",c.receiptKey());
     }
     @Test void freshHeartbeatDoesNotResurrectStaleSample(){

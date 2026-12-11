@@ -8,18 +8,47 @@ class ChaosTransitionCoordinatorTest {
     @Test fun routeCommitsOnlyAtZeroAndMostRecentWins() {
         val t=ChaosTransitionCoordinator()
         val delivered=mutableListOf<String>()
-        t.request("B","A",0,false,false,208) { delivered += "B" }
+        t.request("B","A",0,false,false,200) { delivered += "B" }
         assertEquals(1f,t.frame(0))
         assertTrue(t.frame(60) in 0f..1f)
-        t.request("C","A",60,false,false,208) { delivered += "C" }
+        t.request("C","A",60,false,false,200) { delivered += "C" }
         assertTrue(delivered.isEmpty())
-        assertEquals(0f,t.frame(112))
+        assertEquals(0f,t.frame(120))
         assertEquals(listOf("C"),delivered)
         assertTrue(t.frame(220) in 0f..1f)
         assertEquals(1f,t.frame(320))
         assertTrue(t.settled(320))
     }
 
+    @Test fun routeDoesNotStretchWhenFramesAreSkippedOrNotificationsArrive() {
+        val t=ChaosTransitionCoordinator()
+        var applies=0
+        t.request("B","A",100,false,false,200){ applies++ }
+        t.frame(110); t.frame(110) // independently drawn Toast, same frame time
+        assertTrue(t.frame(340) in .50f..1f)
+        assertTrue(t.settled(420))
+        assertEquals(1,applies)
+        t.request("C","B",500,false,true,200){applies++}
+        assertEquals(1f,t.frame(670));assertEquals(2,applies)
+    }
+
+    @Test fun releasesAreBoundToOneSessionGenerationButtonAndSurface() {
+        val input=ChaosInputCapture()
+        input.press(0,"scene");input.press(1,"key:tools");input.invalidate()
+        assertFalse(input.release(0,"key:submit"));assertFalse(input.release(1,"key:tools"))
+        input.press(0,"key:machine");assertFalse(input.release(0,"key:submit"))
+        input.press(0,"key:submit");assertTrue(input.release(0,"key:submit"));assertFalse(input.release(0,"key:submit"))
+        input.press(1,"scene");input.press(0,"scene");assertTrue(input.owns(1,"scene"))
+        assertFalse(input.release(1,"key:menu"));assertTrue(input.release(0,"scene"))
+        input.press(0,null);assertFalse(input.release(0,"key:machine"))
+    }
+    @Test fun faultAlertsIncludeUnformedReportedFaultsButNeverRepeatOnMissingOrStaleData() {
+        val edge=ChaosFaultEdge()
+        assertTrue(edge.observe("fault",false))
+        assertFalse(edge.observe("fault",false));assertFalse(edge.observe("link",false))
+        assertFalse(edge.observe("stale",false));assertFalse(edge.observe("fault",true))
+        assertFalse(edge.observe("none",true));assertTrue(edge.observe("fault",true))
+    }
     @Test fun drawerCanReverseAtThreePointsWithoutPositionOrVelocityReset() {
         for (time in longArrayOf(65,130,195)) {
             val t=ChaosTransitionCoordinator.Track(0f)
