@@ -8,28 +8,94 @@ class ChaosTransitionCoordinatorTest {
     @Test fun routeCommitsOnlyAtZeroAndMostRecentWins() {
         val t=ChaosTransitionCoordinator()
         val delivered=mutableListOf<String>()
-        t.request("B","A",0,false,false,200) { delivered += "B" }
+        t.frame(0)
+        t.request("B","A",false,false,200) { delivered += "B" }
         assertEquals(1f,t.frame(0))
+        t.frame(30)
         assertTrue(t.frame(60) in 0f..1f)
-        t.request("C","A",60,false,false,200) { delivered += "C" }
+        t.request("C","A",false,false,200) { delivered += "C" }
         assertTrue(delivered.isEmpty())
+        t.frame(90)
         assertEquals(0f,t.frame(120))
         assertEquals(listOf("C"),delivered)
-        assertTrue(t.frame(220) in 0f..1f)
+        for(frame in 140L..320L step 20L) t.frame(frame)
         assertEquals(1f,t.frame(320))
-        assertTrue(t.settled(320))
+        assertTrue(t.settled())
     }
 
-    @Test fun routeDoesNotStretchWhenFramesAreSkippedOrNotificationsArrive() {
+    @Test fun stallsNeverSkipHandoffOrUnseenArrivalFrames() {
+        for(stall in listOf(180L,224L)) {
+            val t=ChaosTransitionCoordinator()
+            var applied=0
+            t.frame(0)
+            t.request("B","A",false,false,200){ applied++ }
+            for(frame in 20L..100L step 20L) t.frame(frame)
+            assertEquals(0f,t.frame(100+stall))
+            assertEquals(1,applied)
+            assertFalse(t.settled())
+            val sample=t.frame(120+stall)
+            assertTrue(sample in .001f.. .02f)
+            assertEquals(sample,t.frame(120+stall)) // duplicate draw at the same timestamp
+            val after=t.frame(120+2*stall)
+            assertTrue(after in .05f.. .2f)
+            assertFalse(t.settled())
+            assertEquals(1,applied)
+        }
+    }
+
+    @Test fun normal60And120HzKeepNominalRouteAndFullscreenDurations() {
+        for(fps in listOf(60,120)) for(incoming in listOf(200L,240L,300L)) for(reduced in listOf(false,true)) {
+            val t=ChaosTransitionCoordinator()
+            var commits=0
+            var handoff=-1L
+            var time=0L
+            t.frame(time)
+            t.request("B","A",false,reduced,incoming){ commits++ }
+            for(frame in 1..fps) {
+                time=(frame*1000L+fps/2)/fps
+                val sample=t.frame(time)
+                if(commits==1 && handoff<0) { handoff=time; assertEquals(0f,sample) }
+                if(t.settled()) break
+            }
+            val interval=(1000L+fps-1)/fps
+            val leave=if(reduced)50L else 120L
+            val enter=if(reduced)60L else incoming
+            assertEquals(1,commits)
+            assertTrue(handoff in leave..leave+interval)
+            assertTrue(time in leave+enter-2..leave+enter+2*interval)
+        }
+    }
+
+    @Test fun stalledFullscreenPreservesViewportAndCanReverseInPlace() {
         val t=ChaosTransitionCoordinator()
-        var applies=0
-        t.request("B","A",100,false,false,200){ applies++ }
-        t.frame(110); t.frame(110) // independently drawn Toast, same frame time
-        assertTrue(t.frame(340) in .50f..1f)
-        assertTrue(t.settled(420))
-        assertEquals(1,applies)
-        t.request("C","B",500,false,true,200){applies++}
-        assertEquals(1f,t.frame(670));assertEquals(2,applies)
+        val a=WorkbenchArea(38,43,277,163)
+        val b=WorkbenchArea(0,0,320,240)
+        var target=a
+        fun draw(wall:Long):WorkbenchArea {
+            t.frame(wall)
+            return t.observation.frame(target,t.displayMillis,300)
+        }
+        assertEquals(a,draw(0))
+        t.request("full","window",false,false,300){target=b}
+        for(f in 20L..120L step 20L) draw(f)
+        assertEquals(a,draw(120))
+        val partial=draw(344)
+        assertTrue(partial.height in a.height until a.height+12)
+        assertFalse(t.settled())
+        t.request("window","full",false,false,240){target=a}
+        assertEquals(partial,draw(344))
+        for(f in 360L..760L step 16L) draw(f)
+        assertEquals(a,draw(760))
+        assertTrue(t.settled())
+
+        var delivered=false
+        t.request("full","window",false,false,300){delivered=true}
+        draw(800)
+        t.request("window","window",false,false,240){}
+        for(f in 820L..1020L step 20L) draw(f)
+        assertFalse(delivered)
+        assertEquals(a,draw(1020))
+        assertTrue(t.settled())
     }
 
     @Test fun releasesAreBoundToOneSessionGenerationButtonAndSurface() {

@@ -287,12 +287,11 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private data class Route(val page: Page, val fullscreen: Boolean)
     private fun navigate(target: Page, fullscreen: Boolean = false, focus: String? = null,
                          archiveReturn: ChaosArchiveInvocation? = null, before: () -> Unit = {}) {
-        val now=Util.getMillis()
         val targetRoute=Route(target,fullscreen)
         if(targetRoute!=(transition.destination ?: Route(page,full))) invalidateInput()
-        fullscreenTransition=fullscreen!=full || fullscreenTransition && !transition.settled(now)
+        fullscreenTransition=fullscreen!=full || fullscreenTransition && !transition.settled()
         val incoming=if(!fullscreenTransition) 200L else if(fullscreen) 300L else 240L
-        transition.request(Route(target,fullscreen),Route(page,full),now,
+        transition.request(Route(target,fullscreen),Route(page,full),
             opening.showing,reduced,incoming) {
             before()
             if (page != target) select(target,focus,archiveReturn)
@@ -503,7 +502,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         override fun playDownSound(manager: net.minecraft.client.sounds.SoundManager) {}
         override fun onPress() {
             if(commands.armed() && !modalKey)return
-            if (!id.startsWith("page.") && id!="full" && !transition.settled(Util.getMillis()) && confirmBox == null) return
+            if (!id.startsWith("page.") && id!="full" && !transition.settled() && confirmBox == null) return
             if (!reduced) {
                 pressedKey = id
                 pressAt = Util.getMillis()
@@ -1036,7 +1035,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val now=Util.getMillis()
         frameTime = now
         routeInk=transition.frame(now)
-        if(transition.settled(now)) fullscreenTransition=false
+        if(transition.settled()) fullscreenTransition=false
         if (reduced) pressedKey = null
         val r=ChaosWorkbenchReadings(live,now)
         scenePanels.clear()
@@ -1045,7 +1044,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             archiveRaster else layout.workspace
         ledgerStrip = null
         val observation = page == Page.UNIVERSE
-        if (observation) viewport=transition.observation.frame(viewport,now,
+        if (observation) viewport=transition.observation.frame(viewport,transition.displayMillis,
             if(reduced) 0L else if(full) 300L else 240L)
         else transition.observation.reset()
         if (page == Page.OVERVIEW && viewport.height >= 58) {
@@ -2393,7 +2392,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         detailsBox?.contains(x,y)==true || exitingInspectorClip?.contains(x,y)==true || toolsBox?.contains(x,y)==true || commandDock?.contains(x,y)==true ||
         toolDock?.contains(x,y)==true || scenePanels.any { it.contains(x,y) }
 
-    private fun inScene(x: Double,y: Double) = presentedEpoch==capture.generation && transition.settled(Util.getMillis()) &&
+    private fun inScene(x: Double,y: Double) = presentedEpoch==capture.generation && transition.settled() &&
         viewport.contains(x,y) && !chromeAt(x,y) && confirmBox==null
 
     // These are the actual pointer surfaces in paint order. Notification and modal layers never fall through.
@@ -2514,7 +2513,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             commands.armed() -> { cancel(); return true }
             showTools -> { showTools=false; rebuild("tools"); return true }
             !full && details[page.ordinal] -> { details[page.ordinal]=false; detailOffset=0; rebuild("details"); return true }
-            !transition.settled(Util.getMillis()) -> {
+            !transition.settled() -> {
                 if(fullscreenTransition) toggleFull() else navigate(page,full)
                 return true
             }

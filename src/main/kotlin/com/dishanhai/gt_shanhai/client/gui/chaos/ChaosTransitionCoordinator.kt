@@ -89,8 +89,18 @@ internal class ChaosTransitionCoordinator {
     private var handoffAt = 0L
     private var routeTarget: Any? = null
     val destination get() = routeTarget
+    private var lastFrameAt=Long.MIN_VALUE
+    var displayMillis=0L
+        private set
 
-    fun request(id: Any, visible: Any, now: Long, immediate: Boolean, reduced: Boolean, incoming: Long, apply: () -> Unit) {
+    // A stalled frame cannot consume every unseen pose. Do not carry the lost time
+    // into the next frame or use this clock for telemetry, audio, or timeouts.
+    private fun advanceDisplay(now: Long) {
+        if(lastFrameAt!=Long.MIN_VALUE) displayMillis+=(now-lastFrameAt).coerceIn(0L,32L)
+        lastFrameAt=maxOf(lastFrameAt,now)
+    }
+
+    fun request(id: Any, visible: Any, immediate: Boolean, reduced: Boolean, incoming: Long, apply: () -> Unit) {
         routeTarget=id
         if (immediate) {
             pending = null
@@ -101,25 +111,27 @@ internal class ChaosTransitionCoordinator {
         if (pending?.id == id) return
         if (id == visible) {
             pending = null
-            page.to(1f, now, if (reduced) 60L else 170L)
+            page.to(1f, displayMillis, if (reduced) 60L else 170L)
             return
         }
-        if(pending==null) handoffAt=now + (if(reduced) 50L else 120L)
+        if(pending==null) handoffAt=displayMillis + (if(reduced) 50L else 120L)
         pending = Destination(id, apply)
-        page.to(0f, now, if (reduced) 50L else 120L)
+        page.to(0f, displayMillis, if (reduced) 50L else 120L)
         arrival = if (reduced) 60L else incoming
     }
 
     fun frame(now: Long): Float {
+        advanceDisplay(now)
         val next = pending
-        if (next != null && now >= handoffAt) {
+        if (next != null && displayMillis >= handoffAt) {
             pending = null
             next.apply()
+            // Commit at the rendered zero; a late frame does not also tick the new route.
             page.snap(0f)
-            page.to(1f, handoffAt, arrival)
+            page.to(1f, displayMillis, arrival)
         }
-        return page.sample(now).value
+        return page.sample(displayMillis).value
     }
 
-    fun settled(now: Long): Boolean = pending == null && page.sample(now).value >= .99999f
+    fun settled(): Boolean = pending == null && page.sample(displayMillis).value >= .99999f
 }
