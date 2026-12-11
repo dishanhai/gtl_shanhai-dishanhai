@@ -10379,6 +10379,8 @@
   "gui.gt_shanhai.chaos_terminal.r63.condition.calibrating": "Calibrating; energy collection has not started",
   "gui.gt_shanhai.chaos_terminal.r63.condition.protect": "Protection active; no detailed cause reported",
   "gui.gt_shanhai.chaos_terminal.r63.condition.partial": "Protection: requested branches not fully processed",
+  "gui.gt_shanhai.chaos_terminal.r63.condition.supply.field": "Protection: this window did not meet confinement and operating-field demand. Check actual input and buffer.",
+  "gui.gt_shanhai.chaos_terminal.r63.condition.supply.unidentified": "Protection: this window did not meet the supply condition. The structure type is unconfirmed; the specific cause is unknown.",
   "gui.gt_shanhai.chaos_terminal.r63.condition.supply": "Protection: power or Dyson reception conditions not met",
   "gui.gt_shanhai.chaos_terminal.r63.condition.none": "No blocker reported in this sample",
   "gui.gt_shanhai.chaos_terminal.r6.openDetails": "Details",

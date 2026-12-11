@@ -43,6 +43,9 @@ public final class OrbitalTerminalTopology {
         var layout = data == null ? null : OrbitalLayout.find(data.getString("layout"));
         return layout != null && layout.rift();
     }
+    public static boolean isLegacy(net.minecraft.nbt.CompoundTag data) {
+        return data != null && OrbitalLayout.LEGACY.preset.equals(data.getString("layout"));
+    }
     public static boolean isSealed(net.minecraft.nbt.CompoundTag data){
         return data != null && OrbitalLayout.SEALED.preset.equals(data.getString("layout"));
     }

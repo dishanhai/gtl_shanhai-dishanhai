@@ -10379,6 +10379,8 @@
   "gui.gt_shanhai.chaos_terminal.r63.condition.calibrating": "启动校准中，尚未进入采能阶段",
   "gui.gt_shanhai.chaos_terminal.r63.condition.protect": "保护模式，未上报具体原因",
   "gui.gt_shanhai.chaos_terminal.r63.condition.partial": "保护模式：本次未能处理全部请求分支",
+  "gui.gt_shanhai.chaos_terminal.r63.condition.supply.field": "保护模式：本窗供能未达到约束与运行场的需求。请核对实际输入和缓存。",
+  "gui.gt_shanhai.chaos_terminal.r63.condition.supply.unidentified": "保护模式：本窗供能条件未满足。结构类型未确认，无法判定具体来源。",
   "gui.gt_shanhai.chaos_terminal.r63.condition.supply": "保护模式：供能或戴森接收条件未满足",
   "gui.gt_shanhai.chaos_terminal.r63.condition.none": "本次采样未报告阻塞条件",
   "gui.gt_shanhai.chaos_terminal.r6.openDetails": "详情",

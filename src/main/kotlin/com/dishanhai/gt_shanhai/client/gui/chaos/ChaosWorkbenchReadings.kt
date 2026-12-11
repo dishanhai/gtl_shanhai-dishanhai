@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.gui.chaos
 
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology.Part
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation
 import net.minecraft.core.BlockPos
@@ -32,6 +33,11 @@ internal class ChaosWorkbenchReadings(private val live: TerminalTelemetry, priva
 
     private fun explain(compact: Boolean): Component {
         if (condition != "none") return when(condition) {
+            "supply" -> chaosText(when {
+                OrbitalTerminalTopology.isRift(live.data) -> "r63.condition.supply.field"
+                OrbitalTerminalTopology.isLegacy(live.data) -> "r63.condition.supply"
+                else -> "r63.condition.supply.unidentified"
+            })
             "fault" -> faultDescription() ?: chaosText("r63.condition.fault")
             "structure" -> chaosText("workbench.structureReason")
             "stale" -> chaosText("workbench.staleReason")

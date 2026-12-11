@@ -51,4 +51,18 @@ class ChaosFieldManualTest {
         assertTrue(evidence(ChaosFieldManual.page(2,live,101,t)).endsWith(".paths"))
         for(i in 0 until ChaosFieldManual.COUNT)assertTrue(ChaosFieldManual.page(i,TerminalTelemetry(),0,t).lines.isNotEmpty())
     }
+    @Test fun supplyGuidanceCannotSendFieldMachinesToLegacyDysonReceivers() {
+        val telemetry=TerminalTelemetry()
+        reading(telemetry,1,100,0,0)
+        telemetry.data.putString("state","protected")
+        telemetry.data.putBoolean("energized",false)
+        for((layout,key) in listOf("orbital" to "supply","orbital_rift" to "supply.field",
+            "orbital_rift_sealed" to "supply.field","unknown" to "supply.unidentified","" to "supply.unidentified")){
+            telemetry.data.putString("layout",layout)
+            val r=ChaosWorkbenchReadings(telemetry,101)
+            assertEquals("supply",r.condition)
+            for(text in listOf(r.explanation,r.compactExplanation))
+                assertEquals("gui.gt_shanhai.chaos_terminal.r63.condition.$key",(text.contents as TranslatableContents).key)
+        }
+    }
 }

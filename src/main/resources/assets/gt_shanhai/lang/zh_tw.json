@@ -7154,6 +7154,8 @@
   "gui.gt_shanhai.chaos_terminal.r63.condition.calibrating": "啟動校準中，尚未進入採能階段",
   "gui.gt_shanhai.chaos_terminal.r63.condition.protect": "保護模式，未回報具體原因",
   "gui.gt_shanhai.chaos_terminal.r63.condition.partial": "保護模式：本次未能處理全部請求分支",
+  "gui.gt_shanhai.chaos_terminal.r63.condition.supply.field": "保護模式：本窗供能未達約束與運行場的需求。請核對實際輸入與緩存。",
+  "gui.gt_shanhai.chaos_terminal.r63.condition.supply.unidentified": "保護模式：本窗供能條件未滿足。結構類型未確認，無法判定具體來源。",
   "gui.gt_shanhai.chaos_terminal.r63.condition.supply": "保護模式：供能或戴森接收條件未滿足",
   "gui.gt_shanhai.chaos_terminal.r63.condition.none": "本次取樣未回報阻塞條件",
   "gui.gt_shanhai.chaos_terminal.r6.openDetails": "詳情",
