@@ -46,7 +46,8 @@ object GuixuMemorialScore {
     @Volatile private var track: Track? = null
     private var requested: Resource? = null
     private var outcome = Status.STOPPED
-    @Volatile private var engineRevision = 0
+    @JvmStatic @Volatile var engineRevision = 0
+        private set
     private var visitEngineRevision = 0
 
     @JvmStatic
@@ -176,7 +177,7 @@ object GuixuMemorialScore {
     }
 
     private fun muted(game: Minecraft) = ShanhaiUiClientConfig.guixuMemorialMuted() ||
-        game.options.getSoundSourceVolume(SoundSource.AMBIENT) <= 0f ||
+        game.options.getSoundSourceVolume(SoundSource.MUSIC) <= 0f ||
         game.options.getSoundSourceVolume(SoundSource.MASTER) <= 0f
 
     private fun stop(game: Minecraft) {
@@ -198,7 +199,7 @@ object GuixuMemorialScore {
     }
 
     private class Track(val started: Long, private val resource: Resource) :
-        AbstractTickableSoundInstance(cue, SoundSource.AMBIENT, SoundInstance.createUnseededRandom()) {
+        AbstractTickableSoundInstance(cue, SoundSource.MUSIC, SoundInstance.createUnseededRandom()) {
         var fadeAt = 0L
         @Volatile var readyAt: Long? = null
             private set
