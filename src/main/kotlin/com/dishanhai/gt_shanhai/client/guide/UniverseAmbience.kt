@@ -1,7 +1,9 @@
 package com.dishanhai.gt_shanhai.client.guide
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod
+import com.dishanhai.gt_shanhai.client.gui.chaos.ChaosWorkbenchScreen
 import com.dishanhai.gt_shanhai.client.gui.guixu.GuixuJournalScreen
+import com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalAudio
 import com.dishanhai.gt_shanhai.client.personnel.PersonnelScreen
 import com.dishanhai.gt_shanhai.client.personnel.PersonnelCareerScreen
 import com.dishanhai.gt_shanhai.client.personnel.InterstellarReposeScreen
@@ -19,12 +21,11 @@ import com.lowdragmc.lowdraglib.gui.modular.ModularUIContainer
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.multiplayer.ClientLevel
-import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance
-import net.minecraft.client.resources.sounds.SoundInstance
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.sounds.SoundEvent
 import net.minecraft.sounds.SoundSource
 import net.minecraftforge.api.distmarker.Dist
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent
 import net.minecraftforge.event.TickEvent
 import net.minecraftforge.eventbus.api.SubscribeEvent
 import net.minecraftforge.fml.common.Mod
@@ -32,25 +33,25 @@ import net.minecraftforge.fml.common.Mod
 /** Non-positional soundscapes only while a matching Universe United interface is open. */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = [Dist.CLIENT])
 internal object UniverseAmbience {
-    enum class Scene(eventId: String, private val gain: Float) {
+    enum class Scene(eventId: String, private val gain: Float, val source: SoundSource = SoundSource.MUSIC) {
         ONBOARDING_INTRO("universe_score.onboarding_ceremony", .14f),
-        ONBOARDING_WAIT("universe_score.onboarding_wait", .14f),
         PERSONNEL("universe_score.onboarding_wait", .14f),
         OBSERVATORY("universe_ambience.observatory_score_a", .18f),
-        OBSERVATORY_ROOM("universe_ambience.observatory", .13f),
+        OBSERVATORY_ROOM("universe_ambience.observatory", .13f, SoundSource.AMBIENT),
         REPOSE_STILL_LIGHT("repose.still_light", .21f),
         REPOSE_NIGHT_WINDOW("repose.night_window", .19f),
-        REPOSE_ROOM("repose.room", .20f),
+        REPOSE_ROOM("repose.room", .20f, SoundSource.AMBIENT),
         HALL_OF_HONORS("universe_score.hall_of_honors", .11f),
         ARCHIVE("universe_score.archive", .14f),
         RESEARCH("universe_score.stellar_research", .14f),
         GUIXU("universe_score.guixu", .15f),
         TERMINAL("universe_score.stellar_terminal", .15f),
-        TRAINING("universe_ambience.training", .16f),
-        PRACTICE("universe_ambience.practice", .16f),
-        CERTIFICATION("universe_ambience.certification", .16f),
-        CIVILIZATION("universe_ambience.civilization", .18f),
-        PRIMORDIAL("universe_ambience.primordial", .18f);
+        CHAOS("universe_score.chaos_terminal", .14f),
+        TRAINING("universe_ambience.training", .16f, SoundSource.AMBIENT),
+        PRACTICE("universe_ambience.practice", .16f, SoundSource.AMBIENT),
+        CERTIFICATION("universe_ambience.certification", .16f, SoundSource.AMBIENT),
+        CIVILIZATION("universe_ambience.civilization", .18f, SoundSource.AMBIENT),
+        PRIMORDIAL("universe_ambience.primordial", .18f, SoundSource.AMBIENT);
 
         val event = SoundEvent.createVariableRangeEvent(
             requireNotNull(ResourceLocation.tryBuild(GTDishanhaiMod.MOD_ID, eventId))
@@ -58,7 +59,7 @@ internal object UniverseAmbience {
 
         fun volume(): Float = gain * when (this) {
             GUIXU -> ShanhaiUiClientConfig.guixuVolume()
-            ONBOARDING_INTRO, ONBOARDING_WAIT, PERSONNEL, OBSERVATORY -> CultureDisplayConfig.get().let {
+            ONBOARDING_INTRO, PERSONNEL, OBSERVATORY -> CultureDisplayConfig.get().let {
                 if (it.sounds()) it.observatoryMusicPercent() / 100f else 0f
             }
             OBSERVATORY_ROOM -> CultureDisplayConfig.get().let {
@@ -77,39 +78,52 @@ internal object UniverseAmbience {
     private val observatorySecondScore = SoundEvent.createVariableRangeEvent(
         ResourceLocation(GTDishanhaiMod.MOD_ID, "universe_ambience.observatory_score_b")
     )
-    private var secondScore = false
 
     internal fun silence(game: Minecraft) {
-        current?.let(game.soundManager::stop)
-        outgoing?.let(game.soundManager::stop)
-        room?.let(game.soundManager::stop)
-        outgoingRoom?.let(game.soundManager::stop)
+        val sounds = game.soundManager
+        current?.discard(sounds)
+        outgoing?.discard(sounds)
+        room?.discard(sounds)
+        outgoingRoom?.discard(sounds)
         current = null
         outgoing = null
         room = null
         outgoingRoom = null
-        secondScore = false
+        level = null
     }
+
+    @JvmStatic @SubscribeEvent
+    fun logout(event: ClientPlayerNetworkEvent.LoggingOut) = silence(Minecraft.getInstance())
+
+    @JvmStatic
+    fun hasScore() = current?.let {
+        it.source == SoundSource.MUSIC && (it.ready() || outgoing?.let { old ->
+            old.source == SoundSource.MUSIC && old.ready()
+        } == true)
+    } ?: false
 
     @JvmStatic @SubscribeEvent
     fun tick(event: TickEvent.ClientTickEvent) {
         if (event.phase != TickEvent.Phase.END) return
         val game = Minecraft.getInstance()
-        if (GuixuMemorialScore.blocksBackground()) {
+        val world = game.level
+        if (GuixuMemorialScore.blocksBackground() || world == null || game.player == null ||
+            game.options.getSoundSourceVolume(SoundSource.MASTER) <= 0f) {
             silence(game)
             return
         }
-        val sounds = game.soundManager
-        val world = game.level
-        val muted = game.options.getSoundSourceVolume(SoundSource.AMBIENT) == 0f ||
-            game.options.getSoundSourceVolume(SoundSource.MASTER) == 0f
-        if (world !== level || game.player == null || muted) {
+        if (world !== level) {
             silence(game)
             level = world
         }
-        if (game.player == null || world == null || game.isPaused || muted) return
-        if (outgoing?.isStopped == true) outgoing = null
-
+        if (game.isPaused) {
+            // SoundEngine can drop a muted handle while paused; do not retain a dead instance.
+            current = current?.takeIf { ClientOutput.keep(it, true) }
+            outgoing = outgoing?.takeIf { ClientOutput.keep(it, true) }
+            room = room?.takeIf { ClientOutput.keep(it, true) }
+            outgoingRoom = outgoingRoom?.takeIf { ClientOutput.keep(it, true) }
+            return
+        }
         val screen = game.screen
         val lounge = screen as? InterstellarReposeScreen
         val observation = (screen as? PersonnelScreen)?.takeIf { it.isPublicObservation() }
@@ -117,7 +131,7 @@ internal object UniverseAmbience {
         val hall = (screen as? PersonnelCareerScreen)?.takeIf { it.playsHallScore() }
         val personnel = screen is PersonnelScreen || screen is PersonnelCareerScreen ||
             screen is GuideNotebookScreen && screen.isObservatory() || screen is GuideNoteEditor && screen.isObservatory()
-        val desired = (when {
+        val desired = when {
             lounge != null -> when (lounge.track()) {
                 Track.STILL_LIGHT -> Scene.REPOSE_STILL_LIGHT
                 Track.NIGHT_WINDOW -> Scene.REPOSE_NIGHT_WINDOW
@@ -128,70 +142,114 @@ internal object UniverseAmbience {
             observation != null -> Scene.OBSERVATORY
             personnel -> Scene.PERSONNEL
             else -> scene(game)
-        })
-            ?.takeIf { it.volume() > 0f }
-        val owner: Screen? = if (desired == null) null else lounge ?: welcome ?: hall
+        }
         val roomScene = when {
             lounge != null -> Scene.REPOSE_ROOM
             observation != null -> Scene.OBSERVATORY_ROOM
             else -> null
         }
         val roomGain = lounge?.roomGain() ?: observation?.observationGain() ?: 0f
-        updateRoom(game, roomScene, lounge, roomGain)
         val scoreGain = lounge?.musicGain() ?: observation?.observationGain() ?: 1f
-        val playing = current
-        if (observation == null) secondScore = false
-        if (desired == Scene.OBSERVATORY && playing != null && playing.scene == desired && playing.age >= 1840) {
-            secondScore = !secondScore
-        }
-        val event = if (desired == Scene.OBSERVATORY && secondScore) observatorySecondScore else desired?.event
-        if (playing?.scene != desired || playing?.owner !== owner || playing?.cue != event) {
-            val returning = outgoing?.takeIf {
-                it.scene == desired && it.owner === owner && it.cue == event &&
-                    desired != Scene.ONBOARDING_INTRO && sounds.isActive(it)
-            }
-            if (returning == null) outgoing?.let(sounds::stop)
-            playing?.target = 0f
-            outgoing = playing
-            current = returning
-        }
-        current?.let {
-            it.target = it.scene.volume() * scoreGain
-            it.targetPitch = observation?.observationPitch() ?: 1f
-            if (++it.age > 30 && !sounds.isActive(it)) current = null
-        }
-        if (current == null && desired != null && scoreGain > 0f && event != null && sounds.getSoundEvent(event.location) != null) {
-            if (desired == Scene.ONBOARDING_INTRO) welcome?.welcomeScorePlayed = true
-            current = Bed(desired, owner, event).also {
-                it.target *= scoreGain
-                it.targetPitch = observation?.observationPitch() ?: 1f
-                sounds.play(it)
-            }
-        }
+        val owner = welcome.takeIf { desired == Scene.ONBOARDING_INTRO }
+        update(ClientOutput, roomScene, roomGain, roomBus = true)
+        update(ClientOutput, desired, scoreGain, observation?.observationPitch() ?: 1f, owner,
+            solo = OrbitalAudio.firstSolutionPlaying(game))
     }
 
-    private fun updateRoom(game: Minecraft, scene: Scene?, owner: Screen?, gain: Float) {
-        val sounds = game.soundManager
-        if (outgoingRoom?.isStopped == true) outgoingRoom = null
-        val desired = scene?.takeIf { it.volume() * gain > 0f }
-        val activeOwner = if (desired == null) null else owner
-        val playing = room
-        if (playing?.scene != desired || playing?.owner !== activeOwner) {
-            val returning = outgoingRoom?.takeIf { it.scene == desired && it.owner === activeOwner && sounds.isActive(it) }
-            if (returning == null) outgoingRoom?.let(sounds::stop)
-            playing?.target = 0f
-            outgoingRoom = playing
-            room = returning
+    internal interface Output {
+        fun enabled(source: SoundSource): Boolean
+        fun registered(cue: SoundEvent): Boolean
+        fun allocated(bed: Bed): Boolean
+        fun play(bed: Bed)
+        fun stop(bed: Bed)
+    }
+
+    private object ClientOutput : Output {
+        private val game get() = Minecraft.getInstance()
+        override fun enabled(source: SoundSource) = game.options.getSoundSourceVolume(source) > 0f
+        override fun registered(cue: SoundEvent) = game.soundManager.getSoundEvent(cue.location) != null
+        override fun allocated(bed: Bed) = game.soundManager.isActive(bed)
+        override fun play(bed: Bed) = game.soundManager.play(bed)
+        override fun stop(bed: Bed) = game.soundManager.stop(bed)
+    }
+
+    private fun Output.drop(bed: Bed) {
+        bed.cancel()
+        stop(bed)
+    }
+
+    private fun Output.keep(bed: Bed, paused: Boolean = false): Boolean {
+        if (enabled(bed.source) && (if (paused) bed.canPlaySound() else bed.retained(allocated(bed)))) return true
+        drop(bed)
+        return false
+    }
+
+    private fun Output.observatoryCue(active: Bed?): SoundEvent {
+        val a = Scene.OBSERVATORY.event
+        val b = observatorySecondScore
+        if (active?.scene != Scene.OBSERVATORY) return if (registered(a)) a else b
+        if (active.ready() && active.age >= 1840) {
+            val next = if (active.cue == a) b else a
+            if (registered(next)) return next
+            active.age = 0 // Keep the valid loop if a resource pack omits its partner.
         }
-        room?.let {
-            it.target = it.scene.volume() * gain
-            if (it.isStopped || ++it.age > 30 && !sounds.isActive(it)) room = null
-        }
-        if (room == null && desired != null && sounds.getSoundEvent(desired.event.location) != null) {
-            room = Bed(desired, activeOwner).also {
-                it.target *= gain
-                sounds.play(it)
+        return active.cue
+    }
+
+    /** Each bus has one foreground and one reversible tail. The room has its own volume category. */
+    internal fun update(output: Output, scene: Scene?, gain: Float = 1f, pitch: Float = 1f,
+                        owner: PersonnelScreen? = null, roomBus: Boolean = false, solo: Boolean = false) {
+        var active = (if (roomBus) room else current)?.takeIf { output.keep(it) }
+        var tail = (if (roomBus) outgoingRoom else outgoing)?.takeIf { output.keep(it) }
+        val target = if (scene != null && output.enabled(scene.source)) scene.volume() * gain else 0f
+        val wanted = scene?.takeIf { target > 0f }
+        val cue = if (wanted == Scene.OBSERVATORY) output.observatoryCue(active) else wanted?.event
+        val duck = solo && wanted?.source == SoundSource.MUSIC
+        if (active != null && !active.matches(wanted, owner, cue)) {
+            val returning = tail?.takeIf { it.matches(wanted, owner, cue) && it.scene != Scene.ONBOARDING_INTRO }
+            if (returning != null) tail = null
+            if (tail != null && tail.gainNow() > 0 && active.gainNow() > 0) {
+                // Third request mid-crossfade: collapse onto the louder bed before admitting it.
+                // A close instead releases both in place. Never cut a live channel or open a third.
+                val carry = wanted != null && !duck && cue != null && output.registered(cue)
+                val keepActive = active.gainNow() >= tail.gainNow()
+                val step = if (carry) 3 else 1
+                active.aim(if (carry && keepActive) active.baseGain() else 0f, solo, step)
+                tail.aim(if (carry && !keepActive) tail.baseGain() else 0f, solo, step)
+                return
             }
+            if (active.gainNow() <= 0f) output.drop(active)
+            else {
+                tail?.let { output.drop(it) }
+                tail = active
+            }
+            active = returning
+        }
+        if (active == null && wanted != null && cue != null && !duck) {
+            if (tail != null && tail.matches(wanted, owner, cue) && wanted != Scene.ONBOARDING_INTRO) {
+                active = tail
+                tail = null
+            } else if (output.registered(cue)) {
+                active = Bed(wanted, owner, cue)
+                if (wanted == Scene.OBSERVATORY) active.tuneTo(tail, pitch)
+                output.play(active)
+                if (wanted == Scene.ONBOARDING_INTRO) owner?.welcomeScorePlayed = true
+            }
+        }
+        active?.aim(target, solo)
+        active?.targetPitch = pitch
+        if (wanted == Scene.OBSERVATORY && tail?.scene == wanted) {
+            // A decoder can be pending while the observer changes target.
+            if (active?.age == 0) active.tuneTo(tail, pitch)
+            tail.targetPitch = pitch
+        }
+        tail?.aim(0f, solo, waitFor = active?.takeUnless { it.ready() })
+        if (roomBus) {
+            room = active
+            outgoingRoom = tail
+        } else {
+            current = active
+            outgoing = tail
         }
     }
 
@@ -204,7 +262,7 @@ internal object UniverseAmbience {
         if (!owner.welcomeScorePlayed && game.soundManager.getSoundEvent(Scene.ONBOARDING_INTRO.event.location) != null) {
             return Scene.ONBOARDING_INTRO
         }
-        return Scene.ONBOARDING_WAIT
+        return Scene.PERSONNEL
     }
 
     private fun scene(game: Minecraft): Scene? {
@@ -212,6 +270,7 @@ internal object UniverseAmbience {
         StellarResearchOverlay.audioWorkspace(screen)?.let { return it.ambienceScene() }
         val holder = ((screen as? AbstractContainerScreen<*>)?.menu as? ModularUIContainer)?.modularUI?.holder
         return when {
+            screen is ChaosWorkbenchScreen -> Scene.CHAOS
             screen is StellarEngineeringArchive -> screen.ambienceScene()
             screen is GuixuJournalScreen || holder is GuixuVisionCoreMachine -> Scene.GUIXU
             holder is StarLifterControllerMachine -> Scene.TERMINAL
@@ -227,26 +286,47 @@ internal object UniverseAmbience {
         return id.namespace == GTDishanhaiMod.MOD_ID && (name == "guixu" || name.startsWith("guixu_"))
     }
 
-    private class Bed(val scene: Scene, val owner: Screen?, val cue: SoundEvent = scene.event) :
-        AbstractTickableSoundInstance(cue, SoundSource.AMBIENT, SoundInstance.createUnseededRandom()) {
-        var target = scene.volume()
+    internal class Bed(val scene: Scene, val owner: Screen?, val cue: SoundEvent = scene.event) :
+        ScoreVoice(cue, scene.source, scene != Scene.ONBOARDING_INTRO) {
+        private var target = 0f
         var targetPitch = 1f
         var age = 0
+        private var fractionalTick = 0f
+        private var waitFor: Bed? = null
+        private var step = 1
+        private var ducking = false
+        private var duck = 0
 
-        init {
-            relative = true
-            attenuation = SoundInstance.Attenuation.NONE
-            looping = scene != Scene.ONBOARDING_INTRO
-            volume = 0f
+        val appliedPitch get() = pitch
+
+        fun tuneTo(previous: Bed?, requested: Float) {
+            // A and B share sustained tones. Match the playing pitch before SoundManager.play().
+            pitch = previous?.takeIf { it.scene == scene }?.appliedPitch ?: requested
+            targetPitch = requested
         }
 
-        override fun canStartSilent() = true
+        fun aim(target: Float, solo: Boolean, step: Int = 1, waitFor: Bed? = null) {
+            this.target = target
+            this.step = step
+            this.waitFor = waitFor
+            ducking = solo && source == SoundSource.MUSIC
+        }
+
+        fun matches(desired: Scene?, owner: Screen?, event: SoundEvent?) =
+            scene == desired && this.owner === owner && cue == event
 
         override fun tick() {
-            volume += (target - volume) * if (scene == Scene.OBSERVATORY) .052f else .12f
+            if (!ready()) return
+            // Integrate the speed actually applied, not the requested pitch or time spent loading.
+            fractionalTick += pitch
+            val elapsed = fractionalTick.toInt()
+            age += elapsed
+            fractionalTick -= elapsed
             pitch += (targetPitch - pitch) * .075f
-            if (target == 0f && volume < .001f) stop()
+            mix(target, step, if (ducking) null else waitFor)
+            // First solution is a one-shot. Keep the underlying stream in time instead of restarting it.
+            duck = (duck + if (ducking) 2 else -1).coerceIn(0, 12)
+            volume *= 1f - duck / 12f
         }
     }
 }
-
