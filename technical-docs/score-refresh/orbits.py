@@ -17,13 +17,14 @@ def observatory(destination):
     ):
         bed = original['score'](chords, seed)
         staff = Staff(rate, len(bed), seed)
-        # Give both cues a common open A/E across the four-second changing of the guard.
+        # Open fifths a fifth apart, in different registers: two copies of the same
+        # low pedal otherwise partially cancel during the 92 s A/B handoff.
         t = np.arange(len(bed)) / rate
         edge = np.minimum(t, 96-t)
         weight = np.sin(np.clip((edge-3.8)/6.5, 0, 1)*np.pi/2)
         bed *= (weight*.55)[:, None]
-        staff.note(-8.5, 45, 17.5, .069, -.16, 'veil')
-        staff.note(-7.2, 52, 14.5, .067, .35, 'veil')
+        staff.note(-8.5, 40 if second else 45, 17.5, .069, -.16, 'veil')
+        staff.note(-7.2, 59 if second else 52, 14.5, .067, .35, 'veil')
         staff.note(-6.3, 64 if second else 57, 13.6, .047, -.42, 'bow')
         # A: long arcs. B: sparse, displaced replies through the same aperture.
         phrases = (
