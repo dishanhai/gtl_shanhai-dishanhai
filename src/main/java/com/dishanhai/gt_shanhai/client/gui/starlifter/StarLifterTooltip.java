@@ -8,6 +8,7 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.api.DShanhaiAttributionAPI;
 import com.dishanhai.gt_shanhai.client.ShanhaiKeyMappings;
 import com.dishanhai.gt_shanhai.client.gui.ShanhaiTooltips;
+import com.dishanhai.gt_shanhai.client.gui.chaos.ChaosWorkbenchScreen;
 import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltipInput;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTierBlock;
@@ -65,7 +66,6 @@ import static com.dishanhai.gt_shanhai.client.gui.starlifter.StarLifterDossierAr
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
 public final class StarLifterTooltip {
     private static final StarLifterTooltip TOOLTIP = new StarLifterTooltip();
-    private static final StarLifterTooltipProfile[] PROFILES = StarLifterTooltipProfile.values();
     private static final int MARGIN = 5, LIGHT = 0xF000F0, CACHE_SIZE = 108;
     private static final int VIEW_MIN_WIDTH = 72, VIEW_MIN_HEIGHT = 104;
     private static final long EXIT_MS = 105, FOLD_MS = 145, SWAP_MS = 175, WARM_MS = 850;
@@ -93,6 +93,7 @@ public final class StarLifterTooltip {
     private final Layer[] layers = {new Layer(), new Layer(), new Layer(), new Layer()};
     private final int[] pages = new int[3];
     private final LinkedHashMap<LayoutKey, StarLifterDossier> layouts = new LinkedHashMap<>(CACHE_SIZE, .75f, true);
+    private final LayoutWarmup warmup = new LayoutWarmup();
     private Layer active;
     private StarLifterDossier dossier;
     private State lifecycle = State.HIDDEN;
@@ -102,7 +103,7 @@ public final class StarLifterTooltip {
     private List<Rect> exclusions = List.of();
     private Rect anchor, hoveredBounds;
     private int x, y, hoverX, hoverY, viewWidth, viewHeight, mode, direction, quality;
-    private int bootDuration, lastDisplayWidth, lastDisplayHeight, warmIndex, startAccent, targetAccent;
+    private int bootDuration, startAccent, targetAccent;
     private long epoch, lastSeen, changedAt, pressedAt, accentChangedAt;
     private long frame, lastTooltipFrame;
     private int pressedIcon;
@@ -342,7 +343,7 @@ public final class StarLifterTooltip {
             event.registerReloadListener(TOOLTIP.art::trackedReload);
             event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager -> {
                 TOOLTIP.layouts.clear();
-                TOOLTIP.warmIndex = 0;
+                TOOLTIP.warmup.reset();
                 TOOLTIP.dossier = null;
                 TOOLTIP.wrappedFooterSource = List.of();
                 TOOLTIP.wrappedFooter = List.of();
@@ -384,17 +385,33 @@ public final class StarLifterTooltip {
         }
     }
 
+    /** Only speculative layout uses this cursor. A hovered item always goes through show(). */
+    static final class LayoutWarmup {
+        private static final StarLifterTooltipProfile[] PROFILES = StarLifterTooltipProfile.values();
+        private int width, height, index;
+
+        void reset() {
+            index = 0;
+        }
+
+        StarLifterTooltipProfile next(Class<? extends Screen> screen, int width, int height) {
+            // A Chaos resize must not consume or rewind the inventory's warmup budget.
+            if (screen == ChaosWorkbenchScreen.class || width < VIEW_MIN_WIDTH || height < VIEW_MIN_HEIGHT) return null;
+            if (this.width != width || this.height != height) {
+                this.width = width;
+                this.height = height;
+                reset();
+            }
+            return index < PROFILES.length ? PROFILES[index++] : null;
+        }
+    }
+
     private void warmOneLayout() {
         var mc = Minecraft.getInstance();
         var screen = mc.screen;
-        if (!art.ready() || screen == null || screen.width < VIEW_MIN_WIDTH || screen.height < VIEW_MIN_HEIGHT) return;
-        if (screen.width != lastDisplayWidth || screen.height != lastDisplayHeight) {
-            lastDisplayWidth = screen.width;
-            lastDisplayHeight = screen.height;
-            warmIndex = 0;
-        }
-        if (warmIndex >= PROFILES.length) return;
-        var profile = PROFILES[warmIndex++];
+        if (screen == null || !art.ready()) return;
+        var profile = warmup.next(screen.getClass(), screen.width, screen.height);
+        if (profile == null) return;
         String source = DShanhaiAttributionAPI.isEnabled() ? DShanhaiAttributionAPI.resolveMode(profile.item.toString()) : null;
         int attribution = "added".equals(source) ? 1 : "modified".equals(source) ? 2 : 0;
         layout(mc.font, layoutWidth(screen.width, profile), layoutHeight(screen.height),
