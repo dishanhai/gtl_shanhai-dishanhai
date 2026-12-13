@@ -113,7 +113,8 @@ public final class HubMachineHelper {
 
 
     public static void stripConsumerCosts(GTRecipe recipe) {
-        recipe.inputs.remove(EURecipeCapability.CAP);
+        // The recipe codec can restore omitted capability maps as immutable Map.of().
+        if (recipe.inputs.containsKey(EURecipeCapability.CAP)) recipe.inputs.remove(EURecipeCapability.CAP);
         // 部分机器用负 EU/t 表示发电，保留生成量。
         var tickEU = recipe.tickInputs.get(EURecipeCapability.CAP);
         if (tickEU != null) {
@@ -121,7 +122,7 @@ public final class HubMachineHelper {
             if (generated.isEmpty()) recipe.tickInputs.remove(EURecipeCapability.CAP);
             else if (generated.size() != tickEU.size()) recipe.tickInputs.put(EURecipeCapability.CAP, generated);
         }
-        recipe.tickInputs.remove(CWURecipeCapability.CAP);
+        if (recipe.tickInputs.containsKey(CWURecipeCapability.CAP)) recipe.tickInputs.remove(CWURecipeCapability.CAP);
     }
 
     /**

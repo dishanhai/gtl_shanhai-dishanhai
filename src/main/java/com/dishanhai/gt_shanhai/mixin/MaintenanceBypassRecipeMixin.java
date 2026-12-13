@@ -6,6 +6,7 @@ import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 
+import com.dishanhai.gt_shanhai.common.machine.thread.NativeRecipeThreadRuntime;
 import com.dishanhai.gt_shanhai.common.util.HubMachineHelper;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
 
@@ -65,15 +66,18 @@ public class MaintenanceBypassRecipeMixin {
             if (hatch == null) return;
 
             float multiplier = hatch.getDurationMultiplier();
-            if (multiplier != 1.0f) recipe.duration = Math.max(1, (int) (recipe.duration * multiplier));
+            double totalMul = HubMachineHelper.outputMultiplier(hatch, HubMachineHelper.outputThreads(controller, hatch));
+            // beforeWorking can refuse setup even though a custom builder already paid for this batch.
+            boolean scale = (multiplier != 1.0f || totalMul > 1.0)
+                    && NativeRecipeThreadRuntime.claimPaidHubScaling(machine, recipe);
+            if (scale && multiplier != 1.0f) recipe.duration = Math.max(1, (int) (recipe.duration * multiplier));
             if (hatch.isVoltageBypassEnabled()) HubMachineHelper.stripConsumerCosts(recipe);
 
-            double totalMul = HubMachineHelper.outputMultiplier(hatch, HubMachineHelper.outputThreads(controller, hatch));
-            if (totalMul > 1.0) {
+            if (scale && totalMul > 1.0) {
                 var modifier = ContentModifier.multiplier(totalMul);
                 GTRecipe multiplied = recipe.copy(modifier, false);
-                recipe.outputs.putAll(multiplied.outputs);
-                recipe.tickOutputs.putAll(multiplied.tickOutputs);
+                if (!multiplied.outputs.isEmpty()) recipe.outputs.putAll(multiplied.outputs);
+                if (!multiplied.tickOutputs.isEmpty()) recipe.tickOutputs.putAll(multiplied.tickOutputs);
                 gtShanhai$multiplyGeneratedEU(recipe, modifier);
             }
         } catch (Exception ignored) {}

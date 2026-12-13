@@ -331,6 +331,94 @@ class NativeRecipeThreadRuntimeTest {
         assertTrue(p.sawFinishInputRejection);
     }
 
+    @Test void rejectedPaidSetupDoesNotScaleAgainAfterRepeatAndReload() throws Exception {
+        Probe p = probe();
+        p.scaleHubSetup = p.refuseSetup = true;
+        p.queue("paid", 20);
+        p.runtime.tickAt(0);
+        p.runtime.tickAt(1);
+        assertEquals(1, p.inputs);
+        assertEquals(2, p.setupCalls);
+        assertEquals(1, p.hubScales);
+        assertPaidShape(p, 40, 3);
+
+        CompoundTag saved = new CompoundTag(); p.runtime.save(saved);
+        Probe restored = probe();
+        restored.scaleHubSetup = restored.refuseSetup = true;
+        restored.runtime.load(saved);
+        restored.runtime.tickAt(2);
+        assertPaidShape(restored, 40, 3);
+        restored.refuseSetup = false;
+        restored.checkInputGates = true;
+        restored.runtime.tickAt(3);
+        assertTrue(restored.sawPaidReplay);
+        assertEquals(40, restored.getDuration());
+        assertPaidShape(restored, 40, 3);
+        assertEquals(0, restored.hubScales);
+        assertEquals(0, restored.inputs);
+        for (int t = 4; t <= 42; t++) restored.runtime.tickAt(t);
+        assertEquals(List.of("paid"), restored.finished);
+
+        restored.checkInputGates = false;
+        restored.queue("next", 20);
+        restored.runtime.onThreadInputsChanged();
+        restored.runtime.tickAt(43);
+        assertEquals(1, restored.inputs);
+        assertEquals(1, restored.hubScales);
+        assertPaidShape(restored, 40, 3);
+    }
+
+    @Test void pendingOutputWithoutPreviousSetupStillReceivesScalingOnFirstSetup() throws Exception {
+        Probe p = probe();
+        p.scaleHubSetup = true;
+        p.outputAvailable = false;
+        p.queue("blocked", 20);
+        p.runtime.tickAt(0);
+        assertEquals(1, p.inputs);
+        assertEquals(0, p.setupCalls);
+        assertPaidShape(p, 20, 2);
+        CompoundTag saved = new CompoundTag(); p.runtime.save(saved);
+        // No scaling bit is written for an unmodified pending entry, so older entries of this shape stay readable.
+        assertFalse(saved.getList("sh_native_recipe_threads", Tag.TAG_COMPOUND)
+                .getCompound(0).contains("hubScaled"));
+        Probe restored = probe(); restored.scaleHubSetup = true; restored.runtime.load(saved);
+        restored.runtime.tickAt(1);
+        assertEquals(1, restored.hubScales);
+        assertEquals(0, restored.inputs);
+        assertPaidShape(restored, 40, 3);
+        assertEquals(40, restored.getDuration());
+    }
+
+    @Test void standardNonPrepaidRecipeStillReceivesScalingOnEachNewSetup() throws Exception {
+        Probe p = probe(); p.payInLookup = false; p.scaleHubSetup = true;
+        p.queue("standard", 1);
+        p.runtime.tickAt(0);
+        assertEquals(1, p.inputs);
+        assertPaidShape(p, 2, 3);
+        p.runtime.tickAt(1); p.runtime.tickAt(2);
+        p.queue("next_standard", 1);
+        p.runtime.onThreadInputsChanged();
+        p.runtime.tickAt(3);
+        assertEquals(2, p.inputs);
+        assertEquals(2, p.hubScales);
+        assertPaidShape(p, 2, 3);
+    }
+
+    @Test void strippingConsumerCostsIgnoresOmittedImmutableCapabilityMaps() {
+        // GTRecipeSerializer uses Map.of() for omitted capability maps, as in a resumed paid recipe.
+        GTRecipe decoded = new GTRecipe(null, new ResourceLocation("gt_shanhai", "omitted_tick_costs"),
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                List.of(), List.of(), new CompoundTag(), 20, false);
+        assertDoesNotThrow(() -> com.dishanhai.gt_shanhai.common.util.HubMachineHelper.stripConsumerCosts(decoded));
+    }
+
+    private static final String TEST_OUTPUT = "test_hub_setup_output";
+
+    private static void assertPaidShape(Probe probe, int duration, int output) {
+        assertEquals(duration, probe.getLastRecipe().duration);
+        assertEquals(output, probe.getLastRecipe().data.getInt(TEST_OUTPUT));
+    }
+
     private static class TestRuntime extends NativeRecipeThreadRuntime {
         long now, parallel = 64, threads = 4;
         boolean source = true, available = true;
@@ -348,11 +436,16 @@ class NativeRecipeThreadRuntimeTest {
                 @Override public Tag serializeNBT() {
                     CompoundTag tag = new CompoundTag();
                     tag.putString("id", getPayload().id.getPath()); tag.putInt("duration", getPayload().duration);
+                    tag.put("recipeData", getPayload().data.copy());
                     return tag;
                 }
                 @Override public void deserializeNBT(Tag value) {
                     CompoundTag tag = (CompoundTag) value;
-                    try { setPayload(recipe(tag.getString("id"), tag.getInt("duration"))); }
+                    try {
+                        GTRecipe restored = recipe(tag.getString("id"), tag.getInt("duration"));
+                        restored.data = tag.getCompound("recipeData").copy();
+                        setPayload(restored);
+                    }
                     catch (Exception error) { throw new AssertionError(error); }
                 }
             };
@@ -372,7 +465,8 @@ class NativeRecipeThreadRuntimeTest {
         boolean checkInputGates, sawPaidReplay, sawFinishInputRejection;
         boolean usePriority;
         String blockedRecipe;
-        int inputs, setupCalls, blockedRenewals, machineWorkingCalls;
+        boolean scaleHubSetup;
+        int inputs, setupCalls, blockedRenewals, machineWorkingCalls, hubScales;
         Probe() { super(null); }
         @Override public NativeRecipeThreadRuntime shanhai$recipeThreads() { return runtime; }
         @Override public void findAndHandleRecipe() {
@@ -392,6 +486,11 @@ class NativeRecipeThreadRuntimeTest {
         @Override public void setupRecipe(GTRecipe recipe) {
             if (runtime.isFinishing()) { blockedRenewals++; return; }
             setupCalls++;
+            if (scaleHubSetup && NativeRecipeThreadRuntime.claimPaidHubScaling(machine, recipe)) {
+                hubScales++;
+                recipe.duration *= 2;
+                recipe.data.putInt(TEST_OUTPUT, recipe.data.getInt(TEST_OUTPUT) * 3 / 2);
+            }
             if (checkInputGates) {
                 assertEquals(Boolean.TRUE, NativeRecipeThreadRuntime.inputDecision(machine, recipe));
                 sawPaidReplay = true;
@@ -443,7 +542,11 @@ class NativeRecipeThreadRuntimeTest {
         @Override public Component shanhai$threadWaitingReason() { return (Component) UNSAFE.getObject(this, REASON); }
         @Override public void shanhai$threadWaitingReason(Component value) { UNSAFE.putObject(this, REASON, value); }
         CompoundTag getRecipeThreadRows() { return runtime.getRecipeThreadDisplay(0, 8); }
-        void queue(String name, int ticks) throws Exception { pending.add(recipe(name, ticks)); }
+        void queue(String name, int ticks) throws Exception {
+            GTRecipe candidate = recipe(name, ticks);
+            if (scaleHubSetup) candidate.data.putInt(TEST_OUTPUT, 2);
+            pending.add(candidate);
+        }
     }
 
     private static Probe probe() throws Exception {
