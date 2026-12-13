@@ -134,7 +134,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun invalidateInput() { capture.invalidate(); presentedKeys.clear(); dragButton=-1 }
     private fun syncInputScope() {
         val scope=listOf<Any>(page,full,commands.armed(),showTools,details[page.ordinal],corePlan,map,
-            chapter,width,height)
+            chapter,width,height,menu,toolOffset)
         if(scope!=inputScope) { inputScope=scope; invalidateInput() }
     }
 
@@ -166,10 +166,11 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val presentedKeys=mutableMapOf<String,WorkbenchArea>()
     private var presentedEpoch=-1L
     private var outgoingModalBox:WorkbenchArea?=null
+    private var paintedPopup: WorkbenchArea? = null
     private var confirmBox: WorkbenchArea? = null
     private var toolsBox: WorkbenchArea? = null
     private var viewport = WorkbenchArea(0,0,0,0)
-    private var ledgerStrip: WorkbenchArea? = null
+    private var overviewLayout: ChaosShellLayout.Overview? = null
     private var drawnReceipt: String? = null
     private var commandDock: WorkbenchArea? = null
     private var toolDock: WorkbenchArea? = null
@@ -185,6 +186,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val scenePanels = ArrayList<WorkbenchArea>(3)
     private var navOffset = 0
     private var navigation = emptyList<NavSection>()
+    private var rail = ChaosShellLayout.rail(layout.navigation, Page.entries.size, layout.labels)
     private val hoverMotion = mutableMapOf<String, ChaosInteractionMotion.Hover>()
     private var pressedKey: String? = null
     private var pressAt = -1L
@@ -202,11 +204,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private var partShown = emptyList<Part>()
     private var partTargets = emptyList<Pair<Part,WorkbenchArea>>()
     private var scrollMax = 0
+    private var pageStep = 1
     private var detailOffset = 0
     private var detailMax = 0
+    private var detailStep = 1
     private var dragButton = -1
     private var dragMotion = 0.0
-    private var lastRefresh = Long.MIN_VALUE/2
+    private val refresh = ChaosRefresh()
     private var cadence = 20
     private var commandState = ""
     private var tooltip: Component? = null
@@ -216,7 +220,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private val modelPage get() = page == Page.OVERVIEW || page == Page.ORBIT && !map && !corePlan
     private val preview get() = OrbitalClientConfig.quality() != OrbitalClientConfig.Quality.OFF
     private fun reading() = ChaosWorkbenchReadings(live, Util.getMillis())
-    private val commandReceipt get() = commands.receiptKey().takeUnless { it == "ack." }
+    private val commandReceipt get() = commands.displayedReceipt()?.key()
+    private val commandNotice get() = commandReceipt ?: if (commands.outcome.isNotEmpty()) "shell.unsent" else null
     private fun observationView(now: Long = Util.getMillis()) =
         if (page == Page.UNIVERSE && preview) scene.currentObservation(live, now) else null
 
@@ -229,11 +234,16 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun shape(inspecting: Boolean=details[page.ordinal]): StellarWorkbenchLayout {
         val navWidth = if (width >= 560)
-            Page.entries.maxOf { letters.width(font,it.title,10,Role.BODY) } + 32 else 104
+            Page.entries.maxOf { letters.width(font,it.title,11,Role.BODY) } + 46 else 104
         val geometry = ChaosShellLayout.solve(width,height,inspecting,full,navWidth,archive=page==Page.ARCHIVE)
         val pane=geometry.inspector ?: return geometry
-        val whole=geometry.navigation.let { n -> WorkbenchArea(geometry.workspace.x,n.y,
-            geometry.dock.right-geometry.workspace.x,n.height) }
+        val whole = geometry.workspace.copy(width = geometry.dock.right - geometry.workspace.x)
+        if (page == Page.OVERVIEW) {
+            val overview = ChaosShellLayout.overview(whole)
+            return geometry.copy(workspace = overview.scene,
+                inspector = ChaosShellLayout.avoid(overview.inspector, native),
+                inspectorDrawer = !overview.sideBySide)
+        }
         val protected=if(page==Page.UNIVERSE || modelPage) protectedProjection() else null
         val chosen=if(protected!=null && pane.overlaps(protected)) {
             val left=pane.copy(x=whole.x)
@@ -243,42 +253,31 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         return geometry.copy(inspector=safe,inspectorDrawer=geometry.inspectorDrawer || chosen!=pane)
     }
 
-    private fun ledgerHeight(normal: Boolean) = if (normal) 65 else 61
-
     private data class NavSection(val label: String, val first: Int, val count: Int, val box: WorkbenchArea)
     private val navigationRanges = listOf(0..1, 2..5, 6..7)
     private val navigationLabels = listOf("operation", "engineering", "service")
-    private val navStep get() = if (layout.labels) 24 else 21
-    private val navHeading get() = if (layout.labels) 14 else 10
-    private val navGap get() = if (layout.labels) 6 else 4
-
-    private fun navigationRows(): Int {
-        val nav = layout.navigation
-        if (full || nav.width < 20 || nav.height < navStep + navHeading + 6) return 0
-        return ((nav.height - 6 - 3 * navHeading - 2 * navGap) / navStep).coerceIn(1, Page.entries.size)
-    }
 
     private fun sections(count: Int): List<NavSection> = buildList {
         val nav = layout.navigation
-        var top = nav.y + 3
+        var top = nav.y + rail.padding
         for ((i, range) in navigationRanges.withIndex()) {
             val first = maxOf(navOffset, range.first)
             val last = minOf(navOffset + count - 1, range.last)
             if (last < first) continue
             val n = last - first + 1
-            val extent = navHeading + n * navStep
+            val extent = rail.heading + n * rail.step
             add(NavSection(navigationLabels[i], first, n, WorkbenchArea(nav.x, top, nav.width, extent)))
-            top += extent + navGap
+            top += extent + rail.gap
         }
     }
 
     private fun navigationArea(): WorkbenchArea {
         val nav = layout.navigation
-        return nav.copy(height = navigation.lastOrNull()?.let { it.box.bottom - nav.y + 3 } ?: 0)
+        return nav.copy(height = navigation.lastOrNull()?.let { it.box.bottom - nav.y + rail.padding } ?: 0)
     }
 
     private fun showNavigation(index: Int) {
-        val rows = navigationRows()
+        val rows = rail.rows
         if (rows == 0) return
         navOffset = navOffset.coerceIn((index-rows+1).coerceAtLeast(0), index)
             .coerceIn(0, Page.entries.size-rows)
@@ -460,10 +459,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         updateCommand(now)
         // Alert only on confirmed entry to a real fault. A stale or disconnected sample cannot re-arm it.
         if(alertEdge.observe(live.operatorEvidence(now),live.valid(now))) StarLifterTerminalSounds.REJECT.play()
-        if (live.connected && now - lastRefresh >= cadence * 50L) {
-            lastRefresh = now
-            request(Action.REFRESH)
-        }
+        if (live.connected && refresh.due(now, cadence)) request(Action.REFRESH)
         val next = buttonsState(now)
         if (next != commandState) rebuild()
     }
@@ -473,7 +469,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val canPin = page == Page.ARCHIVE && chapter == chapters-1 && trial.canCapture(live,now)
         val certification=if(page==Page.ARCHIVE && chapter==4+ChaosFieldManual.RESEARCH)
             ChaosEngineeringResearch.proof(live.data,r.controllerCurrent) else null
-        return "$certification/$canPin/${r.canInspect}/${r.fault}/$copiedFault/${allowed(now)}/${live.data.getBoolean("enabled")}/${commands.armed()}/${commands.receiptKey()}/$preview/${observationView(now) != null}"
+        return "$certification/$canPin/${r.condition}/${r.fault}/$copiedFault/${allowed(now)}/${live.data.getBoolean("enabled")}/${commands.armed()}/${commands.receiptKey()}/$preview/${observationView(now) != null}/${refresh.queued}"
     }
 
     private fun accepted(p: OrbitalTerminalPacket) {
@@ -501,7 +497,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         // Mouse activation is bound to down + up below. Key activation uses the same single feedback event.
         override fun playDownSound(manager: net.minecraft.client.sounds.SoundManager) {}
         override fun onPress() {
-            if(commands.armed() && !modalKey)return
+            if(!active || commands.armed() && !modalKey)return
             if (!id.startsWith("page.") && id!="full" && !transition.settled() && confirmBox == null) return
             if (!reduced) {
                 pressedKey = id
@@ -519,7 +515,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             invoke()
         }
         val modalKey get()=id=="cancel" || id=="submit"
-        fun inBox(outer:WorkbenchArea)=box.x>=outer.x && box.y>=outer.y && box.right<=outer.right && box.bottom<=outer.bottom
+        val shortcut = if (id.startsWith("page.")) Page.entries.firstOrNull { id=="page.${it.id}" }
+            ?.let { Component.literal((it.ordinal+1).toString()) } else null
         fun paint(g:GuiGraphics,mx:Int,my:Int,dt:Float) {
             if(interactivePaint && active && layerAlpha>.15f)presentedKeys[id]=box.copy(y=box.y+paintedOffset)
             // Never schedule vanilla tooltips for a ghost or a control covered by a live modal.
@@ -529,14 +526,22 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         override fun updateWidgetNarration(n: NarrationElementOutput) = defaultButtonNarrationText(n)
         override fun renderWidget(g: GuiGraphics, mx: Int, my: Int, dt: Float) {
             val mouse = interactivePaint && isHovered && active
-            val focused = interactivePaint && isFocused && client.lastInputType.isKeyboard
+            val focused = interactivePaint && isFocused && (modalKey || client.lastInputType.isKeyboard)
             val hover = hoverMotion.getOrPut(id) { ChaosInteractionMotion.Hover() }
                 .level(if (mouse) 1f else 0f, frameTime, reduced || !active)
-            val press = if (active && pressedKey == id && !reduced)
-                ChaosInteractionMotion.press(frameTime, pressAt) else 0f
+            val press = when {
+                mouse && capture.owns(GLFW_MOUSE_BUTTON_LEFT, "key:$id") -> 1f
+                active && pressedKey == id && !reduced -> ChaosInteractionMotion.press(frameTime, pressAt)
+                else -> 0f
+            }
             val paint = if (!primary) null else if (commands.pending() && id == "machine")
                 TerminalActionStyle.PENDING else TerminalActionStyle.action(active, id == "submit", false, false)
-            val ink = paint?.ink ?: if (!active) MUTED else if (mouse || selected || focused) INK else LIGHT
+            val ink = paint?.ink ?: when {
+                !active -> MUTED
+                selected -> FOCUS
+                mouse || focused -> INK
+                else -> LIGHT
+            }
             if (paint != null) {
                 // Keep the semantic armed/pending/disabled colors and the keyboard ring distinct.
                 val face = if (paint == TerminalActionStyle.READY) ChaosInteractionMotion.tint(
@@ -549,14 +554,14 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     box.x.toFloat(), box.y.toFloat(), box.width.toFloat(), box.height.toFloat(), 4f, 1f, layerInk(edge), layerInk(face))
             } else if (hover > 0f || selected || focused || press > 0f) {
                 // Tint the existing glass insert; keep the widget's rectangle and glyph fixed.
-                val alpha = (if (selected) 41 else if (focused) 24 else 0) + (hover*30f).toInt()
+                val alpha = (if (selected) 50 else if (focused) 24 else 0) + (hover*30f).toInt() + (press*32f).toInt()
                 com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners.draw(g,
                     box.x.toFloat(), box.y.toFloat(), box.width.toFloat(), box.height.toFloat(), 4f, 0f, 0,
-                    layerInk((alpha shl 24) or 0xcdd6e5))
+                    layerInk((alpha shl 24) or (if (selected) 0x489fe0 else 0xcdd6e5)))
                 if (selected) {
                     val track = box.height-6
                     val top = box.y + (box.height-track)/2
-                    g.fill(box.x+2, top, box.x+3, top+track, FOCUS)
+                    g.fill(box.x+1, top, box.x+3, top+track, layerInk(FOCUS))
                 }
             }
             if (press > 0f) {
@@ -564,20 +569,24 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 val rgb = if (paint == TerminalActionStyle.READY || paint == TerminalActionStyle.ARMED) 0x48566b else 0xe2e5ec
                 g.fill(box.x+4, box.bottom-3, box.right-4, box.bottom-1, layerInk((alpha shl 24) or rgb))
             }
-            val icon = minOf(12, box.height - 4, box.width - 4)
-            val labelWidth = box.width - icon - 12
+            val icon = minOf(if (shortcut != null && box.width >= 32) 14 else 12, box.height - 4, box.width - 4)
+            val numberRoom = if (shortcut != null && box.width >= 32) 13 else 0
+            val labelWidth = box.width - icon - 12 - numberRoom
             val showText = captions && labelWidth > 10
-            glyph(g, this.glyph, if (showText) box.x + 5 else box.x + (box.width - icon)/2,
+            glyph(g, this.glyph, if (showText) box.x + 6 else box.x + (box.width - icon-numberRoom)/2,
                 box.y + (box.height-icon)/2, icon, ink)
+            if (shortcut != null && numberRoom > 0)
+                text(g,shortcut,box.right-12,box.y+(box.height-9)/2,9,if (selected) FOCUS else MUTED,Role.LABEL,9)
             if(showText) {
                 val label=shortLabel ?: message
-                val left=box.x+icon+9
+                val left=box.x+icon+10
+                val size = if (shortcut != null || primary) 11 else 10
                 val wrap=if(primary && box.height>=24 && letters.width(font,label,10,Role.ACTION)>labelWidth)
                     letters.wrap(font,label,labelWidth) else emptyList()
                 if(wrap.size==2) wrap.forEachIndexed { i,row ->
                     letters.row(g,font,row,left,box.y+(box.height-22)/2+i*11,layerInk(ink))
-                } else text(g,label,left,box.y+(box.height-10)/2,labelWidth,ink,
-                    if(primary) Role.ACTION else Role.BODY,10)
+                } else text(g,label,left,box.y+(box.height-size)/2,labelWidth,ink,
+                    if(primary) Role.ACTION else Role.BODY,size)
             }
             if (focused && layerAlpha>.85f) TerminalActionStyle.focus(g, box.x, box.y, box.width, box.height, 4f)
         }
@@ -590,11 +599,14 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val widget = Key(id, box, label, icon, primary, selected, captions, shortLabel, run)
         widget.active = active
         val hint=when {
-            id.startsWith("page.") -> Component.empty().append(label).append("  [${Page.entries.indexOfFirst { "page.${it.id}"==id }+1}]")
+            widget.shortcut != null -> Component.empty().append(label).append("  [").append(widget.shortcut).append("]")
             !active && id=="machine" -> chaosText(if(commands.pending()) "control.waiting" else "spatial.conditionsAction")
             else -> label
         }
-        widget.setTooltip(Tooltip.create(letters.selectedFace(hint,Role.BODY)))
+        // Do not cover the next menu row with an exact duplicate of a fully visible label.
+        if (widget.shortcut != null || !active || !captions || shortLabel != null ||
+            letters.width(font,label,if (primary) 11 else 10,if (primary) Role.ACTION else Role.BODY) > box.width-24)
+            widget.setTooltip(Tooltip.create(letters.selectedFace(hint,Role.BODY)))
         keys[id] = addRenderableWidget(widget)
     }
 
@@ -606,7 +618,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val previous = layout
         if (measured == null) native = StellarWorkbenchFoundation.notice(width, client)
         layout = measured ?: shape()
+        rail = ChaosShellLayout.rail(layout.navigation, Page.entries.size, layout.labels)
         archiveRaster=if(layout.inspector==null) layout.workspace else shape(false).workspace
+        overviewLayout = if (page == Page.OVERVIEW) ChaosShellLayout.overview(archiveRaster) else null
         // A Toast or an inspector may change independent UI bounds while the same optical scene survives.
         if (layout.workspace != previous.workspace && !modelPage && page!=Page.UNIVERSE) scene.hideObservation()
         if (layout.navigation != previous.navigation) showNavigation(page.ordinal)
@@ -619,20 +633,23 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         toolHeaders=emptyList(); toolScroll=null; overflowActions=emptyList()
         if(commands.armed()) showTools=false
         toolbar() // Primary precedes page controls in the accessible registration order.
-        val count = navigationRows()
+        val count = rail.rows
         navOffset = navOffset.coerceIn(0, Page.entries.size-count)
         navigation = sections(count)
         for (section in navigation) {
             val area = section.box
             repeat(section.count) { i ->
                 val target = Page.entries[section.first+i]
-                val tab = WorkbenchArea(area.x+2, area.y+navHeading+i*navStep, area.width-4, navStep-1)
+                val tab = WorkbenchArea(area.x+1, area.y+rail.heading+i*rail.step, area.width-2, rail.step)
                 key("page.${target.id}", tab, target.title, target.glyph,
                     selected = page == target, captions = layout.labels) { navigate(target) }
             }
         }
         if(page==Page.ARCHIVE && !showTools) archiveKeys()
-        if (showTools && !commands.armed()) toolRows(restoreId)
+        if (showTools && !commands.armed()) {
+            toolRows(restoreId)
+            if (toolsBox == null) showTools = false
+        }
         if (commands.armed()) {
             val w = minOf(292, width - 18)
             val y = (height - 103) / 2
@@ -650,7 +667,17 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     private fun restoreFocus() {
-        val target = keys[restoreId]?.takeIf { it.active && (!commands.armed() || it.modalKey) }
+        if (showTools && toolsBox != null) {
+            val items = keys.values.filter { it.id.startsWith("tool.") && it.active }
+            val target = items.firstOrNull { it.id == restoreId } ?: items.firstOrNull { it.selected } ?: items.firstOrNull()
+            if (target != null) { setFocused(target); return }
+        }
+        // A pending request may briefly disable its own button. Keep its focus through the
+        // next snapshot, but never steal focus back from someone who has already tabbed away.
+        val target = keys[restoreId]?.takeIf {
+            val waiting = it.id == "refresh" && refresh.queued || it.id == "machine" && commands.pending()
+            (it.active || waiting) && (!commands.armed() || it.modalKey)
+        }
             ?: keys[if (commands.armed()) "cancel" else "page.${page.id}"]?.takeIf { it.active }
             ?: keys.values.firstOrNull { it.active }
         target?.let(::setFocused)
@@ -669,16 +696,30 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val now = Util.getMillis()
         val reading = ChaosWorkbenchReadings(live, now)
         val observing = observationView(now) != null
-        val machine = item("machine", if (commands.pending()) "control.waiting" else
-            if (live.data.getBoolean("enabled")) "stop" else "start",
-            if (live.data.getBoolean("enabled")) "pause" else "play", allowed(now) && !commands.pending(), ::commandButton)
+        val permitted = allowed(now)
+        val machine = item("machine", when {
+            commands.pending() -> "control.waiting"
+            !permitted -> "offline"
+            live.data.getBoolean("enabled") -> "stop"
+            else -> "start"
+        }, if (live.data.getBoolean("enabled")) "pause" else "play", permitted && !commands.pending(), ::commandButton)
         val diagnostics = item("conditions", "spatial.conditionsAction", "diagnostic") { navigate(Page.DIAGNOSTICS) }
+        val manual = archiveItem("manual","ops.handbook","archive",4)
+        val reload = item("refresh",if (refresh.queued) "shell.refreshQueued" else "refresh","reset",!refresh.queued) {
+            refresh.queue()
+            rebuild("refresh")
+        }
         val observe = item("observe", "workbench.observe", "star") { navigate(Page.UNIVERSE) }
         val locate = if(page==Page.DIAGNOSTICS) faultPart(reading)?.let { p ->
             item("locate","r7.locate","locate") { focusFault(p) }
         } else null
+        val followUp = if (page != Page.DIAGNOSTICS) null else when (reading.condition) {
+            "disabled", "partial", "none" -> Page.SCHEDULE
+            "supply" -> Page.RESOURCES
+            else -> null
+        }?.let { target -> item(target.id, "page.${target.id}", target.glyph) { navigate(target) } }
         val main = when (page) {
-            Page.OVERVIEW -> if (reading.canInspect || !allowed(now) && !commands.pending()) diagnostics else machine
+            Page.OVERVIEW -> if (reading.canInspect || !permitted && !commands.pending()) diagnostics else machine
             Page.UNIVERSE -> item("full", if (full) "restore" else "fullscreen",
                 if (full) "close" else "fullscreen", full || observing, ::toggleFull)
             Page.ORBIT -> when {
@@ -692,16 +733,19 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             Page.CLUSTER -> filterItem()
             Page.RESOURCES -> diagnostics
             Page.SCHEDULE -> machine
-            Page.DIAGNOSTICS -> locate ?: if (live.connected && !live.gap)
-                item("refresh", "refresh", "reset") { request(Action.REFRESH) }
-                else item("closeOffline","workbench.close","close",run=::onClose)
+            Page.DIAGNOSTICS -> when {
+                !live.connected || live.gap -> item("closeOffline","workbench.close","close",run=::onClose)
+                locate != null -> locate
+                followUp != null && reading.condition != "none" -> followUp
+                else -> reload
+            }
             Page.ARCHIVE -> if (chapter == chapters-1)
                 item("trial","manual.pin","archive",trial.canCapture(live,now),::pinWindow)
                 else item("chapter","workbench.next","archive") { openChapter(chapter+1) }
         }
         val extras = when (page) {
-            Page.OVERVIEW -> listOf(item("structure", "structure.open", "ring", run=::enterStructure)) +
-                if (reading.canInspect) listOf(machine, observe) else listOf(observe, diagnostics)
+            Page.OVERVIEW -> listOf(item("structure", "structure.open", "ring", run=::enterStructure), manual) +
+                if (main.id == diagnostics.id) listOf(machine, observe) else listOf(observe, diagnostics)
             Page.UNIVERSE -> listOf(item("lock","lockCore","locked",observing) {
                 observationView()?.let { it.lock(-1); scene.invalidate() }
             })
@@ -715,7 +759,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             Page.ARCHIVE -> listOfNotNull(archiveCaller?.let { link ->
                 Item("archiveBack",chaosText("shell.backPage",link.page.title),"archive",true,::returnFromArchive)
             }) + if (archiveIndexArea()==null) listOf(item("chapterIndex","shell.chapterIndex","archive") {
-                menu=Menu.CHAPTERS;showTools=true;toolOffset=0;rebuild("tools")
+                toggleMenu(Menu.CHAPTERS)
             }) else if (chapter == chapters-1) listOf(item("chapter","workbench.next","archive") { openChapter(0) })
                 else listOf(item("manual","ops.handbook","archive") { openChapter(4) })
             Page.SCHEDULE -> listOf(archiveItem("trialPage","ops.compare","archive",chapters-1),
@@ -728,8 +772,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                         rebuild("copyFault")
                     })
                 }
-                if(locate!=null && live.connected && !live.gap)
-                    add(item("refresh","refresh","reset") { request(Action.REFRESH) })
+                if (main !== reload && live.connected && !live.gap) add(reload)
+                if (followUp != null && main !== followUp) add(followUp)
+                add(archiveItem("manual","ops.handbook","archive",7))
             }
             else -> emptyList()
         }
@@ -748,14 +793,31 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
         overflowActions=secondary.filterNot { it in visible }
         val more=item("tools",if(showTools) "r6.closeTools" else "r6.tools","render") {
-            showTools=!showTools || menu!=Menu.TOOLS; menu=Menu.TOOLS; toolOffset=0; rebuild("tools")
+            toggleMenu(Menu.TOOLS)
         }
         panelDock(listOf(main) + visible + listOfNotNull(more.takeIf { needMore && count>0 }),layout.dock)
     }
 
-    private fun filterItem() = item("filter", "filter", "distinct_io") {
-        showTools=!showTools || menu!=Menu.FILTERS; menu=Menu.FILTERS; toolOffset=0; rebuild("filter")
+    private fun menuAnchor(): String = when (menu) {
+        Menu.FILTERS -> "filter"
+        Menu.CHAPTERS -> "chapterIndex"
+        Menu.TOOLS -> "tools"
+    }.takeIf { it in keys } ?: "tools"
+
+    private fun toggleMenu(target: Menu) {
+        showTools = !showTools || menu != target
+        menu = target
+        toolOffset = 0
+        val anchor = menuAnchor()
+        val focus = if (!showTools) anchor else when (menu) {
+            Menu.FILTERS -> "tool.filter.${groups[group]}"
+            Menu.CHAPTERS -> "tool.index.$chapter"
+            Menu.TOOLS -> anchor
+        }
+        rebuild(focus)
     }
+
+    private fun filterItem() = item("filter", "filter", "distinct_io") { toggleMenu(Menu.FILTERS) }
         .copy(label=chaosText("filter",chaosText("group.${groups[group]}")))
 
     private fun panelDock(items: List<Item>, d: WorkbenchArea) {
@@ -763,12 +825,19 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val primary=items.first()
         val lead=d.copy(width=ChaosShellLayout.leadWidth(d,layout.labels).coerceAtLeast(24).coerceAtMost(d.width))
         commandDock=lead
-        key(primary.id,lead,primary.label,primary.glyph,primary=true,active=primary.active,run=primary.run)
+        val short = if (primary.id == "refresh" && !refresh.queued &&
+            letters.width(font,primary.label,11,Role.ACTION) > lead.width-24) chaosText("shell.refresh") else null
+        key(primary.id,lead,primary.label,primary.glyph,primary=true,active=primary.active,shortLabel=short,run=primary.run)
         val secondary=items.drop(1)
         if(secondary.isEmpty()) return
         val remaining=(d.right-lead.right-8).coerceAtLeast(0)
         val needed=secondary.map { (letters.width(font,it.label,10,Role.BODY)+26).coerceAtLeast(36) }
-        val widths=if(needed.sum()+4<=remaining) needed else List(secondary.size){24}
+        val widths=MutableList(secondary.size){24}
+        var free=remaining-widths.sum()
+        for (i in secondary.indices) {
+            val extra = needed[i]-24
+            if (free >= extra) { widths[i]=needed[i]; free-=extra }
+        }
         val bar=WorkbenchArea(d.right-widths.sum(),d.y,widths.sum(),d.height)
         toolDock=bar
         var x=bar.x
@@ -834,7 +903,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
         Page.ARCHIVE -> listOf(
             item("chapterIndex","shell.chapterIndex","archive") {
-                menu=Menu.CHAPTERS;showTools=true;toolOffset=0;rebuild("tools")
+                toggleMenu(Menu.CHAPTERS)
             },
             item("prev","workbench.previous","archive") { openChapter(chapter-1) },
             item("trialPage","ops.compare","clock") { openChapter(chapters-1) },
@@ -882,7 +951,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val actions=when(menu) {
             Menu.FILTERS -> groups.mapIndexed { i,g -> item("filter.$g","group.$g","distinct_io") { applyGroup(i) } }
             Menu.CHAPTERS -> (0 until chapters).map { i -> Item("index.$i",chapterTitle(i),"archive",run={ openChapter(i) }) }
-            Menu.TOOLS -> (overflowActions+tools()).distinctBy { it.id }
+            Menu.TOOLS -> (overflowActions+tools()).distinctBy { it.id }.filterNot { it.id in keys }
         }
         val work=if(full) layout.workspace.copy(height=(layout.dock.y-4).coerceAtLeast(0)) else layout.workspace
         if(actions.isEmpty() || work.width<40 || work.height<32) return
@@ -901,7 +970,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         toolsBox=box
         // In a one-row work area, page laterally; do not put pagination on top of the action.
         val oneRow=box.height<54
-        val rows=if(oneRow) grouped.filter { it.second!=null } else grouped
+        val rows=if(oneRow || grouped.size*22+8>box.height) grouped.filter { it.second!=null } else grouped
         val overflow=rows.size*22+8>box.height
         toolPageRows=if(oneRow) 1 else ((box.height-8-(if(overflow)24 else 0))/22).coerceAtLeast(1)
         toolCount=rows.size
@@ -916,7 +985,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 selected=(a.id=="index.$chapter" || a.id=="filter.${groups[this.group]}")) {
                 showTools=false
                 if(a.fromTools!=null) a.fromTools.invoke(toolOffset) else a.run()
-                if(!showTools && keys.containsKey("tool.${a.id}")) rebuild("tools")
+                if(!showTools && keys.containsKey("tool.${a.id}")) rebuild(menuAnchor())
             }
         }
         toolHeaders=headers
@@ -938,7 +1007,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun scrollTools(delta:Int) {
         val next=ChaosShellLayout.toolWindowOffset(toolOffset+delta,toolCount,toolPageRows)
-        if(next!=toolOffset){ toolOffset=next; rebuild("tools") }
+        if(next!=toolOffset){ toolOffset=next; rebuild(menuAnchor()) }
     }
 
     private val parts by lazy { OrbitalTerminalTopology.parts(rift) }
@@ -1023,7 +1092,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
         presentedKeys.clear()
         toolInk=0f; modalInk=0f
-        pointerX=mouseX; pointerY=mouseY; tooltip=null; scrollMax=0
+        pointerX=mouseX; pointerY=mouseY; tooltip=null; scrollMax=0; detailMax=0
         partList=WorkbenchArea(0,0,0,0)
         partTargets=emptyList()
         partShown=emptyList()
@@ -1042,16 +1111,11 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         // A panel is not a camera operation. Keep the physical projection and the raster unchanged.
         viewport = if (!full && layout.inspector!=null && (modelPage || page==Page.UNIVERSE))
             archiveRaster else layout.workspace
-        ledgerStrip = null
         val observation = page == Page.UNIVERSE
         if (observation) viewport=transition.observation.frame(viewport,transition.displayMillis,
             if(reduced) 0L else if(full) 300L else 240L)
         else transition.observation.reset()
-        if (page == Page.OVERVIEW && viewport.height >= 58) {
-            val h = minOf(ledgerHeight(viewport.width>=390),viewport.height-12)
-            ledgerStrip = WorkbenchArea(viewport.x, viewport.bottom-h, viewport.width, h)
-            viewport = viewport.copy(height = viewport.height-h-5)
-        }
+        overviewLayout?.let { viewport = it.scene }
         if (modelPage && preview) scene.structureView().showModules(when {
             page!=Page.ORBIT -> null
             isolate && selected!=null -> setOf(selected!!.module())
@@ -1091,7 +1155,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                         try { drawWorkbenchChrome(g,-1000,-1000,dt,now,r,!ceremonial) }
                         finally { layerAlpha=1f }
                         val work=layout.workspace
-                        val bottom=ledgerStrip?.y ?: layout.dock.y
+                        val bottom=overviewLayout?.takeUnless { it.sideBySide }?.readings?.y ?: layout.dock.y
                         val top=layout.header.bottom+2
                         val railRight=navigationArea().right
                         cover(g,WorkbenchArea(0,0,minOf(width,layout.header.right+1),top),layers.identity)
@@ -1132,20 +1196,20 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun drawWorkbenchChrome(g: GuiGraphics, mouseX: Int, mouseY: Int, dt: Float, now: Long,
                                     r: ChaosWorkbenchReadings, drawIdentity: Boolean) {
         if(!full) {
-            header(g, now, drawIdentity)
+            header(g, now, drawIdentity, r)
             rail(g)
         }
         when(page) {
             Page.OVERVIEW -> {
                 overview(g,r)
-                if (!commands.armed()) showOverviewReceipt(g)
+                if (!commands.armed() && drawnReceipt == null) showOverviewReceipt(g)
             }
             Page.UNIVERSE -> observe(g,r)
             Page.CLUSTER,Page.ORBIT -> engineering(g,r)
             Page.RESOURCES -> resourceFlow(g,r)
             Page.SCHEDULE -> schedule(g,r)
             Page.DIAGNOSTICS -> diagnostics(g,r)
-            Page.ARCHIVE -> archive(g)
+            Page.ARCHIVE -> archive(g,r)
         }
         details(g,r)
         commandDock?.let { panel(g, it, .04f) }
@@ -1153,19 +1217,22 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val popup=popupMotion.frame(currentPopup,now,reduced)
         val modal=confirmationMotion.frame(currentModal,now,reduced)
         toolInk=popup?.alpha ?: 0f; modalInk=modal?.alpha ?: 0f
-        outgoingModalBox=modal?.takeIf { !it.interactive && it.alpha>.025f }?.content?.box
+        outgoingModalBox=modal?.takeIf { !it.interactive }?.paintedArea(if (reduced) 0 else 2)
+        paintedPopup=popup?.paintedArea(if (reduced) 0 else 3)
         val popupWidgets=currentPopup?.widgets.orEmpty()
         // The real underlying toolbar stays visible during confirmation, but cannot receive input or hover.
         interactivePaint=!commands.armed()
         try {
-            keys.values.forEach { if(!it.modalKey && it !in popupWidgets)it.paint(g,mouseX,mouseY,dt) }
+            val covered = overlayAt(mouseX.toDouble(),mouseY.toDouble())
+            keys.values.forEach { if(!it.modalKey && it !in popupWidgets)
+                it.paint(g,if (covered) -1000 else mouseX,if (covered) -1000 else mouseY,dt) }
         } finally { interactivePaint=true }
-        popup?.let { pane -> paintLayer(g,pane,if(reduced)0 else 3) {
+        popup?.let { pane -> paintLayer(g,pane,if(reduced)0 else 3,MENU_Z) {
             panel(g,it.box,.23f)
             it.headers.forEach { (group,b) -> text(g,chaosText("shell.group."+group),b.x+5,b.y+4,b.width-10,LIGHT,Role.LABEL,9) }
             it.widgets.forEach { widget -> widget.paint(g,mouseX,mouseY,dt) }
         }}
-        modal?.let { pane -> paintLayer(g,pane,if(reduced)0 else 2) {
+        modal?.let { pane -> paintLayer(g,pane,if(reduced)0 else 2,CONFIRM_Z) {
             confirmation(g,it.box,it.stopping)
             it.widgets.forEach { widget -> widget.paint(g,mouseX,mouseY,dt) }
         }}
@@ -1177,7 +1244,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             if(fullscreenTransition && !full) cover(g,layout.navigation,routeInk)
         }
         presentedEpoch=capture.generation
-        if(!opening.showing && !commands.armed() && native?.contains(mouseX.toDouble(),mouseY.toDouble())!=true)
+        if(!opening.showing && !commands.armed() && !overlayAt(mouseX.toDouble(),mouseY.toDouble()))
             tooltip?.let { g.renderTooltip(font,letters.selectedFace(it,Role.BODY),mouseX,mouseY) }
     }
 
@@ -1185,16 +1252,25 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if(layerAlpha>=1f)return color
         return (color and 0x00ffffff) or (((color ushr 24)*layerAlpha+.5f).toInt() shl 24)
     }
+    private fun ChaosTransitionCoordinator.Panel.Paint<SurfacePaint>.paintedArea(distance: Int): WorkbenchArea? {
+        if (alpha < .025f) return null
+        return content.box.copy(y = content.box.y + kotlin.math.round(distance*(1f-alpha)).toInt())
+    }
+
     private inline fun paintLayer(g:GuiGraphics,pane:ChaosTransitionCoordinator.Panel.Paint<SurfacePaint>,
-                                  distance:Int,draw:(SurfacePaint)->Unit) {
+                                  distance:Int,depth:Float,draw:(SurfacePaint)->Unit) {
         if(pane.alpha<.025f)return // Minecraft treats tiny font alpha as opaque.
         val before=layerAlpha
         layerAlpha*=pane.alpha
         interactivePaint=pane.interactive
         paintedOffset=kotlin.math.round(distance*(1f-pane.alpha)).toInt()
         val pose=g.pose()
-        pose.pushPose();pose.translate(0f,paintedOffset.toFloat(),0f)
-        try {draw(pane.content)} finally {
+        g.flush()
+        pose.pushPose();pose.translate(0f,paintedOffset.toFloat(),depth)
+        try {
+            draw(pane.content)
+            g.flush()
+        } finally {
             pose.popPose();layerAlpha=before;interactivePaint=true;paintedOffset=0
         }
     }
@@ -1202,13 +1278,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun panel(g: GuiGraphics, area: WorkbenchArea, strength: Float = .08f) {
         if(area.width<=0 || area.height<=0) return
         val overlay=strength>=.19f
-        if(flat || low || !scene.glass.sceneAvailable()) {
-            val alpha=when { highContrast -> 246; overlay -> 224; else -> 198 }
+        if(highContrast || flat || low || !scene.glass.sceneAvailable()) {
+            val alpha=when { highContrast -> 255; overlay -> 240; else -> 220 }
             com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners.draw(g,
                 area.x.toFloat(),area.y.toFloat(),area.width.toFloat(),area.height.toFloat(),4f,1f,
-                layerInk(0xff647383.toInt()),layerInk((alpha shl 24) or 0x151921))
+                layerInk(if (highContrast) LIGHT else 0xff475d72.toInt()),layerInk((alpha shl 24) or 0x101b28))
         } else {
-            val material=if(highContrast || overlay) Material.CHAOS_OVERLAY else Material.WORKBENCH_OPTICAL
+            val material=if(overlay) Material.CHAOS_OVERLAY else Material.WORKBENCH_OPTICAL
             val shape=com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass.geometry(
                 area.x,area.y,area.width,area.height,material)
             scene.glass.panel(g,shape,material,strength,layerAlpha)
@@ -1246,16 +1322,16 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val area = navigationArea()
         if (area.width <= 0 || area.height <= 0) return
         panel(g, area, .11f)
-        for ((i, section) in navigation.withIndex()) {
+        if (rail.heading > 0) for ((i, section) in navigation.withIndex()) {
             val b = section.box
             val type = if (layout.labels) "group" else "compactGroup"
             val label = chaosText("workbench.be.$type.${section.label}")
-            val w = minOf(b.width-7,letters.width(font,label,8,Role.LABEL))
+            val w = minOf(b.width-4,letters.width(font,label,9,Role.LABEL))
             val x = if (layout.labels) b.x+7 else b.x+(b.width-w)/2
-            text(g,label,x,b.y+1,w,MUTED,Role.LABEL,8)
+            text(g,label,x,b.y+1,w,MUTED,Role.LABEL,9)
             if (i>0) g.fill(b.x+5,b.y-2,b.right-5,b.y-1,RULE)
         }
-        val rows = navigationRows()
+        val rows = rail.rows
         if (rows < Page.entries.size) {
             val h = (area.height * rows / Page.entries.size).coerceAtLeast(6)
             val y = area.y + (area.height - h) * navOffset / (Page.entries.size - rows)
@@ -1285,25 +1361,92 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             link.coerceAtMost((h.width-38)/2),h.width,language,generation).also { cachedIdentity=it }
     }
 
-    private fun header(g: GuiGraphics, now: Long, drawIdentity: Boolean) {
+    private fun header(g: GuiGraphics, now: Long, drawIdentity: Boolean, r: ChaosWorkbenchReadings) {
         val h = layout.header
         if (h.width <= 35 || h.height <= 21) return
         panel(g, h, .10f)
-        g.fill(h.x+32, h.y+7, h.x+33, h.bottom-7, RULE)
+        g.fill(h.x+32, h.y+7, h.x+33, h.bottom-7, layerInk(RULE))
         if (drawIdentity) headerIdentity(g) else headerSubtitle(g)
-        // Link remains attached to the identity, never pushed across the screen by a native notification.
-        val label=linkLabel(now)
-        val identity=identityLines()
-        val w=identity.width
-        val ink=if(live.link(now)==TerminalTelemetry.Link.LIVE) LIGHT else WARNING
-        text(g,label,h.right-w-4,h.y+(if(identity.linkOnTitle)5 else 16),w,ink,Role.LABEL,8)
-        val fullTitle=page.title
-        val pw=letters.width(font,fullTitle,13,Role.TITLE)+16
-        val pageBadge=WorkbenchArea(h.right+8,h.y,pw,h.height)
-        if(pageBadge.right<=width-6 && native?.overlaps(pageBadge)!=true){
-            panel(g,pageBadge,.075f)
-            text(g,fullTitle,pageBadge.x+8,pageBadge.y+7,pw-16,INK,Role.TITLE,13)
+        val identity = identityLines()
+        val link = live.link(now)
+        text(g, linkLabel(now), h.right-identity.width-4, h.y+(if(identity.linkOnTitle) 5 else 16),
+            identity.width, if (link == TerminalTelemetry.Link.LIVE) POSITIVE else WARNING, Role.LABEL, 8)
+
+        val x = h.right + 6
+        val end = native?.takeIf { it.y < h.bottom && it.bottom > h.y }?.let { it.x-4 } ?: layout.dock.right
+        if (end - x < 68) return
+        val bar = WorkbenchArea(x, h.y, end-x, h.height)
+        panel(g, bar, .16f)
+        val receipt = commandNotice?.takeUnless { commands.armed() }
+        // With one status line, a new blocker takes precedence over an earlier success.
+        // The latest receipt is still available on the overview and in the session log.
+        val inlineReceipt = receipt?.takeUnless { r.canInspect && commands.outcome == "applied" }
+        val color = phaseInk(r)
+        if (bar.width < 246) {
+            // Share row one between the page and actual phase. A long explanation or
+            // control receipt gets the full width of row two, including at 320×240.
+            val name = if (letters.width(font, page.title, 11, Role.TITLE) <= bar.width*36/100) page.title
+                else when (page) {
+                    Page.ARCHIVE -> chaosText("shell.group.archive")
+                    Page.CLUSTER -> chaosText("group.cluster")
+                    Page.UNIVERSE, Page.ORBIT, Page.RESOURCES -> chaosText("shell.page.${page.id}")
+                    else -> page.title
+                }
+            val room = minOf(letters.width(font,name,11,Role.TITLE)+2,bar.width*40/100)
+            val divider = x+room+11
+            text(g,name,x+6,h.y+3,room,INK,Role.TITLE,11)
+            g.fill(divider,h.y+4,divider+2,h.y+13,layerInk(color))
+            text(g,r.phase,divider+6,h.y+3,end-divider-10,color,Role.TITLE,10)
+            if (inlineReceipt != null) showReceipt(g,inlineReceipt,x+6,h.y+16,bar.width-12)
+            else text(g,r.compactExplanation,x+6,h.y+16,bar.width-12,LIGHT,Role.LABEL,10)
+            return
         }
+        val narrow = bar.width < 290
+        val titleSize = if (narrow) 11 else 15
+        val titleWidth = (letters.width(font, page.title, titleSize, Role.TITLE)+2)
+            .coerceAtMost(if (narrow) bar.width/2 else bar.width/3)
+        val titleX = x + if (narrow) 6 else 9
+        val divider = titleX + titleWidth + if (narrow) 5 else 10
+        text(g, page.title, titleX, h.y+(h.height-titleSize)/2, titleWidth, INK, Role.TITLE, titleSize)
+        g.fill(divider, h.y+6, divider+2, h.bottom-6, layerInk(color))
+        val left = divider + if (narrow) 6 else 10
+        val available = end-left-6
+        val separate = available >= 266
+        val statusWidth = if (separate) available*55/100 else available
+        text(g, r.phase, left, h.y+3, statusWidth, color, Role.TITLE, if (narrow) 10 else 12)
+        if (separate || inlineReceipt == null) {
+            text(g, r.compactExplanation, left, h.y+16, statusWidth, LIGHT, Role.LABEL, 10)
+        }
+        if (separate) {
+            val right = left+statusWidth+12
+            val room = end-right-5
+            g.fill(right-7,h.y+5,right-6,h.bottom-5,layerInk(RULE))
+            text(g, r.pageData.settingLabel(), right, h.y+3, room, INK, Role.LABEL, 10)
+            if (receipt != null) showReceipt(g, receipt, right, h.y+15, room)
+            else text(g, r.window.note(), right, h.y+16, room, MUTED, Role.LABEL, 9)
+        } else if (inlineReceipt != null) showReceipt(g, inlineReceipt, left, h.y+16, available)
+    }
+
+    private fun showReceipt(g: GuiGraphics, key: String, x: Int, y: Int, room: Int) {
+        val label = receiptText(key)
+        val color = when (commands.outcome) {
+            "applied" -> POSITIVE
+            "pending" -> FOCUS
+            else -> WARNING
+        }
+        val fit = letters.width(font, label, 10, Role.LABEL) <= room
+        val entry = commands.displayedReceipt()
+        val short = if (fit || entry == null) label
+            else chaosText("shell.shortRequest", entry.id().toString(), chaosText("shell.$key"))
+        text(g, short, x, y, room, color, Role.LABEL, 10)
+        if (!fit && WorkbenchArea(x,y,room,12).contains(pointerX.toDouble(),pointerY.toDouble())) tooltip=label
+        drawnReceipt = key
+    }
+
+    private fun receiptText(key: String): Component {
+        val message = chaosText(key)
+        val entry = commands.displayedReceipt() ?: return message
+        return chaosText("shell.request", entry.id().toString(), message)
     }
 
     private fun headerIdentity(g: GuiGraphics, subtitle: Boolean = true) {
@@ -1328,29 +1471,71 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     private fun phaseInk(r: ChaosWorkbenchReadings) = when {
         r.condition=="fault" -> FAULT
         r.canInspect -> WARNING
-        r.current -> FOCUS
-        else -> INK
+        r.condition == "unknown" -> MUTED
+        r.current && r.condition == "none" -> POSITIVE
+        else -> LIGHT
     }
 
-    private fun condition(g: GuiGraphics,box: WorkbenchArea,r: ChaosWorkbenchReadings,
-                          label: Component=chaosText("workbench.phase")): Int {
-        val room=box.width-18
-        if(room<36 || box.height<42) return box.y
-        val ink=phaseInk(r)
-        val lines=letters.wrap(font,r.explanation,room).take(3)
-        val h=minOf(box.height,40+11*lines.size)
-        panel(g,box.copy(height=h))
-        g.fill(box.x+2,box.y+7,box.x+3,box.y+h-7,ink)
-        text(g,label,box.x+10,box.y+7,room,MUTED,Role.LABEL)
-        text(g,r.phase,box.x+10,box.y+19,room,ink,Role.TITLE,14)
-        clip(g,WorkbenchArea(box.x+10,box.y+36,room,h-39)) {
-            lines.forEachIndexed { i,row -> letters.row(g,font,row,box.x+10,box.y+36+i*11,LIGHT) }
+    private fun windowReadings(g: GuiGraphics, a: WorkbenchArea, r: ChaosWorkbenchReadings) {
+        val data = r.pageData
+        panel(g, a, .17f)
+        val x = a.x+10
+        val room = a.width-20
+        text(g, chaosText("shell.window"), x, a.y+8, room, INK, Role.TITLE, 14)
+        text(g, data.stamp, x, a.y+26, room, MUTED, Role.LABEL, 10)
+        val fields = data.overview()
+        val step = (a.height-44)/fields.size
+        fields.forEachIndexed { index, (key, value) ->
+            val y = a.y+40+index*step
+            val label = chaosText(key)
+            val labelWidth = (letters.width(font,label,11,Role.BODY)+6).coerceAtMost(room/2+8)
+            val valueRoom = room-labelWidth
+            g.fill(x, y, a.right-10, y+1, layerInk(RULE))
+            text(g, label, x, y+(step-11)/2, labelWidth, LIGHT, Role.BODY, 11)
+            val number = letters.width(font,value,18,Role.FIGURE) <= valueRoom
+            val size = if (number) 18 else 11
+            text(g, value, x+labelWidth, y+(step-size)/2, valueRoom, if (number) INK else MUTED, Role.FIGURE, size)
         }
-        return box.y+h
+    }
+
+    private fun queueSummary(g: GuiGraphics, bounds: WorkbenchArea, r: ChaosWorkbenchReadings) {
+        val data = r.pageData
+        val head = data.head()
+        val a = bounds.copy(height = minOf(bounds.height, 214))
+        panel(g, a, .15f)
+        val x = a.x+10
+        val room = a.width-20
+        text(g, chaosText("data.headSample"), x, a.y+8, room, LIGHT, Role.LABEL, 10)
+        text(g, data.headLabel(head), x, a.y+22, room, INK, Role.TITLE, 13)
+        val cursor = head?.cursor
+        if (cursor != null) {
+            val filled = room*cursor/OrbitalComputation.BRANCHES
+            g.fill(x,a.y+42,x+room,a.y+45,layerInk(RULE))
+            if (filled > 0) g.fill(x,a.y+42,x+filled,a.y+45,layerInk(FOCUS))
+        }
+        val rows = listOf("workbench.be.completed" to r.value("completed"), "energy" to data.energyBuffer())
+        for ((i, row) in rows.withIndex()) {
+            val y = a.y+49+i*24
+            val label = chaosText(row.first)
+            val w = minOf(letters.width(font,label,10,Role.LABEL)+6,room*55/100)
+            g.fill(x,y,x+room,y+1,layerInk(RULE))
+            text(g,label,x,y+7,w,MUTED,Role.LABEL,10)
+            text(g,row.second,x+w,y+7,room-w,INK,Role.BODY,11)
+        }
+        if (a.height >= 145) {
+            g.fill(x,a.y+97,x+room,a.y+98,layerInk(RULE))
+            text(g,chaosText("shell.loadTrend"),x,a.y+104,room,LIGHT,Role.LABEL,10)
+            sampleChart(g,WorkbenchArea(x,a.y+119,room,a.height-124),r.current,true)
+        }
     }
 
     private fun overview(g: GuiGraphics,r: ChaosWorkbenchReadings) {
-        ledgerStrip?.let { operatorReading(g, it, r) }
+        overviewLayout?.let { shell ->
+            if (shell.sideBySide) {
+                windowReadings(g, shell.readings, r)
+                if (layout.inspector == null) queueSummary(g, shell.inspector, r)
+            } else operatorReading(g, shell.readings, r)
+        }
         val s=scene.structure
         if (!preview || s?.failed()==true) {
             if(viewport.height>=44) partRows(g,r,true)
@@ -1369,67 +1554,47 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     /** The normal action dock always shows its own result without opening a detail pane. */
     private fun showOverviewReceipt(g: GuiGraphics) {
-        val receipt = commandReceipt ?: return
+        val receipt = commandNotice ?: return
         if (viewport.width < 54 || viewport.height < 20) return
-        val label = chaosText(receipt)
+        val label = receiptText(receipt)
         val w = (letters.width(font,label,10,Role.BODY) + 24).coerceAtMost(viewport.width)
         val badge = WorkbenchArea(viewport.x,viewport.bottom-19,w,17)
-        val ink = when (commands.outcome) {
-            "applied" -> FOCUS
-            "pending" -> LIGHT
-            else -> WARNING
-        }
         scenePanel(g,badge)
-        g.fill(badge.x+5,badge.y+7,badge.x+8,badge.y+10,ink)
-        text(g,label,badge.x+13,badge.y+4,w-17,ink)
-        drawnReceipt=receipt
+        showReceipt(g,receipt,badge.x+7,badge.y+4,w-14)
     }
 
     private fun operatorReading(g: GuiGraphics, a: WorkbenchArea, r: ChaosWorkbenchReadings) {
-        if (a.width < 72 || a.height<44) return
+        if (a.width < 72 || a.height < 40) return
         panel(g, a, .17f)
-        val compact = a.width < 390
-        val ink = phaseInk(r)
-        val phaseWidth = if (compact) a.width else a.width * 47 / 100
-        val statusBounds = WorkbenchArea(a.x+13,a.y+5,phaseWidth-20,if(compact) a.height-32 else a.height-10)
-        g.fill(a.x+5, a.y+7, a.x+7, if(compact) statusBounds.bottom else a.bottom-7,ink)
-        val top=if (compact) statusBounds.y else {
-            text(g,chaosText("workbench.phase"),statusBounds.x,statusBounds.y,statusBounds.width,MUTED,Role.LABEL,9)
-            statusBounds.y+12
+        val data = r.pageData
+        val fields = data.overview()
+        val wide = a.width >= 390
+        val statusWidth = if (wide) a.width*40/100 else a.width
+        val x = a.x+10
+        val color = phaseInk(r)
+        val note = if (r.canInspect || !wide) r.explanation else data.stamp
+        if (wide) {
+            text(g, data.settingLabel(), x, a.y+7, statusWidth-18, INK, Role.TITLE, 12)
+            val lines = letters.wrap(font, note, statusWidth-18)
+            lines.take(2).forEachIndexed { i,row -> letters.row(g,font,row,x,a.y+24+i*12,layerInk(LIGHT)) }
+            if (lines.size>2 && a.copy(width=statusWidth).contains(pointerX.toDouble(),pointerY.toDouble())) tooltip=note
+        } else {
+            val label = data.settingLabel()
+            val w = minOf(letters.width(font,label,10,Role.LABEL)+4,a.width/2)
+            text(g, if (r.canInspect) r.phase else chaosText("shell.window"), x, a.y+5, a.width-w-22,
+                if (r.canInspect) color else INK, Role.TITLE, 11)
+            text(g, label, a.right-w-6, a.y+5, w, LIGHT, Role.LABEL, 10)
+            g.fill(x,a.y+19,a.right-9,a.y+20,layerInk(RULE))
         }
-        val phase = r.phase.copy().withStyle(net.minecraft.ChatFormatting.BOLD)
-        val phaseLines = letters.wrap(font,phase,statusBounds.width)
-        val statusLines = letters.wrap(font,r.explanation,statusBounds.width)
-        val phaseSize=if(compact) 12 else 14
-        if (phaseLines.size==1 && letters.width(font,phase,phaseSize,Role.TITLE)<=statusBounds.width)
-            text(g,phase,statusBounds.x,top,statusBounds.width,ink,Role.TITLE,phaseSize)
-        else clip(g,statusBounds) {
-            phaseLines.take((statusBounds.bottom-top)/11).forEachIndexed { i,line ->
-                letters.row(g,font,line,statusBounds.x,top+i*11,ink)
-            }
-        }
-        val noteY = top+maxOf(if(compact) 12 else 15,phaseLines.size*11)
-        val noteRows = ((statusBounds.bottom-noteY)/11).coerceAtLeast(0)
-        statusLines.take(noteRows).forEachIndexed { i,line -> letters.row(g,font,line,statusBounds.x,noteY+i*11,LIGHT) }
-        if ((phaseLines.size*11 > statusBounds.bottom-top || statusLines.size>noteRows)
-            && statusBounds.contains(pointerX.toDouble(),pointerY.toDouble())) tooltip=phase.append("\n").append(r.explanation)
-        val window = r.window
-        val hasReceipt = window.state==ChaosWindowReadings.State.SETTLED
-        val fields = buildList {
-            if(hasReceipt) {
-                add("ops.advanced" to window.reading("processedBranches")); add("ops.settled" to window.reading("completedSamples"))
-            } else add("ops.sampling" to chaosText("ops.short."+window.state.key))
-            add("workbench.be.pending" to r.value("pending"))
-        }
-        val base = if(compact) a.x+10 else a.x+phaseWidth
-        val step = (a.right-base-7)/fields.size
-        val metricY=if(compact) a.bottom-28 else a.y+14
-        if(compact) g.fill(a.x+8,metricY-3,a.right-8,metricY-2,RULE)
-        for ((i, field) in fields.withIndex()) {
-            val x = base+i*step
-            if(!compact || i>0) g.fill(x,metricY,x+1,a.bottom-5,RULE)
-            text(g,chaosText(field.first),x+6,metricY,step-10,MUTED,Role.LABEL,9)
-            text(g,field.second,x+6,metricY+(if(compact) 11 else 14),step-10,INK,Role.FIGURE,if(compact) 13 else 17)
+        val start = if (wide) a.x+statusWidth else a.x+4
+        val step = (a.right-start-4)/fields.size
+        val top = a.y + if (wide) 10 else 23
+        fields.forEachIndexed { i,(key,value) ->
+            val left = start+i*step
+            if (wide || i>0) g.fill(left,top,left+1,a.bottom-6,layerInk(RULE))
+            text(g,chaosText(key),left+6,top,step-12,LIGHT,Role.LABEL,10)
+            val size = if (letters.width(font,value,15,Role.FIGURE) > step-12) 10 else 15
+            text(g,value,left+6,top+14,step-12,INK,Role.FIGURE,size)
         }
     }
 
@@ -1549,7 +1714,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         text(g,heading,box.x+8,box.y+5,box.width-16,INK,Role.TITLE,12)
         text(g,description,box.x+8,box.y+20,box.width-16,LIGHT,Role.LABEL,9)
         if(selected==null && viewport.width>=230 && viewport.height>=100 &&
-            (page!=Page.OVERVIEW || commandReceipt==null)) {
+            (page!=Page.OVERVIEW || commandNotice==null)) {
             val hint=chaosText("structure.cameraHint")
             val span=letters.width(font,hint,9,Role.LABEL)+14
             if(span<=viewport.width-10 && span>14) {
@@ -1694,6 +1859,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
         partTargets=hits
         partShown=hits.map { it.first }
+        pageStep = (hits.size-1).coerceAtLeast(1)
         if(scrollMax>0) {
             val thumb=(partList.height*partShown.size/available.size).coerceIn(6,partList.height)
             val yy=partList.y+(partList.height-thumb)*start/scrollMax
@@ -1848,17 +2014,17 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun readout(g: GuiGraphics,a: WorkbenchArea,title: Component,fields: List<Pair<String,Component>>): Int {
         if(a.width<36 || a.height<16) return a.y
-        val h=minOf(a.height,24+fields.size*16)
+        val h=minOf(a.height,28+fields.size*22)
         panel(g,a.copy(height=h))
         text(g,title,a.x+8,a.y+7,a.width-16,INK,Role.TITLE,12)
         val keyWidth=(a.width*48/100).coerceAtLeast(20)
         clip(g,a.copy(height=h)) {
             fields.forEachIndexed { i,(key,value) ->
-                val yy=a.y+22+i*16
+                val yy=a.y+29+i*22
                 if(yy+9<h+a.y) {
-                    if(i>0)g.fill(a.x+8,yy-4,a.right-8,yy-3,RULE)
+                    g.fill(a.x+8,yy-6,a.right-8,yy-5,RULE)
                     text(g,chaosText(key),a.x+8,yy,keyWidth-11,MUTED,Role.LABEL)
-                    text(g,value,a.x+keyWidth,yy,a.width-keyWidth-7,INK,Role.FIGURE,12)
+                    text(g,value,a.x+keyWidth,yy,a.width-keyWidth-7,INK,Role.BODY,11)
                 }
             }
         }
@@ -1872,8 +2038,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val shown=a.height/13
         val max=(lines.size-shown).coerceAtLeast(0)
         val from=if(detail) {
+            detailStep=(shown-1).coerceAtLeast(1)
             detailMax=max;detailOffset=detailOffset.coerceIn(0,max);detailOffset
         } else {
+            pageStep=(shown-1).coerceAtLeast(1)
             scrollMax=max;scrolls[page.ordinal]=scrolls[page.ordinal].coerceIn(0,max);scrolls[page.ordinal]
         }
         clip(g,a) {
@@ -1889,26 +2057,34 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun resourceFlow(g: GuiGraphics,r: ChaosWorkbenchReadings) {
         val a=viewport
-        val pageData=ChaosWorkWindowPage(ChaosDataEvidence(live,frameTime,r))
+        val pageData=r.pageData
         val y=windowBand(g,a,"ops.energyReceipt",pageData,pageData.energy(rift))
         val room=WorkbenchArea(a.x,y+6,a.width,(a.bottom-y-6).coerceAtLeast(0))
         if(room.height<22) return
-        val summary=listOf(
-            chaosText("field",chaosText("energy"),pageData.energyBuffer()),
-            chaosText("field",chaosText("ops.bufferTransition"),pageData.transition("bufferBefore","bufferAfter")))
-        panel(g,room,.12f)
-        val body=if(room.width>=405&&room.height>=80&&pageData.currentSpend()!=null) room.copy(width=room.width*56/100) else room
-        telemetry(g,body.inset(8),summary+energyNotes(pageData))
-        if(body.width<room.width) pageData.currentSpend()?.let { paid ->
-            val right=WorkbenchArea(body.right+4,room.y+8,room.right-body.right-12,room.height-16)
-            spendBreakdown(g,right,pageData.energy(rift).drop(1),paid)
+        val buffer=listOf("energy" to pageData.energyBuffer(),
+            "ops.bufferTransition" to pageData.transition("bufferBefore","bufferAfter"))
+        val paid=pageData.currentSpend()
+        if (paid!=null && room.width>=438 && room.height>=148) {
+            val left=room.copy(width=room.width*56/100)
+            val bottom=readout(g,left,chaosText("shell.buffer"),
+                buffer+("ops.sourceCeiling" to pageData.capacity()))
+            val right=WorkbenchArea(left.right+7,room.y,room.right-left.right-7,bottom-room.y)
+            panel(g,right,.12f)
+            spendBreakdown(g,right.inset(8),pageData.energy(rift).drop(1),paid)
+            val notes=room.copy(y=bottom+7,height=room.bottom-bottom-7)
+            panel(g,notes)
+            telemetry(g,notes.inset(9),energyNotes(pageData,includeCeiling=false))
+        } else {
+            panel(g,room,.12f)
+            telemetry(g,room.inset(8),buffer.map { (label,value) -> chaosText("field",chaosText(label),value) } +
+                energyNotes(pageData))
         }
     }
 
-    private fun energyNotes(pageData: ChaosWorkWindowPage): List<Component> {
+    private fun energyNotes(pageData: ChaosWorkWindowPage, includeCeiling: Boolean = true): List<Component> {
         val evidence=pageData.evidence
-        return listOf(
-            chaosText("field",chaosText("ops.sourceCeiling"),pageData.capacity()),
+        return listOfNotNull(
+            if (includeCeiling) chaosText("field",chaosText("ops.sourceCeiling"),pageData.capacity()) else null,
             chaosText("ops.units")) + (if(rift) listOf(chaosText("riftEnergy")) else listOf(
                 chaosText("dysonCircuit"),chaosText("data.dysonSeparate"),
                 chaosText("field",chaosText("routes"),evidence.count("dysonAvailable").label { Component.literal(it.toString()) }),
@@ -1920,16 +2096,17 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun spendBreakdown(g: GuiGraphics, area: WorkbenchArea, columns: List<ChaosWorkWindowPage.Metric>, paid: List<Int>) {
         val sum=paid.sumOf { it.toLong() }
-        text(g,chaosText(if(sum>0) "data.spendShares" else "data.noSpend"),area.x,area.y,area.width,LIGHT,Role.LABEL,9)
+        text(g,chaosText(if(sum>0) "data.spendShares" else "data.noSpend"),area.x,area.y,area.width,INK,Role.TITLE,12)
         if(sum==0L) return
         columns.forEachIndexed { i,metric ->
-            val y=area.y+16+i*16
+            val y=area.y+18+i*21
             if(y+14>area.bottom) return@forEachIndexed
             val gauge=(area.width*paid[i].toLong()/sum).toInt()
-            text(g,chaosText(metric.label),area.x,y,area.width-30,MUTED,Role.LABEL,9)
-            text(g,metric.rendered(),area.right-29,y,28,INK,Role.FIGURE,10)
-            g.fill(area.x,y+12,area.right,y+13,RULE)
-            if(gauge>0) g.fill(area.x,y+12,area.x+gauge,y+13,FOCUS)
+            val valueRoom=area.width/3
+            text(g,chaosText(metric.label),area.x,y,area.width-valueRoom-4,LIGHT,Role.LABEL,10)
+            text(g,metric.rendered(),area.right-valueRoom,y,valueRoom,INK,Role.FIGURE,11)
+            g.fill(area.x,y+13,area.right,y+15,RULE)
+            if(gauge>0) g.fill(area.x,y+13,area.x+gauge,y+15,FOCUS)
         }
     }
 
@@ -1974,7 +2151,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
 
     private fun schedule(g: GuiGraphics,r: ChaosWorkbenchReadings) {
         val a=viewport
-        val data=ChaosWorkWindowPage(ChaosDataEvidence(live,frameTime,r))
+        val data=r.pageData
         val y=windowBand(g,a,"ops.branchReceipt",data,data.branches())
         val room=WorkbenchArea(a.x,y+6,a.width,(a.bottom-y-6).coerceAtLeast(0))
         if(room.height<20) return
@@ -1983,12 +2160,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         panel(g,summary,.13f)
         val head=data.head()
         val total=OrbitalComputation.BRANCHES
-        val progress=when {
-            head==null -> chaosText("workbench.unreported")
-            !head.waiting -> chaosText("data.queueEmpty")
-            head.cursor==null -> chaosText("data.cursorUnreported")
-            else -> chaosText("data.cursorRatio",head.cursor,total)
-        }
+        val progress=data.headLabel(head)
         val split=summary.x+summary.width*62/100
         val sx=summary.x+8
         val yy=summary.y+6
@@ -1996,7 +2168,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             text(g,chaosText("data.headSample"),sx,yy,split-sx-10,MUTED,Role.LABEL,9)
             text(g,progress,sx,yy+12,split-sx-10,INK,Role.FIGURE,13)
             text(g,chaosText("data.settledWindow"),split+7,yy,summary.right-split-14,MUTED,Role.LABEL,9)
-            text(g,data.settled(),split+7,yy+12,summary.right-split-14,INK,Role.FIGURE,16)
+            val settled = data.settled()
+            val available = summary.right-split-14
+            val size = if (letters.width(font,settled,16,Role.FIGURE) <= available) 16 else 11
+            text(g,settled,split+7,yy+12,available,INK,Role.FIGURE,size)
             val span=split-sx-12
             if(head?.cursor!=null && visible>=39 && span>0) {
                 val filled=(span.toLong()*head.cursor/total).toInt()
@@ -2009,47 +2184,63 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     else chaosText("field",chaosText("pending"),r.value("pending","sample"))
                 text(g,row,sx,yy+35,summary.width-16,LIGHT,Role.LABEL,9)
             }
-            if(visible>=59) commandReceipt?.let { text(g,chaosText("field",chaosText("controlReceipt"),chaosText(it)),
+            if(visible>=59) commandReceipt?.let { text(g,chaosText("field",chaosText("controlReceipt"),receiptText(it)),
                 sx,yy+48,summary.width-16,LIGHT,Role.LABEL,9) }
         }
         val trend=WorkbenchArea(a.x,summary.bottom+6,a.width,(a.bottom-summary.bottom-6).coerceAtLeast(0))
         if(trend.height>=55) {
             panel(g,trend,.10f)
-            sampleChart(g,WorkbenchArea(trend.x+10,trend.y+10,trend.width-20,trend.height-22),r.current,true)
+            val label = if (trend.height >= 76) 16 else 0
+            if (label > 0) text(g,chaosText("shell.loadTrend"),trend.x+10,trend.y+8,trend.width-20,INK,Role.TITLE,12)
+            sampleChart(g,WorkbenchArea(trend.x+10,trend.y+10+label,trend.width-20,trend.height-22-label),r.current,true)
         }
     }
 
     private fun diagnostics(g: GuiGraphics,r: ChaosWorkbenchReadings) {
-        val a=viewport.copy(width=minOf(viewport.width,420))
+        val separate=viewport.width>=452 && viewport.height>=154 && layout.inspector==null
+        val a=if (separate) viewport.copy(width=viewport.width*61/100) else viewport
         if(a.width<48 || a.height<52)return
         val ink=phaseInk(r)
         val fault=r.fault
         val next=when {
-            !live.connected || live.gap -> chaosText("reopen")
             fault!=null && faultPart(r)!=null -> chaosText("workbench.locateHint")
             fault!=null -> chaosText("structure.faultNoAnchor")
-            r.condition=="structure" -> chaosText("formHelp")
-            else -> chaosText("workbench.refreshHint")
+            else -> r.diagnosticHint()
         }
         val heading=letters.wrap(font,r.phase,a.width-20)
-        val hh=(26+13*heading.size).coerceAtMost(a.height/2)
+        val hh=if (separate) 54 else (26+13*heading.size).coerceAtMost(a.height/2)
         panel(g,a.copy(height=hh),.13f)
         g.fill(a.x+2,a.y+4,a.x+4,a.y+hh-4,ink)
-        text(g,chaosText("r7.finding"),a.x+9,a.y+4,a.width-18,MUTED,Role.LABEL,9)
-        clip(g,WorkbenchArea(a.x+9,a.y+17,a.width-18,(hh-17).coerceAtLeast(0))) {
+        text(g,chaosText("r7.finding"),a.x+9,a.y+(if(separate) 8 else 4),a.width-18,MUTED,Role.LABEL,9)
+        if (separate) {
+            text(g,r.phase,a.x+9,a.y+23,a.width-18,ink,Role.TITLE,16)
+            val side=viewport.copy(x=a.right+7,width=viewport.right-a.right-7)
+            val evidence=r.pageData.evidence
+            fun observed(n:Long?) = n?.let { Component.literal(it.toString()) } ?: chaosText("workbench.unreported")
+            readout(g,side,chaosText("shell.snapshot"),listOf(
+                "shell.connection" to linkLabel(frameTime), "sample" to observed(evidence.sampleTick),
+                "serverTick" to observed(evidence.serverTick), "sequence" to observed(evidence.sequence),
+                "host" to Component.literal(session.host().toShortString())))
+        } else clip(g,WorkbenchArea(a.x+9,a.y+17,a.width-18,(hh-17).coerceAtLeast(0))) {
             heading.forEachIndexed { i,line -> letters.row(g,font,line,a.x+9,a.y+17+i*13,ink) }
         }
-        val rest=a.copy(y=a.y+hh+4,height=(a.height-hh-4).coerceAtLeast(0))
+        val inset=if (separate) 10 else 6
+        val top=a.y+hh+(if (separate) 7 else 4)
         val rows=buildList {
             add(section("shell.evidence"))
             add(r.faultDescription() ?: r.explanation)
             if(fault!=null) add(chaosText("field",chaosText("faultPosition"),fault.toShortString()))
             add(chaosText("r7.readiness",r.flags("formed"),r.flags("enabled")))
+            if (separate) add(Component.empty())
             add(section("shell.next")); add(next)
-            add(section("shell.snapshot")); add(linkLabel(frameTime))
-            if(live.sampled>=0) add(chaosText("eventTick",live.sampled.toString()))
+            if (!separate) {
+                add(section("shell.snapshot")); add(linkLabel(frameTime))
+                if(live.sampled>=0) add(chaosText("eventTick",live.sampled.toString()))
+            }
         }
-        if(rest.height>15) { panel(g,rest);telemetry(g,rest.inset(6),rows) }
+        val required=rows.sumOf { letters.wrap(font,it,a.width-2*inset-6).size*13 } + 2*inset
+        val rest=a.copy(y=top,height=minOf(required,a.bottom-top).coerceAtLeast(0))
+        if(rest.height>15) { panel(g,rest);telemetry(g,rest.inset(inset),rows) }
     }
 
     private fun section(key: String): Component = chaosText(key).withStyle(net.minecraft.ChatFormatting.BOLD)
@@ -2098,7 +2289,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
     }
 
-    private fun archive(g: GuiGraphics) {
+    private fun archive(g: GuiGraphics, r: ChaosWorkbenchReadings) {
         val index=archiveIndexArea()
         index?.let { panel(g,it);text(g,chaosText("shell.chapterIndex"),it.x+8,it.y+7,it.width-16,LIGHT,Role.LABEL,10) }
         val plane=readingPlane()
@@ -2126,8 +2317,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             2 -> listOf(chaosText("renderNote"),chaosText("spatial.guide.camera"),chaosText(if(rift) "riftNodes" else "nodeLimits"))
             else -> buildList<Component> {
                 add(section("shell.session"));add(chaosText("sourceNote"))
-                val r=reading()
-                val evidence=ChaosDataEvidence(live,now,r)
+                val evidence=r.pageData.evidence
                 val receipt=evidence.settlement()
                 add(r.window.note())
                 val windowCursor=r.window.quantity("cursorBefore")!=null && r.window.quantity("cursorAfter")!=null
@@ -2145,9 +2335,9 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                 else addAll(live.events.descendingIterator().asSequence().map(::event).toList())
                 add(section("shell.receipts"))
                 val history=commands.history()
-                if(history.isEmpty()) add(chaosText(commands.receiptKey()))
+                if(history.isEmpty()) add(chaosText("ack."))
                 else history.asReversed().forEach { receipt ->
-                    val line=Component.literal("#${receipt.id()} · ").append(chaosText(receipt.key()))
+                    val line=chaosText("shell.shortRequest",receipt.id().toString(),chaosText(receipt.key()))
                     if(receipt.late()) line.append(" · ").append(chaosText("shell.receiptLate"))
                     add(line)
                 }
@@ -2203,8 +2393,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if(target!=null) heldInspector=target
         val d=target ?: heldInspector ?: return
         val to=if(target!=null) 1f else 0f
-        if (!scene.glass.sceneAvailable()) transition.drawer.snap(to)
-        else transition.drawer.to(to,frameTime,if(reduced) 110L else if(target!=null) 260L else 220L)
+        if (reduced || !scene.glass.sceneAvailable()) transition.drawer.snap(to)
+        else transition.drawer.to(to,frameTime,if(target!=null) 180L else 140L)
         val exposure=transition.drawer.sample(frameTime).value
         drawerProgress=exposure
         if(d.width<70 || d.height<44 || (target==null && exposure<=0f)) return
@@ -2242,20 +2432,20 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
                     chaosText("noParts"),
                     chaosText("ops.layoutSource"))
             Page.RESOURCES -> {
-                val data=ChaosWorkWindowPage(ChaosDataEvidence(live,frameTime,r))
+                val data=r.pageData
                 listOf(data.window.note(),data.stamp).distinct() + facts(
                     "energy" to data.energyBuffer(),
                     "ops.bufferTransition" to data.transition("bufferBefore","bufferAfter")) +
                     data.energy(rift).map { chaosText("field",chaosText(it.label),it.rendered()) } + energyNotes(data) +
                     facts("capEnergy" to data.evidence.number("perExtractor").label { chaosText("workbench.powerUnit",it.toString()) })
             }
-            Page.SCHEDULE -> scheduleDetails(ChaosWorkWindowPage(ChaosDataEvidence(live,frameTime,r)))
+            Page.SCHEDULE -> scheduleDetails(r.pageData)
             Page.DIAGNOSTICS -> buildList {
                 add(chaosText("sourceNote"))
                 addAll(facts("sequence" to Component.literal(live.sequence.toString()),
                     "sample" to (live.sampled.takeIf{it>=0}?.let{Component.literal(it.toString())} ?: chaosText("workbench.unreported")),
                     "serverTick" to (live.serverTick.takeIf{it>=0}?.let{Component.literal(it.toString())} ?: chaosText("workbench.unreported"))))
-                commandReceipt?.let { add(chaosText("field",chaosText("controlReceipt"),chaosText(it))) }
+                commandReceipt?.let { add(chaosText("field",chaosText("controlReceipt"),receiptText(it))) }
                 if(live.events.isNotEmpty()) {
                     add(chaosText("workbench.history").withStyle(net.minecraft.ChatFormatting.BOLD))
                     addAll(live.events.descendingIterator().asSequence().map(::event).toList())
@@ -2278,7 +2468,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         g.flush()
         g.pose().pushPose()
         try {
-            g.pose().translate(shift.toFloat(),0f,0f)
+            g.pose().translate(shift.toFloat(),0f,DETAILS_Z)
             panel(g,panel,.19f)
             val title=when {
                 page==Page.OVERVIEW && selected!=null -> "r6.inspector.orbit"
@@ -2318,7 +2508,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             "branchLimit" to evidence.number("perWorker").label { Component.literal(it.toString()) },
             "captureQueue" to count("captureQueuedMask"),
             "captureWork" to count("captureWorkingMask"),
-            "controlReceipt" to chaosText(commandReceipt ?: "ack.")) + chaosText("ops.receiptLimit")
+            "controlReceipt" to (commandReceipt?.let(::receiptText) ?: chaosText("ack."))) + chaosText("ops.receiptLimit")
     }
 
     private fun partFacts(p: Part,r: ChaosWorkbenchReadings) = listOf(
@@ -2348,22 +2538,31 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         val first=points.first().tick
         val latest=points.last().tick
         val full=a.height>=47
-        val graph=WorkbenchArea(a.x,a.y+12,a.width,a.height-(if(full) 24 else 14))
+        val scale = a.height >= 94 && a.width >= 130
+        val gutter = if (scale) 28 else 0
+        val graph=WorkbenchArea(a.x+gutter,a.y+12,a.width-gutter,a.height-(if(full) 24 else 14))
         g.fill(graph.x,graph.y,graph.x+1,graph.bottom,RULE)
         g.fill(graph.x,graph.bottom,graph.right,graph.bottom+1,RULE)
+        if (scale) for (mark in listOf(100,50,0)) {
+            val y = graph.bottom-1-mark*(graph.height-1)/100
+            g.fill(graph.x,y,graph.right,y+1,RULE)
+            text(g,chaosText("shell.percent",mark),a.x,(y-4).coerceAtLeast(graph.y),gutter-3,MUTED,Role.LABEL,8)
+        }
         var px=graph.x
         var py=graph.bottom
         var hover: ChaosDataEvidence.LoadPoint?=null
         var nearest = Int.MAX_VALUE
-        val within=interactive && graph.contains(pointerX.toDouble(),pointerY.toDouble())
+        val within=interactive && !overlayAt(pointerX.toDouble(),pointerY.toDouble()) &&
+            graph.contains(pointerX.toDouble(),pointerY.toDouble())
+        val stroke = if (fresh) FOCUS else MUTED
         for(p in points) {
             val xx=graph.x+((p.tick-first).toDouble()/(latest-first)*(graph.width-1)).toInt()
             val yy=graph.bottom-1-(p.percent*(graph.height-1)/100)
             if(p.continues) {
-                g.fill(px,py,xx+1,py+1,LIGHT)
-                g.fill(xx,minOf(py,yy),xx+1,maxOf(py,yy)+1,LIGHT)
+                g.fill(px,py,xx+1,py+1,stroke)
+                g.fill(xx,minOf(py,yy),xx+1,maxOf(py,yy)+1,stroke)
             }
-            g.fill(xx,yy,xx+1,yy+1,LIGHT)
+            g.fill(xx,yy,xx+1,yy+1,stroke)
             val distance=kotlin.math.abs(pointerX-xx)
             if(within && distance<nearest) { hover=p; nearest=distance }
             px = xx
@@ -2388,7 +2587,10 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             .take(3).forEachIndexed { i,v -> letters.row(g,font,v,a.x+10,a.y+33+i*11,layerInk(LIGHT)) }
     }
 
-    private fun chromeAt(x: Double,y: Double) = native?.contains(x,y)==true || ledgerStrip?.contains(x,y)==true ||
+    private fun overlayAt(x: Double,y: Double) = native?.contains(x,y)==true || outgoingModalBox?.contains(x,y)==true ||
+        paintedPopup?.contains(x,y)==true
+
+    private fun chromeAt(x: Double,y: Double) = overlayAt(x,y) || overviewLayout?.readings?.contains(x,y)==true ||
         detailsBox?.contains(x,y)==true || exitingInspectorClip?.contains(x,y)==true || toolsBox?.contains(x,y)==true || commandDock?.contains(x,y)==true ||
         toolDock?.contains(x,y)==true || scenePanels.any { it.contains(x,y) }
 
@@ -2398,9 +2600,11 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     // These are the actual pointer surfaces in paint order. Notification and modal layers never fall through.
     private fun pointerSurface(x: Double,y: Double,button:Int): String? {
         if(native?.contains(x,y)==true || outgoingModalBox?.contains(x,y)==true) return null
+        val inPopup = paintedPopup?.contains(x,y)==true || toolsBox?.contains(x,y)==true
+        if (inPopup && toolsBox==null && confirmBox==null) return null
         if(button==GLFW_MOUSE_BUTTON_LEFT) keys.values.lastOrNull {
             it.visible && (!commands.armed() || it.modalKey) && presentedKeys[it.id]?.contains(x,y)==true &&
-                (toolsBox?.contains(x,y)!=true || toolsBox?.let(it::inBox)==true)
+                (!inPopup || it.modalKey || it.id.startsWith("tool."))
         }?.let { return if(it.active) "key:"+it.id else null }
         if(confirmBox!=null || chromeAt(x,y) || navigationArea().contains(x,y) || !inScene(x,y)) return null
         if(button==GLFW_MOUSE_BUTTON_LEFT) {
@@ -2466,13 +2670,13 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     override fun mouseScrolled(x: Double,y: Double,delta: Double): Boolean {
         if (opening.showing) return true
         val direction=if(delta>0)-1 else if(delta<0)1 else 0
-        if(native?.contains(x,y)==true || confirmBox!=null) return true
-        if(toolsBox?.contains(x,y)==true) {
-            if(toolScroll!=null) scrollTools(direction)
+        if(native?.contains(x,y)==true || confirmBox!=null || outgoingModalBox?.contains(x,y)==true) return true
+        if(toolsBox?.contains(x,y)==true || paintedPopup?.contains(x,y)==true) {
+            if(showTools && toolScroll!=null) scrollTools(direction)
             return true
         }
         if(navigationArea().contains(x,y)) {
-            val next=(navOffset+direction).coerceIn(0,Page.entries.size-navigationRows())
+            val next=(navOffset+direction).coerceIn(0,Page.entries.size-rail.rows)
             if(next!=navOffset) {
                 navOffset=next
                 rebuild()
@@ -2511,7 +2715,7 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         }
         if(key==GLFW_KEY_ESCAPE) when {
             commands.armed() -> { cancel(); return true }
-            showTools -> { showTools=false; rebuild("tools"); return true }
+            showTools -> { showTools=false; rebuild(menuAnchor()); return true }
             !full && details[page.ordinal] -> { details[page.ordinal]=false; detailOffset=0; rebuild("details"); return true }
             !transition.settled() -> {
                 if(fullscreenTransition) toggleFull() else navigate(page,full)
@@ -2526,7 +2730,8 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
             page==Page.ARCHIVE && archiveCaller!=null -> { returnFromArchive(); return true }
         }
         if(key==GLFW_KEY_TAB) {
-            val ordered=keys.values.filter { it.active && it.visible && (!commands.armed() || it.modalKey) }.sortedBy { when {
+            val ordered=keys.values.filter { it.active && it.visible && (!commands.armed() || it.modalKey) &&
+                (!showTools || it.id.startsWith("tool.") || it.id == menuAnchor()) }.sortedBy { when {
                 commands.armed() -> if(it.id=="cancel") 0 else 1
                 it.primary -> 0
                 it.id.startsWith("page.") -> 2
@@ -2554,6 +2759,25 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
         if(!commands.armed() && !full && key in GLFW_KEY_1..GLFW_KEY_8) {
             navigate(Page.entries[key-GLFW_KEY_1]); return true
         }
+        if (key == GLFW_KEY_PAGE_DOWN || key == GLFW_KEY_PAGE_UP) {
+            val direction = if (key == GLFW_KEY_PAGE_DOWN) 1 else -1
+            when {
+                showTools -> scrollTools(direction*toolPageRows)
+                detailsBox!=null && detailMax>0 -> detailOffset=(detailOffset+direction*detailStep).coerceIn(0,detailMax)
+                detailsBox == null && scrollMax>0 -> scrolls[page.ordinal]=(scrolls[page.ordinal]+direction*pageStep).coerceIn(0,scrollMax)
+            }
+            return true
+        }
+        if (showTools && (key == GLFW_KEY_UP || key == GLFW_KEY_DOWN)) {
+            val items = keys.values.filter { it.active && it.id.startsWith("tool.") }
+            if (items.isNotEmpty()) {
+                val index = items.indexOfFirst { it === focused }
+                val next = if (key == GLFW_KEY_DOWN) index+1 else if (index < 0) items.lastIndex else index-1
+                setFocused(items[Math.floorMod(next,items.size)])
+            }
+            return true
+        }
+        if (showTools && (key==GLFW_KEY_LEFT || key==GLFW_KEY_RIGHT)) return true
         if (page==Page.ORBIT && corePlan && !commands.armed() &&
             (key==GLFW_KEY_LEFT || key==GLFW_KEY_RIGHT) && coreSpots.isNotEmpty()) {
             val ids=coreSpots.keys.toList()
@@ -2636,14 +2860,20 @@ internal class ChaosWorkbenchScreen private constructor(private val session: Orb
     }
 
     companion object {
+        // The high-contrast panels use depth-tested rounded quads. Give them and their
+        // contents a shared plane above earlier glyphs, below Minecraft's tooltips.
+        private const val DETAILS_Z = 20f
+        private const val MENU_Z = 40f
+        private const val CONFIRM_Z = 60f
         private val TRACE=java.lang.Boolean.getBoolean("gt_shanhai.terminal.trace")
-        private val INK=0xfff2f2f4.toInt()
-        private val LIGHT=0xffcdd0d6.toInt()
-        private val MUTED=0xffaab0bc.toInt()
-        private val FOCUS=0xffe2e5ec.toInt()
-        private val WARNING=0xfffec482.toInt()
-        private val FAULT=0xffffa7a6.toInt()
-        private val RULE=0x467c8ba1
+        private val INK=0xfff2f5f7.toInt()
+        private val LIGHT=0xffd2dfe9.toInt()
+        private val MUTED=0xffb7c2cc.toInt()
+        private val FOCUS=0xff82cdff.toInt()
+        private val POSITIVE=0xff87dfb3.toInt()
+        private val WARNING=0xffffd166.toInt()
+        private val FAULT=0xffff9999.toInt()
+        private val RULE=0x507e9cb8
 
         @JvmStatic fun receive(packet: OrbitalTerminalPacket) {
             val minecraft=Minecraft.getInstance()

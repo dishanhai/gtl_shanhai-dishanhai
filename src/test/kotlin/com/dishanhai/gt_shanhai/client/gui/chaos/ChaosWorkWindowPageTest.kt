@@ -17,9 +17,88 @@ class ChaosWorkWindowPageTest {
     private fun load(live: TerminalTelemetry, sequence: Long=1,tick:Long=120,tag: CompoundTag) {
         assertTrue(live.accept(packet(sequence,tick,tag),100+sequence))
     }
-    private fun page(live: TerminalTelemetry,now:Long=110) = ChaosWorkWindowPage(ChaosDataEvidence(live,now,ChaosWorkbenchReadings(live,now)))
+    private fun page(live: TerminalTelemetry,now:Long=110) = ChaosWorkbenchReadings(live,now).pageData
     private fun window(tick: Long=120,status:String="settled") = CompoundTag().apply {
         putInt("v",1); putLong("tick",tick); putInt("periodTicks",20); putString("status",status)
+    }
+
+    @Test fun diagnosticsDistinguishReportedMachineConditionsFromMissingSamples() {
+        fun hint(state: String, power: Boolean? = null, now: Long = 110, enabled: Boolean = true): String {
+            val live = TerminalTelemetry()
+            load(live, tag = CompoundTag().apply {
+                putBoolean("formed", true)
+                putBoolean("enabled", enabled)
+                putString("state", state)
+                power?.let { putBoolean("energized", it) }
+            })
+            return field(ChaosWorkbenchReadings(live, now).diagnosticHint())
+        }
+        assertEquals("shell.checkStart", hint("dormant", enabled = false))
+        assertEquals("workbench.refreshHint", hint("dormant"))
+        assertEquals("shell.checkPower", hint("protected", false))
+        assertEquals("shell.checkDispatch", hint("protected", true))
+        assertEquals("shell.checkDetails", hint("protected"))
+        assertEquals("shell.checkChunks", hint("local_offline"))
+        assertEquals("shell.waitPhase", hint("shutdown"))
+        assertEquals("shell.waitPhase", hint("confinement"))
+        assertEquals("shell.noBlocker", hint("stable"))
+        assertEquals("workbench.refreshHint", hint("protected", false, now = 5200))
+    }
+
+    @Test fun overviewDoesNotSubstituteMachineCountersForWindowEvidence() {
+        val live=TerminalTelemetry()
+        load(live,tag=CompoundTag().apply {
+            putBoolean("formed",true)
+            putInt("pending",0)
+            putInt("branchesProcessed",12)
+            putLong("completed",32L)
+        })
+        assertEquals("ops.short.missing",field(page(live).overview().first().second))
+        load(live,sequence=2,tag=CompoundTag().apply {
+            put("workWindow",window().apply { putInt("processedBranches",0) })
+        })
+        val current=page(live).overview().toMap()
+        assertEquals("0",current.getValue("ops.advanced").string)
+        assertEquals("0",current.getValue("workbench.be.pending").string)
+        assertEquals("workbench.unreported",field(current.getValue("ops.settled")))
+        val expired=page(live,8000).overview().toMap()
+        assertEquals("ops.short.stale",field(expired.getValue("ops.sampling")))
+        assertEquals("lastValue",field(expired.getValue("workbench.be.pending")))
+        assertFalse(expired.containsKey("ops.advanced"))
+    }
+
+    @Test fun controllerSettingDoesNotImplyThatWorkWasPerformed() {
+        val live=TerminalTelemetry()
+        load(live,tag=CompoundTag().apply { putBoolean("formed",true) })
+        assertEquals("workbench.unreported",field(page(live).setting()))
+        assertEquals("workbench.unreported",field(page(live).headLabel(null)))
+        load(live,sequence=2,tag=CompoundTag().apply {
+            putBoolean("enabled",true); putBoolean("computing",false)
+            putInt("pending",4); putInt("branchCursor",16)
+        })
+        val view=page(live)
+        assertEquals("shell.enabled",field(view.setting()))
+        assertEquals("ops.short.missing",field(view.overview().first().second))
+        assertEquals("data.cursorRatio",field(view.headLabel(view.head())))
+        val stale=page(live,8000)
+        assertEquals("lastValue",field(stale.setting()))
+        assertEquals("structure.notCurrent",field(stale.headLabel(stale.head())))
+        load(live,sequence=3,tag=CompoundTag().apply { putBoolean("enabled",false);putInt("pending",0) })
+        assertEquals("shell.disabled",field(page(live).setting()))
+        assertEquals("data.queueEmpty",field(page(live).headLabel(page(live).head())))
+    }
+
+    @Test fun requestingRefreshDuringThePollCooldownQueuesOneReadAndResetsTheNextPoll() {
+        val poll = ChaosRefresh()
+        assertTrue(poll.due(0,20))
+        poll.queue()
+        poll.queue()
+        assertFalse(poll.due(100,20))
+        assertTrue(poll.queued)
+        assertTrue(poll.due(550,20))
+        assertFalse(poll.queued)
+        assertFalse(poll.due(1000,20))
+        assertTrue(poll.due(1550,20))
     }
 
     @Test fun partialLedgerDistinguishesZeroMissingAndStaleAndNeverBuildsFakeSpendShares() {

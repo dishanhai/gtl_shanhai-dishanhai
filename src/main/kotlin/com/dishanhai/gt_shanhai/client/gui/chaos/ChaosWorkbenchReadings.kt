@@ -11,9 +11,28 @@ internal fun chaosText(key: String, vararg args: Any): MutableComponent =
     Component.translatable("gui.gt_shanhai.chaos_terminal.$key", *args)
 internal fun phaseText(state: String): MutableComponent = Component.translatable("gt_shanhai.chaos.orbital.state.$state")
 
+/** Manual requests share the regular poll clock. The server ignores refreshes within ten ticks. */
+internal class ChaosRefresh {
+    private var last: Long? = null
+    var queued = false
+        private set
+
+    fun queue() { queued = true }
+    fun due(now: Long, cadence: Int): Boolean {
+        // Keep one tick of slack over the server's 10-tick limit. Advancing the poll
+        // never acknowledges a request or changes the timestamp of the last sample.
+        val interval = if (queued) 11 else cadence
+        last?.let { if (now - it < interval * 50L) return false }
+        last = now
+        queued = false
+        return true
+    }
+}
+
 /** Use the actual snapshot's age and flags; a transport heartbeat is not a machine measurement. */
 internal class ChaosWorkbenchReadings(private val live: TerminalTelemetry, private val now: Long) {
     val window by lazy(LazyThreadSafetyMode.NONE) { ChaosWindowReadings.from(live, now) }
+    val pageData by lazy(LazyThreadSafetyMode.NONE) { ChaosWorkWindowPage(ChaosDataEvidence(live, now, this)) }
     val condition = live.operatorEvidence(now)
     val current = live.valid(now)
     val controllerCurrent = live.controllerCurrent(now)
@@ -30,6 +49,22 @@ internal class ChaosWorkbenchReadings(private val live: TerminalTelemetry, priva
 
     val explanation: Component get() = explain(false)
     val compactExplanation: Component get() = explain(true)
+
+    /** A fresh report of a stopped or protected machine is not a missing sample. */
+    fun diagnosticHint(): Component = chaosText(when {
+        !live.connected || live.gap -> "reopen"
+        else -> when (condition) {
+            "structure" -> "formHelp"
+            "none" -> "shell.noBlocker"
+            "disabled" -> "shell.checkStart"
+            "supply" -> "shell.checkPower"
+            "partial" -> "shell.checkDispatch"
+            "stopping", "calibrating" -> "shell.waitPhase"
+            "offline" -> "shell.checkChunks"
+            "protect", "fault" -> "shell.checkDetails"
+            else -> "workbench.refreshHint"
+        }
+    })
 
     private fun explain(compact: Boolean): Component {
         if (condition != "none") return when(condition) {

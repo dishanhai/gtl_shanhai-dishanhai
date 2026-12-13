@@ -5,6 +5,45 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class ChaosShellLayoutTest {
+    @Test fun allEightPagesFitAtNativeGuiSizesAndStayOutsideTheDock() {
+        for (w in listOf(320, 360, 440, 560, 720, 960)) for (h in 240..520) {
+            val layout = ChaosShellLayout.solve(w,h,false,false,125)
+            val nav = layout.navigation
+            val rail = ChaosShellLayout.rail(nav,8,layout.labels)
+            assertEquals(8, rail.rows)
+            assertTrue(rail.step >= 24 && nav.width-2 >= 24)
+            assertTrue(rail.rows*rail.step + rail.heading*3 + rail.gap*2 + rail.padding*2 <= nav.height)
+            assertFalse(nav.overlaps(layout.dock))
+            assertFalse(nav.overlaps(layout.header))
+            assertFalse(nav.overlaps(layout.workspace))
+        }
+    }
+
+    @Test fun overviewReadingsStayVisibleBesideOrBelowTheSameInteractiveModel() {
+        for (w in 320..1024 step 7) for (h in 240..612 step 9) {
+            val layout = ChaosShellLayout.solve(w,h,false,false,135)
+            val area = layout.workspace
+            val o = ChaosShellLayout.overview(area)
+            for (b in listOf(o.scene,o.readings,o.inspector)) {
+                assertTrue(b.x >= area.x && b.y >= area.y && b.right <= area.right && b.bottom <= area.bottom)
+                assertTrue(b.width >= 150 && b.height >= 58)
+                assertFalse(b.overlaps(layout.dock))
+            }
+            assertFalse(o.scene.overlaps(o.readings))
+            assertFalse(o.inspector.overlaps(o.readings))
+            assertEquals(!o.sideBySide, o.inspector.overlaps(o.scene))
+            if (w >= 720 && h >= 450) assertTrue(o.sideBySide)
+            if (w == 320) assertEquals(o.scene,o.inspector)
+        }
+    }
+
+    @Test fun compactRailFallsBackToScrollingOnlyBelowTheSupportedHeight() {
+        val short = ChaosShellLayout.solve(320,204,false,false,100)
+        assertTrue(ChaosShellLayout.rail(short.navigation,8,false).rows in 1..7)
+        val full = ChaosShellLayout.solve(720,450,false,true,100)
+        assertEquals(0, ChaosShellLayout.rail(full.navigation,8,true).rows)
+    }
+
     @Test fun referenceWideAndNarrowHaveSeparateStableOperationAndIdentityAnchors() {
         for((w,h) in listOf(720 to 450,320 to 240)) {
             val open=ChaosShellLayout.solve(w,h,true,false,104)

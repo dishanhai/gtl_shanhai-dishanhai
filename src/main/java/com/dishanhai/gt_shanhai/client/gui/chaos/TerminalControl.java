@@ -21,7 +21,7 @@ final class TerminalControl {
 
     private final LinkedHashMap<Long, Entry> entries = new LinkedHashMap<>();
     private Intent confirming;
-    private long sequence, deadline;
+    private long sequence, deadline, displayedId;
     private boolean closed;
     String outcome = "";
     boolean armed(){return confirming!=null;}
@@ -29,8 +29,9 @@ final class TerminalControl {
     long sequence(){return sequence;}
     boolean pending(){return "pending".equals(outcome);}
     List<Entry> history(){return List.copyOf(entries.values());}
+    Entry displayedReceipt(){return entries.get(displayedId);}
     String receiptKey(){
-        var entry=entries.get(sequence);
+        var entry=displayedReceipt();
         return entry!=null && outcome.equals(entry.state()) ? entry.key() : "ack."+outcome;
     }
     boolean matches(long id){var e=entries.get(id);return !closed && e!=null && e.unresolved();}
@@ -40,7 +41,8 @@ final class TerminalControl {
     }
     void observe(boolean allowed,boolean enabled,long revision){
         if(armed() && (!allowed||confirming.revision()!=revision||(confirming.target()==Action.START)==enabled)){
-            confirming=null;outcome=allowed?"conflict":"stale";
+            // An invalidated confirmation has no request ID. Keep prior receipts in history only.
+            confirming=null;displayedId=0;outcome=allowed?"conflict":"stale";
         }
     }
     Request submit(long session,long now){
@@ -48,6 +50,7 @@ final class TerminalControl {
         var intent=confirming;confirming=null;
         if(entries.size()==HISTORY_LIMIT)entries.remove(entries.keySet().iterator().next());
         entries.put(++sequence,new Entry(sequence,intent.target(),"pending",false,-1));
+        displayedId=sequence;
         deadline=now+5000;outcome="pending";
         return new Request(session,intent.target(),sequence,intent.revision());
     }

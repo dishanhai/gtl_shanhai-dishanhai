@@ -43,6 +43,23 @@ class OrbitalTerminalTest {
         var all=OrbitalTerminalTopology.parts();assertEquals(86,all.size());assertEquals(all.size(),all.stream().map(OrbitalTerminalTopology.Part::id).distinct().count());
         var c=all.stream().filter(p->p.id().equals("controller")).findFirst().orElseThrow();assertEquals(BlockPos.ZERO,OrbitalTerminalTopology.origin(c.offset()));assertNull(c.field());
         assertTrue(all.stream().filter(p->p.field()!=null).allMatch(p->p.bit()>=0&&p.bit()<32));}
+    @Test void cancelledBeforeSubmissionDoesNotBorrowThePreviousReceiptId(){
+        var c=new TerminalControl();
+        c.arm(false,2);
+        var first=c.submit(7,1);
+        assertEquals(first.id(),c.displayedReceipt().id());
+        c.receipt(first.id(),OrbitalTerminalPacket.Result.CONFLICT,2);
+        c.arm(false,3);
+        c.observe(true,true,4);
+        assertNull(c.displayedReceipt());
+        assertEquals("ack.conflict",c.receiptKey());
+        assertEquals(first.id(),c.history().getFirst().id());
+        c.arm(true,4);
+        var next=c.submit(7,3);
+        assertEquals(first.id()+1,next.id());
+        assertEquals(next.id(),c.displayedReceipt().id());
+    }
+
     @Test void confirmationIsFrozenAndHeartbeatsAreNotAcknowledgements(){
         var c=new TerminalControl();c.arm(true,34);assertTrue(c.confirmingStop());c.disarm();assertNull(c.submit(7,0));
         c.arm(true,34);c.observe(true,false,35);assertFalse(c.armed());assertNull(c.submit(7,0));

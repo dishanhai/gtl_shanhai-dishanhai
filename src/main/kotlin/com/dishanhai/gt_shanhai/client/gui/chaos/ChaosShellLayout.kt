@@ -28,7 +28,7 @@ internal object ChaosShellLayout {
         val brand=WorkbenchArea(margin,margin,minOf(inner,if(mode==Density.WIDE)152 else 132),minOf(28,(h-margin).coerceAtLeast(0)))
         val navWidth = when(mode) {
             Density.WIDE -> minNavText.coerceIn(104,144)
-            Density.COMPACT -> if (w >= 440) 60 else 32
+            Density.COMPACT -> 34
             Density.RAIL, Density.MINIMAL -> 26
         }.coerceAtMost(inner)
         val showLabels = mode == Density.WIDE
@@ -39,7 +39,7 @@ internal object ChaosShellLayout {
         val areaW=(w-margin-left).coerceAtLeast(0)
         val bottom=(dockY-if(showLabels)10 else 8).coerceAtLeast(top)
         val paneDefault=when(mode) {
-            Density.WIDE -> (areaW / 3).coerceIn(176,208)
+            Density.WIDE -> readoutWidth(areaW)
             else -> areaW
         }.coerceAtMost(areaW)
         // The archive owns stable chapter/paper columns. Reserve an evidence track only
@@ -49,12 +49,48 @@ internal object ChaosShellLayout {
             else areaW-paneDefault-gap>=264
         val paneW=if(archive && separate)
             minOf((areaW/4).coerceIn(ARCHIVE_EVIDENCE_MIN,paneDefault),archiveSpare) else paneDefault
-        val nav=if(fullscreen) empty else WorkbenchArea(margin,top,navWidth,bottom-top)
+        // The action dock begins to the right of the rail. Use its height for the last
+        // two destinations on short windows, without shrinking or scrolling the icons.
+        val nav=if(fullscreen) empty else WorkbenchArea(margin,top,navWidth,(h-margin-top).coerceAtLeast(0))
         val work=if(fullscreen) WorkbenchArea(0,0,w,h) else WorkbenchArea(left,top,
             if((inspector || archive) && separate) areaW-paneW-gap else areaW,bottom-top)
         val side=if(inspector && !fullscreen) WorkbenchArea(w-margin-paneW,top,paneW,bottom-top) else null
         return StellarWorkbenchLayout(brand,nav,work,side,WorkbenchArea(left,dockY,areaW,dockH),
             empty,showLabels,side!=null && !separate,null,if(side!=null)paneW else 0)
+    }
+
+    data class Rail(val rows: Int, val step: Int, val heading: Int, val gap: Int, val padding: Int)
+
+    fun rail(area: WorkbenchArea, pages: Int, labels: Boolean): Rail {
+        val heading = if (labels) 15 else 11
+        val step = if (labels) 28 else 25
+        if (area.width < 20) return Rail(0, step, 0, 0, 0)
+        if (area.height >= pages * step + 3 * heading + 18)
+            return Rail(pages, step, heading, 6, 3)
+        // 320×240 leaves exactly 194 units below the brand.
+        val pitch = ((area.height - 2) / pages).coerceIn(24, step)
+        return Rail(((area.height - 2) / pitch).coerceIn(0, pages), pitch, 0, 0, 1)
+    }
+
+    private fun readoutWidth(width: Int) = (width / 3).coerceIn(176, 208)
+
+    /** Same raster and projection with or without the inspector. It shares the lower
+     * right track with the queue summary, or covers only the model on small windows. */
+    data class Overview(val scene: WorkbenchArea, val readings: WorkbenchArea, val inspector: WorkbenchArea) {
+        val sideBySide get() = readings.x > scene.x
+    }
+
+    fun overview(area: WorkbenchArea): Overview {
+        if (area.width >= 476 && area.height >= 248) {
+            val w = readoutWidth(area.width)
+            val strip = WorkbenchArea(area.right - w, area.y, w, 140)
+            val side = strip.copy(y = strip.bottom + 7, height = area.bottom - strip.bottom - 7)
+            return Overview(area.copy(width = area.width - w - 8), strip, side)
+        }
+        val h = minOf(if (area.width >= 390) 58 else 60, (area.height - 50).coerceAtLeast(0))
+        val strip = area.copy(y = area.bottom - h, height = h)
+        val scene = area.copy(height = if (h == 0) area.height else area.height - h - 5)
+        return Overview(scene, strip, scene)
     }
 
     fun archiveIndex(layout: StellarWorkbenchLayout): WorkbenchArea? {
@@ -95,5 +131,5 @@ internal object ChaosShellLayout {
 
     /** Includes More when any secondary action overflows. Buttons never become fractional-width targets. */
     fun visibleSecondary(dock: WorkbenchArea, wide: Boolean): Int =
-        ((dock.width-leadWidth(dock,wide)-8)/24).coerceIn(0,3)
+        ((dock.width-leadWidth(dock,wide)-8)/24).coerceIn(0,if (wide) 6 else 3)
 }
