@@ -1885,7 +1885,8 @@ public final class OrbitalUniverseOffscreen {
             var path = Files.createDirectories(out.resolve("load-" + load));
             var receipt = new VisualState(BlockPos.ZERO, SEED, load == 100 ? "limit" : "stable", true, 8, load,
                     Math.max(1, 64 * load / 100), 12, 0, 0, -1, 1 << port.index(), 0xff, 0xffffff, -1,
-                    1, 1, 7, 1, true, true, true, true, null);
+                    1, 1, 7, 1, true, true, true, true, null, OrbitalDrives.legacy(0, true, 8, load),
+                    0, 1, 64 * load / 100, 0, false, false, 400);
             for (int i = 0; i < 32; i++)
                 installationFrame(path, String.format(Locale.ROOT, "%03d", i), target, universe, light, eye, center,
                         42, 1, Set.of(EXTRACTION), 0, i / 12f, false, receipt, false, false);
@@ -1960,7 +1961,8 @@ public final class OrbitalUniverseOffscreen {
         int clusters = name.equals("compute") ? 1 << topology.anchors(OrbitalEffectTopology.Kind.COMPUTE_CLUSTER).getFirst().index() : -1;
         int intakes = name.equals("capture") ? 1 : 0x55;
         var receipt = new VisualState(BlockPos.ZERO, SEED, "limit", true, 8, 100, 64, 12, 0, 0, -1,
-                extractors, nodes, shells, clusters, intakes, intakes, 7, 1, true, true, true, true, null);
+                extractors, nodes, shells, clusters, intakes, intakes, 7, 1, true, true, true, true, null,
+                OrbitalDrives.legacy(0, true, 8, 100), 0, 1, 64, 0, false, false, 400);
         installationFrame(dir, name, target, universe, light, eye, at, fov, detail, passes, universeLayers,
                 time, occluder, receipt, false, false);
     }
@@ -1968,7 +1970,7 @@ public final class OrbitalUniverseOffscreen {
     private static VisualState simulatedLimit() {
         return new VisualState(BlockPos.ZERO, SEED, "limit", true, 8, 100, 64, 32, 0, 0, -1,
                 0x3f, 0xff, 0xffffff, -1, 0x0f, 1, 7, 1, true, true, true, true, null,
-                OrbitalDrives.legacy(0, true, 8, 100), 0xffffff);
+                OrbitalDrives.legacy(0, true, 8, 100), 0xffffff, 1, 64, 0, false, false, 400);
     }
 
     private static void composition(Path output, TextureTarget target, OrbitalUniverse universe, ShaderInstance light,

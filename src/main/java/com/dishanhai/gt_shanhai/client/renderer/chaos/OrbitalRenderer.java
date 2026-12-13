@@ -23,6 +23,7 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -247,8 +248,11 @@ public final class OrbitalRenderer {
                             OrbitalCaptureVolume.draw(game.getMainRenderTarget(), POSE,
                                     camera.withFloor(budget.volume().detail), receipt, time, matter, false);
                         }
-                        if (shader != null) OrbitalInstallationEffects.draw(POSE, shader, instance,
-                                camera.withFloor(budget.flowDetail()), receipt, time, budget);
+                        if (shader != null) {
+                            instance.controllerFront = OrbitalComputationSignals.front(game.level, camera, receipt);
+                            OrbitalInstallationEffects.draw(POSE, shader, instance,
+                                    camera.withFloor(budget.flowDetail()), receipt, time, budget);
+                        }
                         if (kinetic) OrbitalKineticRenderer.draw(instance.kinetic, POSE, true, daylight);
                     }
                 }
@@ -356,6 +360,7 @@ public final class OrbitalRenderer {
         final Matrix4f pose = new Matrix4f();
         final OrbitalAssemblyPose assemblyPose = OrbitalAssemblyPose.CONSTRUCTED;
         OrbitalKineticRenderer.Frame kinetic;
+        Direction controllerFront;
         private int coreLod;
         double lastVisible;
 
@@ -365,6 +370,10 @@ public final class OrbitalRenderer {
             this.orientation = orientation;
             this.origin = Vec3.atCenterOf(origin);
             this.seed = seed;
+        }
+
+        Vec3 local(Vec3 world) {
+            return orientation.inverse().rotate(world.subtract(origin));
         }
 
         int projectedCoreDetail(View camera, AABB bounds) {
@@ -384,7 +393,12 @@ public final class OrbitalRenderer {
         }
     }
 
-    record View(Site site, Vec3 eye, Frustum frustum, float projection, int floor, int visibleDistance, int lodBias) {
+    record View(Site site, Vec3 eye, Frustum frustum, float projection, int floor, int visibleDistance, int lodBias,
+                Vec3 localEye) {
+        View(Site site, Vec3 eye, Frustum frustum, float projection, int floor, int visibleDistance, int lodBias) {
+            this(site, eye, frustum, projection, floor, visibleDistance, lodBias, site.local(eye));
+        }
+
         View(Site site, Vec3 eye, Frustum frustum, float projection, int floor) {
             this(site, eye, frustum, projection, floor, Integer.MAX_VALUE, 0);
         }
@@ -394,14 +408,11 @@ public final class OrbitalRenderer {
         }
 
         View withFloor(int detail) {
-            return detail == floor ? this : new View(site, eye, frustum, projection, detail, visibleDistance, lodBias);
+            return detail == floor ? this : new View(site, eye, frustum, projection, detail, visibleDistance, lodBias, localEye);
         }
 
-        Vec3 localEye() { return site.orientation.inverse().rotate(eye.subtract(site.origin)); }
-
         double distance(AABB local) {
-            var point = localEye();
-            double x = point.x, y = point.y, z = point.z;
+            double x = localEye.x, y = localEye.y, z = localEye.z;
             double dx = Math.max(0, Math.max(local.minX - x, x - local.maxX));
             double dy = Math.max(0, Math.max(local.minY - y, y - local.maxY));
             double dz = Math.max(0, Math.max(local.minZ - z, z - local.maxZ));

@@ -66,7 +66,26 @@ final class OrbitalKineticRenderer {
 
     record Assets(List<Node> nodes, List<Coupling> couplings, List<String> materials, Geometry[] geometry) {}
 
-    record Coupling(Vec3 face, Vec3 axis, AABB bounds, int ring) {}
+    record Coupling(Vec3 face, Vec3 axis, AABB bounds, int ring, Track track) {}
+
+    /** Angular station of a fixed data coupler on the corresponding rotating track. */
+    record Track(int rotorIndex, Vec3 pivot, double radius, double angle, AABB bounds) {
+        static final double SPAN = .21;
+
+        float visibility(double eyeY) {
+            // Fade before switching surfaces as the observer passes through the rotor's plane.
+            double height = Math.max(eyeY - bounds.maxY, bounds.minY - eyeY);
+            return (float) Math.clamp(height / 2.5, 0, 1);
+        }
+
+        private static Track at(int rotorIndex, Node rotor, Vec3 face) {
+            double angle = Math.atan2(face.z - rotor.pivot.z, face.x - rotor.pivot.x);
+            double radius = rotor.scale.x;
+            double x = rotor.pivot.x + radius * Math.cos(angle), z = rotor.pivot.z + radius * Math.sin(angle);
+            var box = new AABB(x, rotor.bounds.minY, z, x, rotor.bounds.maxY, z).inflate(radius * SPAN + 1, 0, radius * SPAN + 1);
+            return new Track(rotorIndex, rotor.pivot, radius, angle, box);
+        }
+    }
 
     static List<Coupling> couplings() { return assets.couplings; }
     private record Node(String id, String kind, String name, int index, int mesh, int parent, Matrix4f rest,
@@ -169,10 +188,20 @@ final class OrbitalKineticRenderer {
         }
         var sockets = new ArrayList<Coupling>();
         for (Node n : loaded) {
-            if (!n.id.contains("_coupler_")) continue;
+            int split = n.id.indexOf("_coupler_");
+            if (split < 0) continue;
             var axis = new Vec3(0, Math.signum(n.pivot.y), 0);
             var face = n.pivot.add(axis.scale(n.scale.y * .5));
-            sockets.add(new Coupling(face, axis, new AABB(face, face).inflate(.75), n.index));
+            Track track = null;
+            if (n.index == 1) {
+                String rotor = n.id.substring(0, split);
+                for (int i = 0; i < loaded.size(); i++) {
+                    if (!loaded.get(i).id.equals(rotor)) continue;
+                    track = Track.at(i, loaded.get(i), face);
+                    break;
+                }
+            }
+            sockets.add(new Coupling(face, axis, new AABB(face, face).inflate(.75), n.index, track));
         }
         var definitions = input.getAsJsonObject("meshes");
         var geometry = new Geometry[keys.size() * LODS];
