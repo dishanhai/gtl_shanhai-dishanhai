@@ -410,6 +410,9 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
         var anchor = ""
         var title = document.title
         val body = StringBuilder()
+        // Only diverge from the searchable text for diagrams and live values.
+        val preview = StringBuilder()
+        var copied = 0
         val semanticKeys = linkedSetOf<String>()
         val indexesByAnchor = document.indexes.groupBy { it.destination.anchor.orEmpty() }
         val department = (document.metadata["department"] as? String)?.let(::normalize).orEmpty()
@@ -420,9 +423,9 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
         val archive = (document.metadata["archive"] as? String)?.let(::normalize)
         val rootIds = listOfNotNull(document.id.toString(), archive)
         fun indexed(anchor: String, title: String, excerpt: String, ids: List<String>, names: List<String>, kind: String,
-                    keys: String = ""): Indexed {
+                    keys: String = "", searchable: String = excerpt): Indexed {
             val fields = "${normalize(title)} $anchor ${ids.joinToString(" ")} ${names.joinToString(" ")} $keys"
-            val text = normalize("$fields ${if (kind == "document") tags.joinToString(" ") else ""} $excerpt")
+            val text = normalize("$fields ${if (kind == "document") tags.joinToString(" ") else ""} $searchable")
             return Indexed(Result(document.id, anchor, title, excerpt.take(180)), normalize(title), ids, names,
                 tags + kind, text, normalize("$fields $department"), excerpt)
         }
@@ -432,23 +435,39 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
             if (semanticKeys.size < MAX_SPELLING_WORDS) semanticKeys += key
         }
         fun flush() {
-            val excerpt = body.toString().trim()
+            val searchable = body.toString().trim()
+            val excerpt = if (copied == 0 && preview.isEmpty()) searchable else preview.append(body, copied, body.length).toString().trim()
             val ids = indexesByAnchor[anchor].orEmpty().map { it.key.target.toString() }
             val keys = semanticKeys.joinToString(" ")
-            add(if (anchor.isEmpty()) indexed(anchor, title, excerpt, (rootIds + ids).distinct(), aliases, "document", keys)
-                else indexed(anchor, title, excerpt, ids, emptyList(), "section", keys))
+            add(if (anchor.isEmpty()) indexed(anchor, title, excerpt, (rootIds + ids).distinct(), aliases, "document", keys, searchable)
+                else indexed(anchor, title, excerpt, ids, emptyList(), "section", keys, searchable))
             body.clear()
+            preview.clear()
+            copied = 0
             semanticKeys.clear()
         }
-        fun append(node: GuideNode) {
+        fun append(node: GuideNode, visible: Boolean) {
             if (node.kind == GuideKind.HEADING) {
                 flush()
                 anchor = node.target
                 title = node.plainText().trim()
-            } else if (node.kind == GuideKind.COMPONENT) {
-                if (node.component?.toString() in searchableComponents)
+                return
+            }
+            val start = body.length
+            val graph = if (visible && node.kind == GuideKind.COMPONENT)
+                (node.arguments["id"] as? GuideValue.Text)?.value?.let(document.graphs::get) else null
+            var binding = false
+            if (node.kind == GuideKind.COMPONENT) {
+                val component = node.component?.toString()
+                if (component in searchableComponents)
                     parameter((node.arguments["value"] as? GuideValue.Text)?.value.orEmpty())
-                node.embeddedText?.nodes()?.forEach { if (it is BindingText) parameter(it.source().path()) }
+                binding = component == "uge:value"
+                node.embeddedText?.nodes()?.forEach {
+                    if (it is BindingText) {
+                        binding = true
+                        parameter(it.source().path())
+                    }
+                }
             } else if (node.kind == GuideKind.SOFT_BREAK || node.kind == GuideKind.LINE_BREAK) {
                 body.append(' ')
             } else {
@@ -456,10 +475,21 @@ class GuideLibrary internal constructor(val documents: Map<GuideId, GuideDocumen
                 if (node.kind == GuideKind.LINK && semanticKeys.size < MAX_SPELLING_WORDS)
                     semanticKeys += node.target
             }
-            node.children.takeUnless { node.kind == GuideKind.HEADING }?.forEach(::append)
+            val replace = visible && (graph != null || binding)
+            node.children.forEach { append(it, visible && !replace) }
+            if (replace) {
+                preview.append(body, copied, start)
+                when {
+                    graph != null -> preview.append(graph.title).append(' ')
+                    // A labelled reading contributes its caption. A value in prose leaves a placeholder.
+                    preview.endsWith(" · ") -> preview.setLength(preview.length - 3)
+                    else -> preview.append('…')
+                }
+                copied = body.length
+            }
             if (node.kind == GuideKind.PARAGRAPH || node.kind == GuideKind.ROW) body.append(' ')
         }
-        document.body.forEach(::append)
+        document.body.forEach { append(it, true) }
         flush()
         for (graph in document.graphs.values) {
             val heading = graph.title.ifBlank { graph.id }

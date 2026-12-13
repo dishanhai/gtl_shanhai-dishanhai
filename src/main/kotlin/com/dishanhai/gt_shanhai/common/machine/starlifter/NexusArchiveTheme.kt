@@ -29,25 +29,30 @@ internal object NexusArchiveTheme {
         val radius: Float,
         val sample: StellarSceneGlass.Material? = null
     ) {
-        ATMOSPHERIC_GLASS(AstralPalette.withOpacity(READING_SURFACE, 0xd6), 0x68566f83, 4f, StellarSceneGlass.Material.FROSTED),
-        READING_GLASS(AstralPalette.withOpacity(READING_SURFACE, 0xf0), 0x71566f83, 5f, StellarSceneGlass.Material.DENSE),
-        INSTRUMENT_GLASS(0xe4132030.toInt(), 0x7a566f83, 4f, StellarSceneGlass.Material.FROSTED),
-        FLOATING_GLASS(0xfa24384b.toInt(), 0x9b8fa5b8.toInt(), 6f, StellarSceneGlass.Material.MODAL),
-        ARCHIVE_ALLOY(0xff1a2230.toInt(), 0x94c8ae85.toInt(), 3f),
+        ATMOSPHERIC_GLASS(0xd1101d2b.toInt(), 0x47566f83, 5f, StellarSceneGlass.Material.FROSTED),
+        READING_GLASS(0xf0121c28.toInt(), 0x54566f83, 5f, StellarSceneGlass.Material.DENSE),
+        INSTRUMENT_GLASS(0xd3101d2b.toInt(), 0x47566f83, 5f, StellarSceneGlass.Material.FROSTED),
+        FLOATING_GLASS(0xfc142334.toInt(), 0xb086a3b9.toInt(), 6f, StellarSceneGlass.Material.MODAL),
+        LANDING(0xff101926.toInt(), 0, 0f),
+        INSET(0, 0, 0f),
         SPATIAL_DIVIDER(0xff566f83.toInt(), 0, 0f),
         INTERACTIVE_SURFACE(0xb024384b.toInt(), 0x74566f83, ArchiveDesign.CONTROL_RADIUS)
     }
 
     fun surface(g: GuiGraphics, x: Int, y: Int, width: Int, height: Int, material: Material,
                 glass: StellarSceneGlass? = null) {
-        if (width <= 0 || height <= 0) return
+        if (width <= 0 || height <= 0 || material == Material.INSET) return
         val contrast = UiPreferences.configured().highContrast()
+        if (material == Material.LANDING && !contrast) {
+            g.fillGradient(x, y, x + width, y + height, 0x2507111e, 0xa40b1421.toInt())
+            return
+        }
         val sample = material.sample
         // Keep the reading tint present at every quality so focus and text remain legible over bright stars.
         if (glass != null && sample != null && !contrast) {
             glass.panel(g, StellarSceneGlass.Geometry(x, y, width, height, material.radius), sample, 0f)
             if (material == Material.READING_GLASS) {
-                ArchiveDesign.box(g, x, y, width, height, AstralPalette.withOpacity(READING_SURFACE, 0x50), radius = material.radius)
+                ArchiveDesign.box(g, x, y, width, height, 0x8c101926.toInt(), radius = material.radius)
             }
         } else {
             val fill = if (contrast) material.fill or 0xff000000.toInt() else material.fill

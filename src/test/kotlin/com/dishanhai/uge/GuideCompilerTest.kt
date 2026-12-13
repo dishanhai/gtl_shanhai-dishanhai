@@ -128,6 +128,13 @@ class GuideCompilerTest {
             assertTrue(document.graphs.getValue("stellar_operation").nodes.any { it.decision })
             assertTrue(document.graphs.values.flatMap { it.nodes }.mapNotNull { it.anchor }.all(document::hasAnchor))
             val library = GuideLibrary(mapOf(id to document))
+            val telemetry = checkNotNull(library.preview(GuideDestination(id, "telemetry")))
+            assertTrue(telemetry.excerpt.isNotBlank(), locale)
+            for (key in bindings) {
+                assertFalse(telemetry.excerpt.contains(key), telemetry.excerpt)
+                val hit = library.searchExact(key).single { it.anchor == "telemetry" }
+                assertEquals(telemetry.excerpt, hit.excerpt, locale)
+            }
             val controller = library.knowledge.candidates(listOf(ContextKey("block", id), ContextKey("item", id)))
             assertEquals(listOf("overview", "structure", "stellar_knowledge"),
                 KnowledgeLookup.merge(controller).map { it.destination.anchor })
@@ -219,6 +226,56 @@ class GuideCompilerTest {
         val graph = document.graphs.getValue("startup")
         assertEquals(GraphDocument.Node("standby", "Is power present?", "standby", true), graph.nodes.first())
         assertEquals(GraphDocument.Edge(0, 1, "Yes"), graph.edges.single())
+        val library = GuideLibrary(mapOf(id to document))
+        val summary = "Is power present? · Begin recipe work"
+        assertEquals(summary, library.preview(GuideDestination(id, "startup"))?.excerpt)
+        assertEquals(graph.title, library.preview(GuideDestination(id, "standby"))?.excerpt)
+        assertEquals(listOf("startup", "standby"), library.searchExact("power").map { it.anchor })
+        val yamlMatch = library.searchExact("decision").single()
+        assertEquals("standby", yamlMatch.anchor)
+        assertEquals(graph.title, yamlMatch.excerpt)
+    }
+
+    @Test fun sectionPreviewKeepsProseAndCodeAroundGraph() {
+        val document = GuideResources.compiler().compile(id, """
+            ## Controls {#controls}
+
+            Before.
+
+            :::uge:flowchart {id="cycle" title="Power cycle"}
+            ```mermaid
+            flowchart LR
+            idle[Idle] --> active[Active]
+            ```
+            :::
+
+            After.
+
+            ```text
+            schemaVersion: 2
+            ```
+        """.trimIndent())
+        assertTrue(document.diagnostics.isEmpty(), document.diagnostics.toString())
+        val library = GuideLibrary(mapOf(id to document))
+        val section = library.searchPublic("flowchart", documents = setOf(id)).hits.single()
+        assertEquals("controls", section.anchor)
+        assertTrue(section.excerpt.contains("Before. Power cycle After."), section.excerpt)
+        assertTrue(section.excerpt.contains("schemaVersion: 2"), section.excerpt)
+        assertFalse(section.excerpt.contains("flowchart LR"), section.excerpt)
+        assertEquals("Idle · Active", library.preview(GuideDestination(id, "cycle"))?.excerpt)
+    }
+
+    @Test fun bindingsStaySearchableWithoutLeakingIntoStaticParagraphs() {
+        val document = compiler.compile(id, """
+            ## Report {#readings}
+
+            Power {{ machine.watts | number }} W
+
+            `machine.actual` is a documented key.
+        """.trimIndent())
+        assertTrue(document.diagnostics.isEmpty(), document.diagnostics.toString())
+        val result = GuideLibrary(mapOf(id to document)).searchExact("machine.watts").single()
+        assertEquals("Power … W machine.actual is a documented key.", result.excerpt)
     }
 
     private fun flatten(nodes: List<GuideNode>): List<GuideNode> =

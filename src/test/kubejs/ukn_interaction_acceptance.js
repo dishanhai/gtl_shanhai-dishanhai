@@ -17,6 +17,8 @@ var interactionOrigin = null
 var interactionReader = null
 var interactionOriginalTarget = 0
 var interactionCaptured = -1
+var interactionPinned = false
+var interactionShotFrame = -1
 var interactionShots = {
     2: 'organization-wide',
     3: 'organization-search-wide',
@@ -45,6 +47,9 @@ function interactionClick(screen, widget) {
 }
 
 function interactionShot(client, name) {
+    var window = client.getWindow()
+    console.info('[UKN-INTERACTION] SHOT ' + name + ' ' + window.getWidth() + 'x' + window.getHeight() +
+        ' scale=' + window.getGuiScale() + ' logical=' + client.screen.width + 'x' + client.screen.height)
     interactionScreenshot.grab(client.gameDirectory, name + '.png', client.getMainRenderTarget(), () => {})
 }
 
@@ -87,6 +92,35 @@ ClientEvents.tick(() => {
             var expectedScreen = interactionStage < 8 ? 'StellarEngineeringArchive' : 'KnowledgeGraphScreen'
             if (!screen || String(screen.getClass().getSimpleName()) !== expectedScreen) return
             if (interactionShots[interactionStage] && interactionCaptured !== interactionStage) {
+                // Ticks can run back-to-back while the framebuffer still contains the previous screen
+                // or the clear color from resizeDisplay. Require a new frame at the requested size.
+                var frame = client.getFrameTimer().getLogEnd()
+                if (interactionShotFrame < 0) {
+                    interactionShotFrame = frame
+                    interactionNext = now + 150
+                    return
+                }
+                if (interactionShotFrame === frame) return
+                interactionShotFrame = -1
+                if (interactionStage === 6 || interactionStage === 7) {
+                    var window = client.getWindow()
+                    // Vanilla may reset the scale in its framebuffer callback, after the first resize.
+                    if (!interactionPinned && window.getGuiScale() !== 3) {
+                        interactionPinned = true
+                        window.setGuiScale(3)
+                        screen.resize(client, window.getGuiScaledWidth(), window.getGuiScaledHeight())
+                        interactionNext = now + 350
+                        return
+                    }
+                    interactionCheck(window.getWidth() === 990 && window.getHeight() === 570 &&
+                        window.getGuiScale() === 3 && screen.width === 330 && screen.height === 190,
+                        'compact screenshot matches the 330x190 viewport')
+                    if (interactionStage === 6 && !interactionOld) {
+                        var focused = interactionRead(screen, 'commandInput')
+                        interactionCheck(focused === screen.getFocused() && String(focused.getValue()) === 'R',
+                            'query and focus survive the final framebuffer callback')
+                    }
+                }
                 interactionShot(client, interactionShots[interactionStage])
                 interactionCaptured = interactionStage
                 interactionNext = now + 250
@@ -152,7 +186,7 @@ ClientEvents.tick(() => {
                     'open compact public deep link')
             } else if (interactionStage === 5) {
                 if (interactionPage(screen) !== 'KNOWLEDGE') return
-                interactionCheck(Number(interactionRead(screen, 'railWidth')) === 0, 'compact layout has horizontal navigation')
+                interactionCheck(Number(interactionRead(screen, 'railWidth')) === 0, 'compact layout collapses the navigation rail')
                 interactionCheck(screen.keyPressed(70, 0, 2), 'Ctrl+F opens archive-scoped search')
                 interactionCheck(String(interactionRead(screen, 'searchDocument')) === 'gt_shanhai:worldview_index',
                     'scoped search retains the archive identity')

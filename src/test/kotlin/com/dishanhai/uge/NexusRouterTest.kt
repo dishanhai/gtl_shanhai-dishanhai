@@ -27,6 +27,17 @@ class NexusRouterTest {
     }
 
     @Test
+    fun `a projection and its own text anchor have distinct history entries`() {
+        val router = NexusRouter<String>()
+        val document = archive.route as NexusRoute.Archive
+        val projection = NexusRouter.Visit(document.copy(projection = true), "projection")
+        router.opened(projection, document)
+        router.opened(archive, document)
+        assertEquals(projection, router.traverse(true, archive) { true })
+        assertEquals(archive, router.traverse(false, projection) { true })
+    }
+
+    @Test
     fun `a superseded destination is skipped and a fresh link branches the trail`() {
         val router = NexusRouter<String>()
         router.opened(home, archive.route)

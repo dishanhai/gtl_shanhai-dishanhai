@@ -72,6 +72,9 @@ internal class NexusSequence(private val cue: (NexusCue) -> Unit) : AutoCloseabl
         private set
     var frame = CLOSED
         private set
+    // A render can reach the last closing frame before the next client tick pops the screen.
+    // Disabled animations pop synchronously and never leave a frame in this state.
+    val awaitingRemoval get() = state == State.CLOSED && access != Access.DISABLED
     val canSkip get() = access.cinematic && from == null && state in OPENING
 
     fun open(mode: Access, now: Long, speedPercent: Int, anchored: Boolean) {
@@ -151,7 +154,7 @@ internal class NexusSequence(private val cue: (NexusCue) -> Unit) : AutoCloseabl
     }
 
     fun reopen(now: Long, anchored: Boolean): Boolean {
-        if (state != State.SUSPENDING) return false
+        if (state != State.SUSPENDING && !awaitingRemoval) return false
         sample(now, anchored)
         bridge(now, ONLINE, State.REVEALING, if (access == Access.REDUCED_MOTION) 80 else duration(250))
         cue(NexusCue.QUICK_OPEN)
@@ -188,7 +191,11 @@ internal class NexusSequence(private val cue: (NexusCue) -> Unit) : AutoCloseabl
     }
 
     private fun duration(base: Long) = (base * 100.0 / speed).roundToLong().coerceAtLeast(1)
-    override fun close() = track.close()
+    override fun close() {
+        state = State.CLOSED
+        access = Access.DISABLED
+        track.close()
+    }
 
     companion object {
         private val FULL_CUT = intArrayOf(0, 180, 450, 950, 1350, 1800, 2100)

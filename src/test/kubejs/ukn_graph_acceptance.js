@@ -33,8 +33,10 @@ ClientEvents.highPriorityAssets(event => {
     })
 })
 
-var graphStage = 0, graphAfter = 0, graphArchive, operation, graphIndex = 0, graphDeadline = 0
+var graphStage = 0, graphAfter = 0, graphArchive, operation, energy, graphIndex = 0, graphDeadline = 0
 var graphFirstFrame = 0
+var graphCompactPinned = false
+var graphDossier = 'gt_shanhai:star_lifter', graphSplit
 
 function gfield(value, name) {
     var property = value.getClass().getDeclaredField(name)
@@ -54,7 +56,8 @@ function gready(screen, id, time) {
         if (!graphFirstFrame) graphFirstFrame = time
         return time - graphFirstFrame >= 325
     }
-    if (time > graphDeadline) throw new Error('geometry timed out: ' + id)
+    if (time > graphDeadline) throw new Error('geometry timed out: ' + id + ', screen=' +
+        (screen ? screen.getClass().getSimpleName() : 'none'))
     return false
 }
 function gshot(client, name) {
@@ -77,6 +80,7 @@ function gtap(screen, name) {
 }
 function gresize(client, width, height, scale) {
     var window = client.getWindow()
+    client.options.guiScale().set(Java.loadClass('java.lang.Integer').valueOf(String(scale)))
     GraphGlfw.glfwSetWindowAttrib(window.getWindow(), 131077, 0)
     window.setWindowed(width, height)
     GraphGlfw.glfwSetWindowSize(window.getWindow(), width, height)
@@ -98,6 +102,37 @@ function gopen(command) {
     gcheck(GraphCommands.runCommand(command), command)
     graphDeadline = Date.now() + 16000
     graphFirstFrame = 0
+}
+
+function gopenMap(screen, side) {
+    var pane = gfield(screen, side), strip = gfield(pane, 'stickyBlock')
+    gcheck(screen.children().contains(pane) && strip && pane.getOffset() >= gfield(strip, 'top'),
+        side + ' reader shows the pinned view selector')
+    for (var action of gfield(strip, 'actions')) {
+        if (String(gfield(action, 'id')) !== 'mindmap') continue
+        var x = pane.getContentLeft() + Number(gfield(strip, 'left')) + Number(gfield(action, 'left')) +
+            Number(gfield(action, 'width')) / 2
+        var y = pane.getY() + Number(gfield(action, 'top')) + Number(gfield(action, 'height')) / 2
+        gcheck(screen.mouseClicked(x, y, 0) && screen.mouseReleased(x, y, 0), 'click the ' + side + ' mind map')
+        graphDeadline = Date.now() + 16000
+        graphFirstFrame = 0
+        return
+    }
+    throw new Error('missing mind map in ' + side)
+}
+function gcheckReaders(screen, side) {
+    gcheck(screen === graphSplit.archive && screen.getFocused() === gfield(screen, side),
+        'return to the originating reader ' + side)
+    gcheck(String(gfield(screen, 'readingEntry')) === graphDossier + '#structure' &&
+        String(gfield(screen, 'comparisonEntry')) === graphDossier + '#energy' &&
+        Math.abs(gfield(screen, 'main').getOffset() - graphSplit.a) <= 1 &&
+        Math.abs(gfield(screen, 'comparison').getOffset() - graphSplit.b) <= 1,
+        'both readers retain their own chapter and scroll')
+}
+function grestoreLayout() {
+    if (!graphSplit) return
+    GraphConfig.setKnowledgeLayout(graphSplit.layout)
+    GraphConfig.setKnowledgeComparison(graphSplit.comparison)
 }
 
 ClientEvents.tick(() => {
@@ -167,15 +202,47 @@ ClientEvents.tick(() => {
             gopen('ukn gt_shanhai:star_lifter#stellar_power')
             break
         case 5:
-            if (!gready(screen, 'stellar_power', now)) return
-            gcheck(gfield(screen, 'state').getGraph().getNodes().size() >= 12, 'energy graph distinguishes ordinary and evolution inputs')
-            gshot(client, 'energy-compact')
-            gcheck(gbutton(screen, 'graph.step'), 'single-step from graph toolbar')
-            var demo = gfield(screen, 'playback')
+            if (!energy) {
+                if (!gready(screen, 'stellar_power', now)) return
+                var window = client.getWindow()
+                if (window.getGuiScale() !== 3 && !graphCompactPinned) {
+                    graphCompactPinned = true
+                    window.setGuiScale(3)
+                    screen.resize(client, window.getGuiScaledWidth(), window.getGuiScaledHeight())
+                    graphFirstFrame = 0
+                    return
+                }
+                gcheck(window.getWidth() === 960 && window.getHeight() === 540 && window.getGuiScale() === 3 &&
+                    screen.width === 320 && screen.height === 180, 'compact energy graph at 320x180')
+                gcheck(gfield(screen, 'state').getGraph().getNodes().size() >= 12, 'energy graph distinguishes ordinary and evolution inputs')
+                gshot(client, 'energy-compact')
+                var zoom = gfield(screen, 'zoomField')
+                gtap(screen, 'zoomField')
+                gcheck(screen.getFocused() === zoom && /%$/.test(String(zoom.getValue())),
+                    'compact zoom control shows the current percentage and receives focus')
+                zoom.setValue('85%')
+                gcheck(screen.keyPressed(GraphGlfw.GLFW_KEY_ENTER, 0, 0) &&
+                    Math.abs(gfield(screen, 'state').getCamera().requestedScale() - 0.85) < .001,
+                    'Enter applies the requested zoom')
+                energy = screen
+                gcheck(gbutton(screen, 'graph.more_tools'), 'open the compact graph tools')
+                graphAfter = now + 500
+                return
+            }
+            gcheck(String(screen.getClass().getSimpleName()) === 'KnowledgeConnectionsScreen', 'tools open above the energy graph')
+            gshot(client, 'compact-tools')
+            var firstTool = screen.getFocused().getMessage().getString()
+            gcheck(screen.keyPressed(GraphGlfw.GLFW_KEY_END, 0, 0) && gfield(screen, 'page') > 0, 'End reaches the final tools page')
+            gcheck(screen.keyPressed(GraphGlfw.GLFW_KEY_DOWN, 0, 0) && Number(gfield(screen, 'page')) === 0 &&
+                String(screen.getFocused().getMessage().getString()) === String(firstTool), 'Down wraps to the first tool')
+            gcheck(screen.keyPressed(GraphGlfw.GLFW_KEY_PAGE_DOWN, 0, 0) && Number(gfield(screen, 'page')) === 1,
+                'Page Down moves focus to the next tools page')
+            gcheck(gbutton(screen, 'graph.step') && client.screen === energy, 'single-step from the compact tools menu')
+            var demo = gfield(energy, 'playback')
             gcheck(demo.choices().size() === 2 && !demo.running(), 'demo waits for an authored branch decision')
-            gtype(screen, 'wireless')
-            screen.keyPressed(257, 0, 0)
-            gcheck(gselected(screen) === 'wireless', 'find wireless energy input in compact view')
+            gtype(energy, 'wireless')
+            energy.keyPressed(257, 0, 0)
+            gcheck(gselected(energy) === 'wireless', 'find wireless energy input in compact view')
             delay = 900
             break
         case 6:
@@ -235,17 +302,59 @@ ClientEvents.tick(() => {
             GraphProfile.stop()
             screen.onClose()
             client.screen.onClose()
+            graphSplit = {layout: GraphConfig.knowledgeLayout(), comparison: GraphConfig.knowledgeComparison()}
+            var layout = Java.loadClass('com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig$KnowledgeLayout')
+            GraphConfig.setKnowledgeLayout(layout.SPLIT)
+            GraphConfig.setKnowledgeComparison(graphDossier + '#energy')
+            gresize(client, 2240, 1260, 2)
+            gopen('ukn ' + graphDossier + '#structure')
+            // Exercise a second layout before either reader gets a frame to animate.
+            client.screen.resize(client, client.screen.width, client.screen.height)
+            delay = 1500
+            break
+        case 11:
+            graphSplit.archive = screen
+            graphSplit.a = gfield(screen, 'main').getOffset()
+            graphSplit.b = gfield(screen, 'comparison').getOffset()
+            gcheck(String(gfield(screen, 'readingEntry')) === graphDossier + '#structure' &&
+                String(gfield(screen, 'comparisonEntry')) === graphDossier + '#energy',
+                'resize retains both chapter destinations before the first frame')
+            gcheck(graphSplit.b > graphSplit.a && graphSplit.a > 0,
+                'open the same article at two different chapters, A=' + graphSplit.a + ', B=' + graphSplit.b)
+            gshot(client, 'two-readers')
+            gopenMap(screen, 'comparison')
+            break
+        case 12:
+            if (!gready(screen, 'stellar_knowledge', now)) return
+            gcheck(gselected(screen) === 'energy', 'B map follows the energy chapter')
+            gtap(screen, 'openLink')
+            delay = 1000
+            break
+        case 13:
+            gcheckReaders(screen, 'comparison')
+            gopenMap(screen, 'main')
+            break
+        case 14:
+            if (!gready(screen, 'stellar_knowledge', now)) return
+            gcheck(gselected(screen) === 'structure', 'A map retains its structure node after reading B')
+            gcheck(screen.keyPressed(256, 0, 0), 'Escape dismisses the main map')
+            delay = 1000
+            break
+        case 15:
+            gcheckReaders(screen, 'main')
+            screen.onClose()
+            grestoreLayout()
             console.info('[UKN-GRAPH] COMPLETE')
             graphStage = 99
             client.stop()
             return
-            break
         }
         graphStage++
         graphAfter = now + delay
     } catch (error) {
         console.error('[UKN-GRAPH] FAIL stage=' + graphStage + ' ' + error)
         gshot(client, 'failed-' + graphStage)
+        grestoreLayout()
         graphStage = 99
         client.stop()
     }

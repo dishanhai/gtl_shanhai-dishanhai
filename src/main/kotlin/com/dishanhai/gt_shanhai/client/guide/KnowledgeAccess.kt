@@ -208,16 +208,16 @@ internal object KnowledgeAccess {
         val match = NexusPersonalWorkspace.samePosition(destination.toString(), client.languageManager.selected,
             readingView(workspace, comparison))
         return workspaceProfile.state().positions.firstOrNull(match)?.let {
-            ReadingPosition(it.pixels, it.block, it.textHash, it.character, it.displacement)
+            ReadingPosition(it.pixels, it.block, it.textHash, it.character, it.displacement, it.progress)
         }
     }
 
     fun remember(destination: GuideDestination, workspace: KnowledgeLayout, position: ReadingPosition, comparison: Boolean = false,
-                 workspaceProfile: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current(), progress: Float? = null) {
+                 workspaceProfile: NexusPersonalWorkspace.Profile = NexusPersonalWorkspace.current()) {
         if (!position.pixels.isFinite() || position.pixels < 0) return
         val record = NexusPersonalWorkspace.Position(destination.toString(), client.languageManager.selected,
             readingView(workspace, comparison), position.pixels, position.block, position.textHash, position.character,
-            position.displacement, progress?.takeIf { it in 0f..1f })
+            position.displacement, position.progress)
         workspaceProfile.edit { it.withPosition(record) }
     }
 

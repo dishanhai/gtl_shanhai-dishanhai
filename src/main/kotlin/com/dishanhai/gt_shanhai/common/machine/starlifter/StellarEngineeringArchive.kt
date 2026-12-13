@@ -100,6 +100,11 @@ internal class StellarEngineeringArchive private constructor(
             HOME, PERSONAL -> KnowledgeAccess.text("workspace.$key")
             else -> D.text("archive.$key")
         }
+
+        fun shortLabel(): Component = when (this) {
+            GROUP, PRODUCTS, RECORDS -> label()
+            else -> KnowledgeAccess.text("navigation.$key")
+        }
     }
 
     data class Telemetry(val ready: Boolean = false, val formed: Boolean = false, val batches: Long = 0,
@@ -114,13 +119,17 @@ internal class StellarEngineeringArchive private constructor(
     internal val archiveFont get() = KnowledgeTypography.font
     internal var page = Page.KNOWLEDGE
         private set
-    internal val guide = ArchiveGuidePage(this, initialDocument)
     private var readingEntry = GuideDestination(initialDocument, initialAnchor)
+    internal val guide = ArchiveGuidePage(this, readingEntry)
     private var comparisonEntry: GuideDestination? = null
     private var comparisonGuide: ArchiveGuidePage? = null
     private var comparisonOnly = false
     private var restoreWindow = false
     private var quickImmersive = false
+    private var readEngineeringText = initialAnchor != null && initialDocument == STAR_LIFTER && controller != null &&
+        Config.knowledgeLayout() == KnowledgeLayout.ENGINEERING
+    // The main pane also hosts other workspaces while the compact reader is showing B or its index.
+    private var suspendedReading: ArchivePane.ReadingPosition? = null
     private data class PagePosition(
         val reading: ArchivePane.ReadingPosition, val index: Double, val contents: Double,
         val compactIndex: Boolean, val compactContents: Boolean, val sidebar: Boolean,
@@ -130,11 +139,7 @@ internal class StellarEngineeringArchive private constructor(
     private val router = NexusRouter<PagePosition>()
     private var historyDirection: Int? = null
     private val restoringRoute get() = historyDirection != null
-    private val graphViews = mutableMapOf<GuideDestination, KnowledgeGraphScreen.State>()
     private val captureViews = mutableMapOf<GuideDestination, CaptureDemonstrationScreen.State>()
-    private val vectorViews = mutableMapOf<GuideId, GuideSvgScreen.State>()
-    private val subjectByDocument = mutableMapOf<GuideId, String>()
-    private var selectedSubject: SemanticObjectRef? = null
     internal var telemetry = Telemetry()
         private set
     internal var products = listOfNotNull(controller)
@@ -145,7 +150,7 @@ internal class StellarEngineeringArchive private constructor(
         private set
     internal var chapter: CivilizationArchives.Chapter? = null
         private set
-    private var chapterAnchor: String? = null
+    internal var chapterAnchor: String? = null
     private var recordRoute: Long? = null
     internal var chapters = CivilizationArchives.chapters
         private set
@@ -173,6 +178,12 @@ internal class StellarEngineeringArchive private constructor(
         private set
     private var searchOrigin: NexusRouter.Visit<PagePosition>? = null
     private var searchDocument: GuideId? = null
+    internal var searchComparison: ArchiveGuidePage? = null
+        private set
+    private var searchCaption: Component = Component.empty()
+    private var pointerX = Int.MIN_VALUE
+    private var pointerY = Int.MIN_VALUE
+    private var hoverReady = false
     private enum class Side { NAVIGATION, INSPECTOR, COMPARISON }
     private data class DividerDrag(val side: Side, val origin: Double, val originalWidth: Int,
                                    val minimum: Int, val limit: Int, var width: Int)
@@ -232,9 +243,10 @@ internal class StellarEngineeringArchive private constructor(
     internal val main = ArchivePane(archiveFont, D.ui("detail"), ::accent)
     private val comparison = ArchivePane(archiveFont, Component.translatable("gt_shanhai.ukn.navigation.comparison"), ::accent)
     internal val index = ArchivePane(archiveFont, D.ui("index"), ::accent, flat = true)
-    private val commandResults = ArchivePane(archiveFont, KnowledgeAccess.text("search"), ::accent, flat = true)
+    private val commandResults = ArchivePane(archiveFont, Component.empty(), ::accent, flat = true)
     internal val guideIndex get() = if (commandSearch) commandResults else index
     internal val contents = ArchivePane(archiveFont, Component.translatable("gt_shanhai.ukn.navigation.contents"), ::accent, flat = true)
+    private val workspacePanes = listOf(main, comparison, index, contents)
     private val landing = NexusLanding(archiveFont, main)
     private val projection = ArchiveProjection(archiveFont, controller, { visibleQuality }, ::reducedMotion, ::accent).also {
         it.onGuidePart = ::pickModelPart
@@ -245,10 +257,24 @@ internal class StellarEngineeringArchive private constructor(
     private var tooltipSince = 0L
     private var contextSelectionRevision = 0
 
+    override fun resize(client: Minecraft, width: Int, height: Int) {
+        // Screen rebuilds its widget list before init. Retain semantic text positions across reflow.
+        val positions = workspacePanes.filter { it in children() }.associateWith(ArchivePane::readingPosition)
+        val source = focused
+        val action = (source as? ArchivePane)?.focusedActionId()
+        super.resize(client, width, height)
+        for ((pane, position) in positions) {
+            if (pane in children()) pane.restoreReading(position)
+            else if (pane === comparison) rememberComparison(position)
+            else if (pane === main && page == Page.KNOWLEDGE) suspendedReading = position
+        }
+        if (!commandSearch && source != null) restoreFocus(source, action)
+    }
+
     override fun init() {
         font = archiveFont
         dividerDrag = null
-        val firstInit = nexus.state == NexusSequence.State.CLOSED
+        val firstInit = nexus.state == NexusSequence.State.CLOSED && !nexus.awaitingRemoval
         telemetry = readTelemetry()
         projection.updateVisual(sync?.takeIf { it.ready() }?.group("status")?.let(StarLifterVisualState::load))
         if (guide.document?.id == STAR_LIFTER) ArchiveEngineeringSvg.request()
@@ -284,6 +310,9 @@ internal class StellarEngineeringArchive private constructor(
     private fun refreshLanguage() {
         currentLanguage = Language.getInstance()
         number = NumberFormat.getIntegerInstance(Locale.forLanguageTag(client.languageManager.selected.replace('_', '-')))
+        subtitle = KnowledgeAccess.text("subtitle").let {
+            if (it.string.equals(title.string, ignoreCase = true)) groupName else it
+        }
         pages.clearEventLayouts()
     }
 
@@ -411,7 +440,8 @@ internal class StellarEngineeringArchive private constructor(
         }
         comparisonGuide?.poll(children().contains(comparison))
         if (page == Page.KNOWLEDGE && !engineeringWorkspace && children().contains(contents) &&
-            !main.draggingSelection && contextSelectionRevision != main.selectionRevision) refreshGuideContents()
+            !selectedReader.draggingSelection && contextSelectionRevision != selectedReader.selectionRevision) refreshGuideContents()
+        if (documentChanged || buildChanged) updateDocumentSummary()
         if (changed || documentChanged || buildChanged) refreshMetadata()
         val personalChanged = personalRevision != personalWorkspace.revision()
         if (personalChanged) personalRevision = personalWorkspace.revision()
@@ -419,7 +449,7 @@ internal class StellarEngineeringArchive private constructor(
             buildChanged && page == Page.PRODUCTS ||
             (personalChanged || buildChanged) && page in setOf(Page.HOME, Page.PERSONAL) ||
             page == Page.RECORDS && (changed || eventChange || recognitionChanged)) {
-            refresh()
+            if (languageChanged) buildWidgets() else refresh()
             if (page == Page.RECORDS && follow) main.jump(0.0)
         }
         if (client.screen === this && nexus.state == NexusSequence.State.INTERACTIVE) {
@@ -455,7 +485,9 @@ internal class StellarEngineeringArchive private constructor(
 
     private fun savePosition() {
         rememberReading()
-        contentOffsets[page.ordinal] = main.offset
+        if (page == Page.KNOWLEDGE) {
+            if (main in children()) suspendedReading = main.readingPosition()
+        } else contentOffsets[page.ordinal] = main.offset
         indexOffsets[page.ordinal] = index.offset
         if (page == Page.CIVILIZATION) chapter?.let { chapterOffsets[it.resource] = main.offset }
     }
@@ -464,7 +496,11 @@ internal class StellarEngineeringArchive private constructor(
         val openingArchive = target == Page.KNOWLEDGE && page != target
         if (target == Page.KNOWLEDGE && !GuideResources.library.canOpen(readingEntry)) {
             val readable = GuideResources.library.documents.values.firstOrNull { it.publiclyReadable }
-            if (readable != null && guide.select(readable.id)) readingEntry = GuideDestination(readable.id)
+            if (readable != null && guide.select(readable.id)) {
+                readingEntry = GuideDestination(readable.id)
+                suspendedReading = null
+                readEngineeringText = false
+            }
         }
         switch(target)
         if (openingArchive && GuideResources.library.canOpen(readingEntry))
@@ -485,6 +521,7 @@ internal class StellarEngineeringArchive private constructor(
         savePosition()
         rememberComparison()
         main.clearSelection()
+        comparison.clearSelection()
         page = target
         D.feedback(D.Cue.SELECT)
         compactIndex = false
@@ -500,7 +537,8 @@ internal class StellarEngineeringArchive private constructor(
         }
         refreshMetadata()
         buildWidgets(false)
-        main.jump(if (target == Page.RECORDS && follow) 0.0 else contentOffsets[target.ordinal])
+        if (target != Page.KNOWLEDGE && main in children())
+            main.jump(if (target == Page.RECORDS && follow) 0.0 else contentOffsets[target.ordinal])
         index.jump(indexOffsets[target.ordinal])
         if (main in children()) main.transition(D.now(), historyDirection ?:
             orderedPages.indexOf(target).compareTo(orderedPages.indexOf(old)))
@@ -514,7 +552,7 @@ internal class StellarEngineeringArchive private constructor(
         if (!sameWorkspace) switch(Page.GROUP)
         refreshMetadata()
         if (sameWorkspace) {
-            refresh(keepAnchor = false)
+            refresh()
             if (!restoringRoute && main in children()) main.transition(D.now(), 1)
         }
     }
@@ -574,21 +612,22 @@ internal class StellarEngineeringArchive private constructor(
         navigate { showGuideDocument(destination, resume) }
     }
 
-    private fun showGuideDocument(destination: GuideDestination, resume: Boolean = false) {
+    private fun showGuideDocument(destination: GuideDestination, resume: Boolean = false, showText: Boolean = true) {
         val id = destination.document
         val anchor = destination.anchor.orEmpty()
         pendingAdvanced = null
         val documentChanged = guide.document?.id != id
         val workspaceChanged = page != Page.KNOWLEDGE
         rememberReading()
-        if (!guide.select(id)) return
+        if (!guide.select(id, destination.anchor)) return
         readingEntry = destination
+        suspendedReading = null
+        // A chapter link needs the text reader. Keep the configured projection mode for the return visit.
+        readEngineeringText = showText && id == STAR_LIFTER && controller != null &&
+            Config.knowledgeLayout() == KnowledgeLayout.ENGINEERING
         if (!restoringRoute) {
             KnowledgeAccess.recordVisit(readingEntry, workspaceProfile = personalWorkspace)
             NexusVisits.remember(account, readingEntry, workspaceProfile = personalWorkspace)
-        }
-        if (anchor.isNotEmpty() && guide.document?.headings?.any { it.anchor == anchor } == true) {
-            subjectByDocument[id] = anchor
         }
         comparisonOnly = false
         compactIndex = false
@@ -599,25 +638,29 @@ internal class StellarEngineeringArchive private constructor(
         } else switch(Page.KNOWLEDGE)
         val saved = if (anchor.isEmpty() || resume)
             KnowledgeAccess.readingPosition(readingEntry, layout, workspaceProfile = personalWorkspace) else null
-        if (saved != null) main.restoreReading(saved)
-        else if (anchor.isEmpty()) main.jump(0.0)
-        else main.jumpTo(HumanisticDeclarationOpening.readingAnchor(id, anchor), 0,
-            immediate = documentChanged || workspaceChanged || restoringRoute)
+        if (main in children()) {
+            if (saved != null) main.restoreReading(saved)
+            else if (anchor.isEmpty()) main.jump(0.0)
+            else main.jumpTo(HumanisticDeclarationOpening.readingAnchor(id, anchor), 0,
+                immediate = documentChanged || workspaceChanged || restoringRoute)
+        }
         if (documentChanged && children().contains(index)) index.reveal(id)
         if (documentChanged) {
             if (nexus.state != NexusSequence.State.ACTIVATING && Config.knowledgeSound())
                 NexusSound.play(NexusCue.ARCHIVE_TRANSITION)
             if (!workspaceChanged && main in children()) main.transition(D.now(), historyDirection ?: 1)
         }
-        setFocused(main)
+        if (main in children()) setFocused(main) else if (projection in children()) setFocused(projection)
     }
 
     private fun finishSearch() {
+        resetHover()
         val origin = searchOrigin
         commandResults.cancelDrag()
         guide.rememberQuery()
         guide.search("")
         searchDocument = null
+        searchComparison = null
         commandSearch = false
         searchOrigin = null
         commandInput?.let(::removeWidget)
@@ -633,9 +676,12 @@ internal class StellarEngineeringArchive private constructor(
     }
 
     internal fun jumpGuideHeading(anchor: String) {
-        val doc = guide.document ?: return
-        if (doc.hasAnchor(anchor)) openGuideDocument(doc.id, anchor)
-        else revealGuideAnnotation(anchor)
+        val doc = selectedGuide.document ?: return
+        when {
+            !doc.hasAnchor(anchor) -> revealGuideAnnotation(anchor)
+            selectedReader === comparison -> openComparedDocument(doc.id, anchor)
+            else -> openGuideDocument(doc.id, anchor)
+        }
     }
 
     internal fun revealGuideAnnotation(anchor: Any): Boolean {
@@ -644,14 +690,14 @@ internal class StellarEngineeringArchive private constructor(
             compactContents = false
             buildWidgets()
         }
-        if (!main.jumpTo(anchor)) return false
-        setFocused(main)
+        if (!selectedReader.jumpTo(anchor)) return false
+        setFocused(selectedReader)
         return true
     }
 
     private fun route(): NexusRoute = when (page) {
         Page.HOME -> NexusRoute.Home
-        Page.KNOWLEDGE -> NexusRoute.Archive(readingEntry)
+        Page.KNOWLEDGE -> NexusRoute.Archive(readingEntry, projection = engineeringWorkspace)
         Page.GROUP -> NexusRoute.Organization(brand.id)
         Page.PRODUCTS -> NexusRoute.Product(product?.itemKey?.toString()?.let(GuideId::parse))
         Page.RECORDS -> NexusRoute.Records(recordRoute)
@@ -659,7 +705,9 @@ internal class StellarEngineeringArchive private constructor(
         Page.PERSONAL -> NexusRoute.Personal
     }
 
-    private fun visit() = NexusRouter.Visit(route(), PagePosition(main.readingPosition(), index.offset, contents.offset,
+    private fun visit() = NexusRouter.Visit(route(), PagePosition(
+        if (page == Page.KNOWLEDGE && main !in children()) suspendedReading ?: ArchivePane.ReadingPosition(0.0)
+        else main.readingPosition(), index.offset, contents.offset,
         compactIndex, compactContents, sidebarOpen, comparisonOnly, productDetails, follow,
         focused, (focused as? ArchivePane)?.focusedActionId()))
 
@@ -674,18 +722,24 @@ internal class StellarEngineeringArchive private constructor(
         else -> true
     }
 
-    private fun restoreFocus(saved: PagePosition) {
-        val former = saved.focus
+    private fun restoreFocus(saved: PagePosition) = restoreFocus(saved.focus, saved.action)
+
+    private fun restoreFocus(former: GuiEventListener?, action: Any?) {
+        if (compactContents || productDrawer) {
+            setFocused(if (compactContents) contents else main)
+            return
+        }
         val target = when {
             former == null -> null
             former in children() -> former
             former is UiTextField -> search ?: nav.getOrNull(page.ordinal)?.takeIf { it.visible }
             former is ArchiveButton -> children().filterIsInstance<ArchiveButton>()
                 .firstOrNull { it.visible && it.active && it.message == former.message && it.icon == former.icon }
-            else -> main.takeIf { it in children() }
+                ?: nav.getOrNull(page.ordinal)?.takeIf { it.visible }
+            else -> selectedReader.takeIf { it in children() }
         }
         setFocused(target)
-        if (target is ArchivePane) target.restoreActionFocus(saved.action)
+        if (target is ArchivePane) target.restoreActionFocus(action)
     }
 
     private fun restoreVisit(visit: NexusRouter.Visit<PagePosition>, direction: Int) {
@@ -694,7 +748,7 @@ internal class StellarEngineeringArchive private constructor(
             val oldPage = page
             when (val target = visit.route) {
                 NexusRoute.Home -> switch(Page.HOME)
-                is NexusRoute.Archive -> showGuideDocument(target.destination)
+                is NexusRoute.Archive -> showGuideDocument(target.destination, showText = !target.projection)
                 is NexusRoute.Organization ->
                     BrandRegistry.all().firstOrNull { it.id == target.id }?.let(::selectBrand)
                 is NexusRoute.Product ->
@@ -710,7 +764,10 @@ internal class StellarEngineeringArchive private constructor(
             val saved = visit.state
             val restoreComparison = page == Page.KNOWLEDGE && comparisonOnly != saved.comparisonOnly
             val restoreProduct = page == Page.PRODUCTS && productDetails != saved.productDetails
-            if (page == Page.RECORDS) follow = saved.followRecords
+            if (page == Page.RECORDS) {
+                follow = saved.followRecords
+                if (saved.compactIndex) main.restoreReading(saved.reading)
+            }
             if (restoreComparison || restoreProduct || compactIndex != saved.compactIndex ||
                 compactContents != saved.compactContents || sidebarOpen != saved.sidebar) {
                 compactIndex = saved.compactIndex
@@ -721,6 +778,7 @@ internal class StellarEngineeringArchive private constructor(
                 buildWidgets(false)
             }
             if (main in children()) main.restoreReading(saved.reading)
+            else if (page == Page.KNOWLEDGE) suspendedReading = saved.reading
             if (index in children()) index.jump(saved.index)
             if (contents in children()) contents.jump(saved.contents)
             if (oldPage == page && page != Page.KNOWLEDGE && main in children()) main.transition(D.now(), direction)
@@ -763,7 +821,7 @@ internal class StellarEngineeringArchive private constructor(
         }.getOrNull()?.takeIf(GuideResources.library::canOpen)
         val entry = destination ?: readingEntry
         comparisonEntry = entry
-        comparisonGuide = ArchiveGuidePage(this, entry.document, comparison)
+        comparisonGuide = ArchiveGuidePage(this, entry, comparison)
     }
 
     internal fun openComparedDocument(id: GuideId, anchor: String = "") {
@@ -773,31 +831,34 @@ internal class StellarEngineeringArchive private constructor(
         ensureComparison()
         rememberComparison()
         comparisonEntry = entry
-        comparisonGuide?.select(id)
+        comparisonGuide?.select(id, entry.anchor)
         if (Config.knowledgeComparison() != entry.toString()) Config.setKnowledgeComparison(entry.toString())
         if (commandSearch) finishSearch()
         compactIndex = false
         compactContents = false
         comparisonOnly = true
         if (layout != KnowledgeLayout.SPLIT) selectWorkspace(KnowledgeLayout.SPLIT) else buildWidgets()
-        restoreComparison()
+        if (entry.anchor != null) {
+            comparison.jumpTo(HumanisticDeclarationOpening.readingAnchor(entry.document, entry.anchor), 0, immediate = true)
+        } else restoreComparison()
         if (children().contains(comparison)) setFocused(comparison)
     }
 
-    private fun rememberComparison() {
-        comparisonEntry?.takeIf { children().contains(comparison) }?.let {
-            KnowledgeAccess.remember(it, KnowledgeLayout.SPLIT, comparison.readingPosition(), comparison = true,
-                workspaceProfile = personalWorkspace)
-        }
+    private fun rememberComparison(position: ArchivePane.ReadingPosition? = null) {
+        val entry = comparisonEntry ?: return
+        val reading = position ?: comparison.takeIf { it in children() }?.readingPosition() ?: return
+        KnowledgeAccess.remember(entry, KnowledgeLayout.SPLIT, reading, comparison = true,
+            workspaceProfile = personalWorkspace)
     }
 
     private fun restoreComparison() {
         val entry = comparisonEntry ?: return
         val saved = KnowledgeAccess.readingPosition(entry, KnowledgeLayout.SPLIT, comparison = true,
             workspaceProfile = personalWorkspace)
-        if (saved != null) comparison.restoreReading(saved)
-        else if (entry.anchor == null ||
-            !comparison.jumpTo(HumanisticDeclarationOpening.readingAnchor(entry.document, entry.anchor), 0)) comparison.jump(0.0)
+        if (saved != null) return comparison.restoreReading(saved)
+        // A resize can snapshot both panes before the first frame of a smooth scroll.
+        val anchor = entry.anchor?.let { HumanisticDeclarationOpening.readingAnchor(entry.document, it) }
+        if (anchor == null || !comparison.jumpTo(anchor, 0, immediate = true)) comparison.jump(0.0)
     }
 
     private fun enterFullScreen() {
@@ -812,14 +873,15 @@ internal class StellarEngineeringArchive private constructor(
         restoreWindow = false
     }
 
-    internal val vectorCover get() = coverVector
+    internal val coverCanSwitch get() = projection.blueprintAvailable() && StarLifterTerminalPreview.archiveReady()
+    internal val vectorCover get() = coverVector && projection.blueprintAvailable()
     internal fun switchCoverProjection() {
-        coverVector = !coverVector
+        if (coverCanSwitch) coverVector = !coverVector
     }
 
     internal fun openCoverProjection() {
         projection.select(controller ?: return)
-        projection.restoreDisplay(ArchiveProjection.DisplayMode(coverVector, coverSection))
+        projection.restoreDisplay(ArchiveProjection.DisplayMode(vectorCover, coverSection))
         coverFullscreen = true
         if (!returningToCover) coverBounds?.let { projection.place(it.x(), it.y(), it.width(), it.height()) }
         returningToCover = false
@@ -829,7 +891,7 @@ internal class StellarEngineeringArchive private constructor(
     internal fun drawCoverProjection(g: GuiGraphics, left: Int, top: Int, width: Int, height: Int) {
         if (controller == null || returningToCover || height < 5 || width < 5) return
         coverBounds = Bounds(left - 2, top - 21, width + 4, height + 42)
-        projection.drawCover(g, coverVector, left, top, width, height,
+        projection.drawCover(g, vectorCover, left, top, width, height,
             maxOf(top, main.y), minOf(top + height, main.y + main.height), nexusClip(main))
     }
 
@@ -839,7 +901,7 @@ internal class StellarEngineeringArchive private constructor(
         val anchor = from ?: (focused as? ArchiveButton)?.let {
             KnowledgeConnectionsScreen.MenuAnchor(it.x, it.y, it.y + it.height)
         } ?: (focused as? ArchivePane)?.focusedBounds()?.let {
-            KnowledgeConnectionsScreen.MenuAnchor(it.x(), it.y(), it.y() + it.height())
+            KnowledgeConnectionsScreen.MenuAnchor(it.left.toInt(), it.top.toInt(), it.bottom.toInt())
         } ?: KnowledgeConnectionsScreen.MenuAnchor(main.contentLeft, bodyTop, bodyTop + controlHeight)
         ForgeHooksClient.pushGuiLayer(client, KnowledgeConnectionsScreen(
             listOf(KnowledgeConnectionsScreen.Entry(guide.document?.title.orEmpty(), entries)), label,
@@ -848,9 +910,19 @@ internal class StellarEngineeringArchive private constructor(
 
     private val selectionToolbar = ArchiveSelectionToolbar(this)
 
-    private val selectedReader get() = if (children().contains(comparison) &&
-        (focused === comparison || !children().contains(main))) comparison else main
+    private val selectedReader get() = if (comparisonOnly && comparison in children()) comparison else main
     private val selectedGuide get() = if (selectedReader === comparison) requireNotNull(comparisonGuide) else guide
+
+    override fun setFocused(listener: GuiEventListener?) {
+        super.setFocused(listener)
+        // Toolbars, search and the inspector take focus without changing which document they operate on.
+        if (listener !== main && listener !== comparison || comparison !in super.children()) return
+        val secondary = listener === comparison
+        if (comparisonOnly == secondary) return
+        comparisonOnly = secondary
+        updateDocumentSummary()
+        refreshGuideContents(keepAnchor = false)
+    }
     private fun selectionVisible() = page == Page.KNOWLEDGE && !projectionFullscreen && !compactContents &&
         !commandSearch && children().contains(selectedReader) && accepts(selectedReader)
 
@@ -902,10 +974,9 @@ internal class StellarEngineeringArchive private constructor(
             selectionAnchor())
     }
 
-    internal fun vectorView(id: GuideId) = vectorViews.getOrPut(id) { GuideSvgScreen.State(id) }
-
-    internal fun openVector(id: GuideId, part: String? = null, origin: GuideSvgScreen.Origin? = null) {
-        val state = vectorView(id)
+    internal fun openVector(id: GuideId, source: ArchiveGuidePage, part: String? = null,
+                            origin: GuideSvgScreen.Origin? = null) {
+        val state = source.vectorView(id)
         if (part != null) state.selected = part
         val type = ResourceReference.Type.SVG
         val library = GuideResources.library
@@ -913,22 +984,21 @@ internal class StellarEngineeringArchive private constructor(
             ref.part?.let { it to marks.first().summary }
         }.toMap()
         ForgeHooksClient.pushGuiLayer(client, GuideSvgScreen(state, labels, { guideReadings().vectorBindings() }, origin,
-            { selectedSubject = SemanticObjectRef(type, id, it) },
+            {},
             { selected ->
                 ForgeHooksClient.popGuiLayer(client)
-                showConnections(GuideResources.library.annotationsFor(SemanticObjectRef(type, id, selected)))
+                showConnections(GuideResources.library.annotationsFor(SemanticObjectRef(type, id, selected)), source = source)
             }))
     }
 
-    internal fun openGraph(document: GuideId, graph: GraphDocument) {
-        val destination = GuideDestination(document, graph.id)
-        val prior = graphViews[destination]
-        val state = if (prior?.graph == graph) prior else KnowledgeGraphScreen.State(graph).also {
-            if (prior != null) it.restore(prior)
-            graphViews[destination] = it
-        }
+    private fun leaveGraphs() {
+        // Esc returns to the parent graph. A link to the reader must also dismiss parent graphs.
+        while (client.screen is KnowledgeGraphScreen) ForgeHooksClient.popGuiLayer(client)
+    }
+
+    internal fun openGraph(document: GuideId, graph: GraphDocument, source: ArchiveGuidePage, preferred: String? = null) {
+        val state = source.graphView(document, graph)
         val graphId = GuideId(document.namespace, "${document.path}/${graph.id}")
-        val preferred = selectedSubject?.takeIf { it.id == graphId && it.type in graphTypes }?.part
         val matched = preferred?.let { id -> graph.nodes.indexOfFirst { it.id == id } } ?: -1
         if (matched >= 0) {
             state.selected = matched
@@ -938,21 +1008,21 @@ internal class StellarEngineeringArchive private constructor(
             GuideResources.library.annotationsFor(SemanticObjectRef(type, graphId, node.id))
         }.distinct()
         ForgeHooksClient.pushGuiLayer(client, KnowledgeGraphScreen(document, state,
-            { subjectByDocument[document].takeIf { matched < 0 } }, { subjectByDocument[document] = it },
-            { anchor -> openGuideDocument(document, anchor) },
+            { source.graphSubjects[document] }, { source.graphSubjects[document] = it },
+            { anchor ->
+                leaveGraphs()
+                source.navigate(document, anchor)
+            },
             { node -> marks(node).takeIf(List<*>::isNotEmpty)?.joinToString("\n") { it.summary } },
             { node ->
-                val type = graphTypes.firstOrNull { GuideResources.library.annotationsFor(SemanticObjectRef(it, graphId, node.id)).isNotEmpty() }
-                if (type != null) selectedSubject = SemanticObjectRef(type, graphId, node.id)
                 val annotations = marks(node)
-                // Leave the graph before following a destination, so Back returns to the archive.
-                ForgeHooksClient.popGuiLayer(client)
-                showConnections(annotations)
+                leaveGraphs()
+                showConnections(annotations, source = source)
             },
-            { expression -> followGraphReference(document, expression) }))
+            { expression -> followGraphReference(document, expression, source) }))
     }
 
-    private fun followGraphReference(document: GuideId, expression: String): Boolean {
+    private fun followGraphReference(document: GuideId, expression: String, source: ArchiveGuidePage): Boolean {
         val library = GuideResources.library
         val origin = library.documents[document]?.origin?.resource ?: return false
         val reference = runCatching {
@@ -963,26 +1033,25 @@ internal class StellarEngineeringArchive private constructor(
             val (owner, graph) = findGraph(target) ?: return false
             val selected = reference.fragment
             if (selected != null && graph.nodes.none { it.id == selected }) return false
-            selectedSubject = SemanticObjectRef(reference.type, target, selected)
-            openGraph(owner, graph)
+            openGraph(owner, graph, source, selected)
             return true
         }
         val action = try {
             val typedAction = if (target != null && reference.type != ResourceReference.Type.RESOURCE)
-                subjectAction(SemanticObjectRef(reference.type, target, reference.fragment)) else null
+                subjectAction(SemanticObjectRef(reference.type, target, reference.fragment), source) else null
             typedAction ?: library.resolveLink(expression, document).destinations.firstOrNull()?.let { destination ->
-                { openGuideDocument(destination.document, destination.anchor.orEmpty()) }
+                { source.navigate(destination.document, destination.anchor.orEmpty()) }
             }
         } catch (_: GuideResolutionException) {
             null
         } ?: return false
-        ForgeHooksClient.popGuiLayer(client)
+        leaveGraphs()
         action()
         return true
     }
 
     internal fun showConnections(marks: List<GuideLibrary.Annotation>, extra: (() -> Unit)? = null,
-                                 notes: List<Pair<Component, () -> Unit>> = emptyList()) {
+                                 notes: List<Pair<Component, () -> Unit>> = emptyList(), source: ArchiveGuidePage = guide) {
         val library = GuideResources.library
         val noteEntries = if (notes.isEmpty()) emptyList() else listOf(KnowledgeConnectionsScreen.Entry(
             Component.translatable("gt_shanhai.ukn.notes.title").string, notes))
@@ -990,7 +1059,7 @@ internal class StellarEngineeringArchive private constructor(
             val rows = buildList {
                 if (extra != null) add(KnowledgeConnectionsScreen.text("follow") to extra)
                 for (target in mark.targets) {
-                    val follow = subjectAction(target) ?: continue
+                    val follow = subjectAction(target, source) ?: continue
                     val label = when (target.type) {
                         ResourceReference.Type.DOCUMENT, ResourceReference.Type.KNOWLEDGE ->
                             library.preview(GuideDestination(target.id, target.part))?.title ?: target.id.toString()
@@ -1007,7 +1076,7 @@ internal class StellarEngineeringArchive private constructor(
                 library.backlinks(SemanticObjectRef(ResourceReference.Type.ANNOTATION, mark.id))
                     .distinctBy { it.source }.forEach { link ->
                         val title = library.preview(link.source)?.title ?: link.source.document.toString()
-                        add(Component.literal(title) to { openGuideDocument(link.source.document, link.source.anchor.orEmpty()) })
+                        add(Component.literal(title) to { source.navigate(link.source.document, link.source.anchor.orEmpty()) })
                     }
             }
             KnowledgeConnectionsScreen.Entry(mark.display(), rows)
@@ -1022,11 +1091,11 @@ internal class StellarEngineeringArchive private constructor(
         return guide.graphs[id.path.substringAfterLast('/')]?.let { doc to it }
     }
 
-    private fun subjectAction(target: SemanticObjectRef): (() -> Unit)? {
-        val action: (() -> Unit)? = when (target.type) {
+    private fun subjectAction(target: SemanticObjectRef, source: ArchiveGuidePage): (() -> Unit)? {
+        return when (target.type) {
             ResourceReference.Type.DOCUMENT, ResourceReference.Type.KNOWLEDGE -> if (
                 GuideResources.library.canOpen(GuideDestination(target.id, target.part))) {
-                { openGuideDocument(target.id, target.part.orEmpty()) }
+                { source.navigate(target.id, target.part.orEmpty()) }
             } else null
             ResourceReference.Type.MODEL -> if (target.id.toString() == controller?.itemKey?.toString()) {
                 val part = modelPart(target.part)
@@ -1040,17 +1109,16 @@ internal class StellarEngineeringArchive private constructor(
             } else null
             ResourceReference.Type.SVG -> GuideResources.latestBuild?.resources?.get(target.id)?.takeIf {
                 it.id.path.substringAfterLast('.') in com.dishanhai.uge.GuideResourceResolver.vectorExtensions
-            }?.let { { openVector(target.id, target.part) } }
-            in graphTypes -> findGraph(target.id)?.let { (doc, graph) -> { openGraph(doc, graph) } }
+            }?.let { { openVector(target.id, source, target.part) } }
+            in graphTypes -> findGraph(target.id)?.let { (doc, graph) -> { openGraph(doc, graph, source, target.part) } }
             ResourceReference.Type.DEMO -> if (GuideResources.library.canOpen(GuideDestination(target.id, target.part))) {
-                { openGuideDocument(target.id, target.part.orEmpty()); target.part?.let(guide::openAdvanced); Unit }
+                { source.navigate(target.id, target.part.orEmpty()) }
             } else null
             ResourceReference.Type.RECIPE, ResourceReference.Type.TECHNOLOGY, ResourceReference.Type.COMPONENT ->
-                GuideResources.library.resolveLink("${target.type.protocol}:${target.id}", guide.document?.id ?: STAR_LIFTER)
-                    .destinations.firstOrNull()?.let { dest -> { openGuideDocument(dest.document, dest.anchor.orEmpty()) } }
+                GuideResources.library.resolveLink("${target.type.protocol}:${target.id}", source.document?.id ?: STAR_LIFTER)
+                    .destinations.firstOrNull()?.let { dest -> { source.navigate(dest.document, dest.anchor.orEmpty()) } }
             else -> null
         }
-        return action?.let { run -> { selectedSubject = target; run() } }
     }
 
     private fun modelPart(id: String?): StarLifterTerminalPreview.GuidePart? {
@@ -1067,7 +1135,6 @@ internal class StellarEngineeringArchive private constructor(
         val target = SemanticObjectRef(ResourceReference.Type.MODEL, GuideId.parse((controller ?: return false).itemKey.toString()),
             "ring-${part.ring + 1}/${part.surface.name.lowercase(Locale.ROOT)}")
         val marks = GuideResources.library.annotationsFor(target)
-        selectedSubject = target
         projection.annotate(part, Component.literal(marks.firstOrNull()?.summary.orEmpty().take(65)))
         if (marks.isEmpty()) return false
         showConnections(marks)
@@ -1082,14 +1149,11 @@ internal class StellarEngineeringArchive private constructor(
         ForgeHooksClient.pushGuiLayer(client, CaptureDemonstrationScreen(state))
     }
 
-    internal fun revealGuideSearch() {
-        searchDocument = null
-        revealGuideIndex()
-    }
+    internal fun revealGuideSearch() = revealGuideIndex()
 
     private fun revealDocumentSearch() {
-        searchDocument = guide.document?.takeIf { it.publiclyReadable }?.id ?: return
-        revealGuideIndex()
+        val view = selectedGuide
+        if (view.document?.publiclyReadable == true) revealGuideIndex(scope = view)
     }
 
     internal fun setGuideQuery(value: String) {
@@ -1102,7 +1166,9 @@ internal class StellarEngineeringArchive private constructor(
         }
     }
 
-    private fun revealGuideIndex() {
+    private fun revealGuideIndex(query: String = guide.query, scope: ArchiveGuidePage? = null) {
+        searchDocument = scope?.document?.id
+        searchComparison = scope?.takeUnless { it === guide }
         if (!commandSearch) {
             dividerDrag = null
             (focused as? ArchivePane)?.cancelDrag()
@@ -1115,26 +1181,26 @@ internal class StellarEngineeringArchive private constructor(
             commandClose?.let(::removeWidget)
         }
         commandSearch = true
-        guide.search(guide.query, searchDocument)
+        resetHover()
+        guide.search(query, searchDocument)
         buildCommandSearch(resetScroll = true)
     }
 
     private fun buildCommandSearch(resetScroll: Boolean) {
-        val margin = shellMargin
-        val commandWidth = minOf(width - 2 * margin, (584 * interfaceScale).roundToInt()).coerceAtLeast(41)
-        val left = (width - commandWidth) / 2
-        val bottom = height - footerHeight
-        val available = bottom - bodyTop - 8
-        val panelHeight = available.coerceIn(31, (304 * interfaceScale).roundToInt())
-        val top = bodyTop + ((available - panelHeight) / 5).coerceIn(0, 30)
-        val end = top + panelHeight
-        commandBounds = rect(left, top, left + commandWidth, end)
+        val (left, top, commandWidth, panelHeight) = ArchiveLayout.searchPanel(width, height, interfaceScale)
+        commandBounds = rect(left, top, left + commandWidth, top + panelHeight)
+        val document = searchDocument?.let { GuideResources.library.documents[it] }
         val hint = if (searchDocument != null) KnowledgeAccess.text("workspace.find_in_archive")
             else Component.translatable("key.gt_shanhai.ukn_search")
-        val closeWidth = 20
-        val input = D.field(archiveFont, left + 8, top + 6, commandWidth - 20 - closeWidth, 18, hint, 80)
+        searchCaption = if (document == null) hint else KnowledgeAccess.text("navigation.find_in", document.title)
+        commandResults.message = searchCaption
+        val closeWidth = controlHeight
+        val fieldTop = top + (if (panelHeight < 210) 19 else 25)
+        val input = D.field(archiveFont, left + 8, fieldTop, commandWidth - 20 - closeWidth, controlHeight, searchCaption, 80)
+        input.setHint(hint)
         input.value = guide.query
         input.setOnChange { value ->
+            resetHover()
             guide.search(value, searchDocument)
             refreshGuideIndex()
             commandResults.jump(0.0)
@@ -1142,16 +1208,17 @@ internal class StellarEngineeringArchive private constructor(
         commandInput = addRenderableWidget(input)
         val closeLabel = Component.translatable("gui.cancel")
         commandClose = addRenderableWidget(D.button(archiveFont, left + commandWidth - 8 - closeWidth,
-            top + 6, closeWidth, 18, closeLabel, "ukn_close", ::finishSearch))
-        commandResults.place(left + 4, top + 30, commandWidth - 8, end - top - 34)
+            fieldTop, closeWidth, controlHeight, closeLabel, "ukn_close", ::finishSearch))
+        val resultsTop = fieldTop + controlHeight + 4
+        commandResults.place(left + 3, resultsTop, commandWidth - 6, top + panelHeight - resultsTop - 4)
         commandResults.textScale = uiTextScale
-        commandResults.material = Material.FLOATING_GLASS
+        commandResults.material = Material.INSET
         if (commandResults !in children()) addRenderableWidget(commandResults)
         commandResults.replace(guide.index(), !resetScroll)
         setFocused(input)
     }
 
-    internal data class WorkspaceHit(val key: String, val label: Component, val summary: Component,
+    internal data class WorkspaceHit(val route: Page, val key: String, val label: Component, val summary: Component,
                                      val icon: String, val open: () -> Unit)
 
     internal fun workspaceScope(query: String): Page? =
@@ -1167,7 +1234,7 @@ internal class StellarEngineeringArchive private constructor(
         fun hit(route: Page, key: String, label: Component, summary: Component, icon: String, open: () -> Unit) {
             if (size < 24 && terms.all { label.string.contains(it, ignoreCase = true) ||
                     summary.string.contains(it, ignoreCase = true) || key.contains(it, ignoreCase = true) }) {
-                add(WorkspaceHit("${route.key}:$key", label, summary, icon, open))
+                add(WorkspaceHit(route, "${route.key}:$key", label, summary, icon, open))
             }
         }
         if (includes(Page.GROUP)) for (department in BrandRegistry.all()) {
@@ -1203,32 +1270,40 @@ internal class StellarEngineeringArchive private constructor(
             openedEvents.add(sequence)
             pages.revealRecord(sequence)
         }
-        refresh()
-        if (sequence != null) main.jumpTo(sequence, immediate = true)
+        focusRecord(sequence, immediate = true)
+    }
+
+    internal fun focusRecord(sequence: Long?, immediate: Boolean = false) {
+        if (compactIndex) {
+            compactIndex = false
+            buildWidgets()
+        } else refresh()
+        if (sequence != null) main.jumpTo(sequence, immediate = immediate)
         setFocused(main)
     }
 
     internal fun landingPage(personal: Boolean): List<ArchivePane.Block> {
-        fun entries(destinations: List<GuideDestination>, resume: Boolean = false): List<NexusLanding.Entry> =
-            destinations.mapNotNull { destination ->
-            val document = GuideResources.library.documents[destination.document]?.takeIf { it.publiclyReadable }
-                ?: return@mapNotNull null
-            if (!GuideResources.library.canOpen(destination)) return@mapNotNull null
-            NexusLanding.Entry(destination, Component.literal(document.title)) {
-                openGuideDocument(destination.document, destination.anchor.orEmpty(), resume)
-            }
-        }
-        val recent = entries(personalWorkspace.recent().take(8), resume = true)
-        val favorites = entries(personalWorkspace.favorites().take(8))
-        if (personal) return landing.personal(recent, favorites, personalWorkspace.loading(), ::openPersonal)
         val last = personalWorkspace.continueReading()
-        val resume = entries(listOfNotNull(last), resume = true).firstOrNull()
-        val relatedIds = last?.document?.let(GuideResources.library::relationsFrom)
-            .orEmpty().map { it.destination }.distinct().take(4)
+        val library = GuideResources.library
+        fun entries(destinations: List<GuideDestination>, limit: Int, resume: Boolean = false): List<NexusLanding.Entry> =
+            destinations.asSequence().filter(library::canOpen).take(limit).map { destination ->
+                val position = if (resume && destination == last) personalWorkspace.state().positions.firstOrNull(
+                    NexusPersonalWorkspace.samePosition(destination.toString(), client.languageManager.selected, layout.name)
+                )?.progress else null
+                NexusLanding.Entry(destination, library.readingTitle(destination), position) {
+                    openGuideDocument(destination.document, destination.anchor.orEmpty(), resume)
+                }
+            }.toList()
+        val recent = entries(personalWorkspace.recent().filter { personal || it.document != last?.document },
+            if (personal) 8 else 4, resume = true)
+        val favorites = entries(personalWorkspace.favorites(), if (personal) 8 else 3)
+        if (personal) return landing.personal(recent, favorites, personalWorkspace.loading(), ::openPersonal)
+        val resume = entries(listOfNotNull(last), 1, resume = true).firstOrNull()
+        val relatedIds = last?.document?.let(library::relationsFrom).orEmpty().map { it.destination }.distinct()
         val categories = searchablePages.plus(Page.KNOWLEDGE).sortedBy(Page::ordinal).map { route ->
             NexusLanding.Entry(route, route.label()) { openPage(route) }
         }
-        return landing.home(resume, recent.take(4), favorites.take(3), entries(relatedIds), categories, ::revealGuideSearch,
+        return landing.home(resume, recent, favorites, entries(relatedIds, 4), categories, ::revealGuideSearch,
             { openPage(Page.PERSONAL) }, { KnowledgeScreens.open(client, CultureScreen("announcements")) }, ::openRepose)
     }
 
@@ -1290,29 +1365,41 @@ internal class StellarEngineeringArchive private constructor(
     internal fun accent() = themeColor
 
     internal val interfaceScale get() = Config.knowledgeUiScale() / 100f
-    private val layout get() = if (quickImmersive) KnowledgeLayout.IMMERSIVE else Config.knowledgeLayout()
+    private val layout get() = when {
+        quickImmersive -> KnowledgeLayout.IMMERSIVE
+        readEngineeringText -> KnowledgeLayout.STANDARD
+        else -> Config.knowledgeLayout()
+    }
     internal val expandedCover get() = layout == KnowledgeLayout.IMMERSIVE ||
         layout == KnowledgeLayout.STANDARD && firstCoreArchive && guide.document?.id == STAR_LIFTER
     internal val focusedReader get() = page == Page.KNOWLEDGE && layout in setOf(KnowledgeLayout.FOCUS, KnowledgeLayout.FULLSCREEN)
     private val engineeringWorkspace get() = controller != null && page == Page.KNOWLEDGE && layout == KnowledgeLayout.ENGINEERING &&
         guide.document?.id == STAR_LIFTER
-    private val titleHeight get() = (33 * interfaceScale).roundToInt()
-    private val logoSize get() = 25f * interfaceScale
-    private val controlHeight get() = (20 * interfaceScale).roundToInt()
-    private val tabsEnd get() = titleHeight + controlHeight + 3
-    private val shellMargin get() = if (width < 300) 6 else 14
-    private val railTop get() = titleHeight + 9
+    private lateinit var shell: ArchiveLayout.Shell
+    private val titleHeight get() = shell.title
+    private val logoSize get() = minOf(25f * interfaceScale, titleHeight - 6f)
+    private val logoTop get() = (titleHeight - logoSize.roundToInt()) / 2
+    private val controlHeight get() = shell.control
+    private val shellMargin get() = shell.margin
+    private val railTop get() = shell.routeTop
     private val railBottom get() = railTop + Page.entries.size * (controlHeight + 3)
     private var railWidth = 0
-    private fun measureRail() = if (!immersive && width >= 960 * interfaceScale &&
-        height - footerHeight >= railBottom + 105 * interfaceScale) {
+    private var headerEnd = 0
+    private var documentSummary: Component = Component.empty()
+    private var summaryWidth = 0
+    private val groupName = BrandRegistry.GROUP.label()
+    private val groupSubtitle = D.text("organization.uug.secondary")
+    private var subtitle: Component = Component.empty()
+    private var documentTitle: Component? = null
+    private fun measureRail(): Int {
+        if (shell.navigation != ArchiveLayout.Navigation.RAIL || projectionFullscreen) return 0
         val available = width - shellMargin * 2
-        ArchiveLayout.panes(available, kotlin.math.abs(paneWidth(Side.NAVIGATION, available)), 0,
+        return ArchiveLayout.panes(available, kotlin.math.abs(paneWidth(Side.NAVIGATION, available)), 0,
             interfaceScale, ArchiveLayout.MIN_READER).navigation
-    } else 0
-    private val auxiliaryRow get() = page == Page.PRODUCTS || page == Page.RECORDS && hasRecordSource
-    private val bodyTop get() = if (immersive) titleHeight + 3 else tabsEnd + if (auxiliaryRow) controlHeight + 6 else 4
-    private val footerHeight get() = 17
+    }
+    private val auxiliaryRow get() = page == Page.RECORDS && hasRecordSource
+    private val bodyTop get() = shell.bodyTop + if (auxiliaryRow) controlHeight + 5 else 0
+    private val footerHeight get() = shell.footer
     private val immersive get() = page == Page.KNOWLEDGE && layout in setOf(KnowledgeLayout.IMMERSIVE, KnowledgeLayout.FULLSCREEN) &&
         !compactIndex && !compactContents
     private val uiTextScale get() = D.NAV_SIZE * interfaceScale / archiveFont.lineHeight
@@ -1325,8 +1412,11 @@ internal class StellarEngineeringArchive private constructor(
         val saved = Config.knowledgePane(layout, inspector)
         if (saved != 0) return kotlin.math.abs(saved).coerceAtLeast((ArchiveLayout.MIN_PANE * interfaceScale).roundToInt()) *
             if (saved > 0) 1 else -1
-        val requested = if (inspector) (inner * if (layout == KnowledgeLayout.ENGINEERING) .18f else .15f).roundToInt()
-            else if (Config.knowledgeNavWidth() == 156) (inner * .21f).roundToInt() else Config.knowledgeNavWidth()
+        val requested = when {
+            inspector -> (inner * if (layout == KnowledgeLayout.ENGINEERING) .19f else .18f).roundToInt()
+            Config.knowledgeNavWidth() != 156 -> Config.knowledgeNavWidth()
+            else -> minOf((inner * .205f).roundToInt(), (186 * interfaceScale).roundToInt())
+        }
         val width = requested.coerceIn((ArchiveLayout.MIN_PANE * interfaceScale).roundToInt(), ArchiveLayout.MAX_PANE)
         val showByDefault = if (inspector) layout in setOf(KnowledgeLayout.STANDARD, KnowledgeLayout.ENGINEERING) &&
             Config.knowledgeContents() else layout == KnowledgeLayout.STANDARD
@@ -1338,12 +1428,73 @@ internal class StellarEngineeringArchive private constructor(
         Config.SPEC.save()
     }
 
-    private fun setReadingZoom(value: Int, pivot: Double? = null) {
+    private fun setReadingZoom(value: Int, source: ArchivePane = selectedReader, pivot: Double? = null) {
         val next = value.coerceIn(Config.MIN_READING_ZOOM, Config.MAX_READING_ZOOM)
         if (next == Config.knowledgeReadingZoom()) return
         Config.setKnowledgeReadingZoom(next)
         Config.SPEC.save()
-        refreshGuideBody(pivot)
+        if (main in children()) {
+            val anchor = if (source !== main || pivot == null) main.readingPosition() else null
+            refreshGuideBody(pivot.takeIf { source === main })
+            anchor?.let(main::restoreReading)
+        }
+        if (comparison in children()) {
+            val anchor = if (source !== comparison || pivot == null) comparison.readingPosition() else null
+            refreshComparison(pivot.takeIf { source === comparison })
+            anchor?.let(comparison::restoreReading)
+        }
+        updateDocumentSummary()
+    }
+
+    private fun updateDocumentSummary() {
+        val document = if (page == Page.KNOWLEDGE) selectedGuide.document else null
+        documentTitle = document?.title?.let(Component::literal)
+        val revision = document?.metadata?.get("revision")
+        val mode = KnowledgeAccess.text("layout." + layout.name.lowercase(Locale.ROOT))
+        documentSummary = if (page == Page.KNOWLEDGE)
+            Component.literal(listOfNotNull(revision, "${Config.knowledgeReadingZoom()}%", mode.string).joinToString("  ·  "))
+        else Component.empty()
+        summaryWidth = minOf(archiveFont.width(documentSummary), width / 2)
+    }
+
+    private fun openSections() {
+        val routes = orderedPages.filter { nav[it.ordinal].active }
+        val source = nav[page.ordinal]
+        openViewMenu(KnowledgeAccess.text("navigation.sections"), routes.map { it.label() to { openPage(it) } },
+            KnowledgeConnectionsScreen.MenuAnchor(source.x, source.y, source.y + source.height, routes.indexOf(page)))
+    }
+
+    private fun openFavorites() {
+        openPage(Page.PERSONAL)
+        openPersonal(NexusPersonalWorkspaceScreen.Tab.FAVORITES)
+    }
+
+    private fun openHistory() {
+        val label = KnowledgeAccess.text("selector.history")
+        val history = buildList<Pair<Component, () -> Unit>> {
+            if (router.canGoBack) add(KnowledgeAccess.text("navigation.back") to { traverseReads(true) })
+            if (router.canGoForward) add(KnowledgeAccess.text("navigation.forward") to { traverseReads(false) })
+            add(label to {
+                openPage(Page.PERSONAL)
+                openPersonal(NexusPersonalWorkspaceScreen.Tab.RECENT)
+            })
+        }
+        openViewMenu(label, history)
+    }
+
+    private fun openCompactTools() {
+        val actions = buildList<Pair<Component, () -> Unit>> {
+            if (page == Page.KNOWLEDGE) {
+                add(KnowledgeAccess.text("navigation.workspace_mode",
+                    KnowledgeAccess.text("layout." + layout.name.lowercase(Locale.ROOT))) to ::openWorkspaceMenu)
+                if (!compactIndex && !compactContents && !projection.visible)
+                    add(KnowledgeAccess.text("navigation.top") to { selectedReader.jump(0.0) })
+            }
+            add(KnowledgeAccess.text("selector.history") to ::openHistory)
+            add(KnowledgeAccess.text("selector.favorites") to ::openFavorites)
+            add(D.ui("settings") to ::openSettings)
+        }
+        openViewMenu(KnowledgeAccess.text("navigation.more"), actions)
     }
 
     private fun openWorkspaceMenu() {
@@ -1364,12 +1515,14 @@ internal class StellarEngineeringArchive private constructor(
             toggleWorkspaceFullscreen()
             return
         }
-        if (next == layout) return
+        if (next == layout && !quickImmersive && !readEngineeringText) return
         if (page == Page.KNOWLEDGE) {
             rememberReading()
             rememberComparison()
             workspaceIndexOffsets[layout] = index.offset
         }
+        quickImmersive = false
+        readEngineeringText = false
         Config.setKnowledgeLayout(next)
         if (next == KnowledgeLayout.SPLIT) ensureComparison()
         Config.setKnowledgeCompact(false)
@@ -1380,7 +1533,7 @@ internal class StellarEngineeringArchive private constructor(
         buildWidgets()
         if (page == Page.KNOWLEDGE) {
             index.jump(workspaceIndexOffsets[next] ?: 0.0)
-            main.transition(D.now(), 1)
+            if (main in children()) main.transition(D.now(), 1)
         }
     }
 
@@ -1398,18 +1551,27 @@ internal class StellarEngineeringArchive private constructor(
         pages.clearRecordLocation()
         unreadRecords = 0
         updateUnreadRecords()
-        refresh()
+        focusRecord(null)
         main.jump(0.0)
     }
 
+    // A keyboard action or reflow can put unrelated content under a stationary pointer.
+    private fun resetHover() {
+        pointerX = Int.MIN_VALUE
+        hoverReady = false
+        tooltip = null
+    }
+
     private fun buildWidgets(keepAnchor: Boolean = true) {
-        val retainSearch = search?.isFocused == true
-        val retainReader = focused as? ArchivePane
+        resetHover()
+        val origin = focused
+        val originAction = (origin as? ArchivePane)?.focusedActionId()
         val hadComparison = children().contains(comparison)
-        val readingPosition = if (keepAnchor && page == Page.KNOWLEDGE && children().contains(main)) main.readingPosition() else null
-        val comparisonPosition = if (keepAnchor && hadComparison) comparison.readingPosition() else null
+        if (keepAnchor && page == Page.KNOWLEDGE && main in children()) suspendedReading = main.readingPosition()
+        val comparisonPosition = if (hadComparison) comparison.readingPosition() else null
         val hadIndex = children().contains(index)
         val hadContents = children().contains(contents)
+        setFocused(null as GuiEventListener?)
         clearWidgets()
         val skipLabel = KnowledgeAccess.text("nexus.skip")
         val skipWidth = minOf(width - 12, archiveFont.width(skipLabel) + 24).coerceAtLeast(1)
@@ -1419,6 +1581,7 @@ internal class StellarEngineeringArchive private constructor(
             nexus.skip(D.now())
         }).also { it.visible = nexus.canSkip }
         projectionButtons.clear()
+        projectionOverflow = null
         unreadButton = null
         search = null
         commandInput = null
@@ -1426,6 +1589,15 @@ internal class StellarEngineeringArchive private constructor(
         commandBounds = null
         productDrawer = false
         main.overlay = false
+        val scale = interfaceScale
+        val labels = Page.entries.map(Page::label)
+        val shortLabels = Page.entries.map(Page::shortLabel)
+        val routeLabels = Page.entries.map { if (it == Page.HOME) shortLabels[it.ordinal] else labels[it.ordinal] }
+        fun tabWidth(text: Component) = (archiveFont.width(text) * uiTextScale).roundToInt() + 17
+        // Reserve the fourth slot for swapping the active pane even before entering comparison mode.
+        val toolsSpan = (24 * scale).roundToInt() * 4 + 8
+        val gaps = shortLabels.lastIndex * 3
+        shell = ArchiveLayout.shell(width, height, scale, immersive, shortLabels.sumOf(::tabWidth) + gaps + toolsSpan)
         val margin = shellMargin
         val right = width - margin
         railWidth = measureRail()
@@ -1434,13 +1606,14 @@ internal class StellarEngineeringArchive private constructor(
         val inner = right - bodyLeft
         dividers.clear()
         index.textScale = uiTextScale
-        contents.textScale = D.TOC_SIZE / archiveFont.lineHeight
+        contents.textScale = D.TOC_SIZE * scale / archiveFont.lineHeight
         main.textScale = uiTextScale
         comparison.textScale = uiTextScale
         if (projectionFullscreen) {
             projection.visible = true
             addProjection(margin, titleHeight + 4, inner, height - 12)
-            button(right - 80, 9, 80, 18, Component.translatable("gui.back"), action = ::toggleProjectionFullscreen).flat = true
+            button(right - 80, (titleHeight - controlHeight) / 2, 80, controlHeight,
+                Component.translatable("gui.back"), action = ::toggleProjectionFullscreen).flat = true
             return
         }
         val knowledge = page == Page.KNOWLEDGE
@@ -1448,66 +1621,79 @@ internal class StellarEngineeringArchive private constructor(
         if (isSplit) ensureComparison()
         val compact = compactLayout()
         val hasContents = engineeringWorkspace || knowledge && guide.document != null
-        val toolSize = (23 * interfaceScale).roundToInt()
-        val topSearch = knowledge && !immersive && inner >= (500 * interfaceScale).roundToInt()
-        val labels = Page.entries.map(Page::label)
-        val tabWidths = labels.map { (archiveFont.width(it) * uiTextScale).roundToInt() + 20 }
-        val navigationTools = toolSize * 3 + 5
-        val fit = ((inner - navigationTools - 3f * labels.lastIndex) / tabWidths.sum()).coerceIn(.01f, 1f)
+        val toolSize = shell.tool
+        val menu = shell.navigation == ArchiveLayout.Navigation.MENU
+        val tabs = shell.navigation == ArchiveLayout.Navigation.TABS
+        val topSearch = knowledge && !menu && inner >= (500 * scale).roundToInt()
+        val searchIcon = !topSearch && page != Page.HOME
+        val headerSlots = (if (menu) 2 else 4) + if (searchIcon) 1 else 0
+        headerEnd = right - toolSize * headerSlots
+        val available = inner - toolsSpan - gaps
+        val tabLabels = if (routeLabels.sumOf(::tabWidth) <= available) routeLabels else shortLabels
+        val tabIcons = tabs && tabLabels.sumOf(::tabWidth) + tabLabels.size * 16 <= available
+        val logoEnd = margin + logoSize.roundToInt() + 6
         var tabLeft = margin
         if (nav.isEmpty()) nav = Page.entries.mapIndexed { i, route ->
-            ArchiveButton(archiveFont, 0, 0, 1, 1, labels[i], { route.ink }, { page == route }) { openPage(route) }
+            ArchiveButton(archiveFont, 0, 0, 1, 1, labels[i], { route.ink }, { page == route }) {
+                if (shell.navigation == ArchiveLayout.Navigation.MENU) openSections() else openPage(route)
+            }
         }
         orderedPages.forEachIndexed { row, route ->
             val i = route.ordinal
-            val iconsOnly = rail == 0 && fit < .87f
-            val tabWidth = if (iconsOnly) minOf(toolSize + 2,
-                ((inner - navigationTools - 3 * labels.lastIndex) / labels.size).coerceAtLeast(1))
-            else (tabWidths[i] * fit).toInt().coerceAtLeast(1)
-            addRenderableWidget(nav[i]).also {
-                if (rail > 0) it.place(margin + 4, railTop + row * (controlHeight + 3), rail - 8, controlHeight)
-                else it.place(tabLeft, titleHeight + 1, tabWidth, controlHeight)
-                it.message = labels[i]
-                it.textScale = uiTextScale
-                it.tooltip = Tooltip.create(labels[i])
-                it.flat = true
-                it.visible = !immersive
-                it.icon = if (iconsOnly) "ukn_${route.icon}" else null
-                it.leadingIcon = if (rail > 0) "ukn_${route.icon}" else null
-                tabLeft += tabWidth + 3
+            val widget = nav[i]
+            widget.visible = !menu || route == page
+            if (!widget.visible) return@forEachIndexed
+            widget.textScale = uiTextScale
+            widget.dropdown = menu
+            widget.flat = true
+            widget.message = labels[i]
+            widget.leadingIcon = if (rail > 0 || tabIcons) "ukn_${route.icon}" else null
+            widget.tooltip = Tooltip.create(if (menu) KnowledgeAccess.text("navigation.sections") else labels[i])
+            when {
+                menu -> {
+                    val reserved = when {
+                        isSplit && !compactIndex && !compactContents -> 3
+                        knowledge && !immersive || route == Page.PRODUCTS -> 2
+                        else -> 1
+                    }
+                    val room = (headerEnd - reserved * toolSize - logoEnd - 4).coerceAtLeast(1)
+                    val label = if (tabWidth(routeLabels[i]) + 9 <= room) routeLabels[i] else shortLabels[i]
+                    widget.visibleText = label
+                    widget.place(logoEnd, shell.toolTop, minOf(room, tabWidth(label) + 9), controlHeight)
+                }
+                rail > 0 -> {
+                    widget.visibleText = if (tabWidth(routeLabels[i]) + 20 <= rail) routeLabels[i] else shortLabels[i]
+                    widget.place(margin + 4, railTop + row * (controlHeight + 3), rail - 8, controlHeight)
+                }
+                else -> {
+                    widget.visibleText = tabLabels[i]
+                    val span = tabWidth(tabLabels[i]) + if (tabIcons) 16 else 0
+                    widget.place(tabLeft, shell.routeTop, span, controlHeight)
+                    tabLeft += span + 3
+                }
             }
+            addRenderableWidget(widget)
         }
         nav[Page.CIVILIZATION.ordinal].active = chapters.isNotEmpty()
-        fun toolbar(x: Int, icon: String, label: Component, action: () -> Unit) {
-            button(x, (titleHeight - controlHeight) / 2, toolSize - 2, controlHeight, label, action = action).also {
+        fun toolbar(slot: Int, icon: String, label: Component, action: () -> Unit) {
+            button(right - toolSize * slot, (titleHeight - controlHeight) / 2,
+                toolSize - 2, controlHeight, label, action = action).also {
                 it.flat = true
                 it.icon = "ukn_$icon"
-                it.tooltip = Tooltip.create(label)
             }
         }
-        toolbar(right - toolSize, "close", Component.translatable("gui.back"), ::onClose)
-        toolbar(right - toolSize * 2, "settings", D.ui("settings"), ::openSettings)
-        toolbar(right - toolSize * 3, "favorites", Component.translatable("gt_shanhai.ukn.selector.favorites")) {
-            openPage(Page.PERSONAL)
-            openPersonal(NexusPersonalWorkspaceScreen.Tab.FAVORITES)
+        toolbar(1, "close", Component.translatable("gui.back"), ::onClose)
+        if (menu) toolbar(2, "more", KnowledgeAccess.text("navigation.more"), ::openCompactTools)
+        else {
+            toolbar(2, "settings", D.ui("settings"), ::openSettings)
+            toolbar(3, "favorites", KnowledgeAccess.text("selector.favorites"), ::openFavorites)
+            toolbar(4, "history", KnowledgeAccess.text("selector.history"), ::openHistory)
         }
-        toolbar(right - toolSize * 4, "history", Component.translatable("gt_shanhai.ukn.selector.history")) {
-            val history = buildList<Pair<Component, () -> Unit>> {
-                if (router.canGoBack) add(Component.translatable("gt_shanhai.ukn.navigation.back") to { traverseReads(true) })
-                if (router.canGoForward) add(Component.translatable("gt_shanhai.ukn.navigation.forward") to { traverseReads(false) })
-                add(Component.translatable("gt_shanhai.ukn.selector.history") to {
-                    openPage(Page.PERSONAL)
-                    openPersonal(NexusPersonalWorkspaceScreen.Tab.RECENT)
-                })
-            }
-            openViewMenu(Component.translatable("gt_shanhai.ukn.selector.history"), history)
-        }
-        if (!topSearch) toolbar(right - toolSize * 5, "search", Component.translatable("gt_shanhai.ukn.search"), ::revealGuideSearch)
-        button(margin, 3, logoSize.roundToInt(), logoSize.roundToInt(), CultureClient.text("title"),
+        if (searchIcon) toolbar(headerSlots, "search", Component.translatable("key.gt_shanhai.ukn_search"), ::revealGuideSearch)
+        button(margin, logoTop, logoSize.roundToInt(), logoSize.roundToInt(), CultureClient.text("title"),
             action = CultureClient::open).also {
             it.flat = true
             it.visibleText = Component.empty()
-            it.tooltip = Tooltip.create(CultureClient.text("title"))
         }
 
         val hasIndex = page != Page.GROUP && page in searchablePages || knowledge
@@ -1540,17 +1726,20 @@ internal class StellarEngineeringArchive private constructor(
         val indexWidth = if (compactIndex) inner else sidebar
         if (sidebar > 0 && knowledge) dividers[Side.NAVIGATION] = margin + sidebar + ArchiveLayout.GAP / 2
         if (rightSidebar > 0) dividers[Side.INSPECTOR] = right - rightSidebar - ArchiveLayout.GAP / 2
-        fun navigationTool(slot: Int, icon: String, label: Component, selected: Boolean, action: () -> Unit) {
-            button(right - slot * toolSize, titleHeight + 1,
-                toolSize - 2, controlHeight, label, { selected }, action).also {
+        val toolsRight = if (tabs) right else headerEnd
+        fun navigationTool(slot: Int, icon: String?, label: Component, selected: Boolean, action: () -> Unit): ArchiveButton {
+            val x = toolsRight - toolSize * slot
+            if (!tabs) headerEnd = minOf(headerEnd, x)
+            return button(x, shell.toolTop, toolSize - 2, controlHeight, label, { selected }, action).also {
                 it.flat = true
-                it.icon = "ukn_$icon"
-                it.tooltip = Tooltip.create(label)
+                if (icon != null) it.icon = "ukn_$icon"
             }
         }
+        val modeSlot = if (knowledge && !menu) 1 else 0
+        val indexSlot = modeSlot + if (hasContents) 2 else 1
         if (showPageIndex && !immersive) {
             val name = if (knowledge) Component.translatable("gt_shanhai.ukn.navigation.space") else D.ui("index")
-            navigationTool(3, "space", name, showIndex) {
+            navigationTool(indexSlot, "space", name, showIndex) {
                 if (rail > 0 && !compactIndex) {
                     if (knowledge) savePane(Side.NAVIGATION, -leftPreference) else sidebarOpen = !sidebarOpen
                 } else if (compact || layout == KnowledgeLayout.FOCUS || compactIndex || sidebar == 0 && (!knowledge || leftPreference > 0 ||
@@ -1560,12 +1749,13 @@ internal class StellarEngineeringArchive private constructor(
                 } else if (knowledge) savePane(Side.NAVIGATION, -leftPreference)
                 else sidebarOpen = !sidebarOpen
                 buildWidgets()
+                if (compactIndex) setFocused(index)
             }
         }
         if (hasContents && !immersive) {
             val key = if (engineeringWorkspace) "navigation.inspector" else if (showContents) "navigation.hide_contents" else "navigation.contents"
             val label = Component.translatable("gt_shanhai.ukn.$key")
-            navigationTool(2, "contents", label, showContents) {
+            navigationTool(modeSlot + 1, "contents", label, showContents) {
                 if (compact || layout == KnowledgeLayout.FOCUS || compactContents || rightSidebar == 0 && (rightPreference > 0 ||
                         ArchiveLayout.panes(inner, sidebar, -rightPreference, interfaceScale, readerWidth).inspector == 0)) {
                     compactContents = !compactContents
@@ -1579,15 +1769,13 @@ internal class StellarEngineeringArchive private constructor(
         val modeLabel = Component.translatable("gt_shanhai.ukn.navigation.workspace_mode", mode)
         val splitBudget = inner - (if (rail == 0 && sidebar > 0) sidebar + ArchiveLayout.GAP else 0) - rightSidebar -
             (if (rightSidebar > 0) ArchiveLayout.GAP else 0)
-        val dualReader = isSplit && !compactIndex && !compactContents &&
+        val dualReader = isSplit && !compactIndex &&
             splitBudget >= 2 * MIN_SPLIT_READER + ArchiveLayout.GAP
-        if (knowledge) {
-            if (immersive) toolbar(right - toolSize * 6, "workspace", modeLabel, ::openWorkspaceMenu)
-            else navigationTool(1, "workspace", modeLabel, layout != KnowledgeLayout.STANDARD, ::openWorkspaceMenu)
-        }
-        if (knowledge && !showProjection && !compactIndex && !compactContents) {
+        if (modeSlot > 0)
+            navigationTool(modeSlot, "workspace", modeLabel, layout != KnowledgeLayout.STANDARD, ::openWorkspaceMenu)
+        if (knowledge && footerHeight > 0 && !showProjection && !compactIndex && !compactContents) {
             val label = Component.translatable("gt_shanhai.ukn.navigation.top")
-            button(right - 22, height - footerHeight, 22, footerHeight, label) { main.jump(0.0) }.also {
+            button(right - 22, height - footerHeight, 22, footerHeight, label) { selectedReader.jump(0.0) }.also {
                 it.flat = true
                 it.icon = "ukn_top"
                 it.tooltip = Tooltip.create(label)
@@ -1595,34 +1783,50 @@ internal class StellarEngineeringArchive private constructor(
         }
         if (hasProduct && !separate) {
             val key = if (productDetails) "projection" else "detail"
-            button(bodyLeft, tabsEnd + 3, toolSize, controlHeight, D.ui(key)) {
+            navigationTool(2, if (productDetails) "structure" else "contents", D.ui(key), productDetails) {
                 productDetails = !productDetails
                 compactIndex = false
                 buildWidgets()
-            }.also { it.icon = if (productDetails) "ukn_structure" else "ukn_contents" }
+            }
         }
         if (page == Page.RECORDS && hasRecordSource) {
-            val followButton = button(bodyLeft, tabsEnd + 3, minOf(115, inner / 2), controlHeight, D.ui("follow"), { follow }) {
+            val followButton = button(bodyLeft, shell.bodyTop, minOf(115, inner / 2), controlHeight, D.ui("follow"), { follow }) {
                 if (follow) follow = false else resumeRecords()
             }
             followButton.tooltip = Tooltip.create(D.ui("follow_help"))
             val left = followButton.x + followButton.width + ArchiveLayout.GAP
-            unreadButton = button(left, tabsEnd + 3, minOf(190, right - left).coerceAtLeast(1),
+            unreadButton = button(left, shell.bodyTop, minOf(190, right - left).coerceAtLeast(1),
                 controlHeight, Component.empty(), action = ::resumeRecords)
             updateUnreadRecords()
         }
+        if (isSplit && !dualReader && !compactIndex && !compactContents) {
+            val label = KnowledgeAccess.text(if (comparisonOnly) "navigation.show_primary" else "navigation.show_comparison")
+            navigationTool(indexSlot + 1, null, label, comparisonOnly) {
+                rememberReading()
+                comparisonOnly = !comparisonOnly
+                buildWidgets()
+                setFocused(if (comparisonOnly) comparison else main)
+            }.apply {
+                val mark = KnowledgeAccess.text(if (comparisonOnly) "navigation.to_primary" else "navigation.to_comparison")
+                visibleText = mark
+                textScale = minOf(scale, (width - 2f) / archiveFont.width(mark))
+            }
+        }
         val indexTop = if (rail > 0) railBottom + 5 else bodyTop
         if (topSearch || showIndex && page != Page.CIVILIZATION && !knowledge) {
-            val hint = if (knowledge) KnowledgeAccess.text("search") else D.ui("search")
-            val searchWidth = if (topSearch) minOf(230, inner / 3) else indexWidth - 8
-            val leftSearch = if (topSearch) right - toolSize * 4 - 8 - searchWidth else margin + 4
-            val searchTop = if (topSearch) (titleHeight - 18) / 2 else indexTop + 4
-            val input = D.field(archiveFont, leftSearch, searchTop, searchWidth, 18, hint, 80)
+            val hint = if (knowledge) Component.translatable("key.gt_shanhai.ukn_search") else D.ui("search")
+            val searchWidth = if (topSearch) minOf((246 * scale).roundToInt(), inner / 3) else indexWidth - 8
+            val leftSearch = if (topSearch) headerEnd - 8 - searchWidth else margin + 4
+            if (topSearch) headerEnd = leftSearch
+            val searchTop = if (topSearch) (titleHeight - controlHeight) / 2 else indexTop + 4
+            val input = D.field(archiveFont, leftSearch, searchTop, searchWidth, controlHeight, hint, 80)
             input.value = if (knowledge) "" else queries[page.ordinal]
             input.setOnChange { value ->
                 if (knowledge) {
-                    guide.search(value)
-                    if (value.isNotBlank()) revealGuideSearch()
+                    if (value.isNotBlank()) {
+                        revealGuideIndex(value)
+                        input.value = ""
+                    }
                 } else {
                     queries[page.ordinal] = value
                     if (page == Page.RECORDS) {
@@ -1634,10 +1838,9 @@ internal class StellarEngineeringArchive private constructor(
                 }
             }
             search = addRenderableWidget(input)
-            if (retainSearch) setFocused(input)
         }
         if (showIndex) {
-            val top = indexTop + if (search != null && !topSearch) 25 else 0
+            val top = indexTop + if (search != null && !topSearch) controlHeight + 7 else 0
             index.place(margin, top, indexWidth, bottom - top)
             addRenderableWidget(index)
         }
@@ -1650,16 +1853,7 @@ internal class StellarEngineeringArchive private constructor(
         }
         val projectionWidth = if (separate) detailWidth - detailPanelWidth - ArchiveLayout.GAP else detailWidth
         val showDetails = !compactIndex && (!showProjection || separate || productDrawer)
-        val showComparison = isSplit && showDetails && !compactContents && (dualReader || comparisonOnly)
-        if (isSplit && !dualReader && !compactIndex && !compactContents) {
-            navigationTool(4, "document", Component.translatable("gt_shanhai.ukn.navigation.comparison"), comparisonOnly) {
-                rememberReading()
-                rememberComparison()
-                comparisonOnly = !comparisonOnly
-                buildWidgets()
-                setFocused(if (comparisonOnly) comparison else main)
-            }
-        }
+        val showComparison = isSplit && showDetails && (dualReader || comparisonOnly)
         if (showDetails && (!showComparison || dualReader)) {
             val available = detailWidth - if (separate) projectionWidth + ArchiveLayout.GAP else 0
             val readingWidth = when {
@@ -1691,7 +1885,7 @@ internal class StellarEngineeringArchive private constructor(
         if (showProjection) {
             if (engineeringWorkspace) {
                 controller?.let(projection::select)
-                projection.restoreDisplay(ArchiveProjection.DisplayMode(coverVector, coverSection))
+                projection.restoreDisplay(ArchiveProjection.DisplayMode(vectorCover, coverSection))
             }
             addProjection(detailLeft, bodyTop, projectionWidth, bottom)
         }
@@ -1705,16 +1899,34 @@ internal class StellarEngineeringArchive private constructor(
         }
 
         main.onScroll = { if (page == Page.RECORDS && hasRecordSource) follow = false }
+        updateDocumentSummary()
         refresh(keepAnchor)
         if (hadIndex != showIndex) index.revealPanel(showIndex, fromRight = false, animate = workspaceInteractive())
         if (hadContents != showContents) contents.revealPanel(showContents, fromRight = true, animate = workspaceInteractive())
-        if (children().contains(main)) readingPosition?.let(main::restoreReading)
-        if (showComparison) {
-            if (comparisonPosition != null) comparison.restoreReading(comparisonPosition)
-            else if (!hadComparison) restoreComparison()
+        if (page == Page.KNOWLEDGE) {
+            if (main in children()) {
+                suspendedReading?.let(main::restoreReading)
+                suspendedReading = null
+            } else if (suspendedReading == null) {
+                suspendedReading = ArchivePane.ReadingPosition(0.0)
+            }
         }
-        if (!retainSearch && retainReader != null && children().contains(retainReader)) setFocused(retainReader)
-        if (commandSearch) buildCommandSearch(resetScroll = false)
+        if (showComparison) {
+            if (comparisonPosition == null) restoreComparison()
+            else if (keepAnchor) comparison.restoreReading(comparisonPosition)
+        } else if (isSplit && comparisonPosition != null) {
+            // The compact index or a narrower layout replaced the secondary reader.
+            rememberComparison(comparisonPosition)
+        }
+        if (showContents && !hadContents && !engineeringWorkspace) selectedGuide.trackSection(reveal = true)
+        when {
+            commandSearch -> buildCommandSearch(resetScroll = false)
+            compactContents -> setFocused(contents)
+            productDrawer -> setFocused(main)
+            keepAnchor && (origin === main || origin === comparison) && selectedReader in children() ->
+                setFocused(selectedReader)
+            keepAnchor && origin != null -> restoreFocus(origin, originAction)
+        }
     }
 
     private fun openSettings() = ForgeHooksClient.pushGuiLayer(client, ArchiveSettingsDrawer(
@@ -1725,11 +1937,13 @@ internal class StellarEngineeringArchive private constructor(
             override fun onClose() {
                 client.options.save()
                 ForgeHooksClient.popGuiLayer(client)
+                if (page == Page.HOME) refresh()
             }
         })
     }
 
     private val projectionButtons = linkedMapOf<ModelTool, ArchiveButton>()
+    private var projectionOverflow: ArchiveButton? = null
     private enum class ModelTool(val icon: String) {
         MODE("structure"), TIER("layers"), EXPLODE("explode"), SECTION("section"), FULLSCREEN("fullscreen"),
         PERSPECTIVE("workspace"), RINGS("mindmap"), ISOLATE("space"), SCAN("search"), RESET("top")
@@ -1742,14 +1956,14 @@ internal class StellarEngineeringArchive private constructor(
         val core = if (!projection.isController()) listOf(ModelTool.FULLSCREEN) else
             listOf(ModelTool.MODE, ModelTool.TIER, ModelTool.EXPLODE, ModelTool.SECTION, ModelTool.FULLSCREEN)
         val visible = core.take((w / cell - 1).coerceAtLeast(0))
-        val overflow = core.drop(visible.size) + ModelTool.entries.drop(5)
+        val overflow = core.drop(visible.size) + if (projection.isController()) ModelTool.entries.drop(5) else emptyList()
         projection.place(x, y + rowHeight, w, bottom - y - rowHeight, animateProjection)
         addRenderableWidget(projection)
         visible.forEachIndexed { i, tool ->
             projectionButtons[tool] = button(x + i * cell, y, cell - 2, rowHeight - 2,
                 modelLabel(tool), { modelSelected(tool) }) { runModelTool(tool) }.also { it.icon = "ukn_${tool.icon}" }
         }
-        button(x + visible.size * cell, y, minOf(w, cell - 2), rowHeight - 2,
+        if (overflow.isNotEmpty()) projectionOverflow = button(x + visible.size * cell, y, minOf(w, cell - 2), rowHeight - 2,
             Component.translatable("gt_shanhai.ukn.projection.tools")) {
             val choices = overflow.filter(::modelEnabled).map { tool -> modelLabel(tool) to { runModelTool(tool) } }
             if (choices.isNotEmpty()) openViewMenu(Component.translatable("gt_shanhai.ukn.projection.tools"), choices)
@@ -1824,10 +2038,13 @@ internal class StellarEngineeringArchive private constructor(
         if (!projectionFullscreen) coverFullscreen = false
         animateProjection = true
         try { buildWidgets() } finally { animateProjection = false }
-        if (children().contains(projection)) setFocused(projection) else if (children().contains(main)) setFocused(main)
+        if (projection in children() && !coveredByDrawer(projection)) setFocused(projection)
+        else if (selectedReader in children()) setFocused(selectedReader)
     }
 
     private fun syncProjectionControls() {
+        if (projection.isBlueprint() && !projection.blueprintAvailable() && StarLifterTerminalPreview.archiveReady())
+            projection.showBlueprint(false)
         for ((tool, button) in projectionButtons) {
             button.active = modelEnabled(tool)
             if (tool != ModelTool.MODE && tool != ModelTool.TIER) continue
@@ -1855,7 +2072,8 @@ internal class StellarEngineeringArchive private constructor(
             themeBlend.blendTo(1f, now, 0, D.motionDuration(280f).toLong().coerceAtLeast(1),
                 InterruptibleAnimation.BlendCurve.SMOOTHSTEP)
         }
-        themeColor = ColorValue.interpolateOklab(themeFrom, themeTo, themeBlend.sample(now, reduced).toDouble()).argb()
+        val progress = themeBlend.sample(now, reduced)
+        themeColor = if (progress >= 1f) target else ColorValue.interpolateOklab(themeFrom, themeTo, progress.toDouble()).argb()
     }
 
     private fun updateIndicator(now: Long, snap: Boolean) {
@@ -1878,9 +2096,8 @@ internal class StellarEngineeringArchive private constructor(
         if (children().contains(main)) ArchivePerformance.measure(ArchivePerformance.Stage.PAGE_LAYOUT) {
             main.replace(pages.main(), keepAnchor)
         }
-        if (children().contains(contents)) contents.replace(
-            if (engineeringWorkspace) projection.inspector(contents) else guide.contents(), keepAnchor)
         refreshComparison()
+        refreshGuideContents(keepAnchor)
     }
 
     internal fun refreshIndex() {
@@ -1893,9 +2110,9 @@ internal class StellarEngineeringArchive private constructor(
         }
     }
 
-    internal fun refreshComparison() {
+    internal fun refreshComparison(pivot: Double? = null) {
         if (children().contains(comparison)) comparisonGuide?.let { view ->
-            ArchivePerformance.measure(ArchivePerformance.Stage.PAGE_LAYOUT) { comparison.replace(view.body()) }
+            ArchivePerformance.measure(ArchivePerformance.Stage.PAGE_LAYOUT) { comparison.replace(view.body(), pivot = pivot) }
         }
     }
 
@@ -1905,8 +2122,9 @@ internal class StellarEngineeringArchive private constructor(
 
     internal fun refreshGuideContents(keepAnchor: Boolean = true) {
         if (page != Page.KNOWLEDGE || !children().contains(contents)) return
-        contextSelectionRevision = main.selectionRevision
-        contents.replace(if (engineeringWorkspace) projection.inspector(contents) else guide.contents(), keepAnchor)
+        contextSelectionRevision = selectedReader.selectionRevision
+        contents.replace(if (engineeringWorkspace) projection.inspector(contents) else selectedGuide.contents(), keepAnchor)
+        if (!keepAnchor && !engineeringWorkspace) selectedGuide.trackSection(reveal = true)
     }
 
     private fun rect(left: Int, top: Int, right: Int, bottom: Int) =
@@ -1958,14 +2176,14 @@ internal class StellarEngineeringArchive private constructor(
     }
 
     private fun drawWidgets(g: GuiGraphics, mx: Int, my: Int, partial: Float) {
-        if (workspaceClip == null && !commandSearch) {
+        if (workspaceClip == null && !commandSearch && !compactContents && !productDrawer) {
             super.render(g, mx, my, partial)
             return
         }
-        for (widget in super.children().filterIsInstance<AbstractWidget>()) {
-            if (widget === skip || commandControl(widget)) continue
+        for (widget in super.children()) {
+            if (widget !is AbstractWidget || widget === skip || commandControl(widget)) continue
             val clip = nexusClip(widget)
-            val hover = !commandSearch && clip?.contains(mx.toDouble(), my.toDouble()) != false
+            val hover = !commandSearch && !coveredByDrawer(widget) && clip?.contains(mx.toDouble(), my.toDouble()) != false
             clipped(g, clip) {
                 if (widget === projection) projection.nexusClip = clip
                 if (widget is ArchivePane) {
@@ -1991,27 +2209,35 @@ internal class StellarEngineeringArchive private constructor(
     private fun commandControl(widget: GuiEventListener) =
         widget === commandInput || widget === commandClose || widget === commandResults
 
+    private fun coveredByDrawer(widget: GuiEventListener): Boolean {
+        if (!compactContents && !productDrawer) return false
+        return compactContents && widget is ArchivePane && widget !== contents ||
+            widget === projection || widget === projectionOverflow || widget in projectionButtons.values
+    }
+
     private fun accepts(widget: GuiEventListener, mx: Double? = null, my: Double? = null): Boolean {
         if (widget === skip) return nexus.canSkip
         if (nexus.state == NexusSequence.State.SUSPENDING || presented.veil > .8f) return false
         if (commandSearch && !commandControl(widget)) return false
+        if (!commandSearch && coveredByDrawer(widget)) return false
         val clip = (widget as? AbstractWidget)?.let(::nexusClip) ?: return true
         return if (mx == null || my == null) !clip.empty() else clip.contains(mx, my)
     }
 
     override fun nextFocusPath(event: FocusNavigationEvent): ComponentPath? {
-        if (workspaceClip == null && !commandSearch) return super.nextFocusPath(event)
+        if (workspaceClip == null && !commandSearch && !compactContents && !productDrawer) return super.nextFocusPath(event)
         inputChildren = super.children().filter { accepts(it) }
         try { return super.nextFocusPath(event) } finally { inputChildren = null }
     }
 
     override fun getChildAt(mx: Double, my: Double): Optional<GuiEventListener> {
-        if (workspaceClip == null && !commandSearch) return super.getChildAt(mx, my)
+        if (workspaceClip == null && !commandSearch && !compactContents && !productDrawer) return super.getChildAt(mx, my)
         return Optional.ofNullable(super.children().firstOrNull { it.isMouseOver(mx, my) && accepts(it, mx, my) })
     }
 
     private fun clickVisible(mx: Double, my: Double, button: Int): Boolean {
-        if (workspaceClip == null && !commandSearch) return super.mouseClicked(mx, my, button)
+        if (workspaceClip == null && !commandSearch && !compactContents && !productDrawer)
+            return super.mouseClicked(mx, my, button)
         for (child in super.children().toList()) {
             if (accepts(child, mx, my) && child.mouseClicked(mx, my, button)) {
                 if (child in super.children()) setFocused(child)
@@ -2097,14 +2323,74 @@ internal class StellarEngineeringArchive private constructor(
     private fun archiveRail(g: GuiGraphics, y: Int, thickness: Int) {
         if (guixuArchive()) guixuPane(g, 2, y, width - 4, thickness)
         else {
-            NexusArchiveTheme.surface(g, 0, y, width, thickness, Material.ATMOSPHERIC_GLASS,
-                background.glass.takeIf { background.glassReady })
-            g.fillGradient(0, y, width, y + thickness, D.alpha(accent(), .065f), D.alpha(accent(), .015f))
+            g.fill(0, y, width, y + thickness, D.HEADER)
+            g.fillGradient(0, y, width, y + thickness, D.alpha(accent(), .04f), D.alpha(accent(), .005f))
+        }
+    }
+
+    private fun drawHeader(g: GuiGraphics, frame: NexusSequence.Frame, now: Long, reduced: Boolean) {
+        archiveRail(g, 0, shell.header)
+        val margin = shellMargin
+        g.fill(0, shell.header - 1, width, shell.header, D.LINE)
+        if (frame.dock >= 1f) BrandClient.draw(g, BrandRegistry.GROUP, margin.toFloat(), logoTop.toFloat(), logoSize)
+        if (shell.navigation == ArchiveLayout.Navigation.MENU) return
+        val titleX = margin + logoSize.roundToInt() + 8
+        val titleWidth = headerEnd - titleX - 8
+        val scale = interfaceScale
+        val archiveTitle = documentTitle
+        val target = if (archiveTitle != null && selectedGuide.coverCollapse >= .5f) 1f else 0f
+        if (archiveTitle == null || reduced || !ArchiveEffect.PAGE.enabled()) subtitleBlend.snap(target)
+        else if (subtitleBlend.target() != target) subtitleBlend.setTarget(target, now)
+        else subtitleBlend.update(now)
+        val blend = subtitleBlend.value().coerceIn(0f, 1f)
+        val subtitleY = (19 * scale).roundToInt()
+        val home = page == Page.HOME
+        D.label(g, archiveFont, if (home) groupName else title,
+            titleX, (5 * scale).roundToInt(), titleWidth, D.TEXT, 1.28f * scale)
+        if (blend < 1f) D.label(g, archiveFont, if (home) groupSubtitle else subtitle,
+            titleX, subtitleY, titleWidth, D.alpha(D.MUTED, 1f - blend), .88f * scale)
+        if (archiveTitle != null && blend > 0f) D.label(g, archiveFont, archiveTitle,
+            titleX, subtitleY, titleWidth, D.alpha(D.GOLD, blend), .94f * scale)
+        if (shell.navigation == ArchiveLayout.Navigation.TABS && indicatorWidth.value() > 6) {
+            val edge = indicator.value().roundToInt()
+            g.fill(edge + 3, shell.header - 2, edge + indicatorWidth.value().roundToInt() - 3, shell.header, accent())
+        }
+    }
+
+    private fun drawStatus(g: GuiGraphics, frame: NexusSequence.Frame) {
+        val margin = shellMargin
+        val y = height - footerHeight
+        if (footerHeight > 0) clipped(g, workspaceClip?.intersect(footerClip(frame))) {
+            archiveRail(g, y, footerHeight)
+            g.fill(0, y, width, y + 1, D.LINE)
+            val end = width - margin - if (page == Page.KNOWLEDGE && !compactIndex && !compactContents) 29 else 0
+            D.label(g, archiveFont, cachedStatus, margin + 2, y + 5, end - margin - summaryWidth - 10,
+                if (telemetry.ready || sync == null && guide.document != null) D.CYAN else D.GOLD)
+            if (summaryWidth > 0) D.label(g, archiveFont, documentSummary, end - summaryWidth,
+                y + 5, summaryWidth, D.MUTED)
+        }
+        if (page != Page.KNOWLEDGE) return
+        if (contents in children() && !engineeringWorkspace && selectedReader in children()) selectedGuide.trackSection()
+        val bottom = minOf(y, height - 1)
+        fun progress(pane: ArchivePane) {
+            if (pane in children() && pane.offset > 0) g.fill(pane.x, bottom,
+                pane.x + (pane.width * pane.progress).roundToInt(), bottom + 1, D.alpha(D.CYAN, .76f * frame.footer))
+        }
+        clipped(g, workspaceClip) {
+            if (main in children() && comparison in children() && !compactContents) {
+                val active = selectedReader
+                g.fill(active.x + 4, active.y - 2, active.x + active.width - 4, active.y - 1, D.CYAN)
+            }
+            progress(main)
+            progress(comparison)
         }
     }
 
     private fun drawWorkspace(g: GuiGraphics, mx: Int, my: Int, partial: Float, now: Long, frame: NexusSequence.Frame,
                               steady: Boolean, reduced: Boolean, intensity: Float, showSkip: Boolean) {
+        if (pointerX != Int.MIN_VALUE && (mx != pointerX || my != pointerY)) hoverReady = true
+        pointerX = mx
+        pointerY = my
         val margin = shellMargin
         val rail = railWidth
         val reading = page == Page.KNOWLEDGE && !engineeringWorkspace && !projectionFullscreen
@@ -2145,12 +2431,13 @@ internal class StellarEngineeringArchive private constructor(
             }
         }
         val guixu = guixuArchive()
-        for (pane in listOf(main, comparison, index, contents)) {
+        for (pane in workspacePanes) {
             pane.surface = guixuPane.takeIf { guixu }
             pane.backdrop = background.glass.takeIf { !guixu && background.glassReady }
             pane.material = when (pane) {
-                index -> Material.ATMOSPHERIC_GLASS
+                index -> if (rail > 0) Material.INSET else Material.ATMOSPHERIC_GLASS
                 contents -> Material.INSTRUMENT_GLASS
+                main -> if (page == Page.HOME || page == Page.PERSONAL) Material.LANDING else Material.READING_GLASS
                 else -> Material.READING_GLASS
             }
         }
@@ -2172,58 +2459,21 @@ internal class StellarEngineeringArchive private constructor(
         }
         updateIndicator(now, snap = reduced || !ArchiveEffect.PAGE.enabled())
         if (reduced) batchCount.snap(1f) else batchCount.update(now)
-        val right = width - margin
-        val edge = indicator.value().roundToInt()
-        val headerSearch = search?.takeIf { it.y < titleHeight }
-        val toolbarWidth = (23 * interfaceScale).roundToInt() * if (immersive) 6 else if (headerSearch == null) 5 else 4
-        val headerBottom = if (immersive) titleHeight else tabsEnd
         clipped(g, workspaceClip?.intersect(headerClip(frame))) {
-        archiveRail(g, 0, headerBottom)
-        g.fill(margin, titleHeight, right, titleHeight + 1, D.LINE)
-        if (!immersive) g.fill(margin, tabsEnd - 1, right, tabsEnd, D.LINE)
-        if (frame.dock >= 1f) BrandClient.draw(g, BrandRegistry.GROUP, margin.toFloat(), 4f, logoSize)
-        val titleX = margin + logoSize.roundToInt() + 8
-        val titleWidth = (headerSearch?.x ?: (right - toolbarWidth)) - titleX - 8
-        D.label(g, archiveFont, title, titleX, (5 * interfaceScale).roundToInt(), titleWidth, D.TEXT, 1.28f * interfaceScale)
-        val archiveTitle = guide.document?.title?.takeIf { page == Page.KNOWLEDGE && children().contains(main) }
-        val subtitleTarget = if (archiveTitle != null && guide.coverCollapse >= .5f) 1f else 0f
-        if (archiveTitle == null || reduced || !ArchiveEffect.PAGE.enabled()) subtitleBlend.snap(subtitleTarget)
-        else if (subtitleBlend.target() != subtitleTarget) subtitleBlend.setTarget(subtitleTarget, now)
-        else subtitleBlend.update(now)
-        val compactTitle = subtitleBlend.value().coerceIn(0f, 1f)
-        val subtitleY = (19 * interfaceScale).roundToInt()
-        if (compactTitle < 1f) D.label(g, archiveFont, Component.translatable("gt_shanhai.ukn.subtitle"),
-            titleX, subtitleY, titleWidth, D.alpha(D.MUTED, 1f - compactTitle), .88f * interfaceScale)
-        if (archiveTitle != null && compactTitle > 0f) D.label(g, archiveFont, Component.literal(archiveTitle),
-            titleX, subtitleY, titleWidth, D.alpha(D.GOLD, compactTitle), .94f * interfaceScale)
-        if (!immersive && rail == 0 && indicatorWidth.value() > 6) g.fill(edge + 3, tabsEnd - 2,
-            edge + indicatorWidth.value().roundToInt() - 3, tabsEnd, accent())
+            drawHeader(g, frame, now, reduced)
         }
         if (rail > 0) clipped(g, workspaceClip) {
-            val paneHeight = ((height - footerHeight - railTop + 5) * frame.tree).roundToInt()
-            NexusArchiveTheme.surface(g, margin, railTop - 5, rail, paneHeight, Material.ATMOSPHERIC_GLASS,
+            val edge = indicator.value().roundToInt()
+            val top = railTop - 4
+            val paneHeight = ((height - footerHeight - top) * frame.tree).roundToInt()
+            NexusArchiveTheme.surface(g, margin, top, rail, paneHeight, Material.ATMOSPHERIC_GLASS,
                 background.glass.takeIf { background.glassReady })
-            val bottom = minOf(edge + indicatorWidth.value().roundToInt() - 3, railTop - 5 + paneHeight)
-            if (bottom > edge + 3) g.fill(margin + 5, edge + 3, margin + 7, bottom, accent())
+            val bottom = minOf(edge + indicatorWidth.value().roundToInt() - 3, top + paneHeight)
+            if (bottom > edge + 3) g.fill(margin + 4, edge + 3, margin + 6, bottom, accent())
+            if (index in children() && top + paneHeight > railBottom + 3)
+                g.fill(margin + 10, railBottom + 2, margin + rail - 10, railBottom + 3, D.LINE)
         }
-        clipped(g, workspaceClip?.intersect(footerClip(frame))) {
-        archiveRail(g, height - footerHeight, footerHeight)
-        g.fill(margin, height - footerHeight, right, height - footerHeight + 1, D.LINE)
-        val documentSummary = if (page == Page.KNOWLEDGE) listOfNotNull(guide.document?.metadata?.get("revision"),
-            "${Config.knowledgeReadingZoom()}%", Component.translatable("gt_shanhai.ukn.layout." + layout.name.lowercase(Locale.ROOT)).string)
-            .joinToString("  ·  ") else ""
-        val summaryWidth = minOf(archiveFont.width(documentSummary), width / 2)
-        val summaryRight = right - if (page == Page.KNOWLEDGE && !compactIndex && !compactContents) 29 else 0
-        D.label(g, archiveFont, cachedStatus, margin + 2, height - footerHeight + 5, summaryRight - margin - summaryWidth - 10,
-            if (telemetry.ready || sync == null && guide.document != null) D.CYAN else D.GOLD)
-        if (summaryWidth > 0) D.label(g, archiveFont, Component.literal(documentSummary), summaryRight - summaryWidth,
-            height - footerHeight + 5, summaryWidth, D.MUTED)
-        if (page == Page.KNOWLEDGE && children().contains(main)) {
-            guide.trackSection()
-            if (main.offset > 0) g.fill(main.x, height - footerHeight,
-                main.x + (main.width * main.progress).roundToInt(), height - footerHeight + 1, D.alpha(D.CYAN, .67f))
-        }
-        }
+        drawStatus(g, frame)
         if (projection.visible) syncProjectionControls()
         val coveredByPanel = closingPanelAt(mx.toDouble(), my.toDouble()) ||
             commandBounds?.contains(mx.toDouble(), my.toDouble()) == false
@@ -2251,8 +2501,9 @@ internal class StellarEngineeringArchive private constructor(
             val preview = dividerDrag?.takeIf { it.side == side }
             val x = if (preview == null) divider else
                 divider + (preview.width - preview.originalWidth) * if (side == Side.INSPECTOR) -1 else 1
-            val active = preview != null || kotlin.math.abs(mx - divider) <= 3
-            g.fill(x, bodyTop, x + if (active) 2 else 1, height - footerHeight, if (active) D.TEXT else D.DIVIDER)
+            val active = preview != null || !commandSearch && !compactContents && my in bodyTop until height - footerHeight &&
+                kotlin.math.abs(mx - divider) <= 3
+            g.fill(x, bodyTop, x + if (active) 2 else 1, height - footerHeight, if (active) D.CYAN else D.DIVIDER)
             if (preview != null) {
                 val label = Component.translatable("gt_shanhai.ukn.navigation.pane_width", displayNumber(preview.width.toLong()))
                 val span = archiveFont.width(label) + 12
@@ -2278,11 +2529,12 @@ internal class StellarEngineeringArchive private constructor(
             if (showSkip) skip?.render(g, mx, my, partial)
         }
         if (commandSearch) drawCommandSearch(g, mx, my, partial)
-        val nextTooltip = if (commandSearch) {
+        val nextTooltip = if (!hoverReady) null else if (commandSearch) {
             if (accepts(commandResults, mx.toDouble(), my.toDouble())) commandResults.hoverLabel(mx, my) else null
         } else if (steady && !coveredByPanel && !selectionToolbar.contains(mx.toDouble(), my.toDouble()) &&
             !returningModelAt(mx.toDouble(), my.toDouble())) {
-            if (compactContents && contents.isMouseOver(mx.toDouble(), my.toDouble())) contents.hoverLabel(mx, my)
+            if (compactContents) contents.hoverLabel(mx, my)
+            else if (productDrawer) main.hoverLabel(mx, my)
             else (if (children().contains(index)) index.hoverLabel(mx, my) else null) ?:
                 (if (children().contains(main)) main.hoverLabel(mx, my) else null) ?:
                 (if (children().contains(comparison)) comparison.hoverLabel(mx, my) else null) ?:
@@ -2312,9 +2564,10 @@ internal class StellarEngineeringArchive private constructor(
                 g.fill(0, 0, width, height, 0x93060D18.toInt())
                 D.box(g, x - 4, y + 2, w + 8, h + 4, 0x86000000.toInt(), radius = 12f)
                 NexusArchiveTheme.surface(g, x, y, w, h, Material.FLOATING_GLASS)
+                D.label(g, archiveFont, searchCaption, x + 10, y + if (h < 210) 6 else 9, w - 20, D.CYAN)
                 commandInput?.render(g, mx, my, partial)
                 commandClose?.render(g, mx, my, partial)
-                commandResults.render(g, mx, my, partial)
+                commandResults.render(g, if (hoverReady) mx else -1, if (hoverReady) my else -1, partial)
             } finally {
                 g.pose().popPose()
             }
@@ -2358,11 +2611,9 @@ internal class StellarEngineeringArchive private constructor(
             }
             return true
         }
-        if (compactContents && contents.isMouseOver(mx, my) && accepts(contents, mx, my)) {
-            if (contents.mouseClicked(mx, my, button)) {
-                setFocused(contents)
-                isDragging = button == 0
-            }
+        if (compactContents && my >= bodyTop && my < height - footerHeight) {
+            if (contents.isMouseOver(mx, my)) clickVisible(mx, my, button)
+            else if (button == 0) closeReaderDrawer()
             return true
         }
         if (button == 0 && my >= bodyTop && my < height - footerHeight &&
@@ -2467,7 +2718,7 @@ internal class StellarEngineeringArchive private constructor(
             selectedGuide.openNotebook()
             return true
         }
-        if (!commandSearch && projection.visible && key == GLFW.GLFW_KEY_F && modifiers == 0 && focused !is UiTextField) {
+        if (projection.visible && accepts(projection) && key == GLFW.GLFW_KEY_F && modifiers == 0 && focused !is UiTextField) {
             toggleProjectionFullscreen(); return true
         }
         if (!commandSearch && focused !is UiTextField && selectionVisible() && KnowledgeAccess.noteKey.isActiveAndMatches(input)) {
@@ -2497,7 +2748,8 @@ internal class StellarEngineeringArchive private constructor(
             openPage(next)
             return true
         }
-        if (!commandSearch && focused !is UiTextField && page == Page.KNOWLEDGE && Screen.hasControlDown() && key == GLFW.GLFW_KEY_0) {
+        if (focused !is UiTextField && page == Page.KNOWLEDGE && !projectionFullscreen && !compactIndex &&
+            !compactContents && (modifiers and GLFW.GLFW_MOD_CONTROL) != 0 && key == GLFW.GLFW_KEY_0) {
             setReadingZoom(Config.DEFAULT_READING_ZOOM)
             return true
         }
@@ -2510,9 +2762,7 @@ internal class StellarEngineeringArchive private constructor(
         if (key == GLFW.GLFW_KEY_ESCAPE && projectionFullscreen) { toggleProjectionFullscreen(); return true }
         if (key == GLFW.GLFW_KEY_ESCAPE && productDrawer) { productDetails = false; buildWidgets(); return true }
         if (key == GLFW.GLFW_KEY_ESCAPE && (compactContents || compactIndex)) {
-            compactContents = false
-            compactIndex = false
-            buildWidgets()
+            closeReaderDrawer()
             return true
         }
         if (key == GLFW.GLFW_KEY_ESCAPE && restoreWindow) {
@@ -2527,11 +2777,19 @@ internal class StellarEngineeringArchive private constructor(
         return super.keyPressed(key, scan, modifiers)
     }
 
+    private fun closeReaderDrawer() {
+        compactContents = false
+        compactIndex = false
+        buildWidgets()
+        setFocused(if (selectedReader in children()) selectedReader else nav[page.ordinal])
+    }
+
     override fun charTyped(char: Char, modifiers: Int): Boolean =
         nexus.state == NexusSequence.State.SUSPENDING || focused?.let { !accepts(it) } == true ||
             super.charTyped(char, modifiers)
 
     override fun mouseScrolled(mx: Double, my: Double, amount: Double): Boolean {
+        hoverReady = true
         if (nexus.state == NexusSequence.State.SUSPENDING || presented.veil > .8f ||
             workspaceClip?.contains(mx, my) == false) return true
         if (commandSearch) {
@@ -2545,13 +2803,18 @@ internal class StellarEngineeringArchive private constructor(
             main.mouseScrolled(mx, my, amount)
             return true
         }
-        if (!projectionFullscreen && compactContents && contents.isMouseOver(mx, my) && accepts(contents, mx, my)) {
-            contents.mouseScrolled(mx, my, amount)
+        if (!projectionFullscreen && compactContents) {
+            if (contents.isMouseOver(mx, my) && accepts(contents, mx, my)) contents.mouseScrolled(mx, my, amount)
             return true
         }
-        if (page == Page.KNOWLEDGE && !projectionFullscreen && Screen.hasControlDown() &&
-            children().contains(main) && main.isMouseOver(mx, my) && accepts(main, mx, my)) {
-            if (amount != 0.0) setReadingZoom(Config.knowledgeReadingZoom() + if (amount > 0) 10 else -10, my - main.y)
+        if (page == Page.KNOWLEDGE && !projectionFullscreen && Screen.hasControlDown()) {
+            val pane = when {
+                comparison in children() && comparison.isMouseOver(mx, my) -> comparison
+                main in children() && main.isMouseOver(mx, my) -> main
+                else -> return super.mouseScrolled(mx, my, amount)
+            }
+            if (!accepts(pane, mx, my)) return true
+            if (amount != 0.0) setReadingZoom(Config.knowledgeReadingZoom() + if (amount > 0) 10 else -10, pane, my - pane.y)
             return true
         }
         return super.mouseScrolled(mx, my, amount)
@@ -2573,6 +2836,12 @@ internal class StellarEngineeringArchive private constructor(
     }
 
     private var afterClose: (() -> Unit)? = null
+
+    private fun reopen(): Boolean {
+        if (!nexus.reopen(D.now(), source != null)) return false
+        afterClose = null
+        return true
+    }
 
     internal fun endExploration() = closeThen {
         if (Config.humanisticPrompts()) client.gui.chat.addMessage(
@@ -2602,8 +2871,7 @@ internal class StellarEngineeringArchive private constructor(
 
     private fun rememberReading() {
         if (page == Page.KNOWLEDGE && children().contains(main))
-            KnowledgeAccess.remember(readingEntry, layout, main.readingPosition(), workspaceProfile = personalWorkspace,
-                progress = main.progress)
+            KnowledgeAccess.remember(readingEntry, layout, main.readingPosition(), workspaceProfile = personalWorkspace)
     }
     override fun removed() {
         rememberWorkspace()
@@ -2643,7 +2911,7 @@ internal class StellarEngineeringArchive private constructor(
             val client = Minecraft.getInstance()
             if (client.screen != null && client.player != null) {
                 val archive = client.screen as? StellarEngineeringArchive
-                if (archive != null && archive.sync === sync && archive.nexus.reopen(D.now(), archive.source != null)) {
+                if (archive != null && archive.sync === sync && archive.reopen()) {
                     if (anchor != null) archive.openGuideDocument(STAR_LIFTER, anchor)
                     return
                 }
@@ -2688,7 +2956,7 @@ internal class StellarEngineeringArchive private constructor(
             if (!workspace && !library.canOpen(destination)) return false
             val present = client.screen as? StellarEngineeringArchive
             if (present != null) {
-                present.nexus.reopen(D.now(), present.source != null)
+                present.reopen()
                 if (home) present.openPage(Page.HOME)
                 else if (anchor != null || present.readingEntry != destination || present.page != Page.KNOWLEDGE)
                     present.openGuideDocument(id, anchor.orEmpty())

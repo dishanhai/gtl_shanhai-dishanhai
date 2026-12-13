@@ -1,0 +1,351 @@
+{
+  "baseline": "21931931a002375a4808d0446a11682a022742a3",
+  "loaders": {
+    "Forge 1.20.1": {
+      "gtsh": {
+        "name": "gt_shanhai-4.9.6.Alpha.3.jar",
+        "sha256": "e69acd87522ffa8046a62a0891bda6bfe2fa5d8cc59f14476eaea4be7ec6f079"
+      },
+      "shbui": {
+        "name": "sh_better_ui-forge-1.20.1-1.0.18.jar",
+        "sha256": "bc7162bc9e3dc8d13a5d4f48158c9e69e0044414da8b67966dfabab4c093c270"
+      },
+      "shclib": {
+        "name": "sh-common-lib-forge-1.20.1-0.4.1.jar",
+        "sha256": "12c3d8307ef24415943fe02d561b3dcbb533d4f0b407c6f035d9e26a5dc04871"
+      }
+    },
+    "NeoForge 1.21.1": {
+      "shbui": {
+        "name": "sh_better_ui-neoforge-1.21.1-1.0.14.jar",
+        "sha256": "9895bf060031a94858dd54232a22729965e013d2b1b8a0d3c8ccec42107f1aa8"
+      },
+      "uge": {
+        "name": "uge-neoforge-1.21.1-1.0.0.jar",
+        "sha256": "fe2aa7faef21bdb7d2c0a1d32c4dae6ffe4c1ded6ebe9c0f814c3835b5150c8a"
+      }
+    }
+  },
+  "screenshots": [
+    {
+      "file": "after-home-standard.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1440x900",
+      "scenario": "首页与继续阅读",
+      "result": "passed",
+      "sha256": "7b44339c3ca0bfa3aeab95a5f34fe666e3a1945afaf32e8ca64b2a3972883586"
+    },
+    {
+      "file": "after-archive-1440x900-gui2.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1440x900",
+      "scenario": "技术档案正文与两侧目录",
+      "result": "passed",
+      "sha256": "e024b7f1e496a15a49446dece0bed6ea52914b7c9660facb397f8d6162e8e46b"
+    },
+    {
+      "file": "after-group-1440x900-gui2.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1440x900",
+      "scenario": "集团组织拓扑",
+      "result": "passed",
+      "sha256": "9c3311ed66f5ca26d587a15cdcd67595943d52569e65d9628ff027dd88a55e67"
+    },
+    {
+      "file": "after-search-standard.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1440x900",
+      "scenario": "文内查找的章节与图谱结果",
+      "result": "passed",
+      "sha256": "406708a32aa7df6be47b6aae892bde65713c24e8072a0fffeb4d2e279c5cbdb1"
+    },
+    {
+      "file": "after-products.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1440x900",
+      "scenario": "结构预览与产品参数",
+      "result": "passed",
+      "sha256": "892f733fcc83676a372777536a851270cb138047f6e3753037397ebf8283fe6e"
+    },
+    {
+      "file": "after-stellar-wide.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "2240x1260",
+      "scenario": "摘星者封面与目录",
+      "result": "passed",
+      "sha256": "1049d40ed6ba41d5d5c0e174f9fb4a230f40888bef52c52ac81859f052269ae8"
+    },
+    {
+      "file": "after-split.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1440x900",
+      "scenario": "不同档案分屏",
+      "result": "passed",
+      "sha256": "48001d070237922cdaf8fae0a64a88d4ba042bb58faf3e82dde5854b0f189b95"
+    },
+    {
+      "file": "after-civilization.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1440x900",
+      "scenario": "文明目录与概述",
+      "result": "passed",
+      "sha256": "8eb0d95c5b9f90a152a14df2454d1125837a7fe6497ab438c2f8250562b8d047"
+    },
+    {
+      "file": "after-personal.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "2240x1260",
+      "scenario": "个人空间与继续阅读",
+      "result": "passed",
+      "sha256": "574fad54cc18168852f66ef8da3bc8cc1d14a59b4d2bf54874964599fe4db35e"
+    },
+    {
+      "file": "after-archive-compact.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 3,
+      "framebuffer": "990x570",
+      "scenario": "窄窗正文与栏目",
+      "result": "passed",
+      "sha256": "3111df691ca5baffd918fe18f2af8a7d003172b51edbca9414d8b938bab518b4"
+    },
+    {
+      "file": "after-in-dossier-search-compact.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 3,
+      "framebuffer": "990x570",
+      "scenario": "窄窗查找恢复焦点",
+      "result": "passed",
+      "sha256": "a6f452081d57af193990cbe120f7dc0e42f2928bf41f0c24687f55b0ddd43b97"
+    },
+    {
+      "file": "after-sections-compact.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 3,
+      "framebuffer": "960x540",
+      "scenario": "一次展示七个栏目",
+      "result": "passed",
+      "sha256": "e9ee2b98acc4b710610dec05cbf4a0f26794ebf81bf36c2a40dbca4fa61fdd14"
+    },
+    {
+      "file": "after-find-again.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 3,
+      "framebuffer": "960x540",
+      "scenario": "Enter 重新显示所选章节",
+      "result": "passed",
+      "sha256": "4a2d20beff8f86112f06e7cb5fbc4b25b965269017870a09f2e953ad2f63a4fd"
+    },
+    {
+      "file": "after-home-tw-150.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_tw",
+      "guiScale": 3,
+      "framebuffer": "960x540",
+      "scenario": "高对比首页，界面缩放 150%",
+      "result": "passed",
+      "sha256": "6f06f6f10d921be4be5f4302993489884b96d2e46b66e3767b34a151fc88ef70"
+    },
+    {
+      "file": "after-archive-en.png",
+      "loader": "Forge 1.20.1",
+      "language": "en_us",
+      "guiScale": 2,
+      "framebuffer": "1440x900",
+      "scenario": "英文长标题与目录",
+      "result": "passed",
+      "sha256": "e9aac66841c9b51c436afd6aaea509f01b3879ac61c42ffd76fc16f1d314aafd"
+    },
+    {
+      "file": "after-cover-compact.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 3,
+      "framebuffer": "960x540",
+      "scenario": "摘星者窄窗封面",
+      "result": "passed",
+      "sha256": "16bbd0c05433577d3c0a7f732d66c51c274253f1a8ab783e3728232b7b1d424f"
+    },
+    {
+      "file": "after-records.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1440x900",
+      "scenario": "实际控制器已连接的运行记录",
+      "result": "passed",
+      "sha256": "e5c5cdbab6c0cee5d72f52427b314eec01d2744442556e12abb15a1c42b3ee08"
+    },
+    {
+      "file": "after-first-home.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1440x900",
+      "scenario": "首次打开，无阅读历史",
+      "result": "passed",
+      "sha256": "3c0b3a4eeb068745820ea5def835a791a9820269052d26712d6b9e4e19151c9f"
+    },
+    {
+      "file": "after-independent-readers.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "2240x1260",
+      "scenario": "同篇档案分栏阅读结构与能源章节",
+      "result": "passed",
+      "sha256": "a1a6b0034c5a69c7bb361c6c4fe69a2649c2a12ec057be82865898d6d76b214f"
+    },
+    {
+      "file": "after-comparison-150.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 3,
+      "framebuffer": "960x540",
+      "scenario": "窄窗对照，界面缩放 150%",
+      "result": "passed",
+      "sha256": "dd28ca7829df2f4b68d3d0afffd7eeb5fab9e95a31d2dcb2596eb9ab8635b489"
+    },
+    {
+      "file": "after-find-records.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 3,
+      "framebuffer": "960x540",
+      "scenario": "窄窗检索已同步的运行记录",
+      "result": "passed",
+      "sha256": "2eefa764d8365345e50be0e2cf52e296e88072118115e3078bc4a848a5fb0a79"
+    },
+    {
+      "file": "after-cover-4k.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 4,
+      "framebuffer": "3840x2160",
+      "scenario": "摘星者宽窗封面和侧栏",
+      "result": "passed",
+      "sha256": "f4453485a94b61234b7b471476e6b48c7b2d68029e71d2b5c755a0b4797aa4f8"
+    },
+    {
+      "file": "neo-after-directory.png",
+      "loader": "NeoForge 1.21.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1280x720",
+      "scenario": "独立指南目录",
+      "result": "passed",
+      "sha256": "f0f1348da1d2c3c9d3aee408e7ff780a3cbeb291e0ee3d8f2d70e684e01beadc"
+    },
+    {
+      "file": "neo-after-deep-anchor.png",
+      "loader": "NeoForge 1.21.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1280x720",
+      "scenario": "磁耦合组件与可点击图谱",
+      "result": "passed",
+      "sha256": "f603a7b0e0828865862441aa3fdee05fb135cd5f114c05fcae7c63a190222351"
+    },
+    {
+      "file": "neo-after-contents.png",
+      "loader": "NeoForge 1.21.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "960x540",
+      "scenario": "窄窗目录与遥测摘要",
+      "result": "passed",
+      "sha256": "bed373a387949cef2c1e1c0201bfa9293d9e425af2a5d97c8dec2e3b11d0856a"
+    },
+    {
+      "file": "neo-after-optional.png",
+      "loader": "NeoForge 1.21.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1280x720",
+      "scenario": "可选工程分支",
+      "result": "passed",
+      "sha256": "7cfb2c2c3932ac2ec853869b55336b0c10ae3fca514397802b23c30262ce7746"
+    },
+    {
+      "file": "neo-after-contents-en.png",
+      "loader": "NeoForge 1.21.1",
+      "language": "en_us",
+      "guiScale": 3,
+      "framebuffer": "960x720",
+      "scenario": "英文章节检索",
+      "result": "passed",
+      "sha256": "d39c2b58d1c6efe9229d0e907620492b673421bc41b1f5590bedfc69af406441"
+    },
+    {
+      "file": "neo-after-reload-tw.png",
+      "loader": "NeoForge 1.21.1",
+      "language": "zh_tw",
+      "guiScale": 2,
+      "framebuffer": "1280x720",
+      "scenario": "繁中资源重载后的链接提示",
+      "result": "passed",
+      "sha256": "6108c3a372d7931eb7d4f07e70958e88820ac82a68ae6390c8e78f2ef73e5dde"
+    },
+    {
+      "file": "after-graph-compact.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 3,
+      "framebuffer": "960x540",
+      "scenario": "窄窗能源图谱与可编辑缩放",
+      "result": "passed",
+      "sha256": "5aa0a62d873ec6c7f5dafc0b0a6bf5da477107dee7567adde81927fd3377d273"
+    },
+    {
+      "file": "after-graph-tools.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 3,
+      "framebuffer": "960x540",
+      "scenario": "窄窗图谱工具菜单",
+      "result": "passed",
+      "sha256": "8fbb7995cb671bf8815404465d8102f9e95b71c703431bb8cbb7380c7c1c7fe2"
+    },
+    {
+      "file": "after-cover-vector.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1440x900",
+      "scenario": "原生 SVG 可用时的摘星者封面",
+      "result": "passed",
+      "sha256": "3aaeca194d2928fa03e2fd3c3b858c9ded8d61e8a4f5fb472cec9ba7aa7d3026"
+    },
+    {
+      "file": "after-cover-model.png",
+      "loader": "Forge 1.20.1",
+      "language": "zh_cn",
+      "guiScale": 2,
+      "framebuffer": "1440x900",
+      "scenario": "缺少 Skija 时的 3D 封面",
+      "result": "passed",
+      "sha256": "4e13ede722f611221bb9ea113a7d42912350bd86816ca2ff7526f676cba67df6"
+    }
+  ]
+}

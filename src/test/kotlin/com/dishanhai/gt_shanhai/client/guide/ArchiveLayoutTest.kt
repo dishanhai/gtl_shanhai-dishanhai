@@ -4,6 +4,7 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveLayout
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveSelectionToolbar
 import com.dishanhai.sh_better_ui.client.gui.display.GraphicDisplayLayout.Bounds
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveLayout.Cover
+import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveLayout.Navigation
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveEngineeringSvg
 import com.dishanhai.gt_shanhai.common.machine.starlifter.AppliedFilterState
 import com.dishanhai.gt_shanhai.common.machine.starlifter.DraftFilterState
@@ -16,6 +17,43 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class ArchiveLayoutTest {
+    @Test fun `navigation responds to actual translated widths and gives short windows a single row`() {
+        val wide = ArchiveLayout.shell(1120, 630, 1f, false, 750)
+        assertEquals(Navigation.RAIL, wide.navigation)
+        assertTrue(wide.routeTop >= wide.bodyTop)
+        assertTrue(wide.routeTop + 7 * (wide.control + 3) + 105 < 630 - wide.footer)
+        val medium = ArchiveLayout.shell(720, 450, 1f, false, 700)
+        assertEquals(Navigation.TABS, medium.navigation)
+        assertTrue(medium.toolTop + medium.control <= medium.header)
+        assertEquals(Navigation.MENU, ArchiveLayout.shell(720, 450, 1f, false, 701).navigation)
+        assertEquals(Navigation.MENU, ArchiveLayout.shell(1120, 630, 1f, true, 560).navigation)
+        for (scale in listOf(1f, 1.25f, 1.5f)) {
+            val compact = ArchiveLayout.shell(320, 180, scale, false, 280)
+            assertEquals(Navigation.MENU, compact.navigation)
+            assertEquals(0, compact.footer)
+            assertTrue(180 - compact.bodyTop >= 138)
+            assertTrue(compact.toolTop >= 0 && compact.toolTop + compact.control <= compact.header)
+            // Logo, current section and the six actions available in a single-pane comparison.
+            assertTrue(320 - 2 * compact.margin - compact.title - 6 * compact.tool >= 70)
+        }
+    }
+
+    @Test fun `the search layer uses the whole viewport and paging respects pinned actions`() {
+        for ((w, h) in listOf(320 to 180, 480 to 270, 720 to 450, 1120 to 630)) {
+            for (scale in listOf(1f, 1.25f, 1.5f)) {
+                val panel = ArchiveLayout.searchPanel(w, h, scale)
+                assertTrue(panel.x >= 6 && panel.x + panel.width <= w - 6)
+                assertTrue(panel.y >= 6 && panel.y + panel.height <= h - 6)
+                assertTrue(panel.height >= 168)
+                assertTrue(panel.width >= 308)
+                val rowHeight = (20 * scale).toInt()
+                val viewport = h - ArchiveLayout.shell(w, h, scale, false, 500).bodyTop
+                assertTrue(ArchiveLayout.pageStep(viewport, rowHeight) in 1 until viewport - rowHeight)
+            }
+        }
+        assertEquals(1, ArchiveLayout.pageStep(30, 30))
+    }
+
     @Test fun `filter columns and stacked panels preserve an independent preview and footer`() {
         for ((width, height) in listOf(320 to 180, 425 to 275, 640 to 360, 853 to 480, 1920 to 1080)) {
             val workbench = ArchiveLayout.filterWorkbench(width, height)
@@ -102,7 +140,8 @@ class ArchiveLayoutTest {
     fun `the 720p reader gets a standard cover and a usable central column`() {
         val panes = ArchiveLayout.panes(612, 129, 112, 1f, ArchiveLayout.MIN_READER)
         assertEquals(ArchiveLayout.Panes(129, 0), panes)
-        val viewport = 360 - 60 - 17
+        val shell = ArchiveLayout.shell(640, 360, 1f, false, 600)
+        val viewport = 360 - shell.bodyTop - shell.footer
         val cover = ArchiveLayout.cover(viewport, 451, illustrated = true, expanded = false)
         assertEquals(Cover.STANDARD, cover)
         assertTrue(ArchiveLayout.coverBudget(viewport, cover) <= viewport * .30)

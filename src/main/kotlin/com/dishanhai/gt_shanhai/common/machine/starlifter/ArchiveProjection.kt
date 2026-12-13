@@ -199,6 +199,9 @@ internal class ArchiveProjection(private val font: Font, private val controller:
         val visibleBottom = minOf(clipBottom, clip?.bottom()?.toInt() ?: Int.MAX_VALUE)
         if (clipRight <= clipLeft || visibleBottom <= visibleTop) return
         val scene = ArchiveEngineeringSvg.scene()
+        // Compilation can report a missing native backend on the first visible frame.
+        if (!interactive && scene == null && !blueprintAvailable() &&
+            drawModel(g, left, top, w, h, -1f, -1f, compact = true)) return
         val cut = interactive && isSection()
         vectorBindings["view.assembly"] = !cut
         vectorBindings["view.section"] = cut

@@ -57,6 +57,7 @@ Thumbs.db
 !/docs/guide/
 !/docs/guide/*.md
 !technical-docs/*.md
+!/technical-docs/ukn-visual-20261212/screenshots.json
 !technical-docs/universe-united/*.md
 !technical-docs/universe-united/personnel/*.md
 !technical-docs/universe-united/personnel/onboarding-terminal/REPORT.md

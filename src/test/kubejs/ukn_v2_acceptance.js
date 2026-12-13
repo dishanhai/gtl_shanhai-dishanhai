@@ -14,10 +14,11 @@ var Vec = Java.loadClass('net.minecraft.world.phys.Vec3')
 var Hit = Java.loadClass('net.minecraft.world.phys.BlockHitResult')
 var Hand = Java.loadClass('net.minecraft.world.InteractionHand')
 var Direction = Java.loadClass('net.minecraft.core.Direction')
+var Registry = Java.loadClass('net.minecraftforge.registries.ForgeRegistries')
 var phase = -1, next = 0, archive, motionStart, motionFrame = 0
 var openingStart = 0, openingFrame = 0, openingShot = 0
 var drawer, slider, scaleBefore, position, camera, modelMenu
-var viewport = 0, layout = 0
+var viewport = 0, layout = 0, pinned = false
 var fullscreenStep = 0
 var rapidSwitch = 0
 var sizes = [[1920, 1080, 2], [2560, 1440, 3], [3840, 2160, 4], [820, 600, 2], [960, 540, 3]]
@@ -43,8 +44,29 @@ function click(screen, x, y) {
 function tap(screen, widget) {
     return click(screen, widget.getX() + widget.getWidth() / 2, widget.getY() + widget.getHeight() / 2)
 }
+function openPage(page) {
+    var client = Game.getInstance(), nav = read(archive, 'nav'), current = read(archive, 'page').ordinal()
+    if (client.screen !== archive) return false
+    var target = nav.get(page)
+    // In compact mode clicking the current route opens the sections menu.
+    if (current === page) return target.visible && archive.children().contains(target)
+    if (target.visible) {
+        if (!tap(archive, target)) return false
+    } else {
+        if (!tap(archive, nav.get(current))) return false
+        var menu = client.screen
+        if (String(menu.getClass().getSimpleName()) !== 'KnowledgeConnectionsScreen') return false
+        var choices = read(menu, 'choices')
+        for (var i = 0; i < choices.size(); i++) {
+            if (menu.getFocused().getMessage().equals(target.getMessage())) break
+            if (!menu.keyPressed(264, 0, 0)) return false
+        }
+        if (i === choices.size() || !menu.keyPressed(257, 0, 0)) return false
+    }
+    return client.screen === archive && read(archive, 'page').ordinal() === page
+}
 function tapPage(page) {
-    check(tap(archive, read(archive, 'nav').get(page)) && read(archive, 'page').ordinal() === page, 'open module ' + page)
+    check(openPage(page), 'open module ' + page)
 }
 function widget(screen, key) {
     for (var child of screen.children()) {
@@ -56,10 +78,19 @@ function widget(screen, key) {
 function paneAction(screen, pane, key) {
     for (var block of read(pane, 'blocks')) for (var action of read(block, 'actions')) {
         if (String(read(action, 'id')) !== key) continue
-        var y = Number(read(block, 'top')) + Number(read(action, 'top')) + Number(read(action, 'height')) / 2
+        var y = Number(read(block, 'top')) + Number(read(block, 'visualOffset')) +
+            Number(read(action, 'top')) + Number(read(action, 'height')) / 2
         pane.jump(Math.max(0, y - pane.getHeight() / 2))
-        return click(screen, pane.getContentLeft() + Number(read(block, 'left')) + Number(read(action, 'left')) +
-            Number(read(action, 'width')) / 2, pane.getY() + y - Math.round(pane.getOffset() - Number(read(pane, 'pageOffset'))))
+        var x = pane.getContentLeft() + Number(read(block, 'left')) + Number(read(action, 'left')) +
+            Number(read(action, 'width')) / 2
+        y += pane.getY() - Math.round(pane.getOffset() - Number(read(pane, 'pageOffset')))
+        if (!screen.children().contains(pane) || !pane.isMouseOver(x, y) || !screen.mouseClicked(x, y, 0)) return false
+        var held = read(pane, 'pressedAction')
+        if (!held || String(read(held, 'id')) !== key) {
+            screen.mouseReleased(-1, -1, 0)
+            return false
+        }
+        return screen.mouseReleased(x, y, 0)
     }
     return false
 }
@@ -120,8 +151,7 @@ ClientEvents.tick(() => {
             delay = 2800
         } else if (phase === 5) {
             for (var i = 0; i < 30; i++) {
-                var index = i % 5, w = read(archive, 'nav').get(index)
-                if (!tap(archive, w) || read(archive, 'page').ordinal() !== index) throw new Error('switch ' + i)
+                if (!openPage(i % 5)) throw new Error('switch ' + i)
             }
             log('PASS 30 consecutive module switches')
             profile()
@@ -129,14 +159,39 @@ ClientEvents.tick(() => {
             if (!candidate) { finish(client); return }
         } else if (phase === 6) {
             tapPage(0)
-            resize(client, sizes[viewport])
+            pinned = false
+            // Keep the isolated client area at the requested size even above the desktop work area.
+            var target = sizes[viewport]
+            GLFW.glfwSetWindowSizeLimits(client.getWindow().getWindow(), target[0], target[1], target[0], target[1])
+            resize(client, target)
             delay = 750
         } else if (phase === 7) {
             var window = client.getWindow(), spec = sizes[viewport]
-            check(read(archive, 'nav').get(4).getX() < archive.width, 'navigation stays inside resized viewport')
+            // The framebuffer callback can reapply vanilla's minimum GUI height on the next frame.
+            if (!pinned && window.getGuiScale() !== spec[2]) {
+                pinned = true
+                window.setGuiScale(spec[2])
+                archive.resize(client, window.getGuiScaledWidth(), window.getGuiScaledHeight())
+                next = now + 350
+                return
+            }
+            var nav = read(archive, 'nav'), visible = 0
+            var navigation = String(read(read(archive, 'shell'), 'navigation').name())
+            for (var tab of nav) if (tab.visible) {
+                visible++
+                if (!archive.children().contains(tab) || tab.getX() < 0 || tab.getY() < 0 ||
+                    tab.getX() + tab.getWidth() > archive.width || tab.getY() + tab.getHeight() > archive.height)
+                    throw new Error('navigation outside resized viewport: ' + tab.getMessage().getString())
+            }
+            check(client.screen === archive && window.getGuiScale() === spec[2] && nav.get(0).visible &&
+                visible === (navigation === 'MENU' ? 1 : nav.size()), 'visible navigation fits resized viewport ' + navigation)
             log('viewport requested=' + spec.join('x') + ' actual=' + window.getWidth() + 'x' + window.getHeight() +
-                ' gui=' + window.getGuiScale())
+                ' gui=' + window.getGuiScale() + ' logical=' + archive.width + 'x' + archive.height)
+            check(window.getWidth() === spec[0] && window.getHeight() === spec[1] &&
+                archive.width === Math.ceil(spec[0] / spec[2]) && archive.height === Math.ceil(spec[1] / spec[2]),
+                'actual framebuffer and logical dimensions match ' + spec.join('x'))
             shot(client, 'viewport-' + spec.join('-'))
+            GLFW.glfwSetWindowSizeLimits(window.getWindow(), -1, -1, -1, -1)
             viewport++
             if (viewport < sizes.length) phase = 5
             else resize(client, [1920, 1080, 2])
@@ -144,11 +199,11 @@ ClientEvents.tick(() => {
             check(tap(archive, widget(archive, 'gt_shanhai.engineering.workbench.settings')), 'open display settings')
             drawer = client.screen
         } else if (phase === 9) {
+            if (layout > 0 && !fullscreenStep) shot(client, 'layout-' + modes[layout - 1])
             if (layout < modes.length) {
                 var mode = modes[layout++]
                 check(paneAction(drawer, read(drawer, 'pane'), 'layout:' + mode) &&
                     String(Settings.knowledgeLayout().name()).toLowerCase() === mode, 'workspace mode ' + mode)
-                shot(client, 'layout-' + mode)
                 phase = 8
             } else if (fullscreenStep < 2) {
                 fullscreenStep++
@@ -172,7 +227,7 @@ ClientEvents.tick(() => {
             client.screen.onClose()
         } else if (phase === 11) {
             check(paneAction(drawer, read(drawer, 'pane'), 'reset') && Settings.knowledgeUiScale() === 100, 'restore display defaults')
-            drawer.onClose()
+            check(drawer.keyPressed(256, 0, 0), 'Escape dismisses settings')
             delay = 520
         } else if (phase === 12) {
             check(client.screen === archive, 'settings Escape returns to archive')
@@ -180,12 +235,17 @@ ClientEvents.tick(() => {
             main.jump(320)
             position = main.getOffset()
             check(position > 0, 'long document scrolls')
-            check(tap(archive, widget(archive, 'gt_shanhai.ukn.search')), 'open command search')
+            var search = widget(archive, 'key.gt_shanhai.ukn_search')
+            var sx = search.getX() + search.getWidth() / 2, sy = search.getY() + search.getHeight() / 2
+            check(archive.mouseClicked(sx, sy, 0), 'focus command search')
+            archive.mouseReleased(sx, sy, 0)
+            check(archive.getFocused() === search || read(archive, 'commandSearch'), 'search field or panel has focus')
             client.screen.charTyped('#', 0)
             for (var c of 'products') client.screen.charTyped(c, 0)
             delay = 540
         } else if (phase === 13) {
-            check(read(archive, 'commandSearch'), 'global search is active')
+            check(read(archive, 'commandSearch') && String(read(read(archive, 'guide'), 'query')) === '#products',
+                'global product search is active')
             shot(client, 'command-search')
             check(archive.keyPressed(264, 0, 0), 'Down selects a real catalog result')
             check(archive.keyPressed(257, 0, 0) && read(archive, 'page').ordinal() === 2, 'Enter opens a product result')
@@ -234,12 +294,11 @@ ClientEvents.tick(() => {
             check(tap(archive, widget(archive, 'gt_shanhai.ukn.selector.favorites')), 'open archive favorites')
             delay = 430
         } else if (phase === 21) {
+            check(String(client.screen.getClass().getSimpleName()) === 'NexusPersonalWorkspaceScreen' &&
+                String(read(client.screen, 'tab').name()) === 'FAVORITES', 'favorites tab opened in the personal workspace')
             shot(client, 'favorites')
-            if (read(archive, 'compactIndex')) {
-                check(archive.keyPressed(256, 0, 0), 'Escape closes compact archive favorites')
-            } else {
-                check(tap(archive, widget(archive, 'gt_shanhai.ukn.selector.favorites')), 'return to navigation from docked favorites')
-            }
+            check(client.screen.keyPressed(256, 0, 0) && client.screen === archive &&
+                String(read(archive, 'page').name()) === 'PERSONAL', 'Escape returns from favorites to personal navigation')
             tapPage(3)
             check(read(archive, 'sync') === null, 'public entry is disconnected from controller telemetry')
             delay = 450
@@ -249,14 +308,20 @@ ClientEvents.tick(() => {
             delay = 500
         } else if (phase === 23) {
             var group = read(archive, 'main')
-            check(paneAction(archive, group, 'group-view-PREREQUISITES'), 'switch group to authored prerequisites')
-            check(paneAction(archive, group, 'group-view-PRODUCTS'), 'switch group to catalog ownership')
-            check(paneAction(archive, group, 'stellar_engineering'), 'select registered department')
-            shot(client, 'group-detail')
-            tapPage(0)
-            motionStart = now
-            delay = 40
+            check(paneAction(archive, group, 'group-view-PREREQUISITES') &&
+                String(read(read(archive, 'pages'), 'groupView').name()) === 'PREREQUISITES', 'switch group to authored prerequisites')
+            check(paneAction(archive, group, 'group-view-PRODUCTS') &&
+                String(read(read(archive, 'pages'), 'groupView').name()) === 'PRODUCTS', 'switch group to catalog ownership')
+            check(paneAction(archive, group, 'department:stellar_engineering') &&
+                String(read(read(archive, 'brand'), 'id')) === 'stellar_engineering', 'select registered department')
         } else if (phase === 24) {
+            if (!motionStart) {
+                shot(client, 'group-detail')
+                tapPage(0)
+                motionStart = now
+                next = now + 40
+                return
+            }
             shot(client, 'motion-' + ('0' + motionFrame).slice(-2))
             motionFrame++
             if (now - motionStart < 380) { phase = 23; delay = 45 }
@@ -274,6 +339,7 @@ ClientEvents.tick(() => {
             archive = client.screen
             check(String(read(read(archive, 'nexus'), 'state').name()) === 'INTERACTIVE', 'reopened archive reaches interactive state')
             Settings.setKnowledgeMotion(Motion.REDUCED)
+            Settings.SPEC.save()
             archive.onClose()
             delay = 450
         } else if (phase === 28) {
@@ -290,11 +356,12 @@ ClientEvents.tick(() => {
             delay = 2400
         } else if (phase === 31) {
             var target = new Pos(602, 204, 514)
-            if (client.level.getBlockState(target).isAir()) {
+            if (String(Registry.BLOCKS.getKey(client.level.getBlockState(target).getBlock())) !== 'gt_shanhai:star_lifter') {
                 log('SKIP connected records: fixture has no controller at the verified test coordinates')
                 finish(client)
                 return
             }
+            check(client.player.getMainHandItem().isEmpty() && !client.player.isShiftKeyDown(), 'empty-hand controller inspection')
             client.gameMode.useItemOn(client.player, Hand.MAIN_HAND,
                 new Hit(new Vec(603, 204.5, 514.5), Direction.EAST, target, false))
             delay = 2800
@@ -315,8 +382,10 @@ ClientEvents.tick(() => {
             archive = client.screen
             check(read(archive, 'page').ordinal() === 3 && read(archive, 'sync') !== null, 'connected event log uses the live controller')
             check(read(archive, 'telemetry').getReady(), 'real controller telemetry finished synchronizing')
-            check(paneAction(archive, read(archive, 'index'), 'record-range:1200'), 'filter connected records by world ticks')
+            check(paneAction(archive, read(archive, 'index'), 'record-range:1200') &&
+                Number(read(read(archive, 'pages'), 'recordRange')) === 1200, 'filter connected records by world ticks')
             log('connected event count=' + read(archive, 'events').size())
+        } else if (phase === 34) {
             shot(client, 'records-connected')
             finish(client)
             return

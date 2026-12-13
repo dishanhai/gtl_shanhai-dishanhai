@@ -557,7 +557,7 @@ internal class KnowledgeGraphScreen(
             selected != null -> Component.literal(selected.title)
             else -> text("graph.controls")
         }
-        val stats = text("graph.stats", visible.cardinality(), zoomPercent(camera.pose().scale()))
+        val stats = text("graph.node_count", visible.cardinality())
         val statsRight = width - left - 48
         val statsWidth = font.width(stats)
         D.label(g, font, message, left, bottom + 7, (statsRight - statsWidth - left - 7).coerceAtLeast(0), D.BODY)

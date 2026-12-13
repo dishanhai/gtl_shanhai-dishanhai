@@ -73,6 +73,41 @@ class NexusSequenceTest {
         }
     }
 
+    @Test fun reopenSurvivesTheLastRenderedFrameBeforeTheScreenIsRemoved() {
+        for (mode in listOf(Access.QUICK_ACCESS, Access.REDUCED_MOTION)) {
+            NexusSequence {}.use { sequence ->
+                assertFalse(sequence.reopen(900, false))
+                sequence.open(mode, 1000, 100, false)
+                sequence.sample(2000, false)
+                sequence.suspend(2000, false)
+                val lastFrame = sequence.sample(2330, false)
+                assertEquals(State.CLOSED, sequence.state)
+                assertTrue(sequence.awaitingRemoval)
+                assertTrue(sequence.reopen(2331, false), mode.name)
+                assertFalse(sequence.awaitingRemoval)
+                assertEquals(lastFrame, sequence.sample(2331, false))
+                assertEquals(NexusSequence.ONLINE, sequence.sample(3000, false))
+                assertFalse(sequence.reopen(3001, false))
+            }
+        }
+    }
+
+    @Test fun instantCloseAndDisposedScreensHaveNoPendingFrame() {
+        val sequence = NexusSequence {}
+        sequence.use {
+            it.open(Access.DISABLED, 1000, 100, false)
+            it.suspend(1100, false)
+            assertFalse(it.awaitingRemoval)
+            assertFalse(it.reopen(1101, false))
+            it.open(Access.QUICK_ACCESS, 2000, 100, false)
+            it.suspend(2500, false)
+            it.sample(2700, false)
+            assertTrue(it.awaitingRemoval)
+        }
+        assertFalse(sequence.awaitingRemoval)
+        assertFalse(sequence.reopen(2701, false))
+    }
+
     @Test fun reducedMotionOnlyChangesOpacityAndDirectModeKeepsItsSourceUntilArrival() {
         NexusSequence {}.use { sequence ->
             sequence.open(Access.REDUCED_MOTION, 1000, 35, true)

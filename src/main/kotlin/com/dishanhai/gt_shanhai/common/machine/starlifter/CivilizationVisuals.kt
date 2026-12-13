@@ -13,6 +13,7 @@ import net.minecraft.client.gui.Font
 import net.minecraft.network.chat.Component
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
 
@@ -37,7 +38,15 @@ internal object CivilizationVisuals {
     fun timeline(pane: ArchivePane, font: Font, chapter: CivilizationArchives.Chapter,
                  entries: List<CivilizationArchives.Entry>, admits: (CivilizationArchives.Entry) -> Boolean): Block {
         val w = pane.contentWidth
-        val nodes = ArchiveLayout.eraNodes(w, entries.size)
+        val scale = pane.textScale
+        val caption = scale * D.CAPTION_SIZE / D.NAV_SIZE
+        val statusY = 9 + (font.lineHeight * scale).roundToInt()
+        val nodeHeight = statusY + (font.lineHeight * caption).roundToInt() + 6
+        val base = ArchiveLayout.eraNodes(w, entries.size)
+        val columns = base.count { it.y == base.first().y }
+        val nodes = base.mapIndexed { i, node ->
+            node.copy(y = node.y + i / columns * (nodeHeight - node.height), height = nodeHeight)
+        }
         val height = nodes.last().y + nodes.last().height + 9
         val readable = entries.map(admits)
         val current = entries.indexOfFirst { it.key == "era_fantasia" }
@@ -65,10 +74,13 @@ internal object CivilizationVisuals {
             }
         }
         val edges = nodes.zipWithNext(ArchiveLayout::eraEdge)
+        val titles = actions.map { D.fitLabel(font, it.label, it.width - 15, scale) }
+        val summaries = actions.mapIndexed { i, action ->
+            D.fitLabel(font, status[i], action.width - if (i == current && readable[i]) 27 else 14, caption)
+        }
         val dashed = entries.mapIndexed { i, entry -> !readable[i] || i == future ||
             entry.status == CivilizationArchives.Status.UNKNOWN || entry.status == CivilizationArchives.Status.RESEARCH }
         return Block("civilization-timeline", height + 8, actions) { g, x, y, mx, my, now ->
-            D.box(g, x, y, w, height, D.WELL, D.LINE)
             val art = StellarEngineeringArt.vector(g)
             for ((i, edge) in edges.withIndex()) {
                 val dx = (edge.endX - edge.x).toFloat().sign
@@ -91,14 +103,15 @@ internal object CivilizationVisuals {
                 val py = y + action.top
                 val color = colors[i]
                 val active = i == current && readable[i]
-                D.box(g, px, py, action.width, action.height, D.HEADER, D.alpha(color, if (active) .84f else .36f))
-                pane.hover(action, g, x, y, mx, my, now, color, active, drawLabel = false)
-                D.label(g, font, action.label, px + 7, py + 6, action.width - 15)
-                D.label(g, font, status[i], px + 7, py + 21, action.width - if (active) 27 else 14, color, .9f)
+                g.fill(px, py, px + action.width, py + action.height, D.WELL)
+                pane.hover(action, g, x, y, mx, my, now, color, active, drawLabel = false, flatChrome = true)
+                val shift = if (pane.isActionPressed(action)) 1 else 0
+                D.label(g, font, titles[i], px + 7, py + 5 + shift, D.TEXT, scale)
+                D.label(g, font, summaries[i], px + 7, py + statusY + shift, color, caption)
                 if (active) {
                     val marker = StellarEngineeringArt.vector(g)
                     val cx = px + action.width - 11f
-                    val cy = py + 24f
+                    val cy = py + statusY + font.lineHeight * caption / 2
                     val phase = if (D.reduced()) 0.0 else (now % 3800L) * (Math.PI * 2 / 3800)
                     marker.diamond(cx, cy, (3.6 + .8 * cos(phase)).toFloat(), D.alpha(color, .27f))
                     marker.diamond(cx, cy, 1.6f, color)
@@ -110,72 +123,80 @@ internal object CivilizationVisuals {
 
     fun scale(pane: ArchivePane, font: Font, levels: List<String>, ink: Int, selection: Selection): Block {
         val w = pane.contentWidth
+        val scale = pane.textScale
         val labels = levels.map { D.ui("flow.$it") }
-        val columns = minOf(labels.size, (w / 112).coerceAtLeast(1))
+        val columns = (w / (92 * scale)).toInt().coerceIn(1, labels.size)
         val cell = w / columns
-        val stride = 32
-        val height = ((labels.size + columns - 1) / columns) * stride + 8
+        val step = (font.lineHeight * scale).roundToInt() + 3
+        val lines = labels.map { font.split(it, ((cell - 30) / scale).toInt().coerceAtLeast(1)) }
+        val stride = lines.maxOf { it.size } * step + 12
+        val height = ((labels.size + columns - 1) / columns) * stride
         val actions = labels.mapIndexed { i, label ->
-            Action("scale-${levels[i]}", label, i % columns * cell + 4, i / columns * stride + 8,
-                cell - 8, 24) { selection.select(levels[i]) }
+            Action("scale-${levels[i]}", label, i % columns * cell, i / columns * stride,
+                cell - 2, stride - 2) { selection.select(levels[i]) }
         }
         return Block("civilization-scale", height + 8, actions) { g, x, y, mx, my, now ->
-            D.box(g, x, y, w, height, D.WELL)
             val emphasis = selection.sample(now)
-            val art = StellarEngineeringArt.vector(g)
             for ((i, action) in actions.withIndex()) {
                 val active = selection.active(levels[i])
                 val px = x + action.left
                 val py = y + action.top
-                pane.hover(action, g, x, y, mx, my, now, ink, active, drawLabel = false)
-                art.diamond(px + 10f, py + 12f, if (active) 3f + emphasis * 1.5f else 2.5f,
-                    D.alpha(ink, if (active) .78f + emphasis * .22f else .52f))
-                D.label(g, font, action.label, px + 20, py + 8, action.width - 24, if (active) ink else D.TEXT)
+                pane.hover(action, g, x, y, mx, my, now, ink, active, drawLabel = false, flatChrome = true)
+                // Hover and text may both flush GUI buffers. Bind the marker after drawing the row.
+                StellarEngineeringArt.vector(g).diamond(px + 10f, py + action.height / 2f,
+                    if (active) 3f + emphasis * 1.5f else 2.5f, D.alpha(ink, if (active) .78f + emphasis * .22f else .52f))
+                val top = py + (action.height - lines[i].size * step) / 2 + if (pane.isActionPressed(action)) 2 else 1
+                for ((j, label) in lines[i].withIndex()) {
+                    D.label(g, font, label, px + 20, top + j * step, if (active) ink else D.TEXT, scale)
+                }
             }
         }
     }
 
     fun relationships(pane: ArchivePane, font: Font, ink: Int, selection: Selection): Block {
         val w = pane.contentWidth
-        val center = D.ui("diagram.coexistence")
+        val scale = pane.textScale
+        val step = (font.lineHeight * scale).roundToInt() + 3
+        fun lines(label: Component, width: Int) = font.split(label, (width / scale).toInt().coerceAtLeast(1))
+            .map { it to (font.width(it) * scale / 2).roundToInt() }
+        val center = lines(D.ui("diagram.coexistence"), w - 16)
         val keys = listOf("matter", "information", "law")
         val forms = keys.map { D.ui("flow.$it") }
         val cell = w / forms.size
-        val lines = forms.map { font.split(it, (cell - 16).coerceAtLeast(1)) }
-        val nodeHeight = lines.maxOf { it.size } * 10 + 10
+        val labels = forms.map { lines(it, cell - 14) }
+        val nodeHeight = labels.maxOf { it.size } * step + 9
         val middle = w / 2
-        val h = 56 + nodeHeight + 8
+        val branchY = center.size * step + 20
+        val nodeY = branchY + 15
         val actions = forms.mapIndexed { i, label ->
-            Action("entity-${keys[i]}", label, i * cell + 4, 56, cell - 8, nodeHeight) { selection.select(keys[i]) }
+            Action("entity-${keys[i]}", label, i * cell + 3, nodeY, cell - 6, nodeHeight) { selection.select(keys[i]) }
         }
-        return Block("civilization-entities", h + 8, actions) { g, x, y, mx, my, now ->
-            D.box(g, x, y, w, h, D.WELL, D.LINE)
-            val centerWidth = (font.width(center) + 22).coerceAtMost(w - 16)
-            D.box(g, x + middle - centerWidth / 2, y + 7, centerWidth, 20, D.HEADER, ink)
-            D.label(g, font, center, x + middle - centerWidth / 2 + 8, y + 13, centerWidth - 16)
+        return Block("civilization-entities", nodeY + nodeHeight + 8, actions) { g, x, y, mx, my, now ->
+            for ((i, line) in center.withIndex())
+                D.label(g, font, line.first, x + middle - line.second, y + 5 + i * step, ink, scale)
             val art = StellarEngineeringArt.vector(g)
             val edge = D.alpha(ink, .62f)
             val left = x + cell / 2f
             val right = x + cell * 2.5f
             val emphasis = selection.sample(now)
-            art.line(x + middle.toFloat(), y + 28f, x + middle.toFloat(), y + 40f, edge)
-            art.line(left, y + 40f, right, y + 40f, edge)
-            for (i in lines.indices) {
+            val by = y + branchY.toFloat()
+            art.line(x + middle.toFloat(), by - 12, x + middle.toFloat(), by, edge)
+            art.line(left, by, right, by, edge)
+            for (i in labels.indices) {
                 val cx = x + i * cell + cell / 2f
                 val active = selection.active(keys[i])
                 val branch = if (active) D.alpha(ink, .62f + emphasis * .38f) else D.alpha(ink, .35f)
-                if (active) art.line(x + middle.toFloat(), y + 40f, cx, y + 40f, branch)
-                art.line(cx, y + 40f, cx, y + 55f, branch)
-                art.diamond(cx, y + 48f, if (active) 3f else 2f, branch)
+                if (active) art.line(x + middle.toFloat(), by, cx, by, branch)
+                art.line(cx, by, cx, by + 14, branch)
+                art.diamond(cx, by + 8, if (active) 3f else 2f, branch)
             }
-            for ((i, label) in lines.withIndex()) {
-                val px = x + i * cell
-                val cx = px + cell / 2f
+            for ((i, label) in labels.withIndex()) {
+                val cx = x + i * cell + cell / 2
                 val active = selection.active(keys[i])
-                D.box(g, px + 4, y + 56, cell - 8, nodeHeight, D.HEADER, if (active) ink else D.LINE)
-                pane.hover(actions[i], g, x, y, mx, my, now, ink, active, drawLabel = false)
+                pane.hover(actions[i], g, x, y, mx, my, now, ink, active, drawLabel = false, flatChrome = true)
+                val top = y + nodeY + (nodeHeight - label.size * step) / 2 + if (pane.isActionPressed(actions[i])) 2 else 1
                 for ((line, part) in label.withIndex())
-                    g.drawString(font, part, (cx - font.width(part) / 2).toInt(), y + 61 + line * 10, D.TEXT, false)
+                    D.label(g, font, part.first, cx - part.second, top + line * step, if (active) ink else D.TEXT, scale)
             }
         }
     }

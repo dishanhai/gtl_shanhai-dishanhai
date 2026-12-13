@@ -25,8 +25,10 @@ import com.dishanhai.uge.GuideRelation
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
+import net.minecraft.util.FormattedCharSequence
 import net.minecraftforge.registries.ForgeRegistries
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveDesign as D
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchivePane.Action
@@ -37,9 +39,11 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
     private val font get() = screen.archiveFont
     private val main get() = screen.main
     private val index get() = screen.index
-    private val events = mutableMapOf<Long, Block>()
+    private data class EventLayout(val expanded: Boolean, val block: Block)
+    private val events = mutableMapOf<Long, EventLayout>()
     private val graphStart = D.now()
     private var eventWidth = -1
+    private var eventScale = 0f
     private val departments = BrandRegistry.departments()
     private var sortByName = false
     private enum class CatalogView { LIST, COMPACT, CARD, ENGINEERING }
@@ -53,7 +57,6 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
     private var civilizationFilters = emptySet<Facet>()
     private var previewedRecord: Long? = null
     private var searchedRecord: Long? = null
-    private var previewedCivilization: String? = null
     private val civilizationScale = CivilizationVisuals.Selection()
     private val civilizationEntities = CivilizationVisuals.Selection()
 
@@ -89,31 +92,29 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
     private fun group(): List<Block> = buildList {
         val w = main.contentWidth
         val selected = screen.brand
-        add(heading("group-heading", D.ui("organization_map"), D.code(BrandRegistry.GROUP.en), w, D.BLUE))
-        val viewWidth = w / GroupView.entries.size
+        add(heading("group-heading", D.ui("organization_map"), D.code(BrandRegistry.GROUP.en), w, D.BLUE, display = true))
+        val labels = GroupView.entries.map { D.ui("group_view.${it.name.lowercase(Locale.ROOT)}") }
+        val viewWidth = minOf(w / labels.size, labels.maxOf { (font.width(it) * main.textScale).roundToInt() } + 32)
+        val viewLabels = labels.map { wrap(it, viewWidth - 12, main.textScale) }
+        val step = lineHeight(main.textScale) + 2
+        val tabHeight = viewLabels.maxOf { it.size } * step + 12
         val views = GroupView.entries.mapIndexed { i, view ->
-            Action("group-view-$view", D.ui("group_view.${view.name.lowercase(Locale.ROOT)}"),
-                i * viewWidth, 0, viewWidth - 4, 24) {
+            Action("group-view-$view", labels[i], i * viewWidth, 0, viewWidth, tabHeight) {
                 groupView = view
                 screen.refresh()
             }
         }
-        add(Block("group-views", 32, views) { g, x, y, mx, my, now ->
-            for ((i, view) in views.withIndex()) main.hover(view, g, x, y, mx, my, now, D.BLUE,
-                GroupView.entries[i] == groupView, flatChrome = true)
+        add(Block("group-views", tabHeight + 10, views) { g, x, y, mx, my, now ->
+            g.fill(x, y + tabHeight - 1, x + w, y + tabHeight, D.LINE)
+            for ((i, tab) in views.withIndex()) {
+                val active = GroupView.entries[i] == groupView
+                main.hover(tab, g, x, y, mx, my, now, D.BLUE, active, drawLabel = false, flatChrome = true)
+                val left = x + tab.left
+                val top = y + (tabHeight - viewLabels[i].size * step) / 2 + if (main.isActionPressed(tab)) 1 else 0
+                drawLines(g, viewLabels[i], left + 6, top, step, if (active) D.BLUE else D.BODY, main.textScale)
+                if (active) g.fill(left, y + tabHeight - 2, left + tab.width, y + tabHeight, D.BLUE)
+            }
         })
-        if (selected == BrandRegistry.GROUP) {
-            add(control(main, "group-brand-atlas", brandText("atlas"), action = BrandAtlasScreen::open))
-            val declaration = GuideResources.library.documents[HumanisticDeclarationOpening.DOCUMENT]
-                ?.takeIf { it.publiclyReadable }
-            if (declaration != null) add(control(main, "group-humanistic-declaration", Component.literal(declaration.title)) {
-                screen.openGuideDocument(declaration.id)
-            })
-            if (screen.returningVisitor && Config.humanisticPrompts()) add(paragraph("group-return",
-                EngineeringRecognition.inline(Event.NEXUS_RETURN), w, D.MUTED))
-            add(control(main, "group-end-exploration", Component.translatable("gt_shanhai.humanistic.end_exploration"),
-                action = screen::endExploration))
-        }
         if (groupView == GroupView.ORGANIZATION) {
             addAll(organizationTopology(selected, w))
         } else {
@@ -145,7 +146,7 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
                     add(control(main, "prerequisite-source:${document.id}:$destination", D.code(document.title)) {
                         screen.openGuideDocument(document.id)
                     })
-                    add(control(main, "prerequisite:${document.id}:$destination", D.code("↳ $title")) {
+                    add(control(main, "prerequisite:${document.id}:$destination", D.code(title), inset = 16) {
                         screen.openGuideDocument(destination.document, destination.anchor.orEmpty())
                     })
                 }
@@ -189,95 +190,110 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             else -> "era_infinity"
         }
         if (screen.hasEntry(key)) add(control(main, "civilization-link", D.ui("civilization_reference")) { screen.openCivilization(key) })
+        if (selected == BrandRegistry.GROUP) {
+            add(control(main, "group-brand-atlas", brandText("atlas"), action = BrandAtlasScreen::open))
+            val declaration = library.documents[HumanisticDeclarationOpening.DOCUMENT]?.takeIf { it.publiclyReadable }
+            if (declaration != null) add(control(main, "group-humanistic-declaration", Component.literal(declaration.title)) {
+                screen.openGuideDocument(declaration.id)
+            })
+            if (screen.returningVisitor && Config.humanisticPrompts()) add(paragraph("group-return",
+                EngineeringRecognition.inline(Event.NEXUS_RETURN), w, D.MUTED))
+            add(control(main, "group-end-exploration", Component.translatable("gt_shanhai.humanistic.end_exploration"),
+                action = screen::endExploration))
+        }
     }
 
     private fun organizationTopology(selected: Brand, w: Int): List<Block> = buildList {
-        val wide = w >= 540
-        val graphWidth = if (wide) (w * .68).toInt() else w
-        val graphHeight = if (wide) (main.height - 136).coerceIn(174, 304) else 142
-        val branchHeight = if (wide) 36 else 28
-        val coreWidth = if (wide) 84 else 52
-        val branchWidth = ((graphWidth - coreWidth) / 2 - 19).coerceIn(25, 158)
+        val wide = w >= 590 * screen.interfaceScale
+        val graphWidth = if (wide) (w * .62f).roundToInt() else w
         val center = graphWidth / 2
-        val core = Action("group-core", BrandRegistry.GROUP.affiliation(), center - coreWidth / 2,
-            graphHeight / 2 - coreWidth / 2, coreWidth, coreWidth) { screen.selectBrand(BrandRegistry.GROUP) }
-        val nodes = departments.mapIndexed { i, brand ->
-            val name = if (branchWidth >= 104) brand.affiliation() else D.code(brand.code)
-            Action(brand.id, name, if (i < 3) 4 else graphWidth - branchWidth - 4,
-                graphHeight * (i % 3 * 2 + 1) / 6 - branchHeight / 2, branchWidth, branchHeight) { screen.selectBrand(brand) }
-        }
-        val statements = if (!wide) emptyList() else listOf(D.text("archive.statement.1"), D.text("archive.statement.2"))
-            .map { font.split(it, w - graphWidth - 25) }
+        val coreWidth = (graphWidth / 5).coerceIn(44, 88)
+        val gap = (graphWidth / 12).coerceIn(14, 70)
+        val branchWidth = center - coreWidth / 2 - gap
+        val side = minOf(28, branchWidth / 3)
+        val textWidth = branchWidth - side - 14
+        val scale = main.textScale
+        val caption = scaleFor(D.CAPTION_SIZE)
+        val stacked = textWidth < 56 * screen.interfaceScale
+        val colors = departments.map { it.inkArgb() }
+        val codes = departments.map { D.fitLabel(font, D.code(it.code), textWidth, caption) }
+        val labels = departments.map { wrap(it.label(), if (stacked) branchWidth - 10 else textWidth, scale) }
+        val step = lineHeight(scale) + 2
+        val line = if (stacked) side + 2 else lineHeight(caption) + 3
+        val branchHeight = maxOf(38, line + labels.maxOf { it.size } * step + 12)
+        val pitch = branchHeight + (graphWidth / 24).coerceIn(8, 24)
+        val rows = (departments.size + 1) / 2
         val motto = D.text("organization.uug.motto")
-        add(Block("topology", graphHeight + 9, nodes.take(3) + core + nodes.drop(3)) { g, x, y, mx, my, now ->
-            D.box(g, x, y, graphWidth, graphHeight, D.WELL)
-            val art = StellarEngineeringArt.vector(g)
-            val within = mx in x until x + graphWidth && my in y until y + graphHeight && !screen.reducedMotion()
-            val gridX = if (within) ((mx - x - center) * 6f / graphWidth).toInt() else 0
-            val gridY = if (within) ((my - y - graphHeight / 2) * 6f / graphHeight).toInt() else 0
-            val grid = D.alpha(D.BLUE, .08f)
-            for (u in x + 16 + gridX until x + graphWidth - 8 step 32) g.fill(u, y + 8, u + 1, y + graphHeight - 8, grid)
-            for (v in y + 16 + gridY until y + graphHeight - 8 step 32) g.fill(x + 8, v, x + graphWidth - 8, v + 1, grid)
+        val statementWidth = w - graphWidth - 22
+        val titleScale = scaleFor(D.headingSize(4))
+        val titleStep = lineHeight(titleScale) + 3
+        val textStep = lineHeight(scale) + D.TEXT_LEADING
+        val title = if (wide) wrap(motto, statementWidth, titleScale) else emptyList()
+        val statements = listOf(D.text("archive.statement.1"), D.text("archive.statement.2"))
+        val copy = if (wide) statements.map { wrap(it, statementWidth, scale) } else emptyList()
+        val copyHeight = title.size * titleStep + 10 + copy.sumOf { it.size * textStep + 8 }
+        val graphHeight = maxOf(rows * pitch, copyHeight + 12)
+        val core = Action("group-core", BrandRegistry.GROUP.affiliation(), center - coreWidth / 2,
+            (graphHeight - coreWidth) / 2, coreWidth, coreWidth) { screen.selectBrand(BrandRegistry.GROUP) }
+            .also { it.tooltip = true }
+        val nodes = departments.mapIndexed { i, brand ->
+            val left = if (i < rows) 0 else graphWidth - branchWidth
+            val top = (graphHeight - (rows - 1) * pitch - branchHeight) / 2 + i % rows * pitch
+            val label = if (stacked) brand.affiliation() else brand.label()
+            Action(brand.id, label, left, top, branchWidth, branchHeight) { screen.selectBrand(brand) }
+                .also { it.tooltip = stacked }
+        }
+        add(Block("topology", graphHeight + 8, nodes.take(rows) + core + nodes.drop(rows)) { g, x, y, mx, my, now ->
+            val reduced = screen.reducedMotion()
+            val centerY = y + graphHeight / 2
+            // Keep each connector in GUI fills. A retained vertex consumer is invalid after a GUI flush.
             for ((i, action) in nodes.withIndex()) {
                 val brand = departments[i]
-                val ink = brand.inkArgb()
-                val reveal = if (screen.reducedMotion()) 1f else ((now - graphStart - 250 - i * 43) / 480f).coerceIn(0f, 1f)
-                val fromX = x + center
-                val fromY = y + graphHeight / 2
-                val targetX = x + action.left + if (i < 3) action.width else 0
-                val targetY = y + action.top + action.height / 2
-                val hinge = (fromX + targetX) / 2f
-                val strength = if (selected == brand) .90f else .22f + action.focus.value() * .50f
-                art.line(fromX.toFloat(), fromY.toFloat(), hinge, fromY.toFloat(), D.alpha(ink, strength * reveal))
-                art.line(hinge, fromY.toFloat(), hinge, fromY + (targetY - fromY) * reveal, D.alpha(ink, strength * reveal))
-                art.line(hinge, targetY.toFloat(), hinge + (targetX - hinge) * reveal, targetY.toFloat(), D.alpha(ink, strength * reveal))
-                art.diamond(targetX.toFloat(), targetY.toFloat(), if (selected == brand) 2.4f else 1.5f, D.alpha(ink, reveal))
+                val ink = colors[i]
+                val active = selected == brand
+                val left = x + action.left
+                val top = y + action.top
+                val mid = top + branchHeight / 2
+                val reveal = if (reduced) 1f else ((now - graphStart - 100 - i * 35) / 400f).coerceIn(.2f, 1f)
+                val from = x + core.left + if (i < rows) 0 else core.width
+                val end = left + if (i < rows) action.width else 0
+                val bend = (from + end) / 2
+                val stroke = D.alpha(ink, reveal * if (active) .95f else .34f + .43f * action.focus.value())
+                g.fill(minOf(from, bend), centerY, maxOf(from, bend) + 1, centerY + 1, stroke)
+                if (mid != centerY) g.fill(bend, minOf(centerY, mid), bend + 1, maxOf(centerY, mid), stroke)
+                g.fill(minOf(bend, end), mid, maxOf(bend, end) + 1, mid + 1, stroke)
+                g.fill(end - 1, mid - 1, end + 2, mid + 2, ink)
+                main.hover(action, g, x, y, mx, my, now, ink, active, drawLabel = false, flatChrome = true)
+                val dy = if (main.isActionPressed(action)) 1 else 0
+                val textY = mid - (line + labels[i].size * step) / 2 + dy
+                val iconY = if (stacked) textY.toFloat() else mid - side / 2f + dy
+                val codeY = if (stacked) textY + (side - lineHeight(caption)) / 2 else textY
+                BrandClient.drawAnimated(g, brand, left + 5f, iconY, side.toFloat(), reveal, reveal)
+                D.label(g, font, codes[i], left + side + 9, codeY, ink, caption)
+                drawLines(g, labels[i], if (stacked) left + 5 else left + side + 9, textY + line, step, D.TEXT, scale)
             }
-            for ((i, action) in nodes.withIndex()) {
-                val brand = departments[i]
-                val ink = brand.inkArgb()
-                val ax = x + action.left
-                val ay = y + action.top
-                main.hover(action, g, x, y, mx, my, now, ink, selected == brand, false)
-                val reveal = if (screen.reducedMotion()) 1f else ((now - graphStart - 300 - i * 48) / 420f).coerceIn(.2f, 1f)
-                D.box(g, ax, ay, action.width, action.height, D.alpha(ink,
-                    reveal * (.07f + .15f * action.focus.value() + (if (selected == brand) .12f else 0f) +
-                        (if (main.isActionPressed(action)) .12f else 0f))),
-                    if (main.isActionFocused(action) || selected == brand) D.alpha(ink, .82f) else 0)
-                val side = minOf(23, action.width / 3)
-                BrandClient.drawAnimated(g, brand, ax + 4f, ay + (action.height - side) / 2f, side.toFloat(), reveal, reveal)
-                D.label(g, font, D.code(brand.code), ax + side + 7, ay + if (action.width >= 104) 5 else (action.height - 8) / 2,
-                    action.width - side - 9, D.alpha(ink, reveal))
-                if (action.width >= 104) D.label(g, font, brand.label(), ax + side + 7, ay + 17, action.width - side - 9, D.TEXT)
-            }
-            main.hover(core, g, x, y, mx, my, now, D.CYAN, selected == BrandRegistry.GROUP, false)
-            D.box(g, x + core.left, y + core.top, core.width, core.height, D.HEADER,
-                if (main.isActionFocused(core) || selected == BrandRegistry.GROUP) D.CYAN else D.LINE, 11f)
-            val size = coreWidth - 11f
-            val progress = if (screen.reducedMotion()) 1f else ((now - graphStart) / 800f).coerceIn(0f, 1f)
-            val breathe = if (screen.reducedMotion()) 0f else sin((now % 4400L) * (2 * Math.PI / 4400)).toFloat()
-            BrandClient.drawAnimated(g, BrandRegistry.GROUP, x + core.left + 5.5f, y + core.top + 5.5f,
-                size, progress, .96f + .04f * breathe)
+            val groupSelected = selected == BrandRegistry.GROUP
+            main.hover(core, g, x, y, mx, my, now, D.CYAN, groupSelected, drawLabel = false, flatChrome = true)
+            val progress = if (reduced) 1f else ((now - graphStart) / 800f).coerceIn(0f, 1f)
+            val breathe = if (reduced) 0f else sin((now % 4400L) * (2 * Math.PI / 4400)).toFloat()
+            val inset = if (main.isActionPressed(core)) 6f else 3f
+            BrandClient.drawAnimated(g, BrandRegistry.GROUP, x + core.left + inset, y + core.top + inset,
+                coreWidth - inset * 2f, progress, .96f + .04f * breathe)
             if (wide) {
-                val ax = x + graphWidth + 12
-                val sw = w - graphWidth - 12
-                g.fill(ax + 2, y + 16, ax + 3, y + graphHeight - 16, D.LINE)
-                g.fill(ax + 12, y + 16, ax + 39, y + 18, D.GOLD)
-                D.label(g, font, motto, ax + 12, y + 28, sw - 23, D.GOLD)
-                var ry = y + 47
-                for (lines in statements) {
-                    for (line in lines) {
-                        g.drawString(font, line, ax + 12, ry, D.BODY, false)
-                        ry += D.LEADING
-                    }
-                    ry += 9
+                val left = x + graphWidth + 22
+                var top = y + (graphHeight - copyHeight) / 2
+                g.fill(left - 11, top, left - 10, top + copyHeight - 8, D.LINE)
+                drawLines(g, title, left, top, titleStep, D.GOLD, titleScale)
+                top += title.size * titleStep + 10
+                for (lines in copy) {
+                    drawLines(g, lines, left, top, textStep, D.BODY, scale)
+                    top += lines.size * textStep + 8
                 }
             }
         })
         if (!wide) {
             add(heading("manifesto", motto, null, w, D.GOLD))
-            add(paragraph("manifesto-1", D.text("archive.statement.1"), w))
-            add(paragraph("manifesto-2", D.text("archive.statement.2"), w))
+            statements.forEachIndexed { i, text -> add(paragraph("manifesto-${i + 1}", text, w)) }
         }
     }
 
@@ -334,7 +350,7 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
     private fun <T : Any> filterRows(pane: ArchivePane, model: ArchiveFacets<T>, selected: Set<Facet>,
                                apply: (Set<Facet>) -> Unit): List<Block> = buildList {
         if (model.isEmpty && selected.isEmpty()) return@buildList
-        add(control(pane, "filters", ArchiveFacets.text("open", selected.size), selected.isNotEmpty()) {
+        add(control(pane, "filters", ArchiveFacets.text("open", selected.size), selected.isNotEmpty(), icon = "ukn_layers") {
             model.open(selected, apply)
         })
         for (facet in selected) add(control(pane, facet, ArchiveFacets.text("remove", model.describe(facet).name), true) {
@@ -348,22 +364,23 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
         val query = screen.queries[Page.PRODUCTS.ordinal].trim().lowercase(Locale.ROOT)
         val recent = Config.productHistory()
         val entries = productEntries(screen.products)
+        val names = screen.products.associate { it.itemKey to productName(it) }
         val queried = entries.filter { entry ->
             val it = entry.value()
             query.isEmpty() || it.model.lowercase(Locale.ROOT).contains(query) ||
-                productName(it).string.lowercase(Locale.ROOT).contains(query) || it.itemKey.path.lowercase(Locale.ROOT).contains(query)
+                names.getValue(it.itemKey).string.lowercase(Locale.ROOT).contains(query) || it.itemKey.path.lowercase(Locale.ROOT).contains(query)
         }
         val model = ArchiveFacets(entries, queried, { productFacet(it, screen.products) },
             query.split(' ').filter { it.isNotBlank() }, ::productPreview)
         addAll(filterRows(index, model, productFilters) { productFilters = it; screen.refreshIndex() })
         val sort = Component.translatable("gt_shanhai.ukn.product.sort." + if (sortByName) "name" else "code")
         fun viewLabel(view: CatalogView) = Component.translatable("gt_shanhai.ukn.product.view.${view.name.lowercase(Locale.ROOT)}")
-        add(control(index, "catalog-view", viewLabel(catalogView)) {
+        add(control(index, "catalog-view", viewLabel(catalogView), icon = "ukn_contents") {
             screen.openViewMenu(ArchiveFacets.text("view"), CatalogView.entries.map { view ->
                 viewLabel(view) to { catalogView = view; screen.refreshIndex() }
             })
         })
-        add(control(index, "catalog-sort", sort, sortByName) {
+        add(control(index, "catalog-sort", sort, sortByName, icon = "ukn_top") {
             sortByName = !sortByName
             index.jump(0.0)
             screen.refreshIndex()
@@ -373,33 +390,60 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             sortByName -> {
                 val collator = java.text.Collator.getInstance(Locale.forLanguageTag(
                     Minecraft.getInstance().languageManager.selected.replace('_', '-')))
-                matches.sortedWith(compareBy(collator) { productName(it).string })
+                matches.sortedWith(compareBy(collator) { names.getValue(it.itemKey).string })
             }
             Facet("collection", "recent") in productFilters -> matches.sortedBy { recent.indexOf(it.item).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
             else -> matches.sortedBy { it.model }
         }
         if (visible.isEmpty()) add(paragraph("no-products", D.ui("no_results"), w))
+        val engineering = catalogView == CatalogView.ENGINEERING
+        val card = catalogView == CatalogView.CARD
+        val scale = index.textScale
+        val caption = scaleFor(D.CAPTION_SIZE)
+        val step = lineHeight(caption) + 2
+        val nameHeight = lineHeight(scale) + 3
+        val inset = 26
+        val textWidth = w - inset - 5
+        val pad = if (card) 8 else 4
         for (product in visible) {
-            val name = productName(product)
+            val name = names.getValue(product.itemKey)
             val stack = ForgeRegistries.ITEMS.getValue(product.itemKey)?.defaultInstance
-            val rowHeight = when (catalogView) { CatalogView.COMPACT -> 23; CatalogView.ENGINEERING -> 45; CatalogView.CARD -> 52; else -> 34 }
-            val action = Action(product.model, name, 0, 0, w, rowHeight - 2) { screen.openProduct(product) }.also { it.tooltip = true }
+            val code = D.code(product.model)
+            val title = D.fitLabel(font, if (engineering) code else name, textWidth, scale)
+            val details = buildList {
+                add(if (engineering) name else code)
+                if (catalogView != CatalogView.COMPACT) {
+                    val dept = productDepartments(product).joinToString("/") { it.code }
+                    val grade = D.text("category.${product.category}").string + " · " + product.technicalGrade
+                    val metadata = if (dept.isBlank()) grade else "$dept · $grade"
+                    add(D.code(if (dept.isNotBlank() && font.width(metadata) * caption > textWidth) "$dept\n$grade" else metadata))
+                }
+                if (engineering || card) add(D.text("license.${product.license}"))
+            }
+            val labels = details.mapIndexed { i, detail ->
+                if (i == 0) listOf(D.fitLabel(font, detail, textWidth, caption)) else wrap(detail, textWidth, caption)
+            }
+            val rowHeight = pad * 2 + nameHeight + step * labels.sumOf { it.size }
+            val action = Action(product.model, name, 0, 0, w, rowHeight) { screen.openProduct(product) }.also {
+                it.hint = (if (engineering) code else name).copy().apply {
+                    details.forEach { detail -> append("\n").append(detail) }
+                }
+            }
             val selected = product == screen.product
-            val dept = productDepartments(product).joinToString(" / ") { it.code }
-            val descriptor = Component.literal(listOf(dept, D.text("category.${product.category}").string,
-                product.technicalGrade.toString()).filter { it.isNotBlank() }.joinToString("  ·  "))
-            add(Block(product.model, rowHeight, listOf(action)) { g, x, y, mx, my, now ->
-                val ink = if (product == screen.controller) D.GOLD else D.CYAN
-                if (catalogView == CatalogView.CARD) D.box(g, x, y, w, rowHeight - 2, D.WELL)
+            val ink = if (product == screen.controller) D.GOLD else screen.accent()
+            add(Block(product.model, rowHeight + 2, listOf(action)) { g, x, y, mx, my, now ->
+                if (card) g.fill(x, y, x + w, y + rowHeight, D.WELL)
                 index.hover(action, g, x, y, mx, my, now, ink, selected, drawLabel = false, flatChrome = true)
-                if (selected) g.fill(x, y + 2, x + 1, y + rowHeight - 4, ink)
-                if (stack != null) g.renderItem(stack, x + 4, y + 5)
-                val engineering = catalogView == CatalogView.ENGINEERING
-                D.label(g, font, if (engineering) D.code(product.model) else name, x + 25, y + 3, w - 29, if (selected) ink else D.TEXT)
-                D.label(g, font, if (engineering) name else D.code(product.model), x + 25, y + 14, w - 29, D.MUTED, .87f)
-                if (catalogView != CatalogView.COMPACT) D.label(g, font, descriptor, x + 25, y + 24, w - 29, D.MUTED, .85f)
-                if (engineering || catalogView == CatalogView.CARD) D.label(g, font, D.text("license.${product.license}"),
-                    x + 25, y + 35, w - 29, D.GOLD, .85f)
+                if (selected) g.fill(x, y + 2, x + 2, y + rowHeight - 2, ink)
+                val top = y + pad + if (index.isActionPressed(action)) 1 else 0
+                if (stack != null) g.renderItem(stack, x + 5, top + 1)
+                D.label(g, font, title, x + inset, top, if (selected) ink else D.TEXT, scale)
+                var lineTop = top + nameHeight
+                for ((i, lines) in labels.withIndex()) {
+                    val color = when (i) { 0 -> D.BODY; 2 -> D.GOLD; else -> D.MUTED }
+                    drawLines(g, lines, x + inset, lineTop, step, color, caption)
+                    lineTop += step * lines.size
+                }
             })
         }
     }
@@ -412,19 +456,26 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
         val w = main.contentWidth
         val item = ForgeRegistries.ITEMS.getValue(p.itemKey)
         val name = productName(p)
-        val nameLines = font.split(name, (w * .75f).toInt().coerceAtLeast(1))
-        add(Block("product-plate", 34 + D.LEADING * nameLines.size, emptyList()) { g, x, y, _, _, _ ->
-            val emblem = BrandRegistry.markForMachine(p.itemKey) ?: BrandRegistry.HEAVY_INDUSTRIES
+        val emblem = BrandRegistry.markForMachine(p.itemKey) ?: BrandRegistry.HEAVY_INDUSTRIES
+        val titleScale = scaleFor(D.headingSize(if (w < 210) 3 else 2))
+        val titleStep = lineHeight(titleScale) + 4
+        val nameLines = wrap(name, w - 26, titleScale)
+        val codeScale = scaleFor(D.CAPTION_SIZE)
+        val codeStep = lineHeight(codeScale) + 3
+        val codeLines = wrap(EngineeringTooltip.plate(p), w, codeScale)
+        val codeTop = maxOf(24, 3 + nameLines.size * titleStep)
+        val rule = codeTop + codeLines.size * codeStep + 4
+        add(Block("product-plate", rule + 6, emptyList()) { g, x, y, _, _, _ ->
             BrandClient.draw(g, emblem, (x + w - 21).toFloat(), y + 1f, 20f)
-            for ((i, line) in nameLines.withIndex()) g.drawString(font, line, x, y + 2 + D.LEADING * i, D.TEXT, false)
-            D.label(g, font, EngineeringTooltip.plate(p), x, y + 7 + D.LEADING * nameLines.size, w, D.GOLD)
-            g.fill(x, y + 25 + D.LEADING * nameLines.size, x + w, y + 26 + D.LEADING * nameLines.size, D.LINE)
+            drawLines(g, nameLines, x, y + 2, titleStep, D.TEXT, titleScale)
+            drawLines(g, codeLines, x, y + codeTop, codeStep, D.GOLD, codeScale)
+            g.fill(x, y + rule, x + w, y + rule + 1, D.LINE)
         })
         val key = p.itemKey.toString()
         val favorites = Config.productFavorites()
         val favorited = key in favorites
         add(control(main, "product-favorite", Component.translatable("gt_shanhai.ukn.product.favorite." +
-            if (favorited) "remove" else "add"), favorited) {
+            if (favorited) "remove" else "add"), favorited, icon = "ukn_favorites") {
             Config.setProductFavorites(if (favorited) favorites - key else (listOf(key) + favorites).take(128))
             Config.SPEC.save()
             screen.refresh()
@@ -479,17 +530,25 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
 
     private fun property(id: String, key: String, value: Component, w: Int): Block {
         val label = Component.translatable("gt_shanhai.ukn.product.field.$key")
-        val column = minOf(font.width(label) + 9, w * 2 / 5)
-        val content = font.split(value, (w - column - 4).coerceAtLeast(1))
-        val h = maxOf(17, content.size * 10 + 6)
+        val scale = main.textScale
+        val caption = scaleFor(D.CAPTION_SIZE)
+        val stacked = w < 130 * screen.interfaceScale
+        val column = if (stacked) 3 else minOf((94 * screen.interfaceScale).roundToInt(), w * 2 / 5)
+        val labels = wrap(label, if (stacked) w - 6 else column - 5, caption)
+        val content = wrap(value, w - column - 3, scale)
+        val labelStep = lineHeight(caption) + 2
+        val step = lineHeight(scale) + 2
+        val valueTop = if (stacked) labels.size * labelStep + 2 else 0
+        val h = maxOf(labels.size * labelStep, valueTop + content.size * step) + 7
         val action = Action(id, Component.translatable("gt_shanhai.ukn.copy_value"), 0, 0, w, h) {
             Minecraft.getInstance().keyboardHandler.clipboard = value.string
         }.also { it.tooltip = true }
         return Block(id, h, listOf(action)) { g, x, y, mx, my, now ->
             main.hover(action, g, x, y, mx, my, now, drawLabel = false, flatChrome = true)
-            D.label(g, font, label, x + 2, y + 4, column - 3, D.MUTED, .9f)
-            content.forEachIndexed { i, line -> g.drawString(font, line, x + column, y + 4 + 10 * i, D.TEXT, false) }
-            g.fill(x, y + h - 1, x + w, y + h, D.alpha(D.LINE, .54f))
+            val top = y + 4 + if (main.isActionPressed(action)) 1 else 0
+            drawLines(g, labels, x + 3, top, labelStep, D.MUTED, caption)
+            drawLines(g, content, x + column, top + valueTop, step, D.TEXT, scale)
+            g.fill(x, y + h - 1, x + w, y + h, D.alpha(D.LINE, .5f))
         }
     }
 
@@ -507,8 +566,7 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
                     previewedRecord = entry.sequence
                     screen.openedEvents.add(entry.sequence)
                     screen.follow = false
-                    screen.refresh()
-                    main.jumpTo(entry.sequence)
+                    screen.focusRecord(entry.sequence)
                 }, D.GOLD)
         }
         addAll(filterRows(index, model, recordFilters) { recordFilters = it; clearRecordLocation(); screen.refresh() })
@@ -523,12 +581,12 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
                     main.jump(0.0)
                 })
             }
-            val visible = visibleEvents()
+            val visible = model.search.results(recordFilters)
             if (visible.isNotEmpty()) {
-                add(control(index, "latest", D.ui("latest")) { main.jumpTo(visible.first().sequence) })
+                add(control(index, "latest", D.ui("latest")) { screen.focusRecord(visible.first().sequence) })
                 add(control(index, "oldest", D.ui("oldest")) {
                     screen.follow = false
-                    main.jumpTo(visible.last().sequence)
+                    screen.focusRecord(visible.last().sequence)
                 })
             }
         }
@@ -551,15 +609,50 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
 
     private fun visibleEvents() = FacetedSearch(recordEntries().second).results(recordFilters)
 
+    private fun recordStatus(w: Int, status: Component): List<Block> {
+        val titleScale = scaleFor(D.headingSize(2))
+        val titleStep = lineHeight(titleScale) + 4
+        val scale = scaleFor(D.BODY_SIZE)
+        val step = lineHeight(scale) + D.TEXT_LEADING
+        val caption = main.textScale
+        val subStep = lineHeight(caption) + 3
+        val textWidth = minOf(w, (406 * screen.interfaceScale).roundToInt())
+        val title = centered(D.text("archive.log"), textWidth, titleScale)
+        val scope = centered(D.ui("observation_scope"), textWidth, caption)
+        val lines = centered(status, textWidth, scale)
+        val size = if (main.height < 180) 20 else 32
+        val titleTop = size + 11
+        val scopeTop = titleTop + title.size * titleStep + 2
+        val heading = scopeTop + scope.size * subStep + 10
+        val message = lines.size * step + 5
+        val top = ((main.height - heading - message - 16) * .42f).roundToInt().coerceAtLeast(0)
+        return listOf(
+            Block("record-heading", top + heading, emptyList()) { g, x, y, _, _, _ ->
+                val cx = x + w / 2
+                val cy = y + top + size / 2
+                val gap = size / 2 + 10
+                val span = minOf(w / 2, gap + 39)
+                g.fill(cx - span, cy, cx - gap, cy + 1, D.DIVIDER)
+                g.fill(cx + gap, cy, cx + span, cy + 1, D.DIVIDER)
+                StellarResearchVectors.icon(g, "ukn_history", cx - size / 2.0, (y + top).toDouble(), size.toDouble())
+                drawCentered(g, title, cx, y + top + titleTop, titleStep, D.TEXT, titleScale)
+                drawCentered(g, scope, cx, y + top + scopeTop, subStep, D.MUTED, caption)
+            },
+            Block("pending", message, emptyList()) { g, x, y, _, _, _ ->
+                drawCentered(g, lines, x + w / 2, y, step, D.GOLD, scale)
+            }
+        )
+    }
+
     private fun records(): List<Block> = buildList {
         val w = main.contentWidth
         val snapshot = screen.telemetry
-        add(heading("record-heading", D.text("archive.log"), D.ui("observation_scope"), w, D.GOLD))
         if (!screen.hasRecordSource || !snapshot.ready) {
             val status = if (screen.hasRecordSource) D.text("probe.pending") else D.ui("record_disconnected")
-            add(paragraph("pending", status, minOf(w, 320), D.GOLD))
+            addAll(recordStatus(w, status))
             return@buildList
         }
+        add(heading("record-heading", D.text("archive.log"), D.ui("observation_scope"), w, D.GOLD, display = true))
         val milestones = screen.engineeringMilestones()
         if (milestones.isNotEmpty()) {
             add(paragraph("recognition-title", EngineeringRecognition.archiveTitle(), w, D.GOLD))
@@ -585,16 +678,19 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             it == Certification.OMEGA_CLASS }
         for (grant in advanced) add(paragraph(grant, StellarEngineering.certification(grant), w, D.CYAN))
         val visible = visibleEvents().mapTo(hashSetOf()) { it.sequence }
-        val located = searchedRecord?.takeIf { key -> screen.events.any { it.sequence == key } }
-        val preview = previewedRecord?.takeIf { key -> screen.events.any { it.sequence == key } }
+        val sequences = screen.events.mapTo(hashSetOf()) { it.sequence }
+        val located = searchedRecord?.takeIf { it in sequences }
+        val preview = previewedRecord?.takeIf { it in sequences }
         if (visible.isEmpty() && located == null && preview == null) add(paragraph("no-events",
             D.ui(if (screen.events.isEmpty()) "record_empty" else "no_results"), w))
-        if (eventWidth != w) {
+        if (eventWidth != w || eventScale != main.textScale) {
             eventWidth = w
+            eventScale = main.textScale
             events.clear()
         }
-        events.keys.retainAll(screen.events.map { it.sequence }.toSet())
-        for (entry in screen.events.filter { it.sequence == located || it.sequence == preview || it.sequence in visible }) {
+        events.keys.retainAll(sequences)
+        for (entry in screen.events) {
+            if (entry.sequence != located && entry.sequence != preview && entry.sequence !in visible) continue
             val expanded = entry.sequence in screen.openedEvents
             if (entry.sequence == located) {
                 val outside = entry.sequence !in visible
@@ -603,10 +699,10 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
                 else D.ui("record_search_location")))
             } else {
                 val existing = events[entry.sequence]
-                if (existing != null && (existing.height > 37) == expanded) add(existing)
+                if (existing != null && existing.expanded == expanded) add(existing.block)
                 else {
                     val block = event(entry, w, expanded)
-                    events[entry.sequence] = block
+                    events[entry.sequence] = EventLayout(expanded, block)
                     add(block)
                 }
             }
@@ -614,22 +710,41 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
     }
 
     private fun metrics(w: Int, s: StellarEngineeringArchive.Telemetry): Block {
-        val columns = if (w >= 540) 6 else if (w >= 250) 3 else 2
-        val cell = (w - 5 * (columns - 1)) / columns
+        val columns = when {
+            w >= 564 * screen.interfaceScale -> 6
+            w >= 282 * screen.interfaceScale -> 3
+            else -> 2
+        }
+        val cell = w / columns
+        val scale = main.textScale
+        val caption = scaleFor(D.CAPTION_SIZE)
+        val step = lineHeight(caption) + 2
         val grants = s.grants()
         val titles = listOf("settled", "research", "operating", "structure", "verified", "authorized")
-            .map { font.split(D.ui("metric.$it"), (cell - 12).coerceAtLeast(1)) }
+            .map { wrap(D.ui("metric.$it"), cell - 12, caption) }
         val summaries = listOf("", stage(s.stage), stage(s.operating), mark(Certification.STRUCTURE_CERTIFIED, grants),
             mark(Certification.ENGINEERING_VERIFIED, grants), mark(Certification.STELLAR_AUTHORIZED, grants))
-        val row = (titles.maxOf { it.size } * 11 + 30).coerceAtLeast(45)
-        return Block("metrics", row * ((5 + columns) / columns) + 4, emptyList()) { g, x, y, _, _, _ ->
+            .map { D.fitLabel(font, D.code(it), cell - 12, scale) }
+        val titleTop = 12 + lineHeight(scale)
+        val row = titleTop + titles.maxOf { it.size } * step + 6
+        val height = row * (titles.size / columns)
+        var batches = screen.displayedBatches()
+        fun count() = D.fitLabel(font, D.code(screen.displayNumber(batches)), cell - 12, scale)
+        var formatted = count()
+        return Block("metrics", height + 10, emptyList()) { g, x, y, _, _, _ ->
+            val next = screen.displayedBatches()
+            if (batches != next) {
+                batches = next
+                formatted = count()
+            }
+            g.fill(x, y, x + w, y + height, D.WELL)
             for (i in titles.indices) {
-                val ax = x + (i % columns) * (cell + 5)
+                val ax = x + (i % columns) * cell
                 val ay = y + (i / columns) * row
-                D.box(g, ax, ay, cell, row - 5, D.WELL)
-                val value = if (i == 0) screen.displayNumber(screen.displayedBatches()) else summaries[i]
-                D.label(g, font, D.code(value), ax + 6, ay + 8, cell - 12, if (i >= 3) D.GOLD else D.CYAN)
-                for ((line, label) in titles[i].withIndex()) g.drawString(font, label, ax + 6, ay + 24 + 11 * line, D.BODY, false)
+                if (i % columns != 0) g.fill(ax, ay + 6, ax + 1, ay + row - 6, D.LINE)
+                val value = if (i == 0) formatted else summaries[i]
+                D.label(g, font, value, ax + 6, ay + 7, if (i >= 3) D.GOLD else D.CYAN, scale)
+                drawLines(g, titles[i], ax + 6, ay + titleTop, step, D.BODY, caption)
             }
         }
     }
@@ -650,31 +765,45 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             entry.kind.priority -> D.GOLD
             else -> D.CYAN
         }
-        val lines = if (expanded) font.split(entry.text, (w - 28).coerceAtLeast(1)) else emptyList()
-        val locationLines = location?.let { font.split(it, (w - 28).coerceAtLeast(1)) }.orEmpty()
-        val locationHeight = if (locationLines.isEmpty()) 0 else locationLines.size * D.LEADING + 3
-        val h = locationHeight + if (expanded) 42 + lines.size * D.LEADING else 37
-        val action = Action(entry.sequence, entry.text, 14, 0, w - 14, h - 4) {
+        val scale = main.textScale
+        val caption = scaleFor(D.CAPTION_SIZE)
+        val line = lineHeight(caption) + 3
+        val step = lineHeight(scale) + D.TEXT_LEADING
+        val available = w - 38
+        val lines = if (expanded) wrap(entry.text, available, scale) else emptyList()
+        val summary = if (expanded) null else D.fitLabel(font, entry.payload, available, scale)
+        val locationLines = location?.let { wrap(it, available, caption) }.orEmpty()
+        val labelTop = 6 + locationLines.size * line
+        val tickWidth = ((font.width(tick) * caption).toInt() + 1).coerceAtMost(available)
+        val stacked = tickWidth + font.width(kind) * scale + 10 > available
+        val label = D.fitLabel(font, kind, if (stacked) available else available - tickWidth - 10, scale)
+        val tickLabel = D.fitLabel(font, tick, tickWidth, caption)
+        val tickTop = labelTop + if (stacked) step else 0
+        val contentTop = labelTop + step + if (stacked) line else 0
+        val h = contentTop + step * maxOf(lines.size, 1) + 6
+        val action = Action(entry.sequence, entry.text, 0, 0, w, h - 2) {
             if (!screen.openedEvents.add(entry.sequence)) screen.openedEvents.remove(entry.sequence)
             screen.refresh()
         }
         return Block(entry.sequence, h, listOf(action)) { g, x, y, mx, my, now ->
-            mainLine(main, action, g, x, y, mx, my, now, expanded, ink)
+            main.hover(action, g, x, y, mx, my, now, ink, expanded, drawLabel = false, flatChrome = true)
             val speed = if (screen.reducedMotion() || entry.sequence < screen.animationFloor) 1f
                 else ((now - screen.animationStart) / 370f).coerceIn(.12f, 1f)
+            val top = y + if (main.isActionPressed(action)) 1 else 0
+            val mid = top + labelTop + lineHeight(scale) / 2
+            g.fill(x + 7, y, x + 8, y + h, D.LINE)
             val art = StellarEngineeringArt.vector(g)
-            art.line(x + 4f, y.toFloat(), x + 4f, y + h.toFloat(), D.LINE)
-            art.diamond(x + 4f, y + 12f, if (entry.kind.priority) 3f else 2f, D.alpha(ink, speed))
-            val available = w - 28
-            locationLines.forEachIndexed { i, line ->
-                g.drawString(font, line, x + 21, y + 5 + i * D.LEADING, D.GOLD, false)
-            }
-            val tickWidth = minOf(font.width(tick) + 3, available / 2)
-            val top = y + locationHeight
-            D.label(g, font, kind, x + 21, top + 5, available - tickWidth, D.alpha(ink, speed))
-            D.label(g, font, tick, x + w - tickWidth - 5, top + 5, tickWidth, D.MUTED)
-            if (!expanded) D.label(g, font, entry.payload, x + 21, top + 18, available, D.TEXT)
-            else for ((i, line) in lines.withIndex()) g.drawString(font, line, x + 21, top + 18 + i * D.LEADING, D.TEXT, false)
+            art.diamond(x + 7.5f, mid.toFloat(), if (entry.kind.priority) 3.5f else 2.5f, D.alpha(ink, speed))
+            val ax = x + w - 11f
+            val dy = if (expanded) 2f else -2f
+            art.line(ax - 3, mid + dy, ax, mid - dy, D.MUTED)
+            art.line(ax, mid - dy, ax + 3, mid + dy, D.MUTED)
+            val left = x + 17
+            drawLines(g, locationLines, left, top + 5, line, D.GOLD, caption)
+            D.label(g, font, label, left, top + labelTop, D.alpha(ink, speed), scale)
+            D.label(g, font, tickLabel, if (stacked) left else left + available - tickWidth, top + tickTop, D.MUTED, caption)
+            if (summary != null) D.label(g, font, summary, left, top + contentTop, D.TEXT, scale)
+            else drawLines(g, lines, left, top + contentTop, step, D.TEXT, scale)
         }
     }
 
@@ -699,13 +828,15 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
                 if (permitted) Component.translatable("$key.body") else gate,
                 Component.translatable(chapter.textKey),
                 if (permitted) ArchiveFacets.text("readable") else ArchiveFacets.text("locked"),
-                if (permitted) ({
-                    previewedCivilization = entry.key
-                    screen.openChapter(chapter, entry.key, true)
-                }) else null, if (permitted) D.VIOLET else D.GOLD
+                if (permitted) ({ screen.openChapter(chapter, entry.key, true) }) else null,
+                if (permitted) D.VIOLET else D.GOLD
             )
         }
-        addAll(filterRows(index, model, civilizationFilters) { civilizationFilters = it; previewedCivilization = null; screen.refresh() })
+        addAll(filterRows(index, model, civilizationFilters) {
+            civilizationFilters = it
+            screen.chapterAnchor = null
+            screen.refresh()
+        })
         val matches = model.search.results(civilizationFilters).groupBy({ it.first }, { it.second })
         if (matches.isEmpty()) add(paragraph("no-chapters", D.ui("no_results"), index.contentWidth))
         for (candidate in screen.chapters) {
@@ -716,7 +847,7 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
             })
             if (selected) for (entry in visible) {
                 val title = if (screen.telemetry.admits(entry)) Component.translatable(candidate.entryKey(entry)) else D.code(entry.code)
-                add(control(index, entry.key, title) { screen.openChapter(candidate, entry.key, true) })
+                add(control(index, entry.key, title, inset = 16) { screen.openChapter(candidate, entry.key, true) })
             }
         }
     }
@@ -727,15 +858,18 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
     } }
 
     private fun civilization(): List<Block> = buildList {
-        val c = screen.chapter ?: return@buildList
         val w = main.contentWidth
+        val c = screen.chapter ?: run {
+            add(paragraph("no-civilization-entries", D.ui("no_results"), w))
+            return@buildList
+        }
         val theme = when (c.resource.path.substringAfterLast('/')) {
             "02_eras.json", "08_frontier.json" -> D.VIOLET
             "06_protocols.json", "07_engineering.json" -> D.GOLD
             "03_history.json", "05_organizations.json" -> D.CYAN
             else -> 0xff9bb7fe.toInt()
         }
-        add(heading("chapter", Component.translatable(c.textKey), D.ui("reading_progress"), w, theme) { g, x, y ->
+        add(heading("chapter", Component.translatable(c.textKey), D.ui("reading_progress"), w, theme, display = true) { g, x, y ->
             g.fill(x, y, x + w, y + 2, D.LINE)
             g.fill(x, y, x + (w * main.progress).toInt(), y + 2, theme)
         })
@@ -758,7 +892,7 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
         val entries = if (civilizationFilters.isEmpty()) c.entries else {
             val matching = FacetedSearch(civilizationEntries()).results(civilizationFilters)
                 .filter { it.first == c }.mapTo(hashSetOf()) { it.second.key }
-            c.entries.filter { it.key in matching || it.key == previewedCivilization }
+            c.entries.filter { it.key in matching || it.key == screen.chapterAnchor }
         }
         if (entries.isEmpty()) add(paragraph("no-civilization-entries", D.ui("no_results"), w))
         val readable = entries.filter(screen.telemetry::admits)
@@ -774,8 +908,10 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
                 "entities" -> readable.map { it.key }
                 else -> readable.take(8).map { it.key }
             }
-            add(heading("diagram-heading", D.ui("diagram.$visual"), null, w, theme))
-            if (targets.isNotEmpty()) addAll(civilizationDiagram(c, targets, visual, theme))
+            if (targets.isNotEmpty()) {
+                if (targets.size > 1) add(heading("diagram-heading", D.ui("diagram.$visual"), null, w, theme))
+                addAll(civilizationDiagram(c, targets, visual, theme))
+            }
         }
         for (entry in entries) {
             val permitted = screen.telemetry.admits(entry)
@@ -828,137 +964,193 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
 
     private fun civilizationDiagram(c: CivilizationArchives.Chapter, keys: List<String>, kind: String, ink: Int): List<Block> {
         val w = main.contentWidth
-        val columns = (w / 86).coerceIn(1, 4)
         val nodes = keys.mapNotNull { key -> c.entries.firstOrNull { it.key == key && screen.telemetry.admits(it) } }
         if (nodes.isEmpty()) return emptyList()
-        val cell = w / columns
-        val rowHeight = 41
-        val actions = nodes.mapIndexed { i, node ->
-            Action("diagram-" + node.key, Component.translatable(c.entryKey(node)), i % columns * cell + 5,
-                i / columns * rowHeight + 7, cell - 10, 28) { main.jumpTo(node.key) }
+        if (nodes.size == 1) {
+            val node = nodes.single()
+            return listOf(control(main, "diagram-" + node.key, D.ui("diagram.$kind")) { main.jumpTo(node.key) })
         }
-        val h = ((nodes.size + columns - 1) / columns) * rowHeight + 3
-        return listOf(Block("diagram", h + 8, actions) { g, x, y, mx, my, now ->
-            D.box(g, x, y, w, h, D.WELL)
+        val labels = nodes.map { Component.translatable(c.entryKey(it)) }
+        val scale = main.textScale
+        val columns = (w / (120 * screen.interfaceScale)).toInt().coerceIn(1, minOf(nodes.size, 4))
+        val cell = w / columns
+        val lines = labels.map { centered(it, cell - 24, scale) }
+        val step = lineHeight(scale) + 3
+        val rowHeight = lines.maxOf { it.size } * step + 24
+        val linear = kind == "evolution" || kind == "process"
+        val actions = nodes.mapIndexed { i, node ->
+            val row = i / columns
+            val column = if (linear && row % 2 == 1) columns - 1 - i % columns else i % columns
+            Action("diagram-" + node.key, labels[i], column * cell + 7, row * rowHeight + 7, cell - 14, rowHeight - 14) {
+                main.jumpTo(node.key)
+            }
+        }
+        val height = ((nodes.size + columns - 1) / columns) * rowHeight
+        return listOf(Block("diagram", height + 8, actions) { g, x, y, mx, my, now ->
             val art = StellarEngineeringArt.vector(g)
             val alpha = if (screen.reducedMotion()) .37f else (.38 + .07 * sin(now % 8000L * Math.PI / 4000)).toFloat()
-            for (i in actions.indices.drop(1)) {
-                val a = actions[if (kind == "evolution" || kind == "process") i - 1 else (i - 1) / 2]
+            for (i in 1 until actions.size) {
+                val a = actions[if (linear) i - 1 else (i - 1) / 2]
                 val b = actions[i]
-                art.line(x + a.left + a.width / 2f, y + a.top + 14f, x + b.left + b.width / 2f,
-                    y + b.top + 14f, D.alpha(ink, alpha))
+                art.line(x + a.left + a.width / 2f, y + a.top + a.height / 2f,
+                    x + b.left + b.width / 2f, y + b.top + b.height / 2f, D.alpha(ink, alpha))
             }
-            for (action in actions) {
-                D.box(g, x + action.left, y + action.top, action.width, action.height, D.HEADER)
-                main.hover(action, g, x, y, mx, my, now, ink)
+            for ((i, action) in actions.withIndex()) {
+                val left = x + action.left
+                val top = y + action.top
+                g.fill(left, top, left + action.width, top + action.height, D.HEADER)
+                main.hover(action, g, x, y, mx, my, now, ink, drawLabel = false, flatChrome = true)
+                val shift = if (main.isActionPressed(action)) 1 else 0
+                val textTop = top + (action.height - lines[i].size * step) / 2 + shift + 1
+                drawCentered(g, lines[i], left + action.width / 2, textTop, step, if (main.isActionFocused(action)) ink else D.TEXT, scale)
             }
         })
     }
 
     private fun sequence(id: String, keys: List<String>, ink: Int): Block {
         val w = main.contentWidth
-        val columns = minOf(keys.size, (w / 74).coerceAtLeast(1))
+        val columns = (w / (96 * screen.interfaceScale)).toInt().coerceIn(1, keys.size)
         val cell = w / columns
-        val lines = keys.map { font.split(D.ui("flow.$it"), (cell - 12).coerceAtLeast(1)) }
-        val stride = 30 + lines.maxOf { it.size } * 11
+        val scale = main.textScale
+        val lines = keys.map { centered(D.ui("flow.$it"), cell - 14, scale) }
+        val step = lineHeight(scale) + 3
+        val stride = 31 + lines.maxOf { it.size } * step
         val h = (keys.size + columns - 1) / columns * stride
         return Block(id, h + 9, emptyList()) { g, x, y, _, _, _ ->
-            D.box(g, x, y, w, h, D.WELL)
             val art = StellarEngineeringArt.vector(g)
+            val edge = D.alpha(ink, .5f)
             for (i in lines.indices) {
                 val px = x + i % columns * cell + cell / 2f
                 val py = y + i / columns * stride + 11f
-                if (i > 0) {
-                    val previous = i - 1
-                    val ox = x + previous % columns * cell + cell / 2f
-                    val oy = y + previous / columns * stride + 11f
-                    if (oy == py) art.line(ox, oy, px, py, D.alpha(ink, .5f))
-                    else {
-                        art.line(ox, oy, ox, oy + stride - 6, D.alpha(ink, .5f))
-                        art.line(ox, oy + stride - 6, px, py - 6, D.alpha(ink, .5f))
-                        art.line(px, py - 6, px, py, D.alpha(ink, .5f))
-                    }
+                if (i % columns > 0) art.line(px - cell, py, px, py, edge)
+                else if (i > 0) {
+                    val right = x + columns * cell - 2f
+                    art.line(right - cell / 2f + 2, py - stride, right, py - stride, edge)
+                    art.line(right, py - stride, right, py - 7, edge)
+                    art.line(right, py - 7, px, py - 7, edge)
+                    art.line(px, py - 7, px, py, edge)
                 }
                 art.diamond(px, py, if (i == 0 || i == lines.lastIndex) 3.75f else 2.65f, ink)
-                for ((index, line) in lines[i].withIndex()) {
-                    g.drawString(font, line, (px - font.width(line) / 2).toInt(),
-                        py.toInt() + 10 + index * 11, D.TEXT, false)
-                }
+            }
+            // Text changes the active buffer, so finish every connector before drawing any label.
+            for ((i, label) in lines.withIndex()) {
+                drawCentered(g, label, x + i % columns * cell + cell / 2, y + i / columns * stride + 21, step, D.TEXT, scale)
             }
         }
     }
 
     private fun links(pane: ArchivePane, values: List<Product>, id: String, relationship: Boolean = false): List<Block> {
         val w = pane.contentWidth
-        val columns = (w / 136).coerceIn(1, 5)
+        val columns = (w / (150 * screen.interfaceScale)).toInt().coerceIn(1, 5)
         val cell = w / columns
+        val scale = pane.textScale
+        val caption = scaleFor(D.CAPTION_SIZE)
+        val codeTop = lineHeight(scale) + 8
+        val height = codeTop + lineHeight(caption) + 6
+        val offset = if (relationship) 7 else 0
         return values.chunked(columns).mapIndexed { row, links ->
+            val names = links.map(::productName)
             val actions = links.mapIndexed { i, product ->
-                val label = productName(product).copy().append("  ·  ").append(product.model)
-                Action(product.model, label, i * cell + if (relationship) 2 else 0, if (relationship) 7 else 0, cell - 3, 30,
-                    { screen.openProduct(product) }).also { it.tooltip = true }
+                val label = names[i].copy().append("  ·  ").append(product.model)
+                Action(product.model, label, i * cell, offset, cell - 3, height) { screen.openProduct(product) }
+                    .also { it.tooltip = true }
             }
-            Block("$id-$row", if (relationship) 41 else 34, actions) { g, x, y, mx, my, now ->
+            val titles = names.map { D.fitLabel(font, it, cell - 15, scale) }
+            val codes = links.map { D.fitLabel(font, D.code(it.model), cell - 15, caption) }
+            Block("$id-$row", height + offset + 3, actions) { g, x, y, mx, my, now ->
                 if (relationship) {
-                    val art = StellarEngineeringArt.vector(g)
-                    for (action in actions) {
-                        val mid = x + action.left + action.width / 2f
-                        art.line(x + 4f, y + 3f, mid, y + 3f, D.LINE)
-                        art.line(mid, y + 3f, mid, y + 8f, D.CYAN)
-                    }
+                    val end = x + actions.last().left + 6
+                    g.fill(x, y + 2, end + 1, y + 3, D.LINE)
                 }
                 for ((i, action) in actions.withIndex()) {
-                    pane.hover(action, g, x, y, mx, my, now, drawLabel = false)
-                    val product = links[i]
+                    pane.hover(action, g, x, y, mx, my, now, drawLabel = false, flatChrome = true)
                     val left = x + action.left + 6
-                    val top = y + action.top
-                    D.label(g, font, productName(product), left, top + 5, action.width - 12)
-                    D.label(g, font, D.code(product.model), left, top + 17, action.width - 12, D.MUTED, .9f)
+                    val top = y + action.top + if (pane.isActionPressed(action)) 1 else 0
+                    if (relationship) g.fill(left, y + 2, left + 1, y + offset, D.CYAN)
+                    D.label(g, font, titles[i], left, top + 5, D.TEXT, scale)
+                    D.label(g, font, codes[i], left, top + codeTop, D.MUTED, caption)
                 }
             }
         }
     }
 
-    private fun control(pane: ArchivePane, id: Any, text: Component, selected: Boolean = false, action: () -> Unit): Block {
-        val item = Action(id, text, 0, 0, pane.contentWidth, D.CONTROL, action)
-        return Block(id, D.CONTROL + 3, listOf(item)) { g, x, y, mx, my, now ->
-            pane.hover(item, g, x, y, mx, my, now, selected = selected)
+    private fun control(pane: ArchivePane, id: Any, text: Component, selected: Boolean = false,
+                        inset: Int = 0, icon: String? = null, action: () -> Unit): Block {
+        val scale = pane.textScale
+        val height = maxOf(D.CONTROL, lineHeight(scale) + 11)
+        val iconSide = if (icon == null) 0 else lineHeight(scale) + 2
+        val labelX = 7 + inset + if (iconSide > 0) iconSide + 5 else 0
+        val link = pane === main && icon == null
+        val width = pane.contentWidth - labelX - if (link) 16 else 6
+        val fitted = D.fitLabel(font, text, width, scale)
+        val item = Action(id, text, 0, 0, pane.contentWidth, height, action).also {
+            it.tooltip = font.width(text) * scale > width
         }
+        val end = labelX + (font.width(fitted) * scale).roundToInt() + 6
+        return Block(id, height + 2, listOf(item)) { g, x, y, mx, my, now ->
+            val ink = screen.accent()
+            pane.hover(item, g, x, y, mx, my, now, ink, selected, drawLabel = false, flatChrome = true)
+            val shift = if (pane.isActionPressed(item)) 1 else 0
+            if (selected) g.fill(x, y + 3, x + 2, y + height - 3, ink)
+            if (inset > 0) g.fill(x + inset / 2, y, x + inset / 2 + 1, y + height + 2, D.LINE)
+            if (icon != null) StellarResearchVectors.icon(g, icon, x + 7.0, y + (height - iconSide) / 2.0 + shift, iconSide.toDouble())
+            val color = when {
+                selected || link || pane.isActionFocused(item) -> ink
+                inset > 0 -> D.BODY
+                else -> D.TEXT
+            }
+            D.label(g, font, fitted, x + labelX, y + (height - lineHeight(scale)) / 2 + shift, color, scale)
+            if (link) {
+                val ax = x + end.toFloat()
+                val ay = y + height / 2f + shift
+                val art = StellarEngineeringArt.vector(g)
+                art.line(ax, ay - 2, ax + 2, ay, ink)
+                art.line(ax + 2, ay, ax, ay + 2, ink)
+            }
+        }
+    }
+
+    private fun scaleFor(size: Float) = size * screen.interfaceScale / font.lineHeight
+    private fun lineHeight(scale: Float) = (font.lineHeight * scale).roundToInt()
+    private fun wrap(text: Component, w: Int, scale: Float) = font.split(text, (w / scale).toInt().coerceAtLeast(1))
+
+    private fun drawLines(g: GuiGraphics, lines: List<FormattedCharSequence>, x: Int, y: Int, step: Int, ink: Int, scale: Float) {
+        for ((i, line) in lines.withIndex()) D.label(g, font, line, x, y + i * step, ink, scale)
+    }
+
+    private fun centered(text: Component, width: Int, scale: Float) =
+        wrap(text, width, scale).map { it to (font.width(it) * scale / 2).roundToInt() }
+
+    private fun drawCentered(g: GuiGraphics, lines: List<Pair<FormattedCharSequence, Int>>, cx: Int, y: Int,
+                             step: Int, ink: Int, scale: Float) {
+        for ((i, line) in lines.withIndex()) D.label(g, font, line.first, cx - line.second, y + i * step, ink, scale)
     }
 
     private fun heading(id: Any, primary: Component, secondary: Component?, w: Int, ink: Int = D.CYAN,
-                        extra: ((GuiGraphics, Int, Int) -> Unit)? = null): Block {
-        val lines = font.split(primary, w)
-        val caption = secondary?.let { font.split(it, w) }.orEmpty()
-        val height = lines.size * 14 + caption.size * 11 + 11
-        return Block(id, height, emptyList()) { g, x, y, _, _, _ ->
-            var offset = y + 1
-            for (line in lines) {
-                g.drawString(font, line, x, offset, ink, false)
-                offset += 14
-            }
-            for (line in caption) {
-                g.drawString(font, line, x, offset, D.MUTED, false)
-                offset += 11
-            }
-            extra?.invoke(g, x, offset + 1)
+                        display: Boolean = false, extra: ((GuiGraphics, Int, Int) -> Unit)? = null): Block {
+        val scale = scaleFor(D.headingSize(if (display) 2 else 4))
+        val small = scaleFor(D.CAPTION_SIZE)
+        val lines = wrap(primary, w, scale)
+        val caption = secondary?.let { wrap(it, w, small) }.orEmpty()
+        val step = lineHeight(scale) + 4
+        val subStep = lineHeight(small) + 3
+        val top = if (display) 2 else 6
+        val subTop = top + lines.size * step
+        val bottom = subTop + caption.size * subStep
+        return Block(id, bottom + if (extra == null) 7 else 12, emptyList()) { g, x, y, _, _, _ ->
+            drawLines(g, lines, x, y + top, step, if (display) D.TEXT else ink, scale)
+            drawLines(g, caption, x, y + subTop, subStep, if (display) ink else D.MUTED, small)
+            extra?.invoke(g, x, y + bottom + 1)
         }
     }
 
     private fun paragraph(id: Any, text: Component, w: Int, ink: Int = D.BODY): Block {
-        val lines = font.split(text, w)
-        return Block(id, lines.size * D.LEADING + 7, emptyList()) { g, x, y, _, _, _ ->
-            for ((i, line) in lines.withIndex()) g.drawString(font, line, x, y + i * D.LEADING, ink, false)
+        val scale = scaleFor(if (ink == D.MUTED) D.NAV_SIZE else D.BODY_SIZE)
+        val step = lineHeight(scale) + D.TEXT_LEADING
+        val lines = wrap(text, w, scale)
+        return Block(id, lines.size * step + 8, emptyList()) { g, x, y, _, _, _ ->
+            drawLines(g, lines, x, y + 2, step, ink, scale)
         }
-    }
-
-    private fun mainLine(pane: ArchivePane, action: Action, g: GuiGraphics, x: Int, y: Int, mx: Int, my: Int,
-                         now: Long, selected: Boolean, ink: Int) {
-        pane.hover(action, g, x, y, mx, my, now, ink, selected, false)
-        D.box(g, x + action.left, y + action.top, action.width, action.height,
-            D.alpha(ink, .055f + action.focus.value() * .1f + (if (selected) .11f else 0f)
-                + (if (pane.isActionPressed(action)) .12f else 0f)),
-            if (pane.isActionFocused(action)) ink else 0)
     }
 
     private fun Brand.inkArgb(): Int = 0xff000000.toInt() or highlight

@@ -3,7 +3,7 @@ package com.dishanhai.uge
 /** Stable destinations shared by archive entry points and their navigation history. */
 internal sealed interface NexusRoute {
     data object Home : NexusRoute
-    data class Archive(val destination: GuideDestination) : NexusRoute
+    data class Archive(val destination: GuideDestination, val projection: Boolean = false) : NexusRoute
     data class Organization(val id: String) : NexusRoute
     data class Product(val item: GuideId?) : NexusRoute
     data class Records(val sequence: Long?) : NexusRoute

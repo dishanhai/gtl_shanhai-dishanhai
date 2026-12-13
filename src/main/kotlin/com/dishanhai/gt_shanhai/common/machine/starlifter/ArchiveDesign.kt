@@ -34,6 +34,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
+import net.minecraft.util.FormattedCharSequence
 import net.minecraft.util.Mth
 import org.lwjgl.glfw.GLFW
 import java.util.Locale
@@ -125,27 +126,34 @@ internal object ArchiveDesign {
             if (icon != null || font.width(label) > w - 14) it.tooltip = Tooltip.create(label)
         }
 
+    fun fitLabel(font: Font, text: Component, width: Int, scale: Float = 1f): FormattedCharSequence {
+        if (width <= 0) return FormattedCharSequence.EMPTY
+        val available = (width / scale).toInt()
+        if (font.width(text) <= available) return text.visualOrderText
+        val ellipsis = font.width("…")
+        if (available < ellipsis) return FormattedCharSequence.EMPTY
+        return net.minecraft.locale.Language.getInstance().getVisualOrder(net.minecraft.network.chat.FormattedText.composite(
+            font.substrByWidth(text, available - ellipsis), net.minecraft.network.chat.FormattedText.of("…")))
+    }
+
     fun label(g: GuiGraphics, font: Font, text: Component, x: Int, y: Int, width: Int, color: Int = TEXT, scale: Float = 1f) {
         if (width <= 0 || color ushr 24 < 4) return
-        val available = (width / scale).toInt()
-        val value = if (font.width(text) <= available) text.visualOrderText
-            else {
-                val ellipsis = font.width("…")
-                if (available < ellipsis) return
-                net.minecraft.locale.Language.getInstance().getVisualOrder(net.minecraft.network.chat.FormattedText.composite(
-                    font.substrByWidth(text, available - ellipsis), net.minecraft.network.chat.FormattedText.of("…")))
-            }
-        if (scale == 1f) g.drawString(font, value, x, y, color, false)
+        label(g, font, fitLabel(font, text, width, scale), x, y, color, scale)
+    }
+
+    fun label(g: GuiGraphics, font: Font, text: FormattedCharSequence, x: Int, y: Int, color: Int, scale: Float = 1f) {
+        if (text === FormattedCharSequence.EMPTY || color ushr 24 < 4) return
+        if (scale == 1f) g.drawString(font, text, x, y, color, false)
         else {
             g.pose().pushPose()
             g.pose().translate(x.toFloat(), y.toFloat(), 0f)
             g.pose().scale(scale, scale, 1f)
-            g.drawString(font, value, 0, 0, color, false)
+            g.drawString(font, text, 0, 0, color, false)
             g.pose().popPose()
         }
     }
 
-    fun control(g: GuiGraphics, font: Font, text: Component, x: Int, y: Int, w: Int, h: Int,
+    fun control(g: GuiGraphics, font: Font, text: Component?, x: Int, y: Int, w: Int, h: Int,
                 accent: Int, selected: Boolean, focused: Boolean, hover: Float, pressed: Boolean, enabled: Boolean,
                 flat: Boolean = false, scale: Float = 1f, primary: Boolean = false) {
         val fill = when {
@@ -156,21 +164,22 @@ internal object ArchiveDesign {
             flat -> alpha(accent, .10f * hover)
             else -> alpha(accent, .04f + .11f * hover)
         }
-        val shape = StellarSceneGlass.Geometry(x, y, w, h, CONTROL_RADIUS)
-        if (flat) box(g, x, y, w, h, fill, radius = shape.radius())
-        else {
+        if (flat) {
+            if (fill ushr 24 != 0) box(g, x, y, w, h, fill, radius = CONTROL_RADIUS)
+        } else {
             val edge = when {
                 !enabled -> alpha(LINE, .65f)
                 primary || selected -> alpha(accent, .65f + .30f * hover)
                 else -> LINE
             }
-            box(g, x, y, w, h, fill, edge, shape.radius())
+            box(g, x, y, w, h, fill, edge, CONTROL_RADIUS)
             if (hover > .02f && enabled && w > 12)
                 g.fill(x + 5, y, x + 5 + ((w - 10) * .3f * hover).roundToInt(), y + 1, alpha(accent, hover))
         }
-        if (focused) shape.outline(g, .5f, .85f, TEXT)
+        if (focused) StellarSceneGlass.Geometry(x, y, w, h, CONTROL_RADIUS).outline(g, .5f, .85f, TEXT)
+        if (text == null) return
         val color = if (!enabled) MUTED else if (selected) accent else TEXT
-        val inset = if (w <= 26) ((w - (font.width(text) * scale).roundToInt()) / 2).coerceAtLeast(1) else 7
+        val inset = if (w <= 34) ((w - (font.width(text) * scale).roundToInt()) / 2).coerceAtLeast(1) else 7
         label(g, font, text, x + inset + if (pressed) 1 else 0, y + ((h - 8 * scale) / 2).roundToInt(), w - 2 * inset, color, scale)
     }
 
@@ -191,6 +200,7 @@ internal class ArchiveButton(
     var textScale = 1f
     var icon: String? = null
     var leadingIcon: String? = null
+    var dropdown = false
     var visibleText: Component? = null
     var surface: Surface? = null
     var cornerRadius = ArchiveDesign.CONTROL_RADIUS
@@ -211,7 +221,7 @@ internal class ArchiveButton(
         val hovered = isMouseOver(mx.toDouble(), my.toDouble())
         val target = if ((hovered || focused) && active) 1f else 0f
         val now = ArchiveDesign.now()
-        if (reduceMotion() || ArchiveDesign.motionOff() || UiPreferences.configured().reducedMotion()) hover.snap(target)
+        if (reduceMotion() || ArchiveDesign.reduced()) hover.snap(target)
         else {
             if (hover.target() != target) hover.setTarget(target, now)
             hover.update(now)
@@ -222,16 +232,27 @@ internal class ArchiveButton(
         val ink = accent()
         val leading = leadingIcon?.takeIf { width >= 45 && StellarResearchVectors.hasIcon(it) }
         val label = visibleText ?: message
-        val caption = if (glyph == null && leading == null) label else Component.empty()
+        val caption = if (glyph == null && leading == null && !dropdown) label else null
         val customSurface = surface
         if (customSurface == null) ArchiveDesign.control(g, font, caption, x, y, width, height, ink, selected(), focused,
             hover.value(), down, active, flat && !primary, textScale, primary)
         else {
             customSurface.draw(g, x, y, width, height, selected(), focused, hover.value(), down, active, primary)
-            ArchiveDesign.label(g, font, caption, x + 6, y + ((height - 8 * textScale) / 2).roundToInt() + if (down) 1 else 0,
+            if (caption != null) ArchiveDesign.label(g, font, caption, x + 6, y + ((height - 8 * textScale) / 2).roundToInt() + if (down) 1 else 0,
                 width - 12, if (!active) ArchiveDesign.MUTED else if (selected()) ink else ArchiveDesign.TEXT, textScale)
         }
-        if (leading != null) {
+        if (dropdown) {
+            val inkColor = if (active) ink else ArchiveDesign.MUTED
+            val nudge = if (down) 1 else 0
+            ArchiveDesign.label(g, font, label, x + 6 + nudge, y + ((height - 8 * textScale) / 2).roundToInt(),
+                width - 22, inkColor, textScale)
+            val center = x + width - 10 + nudge
+            val mid = y + height / 2 - 1 + nudge
+            for (row in 0..2) {
+                g.fill(center - 3 + row, mid + row, center - 1 + row, mid + row + 1, inkColor)
+                g.fill(center + 2 - row, mid + row, center + 4 - row, mid + row + 1, inkColor)
+            }
+        } else if (leading != null) {
             val nudge = if (down) 1 else 0
             val opacity = if (selected()) 255 else (175 + 80 * hover.value()).toInt()
             val size = 13.0 + hover.value()
@@ -274,8 +295,11 @@ internal class ArchiveButton(
         }
     }
 
-    override fun isMouseOver(mx: Double, my: Double): Boolean =
-        active && visible && (hitRegion?.invoke(mx, my) ?: StellarSceneGlass.Geometry(x, y, width, height, cornerRadius).contains(mx, my))
+    override fun isMouseOver(mx: Double, my: Double): Boolean {
+        if (!active || !visible) return false
+        hitRegion?.let { return it(mx, my) }
+        return super.isMouseOver(mx, my) && StellarSceneGlass.Geometry(x, y, width, height, cornerRadius).contains(mx, my)
+    }
 
     override fun mouseClicked(mx: Double, my: Double, button: Int): Boolean {
         if (button != 0 || !active || !visible || !isMouseOver(mx, my)) return false
@@ -308,7 +332,7 @@ internal class ArchiveButton(
     }
 }
 
-internal class ArchivePane(private val font: Font, private val label: Component, private val accent: () -> Int,
+internal class ArchivePane(private val font: Font, label: Component, private val accent: () -> Int,
                            private val flat: Boolean = false) :
     AbstractWidget(0, 0, 0, 0, label) {
     var backdrop: StellarSceneGlass? = null
@@ -508,6 +532,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
 
     fun isPast(id: Any): Boolean {
         val top = anchorPositions[id] ?: return false
+        if (scroll.maxOffset() > 0 && offset >= scroll.maxOffset() - .5) return true
         val reserved = stickyBlock?.takeIf { top > it.top }?.height ?: 0
         return top <= offset + maxOf(ArchiveDesign.GUTTER, reserved) + 4
     }
@@ -529,22 +554,24 @@ internal class ArchivePane(private val font: Font, private val label: Component,
     }
 
     data class ReadingPosition(val pixels: Double, val block: String? = null, val textHash: Int? = null,
-                               val character: Int = 0, val displacement: Double = 0.0)
+                               val character: Int = 0, val displacement: Double = 0.0, val progress: Float? = null)
 
     fun readingPosition(): ReadingPosition {
-        val block = blocks.getOrNull(first(offset.toInt())) ?: return ReadingPosition(offset)
-        val id = block.id as? String ?: return ReadingPosition(offset)
+        val block = blocks.getOrNull(first(offset.toInt())) ?: return ReadingPosition(offset, progress = progress)
+        val id = block.id as? String ?: return ReadingPosition(offset, progress = progress)
         val displacement = offset - block.top
-        val area = block.text.firstOrNull() ?: return ReadingPosition(offset, id, displacement = displacement)
+        val area = block.text.firstOrNull() ?: return ReadingPosition(offset, id, displacement = displacement, progress = progress)
         val fragment = area.content.layout().lines().asSequence().flatMap { it.fragments().asSequence() }
             .firstOrNull { area.top + (it.bounds().y() + it.bounds().height()) * area.scale > displacement }
-            ?: return ReadingPosition(offset, id, displacement = displacement)
+            ?: return ReadingPosition(offset, id, displacement = displacement, progress = progress)
         val position = RichTextSelection.Position(fragment.node().id(), fragment.textOffset())
         return ReadingPosition(offset, id, area.content.text().hashCode(), area.content.offsetOf(position),
-            displacement - area.top - fragment.bounds().y() * area.scale)
+            displacement - area.top - fragment.bounds().y() * area.scale, progress)
     }
 
     fun restoreReading(position: ReadingPosition) {
+        // A short page also reports 100%. Only pin the end if the reader actually scrolled.
+        if (position.pixels > 0.0 && position.progress == 1f) return jump(scroll.maxOffset())
         val candidate = position.block?.let { id -> blocks.firstOrNull { it.id == id } }
         if (position.textHash == null) {
             jump(if (candidate == null) position.pixels else candidate.top + position.displacement)
@@ -554,7 +581,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
         val block = candidate?.takeIf(::matches) ?: blocks.singleOrNull(::matches)
         val area = block?.text?.firstOrNull()
         val caret = area?.content?.positionAt(position.character)
-        val fragment = if (caret == null || area == null) null else area.content.layout().lines().asSequence()
+        val fragment = if (caret == null) null else area.content.layout().lines().asSequence()
             .flatMap { it.fragments().asSequence() }.firstOrNull {
                 it.node().id() == caret.node() && caret.offset() in it.textOffset() until (it.textOffset() + it.text().length)
             }
@@ -579,7 +606,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
         val pressed = pressedAction === action && hovered
         val customSurface = actionSurface
         if (customSurface == null) {
-            ArchiveDesign.control(g, font, if (drawLabel) action.label else Component.empty(), left, top,
+            ArchiveDesign.control(g, font, if (drawLabel) action.label else null, left, top,
                 action.width, action.height, ink, selected, focused, action.focus.value(), pressed,
                 enabled, flatChrome, textScale)
         } else {
@@ -699,16 +726,21 @@ internal class ArchivePane(private val font: Font, private val label: Component,
     override fun renderWidget(g: GuiGraphics, mx: Int, my: Int, partial: Float) {
         val now = ArchiveDesign.now()
         advancePanel(now)
-        if (!panelOpening && !panelAnimating) return
-        if (panelClip > 0) {
-            if (panelClip >= width) return
-            g.enableScissor(panelLeft(), y, panelRight(), y + height)
-            try {
-                renderPane(g, mx, my, now)
-            } finally {
-                g.disableScissor()
-            }
-        } else renderPane(g, mx, my, now)
+        if (!panelOpening && !panelAnimating || panelClip >= width) return
+        // Submit preceding icons before installing a narrower scissor. Raised text and items in the
+        // document must not write through the inspector when it floats over the reading column.
+        if (material != null) g.flush()
+        if (overlay) {
+            g.pose().pushPose()
+            g.pose().translate(0f, 0f, 170f)
+        }
+        if (panelClip > 0) g.enableScissor(panelLeft(), y, panelRight(), y + height)
+        try {
+            renderPane(g, mx, my, now)
+        } finally {
+            if (panelClip > 0) g.disableScissor()
+            if (overlay) g.pose().popPose()
+        }
     }
 
     private fun renderPane(g: GuiGraphics, mx: Int, my: Int, now: Long) {
@@ -726,11 +758,13 @@ internal class ArchivePane(private val font: Font, private val label: Component,
         val glass = backdrop
         val customSurface = surface
         val themedSurface = material
-        if (customSurface != null) {
+        if (overlay && themedSurface != null) {
+            g.fill(x, y, x + width, y + height, ArchiveDesign.HEADER or 0xff000000.toInt())
+            g.fill(x, y, x + 1, y + height, ArchiveDesign.DIVIDER)
+        } else if (customSurface != null) {
             customSurface(g, x, y, width, height)
         } else if (themedSurface != null) {
-            val activeMaterial = if (overlay) NexusArchiveTheme.Material.FLOATING_GLASS else themedSurface
-            NexusArchiveTheme.surface(g, x, y, width, height, activeMaterial, glass)
+            NexusArchiveTheme.surface(g, x, y, width, height, themedSurface, glass)
         } else if (glass != null) {
             glass.panel(g, x, y, width, height, StellarSceneGlass.Material.DENSE, 0f)
         } else if (flat) {
@@ -817,14 +851,9 @@ internal class ArchivePane(private val font: Font, private val label: Component,
         }
     }
 
-    fun focusedBounds(): Bounds? {
-        val action = focusedAction ?: return null
-        val block = blocks.firstOrNull { action in it.actions } ?: return null
-        val top = (offset - pageOffset).roundToInt()
-        val actionY = y + action.top + if (pinned(top) === block) 0 else block.top - top + block.visualOffset
-        return Bounds(contentLeft + block.left + action.left, actionY.coerceIn(y, y + height - 1),
-            action.width, action.height)
-    }
+    private fun visibleFocus() = focusedAction?.takeIf { focusedBounds() != null }
+
+    fun focusedBounds() = focusedAction?.let { focus -> actionBounds { it === focus } }
 
     fun actionBounds(matches: (Action) -> Boolean): ResearchArea? {
         if (!visible || width <= 0 || height <= 0 || panelRight() <= panelLeft()) return null
@@ -1017,7 +1046,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
     override fun keyPressed(key: Int, scan: Int, modifiers: Int): Boolean {
         if (!isFocused) return false
         if (key == GLFW.GLFW_KEY_MENU || key == GLFW.GLFW_KEY_F10 && Screen.hasShiftDown()) {
-            focusedAction?.context?.let { it(); return true }
+            visibleFocus()?.context?.let { it(); return true }
         }
         if (key == GLFW.GLFW_KEY_ESCAPE && cancelDrag()) return true
         if (Screen.isSelectAll(key)) {
@@ -1073,10 +1102,15 @@ internal class ArchivePane(private val font: Font, private val label: Component,
             }
         }
         when (key) {
-            GLFW.GLFW_KEY_PAGE_UP -> scrollBy(-height.toDouble())
-            GLFW.GLFW_KEY_PAGE_DOWN -> scrollBy(height.toDouble())
-            GLFW.GLFW_KEY_HOME -> { jump(0.0); onScroll?.invoke() }
-            GLFW.GLFW_KEY_END -> { jump(scroll.maxOffset()); onScroll?.invoke() }
+            GLFW.GLFW_KEY_PAGE_UP, GLFW.GLFW_KEY_PAGE_DOWN -> {
+                val step = ArchiveLayout.pageStep(height, stickyBlock?.height ?: 0)
+                scrollBy(if (key == GLFW.GLFW_KEY_PAGE_UP) -step.toDouble() else step.toDouble())
+            }
+            GLFW.GLFW_KEY_HOME, GLFW.GLFW_KEY_END -> {
+                jump(if (key == GLFW.GLFW_KEY_HOME) 0.0 else scroll.maxOffset())
+                focusedAction = visibleFocus()
+                onScroll?.invoke()
+            }
             GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_DOWN, GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT -> {
                 val direction = if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_LEFT) -1 else 1
                 val actions = keyboardActions
@@ -1090,8 +1124,9 @@ internal class ArchivePane(private val font: Font, private val label: Component,
                     focusedAction = action
                     val pinned = pinned(offset.roundToInt())
                     if (block === pinned) return true
-                    val top = block.top + action.top - maxOf(5, pinned?.height ?: 0).toDouble()
-                    val bottom = top + action.height + 10
+                    val row = block.top + action.top
+                    val top = row - maxOf(5, stickyBlock?.takeIf { block.top > it.top }?.height ?: 0).toDouble()
+                    val bottom = row + action.height + 5.0
                     when {
                         top < offset -> jump(top)
                         bottom > offset + height -> jump(bottom - height)
@@ -1099,7 +1134,7 @@ internal class ArchivePane(private val font: Font, private val label: Component,
                     onScroll?.invoke()
                 }
             }
-            in ArchiveButton.ACTIVATE -> focusedAction?.takeIf(Action::isAvailable)?.run?.invoke() ?: return false
+            in ArchiveButton.ACTIVATE -> visibleFocus()?.run?.invoke() ?: return false
             else -> return false
         }
         return true
@@ -1123,6 +1158,6 @@ internal class ArchivePane(private val font: Font, private val label: Component,
     }
 
     override fun updateWidgetNarration(output: NarrationElementOutput) {
-        output.add(NarratedElementType.TITLE, focusedAction?.label ?: label)
+        output.add(NarratedElementType.TITLE, visibleFocus()?.label ?: message)
     }
 }

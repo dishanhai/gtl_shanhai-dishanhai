@@ -1,12 +1,10 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter
 
-import com.dishanhai.gt_shanhai.client.branding.BrandClient
 import com.dishanhai.gt_shanhai.client.renderer.preview.AstralScene
 import com.dishanhai.gt_shanhai.client.renderer.preview.ObservatorySky
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarBackgroundRenderer
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterTerminalPreview
-import com.dishanhai.gt_shanhai.common.branding.BrandRegistry
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.ArchiveQuality
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StellarSceneOption
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
@@ -32,8 +30,6 @@ internal class ArchiveBackground : AutoCloseable {
     private var sampledReadable: StellarBackgroundRenderer.Readable? = null
     private var engineeringVisible = false
     private var linkedStudyVisible = false
-    private var markPending = false
-    private var markRetryUntil = 0L
     private var lastDraw = 0L
     private var seconds = 0f
     private var viewX = 0f
@@ -87,7 +83,6 @@ internal class ArchiveBackground : AutoCloseable {
             sampledLiveState = liveState
             sampledHeading = activeHeading
             sampledReadable = engineeringReadable
-            markRetryUntil = now + 1500L
         }
         if (glassReady && !newGlass) glass.close()
         glassReady = newGlass
@@ -102,13 +97,12 @@ internal class ArchiveBackground : AutoCloseable {
                 engineeringSky.draw(g, 0, 0, w, h, mx, my, page, state, tick, heading, 1f, 1f, !moving,
                     quiet, StellarBackgroundRenderer.ALL, quality.ordinal + 1, readable)
             } else {
-                val darken = if (exploring) .05f else .38f
+                val darken = if (exploring) .03f else .22f
                 ObservatorySky.drawAstral(g, 0, 0, w, h, scene, quality.ordinal, seconds, viewX, viewY, darken)
                 if (linkedStudy) StarLifterTerminalPreview.drawStudyBackdrop(g, w, h, state, heading, tick, !moving)
             }
-            val shade = (if (exploring) .15f else .48f) + quiet * .27f
+            val shade = (if (exploring) .12f else .30f) + quiet * .22f
             g.fill(0, 0, w, h, ArchiveDesign.alpha(NexusArchiveTheme.BACKGROUND, shade))
-            drawPlaque(g, w, h, exploring)
         }
         if (glassReady) {
             val budget = when (quality) {
@@ -116,7 +110,7 @@ internal class ArchiveBackground : AutoCloseable {
                 ArchiveQuality.MAX -> 2_073_600
                 else -> 1_296_000
             }
-            val rate = if (moving) quality.rate else if (markPending && now < markRetryUntil) 12 else -1
+            val rate = if (moving) quality.rate else -1
             glass.appearance(mx / w.toFloat(), my / h.toFloat(), false, contrast, now)
             glass.drawScene(g, w, h, budget, blur, StellarSceneOption.DENSITY.current(), false,
                 state.spectrum(), state.engineeringTier(), now, rate, refresh, drawSky)
@@ -137,19 +131,6 @@ internal class ArchiveBackground : AutoCloseable {
         viewX += (x - viewX) * blend
         viewY += (y - viewY) * blend
         seconds += elapsed / 1000f
-    }
-
-    private fun drawPlaque(g: GuiGraphics, w: Int, h: Int, exploring: Boolean) {
-        val span = minOf(w, h)
-        val side = (span * .10f).toInt().coerceIn(16, 52).coerceAtMost(span)
-        val top = (h * .76f).toInt().coerceAtMost(h - side)
-        val width = (side * 1.6f).toInt().coerceAtMost(w)
-        val x = ((w * .78f).toInt() - width / 2).coerceIn(0, w - width)
-        val left = x + (width - side) / 2
-        NexusArchiveTheme.surface(g, x, top, width, side, NexusArchiveTheme.Material.ARCHIVE_ALLOY)
-        markPending = !BrandClient.drawSignature(g, BrandRegistry.GROUP, BrandRegistry.Asset.MONOCHROME,
-            left.toFloat(), top + side * .1f, side.toFloat(), side * .8f, BrandClient.Tone.MONO_LIGHT,
-            if (exploring) .63f else .34f)
     }
 
     override fun close() {

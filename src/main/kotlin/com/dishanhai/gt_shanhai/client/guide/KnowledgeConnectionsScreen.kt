@@ -5,6 +5,7 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.ArchiveDesign as D
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig
 import com.dishanhai.sh_better_ui.client.api.ShBetterUiApi.motion
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import net.minecraftforge.client.ForgeHooksClient
@@ -13,7 +14,7 @@ import org.lwjgl.glfw.GLFW
 internal class KnowledgeConnectionsScreen(private val entries: List<Entry>, heading: Component = text("title"),
                                           private val menu: MenuAnchor? = null) : Screen(heading) {
     data class Entry(val title: String, val rows: List<Pair<Component, () -> Unit>>)
-    data class MenuAnchor(val x: Int, val top: Int, val bottom: Int)
+    data class MenuAnchor(val x: Int, val top: Int, val bottom: Int, val selected: Int? = null)
     private var entry = 0
     private var page = 0
     private var pageSize = 1
@@ -55,23 +56,30 @@ internal class KnowledgeConnectionsScreen(private val entries: List<Entry>, head
     private fun initMenu(current: Entry, anchor: MenuAnchor) {
         choices.clear()
         menuRows.clear()
-        pageSize = ((height - 40) / 21).coerceIn(1, 6)
+        val step = if (height < 200) 18 else 22
+        val space = height - 12 - 23
+        val capacity = (space / step).coerceIn(1, 10)
+        pageSize = if (current.rows.size > capacity) ((space - 22) / step).coerceIn(1, 10) else capacity
         page = page.coerceAtMost((current.rows.size - 1).coerceAtLeast(0) / pageSize)
         val visible = current.rows.drop(page * pageSize).take(pageSize)
         val paginated = current.rows.size > pageSize
         val measured = maxOf(font.width(title), current.rows.maxOfOrNull { font.width(it.first) } ?: 0)
         menuWidth = (measured + 24).coerceIn(86, maxOf(86, minOf(width - 12, 260)))
-        menuHeight = 22 + visible.size * 21 + if (paginated) 22 else 3
+        menuHeight = 23 + visible.size * step + if (paginated) 22 else 0
         menuLeft = anchor.x.coerceIn(6, (width - menuWidth - 6).coerceAtLeast(6))
         menuTop = (if (anchor.bottom + menuHeight + 6 <= height) anchor.bottom else anchor.top - menuHeight)
             .coerceIn(6, (height - menuHeight - 6).coerceAtLeast(6))
         for ((i, choice) in visible.withIndex()) {
             val (label, run) = choice
-            val row = 19 + i * 21
-            val widget = button(menuLeft + 4, menuTop + row, menuWidth - 8, 20, label) {
+            val row = 19 + i * step
+            val selected = anchor.selected == page * pageSize + i
+            val widget = addRenderableWidget(ArchiveButton(font, menuLeft + 4, menuTop + row, menuWidth - 8,
+                step - 1, label, { D.CYAN }, { selected }) {
                 ForgeHooksClient.popGuiLayer(minecraft)
                 run()
-            }
+            })
+            widget.flat = true
+            if (font.width(label) > menuWidth - 22) widget.tooltip = Tooltip.create(label)
             choices += widget
             menuRows[widget] = row
         }
@@ -88,7 +96,7 @@ internal class KnowledgeConnectionsScreen(private val entries: List<Entry>, head
                 menuRows[widget] = row
             }
         }
-        choices.firstOrNull()?.let(::setFocused)
+        (anchor.selected?.let { choices.getOrNull(it - page * pageSize) } ?: choices.firstOrNull())?.let(::setFocused)
         advanceMenu()
     }
 
@@ -149,13 +157,26 @@ internal class KnowledgeConnectionsScreen(private val entries: List<Entry>, head
 
     override fun keyPressed(key: Int, scanCode: Int, modifiers: Int): Boolean {
         if (closing) return true
-        if (menu != null && choices.isNotEmpty() && (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN)) {
-            val current = choices.indexOf(focused)
-            val next = (current + if (key == GLFW.GLFW_KEY_UP) -1 else 1).mod(choices.size)
-            setFocused(choices[next])
-            return true
+        if (menu == null || choices.isEmpty()) return super.keyPressed(key, scanCode, modifiers)
+        val count = entries[entry].rows.size
+        val start = page * pageSize
+        val row = choices.indexOf(focused)
+        val current = start + row.coerceAtLeast(0)
+        val next = when (key) {
+            GLFW.GLFW_KEY_UP -> if (row < 0) start + choices.lastIndex else (current - 1).mod(count)
+            GLFW.GLFW_KEY_DOWN -> if (row < 0) start else (current + 1) % count
+            GLFW.GLFW_KEY_HOME -> 0
+            GLFW.GLFW_KEY_END -> count - 1
+            GLFW.GLFW_KEY_PAGE_UP -> (current - pageSize).coerceAtLeast(0)
+            GLFW.GLFW_KEY_PAGE_DOWN -> (current + pageSize).coerceAtMost(count - 1)
+            else -> return super.keyPressed(key, scanCode, modifiers)
         }
-        return super.keyPressed(key, scanCode, modifiers)
+        if (next / pageSize != page) {
+            page = next / pageSize
+            rebuildWidgets()
+        }
+        setFocused(choices[next % pageSize])
+        return true
     }
 
     override fun tick() {

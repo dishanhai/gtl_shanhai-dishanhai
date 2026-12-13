@@ -10,6 +10,50 @@ internal object ArchiveLayout {
     const val MAX_PANE = 360
     const val MIN_READER = 376
 
+    enum class Navigation { RAIL, TABS, MENU }
+
+    /** Measured in GUI units. A short viewport can fit one row and keeps the full text size. */
+    data class Shell(
+        val navigation: Navigation, val margin: Int, val title: Int, val control: Int,
+        val tool: Int, val footer: Int, val gap: Int
+    ) {
+        val header get() = if (navigation == Navigation.TABS) title + control + 3 else title
+        val bodyTop get() = header + gap
+        val routeTop get() = if (navigation == Navigation.RAIL) bodyTop + 4 else title + 1
+        val toolTop get() = if (navigation == Navigation.TABS) routeTop else (title - control) / 2
+    }
+
+    fun shell(width: Int, height: Int, scale: Float, immersive: Boolean, tabSpan: Int): Shell {
+        val short = height < 258 * scale
+        val margin = when {
+            width < 480 * scale || short -> 6
+            width < 960 * scale -> 10
+            else -> 16
+        }
+        val navigation = when {
+            immersive || short -> Navigation.MENU
+            width >= 960 * scale && height >= 360 * scale -> Navigation.RAIL
+            width >= 480 * scale && width - margin * 2 >= tabSpan -> Navigation.TABS
+            else -> Navigation.MENU
+        }
+        val compact = navigation == Navigation.MENU
+        return Shell(navigation, margin, ((if (compact) 26 else 33) * scale).roundToInt(),
+            (20 * scale).roundToInt(), ((if (compact) 22 else 24) * scale).roundToInt(),
+            if (short || immersive) 0 else 17, if (compact) 2 else 6)
+    }
+
+    data class SearchPanel(val x: Int, val y: Int, val width: Int, val height: Int)
+
+    fun searchPanel(width: Int, height: Int, scale: Float): SearchPanel {
+        val margin = if (height < 245 || width < 440) 6 else 14
+        val span = minOf(width - margin * 2, (528 * scale).roundToInt())
+        val depth = minOf(height - margin * 2, (338 * scale).roundToInt())
+        val top = maxOf(margin, (height - depth) / 3)
+        return SearchPanel((width - span) / 2, top, span, depth)
+    }
+
+    fun pageStep(height: Int, stickyHeight: Int) = (height - stickyHeight - 8).coerceAtLeast(1)
+
     data class EraNode(val x: Int, val y: Int, val width: Int, val height: Int) {
         val centerX get() = x + width / 2
         val centerY get() = y + height / 2
