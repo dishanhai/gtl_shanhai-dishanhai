@@ -6,6 +6,7 @@ import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.dishanhai.gt_shanhai.client.guide.GuixuMemorialScore;
+import com.dishanhai.gt_shanhai.client.guide.ScoreVoice;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerBlockEntity;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalEffectTopology;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalKinematics;
@@ -85,8 +86,12 @@ public final class OrbitalAudio {
     }
 
     private static void stopScore(Minecraft game) {
-        if (score != null) game.getSoundManager().stop(score);
+        if (score != null) score.discard(game.getSoundManager());
         score = null;
+    }
+
+    public static boolean firstSolutionPlaying(Minecraft game) {
+        return score != null && score.level == game.level && score.ready() && game.getSoundManager().isActive(score);
     }
 
     private OrbitalAudio() {}
@@ -99,6 +104,10 @@ public final class OrbitalAudio {
             clear();
             current = game.level;
         }
+        if (score != null && (game.player == null || GuixuMemorialScore.blocksBackground()
+                || game.options.getSoundSourceVolume(SoundSource.MUSIC) <= 0
+                || game.options.getSoundSourceVolume(SoundSource.MASTER) <= 0
+                || (!game.isPaused() && !score.retained(game.getSoundManager())))) stopScore(game);
         if (current == null || game.player == null || game.isPaused() || current.getGameTime() % 5 != 0) return;
         float gain = OrbitalClientConfig.spatialAudio();
         var sites = OrbitalControllerBlockEntity.visibleIn(current);
@@ -183,7 +192,7 @@ public final class OrbitalAudio {
                     }
                 }
             }
-            if (score != null && (!scoreOwnerLive || (tick - score.started > 40 && !game.getSoundManager().isActive(score)))) stopScore(game);
+            if (score != null && !scoreOwnerLive) stopScore(game);
             if (signal != null) {
                 Vec3 source = signal.position();
                 if (signal.priority() == 3) {
@@ -196,8 +205,9 @@ public final class OrbitalAudio {
                 game.getSoundManager().play(new SimpleSoundInstance(cue(signal.name()), SoundSource.BLOCKS,
                         gain * .4f, 1f, SoundInstance.createUnseededRandom(), source.x, source.y, source.z));
                 if (signal.first() && OrbitalClientConfig.firstSolutionMusic() && !GuixuMemorialScore.blocksBackground()
-                        && (score == null || !game.getSoundManager().isActive(score))) {
-                    score = new FirstSolution(current, signal.siteOrigin(), source, gain, tick);
+                        && score == null && game.options.getSoundSourceVolume(SoundSource.MUSIC) > 0
+                        && game.options.getSoundSourceVolume(SoundSource.MASTER) > 0) {
+                    score = new FirstSolution(current, signal.siteOrigin(), source);
                     game.getSoundManager().play(score);
                 }
             }
@@ -294,32 +304,27 @@ public final class OrbitalAudio {
             LAYERS[i] = null;
         }
         RECEIPTS.clear();
-        if (score != null) sounds.stop(score);
-        score = null;
+        stopScore(Minecraft.getInstance());
         nextSignal = nextWarning = 0;
         current = null;
     }
 
     /** Non-looping; the MUSIC slider affects only the score, not machine feedback. */
-    private static final class FirstSolution extends AbstractTickableSoundInstance {
+    private static final class FirstSolution extends ScoreVoice {
         private final ClientLevel level;
         private final Vec3 siteOrigin, listeningStation;
-        private final long started;
-        FirstSolution(ClientLevel level, Vec3 siteOrigin, Vec3 listeningStation, float gain, long started) {
-            super(cue("first_solution"), SoundSource.MUSIC, SoundInstance.createUnseededRandom());
+        FirstSolution(ClientLevel level, Vec3 siteOrigin, Vec3 listeningStation) {
+            super(cue("first_solution"), SoundSource.MUSIC, false);
             this.level = level;
             this.siteOrigin = siteOrigin;
             this.listeningStation = listeningStation;
-            this.started = started;
-            relative = true;
-            attenuation = Attenuation.NONE;
-            volume = gain * .42f;
         }
         @Override public void tick() {
             var game = Minecraft.getInstance();
             if (game.level != level || game.player == null || !OrbitalClientConfig.firstSolutionMusic()
                     || OrbitalClientConfig.spatialAudio() <= 0 || GuixuMemorialScore.blocksBackground()
                     || game.player.getEyePosition().distanceToSqr(listeningStation) > 56 * 56) stop();
+            else mix(OrbitalClientConfig.spatialAudio() * .42f, 4);
         }
     }
 

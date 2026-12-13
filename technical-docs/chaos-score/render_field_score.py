@@ -32,6 +32,16 @@ def put(m,at,s,pan=0,amp=1):
     m[i:end] += s[:end-i,None]*vol*amp
 def voice(k,d,style):
     t=time(d); f=midi(k)
+    if style=='tine':
+        return modal(t,f,[(1,.72,.77),(2.003,.33,.53),(3.014,.16,.39),
+                          (4.17,.09,.26),(6.73,.055,.19)])*env(t,.009,.34)
+    if style=='arc':
+        # Slowly separating bowed partials; the same family as the workbench bed.
+        wave=np.zeros_like(t)
+        for i,cents in enumerate((-5,-1.8,2.2,6)):
+            phase=TAU*f*2**(cents/1200)*t+i*.77+.23*np.sin(TAU*(4.6+i*.19)*t+i)
+            wave+=.41*np.arctan2(.86*np.sin(phase),1-.86*np.cos(phase))
+        return wave*np.sin(np.pi*t/d)**1.35
     if style=='coil':
         return tone(k,t,[(1,.72),(2,.16),(3,.095),(5,.025)])*env(t,.028,.25)*np.exp(-t/1.3)
     if style=='bow':
@@ -56,11 +66,20 @@ def score():
     # Four bars of measuring, four bars of answering, three bars of percussion-led convergence, then release.
     for b,(root,motif) in enumerate(zip(roots,motifs)):
         base=4*b*beat
-        put(m,base,voice(root,3.45*beat,'bow'),-.12,.19 if b!=11 else .24)
+        put(m,base,voice(root,3.45*beat,'bow'),-.06,.14 if b!=11 else .18)
         put(m,base+.05,voice(root+7,3.2*beat,'bow'),.34,.08)
+        # A second, longer line bridges the short measuring figures. No added alerts.
+        top=(53,57,55,58,57,60,62,58,65,62,60,57)[b]
+        put(m,base,voice(top,4.7*beat,'arc'),-.48,.083 if b<4 else .109)
+        if 3<=b<=10:
+            put(m,base+.24,voice(root+19,3.9*beat,'arc'),.54,.065)
         for j,n in enumerate(motif):
             at=(.5,1.75,2.75)[j]*beat
-            put(m,base+at,voice(root+24+n,.93,'coil'),[-.27,.32,.04][j],.10 if b<4 else .145)
+            put(m,base+at,voice(root+24+n,1.15,'coil'),[-.29,.35,.04][j],.092 if b<4 else .118)
+            if j==(0 if b%2 else 2):
+                put(m,base+at+.021,voice(root+36+n,1.78,'tine'),.40 if b%2 else -.39,.036)
+        if b in (0,2,4,7,9,10):
+            put(m,base+3.45*beat,voice(top+12,1.67,'tine'),.56,.066)
         if b in (2,5,7,9,10):
             put(m,base+2.125*beat,voice(root+19,1.55,'bow'),-.42,.09)
         if b<4:
@@ -71,13 +90,13 @@ def score():
         if b in (7,9,10): pattern += [(3.5,'rim',.25),(3.75,'shell',.25)]
         if b==11: pattern=[(0,'body',.51),(.5,'shell',.25)]
         for j,(when,name,g) in enumerate(pattern):
-            put(m,base+when*beat,drum(name,g),(-.22,.27,.06)[j%3])
+            put(m,base+when*beat,drum(name,g*.75),(-.22,.27,.06)[j%3])
     # Short studio early reflections. Fade the coda at its true end; this is a one-shot, not a looping score.
-    for delay,g in ((.043,.070),(.078,.055),(.119,.033)):
+    for delay,g in ((.043,.097),(.078,.078),(.119,.053),(.307,.055)):
         n=round(delay*SR); m[n:] += m[:-n,::-1]*g
     m[:int(SR*.035)]*=np.linspace(0,1,int(SR*.035))[:,None]
     m[-int(SR*.75):]*=np.linspace(1,0,int(SR*.75))[:,None]**2
-    return finish(soft(m),.72)
+    return finish(soft(m),.45)
 def loop(name):
     d=4.; t=time(d)
     # Every fundamental, harmonic and modulation runs a whole number of cycles per 4 seconds.

@@ -2,17 +2,18 @@ package com.dishanhai.gt_shanhai.client.guide;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
+import com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalAudio;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
-import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -32,17 +33,26 @@ public final class EngineeringScore {
     }
 
     @SubscribeEvent
+    public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
+        silence(Minecraft.getInstance());
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOW)
     public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         var game = Minecraft.getInstance();
-        if (GuixuMemorialScore.blocksBackground()) {
+        if (game.level == null || game.player == null || GuixuMemorialScore.blocksBackground()
+                || game.options.getSoundSourceVolume(SoundSource.MUSIC) <= 0
+                || game.options.getSoundSourceVolume(SoundSource.MASTER) <= 0) {
             silence(game);
             return;
         }
-        if (game.level == null || game.player == null || !game.isPaused()) {
-            STARS_END.tick(game, ShanhaiUiClientConfig.guixuVolume());
-            AETHER.tick(game, 1);
-        }
+        if (game.isPaused()) return;
+        // A terminal or the witnessed first solution takes precedence over proximity scores.
+        boolean foreground = UniverseAmbience.hasScore() || OrbitalAudio.firstSolutionPlaying(game);
+        float volume = ShanhaiUiClientConfig.guixuVolume();
+        STARS_END.tick(game, volume, !foreground);
+        AETHER.tick(game, 1, !foreground && !STARS_END.hasScore());
     }
 
     static void silence(Minecraft game) {
@@ -50,10 +60,17 @@ public final class EngineeringScore {
         AETHER.silence(game);
     }
 
-    private record Sample(ClientLevel level, BlockPos pos, long tick, int phase, long session,
+    record Sample(ClientLevel level, BlockPos pos, long tick, int phase, long session,
                           long completion, double distance) {
         boolean follows(Sample previous) {
             return previous != null && level == previous.level && pos.equals(previous.pos) && session == previous.session;
+        }
+
+        boolean settled(Sample previous, long now) {
+            if (!follows(previous)) return false;
+            return (phase == 2 && previous.phase != 2)
+                    || (completion >= 0 && completion > previous.completion
+                    && completion <= now && now - completion <= 12);
         }
     }
 
@@ -80,59 +97,70 @@ public final class EngineeringScore {
             observed = new Sample(level, pos.immutable(), tick, phase, session, completion, distance);
         }
 
-        void tick(Minecraft game, float volume) {
+        boolean hasScore() {
+            return loop != null && loop.target > 0 && loop.ready()
+                    || finale != null && finale.target > 0 && finale.ready();
+        }
+
+        void tick(Minecraft game, float volume, boolean audible) {
             var manager = game.getSoundManager();
             var level = game.level;
-            if (level == null || game.player == null || volume <= 0 ||
-                    game.options.getSoundSourceVolume(SoundSource.AMBIENT) <= 0 ||
-                    game.options.getSoundSourceVolume(SoundSource.MASTER) <= 0) {
+            if (volume <= 0) {
                 silence(game);
                 return;
             }
             long now = level.getGameTime();
-            Sample next = observed != null && observed.level == level && now - observed.tick <= 8 ? observed : null;
+            if (observed != null && (observed.level != level || observed.tick > now || now - observed.tick > 8)) observed = null;
+            Sample next = observed;
+            if (outgoing != null && (outgoing.level != level || !outgoing.retained(manager))) {
+                outgoing.discard(manager);
+                outgoing = null;
+            }
             boolean same = next != null && next.follows(previous);
-            boolean resolved = same && ((next.phase == 2 && previous.phase != 2)
-                    || (next.completion >= 0 && next.completion != previous.completion
-                        && now - next.completion >= 0 && now - next.completion <= 12));
-            if (finale != null && (!finale.level.equals(level) || !same || finale.age > 120 ||
-                    (finale.age > 10 && !manager.isActive(finale)))) {
-                manager.stop(finale);
+            boolean resolved = next != null && next.settled(previous, now);
+            if (finale != null && (finale.level != level || !same || finale.age > 120 || !finale.retained(manager))) {
+                finale.discard(manager);
                 finale = null;
             }
             float target = gain * volume;
-            if (resolved) {
-                if (finale != null) manager.stop(finale);
+            // A cluster of receipts is a single phrase; never restart the ending mid-note.
+            if (resolved && audible && finale == null && manager.getSoundEvent(cues[2].getLocation()) != null) {
                 finale = new Track(level, cues[2], 2, target);
                 manager.play(finale);
             }
-            int want = next == null || next.phase == 2 || finale != null ? -1 : next.phase;
-            if (loop != null && (loop.level != level || !same || loop.phase != want
-                    || (loop.age > 15 && !manager.isActive(loop)))) {
-                if (outgoing != null) manager.stop(outgoing);
-                if (loop.level == level) {
-                    loop.target = 0;
-                    outgoing = loop;
-                } else {
-                    manager.stop(loop);
-                    outgoing = null;
-                }
+            int want = !audible || next == null || next.phase == 2 || finale != null ? -1 : next.phase;
+            if (loop != null && (loop.level != level || !loop.retained(manager))) {
+                loop.discard(manager);
                 loop = null;
             }
-            if (loop == null && want >= 0) {
-                loop = new Track(level, cues[want], want, target);
-                manager.play(loop);
+            if (want >= 0 && (loop == null || loop.phase != want)) {
+                // Only two looping phases exist. Reversing an unfinished transition swaps roles.
+                Track returning = outgoing != null && outgoing.phase == want ? outgoing : null;
+                if (returning != null) outgoing = null;
+                if (loop != null) outgoing = loop;
+                loop = returning;
+                if (loop == null && manager.getSoundEvent(cues[want].getLocation()) != null) {
+                    loop = new Track(level, cues[want], want, target);
+                    manager.play(loop);
+                }
             }
-            if (loop != null) loop.target = target;
-            if (finale != null) finale.target = target;
+            if (finale != null) finale.target = audible ? target : 0;
+            if (loop != null) {
+                loop.target = want >= 0 ? target : 0;
+                loop.successor = audible ? finale : null;
+            }
+            if (outgoing != null) {
+                outgoing.target = 0;
+                outgoing.successor = want >= 0 ? loop : audible ? finale : null;
+            }
             previous = next;
         }
 
         void silence(Minecraft game) {
             var sounds = game.getSoundManager();
-            if (loop != null) sounds.stop(loop);
-            if (outgoing != null) sounds.stop(outgoing);
-            if (finale != null) sounds.stop(finale);
+            if (loop != null) loop.discard(sounds);
+            if (outgoing != null) outgoing.discard(sounds);
+            if (finale != null) finale.discard(sounds);
             loop = outgoing = finale = null;
             previous = observed = null;
         }
@@ -142,33 +170,27 @@ public final class EngineeringScore {
         return SoundEvent.createVariableRangeEvent(new ResourceLocation(GTDishanhaiMod.MOD_ID, "universe_score." + id));
     }
 
-    private static final class Track extends AbstractTickableSoundInstance {
+    private static final class Track extends ScoreVoice {
         private final ClientLevel level;
         private final int phase;
         private float target;
+        private Track successor;
         private int age;
 
         Track(ClientLevel level, SoundEvent event, int phase, float target) {
-            super(event, SoundSource.AMBIENT, SoundInstance.createUnseededRandom());
+            super(event, SoundSource.MUSIC, phase != 2);
             this.level = level;
             this.phase = phase;
             this.target = target;
-            relative = true;
-            attenuation = Attenuation.NONE;
-            looping = phase != 2;
-            volume = 0;
         }
-
-        @Override public boolean canStartSilent() { return true; }
 
         @Override public void tick() {
             if (Minecraft.getInstance().level != level) {
                 stop();
                 return;
             }
-            age++;
-            volume += (target - volume) * .15f;
-            if (target == 0 && volume < .001f) stop();
+            if (ready()) age++;
+            mix(target, phase == 2 || successor != null && successor.phase == 2 ? 4 : 1, successor);
         }
     }
 }

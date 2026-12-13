@@ -39,6 +39,9 @@
   "universe_score.guixu_memorial": {
     "sounds": [{"name":"gt_shanhai:universe_score/guixu_memorial","stream":true}]
   },
+  "universe_score.chaos_terminal": {
+    "sounds": [{"name":"gt_shanhai:universe_score/chaos_terminal","stream":true}]
+  },
   "universe_score.stellar_terminal": {
     "sounds": [{"name":"gt_shanhai:universe_score/stellar_terminal","stream":true}]
   },
