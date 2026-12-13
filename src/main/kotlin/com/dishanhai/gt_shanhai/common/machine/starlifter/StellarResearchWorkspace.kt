@@ -32,8 +32,10 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.core.BlockPos
+import net.minecraft.core.GlobalPos
 import net.minecraft.locale.Language
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.NbtOps
 import net.minecraft.nbt.Tag
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
@@ -2340,8 +2342,27 @@ internal class StellarResearchWorkspace private constructor(
                     body.add(0, StellarResearchPresentation.legacy("tier." + archive.getString("Tier").lowercase(Locale.ROOT))
                         to { replay(archive, motion().nowMs()) })
                     body.add(1, StellarResearchPresentation.source(archive) to null)
+                    archive.get("SourcePosition")?.let { tag ->
+                        GlobalPos.CODEC.parse(NbtOps.INSTANCE, tag).result().ifPresent { site ->
+                            body.add(StellarEngineeringInspection.readout("site", site.dimension().location().toString(),
+                                site.pos().toShortString()) to null)
+                        }
+                    }
                     body.add(StellarResearchPresentation.dialogue(archive) to null)
+                    if (archive.contains("PreviousStage") && archive.contains("Stage")) {
+                        body.add(StellarResearchPresentation.legacy("archive.stage",
+                            stage(archive.getInt("PreviousStage")), stage(archive.getInt("Stage"))) to null)
+                    }
+                    if (archive.contains("GameTime") && archive.contains("Points")) {
+                        body.add(StellarResearchPresentation.legacy("archive.time",
+                            archive.getLong("GameTime"), archive.getString("Points")) to null)
+                    }
+                    if (archive.contains("PreviousCap") && archive.contains("Cap")) {
+                        body.add(StellarResearchPresentation.legacy("archive.capacity",
+                            archive.getLong("PreviousCap"), archive.getLong("Cap")) to null)
+                    }
                     val grants = archive.getList("Technology", Tag.TAG_STRING.toInt())
+                    body.add(StellarResearchPresentation.legacy("archive.technologies", grants.size) to null)
                     for (grant in grants) {
                         val id = grant.asString
                         body.add(StellarResearchCanvas.name(id) to { canvas.focus(id) })

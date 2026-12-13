@@ -42,7 +42,7 @@ public final class StellarResearchOverlay {
     static boolean open(Screen owner, StarLifterTerminalView terminal, StellarResearchWorkspace workspace,
                         Controller controller, boolean replay) {
         var client = Minecraft.getInstance();
-        if (owner == null || client.screen != owner || StarLifterFullscreen.isActive(owner)) return false;
+        if (owner == null || client.screen != owner) return false;
         if (active != null) {
             if (active.owner != owner || active.workspace != workspace || !workspace.getClosing()) return false;
             if (active.firstVisit && workspace.startupCompleted()) playedProtocol = true;

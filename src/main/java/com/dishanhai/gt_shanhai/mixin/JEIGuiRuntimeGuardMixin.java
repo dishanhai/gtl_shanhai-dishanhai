@@ -1,6 +1,5 @@
 package com.dishanhai.gt_shanhai.mixin;
 
-import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterFullscreen;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalDisplay;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarResearchOverlay;
 import mezz.jei.common.Internal;
@@ -21,7 +20,7 @@ public class JEIGuiRuntimeGuardMixin {
     @Inject(method = "onDrawScreenPost", at = @At("HEAD"), cancellable = true, remap = false)
     private void gtShanhai$skipDrawWhenUnavailable(Screen screen, GuiGraphics graphics,
             int mouseX, int mouseY, CallbackInfo ci) {
-        if (StarLifterFullscreen.isActive(screen) || StellarResearchOverlay.isActive(screen)
+        if (StellarResearchOverlay.isActive(screen)
                 || StarLifterTerminalDisplay.hidesRecipeOverlays(screen)
                 || Internal.getOptionalJeiRuntime().isEmpty()) {
             ci.cancel();

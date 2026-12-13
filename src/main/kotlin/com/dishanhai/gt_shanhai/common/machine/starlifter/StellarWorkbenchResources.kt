@@ -82,7 +82,7 @@ internal class StellarWorkbenchResources(private val glass: StellarSceneGlass) {
             output = output.copy(offset = 0)
         }
         if (area.height < 14 || area.width < 56) return null
-        if (area.width >= 260 && inputs.isNotEmpty()) {
+        if (area.width / 3 >= 76 && inputs.isNotEmpty()) {
             val preferred = if (list) 124 else 36 + inputs.size.coerceAtMost(4) * 35
             val left = preferred.coerceIn(76, area.width / 3)
             input = pane(g, WorkbenchArea(area.x, area.y, left, area.height), inputs, input.offset, "input", mx, my)
@@ -208,6 +208,7 @@ internal class StellarWorkbenchResources(private val glass: StellarSceneGlass) {
     fun cancelPress() { pressed = null }
 
     fun scroll(x: Double, y: Double, step: Int): Boolean {
+        if (visible.isEmpty()) return false
         val pane = when {
             input.body.contains(x, y) -> input
             output.body.contains(x, y) -> output

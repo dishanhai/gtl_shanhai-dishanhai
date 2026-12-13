@@ -1,13 +1,14 @@
 // Run in the disposable SHDT-TierRoundTrip world with the pre-rebalance star and a T0 account.
 ;(function () {
     var Minecraft = Java.loadClass('net.minecraft.client.Minecraft')
+    var Display = Java.loadClass('com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalDisplay')
     var Pos = Java.loadClass('net.minecraft.core.BlockPos')
     var Vec = Java.loadClass('net.minecraft.world.phys.Vec3')
     var Face = Java.loadClass('net.minecraft.core.Direction')
     var Hand = Java.loadClass('net.minecraft.world.InteractionHand')
     var Hit = Java.loadClass('net.minecraft.world.phys.BlockHitResult')
     var Screenshot = Java.loadClass('net.minecraft.client.Screenshot')
-    var start = 0, step = 0, view
+    var start = 0, step = 0, view, workbench
 
     function field(object, name) {
         var member = object.getClass().getDeclaredField(name)
@@ -18,6 +19,18 @@
     function check(ok, detail) {
         if (!ok) throw new Error(detail)
         console.info('[STELLAR-RESERVE] PASS ' + detail)
+    }
+
+    function click(screen, id) {
+        for (var button of field(workbench, 'buttons')) {
+            if (String(field(button, 'id')) !== id || !field(button, 'visible')) continue
+            var area = field(button, 'area')
+            var x = area.getX() + area.getWidth() / 2, y = area.getY() + area.getHeight() / 2
+            screen.mouseClicked(x, y, 0)
+            screen.mouseReleased(x, y, 0)
+            return true
+        }
+        return false
     }
 
     ClientEvents.tick(() => {
@@ -54,18 +67,23 @@
                 check(state.getInt('accessibleReservePermille') === 1000, 'unmined surface remains full')
                 step++
             } else if (step === 2) {
-                if (field(view, 'actions').isEmpty()) return
-                if (Number(field(view, 'page')) !== 1) {
-                    var position = view.getPosition()
-                    screen.mouseMoved(position.x + 62, position.y + 36)
-                    screen.mouseClicked(position.x + 62, position.y + 36, 0)
-                    screen.mouseReleased(position.x + 62, position.y + 36, 0)
+                if (Display.bootLocked(screen)) {
+                    screen.keyPressed(256, 0, 0)
                     return
                 }
+                if (!Display.isActive(screen)) return
+                workbench = Display.workbench(screen)
+                if (!click(screen, 'nav.star')) return
+                step++
+            } else if (step === 3) {
+                if (String(field(workbench, 'page')) !== 'STAR') return
+                if (!field(workbench, 'layout').getInspector() && !click(screen, 'dock.workbench_panels')) return
                 start = now - 3500
                 step++
             } else {
-                check(Number(field(view, 'page')) === 1, 'stellar page opens against the same synchronized reserve')
+                check(Display.workbench(screen) === workbench && String(field(workbench, 'page')) === 'STAR' &&
+                    field(workbench, 'sync') === field(view, 'sync') && field(workbench, 'layout').getInspector() != null,
+                    'stellar inspector opens against the same synchronized reserve')
                 Screenshot.grab(client.gameDirectory, 'stellar-reserve-t0.png', client.getMainRenderTarget(), () => {})
                 console.info('[STELLAR-RESERVE] COMPLETE')
                 step = 99

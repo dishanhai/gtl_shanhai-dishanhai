@@ -19,11 +19,16 @@ class RecipeButtonSvgMeshTest {
 
     @Test
     void workbenchGlyphsUseTheTerminalMeshFormat() {
-        for (var name : List.of("overview", "star", "extraction", "link", "diagnostic", "power", "render",
-                "recipe", "archive", "inventory", "workbench_panels", "network_edge", "fullscreen", "close", "fit", "play", "pause", "chart",
-                "ring", "orthographic", "locate", "reset", "stellar_observation_ripple")) {
+        var geometry = new HashSet<List<RecipeButtonSvgMesh.Quad>>();
+        for (var name : List.of("overview", "star", "extraction", "link", "diagnostic", "power", "render", "network",
+                "training", "recipe", "archive", "inventory", "workbench_panels", "network_edge", "fullscreen",
+                "restore", "immersion", "camera_tools", "close", "fit", "play", "pause", "chart", "guide", "layers",
+                "mode", "navigation", "explode", "filter", "ring", "orthographic", "locate", "reset",
+                "stellar_observation_ripple", "machine_parts", "knowledge", "transparency", "status_orbit", "clock",
+                "cabin", "shared_io", "distinct_io", "unlocked", "locked", "batch", "horizon_model")) {
             var mesh = RecipeButtonSvgMesh.loadResource("/assets/gt_shanhai/textures/gui/star_lifter/" + name + ".svg");
             assertFalse(mesh.quads().isEmpty(), name);
+            assertTrue(geometry.add(mesh.quads()), name + " must have its own outline");
         }
     }
 

@@ -7,11 +7,18 @@ import com.gregtechceu.gtceu.api.gui.fancy.IFancyConfigurator;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(value = ConfiguratorPanel.Tab.class, remap = false)
-public abstract class StarLifterConfiguratorIconMixin {
+public abstract class StarLifterConfiguratorIconMixin implements StarLifterTerminalChrome.ConfiguratorAccess {
+    @Shadow @Final protected IFancyConfigurator configurator;
+
+    @Override
+    public IFancyConfigurator shanhai$terminalConfigurator() { return configurator; }
+
     @WrapOperation(method = "drawInBackground", at = @At(value = "INVOKE", target =
             "Lcom/gregtechceu/gtceu/api/gui/fancy/IFancyConfigurator;getIcon()Lcom/lowdragmc/lowdraglib/gui/texture/IGuiTexture;"))
     private IGuiTexture shanhai$drawTerminalConfiguratorIcon(IFancyConfigurator configurator, Operation<IGuiTexture> original) {

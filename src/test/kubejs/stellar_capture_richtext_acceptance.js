@@ -1,4 +1,4 @@
-// Run in an isolated SHDT-TierRoundTrip Forge client with JEI.
+// Run in an isolated SHDT-TierRoundTrip or OrbitalAccessPaused Forge client with JEI.
 ;(function () {
     const Mc = Java.loadClass('net.minecraft.client.Minecraft')
     const Display = Java.loadClass('com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalDisplay')
@@ -15,6 +15,8 @@
     const Screenshot = Java.loadClass('net.minecraft.client.Screenshot')
     const GLFW = Java.loadClass('org.lwjgl.glfw.GLFW')
     const ArrayList = Java.loadClass('java.util.ArrayList')
+    const Long = Java.loadClass('java.lang.Long')
+    const Double = Java.loadClass('java.lang.Double')
     let stage = 0, next = 0, deadline = 0, screen, view, workbench, selected, item, before
 
     function field(object, name) {
@@ -45,8 +47,12 @@
     function hover(client, id, inset) {
         const area = button(id)
         const window = client.getWindow()
-        GLFW.glfwSetCursorPos(window.getWindow(), (area.getX() + (inset || 8)) * window.getScreenWidth() / window.getGuiScaledWidth(),
-            (area.getY() + area.getHeight() / 2) * window.getScreenHeight() / window.getGuiScaledHeight())
+        const px = (area.getX() + (inset || 8)) * window.getScreenWidth() / window.getGuiScaledWidth()
+        const py = (area.getY() + area.getHeight() / 2) * window.getScreenHeight() / window.getGuiScaledHeight()
+        // Dispatch MouseHandler.onMove in the isolated Forge client without moving the desktop cursor.
+        const move = client.mouseHandler.getClass().getDeclaredMethod('m_91561_', Long.TYPE, Double.TYPE, Double.TYPE)
+        move.setAccessible(true)
+        move.invoke(client.mouseHandler, Long.valueOf(String(window.getWindow())), Double.valueOf(px), Double.valueOf(py))
     }
     function pointerOn(client, id) {
         const area = button(id)
@@ -91,7 +97,13 @@
                         new Hit(new Vec(603, 204.5, 514.5), Face.EAST, new Pos(602, 204, 514), false))
                     break
                 case 1:
-                    if (!client.screen || !client.screen.getMenu) return
+                    if (!client.screen || !client.screen.getMenu) {
+                        if (client.screen && String(client.screen.getClass().getName()).endsWith('PersonnelScreen')) client.screen.onClose()
+                        if (client.screen != null || client.overlay != null) return
+                        stage = 0
+                        next = now + 800
+                        return
+                    }
                     screen = client.screen
                     for (var widget of screen.getMenu().getModularUI().getFlatWidgetCollection()) {
                         if (String(widget.getClass().getName()).endsWith('StarLifterTerminalView')) view = widget
@@ -100,19 +112,23 @@
                     if (Display.bootLocked(screen)) screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0)
                     break
                 case 2:
-                    if (Display.bootLocked(screen)) return
-                    if (!Display.isActive(screen)) {
-                        var origin = view.getPosition()
-                        click(origin.x + 260, origin.y + 9)
+                    if (Display.bootLocked(screen) || !Display.isActive(screen)) return
+                    if (field(Display.workbench(screen), 'buttons').isEmpty()) return
+                    if (!workbench) {
+                        workbench = Display.workbench(screen)
+                        check(!field(workbench, 'expanded') && hit('size'), 'windowed terminal offers the size button')
+                        next = now + 650
                         return
                     }
-                    workbench = Display.workbench(screen)
-                    if (!hit('nav.star')) return
+                    check(Display.workbench(screen) === workbench && field(workbench, 'expanded'),
+                        'expanding keeps the same terminal')
+                    if (!hit('nav.power')) return
                     break
                 case 3:
-                    if (!hit('reserve')) return
+                    if (!hit('control.reactivate')) return
                     break
                 case 4:
+                    if (field(workbench, 'materialTargets').isEmpty()) return
                     for (var entry of field(workbench, 'materialTargets').entrySet()) {
                         var row = entry.getValue()
                         var stack = field(row, 'item')
@@ -150,7 +166,8 @@
                     client.screen.onClose()
                     break
                 case 7:
-                    check(client.screen === screen && Display.workbench(screen) === workbench && button(selected) != null,
+                    check(client.screen === screen && Display.workbench(screen) === workbench &&
+                        field(workbench, 'expanded') && button(selected) != null,
                         'return from JEI restores the same fullscreen material modal')
                     hover(client, selected, 12)
                     break
@@ -170,14 +187,22 @@
                     client.screen.onClose()
                     break
                 case 11:
-                    check(client.screen === screen && Display.workbench(screen) === workbench && button(selected) != null,
+                    check(client.screen === screen && Display.workbench(screen) === workbench &&
+                        field(workbench, 'expanded') && button(selected) != null,
                         'return from uses keeps the fullscreen material modal open')
                     screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0)
-                    check(field(workbench, 'confirmation') == null && Display.isActive(screen), 'Escape closes only the material modal')
-                    screen.onClose()
+                    check(field(workbench, 'confirmation') == null && field(workbench, 'expanded') &&
+                        Display.isActive(screen), 'Escape closes only the material modal')
+                    screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0)
                     break
                 case 12:
-                    check(!Display.isActive(screen), 'closing the real terminal releases the fullscreen workbench')
+                    check(client.screen === screen && Display.workbench(screen) === workbench &&
+                        !field(workbench, 'expanded') && String(field(workbench, 'page')) === 'POWER',
+                        'a second Escape restores the windowed controls page')
+                    screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0)
+                    break
+                case 13:
+                    check(client.screen !== screen && !Display.isActive(screen), 'root Escape closes the terminal and releases the workbench')
                     console.info('[CAPTURE-RICH] COMPLETE')
                     stage = -1
                     client.stop()

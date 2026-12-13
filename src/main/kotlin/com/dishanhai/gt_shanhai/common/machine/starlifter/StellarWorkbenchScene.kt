@@ -21,7 +21,7 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
     enum class Framing(val yaw: Float, val pitch: Float, val zoom: Float, val exposure: Float,
                        val stellar: Float = 0f, val perspective: Float = 0f) {
         OVERVIEW(0f, 0f, 1f, 1f), STAR(0f, 0f, 2.35f, 1f, 1f),
-        EXTRACTION(.20f, .22f, 1.08f, .79f), LINK(.71f, .28f, 1.28f, .58f, perspective = .25f),
+        EXTRACTION(.20f, .22f, 1f, .90f), LINK(.71f, .28f, 1.28f, .58f, perspective = .25f),
         DIAGNOSTIC(0f, 0f, 1f, .73f), POWER(-.28f, .38f, 1.18f, .48f),
         RENDER(0f, 0f, 1.30f, .82f), NETWORK(.60f, .36f, 1.14f, .42f),
     }
@@ -37,8 +37,12 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
     private var previousStage: StarLifterLifecycle.Stage? = null
     private var previousSpectrum = -1
     private var showingModel = false
+    private var previousWindow: WorkbenchArea? = null
 
-    fun draw(g: GuiGraphics, width: Int, height: Int, workspace: WorkbenchArea, mx: Int, my: Int,
+    fun overviewScale(area: WorkbenchArea, width: Int, height: Int) =
+        (minOf(area.width.toFloat(), area.height * 1.34f) / minOf(width, height)).coerceIn(.05f, 1f)
+
+    fun draw(g: GuiGraphics, width: Int, height: Int, bounds: WorkbenchArea, workspace: WorkbenchArea, mx: Int, my: Int,
              partial: Float, tick: Double, now: Long, page: Framing, observer: StarLifterCamera?,
              still: Boolean, reduced: Boolean, ring: Int, isolated: Boolean, separation: Float,
              transparency: Float, standard: Boolean, fault: Vec3?, visual: StarLifterVisualState, heading: Float,
@@ -49,20 +53,24 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
         val manual = observer != null
         val diagnostic = page == Framing.DIAGNOSTIC
         // Forge sends off-screen mouse coordinates to the terminal while the archive covers it.
-        val pointerInScene = mx in 0 until width && my in 0 until height
+        val pointerInScene = bounds.contains(mx.toDouble(), my.toDouble())
         val strength = if (still || fault != null || !pointerInScene) 0f
             else StellarSceneOption.ANIMATION.current() / 100f * if (professional) .38f else 1f
         val parallaxX = if (pointerInScene) (mx.toFloat() / width - .5f) * .042f * strength else 0f
         val parallaxY = if (pointerInScene) (my.toFloat() / height - .5f) * .034f * strength else 0f
-        val showModel = terminal.workbenchSync().ready() && StarLifterVisual.PREVIEW.enabled()
+        val showModel = (page != Framing.EXTRACTION || manual) &&
+            terminal.workbenchSync().ready() && StarLifterVisual.PREVIEW.enabled()
         val previewChanged = showingModel != showModel
         if (previewChanged && !showModel) StarLifterTerminalPreview.closeFullscreen()
         showingModel = showModel
         val ringFraming = (StellarSceneOption.RING_FRAMING.current() - 50) / 50f
         val framingScale = when (page) {
+            // At the default pose the projected rings are wider than they are tall.
+            Framing.OVERVIEW, Framing.EXTRACTION -> overviewScale(workspace, width, height)
             Framing.DIAGNOSTIC -> (minOf(workspace.width, workspace.height).toFloat() / minOf(width, height)).coerceIn(.05f, 1f)
             Framing.RENDER -> minOf(workspace.width.toFloat() / width * 1.55f, workspace.height.toFloat() / height * 1.40f).coerceIn(.22f, 1f)
-            else -> 1f
+            Framing.STAR -> if (!showStellarShell) 1f else overviewScale(workspace, width, height)
+            else -> minOf(bounds.width.toFloat() / width, bounds.height.toFloat() / height)
         }
         goal[0] = (if (manual) fit.yaw() else page.yaw) + parallaxX
         goal[1] = (if (manual) fit.pitch() else page.pitch) + parallaxY + if (diagnostic) 0f else ringFraming * .28f
@@ -80,7 +88,10 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
         goal[7] = if (diagnostic) 0f else (page.perspective + ringFraming * .22f).coerceAtLeast(0f)
         goal[8] = if (diagnostic) .65f else .15f
         val dragging = fit.owns(GLFW_MOUSE_BUTTON_LEFT) || fit.owns(GLFW_MOUSE_BUTTON_MIDDLE)
-        val blend = if (lastFrame == 0L || reduced || dragging) 1f else (1 - exp(-.012 * (now - lastFrame).coerceIn(0, 100))).toFloat()
+        val resized = previousWindow != bounds
+        previousWindow = bounds
+        val blend = if (resized || previewChanged || reduced || dragging) 1f
+            else (1 - exp(-.012 * (now - lastFrame).coerceIn(0, 100))).toFloat()
         for (i in pose.indices) pose[i] = Mth.lerp(blend, pose[i], goal[i])
         lastFrame = now
 
@@ -93,7 +104,7 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
         if (!still || !showModel) frozen = null
         else if (frozen == null) frozen = view
         val stage = visual.stage(tick)
-        val refresh = previewChanged || framing != page || previousStage != stage || previousSpectrum != visual.spectrum()
+        val refresh = resized || previewChanged || framing != page || previousStage != stage || previousSpectrum != visual.spectrum()
         framing = page
         previousStage = stage
         previousSpectrum = visual.spectrum()

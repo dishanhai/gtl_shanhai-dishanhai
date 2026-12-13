@@ -5,49 +5,42 @@ import com.lowdragmc.lowdraglib.gui.modular.ModularUIGuiContainer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.util.function.BooleanSupplier;
 
-/** Lifecycle of the fullscreen client workbench on the live machine menu. */
+/** One workbench session per live machine menu, independent of the displayed size. */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
 public final class StarLifterTerminalDisplay {
     private static Session active;
     private static StarLifterTerminal.Frame clientFrame;
     private static boolean openingRecipe;
-    private static Screen recipeOverlay;
+    private static boolean recipeOverlay;
 
     private StarLifterTerminalDisplay() {}
 
     private record Session(ModularUIGuiContainer screen, StarLifterTerminal.Frame frame, StellarWorkbench workbench) {}
 
-    static void toggle(ModularUIGuiContainer screen, StarLifterTerminal.Frame frame) {
-        if (Minecraft.getInstance().screen != screen || !frame.checkInventoryIdle()) return;
+    static StellarWorkbench open(ModularUIGuiContainer screen, StarLifterTerminal.Frame frame) {
+        if (active != null && active.frame == frame && active.screen == screen) return active.workbench;
+        if (active != null) closeFor(active.screen);
         screen.setHoveredSlot(null);
-        if (isActive(screen)) closeFor(screen);
-        else {
-            var view = frame.workbenchView();
-            if (view == null) return;
-            frame.cancelEntrance();
-            active = new Session(screen, frame, new StellarWorkbench(screen, frame, view));
-            view.refreshEvolutionSubscription();
-        }
+        var view = frame.workbenchView();
+        active = new Session(screen, frame, new StellarWorkbench(screen, frame, view));
+        view.refreshEvolutionSubscription();
+        return active.workbench;
     }
 
     static void closeFor(Screen screen) {
         if (isActive(screen)) {
             var session = active;
             active = null;
-            recipeOverlay = null;
+            recipeOverlay = false;
             session.workbench.close();
-            session.frame.restoreWorkbenchInventory();
             session.screen.setFocused(null);
-            var player = Minecraft.getInstance().player;
-            if (player != null && player.containerMenu == session.screen.getMenu()) {
-                session.frame.workbenchView().refreshEvolutionSubscription();
-            }
         }
     }
 
@@ -57,7 +50,7 @@ public final class StarLifterTerminalDisplay {
         openingRecipe = true;
         try {
             boolean opened = lookup.getAsBoolean();
-            if (opened && client.screen != owner) recipeOverlay = client.screen;
+            recipeOverlay = opened && client.screen != owner;
             return opened;
         } finally {
             openingRecipe = false;
@@ -72,15 +65,21 @@ public final class StarLifterTerminalDisplay {
     @SubscribeEvent
     public static void finishRecipeOverlay(TickEvent.ClientTickEvent event) {
         var session = active;
-        if (event.phase != TickEvent.Phase.END || session == null || recipeOverlay == null) return;
+        if (event.phase != TickEvent.Phase.END || session == null || !recipeOverlay) return;
         var client = Minecraft.getInstance();
         boolean sameMenu = client.player != null && client.player.containerMenu == session.screen.getMenu();
-        if (sameMenu && client.screen == session.screen) recipeOverlay = null;
-        else if (!sameMenu || client.screen != recipeOverlay) {
-            recipeOverlay = null;
+        // JEI can open a recipe preview of its own. Its children still belong to the same menu.
+        if (sameMenu && client.screen == session.screen) recipeOverlay = false;
+        else if (!sameMenu || client.screen == null) {
+            recipeOverlay = false;
             if (client.player != null) session.screen.removed();
             else closeFor(session.screen);
         }
+    }
+
+    @SubscribeEvent
+    public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
+        if (recipeOverlay && active != null) active.screen.removed();
     }
 
     static StellarWorkbench workbench(StarLifterTerminal.Frame frame) {
@@ -96,27 +95,39 @@ public final class StarLifterTerminalDisplay {
     }
 
     public static boolean press(Screen screen, double x, double y, int button) {
+        if (bootLocked(screen)) {
+            if (button == 0 && clientFrame.allowsBootPointer(x, y)) clientFrame.skipEntrance();
+            return true;
+        }
         return isActive(screen) && active.workbench.press(x, y, button);
     }
 
     public static boolean release(Screen screen, double x, double y, int button) {
-        return isActive(screen) && active.workbench.release(x, y, button);
+        return bootLocked(screen) || isActive(screen) && active.workbench.release(x, y, button);
     }
 
     public static boolean drag(Screen screen, double x, double y, int button, double dx, double dy) {
-        return isActive(screen) && active.workbench.drag(x, y, button, dx, dy);
+        return bootLocked(screen) || isActive(screen) && active.workbench.drag(x, y, button, dx, dy);
     }
 
     public static boolean scroll(Screen screen, double x, double y, double delta) {
+        if (bootLocked(screen)) {
+            clientFrame.scrollBoot(x, y, delta);
+            return true;
+        }
         return isActive(screen) && active.workbench.scroll(x, y, delta);
     }
 
     public static boolean key(Screen screen, int key, int scan, int modifiers) {
+        if (bootLocked(screen)) {
+            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) clientFrame.skipEntrance();
+            return true;
+        }
         return isActive(screen) && active.workbench.key(key, scan, modifiers);
     }
 
     public static boolean typed(Screen screen, char character, int modifiers) {
-        return isActive(screen) && active.workbench.typed(character, modifiers);
+        return bootLocked(screen) || isActive(screen) && active.workbench.typed(character, modifiers);
     }
 
     static void opened(StarLifterTerminal.Frame frame) { clientFrame = frame; }
@@ -133,20 +144,8 @@ public final class StarLifterTerminalDisplay {
         return isActive(screen) || bootLocked(screen);
     }
 
-    public static boolean bootKey(Screen screen, int key) {
-        if (!bootLocked(screen)) return false;
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) clientFrame.skipEntrance();
-        return true;
-    }
-
-    public static boolean blocksBootPointer(Screen screen, double x, double y, int button) {
-        return bootLocked(screen) && (button != 0 || !clientFrame.allowsBootPointer(x, y));
-    }
-
-    public static boolean bootScroll(Screen screen, double x, double y, double delta) {
-        if (!bootLocked(screen)) return false;
-        clientFrame.scrollBoot(x, y, delta);
-        return true;
+    public static boolean coversScreen(Screen screen) {
+        return isActive(screen) && active.frame.expanded;
     }
 
     /** Optional SHDT capture label from the native active workbench; no sampled tabs are inferred. */

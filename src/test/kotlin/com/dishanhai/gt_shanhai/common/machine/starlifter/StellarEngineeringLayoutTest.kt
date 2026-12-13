@@ -6,6 +6,134 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class StellarEngineeringLayoutTest {
+    @Test fun `window and full screen translate every control and native slot as one layout`() {
+        for ((w, h) in listOf(320 to 240, 480 to 270, 640 to 360, 853 to 480, 960 to 540, 1280 to 720)) {
+            val small = StellarWorkbenchLayout.bounds(w, h, false)
+            val full = StellarWorkbenchLayout.bounds(w, h, true)
+            assertEquals(WorkbenchArea(0, 0, w, h), full)
+            assertTrue(small.x > 0 && small.right < w && small.y > 0 && small.bottom < h)
+            for (window in listOf(small, full)) {
+                val local = StellarWorkbenchLayout.measure(window.width, window.height, false, true, 86, inventoryOverlay = true)
+                val result = local.at(window)
+                assertEquals(local.inventory.moved(window.x, window.y), result.inventory)
+                assertEquals(local.inspectorHandle?.moved(window.x, window.y), result.inspectorHandle)
+                assertTrue(result.inventory.width >= 176 && result.inventory.height >= 86)
+                val body = result.workspace.inset(3)
+                assertTrue(body.width >= 239)
+                val tools = ObservationLayout.measure(body, true, true)
+                assertTrue(tools.model.y >= body.y + 39 && tools.model.height >= 50)
+                assertTrue(tools.model.bottom < checkNotNull(tools.readings).y)
+                for (area in listOfNotNull(result.header, result.navigation, result.workspace, result.inspector,
+                    result.inspectorHandle, result.inventory, result.dock)) {
+                    assertTrue(area.x >= window.x && area.y >= window.y && area.right <= window.right && area.bottom <= window.bottom)
+                }
+                for (i in 0 until 11) {
+                    val button = result.rail.cell(result.navigation, i, result.rail.offset(i, i >= 8))
+                    assertTrue(button.bottom <= result.navigation.bottom, "$window / $button")
+                }
+            }
+        }
+    }
+
+    @Test fun `short extraction viewports overlay the inventory without erasing input and output or the first row`() {
+        for ((w,h) in listOf(320 to 240, 480 to 270, 640 to 360, 960 to 540)) {
+            for (expanded in listOf(false, true)) for (drawer in listOf(0, 39, 98, 162)) {
+                val window = StellarWorkbenchLayout.bounds(w, h, expanded)
+                val ui = StellarWorkbenchLayout.measure(window.width, window.height, false, false, drawer).at(window)
+                val body = ui.workspace.inset(3)
+                assertTrue(body.height >= 115 && body.width >= 228, "$window / $body")
+                val closed = StellarWorkbenchLayout.measure(window.width, window.height, false, false, 0).at(window)
+                assertEquals(closed.navigation, ui.navigation, "opening inventory moved the navigation rail")
+                assertTrue(window.contains(ui.inventory))
+                assertFalse(ui.inventory.overlaps(ui.navigation))
+                val rail = ui.rail
+                if (rail == NavigationRail.PAIRS) {
+                    val last = rail.offset(11, true)
+                    assertEquals(0, rail.reveal(ui.navigation, 100, last))
+                    assertTrue(ui.navigation.contains(rail.cell(ui.navigation, 11, last)))
+                }
+            }
+        }
+    }
+
+    @Test fun `extraction preview only takes material space when opened and never shares its hit area`() {
+        for ((w, h) in listOf(320 to 240, 480 to 270, 640 to 360, 960 to 540)) {
+            for (expanded in listOf(false, true)) for (blocked in listOf(false, true)) {
+                val window = StellarWorkbenchLayout.bounds(w, h, expanded)
+                val body = StellarWorkbenchLayout.measure(window.width, window.height, false, true, 0,
+                    minimumWorkspace = 298).at(window).workspace.inset(3)
+                val closed = ExtractionLayout.measure(body, blocked, false)
+                val open = ExtractionLayout.measure(body, blocked, true)
+                assertNull(closed.model)
+                assertEquals(body.y + if (blocked) 91 else 58, closed.grid.y)
+                assertEquals(body.bottom, closed.grid.bottom)
+                val preview = checkNotNull(open.model)
+                assertTrue(closed.grid.contains(preview))
+                assertTrue(closed.grid.contains(open.grid))
+                assertFalse(preview.overlaps(open.grid))
+                assertTrue(preview.height >= 24 && preview.width >= 66)
+                if (open.grid.height != 0) assertTrue(open.grid.height >= 38 && open.grid.width >= 228)
+            }
+        }
+    }
+
+    @Test fun `all pages and services fit without scrolling and all overview tools keep their own space`() {
+        for ((width, height) in listOf(320 to 240, 396 to 248, 480 to 270, 720 to 450, 960 to 540)) {
+            val ui = StellarWorkbenchLayout.measure(width, height, false, true, 0)
+            val rail = ui.rail
+            val paired = rail == NavigationRail.PAIRS
+            assertEquals(width <= 480, paired)
+            assertEquals(paired, ui.inspectorDrawer)
+            val panel = ui.navigation
+            val entries = (0 until (if (paired) 12 else 11)).map { index ->
+                rail.cell(panel, index, rail.offset(index, index >= 8))
+            }
+            for ((index, box) in entries.withIndex()) {
+                assertTrue(box.x >= panel.x && box.right <= panel.right && box.y >= panel.y && box.bottom <= panel.bottom)
+                assertTrue(entries.take(index).none(box::overlaps))
+                assertTrue(box.width >= 20 && box.height >= 18)
+            }
+            val body = ui.workspace.inset(3)
+            assertTrue(body.width >= 250)
+            val overview = ObservationLayout.measure(body, true)
+            val strip = checkNotNull(overview.readings)
+            val tools = WorkbenchArea(body.x, body.y, 250, 18)
+            assertTrue(tools.bottom <= overview.model.y && overview.model.bottom < strip.y)
+            assertTrue(strip.x >= body.x && strip.right <= body.right && strip.bottom <= body.bottom)
+            assertTrue(strip.width / 3 >= 80)
+            val plain = ObservationLayout.measure(body, false)
+            assertNull(plain.readings)
+            assertEquals(body.bottom, plain.model.bottom)
+        }
+    }
+
+    @Test fun `clipped keyboard targets and page shortcuts reveal an entire row in either rail`() {
+        for (rail in NavigationRail.entries) {
+            val panel = WorkbenchArea(5, 40, 48, 71)
+            var scroll = 0
+            for (index in listOf(0, 7, 10, 8, 1, 0)) {
+                val offset = rail.offset(index, index >= 8)
+                scroll = rail.reveal(panel, scroll, offset)
+                assertTrue(scroll in 0..rail.height - panel.height)
+                val cell = rail.cell(panel, index, offset - scroll)
+                assertTrue(cell.y >= panel.y + rail.top && cell.bottom <= panel.bottom)
+            }
+        }
+    }
+
+    @Test fun `resize grip stays attached to both panels when notices remove or shorten the inspector`() {
+        val small = StellarWorkbenchLayout.measure(600, 240, false, true, 0)
+        assertNotNull(small.inspectorHandle)
+        val hidden = small.excluding(WorkbenchArea(440, 0, 160, 160))
+        assertNull(hidden.inspector)
+        assertNull(hidden.inspectorHandle)
+        val wide = StellarWorkbenchLayout.measure(720, 450, false, true, 0)
+        val below = wide.excluding(WorkbenchArea(560, 0, 160, 96))
+        assertEquals(checkNotNull(below.inspector).y, checkNotNull(below.inspectorHandle).y)
+        val shorter = below.withCultureNotice(checkNotNull(below.cultureNotice(720, 9)))
+        assertEquals(checkNotNull(shorter.inspector).bottom, checkNotNull(shorter.inspectorHandle).bottom)
+    }
+
     @Test fun `telemetry reveals one natural text width without changing the visible input panel`() {
         fun at(f: Float) = StellarWorkbenchLayout.measure(720, 450, false, true, 0, inspectorWidth = 180, inspectorReveal = f)
         val full = at(1f)

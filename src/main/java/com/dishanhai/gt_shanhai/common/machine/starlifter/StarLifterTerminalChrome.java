@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.gui.fancy.ConfiguratorPanel;
+import com.gregtechceu.gtceu.api.gui.fancy.IFancyConfigurator;
 import com.gregtechceu.gtceu.api.gui.fancy.IFancyUIProvider;
 import com.gregtechceu.gtceu.api.gui.fancy.VerticalTabsWidget;
 import com.gregtechceu.gtceu.api.machine.fancyconfigurator.CombinedDirectionalFancyConfigurator;
@@ -42,6 +43,15 @@ public final class StarLifterTerminalChrome {
     private static final IGuiTexture OMEGA_VIEW = glyph("render", OMEGA_GOLD), OMEGA_RUN = glyph("play", OMEGA_BLUE);
 
     private StarLifterTerminalChrome() {}
+
+    /** The native tab retains its LDLib widget id and handles its own client action. */
+    public interface ConfiguratorAccess {
+        IFancyConfigurator shanhai$terminalConfigurator();
+    }
+
+    static boolean workSwitch(IGuiTexture icon) {
+        return icon instanceof ResourceTexture texture && texture.imageLocation.equals(GuiTextures.BUTTON_POWER.imageLocation);
+    }
 
     static void apply(VerticalTabsWidget tabs, ConfiguratorPanel configurators) {
         tabs.setTabTexture(TAB);

@@ -29,7 +29,7 @@
     var benchmarkStarted = false
     var modeStep = 0
     var splitStep = 0, splitWidth = 0
-    var returnedSlot = false, lifecycleCycles = 0
+    var returnedSlot = false, lifecycleCycles = 0, reopening = false
     var roundStep = 0, roundX = 0, roundY = 0
     var displayStep = 0, originalFullscreen
     var diagnosticStep = 0, reload, shaderBefore
@@ -50,6 +50,48 @@
     function check(ok, detail) {
         if (!ok) throw new Error(detail)
         console.info('[STC-WORKBENCH] PASS ' + detail)
+    }
+    function interact(client) {
+        client.gameMode.useItemOn(client.player, Hand.MAIN_HAND,
+            new Hit(new Vec(603, 204.5, 514.5), Face.EAST, new Pos(602, 204, 514), false))
+    }
+    function bindWorkbench(screen) {
+        if (!screen || !screen.getMenu) return false
+        if (Display.bootLocked(screen)) {
+            screen.keyPressed(Glfw.GLFW_KEY_ESCAPE, 0, 0)
+            return false
+        }
+        if (!Display.isActive(screen)) return false
+        var nextView = null
+        for (var widget of screen.getMenu().getModularUI().getFlatWidgetCollection()) {
+            if (String(widget.getClass().getName()).endsWith('StarLifterTerminalView')) nextView = widget
+        }
+        var nextWorkbench = Display.workbench(screen)
+        if (field(nextWorkbench, 'buttons').isEmpty()) return false
+        check(nextView != null && field(nextWorkbench, 'frame') === field(nextView, 'frame'),
+            'right-click opens the workbench directly on the native machine menu')
+        if (terminal != null) {
+            check(screen !== terminal && screen.getMenu() !== terminal.getMenu() && nextWorkbench !== workbench &&
+                field(nextView, 'frame') !== field(view, 'frame'), 'reopening binds a new menu, frame and workbench')
+        }
+        terminal = screen
+        view = nextView
+        workbench = nextWorkbench
+        slot = null
+        check(!field(workbench, 'expanded') && button('size'), 'the windowed terminal exposes the size button')
+        return true
+    }
+    function closeWorkbench() {
+        var page = field(workbench, 'page')
+        terminal.keyPressed(Glfw.GLFW_KEY_ESCAPE, 0, 0)
+        check(Display.workbench(terminal) === workbench && !field(workbench, 'expanded') &&
+            field(workbench, 'page') === page, 'Escape returns to the same page in the window')
+        terminal.keyPressed(Glfw.GLFW_KEY_ESCAPE, 0, 0)
+    }
+    function reopen(client) {
+        check(client.screen == null && !Display.isActive(terminal), 'Escape closes the terminal without showing a second UI')
+        reopening = true
+        interact(client)
     }
     function center(area) { return [area.getX() + area.getWidth() / 2, area.getY() + area.getHeight() / 2] }
     function click(x, y) {
@@ -163,7 +205,9 @@
         server.execute(() => {
             try {
                 var data = get.invoke(null, server)
-                var home = field(field(data, 'sites').get(site), 'home')
+                var findSite = dataClass.getDeclaredMethod('site', site.getClass())
+                findSite.setAccessible(true)
+                var home = field(findSite.invoke(data, site), 'home')
                 var stars = field(data, 'stars')
                 if (originalStar == null) originalStar = stars.get(home)
                 if (type == null) stars.put(home, originalStar)
@@ -189,23 +233,12 @@
             var screen = client.screen
             if (stage === 0) {
                 if (screen != null) screen.onClose()
-                client.gameMode.useItemOn(client.player, Hand.MAIN_HAND,
-                    new Hit(new Vec(603, 204.5, 514.5), Face.EAST, new Pos(602, 204, 514), false))
+                interact(client)
             } else if (stage === 1) {
-                if (!screen || !screen.getMenu) return
-                for (var widget of screen.getMenu().getModularUI().getFlatWidgetCollection()) {
-                    if (String(widget.getClass().getName()).endsWith('StarLifterTerminalView')) view = widget
-                }
-                if (!view) return
-                terminal = screen
-                if (Display.bootLocked(screen)) screen.keyPressed(256, 0, 0)
+                if (!bindWorkbench(screen)) return
             } else if (stage === 2) {
-                if (Display.bootLocked(screen)) return
-                var origin = view.getPosition()
-                click(origin.x + 260, origin.y + 9)
-                if (!Display.isActive(screen)) return
-                workbench = Display.workbench(screen)
-                check(client.screen === terminal, 'fullscreen retains the original LDLib screen')
+                check(screen === terminal && Display.workbench(screen) === workbench && field(workbench, 'expanded'),
+                    'the original LDLib screen stays active after expanding')
                 Profile.mark('TerminalQA.Fullscreen')
                 if (coldFluidOnly) stage = 7
                 else if (diagnosticOnly) { nav(4); stage = 11 }
@@ -256,12 +289,14 @@
                 }
                 if (benchmarkStarted) Profile.mark('WorkbenchBenchmark.Star.End')
                 check(String(field(workbench, 'page')) === 'STAR', 'keyboard navigation opens stellar engineering')
+                check(!bounds('research') && !bounds('network') && !bounds('reserve'),
+                    'stellar engineering has no duplicate research, network or material controls')
                 if (networkOnly) {
-                    check(button('network'), 'stellar shelf has the stellar network entry')
+                    check(button('nav.network'), 'navigation opens the stellar network')
                     stage = 7
                 } else {
                     screenShot(client, 'star-scale2')
-                    check(button('research'), 'stellar shelf has the research entry')
+                    check(button('nav.research'), 'navigation opens research')
                 }
             } else if (stage === 6) {
                 check(Research.isActive(screen), 'research opens on the same live terminal')
@@ -291,13 +326,13 @@
                     return
                 }
                 if (stellarChild === 2) {
-                    check(button('training'), 'stellar shelf has the orientation entry')
+                    check(button('training'), 'navigation opens orientation')
                     stellarChild++
                     next = now + 1700
                     return
                 }
                 check(stellarChild === 4, 'both research subpages returned to the workbench')
-                check(button('network'), 'stellar shelf has the stellar network entry')
+                check(button('nav.network'), 'navigation opens the stellar network')
             } else if (stage === 8) {
                 if (!coldFluidOnly) {
                     if (fixtureError) throw new Error(fixtureError)
@@ -361,6 +396,7 @@
                     terminal.mouseScrolled(point[0], point[1], -20)
                     check(Number(field(field(resources, 'output'), 'offset')) > 0, 'output scrolling changes its own pane offset')
                     terminal.keyPressed(47, 0, 0)
+                    terminal.charTyped('/', 0)
                     var query = 'zz_no_stellar_resource_zzz'
                     for (var i = 0; i < query.length; i++) terminal.charTyped(query.charAt(i), 0)
                     resourceStep++
@@ -494,13 +530,15 @@
             } else if (stage === 13) {
                 if (!verifyFault) check(structureCheckReceived(), 'structure recheck receives a server response')
                 workBefore = running()
-                check(button('control.work'), 'work control is available on the live controller')
+                check(!bounds('control.work') && !bounds('control.deconstruction') && bounds('dock.recipe') != null,
+                    'the controls page uses the dock for work and recipes')
+                check(button('dock.power'), 'the dock work toggle is available on the live controller')
                 screenShot(client, 'controls')
             } else if (stage === 14) {
                 if (running() === workBefore) return
                 check(true, 'server synchronizes the work change')
                 screenShot(client, running() ? 'work-permitted' : 'work-paused')
-                check(button('control.work'), 'work control can restore its previous state')
+                check(button('dock.power'), 'the dock work toggle can restore its previous state')
             } else if (stage === 15) {
                 if (running() !== workBefore) return
                 check(true, 'server acknowledges the reverse change')
@@ -509,6 +547,7 @@
             } else if (stage === 16) {
                 if (settingStep === 0) {
                     terminal.keyPressed(47, 0, 0)
+                    terminal.charTyped('/', 0)
                     for (var ch of 'zz_no_stellar_setting') terminal.charTyped(ch, 0)
                     settingStep = -2
                     next = now + 400
@@ -582,9 +621,10 @@
                 screen.resize(client, window.getGuiScaledWidth(), window.getGuiScaledHeight())
                 terminal.keyPressed(73, 0, 0)
             } else if (stage === 17) {
-                check(Display.isActive(screen), 'fullscreen survives a GUI scale change')
+                check(Display.workbench(screen) === workbench && field(workbench, 'expanded'), 'fullscreen survives a GUI scale change')
                 check(!field(workbench, 'layout').getInspectorDrawer(), 'changing GUI scale preserves a closed floating inspector')
                 var inventory = field(view, 'frame').getPlayerInventory()
+                if (!inventory.isActive()) return
                 check(inventory.isActive(), 'expanded native inventory becomes interactive')
                 for (var widget of inventory.getWidgetsByType(Slot)) {
                     if (!widget.getHandler().getItem().isEmpty()) { slot = widget; break }
@@ -596,6 +636,13 @@
             } else if (stage === 18) {
                 if (!returnedSlot) {
                     var origin = slot.getPosition()
+                    var held = screen.getMenu().getCarried().getCount()
+                    terminal.keyPressed(Glfw.GLFW_KEY_ENTER, 0, Glfw.GLFW_MOD_CONTROL)
+                    check(field(workbench, 'expanded'), 'carrying a stack blocks resizing')
+                    terminal.mouseClicked(origin.x + 8, origin.y + 8, 0)
+                    terminal.mouseReleased(4, 4, 0)
+                    check(!screen.getQuickCrafting() && screen.getMenu().getCarried().getCount() === held,
+                        'releasing a drag outside all slots cancels empty selection without dropping items')
                     click(origin.x + 8, origin.y + 8)
                     check(screen.getMenu().getCarried().isEmpty(), 'native slot receives the item back')
                     returnedSlot = true
@@ -604,19 +651,22 @@
                 }
                 screenShot(client, 'inventory-scale4')
                 terminal.keyPressed(256, 0, 0)
-                terminal.keyPressed(256, 0, 0)
-                check(client.screen === terminal && !Display.isActive(terminal), 'Escape returns to the original machine window')
-                screenShot(client, 'window')
-                var restoredWindow = client.getWindow()
-                restoredWindow.setGuiScale(2)
-                terminal.resize(client, restoredWindow.getGuiScaledWidth(), restoredWindow.getGuiScaledHeight())
-                var controllerOrigin = view.getPosition()
-                click(controllerOrigin.x + 260, controllerOrigin.y + 9)
+                check(Display.isActive(terminal) && field(workbench, 'expanded') && !field(workbench, 'openDrawer'),
+                    'the first Escape closes only the inventory')
+                closeWorkbench()
+                client.getWindow().setGuiScale(2)
+                reopen(client)
             } else if (stage === 19) {
-                if (!Display.isActive(screen)) throw new Error('the full workbench closed during display or resource changes')
+                if (reopening) {
+                    if (!bindWorkbench(screen)) return
+                    reopening = false
+                    next = now + 850
+                    return
+                }
+                if (Display.workbench(screen) !== workbench || !field(workbench, 'expanded'))
+                    throw new Error('the fullscreen workbench changed during display or resource changes')
                 if (displayStep === 0) check(true, diagnosticOnly ? 'the diagnostic workbench remains active' :
                     'workbench can reopen after restoring the original GUI scale')
-                workbench = Display.workbench(screen)
                 if (displayStep < 4) {
                     var window = client.getWindow()
                     if (displayStep === 0) originalFullscreen = window.isFullscreen()
@@ -657,12 +707,11 @@
                     if (scene == null || levels[0] == null || levels[1] == null) return
                     var soft = levels[0]
                     var dense = levels[1]
-                    terminal.keyPressed(256, 0, 0)
+                    closeWorkbench()
                     check(!Display.isActive(screen) && scene.getColorTextureId() < 0 &&
                         soft.getColorTextureId() < 0 && dense.getColorTextureId() < 0,
-                        'scene and both blur textures release when leaving full screen, cycle ' + (lifecycleCycles + 1))
-                    var position = view.getPosition()
-                    click(position.x + 260, position.y + 9)
+                        'scene and both blur textures release on menu close, cycle ' + (lifecycleCycles + 1))
+                    reopen(client)
                     lifecycleCycles++
                     next = now + 850
                     return
@@ -694,7 +743,7 @@
                     return
                 }
                 if (modeStep === 8) {
-                    check(button('network'), 'stellar network remains accessible in professional mode')
+                    check(button('nav.network'), 'stellar network remains accessible in professional mode')
                     modeStep++
                     next = now + 700
                     return
@@ -707,7 +756,7 @@
                     return
                 }
                 if (modeStep === 10) {
-                    check(button('research'), 'research remains accessible in professional mode')
+                    check(button('nav.research'), 'research remains accessible in professional mode')
                     modeStep++
                     next = now + 4000
                     return
@@ -741,13 +790,13 @@
                     screenShot(client, 'immersive-overview')
                     terminal.keyPressed(256, 0, 0)
                     check(String(field(workbench, 'mode')) === 'PROFESSIONAL', 'Escape restores the previous workbench mode')
-                    check(button('mode'), 'professional mode can cycle back to standard')
                     modeStep++
                     next = now + 500
                     return
                 }
                 if (modeStep === 15) {
-                    check(button('mode'), 'immersive mode has a standard workbench entry')
+                    check(button('mode') && String(field(workbench, 'mode')) === 'STANDARD',
+                        'the mode toggle returns directly from professional to standard')
                     nav(1)
                     modeStep++
                     next = now + 600
@@ -779,7 +828,7 @@
                     return
                 }
                 if (!written) return
-                check(button('knowledge'), 'stellar shelf opens the knowledge archive')
+                check(button('knowledge'), 'navigation opens the knowledge archive')
             } else if (stage === 21) {
                 if (!screen || !String(screen.getClass().getName()).endsWith('StellarEngineeringArchive'))
                     throw new Error('knowledge archive did not open from the live terminal')

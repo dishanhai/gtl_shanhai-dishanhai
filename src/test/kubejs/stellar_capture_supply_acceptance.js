@@ -2,7 +2,6 @@
 ;(function () {
     const Minecraft = Java.loadClass('net.minecraft.client.Minecraft')
     const Display = Java.loadClass('com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalDisplay')
-    const Component = Java.loadClass('net.minecraft.network.chat.Component')
     const ItemStack = Java.loadClass('net.minecraft.world.item.ItemStack')
     const Level = Java.loadClass('net.minecraft.world.level.Level')
     const Pos = Java.loadClass('net.minecraft.core.BlockPos')
@@ -11,7 +10,6 @@
     const Hit = Java.loadClass('net.minecraft.world.phys.BlockHitResult')
     const Hand = Java.loadClass('net.minecraft.world.InteractionHand')
     const Screenshot = Java.loadClass('net.minecraft.client.Screenshot')
-    const baseline = false
     let step = 0, next = 0, deadline = 0, screen, view, workbench, snapshot
     let fixtureReady = false, fixtureError
 
@@ -28,20 +26,6 @@
     function click(x, y) {
         screen.mouseClicked(x, y, 0)
         screen.mouseReleased(x, y, 0)
-    }
-    function compact(x, y) {
-        const pos = view.getPosition()
-        click(pos.x + x, pos.y + y)
-    }
-    function labelExists(key) {
-        return compactAction(key) != null
-    }
-    function compactAction(key) {
-        const expected = Component.translatable('gt_shanhai.star_lifter.terminal.capture.' + key)
-        for (const action of field(view, 'actions')) {
-            if (expected.equals(field(action, 'text'))) return action
-        }
-        return null
     }
     function control(id, perform) {
         for (const button of field(workbench, 'buttons')) {
@@ -132,106 +116,86 @@
                     snapshot = field(field(view, 'sync'), 'state')
                     break
                 case 2:
-                    if (Display.bootLocked(screen) || !snapshot.getCompound('evolution').contains('stage')) return
-                    compact(61, 35)
-                    break
-                case 3:
-                    shot(client, 'compact-stellar')
-                    check(labelExists('supply') !== baseline, 'compact evolved Star tab entry matches artifact')
-                    if (!baseline) compact(110, 63)
-                    break
-                case 4:
-                    if (!baseline) {
-                        check(labelExists('supply') === false, 'compact entry opened the dedicated material panel')
-                        check(!labelExists('pay'), 'compact evolution panel offers no classic payment')
-                        shot(client, 'compact-materials')
-                        screen.keyPressed(256, 0, 0)
-                        check(Number(field(view, 'page')) === 1, 'compact Escape returns to Star')
-                    }
-                    break
-                case 5:
-                    if (!Display.isActive(screen)) {
-                        compact(260, 9)
+                    if (Display.bootLocked(screen) || !Display.isActive(screen) || !snapshot.getCompound('evolution').contains('stage')) return
+                    if (!workbench) {
+                        workbench = Display.workbench(screen)
+                        check(!field(workbench, 'expanded') && control('size', true), 'the terminal starts in a window')
+                        next = now + 650
                         return
                     }
-                    workbench = Display.workbench(screen)
+                    check(Display.workbench(screen) === workbench && field(workbench, 'expanded'),
+                        'the same workbench expands to fullscreen')
                     if (!control('nav.star', true)) return
                     break
-                case 6:
-                    if (!control('reserve', true)) return
+                case 3:
+                    check(String(field(workbench, 'page')) === 'STAR' && !control('reserve', false),
+                        'stellar engineering no longer duplicates the material action')
+                    if (!control('nav.power', true)) return
                     break
-                case 7:
-                    shot(client, baseline ? 'fullscreen-redirect' : 'fullscreen-materials')
-                    if (baseline) {
-                        check(String(field(workbench, 'page')) === 'POWER', 'baseline redirects to controls without a material dialog')
-                        break
-                    }
+                case 4:
+                    if (!control('control.reactivate', true)) return
+                    break
+                case 5:
+                    shot(client, 'fullscreen-materials')
                     check(control('modal.network', false) != null, 'fullscreen material dialog offers the Stellar Source Network')
                     check(!control('modal.confirm', false), 'fullscreen evolution panel offers no classic payment')
                     screen.keyPressed(256, 0, 0)
-                    check(String(field(workbench, 'page')) === 'STAR', 'fullscreen Escape keeps the Star page')
+                    check(field(workbench, 'confirmation') == null && String(field(workbench, 'page')) === 'POWER',
+                        'Escape closes only the material dialog and keeps the controls page')
                     break
-                case 8:
-                    if (baseline) { step = 21; return }
-                    if (!control('nav.power', true)) return
-                    break
-                case 9:
+                case 6:
                     if (!control('control.reactivate', true)) return
                     break
-                case 10:
+                case 7:
                     check(control('modal.network', true) != null, 'fullscreen Controls opens the same material dialog')
                     check(String(field(workbench, 'page')) === 'NETWORK', 'material dialog opens the Stellar Source Network')
                     break
-                case 11:
+                case 8:
                     seedClassic(client, true, false)
                     break
-                case 12:
+                case 9:
                     if (!fixtureReady || snapshot.getCompound('evolution').contains('stage')
                         || !snapshot.getCompound('reserve').getBoolean('depleted')) return
                     if (!control('nav.power', true)) return
                     break
-                case 13:
+                case 10:
                     if (!control('control.reactivate', true)) return
                     break
-                case 14:
+                case 11:
                     if (!control('modal.confirm', false)) return
                     check(field(control('modal.confirm', false), 'action') == null, 'classic full screen disables payment while materials are missing')
                     shot(client, 'fullscreen-classic-missing')
                     seedClassic(client, false, true)
                     break
-                case 15:
+                case 12:
                     if (!fixtureReady || !control('modal.confirm', false)
                         || field(control('modal.confirm', false), 'action') == null) return
+                    shot(client, 'fullscreen-classic-ready')
                     control('modal.confirm', true)
                     break
-                case 16:
+                case 13:
                     if (reactivationReceipt() !== 'capture.restored' || snapshot.getCompound('reserve').getBoolean('depleted')) return
                     check(!snapshot.getCompound('reserve').getBoolean('depleted'), 'classic fullscreen payment restores reserve on the server')
-                    check(client.player.getInventory().getItem(2).isEmpty(), 'classic fullscreen payment consumes materials')
+                    const held = client.player.getInventory()
+                    check(held.getItem(2).isEmpty() && held.getItem(3).isEmpty() && held.getItem(4).isEmpty(),
+                        'classic payment consumes each of the three supplied materials')
+                    check(field(control('modal.confirm', false), 'action') == null, 'a restored reserve cannot be charged a second time')
                     screen.keyPressed(256, 0, 0)
                     break
-                case 17:
-                    if (Display.isActive(screen)) {
-                        control('return', true)
-                        return
-                    }
-                    seedClassic(client, false, true)
-                    compact(61, 35)
+                case 14:
+                    check(client.screen === screen && Display.workbench(screen) === workbench &&
+                        field(workbench, 'expanded') && String(field(workbench, 'focus')) === 'control.reactivate',
+                        'closing payment returns to the original fullscreen action')
+                    screen.keyPressed(256, 0, 0)
                     break
-                case 18:
-                    if (!fixtureReady || !snapshot.getCompound('reserve').getBoolean('depleted')) return
-                    compact(214, 104)
+                case 15:
+                    check(client.screen === screen && Display.workbench(screen) === workbench &&
+                        !field(workbench, 'expanded') && String(field(workbench, 'page')) === 'POWER',
+                        'Escape restores the windowed controls page')
+                    screen.keyPressed(256, 0, 0)
                     break
-                case 19:
-                    if (!labelExists('pay') || !field(compactAction('pay'), 'enabled')) return
-                    shot(client, 'compact-classic-ready')
-                    compact(180, 104)
-                    break
-                case 20:
-                    if (reactivationReceipt() !== 'capture.restored' || snapshot.getCompound('reserve').getBoolean('depleted')) return
-                    check(client.player.getInventory().getItem(2).isEmpty(), 'classic compact payment restores reserve and consumes materials')
-                    break
-                case 21:
+                case 16:
+                    check(client.screen !== screen && !Display.isActive(screen), 'root Escape closes the terminal')
                     console.info('[CAPTURE-SUPPLY] COMPLETE')
                     step = -1
                     client.stop()

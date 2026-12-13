@@ -1,4 +1,4 @@
-// Run in an isolated SHDT-TierRoundTrip save with either the baseline or candidate JAR.
+// Compare workbench builds in an isolated SHDT-TierRoundTrip save.
 ;(function () {
     var Minecraft = Java.loadClass('net.minecraft.client.Minecraft')
     var Display = Java.loadClass('com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalDisplay')
@@ -89,14 +89,15 @@
                 if (Display.bootLocked(screen)) screen.keyPressed(256, 0, 0)
                 Profile.mark('DepthQA.InitialOpen')
             } else if (stage === 2) {
-                if (Display.bootLocked(screen)) return
-                var origin = view.getPosition()
-                click(origin.x + 260, origin.y + 9)
-                if (!Display.isActive(screen)) return
+                if (Display.bootLocked(screen) || !Display.isActive(screen)) return
                 workbench = Display.workbench(screen)
-                check(client.screen === screen, 'fullscreen retains the native container')
+                check(client.screen === screen && !field(workbench, 'expanded'), 'right-click opens the windowed workbench')
+                var size = button('size')
+                click(size[0], size[1])
                 delay = 4800
             } else if (stage === 3) {
+                check(Display.workbench(screen) === workbench && field(workbench, 'expanded'),
+                    'fullscreen profiling uses the same workbench')
                 var window = client.getWindow()
                 Glfw.glfwSetCursorPos(window.getWindow(), window.getScreenWidth() * .50, window.getScreenHeight() * .55)
                 Profile.mark('DepthQA.Overview.Start')
@@ -185,9 +186,10 @@
                 previewDisabled = false
             } else if (stage === 17) {
                 check(Preview.workbenchStellarCenter() != null, 'restoring preview renders the model again')
-                screen.onClose()
+                var leave = button('leave')
+                click(leave[0], leave[1])
             } else if (stage === 18) {
-                check(!Display.isActive(screen), 'closing releases the fullscreen workbench')
+                check(client.screen !== screen && !Display.isActive(screen), 'closing releases the native menu and workbench')
                 console.info('[TERMINAL-DEPTH] COMPLETE')
                 stage = -1
                 client.stop()

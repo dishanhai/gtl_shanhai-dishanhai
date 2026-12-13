@@ -91,19 +91,19 @@
                     if (Display.bootLocked(screen)) screen.keyPressed(256, 0, 0)
                     break
                 case 2:
-                    if (Display.bootLocked(screen)) return
-                    var origin = terminal.getPosition()
-                    screen.mouseClicked(origin.x + 260, origin.y + 9, 0)
-                    screen.mouseReleased(origin.x + 260, origin.y + 9, 0)
-                    if (!Display.isActive(screen)) return
+                    if (Display.bootLocked(screen) || !Display.isActive(screen)) return
                     workbench = Display.workbench(screen)
+                    check(client.screen === screen && !field(workbench, 'expanded'), 'Right-click opens the windowed workbench')
+                    if (!click(workbench, screen, 'size')) return
                     scene = field(workbench, 'scene')
                     Blur.save(100)
                     delay = 1100
                     break
                 case 3:
+                    check(Display.workbench(screen) === workbench && field(workbench, 'expanded'),
+                        'The same workbench expands for the structure preview')
                     if (trainingOnly) {
-                        call(terminal, 'openOrientation')
+                        if (!click(workbench, screen, 'training')) return
                         step = 10
                         break
                     }

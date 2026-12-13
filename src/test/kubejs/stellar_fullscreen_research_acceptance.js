@@ -1,4 +1,4 @@
-// Install only in an isolated copy of the SHDT-TierRoundTrip Forge save.
+// Install only in an isolated copy of SHDT-TierRoundTrip or OrbitalAccessPaused.
 ;(function () {
     var Mc = Java.loadClass('net.minecraft.client.Minecraft')
     var Display = Java.loadClass('com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalDisplay')
@@ -11,8 +11,7 @@
     var Screenshot = Java.loadClass('net.minecraft.client.Screenshot')
     var Keys = Java.loadClass('org.lwjgl.glfw.GLFW')
     var KeyEvent = Java.loadClass('net.minecraftforge.client.event.ScreenEvent$KeyPressed$Pre')
-    var baseline = false
-    var step = 0, next = 0, deadline = 0, screen, terminal, workbench
+    var step = 0, next = 0, deadline = 0, screen, terminal, workbench, windowWidth
 
     function field(object, name) {
         var member = object.getClass().getDeclaredField(name)
@@ -27,7 +26,17 @@
         if (Overlay.isActive(screen)) Overlay.key(new KeyEvent(screen, key, 0, 0))
         else screen.keyPressed(key, 0, 0)
     }
-    function click(x, y) { screen.mouseClicked(x, y, 0); screen.mouseReleased(x, y, 0) }
+    function click(entry) {
+        var area = field(entry, 'area')
+        var x = area.getX() + area.getWidth() / 2, y = area.getY() + area.getHeight() / 2
+        screen.mouseClicked(x, y, 0)
+        screen.mouseReleased(x, y, 0)
+    }
+    function sameOverview(client, expanded) {
+        return client.screen === screen && client.player.containerMenu === screen.getMenu() &&
+            Display.workbench(screen) === workbench && field(workbench, 'expanded') === expanded &&
+            String(field(workbench, 'page')) === 'OVERVIEW'
+    }
     function check(result, detail) {
         if (!result) throw new Error(detail)
         console.info('[STC-FULL-RESEARCH] PASS ' + detail)
@@ -51,7 +60,13 @@
                         new Hit(new Vec(603, 204.5, 514.5), Direction.EAST, new Pos(602, 204, 514), false))
                     break
                 case 1:
-                    if (client.screen == null || !client.screen.getMenu) return
+                    if (!client.screen || !client.screen.getMenu) {
+                        if (client.screen && String(client.screen.getClass().getName()).endsWith('PersonnelScreen')) client.screen.onClose()
+                        if (client.screen != null || client.overlay != null) return
+                        step = 0
+                        next = now + 800
+                        return
+                    }
                     screen = client.screen
                     for (var widget of screen.getMenu().getModularUI().getFlatWidgetCollection()) {
                         if (String(widget.getClass().getName()).endsWith('StarLifterTerminalView')) terminal = widget
@@ -60,24 +75,24 @@
                     if (Display.bootLocked(screen)) press(Keys.GLFW_KEY_ESCAPE)
                     break
                 case 2:
-                    if (Display.bootLocked(screen)) return
-                    var origin = terminal.getPosition()
-                    click(origin.x + 260, origin.y + 9)
-                    if (!Display.isActive(screen)) return
+                    if (Display.bootLocked(screen) || !Display.isActive(screen)) return
                     workbench = Display.workbench(screen)
+                    var size = button('size')
+                    if (!size) return
+                    check(sameOverview(client, false) && field(size, 'visible'), 'Right-click opens the windowed workbench')
+                    windowWidth = field(workbench, 'window').getWidth()
+                    click(size)
                     break
                 case 3:
                     if (!button('nav.overview')) return
+                    check(sameOverview(client, true) && field(workbench, 'window').getWidth() > windowWidth &&
+                        field(workbench, 'window').getWidth() === client.getWindow().getGuiScaledWidth(),
+                        'Expanding widens the same workbench and keeps the overview')
                     capture(client, 'fullscreen-overview')
-                    if (baseline) {
-                        check(button('nav.research') == null && button('dock.research') == null, 'Baseline overview lacks a direct entry')
-                        step = 7
-                        break
-                    }
                     var entry = button('nav.research')
-                    check(entry != null && field(entry, 'visible') && field(entry, 'action') != null, 'Sidebar exposes the technology tree')
-                    var area = field(entry, 'area')
-                    click(area.getX() + area.getWidth() / 2, area.getY() + area.getHeight() / 2)
+                    check(entry != null && field(entry, 'visible') && field(entry, 'action') != null &&
+                        button('dock.research') == null, 'Only the navigation rail exposes the technology tree')
+                    click(entry)
                     check(Overlay.isActive(screen), 'Sidebar click opens the research workspace')
                     break
                 case 4:
@@ -90,7 +105,7 @@
                         }
                         return
                     }
-                    check(client.screen === screen && Display.isActive(screen), 'Esc returns to the same fullscreen terminal')
+                    check(sameOverview(client, true), 'Esc returns to the same fullscreen terminal')
                     break
                 case 5:
                     var window = client.getWindow()
@@ -98,18 +113,28 @@
                     screen.resize(client, window.getGuiScaledWidth(), window.getGuiScaledHeight())
                     break
                 case 6:
-                    if (!button('dock.research')) return
-                    capture(client, 'fullscreen-compact-overview')
-                    for (var i = 0; i < 100 && String(field(workbench, 'focus')) !== 'dock.research'; i++) press(Keys.GLFW_KEY_TAB)
-                    check(String(field(workbench, 'focus')) === 'dock.research', 'Tab reaches the dock entry at compact width')
-                    press(Keys.GLFW_KEY_ENTER)
-                    check(Overlay.isActive(screen), 'Enter opens the same research workspace from the dock')
+                    if (!button('nav.research')) return
+                    press(Keys.GLFW_KEY_TAB)
+                    for (var i = 0; i < 100 && String(field(workbench, 'focus')) !== 'nav.research'; i++) press(Keys.GLFW_KEY_TAB)
                     break
                 case 7:
-                    if (Overlay.isActive(screen)) { press(Keys.GLFW_KEY_ESCAPE); return }
-                    check(client.screen === screen && Display.isActive(screen), 'Compact workflow returns to the same terminal')
+                    check(String(field(workbench, 'focus')) === 'nav.research' && field(button('nav.research'), 'visible'),
+                        'Tab reaches the same visible research entry at compact width')
+                    capture(client, 'fullscreen-compact-overview')
+                    press(Keys.GLFW_KEY_ENTER)
+                    check(Overlay.isActive(screen), 'Enter opens the same research workspace from the navigation rail')
                     break
                 case 8:
+                    if (Overlay.isActive(screen)) { press(Keys.GLFW_KEY_ESCAPE); return }
+                    check(sameOverview(client, true), 'Compact workflow returns to the same fullscreen terminal')
+                    press(Keys.GLFW_KEY_ESCAPE)
+                    break
+                case 9:
+                    check(sameOverview(client, false), 'Escape restores the windowed overview on the same menu')
+                    press(Keys.GLFW_KEY_ESCAPE)
+                    break
+                case 10:
+                    check(client.screen !== screen && !Display.isActive(screen), 'Escape at the window root closes the terminal')
                     console.info('[STC-FULL-RESEARCH] COMPLETE')
                     step = -1
                     client.stop()
