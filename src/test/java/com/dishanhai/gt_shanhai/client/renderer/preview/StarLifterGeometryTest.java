@@ -137,6 +137,30 @@ final class StarLifterGeometryTest {
     }
 
     @Test
+    void receiversFollowTheFittedCapsInsteadOfTheHighestGrade() {
+        float[] depths = {.015f, .049f, .045f, .0545f};
+        for (int tier = 1; tier <= 4; tier++) {
+            var inlet = StarLifterRig.inlet(new StarLifterMaterialRender.Reconstruction(tier, tier, 112));
+            assertEquals(depths[tier - 1], inlet.depth(), 1e-6f);
+            assertEquals(tier == 1 ? 0f : 1f, inlet.sliding());
+        }
+        assertEquals(0f, StarLifterRig.Inlet.BARE.sliding());
+        assertTrue(StarLifterRig.Inlet.BARE.depth() < depths[0]);
+    }
+
+    @Test
+    void standbyRetainsLightsWhileDormantAndEmptyCollectorsSuppressMotes() {
+        var standby = StarLifterEffects.Activity.at(StarLifterVisualState.IDLE, 100, 0, null);
+        assertTrue(standby.hasStreamSignal());
+        assertFalse(standby.canEmitMotes());
+        assertFalse(standby.withoutOperations().hasStreamSignal());
+        var empty = new StarLifterVisualState(StarLifterVisualState.Mode.RUNNING, 0, false, 0, 0, 0);
+        var active = StarLifterEffects.Activity.at(empty, 100, 100, null);
+        assertEquals(1f, active.ignition());
+        assertFalse(active.canEmitMotes());
+    }
+
+    @Test
     void closedClaspPulsesOnlyNearAnOuterServiceMagnetAndWrapsWithTheRim() {
         for (double z : new double[]{-11.5, 11.5}) {
             double angle = -Math.toDegrees(Math.asin(z / 89.046) - .46 * (2 * Math.PI / 150));

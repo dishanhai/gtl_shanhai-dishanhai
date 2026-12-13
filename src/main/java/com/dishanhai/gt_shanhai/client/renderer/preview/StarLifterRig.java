@@ -29,7 +29,13 @@ import static com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeome
 /** Solid SERS equipment. Both passes use shared immutable triangle meshes and hardware instance IDs. */
 final class StarLifterRig {
     private record Box(float x, float y, float z, float dx, float dy, float dz,
-                       StarLifterGeometry.Surface finish, int tier, int motion) {}
+                       StarLifterGeometry.Surface finish, int tier, int motion) {
+        Inlet inlet() { return new Inlet(x + .5f * dx, motion == 3 ? 1 : 0); }
+    }
+
+    record Inlet(float depth, float sliding) {
+        static final Inlet BARE = new Inlet(.001f, 0);
+    }
 
     // The outer catches pivot on the mounting pins; the aperture and constraints advance toward the star.
     private static final Box[] COLLECTOR = {
@@ -69,6 +75,9 @@ final class StarLifterRig {
             new Box(0, -.588f, 0, .30f, .048f, .089f, STELLAR, 4, 0)
     };
     private static final int[] COLLECTOR_COUNTS = {7, 11, 14, 19};
+    // T1 has a fixed extractor plate. T2–T4 each end their mesh range with the active cap.
+    private static final Inlet[] INLETS = {COLLECTOR[3].inlet(), COLLECTOR[COLLECTOR_COUNTS[1] - 1].inlet(),
+            COLLECTOR[COLLECTOR_COUNTS[2] - 1].inlet(), COLLECTOR[COLLECTOR_COUNTS[3] - 1].inlet()};
     private static final int[] PANEL_COUNTS = {4, 7, 10, 13};
     private static final int[][] FACES = {{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4},
             {2, 6, 7, 3}, {0, 4, 6, 2}, {1, 3, 7, 5}};
@@ -168,13 +177,18 @@ final class StarLifterRig {
         }
     }
 
-    static void draw(Matrix4f pose, Matrix4f projection, Quaternionf heading,
-                     StarLifterEffects.Activity activity, double ticks, float detail, int rings, float radius,
-                     StarLifterMaterialRender.Animation motion) {
-        if (shader == null || rings == 0) return;
+    static Inlet inlet(StarLifterMaterialRender.Reconstruction timeline) {
+        return INLETS[(int) Math.ceil(timeline.tier()) - 1];
+    }
+
+    static Inlet draw(Matrix4f pose, Matrix4f projection, Quaternionf heading,
+                      StarLifterEffects.Activity activity, double ticks, float detail, int rings, float radius,
+                      StarLifterMaterialRender.Animation motion) {
+        if (shader == null || rings == 0) return Inlet.BARE;
         int atlas = Minecraft.getInstance().getTextureManager().getTexture(InventoryMenu.BLOCK_ATLAS).getId();
         drawWithAtlas(pose, projection, heading, activity, ticks, detail, rings, radius,
                 atlas, StarLifterMaterialRender.spriteTexture(), motion);
+        return inlet(activity.reconstruction());
     }
 
     static void drawWithAtlas(Matrix4f pose, Matrix4f projection, Quaternionf heading,
@@ -195,7 +209,8 @@ final class StarLifterRig {
             shader.safeGetUniform("FogEnd").set(RenderSystem.getShaderFogEnd());
             shader.safeGetUniform("FogColor").set(RenderSystem.getShaderFogColor());
             shader.safeGetUniform("FogShape").set(RenderSystem.getShaderFogShape().getIndex());
-            shader.safeGetUniform("Config").set((float) StarLifterEffects.plasmaPhase(ticks), detail, (float) rings);
+            shader.safeGetUniform("Config").set((float) StarLifterEffects.plasmaPhase(ticks), detail,
+                    (float) rings, activity.drivePhase());
             var timeline = activity.reconstruction();
             shader.safeGetUniform("MaterialTimeline").set(timeline.from(), timeline.tier(), timeline.age());
             shader.safeGetUniform("MetricScale").set(radius / 2);

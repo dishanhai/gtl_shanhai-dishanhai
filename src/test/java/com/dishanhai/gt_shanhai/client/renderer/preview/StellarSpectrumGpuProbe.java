@@ -1030,9 +1030,14 @@ public final class StellarSpectrumGpuProbe {
             if (view == View.FULL || view == View.STELLAR && !CORONA) {
                 try (var profile = StarLifterProfile.begin("OffscreenStreams", true)) {
                     boolean full = view == View.FULL;
-                    int vertices = StarLifterStreams.draw(camera, projection, HEADING, tick, activity, detail,
-                            full ? ALL_RINGS : 0, true, full, full);
-                    StarLifterProfile.draw(profile, 1, vertices, 0);
+                    if (BASELINE) {
+                        int vertices = StarLifterStreams.draw(camera, projection, HEADING, tick, activity, detail,
+                                full ? ALL_RINGS : 0, true, full, full);
+                        StarLifterProfile.draw(profile, vertices > 0 ? 1 : 0, vertices, 0);
+                    } else if (full) {
+                        StarLifterStreams.draw(camera, projection, HEADING, tick, activity, detail, ALL_RINGS,
+                                true, true, StarLifterRig.inlet(activity.reconstruction())).record(profile);
+                    }
                 }
             }
         }

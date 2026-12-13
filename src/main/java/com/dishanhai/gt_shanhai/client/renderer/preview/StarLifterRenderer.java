@@ -78,7 +78,7 @@ public final class StarLifterRenderer {
     private record Preview(ClientLevel level, StarLifterInstallation installation) {}
     private record Effects(String name, Matrix4f pose, Quaternionf heading, Vec3 eye, double distanceSquared,
                            float cameraDepth, double ticks, boolean plasma, boolean clasp, int ringMask, long seed,
-                           StarLifterEffects.Activity activity) {}
+                           StarLifterEffects.Activity activity, StarLifterRig.Inlet inlet) {}
     private record RankedEffects(Effects effects, int rank) {}
     private record WorldView(Vec3 eye, Frustum frustum, PoseStack pose, Matrix4f projection, double gameTick) {}
     private record DeferredFrame(ClientLevel level, List<StarLifterInstallation> installations, WorldView view,
@@ -325,15 +325,13 @@ public final class StarLifterRenderer {
             float diameter = (float) (target.viewHeight * Math.abs(view.projection().m11())
                     / Math.max(.1, eye.length()));
             float detail = Math.clamp((diameter - 30) / 120, 0, StarLifterVisual.WORLD_DETAIL.enabled() ? 4 : 1);
-            if (!originalMaterials) {
-                StarLifterRig.draw(pose.last().pose(), view.projection(), heading, activity, ticks,
-                        detail, rings, installation.radius(), materialMotion);
-            }
+            var inlet = originalMaterials ? StarLifterRig.Inlet.BARE : StarLifterRig.draw(pose.last().pose(),
+                    view.projection(), heading, activity, ticks, detail, rings, installation.radius(), materialMotion);
             if (plasma && starVisible || rings != 0 && StarLifterVisual.WORLD_COLLECTORS.enabled() || clasp) {
                 var submittedPose = new Matrix4f(pose.last().pose());
                 float depth = -RenderSystem.getModelViewMatrix().transformPosition(submittedPose.getTranslation(EFFECT_CENTER)).z;
                 visible.add(new Effects(installation.name(), submittedPose, heading, eye, distanceSquared, depth,
-                        ticks, plasma && starVisible, clasp, rings, center.hashCode(), activity));
+                        ticks, plasma && starVisible, clasp, rings, center.hashCode(), activity, inlet));
             }
         } finally {
             pose.popPose();
@@ -428,7 +426,7 @@ public final class StarLifterRenderer {
                     ALL_RINGS, effects.seed());
         }
         StarLifterEffects.drawCollectors(effects.pose(), projection, effects.heading(), effects.ticks(), activity,
-                quality, effects.ringMask(), effects.plasma(), effects.clasp(), collectors);
+                quality, effects.ringMask(), effects.plasma(), effects.clasp(), collectors, effects.inlet());
     }
 
     private static boolean plasmaEnabled() {
@@ -509,9 +507,12 @@ public final class StarLifterRenderer {
             VertexBuffer.unbind();
             SURFACE.clearRenderState();
         }
-        if (initialized && !originalMaterials && !scene.separated() && !transparent) StarLifterRig.draw(view, projection, orientation, activity, scene.ticks(), quality.ordinal(), ringMask,
-                scene.installation() == null ? StarLifterGeometry.DEFAULT_RADIUS : scene.installation().radius(),
-                materialMotion);
+        var inlet = StarLifterRig.Inlet.BARE;
+        if (initialized && !originalMaterials && !scene.separated() && !transparent) {
+            inlet = StarLifterRig.draw(view, projection, orientation, activity, scene.ticks(), quality.ordinal(), ringMask,
+                    scene.installation() == null ? StarLifterGeometry.DEFAULT_RADIUS : scene.installation().radius(),
+                    materialMotion);
+        }
         if (plasma && !transparent) drawTerminalPlasma(view, projection, scene, quality,
                 initialized ? activity : activity.withoutOperations(), orientation, starLight, initialized ? ringMask : 0);
         // Keep the terminal's light contribution separate from the geometry coverage mask.
@@ -520,7 +521,7 @@ public final class StarLifterRenderer {
             StarLifterEffects.drawCollectors(view, projection, orientation, scene.ticks(),
                     initialized ? activity : activity.withoutOperations(), quality.ordinal(), initialized ? ringMask : 0,
                     plasma && bootMs >= 2260, !originalMaterials && wholeStructure && initialized && !transparent,
-                    !starOnly && initialized);
+                    !starOnly && initialized, inlet);
         }
     }
 

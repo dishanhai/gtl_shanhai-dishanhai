@@ -24,7 +24,7 @@ uniform float SurfaceRelief;
 uniform mat4 CollectorFrame;
 uniform float ContactAngle;
 uniform float ReserveFraction;
-uniform vec3 Field;
+uniform vec3 Field; // containment, energy, integrated ring phase
 uniform float ObservationExposure;
 uniform float FogStart, FogEnd;
 uniform vec4 FogColor;
@@ -44,9 +44,10 @@ float collectorHeating(vec3 local) {
     float along = mod(angle + pitch * .5, pitch) - pitch * .5;
     float distance = length(vec2(along * .84, local.y)) / band;
     float halo = 1.0 - smoothstep(.11, 1.0, distance);
-    float ripple = (.5 + .5 * cos(19.0 * distance - 23.0 * PlasmaPhase)) * halo;
     float wake = sersFlow(collector, Activity, Rig, Wave, Nodes, EngineeringTier);
-    return (halo * .44 + ripple * .42) * wake * (1.0 + Activity.y * .32);
+    float launch = sersPacketClock(float(collector), Field.z, PlasmaPhase);
+    float ripple = sersPacket(launch - distance * .22);
+    return halo * (.34 + .94 * ripple) * wake * (1.0 + Activity.y * .32);
 }
 
 vec3 thermalEmission(float logTemperature) {

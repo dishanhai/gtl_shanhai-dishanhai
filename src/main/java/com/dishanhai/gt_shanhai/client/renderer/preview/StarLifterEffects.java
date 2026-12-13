@@ -92,6 +92,19 @@ final class StarLifterEffects {
 
         int spectralColor() { return StarLifterEffects.spectralColor(spectrum, Math.round(engineeringTier)); }
 
+        float drivePhase() { return (float) plasmaPhase(ringTicks); }
+
+        // The shutdown envelope approaches zero asymptotically. Keep actual standby lights.
+        boolean hasStreamSignal() {
+            return standby > 0 || ignition > .001f || scan > .001f || fault > .001f || curvature > .35f;
+        }
+
+        // sersFlux requires a cycle above .74. Even the first bay cannot reach that before .60.
+        boolean canEmitMotes() {
+            return reserveFraction > 0 && ignition * reconstruction.fieldGain() > .60f && fault < .31f
+                    && (nodeBlend < 1 || nodeFaults != (1 << StarLifterGeometry.COLLECTOR_COUNT) - 1);
+        }
+
         void apply(AbstractUniform uniform) { uniform.set(ignition * reconstruction.fieldGain(), load, fault, resonance); }
         void applyRig(AbstractUniform uniform) { uniform.set(scan, curvature * reconstruction.fieldGain(), recovery, standby); }
         void applyWave(AbstractUniform uniform) { uniform.set(wave, waveNode, nodeFaults, reserveFraction); }
@@ -229,7 +242,7 @@ final class StarLifterEffects {
         plasma.observationExposure().set(exposure * (CoronaInspector.exposure > 0 && !StellarHdr.linearOutput()
                 ? CoronaInspector.exposure : 1));
         plasma.field().set(StarLifterFx.CONTAINMENT.enabled() ? activity.ignition() * activity.reconstruction().fieldGain() : 0,
-                activity.energy(), activity.progress());
+                activity.energy(), activity.drivePhase());
         activity.apply(plasma.activity());
         activity.applyRig(plasma.shader().safeGetUniform("Rig"));
         activity.applyWave(plasma.shader().safeGetUniform("Wave"));
@@ -302,15 +315,16 @@ final class StarLifterEffects {
 
     static void drawCollectors(Matrix4f pose, Matrix4f projection, Quaternionf heading, double ticks, Activity activity,
                                float detail, int ringMask, boolean stellar,
-                               boolean fixed, boolean collectors) {
+                               boolean fixed, boolean collectors, StarLifterRig.Inlet inlet) {
+        if (!collectors || !activity.hasStreamSignal()) return;
         try (var profile = StarLifterProfile.begin("Collectors", true)) {
             if (fixed) drawClasps(pose, heading, activity.ringTicks(), .28f + .72f * activity.ignition(), profile);
-            if ((stellar || collectors) && StarLifterStreams.available()) {
+            if (StarLifterStreams.available()) {
                 try (var ribbons = StarLifterProfile.begin("RibbonDraw", true)) {
-                    int vertices = StarLifterStreams.draw(pose, projection, heading, ticks, activity, detail,
-                            ringMask, stellar, fixed, collectors);
-                    StarLifterProfile.draw(ribbons, 1, vertices, 0);
-                    StarLifterProfile.draw(profile, 1, vertices, 0);
+                    var submission = StarLifterStreams.draw(pose, projection, heading, ticks, activity, detail,
+                            ringMask, stellar, fixed, inlet);
+                    submission.record(ribbons);
+                    submission.record(profile);
                 }
             }
         }

@@ -18,7 +18,7 @@
     {"name":"Rig","type":"float","count":4,"values":[0,0,0,0]},
     {"name":"Wave","type":"float","count":4,"values":[0,0,0,0]},
     {"name":"Nodes","type":"float","count":4,"values":[1048575,1048575,1048575,1]},
-    {"name":"Config","type":"float","count":3,"values":[0,0,0]},
+    {"name":"Config","type":"float","count":4,"values":[0,0,0,0]},
     {"name":"RingOrigins","type":"float","count":4,"values":[0,0,0,0]},
     {"name":"MaterialTimeline","type":"float","count":3,"values":[1,1,112]},
     {"name":"MetricScale","type":"float","count":1,"values":[34]},

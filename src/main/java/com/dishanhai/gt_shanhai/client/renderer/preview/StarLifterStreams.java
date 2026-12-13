@@ -25,7 +25,7 @@ import static org.lwjgl.opengl.GL11.GL_LEQUAL;
 
 /** A shared ribbon mesh stores the original curve samples; only their phase and transforms change. */
 final class StarLifterStreams {
-    private static final VertexFormat FORMAT = DefaultVertexFormat.POSITION_TEX_COLOR;
+    private static final VertexFormat FORMAT = DefaultVertexFormat.POSITION_TEX;
     private static Program program;
     private static final RenderType LAYER = RenderType.create("shanhai_star_lifter_streams", FORMAT,
             VertexFormat.Mode.QUADS, 256, false, false, RenderType.CompositeState.builder()
@@ -47,7 +47,15 @@ final class StarLifterStreams {
                            AbstractUniform visibility, AbstractUniform[] rings, AbstractUniform heading,
                            AbstractUniform starRadius, AbstractUniform energy, AbstractUniform detail,
                            AbstractUniform engineeringTier, AbstractUniform rig, AbstractUniform wave, AbstractUniform waveFrame) {}
-    private record Mesh(VertexBuffer buffer, int vertices) {}
+    private record Mesh(VertexBuffer buffer, int vertices, Submission submission) {}
+
+    record Submission(int draws, int vertices) {
+        static final Submission NONE = new Submission(0, 0);
+
+        void record(StarLifterProfile sample) {
+            StarLifterProfile.draw(sample, draws, vertices, 0);
+        }
+    }
     private static final Mesh[] MESHES = new Mesh[Quality.values().length];
     private static final Mesh[] PARTICLES = new Mesh[Quality.values().length];
     private static final Matrix4f ORIENTATION = new Matrix4f();
@@ -131,34 +139,46 @@ final class StarLifterStreams {
         try (var profile = StarLifterProfile.begin("ResourceUpdate", true)) {
             int[] vertices = {0};
             var buffer = StarLifterRenderer.uploadMesh(FORMAT, builder -> vertices[0] = particles
-                    ? paths(builder, 7, 0, quality.motes, 1, 2, false) : writeMesh(builder, quality));
-            mesh = new Mesh(buffer, vertices[0]);
+                    ? paths(builder, 7, 0, quality.motes, 1, 1) : writeMesh(builder, quality));
+            // A particle draw always follows the matching curves. Cache both possible totals at upload.
+            var total = particles ? new Submission(2, mesh(quality, false).vertices() + vertices[0])
+                    : new Submission(1, vertices[0]);
+            mesh = new Mesh(buffer, vertices[0], total);
             cached[quality.ordinal()] = mesh;
             StarLifterProfile.draw(profile, 0, 0, mesh.vertices() * FORMAT.getVertexSize());
             return mesh;
         }
     }
 
+    // Keep the original descriptor used by the spectrum probe when loading a previous renderer.
     static int draw(Matrix4f pose, Matrix4f projection, Quaternionf heading, double ticks,
                     StarLifterEffects.Activity activity, float detail, int ringMask, boolean stellar,
                     boolean fixed, boolean collection) {
-        if (!collection) return 0;
+        return collection ? draw(pose, projection, heading, ticks, activity, detail, ringMask, stellar, fixed,
+                StarLifterRig.inlet(activity.reconstruction())).vertices() : 0;
+    }
+
+    static Submission draw(Matrix4f pose, Matrix4f projection, Quaternionf heading, double ticks,
+                           StarLifterEffects.Activity activity, float detail, int ringMask, boolean stellar,
+                           boolean fixed, StarLifterRig.Inlet inlet) {
+        if (!activity.hasStreamSignal()) return Submission.NONE;
         var quality = Quality.at(detail);
         var mesh = mesh(quality, false);
-        var particles = quality.motes > 0 && stellar && StarLifterFx.PARTICLES.enabled() ? mesh(quality, true) : null;
+        boolean showMotes = quality.motes > 0 && stellar && (ringMask & (1 << StarLifterGeometry.COLLECTOR)) != 0
+                && activity.canEmitMotes() && StarLifterFx.PARTICLES.enabled();
+        var particles = showMotes ? mesh(quality, true) : null;
         var rings = StarLifterGeometry.RINGS;
         program.phase().set((float) StarLifterEffects.plasmaPhase(ticks));
         activity.apply(program.activity());
         activity.applyRig(program.rig());
         activity.applyWave(program.wave());
         activity.applyNodes(program.shader().safeGetUniform("Nodes"));
-        program.energy().set((float) StarLifterEffects.plasmaPhase(activity.ringTicks()), activity.energy(),
-                activity.progress(), activity.recovery());
+        program.energy().set(activity.drivePhase(), activity.energy(), activity.progress(), activity.recovery());
         int modules = (StarLifterFx.CALIBRATION.enabled() ? 1 : 0) | (StarLifterFx.CONTAINMENT.enabled() ? 2 : 0)
-                | (StarLifterFx.AXIAL_FLOW.enabled() ? 4 : 0) | (StarLifterFx.PARTICLES.enabled() ? 8 : 0)
-                | (StarLifterFx.TRAILS.enabled() ? 16 : 0);
+                | (StarLifterFx.AXIAL_FLOW.enabled() ? 4 : 0) | (StarLifterFx.TRAILS.enabled() ? 8 : 0);
         program.detail().set(detail, modules);
         program.engineeringTier().set((float) activity.engineeringTier());
+        program.shader().safeGetUniform("Inlet").set(inlet.depth(), inlet.sliding());
         var size = activity.radius();
         var spectrum = activity.stellarProfile();
         var light = spectrum.light();
@@ -167,7 +187,7 @@ final class StarLifterStreams {
         program.shader().safeGetUniform("CollectionFlux").set((float) Math.clamp(.46
                 + .38 * Math.sqrt(size.solidAngle(size.collectionRadius()) * spectrum.displayGain()), .46, 1.35));
         program.shader().safeGetUniform("StellarLinear").set(StellarHdr.linearOutput() ? 1f : 0f);
-        program.visibility().set(ringMask, stellar ? 1f : 0f, fixed ? 1f : 0f, collection ? 1f : 0f);
+        program.visibility().set(ringMask, stellar ? 1f : 0f, fixed ? 1f : 0f);
         program.heading().set(ORIENTATION.rotation(heading));
         for (int i = 0; i < rings.size(); i++) {
             program.rings()[i].set(ORIENTATION.rotation(heading).rotate(rings.get(i).orientation(activity.ringTicks(), RING_ORIENTATION)));
@@ -193,61 +213,50 @@ final class StarLifterStreams {
             VertexBuffer.unbind();
             LAYER.clearRenderState();
         }
-        return mesh.vertices() + (particles == null ? 0 : particles.vertices());
+        return (particles == null ? mesh : particles).submission();
     }
 
     private static int writeMesh(BufferBuilder builder, Quality quality) {
-        int vertices = paths(builder, 1, 0, quality.beams, quality.beamSteps, 2, true);
+        int vertices = paths(builder, 1, 0, quality.beams, quality.beamSteps, 1);
         for (int ring = 0; ring < StarLifterGeometry.RINGS.size(); ring++) {
             int first = ring * 4;
             if (quality == Quality.FAR) {
-                vertices += paths(builder, 2, first, 1, quality.trackSteps, 2, false);
-                vertices += paths(builder, 2, first + 2, 1, quality.trackSteps, 2, false);
+                vertices += paths(builder, 2, first, 1, quality.trackSteps, 2);
+                vertices += paths(builder, 2, first + 2, 1, quality.trackSteps, 2);
             } else {
                 int pulses = ring == StarLifterGeometry.OUTER_RING ? 4 : 3;
-                vertices += paths(builder, 2, first, pulses, quality.trackSteps, 2, false);
+                vertices += paths(builder, 2, first, pulses, quality.trackSteps, 2);
             }
         }
-        vertices += paths(builder, 3, 0, quality.filaments, quality.filamentSteps, 1, true);
-        vertices += paths(builder, 4, 0, quality.beams, quality.trackSteps + 4, 1, false);
+        vertices += paths(builder, 3, 0, quality.filaments, quality.filamentSteps, 1);
+        vertices += paths(builder, 4, 0, quality.beams, quality.trackSteps + 4, 1);
         vertices += paths(builder, 5, 0, quality.ordinal() >= Quality.NEAR.ordinal() ? 8 : 4,
-                quality.trackSteps, 1, true);
-        vertices += paths(builder, 6, 0, quality.couplings * 2, quality.couplingSteps, 1, true);
-        vertices += paths(builder, 8, 0, StarLifterGeometry.RINGS.size() * 6, 1, 1, true);
-        vertices += paths(builder, 9, 0, 4, quality.beamSteps, 1, true);
-        vertices += paths(builder, 10, 0, 2 + quality.ordinal(), 32, 1, true);
-        vertices += paths(builder, 11, 0, 2, 32, 1, true);
-        vertices += paths(builder, 12, 0, StarLifterGeometry.COLLECTOR_COUNT, 8, 1, false);
+                quality.trackSteps, 1);
+        vertices += paths(builder, 6, 0, quality.couplings * 2, quality.couplingSteps, 1);
+        vertices += paths(builder, 8, 0, StarLifterGeometry.RINGS.size() * 6, 1, 1);
+        vertices += paths(builder, 9, 0, 4, quality.beamSteps, 1);
+        vertices += paths(builder, 10, 0, 2 + quality.ordinal(), 32, 1);
+        vertices += paths(builder, 11, 0, 2, 32, 1);
+        vertices += paths(builder, 12, 0, StarLifterGeometry.COLLECTOR_COUNT, 8, 1);
+        vertices += paths(builder, 13, 0, 1, 48, 1);
         return vertices;
     }
 
-    private static int paths(BufferBuilder builder, int family, int first, int count, int steps, int axes,
-                             boolean feathered) {
+    private static int paths(BufferBuilder builder, int family, int first, int count, int steps, int axes) {
         for (int i = first; i < first + count; i++) {
             for (int step = 0; step < steps; step++) {
                 float a = (float) step / steps;
                 float b = (float) (step + 1) / steps;
                 for (int axis = 0; axis < axes; axis++) {
-                    if (feathered) {
-                        quad(builder, a, b, i, -1, 0, family, axis, true);
-                        quad(builder, a, b, i, 0, 1, family, axis, true);
-                    } else {
-                        quad(builder, a, b, i, -1, 1, family, axis, false);
-                    }
+                    // The fragment shader reconstructs the center line across the full signed width.
+                    builder.vertex(a, i, -1).uv(family, axis).endVertex();
+                    builder.vertex(b, i, -1).uv(family, axis).endVertex();
+                    builder.vertex(b, i, 1).uv(family, axis).endVertex();
+                    builder.vertex(a, i, 1).uv(family, axis).endVertex();
                 }
             }
         }
-        return count * steps * axes * (feathered ? 8 : 4);
-    }
-
-    private static void quad(BufferBuilder builder, float a, float b, int index, int lo, int hi, int family,
-                             int axis, boolean feathered) {
-        int left = !feathered || lo == 0 ? 255 : 0;
-        int right = !feathered || hi == 0 ? 255 : 0;
-        builder.vertex(a, index, lo).uv(family, axis).color(255, 255, 255, left).endVertex();
-        builder.vertex(b, index, lo).uv(family, axis).color(255, 255, 255, left).endVertex();
-        builder.vertex(b, index, hi).uv(family, axis).color(255, 255, 255, right).endVertex();
-        builder.vertex(a, index, hi).uv(family, axis).color(255, 255, 255, right).endVertex();
+        return count * steps * axes * 4;
     }
 
     static void release() {

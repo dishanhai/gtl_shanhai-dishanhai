@@ -9,7 +9,7 @@ in vec4 Color;
 
 uniform mat4 ModelViewMat, ProjMat, Ring0, Ring1, Ring2, Ring3;
 uniform vec4 RingRadius, RingWidth, RingHeight, Activity, Rig, Wave, Nodes;
-uniform vec3 Config;
+uniform vec4 Config; // plasma phase, detail, visible ring bits, integrated drive phase
 uniform vec4 RingOrigins;
 uniform vec3 Mount;
 uniform vec3 MaterialTimeline;
@@ -84,13 +84,14 @@ void main() {
             mat2 swing = mat2(cos(deploy), -hand * sin(deploy), hand * sin(deploy), cos(deploy));
             local.xz = swing * (local.xz - vec2(.011, hand * .020)) + vec2(.011, hinge);
         } else if (motion == 3) {
-            local.x = mix(.013, local.x, assembly) + .027 * deploy;
+            local.x = mix(.013, local.x, assembly) + SERS_EXTENSION * deploy;
             local.z *= 1.0 + .25 * deploy;
         }
         point = direction * (Mount.z - local.x) + tangent * local.z + vec3(0.0, local.y, 0.0);
-        float focus = sersFlow(index, Activity, Rig, Wave, Nodes, tier);
-        gain = max(.09 * Rig.w, cycle * .18 + focus * (.56 + .26 * cos(Config.x * 11.0 - float(bay))));
-        warning = sersFault(index, Wave.z) ? .77 + .23 * cos(Config.x * 12.0) : Activity.z * .48;
+        float focus = sersFlux(cycle, Activity, Rig, Wave);
+        float arrival = sersArrival(float(index), Config.w, Config.x);
+        gain = max(.09 * Rig.w, cycle * .18 + focus * (.34 + .48 * arrival));
+        warning = sersFault(index, Wave.z) ? sersWarning(Config.x) : Activity.z * .48;
     }
     vec3 world = ringFrame(ring) * point;
     gl_Position = visible ? ProjMat * ModelViewMat * vec4(world, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);

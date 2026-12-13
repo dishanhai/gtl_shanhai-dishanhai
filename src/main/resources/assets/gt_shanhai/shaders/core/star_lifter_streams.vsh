@@ -6,7 +6,6 @@
 
 in vec3 Position;
 in vec2 UV0;
-in vec4 Color;
 
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
@@ -27,9 +26,10 @@ uniform vec4 Nodes;
 uniform vec4 Energy;     // integrated drive phase, stored EU, recipe progress, residual shutdown charge
 uniform float EngineeringTier;
 uniform vec2 Detail;     // continuous LOD, module bits
-uniform vec4 Visibility; // visible ring bits, stellar detail, fixed control, collection
+uniform vec3 Visibility; // visible ring bits, stellar detail, fixed control
 uniform vec2 CollectorAngle;
 uniform float CollectorRadius;
+uniform vec2 Inlet; // actual face depth, slide enabled
 uniform float StarRadius;
 uniform vec3 StreamSpectrum;
 uniform float CollectionFlux;
@@ -38,7 +38,8 @@ uniform int FogShape;
 
 out vec4 vertexColor;
 out float vertexDistance;
-out float ribbonEdge;
+out vec3 ribbon; // signed width, path fraction, unwrapped pulse coordinate
+flat out int ribbonFamily;
 
 const float PI = 3.141592653589793;
 const float GOLDEN_ANGLE = 2.39996323;
@@ -72,6 +73,8 @@ float trackPhase() {
     return 4.0 * Energy.x + PlasmaPhase;
 }
 
+float scanBearing() { return 10.0 * PlasmaPhase; }
+
 bool enabled(int bit) { return (int(Detail.y) & bit) != 0; }
 
 float signal(float coordinate, float phase) {
@@ -93,40 +96,52 @@ float portAngle(float index) {
 }
 
 
-vec3 extractionPoint(float t, float index, float filament) {
+// A cubic arch in the bay's radial frame. The beam, its filaments and motes share
+// endpoints and an analytic tangent, even when the photosphere changes radius.
+vec3 extractionPoint(float t, float index, float filament, float cycle, out vec3 tangent) {
     float phase = index * GOLDEN_ANGLE;
-    float bow = max(0.0, sin(PI * t));
-    float grade = smoothstep(2.0, 3.0, EngineeringTier);
-    float bend = grade * .12 * sin(TAU * t * 2.0 - 8.0 * PlasmaPhase + phase);
-    float angle = portAngle(index) + bow * (.48 + bend + .13 * sin(8.0 * PlasmaPhase + phase - t * 3.0))
-            - .11 * (1.0 - t) + filament * (.24 + .09 * grade) * bow;
-    float side = mod(index, 2.0) == 0.0 ? 1.0 : -1.0;
-    float coherence = smoothstep(3.0, 4.0, EngineeringTier);
-    float y = bow * side * (.138 + .050 * sin(11.0 * PlasmaPhase + phase - t * 3.4) - filament * .084)
-            * (1.0 - .45 * coherence * t);
-    float inlet = sersInlet(CollectorRadius, sersDeploy(sersCycle(int(index), Activity, Rig, Wave, Nodes, EngineeringTier)));
-    float throat = t * (.68 + .32 * t);
-    return radial(angle) * mix(StarRadius, inlet, throat) + UP * y;
+    float angle = portAngle(index);
+    vec3 ray = radial(angle);
+    vec3 side = cross(ray, UP);
+    vec3 pole = mod(index, 2.0) == 0.0 ? UP : -UP;
+    vec3 start = radial(angle - .11) * StarRadius;
+    vec3 end = ray * sersInlet(CollectorRadius, cycle, Inlet);
+    float sweep = .155 + .037 * sin(6.0 * PlasmaPhase + phase);
+    float lift = .104 + .028 * sin(9.0 * PlasmaPhase - phase);
+    vec3 rise = side * (StarRadius * (sweep + .08)) + pole * lift;
+    vec3 fall = side * (.46 * sweep) + pole * (.66 * lift);
+    vec3 bow = mix(rise, fall, t) + filament * (.027 * side - .034 * pole);
+    float arc = 4.0 * t * (1.0 - t);
+    tangent = normalize(end - start + 4.0 * (1.0 - 2.0 * t) * bow + arc * (fall - rise));
+    return mix(start, end, t) + arc * bow;
 }
 
-vec3 extraction(float t, float index, float edge, float axis, float filament, out float alpha, out vec3 tint) {
-    vec3 center = extractionPoint(t, index, filament);
-    vec3 tangent = normalize(extractionPoint(min(1.0, t + .008), index, filament)
-            - extractionPoint(max(0.0, t - .008), index, filament));
-    vec3 lateral = normalize(cross(UP, tangent));
-    vec3 across = axis == 0.0 ? cross(tangent, lateral) : lateral;
-    float bow = max(0.0, sin(PI * t));
-    // The coordinate gradient shrinks towards the intake, accelerating each packet in local space.
-    float wave = signal(TAU * 1.8 * log(1.0 + 1.8 * t) + index * GOLDEN_ANGLE, 24.0 * Energy.x + 9.0 * PlasmaPhase);
-    float packet = wave * wave * wave;
-    float width = mix(.012, .003, t) + (.010 + .006 * packet) * bow;
-    width *= (1.0 + .32 * Activity.y) * (.84 + .24 * peak(index * GOLDEN_ANGLE));
-    if (filament > 0.0) width *= .26;
-    alpha = captureWake(index) * (.74 + .26 * bow) * (.61 + .36 * packet);
-    alpha *= 1.0 - smoothstep(.15, .95, Rig.z + .45 * (1.0 - t));
-    if (filament > 0.0) alpha *= .40;
-    tint = filament > 0.0 ? stellarEnergy(EngineeringTier) : mix(GOLD, WHITE, .08 + .69 * packet);
-    if (abs(edge) > .5) tint = stellarEnergy(EngineeringTier);
+// Work in the rotating collector frame. A single camera-facing strip replaces the crossed pair,
+// without doubling the center line or changing its depth as the ring turns.
+vec3 beamNormal(vec3 center, vec3 tangent) {
+    mat3 frame = mat3(ModelViewMat) * mat3(Ring0);
+    vec3 eye = ProjMat[3][3] == 0.0 ? -ModelViewMat[3].xyz - frame * center : vec3(0.0, 0.0, 1.0);
+    vec3 across = cross(tangent, transpose(frame) * eye);
+    return across * inversesqrt(max(dot(across, across), 1e-12));
+}
+
+vec3 extraction(float t, float index, float edge, float filament, float cycle, float gain,
+                out float alpha, out vec3 tint) {
+    vec3 tangent;
+    vec3 center = extractionPoint(t, index, filament, cycle, tangent);
+    vec3 across = beamNormal(center, tangent);
+    ribbon.z = sersPacketClock(index, Energy.x, PlasmaPhase) - SERS_TRANSIT * t * (1.32 - .32 * t);
+    float width = (mix(.008, .006, t) + .042 * t * (1.0 - t)) * (1.0 + .19 * Activity.y);
+    alpha = gain * (1.0 - smoothstep(.08, .96, Rig.z * (1.8 - t)));
+    tint = mix(vec3(1.0, .60, .21), StreamSpectrum, .32);
+    if (filament > 0.0) {
+        width *= .22;
+        alpha *= .51 * smoothstep(1.0, 2.0, Detail.x);
+        tint = mix(CYAN, StreamSpectrum, .32);
+    } else {
+        // Keep the three primary beams legible against a bright sky at low throughput.
+        alpha *= 1.0 + .62 * (1.0 - smoothstep(.0, .74, Activity.y));
+    }
     return mat3(Ring0) * (center + edge * width * across);
 }
 
@@ -134,20 +149,19 @@ vec3 transport(float t, int index, float edge, float axis, out float alpha, out 
     int ring = index / 4;
     float lane = float(ring);
     // Pulse phase rolls outward from the collectors, with the fixed outer pickup at positive X.
-    float phase = trackPhase();
+    float phase = trackPhase() + lane * PlasmaPhase;
     float sense = (ring % 2 == 0) ? 1.0 : -1.0;
-    float length = enabled(16) ? .42 + .23 * ringWake(ring) + .24 * Activity.y : .17;
+    float length = enabled(8) ? .42 + .23 * ringWake(ring) + .24 * Activity.y : .17;
     float angle = sense * (phase - length * t) - .63 * lane + TAU * float(index % 4) * .25;
-    float front = smoothstep(0.0, .14, t);
     float tail = 1.0 - t;
     float packet = signal((1.0 + Activity.y) * PI * t + lane * .6, 8.0 * Energy.x + PlasmaPhase);
-    float width = RingWidth[ring] * (.052 + .011 * Activity.y);
-    vec3 point = radial(angle) * (RingRadius[ring] + edge * width)
-            + UP * ((axis * 2.0 - 1.0) * RingHeight[ring] * .159);
-    alpha = front * tail * (.22 + .63 * ringWake(ring)) * (ring == 3 ? .88 : ring == 0 ? 1.0 : .53);
-    alpha *= max(Rig.w * .085, max(Rig.x * .6, Activity.x))
-            * (1.0 - .70 * Activity.z * peak(22.0 * PlasmaPhase + lane * 2.0)) * (.73 + .27 * Energy.y);
-    tint = mix(stellarEnergy(EngineeringTier), GOLD, ringWake(ring) * packet * (ring == 3 ? .82 : ring == 0 ? .73 : .18));
+    float width = .037 + .038 * tail + .008 * Activity.y;
+    // Ride the exposed shoulders of the two box rails. The ribs still occlude the traces.
+    vec3 point = radial(angle) * (RingRadius[ring] + (.408 + edge * width) * RingWidth[ring])
+            + UP * ((axis * 2.0 - 1.0) * RingHeight[ring] * .509);
+    float drive = max(Rig.w * .035, max(Rig.x * .64, ringWake(ring)));
+    alpha = drive * (.89 + .11 * packet) * (1.0 - .72 * Activity.z);
+    tint = mix(CYAN, stellarEnergy(EngineeringTier), .36 * packet);
     return ringRotation(ring) * point;
 }
 
@@ -156,18 +170,26 @@ vec3 collectorSeal(float t, float index, float edge, out float alpha, out vec3 t
     vec3 ray = radial(angle);
     vec3 side = cross(UP, ray);
     float sweep = t * TAU;
-    float charge = peak(4.0 * PlasmaPhase - angle + .7);
     float cycle = sersCycle(int(index), Activity, Rig, Wave, Nodes, EngineeringTier);
     float lock = smoothstep(.12, .67, cycle);
-    float radius = .011 + lock * (.003 + .005 * peak(10.0 * PlasmaPhase - index));
-    float pulse = mix(pow(peak(sweep - 11.0 * PlasmaPhase + index), 2.0),
-            pow(peak(sweep - 19.0 * PlasmaPhase + index), 2.0), Activity.y);
-    float wake = captureWake(index);
-    alpha = lock * .16 + wake * (.16 + .43 * pulse);
-    alpha *= 1.0 - .66 * Activity.z * peak(27.0 * PlasmaPhase + index * 2.0);
-    tint = mix(stellarEnergy(EngineeringTier), WHITE, charge * wake * .41);
-    return mat3(Ring0) * (ray * (sersInlet(CollectorRadius, sersDeploy(cycle)) - .002) + (UP * cos(sweep) + side * sin(sweep))
-            * (radius + edge * (.0011 + wake * .0011)));
+    float wake = sersFlux(cycle, Activity, Rig, Wave);
+    float arrival = sersArrival(index, Energy.x, PlasmaPhase) * wake;
+    float scan = enabled(1) ? Rig.x * pow(peak(angle - scanBearing()), 9.0) : 0.0;
+    float sectors = smoothstep(.06, .55, peak(3.0 * sweep - 6.0 * PlasmaPhase + angle));
+    float radius = .025 + .010 * scan - .007 * arrival;
+    float width = .006 + .006 * (arrival + scan);
+    alpha = (.23 * lock + .56 * wake + .86 * scan) * sectors + .75 * arrival;
+    tint = mix(CYAN, WHITE, arrival);
+    if (sersFault(int(index), Wave.z)) {
+        // Only the interlocked bay carries the two stationary, broken arcs.
+        float warning = max(Activity.z, max(Activity.x, Rig.x)) * (1.0 - sersAvailability(int(index), Wave.z, Nodes));
+        radius = mix(radius, .035, warning);
+        width += .004 * warning;
+        alpha = mix(alpha, smoothstep(.30, .68, abs(cos(sweep))) * sersWarning(PlasmaPhase), warning);
+        tint = mix(tint, vec3(1.0, .31, .13), warning);
+    }
+    return mat3(Ring0) * (ray * (sersInlet(CollectorRadius, cycle, Inlet) - .002) + (UP * cos(sweep) + side * sin(sweep))
+            * (radius + edge * width));
 }
 
 vec3 controlFlow(float t, int index, float edge, out float alpha, out vec3 tint) {
@@ -222,18 +244,20 @@ vec3 fieldCoupling(float t, float index, float edge, out float alpha, out vec3 t
     return mix(root, tip, t) + normal * (bow * (outer ? .10 : -.13) + edge * (.003 + .002 * signal));
 }
 
-vec3 mote(float t, float index, float edge, float axis, out float alpha) {
-    float age = fract(7.0 * Energy.x / TAU + PlasmaPhase / TAU + index * .137);
-    float port = mod(index, 12.0);
-    float along = pow(age, 1.48);
-    vec3 a = extractionPoint(along, port, 0.0);
-    vec3 b = extractionPoint(min(1.0, along + .015), port, 0.0);
-    vec3 from = extractionPoint(max(0.0, along - .010), port, 0.0);
-    vec3 across = axis == 0.0 ? UP : normalize(cross(UP, b - from));
-    alpha = smoothstep(.02, .15, age) * (1.0 - smoothstep(.49, .88, age))
-            * (.13 + .24 * Activity.y) * captureWake(port)
+vec3 mote(float t, float index, float edge, float port, float cycle, float gain, out float alpha) {
+    float age = fract(sersPacketClock(port, Energy.x, PlasmaPhase) - .09 * floor(index / 12.0));
+    float along = min(age / SERS_TRANSIT, 1.0);
+    // Invert the quadratic travel time so the bright flecks follow the same moving front.
+    along = (1.32 - sqrt(1.32 * 1.32 - 1.28 * along)) / .64;
+    vec3 tangent;
+    vec3 point = extractionPoint(along, port, 0.0, cycle, tangent);
+    vec3 lateral = normalize(cross(UP, tangent));
+    point += lateral * (.015 * sin(PI * along) * cos(index * GOLDEN_ANGLE + 3.0 * PlasmaPhase));
+    vec3 across = beamNormal(point, tangent);
+    alpha = smoothstep(.02, .13, age) * (1.0 - smoothstep(.68, SERS_TRANSIT, age))
+            * (.58 + .36 * Activity.y) * gain
             * smoothstep(1.0 + index / 8.0, 2.0 + index / 8.0, Detail.x);
-    return mat3(Ring0) * (mix(a, b, t) + edge * .0021 * across);
+    return mat3(Ring0) * (point + (t - .5) * .023 * tangent + edge * .0036 * across);
 }
 
 vec3 calibration(float t, int index, float edge, out float alpha, out vec3 tint) {
@@ -241,17 +265,28 @@ vec3 calibration(float t, int index, float edge, out float alpha, out vec3 tint)
     int node = index % 6;
     float lane = float(ring);
     float step = float(node) / 6.0;
-    float angle = TAU * step + (t - .5) * (node == 0 ? .049 : .024);
+    float angle = TAU * step + (t - .5) * ((node == 0 ? .049 : .024) + .069 * Rig.x);
     float scan = Activity.x * 3.4 - .22 * lane - step * .76;
     float check = smoothstep(0.0, .24, scan) * (1.0 - smoothstep(.27, .61, scan));
     float secure = (1.0 - smoothstep(.30, .67, Activity.x)) * (node == 0 ? .39 : .06);
     float warning = Activity.z * peak(7.0 * PlasmaPhase - step * TAU - lane);
-    float scanPulse = pow(peak(step * TAU - 5.0 * PlasmaPhase - lane * .55), 9.0);
-    alpha = max(check * .74, secure * max(Rig.w * .25, Activity.x)) * (1.0 - Activity.z)
-            + warning * .51 + Rig.x * scanPulse * .63;
+    float scanPulse = pow(peak(step * TAU - scanBearing() - lane * .55), 9.0);
+    alpha = max(check * .89, secure * max(Rig.w * .25, Activity.x)) * (1.0 - Activity.z)
+            + warning * .51 + Rig.x * (.13 + scanPulse * .78);
     tint = mix(mix(CYAN, GOLD, secure), vec3(1.0, .40, .14), Activity.z);
-    return ringRotation(ring) * (radial(angle) * (RingRadius[ring] + .26 * RingWidth[ring] + edge * .005)
-            + UP * .516 * RingHeight[ring]);
+    return ringRotation(ring) * (radial(angle) * (RingRadius[ring] + .26 * RingWidth[ring] + edge * .007)
+            + UP * .527 * RingHeight[ring]);
+}
+
+vec3 scanMeridian(float t, float edge, out float alpha, out vec3 tint) {
+    // A great circle always crosses the visible hemisphere, including a pole-on view.
+    float angle = t * TAU;
+    vec3 ray = radial(scanBearing());
+    vec3 normal = ray * cos(angle) + UP * sin(angle);
+    float head = pow(peak(angle), 9.0);
+    alpha = Rig.x * (.83 + .17 * head);
+    tint = mix(vec3(.035, .39, .68), vec3(.06, .65, .87), head);
+    return mat3(Ring0) * (normal * (StarRadius + .003) + cross(ray, UP) * (.011 * edge));
 }
 
 vec3 axisFlow(float t, int index, float edge, out float alpha, out vec3 tint) {
@@ -306,18 +341,15 @@ vec3 gravityWave(float t, float index, float edge, out float alpha, out vec3 tin
     return mat3(WaveFrame) * (source + ray * (radius + edge * (.006 + .008 * age)));
 }
 
-vec3 inletTransfer(float t, float index, float edge, out float alpha, out vec3 tint) {
-    float gain = captureWake(index);
-    float deploy = sersDeploy(sersCycle(int(index), Activity, Rig, Wave, Nodes, EngineeringTier));
-    float reach = smoothstep(0.0, .66, t);
-    float angle = portAngle(index) + .075 * smoothstep(.49, 1.0, t);
-    float radius = mix(sersInlet(CollectorRadius, deploy), RingRadius.x, reach) + edge * .0027;
-    float height = RingHeight.x * .161 * smoothstep(0.0, .41, t) + .044 * sin(PI * t);
-    float coordinate = TAU * 1.8 * log(2.8) + TAU * .56 * t + index * GOLDEN_ANGLE;
-    float arrival = pow(signal(coordinate, 24.0 * Energy.x + 9.0 * PlasmaPhase), 3.0);
-    alpha = gain * (.14 + .70 * arrival) * (1.0 - smoothstep(.76, 1.0, t));
-    tint = mix(GOLD, CYAN, t);
-    return mat3(Ring0) * (radial(angle) * radius + UP * height);
+vec3 inletTransfer(float t, float index, float edge, float cycle, float gain, out float alpha, out vec3 tint) {
+    float angle = portAngle(index) + .27 * smoothstep(.33, 1.0, t);
+    float rail = RingRadius.x + .408 * RingWidth.x;
+    float radius = mix(sersInlet(CollectorRadius, cycle, Inlet), rail, smoothstep(.0, .60, t));
+    float height = RingHeight.x * .509 * smoothstep(.0, .39, t) + .024 * sin(PI * min(1.0, t * 1.65));
+    ribbon.z = sersPacketClock(index, Energy.x, PlasmaPhase) - SERS_TRANSIT - .48 * t;
+    alpha = gain * (1.0 - smoothstep(.73, 1.0, t));
+    tint = mix(GOLD, CYAN, smoothstep(.0, .48, t));
+    return mat3(Ring0) * (radial(angle) * (radius + edge * .0058) + UP * height);
 }
 
 void main() {
@@ -326,19 +358,32 @@ void main() {
     float alpha = 0.0;
     vec3 tint = BLUE_WHITE;
     vec3 point = vec3(0.0);
-    if (family == 9 && enabled(4) && Visibility.y > 0.0 && Visibility.w > 0.0) {
+    ribbonFamily = family;
+    ribbon = vec3(edge, t, 0.0);
+    if (family == 13 && enabled(1) && Rig.x > .01 && Visibility.y > 0.0 && ringVisible(0)) {
+        point = scanMeridian(t, edge, alpha, tint);
+    } else if (family == 9 && enabled(4) && Visibility.y > 0.0) {
         point = axisFlow(t, int(index), edge, alpha, tint);
-    } else if (family == 10 && enabled(2) && Visibility.y > 0.0 && Visibility.w > 0.0 && (Rig.x > .01 || Rig.y > .35)) {
+    } else if (family == 10 && enabled(2) && Visibility.y > 0.0 && (Rig.x > .01 || Rig.y > .35)) {
         point = fieldContour(t, int(index), edge, alpha, tint);
-    } else if (family == 11 && enabled(2) && Visibility.y > 0.0 && Visibility.w > 0.0 && Wave.x < 1.0) {
+    } else if (family == 11 && enabled(2) && Visibility.y > 0.0 && Wave.x < 1.0) {
         point = gravityWave(t, index, edge, alpha, tint);
-    } else if (Visibility.w > 0.0) {
-        if (family == 1 && ringVisible(0) && captureWake(index) > 0.0) {
-            point = extraction(t, index, edge, axis, 0.0, alpha, tint);
+    } else {
+        if ((family == 1 || family == 3 || family == 7 || family == 12) && ringVisible(0)) {
+            float port = mod(index, 12.0);
+            float cycle = sersCycle(int(port), Activity, Rig, Wave, Nodes, EngineeringTier);
+            float gain = sersFlux(cycle, Activity, Rig, Wave);
+            if (gain > .001) {
+                if (family == 12) {
+                    point = inletTransfer(t, port, edge, cycle, gain, alpha, tint);
+                } else if (family == 7) {
+                    point = mote(t, index, edge, port, cycle, gain, alpha);
+                } else {
+                    point = extraction(t, port, edge, family == 3 ? 1.0 : 0.0, cycle, gain, alpha, tint);
+                }
+            }
         } else if (family == 2 && ringVisible(int(index) / 4)) {
             point = transport(t, int(index), edge, axis, alpha, tint);
-        } else if (family == 3 && ringVisible(0) && captureWake(index) > 0.0) {
-            point = extraction(t, index, edge, axis, 1.0, alpha, tint);
         } else if (family == 4 && ringVisible(0)) {
             point = collectorSeal(t, index, edge, alpha, tint);
         } else if (family == 5 && Visibility.z > 0.0 && (index < 2.0 || index > 3.0 || Activity.w > 0.0)) {
@@ -346,17 +391,13 @@ void main() {
         } else if (family == 6 && enabled(2) && (Activity.x > .55 || Activity.z > .01)
                 && ringVisible(0) && ringVisible(int(index) / 2 + 1)) {
             point = fieldCoupling(t, index, edge, alpha, tint);
-        } else if (family == 7 && enabled(8) && Visibility.y > 0.0) {
-            point = mote(t, index, edge, axis, alpha);
         } else if (family == 8 && enabled(1) && ringVisible(int(index) / 6)) {
             point = calibration(t, int(index), edge, alpha, tint);
-        } else if (family == 12 && ringVisible(0) && captureWake(index) > .001) {
-            point = inletTransfer(t, index, edge, alpha, tint);
         }
     }
     // Keep zero-gain vertices on their path, including the ends of a feathered strip.
     gl_Position = ProjMat * ModelViewMat * vec4(point, 1.0);
-    if (family >= 2 && Activity.z < .5) {
+    if ((family == 5 || family == 6 || family >= 9 && family <= 11) && Activity.z < .5) {
         vec3 spectrum = EngineeringTier >= 4.0 ? vec3(1.0, .84, .56)
                         : EngineeringTier >= 3.0 ? vec3(.71, .43, 1.0)
                         : vec3(.32, .87, 1.0);
@@ -364,10 +405,8 @@ void main() {
         tint = mix(tint, spectrum, engineered);
     }
     if ((family == 1 || family == 3 || family == 12) && Activity.z < .5) {
-        tint = mix(tint, StreamSpectrum, .53);
         alpha *= CollectionFlux;
     }
-    vertexColor = vec4(tint, Color.a * clamp(alpha, 0.0, 1.0));
+    vertexColor = vec4(tint, clamp(alpha, 0.0, 1.0));
     vertexDistance = fog_distance(ModelViewMat, point, FogShape);
-    ribbonEdge = edge;
 }

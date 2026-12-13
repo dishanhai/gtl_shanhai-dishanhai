@@ -35,10 +35,38 @@ float sersCycle(int index, vec4 activity, vec4 rig, vec4 wave, vec4 nodes, float
 }
 
 float sersDeploy(float cycle) { return smoothstep(.22, .79, cycle); }
-float sersInlet(float baseRadius, float deploy) { return baseRadius - .014 - .035 * deploy; }
+const float SERS_EXTENSION = .027;
 
-float sersFlow(int index, vec4 activity, vec4 rig, vec4 wave, vec4 nodes, float tier) {
-    float focused = smoothstep(.74, .99, sersCycle(index, activity, rig, wave, nodes, tier));
+float sersInlet(float baseRadius, float cycle, vec2 inlet) {
+    return baseRadius - inlet.x - inlet.y * SERS_EXTENSION * sersDeploy(cycle);
+}
+
+float sersFlux(float cycle, vec4 activity, vec4 rig, vec4 wave) {
+    float focused = smoothstep(.74, .99, cycle);
     float reserve = smoothstep(0.0, .18, wave.w);
     return focused * reserve * (1.0 - .74 * rig.z) * (.60 + .40 * activity.y);
+}
+
+float sersFlow(int index, vec4 activity, vec4 rig, vec4 wave, vec4 nodes, float tier) {
+    return sersFlux(sersCycle(index, activity, rig, wave, nodes, tier), activity, rig, wave);
+}
+
+// Unwrapped turns interpolate across a ribbon segment. Integer harmonics keep both clocks seamless.
+float sersPacketClock(float index, float drive, float plasma) {
+    return (14.0 * drive + 8.0 * plasma) / SERS_TAU - .381966 * index;
+}
+
+const float SERS_TRANSIT = .85;
+
+float sersPacket(float turns) {
+    float age = fract(turns + .25) - .25;
+    return smoothstep(-.075, 0.0, age) * (1.0 - smoothstep(.015, .36, age));
+}
+
+float sersArrival(float index, float drive, float plasma) {
+    return sersPacket(sersPacketClock(index, drive, plasma) - SERS_TRANSIT);
+}
+
+float sersWarning(float plasma) {
+    return .81 + .18 * cos(36.0 * plasma);
 }

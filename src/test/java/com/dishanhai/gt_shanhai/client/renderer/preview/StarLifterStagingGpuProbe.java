@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.datafixers.util.Pair;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
 import com.electronwill.nightconfig.core.CommentedConfig;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.server.packs.PathPackResources;
@@ -112,6 +113,7 @@ public final class StarLifterStagingGpuProbe {
             var projection = new Matrix4f().perspective((float) Math.toRadians(38), target.width / (float) target.height, .05f, 40);
             var heading = new Quaternionf();
             RenderSystem.setShaderFogStart(1000);
+            RenderSystem.setShaderFogEnd(2000);
             int query = glGenQueries();
             try (var photosphere = StarLifterEffects.bakeSurface();
                  var atlas = StarLifterMaterialGpuProbe.atlas(); var sprites = StarLifterMaterialGpuProbe.sprites()) {
@@ -130,6 +132,7 @@ public final class StarLifterStagingGpuProbe {
                         "local interlock changes the drawn equipment and flows");
                 require(Files.mismatch(reports.resolve("rated.png"), reports.resolve("dormant.png")) >= 0,
                         "dormant and rated render differently");
+                verifyCollectorStreams(target, projection, heading, config, active, reports);
                 verifySpectra(target, camera, projection, heading, photosphere, reports);
                 verifyLens(target, camera, projection, heading, active);
                 var timing = new StringBuilder("instances,detail,gpu_ms_per_frame\n");
@@ -195,6 +198,101 @@ public final class StarLifterStagingGpuProbe {
         StarLifterEffects.drawPlasma(photosphere, camera, projection, new Vec3(camera.originAffine(new org.joml.Vector3f())),
                 new Vec3(camera.positiveY(new org.joml.Vector3f())), heading, 130, activity, 1, detail);
         StarLifterStreams.draw(camera, projection, heading, 130, activity, detail, 15, true, false, true);
+    }
+
+    private static void verifyCollectorStreams(TextureTarget target, Matrix4f projection, Quaternionf heading,
+                                               CommentedConfig config, StarLifterEffects.Activity active,
+                                               Path reports) throws IOException {
+        var camera = new Matrix4f().translation(0, 0, -2.15f).rotateX(.6f);
+        var scan = activity(0, 0, 4, 1, .58f, 1, 0);
+        var locked = activity(0, 0, 4, 1, .58f, 1, 1);
+        var blocked = activity(1, 1, 4, 0, 1, 1, 0xfff);
+        var inlet = StarLifterRig.inlet(active.reconstruction());
+        clear();
+        int[] background = pixels(target);
+        StarLifterEffects.drawCollectors(camera, projection, heading, 130, active, 4, 15, true, true, false, inlet);
+        require(Arrays.equals(background, pixels(target)), "hidden collection leaves no visible trace");
+        var dormant = StarLifterStreams.draw(camera, projection, heading, 130, active.withoutOperations(),
+                4, 15, true, false, inlet);
+        require(dormant.draws() == 0 && dormant.vertices() == 0 && Arrays.equals(background, pixels(target)),
+                "dormant streams submit no geometry");
+        var scanning = StarLifterStreams.draw(camera, projection, heading, 130, scan, 4, 1, true, false, inlet);
+        int[] sweep = pixels(target);
+        require(scanning.draws() == 1 && !Arrays.equals(background, sweep), "scanning without motes");
+        writeCapture(target, reports.resolve("scan.png"));
+
+        // Looking down the collector axis used to hide the entire sweep behind the star for half a cycle.
+        var pole = new Matrix4f().translation(0, 0, -2.15f).rotateX((float) Math.PI / 2)
+                .rotate(StarLifterGeometry.RINGS.getFirst().orientation(scan.ringTicks()).conjugate());
+        int center = target.height / 2 * target.width + target.width / 2;
+        for (double tick : new double[]{21, 65}) {
+            clear();
+            StarLifterStreams.draw(pole, projection, heading, tick, scan, 4, 1, true, false, inlet);
+            require(pixels(target)[center] != background[center], "the calibration arc crosses the visible pole");
+        }
+
+        clear();
+        StarLifterStreams.draw(camera, projection, heading, 130, locked, 4, 1, true, false, inlet);
+        int[] warning = pixels(target);
+        int red = 0, unchanged = 0;
+        for (int i = 0; i < warning.length; i++) {
+            if (warning[i] == sweep[i] && sweep[i] != background[i]) unchanged++;
+            if (warning[i] != sweep[i] && (warning[i] & 255) > 90
+                    && (warning[i] & 255) > 2 * (warning[i] >> 8 & 255)) red++;
+        }
+        require(red > 0 && unchanged > red, "a local interlock marks its own bay while other traces remain");
+        writeCapture(target, reports.resolve("scan-interlock.png"));
+
+        clear();
+        var rated = StarLifterStreams.draw(camera, projection, heading, 130, active, 4, 15, true, false, inlet);
+        int[] frame = pixels(target);
+        require(rated.draws() == 2 && rated.vertices() > scanning.vertices(), "rated curves and motes");
+        clear();
+        StarLifterStreams.draw(camera, projection, heading, 130 + StarLifterEffects.PLASMA_PERIOD,
+                active, 4, 15, true, false, inlet);
+        require(Arrays.equals(frame, pixels(target)), "the same wrapped phases reproduce the same picture");
+        clear();
+        StarLifterStreams.draw(camera, projection, heading, 141, active, 4, 15, true, false, inlet);
+        require(!Arrays.equals(frame, pixels(target)), "collection advances with the game clock");
+        clear();
+        glClearDepth(0);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        StarLifterStreams.draw(camera, projection, heading, 130, active, 4, 15, true, false, inlet);
+        require(Arrays.equals(background, pixels(target)), "opaque foreground blocks every stream");
+        clear();
+        StarLifterStreams.draw(camera, projection, heading, 130, active, 4, 15, true, false, StarLifterRig.Inlet.BARE);
+        require(!Arrays.equals(frame, pixels(target)), "a hidden rig moves the receiver to the bare ring");
+        clear();
+        var far = StarLifterStreams.draw(camera, projection, heading, 130, active, 0, 15, true, false, inlet);
+        require(far.draws() == 1 && far.vertices() < scanning.vertices() && !Arrays.equals(background, pixels(target)),
+                "far detail keeps the primary traces with a smaller mesh");
+        require(StarLifterStreams.draw(camera, projection, heading, 130, active, 4, 14, true, false, inlet).draws() == 1,
+                "an invisible collector ring submits no motes");
+        require(StarLifterStreams.draw(camera, projection, heading, 130, blocked, 4, 15, true, false, inlet).draws() == 1,
+                "interlocking every bay skips the particle pass");
+        try {
+            config.set("starLifter.effects.particles", false);
+            config.set("starLifter.effects.calibration", false);
+            ShanhaiUiClientConfig.SPEC.setConfig(config);
+            clear();
+            var curves = StarLifterStreams.draw(camera, projection, heading, 130, active, 4, 15, true, false, inlet);
+            require(curves.equals(scanning) && !Arrays.equals(background, pixels(target)),
+                    "particle switch preserves the curves");
+            clear();
+            StarLifterStreams.draw(pole, projection, heading, 65, scan, 4, 1, true, false, inlet);
+            require(pixels(target)[center] == background[center], "calibration switch hides the sweep");
+        } finally {
+            config.set("starLifter.effects.particles", true);
+            config.set("starLifter.effects.calibration", true);
+            ShanhaiUiClientConfig.SPEC.setConfig(config);
+        }
+        System.out.println("Collector stream submissions: far=" + far + ", scanning=" + scanning + ", rated=" + rated);
+    }
+
+    private static int[] pixels(TextureTarget target) {
+        int[] pixels = new int[target.width * target.height];
+        glReadPixels(0, 0, target.width, target.height, GL_RGBA, GL_UNSIGNED_INT_8_8_8_8_REV, pixels);
+        return pixels;
     }
 
     private static void verifySpectra(TextureTarget target, Matrix4f camera, Matrix4f projection, Quaternionf heading,
