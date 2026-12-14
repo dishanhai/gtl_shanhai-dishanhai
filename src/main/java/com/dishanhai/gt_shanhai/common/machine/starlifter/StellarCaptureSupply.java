@@ -69,11 +69,26 @@ record StellarCaptureSupply(CompoundTag quote, List<Material> materials, String 
         return text(evolution ? "capture.network_wait" : "capture.classic_wait");
     }
 
+    static boolean millenniumBlocked(CompoundTag state) {
+        return state.getBoolean("millenniumRequired") && !state.getBoolean("millenniumConnected");
+    }
+
+    @Nullable
+    static Component millenniumHint(CompoundTag state) {
+        if (millenniumBlocked(state)) return currentLimitHint("millennium");
+        if (state.getBoolean("millenniumPartial")) {
+            return text("recipe.millennium_partial", state.getInt("millenniumNextBonus"));
+        }
+        int bonus = state.getInt("millenniumBonus");
+        return bonus > 0 ? text("recipe.millennium_bonus", bonus) : null;
+    }
+
     @Nullable
     static Component currentLimitHint(String limit) {
         return switch (limit) {
             case "reserve" -> recoveryHint(true);
             case "catalyst" -> text("recipe.catalyst_mismatch");
+            case "millennium" -> Component.translatable("gt_shanhai.star_lifter.evolution.limit.millennium");
             case "input", "output", "energy", "sequence", "budget", "capacity" ->
                     Component.translatable("gt_shanhai.star_lifter.evolution.limit",
                             Component.translatable("gt_shanhai.star_lifter.evolution.limit." + limit));

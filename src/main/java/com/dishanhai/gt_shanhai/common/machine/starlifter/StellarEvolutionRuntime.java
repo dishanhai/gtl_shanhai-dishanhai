@@ -5,6 +5,8 @@ import appeng.api.stacks.AEKey;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
 import com.dishanhai.gt_shanhai.common.culture.CultureEvents;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumResearch;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumResearchHatch;
 import com.dishanhai.gt_shanhai.common.personnel.PersonnelService;
 import com.gtladd.gtladditions.common.machine.multiblock.part.WirelessEnergyNetworkTerminalPartMachineBase;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
@@ -897,6 +899,23 @@ final class StellarEvolutionRuntime {
         return upgraded;
     }
 
+    boolean canSupplyMillennium() {
+        return machine.isStructureAvailable() && drawMillennium(true);
+    }
+
+    private boolean drawMillennium(boolean simulate) {
+        for (var part : machine.getParts()) {
+            if (part instanceof MillenniumResearchHatch hatch && hatch.draw(simulate)) return true;
+        }
+        return false;
+    }
+
+    private void waitForMillennium(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site) {
+        site.experiments.interrupt();
+        observeHarvestBlock(site, "millennium");
+        publishSettlement(data, site, 0, "millennium");
+    }
+
     private String advance(ServerLevel level, StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
                            StellarEvolutionRules rules, StellarEvolutionProgress research, StellarHarvestRecipe plan,
                            StellarPortJournal journal) {
@@ -908,6 +927,17 @@ final class StellarEvolutionRuntime {
             return null;
         }
         var snapshot = structure(level, site);
+        var previous = harvestBlock;
+        String confirmed = !transferTick && previous != null && previous.matches(site) ? previous.limit() : "";
+        // Check before the queue or any imports, even for an already complete batch awaiting its transfer.
+        // A simultaneous budget shortfall must not replace a confirmed outage between transfer passes.
+        boolean recovering = "millennium".equals(confirmed);
+        if ((transferTick || recovering) && research.operatingStage(rules, snapshot) >= MillenniumResearch.REQUIRED_STAGE
+                && !drawMillennium(true)) {
+            waitForMillennium(data, site);
+            return null;
+        }
+        if (recovering) harvestBlock = null;
         String queuedTechnology = null;
         if (transferTick && tick % 20 == 0) {
             var purchase = research.processQueueWithReceipt(rules, snapshot, site.experiments);
@@ -948,8 +978,6 @@ final class StellarEvolutionRuntime {
 
         // A skipped transfer is not recovery. Recheck the last confirmed admission/buffer block
         // against live data without attempting imports or settlements between transfer ticks.
-        var previous = harvestBlock;
-        String confirmed = !transferTick && previous != null && previous.matches(site) ? previous.limit() : "";
         boolean reserveConfirmed = "reserve".equals(confirmed);
         boolean bufferConfirmed = "input".equals(confirmed) || "energy".equals(confirmed);
         List<StellarBatchLedger.Target> targets = reserveConfirmed ? cachedTargets(data, site, configuration, research) : null;
@@ -1013,8 +1041,13 @@ final class StellarEvolutionRuntime {
 
         boolean advancing = site.progress < configuration.duration;
         if (advancing) {
+            // Only a real step draws computation. Plasma also requires the link, but has zero research credit.
+            if (stage >= MillenniumResearch.REQUIRED_STAGE && !drawMillennium(false)) {
+                waitForMillennium(data, site);
+                return queuedTechnology;
+            }
             harvestBlock = null;
-            site.progress++;
+            site.advanceProgress(stage);
             site.engineeringLog.add(StellarTerminalLog.TICKS, ONE);
             if (observing) site.experiments.advance(tick, site.progress, configuration.duration);
             data.setDirty();
@@ -1031,7 +1064,7 @@ final class StellarEvolutionRuntime {
         var homeReserve = data.star(site.home).reserve();
         var before = homeReserve.remaining();
         var result = site.stock.execute(site.stock.sequence() + 1, recipe, requested, minimum, configuration.outputCapacity,
-                intake, research.ledger(), site.priority);
+                intake, research.ledger(), site.priority, site.millenniumBonus(stage));
         publishSettlement(data, site, result.parallel(), request.limit(result.limit()));
         if (result.parallel() > 0) {
             site.engineeringLog.add(StellarTerminalLog.CYCLES, ONE);
@@ -1054,7 +1087,7 @@ final class StellarEvolutionRuntime {
             settledTick = tick;
             visualLoad = StarLifterVisualState.throughputLevel(result.parallel(), configuration.duration);
             visualMode = StarLifterVisualState.extractionMode(visualLoad);
-            site.progress = 0;
+            site.resetProgress();
             journal.checkpoint();
         } else {
             site.experiments.interrupt();
@@ -1439,7 +1472,7 @@ final class StellarEvolutionRuntime {
     private static void switchHarvest(StellarEvolutionSavedData.Site site, net.minecraft.resources.ResourceLocation id) {
         site.engineeringLog.clearForecast();
         site.harvestRecipe = id;
-        site.progress = 0;
+        site.resetProgress();
         site.experiments.interrupt();
     }
 
@@ -1485,6 +1518,12 @@ final class StellarEvolutionRuntime {
         summary.putBoolean("online", formed);
         if (formed) {
             var parts = machine.getParts();
+            boolean required = stage >= MillenniumResearch.REQUIRED_STAGE;
+            boolean connected = required && drawMillennium(true);
+            summary.putBoolean("millenniumRequired", required);
+            summary.putBoolean("millenniumConnected", connected);
+            if (required && !connected) summary.putString("limit", "millennium");
+            else if ("millennium".equals(site.lastLimit)) summary.putString("limit", "");
             summary.putBoolean("missingEnergyHatch", parts.stream().noneMatch(part ->
                     localEnergyHatch(part) != null || wirelessEnergyInput(part) != null));
             var plan = harvest(level, site.harvestRecipe);
@@ -1494,6 +1533,14 @@ final class StellarEvolutionRuntime {
                 if (meetsHarvestStage(site, configuration)) {
                     summary.putInt("harvestDuration", configuration.duration());
                     var recipe = configuration.recipe();
+                    if (connected && recipe.researchRate().signum() > 0) {
+                        int bonus = site.millenniumBonus(stage);
+                        summary.putInt("millenniumBonus", bonus);
+                        if (bonus == 0) {
+                            summary.putBoolean("millenniumPartial", true);
+                            summary.putInt("millenniumNextBonus", MillenniumResearch.bonusPercent(stage));
+                        }
+                    }
                     summary.putString("energyPerJob", recipe.energy().toString());
                     var request = configuration.request(site, research);
                     long budgeted = request.getBudgeted(), minimum = site.minimumBatch();

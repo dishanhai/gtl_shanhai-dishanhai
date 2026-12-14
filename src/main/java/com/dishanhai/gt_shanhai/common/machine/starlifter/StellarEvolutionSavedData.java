@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 import appeng.api.stacks.AEKey;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumResearch;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
@@ -493,6 +494,7 @@ public final class StellarEvolutionSavedData extends SavedData {
         BigInteger energyBudget = ZERO;
         int controllerTier = 1;
         int progress;
+        private int minimumHarvestStage;
         int exportCursor;
         long userLimit = Long.MAX_VALUE;
         boolean requireFullBatch;
@@ -504,6 +506,25 @@ public final class StellarEvolutionSavedData extends SavedData {
         String lastLimit = "request";
         CompoundTag lastHarvest = new CompoundTag();
         int highestSettledStage = -1;
+
+        // Stage changes never retroactively improve a partially harvested batch.
+        private int coveredStage(int operatingStage) {
+            return progress == 0 ? operatingStage : Math.min(minimumHarvestStage, operatingStage);
+        }
+
+        int millenniumBonus(int operatingStage) {
+            return MillenniumResearch.bonusPercent(coveredStage(operatingStage));
+        }
+
+        void advanceProgress(int operatingStage) {
+            minimumHarvestStage = coveredStage(operatingStage);
+            progress++;
+        }
+
+        void resetProgress() {
+            progress = 0;
+            minimumHarvestStage = 0;
+        }
 
         long minimumBatch() {
             return requireFullBatch && !StellarPlasmaSpectrum.isPlasma(harvestRecipe) ? userLimit : 1;
@@ -780,7 +801,8 @@ public final class StellarEvolutionSavedData extends SavedData {
         }
         for (Tag entry : records(tag, "Owners")) {
             var owner = (CompoundTag) entry;
-            var ledger = new StellarResearchLedger(amount(owner, "Earned"), amount(owner, "Spent"), amount(owner, "Remainder"));
+            var ledger = new StellarResearchLedger(amount(owner, "Earned"), amount(owner, "Spent"), amount(owner, "Remainder"),
+                    owner.contains("MillenniumRemainder") ? requiredInt(owner, "MillenniumRemainder") : 0);
             if (!(owner.get("Technology") instanceof CompoundTag techs)) {
                 throw new IllegalArgumentException("Invalid stellar ledger compound: Technology");
             }
@@ -835,6 +857,13 @@ public final class StellarEvolutionSavedData extends SavedData {
             site.controllerTier = requiredInt(saved, "ControllerTier");
             if (site.controllerTier < 1 || site.controllerTier > 4) throw new IllegalArgumentException("Invalid controller tier");
             site.progress = requiredInt(saved, "Progress");
+            // A legacy batch has no record of paid computation. Preserve its progress at the base rate.
+            if (site.progress > 0 && saved.contains("MinimumHarvestStage")) {
+                site.minimumHarvestStage = requiredInt(saved, "MinimumHarvestStage");
+                if (site.minimumHarvestStage < 0 || site.minimumHarvestStage > 14) {
+                    throw new IllegalArgumentException("Invalid minimum harvest stage");
+                }
+            }
             site.userLimit = requiredLong(saved, "UserLimit");
             site.requireFullBatch = requiredBoolean(saved, "RequireFullBatch");
             site.holdOutput = requiredBoolean(saved, "HoldOutput");
@@ -890,6 +919,9 @@ public final class StellarEvolutionSavedData extends SavedData {
             saved.putString("Earned", research.ledger().earned().toString());
             saved.putString("Spent", research.ledger().spent().toString());
             saved.putString("Remainder", research.ledger().remainder().toString());
+            if (research.ledger().millenniumRemainder() != 0) {
+                saved.putInt("MillenniumRemainder", research.ledger().millenniumRemainder());
+            }
             var techs = new CompoundTag();
             research.technologies().forEach(techs::putInt);
             saved.put("Technology", techs);
@@ -926,6 +958,7 @@ public final class StellarEvolutionSavedData extends SavedData {
             if (site.experiments.hasData()) saved.put("Experiments", site.experiments.save());
             if (site.energyBudget.signum() > 0) saved.putString("EnergyBudget", site.energyBudget.toString());
             saved.putInt("Progress", site.progress);
+            if (site.minimumHarvestStage > 0) saved.putInt("MinimumHarvestStage", site.minimumHarvestStage);
             saved.putLong("UserLimit", site.userLimit);
             saved.putBoolean("RequireFullBatch", site.requireFullBatch);
             saved.putBoolean("HoldOutput", site.holdOutput);

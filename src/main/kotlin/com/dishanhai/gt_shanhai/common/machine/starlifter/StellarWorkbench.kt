@@ -1296,7 +1296,11 @@ internal class StellarWorkbench(
             search.render(g, mouseX, mouseY, partial)
         }
         y += 20
-        line(g, terminal.workbenchRecipeName(), area.x + 2, y, area.width - 4, CYAN)
+        val recipeName = terminal.workbenchRecipeName()
+        line(g, recipeName, area.x + 2, y, area.width - 4, CYAN)
+        if (WorkbenchArea(area.x, y, area.width, 12).contains(mouseX.toDouble(), mouseY.toDouble())) {
+            StellarCaptureSupply.millenniumHint(sync.group("evolution"))?.let { tooltip = listOf(recipeName, it) }
+        }
         y += 12
         val progress = sync.group("progress")
         meter(g, WorkbenchArea(area.x, y, area.width, 2), progress.getInt("current"), progress.getInt("total"), CYAN)
