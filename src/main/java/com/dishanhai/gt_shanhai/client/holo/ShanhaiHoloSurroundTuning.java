@@ -289,17 +289,17 @@ public final class ShanhaiHoloSurroundTuning {
     /** 六条环（HTML 逐字抄；{@link #RING_COUNT} 只取前 N 条）。 */
     public static final RingSpec[] RING_TABLE = {
             new RingSpec(0.20f, 1.50f, 0.00f, 0.05f, 0.0f, 0.00f, 0.10f, 4, 0.62f, 20,
-                    0x7EE4FF, 0xFFC474, true),
+                    0xAFC9FF, 0xE0DBFF, true),
             new RingSpec(0.92f, 1.26f, 0.10f, 0.10f, 1.7f, 0.40f, -0.07f, 3, -0.95f, 16,
-                    0x7EE4FF, 0xFFC474, false),
+                    0xAFC9FF, 0xE0DBFF, false),
             new RingSpec(1.46f, 1.40f, 1.42f, 0.06f, 3.1f, 0.20f, 0.06f, 5, 0.48f, 20,
-                    0x96F0FF, 0x96F0FF, false),
+                    0xD3BFFF, 0xD3BFFF, false),
             new RingSpec(1.95f, 0.95f, 0.42f, 0.12f, 4.4f, 1.00f, -0.12f, 3, -1.15f, 14,
-                    0xFFC474, 0xFFC474, false),
+                    0xE0DBFF, 0xE0DBFF, false),
             new RingSpec(1.22f, 1.62f, 0.78f, 0.09f, 5.6f, 0.60f, 0.09f, 3, 0.72f, 18,
-                    0xBEEBFF, 0xBEEBFF, false),
+                    0xC3D3FF, 0xC3D3FF, false),
             new RingSpec(0.58f, 1.34f, 0.34f, 0.08f, 2.3f, 1.30f, -0.05f, 3, -0.66f, 16,
-                    0xFFD296, 0xFFC474, false)
+                    0xD9C6FF, 0xE0DBFF, false)
     };
 
     // ==================================================================== 五、环的采样密度（逐条抄 HTML）
@@ -369,15 +369,15 @@ public final class ShanhaiHoloSurroundTuning {
     public static final float STAR_BIG_FRACTION = 0.10f;
 
     /** 小光点的颜色（RGB）。 */
-    public static final int STAR_SMALL_RGB = 0xC4E6FF;
+    public static final int STAR_SMALL_RGB = 0xDAE6FF;
     /** 大光点外晕的颜色（RGB）。 */
-    public static final int STAR_BIG_HALO_RGB = 0xFFCE8C;
+    public static final int STAR_BIG_HALO_RGB = 0xB6A8FF;
     /** 大光点实心的颜色（RGB）。 */
-    public static final int STAR_BIG_CORE_RGB = 0xFFD89E;
+    public static final int STAR_BIG_CORE_RGB = 0xE7DFFF;
     /** 流动光点头部白点的颜色（RGB）。 */
-    public static final int FLOW_WHITE_RGB = 0xEBFCFF;
+    public static final int FLOW_WHITE_RGB = 0xF8F8FF;
     /** 地面淡影的颜色（RGB，HTML 写死 {@code [126,228,255]}，不跟该条的 hue 走）。 */
-    public static final int RING_FOOT_RGB = 0x7EE4FF;
+    public static final int RING_FOOT_RGB = 0xAFC9FF;
 
     /** 小光点的基准透明度（HTML {@code 0.42}）。 */
     public static final float STAR_SMALL_ALPHA = 0.42f;
@@ -388,10 +388,10 @@ public final class ShanhaiHoloSurroundTuning {
      * 连线的四档颜色（HTML {@code cols}）。第 0 档最近、第 3 档最远。
      * <p>配 {@link #FIELD_LINK_BAND_ALPHA}：越近越亮 ⇒ "近的点对连得实、远的自然断开"。
      */
-    public static final int[] FIELD_LINK_BAND_RGB = {0x78BEFF, 0x70B8FF, 0x68B2FF, 0x60ACFF};
+    public static final int[] FIELD_LINK_BAND_RGB = {0xBACBFF, 0xA6BAFF, 0xA19DEF, 0xC3B7FF};
 
     /** 连线的四档透明度（HTML {@code alps}），还要乘点场亮度。 */
-    public static final float[] FIELD_LINK_BAND_ALPHA = {0.06f, 0.12f, 0.21f, 0.36f};
+    public static final float[] FIELD_LINK_BAND_ALPHA = {0.035f, 0.078f, 0.14f, 0.23f};
 
     // ==================================================================== 七、点场的运动
 
@@ -506,7 +506,7 @@ public final class ShanhaiHoloSurroundTuning {
     public static final int BYTES_PER_VERTEX = 16;
 
     /** 每帧那个 {@code BufferBuilder} 的容量参数（与 {@link ShanhaiHoloMenuRenderer} 同一个口径）。 */
-    public static final int PER_FRAME_BUFFER_CAPACITY = 1 << 14;
+    public static final int PER_FRAME_BUFFER_CAPACITY = 1 << 16;
 
     /** 先算好的"容量字节数"：{@code BufferBuilder(int)} 内部是 {@code capacity * 6}。 */
     public static final int PER_FRAME_BUFFER_BYTES = PER_FRAME_BUFFER_CAPACITY * 6;
@@ -817,6 +817,17 @@ public final class ShanhaiHoloSurroundTuning {
      * @param dir {@code +1} / {@code -1}
      * @return 步进之后的生效值（<b>已经钳在安全区间内</b>）
      */
+    public static boolean canNudge(int idx, int dir) {
+        if (idx < 0 || idx >= PARAM_COUNT || dir == 0) return false;
+        float next = clampParam(idx, LIVE[idx] + Math.copySign(PARAM_STEP[idx], dir));
+        if (idx == P_FIELD_OUTER) next = Math.max(next, LIVE[P_FIELD_INNER] + shellGap());
+        return Math.abs(next - LIVE[idx]) > .00001f;
+    }
+
+    private static float shellGap() {
+        return FIELD_INNER_GAP_BLOCKS + FIELD_MIN_SHELL_THICKNESS_BLOCKS;
+    }
+
     public static float nudge(int idx, int dir) {
         if (idx < 0 || idx >= PARAM_COUNT) {
             return 0.0f;
@@ -863,7 +874,7 @@ public final class ShanhaiHoloSurroundTuning {
      * 所以这里是"双保险"：即便有人绕开了这一条，渲染也不会画出重叠的两套。
      */
     private static void settleShell() {
-        final float need = FIELD_INNER_GAP_BLOCKS + FIELD_MIN_SHELL_THICKNESS_BLOCKS;
+        final float need = shellGap();
         float inner = LIVE[P_FIELD_INNER];
         float outer = LIVE[P_FIELD_OUTER];
         if (outer < inner + need) {

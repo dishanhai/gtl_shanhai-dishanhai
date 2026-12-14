@@ -1,5 +1,9 @@
 package com.dishanhai.gt_shanhai.client.holo;
 
+import static com.dishanhai.gt_shanhai.client.holo.ShanhaiHoloMenuTuning.BLOCKS_PER_BU;
+
+import com.dishanhai.gt_shanhai.client.holo.ShanhaiHoloMenuLayout.Board;
+
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
@@ -53,6 +57,23 @@ import org.joml.Matrix4f;
 public final class ShanhaiHoloSurroundView {
 
     private ShanhaiHoloSurroundView() {}
+
+    static void mount(Matrix4f m, Matrix4f frame, Board b, float press) {
+        m.set(frame).translate(b.x(), b.y(), b.z());
+        if (b.rotY() != 0) m.rotateY((float) Math.toRadians(b.rotY()));
+        if (b.rotX() != 0) m.rotateX((float) Math.toRadians(b.rotX()));
+        m.scale(BLOCKS_PER_BU * b.scale());
+        if (press > 0) {
+            // PRESS_DEPTH_BU is in board units, not blocks. Apply the unit conversion first.
+            float squeeze = 1 - ShanhaiHoloMenuPending.PRESS_SHRINK * press;
+            m.translate(0, 0, ShanhaiHoloMenuPending.PRESS_DEPTH_BU * press).scale(squeeze, squeeze, 1);
+        }
+    }
+
+    static boolean frontFacing(Matrix4f m, Board b) {
+        return m.m20() * m.m30() + m.m21() * m.m31() + m.m22() * m.m32() < 0
+                && m.m32() < (Math.abs(m.m02()) * b.widthBu() + Math.abs(m.m12()) * b.heightBu()) * .5f;
+    }
 
     /**
      * 合成<b>真正的</b>视图矩阵：{@code out = cameraPose · T(−camPos)}。

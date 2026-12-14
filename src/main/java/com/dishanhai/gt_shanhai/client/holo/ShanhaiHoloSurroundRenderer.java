@@ -1,16 +1,9 @@
 package com.dishanhai.gt_shanhai.client.holo;
 
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderStateShard;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
@@ -20,53 +13,9 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
- * 山海重构 · <b>全息环绕层（数据环 + 星尘网格）的绘制</b>。
- *
- * <h2>0. 它与 {@link ShanhaiHoloSurround} 的分工</h2>
- * 几何（环上的点 / 壳层里的点 / 哪条连线该连）全在 {@link ShanhaiHoloSurround} 里，是纯算术、离线可跑。
- * 本类只做三件事：
- * <ol>
- *   <li>把"这一帧的相机与投影"翻译成 {@link ShanhaiHoloSurround.Proj}（一个 4×4 矩阵 + 屏幕半宽半高）；</li>
- *   <li>把"这一帧那 5 块板在哪"填进 {@link ShanhaiHoloSurround.Frame}；</li>
- *   <li>实现 {@link ShanhaiHoloSurround.Sink}：<b>把两条线段/光点变成顶点</b>。</li>
- * </ol>
- * ⇒ 于是"每帧画了多少顶点"这件事在构建机上就能数出来（见 {@code ShanhaiHoloSurround.CountingSink}），
- * 而游戏里走的是同一份几何代码。
- *
- * <h2>0.5 🔴 坐标口径（2026-10-06 用户实测第 ① 条，栽过一次）</h2>
- * <pre>
- *   几何核吐出来的顶点 = 【世界坐标】（环心 = 玩家的世界坐标）
- *   事件给的 poseStack = 只有相机旋转，没有 −camPos
- *   ⇒ 本类必须自己把平移补齐：VIEW_FULL = poseStack · T(−camPos)（ShanhaiHoloSurroundView）
- *   顶点与 MVP 都用 VIEW_FULL ⇒ "画在哪"与"判据算在哪"不可能各自漂一套
- * </pre>
- * 修复前的症状（用户截图）：贴身的环一个都看不见，天上多出一团发光的光网 ——
- * 那团光与相机的距离恰好 ≈ |玩家世界坐标|，方向就是"玩家世界坐标"那个方向。
- * 现场判据：日志里的 {@code surround_probe … eye_check=…}（见 {@link #logProbe}）。
- *
- * <h2>1. 🔴 两种图元怎么变成顶点（为什么不是 GL_LINES）</h2>
- * <pre>
- *   线段：MC 跑的是 core profile，{@code glLineWidth > 1} 在多数驱动上会被夹回 1.0
- *        ⇒ 用 GL 线画的话，环体 1.3 / 刻度 1.8 / 辉光 4.6 / 拖尾 2.2 这四档线宽<b>全都变成一样粗</b>，
- *          而那几档粗细正是这条美术的层次。改用【面向相机的四边形】：
- *          沿线段方向 × 视线方向叉乘得到"屏幕平面内的粗细方向"，四角 = 两端各 ±半宽。
- *          ⇒ 4 个顶点一条线，线宽随透视自然收敛，与网页里的 stroke 是同一件事。
- *   光点：网页里是一张 64×64 的径向渐变精灵（中心 1.0、0.18 处 0.85、0.42 处 0.28、边缘 0）。
- *        本工程<b>不碰任何贴图图集</b>（那条老坑见 {@code PrimordialOmegaEngineRingBuffer} 的注释）
- *        ⇒ 用【菱形风扇】代替：中心顶点不透明、四个边缘顶点全透明，三角形内插值出来的
- *          正是一个线性衰减的光晕。4 个三角形在 QUADS 模式下各用一个
- *          "第 4 顶点与第 3 顶点重合"的四边形表示（那一个三角形面积为零 ⇒ 不产生像素）
- *          ⇒ 16 个顶点一个光点。所以<b>不引入 Mode.TRIANGLES、也不引入任何贴图</b>。
- * </pre>
- *
- * <h2>2. 🔴 每帧的顶点账（判据，不是估算）</h2>
- * 见 {@link ShanhaiHoloSurround#selfTest()} 的 C 段：构建机上用同一个 Sink 跑一遍就有原始读数。
- * 本类<b>没有</b>改 {@code PER_FRAME_BUFFER_CAPACITY}（仍是 {@code 1<<14} = 98304 字节），
- * 因为按图元种类切 {@code RenderType} 会把上一批冲掉 ⇒ 单批峰值远小于容量（读数见报告）。
- *
- * <h2>3. 🔴 任何异常都不许崩客户端</h2>
- * 整个 {@link #render} 包在 try/catch 里：一旦抛异常就<b>永久关掉这一层</b>并打一行日志，
- * 那 5 块板与面板<b>一个字都不受影响</b>（同 {@code ShanhaiRecipeStats#onServerStarted} 的口径）。
+ * The sink emits view-facing quads for ring segments and radial stars. They share the
+ * menu's additive layer; geometry and the world-to-screen mask use the same camera.
+ * A faulty orbit must not take down the control surface.
  */
 @OnlyIn(Dist.CLIENT)
 public final class ShanhaiHoloSurroundRenderer {
@@ -95,82 +44,9 @@ public final class ShanhaiHoloSurroundRenderer {
     private static boolean disabled;
     private static boolean loggedOnce;
 
-    /** 累加器：从上一帧到这一帧的秒数（由 {@code tSec} 差分得到，已夹过）。 */
+    /** World time advances even when decorative animation is frozen. */
     private static float lastTSec = Float.NaN;
 
-    private static RenderType lineType;
-    private static RenderType dotType;
-
-    // ------------------------------------------------------------------ 两个 RenderType
-
-    /** {@code POSITION_COLOR} 着色器（与 {@link ShanhaiHoloMenuRenderer} 用的是同一个）。 */
-    private static final RenderStateShard.ShaderStateShard POSITION_COLOR_SHADER =
-            new RenderStateShard.ShaderStateShard(GameRenderer::getPositionColorShader);
-
-    /** <b>加法</b>混合 —— 环绕层整层都是叠加发光（与网页里每一条 {@code additive=true} 对应）。 */
-    private static final RenderStateShard.TransparencyStateShard ADDITIVE_BLEND =
-            new RenderStateShard.TransparencyStateShard(
-                    "shanhai_holo_surround_additive",
-                    () -> {
-                        RenderSystem.enableBlend();
-                        RenderSystem.blendFunc(
-                                GlStateManager.SourceFactor.SRC_ALPHA,
-                                GlStateManager.DestFactor.ONE);
-                    },
-                    () -> {
-                        RenderSystem.disableBlend();
-                        RenderSystem.defaultBlendFunc();
-                    });
-
-    /**
-     * 线段层：加法、<b>不写深度</b>、深度测试 {@code lequal}、不剔除。
-     * <p>不写深度是刻意的：环绕层是"光"，它叠加在世界上，但不该挡住后面的东西。
-     * <p>与 {@link ShanhaiHoloMenuRenderer} 的 {@code glowType()} 状态完全相同，
-     * 但<b>是另一个 RenderType 对象</b> —— 这样"切类型 ⇒ 冲掉上一批"这条行为会把
-     * 环绕层与那 5 块板的发光层分成两批（每批的顶点数才有意义，见报告的顶点账）。
-     */
-    private static RenderType lineType() {
-        if (lineType == null) {
-            lineType = RenderType.create(
-                    "shanhai_holo_surround_line",
-                    DefaultVertexFormat.POSITION_COLOR,
-                    VertexFormat.Mode.QUADS,
-                    1 << 16,
-                    false,
-                    true,
-                    RenderType.CompositeState.builder()
-                            .setShaderState(POSITION_COLOR_SHADER)
-                            .setTransparencyState(ADDITIVE_BLEND)
-                            .setDepthTestState(new RenderStateShard.DepthTestStateShard("lequal", 515))
-                            .setWriteMaskState(new RenderStateShard.WriteMaskStateShard(true, false))
-                            .setCullState(new RenderStateShard.CullStateShard(false))
-                            .createCompositeState(false));
-        }
-        return lineType;
-    }
-
-    /** 光点层：状态与 {@link #lineType()} 相同，但<b>是另一个对象</b> ⇒ 光点与线各成一批。 */
-    private static RenderType dotType() {
-        if (dotType == null) {
-            dotType = RenderType.create(
-                    "shanhai_holo_surround_dot",
-                    DefaultVertexFormat.POSITION_COLOR,
-                    VertexFormat.Mode.QUADS,
-                    1 << 16,
-                    false,
-                    true,
-                    RenderType.CompositeState.builder()
-                            .setShaderState(POSITION_COLOR_SHADER)
-                            .setTransparencyState(ADDITIVE_BLEND)
-                            .setDepthTestState(new RenderStateShard.DepthTestStateShard("lequal", 515))
-                            .setWriteMaskState(new RenderStateShard.WriteMaskStateShard(true, false))
-                            .setCullState(new RenderStateShard.CullStateShard(false))
-                            .createCompositeState(false));
-        }
-        return dotType;
-    }
-
-    // ------------------------------------------------------------------ 入口
 
     /**
      * 画这一帧的环绕层。
@@ -281,19 +157,20 @@ public final class ShanhaiHoloSurroundRenderer {
         geom.camY = camPos.y;
         geom.camZ = camPos.z;
 
-        // ---- 4. 这一帧的帧长（秒）----
+        // Keep position tracking alive when reduced motion freezes the visual phase at zero.
+        float worldSeconds = (event.getRenderTick() + event.getPartialTick()) / 20f;
         float dt;
         if (Float.isNaN(lastTSec)) {
             dt = 1.0f / 60.0f;
         } else {
-            dt = tSec - lastTSec;
+            dt = worldSeconds - lastTSec;
             if (dt < 0.0f) {
                 dt = 0.0f;
             } else if (dt > ShanhaiHoloMenuTuning.MAX_FRAME_DT_SEC) {
                 dt = ShanhaiHoloMenuTuning.MAX_FRAME_DT_SEC;
             }
         }
-        lastTSec = tSec;
+        lastTSec = worldSeconds;
 
         // ---- 5. 帧输入 ----
         FRAME.playerX = playerX;
@@ -321,6 +198,8 @@ public final class ShanhaiHoloSurroundRenderer {
             FRAME.boardRotY[i] = b.rotY();
             FRAME.boardRotX[i] = b.rotX();
             FRAME.boardScale[i] = b.scale();
+            FRAME.boardWidthBu[i] = b.widthBu();
+            FRAME.boardHeightBu[i] = b.heightBu();
         }
 
         // ---- 6. 交给几何核，出口是本类的 Geom ----
@@ -423,7 +302,6 @@ public final class ShanhaiHoloSurroundRenderer {
         double fx, fy, fz, rx, ry, rz, ux, uy, uz, camX, camY, camZ;
 
         /** 当前这一批是"线"（0）还是"点"（1）；{@code -1} = 还没开始。 */
-        private int kind = -1;
         private VertexConsumer current;
 
         // 诊断读数（打进日志用）
@@ -444,7 +322,6 @@ public final class ShanhaiHoloSurroundRenderer {
         private final Vector4f clipB = new Vector4f();
 
         void beginFrame(double playerX, double playerY, double playerZ) {
-            kind = -1;
             current = null;
             drawnSegments = 0;
             drawnDots = 0;
@@ -465,11 +342,8 @@ public final class ShanhaiHoloSurroundRenderer {
          * <p>⚠️ <b>必须按种类显式切</b>：MC 的 {@code BufferSource#getBuffer} 在类型变化时会把
          * 上一批 end 掉 ⇒ 这一行既是"拿缓冲区"，也是"这批画到哪为止"的<b>唯一</b>分界。
          */
-        private VertexConsumer consumer(int want) {
-            if (kind != want) {
-                kind = want;
-                current = buffers.getBuffer(want == 0 ? lineType() : dotType());
-            }
+        private VertexConsumer consumer() {
+            if (current == null) current = buffers.getBuffer(ShanhaiHoloMenuRenderer.lightType());
             return current;
         }
 
@@ -592,7 +466,7 @@ public final class ShanhaiHoloSurroundRenderer {
             py = py / pl * half;
             pz = pz / pl * half;
 
-            final VertexConsumer vc = consumer(0);
+            final VertexConsumer vc = consumer();
             put(vc, wax + px, way + py, waz + pz, rgb, a);
             put(vc, wbx + px, wby + py, wbz + pz, rgb, a);
             put(vc, wbx - px, wby - py, wbz - pz, rgb, a);
@@ -637,7 +511,7 @@ public final class ShanhaiHoloSurroundRenderer {
             final double wy = uy * rad;
             final double wz = uz * rad;
 
-            final VertexConsumer vc = consumer(1);
+            final VertexConsumer vc = consumer();
             // 四个三角形拼成一个菱形风扇：
             //   (中心, +右, +上) (中心, +上, −右) (中心, −右, −上) (中心, −上, +右)
             fanTri(vc, x, y, z, x + ex, y + ey, z + ez, x + wx, y + wy, z + wz, rgb, a);
