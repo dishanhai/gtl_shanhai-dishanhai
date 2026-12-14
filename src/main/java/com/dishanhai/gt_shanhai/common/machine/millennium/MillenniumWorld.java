@@ -1,0 +1,200 @@
+package com.dishanhai.gt_shanhai.common.machine.millennium;
+
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.client.time.ShanhaiClientClock;
+import com.dishanhai.gt_shanhai.common.time.ShanhaiWorldClock;
+import com.dishanhai.gt_shanhai.common.time.replay.ShanhaiReplayGate;
+import com.dishanhai.gt_shanhai.network.MillenniumSyncPacket;
+import com.dishanhai.gt_shanhai.network.ShanhaiNetwork;
+import com.gregtechceu.gtceu.api.pattern.MultiblockWorldSavedData;
+import it.unimi.dsi.fastutil.longs.LongConsumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.level.ChunkEvent;
+import net.minecraftforge.event.level.LevelEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+
+/** The controller persists the clock. Only currently validated, running sites belong here. */
+@Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
+public final class MillenniumWorld {
+    // Separate level instances also keep the two logical sides of an integrated server apart.
+    private static final Map<Level, List<Installation>> ACTIVE = new ConcurrentHashMap<>();
+
+    private MillenniumWorld() {}
+
+    public static final class Installation {
+        private static final int HEIGHT = 2 * (MillenniumGeometry.SWEEP_RADIUS + 2);
+        private static final int WIDTH = 2 * (Mth.ceil(MillenniumRing.RADIUS) + 1);
+        private final BlockPos controller;
+        private final Direction front;
+        private final long startTick;
+        private final Vec3 center;
+        private final float heading;
+        private final AABB bounds;
+
+        public Installation(BlockPos controller, Direction front, long startTick) {
+            this.controller = controller.immutable();
+            this.front = front;
+            this.startTick = startTick;
+            this.center = Vec3.atCenterOf(controller.relative(front, -MillenniumGeometry.CONTROLLER_OFFSET));
+            this.heading = Mth.wrapDegrees(Direction.EAST.toYRot() - front.toYRot());
+            this.bounds = AABB.ofSize(center, WIDTH, HEIGHT, WIDTH);
+        }
+
+        public BlockPos controller() { return controller; }
+        public Direction front() { return front; }
+        public long startTick() { return startTick; }
+        public Vec3 center() { return center; }
+        public float heading() { return heading; }
+        public AABB bounds() { return bounds; }
+
+        public void forEachShellSection(LongConsumer visitor) {
+            MillenniumStructure.forEachShellSection(controller, front, visitor);
+        }
+    }
+
+    public static List<Installation> installations(Level level) {
+        return ACTIVE.getOrDefault(level, List.of());
+    }
+
+    @SubscribeEvent
+    public static void moveContacts(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.level.isClientSide) return;
+        Level level = event.level;
+        var sites = installations(level);
+        // Forge still posts the level event when the replay clock cancels a world tick.
+        if (sites.isEmpty() || ShanhaiReplayGate.frozen(ShanhaiWorldClock.SERVER.getMode())) return;
+        long tick = level.getGameTime();
+        for (var site : sites) {
+            for (Entity entity : level.getEntities((Entity) null, site.bounds, MillenniumWorld::movable)) {
+                MillenniumCollision.push(site, tick, entity);
+            }
+        }
+    }
+
+    @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
+    public static final class ClientPrediction {
+        @SubscribeEvent
+        public static void moveContacts(TickEvent.LevelTickEvent event) {
+            if (event.phase != TickEvent.Phase.END || !event.level.isClientSide) return;
+            var sites = installations(event.level);
+            // 和画面、客户端世界时钟一样，单机暂停不能等到镜像包抵达才停止预测。
+            if (sites.isEmpty() || ShanhaiClientClock.frozen()) return;
+            var player = Minecraft.getInstance().player;
+            if (player == null || player.level() != event.level || player.isSpectator()) return;
+            Entity controlled = player.getRootVehicle();
+            if (!controlled.isControlledByLocalInstance() || !movable(controlled)) return;
+            long tick = event.level.getGameTime();
+            for (var site : sites) {
+                if (site.bounds.intersects(controlled.getBoundingBox())) {
+                    MillenniumCollision.push(site, tick, controlled);
+                }
+            }
+        }
+    }
+
+    private static boolean movable(Entity entity) {
+        return !entity.noPhysics && entity.isAlive() && !entity.isSpectator() && !entity.isPassenger()
+                && entity.getPistonPushReaction() != PushReaction.IGNORE;
+    }
+
+    public static boolean isReplaced(Level level, BlockPos pos) {
+        for (var site : installations(level)) {
+            if (site.bounds.contains(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5)
+                    && MillenniumStructure.moving(MillenniumStructure.symbolAt(site.controller, site.front, pos))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void publish(ServerLevel level, BlockPos controller, @Nullable Direction front, long startTick) {
+        var packet = new MillenniumSyncPacket(level.dimension().location(), controller, front, startTick);
+        if (apply(level, packet, ignored -> {})) {
+            ShanhaiNetwork.CHANNEL.send(PacketDistributor.DIMENSION.with(level::dimension), packet);
+        }
+    }
+
+    /** Writers run on their logical main thread. Chunk mesh workers read immutable snapshots. */
+    public static boolean apply(Level level, MillenniumSyncPacket packet, Consumer<Installation> refresh) {
+        if (!packet.dimension().equals(level.dimension().location())) return false;
+        var current = installations(level);
+        Installation old = null;
+        for (var site : current) {
+            if (site.controller.equals(packet.controller())) {
+                old = site;
+                break;
+            }
+        }
+        if (old == null ? packet.front() == null
+                : old.front == packet.front() && old.startTick == packet.startTick()) return false;
+        var next = packet.front() == null ? null : new Installation(packet.controller(), packet.front(), packet.startTick());
+        var updated = new ArrayList<>(current);
+        if (old != null) updated.remove(old);
+        if (next != null) updated.add(next);
+        if (updated.isEmpty()) ACTIVE.remove(level);
+        else ACTIVE.put(level, List.copyOf(updated));
+        if (old == null || next == null || old.front != next.front) {
+            if (old != null) refresh.accept(old);
+            if (next != null) refresh.accept(next);
+        }
+        return true;
+    }
+
+    @SubscribeEvent
+    public static void unloadChunk(ChunkEvent.Unload event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) return;
+        // Ordinary shell blocks have no GT part entity to notify the controller about an unload.
+        var index = MultiblockWorldSavedData.getOrCreate(level);
+        var affected = index.chunkPosMapping.get(event.getChunk().getPos());
+        if (affected == null) return;
+        for (var state : List.copyOf(affected)) {
+            if (state.lastController instanceof MillenniumControllerMachine machine && machine.isFormed()
+                    && machine.getMultiblockState() == state && !machine.isInValid()) machine.onPartUnload();
+        }
+    }
+
+    @SubscribeEvent
+    public static void unload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof Level level) ACTIVE.remove(level);
+    }
+
+    @SubscribeEvent
+    public static void login(PlayerEvent.PlayerLoggedInEvent event) { sync(event); }
+
+    @SubscribeEvent
+    public static void changeDimension(PlayerEvent.PlayerChangedDimensionEvent event) { sync(event); }
+
+    @SubscribeEvent
+    public static void respawn(PlayerEvent.PlayerRespawnEvent event) { sync(event); }
+
+    private static void sync(PlayerEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        var level = player.serverLevel();
+        for (var site : installations(level)) {
+            ShanhaiNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                    new MillenniumSyncPacket(level.dimension().location(), site.controller, site.front, site.startTick));
+        }
+    }
+}

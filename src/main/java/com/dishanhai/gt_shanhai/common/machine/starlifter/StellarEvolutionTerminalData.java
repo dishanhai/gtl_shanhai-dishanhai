@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumResearch;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -267,7 +268,8 @@ final class StellarEvolutionTerminalData {
     static CompoundTag prediction(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
                                   StarLifterControllerMachine machine, StellarEvolutionRules rules,
                                   StellarEvolutionProgress progress, StellarStructureTiers structure,
-                                  StellarHarvestRecipe recipe, String id, int scenario, List<String> portfolio) {
+                                  StellarHarvestRecipe recipe, String id, int scenario, List<String> portfolio,
+                                  boolean connected) {
         var result = new CompoundTag();
         var tech = rules.technologies().get(id);
         int stage = progress.operatingStage(rules, structure);
@@ -313,24 +315,30 @@ final class StellarEvolutionTerminalData {
         result.put("portfolio", technologies);
         result.putLong("revision", progress.revision());
         result.putBoolean("projected", canModel);
-        result.putBoolean("running", machine.isStructureAvailable() && machine.isWorkingEnabled()
+        boolean supplied = stage < MillenniumResearch.REQUIRED_STAGE || connected;
+        boolean projectedSupply = projectedStage < MillenniumResearch.REQUIRED_STAGE || connected
+                || stage < MillenniumResearch.REQUIRED_STAGE && machine.evolution().canSupplyMillennium();
+        result.putBoolean("running", supplied && machine.isStructureAvailable() && machine.isWorkingEnabled()
                 && machine.ownsEvolution(site.owner)
                 && stage >= StellarEvolutionConfig.harvestRecipes().getOrDefault(site.harvestRecipe, Integer.MAX_VALUE));
         result.putBoolean("catalysts", recipe.catalystsMatch(machine));
-        result.put("before", admission(data, site, progress, current));
-        result.put("after", canModel ? admission(data, site, projected, next) : result.getCompound("before").copy());
+        result.put("before", admission(data, site, progress, current, supplied));
+        result.put("after", canModel ? admission(data, site, projected, next, projectedSupply)
+                : result.getCompound("before").copy());
         return result;
     }
 
     private static CompoundTag admission(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
-                                         StellarEvolutionProgress progress, StellarEvolutionRuntime.Configuration configuration) {
+                                         StellarEvolutionProgress progress, StellarEvolutionRuntime.Configuration configuration,
+                                         boolean supplied) {
         var result = new CompoundTag();
         var recipe = configuration.recipe();
         var targets = StellarEvolutionRuntime.targets(data, site, configuration, progress);
         var request = configuration.request(site, progress);
         var batch = site.stock.predict(recipe, request.getBudgeted(),
-                site.minimumBatch(), configuration.outputCapacity(), targets, progress.ledger(), site.priority);
-        var admissionLimit = request.admissionLimit(batch.minimum());
+                site.minimumBatch(), configuration.outputCapacity(), targets, progress.ledger(), site.priority,
+                site.millenniumBonus(configuration.stage()), supplied);
+        var admissionLimit = supplied ? request.admissionLimit(batch.minimum()) : "millennium";
         result.putLong("theoretical", configuration.parallel());
         result.putLong("actual", batch.result().parallel());
         result.putString("limit", admissionLimit == null ? request.limit(batch.result().limit()) : admissionLimit);
@@ -367,17 +375,19 @@ final class StellarEvolutionTerminalData {
 
     static CompoundTag currentAdmission(StellarEvolutionSavedData data, StellarEvolutionSavedData.Site site,
                                         StellarEvolutionRules rules, StellarEvolutionProgress progress,
-                                        StellarStructureTiers structure, StellarHarvestRecipe recipe) {
+                                        StellarStructureTiers structure, StellarHarvestRecipe recipe, boolean connected) {
         var output = new CompoundTag();
         int stage = progress.operatingStage(rules, structure);
         if (stage < 0 || recipe == null || stage < StellarEvolutionConfig.harvestRecipes()
                 .getOrDefault(site.harvestRecipe, Integer.MAX_VALUE)) return output;
         var plan = StellarEvolutionRuntime.evaluate(rules, structure, progress, recipe, stage);
         var request = plan.request(site, progress);
+        boolean supplied = stage < MillenniumResearch.REQUIRED_STAGE || connected;
         var batch = site.stock.predict(plan.recipe(), request.getBudgeted(),
                 site.minimumBatch(), plan.outputCapacity(),
-                StellarEvolutionRuntime.targets(data, site, plan, progress), progress.ledger(), site.priority);
-        var admissionLimit = request.admissionLimit(batch.minimum());
+                StellarEvolutionRuntime.targets(data, site, plan, progress), progress.ledger(), site.priority,
+                site.millenniumBonus(stage), supplied);
+        var admissionLimit = supplied ? request.admissionLimit(batch.minimum()) : "millennium";
         var steps = new StellarEvaluationTrace();
         var possible = steps.limit("request_cap", BigInteger.valueOf(plan.parallel()), BigInteger.valueOf(site.userLimit));
         if (request.getBudgeted() < request.getDesired()) {

@@ -24,11 +24,35 @@ class StellarCloudLibraryFeedbackTest {
     }
 
     private LibraryState snapshot(boolean ready, boolean authorized) {
+        return snapshot(ready, authorized, false);
+    }
+
+    private LibraryState snapshot(boolean ready, boolean authorized, boolean indexing) {
         var enabled = new ControlState(true, "");
         return new LibraryState(ready, "", "", List.of(), 0, 1, 1, 1,
                 List.of(new RowState(ORIGINAL, false, false, enabled)),
-                new SelectionState(ORIGINAL, true, true, false, false), null, true, authorized, false,
+                new SelectionState(ORIGINAL, true, true, false, false), null, true, authorized, indexing,
                 Map.of(ActionKind.UPLOAD, enabled, ActionKind.WITHDRAW, enabled));
+    }
+
+    private LibraryState filtered(int total, boolean indexing) {
+        return new LibraryState(true, "needle", "", List.of(""), 0, 1, total, 0, List.of(),
+                new SelectionState(null, false, false, false, false), null, true, true, indexing, Map.of());
+    }
+
+    @Test void catalogMessageFollowsOnlyThisViewAndNeverTreatsSearchAsAnEmptyLibrary() {
+        var first = controller();
+        var other = controller();
+        first.acceptSnapshot(filtered(25, true));
+        assertEquals(PREFIX + "ui.searching", StellarCloudLibraryUi.Feedback.catalogKey(first.state()));
+        assertEquals("", StellarCloudLibraryUi.Feedback.catalogKey(other.state()));
+        first.acceptSnapshot(filtered(25, false));
+        assertEquals(PREFIX + "ui.no_matches", StellarCloudLibraryUi.Feedback.catalogKey(first.state()));
+        first.acceptSnapshot(snapshot(true, true, true));
+        assertEquals("", StellarCloudLibraryUi.Feedback.catalogKey(first.state()));
+        assertEquals(PREFIX + "ui.empty", StellarCloudLibraryUi.Feedback.catalogKey(filtered(0, false)));
+        assertEquals(WAITING, StellarCloudLibraryUi.Feedback.catalogKey(snapshot(false, false)));
+        assertEquals(PREFIX + "status.denied", StellarCloudLibraryUi.Feedback.catalogKey(snapshot(true, false)));
     }
 
     private String visible(LibraryController controller, String serverKey) {

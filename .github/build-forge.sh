@@ -11,6 +11,8 @@ case "${1:-}" in
     *) printf '%s\n' "Unknown build option: $1" >&2; exit 2 ;;
 esac
 
+bash "$project/.github/prepare-gtl.sh"
+
 gradle() { bash "$project/gradlew" "$@"; }
 
 # Use the same pinned local libraries as GTSH. SHBUI treats these as build

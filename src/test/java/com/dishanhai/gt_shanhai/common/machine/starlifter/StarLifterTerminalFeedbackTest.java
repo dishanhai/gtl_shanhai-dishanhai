@@ -28,6 +28,29 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StarLifterTerminalFeedbackTest {
     @Test
+    void millenniumHintsDistinguishAnInterlockFromTheCurrentAndNextBatchBonuses() {
+        var state = new CompoundTag();
+        assertNull(StellarCaptureSupply.millenniumHint(state));
+        state.putBoolean("millenniumRequired", true);
+        assertTrue(StellarCaptureSupply.millenniumBlocked(state));
+        var blocked = (TranslatableContents) StellarCaptureSupply.millenniumHint(state).getContents();
+        assertEquals("gt_shanhai.star_lifter.evolution.limit.millennium", blocked.getKey());
+        state.putBoolean("millenniumConnected", true);
+        assertFalse(StellarCaptureSupply.millenniumBlocked(state));
+        assertNull(StellarCaptureSupply.millenniumHint(state), "A plasma batch must not advertise research");
+        state.putBoolean("millenniumPartial", true);
+        state.putInt("millenniumNextBonus", 50);
+        var next = (TranslatableContents) StellarCaptureSupply.millenniumHint(state).getContents();
+        assertEquals(StarLifterTerminal.TEXT + "recipe.millennium_partial", next.getKey());
+        assertArrayEquals(new Object[]{50}, next.getArgs());
+        state.remove("millenniumPartial");
+        state.putInt("millenniumBonus", 80);
+        var current = (TranslatableContents) StellarCaptureSupply.millenniumHint(state).getContents();
+        assertEquals(StarLifterTerminal.TEXT + "recipe.millennium_bonus", current.getKey());
+        assertArrayEquals(new Object[]{80}, current.getArgs());
+    }
+
+    @Test
     void newStateDoesNotPresentHistoricalSettlementAsACurrentBlocker() {
         var status = new CompoundTag();
         var evolution = new CompoundTag();

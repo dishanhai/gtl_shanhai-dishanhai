@@ -28,9 +28,12 @@ class ArcanicAstrographHubSlotSourceTest {
         assertTrue(slot.contains("putIfAbsent(self, 0)"));
         assertTrue(slot.contains("setReturnValue(false)"));
         assertTrue(parallel.contains("findCosmosSimulationRecipe"));
-        assertTrue(parallel.contains("hatchParallel > limit"));
-        assertTrue(parallel.contains("applied < maxParallel"));
-        assertTrue(parallel.contains("ParallelLogic.applyParallel"));
+        assertTrue(parallel.contains("hatchParallel > maxParallel"));
+        assertTrue(parallel.contains("applied >= maxParallel"));
+        assertTrue(parallel.contains("IParallelLogic.getParallel(holder, recipe, maxParallel)"));
+        assertTrue(parallel.contains("HubMachineHelper.findHub(machine)"));
+        assertTrue(parallel.contains("machine.readyArmillary() == null ? hub.getCurrentParallel() : hub.getRawParallel()"));
+        assertFalse(parallel.contains("(int)"));
         assertFalse(mixinConfig.contains("\"ArcanicAstrographHubSlotMixin\""));
         assertTrue(mixinConfig.contains("\"ShanhaiHubIoPredicateMixin\""));
         assertTrue(mixinConfig.contains("\"ShanhaiHubAbilityPredicateMixin\""));

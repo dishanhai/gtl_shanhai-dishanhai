@@ -1,0 +1,14 @@
+{
+  "type": "gtceu:millennium_synthesis",
+  "duration": 200,
+  "inputs": {
+    "item": [
+      { "content": { "item": "gtceu:computation_receiver_hatch" } },
+      { "content": { "item": "gt_shanhai:millennium_joint" } }
+    ],
+    "fluid": [{ "content": { "amount": 8192, "value": [{ "fluid": "gtceu:helium_plasma" }] } }]
+  },
+  "outputs": {
+    "item": [{ "content": { "item": "gt_shanhai:millennium_research_hatch" } }]
+  }
+}

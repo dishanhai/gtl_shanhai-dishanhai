@@ -115,6 +115,8 @@ public final class ShanhaiHoloMenuState {
     /** 被射线指到的那一行 / 那一格（{@code -1} = 没指到）；只影响高亮。 */
     private static int panelHoverRow = -1;
     private static int panelHoverCell = -1;
+    private static int focusBoard = -1;
+    private static boolean keyboardFocus;
 
     /** 运行期可调的距离（格）；初值 = {@link ShanhaiHoloMenuTuning#DISTANCE_BLOCKS}。 */
     private static float distance = ShanhaiHoloMenuTuning.DISTANCE_BLOCKS;
@@ -192,8 +194,7 @@ public final class ShanhaiHoloMenuState {
         //    ⇒ 正在连点「+」的手感会被打断。切层时面板应当【一动不动】。
         final boolean wasOpen = panelMode != ShanhaiHoloMenuPanel.MODE_NONE;
         panelMode = mode;
-        panelHoverRow = -1;
-        panelHoverCell = -1;
+        clearFocus();
         if (mode != ShanhaiHoloMenuPanel.MODE_NONE && !wasOpen) {
             // 🔴 开面板那一拍：把面板的框偏航重新钉一次（见 panelYawDeg 的注释）。
             //    下一帧的 advance() 会用【那一刻】的玩家偏航落位 —— 于是"打开时正对着你、
@@ -226,6 +227,24 @@ public final class ShanhaiHoloMenuState {
     public static void setPanelHover(int row, int cell) {
         panelHoverRow = row;
         panelHoverCell = cell;
+    }
+
+    public static int focusBoard() {
+        return enabled && !panelOpen() ? focusBoard : -1;
+    }
+
+    public static boolean keyboardFocus() {
+        return enabled && keyboardFocus;
+    }
+
+    static void focus(int index, int cell, boolean keyboard) {
+        keyboardFocus = keyboard && index >= 0;
+        focusBoard = panelOpen() ? -1 : index;
+        setPanelHover(panelOpen() ? index : -1, panelOpen() && index >= 0 ? cell : -1);
+    }
+
+    static void clearFocus() {
+        focus(-1, -1, false);
     }
 
     /** 面板一行的读数（grep 用）。 */
@@ -263,7 +282,11 @@ public final class ShanhaiHoloMenuState {
     }
 
     public static void setLayout(Layout next) {
-        layout = next == null ? Layout.RING : next;
+        Layout target = next == null ? Layout.RING : next;
+        if (layout == target) return;
+        layout = target;
+        primed = false;
+        if (!panelOpen()) clearFocus();
     }
 
     public static void setLayoutRow(boolean row) {
@@ -362,8 +385,7 @@ public final class ShanhaiHoloMenuState {
         panelYawPrimed = false;
         // 🆕 面板状态必须一起清：留在 MODE_SETTINGS 上会让"重置之后第一帧"画成一张设置面板
         panelMode = ShanhaiHoloMenuPanel.MODE_NONE;
-        panelHoverRow = -1;
-        panelHoverCell = -1;
+        clearFocus();
         ShanhaiHoloMenuPanel.closePanel();
     }
 
@@ -389,8 +411,10 @@ public final class ShanhaiHoloMenuState {
         // 🔴 中心与框偏航都走【几何核的同一个函数】（ShanhaiHoloMenuLayout#centerOf / #frameYawOf）
         //    —— 环绕档里"圆心 = 玩家本人、框偏航恒 0"这条语义只此一处，dump 出来的读数
         //    与渲染出来的位姿因此不可能漂。
+        // 冻结板面时也冻结其相对玩家的方位，否则转头只移动中心，正面会翻到背后。
+        float anchorYaw = primed && !isRing() && facing == Facing.FIXED ? 180.0f - yawDeg : targetYaw;
         final double[] target = ShanhaiHoloMenuLayout.centerOf(
-                layoutName(), eye.x, eye.y, eye.z, targetYaw, distance);
+                layoutName(), eye.x, eye.y, eye.z, anchorYaw, distance);
         final double tx = target[0];
         final double ty = target[1];
         final double tz = target[2];

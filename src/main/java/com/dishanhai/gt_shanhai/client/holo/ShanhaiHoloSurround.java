@@ -277,6 +277,8 @@ public final class ShanhaiHoloSurround {
         public final float[] boardRotY = new float[MAX_BOARDS];
         public final float[] boardRotX = new float[MAX_BOARDS];
         public final float[] boardScale = new float[MAX_BOARDS];
+        public final float[] boardWidthBu = new float[MAX_BOARDS];
+        public final float[] boardHeightBu = new float[MAX_BOARDS];
 
         /** 逐板的算好的位姿（{@link #render} 开头填）。 */
         public final BoardBox[] boards = new BoardBox[MAX_BOARDS];
@@ -460,8 +462,9 @@ public final class ShanhaiHoloSurround {
             boardAxis(0.0, 0.0, 1.0, f.boardRotX[i], f.boardRotY[i], fcos, fsin, b, 2);
 
             final double sc = f.boardScale[i] * f.animScale;
-            b.hw = ShanhaiHoloMenuTuning.BOARD_HALF_WIDTH_BLOCKS * sc;
-            b.hh = ShanhaiHoloMenuTuning.BOARD_HALF_HEIGHT_BLOCKS * sc;
+            double unit = ShanhaiHoloMenuTuning.BLOCKS_PER_BU * .5 * sc;
+            b.hw = (f.boardWidthBu[i] > 0 ? f.boardWidthBu[i] : ShanhaiHoloMenuTuning.BOARD_WIDTH_BU) * unit;
+            b.hh = (f.boardHeightBu[i] > 0 ? f.boardHeightBu[i] : ShanhaiHoloMenuTuning.BOARD_HEIGHT_BU) * unit;
 
             projectQuad(f, b);
         }
@@ -898,11 +901,15 @@ public final class ShanhaiHoloSurround {
         fieldReady = true;
     }
 
-    /** 供离线自检：清掉"已经生成过"的标记（下次 {@link #render} 会重新生成一张可复现的点场）。 */
-    public static void resetForTest() {
+    static void invalidateScene() {
         fieldReady = false;
-        rngState = 0x9E3779B97F4A7C15L;
         pairOverflow = 0;
+    }
+
+    /** 供离线自检：下一帧重新生成可复现的点场。 */
+    public static void resetForTest() {
+        invalidateScene();
+        rngState = 0x9E3779B97F4A7C15L;
     }
 
     /**
@@ -1611,6 +1618,8 @@ public final class ShanhaiHoloSurround {
             f.boardRotY[i] = boards[i].rotY();
             f.boardRotX[i] = boards[i].rotX();
             f.boardScale[i] = boards[i].scale();
+            f.boardWidthBu[i] = boards[i].widthBu();
+            f.boardHeightBu[i] = boards[i].heightBu();
         }
         final Proj p = new Proj();
         fillPinhole(p, f.camX, f.camY, f.camZ, 0.0, 0.0,

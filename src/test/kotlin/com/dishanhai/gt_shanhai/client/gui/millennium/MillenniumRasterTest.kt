@@ -1,0 +1,82 @@
+package com.dishanhai.gt_shanhai.client.gui.millennium
+
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport
+import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumOptics as Optics
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry as Geometry
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumRing
+import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
+import org.joml.Matrix4f
+import org.joml.Vector3f
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+import kotlin.math.roundToInt
+
+class MillenniumRasterTest {
+    @Test
+    fun skyDoesNotBuyItsCoverageByUndersamplingTheMachine() {
+        fun check(pw: Int, ph: Int, gw: Int, gh: Int, area: WorkbenchArea, previous: Int, expected: WorkbenchArea? = null) {
+            val cap = Optics.maxEdge(gw, gh)
+            val density = TerminalViewport.rasterDensity(gw, gh, gw, gh, pw, ph, cap)
+            val w = (gw * density).roundToInt()
+            val h = (gh * density).roundToInt()
+            assertTrue(w <= pw && h <= ph && maxOf(w, h) <= cap)
+            val model = Optics.viewport(area, gw, gh, w, h)
+            assertTrue(WorkbenchArea(0, 0, w, h).contains(model))
+            assertTrue(minOf(model.width, model.height) >= previous)
+            if (expected != null) assertEquals(expected, model)
+        }
+        val wide = WorkbenchArea(164, 34, 464, 402)
+        val narrow = WorkbenchArea(48, 24, 266, 174)
+        check(1280, 960, 640, 480, wide, 637, WorkbenchArea(267, 71, 754, 654))
+        check(1280, 960, 320, 240, narrow, 556, WorkbenchArea(156, 136, 865, 566))
+        check(640, 480, 320, 240, narrow, 306, WorkbenchArea(96, 84, 532, 348))
+        check(320, 240, 320, 240, narrow, 153, WorkbenchArea(48, 42, 266, 174))
+        check(1440, 900, 720, 450, WorkbenchArea(164, 34, 544, 372), 512)
+        check(1920, 1080, 480, 270, WorkbenchArea(48, 24, 426, 204), 414)
+        check(1280, 1280, 320, 320, WorkbenchArea(48, 24, 266, 254), 847)
+        check(1280, 1408, 320, 352, WorkbenchArea(48, 24, 266, 286), 956)
+    }
+
+    @Test
+    fun exactFullFrameTexelEntersTheLocalProjectionOnceAndSkyNeverPicks() {
+        for (scale in listOf(2, 4)) {
+            val area = if (scale == 2) WorkbenchArea(164, 34, 464, 402) else WorkbenchArea(48, 24, 266, 174)
+            val model = Optics.viewport(area, 1280 / scale, 960 / scale, 1040, 780)
+            val x = Optics.pixel(area.x + area.width * .5, 0, 1280 / scale, scale.toDouble(), 1040, false)
+            val y = Optics.pixel(area.y + area.height * .5, 0, 960 / scale, scale.toDouble(), 780, true)
+            val localX = x - model.x
+            val localY = y - model.y
+            assertEquals(model.width * .5, localX + .5, .5)
+            assertEquals(model.height * .5, localY + .5, .5)
+            for (zoom in listOf(.75f, 1f, 1.728f, 4f)) {
+                val clip = Optics.project(Matrix4f(), model.width.toFloat() / model.height, zoom)
+                    .translate(0f, 0f, -Optics.DISTANCE)
+                val inverse = Matrix4f(clip).invert()
+                val star = clip.transformProject(Vector3f(0f, 0f, Geometry.CORE_RADIUS))
+                val depth = ((star.z * .5f + .5f) * 16_777_215).roundToInt() / 16_777_215f
+                assertEquals(5, Optics.part(inverse, localX, localY, model.width, model.height, depth))
+                assertNotEquals(5, Optics.part(inverse, x, y, model.width, model.height, depth))
+                assertEquals(-1, Optics.part(inverse, localX, localY, model.width, model.height, 1f))
+            }
+        }
+    }
+
+    @Test
+    fun equatorialRingFitsAtResetAndNeverAliasesAnInspectablePart() {
+        val points = (MillenniumRing.STATION + MillenniumRing.ROTOR).flatMap { it.top() }
+        for (aspect in listOf(754f / 654, 865f / 566, 1f, 266f / 414)) {
+            val clip = Optics.project(Matrix4f(), aspect, 1f)
+            for (pitch in listOf(.12f, 1.15f, -1.15f, 1.52f)) {
+                val view = Optics.view(.13f, pitch, 0f)
+                val eye = Optics.eye(view)
+                val transform = Matrix4f(clip).mul(view.translate(-eye.x, -eye.y, -eye.z))
+                val v = Vector3f()
+                for (point in points) {
+                    assertEquals(-1, Optics.partAtRadius(point.length()))
+                    transform.transformProject(v.set(point))
+                    assertTrue(v.x in -1f..1f && v.y in -1f..1f && v.z in -1f..1f)
+                }
+            }
+        }
+    }
+}

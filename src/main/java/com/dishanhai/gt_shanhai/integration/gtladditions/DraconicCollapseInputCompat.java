@@ -17,7 +17,11 @@ public final class DraconicCollapseInputCompat {
     public static void install() {
         // The upstream release and the pack's Custom build have different patterns and APIs.
         if (!ModList.get().getModContainerById("gtladditions")
-                .map(container -> "3.3.1Custom".equals(container.getModInfo().getVersion().toString()))
+                .map(container -> {
+                    String version = container.getModInfo().getVersion().toString();
+                    return "3.3.1Custom".equals(version) || "3.6.2Custom".equals(version)
+                            || "3.6.9Custom".equals(version) || "3.6.9Custom-fix1".equals(version);
+                })
                 .orElse(false)) {
             return;
         }

@@ -1,0 +1,26 @@
+{
+  "type": "gtceu:suprachronal_assembly_line",
+  "data": { "euTier": 13 },
+  "duration": 40,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":1,"ingredient":{"item":"gtceu:computation_transmitter_hatch"}}},
+      {"content":{"type":"gtceu:long","actualAmount":1,"ingredient":{"item":"gt_shanhai:millennium_dock"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":144,"value":[{"fluid":"gtceu:super_mutated_living_solder"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":1,"ingredient":{"item":"gt_shanhai:millennium_transmitter"}}}
+    ]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:suprachronal_assembly_line/millennium_stars/millennium_transmitter",
+    "defaultEnabled": true
+  }]
+}

@@ -436,6 +436,9 @@ public final class StarLifterTerminalView extends Widget {
         if (!sync.ready() || !status.getBoolean("formed")) return List.of();
         var evolution = sync.group("evolution");
         var reasons = new ArrayList<Component>();
+        if (StellarCaptureSupply.millenniumBlocked(evolution)) {
+            reasons.add(Component.translatable("gt_shanhai.star_lifter.evolution.limit.millennium"));
+        }
         if (captureBlocked()) reasons.add(StellarCaptureSupply.recoveryHint(sync.evolvedCapture()));
         if (evolution.getBoolean("missingEnergyHatch")) reasons.add(t("recipe.missing_energy_hatch"));
         if (evolution.getBoolean("missingFluidHatch")) reasons.add(t("recipe.missing_fluid_hatch"));
@@ -446,6 +449,7 @@ public final class StarLifterTerminalView extends Widget {
             boolean detailed = switch (blocker) {
                 case "energy" -> evolution.getBoolean("missingEnergyHatch");
                 case "input" -> evolution.getBoolean("missingFluidHatch") || evolution.getBoolean("missingItemBus");
+                case "millennium" -> evolution.contains("millenniumRequired");
                 default -> false;
             };
             var limit = detailed ? null : StellarCaptureSupply.currentLimitHint(blocker);
@@ -478,7 +482,8 @@ public final class StarLifterTerminalView extends Widget {
         if (sync.evolvedCapture()) {
             if (captureBlocked()) return t("capture.network_short");
             if (!status.getBoolean("work")) return t("state.stopped");
-            if (!status.getString("captureBlocker").isEmpty() || evolution.getBoolean("missingEnergyHatch")
+            if (StellarCaptureSupply.millenniumBlocked(evolution) || !status.getString("captureBlocker").isEmpty()
+                    || evolution.getBoolean("missingEnergyHatch")
                     || evolution.getBoolean("missingFluidHatch") || evolution.getBoolean("missingItemBus")
                     || evolution.getBoolean("catalystMismatch")
                     || !status.contains("captureBlocker") && awaitingSettlement(evolution)) {
@@ -495,7 +500,7 @@ public final class StarLifterTerminalView extends Widget {
         if (status.contains("captureBlocker") || !awaitingSettlement(evolution)) return null;
         if (evolution.getLong("parallel") == 0) {
             switch (evolution.getString("limit")) {
-                case "input", "output", "energy", "reserve", "sequence", "budget", "capacity":
+                case "input", "output", "energy", "reserve", "sequence", "budget", "capacity", "millennium":
                     return t("recipe.last_settlement_limit", Component.translatable("gt_shanhai.star_lifter.evolution.limit."
                             + evolution.getString("limit")));
             }

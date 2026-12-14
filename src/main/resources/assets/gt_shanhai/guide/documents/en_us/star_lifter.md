@@ -330,6 +330,14 @@ Use the technology tree to review prerequisites, Stellar Research Point (SRP) co
 
 Select the certification node for the stage, then compare measured values with requirements. Open 3D diagnostics to inspect the structure. Where coordinates are available, inspect the indicated component. Otherwise, check the component class against the [blueprint and bill of materials](#structure). Rescan after corrections. Comprehensive structural certification provides evidence for installation advancement.
 
+**Connect Millennium Stars at T8.** Select Stellar Synthesis on its controller to craft a Millennium Stars Research Receiver. Install the receiver in a Star Harvester interface slot and run an optical cable directly to a Millennium Stars Computation Transmitter in any of the eight slots around its controller. A standard GT computation receiver cannot establish this research link.
+
+Each tick of generation or synthesis supplies 256 CWU for all transmitters to share on the next tick. Unused capacity expires. A Star Harvester at T8 or above consumes 64 CWU per tick of harvesting progress. Automatic research and settlement of completed batches check availability without drawing extra computation.
+
+If the connection breaks or computation runs short, this Star Harvester pauses harvesting and automatic research until supply returns. Other eligible Star Harvesters belonging to the same player can still process the shared research queue.
+
+A fully supplied harvest earns 20% additional SRP at T8–T9, 50% at T10–T11 and 80% from T12 onward. If the operating stage changes during a batch, the lowest applicable bonus applies.
+
 :::gt_shanhai:engineering {view="research"}
 :::
 

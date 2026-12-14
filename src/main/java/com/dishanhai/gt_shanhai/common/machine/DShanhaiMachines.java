@@ -92,6 +92,7 @@ import com.dishanhai.gt_shanhai.client.renderer.machine.SpacetimeWaveMatrixRende
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static com.dishanhai.gt_shanhai.GTDishanhaiMod.MOD_ID;
 
@@ -103,6 +104,9 @@ public class DShanhaiMachines {
     public static MultiblockMachineDefinition NYARLATHOTEPS_ECHO;
     public static MultiblockMachineDefinition AETHEROPHASIC_ENGINE_PREVIEW;
     public static MultiblockMachineDefinition STAR_LIFTER;
+    public static MultiblockMachineDefinition MILLENNIUM_STARS;
+    public static Map<Character, MachineDefinition> MILLENNIUM_PORTS;
+    public static MachineDefinition MILLENNIUM_RESEARCH_HATCH;
 
     // GTNL 移植机器
     public static MultiblockMachineDefinition ADVANCED_MASS_FABRICATOR;
@@ -234,7 +238,10 @@ public class DShanhaiMachines {
         NYARLATHOTEPS_TENTACLE_PREVIEW = com.dishanhai.gt_shanhai.common.machine.preview.ShanhaiNyarlathotepPreviewMachine.register();
         NYARLATHOTEPS_ECHO = com.dishanhai.gt_shanhai.common.machine.preview.ShanhaiNyarlathotepEchoMachine.register();
         AETHEROPHASIC_ENGINE_PREVIEW = com.dishanhai.gt_shanhai.common.machine.aetherophasic.AetherophasicEnginePreviewMachine.register();
+        MILLENNIUM_RESEARCH_HATCH = com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumResearchHatch.register();
+        MILLENNIUM_PORTS = com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControlPanel.register();
         STAR_LIFTER = com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterControllerMachine.register();
+        MILLENNIUM_STARS = com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControllerMachine.register();
         com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine.register();
         // ========== GTNL 移植机器 ==========
         

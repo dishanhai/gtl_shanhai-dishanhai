@@ -124,10 +124,14 @@ public final class SelectedRecipePattern {
             ids.add(id);
         }
         if (ids.isEmpty()) return null;
+        return contents(data, List.copyOf(ids));
+    }
+
+    private static Contents contents(CompoundTag data, List<String> ids) {
         String recipeType = data.getString("recipeType");
         if (!recipeType.isEmpty() && ResourceLocation.tryParse(recipeType) == null) recipeType = "";
         return new Contents(PatternGeneratorScale.clamp(data.getInt("scale")),
-                PatternGeneratorScale.clamp(data.getInt("outputScale")), recipeType, List.copyOf(ids));
+                PatternGeneratorScale.clamp(data.getInt("outputScale")), recipeType, ids);
     }
 
     /**
@@ -333,9 +337,15 @@ public final class SelectedRecipePattern {
                     .withStyle(ChatFormatting.DARK_GRAY));
             return;
         }
+        List<Component> shown = new ArrayList<>();
+        for (String id : tooltipIds(contents)) shown.add(describeRecipe(level, id));
+        appendSummary(contents, contents.recipes().size(), shown, lines);
+    }
+
+    private static void appendSummary(Contents contents, int count, List<Component> shown, List<Component> lines) {
         lines.add(Component.translatable("tooltip.gt_shanhai.selected_recipe_pattern.use")
                 .withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable("tooltip.gt_shanhai.selected_recipe_pattern.count", contents.recipes().size())
+        lines.add(Component.translatable("tooltip.gt_shanhai.selected_recipe_pattern.count", count)
                 .withStyle(ChatFormatting.AQUA));
         if (!contents.recipeType().isEmpty()) {
             ResourceLocation typeId = ResourceLocation.tryParse(contents.recipeType());
@@ -348,11 +358,8 @@ public final class SelectedRecipePattern {
         lines.add(Component.translatable("tooltip.gt_shanhai.selected_recipe_pattern.scale",
                 contents.scale(), PatternGeneratorScale.outputFactor(contents.scale(), contents.outputScale()))
                 .withStyle(ChatFormatting.GRAY));
-        List<String> shown = tooltipIds(contents);
-        for (String id : shown) {
-            lines.add(describeRecipe(level, id));
-        }
-        int rest = contents.recipes().size() - shown.size();
+        lines.addAll(shown);
+        int rest = count - shown.size();
         if (rest > 0) {
             lines.add(Component.translatable("tooltip.gt_shanhai.selected_recipe_pattern.more", rest)
                     .withStyle(ChatFormatting.DARK_GRAY));
@@ -408,20 +415,16 @@ public final class SelectedRecipePattern {
     }
 
     private static Component describeRecipe(@Nullable Level level, String id) {
-        Component output = outputName(level, id);
-        if (output == null) return Component.literal(id).withStyle(ChatFormatting.DARK_GRAY);
-        return output.copy().append(Component.literal(" " + id).withStyle(ChatFormatting.DARK_GRAY));
+        ResourceLocation key = ResourceLocation.tryParse(id);
+        return describeRecipe(id, level != null && key != null
+                && level.getRecipeManager().byKey(key).orElse(null) instanceof GTRecipe recipe ? recipe : null);
     }
 
-    @Nullable
-    private static Component outputName(@Nullable Level level, String id) {
-        if (level == null) return null;
-        ResourceLocation key = ResourceLocation.tryParse(id);
-        if (key == null) return null;
-        if (!(level.getRecipeManager().byKey(key).orElse(null) instanceof GTRecipe recipe)) return null;
-        Component item = firstItemName(recipe.getOutputContents(ItemRecipeCapability.CAP));
-        if (item != null) return item;
-        return firstFluidName(recipe.getOutputContents(FluidRecipeCapability.CAP));
+    private static Component describeRecipe(String id, @Nullable GTRecipe recipe) {
+        Component output = recipe == null ? null : firstItemName(recipe.getOutputContents(ItemRecipeCapability.CAP));
+        if (recipe != null && output == null) output = firstFluidName(recipe.getOutputContents(FluidRecipeCapability.CAP));
+        if (output == null) return Component.literal(id).withStyle(ChatFormatting.DARK_GRAY);
+        return output.copy().append(Component.literal(" " + id).withStyle(ChatFormatting.DARK_GRAY));
     }
 
     @Nullable
@@ -476,38 +479,59 @@ public final class SelectedRecipePattern {
      */
     @Nullable
     public static Iterator<String> iterateCloudRecipeTypes(ItemStack stack, @Nullable Level level) {
-        if (stack.isEmpty() || DShanhaiItems.SELECTED_RECIPE_PATTERN == null
-                || stack.getItem() != DShanhaiItems.SELECTED_RECIPE_PATTERN.get()) return null;
-        var root = stack.getTag();
-        if (level == null || root == null || !root.contains(TAG, Tag.TAG_COMPOUND)) return Collections.emptyIterator();
-        var data = root.getCompound(TAG);
-        if (data.getInt("version") != VERSION || !data.contains("recipes", Tag.TAG_LIST))
-            return Collections.emptyIterator();
-        var ids = data.getList("recipes", Tag.TAG_STRING);
-        int scale = PatternGeneratorScale.clamp(data.getInt("scale"));
-        int outputScale = PatternGeneratorScale.clamp(data.getInt("outputScale"));
-        var manager = level.getRecipeManager();
+        CloudCursor cursor = cloudCursor(stack);
+        if (cursor == null) return null;
+        if (level == null) return Collections.emptyIterator();
         return new Iterator<>() {
-            private final Set<String> seen = new HashSet<>();
             private final Set<String> eligibleTypes = new HashSet<>();
-            private int cursor;
-
-            @Override public boolean hasNext() {
-                return cursor < ids.size() && seen.size() < MAX_RECIPES;
-            }
+            @Override public boolean hasNext() { return cursor.hasNext(); }
 
             @Override public String next() {
-                if (!hasNext()) throw new java.util.NoSuchElementException();
-                String id = ids.getString(cursor++);
-                ResourceLocation key = ResourceLocation.tryParse(id);
-                if (key == null || !seen.add(id)) return null;
-                if (!(manager.byKey(key).orElse(null) instanceof GTRecipe recipe)
-                        || recipe.recipeType == null || recipe.recipeType.registryName == null) return null;
+                var recipe = cursor.next(level, null);
+                if (recipe == null || recipe.recipeType == null || recipe.recipeType.registryName == null) return null;
                 String type = recipe.recipeType.registryName.toString();
-                return !eligibleTypes.contains(type) && PatternGeneratorRecipes.canEncodeDefinition(recipe, scale, outputScale)
+                return !eligibleTypes.contains(type) && PatternGeneratorRecipes.canEncodeDefinition(recipe,
+                        cursor.settings.scale(), cursor.settings.outputScale())
                         && eligibleTypes.add(type) ? type : null;
             }
         };
+    }
+
+    public static @Nullable CloudCursor cloudCursor(ItemStack stack) {
+        return stack.isEmpty() || !isSelf(stack) ? null : new CloudCursor(stack.getTag());
+    }
+
+    /** One raw entry per advance, including duplicates and malformed IDs. Never forces a full read. */
+    public static final class CloudCursor {
+        private final ListTag ids;
+        private final Contents settings;
+        private final Set<String> seen = new HashSet<>();
+        private int position;
+
+        CloudCursor(@Nullable CompoundTag root) {
+            var data = root == null ? new CompoundTag() : root.getCompound(TAG);
+            ids = data.getInt("version") == VERSION ? data.getList("recipes", Tag.TAG_STRING) : new ListTag();
+            settings = contents(data, List.of());
+        }
+
+        public boolean hasNext() { return position < ids.size() && seen.size() < MAX_RECIPES; }
+        public int count() { return seen.size(); }
+        public ItemStack encode(PatternGeneratorRecipes.Entry entry) {
+            return PatternGeneratorRecipes.encodeDefinition(entry, settings.scale(), settings.outputScale());
+        }
+        public void appendTooltip(List<Component> shown, List<Component> lines) {
+            appendSummary(settings, count(), shown, lines);
+        }
+        public @Nullable GTRecipe next(@Nullable Level level, @Nullable List<Component> shown) {
+            if (!hasNext()) throw new java.util.NoSuchElementException();
+            String id = ids.getString(position++);
+            ResourceLocation key = ResourceLocation.tryParse(id);
+            if (key == null || !seen.add(id)) return null;
+            GTRecipe recipe = level != null && level.getRecipeManager().byKey(key).orElse(null) instanceof GTRecipe found
+                    ? found : null;
+            if (shown != null && shown.size() < TOOLTIP_RECIPES) shown.add(describeRecipe(id, recipe));
+            return recipe;
+        }
     }
 
     /** 只读配方内容取名，不编码样板。客户端终端搜索母槽时用，配方未同步到的条目直接略过。 */

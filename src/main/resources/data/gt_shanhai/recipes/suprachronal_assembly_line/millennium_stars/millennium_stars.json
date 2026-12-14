@@ -1,0 +1,43 @@
+{
+  "type": "gtceu:suprachronal_assembly_line",
+  "data": { "euTier": 13 },
+  "duration": 12000,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":212,"ingredient":{"item":"gt_shanhai:millennium_armor"}}},
+      {"content":{"type":"gtceu:long","actualAmount":278,"ingredient":{"item":"gt_shanhai:millennium_rim"}}},
+      {"content":{"type":"gtceu:long","actualAmount":230,"ingredient":{"item":"gt_shanhai:millennium_reflector"}}},
+      {"content":{"type":"gtceu:long","actualAmount":93,"ingredient":{"item":"gt_shanhai:millennium_signal"}}},
+      {"content":{"type":"gtceu:long","actualAmount":120,"ingredient":{"item":"gt_shanhai:millennium_joint"}}},
+      {"content":{"type":"gtceu:long","actualAmount":88,"ingredient":{"item":"gt_shanhai:millennium_lattice"}}},
+      {"content":{"type":"gtceu:long","actualAmount":24,"ingredient":{"item":"gt_shanhai:millennium_core"}}},
+      {"content":{"type":"gtceu:long","actualAmount":40,"ingredient":{"item":"gt_shanhai:millennium_corona"}}},
+      {"content":{"type":"gtceu:long","actualAmount":51,"ingredient":{"item":"gt_shanhai:millennium_dock"}}},
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtceu:opv_machine_hull"}}},
+      {"content":{"type":"gtceu:long","actualAmount":32,"ingredient":{"item":"gtceu:gravitation_engine_unit"}}},
+      {"content":{"type":"gtceu:long","actualAmount":128,"ingredient":{"item":"gtladditions:spacetime_soc"}}},
+      {"content":{"type":"gtceu:long","actualAmount":256,"ingredient":{"item":"gtceu:normal_optical_pipe"}}},
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtlcore:spacetimebendingcore"}}},
+      {"content":{"type":"gtceu:long","actualAmount":128,"ingredient":{"tag":"gtceu:circuits/opv"}}},
+      {"content":{"type":"gtceu:long","actualAmount":32,"ingredient":{"tag":"gtceu:circuits/max"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":64000,"value":[{"fluid":"gtceu:spatialfluid"}]}},
+      {"content":{"amount":64000,"value":[{"fluid":"gtceu:temporalfluid"}]}},
+      {"content":{"amount":36864,"value":[{"fluid":"gtceu:super_mutated_living_solder"}]}},
+      {"content":{"amount":32000,"value":[{"fluid":"gtceu:raw_star_matter_plasma"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":1,"ingredient":{"item":"gt_shanhai:millennium_stars"}}}
+    ]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:suprachronal_assembly_line/millennium_stars/millennium_stars",
+    "defaultEnabled": true
+  }]
+}

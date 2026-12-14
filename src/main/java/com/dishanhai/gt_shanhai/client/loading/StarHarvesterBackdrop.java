@@ -17,6 +17,7 @@ import org.apache.logging.log4j.LogManager;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static org.lwjgl.glfw.GLFW.*;
 
@@ -28,14 +29,15 @@ public final class StarHarvesterBackdrop {
     private static ResourceManager resources;
     private static Object owner;
     private static long worldSession;
-    private static final Object WORLD = new Object();
+    private static WorldLoadingScene worldScene = WorldLoadingScene.HARVESTER;
+    static final Object WORLD = new Object();
     private static final StarHarvesterSettings WELCOME = welcomeSettings();
     private static final StarHarvesterSettings TERMINAL_BALANCED = terminalSettings(12);
     private static final StarHarvesterSettings TERMINAL_REFRESH = terminalSettings(36);
     private static ClientLevel sourceLevel;
     private static StarLifterInstallation bound;
     private static long nextLookup;
-    private static boolean failed, keySkip, keyPause;
+    private static boolean failed, worldFailed, keySkip, keyPause;
 
     private StarHarvesterBackdrop() {}
 
@@ -50,11 +52,16 @@ public final class StarHarvesterBackdrop {
     private static void reload(ResourceManager manager) {
         resources = manager;
         closePass();
-        failed = false;
+        failed = worldFailed = false;
     }
 
     static boolean draw(Object session, boolean reduced, boolean expanded, float opacity) {
         return draw(session, reduced, expanded, opacity, false, null);
+    }
+
+    static void beginWorld() {
+        worldScene = WorldLoadingScene.choose(ThreadLocalRandom.current());
+        worldFailed = false;
     }
 
     static boolean drawWorld(ShanhaiLoadingState.Frame frame, boolean reduced, float opacity) {
@@ -89,7 +96,8 @@ public final class StarHarvesterBackdrop {
         }
         var mc = Minecraft.getInstance();
         var target = mc.getMainRenderTarget();
-        if (target == null || target.width < 1 || target.height < 1 || failed) return false;
+        WorldLoadingScene scene = world == null ? WorldLoadingScene.HARVESTER : worldScene;
+        if (target == null || target.width < 1 || target.height < 1 || (world != null ? worldFailed : failed)) return false;
         if (owner != session || world != null && worldSession != world.sessionId()) {
             owner = session;
             worldSession = world == null ? 0 : world.sessionId();
@@ -135,16 +143,19 @@ public final class StarHarvesterBackdrop {
         if (world != null) motion.updateWorld(now, cfg, world, focused, reduced, x, y);
         else motion.update(now, cfg, state, power, reserve, focused, reduced, x, y);
         try {
-            if (pass == null) pass = new StarHarvesterPass(StarHarvesterBackdrop::open);
+            if (pass != null && !pass.sceneChoice.equals(scene)) closePass();
+            if (pass == null) pass = new StarHarvesterPass(StarHarvesterBackdrop::open, scene);
+            if (scene.millennium()) pass.layout(window.getGuiScaledWidth(), window.getGuiScaledHeight());
             int maxSide = cfg == TERMINAL_BALANCED ? 580 : cfg == WELCOME || cfg == TERMINAL_REFRESH ? 740 : 0;
             float scale = maxSide > 0 ? Math.min(1f, (float) maxSide / Math.max(target.width, target.height)) : 1f;
             pass.draw(cfg, motion, now, Math.max(1, Math.round(target.width * scale)),
                     Math.max(1, Math.round(target.height * scale)), focused, reduced, expanded, opacity);
             return true;
         } catch (IOException | RuntimeException error) {
-            failed = true;
+            if (world != null) worldFailed = true;
+            else failed = true;
             closePass();
-            LogManager.getLogger("gt_shanhai:loading").warn("Star Harvester backdrop unavailable", error);
+            LogManager.getLogger("gt_shanhai:loading").warn("Loading backdrop unavailable for {}", scene, error);
             return false;
         }
     }
@@ -207,6 +218,7 @@ public final class StarHarvesterBackdrop {
     static void releaseIfStartupEnded() {
         if (owner instanceof net.minecraft.client.gui.screens.Overlay && Minecraft.getInstance().getOverlay() == null) release();
     }
+
 
     public static void release(Object session) {
         if (owner == session) release();

@@ -17,7 +17,7 @@ public final class StellarBatchLedger<K> {
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
     private static final BigInteger RESERVE_SCALE = BigInteger.valueOf(100);
 
-    public enum Limit { REQUEST, INPUT, OUTPUT, ENERGY, RESERVE, SEQUENCE }
+    public enum Limit { REQUEST, INPUT, OUTPUT, ENERGY, RESERVE, SEQUENCE, MILLENNIUM }
 
     record Recipe<K>(Map<K, BigInteger> inputs, Map<K, BigInteger> outputs, BigInteger energy,
                      BigInteger reserve, BigInteger researchRate, BigInteger outputUnits, StellarReserveCost reserveCost) {
@@ -195,18 +195,24 @@ public final class StellarBatchLedger<K> {
 
     Result execute(long nextSequence, Recipe<K> recipe, long requested, long minimum, BigInteger outputCapacity,
                    List<Target> targets, StellarResearchLedger research, StellarStarPriority priority) {
-        return execute(nextSequence, recipe, requested, minimum, outputCapacity, research, priority,
+        return execute(nextSequence, recipe, requested, minimum, outputCapacity, research, priority, 0,
                 () -> availableReserves(recipe, targets));
     }
 
     // Importing matter and energy on the same transfer pass leaves the reserve snapshot valid.
     Result execute(long nextSequence, Recipe<K> recipe, long requested, long minimum, BigInteger outputCapacity,
                    Intake intake, StellarResearchLedger research, StellarStarPriority priority) {
-        return execute(nextSequence, recipe, requested, minimum, outputCapacity, research, priority, intake::reserves);
+        return execute(nextSequence, recipe, requested, minimum, outputCapacity, intake, research, priority, 0);
+    }
+
+    Result execute(long nextSequence, Recipe<K> recipe, long requested, long minimum, BigInteger outputCapacity,
+                   Intake intake, StellarResearchLedger research, StellarStarPriority priority, int bonusPercent) {
+        return execute(nextSequence, recipe, requested, minimum, outputCapacity, research, priority, bonusPercent,
+                intake::reserves);
     }
 
     private Result execute(long nextSequence, Recipe<K> recipe, long requested, long minimum, BigInteger outputCapacity,
-                           StellarResearchLedger research, StellarStarPriority priority,
+                           StellarResearchLedger research, StellarStarPriority priority, int bonusPercent,
                            Supplier<Map<Target, BigInteger>> reserveSnapshot) {
         if (requested < 0 || outputCapacity.signum() < 0) throw new IllegalArgumentException("Negative batch limit");
         if (nextSequence <= 0 || nextSequence - 1 != sequence) return blocked(Limit.SEQUENCE);
@@ -226,17 +232,22 @@ public final class StellarBatchLedger<K> {
             target.reserve().extract(target.depth(), debit);
             quantity = quantity.add(debit);
         }
-        var points = research.credit(credit);
+        var points = research.credit(credit, bonusPercent);
         sequence = nextSequence;
         return new Result(plan.parallel(), plan.limit(), points, quantity);
     }
 
     Prediction predict(Recipe<K> recipe, long requested, long minimum, BigInteger outputCapacity, List<Target> targets,
                        StellarResearchLedger research, StellarStarPriority priority) {
+        return predict(recipe, requested, minimum, outputCapacity, targets, research, priority, 0, true);
+    }
+
+    Prediction predict(Recipe<K> recipe, long requested, long minimum, BigInteger outputCapacity, List<Target> targets,
+                       StellarResearchLedger research, StellarStarPriority priority, int bonusPercent, boolean supplied) {
         if (requested < 0 || outputCapacity.signum() < 0) throw new IllegalArgumentException("Negative batch limit");
         var plan = plan(recipe, requested, minimum, outputCapacity, () -> availableReserves(recipe, targets), priority, true);
-        var credit = plan.credit(recipe.reserve(), recipe.researchRate());
-        var result = sequence == Long.MAX_VALUE ? blocked(Limit.SEQUENCE) :
+        var credit = research.projectedCredit(plan.credit(recipe.reserve(), recipe.researchRate()), bonusPercent);
+        var result = !supplied ? blocked(Limit.MILLENNIUM) : sequence == Long.MAX_VALUE ? blocked(Limit.SEQUENCE) :
                 plan.parallel() == 0 ? blocked(plan.limit()) : new Result(plan.parallel(), plan.limit(),
                 research.previewCredit(credit), plan.reserveDebit(recipe));
         return new Prediction(result, requested, minimum, plan.input(), plan.output(), plan.energy(), plan.reserve(),

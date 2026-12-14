@@ -39,6 +39,20 @@ class StellarCloudUiSyncTest {
         } finally { buffer.release(); }
     }
 
+    @Test void detectionBuildsOneSnapshotPerCallEvenAcrossImmediateChanges() throws ReflectiveOperationException {
+        var calls = new AtomicInteger();
+        var sync = new StellarCloudUiSync.Configurator(player ->
+                new ConfiguratorView(true, true, "source", "status", calls.incrementAndGet(), ON),
+                (player, enabled) -> "gui.gt_shanhai.stellar_cloud.settings_applied");
+        var sent = sync.getClass().getSuperclass().getDeclaredField("sent");
+        sent.setAccessible(true);
+        for (int next = 1; next <= 3; next++) {
+            sync.detectAndSendChanges();
+            assertEquals(next, calls.get());
+            assertEquals(new ConfiguratorView(true, true, "source", "status", next, ON), sent.get(sync));
+        }
+    }
+
     @Test void configAndCoreWireStatesPreserveOfflineUnboundAndDisabledReasons() {
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

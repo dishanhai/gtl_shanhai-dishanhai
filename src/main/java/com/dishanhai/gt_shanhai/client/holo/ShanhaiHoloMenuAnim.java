@@ -2,43 +2,7 @@ package com.dishanhai.gt_shanhai.client.holo;
 
 import java.util.Locale;
 
-/**
- * 山海重构 · 全息菜单的「<b>从玩家脚下舒展开 / 关闭时收回</b>」动画状态机
- * （<b>纯算术，不碰 Minecraft</b>）。
- *
- * <h2>1. 用户的话</h2>
- * <blockquote>
- *   还有，模块打开的时候这个全息投影突然出现有点不太好看，
- *   我希望打开时有从玩家脚下，舒展开成最终的样子，然后这个过程差不多 0.几秒吧，
- *   然后关闭时再收回
- * </blockquote>
- *
- * <h2>2. 动画是怎么构成的（一条总变换，不动任何一块板的几何）</h2>
- * 全部效果都作用在<b>全息本体那一层</b>（{@code 锚点 → 框偏航} 之后、{@code pushBoard} 之前），
- * 所以五块板的相对几何<b>一个数都没改</b> —— 那套观感是你已经验收过的。
- * <pre>
- *   p   = {@link #open01()}     0 = 完全收起（在玩家脚下、缩成一个点、不亮）；1 = 最终形态
- *   e   = {@link #ease01()}     缓出曲线 1−(1−p)³ ⇒ "先舒展开、再稳稳停住"
- *   原点 = 玩家脚底 → 插值 → 锚点      （{@link #originLerp} 给插值系数）
- *   缩放 = 0.10 → 1.0                 （{@link #scale01}）
- *   自转 = −{@link #SPIN_MAX_DEG}° → 0°（{@link #spinDeg}，整块像"旋开"）
- *   透明度 = 0 → 1                    （{@link #alpha01}）
- * </pre>
- * ⇒ 视觉上就是「<b>从你脚底起、边长边转边亮地摊开</b>」；关闭时同一套式子倒着走。
- *
- * <h2>3. 🔴 三条必须做对的事（都有自检盯着）</h2>
- * <ol>
- *   <li><b>中途反转不许跳</b>：进度是"每秒走 1/时长"的连续量，反转只是把方向取反
- *       ⇒ 从 0.42 开始收就是 0.42→0，<b>不会先弹回 1</b>（自检里有负对照）。</li>
- *   <li><b>不许卡住</b>：反转到头一定停在 0 / 1（自检里走到底）。</li>
- *   <li><b>时长要能读出来</b>：每段走完返回一个事件，带上这一段实际花了多少毫秒，
- *       调用方打一行 {@code holo_anim open ms=…}（用户点名的判据）。</li>
- * </ol>
- *
- * <h2>4. 为什么所有时间函数都吃一个显式的 {@code nowNanos}</h2>
- * 同 {@link ShanhaiHoloMenuPending}：只有把"现在几点"当参数传进来，
- * 自检才能构造"开了 0.1 秒 / 关了 0.2 秒 / 走到一半反转"这种确定性现场。
- */
+/** Single reversible clock; all transforms are functions of its current progress. */
 public final class ShanhaiHoloMenuAnim {
 
     private ShanhaiHoloMenuAnim() {}
@@ -54,11 +18,9 @@ public final class ShanhaiHoloMenuAnim {
     /** 单帧最大步进（秒）。窗口失焦/卡顿后回来时不许一跳到底（同 ShanhaiHoloMenuState 的口径）。 */
     public static final float MAX_FRAME_DT_SEC = 0.25f;
 
-    /** 收起状态下的整块缩放（不是 0：留一点点，能看到它"是一团东西"而不是凭空出现）。 */
-    public static final float MIN_SCALE = 0.10f;
+    public static final float MIN_SCALE = 0.73f;
 
-    /** 展开时整块多转多少度（从 −这个值 转到 0）。 */
-    public static final float SPIN_MAX_DEG = 68.0f;
+    public static final float SPIN_MAX_DEG = 14.0f;
 
     // ==================================================================== 事件码
 
@@ -89,10 +51,31 @@ public final class ShanhaiHoloMenuAnim {
     private static long lastNanos;
     /** 当前这一段（本次目标定下之后）的起点时刻与起点进度——用来算"这段花了多久"。 */
     private static long segStartNanos;
-    private static float segStartProgress;
+
     private static boolean primed;
     /** 已经【停在】目标上、并且那一次到达已经报过了（防止闲置的每一帧都报一次"收回完毕"）。 */
     private static boolean settled = true;
+    private static final Step STILL_OPEN = new Step(EV_NONE, 1f, 0);
+    private static final Step STILL_CLOSED = new Step(EV_NONE, 0f, 0);
+
+    static Step frame(boolean enabled, long now, boolean reducedMotion) {
+        if (reducedMotion) {
+            lastNanos = segStartNanos = now;
+            primed = settled = true;
+            int end = enabled ? 1 : 0;
+            boolean changed = progress != end;
+            progress = target = end;
+            return changed ? new Step(enabled ? EV_OPENED : EV_CLOSED, progress, 0)
+                    : enabled ? STILL_OPEN : STILL_CLOSED;
+        }
+        // A dormant renderer does not poll the clock. Charge no time for inactivity.
+        if (enabled && hidden() && (!primed || target == 0)) advanceFrame(false, now);
+        if (primed && settled && target == (enabled ? 1 : 0)) {
+            lastNanos = now;
+            return enabled ? STILL_OPEN : STILL_CLOSED;
+        }
+        return advanceFrame(enabled, now);
+    }
 
     // ==================================================================== 推帧
 
@@ -113,7 +96,7 @@ public final class ShanhaiHoloMenuAnim {
             segStartNanos = nowNanos;
             target = want;
             progress = want;
-            segStartProgress = progress;
+
             settled = true;
             return new Step(EV_NONE, progress, 0L);
         }
@@ -132,7 +115,7 @@ public final class ShanhaiHoloMenuAnim {
             // 🔴 反转：只改方向，【不动 progress】⇒ 从当前位置接着往回走，不会跳
             target = want;
             segStartNanos = nowNanos;
-            segStartProgress = progress;
+
             settled = false;
             reversed = true;
         }
@@ -160,7 +143,7 @@ public final class ShanhaiHoloMenuAnim {
             //    于是收回的时长读数永远是 0 ms —— 是自检里那条"时长≈280ms"当场抓出来的。
             elapsed = (nowNanos - segStartNanos) / 1_000_000L;
             segStartNanos = nowNanos;
-            segStartProgress = progress;
+
         } else if (reversed) {
             event = target == 1 ? EV_REVERSED_TO_OPEN : EV_REVERSED_TO_CLOSE;
             elapsed = (nowNanos - segStartNanos) / 1_000_000L;
@@ -180,7 +163,7 @@ public final class ShanhaiHoloMenuAnim {
         return progress;
     }
 
-    /** 缓出曲线 {@code 1−(1−p)³}：开头快、收尾稳（"舒展开"的手感）。 */
+    /** 双向缓动：首尾斜率为零，前半程略快。 */
     public static float ease01() {
         return ease(progress);
     }
@@ -188,8 +171,8 @@ public final class ShanhaiHoloMenuAnim {
     /** 缓出本身（纯函数，自检直接调它）。 */
     public static float ease(float p) {
         final float x = p <= 0.0f ? 0.0f : (p >= 1.0f ? 1.0f : p);
-        final float inv = 1.0f - x;
-        return 1.0f - inv * inv * inv;
+        // Smooth the first and last frame in both directions, with a slight bias to opening.
+        return x * x * (3 - 2 * x + .84f * (1 - x) * (1 - x));
     }
 
     /** 整块缩放：{@link #MIN_SCALE} → 1。 */
@@ -207,9 +190,9 @@ public final class ShanhaiHoloMenuAnim {
         return ease01();
     }
 
-    /** 收起 / 展开的插值系数（渲染器拿它把原点从玩家脚底插到锚点）。 */
+    /** 收起 / 展开的插值系数（从视点附近的收束位置过渡到全尺寸锚点）。 */
     public static float originLerp() {
-        return ease01();
+        return .84f + .16f * ease01();
     }
 
     /** 现在是不是"完全不显示"（渲染器用它做最便宜的提前返回）。 */
@@ -244,11 +227,15 @@ public final class ShanhaiHoloMenuAnim {
 
     /** 供离线自检使用：重置全部状态。 */
     public static void resetForTest() {
+        resetScene();
+    }
+
+    public static void resetScene() {
         progress = 0.0f;
         target = 0;
         lastNanos = 0L;
         segStartNanos = 0L;
-        segStartProgress = 0.0f;
+
         primed = false;
         settled = true;
     }

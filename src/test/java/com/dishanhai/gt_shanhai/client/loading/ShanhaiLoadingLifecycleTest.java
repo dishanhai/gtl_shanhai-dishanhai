@@ -1,11 +1,21 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
 import net.minecraft.client.gui.screens.*;
+import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** 山海：登入的臨時 ProgressScreen 不能被視為取消或錯誤頁。 */
 class ShanhaiLoadingLifecycleTest {
+    @Test void onlyTheResourcePackFailurePromptSuspendsTheWorldPage() {
+        var failure = Component.translatable("multiplayer.texturePrompt.failure.line1");
+        assertTrue(ShanhaiLoadingScreens.awaitsPackChoice(ConfirmScreen.class, failure));
+        assertFalse(ShanhaiLoadingScreens.contains(ConfirmScreen.class));
+        assertFalse(ShanhaiLoadingScreens.awaitsPackChoice(TitleScreen.class, failure));
+        assertFalse(ShanhaiLoadingScreens.awaitsPackChoice(ConfirmScreen.class, Component.translatable("selectWorld.deleteQuestion")));
+        assertFalse(ShanhaiLoadingScreens.awaitsPackChoice(ConfirmScreen.class, Component.literal("multiplayer.texturePrompt.failure.line1")));
+    }
+
     @Test void localAndRemoteLoginKeepTheSessionAcrossNativeProgressScreens() {
         var state = new ShanhaiLoadingState();
         state.begin(0);

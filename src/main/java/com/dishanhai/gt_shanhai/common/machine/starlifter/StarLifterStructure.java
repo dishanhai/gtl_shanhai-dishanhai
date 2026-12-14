@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.starlifter;
 import com.dishanhai.gt_shanhai.api.structure.GTStructure;
 import com.dishanhai.gt_shanhai.api.structure.GTStructureResources;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiBlocks;
+import com.dishanhai.gt_shanhai.common.machine.DShanhaiMachines;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
@@ -109,7 +110,8 @@ public final class StarLifterStructure {
             }
         }
         return builder.where('J', Predicates.blocks(expectedBlock('J')))
-                .where('K', Predicates.blocks(expectedBlock('K')).or(Predicates.abilities(PORT_ABILITIES)))
+                .where('K', Predicates.blocks(expectedBlock('K'), DShanhaiMachines.MILLENNIUM_RESEARCH_HATCH.getBlock())
+                        .or(Predicates.abilities(PORT_ABILITIES)))
                 .where('L', Predicates.blocks(expectedBlock('L')))
                 .where('M', Predicates.blocks(expectedBlock('M')))
                 .where('~', Predicates.controller(Predicates.blocks(definition.getBlock())))
@@ -204,6 +206,7 @@ public final class StarLifterStructure {
             case ' ' -> true;
             case '.' -> state.isAir();
             case 'K' -> state.is(expectedBlock('K'))
+                    || state.is(DShanhaiMachines.MILLENNIUM_RESEARCH_HATCH.getBlock())
                     || Arrays.stream(PORT_ABILITIES).anyMatch(ability -> ability.isApplicable(state.getBlock()));
             default -> state.is(expectedBlock(symbol));
         };

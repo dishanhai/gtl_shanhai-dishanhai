@@ -746,7 +746,7 @@ public final class StarLifterTerminalSync extends Widget {
                                         data, site, current, progressData, snapshot, plan));
                             }
                             if (refreshPrediction) put(delta, "evolutionAdmission", StellarEvolutionTerminalData.currentAdmission(
-                                    data, site, current, progressData, snapshot, plan));
+                                    data, site, current, progressData, snapshot, plan, summary.getBoolean("millenniumConnected")));
                         } else if (modifierKey != null) {
                             modifierKey = null;
                             put(delta, "evolutionModifiers", new CompoundTag());
@@ -755,7 +755,7 @@ public final class StarLifterTerminalSync extends Widget {
                         if (refreshPrediction) put(delta, "evolutionPrediction", (comparisonMode & 1) != 0
                                 ? StellarEvolutionTerminalData.prediction(data, site, machine, current, progressData,
                                         snapshot, runtime.harvest(level, site.harvestRecipe), comparisonTarget,
-                                        comparisonScenario, comparisonPortfolio)
+                                        comparisonScenario, comparisonPortfolio, summary.getBoolean("millenniumConnected"))
                                 : new CompoundTag());
                         boolean certification = current.engineering().getNodes().containsKey(comparisonTarget);
                         put(delta, "evolutionEngineering", StellarEvolutionTerminalData.engineering(machine, player, site,

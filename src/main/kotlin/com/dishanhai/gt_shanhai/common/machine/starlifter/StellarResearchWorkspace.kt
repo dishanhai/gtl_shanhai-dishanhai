@@ -1717,7 +1717,7 @@ internal class StellarResearchWorkspace private constructor(
         !state.getBoolean("online") -> "offline"
         moduleLimit(part, state.getString("limit")) -> "limited"
         part == StellarResearchSystems.Module.OMEGA && state.getInt("operating") < 14 -> "locked"
-        !state.getBoolean("working") || state.getInt("progress") <= 0 -> "standby"
+        !state.getBoolean("working") || state.getInt("progress") <= 0 || StellarCaptureSupply.millenniumBlocked(state) -> "standby"
         else -> "running"
     }
 
@@ -1856,10 +1856,13 @@ internal class StellarResearchWorkspace private constructor(
         button(g, "copy_balance", 8 + cellWidth, 27, cellWidth - 3, label("hud.copy"), quiet = true) {
             Minecraft.getInstance().keyboardHandler.clipboard = amount.toString()
         }
-        if (mouseY in 25..42 || mouseX >= searchX && mouseY in 17..26) tooltip = lines(stats,
-            label("balance", format(amount)), label("rate", format(rate)), label("hud.parallel", format(theory), format(actual)),
-            label("capacity", format(state.getLong("parallelCap"))), label("system.bottleneck", limit),
-            label("hud.completion", canvas.completed, canvas.graph.researchCount), label("hud.copy"))
+        if (mouseY in 25..42 || mouseX >= searchX && mouseY in 17..26) {
+            val details = lines(stats, label("balance", format(amount)), label("rate", format(rate)),
+                label("hud.parallel", format(theory), format(actual)), label("capacity", format(state.getLong("parallelCap"))),
+                label("system.bottleneck", limit), label("hud.completion", canvas.completed, canvas.graph.researchCount),
+                label("hud.copy"))
+            tooltip = StellarCaptureSupply.millenniumHint(state)?.let { lines(details, it) } ?: details
+        }
     }
 
     private fun drawSearchChoices(g: GuiGraphics, w: Int, h: Int, state: CompoundTag,
@@ -2032,7 +2035,7 @@ internal class StellarResearchWorkspace private constructor(
     }
 
     private fun bottleneck(key: String): Component = label("system.limit." + when (key) {
-        "request", "input", "output", "energy", "reserve", "sequence" -> key
+        "request", "input", "output", "energy", "reserve", "sequence", "millennium" -> key
         else -> "waiting"
     })
 
@@ -2086,7 +2089,7 @@ internal class StellarResearchWorkspace private constructor(
             }
         }
         systemLayout = boxes
-        val available = state.getBoolean("online") && state.getBoolean("working")
+        val available = state.getBoolean("online") && state.getBoolean("working") && !StellarCaptureSupply.millenniumBlocked(state)
         val inProgress = available && state.getInt("progress") > 0
         val completed = settlementAt >= 0 && now - settlementAt < 980
         val limit = state.getString("limit")
@@ -2159,6 +2162,7 @@ internal class StellarResearchWorkspace private constructor(
         StellarResearchSystems.Module.RESERVE -> limit == "reserve"
         StellarResearchSystems.Module.OUTPUT -> limit == "output"
         StellarResearchSystems.Module.LEDGER -> limit == "sequence"
+        StellarResearchSystems.Module.RESEARCH -> limit == "millennium"
         else -> false
     }
 
@@ -2178,6 +2182,9 @@ internal class StellarResearchWorkspace private constructor(
             fun text(value: Component, color: Int = MUTED) { y += wrap(g, value, x, y, w, color) + 3 }
             val condition = machineStatus(state, module)
             text(label("system.state.$condition"), if (condition == "limited") ALERT else CYAN)
+            if (module == StellarResearchSystems.Module.RESEARCH) {
+                StellarCaptureSupply.millenniumHint(state)?.let { text(it, if (condition == "limited") ALERT else GOLD) }
+            }
             val image = minOf(w.toDouble(), 244.0)
             if (StellarResearchVectors.drawing(g, module.schematic, x.toDouble(), y.toDouble(), image)) y += (image * .5).toInt() + 5
             text(label("system.mechanism.${module.key}"))
@@ -2905,6 +2912,9 @@ internal class StellarResearchWorkspace private constructor(
                             }
                         }
                         paragraph(label("detail.ledger"), GOLD)
+                        StellarCaptureSupply.millenniumHint(state)?.let {
+                            paragraph(it, if (StellarCaptureSupply.millenniumBlocked(state)) ALERT else CYAN)
+                        }
                         val modifiers = comparison.getList("modifiers", Tag.TAG_COMPOUND.toInt()).filterIsInstance<CompoundTag>()
                         for (modifier in modifiers.sortedBy { it.getString("effect") }) {
                             val id = modifier.getString("source")

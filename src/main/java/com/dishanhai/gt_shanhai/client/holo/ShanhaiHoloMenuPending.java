@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.client.holo;
 
+import com.dishanhai.gt_shanhai.common.holo.ShanhaiHoloMenuBoards;
+
 import java.util.Locale;
 
 /**
@@ -116,10 +118,7 @@ public final class ShanhaiHoloMenuPending {
      * 这一条就是"加载期间再点不许重复发包"的落点：调用方看返回值决定要不要发包。
      */
     public static boolean begin(int index, long nowNanos) {
-        if (index < 0) {
-            return false;
-        }
-        if (pending) {
+        if (pending || !ShanhaiHoloMenuBoards.canOpenEditor(index)) {
             return false;
         }
         pending = true;
@@ -142,17 +141,17 @@ public final class ShanhaiHoloMenuPending {
      * @param menuEnabled 投影还开着吗（关掉了就没必要继续等）
      * @return {@link #REASON_NONE} = 还要继续显示；否则是"因为什么收掉的"
      */
-    public static int onTick(boolean screenOpen, boolean menuEnabled, long nowNanos) {
+    public static int onTick(boolean editorOpen, boolean menuEnabled, long nowNanos) {
         if (!pending) {
             return REASON_NONE;
         }
         if (!menuEnabled) {
             return finish(REASON_MENU_CLOSED, nowNanos);
         }
-        if (screenOpen) {
+        if (editorOpen) {
             return finish(REASON_SCREEN_OPENED, nowNanos);
         }
-        if (nowNanos - startedNanos >= TIMEOUT_NANOS) {
+        if (nowNanos - startedNanos < 0 || nowNanos - startedNanos >= TIMEOUT_NANOS) {
             return finish(REASON_TIMEOUT, nowNanos);
         }
         return REASON_NONE;
@@ -315,7 +314,8 @@ public final class ShanhaiHoloMenuPending {
                 onTick(true, true, t0 + 800_000_000L), REASON_NONE);
 
         // 异常路径 1：超时
-        begin(2, t0);
+        c(bad, n, "未启用项不得进入等待", begin(2, t0), false);
+        begin(1, t0);
         c(bad, n, "超时前 1ms 仍继续等",
                 onTick(false, true, t0 + TIMEOUT_NANOS - 1_000_000L), REASON_NONE);
         c(bad, n, "超时 ⇒ 收掉（原因=等待超时）",
@@ -323,7 +323,7 @@ public final class ShanhaiHoloMenuPending {
         c(bad, n, "超时后 isPending=false", isPending(), false);
 
         // 异常路径 2：投影被关掉
-        begin(2, t0);
+        begin(1, t0);
         c(bad, n, "投影关掉 ⇒ 收掉（原因=投影已关闭）",
                 onTick(false, false, t0 + 10_000_000L), REASON_MENU_CLOSED);
         c(bad, n, "投影关掉后 isPending=false", isPending(), false);

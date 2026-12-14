@@ -48,7 +48,8 @@ public final class StellarEvolutionProgress {
 
     StellarEvolutionProgress projectedLevel(String id, int level) {
         var projection = new StellarEvolutionProgress(
-                new StellarResearchLedger(ledger.earned(), ledger.spent(), ledger.remainder()), stage, technologies, revision);
+                new StellarResearchLedger(ledger.earned(), ledger.spent(), ledger.remainder(), ledger.millenniumRemainder()),
+                stage, technologies, revision);
         if (level == 0) projection.technologies.remove(id);
         else projection.technologies.put(id, level);
         return projection;
@@ -78,7 +79,8 @@ public final class StellarEvolutionProgress {
     }
 
     StellarEvolutionProgress withLegacy(StellarLegacyReward.Grant grant) {
-        var balance = new StellarResearchLedger(ledger.earned().add(grant.points()), ledger.spent(), ledger.remainder());
+        var balance = new StellarResearchLedger(ledger.earned().add(grant.points()), ledger.spent(), ledger.remainder(),
+                ledger.millenniumRemainder());
         var levels = new HashMap<>(technologies);
         grant.technologies().forEach(id -> levels.putIfAbsent(id, 1));
         var result = new StellarEvolutionProgress(balance, Math.max(stage, grant.stage()), levels, revision + 1);

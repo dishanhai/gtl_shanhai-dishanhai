@@ -168,3 +168,9 @@ gt_shanhai.code-workspace
 # Local integration versions not selected by the Forge build.
 /libs/GTL-Enhancedcore-*.jar
 /libs/gtlcore-1.2.3.2-fix4.jar
+
+# Downloaded by .github/prepare-gtl.sh, not source files.
+/libs/gtladditions-3.6.9Custom-fix1.jar
+/libs/gtladditions-3.6.9Custom.jar
+/libs/gtlcore-1.2.3.3-fix5.jar
+/libs/.gtsh-download.*

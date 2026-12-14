@@ -22,6 +22,8 @@ public class DShanhaiRecipeTypes {
     public static GTRecipeType AETHEROPHASIC_TRANSITION;
     public static GTRecipeType STELLAR_DECONSTRUCTION;
     public static GTRecipeType STELLAR_PLASMA_SPECTROSCOPY;
+    public static GTRecipeType MILLENNIUM_GENERATION;
+    public static GTRecipeType MILLENNIUM_SYNTHESIS;
     public static GTRecipeType STAR_LIFTING;
 
     public static GTRecipeType SPACETIME_DISTORTION;
@@ -105,6 +107,12 @@ public class DShanhaiRecipeTypes {
                         : "");
         STELLAR_PLASMA_SPECTROSCOPY = register("stellar_plasma_spectroscopy", "multiblock")
                 .setMaxIOSize(1, 0, 2, 1).setEUIO(IO.IN)
+                .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT);
+        MILLENNIUM_GENERATION = register("millennium_generation", "multiblock")
+                .setMaxIOSize(0, 0, 1, 0).setEUIO(IO.OUT)
+                .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT);
+        MILLENNIUM_SYNTHESIS = register("millennium_synthesis", "multiblock")
+                .setMaxIOSize(2, 1, 2, 1).setEUIO(IO.NONE)
                 .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT);
         STAR_LIFTING = register("star_lifting", "multiblock")
                 .setMaxIOSize(16, 1, 4, 0).setEUIO(IO.IN)

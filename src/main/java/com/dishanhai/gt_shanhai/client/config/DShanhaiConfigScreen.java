@@ -615,9 +615,10 @@ public final class DShanhaiConfigScreen {
         builder.setSavingRunnable(() -> ShanhaiLoadingPreferences.saveBackground(settings));
         loading.addEntry(entries.startEnumSelector(background("theme"), StarHarvesterSettings.Theme.class, settings.theme)
                 .setDefaultValue(StarHarvesterSettings.Theme.STAR_HARVESTER)
+                .setTooltip(background("theme.tooltip"))
                 .setEnumNameProvider(value -> background("theme." + value.name().toLowerCase(Locale.ROOT)))
                 .setSaveConsumer(value -> settings.theme = value).build());
-        var theme = entries.startSubCategory(background("theme.star_harvester"));
+        var theme = entries.startSubCategory(background("artwork"));
         theme.add(entries.startEnumSelector(background("quality"), StarHarvesterSettings.Quality.class, settings.quality)
                 .setDefaultValue(StarHarvesterSettings.Quality.ADAPTIVE)
                 .setEnumNameProvider(value -> background("quality." + value.name().toLowerCase(Locale.ROOT)))

@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiBlocks;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterInstallation;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterWorld;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTierBlock;
@@ -34,6 +35,7 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
@@ -63,6 +65,8 @@ public final class StarLifterBlockModels {
 
     @SubscribeEvent
     public static void bake(ModelEvent.ModifyBakingResult event) {
+        var panels = DShanhaiBlocks.MILLENNIUM_SHELL.values().stream()
+                .map(entry -> entry.getId().getPath()).collect(Collectors.toSet());
         var shells = DShanhaiBlocks.STAR_LIFTER_SHELL.values().stream()
                 .map(entry -> entry.getId().getPath()).collect(Collectors.toSet());
         var fixtures = Map.of(
@@ -74,13 +78,19 @@ public final class StarLifterBlockModels {
             if (!(id instanceof ModelResourceLocation variant) || !GTDishanhaiMod.MOD_ID.equals(id.getNamespace())) {
                 return model;
             }
+            if (panels.contains(id.getPath())) {
+                return new ShellModel(StarLifterConnectedModel.tiled(model), MillenniumWorld::isReplaced);
+            }
+            if (id.getPath().equals(DShanhaiBlocks.MILLENNIUM_DOCK.getId().getPath())) {
+                return StarLifterConnectedModel.tiled(model);
+            }
             boolean shell = shells.contains(id.getPath());
             if (!shell && !fixtures.containsKey(id.getPath())) return model;
             String tier = variant.getVariant();
             if (tier.equals("stellar_tier=2") || tier.equals("stellar_tier=3") || tier.equals("stellar_tier=4")) {
                 model = new StarLifterConnectedModel(model, fixtures.getOrDefault(id.getPath(), false));
             }
-            return shell ? new ShellModel(model) : model;
+            return shell ? new ShellModel(model, StarLifterWorld::isReplaced) : model;
         });
     }
 
@@ -130,14 +140,17 @@ public final class StarLifterBlockModels {
     }
 
     private static final class ShellModel extends BakedModelWrapper<BakedModel> {
-        private ShellModel(BakedModel model) {
+        private final BiPredicate<Level, BlockPos> replaced;
+
+        private ShellModel(BakedModel model, BiPredicate<Level, BlockPos> replaced) {
             super(model);
+            this.replaced = replaced;
         }
 
         @Override
         public ModelData getModelData(BlockAndTintGetter world, BlockPos pos, BlockState state, ModelData previous) {
             var level = Minecraft.getInstance().level;
-            if (level != null && (!(world instanceof Level) || world == level) && StarLifterWorld.isReplaced(level, pos)) {
+            if (level != null && (!(world instanceof Level) || world == level) && replaced.test(level, pos)) {
                 return HIDDEN_MODEL;
             }
             return super.getModelData(world, pos, state, previous);

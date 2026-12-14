@@ -1,63 +1,50 @@
 package com.dishanhai.gt_shanhai.mixin;
 
-import com.dishanhai.gt_shanhai.common.machine.part.DShanhaiMaintenanceHatchMachine;
-import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
-import com.gregtechceu.gtceu.api.machine.MetaMachine;
-import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
+import com.dishanhai.gt_shanhai.common.util.HubMachineHelper;
+import com.gregtechceu.gtceu.api.capability.recipe.IRecipeCapabilityHolder;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
-import com.gregtechceu.gtceu.api.recipe.modifier.ParallelLogic;
-import com.gregtechceu.gtceu.common.data.GTRecipeModifiers;
+import com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient;
+import com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient;
 import com.gtladd.gtladditions.common.machine.multiblock.controller.ArcanicAstrograph;
-import com.mojang.datafixers.util.Pair;
+import org.gtlcore.gtlcore.api.recipe.IParallelLogic;
+import org.gtlcore.gtlcore.api.recipe.ingredient.LongIngredient;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/**
- * 奥术星图的宇宙模拟把并行写死在 {@code getParallelAmount()}，不读并行仓。
- * 枢纽并行更高时改用枢纽值；缩放失败则退回机器原并行，避免巨大产出把配方打成 0 并行。
- */
+/** 只提高宇宙模拟的并行候选。配方复制、输入输出校验和启动扣费仍由原机执行一次。 */
 @Mixin(targets = "com.gtladd.gtladditions.common.machine.multiblock.controller.ArcanicAstrograph$Companion$ArcanicAstrographRecipeLogic", remap = false)
 public class ArcanicAstrographHubParallelMixin {
 
-    @Redirect(
-            method = "findCosmosSimulationRecipe",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lcom/gregtechceu/gtceu/common/data/GTRecipeModifiers;accurateParallel(Lcom/gregtechceu/gtceu/api/machine/MetaMachine;Lcom/gregtechceu/gtceu/api/recipe/GTRecipe;IZ)Lcom/mojang/datafixers/util/Pair;"
-            ),
-            remap = false
-    )
-    private Pair<GTRecipe, Integer> gtShanhai$applyHubParallel(MetaMachine machine, GTRecipe recipe,
-                                                                int maxParallel, boolean modifyDuration) {
-        int limit = maxParallel;
-        if (machine instanceof ArcanicAstrograph astrograph) {
-            int hatchParallel = gtShanhai$hubParallel(astrograph);
-            if (hatchParallel > limit) {
-                limit = hatchParallel;
-            }
-        }
-        Pair<GTRecipe, Integer> result = GTRecipeModifiers.accurateParallel(machine, recipe, limit, modifyDuration);
-        int applied = result == null || result.getSecond() == null ? 0 : result.getSecond();
-        if (limit > maxParallel && applied < maxParallel) {
-            return ParallelLogic.applyParallel(machine, recipe, maxParallel, modifyDuration);
-        }
-        return result;
-    }
-
-    private static int gtShanhai$hubParallel(ArcanicAstrograph machine) {
-        if (!DShanhaiConfig.COMMON.maintenanceHatchEnabled.get() || machine == null || !machine.isFormed()) {
-            return 0;
-        }
-        int best = 0;
-        for (IMultiPart part : machine.getParts()) {
-            if (part instanceof DShanhaiMaintenanceHatchMachine hatch) {
-                int current = hatch.getCurrentParallel();
-                if (current > best) {
-                    best = current;
+    @Redirect(method = "findCosmosSimulationRecipe", require = 1, allow = 1,
+            at = @At(value = "INVOKE", target = "Lorg/gtlcore/gtlcore/api/recipe/IParallelLogic;getParallel(Lcom/gregtechceu/gtceu/api/capability/recipe/IRecipeCapabilityHolder;Lcom/gregtechceu/gtceu/api/recipe/GTRecipe;J)J"))
+    private long gtShanhai$applyHubParallel(IRecipeCapabilityHolder holder, GTRecipe recipe, long maxParallel) {
+        if (holder instanceof ArcanicAstrograph machine) {
+            var hub = HubMachineHelper.findHub(machine);
+            if (hub != null) {
+                // 与主机 getParallelAmount 一致：浑天仪未就绪时保留原有 int 上限。
+                long hatchParallel = machine.readyArmillary() == null ? hub.getCurrentParallel() : hub.getRawParallel();
+                if (hatchParallel > maxParallel) {
+                    long applied = IParallelLogic.getParallel(holder, recipe, hatchParallel);
+                    if (applied >= maxParallel) return gtShanhai$boundVoidedOutputs(machine, recipe, applied);
                 }
             }
         }
-        return best;
+        return IParallelLogic.getParallel(holder, recipe, maxParallel);
+    }
+
+    // GTLCore 跳过可销毁产物的容量检查；即使销毁，配方复制时的数量也必须能用 long 表示。
+    private static long gtShanhai$boundVoidedOutputs(ArcanicAstrograph machine, GTRecipe recipe, long parallel) {
+        for (var entry : recipe.outputs.entrySet()) {
+            if (!machine.canVoidRecipeOutputs(entry.getKey())) continue;
+            for (var content : entry.getValue()) {
+                Object value = content.getContent();
+                long amount = value instanceof LongIngredient large ? large.getActualAmount()
+                        : value instanceof SizedIngredient sized ? sized.getAmount()
+                        : value instanceof FluidIngredient fluid ? fluid.getAmount() : 1;
+                if (amount > 1) parallel = Math.min(parallel, Long.MAX_VALUE / amount);
+            }
+        }
+        return parallel;
     }
 }

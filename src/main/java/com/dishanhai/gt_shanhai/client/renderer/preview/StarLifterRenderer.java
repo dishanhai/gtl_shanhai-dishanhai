@@ -9,6 +9,7 @@ import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StarLifterFx;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.blackhole.BlackHoleIris;
 import com.dishanhai.gt_shanhai.client.renderer.blackhole.BlackHoleLensRenderer;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterInstallation;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterStructure;
@@ -80,7 +81,15 @@ public final class StarLifterRenderer {
                            float cameraDepth, double ticks, boolean plasma, boolean clasp, int ringMask, long seed,
                            StarLifterEffects.Activity activity, StarLifterRig.Inlet inlet) {}
     private record RankedEffects(Effects effects, int rank) {}
-    private record WorldView(Vec3 eye, Frustum frustum, PoseStack pose, Matrix4f projection, double gameTick) {}
+    record WorldView(Vec3 eye, Frustum frustum, PoseStack pose, Matrix4f projection, double gameTick,
+                     boolean afterShaderPack, float fogStart, float fogEnd, int fogShape, float[] fogColor) {
+        WorldView(Vec3 eye, Frustum frustum, PoseStack pose, Matrix4f projection, double gameTick, boolean afterShaderPack) {
+            // FogRenderer resets these before the deferred Oculus composite.
+            this(eye, frustum, pose, projection, gameTick, afterShaderPack, RenderSystem.getShaderFogStart(),
+                    RenderSystem.getShaderFogEnd(), RenderSystem.getShaderFogShape().getIndex(),
+                    RenderSystem.getShaderFogColor().clone());
+        }
+    }
     private record DeferredFrame(ClientLevel level, List<StarLifterInstallation> installations, WorldView view,
                                  Matrix4f modelView, VertexSorting sorting) {}
     private record SurfaceMesh(VertexBuffer buffer, int vertices, double radius, double halfHeight) {}
@@ -253,7 +262,7 @@ public final class StarLifterRenderer {
         }
         if (installations.isEmpty()) {
             RADII.clear();
-            return;
+            if (MillenniumWorld.installations(level).isEmpty()) return;
         }
         if (RADII.size() > installations.size()) {
             var current = new java.util.HashSet<RadiusKey>();
@@ -268,16 +277,19 @@ public final class StarLifterRenderer {
             var pose = new PoseStack();
             pose.last().pose().set(event.getPoseStack().last().pose());
             pose.last().normal().set(event.getPoseStack().last().normal());
-            var view = new WorldView(eye, event.getFrustum(), pose, new Matrix4f(event.getProjectionMatrix()), gameTick);
+            var view = new WorldView(eye, event.getFrustum(), pose, new Matrix4f(event.getProjectionMatrix()), gameTick, true);
             deferred = new DeferredFrame(level, installations, view, new Matrix4f(RenderSystem.getModelViewMatrix()),
                     RenderSystem.getVertexSorting());
         } else {
-            var view = new WorldView(eye, event.getFrustum(), event.getPoseStack(), event.getProjectionMatrix(), gameTick);
+            var view = new WorldView(eye, event.getFrustum(), event.getPoseStack(), event.getProjectionMatrix(), gameTick, false);
             drawInstallations(level, installations, view);
         }
     }
 
     private static void drawInstallations(ClientLevel level, List<StarLifterInstallation> installations, WorldView view) {
+        // Both structures must write to the same depth target before the stellar effects pass.
+        MillenniumRenderer.draw(view, MillenniumWorld.installations(level));
+        if (installations.isEmpty()) return;
         List<Effects> visible = new ArrayList<>(installations.size());
         for (StarLifterInstallation installation : installations) {
             drawInstallation(view, level, installation, visible);
@@ -809,6 +821,7 @@ public final class StarLifterRenderer {
 
         @SubscribeEvent
         public static void registerShader(RegisterShadersEvent event) {
+            MillenniumRenderer.register(event);
             StarLifterEffects.registerShader(event);
             StarLifterRefraction.register(event);
             StarLifterStreams.register(event);
@@ -840,6 +853,7 @@ public final class StarLifterRenderer {
     }
 
     private static void release() {
+        MillenniumRenderer.release();
         StarLifterMaterialRender.release();
         StarLifterTerminalPreview.release();
         StarLifterStreams.release();

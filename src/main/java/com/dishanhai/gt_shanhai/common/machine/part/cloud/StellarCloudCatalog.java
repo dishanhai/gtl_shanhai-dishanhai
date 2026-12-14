@@ -23,6 +23,7 @@ public final class StellarCloudCatalog {
     private long classificationTarget = Long.MIN_VALUE, classificationTick = Long.MIN_VALUE;
     private long revision;
     private long leaseRevision;
+    final StellarCloudPreviewBudget.Shared previewBudget = new StellarCloudPreviewBudget.Shared();
 
     public record Upload(UUID entry, boolean inserted) {}
 

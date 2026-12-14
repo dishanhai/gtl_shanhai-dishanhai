@@ -17,6 +17,59 @@ class StellarBatchLedgerTest {
             Map.of("water", MAX), Map.of("matter", MAX), MAX, MAX, BigInteger.valueOf(125_000));
 
     @Test
+    void millenniumAddsResearchOnlyForFundedJobsOnRealStars() {
+        var recipe = new StellarBatchLedger.Recipe<>(Map.of("water", ONE), Map.of("matter", ONE),
+                ONE, ONE, StellarResearchLedger.SCALE);
+        var stock = new StellarBatchLedger<>(Map.of("water", BigInteger.TWO), Map.of(), BigInteger.valueOf(3), 0);
+        var natural = new StellarReserve(BigInteger.TEN);
+        var artificial = new StellarReserve(BigInteger.TEN);
+        var targets = List.of(new StellarBatchLedger.Target(natural, 1, BigInteger.valueOf(5)),
+                new StellarBatchLedger.Target(artificial, 1, ZERO));
+        var research = new StellarResearchLedger();
+        var priority = StellarStarPriority.RESEARCH;
+        var offline = stock.predict(recipe, 3, 1, VOLUME, targets, research, priority, 80, false);
+        assertEquals(StellarBatchLedger.Limit.MILLENNIUM, offline.result().limit());
+        assertEquals(0, offline.result().parallel());
+        assertEquals(ZERO, offline.researchCredit());
+        assertEquals(ZERO, offline.result().extracted());
+        var quote = stock.predict(recipe, 3, 1, VOLUME, targets, research, priority, 80, true);
+        assertEquals(2, quote.result().parallel());
+        assertEquals(BigInteger.valueOf(9), quote.result().research());
+        assertEquals(StellarResearchLedger.SCALE.multiply(BigInteger.valueOf(9)), quote.researchCredit());
+        var intake = stock.intake(recipe, 3, VOLUME, targets);
+        assertEquals(0, stock.execute(1, recipe, 3, 3, VOLUME, intake, research, priority, 80).parallel());
+        assertEquals(ZERO, research.earned());
+        assertEquals(ZERO, natural.extracted());
+        assertEquals(BigInteger.valueOf(3), stock.energy());
+        assertEquals(quote.result(), stock.execute(1, recipe, 3, 1, VOLUME, intake, research, priority, 80));
+        assertEquals(0, stock.execute(1, recipe, 3, 1, VOLUME, intake, research, priority, 80).parallel());
+        assertEquals(BigInteger.valueOf(9), research.earned());
+        assertEquals(ONE, stock.energy());
+        assertTrue(stock.inputs().isEmpty());
+        assertEquals(Map.of("matter", BigInteger.TWO), stock.outputs());
+        assertEquals(ONE, natural.extracted());
+        assertEquals(ONE, artificial.extracted());
+    }
+
+    @Test
+    void plasmaNeedsTheLinkButDoesNotReleaseStoredResearchFractions() {
+        var recipe = new StellarBatchLedger.Recipe<String>(Map.of(), Map.of("plasma", ONE), ONE, ONE, ZERO);
+        var stock = new StellarBatchLedger<String>(Map.of(), Map.of(), ONE, 0);
+        var targets = List.of(new StellarBatchLedger.Target(new StellarReserve(BigInteger.TEN), 1));
+        var research = new StellarResearchLedger(ZERO, ZERO, StellarResearchLedger.SCALE.subtract(ONE), 80);
+        var priority = StellarStarPriority.BALANCED;
+        assertEquals(0, stock.predict(recipe, 1, 1, ONE, targets, research, priority, 80, false).result().parallel());
+        var quote = stock.predict(recipe, 1, 1, ONE, targets, research, priority, 80, true);
+        assertEquals(1, quote.result().parallel());
+        assertEquals(ZERO, quote.researchCredit());
+        var intake = stock.intake(recipe, 1, ONE, targets);
+        assertEquals(quote.result(), stock.execute(1, recipe, 1, 1, ONE, intake, research, priority, 80));
+        assertEquals(ZERO, research.earned());
+        assertEquals(StellarResearchLedger.SCALE.subtract(ONE), research.remainder());
+        assertEquals(80, research.millenniumRemainder());
+    }
+
+    @Test
     void predictionSharesAdmissionAndResearchAllocationWithoutSpending() {
         var ledger = new StellarBatchLedger<>(Map.of("water", VOLUME), Map.of(), VOLUME, 0);
         var reserve = new StellarReserve(VOLUME.multiply(BigInteger.valueOf(13)));

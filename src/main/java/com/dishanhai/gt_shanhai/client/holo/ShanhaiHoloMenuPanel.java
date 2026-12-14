@@ -423,7 +423,11 @@ public final class ShanhaiHoloMenuPanel {
 
     /** 面板那 5 块行板的局部位姿（= 几何核里唯一一处，渲染与命中判定共用）。 */
     public static ShanhaiHoloMenuLayout.Board[] rows() {
-        return ShanhaiHoloMenuLayout.panelRows();
+        return rows(ShanhaiHoloMenuState.distance());
+    }
+
+    public static ShanhaiHoloMenuLayout.Board[] rows(float distance) {
+        return ShanhaiHoloMenuLayout.panelRows(distance);
     }
 
     /**
@@ -575,6 +579,22 @@ public final class ShanhaiHoloMenuPanel {
     }
 
     /** 这个名字是不是"可点的按钮"（渲染器用它决定要不要画成亮色）。 */
+    /** A full-width action is one target, never four repeated, overlapping controls. */
+    static boolean fullRow(int mode, int row) {
+        return mode == MODE_COMMAND && rowVisible(mode, row)
+                || mode == MODE_SETTINGS && (row == SETTINGS_ADV_ROW || row == SETTINGS_BACK_ROW);
+    }
+
+    static boolean selected(int mode, int row, int cell) {
+        if (mode != MODE_SETTINGS) return false;
+        if (row == SETTINGS_PRESET_ROW) return cell == ShanhaiHoloSurroundTuning.preset();
+        return row == SETTINGS_LAYOUT_ROW && cell == switch (ShanhaiHoloMenuState.layout()) {
+            case RING -> 1;
+            case COLUMN -> 2;
+            case ROW -> 3;
+        };
+    }
+
     public static boolean clickable(int mode, int row, int cell) {
         return clickAction(mode, row, cell) != CLICK_NONE;
     }
@@ -620,17 +640,17 @@ public final class ShanhaiHoloMenuPanel {
                 };
                 case SETTINGS_LAYOUT_ROW -> switch (cell) {
                     case 0 -> "布局";
-                    case 1 -> mark(ShanhaiHoloMenuState.layout() == ShanhaiHoloMenuState.Layout.RING)
+                    case 1 -> mark(selected(mode, row, cell))
                             + "环绕";
-                    case 2 -> mark(ShanhaiHoloMenuState.layout() == ShanhaiHoloMenuState.Layout.COLUMN)
+                    case 2 -> mark(selected(mode, row, cell))
                             + "竖列";
-                    case 3 -> mark(ShanhaiHoloMenuState.layout() == ShanhaiHoloMenuState.Layout.ROW)
+                    case 3 -> mark(selected(mode, row, cell))
                             + "横排";
                     default -> "";
                 };
                 // 🆕 环绕特效那一行：四格 = 四档，当前生效那一档带 ▸
                 case SETTINGS_PRESET_ROW -> cell < ShanhaiHoloSurroundTuning.PRESET_COUNT
-                        ? mark(ShanhaiHoloSurroundTuning.preset() == cell)
+                        ? mark(selected(mode, row, cell))
                         + ShanhaiHoloSurroundTuning.presetName(cell)
                         : "";
                 // 🆕 高级调参那一行：整行可点，名称挂在格 0
@@ -1142,13 +1162,14 @@ public final class ShanhaiHoloMenuPanel {
         }
         c(bad, n, "面板未打开时任何格子都没有动作", noneClickable, true);
 
-        // ---- 几何：不自转、不缩放、从上到下 ----
+        // ---- 几何：不自转、整组同倍率、从上到下 ----
         final ShanhaiHoloMenuLayout.Board[] rows = rows();
         c(bad, n, "行板数 = 板块数", rows.length, ROWS);
         for (int i = 0; i < rows.length; i++) {
             c(bad, n, "N4 负对照：第 " + i + " 行不自转(rotX)", Float.compare(rows[i].rotX(), 0.0f), 0);
             c(bad, n, "N4 负对照：第 " + i + " 行不自转(rotY)", Float.compare(rows[i].rotY(), 0.0f), 0);
-            c(bad, n, "N4 负对照：第 " + i + " 行不缩放", Float.compare(rows[i].scale(), 1.0f), 0);
+            c(bad, n, "N4 负对照：第 " + i + " 行与面板同倍率", Float.compare(rows[i].scale(),
+                    ShanhaiHoloMenuLayout.panelScale(ShanhaiHoloMenuState.distance())), 0);
             c(bad, n, "第 " + i + " 行横向居中(x=0)", Float.compare(rows[i].x(), 0.0f), 0);
         }
         // N5 负对照：index 0 必须在最上（y 最大）

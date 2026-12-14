@@ -69,6 +69,7 @@ public final class ShanhaiLoadingClient {
     private static boolean renderFailed;
     private static boolean sawTerrain;
     private static boolean playerJoined;
+    private static boolean worldBackdropPending;
 
     private ShanhaiLoadingClient() {}
 
@@ -210,8 +211,12 @@ public final class ShanhaiLoadingClient {
     }
 
     public static void beginWorld() {
+        beginWorld(false);
+    }
+
+    public static void beginWorld(boolean continuation) {
         ShanhaiLoadingProfiler.beginWorld();
-        startSession();
+        startSession(continuation);
         WORLD.update("data", text("data"), text("data.preparing"), 0, -1);
     }
 
@@ -246,13 +251,15 @@ public final class ShanhaiLoadingClient {
         renderWhileWaiting(mc);
     }
 
-    private static void startSession() {
+    private static void startSession(boolean continuation) {
         WORLD.begin(Util.getMillis());
         sawTerrain = false;
         playerJoined = false;
         renderFailed = false;
         lastWaitingFrame = 0;
         ShanhaiLoadingRenderer.resetPage();
+        worldBackdropPending = false;
+        if (!continuation) StarHarvesterBackdrop.beginWorld();
     }
 
     static ShanhaiLoadingJournal journal(boolean startup) {
@@ -261,7 +268,7 @@ public final class ShanhaiLoadingClient {
 
     public static void beginPreparedWorld(int recipes) {
         ShanhaiLoadingProfiler.beginWorld();
-        startSession();
+        startSession(false);
         WORLD.complete(WORLD.session(), "data", text("data"), text("data.reused"), -1);
         WORLD.complete(WORLD.session(), "recipes", text("recipes.world"), text("recipes.prepared"), recipes);
     }
@@ -330,7 +337,7 @@ public final class ShanhaiLoadingClient {
         if (event.isCanceled()) return;
         Screen next = event.getNewScreen();
         if (next instanceof ConnectScreen) {
-            if (!WORLD.active()) { ShanhaiLoadingProfiler.beginWorld(); startSession(); }
+            if (!WORLD.active()) { ShanhaiLoadingProfiler.beginWorld(); startSession(false); }
             WORLD.phase(Phase.SYNCHRONIZING);
             WORLD.update("connect", text("connect"), text("connect.waiting"), 0, -1);
         } else if (next instanceof LevelLoadingScreen || next instanceof ReceivingLevelScreen) {
@@ -341,11 +348,12 @@ public final class ShanhaiLoadingClient {
                 WORLD.complete(WORLD.session(), "connect", text("connect"), text("connect.ready"), -1);
             }
         } else if (WORLD.active() && next != null && !isLoadingScreen(next)) {
+            if (ShanhaiLoadingScreens.awaitsPackChoice(next.getClass(), next.getTitle())) return;
             Minecraft client = Minecraft.getInstance();
             Phase result = next instanceof DisconnectedScreen ? Phase.FAILED
                     : worldArrived(client) ? Phase.COMPLETED : Phase.CANCELLED;
             WORLD.end(Util.getMillis(), result);
-            if (client.getOverlay() == null) ShanhaiLoadingRenderer.releaseBackdrop();
+            releaseWorldBackdrop();
             ShanhaiLoadingProfiler.finishWorld(result == Phase.FAILED ? "failed" : result == Phase.COMPLETED ? "ready" : "cancelled");
         }
     }
@@ -402,7 +410,12 @@ public final class ShanhaiLoadingClient {
         if (startupOwner != null && startupOwner != mc.getOverlay()) {
             endStartup(startupResult.waiting() ? Phase.CANCELLED : startupResult);
         }
-        if (!WORLD.active()) return;
+        if (!WORLD.active()) {
+            // F1 and cancelled HUD events can suppress every post-render callback after joining.
+            if (worldBackdropPending && WORLD.snapshot(Util.getMillis(), BrandLoading.reducedMotion()).opacity() <= .02f)
+                releaseWorldBackdrop();
+            return;
+        }
         if ((sawTerrain || playerJoined) && mc.level != null && mc.player != null && mc.screen == null && mc.getOverlay() == null) {
             WORLD.finish(Util.getMillis());
             ShanhaiLoadingProfiler.finishWorld("ready");
@@ -415,7 +428,12 @@ public final class ShanhaiLoadingClient {
         if (mc.screen != null || mc.getOverlay() != null || !ShanhaiLoadingPreferences.world()) return;
         var frame = WORLD.snapshot(Util.getMillis(), BrandLoading.reducedMotion());
         if (!frame.active() && frame.opacity() > .02f) render(event.getGuiGraphics(), frame, frame.opacity());
-        else if (!frame.active()) ShanhaiLoadingRenderer.releaseBackdrop();
+        else if (!frame.active() && worldBackdropPending) releaseWorldBackdrop();
+    }
+
+    private static void releaseWorldBackdrop() {
+        worldBackdropPending = false;
+        ShanhaiLoadingRenderer.releaseWorldBackdrop();
     }
 
     /** Vanilla managedBlock 不播放 UI；僅在讀取單人資料包時限速更新畫面，不 tick 遊戲。 */
@@ -479,6 +497,7 @@ public final class ShanhaiLoadingClient {
         if (rendering || renderFailed) return;
         rendering = true;
         try {
+            worldBackdropPending = true;
             ShanhaiLoadingRenderer.render(graphics, frame, opacity, BrandLoading.reducedMotion());
         } catch (RuntimeException error) {
             renderFailed = true;

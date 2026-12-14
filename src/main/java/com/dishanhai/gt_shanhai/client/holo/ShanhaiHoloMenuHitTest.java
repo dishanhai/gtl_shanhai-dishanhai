@@ -2,38 +2,7 @@ package com.dishanhai.gt_shanhai.client.holo;
 
 import com.dishanhai.gt_shanhai.common.holo.ShanhaiHoloMenuBoards;
 
-/**
- * 山海重构 · 全息菜单的<b>射线打板（纯算术核，不碰 Minecraft）</b>。
- *
- * <h2>1. 它解决什么</h2>
- * 用户点单：「<b>右键全息按钮 ⇒ 进入配方修改面板</b>」。
- * 全息板是<b>世界空间里画出来的几何</b>，不是方块也不是实体 ⇒
- * 原版的 {@code hitResult} 永远不会告诉我们在不在板上（对着板右键，{@code hitResult} 仍是
- * {@code MISS}）。所以"点到的是几号板"必须<b>自己算</b>：拿玩家视线的射线，去和五块板的
- * 矩形求交。
- *
- * <h2>2. 几何链（与渲染器 {@code pushBoard} 的变换<b>逐个字对齐</b>）</h2>
- * <pre>
- *   世界点 = 锚点
- *          + R_y(框偏航) · ( 板位姿 + R_y(板自转Y) · R_x(板自转X) · (s · 板内点) )
- *   s = BLOCKS_PER_BU × 该板自己的 scale
- * </pre>
- * （渲染器那三行是 {@code translate(anchor)→mulPose(Y,frameYaw)→pushBoard(translate(b.xyz)→
- * mulPose(Y,b.rotY)→mulPose(X,b.rotX)→scale(s))}，本类就是把这一串<b>反着解</b>。）
- * <p>板内坐标系（bu）里，板面就是 {@code z = 0}，矩形是
- * {@code |x| ≤ BOARD_WIDTH_BU/2}、{@code |y| ≤ BOARD_HEIGHT_BU/2}
- * —— 于是"求交"退化成"把射线变到板内坐标系，取 {@code t = -z/dz}，再看落点是否在矩形里"。
- *
- * <h2>3. 为什么它值得单独一个类 + 一份自检</h2>
- * 这一族的错误<b>不会崩、不会报错</b>，只会"点了没反应"或者"点左边那块却开了右边的"。
- * 而且它极易写成"自己和自己的约定一致"：
- * {@link #selfTest()} 因此<b>不用本类的逆变换去生成期望值</b>，而是：
- * <pre>
- *   · 射线方向用 {@code Minecraft} 自己的 {@code Vec3.directionFromRotation} 公式（逐字抄，见 lookVector）
- *   · 期望命中的板号来自板的角度表（环绕档：玩家朝向方位角 a_i 时正对第 i 块）
- *   · 锚点对环绕档是【手写的】(眼睛 x/z、眼睛 y−0.10)，再单独断言几何核给出的锚点与之逐位相同
- * </pre>
- */
+/** 反解渲染器的 锚点 · Y(框) · 平移(板) · Y(板) · X(板) · 缩放；只取朝向眼睛的板面。 */
 public final class ShanhaiHoloMenuHitTest {
 
     private ShanhaiHoloMenuHitTest() {}
@@ -41,8 +10,8 @@ public final class ShanhaiHoloMenuHitTest {
     /** 一次命中。 */
     public record Hit(int index, double distance, float localX, float localY) {}
 
-    /** 射线超过这个距离就不算（全息最远 2.8 格；留足余量又不至于打到世界另一头）。 */
-    public static final double MAX_DISTANCE_BLOCKS = 8.0;
+    /** 最远锚点 8 格，另容纳该距离下倾斜面板的外侧角。 */
+    public static final double MAX_DISTANCE_BLOCKS = 9.5;
 
     /** 自检的容差（格）。射线是 float 链算出来的，取 1e-3 已经很紧。 */
     private static final double TOL = 1.0e-3;
@@ -62,9 +31,8 @@ public final class ShanhaiHoloMenuHitTest {
                               double anchorX, double anchorY, double anchorZ, float frameYawDeg,
                               double ox, double oy, double oz,
                               double dx, double dy, double dz) {
-        final java.util.List<Hit> all = allHits(layout, distance, anchorX, anchorY, anchorZ, frameYawDeg,
-                ox, oy, oz, dx, dy, dz);
-        return all.isEmpty() ? null : all.get(0);
+        return raycastRows(ShanhaiHoloMenuLayout.boardsOf(layout, distance),
+                anchorX, anchorY, anchorZ, frameYawDeg, ox, oy, oz, dx, dy, dz);
     }
 
     /**
@@ -99,93 +67,52 @@ public final class ShanhaiHoloMenuHitTest {
                                                  float frameYawDeg,
                                                  double ox, double oy, double oz,
                                                  double dx, double dy, double dz) {
-        final java.util.List<Hit> out = new java.util.ArrayList<>(
-                boards == null ? 0 : boards.length);
-        if (boards == null || boards.length == 0) {
-            return out;
-        }
-        final double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (!(len > 0.0) || !Double.isFinite(len)) {
-            return out;
-        }
-        dx /= len;
-        dy /= len;
-        dz /= len;
-
-        // 世界 → 全息本体：先减锚点，再绕 Y 反向转 frameYaw
-        final double[] ro = yawRot(ox - anchorX, oy - anchorY, oz - anchorZ, -frameYawDeg);
-        final double[] rd = yawRot(dx, dy, dz, -frameYawDeg);
-
-        final float halfW = ShanhaiHoloMenuTuning.BOARD_WIDTH_BU * 0.5f;
-        final float halfH = ShanhaiHoloMenuTuning.BOARD_HEIGHT_BU * 0.5f;
-
-        for (ShanhaiHoloMenuLayout.Board b : boards) {
-            // 本体 → 板内：减去板位姿，再依次反向转 rotY、rotX，最后除以 s
-            final double s = ShanhaiHoloMenuTuning.BLOCKS_PER_BU * b.scale();
-            if (!(s > 0.0)) {
-                continue;
-            }
-            final double[] po = boardRotFree(ro[0] - b.x(), ro[1] - b.y(), ro[2] - b.z(), b);
-            final double[] pd = boardRotFree(rd[0], rd[1], rd[2], b);
-            final double lz = po[2] / s;
-            final double dz2 = pd[2] / s;
-            if (Math.abs(dz2) < 1.0e-12) {
-                continue;                       // 与板面平行
-            }
-            final double t = -lz / dz2;         // 距离单位 = 格（方向已归一）
-            if (t > MAX_DISTANCE_BLOCKS || !com.dishanhai.sh_better_ui.kernel.api.interaction.WorldInteractionGate
-                    .visible(t, Double.POSITIVE_INFINITY, lz, dz2)) {
-                continue;                       // 在身后 / 太远
-            }
-            final double hx = (po[0] + t * pd[0]) / s;
-            final double hy = (po[1] + t * pd[1]) / s;
-            if (Math.abs(hx) > halfW || Math.abs(hy) > halfH) {
-                continue;                       // 落在板外（从板边上擦过去）
-            }
-            out.add(new Hit(b.index(), t, (float) hx, (float) hy));
-        }
+        var out = new java.util.ArrayList<Hit>();
+        trace(boards, anchorX, anchorY, anchorZ, frameYawDeg, ox, oy, oz, dx, dy, dz, out);
         out.sort(java.util.Comparator.comparingDouble(Hit::distance));
         return out;
     }
 
-    /**
-     * 🆕 2026-10-06：对<b>一列行板</b>（全息面板）打一条射线，返回最近的一行。
-     * <p>{@code Hit#localX} 是板内坐标（bu，原点=板心、向右为正）—— 输入层用它把"点在那一格"
-     * 解成 0..3 的格子号（见 {@code ShanhaiHoloMenuPanel#cellOf}）。
-     */
     public static Hit raycastRows(ShanhaiHoloMenuLayout.Board[] rows,
                                   double anchorX, double anchorY, double anchorZ, float frameYawDeg,
                                   double ox, double oy, double oz,
                                   double dx, double dy, double dz) {
-        final java.util.List<Hit> all = allHitsFor(rows, anchorX, anchorY, anchorZ, frameYawDeg,
-                ox, oy, oz, dx, dy, dz);
-        return all.isEmpty() ? null : all.get(0);
+        return trace(rows, anchorX, anchorY, anchorZ, frameYawDeg, ox, oy, oz, dx, dy, dz, null);
     }
 
-    /** 绕 Y 转 {@code deg} 度（与 {@code Axis.YP.rotationDegrees} / JOML 的同一套公式）。 */
-    private static double[] yawRot(double x, double y, double z, double deg) {
-        final double r = Math.toRadians(deg);
-        final double c = Math.cos(r);
-        final double s = Math.sin(r);
-        return new double[]{x * c + z * s, y, -x * s + z * c};
-    }
-
-    /** 绕 X 转 {@code deg} 度。 */
-    private static double[] pitchRot(double x, double y, double z, double deg) {
-        final double r = Math.toRadians(deg);
-        final double c = Math.cos(r);
-        final double s = Math.sin(r);
-        return new double[]{x, y * c - z * s, y * s + z * c};
-    }
-
-    /**
-     * 板位姿的<b>逆</b>变换（把向量从"全息本体坐标系"变到"板内 bu 坐标系"，只差最后除以 s）。
-     * <p>渲染器的正变换是 {@code R_y(rotY) · R_x(rotX)} ⇒ 逆变换是
-     * {@code R_x(−rotX) · R_y(−rotY)}（<b>顺序也要翻</b>，这是最容易写错的一处）。
-     */
-    private static double[] boardRotFree(double x, double y, double z, ShanhaiHoloMenuLayout.Board b) {
-        final double[] a = yawRot(x, y, z, -b.rotY());
-        return b.rotX() == 0.0f ? a : pitchRot(a[0], a[1], a[2], -b.rotX());
+    /** 日常悬停只取最近点，不必为每块板分配旋转数组、列表或排序。 */
+    private static Hit trace(ShanhaiHoloMenuLayout.Board[] boards,
+                             double ax, double ay, double az, float frameYawDeg,
+                             double ox, double oy, double oz, double dx, double dy, double dz,
+                             java.util.List<Hit> all) {
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (boards == null || !(len > 0) || !Double.isFinite(len)) return null;
+        double angle = Math.toRadians(frameYawDeg);
+        double c = Math.cos(angle), s = Math.sin(angle);
+        double x = (ox - ax) * c - (oz - az) * s, y = oy - ay, z = (ox - ax) * s + (oz - az) * c;
+        double u = (dx * c - dz * s) / len, v = dy / len, w = (dx * s + dz * c) / len;
+        Hit nearest = null;
+        for (var b : boards) {
+            double scale = ShanhaiHoloMenuTuning.BLOCKS_PER_BU * b.scale();
+            if (!(scale > 0)) continue;
+            double ry = Math.toRadians(b.rotY()), rx = Math.toRadians(b.rotX());
+            double cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
+            double px = x - b.x(), py = y - b.y(), pz = z - b.z();
+            double zY = px * sy + pz * cy, wY = u * sy + w * cy;
+            double localZ = (zY * cx - py * sx) / scale;
+            double localDz = (wY * cx - v * sx) / scale;
+            double t = -localZ / localDz;
+            if (t > MAX_DISTANCE_BLOCKS || (all == null && nearest != null && t >= nearest.distance())
+                    || !com.dishanhai.sh_better_ui.kernel.api.interaction.WorldInteractionGate
+                    .visible(t, Double.POSITIVE_INFINITY, localZ, localDz)) continue;
+            double hx = ((px + t * u) * cy - (pz + t * w) * sy) / scale;
+            double hy = ((py + t * v) * cx + (zY + t * wY) * sx) / scale;
+            if (Math.abs(hx) > b.widthBu() * .5 || Math.abs(hy) > b.heightBu() * .5) continue;
+            Hit hit = new Hit(b.index(), t, (float) hx, (float) hy);
+            if (all != null) all.add(hit);
+            if (nearest == null || t < nearest.distance()) nearest = hit;
+        }
+        return nearest;
     }
 
     // ------------------------------------------------------------------ 自检
@@ -291,50 +218,18 @@ public final class ShanhaiHoloMenuHitTest {
             bad.append(" 五条射线只命中了 ").append(distinct).append(" 块不同的板;");
         }
 
-        // 3) 🔴 旧两档（甲案对照）的【已知几何事实】，不是缺陷：
-        //    板间距 = ARC_RADIUS·sin(21°) ≈ 0.450 格，而板宽 = 2.30 格
-        //    ⇒ 旧两档的板本来就互相穿插，一条射线穿过两三块板是必然的。
-        //    所以那两档的"打到几号"没有唯一正确答案，本判据只断言：
-        //      · 事实成立（间距 < 板宽）
-        //      · 在那种穿插下 raycaster 仍然给得出一块板（不会整个失效）
-        //    ⇒ 这两档只是甲案对照档，默认档（环绕档）不重叠（见 ④ 的弦长判据）。
-        final float pitch = ShanhaiHoloMenuTuning.BOARD_PITCH_BLOCKS;
-        final float width = ShanhaiHoloMenuTuning.TOTAL_WIDTH_BLOCKS;
-        n[1]++;
-        if (pitch < width) {
-            n[0]++;
-        } else {
-            bad.append(" 旧两档的板间距 ").append(pitch).append(" 居然不小于板宽 ").append(width)
-                    .append("（那下面的解释就不成立了，必须重查）;");
-        }
-        for (String legacy : new String[]{"column", "row"}) {
+        // 横排、竖列的每一张都应能单独选中。不能再把板面相互穿插视为正常。
+        for (String layout : new String[]{"column", "row"}) {
             final float pyaw = 47.0f;
-            final double[] cc = ShanhaiHoloMenuLayout.centerOf(legacy, eyeX, eyeY, eyeZ, pyaw, dist);
-            final float fy = ShanhaiHoloMenuLayout.frameYawOf(legacy, pyaw);
-            final double[] d = lookVector(0.0f, pyaw);
-            final java.util.List<Hit> hits = allHits(legacy, dist, cc[0], cc[1], cc[2], fy,
-                    eyeX, eyeY, eyeZ, d[0], d[1], d[2]);
-            n[1]++;
-            if (!hits.isEmpty()) {
-                n[0]++;
-            } else {
-                bad.append(' ').append(legacy).append(" 档正对着居然一块板都打不到（raycaster 整个失效）;");
-            }
-        }
-        // 3b) 列排（上下叠、圆心在前方）：垂直方向不重叠 ⇒ 正对着必须正好打到中间那块
-        {
-            final float pyaw = 47.0f;
-            final double[] cc = ShanhaiHoloMenuLayout.centerOf("column", eyeX, eyeY, eyeZ, pyaw, dist);
-            final float fy = ShanhaiHoloMenuLayout.frameYawOf("column", pyaw);
-            final double[] d = lookVector(0.0f, pyaw);
-            final Hit hit = raycast("column", dist, cc[0], cc[1], cc[2], fy,
-                    eyeX, eyeY, eyeZ, d[0], d[1], d[2]);
-            n[1]++;
-            if (hit != null && hit.index() == 2) {
-                n[0]++;
-            } else {
-                bad.append(" column 档正对着应当命中第 3 格，实际=")
-                        .append(hit == null ? "没打到" : ("idx=" + hit.index())).append(';');
+            double[] cc = ShanhaiHoloMenuLayout.centerOf(layout, eyeX, eyeY, eyeZ, pyaw, dist);
+            float fy = ShanhaiHoloMenuLayout.frameYawOf(layout, pyaw);
+            for (var b : ShanhaiHoloMenuLayout.boardsOf(layout, dist)) {
+                double[] p = ShanhaiHoloMenuLayout.worldPosOf(layout, pyaw, cc, b);
+                var hits = allHits(layout, dist, cc[0], cc[1], cc[2], fy,
+                        eyeX, eyeY, eyeZ, p[0] - eyeX, p[1] - eyeY, p[2] - eyeZ);
+                n[1]++;
+                if (hits.size() == 1 && hits.get(0).index() == b.index()) n[0]++;
+                else bad.append(' ').append(layout).append(" 板心命中错误 idx=").append(b.index());
             }
         }
 

@@ -18,6 +18,30 @@ class StellarHarvestInterlockTest {
             Map.of("input", ONE), Map.of("output", ONE), ONE, ONE, StellarResearchLedger.SCALE);
 
     @Test
+    void millenniumBonusUsesTheLowestPaidOperatingStageOfTheBatch() {
+        var site = new StellarEvolutionSavedData.Site(UUID.randomUUID(), UUID.randomUUID(), new StellarBatchLedger<>());
+        for (int stage = 0; stage <= 14; stage++) {
+            int expected = stage < 8 ? 0 : stage < 10 ? 20 : stage < 12 ? 50 : 80;
+            assertEquals(expected, site.millenniumBonus(stage));
+            site.advanceProgress(stage);
+            assertEquals(expected, site.millenniumBonus(14));
+            site.resetProgress();
+        }
+        site.advanceProgress(7);
+        site.advanceProgress(14);
+        assertEquals(0, site.millenniumBonus(14));
+        site.resetProgress();
+        site.advanceProgress(14);
+        site.advanceProgress(10);
+        assertEquals(50, site.millenniumBonus(12));
+        assertEquals(20, site.millenniumBonus(9));
+        assertEquals(50, site.millenniumBonus(12), "A preview must not change the paid stage");
+        assertEquals(2, site.progress);
+        site.resetProgress();
+        assertEquals(80, site.millenniumBonus(14));
+    }
+
+    @Test
     void confirmedReserveBlockDoesNotTurnIntoBufferWaitBetweenTransfers() {
         var reserve = depletedOpenLayers();
         var targets = List.of(new StellarBatchLedger.Target(reserve, 2));

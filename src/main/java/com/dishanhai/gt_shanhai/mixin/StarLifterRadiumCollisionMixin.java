@@ -1,6 +1,6 @@
 package com.dishanhai.gt_shanhai.mixin;
 
-import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterWorld;
+import com.dishanhai.gt_shanhai.common.machine.MovingStructureCollisions;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -21,7 +21,7 @@ public abstract class StarLifterRadiumCollisionMixin {
     @Inject(method = "getBlockCollisions", at = @At("RETURN"), cancellable = true, require = 0)
     private static void shanhai$appendStarLifterShapes(Level level, Entity entity, AABB box,
                                                       CallbackInfoReturnable<List<VoxelShape>> cir) {
-        var extra = StarLifterWorld.collisions(level, entity, box);
+        var extra = MovingStructureCollisions.query(level, entity, box);
         if (!extra.isEmpty()) {
             var combined = new ArrayList<>(cir.getReturnValue());
             combined.addAll(extra);
@@ -32,7 +32,7 @@ public abstract class StarLifterRadiumCollisionMixin {
     @Inject(method = "doesBoxCollideWithBlocks", at = @At("RETURN"), cancellable = true, require = 0)
     private static void shanhai$testStarLifterShapes(Level level, Entity entity, AABB box,
                                                     CallbackInfoReturnable<Boolean> cir) {
-        if (!cir.getReturnValueZ() && !StarLifterWorld.collisions(level, entity, box).isEmpty()) {
+        if (!cir.getReturnValueZ() && !MovingStructureCollisions.query(level, entity, box).isEmpty()) {
             cir.setReturnValue(true);
         }
     }

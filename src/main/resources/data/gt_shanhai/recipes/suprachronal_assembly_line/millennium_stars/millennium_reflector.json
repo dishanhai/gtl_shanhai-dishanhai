@@ -1,0 +1,31 @@
+{
+  "type": "gtceu:suprachronal_assembly_line",
+  "data": { "euTier": 13 },
+  "duration": 200,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":64,"ingredient":{"item":"gtlcore:rhenium_reinforced_energy_glass"}}},
+      {"content":{"type":"gtceu:long","actualAmount":128,"ingredient":{"item":"gtceu:silver_plate"}}},
+      {"content":{"type":"gtceu:long","actualAmount":128,"ingredient":{"item":"gtceu:starmetal_foil"}}},
+      {"content":{"type":"gtceu:long","actualAmount":64,"ingredient":{"item":"gtceu:assembly_line_grating"}}},
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtladditions:spacetime_lens"}}},
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"tag":"gtceu:circuits/opv"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":4608,"value":[{"fluid":"gtceu:trinium"}]}},
+      {"content":{"amount":4000,"value":[{"fluid":"gtceu:quantum_dots"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":64,"ingredient":{"item":"gt_shanhai:millennium_reflector"}}}
+    ]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:suprachronal_assembly_line/millennium_stars/millennium_reflector",
+    "defaultEnabled": true
+  }]
+}

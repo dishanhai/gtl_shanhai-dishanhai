@@ -9,7 +9,8 @@
     "RecipeBinaryScanMixin",
     "RecipeOriginalGenerationMixin",
     "ReverseEntropyRecipeMixin",
-    "StarLifterCollisionMixin"
+    "StarLifterCollisionMixin",
+    "MillenniumBoatSupportMixin"
   ],
   "client": [
     "ShanhaiRingServerUpdateMixin",

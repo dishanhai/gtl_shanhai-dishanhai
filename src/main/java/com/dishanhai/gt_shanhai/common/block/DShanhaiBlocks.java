@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.RenderType;
 import com.tterrag.registrate.util.entry.BlockEntry;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumShellBlock;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterShellBlock;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterInnerLatchBlock;
@@ -77,6 +78,31 @@ public class DShanhaiBlocks {
             .item(BlockItem::new)
             .build()
             .register();
+    public static final Map<Character, BlockEntry<MillenniumShellBlock>> MILLENNIUM_SHELL = Map.of(
+            'B', millenniumShell("millennium_armor", false),
+            'C', millenniumShell("millennium_rim", false),
+            'D', millenniumShell("millennium_reflector", false),
+            'E', millenniumShell("millennium_signal", true),
+            'F', millenniumShell("millennium_joint", false),
+            'G', millenniumShell("millennium_lattice", true),
+            'H', millenniumShell("millennium_core", true),
+            'I', millenniumShell("millennium_corona", true));
+    public static final BlockEntry<Block> MILLENNIUM_DOCK = GTDishanhaiRegistration.REGISTRATE
+            .block("millennium_dock", Block::new)
+            .initialProperties(() -> Blocks.IRON_BLOCK)
+            .item(BlockItem::new)
+            .build()
+            .register();
+
+    private static BlockEntry<MillenniumShellBlock> millenniumShell(String name, boolean emissive) {
+        return GTDishanhaiRegistration.REGISTRATE.block(name, MillenniumShellBlock::new)
+                .initialProperties(() -> Blocks.IRON_BLOCK)
+                // A moving lamp must not leave block light behind at its construction coordinates.
+                .properties(properties -> properties.emissiveRendering((state, level, pos) -> emissive))
+                .item(BlockItem::new)
+                .build()
+                .register();
+    }
 
     private static Map<StarLifterGeometry.Surface, BlockEntry<StarLifterShellBlock>> registerStarLifterShell() {
         var blocks = new EnumMap<StarLifterGeometry.Surface, BlockEntry<StarLifterShellBlock>>(StarLifterGeometry.Surface.class);

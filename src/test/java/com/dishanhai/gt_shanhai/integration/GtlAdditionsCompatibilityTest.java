@@ -10,6 +10,9 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -23,16 +26,85 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.zip.ZipFile;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Checks actual compiled references without initializing Minecraft registries or machines. */
-class GtlAdditions362CompatibilityTest {
+/** Checks actual compiled references and injection sites without initializing Minecraft. */
+class GtlAdditionsCompatibilityTest {
     private static final String PREFIX = "com/gtladd/gtladditions/";
+    private static final String JAR = "libs/gtladditions-3.6.9Custom-fix1.jar";
+
+    @Test
+    void consumedInputPrecheckOnlySimulatesTheCompleteRecipe() throws IOException {
+        try (ZipFile jar = new ZipFile(JAR)) {
+            MethodNode check = method(jar, "mixin/gtlcore/recipe/RecipeRunnerHelperMixin",
+                    "gtladditions$matchCompleteRecipeInput");
+            var calls = java.util.Arrays.stream(check.instructions.toArray())
+                    .filter(i -> i instanceof MethodInsnNode)
+                    .map(i -> (MethodInsnNode) i)
+                    .filter(i -> i.owner.equals("org/gtlcore/gtlcore/api/recipe/RecipeRunnerHelper"))
+                    .map(i -> i.name + i.desc).toList();
+            assertEquals(List.of("matchRecipeInputNoMEInnerCache("
+                    + "Lcom/gregtechceu/gtceu/api/capability/recipe/IRecipeCapabilityHolder;"
+                    + "Lcom/gregtechceu/gtceu/api/recipe/GTRecipe;)Z"), calls);
+        }
+    }
+
+    @Test
+    void quantityAndStartupAreSeparateLongOperations() throws Exception {
+        try (ZipFile jar = new ZipFile(JAR)) {
+            String owner = "common/machine/multiblock/controller/ArcanicAstrograph";
+            String logic = owner + "$Companion$ArcanicAstrographRecipeLogic";
+            MethodNode cosmos = method(jar, logic, "findCosmosSimulationRecipe");
+            assertEquals(1, calls(cosmos, "getParallel", "(Lcom/gregtechceu/gtceu/api/capability/recipe/IRecipeCapabilityHolder;Lcom/gregtechceu/gtceu/api/recipe/GTRecipe;J)J"));
+            assertEquals(1, calls(cosmos, "calculateCosmosStartupEnergy", "(JJZ)Ljava/math/BigInteger;"));
+            assertEquals(1, calls(cosmos, "consumeStartup$gtladditions", "(Lcom/gregtechceu/gtceu/api/recipe/GTRecipe;Ljava/math/BigInteger;)Lcom/gregtechceu/gtceu/api/recipe/GTRecipe;"));
+            assertEquals(1, calls(method(jar, logic, "findAndHandleRecipe"), "resetCompression", "()V"));
+            assertEquals(2, calls(method(jar, logic, "onRecipeFinish"), "resetCompression", "()V"));
+            assertEquals(1, calls(method(jar, owner, "setWorkingEnabled"), "resetCompression", "()V"));
+        }
+    }
+
+    @Test
+    void mutableLogicIdentitiesAndClientAmountFormatterStillMatch() throws Exception {
+        try (ZipFile jar = new ZipFile(JAR)) {
+            String stem = "common/modify/MutableMultiBlockModify$setOtherMutable$";
+            String suffix = "$1$createRecipeLogic$1";
+            MethodNode assembly = method(jar, stem + "12" + suffix, "calculateParallel");
+            MethodNode excitation = method(jar, stem + "13" + suffix, "calculateParallel");
+            assertEquals(1, calls(assembly, "getInputEUt", "(Lcom/gregtechceu/gtceu/api/recipe/GTRecipe;)J"));
+            assertTrue(java.util.Arrays.stream(excitation.instructions.toArray())
+                    .anyMatch(i -> i instanceof FieldInsnNode f && f.name.equals("FUEL_REFINING_RECIPES")));
+            MethodNode render = method(jar, "api/gui/GTLytSlotGrid$GTLytSlot", "render");
+            assertEquals(0, calls(render, "valueOf", "(J)Ljava/lang/String;"));
+            assertEquals(1, calls(render, "formatAmount", "(JLappeng/api/stacks/AmountFormat;)Ljava/lang/String;"));
+        }
+    }
+
+    private static MethodNode method(ZipFile jar, String type, String method) throws IOException {
+        var entry = jar.getEntry(PREFIX + type + ".class");
+        assertNotNull(entry, type);
+        try (var input = jar.getInputStream(entry)) {
+            var node = new ClassNode();
+            new ClassReader(input).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            var methods = node.methods.stream().filter(m -> m.name.equals(method)).toList();
+            assertEquals(1, methods.size(), type + "." + method);
+            return methods.get(0);
+        }
+    }
+
+    private static long calls(MethodNode method, String name, String descriptor) {
+        return java.util.Arrays.stream(method.instructions.toArray())
+                .filter(i -> i instanceof MethodInsnNode call && call.name.equals(name) && call.desc.equals(descriptor))
+                .count();
+    }
+
 
     @Test
     void requiredMixinTargetClassesExistInTheTargetJar() throws Exception {
         Set<String> missing = new TreeSet<>();
-        try (ZipFile jar = new ZipFile("libs/gtladditions-3.6.2Custom.jar");
+        try (ZipFile jar = new ZipFile(JAR);
              var files = Files.walk(Path.of("build/classes/java/main/com/dishanhai/gt_shanhai/mixin"))) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
                 ClassNode node = new ClassNode();
@@ -62,7 +134,7 @@ class GtlAdditions362CompatibilityTest {
     @Test
     void compiledCallsAndFieldsLinkAgainstTheTargetJar() throws Exception {
         Set<String> failures = new TreeSet<>();
-        try (ZipFile jar = new ZipFile("libs/gtladditions-3.6.2Custom.jar")) {
+        try (ZipFile jar = new ZipFile(JAR)) {
             Map<String, ApiClass> classes = new HashMap<>();
             for (Path root : new Path[]{Path.of("build/classes/java/main"), Path.of("build/classes/kotlin/main")}) {
                 if (!Files.isDirectory(root)) continue;
@@ -102,7 +174,7 @@ class GtlAdditions362CompatibilityTest {
                 }
             }
         }
-        assertTrue(failures.isEmpty(), "Unresolved GTL Additions 3.6.2 API references:\n" + String.join("\n", failures));
+        assertTrue(failures.isEmpty(), "Unresolved API references in " + JAR + ":\n" + String.join("\n", failures));
     }
 
     private static boolean hasMember(ZipFile jar, Map<String, ApiClass> classes, String owner,
@@ -124,7 +196,7 @@ class GtlAdditions362CompatibilityTest {
         var entry = jar.getEntry(owner + ".class");
         try (var stream = entry != null ? jar.getInputStream(entry)
                 : owner.startsWith(PREFIX) ? null
-                : GtlAdditions362CompatibilityTest.class.getClassLoader().getResourceAsStream(owner + ".class")) {
+                : GtlAdditionsCompatibilityTest.class.getClassLoader().getResourceAsStream(owner + ".class")) {
             if (stream == null) {
                 classes.put(owner, null);
                 return null;

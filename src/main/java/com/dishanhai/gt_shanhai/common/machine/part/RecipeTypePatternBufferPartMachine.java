@@ -34,6 +34,8 @@ import com.dishanhai.gt_shanhai.common.item.RecipeTypePatternSlotAccess;
 import com.dishanhai.gt_shanhai.common.item.RecipeTypeSharedSearchSets;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialModuleRecipeLogic;
 import com.dishanhai.gt_shanhai.common.item.SelectedRecipePattern;
+import com.dishanhai.gt_shanhai.common.item.SuperDiskArrayInventory;
+import com.dishanhai.gt_shanhai.common.item.SuperDiskArrayItem;
 import com.dishanhai.gt_shanhai.common.item.VirtualPatternBufferMachineAccess;
 import com.dishanhai.gt_shanhai.common.item.VirtualPatternBufferSlotState;
 import com.dishanhai.gt_shanhai.common.item.VirtualPatternEncodingHelper;
@@ -314,6 +316,10 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     private final Map<IPatternDetails, Integer> cloudPatternToSlot = new HashMap<>();
     private List<IPatternDetails> cloudPublishedPatterns = List.of();
     private boolean cloudPublicationDirty;
+    private boolean notifyingCloudPatterns;
+    private boolean cloudRetirementsPending;
+    private StellarCloudSource checkedCloudSource;
+    private long checkedCloudLeases = -1L;
     private StellarCloudSource cloudSource;
     private TickableSubscription cloudSubscription;
     private CompoundTag pendingCloudState = new CompoundTag();
@@ -1096,6 +1102,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     }
 
     private void gtShanhai$handoffRemovedMachine() {
+        if (!(getLevel() instanceof ServerLevel level)) return;
         boolean hadCloudData = cloudRestorePending || !cloudSlots.isEmpty();
         if (cloudRestorePending) restoreCloudSlots();
         boolean runningCloudTask = cloudSlots.values().stream().anyMatch(this::cloudSlotHasRunningTask);
@@ -1110,7 +1117,10 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         rebuildingWildcardPatterns = true;
         refundWildcardSlots();
         boolean refunded = !hadCloudData || buffer.isEmpty()
-                || StellarCloudMaterials.deliverRefund(buffer, amounts -> dropCloudRecovery(null, amounts));
+                || StellarCloudMaterials.deliverRefund(buffer, amounts -> {
+                    enqueueStellarRecovery(level, null, amounts);
+                    return true;
+                });
         if (!cloudRestorePending && !runningCloudTask && refunded && buffer.isEmpty()
                 && cloudSlots.values().stream().noneMatch(this::cloudHasMaterial) && releaseRemovedCloudSlots()) {
             if (cloudSource != null) cloudSource.removed();
@@ -1123,21 +1133,14 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
             pendingCloudState = new CompoundTag();
         }
         if (hadCloudData && (cloudRestorePending || !cloudSlots.isEmpty())) {
-            dropCloudRecovery(snapshotCloudState(), Map.of());
+            enqueueStellarRecovery(level, snapshotCloudState(), Map.of());
         }
         updateCloudPublication();
         clearInventory(wildcardPatternInventory);
         clearWildcardPatternData(true);
         rebuildingWildcardPatterns = false;
-        if (!stellarOutputOverflow.isEmpty() && getLevel() instanceof ServerLevel level) {
-            UUID cellId = UUID.randomUUID();
-            ItemStack recovery = new ItemStack(GTDishanhaiMod.SUPER_DISK_ARRAY.get());
-            recovery.getOrCreateTag().putUUID(com.dishanhai.gt_shanhai.common.item.SuperDiskArrayInventory.TAG_UUID, cellId);
-            recovery.getOrCreateTag().putBoolean(com.dishanhai.gt_shanhai.common.item.SuperDiskArrayInventory.TAG_RUNTIME_UUID, true);
-            com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData.get(level.getServer()).updateCellBig(
-                    cellId, "sda", com.dishanhai.gt_shanhai.common.item.SuperDiskArrayItem.TOTAL_BYTES,
-                    Map.copyOf(stellarOutputOverflow));
-            StellarRecoverySavedData.get(level.getServer()).enqueue(level, getPos(), recovery);
+        if (!stellarOutputOverflow.isEmpty()) {
+            enqueueStellarRecovery(level, null, Map.copyOf(stellarOutputOverflow));
             stellarOutputOverflow.clear();
         }
     }
@@ -1167,13 +1170,15 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         return state;
     }
 
-    private boolean dropCloudRecovery(@Nullable CompoundTag pending, Map<AEKey, java.math.BigInteger> amounts) {
-        if (!(getLevel() instanceof ServerLevel level)) return false;
+    // 退料與未結算執行狀態各自交付一次；落實體被拒時，同一憑證留待原區塊重試。
+    private void enqueueStellarRecovery(ServerLevel level, @Nullable CompoundTag pending,
+                                        Map<AEKey, java.math.BigInteger> amounts) {
         UUID cellId = UUID.randomUUID();
-        ItemStack recovery = new ItemStack(com.dishanhai.gt_shanhai.GTDishanhaiMod.SUPER_DISK_ARRAY.get());
-        recovery.getOrCreateTag().putUUID(com.dishanhai.gt_shanhai.common.item.SuperDiskArrayInventory.TAG_UUID, cellId);
-        com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData.get(level.getServer()).updateCellBig(cellId,
-                "sda", com.dishanhai.gt_shanhai.common.item.SuperDiskArrayItem.TOTAL_BYTES, amounts);
+        ItemStack recovery = new ItemStack(GTDishanhaiMod.SUPER_DISK_ARRAY.get());
+        recovery.getOrCreateTag().putUUID(SuperDiskArrayInventory.TAG_UUID, cellId);
+        recovery.getOrCreateTag().putBoolean(SuperDiskArrayInventory.TAG_RUNTIME_UUID, true);
+        com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData.get(level.getServer()).updateCellBig(
+                cellId, "sda", SuperDiskArrayItem.TOTAL_BYTES, amounts);
         if (pending != null && !pending.isEmpty()) {
             recovery.getOrCreateTag().put(StellarCloudRecoveryState.ITEM_KEY,
                     new StellarCloudRecoveryState(cloudExecutorId,pending).save());
@@ -1184,8 +1189,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
                             + " " + BlockPos.of(pending.getLong("recoveryOrigin")).toShortString()))));
             recovery.getOrCreateTag().getCompound("display").put("Lore",lore);
         }
-        return level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level,
-                getPos().getX()+.5,getPos().getY()+.5,getPos().getZ()+.5,recovery));
+        StellarRecoverySavedData.get(level.getServer()).enqueue(level, getPos(), recovery);
     }
 
     @Override
@@ -2363,10 +2367,11 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
                 && cloudSource != null && getMainNode().isActive()) {
             Set<String> types = currentCloudHostTypes();
             Predicate<UUID> ownsEntry = cloudSource.checkOwnership(cloudExecutorId);
+            String source = cloudSource.sourceId();
             for (IPatternDetails cloudPattern : cloudPublishedPatterns) {
                 Integer index = cloudPatternToSlot.get(cloudPattern);
                 CloudSlot slot = index == null ? null : cloudSlotAt(index);
-                if (slot != null && slot.published && cloudSource.sourceId().equals(slot.source)
+                if (slot != null && slot.published && source.equals(slot.source)
                         && ownsEntry.test(slot.entry) && cloudHostAllows(slot, types)) {
                     combined.add(cloudPattern);
                 }
@@ -3609,10 +3614,30 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         if (!published.equals(cloudPublishedPatterns)) {
             cloudPublishedPatterns = List.copyOf(published);
             cloudPublishedCount = published.size();
-            needPatternSync = true;
-            appeng.api.networking.crafting.ICraftingProvider.requestUpdate(getMainNode());
+            notifyCloudPatterns();
             RecipeTypePatternSearchHelper.clearPatternState(this);
             markDirty();
+        }
+    }
+
+    private void notifyCloudPatterns() {
+        // AE2 remounts the complete provider synchronously. Never clear a refresh queued by another path.
+        if (notifyingCloudPatterns) {
+            needPatternSync = true;
+            return;
+        }
+        boolean delivered = false;
+        notifyingCloudPatterns = true;
+        try {
+            var node = getMainNode();
+            var previous = node.getNode();
+            IGrid grid = previous != null && node.isActive() ? node.getGrid() : null;
+            appeng.api.networking.crafting.ICraftingProvider.requestUpdate(node);
+            delivered = grid != null && node == getMainNode() && previous == node.getNode() && node.isActive()
+                    && grid == node.getGrid() && !cloudPublicationDirty;
+        } finally {
+            notifyingCloudPatterns = false;
+            if (!delivered) needPatternSync = true;
         }
     }
 
@@ -3620,6 +3645,12 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         if (slot.published == published) return;
         slot.published = published;
         cloudPublicationDirty = true;
+    }
+
+    private void retireCloudSlot(CloudSlot slot) {
+        setCloudPublished(slot, false);
+        slot.retiring = true;
+        cloudRetirementsPending = true;
     }
 
     private void drainRetiredCloudSlots(@Nullable String replacementSource) {
@@ -3703,6 +3734,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         try {
             tickCloudPatternsChecked();
         } catch (RuntimeException failure) {
+            checkedCloudSource = null;
             for (CloudSlot slot : cloudSlots.values()) setCloudPublished(slot, false);
             updateCloudPublication();
             if (!cloudStatus.equals("gui.gt_shanhai.stellar_cloud.unavailable"))
@@ -3739,7 +3771,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
                 && getMainNode().isActive() ? currentCloudHostTypes() : Set.of();
         var poll = types.isEmpty() ? null : cloudSource.openPoll(cloudExecutorId);
         if (poll == null) {
-            for (CloudSlot slot : cloudSlots.values()) { setCloudPublished(slot, false); slot.retiring = true; }
+            for (CloudSlot slot : cloudSlots.values()) retireCloudSlot(slot);
             drainRetiredCloudSlots(replacementSource);
             updateCloudPublication();
             cloudStatus = !cloudSlots.isEmpty() ? "gui.gt_shanhai.stellar_cloud.draining"
@@ -3812,19 +3844,27 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
             if (!localCloudDuplicate(template)) processCloudTemplate(compilation.entry, template, poll);
         }
         boolean finished = cloudCompilation == null && !cloudCandidates.hasNext();
-        for (CloudSlot slot : cloudSlots.values()) {
-            if (!poll.owns(slot.entry) || finished && !cloudDesiredKeys.contains(slot.key)) {
-                setCloudPublished(slot, false);
-                slot.retiring = true;
+        // Recheck the binding every poll; only reuse slot membership for the same source and both revisions.
+        long leases = poll.leaseRevision();
+        boolean finishing = finished && cloudScanFinishedTick == Long.MIN_VALUE;
+        if (sourceChanged || checkedCloudSource != cloudSource || revision < 0 || poll.revision() != revision
+                || leases < 0 || leases != checkedCloudLeases || finishing) {
+            cloudRetirementsPending = false;
+            for (CloudSlot slot : cloudSlots.values()) {
+                if (!poll.owns(slot.entry) || finished && !cloudDesiredKeys.contains(slot.key)) retireCloudSlot(slot);
+                else if (slot.retiring) cloudRetirementsPending = true;
             }
+            checkedCloudSource = cloudSource;
+            checkedCloudLeases = leases;
         }
-        drainRetiredCloudSlots(null);
+        if (cloudRetirementsPending) drainRetiredCloudSlots(null);
         updateCloudPublication();
-        if (finished && cloudScanFinishedTick == Long.MIN_VALUE) cloudScanFinishedTick = tick;
+        if (finishing) cloudScanFinishedTick = tick;
         cloudStatus = "gui.gt_shanhai.stellar_cloud.connected";
     }
 
     private void clearCloudScan() {
+        checkedCloudSource = null;
         cloudCandidates = java.util.Collections.emptyIterator();
         cloudCompilation = null;
         cloudTemplateCursor = 0;
@@ -3873,8 +3913,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         if (slot.fingerprint != cloudMultiplierFingerprint
                 || !ItemStack.isSameItemSameTags(slot.baseStack, template.stack())
                 || !slot.configuration.equals(entry.configuration())) {
-            setCloudPublished(slot, false);
-            slot.retiring = true;
+            retireCloudSlot(slot);
         } else {
             setCloudPublished(slot, slot.pattern != null);
             slot.retiring = false;

@@ -44,6 +44,52 @@ class StellarEvolutionLedgerLoadTest {
     Path directory;
 
     @Test
+    void paidStageAndSubMicroResearchSurviveRestartWithoutRetroactiveCredit() throws Exception {
+        var data = new StellarEvolutionSavedData();
+        var position = GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO);
+        var owner = UUID.randomUUID();
+        var site = data.claim(position, position, owner, 7, 0, StellarEvolutionTest.defaults());
+        site.advanceProgress(8);
+        site.advanceProgress(12);
+        var research = data.progress(owner).ledger();
+        research.credit(BigInteger.valueOf(999_998));
+        research.credit(BigInteger.ONE, 20);
+        var saved = data.save(new CompoundTag());
+        saved.getList("Owners", Tag.TAG_COMPOUND).getCompound(0).putInt("Stage", 14);
+        var reopened = StellarEvolutionSavedData.loadLedger(storage(), writeLedger(saved));
+        assertEquals(2, reopened.site(position, owner).progress);
+        assertEquals(20, reopened.site(position, owner).millenniumBonus(14));
+        var progress = reopened.progress(owner);
+        var restored = progress.ledger();
+        assertEquals(20, restored.millenniumRemainder());
+        var projected = progress.projectedLevel("basic_parallel", 1).ledger();
+        assertEquals(BigInteger.TWO, projected.projectedCredit(BigInteger.ONE, 80));
+        assertEquals(BigInteger.ONE, projected.previewCredit(projected.projectedCredit(BigInteger.ONE, 80)));
+        assertEquals(20, projected.millenniumRemainder());
+        assertEquals(BigInteger.ZERO, restored.earned());
+        assertEquals(BigInteger.ONE, restored.credit(BigInteger.ONE, 80));
+        assertEquals(BigInteger.ONE, restored.remainder());
+        assertEquals(0, restored.millenniumRemainder());
+
+        var ownerTag = saved.getList("Owners", Tag.TAG_COMPOUND).getCompound(0);
+        var siteTag = saved.getList("Sites", Tag.TAG_COMPOUND).getCompound(0);
+        ownerTag.putInt("MillenniumRemainder", 100);
+        assertThrows(IllegalArgumentException.class, () -> StellarEvolutionSavedData.load(saved));
+        ownerTag.remove("MillenniumRemainder");
+        siteTag.putInt("MinimumHarvestStage", 15);
+        assertThrows(IllegalArgumentException.class, () -> StellarEvolutionSavedData.load(saved));
+        siteTag.remove("MinimumHarvestStage");
+        var legacy = StellarEvolutionSavedData.load(saved);
+        assertEquals(0, legacy.progress(owner).ledger().millenniumRemainder());
+        var inFlight = legacy.site(position, owner);
+        assertEquals(2, inFlight.progress);
+        inFlight.advanceProgress(14);
+        assertEquals(0, inFlight.millenniumBonus(14));
+        inFlight.resetProgress();
+        assertEquals(80, inFlight.millenniumBonus(14));
+    }
+
+    @Test
     void accumulatedResearchBeyondTheInputLimitSurvivesRestart() throws IOException {
         String input = "9".repeat(4096);
         var research = new StellarResearchLedger();

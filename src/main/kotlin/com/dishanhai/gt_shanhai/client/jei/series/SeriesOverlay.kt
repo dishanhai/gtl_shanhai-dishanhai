@@ -700,7 +700,7 @@ class SeriesOverlay(
     fun release(button: Int): Boolean {
         if (button != lastButton) return false
         lastButton = -1
-        return true
+        return !com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumTerminal.active(client.screen)
     }
 
     fun charTyped(code: Char, modifiers: Int): Boolean = input {
@@ -861,6 +861,7 @@ class SeriesOverlay(
     private fun accepts(screen: Screen?): Boolean = screen != null && screen !is RecipesGui && screen !is SeriesSettingsScreen
     private fun active() = source.available() && accepts(client.screen) && jei.isListDisplayed
     private inline fun input(allowDisabled: Boolean = false, action: () -> Boolean): Boolean {
+        if (com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumTerminal.active(client.screen)) return false
         if (!active() && !(allowDisabled && accepts(client.screen) && jei.isListDisplayed)) return false
         return try { action() } catch (ex: RuntimeException) { fail(ex); false }
         catch (ex: LinkageError) { fail(ex); false }

@@ -49,7 +49,7 @@ public final class ShanhaiLoadingLayout {
         int margin = guiHeight < 240 ? 10 : 16;
         int width = Math.max(1, Math.min(760, guiWidth - margin * 2));
         int height = Math.max(1, Math.min(440, guiHeight - margin * 2));
-        boolean side = showArtwork && guiWidth >= 370 && (long) guiWidth * 10 >= (long) guiHeight * 14;
+        boolean side = showArtwork && sideBySide(guiWidth, guiHeight);
         if (side) {
             width = Math.min(width, Math.min(460, Math.max(215, Math.round(guiWidth * .38f))));
             height = Math.min(height, Math.max(178, Math.round(guiHeight * .68f)));
@@ -64,6 +64,16 @@ public final class ShanhaiLoadingLayout {
         int contentBottom = y + height - 38;
         return new GlassPanel(x, y, width, height, padding, rail, contentX, contentTop,
                 contentWidth, contentBottom, Math.max(1, (contentBottom - contentTop - 20) / 16));
+    }
+
+    private static boolean sideBySide(int width, int height) {
+        return width >= 370 && (long) width * 10 >= (long) height * 14;
+    }
+
+    static float artworkInset(int width, int height) {
+        if (!sideBySide(width, height)) return 0;
+        var panel = glassPanel(width, height, true);
+        return (panel.x() + panel.width()) / (float) width;
     }
 
     public record GlassPanel(int x, int y, int width, int height, int padding, int railWidth,
