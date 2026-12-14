@@ -5,6 +5,7 @@ import com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingAsync;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.server.WorldLoader;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.WorldOpenFlows;
 import net.minecraft.core.LayeredRegistryAccess;
 import net.minecraft.server.RegistryLayer;
@@ -48,7 +49,11 @@ public abstract class ShanhaiLoadingWorldMixin {
 
     // Forge 的五參數 overload 涵蓋玩家選存檔、備份確認後繼續與資料包重試。
     @Inject(method = "doLoadLevel(Lnet/minecraft/client/gui/screens/Screen;Ljava/lang/String;ZZZ)V", at = @At("HEAD"), remap = false)
-    private void shanhai$selectedWorld(CallbackInfo ci) { ShanhaiLoadingClient.beginWorld(); }
+    private void shanhai$selectedWorld(Screen previous, String folder, boolean safeMode, boolean askForBackup,
+                                       boolean confirmed, CallbackInfo ci) {
+        // The confirmation screen and safe-mode retry re-enter this overload for the same selection.
+        ShanhaiLoadingClient.beginWorld(safeMode || !askForBackup || confirmed);
+    }
 
     @Inject(method = {"createFreshLevel", "m_233157_"}, at = @At("HEAD"), remap = false)
     private void shanhai$createFreshWorld(CallbackInfo ci) { ShanhaiLoadingClient.beginWorld(); }

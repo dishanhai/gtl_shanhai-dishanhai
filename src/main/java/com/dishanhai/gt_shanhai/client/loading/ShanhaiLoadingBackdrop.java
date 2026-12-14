@@ -67,6 +67,10 @@ final class ShanhaiLoadingBackdrop {
         }
     }
 
+    static void release(Object owner) {
+        if (key != null && key.owner() == owner) release();
+    }
+
     static void release() {
         if (texture != null) {
             int read = glGetInteger(GL_READ_FRAMEBUFFER_BINDING), draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);

@@ -44,6 +44,12 @@ public final class ShanhaiLoadingRenderer {
         StarHarvesterBackdrop.release();
     }
 
+    static void releaseWorldBackdrop() {
+        WORLD_TEXT.clear();
+        ShanhaiLoadingBackdrop.release(StarHarvesterBackdrop.WORLD);
+        StarHarvesterBackdrop.release(StarHarvesterBackdrop.WORLD);
+    }
+
     static void endStartup() {
         genesisUnavailable = false;
         STARTUP_TEXT.clear();
@@ -242,20 +248,20 @@ public final class ShanhaiLoadingRenderer {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             RenderSystem.setShaderColor(1, 1, 1, 1);
-            boolean harvester = StarHarvesterBackdrop.drawWorld(frame, reduceMotion, opacity);
-            var panel = ShanhaiLoadingLayout.glassPanel(width, height, harvester);
-            if (harvester) {
+            boolean artwork = StarHarvesterBackdrop.drawWorld(frame, reduceMotion, opacity);
+            var panel = ShanhaiLoadingLayout.glassPanel(width, height, artwork);
+            if (artwork) {
                 ShanhaiLoadingBackdrop.release();
                 themedPanel(graphics, panel.x(), panel.y(), panel.width(), panel.height(), opacity);
                 graphics.flush();
-            } else if (!ShanhaiLoadingBackdrop.draw(width, height, false, opacity)) {
+            } else if (!ShanhaiLoadingBackdrop.draw(width, height, StarHarvesterBackdrop.WORLD, opacity)) {
                 drawBackground(width, height, 0, opacity, true);
                 warmGlass();
                 RenderSystem.setShaderColor(1, 1, 1, opacity);
                 glassRoot(graphics, panel, opacity);
                 graphics.flush();
                 // 淡出首幀不快取；只保存無文字的完整底圖，進度與分頁每幀另畫。
-                if (opacity >= .999f) ShanhaiLoadingBackdrop.capture(width, height, false);
+                if (opacity >= .999f) ShanhaiLoadingBackdrop.capture(width, height, StarHarvesterBackdrop.WORLD);
             }
             RenderSystem.setShaderColor(1, 1, 1, opacity);
             if (panel.railWidth() > 0) {
@@ -276,11 +282,11 @@ public final class ShanhaiLoadingRenderer {
             int badgeX = panel.x() + panel.width() - panel.padding() - width(badge, 9, atlas);
             if (badgeX > panel.x() + panel.padding() + width(text("title"), 18, atlas) + 8) {
                 add(text, badge, badgeX, panel.y() + 15, 9, GlassPalette.ACCENT);
-            } else if (harvester) {
+            } else if (artwork) {
                 add(text, badge, panel.x() + panel.padding(), panel.y() + 43, 8, GlassPalette.ACCENT);
             }
             if (panel.contentTop() > panel.y() + 53 &&
-                    (!harvester || badgeX > panel.x() + panel.padding() + width(text("title"), 18, atlas) + 8)) {
+                    (!artwork || badgeX > panel.x() + panel.padding() + width(text("title"), 18, atlas) + 8)) {
                 add(text, fit(ShanhaiLoadingText.culture("world"), panel.width() - 2 * panel.padding(), 8, atlas),
                         panel.x() + panel.padding(), panel.y() + 43, 8, GlassPalette.TEXT_MUTED);
             }

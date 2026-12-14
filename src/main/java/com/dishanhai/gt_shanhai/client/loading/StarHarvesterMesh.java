@@ -79,6 +79,11 @@ final class StarHarvesterMesh implements AutoCloseable {
     }
 
     private static void uploadArray(java.nio.ByteBuffer data, int slices) {
+        withTightPixels(() -> glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_SRGB8_ALPHA8,
+                TILE, TILE, slices, 0, GL_RGBA, GL_UNSIGNED_BYTE, data));
+    }
+
+    static void withTightPixels(Runnable upload) {
         // Minecraft atlas and glyph uploads can leave strides and offsets for a different image.
         int[] names = {GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH, GL_UNPACK_IMAGE_HEIGHT,
                 GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, GL_UNPACK_SKIP_IMAGES};
@@ -86,7 +91,7 @@ final class StarHarvesterMesh implements AutoCloseable {
         for (int i = 0; i < names.length; i++) previous[i] = glGetInteger(names[i]);
         try {
             for (int i = 0; i < names.length; i++) glPixelStorei(names[i], i == 0 ? 1 : 0);
-            glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_SRGB8_ALPHA8, TILE, TILE, slices, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+            upload.run();
         } finally {
             for (int i = 0; i < names.length; i++) glPixelStorei(names[i], previous[i]);
         }

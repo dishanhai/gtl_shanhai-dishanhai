@@ -2,6 +2,7 @@
 #include "shared.glsl"
 in vec2 uv;
 out vec4 color;
+// @world-sky
 uniform sampler2D uNebula;
 uniform ivec4 uLayers; // Space, photosphere, refraction, engineering.
 uniform vec4 uReveals; // Space, star, engineering, UI dimming.
@@ -96,6 +97,15 @@ void main() {
             float heat = sin(radius * 39.0 - 11.0 * uPhase) * (.002 + .005 * uActivity.w) * gaussian;
             distorted = normalize(ray + impact * (lens + heat * float(uLayers.z) * .25));
         }
+#ifdef WORLD_SKY
+        // Keep the existing near-star refraction without mapping a flat painting onto a sphere.
+        vec2 st = uv;
+        if (uLayers.z > 0 && closest > 0.) {
+            vec3 local = transpose(uCamera) * distorted;
+            st = clamp(.5 + .5 * (local.xy / (uFrame.xy * max(.001, local.z)) + vec2(uFrame.z, 0.)), 0., 1.);
+        }
+        background = pow(max(worldSky(st), vec3(0.)), vec3(2.2));
+#else
         vec3 distant = normalize(distorted + vec3(uEye.x, uEye.y, 0) * .014);
         background += texture(uNebula, skyUv(distant)).rgb * uNebulaDensity * .74;
         background += stars(distant, 161.0, .84, angularPixel, 2.0) * .22;
@@ -104,6 +114,7 @@ void main() {
             vec3 foreground = normalize(distorted - vec3(uEye.x, uEye.y, 0) * .028);
             background += stars(foreground, 62.0, .93, angularPixel, 4.0) * .80;
         }
+#endif
     }
     background *= mix(.14, 1.0, uReveals.x);
 
