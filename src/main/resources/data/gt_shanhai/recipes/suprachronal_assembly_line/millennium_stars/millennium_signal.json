@@ -1,0 +1,31 @@
+{
+  "type": "gtceu:suprachronal_assembly_line",
+  "data": { "euTier": 13 },
+  "duration": 120,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":32,"ingredient":{"item":"gtceu:quantum_eye"}}},
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtceu:uxv_emitter"}}},
+      {"content":{"type":"gtceu:long","actualAmount":32,"ingredient":{"item":"gtceu:normal_optical_pipe"}}},
+      {"content":{"type":"gtceu:long","actualAmount":32,"ingredient":{"item":"gtlcore:infinity_glass"}}},
+      {"content":{"type":"gtceu:long","actualAmount":64,"ingredient":{"item":"gtceu:fine_shirabon_wire"}}},
+      {"content":{"type":"gtceu:long","actualAmount":8,"ingredient":{"tag":"gtceu:circuits/opv"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":2304,"value":[{"fluid":"gtceu:super_mutated_living_solder"}]}},
+      {"content":{"amount":1000,"value":[{"fluid":"gtceu:liquid_starlight"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":32,"ingredient":{"item":"gt_shanhai:millennium_signal"}}}
+    ]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:suprachronal_assembly_line/millennium_stars/millennium_signal",
+    "defaultEnabled": true
+  }]
+}

@@ -1,0 +1,13 @@
+{
+  "type": "gtceu:millennium_synthesis",
+  "duration": 100,
+  "inputs": {
+    "fluid": [
+      { "content": { "amount": 4096, "value": [{ "fluid": "gtceu:helium_plasma" }] } },
+      { "content": { "amount": 16000, "value": [{ "fluid": "gtceu:hydrogen" }] } }
+    ]
+  },
+  "outputs": {
+    "fluid": [{ "content": { "amount": 4000, "value": [{ "fluid": "gtceu:deuterium" }] } }]
+  }
+}

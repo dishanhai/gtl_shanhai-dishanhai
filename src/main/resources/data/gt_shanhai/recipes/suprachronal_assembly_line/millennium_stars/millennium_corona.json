@@ -1,0 +1,31 @@
+{
+  "type": "gtceu:suprachronal_assembly_line",
+  "data": { "euTier": 13 },
+  "duration": 200,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtceu:draconiumawakened_plate"}}},
+      {"content":{"type":"gtceu:long","actualAmount":64,"ingredient":{"item":"gtceu:magnetohydrodynamicallyconstrainedstarmatter_foil"}}},
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtceu:starmetal_plate"}}},
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtladditions:thermal_superconductor"}}},
+      {"content":{"type":"gtceu:long","actualAmount":8,"ingredient":{"item":"gtladditions:relativistic_heat_capacitor"}}},
+      {"content":{"type":"gtceu:long","actualAmount":4,"ingredient":{"tag":"gtceu:circuits/max"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":4000,"value":[{"fluid":"gtceu:draconiumawakened_plasma"}]}},
+      {"content":{"amount":4000,"value":[{"fluid":"gtceu:liquid_helium"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gt_shanhai:millennium_corona"}}}
+    ]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:suprachronal_assembly_line/millennium_stars/millennium_corona",
+    "defaultEnabled": true
+  }]
+}

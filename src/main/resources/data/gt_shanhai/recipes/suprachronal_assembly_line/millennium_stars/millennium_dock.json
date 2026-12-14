@@ -1,0 +1,31 @@
+{
+  "type": "gtceu:suprachronal_assembly_line",
+  "data": { "euTier": 13 },
+  "duration": 180,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtceu:opv_machine_hull"}}},
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtceu:naquadah_alloy_frame"}}},
+      {"content":{"type":"gtceu:long","actualAmount":32,"ingredient":{"item":"gtceu:double_adamantium_plate"}}},
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtceu:spacetime_hex_wire"}}},
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtceu:normal_optical_pipe"}}},
+      {"content":{"type":"gtceu:long","actualAmount":4,"ingredient":{"tag":"gtceu:circuits/opv"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":2304,"value":[{"fluid":"gtceu:super_mutated_living_solder"}]}},
+      {"content":{"amount":2304,"value":[{"fluid":"gtceu:polybenzimidazole"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gt_shanhai:millennium_dock"}}}
+    ]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:suprachronal_assembly_line/millennium_stars/millennium_dock",
+    "defaultEnabled": true
+  }]
+}

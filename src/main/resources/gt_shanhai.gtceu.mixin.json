@@ -29,6 +29,7 @@
     "SimplePredicateFilterMixin",
     "MultiblockStateCacheInitMixin",
     "StarLifterPatternChangeMixin",
+    "MillenniumTerminalMixin",
     "StructureFormGetPartsMixin",
     "StellarPatternBufferStructureMixin",
     "StellarPatternBufferLoadMixin",
@@ -58,6 +59,7 @@
     "IntCircuitIngredientAdvancedCircuitMixin"
   ],
   "client": [
+    "MillenniumPortSkinMixin",
     "AdaptiveRecipeWidgetMixin",
     "ShanhaiAnnouncementBackgroundMixin",
     "ShanhaiLoadingDataPackMixin",

@@ -1,0 +1,43 @@
+package com.dishanhai.gt_shanhai.network;
+
+import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumRenderer;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.network.NetworkEvent;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.function.Supplier;
+
+/** One controller change, independent of block-entity tracking range. Null facing removes it. */
+public record MillenniumSyncPacket(ResourceLocation dimension, BlockPos controller, @Nullable Direction front,
+                                    long startTick) {
+    public MillenniumSyncPacket(FriendlyByteBuf buffer) {
+        this(buffer.readResourceLocation(), buffer.readBlockPos(),
+                buffer.readNullable(input -> input.readEnum(Direction.class)), buffer.readLong());
+        if (front != null && !front.getAxis().isHorizontal()) throw new IllegalArgumentException("Vertical shell axis");
+    }
+
+    public void encode(FriendlyByteBuf buffer) {
+        buffer.writeResourceLocation(dimension);
+        buffer.writeBlockPos(controller);
+        buffer.writeNullable(front, FriendlyByteBuf::writeEnum);
+        buffer.writeLong(startTick);
+    }
+
+    public static void handle(MillenniumSyncPacket packet, Supplier<NetworkEvent.Context> context) {
+        var ctx = context.get();
+        ctx.enqueueWork(() -> Client.apply(packet));
+        ctx.setPacketHandled(true);
+    }
+
+    private static final class Client {
+        static void apply(MillenniumSyncPacket packet) {
+            var level = Minecraft.getInstance().level;
+            if (level != null) MillenniumWorld.apply(level, packet, MillenniumRenderer::refresh);
+        }
+    }
+}

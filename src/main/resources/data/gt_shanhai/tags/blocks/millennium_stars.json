@@ -1,0 +1,23 @@
+{
+  "replace": false,
+  "values": [
+    "gt_shanhai:millennium_stars",
+    "gt_shanhai:millennium_research_hatch",
+    "gt_shanhai:millennium_input_bus",
+    "gt_shanhai:millennium_dynamo",
+    "gt_shanhai:millennium_output_bus",
+    "gt_shanhai:millennium_fuel_hatch",
+    "gt_shanhai:millennium_product_hatch",
+    "gt_shanhai:millennium_transmitter",
+    "gt_shanhai:millennium_reagent_hatch",
+    "gt_shanhai:millennium_armor",
+    "gt_shanhai:millennium_rim",
+    "gt_shanhai:millennium_reflector",
+    "gt_shanhai:millennium_signal",
+    "gt_shanhai:millennium_joint",
+    "gt_shanhai:millennium_lattice",
+    "gt_shanhai:millennium_core",
+    "gt_shanhai:millennium_corona",
+    "gt_shanhai:millennium_dock"
+  ]
+}

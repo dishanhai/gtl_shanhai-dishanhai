@@ -1,0 +1,32 @@
+{
+  "type": "gtceu:suprachronal_assembly_line",
+  "data": { "euTier": 13 },
+  "duration": 320,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtlcore:advanced_stellar_containment_casing"}}},
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtceu:double_white_dwarf_mtter_plate"}}},
+      {"content":{"type":"gtceu:long","actualAmount":16,"ingredient":{"item":"gtceu:double_black_dwarf_mtter_plate"}}},
+      {"content":{"type":"gtceu:long","actualAmount":8,"ingredient":{"item":"gtlcore:max_field_generator"}}},
+      {"content":{"type":"gtceu:long","actualAmount":8,"ingredient":{"item":"gtlcore:spacetimebendingcore"}}},
+      {"content":{"type":"gtceu:long","actualAmount":8,"ingredient":{"tag":"gtceu:circuits/max"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":4096,"value":[{"fluid":"gtceu:raw_star_matter_plasma"}]}},
+      {"content":{"amount":2304,"value":[{"fluid":"gtceu:magnetohydrodynamicallyconstrainedstarmatter"}]}},
+      {"content":{"amount":2304,"value":[{"fluid":"gtceu:super_mutated_living_solder"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:long","actualAmount":8,"ingredient":{"item":"gt_shanhai:millennium_core"}}}
+    ]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:suprachronal_assembly_line/millennium_stars/millennium_core",
+    "defaultEnabled": true
+  }]
+}
