@@ -38,7 +38,6 @@
     "ArcanicAstrographHubParallelMixin"
   ],
   "client": [
-    "GTLytSlotItemCountFormatMixin",
     "GTLytSlotGridOverflowMixin",
     "GTLAddWirelessEnergyJadeMixin"
   ]

@@ -68,7 +68,7 @@ class PrimordialPatternIndexTest {
         assertNotSame(module, PrimordialStructureTemplates.modulePattern());
         assertDirections(host, RelativeDirection.LEFT, RelativeDirection.DOWN, RelativeDirection.BACK);
         assertDirections(module, RelativeDirection.LEFT, RelativeDirection.UP, RelativeDirection.FRONT);
-        try (ZipFile jar = new ZipFile(Path.of("libs/gtladditions-3.6.2Custom.jar").toFile())) {
+        try (ZipFile jar = new ZipFile(Path.of("libs/gtladditions-3.6.9Custom-fix1.jar").toFile())) {
             verifyResource(jar, "forge_of_the_antichrist", host, 688721, 19851);
             verifyResource(jar, "forge_of_the_antichrist_module", module, 637, 89);
         }

@@ -1,3 +1,4 @@
 /gradlew text eol=lf
 /gradlew.bat text eol=crlf
 /.github/build-forge.sh text eol=lf
+/.github/prepare-gtl.sh text eol=lf

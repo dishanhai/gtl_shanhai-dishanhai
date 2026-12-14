@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Clamp candidate quantity before native construction; preserve the native allocation-cost component. */
 @Mixin(targets = {
+        "com.gtladd.gtladditions.common.modify.MutableMultiBlockModify$setOtherMutable$12$1$createRecipeLogic$1",
         "com.gtladd.gtladditions.common.modify.MutableMultiBlockModify$setOtherMutable$13$1$createRecipeLogic$1",
-        "com.gtladd.gtladditions.common.modify.MutableMultiBlockModify$setOtherMutable$14$1$createRecipeLogic$1",
         "com.gtladd.gtladditions.common.machine.multiblock.controller.mutable.MutablePCBFactoryMachine$createRecipeLogic$1"
 }, remap = false)
 public abstract class RecipeThreadSpecialMutableParallelMixin {

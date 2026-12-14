@@ -14,10 +14,16 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 JAVA_ROOT = ROOT / "src/main/java/com/dishanhai/gt_shanhai"
 
+CUSTOM_BUILDS = ("3.3.1Custom", "3.6.2Custom", "3.6.9Custom", "3.6.9Custom-fix1")
+
 
 class DraconicCollapseStellarInput(unittest.TestCase):
     def test_packaged_custom_controller_distinguishes_input_from_output(self):
-        jar = ROOT / "libs/gtladditions-3.3.1Custom.jar"
+        for version in CUSTOM_BUILDS:
+            with self.subTest(version=version):
+                self.check_controller(ROOT / f"libs/gtladditions-{version}.jar")
+
+    def check_controller(self, jar):
         self.assertTrue(jar.is_file(), f"Missing packaged GTLAdditions build: {jar}")
         javap = shutil.which("javap")
         java = shutil.which("java")
@@ -39,11 +45,18 @@ class DraconicCollapseStellarInput(unittest.TestCase):
             factories[0], flags=re.S,
         ))
         input_rule, output_rule = slots["L"], slots["O"]
-        for signature in ("GTMachines.ITEM_IMPORT_BUS", "CustomMachines.HUGE_ITEM_IMPORT_BUS",
-                          "GTLAddMachines.getME_SUPER_PATTERN_BUFFER:",
-                          "GTLAddMachines.getME_SUPER_PATTERN_BUFFER_PROXY:"):
+        signatures = ("GTMachines.ITEM_IMPORT_BUS",
+                      "GTLAddMachines.getME_SUPER_PATTERN_BUFFER:",
+                      "GTLAddMachines.getME_SUPER_PATTERN_BUFFER_PROXY:")
+        self.assertEqual([slot for slot, rule in slots.items()
+                          if all(marker in rule for marker in signatures)], ["L"])
+        self.assertRegex(input_rule, r"GTMachines\.ITEM_IMPORT_BUS:[^\n]*\s+\d+: iconst_0\s+\d+: aaload")
+        for signature in (*signatures, "CustomMachines.HUGE_ITEM_IMPORT_BUS"):
             self.assertIn(signature, input_rule)
             self.assertNotIn(signature, output_rule)
+        self.assertIn("GTLPredicates.diffAbilities:", output_rule)
+        self.assertEqual(re.findall(r"PartAbility\.(\w+):", output_rule),
+                         ["EXPORT_ITEMS", "IMPORT_ITEMS", "IMPORT_FLUIDS"])
         self.assertIn("PartAbility.EXPORT_ITEMS", output_rule)
         self.assertNotIn("PartAbility.EXPORT_ITEMS", input_rule)
 
@@ -51,7 +64,14 @@ class DraconicCollapseStellarInput(unittest.TestCase):
         compat = (JAVA_ROOT / "integration/gtladditions/DraconicCollapseInputCompat.java").read_text(
             encoding="utf-8")
         entry = (JAVA_ROOT / "GTDishanhaiMod.java").read_text(encoding="utf-8")
-        self.assertIn('"3.3.1Custom".equals(', compat)
+        props = (ROOT / "gradle.properties").read_text(encoding="utf-8")
+        version = re.search(r"(?m)^gtl_additions_version=(\S+)$", props).group(1)
+        self.assertIn(version, CUSTOM_BUILDS)
+        guard = re.search(r"getVersion\(\)\.toString\(\);\s*return ([^;]+);", compat).group(1)
+        clauses = [re.fullmatch(r'"([^"]+)"\.equals\(version\)', clause.strip())
+                   for clause in guard.split("||")]
+        self.assertTrue(all(clauses), "Custom compatibility requires exact version checks")
+        self.assertCountEqual([clause.group(1) for clause in clauses], CUSTOM_BUILDS)
         self.assertIn("MultiBlockMachine.INSTANCE.getDRACONIC_COLLAPSE_CORE()", compat)
         self.assertIn("DShanhaiMachines.RECIPE_TYPE_PATTERN_BUFFER;", compat)
         self.assertNotIn("RECIPE_TYPE_PATTERN_BUFFER_PROXY", compat)
