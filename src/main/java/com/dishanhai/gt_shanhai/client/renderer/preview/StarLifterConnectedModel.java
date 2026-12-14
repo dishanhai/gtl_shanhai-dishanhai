@@ -1,6 +1,5 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
-import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarTierBlock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
@@ -20,7 +19,6 @@ import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
 final class StarLifterConnectedModel extends BakedModelWrapper<BakedModel> {
-    private static final String TEXTURE_ROOT = "block/star_lifter/";
     private static final ModelProperty<Integer> NEIGHBOURS = new ModelProperty<>();
     private static final Direction[] DIRECTIONS = Direction.values();
     private static final int TILE_STRIDE = 32;
@@ -30,11 +28,21 @@ final class StarLifterConnectedModel extends BakedModelWrapper<BakedModel> {
     private record ConnectedFace(List<BakedQuad> quads, Direction side, int mask) {}
 
     private final boolean uprightLatch;
+    private final boolean separateTiles;
     private final ConcurrentHashMap<ConnectedFace, List<BakedQuad>> faces = new ConcurrentHashMap<>();
 
     StarLifterConnectedModel(BakedModel model, boolean uprightLatch) {
+        this(model, uprightLatch, false);
+    }
+
+    static BakedModel tiled(BakedModel model) {
+        return new StarLifterConnectedModel(model, false, true);
+    }
+
+    private StarLifterConnectedModel(BakedModel model, boolean uprightLatch, boolean separateTiles) {
         super(model);
         this.uprightLatch = uprightLatch;
+        this.separateTiles = separateTiles;
     }
 
     @Override
@@ -44,7 +52,7 @@ final class StarLifterConnectedModel extends BakedModelWrapper<BakedModel> {
         var adjacent = new BlockPos.MutableBlockPos();
         for (Direction direction : DIRECTIONS) {
             if (uprightLatch && direction.getAxis().isHorizontal()) continue;
-            // Stellar tier is the sole property of these blocks, so the interned state matches both type and tier.
+            // Equal interned states also enforce the tier on blocks that have one.
             if (world.getBlockState(adjacent.setWithOffset(pos, direction)) == state) {
                 neighbours |= 1 << direction.ordinal();
             }
@@ -80,24 +88,26 @@ final class StarLifterConnectedModel extends BakedModelWrapper<BakedModel> {
                 | (neighbours >> top.ordinal() & 1) << 2 | (neighbours >> bottom.ordinal() & 1) << 3;
     }
 
-    private static BakedQuad connect(BakedQuad quad, int mask) {
+    private BakedQuad connect(BakedQuad quad, int mask) {
         var source = quad.getSprite();
         var name = source.contents().name();
-        if (!name.getPath().startsWith(TEXTURE_ROOT)) return quad;
-        var packed = new ResourceLocation(name.getNamespace(),
-                TEXTURE_ROOT + "connected/" + name.getPath().substring(TEXTURE_ROOT.length()));
-        var target = Minecraft.getInstance().getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS).getSprite(packed);
-        if (!target.contents().name().equals(packed)) return quad;
+        String textureRoot = separateTiles ? "block/" : "block/star_lifter/";
+        if (!name.getPath().startsWith(textureRoot)) return quad;
+        String path = textureRoot + "connected/" + name.getPath().substring(textureRoot.length());
+        var id = new ResourceLocation(name.getNamespace(), separateTiles ? path + "/" + mask : path);
+        var target = Minecraft.getInstance().getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS).getSprite(id);
+        if (!target.contents().name().equals(id)) return quad;
 
-        int u = (mask % 4) * TILE_STRIDE + TILE_INSET;
-        int v = (mask / 4) * TILE_STRIDE + TILE_INSET;
+        int u = separateTiles ? 0 : (mask % 4) * TILE_STRIDE + TILE_INSET;
+        int v = separateTiles ? 0 : (mask / 4) * TILE_STRIDE + TILE_INSET;
+        float scale = separateTiles ? 1f : 16f / ATLAS_SIZE;
         var vertices = quad.getVertices().clone();
         int stride = vertices.length / 4;
         for (int uv = 4; uv < vertices.length; uv += stride) {
             float x = source.getUOffset(Float.intBitsToFloat(vertices[uv]));
             float y = source.getVOffset(Float.intBitsToFloat(vertices[uv + 1]));
-            vertices[uv] = Float.floatToRawIntBits(target.getU((u + x) * 16 / ATLAS_SIZE));
-            vertices[uv + 1] = Float.floatToRawIntBits(target.getV((v + y) * 16 / ATLAS_SIZE));
+            vertices[uv] = Float.floatToRawIntBits(target.getU((u + x) * scale));
+            vertices[uv + 1] = Float.floatToRawIntBits(target.getV((v + y) * scale));
         }
         return new BakedQuad(vertices, quad.getTintIndex(), quad.getDirection(), target, quad.isShade(), quad.hasAmbientOcclusion());
     }

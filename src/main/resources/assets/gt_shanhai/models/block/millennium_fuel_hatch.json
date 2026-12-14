@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "gt_shanhai:block/millennium_fuel_hatch",
+    "side": "gt_shanhai:block/millennium_dock",
+    "top": "gt_shanhai:block/millennium_port_top"
+  }
+}

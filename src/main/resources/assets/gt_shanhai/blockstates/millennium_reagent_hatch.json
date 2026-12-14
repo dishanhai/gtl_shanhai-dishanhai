@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=north": { "model": "gt_shanhai:block/millennium_reagent_hatch" },
+    "facing=east": { "model": "gt_shanhai:block/millennium_reagent_hatch", "y": 90 },
+    "facing=south": { "model": "gt_shanhai:block/millennium_reagent_hatch", "y": 180 },
+    "facing=west": { "model": "gt_shanhai:block/millennium_reagent_hatch", "y": 270 },
+    "facing=up": { "model": "gt_shanhai:block/millennium_reagent_hatch", "x": 270 },
+    "facing=down": { "model": "gt_shanhai:block/millennium_reagent_hatch", "x": 90 }
+  }
+}

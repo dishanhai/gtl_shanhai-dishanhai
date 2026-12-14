@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "gt_shanhai:block/millennium_stars" },
+    "facing=east": { "model": "gt_shanhai:block/millennium_stars", "y": 90 },
+    "facing=south": { "model": "gt_shanhai:block/millennium_stars", "y": 180 },
+    "facing=west": { "model": "gt_shanhai:block/millennium_stars", "y": 270 }
+  }
+}
