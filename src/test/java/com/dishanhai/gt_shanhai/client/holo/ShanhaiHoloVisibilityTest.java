@@ -30,14 +30,22 @@ class ShanhaiHoloVisibilityTest {
     @Test
     void visibleBoardCentersAndInsetCornersRoundTripAtEveryDistance() {
         for (String layout : new String[]{"ring", "column", "row", "panel"}) {
+            // The panel is a mode with its own origin and yaw, not a menu layout (which defaults to ring).
+            boolean panel = layout.equals("panel");
             for (float d : new float[]{.8f, 2.8f, 8f}) {
-                var boards = layout.equals("panel") ? ShanhaiHoloMenuPanel.rows(d)
+                var boards = panel ? ShanhaiHoloMenuPanel.rows(d)
                         : ShanhaiHoloMenuLayout.boardsOf(layout, d);
                 for (float yaw : new float[]{47, -135}) {
-                    var anchor = ShanhaiHoloMenuLayout.centerOf(layout, 10, 64, -3, yaw, d);
-                    float frame = ShanhaiHoloMenuLayout.frameYawOf(layout, yaw);
+                    var anchor = panel ? ShanhaiHoloMenuPanel.centerOf(10, 64, -3, yaw, d)
+                            : ShanhaiHoloMenuLayout.centerOf(layout, 10, 64, -3, yaw, d);
+                    float frame = panel ? ShanhaiHoloMenuPanel.frameYaw(yaw)
+                            : ShanhaiHoloMenuLayout.frameYawOf(layout, yaw);
+                    if (panel) {
+                        assertEquals(d, Math.hypot(anchor[0] - 10, anchor[2] + 3), 1e-6);
+                        assertEquals(180f - yaw, frame);
+                    }
                     for (var b : boards) {
-                        var p = ShanhaiHoloMenuLayout.worldPosOf(layout, yaw, anchor, b);
+                        var p = ShanhaiHoloMenuLayout.worldPosOf(panel ? "column" : layout, yaw, anchor, b);
                         double ry = Math.toRadians(frame + b.rotY()), rx = Math.toRadians(b.rotX());
                         double unit = ShanhaiHoloMenuTuning.BLOCKS_PER_BU * b.scale();
                         for (double a : new double[]{-.499, 0, .499}) {
@@ -48,10 +56,12 @@ class ShanhaiHoloVisibilityTest {
                                 double dz = p[2] + 3 + (-x * Math.sin(ry) + y * Math.sin(rx) * Math.cos(ry)) * unit;
                                 var hit = ShanhaiHoloMenuHitTest.raycastRows(boards,
                                         anchor[0], anchor[1], anchor[2], frame, 10, 64, -3, dx, dy, dz);
-                                assertNotNull(hit, layout);
-                                assertEquals(b.index(), hit.index());
-                                assertEquals(x, hit.localX(), .001);
-                                assertEquals(y, hit.localY(), .001);
+                                String sample = layout + " d=" + d + " yaw=" + yaw + " frame=" + frame
+                                        + " board=" + b.index() + " x=" + x + " y=" + y;
+                                assertNotNull(hit, sample);
+                                assertEquals(b.index(), hit.index(), sample);
+                                assertEquals(x, hit.localX(), .001, sample);
+                                assertEquals(y, hit.localY(), .001, sample);
                             }
                         }
                     }
