@@ -16,6 +16,8 @@ public interface StellarCloudSource {
     interface Poll {
         void refreshClassification();
         long revision();
+        /** Negative means that ownership must be checked directly on every poll. */
+        default long leaseRevision() { return -1L; }
         Iterator<UUID> candidates(Set<String> recipeTypes);
         @Nullable Entry entry(UUID entryId);
         boolean owns(UUID entryId);

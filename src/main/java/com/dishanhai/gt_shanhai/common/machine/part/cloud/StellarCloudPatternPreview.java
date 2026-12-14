@@ -9,67 +9,114 @@ import appeng.crafting.pattern.AECraftingPattern;
 import com.dishanhai.gt_shanhai.common.item.SelectedRecipePattern;
 import com.dishanhai.gt_shanhai.common.item.WildcardPatternBridge;
 import com.dishanhai.gt_shanhai.common.item.generator.PatternGeneratorRecipes;
-import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.gtlcore.gtlcore.integration.ae2.pattern.PatternEncoderMetadata;
 import org.gtlcore.gtlcore.integration.ae2.pattern.PatternQuickUploadMetadata;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /** 山海：原件保持不動，只解碼一次供顯示和搜尋；母樣板僅編碼第一個可預覽配方。 */
-record StellarCloudPatternPreview(ItemStack definition, Component title, List<Component> tooltip, String searchText) {
+record StellarCloudPatternPreview(ItemStack definition, Component title, List<Component> tooltip, String searchText,
+                                  boolean originalIcon) {
     private static final String PREFIX = "gt_shanhai.cloud.";
 
-    static StellarCloudPatternPreview of(ItemStack original, Level level) {
-        ItemStack definition = original;
-        Component title = original.getHoverName();
-        List<Component> lines = new ArrayList<>();
-        lines.add(tr("ui.original", title));
-        StringBuilder search = new StringBuilder(title.getString());
-        int recipes = 1;
-        try {
+    /** A session holds only unfinished rows. One advance costs one ID or one material, including hasNext(). */
+    static final class Scan {
+        private final ItemStack original;
+        private final Component originalTitle;
+        private final StringBuilder search;
+        private final List<Component> lines = new ArrayList<>();
+        private final List<Component> shown = new ArrayList<>();
+        private final Set<String> names = new LinkedHashSet<>();
+        private SelectedRecipePattern.CloudCursor selected;
+        private Iterator<IPatternDetails> wildcard;
+        private ItemStack icon = ItemStack.EMPTY;
+        private int recipes = 1;
+        private boolean started, attempted, failed;
+
+        Scan(ItemStack original) {
+            this.original = original;
+            originalTitle = original.getHoverName();
+            search = new StringBuilder(originalTitle.getString());
+        }
+
+        ItemStack icon() { return icon; }
+        boolean titleMatches(String query) { return originalTitle.getString().toLowerCase(Locale.ROOT).contains(query); }
+
+        private void start(Level level) {
+            started = true;
+            lines.add(tr("ui.original", originalTitle));
             PatternEncoderMetadata.readEncoder(original).ifPresent(encoder -> lines.add(
                     Component.translatable("tooltip.gtlcore.pattern_encoder", encoder.displayName())));
             var typeIds = PatternQuickUploadMetadata.readRecipeTypeIds(original);
             if (!typeIds.isEmpty()) {
-                var names = Component.empty();
+                var types = Component.empty();
                 boolean first = true;
                 for (var id : typeIds) {
-                    if (!first) names.append(", ");
-                    names.append(PatternQuickUploadMetadata.recipeTypeName(id));
+                    if (!first) types.append(", ");
+                    types.append(PatternQuickUploadMetadata.recipeTypeName(id));
                     first = false;
                 }
-                lines.add(Component.translatable("tooltip.gtlcore.pattern_quick_upload_recipe_types", names));
+                lines.add(Component.translatable("tooltip.gtlcore.pattern_quick_upload_recipe_types", types));
             }
-            if (SelectedRecipePattern.isPattern(original)) {
-                SelectedRecipePattern.appendTooltip(original, level, lines);
-                var contents = SelectedRecipePattern.read(original.getTag());
-                if (contents != null) {
-                    recipes = contents.recipes().size();
-                    for (String name : SelectedRecipePattern.searchNames(original, level).outputs()) search.append(' ').append(name);
-                    for (String id : contents.recipes()) {
-                        var key = ResourceLocation.tryParse(id);
-                        if (key == null || !(level.getRecipeManager().byKey(key).orElse(null) instanceof GTRecipe recipe)) continue;
+            selected = SelectedRecipePattern.cloudCursor(original);
+            if (selected == null && WildcardPatternBridge.isWildcardPattern(original)) {
+                recipes = 0;
+                wildcard = WildcardPatternBridge.iterateExpansion(original, level);
+            }
+        }
+
+        @Nullable StellarCloudPatternPreview advance(Level level) {
+            try {
+                if (!started) start(level);
+                if (selected != null && selected.hasNext()) {
+                    var recipe = selected.next(level, shown);
+                    if (recipe != null) {
                         var entry = PatternGeneratorRecipes.describe(recipe);
-                        if (!entry.encodedOutputs().isEmpty()) {
-                            definition = PatternGeneratorRecipes.encodeDefinition(entry, contents.scale(), contents.outputScale());
-                            break;
+                        for (var output : entry.encodedOutputs()) {
+                            if (output == null) continue;
+                            String name = output.what().getDisplayName().getString();
+                            if (names.add(name)) search.append(' ').append(name);
+                        }
+                        if (!attempted && !entry.encodedOutputs().isEmpty()) {
+                            attempted = true;
+                            try { icon = selected.encode(entry); }
+                            catch (RuntimeException malformed) { failed = true; }
                         }
                     }
+                    if (selected.hasNext()) return null;
+                    recipes = selected.count();
+                    if (recipes > 0) selected.appendTooltip(shown, lines);
+                    if (failed) {
+                        lines.add(tr("ui.preview_unavailable"));
+                        return result(original, originalTitle);
+                    }
+                } else if (wildcard != null && wildcard.hasNext()) {
+                    var pattern = wildcard.next();
+                    if (pattern != null) {
+                        if (recipes++ == 0) icon = pattern.getDefinition().toStack();
+                        for (var output : pattern.getOutputs()) search.append(' ').append(output.what().getDisplayName().getString());
+                    }
+                    return null;
                 }
-            } else if (WildcardPatternBridge.isWildcardPattern(original)) {
-                var expanded = WildcardPatternBridge.expandPatterns(original, level);
-                recipes = expanded.size();
-                for (IPatternDetails pattern : expanded) {
-                    for (var output : pattern.getOutputs()) search.append(' ').append(output.what().getDisplayName().getString());
-                }
-                if (!expanded.isEmpty()) definition = expanded.getFirst().getDefinition().toStack();
+                return finish(level);
+            } catch (RuntimeException malformed) {
+                lines.add(tr("ui.preview_unavailable"));
+                return result(original, originalTitle);
             }
+        }
+
+        private StellarCloudPatternPreview finish(Level level) {
+            ItemStack definition = icon.isEmpty() ? original : icon;
+            Component title = originalTitle;
             IPatternDetails details = PatternDetailsHelper.decodePattern(definition, level, false);
             if (details != null && details.getOutputs().length > 0) {
                 title = details.getPrimaryOutput().what().getDisplayName();
@@ -90,11 +137,13 @@ record StellarCloudPatternPreview(ItemStack definition, Component title, List<Co
                             .append((crafting.canSubstitute ? GuiText.Yes : GuiText.No).text()));
                 }
             } else lines.add(tr("ui.preview_unavailable"));
-        } catch (RuntimeException malformed) {
-            definition = original;
-            lines.add(tr("ui.preview_unavailable"));
+            return result(definition, title);
         }
-        return new StellarCloudPatternPreview(definition.copy(), title, List.copyOf(lines), search.toString().toLowerCase(Locale.ROOT));
+
+        private StellarCloudPatternPreview result(ItemStack definition, Component title) {
+            return new StellarCloudPatternPreview(definition.copy(), title, List.copyOf(lines),
+                    search.toString().toLowerCase(Locale.ROOT), definition == original);
+        }
     }
 
     private static Component ingredient(GenericStack stack, long multiplier) {

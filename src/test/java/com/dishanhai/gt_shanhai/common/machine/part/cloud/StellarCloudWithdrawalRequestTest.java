@@ -31,11 +31,17 @@ class StellarCloudWithdrawalRequestTest {
     }
     @Test void requestSurvivesReloadAndCanBeWithdrawnExactlyOnceAfterDrain() {
         var catalog = new StellarCloudCatalog(); UUID entry = add(catalog, "pattern"), executor = UUID.randomUUID();
-        catalog.claim(executor, entry); assertTrue(request(catalog, entry));
+        assertEquals("gt_shanhai.cloud.available", StellarCloudTransferUiState.entry(catalog.entry(entry)));
+        assertTrue(catalog.claim(executor, entry));
+        assertEquals("gt_shanhai.cloud.leased", StellarCloudTransferUiState.entry(catalog.entry(entry)));
+        assertTrue(request(catalog, entry));
         var loaded = StellarCloudCatalog.load(catalog.save());
         assertTrue(requested(loaded.entry(entry))); assertTrue(loaded.owns(executor, entry));
         loaded.release(UUID.randomUUID(), entry); assertNull(loaded.withdraw(entry));
-        loaded.release(executor, entry); assertNotNull(loaded.withdraw(entry)); assertNull(loaded.withdraw(entry));
+        assertEquals("gt_shanhai.cloud.withdraw_draining", StellarCloudTransferUiState.entry(loaded.entry(entry)));
+        loaded.release(executor, entry);
+        assertEquals("gt_shanhai.cloud.withdraw_requested", StellarCloudTransferUiState.entry(loaded.entry(entry)));
+        assertNotNull(loaded.withdraw(entry)); assertNull(loaded.withdraw(entry));
     }
     @Test void repeatedRequestDoesNotInvalidateAgainOrAffectOtherEntries() {
         var catalog = new StellarCloudCatalog(); UUID entry = add(catalog, "pattern_a"), other = add(catalog, "pattern_b");

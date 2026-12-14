@@ -19,6 +19,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.util.UUID;
+import java.util.function.BiPredicate;
 
 /** Persistent delivery receipts for overflow recovery cells awaiting an available chunk. */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
@@ -85,6 +86,10 @@ public final class StellarRecoverySavedData extends SavedData {
                         == com.dishanhai.gt_shanhai.common.time.ShanhaiClockMode.LIVE,
                 com.dishanhai.gt_shanhai.common.time.replay.ReplaySaveGuard.block())) return;
         StellarRecoverySavedData data = get(event.getServer());
-        if (data.pending.retry(16, (id, receipt) -> data.deliver(event.getServer(), id, receipt)) > 0) data.setDirty();
+        data.retryPending((id, receipt) -> data.deliver(event.getServer(), id, receipt));
+    }
+
+    void retryPending(BiPredicate<UUID, CompoundTag> deliver) {
+        if (pending.retry(16, deliver) > 0) setDirty();
     }
 }

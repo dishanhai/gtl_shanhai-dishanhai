@@ -16,7 +16,8 @@ final class StellarCloudUiRequests {
         if (last != null && id == last.requestId()) return last;
         String message = operation.get();
         ResultKind kind = switch (message) {
-            case "gt_shanhai.cloud.status.uploaded", "gt_shanhai.cloud.status.withdrawn", "gt_shanhai.cloud.status.access_changed",
+            case "gt_shanhai.cloud.status.uploaded", "gt_shanhai.cloud.status.withdrawn",
+                 "gt_shanhai.cloud.status.withdrawn_inventory", "gt_shanhai.cloud.status.access_changed",
                  "gui.gt_shanhai.stellar_cloud.settings_applied", "gt_shanhai.cloud.ae_core.status.bound",
                  "gt_shanhai.cloud.ae_core.status.unbound" -> ResultKind.SUCCESS;
             case "gt_shanhai.cloud.status.withdraw_queued" -> ResultKind.WAITING;

@@ -21,6 +21,13 @@ class StellarCloudTransferUiStateTest {
         assertEquals("", reason("upload", true, true, false));
     }
 
+    @Test void quickUploadReportsOccupiedSlotWithoutInventingARecovery() {
+        assertEquals("", StellarCloudTransferUiState.quickUpload(false, false));
+        assertEquals("gt_shanhai.cloud.ui.input_occupied", StellarCloudTransferUiState.quickUpload(false, true));
+        assertEquals("gt_shanhai.cloud.status.recovery", StellarCloudTransferUiState.quickUpload(true, false));
+        assertEquals("gt_shanhai.cloud.status.recovery", StellarCloudTransferUiState.quickUpload(true, true));
+    }
+
     @Test void withdrawalExplainsMissingSelectionAndFullOutput() throws Exception {
         assertEquals("gt_shanhai.cloud.status.denied", reason("withdraw", false, true, true, false));
         assertEquals("gt_shanhai.cloud.ui.no_selection", reason("withdraw", true, false, true, false));

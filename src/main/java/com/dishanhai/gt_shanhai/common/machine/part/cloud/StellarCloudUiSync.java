@@ -43,13 +43,14 @@ public final class StellarCloudUiSync {
         @Override public void readInitialData(FriendlyByteBuf buffer) {
             super.readInitialData(buffer); accept(reader.apply(buffer));
         }
-        private void sendSnapshot() {
-            sent = snapshot(); writeUpdateInfo(SNAPSHOT, buffer -> writer.accept(buffer, sent));
+        private void sendSnapshot(S current) {
+            sent = current;
+            writeUpdateInfo(SNAPSHOT, buffer -> writer.accept(buffer, current));
         }
         @Override public void detectAndSendChanges() {
             super.detectAndSendChanges();
             S current = snapshot();
-            if (!Objects.equals(current, sent)) sendSnapshot();
+            if (!Objects.equals(current, sent)) sendSnapshot(current);
         }
         @Override public void readUpdateInfo(int id, FriendlyByteBuf buffer) {
             if (id == SNAPSHOT) accept(reader.apply(buffer));
@@ -60,13 +61,13 @@ public final class StellarCloudUiSync {
         public final void refresh() { writeClientAction(REFRESH, buffer -> {}); }
         @Override public void handleClientAction(int id, FriendlyByteBuf buffer) {
             if (id == REFRESH) {
-                sendSnapshot();
+                sendSnapshot(snapshot());
                 if (receipt != null) writeUpdateInfo(RESULT, out -> writeResult(out, receipt));
             } else super.handleClientAction(id, buffer);
         }
         final void execute(int id, ActionKind kind, UUID target, Supplier<String> operation) {
             receipt = requests.execute(id, kind, target, operation);
-            sendSnapshot();
+            sendSnapshot(snapshot());
             writeUpdateInfo(RESULT, buffer -> writeResult(buffer, receipt));
         }
     }

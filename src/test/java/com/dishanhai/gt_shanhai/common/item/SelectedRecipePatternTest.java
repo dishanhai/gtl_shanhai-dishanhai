@@ -19,6 +19,46 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SelectedRecipePatternTest {
 
     @Test
+    void cursorPaysForEveryRawIdAndKeepsTheReadContractWithoutARecipeManager() {
+        var root = new CompoundTag();
+        var data = new CompoundTag();
+        var ids = new ListTag();
+        for (String id : List.of("gtceu:a", "bad ID", "gtceu:a", "gtceu:b")) ids.add(StringTag.valueOf(id));
+        data.putInt("version", SelectedRecipePattern.VERSION);
+        data.put("recipes", ids);
+        root.put(SelectedRecipePattern.TAG, data);
+        var cursor = new SelectedRecipePattern.CloudCursor(root);
+        for (int expected : new int[]{1, 1, 1, 2}) {
+            assertTrue(cursor.hasNext());
+            assertTrue(cursor.hasNext());
+            assertNull(cursor.next(null, null));
+            assertEquals(expected, cursor.count());
+        }
+        assertFalse(cursor.hasNext());
+        assertEquals(SelectedRecipePattern.read(root).recipes().size(), cursor.count());
+        data.putInt("version", -1);
+        assertFalse(new SelectedRecipePattern.CloudCursor(root).hasNext());
+    }
+
+    @Test
+    void cursorCapsValidIdsAndNeverScansPastTheLastAllowedEntry() {
+        var root = new CompoundTag();
+        var data = new CompoundTag();
+        var ids = new ListTag();
+        ids.add(StringTag.valueOf("bad ID"));
+        for (int i = 0; i <= SelectedRecipePattern.MAX_RECIPES; i++) ids.add(StringTag.valueOf("gtceu:lathe/" + i));
+        data.putInt("version", SelectedRecipePattern.VERSION);
+        data.put("recipes", ids);
+        root.put(SelectedRecipePattern.TAG, data);
+        var cursor = new SelectedRecipePattern.CloudCursor(root);
+        int charged = 0;
+        while (cursor.hasNext()) { cursor.next(null, null); charged++; }
+        assertEquals(SelectedRecipePattern.MAX_RECIPES + 1, charged);
+        assertEquals(SelectedRecipePattern.MAX_RECIPES, cursor.count());
+        assertEquals(SelectedRecipePattern.read(root).recipes().size(), cursor.count());
+    }
+
+    @Test
     void roundTripKeepsOrderScaleAndType() {
         CompoundTag tag = SelectedRecipePattern.write(new SelectedRecipePattern.Contents(
                 2, 3, "gtceu:lathe", List.of("gtceu:lathe/a", "gtceu:lathe/b", "gtceu:lathe/a")));

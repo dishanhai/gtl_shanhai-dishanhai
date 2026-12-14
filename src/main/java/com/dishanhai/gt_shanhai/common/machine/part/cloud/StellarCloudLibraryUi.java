@@ -123,7 +123,11 @@ final class StellarCloudLibraryUi {
 
         text(root, 12, 10, 186, 12, COLORS.TEXT_HEAD, () -> tr("title"));
         clientText(root, 12, 24, 186, 10, () -> COLORS.TEXT_MUTED,
-                () -> tr("ui.catalog", controller.state().total()), false);
+                () -> {
+                    var state = controller.state();
+                    if (!state.synchronizedReady() || !state.authorized()) return Component.empty();
+                    return state.indexing() && !state.visibleRows().isEmpty() ? tr("ui.searching") : tr("ui.catalog", state.total());
+                }, false);
         text(root, 206, 10, 98, 12, COLORS.TEXT_MUTED, () -> tr(machine.isFormed()
                 ? "structure.formed" : "structure.invalid"));
         text(root, 206, 24, 98, 10, COLORS.ACCENT, () -> tr(machine.isOnline()
@@ -133,8 +137,10 @@ final class StellarCloudLibraryUi {
         root.addWidget(searchField(controller));
         for (int index = 0; index < PAGE_SIZE; index++) root.addWidget(cell(machine, session, controller, index));
         clientText(root, CATALOG.x() + 6, CATALOG.y() + 30, CATALOG.width() - 12, 32,
-                () -> COLORS.TEXT_MUTED, () -> !controller.state().synchronizedReady() ? tr("ui.waiting")
-                        : controller.state().visibleRows().isEmpty() ? tr("ui.empty") : Component.empty(), true);
+                () -> COLORS.TEXT_MUTED, () -> {
+                    String key = Feedback.catalogKey(controller.state());
+                    return key.isEmpty() ? Component.empty() : Component.translatable(key);
+                }, true);
         button(root, PREVIOUS, "previous", controller::previousPage, () -> pageControl(controller, false));
         clientText(root, 60, 165, 86, 12, () -> COLORS.TEXT_MUTED,
                 () -> tr("page", controller.state().page() + 1, controller.state().pages()), false);
@@ -216,6 +222,14 @@ final class StellarCloudLibraryUi {
 
     /** 山海：文字與控件測試共用同一個實際可見回饋選擇接點。 */
     static final class Feedback {
+        static String catalogKey(LibraryState state) {
+            if (!state.synchronizedReady()) return WAITING;
+            if (!state.authorized()) return PREFIX + "status.denied";
+            if (!state.visibleRows().isEmpty()) return "";
+            if (state.indexing()) return PREFIX + "ui.searching";
+            return PREFIX + (state.total() == 0 ? "ui.empty" : "ui.no_matches");
+        }
+
         static <T> T visible(LibraryController controller, T serverMessage, T actionFeedback) {
             boolean override = !controller.state().synchronizedReady() || !controller.state().authorized()
                     || controller.pendingRequestId().isPresent();
@@ -288,8 +302,9 @@ final class StellarCloudLibraryUi {
         slot.setOccupiedTexture(IGuiTexture.EMPTY);
         cell.addWidget(slot);
         cell.addWidget(new CellTooltip(area.width(), area.height(), () -> session.rowTooltip(index),
-                () -> session.rowStack(index), () -> controller.quickWithdrawControl(index)));
-        cell.addWidget(new CellQuickAction(area.width(), area.height(), index, session, controller));
+                () -> session.row(index), session::takeOriginal, () -> controller.quickWithdrawControl(index)));
+        cell.addWidget(new CellQuickAction(area.width(), area.height(), index, session, controller,
+                () -> !preview.getStackInSlot(0).isEmpty()));
         return cell;
     }
 
@@ -298,14 +313,16 @@ final class StellarCloudLibraryUi {
         private final StellarCloudLibraryMachine.Session session;
         private final LibraryController controller;
         private final ButtonFeedback feedback = new ButtonFeedback();
+        private final BooleanSupplier hasPreview;
         private UUID identity;
 
         CellQuickAction(int width, int height, int index, StellarCloudLibraryMachine.Session session,
-                        LibraryController controller) {
+                        LibraryController controller, BooleanSupplier hasPreview) {
             super(0, 0, width, height);
             this.index = index;
             this.session = session;
             this.controller = controller;
+            this.hasPreview = hasPreview;
         }
 
         @Override public void writeInitialData(FriendlyByteBuf buffer) {
@@ -378,6 +395,13 @@ final class StellarCloudLibraryUi {
             float hover = feedback.hover(0, enabled && isMouseOverElement(mouseX, mouseY), now);
             var visual = feedback.visual(0, 0, enabled, now, false);
             int x = getPosition().x, y = getPosition().y, width = getSize().width, height = getSize().height;
+            if (identity != null && !hasPreview.getAsBoolean()) {
+                int cy = y + height / 2;
+                for (int dx = -4; dx <= 4; dx += 4) {
+                    int cx = x + width / 2 + dx;
+                    graphics.fill(cx - 1, cy - 1, cx + 1, cy + 1, COLORS.TEXT_MUTED);
+                }
+            }
             // 透明覆層位於預覽之上；懸停／按下只改覆層，不能遮住產物與數量。
             if (hover > 0 || visual.press() > 0) graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1,
                     (COLORS.ACCENT & 0x00FFFFFF) | Math.round(255 * (visual.press() * 0.18f + hover * 0.08f)) << 24);
@@ -628,15 +652,18 @@ final class StellarCloudLibraryUi {
     /** 使用既有 ComponentPanel 同步完整配方 tooltip；覆蓋全格但不攔截點擊。 */
     private static final class CellTooltip extends ComponentPanelWidget {
         private final int width, height;
-        private final Supplier<ItemStack> originalSupplier;
+        private final Supplier<StellarCloudCatalog.Row> rowSupplier;
+        private final BooleanSupplier takeOriginal;
+        private StellarCloudCatalog.Row lastRow;
         private final Supplier<ControlState> quickControl;
         private ItemStack original = ItemStack.EMPTY;
 
-        CellTooltip(int width, int height, Supplier<java.util.List<Component>> lines, Supplier<ItemStack> originalSupplier,
-                    Supplier<ControlState> quickControl) {
+        CellTooltip(int width, int height, Supplier<java.util.List<Component>> lines, Supplier<StellarCloudCatalog.Row> rowSupplier,
+                    BooleanSupplier takeOriginal, Supplier<ControlState> quickControl) {
             super(0, 0, text -> text.addAll(lines.get()));
             this.width = width; this.height = height;
-            this.originalSupplier = originalSupplier;
+            this.rowSupplier = rowSupplier;
+            this.takeOriginal = takeOriginal;
             this.quickControl = quickControl;
             setMaxWidthLimit(240);
             setSize(new Size(width, height));
@@ -644,8 +671,14 @@ final class StellarCloudLibraryUi {
 
         @Override public void writeInitialData(FriendlyByteBuf buffer) {
             super.writeInitialData(buffer);
-            original = originalSupplier.get().copy();
-            buffer.writeNbt(original.save(new net.minecraft.nbt.CompoundTag()));
+            var current = rowSupplier.get();
+            lastRow = current != null && takeOriginal.getAsBoolean() ? current : null;
+            writeOriginal(buffer);
+        }
+
+        private void writeOriginal(FriendlyByteBuf buffer) {
+            ItemStack stack = lastRow == null ? ItemStack.EMPTY : ItemStack.of(lastRow.original());
+            buffer.writeNbt(stack.save(new net.minecraft.nbt.CompoundTag()));
         }
 
         @Override public void readInitialData(FriendlyByteBuf buffer) {
@@ -656,10 +689,13 @@ final class StellarCloudLibraryUi {
 
         @Override public void detectAndSendChanges() {
             super.detectAndSendChanges();
-            ItemStack current = originalSupplier.get();
-            if (!ItemStack.matches(original, current)) {
-                original = current.copy();
-                writeUpdateInfo(2, buffer -> buffer.writeNbt(original.save(new net.minecraft.nbt.CompoundTag())));
+            // Row 的原件不可變；租約及說明更新仍由上面的 ComponentPanel 單獨同步。
+            var current = rowSupplier.get();
+            // Never retain another page's or a revoked original while this one waits for its slice.
+            if (current != lastRow && current != null && !takeOriginal.getAsBoolean()) current = null;
+            if (current != lastRow) {
+                lastRow = current;
+                writeUpdateInfo(2, this::writeOriginal);
             }
         }
 

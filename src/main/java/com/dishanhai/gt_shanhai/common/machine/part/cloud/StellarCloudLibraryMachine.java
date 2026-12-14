@@ -272,22 +272,32 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
     private static String limit(String text) { return text.length() <= 80 ? text : text.substring(0, 80); }
     final class Session {
         final Player player; String search = "", type = "", status = PREFIX + "status.ready"; int page; UUID selected, selectedMember;
-        long cachedRevision = Long.MIN_VALUE; String cachedSearch = "", cachedType = ""; List<UUID> cachedRows = List.of();
+        private long cachedRevision = Long.MIN_VALUE;
+        private String cachedSearch = "", cachedType = "";
+        private List<UUID> typeRows = List.of(), cachedRows = List.of();
         private final Map<UUID, StellarCloudPatternPreview> previews = new HashMap<>();
+        private final Map<UUID, StellarCloudPatternPreview.Scan> inFlight = new HashMap<>();
+        private final UUID[] rawIcons = new UUID[PAGE_SIZE];
+        private StellarCloudCatalog previewCatalog;
+        private int previewPage = -1, nextIcon;
+        private UUID previewSelection;
         private long previewRecipeRevision = Long.MIN_VALUE, scanTick = Long.MIN_VALUE;
         private final StellarCloudPreviewBudget searchBudget = new StellarCloudPreviewBudget();
-        private boolean searchPending;
+        private boolean searchPending, pagePending, pumping;
         Session(Player player) { this.player = player; }
         /** 山海：只發送當前頁身份及呈現狀態，原件與 tooltip 繼續沿用原槽同步。 */
         StellarCloudUiContract.LibraryState uiSnapshot() {
             var filtered = rows();
             page = StellarCloudGridPage.clamp(page, filtered.size());
-            var visible = new ArrayList<StellarCloudUiContract.RowState>();
-            for (int index = 0; index < PAGE_SIZE; index++) {
-                var row = row(index);
-                if (row != null) visible.add(new StellarCloudUiContract.RowState(row.id(), row.leased(), row.withdrawRequested(),
-                        StellarCloudUiContract.control(StellarCloudTransferUiState.withdraw(actionAuthorized(player), true,
-                                output.getStackInSlot(0).isEmpty(), row.leased() && row.withdrawRequested()))));
+            var visible = new ArrayList<StellarCloudUiContract.RowState>(PAGE_SIZE);
+            boolean authorized = actionAuthorized(player);
+            boolean outputEmpty = output.getStackInSlot(0).isEmpty();
+            var library = library();
+            for (int at = page * PAGE_SIZE; at < filtered.size() && visible.size() < PAGE_SIZE; at++) {
+                var row = library.catalog().entry(filtered.get(at));
+                visible.add(new StellarCloudUiContract.RowState(row.id(), row.leased(), row.withdrawRequested(),
+                        StellarCloudUiContract.control(StellarCloudTransferUiState.withdraw(authorized, true,
+                                outputEmpty, row.leased() && row.withdrawRequested()))));
             }
             var selectedRow = selectedRow();
             boolean onPage = visible.stream().anyMatch(row -> row.id().equals(selected));
@@ -295,15 +305,16 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
             var controls = new EnumMap<StellarCloudUiContract.ActionKind, StellarCloudUiContract.ControlState>(StellarCloudUiContract.ActionKind.class);
             controls.put(StellarCloudUiContract.ActionKind.UPLOAD, StellarCloudUiContract.control(uploadDisabledReason()));
             controls.put(StellarCloudUiContract.ActionKind.WITHDRAW, StellarCloudUiContract.control(withdrawReason));
-            controls.put(StellarCloudUiContract.ActionKind.QUICK_UPLOAD, StellarCloudUiContract.control(!actionAuthorized(player)
-                    ? PREFIX + "status.denied" : uploadOperation != null || !inbox.getStackInSlot(0).isEmpty()
-                    ? PREFIX + "ui.input_occupied" : ""));
-            controls.put(StellarCloudUiContract.ActionKind.GRANT, StellarCloudUiContract.control(accessDisabledReason()));
-            controls.put(StellarCloudUiContract.ActionKind.REVOKE, StellarCloudUiContract.control(accessDisabledReason()));
-            return new StellarCloudUiContract.LibraryState(true, search, type, availableTypes(), page, pages(), total(), filtered.size(),
+            controls.put(StellarCloudUiContract.ActionKind.QUICK_UPLOAD, StellarCloudUiContract.control(!authorized
+                    ? PREFIX + "status.denied" : quickUploadDisabledReason()));
+            var access = StellarCloudUiContract.control(accessDisabledReason());
+            controls.put(StellarCloudUiContract.ActionKind.GRANT, access);
+            controls.put(StellarCloudUiContract.ActionKind.REVOKE, access);
+            return new StellarCloudUiContract.LibraryState(true, search, type, availableTypes(), page, pageCount(filtered.size()), total(), filtered.size(),
                     visible, new StellarCloudUiContract.SelectionState(selected, selectedRow != null, onPage,
                     selectedRow != null && selectedRow.leased(), selectedRow != null && selectedRow.withdrawRequested()), selectedMember,
-                    canRead() && library() != null && library().owner().equals(player.getUUID()), canRead(), searchPending, controls);
+                    canRead() && library() != null && library().owner().equals(player.getUUID()), canRead(),
+                    searchPending || pagePending && !visible.isEmpty(), controls);
         }
 
         /** UI 回呼只包裝既有流程；目標與來源在執行時重新核對。 */
@@ -333,38 +344,157 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
         boolean inboxAccessible() { return uploadOperation == null && actionAuthorized(player); }
         boolean outputAccessible() { return actionAuthorized(player); }
         List<UUID> rows() {
-            var library = library(); if (library == null) return List.of();
-            if (!canRead()) return List.of();
-            refreshClassification();
-            long recipeRevision = DShanhaiRecipeModifierAPI.getPatternCacheRevision();
-            if (previewRecipeRevision != recipeRevision) {
-                previews.clear(); previewRecipeRevision = recipeRevision; cachedRevision = Long.MIN_VALUE;
+            var library = library();
+            if (pumping) return List.of();
+            if (library == null || !canRead()) {
+                if (previewCatalog != null) invalidatePreviews();
+                return List.of();
             }
-            long revision = library.catalog().revision();
-            if (revision != cachedRevision) previews.keySet().retainAll(library.catalog().ids());
-            long tick = getLevel().getGameTime();
-            if (revision == cachedRevision && search.equals(cachedSearch) && type.equals(cachedType)
-                    && (!searchPending || scanTick == tick)) return cachedRows;
-            searchPending = false;
-            List<UUID> rows = new ArrayList<>(); String query = search.toLowerCase(Locale.ROOT);
-            for (UUID id : library.catalog().ids()) {
-                var row = library.catalog().entry(id);
-                if (!type.isEmpty() && !row.types().contains(type)) continue;
-                ItemStack stack = ItemStack.of(row.original());
-                if (!query.isEmpty() && !stack.getHoverName().getString().toLowerCase(Locale.ROOT).contains(query)
-                        && !row.types().toString().toLowerCase(Locale.ROOT).contains(query)) {
-                    var preview = previews.get(id);
-                    if (preview == null && searchBudget.take(tick)) preview = preview(row);
-                    if (preview == null) { searchPending = true; continue; }
-                    if (!preview.searchText().contains(query)) continue;
+            var catalog = library.catalog();
+            long tick = ((ServerLevel) getLevel()).getServer().getTickCount();
+            searchBudget.begin(catalog.previewBudget, tick);
+            long recipes = DShanhaiRecipeModifierAPI.getPatternCacheRevision();
+            boolean fresh = previewCatalog == catalog && previewRecipeRevision == recipes;
+            boolean moved = page != previewPage || !Objects.equals(selected, previewSelection);
+            if (fresh && !moved && scanTick == tick && cachedRevision == catalog.revision()
+                    && type.equals(cachedType) && search.equals(cachedSearch)) return cachedRows;
+            pumping = true;
+            try {
+                refreshClassification();
+                if (!fresh) {
+                    invalidatePreviews();
+                    previewCatalog = catalog;
+                    previewRecipeRevision = recipes;
                 }
-                rows.add(id);
+                long revision = catalog.revision();
+                boolean scopeChanged = revision != cachedRevision || !type.equals(cachedType);
+                boolean restart = scopeChanged || !search.equals(cachedSearch);
+                if (!restart && !moved && !searchPending && !pagePending) {
+                    scanTick = tick;
+                    return cachedRows;
+                }
+                if (revision != cachedRevision) previews.keySet().removeIf(id -> catalog.entry(id) == null);
+                if (scopeChanged) {
+                    var ids = catalog.ids();
+                    typeRows = type.isEmpty() ? ids : ids.stream().filter(id -> catalog.entry(id).types().contains(type)).toList();
+                }
+                if (restart) searchBudget.restart();
+                String query = search.toLowerCase(Locale.ROOT);
+                // Reserve half for the page, then let a search use whatever the page did not need.
+                if (query.isEmpty()) cachedRows = typeRows;
+                else {
+                    searchBudget.holdForPage(true);
+                    cachedRows = search(tick, catalog, query);
+                    searchBudget.holdForPage(false);
+                }
+                page = StellarCloudGridPage.clamp(page, cachedRows.size());
+                int before = cachedRows.size();
+                int first = page * PAGE_SIZE;
+                var visible = cachedRows.subList(first, Math.min(before, first + PAGE_SIZE));
+                if (restart || moved) {
+                    nextIcon = 0;
+                    var head = !query.isEmpty() && searchBudget.scanned() < typeRows.size()
+                            ? typeRows.get(searchBudget.scanned()) : null;
+                    inFlight.keySet().removeIf(id -> !id.equals(head) && !visible.contains(id)
+                            && (!id.equals(selected) || catalog.entry(id) == null));
+                }
+                pumpPage(tick, catalog, visible);
+                if (!query.isEmpty() && searchBudget.scanned() < typeRows.size()) search(tick, catalog, query);
+                searchPending = !query.isEmpty() && searchBudget.scanned() < typeRows.size();
+                if (before < first + PAGE_SIZE && cachedRows.size() > before) pagePending = true;
+                if (recipes != DShanhaiRecipeModifierAPI.getPatternCacheRevision() || revision != catalog.revision()
+                        || !canRead() || library() != library) {
+                    invalidatePreviews();
+                    return List.of();
+                }
+                cachedRevision = revision; cachedSearch = search; cachedType = type; scanTick = tick;
+                previewPage = page; previewSelection = selected;
+                return cachedRows;
+            } finally {
+                searchBudget.holdForPage(false);
+                pumping = false;
             }
-            cachedRevision = revision; cachedSearch = search; cachedType = type; cachedRows = List.copyOf(rows); scanTick = tick;
-            return cachedRows;
         }
+
+        private void invalidatePreviews() {
+            previewCatalog = null;
+            cachedRevision = Long.MIN_VALUE;
+            previews.clear();
+            inFlight.clear();
+            Arrays.fill(rawIcons, null);
+            searchBudget.restart();
+            typeRows = cachedRows = List.of();
+            searchPending = pagePending = false;
+        }
+
+        private List<UUID> search(long tick, StellarCloudCatalog catalog, String query) {
+            return searchBudget.scan(tick, typeRows, id -> previews.containsKey(id) || inFlight.containsKey(id), id -> {
+                var row = catalog.entry(id);
+                if (row.types().toString().toLowerCase(Locale.ROOT).contains(query)) return true;
+                var ready = previews.get(id);
+                if (ready == null) {
+                    var job = inFlight.get(id);
+                    if (job == null) {
+                        ItemStack original = ItemStack.of(row.original());
+                        if (original.getHoverName().getString().toLowerCase(Locale.ROOT).contains(query)) return true;
+                        job = new StellarCloudPatternPreview.Scan(original);
+                        inFlight.put(id, job);
+                    } else if (job.titleMatches(query)) return true;
+                    ready = advance(id, job, false);
+                }
+                return ready == null ? null : ready.searchText().contains(query);
+            });
+        }
+
+        private void pumpPage(long tick, StellarCloudCatalog catalog, List<UUID> visible) {
+            var targets = visible;
+            if (selected != null && catalog.entry(selected) != null && !visible.contains(selected)) {
+                targets = new ArrayList<>(visible);
+                targets.add(selected);
+            }
+            // Offer first output icons before spending remaining work on complete counts and names.
+            for (int i = 0; i < targets.size(); i++) {
+                int index = (nextIcon + i) % targets.size();
+                UUID id = targets.get(index);
+                if (previews.containsKey(id)) continue;
+                var job = inFlight.get(id);
+                if (job != null && !job.icon().isEmpty()) continue;
+                if (!searchBudget.canStep()) {
+                    nextIcon = index;
+                    break;
+                }
+                if (job == null) {
+                    if (!searchBudget.take(tick)) continue;
+                    job = new StellarCloudPatternPreview.Scan(ItemStack.of(catalog.entry(id).original()));
+                    inFlight.put(id, job);
+                }
+                advance(id, job, true);
+            }
+            pagePending = false;
+            if (selected != null && inFlight.containsKey(selected)) advance(selected, inFlight.get(selected), false);
+            for (UUID id : targets) {
+                var job = inFlight.get(id);
+                if (job != null) advance(id, job, false);
+                if (!previews.containsKey(id)) pagePending = true;
+            }
+        }
+
+        private @Nullable StellarCloudPatternPreview advance(UUID id, StellarCloudPatternPreview.Scan job, boolean one) {
+            while (searchBudget.step()) {
+                var ready = job.advance(getLevel());
+                if (ready != null) {
+                    inFlight.remove(id);
+                    previews.put(id, ready);
+                    return ready;
+                }
+                if (one) break;
+            }
+            return null;
+        }
+
         int total() { return !canRead() || library() == null ? 0 : library().catalog().size(); }
-        int pages() { return Math.max(1, (rows().size() + PAGE_SIZE - 1) / PAGE_SIZE); }
+        private int pageCount(int count) { return Math.max(0, count - 1) / PAGE_SIZE + 1; }
+        int pages() { return pageCount(rows().size()); }
         void changeSearch(String value) { search = limit(value); page = 0; }
         void previousPage() { page = Math.max(0, page - 1); }
         void nextPage() { page = Math.min(pages() - 1, page + 1); }
@@ -374,6 +504,9 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
         String uploadDisabledReason() {
             return StellarCloudTransferUiState.upload(actionAuthorized(player), uploadOperation != null,
                     accepts(inbox.getStackInSlot(0)));
+        }
+        private String quickUploadDisabledReason() {
+            return StellarCloudTransferUiState.quickUpload(uploadOperation != null, !inbox.getStackInSlot(0).isEmpty());
         }
         String withdrawDisabledReason() {
             var row = selectedRow();
@@ -391,10 +524,8 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
         void quickUpload(int slot, ItemStack expected) {
             if (!actionAuthorized(player)) { status = PREFIX + "status.denied"; return; }
             if (slot < 0 || slot >= 36) { status = PREFIX + "status.invalid"; return; }
-            if (uploadOperation != null || !inbox.getStackInSlot(0).isEmpty()) {
-                status = PREFIX + "status.recovery";
-                return;
-            }
+            String blocked = quickUploadDisabledReason();
+            if (!blocked.isEmpty()) { status = blocked; return; }
             ItemStack source = player.getInventory().getItem(slot);
             if (!ItemStack.matches(source, expected)) { status = PREFIX + "ui.source_changed"; return; }
             if (!accepts(source)) { status = PREFIX + "status.invalid"; return; }
@@ -433,6 +564,7 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
                 player.getInventory().add(remainder);
                 output.setStackInSlot(0, remainder);
                 player.getInventory().setChanged();
+                if (remainder.isEmpty()) status = PREFIX + "status.withdrawn_inventory";
             }
         }
         List<String> availableTypes() {
@@ -460,7 +592,7 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
             if (row(index) == null) selected = null;
             else status = PREFIX + "ui.list_changed";
         }
-        private @Nullable StellarCloudCatalog.Row row(int index) {
+        @Nullable StellarCloudCatalog.Row row(int index) {
             var visible = rows();
             page = StellarCloudGridPage.clamp(page, visible.size());
             int at = StellarCloudGridPage.index(page, index, visible.size());
@@ -468,31 +600,57 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
                     ? null : library().catalog().entry(visible.get(at));
         }
         UUID rowIdentity(int index) { var row = row(index); return row == null ? null : row.id(); }
-        ItemStack rowStack(int index) { var row = row(index); return row == null ? ItemStack.EMPTY : ItemStack.of(row.original()); }
-        ItemStack rowPreview(int index) { var row = row(index); return row == null ? ItemStack.EMPTY : preview(row).definition(); }
+        ItemStack rowPreview(int index) {
+            var row = row(index);
+            if (row == null) {
+                if (index >= 0 && index < PAGE_SIZE) rawIcons[index] = null;
+                return ItemStack.EMPTY;
+            }
+            var ready = previews.get(row.id());
+            if (ready != null && ready.originalIcon()) {
+                // A regular pattern or failed decode uses its original as the slot, not a light encoded icon.
+                if (!row.id().equals(rawIcons[index]) && !searchBudget.original()) {
+                    rawIcons[index] = null;
+                    return ItemStack.EMPTY;
+                }
+                rawIcons[index] = row.id();
+                return ready.definition();
+            }
+            rawIcons[index] = null;
+            if (ready != null) return ready.definition();
+            var job = inFlight.get(row.id());
+            return job == null ? ItemStack.EMPTY : job.icon();
+        }
+        boolean takeOriginal() { return searchBudget.original(); }
         List<Component> rowTooltip(int index) {
             var row = row(index); if (row == null) return List.of();
-            List<Component> lines = new ArrayList<>(preview(row).tooltip());
+            var ready = previews.get(row.id());
+            if (ready == null) return List.of(Component.translatable(PREFIX + "ui.searching"), state(row));
+            var lines = new ArrayList<>(ready.tooltip());
             lines.add(state(row));
             return lines;
         }
         boolean rowSelected(int index) { var row = row(index); return row != null && row.id().equals(selected); }
-        private StellarCloudPatternPreview preview(StellarCloudCatalog.Row row) {
-            return previews.computeIfAbsent(row.id(), ignored -> StellarCloudPatternPreview.of(ItemStack.of(row.original()), getLevel()));
-        }
+
         private @Nullable StellarCloudCatalog.Row selectedRow() {
             return !canRead() || selected == null || library() == null ? null : library().catalog().entry(selected);
         }
         Component selectedName() {
+            rows();
             var row = selectedRow();
-            return row == null ? Component.translatable(PREFIX + "ui.no_selection") : preview(row).title();
+            if (row == null) return Component.translatable(PREFIX + "ui.no_selection");
+            var ready = previews.get(row.id());
+            return ready == null ? Component.translatable(PREFIX + "ui.searching") : ready.title();
         }
         Component rowState(int index) { return state(row(index)); }
         Component selectedState() { return state(selectedRow()); }
         Component message() {
             if (!canRead()) return Component.translatable(PREFIX + "status.denied");
-            return searchPending && status.equals(PREFIX + "status.ready")
-                    ? Component.translatable(PREFIX + "ui.indexing", previews.size(), total()) : Component.translatable(status);
+            if (status.equals(PREFIX + "status.ready")) {
+                if (searchPending) return Component.translatable(PREFIX + "ui.indexing", searchBudget.scanned(), typeRows.size());
+                if (pagePending && !cachedRows.isEmpty()) return Component.translatable(PREFIX + "ui.searching");
+            }
+            return Component.translatable(status);
         }
         Component selectedType() {
             var row = selectedRow();
@@ -505,8 +663,7 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
             return Component.translatable(PREFIX + "ui.selected_type", names);
         }
         private Component state(@Nullable StellarCloudCatalog.Row row) {
-            return row == null ? Component.empty() : Component.translatable(PREFIX + (row.withdrawRequested()
-                    ? "withdraw_requested" : row.leased() ? "leased" : "available"));
+            return row == null ? Component.empty() : Component.translatable(StellarCloudTransferUiState.entry(row));
         }
         private Map<UUID, String> memberCandidates() {
             if (!canRead() || library() == null || !library().owner().equals(player.getUUID())) return Map.of();
@@ -629,6 +786,7 @@ public final class StellarCloudLibraryMachine extends MultiblockControllerMachin
             return new Poll() {
                 @Override public void refreshClassification() { core.refreshClassification(); }
                 @Override public long revision() { return catalog.revision(); }
+                @Override public long leaseRevision() { return catalog.leaseRevision(); }
                 @Override public Iterator<UUID> candidates(Set<String> hostTypes) {
                     Set<String> expanded = new LinkedHashSet<>(hostTypes);
                     for (String type : catalog.types()) {

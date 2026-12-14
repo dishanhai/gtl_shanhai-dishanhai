@@ -25,6 +25,24 @@ class StellarCloudUiRequestsTest {
         assertEquals(1, calls.get());
     }
 
+    @Test void quickTransferDistinguishesInventoryAndSlotFromWaitingAndBlocked() {
+        var requests = new StellarCloudUiRequests();
+        UUID target = new UUID(0, 1);
+        int id = 0;
+        for (String suffix : new String[]{"withdrawn", "withdrawn_inventory"}) {
+            String key = "gt_shanhai.cloud.status." + suffix;
+            var receipt = requests.execute(++id, ActionKind.QUICK_WITHDRAW, target, () -> key);
+            assertEquals(ResultKind.SUCCESS, receipt.kind());
+            assertEquals(key, receipt.messageKey());
+        }
+        assertEquals(ResultKind.WAITING, requests.execute(3, ActionKind.QUICK_WITHDRAW, target,
+                () -> "gt_shanhai.cloud.status.withdraw_queued").kind());
+        assertEquals(ResultKind.REJECTED, requests.execute(4, ActionKind.QUICK_UPLOAD, null,
+                () -> StellarCloudTransferUiState.quickUpload(false, true)).kind());
+        assertEquals(ResultKind.RECOVERY, requests.execute(5, ActionKind.QUICK_UPLOAD, null,
+                () -> StellarCloudTransferUiState.quickUpload(true, true)).kind());
+    }
+
     @Test void failuresAndRecoveryAreReceiptsRatherThanOptimisticSuccess() {
         var requests = new StellarCloudUiRequests();
         assertEquals(ResultKind.REJECTED, requests.execute(1, ActionKind.UPLOAD, null,
