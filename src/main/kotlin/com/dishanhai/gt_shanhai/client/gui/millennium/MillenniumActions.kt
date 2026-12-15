@@ -29,21 +29,37 @@ internal fun millenniumReadback(
 ): String? {
     if (age > 9000) return null
     if (status != "pending" && status != "matched" && status != "mismatch") return status
+    if (requested <= 0 || (enabled == null) == (mode == null)) return null
     if (sample == null || received < requested) return when {
         status != "pending" -> null
         age > 5000 -> "timeout"
         else -> "pending"
     }
+    if (!sample.canControl()) return "unavailable"
     val same = enabled?.let { it == sample.enabled() } ?: (mode == sample.mode())
     return when {
         status == "matched" -> if (same) status else "changed"
         status == "mismatch" -> if (same) null else status
-        !sample.canControl() -> "unavailable"
         same -> if (age > 5000) "timeout" else "matched"
         age > 5000 -> "mismatch"
         else -> "pending"
     }
 }
+
+// A setting and a job can legitimately differ. Only the control that requested a read may show its result.
+internal fun millenniumFeedbackRow(enabled: Boolean?, mode: Int?) = when {
+    enabled != null && mode == null -> "enable"
+    mode != null && enabled == null -> "mode"
+    else -> null
+}
+
+internal fun millenniumFeedbackVisible(page: MillenniumOpsPage, tab: Int, selection: String?, target: String) =
+    when (page) {
+        MillenniumOpsPage.OVERVIEW -> target == "enable"
+        MillenniumOpsPage.CONTROL -> tab == 0 && (target == "enable" || target == "mode") && target == selection
+        MillenniumOpsPage.JOB -> tab == 0 && target == "mode" && selection == target
+        else -> false
+    }
 
 /** A projection of controls already attached to this open GT menu, not a second control channel. */
 internal class MillenniumActions(
@@ -58,6 +74,7 @@ internal class MillenniumActions(
     private var sampleAt = 0L
     private var last: MillenniumTelemetry.Snapshot? = null
     private var subscription = 0
+    private var openingFence = 0
     private var fence = 0
     private var requestAt = 0L
     var snapshot: MillenniumTelemetry.Snapshot? = null
@@ -74,12 +91,28 @@ internal class MillenniumActions(
 
     fun update(active: Boolean, detailed: Boolean) {
         val now = Util.getMillis()
+        val client = Minecraft.getInstance()
+        val player = client.player
+        val attached = player != null && player.containerMenu === host.menu && host.modularUI.holder === machine &&
+            host.modularUI.entityPlayer === player && !machine.isInValid && machine.level === client.level
+        if (!attached) {
+            open = false
+            last = null
+            snapshot = null
+            stale = true
+            feedback = null
+            targetEnabled = null
+            targetMode = null
+            return
+        }
         if (open != active || active && details != detailed) {
-            if (!open) sampleAt = now
+            subscription = feed?.subscribe(active, detailed) ?: 0
+            if (!open) {
+                sampleAt = now
+                openingFence = subscription
+            }
             open = active
             details = detailed
-            if (Minecraft.getInstance().player?.containerMenu === host.menu)
-                subscription = feed?.subscribe(active, detailed) ?: 0
         }
         if (!active) {
             last = null
@@ -87,16 +120,17 @@ internal class MillenniumActions(
             stale = false
             return
         }
-        val data = feed?.received()
+        val received = feed?.receivedFence() ?: 0
+        val data = if (received < openingFence) null else feed?.received()
         if (data !== last) {
             last = data
             if (data != null) sampleAt = now
         }
         stale = now - sampleAt > 3000 || feed == null ||
-            data == null && subscription > 0 && feed.receivedFence() == subscription
+            data == null && subscription > 0 && received == subscription
         snapshot = if (stale) null else data
         feedback?.let { status ->
-            feedback = millenniumReadback(status, now - requestAt, snapshot, feed?.receivedFence() ?: 0,
+            feedback = millenniumReadback(status, now - requestAt, snapshot, received,
                 fence, targetEnabled, targetMode)
             if (feedback == null) {
                 targetEnabled = null
@@ -113,7 +147,12 @@ internal class MillenniumActions(
         val client = Minecraft.getInstance()
         val player = client.player ?: return null
         val level = client.level ?: return null
-        if (!open || pending || snapshot?.canControl() != true || Util.getMillis() - sampleAt > 3000 ||
+        // A packet may revoke a displayed setting between paint and mouse/key release.
+        val displayed = snapshot ?: return null
+        val live = feed?.received() ?: return null
+        if (!open || pending || !displayed.canControl() || !live.canControl() ||
+            displayed.enabled() != live.enabled() || displayed.mode() != live.mode() ||
+            Util.getMillis() - sampleAt > 3000 ||
             client.screen !== host || player.containerMenu !== host.menu || host.modularUI.holder !== machine ||
             host.modularUI.entityPlayer !== player || !host.menu.carried.isEmpty || host.draggingElement != null ||
             host.quickCrafting || host.quickCraftSlots.isNotEmpty() || host.lastFocus != null ||
@@ -135,24 +174,23 @@ internal class MillenniumActions(
 
     val hasSwitch get() = main()?.let { power(it) }?.let { it.isActive && it.isVisible } == true
     val hasModes get() = main()?.sideTabsWidget?.subTabs?.singleOrNull { it is MachineModeFancyConfigurator } != null
-    val hasDirections get() = snapshot?.canControl() == true && !pending &&
-        main()?.sideTabsWidget?.subTabs?.singleOrNull { it is CombinedDirectionalFancyConfigurator } != null
+    val hasDirections get() = main()?.sideTabsWidget?.subTabs?.singleOrNull { it is CombinedDirectionalFancyConfigurator } != null
 
     private fun Widget.activate() = isActive && isVisible &&
         mouseClicked(position.x + sizeWidth * .5, position.y + sizeHeight * .5, 0)
 
-    private fun unavailable(): Boolean {
+    private fun unavailable(enabled: Boolean? = null, mode: Int? = null): Boolean {
         if (!pending) {
             requestAt = Util.getMillis()
-            targetEnabled = null
-            targetMode = null
+            targetEnabled = enabled
+            targetMode = mode
             feedback = "unavailable"
         }
         return false
     }
 
     private fun submitted(enabled: Boolean? = null, mode: Int? = null): Boolean {
-        fence = feed?.subscribe(true, details) ?: return unavailable()
+        fence = feed?.subscribe(true, details) ?: return unavailable(enabled, mode)
         subscription = fence
         requestAt = Util.getMillis()
         targetEnabled = enabled
@@ -162,10 +200,10 @@ internal class MillenniumActions(
     }
 
     fun setEnabled(value: Boolean): Boolean {
-        val panel = controls() ?: return unavailable()
-        val actual = snapshot?.enabled() ?: return unavailable()
+        val panel = controls() ?: return unavailable(enabled = value)
+        val actual = snapshot?.enabled() ?: return unavailable(enabled = value)
         if (actual == value || actual != machine.isWorkingEnabled || power(panel, actual)?.activate() != true)
-            return unavailable()
+            return unavailable(enabled = value)
         return submitted(enabled = value)
     }
 
@@ -182,16 +220,16 @@ internal class MillenniumActions(
     }
 
     fun setMode(value: Int): Boolean {
-        val panel = controls() ?: return unavailable()
+        val panel = controls() ?: return unavailable(mode = value)
         val modes = machine.recipeTypes
-        if (value !in modes.indices || value == snapshot?.mode()) return unavailable()
-        val page = panel.sideTabsWidget.subTabs.singleOrNull { it is MachineModeFancyConfigurator } ?: return unavailable()
-        if (!panel.select(page)) return unavailable()
+        if (value !in modes.indices || value == snapshot?.mode()) return unavailable(mode = value)
+        val page = panel.sideTabsWidget.subTabs.singleOrNull { it is MachineModeFancyConfigurator } ?: return unavailable(mode = value)
+        if (!panel.select(page)) return unavailable(mode = value)
         val group = panel.pageContainer.widgets.singleOrNull() as? WidgetGroup
         val buttons = group?.widgets?.filterIsInstance<ButtonWidget>()
         val dispatched = buttons != null && buttons.size == modes.size && buttons[value].activate()
         panel.select(machine)
-        return if (dispatched) submitted(mode = value) else unavailable()
+        return if (dispatched) submitted(mode = value) else unavailable(mode = value)
     }
 
     fun openDirections(): Boolean {
@@ -203,8 +241,10 @@ internal class MillenniumActions(
 
     fun openPort(pos: BlockPos): Boolean {
         val panel = controls() ?: return unavailable()
-        val state = snapshot ?: return unavailable()
+        val state = feed?.received() ?: return unavailable()
         val port = state.ports().singleOrNull { it.pos() == pos && it.accessible() } ?: return unavailable()
+        if (snapshot?.ports()?.any { it.pos() == pos && it.id() == port.id() && it.accessible() } != true)
+            return unavailable()
         val level = machine.level ?: return unavailable()
         if (!level.hasChunkAt(pos)) return unavailable()
         val actual = MetaMachine.getMachine(level, pos) ?: return unavailable()

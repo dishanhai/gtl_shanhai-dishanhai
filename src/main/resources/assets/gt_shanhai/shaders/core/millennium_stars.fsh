@@ -11,6 +11,10 @@ uniform float Phase, StarRadius;
 uniform float ShelterPulse;
 // x: world / terminal / working terminal. y: real picked layer + 1, or zero.
 uniform vec2 Observation;
+uniform vec4 Contact; // rotor-locked unit direction and pulse age
+uniform float Glint;
+// Overview, job, resources, I/O; then structure, diagnostics, control, observation.
+uniform vec4 PageLightA, PageLightB, PageTimeA, PageTimeB;
 // Fog start, end, shape (0 sphere / 1 cylinder), fade to the shader pack's own sky.
 uniform vec4 Fade;
 uniform vec4 Mist;
@@ -828,6 +832,71 @@ vec4 shelterField() {
     return vec4(c,.23+.12*WorldSun.w+.37*rim+.17*pulse);
 }
 
+// One finite sweep along actual material coordinates, followed by a stationary trim.
+float inspectWave(float time, float coordinate, float width) {
+    float rise = smoothstep(.0,.15,time);
+    float fade = 1.-smoothstep(.72,1.,time);
+    float d = coordinate - mix(-.16,1.16,time*time*(3.-2.*time));
+    return rise * fade * (.82 * strip(d,width,.034) + .30 * strip(d+.133,.42*width,.03));
+}
+
+float routeWake(float phase) {
+    return smoothstep(.0,.083,phase) * (1.-smoothstep(.16,.40,phase));
+}
+
+vec3 routeLight() {
+    if (layer > 5) return vec3(0.);
+    bool plates = layer < 4;
+    bool cage = layer == 4;
+    float nearCore = float(5-layer)/5.;
+    vec3 axis = normalize(local);
+    float latitude = .5 + .5*axis.y;
+    float shade = .48 + .52*smoothstep(-.45,.86,axis.y);
+    bool seam = material == 2 || material == 7;
+    float etch = seam ? .72 : smoothstep(.69,.95,edge);
+    vec3 light = vec3(0.);
+    if (PageLightA.x > 0. && (seam || cage)) {
+        float scan = inspectWave(PageTimeA.x, .24 + .56*nearCore + .14*latitude,.19);
+        float wake = .51*routeWake(PageTimeA.x);
+        light += vec3(.67,.76,1.) * PageLightA.x * (scan+wake) * (.55+.45*etch) * shade;
+    }
+    if (PageLightA.y > 0. && layer >= 3) {
+        // The work view frames the inner reflector, suspension cage and stellar core.
+        float scan = inspectWave(PageTimeA.y, .29*latitude + .67*nearCore,.18);
+        float band = cage ? .68 + .32*strip(uv.y-.32,.20,.09)
+                   : plates ? etch * .48 + .28 : .60 + .40*(1.-abs(axis.y));
+        light += vec3(.69,.56,1.) * PageLightA.y * band * ((cage ? .24 : .16) + .78*scan);
+    }
+    if (PageLightA.z > 0. && plates && (material == 1 || material == 8 || seam)) {
+        // The polished inner faces answer in a radial sequence, not as a power meter.
+        float scan = inspectWave(PageTimeA.z, .75 - .63*nearCore + .22*latitude,.18);
+        float channel = seam ? .78 : .31 + .69*strip(edge-.79,.12,.045);
+        light += vec3(.57,.75,1.) * PageLightA.z * channel * (.16 + .91*scan);
+    }
+    if (PageLightB.x > 0. && plates) {
+        // Outer, middle, inner, veil: etch the real plate joints in four readable steps.
+        float scan = inspectWave(PageTimeB.x, .16 + .21*float(layer) + .12*latitude,.19);
+        vec3 alloy = mix(vec3(.78,.88,1.),vec3(.73,.61,1.),float(layer)/3.);
+        float line = seam ? .52+.48*strip(uv.y-.63,.24,.045) : etch * .83;
+        light += alloy * PageLightB.x * line * (.16 + .77*scan);
+    }
+    if (PageLightB.y > 0. && (plates || cage)) {
+        // Cool inspection light on the actual struts and transverse part seams. Not an alert.
+        float f = 1.-latitude;
+        float scan = inspectWave(PageTimeB.y, .12 + .76*f + .07*nearCore,.15);
+        float traced = cage ? .62 + .38*strip(uv.y-.67,.14,.06) : (.29+.71*etch)*.60;
+        light += vec3(.79,.79,1.) * PageLightB.y * traced * ((cage ? .33 : .06) + .89*scan);
+    }
+    if (PageLightB.w > 0.) {
+        float scan = inspectWave(PageTimeB.w, .18 + .65*(1.-nearCore) + .13*latitude,.24);
+        float wake = routeWake(PageTimeB.w);
+        light += vec3(.73,.83,1.) * PageLightB.w *
+            (scan*(plates ? .16+.57*etch : .70) + wake*(layer < 3 ? .23*etch : .44));
+    }
+    // Compress overlapping sweeps from fast reversals rather than bleaching the alloy.
+    return light / (1. + .37*max(light.r,max(light.g,light.b)));
+}
+
 void main() {
     vec3 relative = transpose(mat3(ModelViewMat)) * view;
     float distanceToEye = Fade.z > .5 ? max(length(relative.xz), abs(relative.y)) : length(view);
@@ -857,6 +926,14 @@ void main() {
             color += inlay * (Observation.x > 1.5 ? vec3(-.39,.78,.94) : vec3(-.76,.02,.04));
         }
     }
+    if (Observation.x > .5 && dot(PageLightA + PageLightB,vec4(1.)) > 0. && !inWorld()) color += routeLight();
+    if (Observation.x > .5 && Glint > 0. && layer < 5) {
+        // A grazing, camera-relative rim catches the plates while turning, not the sky or star.
+        float grazing = 1. - abs(dot(n, normalize(-view)));
+        float bevel = material == 2 || material == 4 ? .68 : .48 * smoothstep(.84,1.,edge);
+        float sheen = .22 + .78 * smoothstep(-.2,.84,dot(n,vec3(-.45,.75,.48)));
+        color += vec3(.31,.33,.52) * Glint * sheen * (bevel + .64*grazing*grazing);
+    }
     if (Fade.w > .5) {
         if (fog >= 1.) discard;
         fragColor = vec4(color, 1. - fog);
@@ -869,5 +946,17 @@ void main() {
                      : material == 7 ? .25 + .62 * strip(uv.y - .24,.15,.12)
                      : material == 2 ? .13 : .46 * smoothstep(.938,1.,edge);
         fragColor.rgb = mix(fragColor.rgb, vec3(.86,.93,1.), accent);
+    }
+    if (Observation.y == float(layer + 1) && Contact.w < 1.) {
+        // Chord distance on the actual hit component. Two silver/lilac waves follow its spin,
+        // disappear at its cut-outs and stay hidden behind closer armour.
+        float d = length(normalize(local) - Contact.xyz);
+        float front = d - 2.22 * Contact.w;
+        float aa = clamp(fwidth(d),.014,.093);
+        float crest = strip(front, .066, aa);
+        float echo = strip(front + .255, .022, aa);
+        float wake = 1. - smoothstep(.04,.33,abs(front + .065));
+        float energy = (1. - smoothstep(.50,1.,Contact.w)) * (.73 * crest + .32 * echo + .24 * wake);
+        fragColor.rgb = mix(fragColor.rgb, mix(vec3(.66,.56,1.),vec3(.94,.97,1.),crest), energy);
     }
 }

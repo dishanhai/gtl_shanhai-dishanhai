@@ -1,11 +1,13 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumGlass;
 import com.dishanhai.gt_shanhai.client.time.ShanhaiClientClock;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumRing;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld;
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -57,6 +59,7 @@ public final class MillenniumRenderer {
         MillenniumInterference.register(event);
         MillenniumRingRenderer.register(event);
         MillenniumSky.register(event);
+        MillenniumGlass.register(event);
         shader = null;
         try {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
@@ -135,20 +138,56 @@ public final class MillenniumRenderer {
         return buffer;
     }
 
-    /** Only a private observation draw may light a picked shell or show recipe activity. */
-    static void draw(StarLifterRenderer.WorldView view, List<MillenniumWorld.Installation> sites,
-                     boolean working, int pickedLayer) {
-        if (shader == null) {
-            draw(view, sites, new Vector4f());
-            return;
-        }
-        var observation = shader.safeGetUniform("Observation");
+    /** The terminal owns this colour/depth target and has already drawn its sky, never the GUI. */
+    static void drawObservation(StarLifterRenderer.WorldView view, MillenniumWorld.Installation site,
+                                RenderTarget preview, double tick, boolean reduced, boolean detail, boolean working,
+                                int pickedLayer, Vector3f contact, float wave, float glint,
+                                float[] weight, float[] phase) {
+        var offset = site.center().subtract(view.eye());
+        var heading = new Matrix4f().rotationY((float) Math.toRadians(site.heading()));
+        var pose = view.pose();
+        pose.pushPose();
         try {
-            observation.set(working ? 2f : 1f, pickedLayer + 1f);
-            draw(view, sites, new Vector4f());
+            pose.translate(offset.x, offset.y, offset.z);
+            if (shader != null) {
+                shader.safeGetUniform("Observation").set(working ? 2f : 1f, pickedLayer + 1f);
+                shader.safeGetUniform("Contact").set(contact.x, contact.y, contact.z, wave);
+                shader.safeGetUniform("Glint").set(glint);
+                route(shader, weight, phase);
+            }
+            drawModel(view, heading, tick, reduced, new Vector4f(), detail, offset.length(),
+                    SurfacePass.SOLID, 0, preview, weight, phase);
         } finally {
-            observation.set(0f, 0f);
+            if (shader != null) {
+                shader.safeGetUniform("Observation").set(0f, 0f);
+                shader.safeGetUniform("Contact").set(0f, 0f, 0f, 1f);
+                shader.safeGetUniform("Glint").set(0f);
+                route(shader, null, null);
+            }
+            pose.popPose();
         }
+    }
+
+    // Uniform lanes are ordered exactly like MillenniumOpsPage. The world and the loading view
+    // never supply a route. The two programs consume the same envelope without another draw pass.
+    static void route(ShaderInstance program, float[] weight, float[] phase) {
+        routeVector(program, "PageLightA", weight, 0, 0f);
+        routeVector(program, "PageLightB", weight, 4, 0f);
+        routeVector(program, "PageTimeA", phase, 0, 1f);
+        routeVector(program, "PageTimeB", phase, 4, 1f);
+    }
+
+    private static void routeVector(ShaderInstance program, String name, float[] values, int start, float fallback) {
+        var u = program.getUniform(name);
+        if (u == null) return;
+        if (values == null) u.set(fallback, fallback, fallback, fallback);
+        else u.set(values[start], values[start + 1], values[start + 2], values[start + 3]);
+    }
+
+    // The camera interpolates the previous and current contact poses. A paused world holds the latter.
+    static double geometryTick(StarLifterRenderer.WorldView view, MillenniumWorld.Installation site) {
+        double now = ShanhaiClientClock.frozen() ? Minecraft.getInstance().level.getGameTime() : view.gameTick() - 1.;
+        return Math.max(0., now - site.startTick());
     }
 
     static void draw(StarLifterRenderer.WorldView view, List<MillenniumWorld.Installation> sites) {
@@ -189,9 +228,7 @@ public final class MillenniumRenderer {
                     eligible = false;
                     bloom = MillenniumBloom.begin(target);
                 }
-                // The camera interpolates the previous and current contact poses. A paused world holds the latter.
-                double now = ShanhaiClientClock.frozen() ? Minecraft.getInstance().level.getGameTime() : view.gameTick() - 1.;
-                double tick = Math.max(0., now - site.startTick());
+                double tick = geometryTick(view, site);
                 boolean reduced = UiPreferences.configured().reducedMotion();
                 var pose = view.pose();
                 pose.pushPose();
@@ -226,6 +263,12 @@ public final class MillenniumRenderer {
     // Model-only entry point. A miniature never traverses installations or renders another display.
     static void drawModel(StarLifterRenderer.WorldView view, Matrix4f transform, double tick, boolean reduced,
                           Vector4f worldSun, boolean detail, double distance, SurfacePass pass, int texture) {
+        drawModel(view, transform, tick, reduced, worldSun, detail, distance, pass, texture, null, null, null);
+    }
+
+    private static void drawModel(StarLifterRenderer.WorldView view, Matrix4f transform, double tick, boolean reduced,
+                                  Vector4f worldSun, boolean detail, double distance, SurfacePass pass, int texture,
+                                  RenderTarget preview, float[] weight, float[] phase) {
         if (pass == SurfacePass.FOG) {
             MillenniumRingRenderer.draw(view, transform, tick, reduced, SurfacePass.DEPTH, worldSun, detail);
         }
@@ -243,7 +286,8 @@ public final class MillenniumRenderer {
         shader.safeGetUniform("Cage").set(rotation.set(transform).rotate(MillenniumGeometry.cageOrientation(tick)));
         double orbitalTick = reduced ? 0. : tick;
         boolean world = worldSun.lengthSquared() > .5f;
-        boolean shelter = world && hasShelter();
+        boolean extended = world || preview != null;
+        boolean shelter = extended && hasShelter();
         shader.safeGetUniform("Swarm").set(MillenniumSwarm.orbit(rotation.set(transform), orbitalTick));
         if (hasEscorts()) {
             shader.safeGetUniform("SwarmA").set(MillenniumSwarm.escort(rotation.set(transform), orbitalTick, 1));
@@ -260,16 +304,17 @@ public final class MillenniumRenderer {
         shader.safeGetUniform("Fade").set(view.fogStart(), view.fogEnd(), (float) view.fogShape(),
                 pass.solid() ? 0f : 1f);
         shader.safeGetUniform("Mist").set(view.fogColor());
-        boolean flux = !reduced && world && shader.getUniform("StationAxis") != null;
+        boolean flux = !reduced && extended && shader.getUniform("StationAxis") != null;
         var light = distance > MillenniumGeometry.CORE_RADIUS ? haloBuffer(flux, shelter) : null;
         // With no private colour target, all batches must agree on the nearest surface
         // before any of them fades into the shader pack's sky.
         if (pass == SurfacePass.FOG) drawSite(view, null, SurfacePass.DEPTH, texture);
-        MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, worldSun, detail);
+        MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, worldSun, detail, preview != null, weight, phase);
         drawSite(view, light, pass, texture);
         if (shelter && light != null && !reduced && !UiPreferences.configured().highContrast()) {
-            MillenniumInterference.submit(Minecraft.getInstance().getMainRenderTarget(), view.pose().last().pose(),
-                    view.projection(), rotation, orbitalTick, pass == SurfacePass.BLOOM || pass == SurfacePass.RADIANCE);
+            var lensTarget = preview == null ? Minecraft.getInstance().getMainRenderTarget() : preview;
+            MillenniumInterference.submit(lensTarget, view.pose().last().pose(), view.projection(), rotation,
+                    orbitalTick, pass == SurfacePass.BLOOM || pass == SurfacePass.RADIANCE);
         }
     }
 

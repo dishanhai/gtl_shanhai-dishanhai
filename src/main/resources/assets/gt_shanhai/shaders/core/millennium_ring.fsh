@@ -11,6 +11,7 @@ uniform float Sweep;
 uniform float FixturePulse;
 uniform vec3 TrackAxis;
 uniform mat4 ModelViewMat;
+uniform vec4 PageLightA, PageLightB, PageTimeA, PageTimeB;
 in vec2 uv;
 in vec3 eye;
 in float edge;
@@ -269,11 +270,57 @@ vec3 plate() {
     return panel;
 }
 
+float routeWave(float t, float point, float width) {
+    float d = point - mix(-.16,1.16,t*t*(3.-2.*t));
+    return smoothstep(.02,.17,t) * (1.-smoothstep(.76,1.,t))
+        * (stripe(d,width) + .28*stripe(d+.16,width*.37));
+}
+
+vec3 routeContact(vec3 base) {
+    vec3 radial = eye - ModelViewMat[3].xyz;
+    float az = abs(atan(dot(radial,cross(ModelViewMat[1].xyz,TrackAxis)),dot(radial,TrackAxis)));
+    float arc = 1. - clamp(az / 3.14159265,0.,1.);
+    bool fixedPart = part == 3 || part == 4;
+    bool top = face < 2;
+    float mid = uv.y - .5;
+    float channel = stripe(mid,.24);
+    vec3 light = vec3(0.);
+    float glaze = 0.;
+    if (PageLightA.x > 0. && part == 1) {
+        float wave = routeWave(PageTimeA.x, .23+.74*arc,.19);
+        float wake = smoothstep(.0,.083,PageTimeA.x) * (1.-smoothstep(.16,.40,PageTimeA.x));
+        light += vec3(.69,.77,1.) * (wave+.56*wake) * PageLightA.x * (.35+.65*channel);
+    }
+    if (PageLightA.z > 0. && (part == 1 || part == 2)) {
+        float wave = routeWave(PageTimeA.z, .34+.55*(1.-arc),.22);
+        light += vec3(.61,.74,1.) * PageLightA.z * (.09+.76*wave) * (.68+.32*channel);
+    }
+    if (PageLightA.w > 0.) {
+        // The swept trace closes towards the two genuine sockets, then remains on the contact pads.
+        float wave = routeWave(PageTimeA.w, fixedPart ? .82+.16*uv.y : .75*arc,.21);
+        float mask = fixedPart ? .63+.37*channel : (.36+.64*stripe(mid,.12)) *
+            (1.-smoothstep(.48,1.40,az));
+        light += vec3(.72,.61,1.) * PageLightA.w * mask * ((fixedPart ? .38 : .05)+.80*wave);
+        if (fixedPart) glaze += PageLightA.w * (part == 3 ? .30 : .15);
+    }
+    if (PageLightB.z > 0. && fixedPart) {
+        // A short two-stage recognition sweep across the actual housing and its adjoining arms.
+        float y = part == 4 ? .08+.47*uv.y : .52+.45*uv.y;
+        float wave = routeWave(PageTimeB.z,y,.23);
+        float mask = .60+.40*(top ? stripe(abs(mid)-.19,.082) : channel);
+        light += vec3(.75,.86,1.) * PageLightB.z * mask * ((part == 4 ? .47 : .28)+.77*wave);
+        glaze += PageLightB.z * .38;
+    }
+    return mix(base,base*vec3(.79,.92,1.04),min(1.,glaze)) +
+        light / (1. + .55*max(light.r,max(light.g,light.b)));
+}
+
 void main() {
     vec3 relative = transpose(mat3(ModelViewMat)) * eye;
     float distanceToEye = Fade.z > .5 ? max(length(relative.xz), abs(relative.y)) : length(eye);
     float fog = Fade.y > Fade.x ? smoothstep(Fade.x, Fade.y, distanceToEye) * Mist.a : 0.;
     vec3 color = plate();
+    if (part < 5 && !inWorld() && dot(PageLightA,vec4(1.)) + PageLightB.z > 0.) color = routeContact(color);
     if (Fade.w > .5) {
         if (fog >= 1.) discard;
         fragColor = vec4(color, 1. - fog);

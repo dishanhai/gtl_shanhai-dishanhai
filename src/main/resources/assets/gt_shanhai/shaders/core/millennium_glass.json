@@ -10,6 +10,7 @@
     {"name":"Viewport","type":"float","count":4,"values":[0,0,1,1]},
     {"name":"Scale","type":"float","count":4,"values":[1,1,1,1]},
     {"name":"Panel","type":"float","count":4,"values":[1,1,0,0]},
+    {"name":"Pointer","type":"float","count":2,"values":[-1,-1]},
     {"name":"Optics","type":"float","count":4,"values":[0,0,0,0]}
   ]
 }

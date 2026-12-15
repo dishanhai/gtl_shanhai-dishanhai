@@ -16,6 +16,7 @@ public final class ShanhaiUiClientConfig {
     private static final ForgeConfigSpec.EnumValue<Density> TOOLTIP_DENSITY;
     private static final ForgeConfigSpec.BooleanValue CLEAR_GLASS, STELLAR_GLASS;
     private static final ForgeConfigSpec.IntValue MILLENNIUM_SKY;
+    private static final ForgeConfigSpec.BooleanValue MILLENNIUM_DENSE, MILLENNIUM_DETAILS;
     private static final ForgeConfigSpec.EnumValue<StarLifterMotion> STAR_LIFTER_MOTION;
     private static final ForgeConfigSpec.IntValue STAR_LIFTER_TOOLTIP_BOOT;
     private static final ForgeConfigSpec.EnumValue<StarLifterEntrance> STAR_LIFTER_ENTRANCE;
@@ -662,6 +663,8 @@ public final class ShanhaiUiClientConfig {
         CLEAR_GLASS = builder.define("clearGlass", false);
         STELLAR_GLASS = builder.define("stellarGlass", true);
         MILLENNIUM_SKY = builder.defineInRange("millenniumSky", 0, 0, 3);
+        MILLENNIUM_DENSE = builder.define("millenniumDense", false);
+        MILLENNIUM_DETAILS = builder.define("millenniumDetails", true);
         builder.push("starLifter");
         builder.push("archive");
         ARCHIVE_QUALITY = builder.defineEnum("quality", ArchiveQuality.AUTO);
@@ -860,6 +863,18 @@ public final class ShanhaiUiClientConfig {
     public static void setClearGlass(boolean clear) { CLEAR_GLASS.set(clear); }
 
     public static int millenniumSky() { return SPEC.isLoaded() ? MILLENNIUM_SKY.get() : 0; }
+    public static boolean millenniumDense() { return SPEC.isLoaded() && MILLENNIUM_DENSE.get(); }
+    public static boolean millenniumDetails() { return !SPEC.isLoaded() || MILLENNIUM_DETAILS.get(); }
+    public static void setMillenniumDense(boolean dense) {
+        if (!SPEC.isLoaded()) return;
+        MILLENNIUM_DENSE.set(dense);
+        SPEC.save();
+    }
+    public static void setMillenniumDetails(boolean show) {
+        if (!SPEC.isLoaded()) return;
+        MILLENNIUM_DETAILS.set(show);
+        SPEC.save();
+    }
     public static int nextMillenniumSky() {
         // Keep the existing OFF value (2) while presenting it last in the cycle.
         return switch (millenniumSky()) {

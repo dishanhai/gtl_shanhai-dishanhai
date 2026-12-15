@@ -10,6 +10,7 @@ import org.joml.Vector3f
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 class MillenniumRasterTest {
     @Test
@@ -59,6 +60,58 @@ class MillenniumRasterTest {
                 assertEquals(-1, Optics.part(inverse, localX, localY, model.width, model.height, 1f))
             }
         }
+    }
+
+    @Test
+    fun extendingTheFrustumPreservesEveryPositionDepthAndPickAtAllQualityLevels() {
+        val sizes = listOf(320 to 240, 480 to 270, 640 to 480, 720 to 450, 320 to 540, 1280 to 720)
+        var beyondContent = false
+        val full = Matrix4f()
+        for ((gw, gh) in sizes) for (quality in 0..2) {
+            val area = MillenniumLayout(gw, gh).content
+            val cap = Optics.maxEdge(gw, gh, quality)
+            val density = TerminalViewport.rasterDensity(gw, gh, gw, gh, 2 * gw + 1, 2 * gh + 1, cap)
+            val w = (gw * density).roundToInt()
+            val h = (gh * density).roundToInt()
+            assertTrue(maxOf(w, h) <= cap)
+            assertTrue(Optics.maxEdge(gw, gh, 0) < Optics.maxEdge(gw, gh, 1))
+            assertTrue(Optics.maxEdge(gw, gh, 1) < Optics.maxEdge(gw, gh, 2))
+            val model = Optics.viewport(area, gw, gh, w, h)
+            for (zoom in listOf(.75f, 1f, 2.48832f, 4f)) {
+                val local = Optics.project(Matrix4f(), model.width.toFloat() / model.height, zoom)
+                Optics.fullFrame(full, model, w, h, zoom)
+                val localInverse = Matrix4f(local).translate(0f, 0f, -Optics.DISTANCE).invert()
+                val inverse = Matrix4f(full).translate(0f, 0f, -Optics.DISTANCE).invert()
+                for (layer in Geometry.LAYERS) for (panel in layer.panels) {
+                    val v = panel.center().sub(0f, 0f, Optics.DISTANCE)
+                    val a = local.transformProject(Vector3f(v))
+                    val b = full.transformProject(v)
+                    val x = (1f + b.x) * .5f * w
+                    val y = (1f + b.y) * .5f * h
+                    assertEquals(model.x + (1f + a.x) * .5f * model.width, x, .001f)
+                    assertEquals(model.y + (1f + a.y) * .5f * model.height, y, .001f)
+                    assertEquals(a.z, b.z, .000001f)
+                    if (x in 0f..<w.toFloat() && y in 0f..<h.toFloat() &&
+                        !model.contains(x.toDouble(), y.toDouble())) beyondContent = true
+                }
+                // Inverse projection uses the actual full target texel, not one cropped to content.
+                val cx = model.width / 2
+                val cy = model.height / 2
+                val dx = ((2 * cx + 1f) / model.width - 1f) / local.m00()
+                val dy = ((2 * cy + 1f) / model.height - 1f) / local.m11()
+                val slope = dx * dx + dy * dy
+                val rr = Geometry.CORE_RADIUS * Geometry.CORE_RADIUS
+                val d = Optics.DISTANCE
+                val distance = (d - sqrt(rr - slope * (d * d - rr))) / (1f + slope)
+                val z = full.transformProject(Vector3f(dx * distance, dy * distance, -distance)).z
+                val depth = ((z * .5f + .5f) * 16_777_215).roundToInt() / 16_777_215f
+                val expected = Optics.part(localInverse, cx, cy, model.width, model.height, depth)
+                assertEquals(5, expected)
+                assertEquals(expected, Optics.part(inverse, model.x + cx, model.y + cy, w, h, depth))
+                assertEquals(-1, Optics.part(inverse, model.x + cx, model.y + cy, w, h, 1f))
+            }
+        }
+        assertTrue(beyondContent)
     }
 
     @Test

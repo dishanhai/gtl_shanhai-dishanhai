@@ -8,6 +8,7 @@ uniform mat4 ModelViewMat, ProjMat;
 uniform mat4 Outer, Middle, Inner, Veil, Cage, Swarm, SwarmA, SwarmB;
 uniform mat4 ShelterOrbit;
 uniform vec4 WorldSun;
+uniform vec2 Observation;
 uniform float StarRadius;
 
 out vec2 uv;
@@ -164,7 +165,7 @@ void main() {
     edge = Color.a;
     uv = UV0;
     if (layer == 9) {
-        if (dot(WorldSun.xyz,WorldSun.xyz) <= .5) {
+        if (dot(WorldSun.xyz,WorldSun.xyz) <= .5 && Observation.x <= .5) {
             gl_Position = vec4(2.,2.,2.,1.);
             return;
         }
@@ -179,8 +180,8 @@ void main() {
     else if (layer == 3) p = Veil * p;
     else if (layer == 4) p = Cage * p;
     else if (layer == 8) {
-        // Exclude the swarm from the private terminal and loading views sharing this program.
-        if (dot(WorldSun.xyz,WorldSun.xyz) <= .5) {
+        // The loading view keeps its original model; the terminal uses the live geometry.
+        if (dot(WorldSun.xyz,WorldSun.xyz) <= .5 && Observation.x <= .5) {
             gl_Position = vec4(2.,2.,2.,1.);
             return;
         }

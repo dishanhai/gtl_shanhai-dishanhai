@@ -56,6 +56,11 @@ final class MillenniumRingRenderer {
 
     static void draw(StarLifterRenderer.WorldView view, Matrix4f heading, double tick, boolean reduced,
                      SurfacePass pass, Vector4f worldSun, boolean detail) {
+        draw(view, heading, tick, reduced, pass, worldSun, detail, false, null, null);
+    }
+
+    static void draw(StarLifterRenderer.WorldView view, Matrix4f heading, double tick, boolean reduced,
+                     SurfacePass pass, Vector4f worldSun, boolean detail, boolean preview, float[] weight, float[] phase) {
         if (shader == null && pass == SurfacePass.DEPTH) return;
         SURFACE.setupRenderState();
         int sampler = -1;
@@ -69,6 +74,7 @@ final class MillenniumRingRenderer {
                 sampler = StarLifterMaterialRender.bindWorldAtlas(atlas);
                 shader.setSampler("Sampler0", atlas);
                 shader.safeGetUniform("WorldSun").set(worldSun.x, worldSun.y, worldSun.z, worldSun.w);
+                if (weight != null) MillenniumRenderer.route(shader, weight, phase);
                 // Reference the stationary controller, independent of the rotor's periodic re-indexing.
                 shader.safeGetUniform("TrackAxis").set(base.m00(), base.m01(), base.m02());
                 var outer = MillenniumGeometry.LAYERS.getFirst();
@@ -81,7 +87,7 @@ final class MillenniumRingRenderer {
                 shader.PROJECTION_MATRIX.set(view.projection());
             }
             // Older packs can override either shader stage. Never send their shaders unposed local models.
-            boolean fixtures = shader != null && worldSun.lengthSquared() > .5f
+            boolean fixtures = shader != null && (preview || worldSun.lengthSquared() > .5f)
                     && shader.getUniform("FixtureMotion") != null && shader.getUniform("FixturePulse") != null;
             if (fixtures) {
                 shader.safeGetUniform("FixtureMotion").set(MillenniumFixtures.phase(tick, reduced), reduced ? -1f : 1f);
@@ -95,7 +101,10 @@ final class MillenniumRingRenderer {
             }
             drawBatch(rotor, spin, view.projection(), pass);
         } finally {
-            if (shader != null) shader.clear();
+            if (shader != null) {
+                if (weight != null) MillenniumRenderer.route(shader, null, null);
+                shader.clear();
+            }
             if (sampler >= 0) GL33.glBindSampler(0, sampler);
             VertexBuffer.unbind();
             SURFACE.clearRenderState();

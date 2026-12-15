@@ -231,14 +231,22 @@ public final class TerminalTypography {
 
     /** Match body row fitting to the very same face and scale used below. */
     public List<FormattedCharSequence> wrap(Font font, Component source, int width) {
+        return wrap(font, source, width, 10);
+    }
+
+    public List<FormattedCharSequence> wrap(Font font, Component source, int width, int em) {
         bind(font);
-        var key = new WrapKey(source, Math.max(1,sourceWidth(width, 10, Role.BODY)));
+        var key = new WrapKey(source, Math.max(1,sourceWidth(width, em, Role.BODY)));
         return wrapped.computeIfAbsent(key, k -> font.split(selectedFace(k.source, Role.BODY), k.available));
     }
 
     public void row(GuiGraphics g, Font font, FormattedCharSequence row, int x, int y, int color) {
+        row(g, font, row, x, y, color, 10);
+    }
+
+    public void row(GuiGraphics g, Font font, FormattedCharSequence row, int x, int y, int color, int em) {
         bind(font);
-        float scale = 10f / regularEm;
+        float scale = em / regularEm;
         var pose = g.pose(); pose.pushPose();
         boolean trace = platformFace && ChaosModernUiFace.beginDraw();
         try {
