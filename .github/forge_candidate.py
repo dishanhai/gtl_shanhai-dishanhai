@@ -18,7 +18,8 @@ SIDES = ("client", "dedicated-server")
 EVIDENCE = {f"acceptance/{side}.{extension}" for side in SIDES for extension in ("json", "log")}
 SEMVER = r"[0-9]+\.[0-9]+\.[0-9]+"
 REQUIRED = {
-    "gtsh": rf"gt_shanhai-{SEMVER}(?:\.(?:Alpha|Beta|RC)\.[0-9]+)?\.jar",
+    "gtsh": r"gt_shanhai-[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:\.(?:Alpha|Beta|RC)\.[0-9]+)?\.jar",
+    "kotlinforforge": rf"kotlinforforge-{SEMVER}-all\.jar",
     "shbui": rf"sh_better_ui-forge-1\.20\.1-{SEMVER}\.jar",
     "shclib": rf"sh-common-lib-forge-1\.20\.1-{SEMVER}\.jar",
     "shanhai_dev": r"shanhai_dev\.jar",
@@ -96,7 +97,7 @@ def prepare(stage, build_manifest, pack_base):
     main_jar = Path(roles["gtsh"]).name
     if build.get("jar") != main_jar or build.get("sha256") != files[roles["gtsh"]]:
         raise ValueError("GTSH JAR does not match the regression-passed build")
-    for role in ("gtsh", "shbui", "shclib"):
+    for role in ("gtsh", "shbui", "shclib", "kotlinforforge"):
         name = roles[role]
         if hashes.get(Path(name).name) != files[name]:
             raise ValueError(f"{role} JAR SHA-256 differs from the build manifest")

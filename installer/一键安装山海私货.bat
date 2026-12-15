@@ -118,6 +118,11 @@ function Get-ArchiveMods($archive, [string]$file, [int]$depth = 0) {
                 $nested = [IO.Compression.ZipArchive]::new($memory, [IO.Compression.ZipArchiveMode]::Read, $true)
                 try {
                     foreach ($mod in @(Get-ArchiveMods $nested "$file -> $($jar.path)" ($depth + 1))) {
+                        # 独立 KFF 的模组声明由内部 kffmod 提供。其他模组附带的 KFF 仍属于内嵌依赖。
+                        if ($depth -eq 0 -and $mod.Id -eq 'kotlinforforge' -and
+                            $manifest -match '(?m)^Automatic-Module-Name: thedarkcolour\.kotlinforforge\r?$') {
+                            $mod.Embedded = $false
+                        }
                         if ($mod.Id -eq $jar.identifier.artifact -or $mod.Version -eq $jar.version.artifactVersion) {
                             $mod.BundleRanges += [string]$jar.version.range
                         }
@@ -272,7 +277,7 @@ function Assert-InstallationSources([string[]]$folders) {
     if ($missing.Count) { throw "缺少安装来源目录：`n$($missing -join "`n")" }
 }
 function Get-InstallationCheck([string[]]$ExcludedFiles = @(), [string[]]$ExcludedIncoming = @()) {
-    $strictVersionIds = @('gtlcore', 'gtladditions', 'jei')
+    $strictVersionIds = @('gtlcore', 'gtladditions', 'jei', 'kotlinforforge')
     $incoming = @{}
     $incomingFiles = @{}
     foreach ($folder in Get-InstallModFolders) {

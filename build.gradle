@@ -150,6 +150,7 @@ repositories {
     flatDir { dirs 'libs' }
 }
 
+def kotlinForForgeJar = file('libs/kotlinforforge-4.12.0-all.jar')
 dependencies {
     ['commonmark', 'commonmark-ext-gfm-tables', 'commonmark-ext-gfm-strikethrough',
      'commonmark-ext-task-list-items', 'commonmark-ext-footnotes'].each {
@@ -168,11 +169,8 @@ dependencies {
     if (shCommonLib) implementation fg.deobf("${shCommonLibGroup}:${shCommonLibName}:${shCommonLib.version}")
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
-    // 核心 Kotlin：只认这颗 jar（stdlib 2.2.21）。不要再依赖插件自带的 kotlin-stdlib。
-    // 类不能解进 mod 根目录，否则和 thedarkcolour.kotlinforforge 抢 kotlin.* 导出。
-    // 运行时整包放进 META-INF/jarjar，让 Forge 在 gtladditions 自带的 4.11 和本包 4.12 之间选 4.12。
-    def kotlinForForge = files('libs/kotlinforforge-4.12.0-all.jar')
-    implementation kotlinForForge
+    // 编译、测试与开发运行使用同一份独立前置，发行时由 mods 目录提供。
+    implementation files(kotlinForForgeJar)
 
     implementation fileTree(dir: 'libs', include: '*.jar',
             excludes: ['sh_better_ui-*.jar', 'sh-common-lib-forge-1.20.1-*.jar', 'spark-*.jar', 'jei-*.jar', 'gtlcore-*.jar', 'kotlinforforge-*.jar', 'GTL-Enhancedcore-*.jar', 'gtladditions-*.jar'])
@@ -270,45 +268,29 @@ processResources {
     filesMatching(['pack.mcmeta']) { filteringCharset = 'UTF-8' }
 }
 
-def kotlinForForgeJar = file('libs/kotlinforforge-4.12.0-all.jar')
-def kotlinForForgeMetadata = layout.buildDirectory.file('generated/jarjar/metadata.json')
+def embeddedRuntimes = [configurations.starLifterWasmRuntime, configurations.guideRuntime, configurations.chaosRuntime]
+def jarJarMetadata = layout.buildDirectory.file('generated/jarjar/metadata.json')
 
-tasks.register('writeKotlinForForgeMetadata') {
-    inputs.files(configurations.starLifterWasmRuntime, configurations.guideRuntime, configurations.chaosRuntime)
-    outputs.file(kotlinForForgeMetadata)
+def writeJarJarMetadata = tasks.register('writeJarJarMetadata') {
+    inputs.files(embeddedRuntimes)
+    outputs.file(jarJarMetadata)
     doLast {
-        def metadata = kotlinForForgeMetadata.get().asFile
+        def metadata = jarJarMetadata.get().asFile
         metadata.parentFile.mkdirs()
-        def kotlinMetadata = new groovy.json.JsonSlurper().parseText('''{
-  "jars": [
-    {
-      "identifier": {
-        "group": "thedarkcolour",
-        "artifact": "kotlinforforge"
-      },
-      "version": {
-        "range": "[4.12.0,5.0.0)",
-        "artifactVersion": "4.12.0"
-      },
-      "path": "META-INF/jarjar/kotlinforforge-4.12.0-all.jar"
-    }
-  ]
-}
-''')
-        [configurations.starLifterWasmRuntime, configurations.guideRuntime, configurations.chaosRuntime].collectMany {
+        def jars = embeddedRuntimes.collectMany {
             it.resolvedConfiguration.resolvedArtifacts.toList()
-        }.each { artifact ->
+        }.collect { artifact ->
             def id = artifact.moduleVersion.id
-            kotlinMetadata.jars.add([identifier: [group: id.group, artifact: id.name],
-                    version: [range: "[${id.version}]", artifactVersion: id.version],
-                    path: "META-INF/jarjar/${artifact.file.name}"])
+            [identifier: [group: id.group, artifact: id.name],
+             version: [range: "[${id.version}]", artifactVersion: id.version],
+             path: "META-INF/jarjar/${artifact.file.name}"]
         }
-        metadata.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(kotlinMetadata)), 'UTF-8')
+        metadata.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([jars: jars])), 'UTF-8')
     }
 }
 
 // 山海：防止共用classes目錄被其他編譯清理後，jar只封入部分類別仍顯示成功。
-def verifyShanhaiJarClasses = { File artifact ->
+def verifyShanhaiJar = { File artifact, boolean runtime ->
     def required = new LinkedHashSet<String>()
     sourceSets.main.allJava.files.each { source ->
         if (source.name == 'package-info.java' || source.name == 'module-info.java') return
@@ -319,6 +301,20 @@ def verifyShanhaiJarClasses = { File artifact ->
     }
     def zip = new java.util.zip.ZipFile(artifact)
     try {
+        def leaked = zip.entries().find { entry ->
+            def name = entry.name
+            name.startsWith('kotlin/') || name.startsWith('kotlinx/') ||
+                    name.startsWith('thedarkcolour/kotlinforforge/') || name ==~ /(?i)(.*\/)?kotlinforforge(-.*)?\.jar/
+        }
+        if (leaked) throw new GradleException("KotlinForForge 必须独立安装，主包中发现 ${leaked.name}")
+        if (runtime) {
+            def entry = zip.getEntry('META-INF/jarjar/metadata.json')
+            if (!entry) throw new GradleException('缺少 Jar-in-Jar 依赖清单')
+            def jars = zip.getInputStream(entry).withCloseable { new groovy.json.JsonSlurper().parse(it, 'UTF-8').jars }
+            if (!jars || jars.any { it.identifier.artifact == 'kotlinforforge' || !zip.getEntry(it.path) }) {
+                throw new GradleException('Jar-in-Jar 清单包含 KotlinForForge 或缺少对应依赖文件')
+            }
+        }
         def configs = zip.entries().findAll { it.name.endsWith('.mixin.json') }
         def metadata = zip.getInputStream(zip.getEntry('META-INF/MANIFEST.MF')).withCloseable {
             new java.util.jar.Manifest(it)
@@ -353,7 +349,7 @@ tasks.register('verifyModJar') {
     description = '山海：檢查現有jar的主程式、Mixin與插件類別是否完整。'
     doLast {
         def requested = project.findProperty('shanhaiVerifyJar')
-        verifyShanhaiJarClasses(requested ? project.file(requested) : tasks.named('jar').get().archiveFile.get().asFile)
+        verifyShanhaiJar(requested ? project.file(requested) : tasks.named('jar').get().archiveFile.get().asFile, true)
     }
 }
 
@@ -366,21 +362,9 @@ def networkProtocol = providers.fileContents(layout.projectDirectory.file(
 jar {
     archiveClassifier = 'raw'
     finalizedBy 'reobfJar'
-    dependsOn 'writeKotlinForForgeMetadata'
-    from(kotlinForForgeJar) {
-        into 'META-INF/jarjar'
-    }
-    from(configurations.starLifterWasmRuntime) {
-        into 'META-INF/jarjar'
-    }
-    from(configurations.guideRuntime) {
-        into 'META-INF/jarjar'
-    }
-    from(configurations.chaosRuntime) {
-        into 'META-INF/jarjar'
-    }
-    from(kotlinForForgeMetadata) {
-        into 'META-INF/jarjar'
+    dependsOn writeJarJarMetadata
+    into('META-INF/jarjar') {
+        from embeddedRuntimes, jarJarMetadata
     }
     manifest {
         attributes([
@@ -394,31 +378,7 @@ jar {
                 'GTSH-Network-Protocol'   : networkProtocol.get(),
         ])
     }
-    doLast {
-        def jarFile = archiveFile.get().asFile
-        verifyShanhaiJarClasses(jarFile)
-        def zip = new java.util.zip.ZipFile(jarFile)
-        try {
-            def bad = []
-            def entries = zip.entries()
-            while (entries.hasMoreElements()) {
-                def name = entries.nextElement().name
-                def leaked = name.startsWith('kotlin/') || name.startsWith('kotlinx/') || name.startsWith('thedarkcolour/kotlinforforge/')
-                if (leaked) {
-                    bad.add(name)
-                }
-            }
-            if (!bad.isEmpty()) {
-                throw new GradleException('mod jar 根上出现了 Kotlin 包，会和 KotlinForForge 抢导出。例如: ' + bad.take(5))
-            }
-            if (zip.getEntry('META-INF/jarjar/kotlinforforge-4.12.0-all.jar') == null
-                    || zip.getEntry('META-INF/jarjar/metadata.json') == null) {
-                throw new GradleException('mod jar 缺少 KotlinForForge 4.12 Jar-in-Jar')
-            }
-        } finally {
-            zip.close()
-        }
-    }
+    doLast { verifyShanhaiJar(archiveFile.get().asFile, true) }
 }
 
 tasks.register('devJar', Jar) {
@@ -426,14 +386,16 @@ tasks.register('devJar', Jar) {
     archiveClassifier = 'dev'
     from sourceSets.main.output
     manifest.attributes('MixinConfigs': shanhaiMixinConfigs)
-    doLast { verifyShanhaiJarClasses(archiveFile.get().asFile) }
+    doLast { verifyShanhaiJar(archiveFile.get().asFile, false) }
 }
 
 tasks.register('releaseJar', Copy) {
     dependsOn 'reobfJar'
-    from layout.buildDirectory.file('reobfJar/output.jar')
+    from(layout.buildDirectory.file('reobfJar/output.jar')) {
+        rename { "${mod_id}-${mod_version}.jar" }
+    }
+    from kotlinForForgeJar
     into layout.buildDirectory.dir('libs')
-    rename { "${mod_id}-${mod_version}.jar" }
 }
 
 tasks.named('build') { dependsOn 'devJar', 'releaseJar' }
