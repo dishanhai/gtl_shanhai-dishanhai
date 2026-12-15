@@ -113,44 +113,34 @@ vec3 guide() {
     return centre + side*UV0.y*.97;
 }
 
-// The two centres are opposite in XZ and share their height. Work in their moving
-// frames so the light curves and the point of contact never slide over each other.
+// Antipodal centres in the tilted plane. Only translate the shells to keep both
+// windings outward. Pass the incoming direction in the same frame as the normals.
 vec3 shelter() {
     float side = 1. - 2.*seed;
-    vec3 mirror = vec3(side,1.,side);
+    vec3 ball = side * ShelterOrbit[3].xyz;
     if (material <= 18) {
-        local = Position;
-        // Pack the radial axis and shell radius together. Keep the orbit uniform
-        // vertex-only so Java can detect an older stage supplied by a resource pack.
-        uv = ShelterOrbit[0].xz * (side * UV0.x);
-        vec3 p = mirror * (ShelterOrbit * vec4(local,1.)).xyz;
-        return (ModelViewMat * vec4(p,1.)).xyz;
+        local = Position / UV0.x;
+        vec3 incoming = side * ShelterOrbit[2].xyz;
+        uv = incoming.xz;
+        edge = .5 + .5*incoming.y;
+        return (ModelViewMat * vec4(ball + Position,1.)).xyz;
     }
-    float a = 2.*PI*UV0.x;
     vec3 c, tangent;
-    float width;
     if (material == 21) {
+        float a = 2.*PI*UV0.x;
         vec3 radius = vec3(cos(a),0.,sin(a));
         c = vec3(0.,Position.y,0.) + Position.x * radius;
         tangent = vec3(-radius.z,0.,radius.x);
-        width = 1.62;
     } else {
-        float k = float(material - 19);
-        vec3 u = vec3(Position.x,-Position.y,side*Position.z);
-        vec3 v = -vec3(18.+2.*k,9.+3.*k,side*(46.+3.*k));
-        vec3 offset = u*(cos(a)-1.) + v*sin(a);
-        // The near ends of the filament flex out of phase within the interference field.
-        float gap = max(0.,length(offset)-12.);
-        float nearField = exp(-.022*gap*gap);
-        float bend = 32.*Phase + seed*PI + 5.*a + k*PI;
-        vec2 shift = vec2(.61*cos(bend),.88*sin(bend));
-        vec3 slope = v*cos(a)-u*sin(a);
-        float falloff = -.044*gap*dot(slope,offset)/max(.001,length(offset));
-        slope.xy += nearField*(falloff*shift+5.*vec2(-.61*sin(bend),.88*cos(bend)));
-        offset.xy += nearField*shift;
-        c = mirror * (ShelterOrbit * vec4(offset,1.)).xyz;
-        tangent = mirror * (mat3(ShelterOrbit) * slope);
-        width = 1.45;
+        float a = PI*(UV0.x-.5);
+        vec3 radial = vec3(cos(a),0.,-sin(a));
+        vec3 along = vec3(radial.z,0.,-radial.x);
+        // Only the nearby segment bends towards the shield. Differentiate the
+        // deflection too, so the strip stays camera-facing through the bend.
+        float pull = .26 * Position.y * exp(-180.*a*a);
+        float radius = Position.x + Position.y - pull;
+        c = side * (mat3(ShelterOrbit) * (radius*radial));
+        tangent = side * (mat3(ShelterOrbit) * (radius*along + 360.*a*pull*radial));
     }
     local = c;
     vec3 centre = (ModelViewMat*vec4(c,1.)).xyz;
@@ -159,12 +149,12 @@ vec3 shelter() {
     normal *= inversesqrt(max(dot(normal,normal),1e-8));
     edge = smoothstep(.015,.26,along) * smoothstep(1.,6.,length(centre));
     if (material != 21) {
-        vec3 toBall = (ModelViewMat*vec4(mirror*ShelterOrbit[3].xyz,1.)).xyz - centre;
+        vec3 toBall = (ModelViewMat*vec4(ball,1.)).xyz - centre;
         vec3 ray = -centre/max(.001,length(centre));
         float alongRay = clamp(dot(toBall,ray),0.,length(centre));
-        edge *= .5 + .5*smoothstep(10.,11.5,length(toBall-ray*alongRay));
+        edge *= .5 + .5*smoothstep(1.25,1.5,length(toBall-ray*alongRay));
     }
-    return centre + normal*UV0.y*width;
+    return centre + normal*UV0.y*Position.z;
 }
 
 void main() {

@@ -1,0 +1,13 @@
+{
+  "vertex": "gt_shanhai:star_lifter_refraction",
+  "fragment": "gt_shanhai:millennium_interference",
+  "attributes": ["Position"],
+  "samplers": [{"name":"SceneColor"}, {"name":"SceneDepth"}],
+  "uniforms": [
+    {"name":"ClipRect","type":"float","count":4,"values":[-1,-1,1,1]},
+    {"name":"CopyRect","type":"float","count":4,"values":[0,0,1,1]},
+    {"name":"CopyUv","type":"float","count":2,"values":[1,1]},
+    {"name":"Lens","type":"float","count":4,"values":[0,0,1,1]},
+    {"name":"Motion","type":"float","count":3,"values":[1,0,0]}
+  ]
+}

@@ -54,6 +54,7 @@ public final class MillenniumRenderer {
         // A shader-only reload also resets the atlas rectangle uniforms.
         release();
         MillenniumBloom.register(event);
+        MillenniumInterference.register(event);
         MillenniumRingRenderer.register(event);
         MillenniumSky.register(event);
         shader = null;
@@ -68,6 +69,7 @@ public final class MillenniumRenderer {
 
     static void release() {
         MillenniumBloom.release();
+        MillenniumInterference.release();
         MillenniumRingRenderer.release();
         MillenniumSky.release();
         MillenniumMiniatureRenderer.release();
@@ -210,7 +212,14 @@ public final class MillenniumRenderer {
                 }
             }
         } finally {
-            if (bloom) MillenniumBloom.finish(target);
+            if (bloom) {
+                try {
+                    MillenniumBloom.finish(target);
+                    MillenniumInterference.resolve(target);
+                } finally {
+                    MillenniumInterference.clear();
+                }
+            }
         }
     }
 
@@ -235,14 +244,14 @@ public final class MillenniumRenderer {
         double orbitalTick = reduced ? 0. : tick;
         boolean world = worldSun.lengthSquared() > .5f;
         boolean shelter = world && hasShelter();
-        if (shelter) {
-            shader.safeGetUniform("ShelterOrbit").set(MillenniumShelter.orbit(rotation.set(transform), orbitalTick));
-            shader.safeGetUniform("ShelterPulse").set(reduced ? 0f : 1f);
-        }
         shader.safeGetUniform("Swarm").set(MillenniumSwarm.orbit(rotation.set(transform), orbitalTick));
         if (hasEscorts()) {
             shader.safeGetUniform("SwarmA").set(MillenniumSwarm.escort(rotation.set(transform), orbitalTick, 1));
             shader.safeGetUniform("SwarmB").set(MillenniumSwarm.escort(rotation.set(transform), orbitalTick, 2));
+        }
+        if (shelter) {
+            shader.safeGetUniform("ShelterOrbit").set(MillenniumShelter.orbit(rotation.set(transform), orbitalTick));
+            shader.safeGetUniform("ShelterPulse").set(reduced ? 0f : 1f);
         }
         shader.safeGetUniform("Phase").set(reduced ? 0f : (float) (Math.TAU * (tick % 2400) / 2400));
         shader.safeGetUniform("WorldSun").set(worldSun.x, worldSun.y, worldSun.z, worldSun.w);
@@ -258,6 +267,10 @@ public final class MillenniumRenderer {
         if (pass == SurfacePass.FOG) drawSite(view, null, SurfacePass.DEPTH, texture);
         MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, worldSun, detail);
         drawSite(view, light, pass, texture);
+        if (shelter && light != null && !reduced && !UiPreferences.configured().highContrast()) {
+            MillenniumInterference.submit(Minecraft.getInstance().getMainRenderTarget(), view.pose().last().pose(),
+                    view.projection(), rotation, orbitalTick, pass == SurfacePass.BLOOM || pass == SurfacePass.RADIANCE);
+        }
     }
 
     private static void drawSite(StarLifterRenderer.WorldView view, VertexBuffer light, SurfacePass pass, int texture) {

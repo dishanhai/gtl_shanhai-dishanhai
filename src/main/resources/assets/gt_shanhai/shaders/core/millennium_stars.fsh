@@ -745,14 +745,16 @@ vec4 shelterArc() {
         return edge * vec4(c + gold*tick*(.64*haze+.61*core), .66*core+.4*trace);
     }
     float k = float(material-19);
-    float d = fract(shelterTime()-.040-.005*k-t+.5)-.5;
-    float head = ShelterPulse * exp(-d*d*9200.);
+    float d = fract(shelterTime()+.496-.002*k-t+.5)-.5;
+    float signal = ShelterPulse * smoothstep(0.,.055,min(t,1.-t));
+    float head = signal * exp(-d*d*9200.);
     float tail = exp(-abs(d)*21.) * smoothstep(-.011,.012,d);
-    float free = smoothstep(.035,.045,1.-t)*smoothstep(.027,.034,t);
-    float strength = (.67+.19*cos(6.2831853*t))*(1.-.28*k);
+    float free = smoothstep(.001,.003,abs(t-.5));
+    float strength = (.72-.30*cos(6.2831853*t))*(1.-.22*k);
     vec3 tint = mix(vec3(.41,.72,1.),vec3(.97,.61,.85),k);
-    vec3 light = tint*strength*(line+.17*haze);
-    light += mix(tint,vec3(1.,.64,.25),head)*(tail*ShelterPulse+2.1*head)*(line+.48*haze);
+    float wake = exp(-max(0.,.5-t)*21.) * (1.-smoothstep(.5,.507,t));
+    vec3 light = tint*(strength + 1.3*wake)*(line+.33*haze);
+    light += mix(tint,vec3(1.,.64,.25),head)*(tail*signal+2.1*head)*(line+.48*haze);
     return edge*free*vec4(light,.49*line);
 }
 
@@ -766,19 +768,17 @@ float shelterCells(vec2 p) {
 }
 
 vec4 shelterField() {
-    vec2 axis = normalize(uv);
-    mat3 basis = mat3(ModelViewMat)*mat3(axis.x,0.,axis.y, 0.,1.,0., -axis.y,0.,axis.x);
+    mat3 basis = mat3(ModelViewMat);
     vec3 v = transpose(basis)*normalize(-view);
     float t = shelterTime();
     float flash = ShelterPulse * (exp(-110.*t*t) + .48*exp(-570.*(t-.23)*(t-.23)));
-    // Incoming tangent of the two ellipses at the first surface crossing.
-    vec3 hit = normalize(vec3(3.3,2.7,10.*(1.-2.*seed)));
+    vec3 hit = normalize(vec3(uv.x,2.*edge-1.,uv.y));
     vec3 blue = vec3(.24,.64,1.);
     vec3 violet = vec3(.65,.33,1.);
     vec3 gold = vec3(1.,.59,.21);
     if (material == 18) {
         // Perpendicular distance of the actual eye ray, also for oblique views.
-        vec3 q = (local - v*dot(v,local))/length(uv);
+        vec3 q = local - v*dot(v,local);
         float r = length(q);
         float band = r-1.;
         float limb = exp(-13.*abs(band));

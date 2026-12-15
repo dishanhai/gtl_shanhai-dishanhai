@@ -117,18 +117,11 @@ public final class StarLifterRefraction {
                 float weight = bay < 0 || PROJECTED.w <= 0 || (activity.nodeFaults() & 1 << bay) != 0 && i != 3 ? 0 : 1;
                 shader.safeGetUniform(NODE_UNIFORMS[i]).set((px - x) / radius, (py - y) / radius, weight);
             }
-            if (quad == null) quad = StarLifterRenderer.uploadMesh(DefaultVertexFormat.POSITION, builder -> {
-                builder.vertex(0, 0, 0).endVertex();
-                builder.vertex(1, 0, 0).endVertex();
-                builder.vertex(1, 1, 0).endVertex();
-                builder.vertex(0, 1, 0).endVertex();
-            });
             RenderSystem.disableBlend();
             RenderSystem.disableDepthTest();
             RenderSystem.depthMask(false);
             glColorMask(true, true, true, false);
-            quad.bind();
-            quad.drawWithShader(IDENTITY, IDENTITY, shader);
+            drawQuad(shader);
             StarLifterProfile.draw(profile, 1, 4, 0);
             return true;
         } finally {
@@ -143,6 +136,17 @@ public final class StarLifterRefraction {
             RenderSystem.bindTexture(previousColor);
             RenderSystem.activeTexture(unit);
         }
+    }
+
+    static void drawQuad(ShaderInstance consumer) {
+        if (quad == null) quad = StarLifterMeshUpload.upload(DefaultVertexFormat.POSITION, builder -> {
+            builder.vertex(0, 0, 0).endVertex();
+            builder.vertex(1, 0, 0).endVertex();
+            builder.vertex(1, 1, 0).endVertex();
+            builder.vertex(0, 1, 0).endVertex();
+        });
+        quad.bind();
+        quad.drawWithShader(IDENTITY, IDENTITY, consumer);
     }
 
     static int capture(RenderTarget target, int left, int bottom, int right, int top) {
