@@ -16,10 +16,10 @@ class MillenniumRasterTest {
     @Test
     fun skyDoesNotBuyItsCoverageByUndersamplingTheMachine() {
         fun check(pw: Int, ph: Int, gw: Int, gh: Int, area: WorkbenchArea, previous: Int, expected: WorkbenchArea? = null) {
-            val cap = Optics.maxEdge(gw, gh)
-            val density = TerminalViewport.rasterDensity(gw, gh, gw, gh, pw, ph, cap)
-            val w = (gw * density).roundToInt()
-            val h = (gh * density).roundToInt()
+            val cap = Optics.maxEdge(pw, ph)
+            val scale = Optics.rasterScale(pw, ph, 2)
+            val w = (pw * scale).toInt()
+            val h = (ph * scale).toInt()
             assertTrue(w <= pw && h <= ph && maxOf(w, h) <= cap)
             val model = Optics.viewport(area, gw, gh, w, h)
             assertTrue(WorkbenchArea(0, 0, w, h).contains(model))
@@ -28,14 +28,36 @@ class MillenniumRasterTest {
         }
         val wide = WorkbenchArea(164, 34, 464, 402)
         val narrow = WorkbenchArea(48, 24, 266, 174)
-        check(1280, 960, 640, 480, wide, 637, WorkbenchArea(267, 71, 754, 654))
-        check(1280, 960, 320, 240, narrow, 556, WorkbenchArea(156, 136, 865, 566))
+        check(1280, 960, 640, 480, wide, 804, WorkbenchArea(328, 88, 928, 804))
+        check(1280, 960, 320, 240, narrow, 696, WorkbenchArea(192, 168, 1064, 696))
         check(640, 480, 320, 240, narrow, 306, WorkbenchArea(96, 84, 532, 348))
         check(320, 240, 320, 240, narrow, 153, WorkbenchArea(48, 42, 266, 174))
         check(1440, 900, 720, 450, WorkbenchArea(164, 34, 544, 372), 512)
         check(1920, 1080, 480, 270, WorkbenchArea(48, 24, 426, 204), 414)
         check(1280, 1280, 320, 320, WorkbenchArea(48, 24, 266, 254), 847)
         check(1280, 1408, 320, 352, WorkbenchArea(48, 24, 266, 286), 956)
+    }
+
+    @Test
+    fun sharpTierKeepsNativePixelsAtAllGuiScalesAndBoundsOversizedWindows() {
+        for ((w, h) in listOf(719 to 451, 1280 to 960, 1365 to 767, 1440 to 900, 1920 to 1080, 1080 to 1920))
+            assertEquals(1.0, Optics.rasterScale(w, h, 2), "native ${w}x$h")
+        for ((w, h) in listOf(2560 to 1440, 3840 to 2160, 2160 to 3840, 5120 to 1440, 1920 to 1920)) {
+            var previous = 0
+            for (quality in 0..2) {
+                val scale = Optics.rasterScale(w, h, quality)
+                val rw = (w * scale).toInt()
+                val rh = (h * scale).toInt()
+                val cap = when (quality) {
+                    0 -> 768 * 768
+                    1 -> 1_048_576
+                    else -> 2_097_152
+                }
+                assertTrue(rw < w && rh < h && rw * rh <= cap && rw * rh > previous)
+                assertEquals(w.toDouble() / h, rw.toDouble() / rh, .011, "aspect ${w}x$h tier $quality")
+                previous = rw * rh
+            }
+        }
     }
 
     @Test

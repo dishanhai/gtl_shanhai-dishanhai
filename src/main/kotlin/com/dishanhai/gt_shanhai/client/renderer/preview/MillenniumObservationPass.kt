@@ -2,7 +2,6 @@ package com.dishanhai.gt_shanhai.client.renderer.preview
 
 import com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumGlass
 import com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumOpsPage
-import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport
 import com.dishanhai.gt_shanhai.client.renderer.RenderTargetBindings
 import com.dishanhai.gt_shanhai.client.time.ShanhaiClientClock
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControllerMachine
@@ -81,16 +80,17 @@ internal object MillenniumOptics {
     fun project(out: Matrix4f, aspect: Float, zoom: Float): Matrix4f =
         out.setPerspective(2f * atan(1.005f * tangent / (minOf(aspect, 1f) * zoom)), aspect, 100f, 600f)
 
-    // Full-screen sky and model share one target. Squarer windows need more samples to preserve
-    // the model's short edge now that the old 960-texel budget must also cover the instrument rail.
-    fun maxEdge(w: Int, h: Int, quality: Int = 2) = when {
-        quality == 0 -> 768
-        quality == 1 -> 896
-        w < h -> 1280
-        4 * w < 5 * h -> 1088
-        2 * w < 3 * h -> 1040
-        else -> 1024
+    // The destination is the actual framebuffer, not the logical GUI or the world render scale.
+    // Maximum sharp tier is native through 1080p (2 Mi pixels); oversized windows stay bounded.
+    fun maxEdge(w: Int, h: Int, quality: Int = 2): Int {
+        if (quality == 0) return 768
+        val landscape = maxOf(w, h).toDouble() / minOf(w, h).coerceAtLeast(1)
+        return if (quality == 1) minOf(1440, sqrt(1_048_576.0 * landscape).toInt())
+            else minOf(2160, sqrt(2_097_152.0 * landscape).toInt())
     }
+
+    fun rasterScale(physicalW: Int, physicalH: Int, quality: Int): Double =
+        minOf(1.0, maxEdge(physicalW, physicalH, quality) / maxOf(1, physicalW, physicalH).toDouble())
 
     /**
      * Retain the original lens, but extend the frustum to the four edges of the colour target.
@@ -277,6 +277,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
 
     private fun blit() {
         GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, frameBufferId)
+        // Use the exact same texel in the presentation, optical overlay and depth picker.
         glBlitFramebuffer(0, 0, width, height, viewport[0], viewport[1], viewport[0] + viewport[2],
             viewport[1] + viewport[3], GL_COLOR_BUFFER_BIT, GL_NEAREST)
     }
@@ -301,10 +302,11 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
             glGetIntegerv(GL_VIEWPORT, viewport)
             val gw = client.window.guiScaledWidth
             val gh = client.window.guiScaledHeight
-            val density = TerminalViewport.rasterDensity(gw, gh, gw, gh, viewport[2], viewport[3],
-                MillenniumOptics.maxEdge(gw, gh, quality))
-            val w = (gw * density).roundToInt()
-            val h = (gh * density).roundToInt()
+            val scale = MillenniumOptics.rasterScale(viewport[2], viewport[3], quality)
+            // Both output axes are native at scale 1, even when logical rounding gives them
+            // different GU ratios. Flooring a capped target keeps its total pixel budget.
+            val w = (viewport[2] * scale).toInt()
+            val h = (viewport[3] * scale).toInt()
             // Single-sample colour blit, using the shell's untranslated, axis-aligned GUI coordinates.
             if (w <= 0 || h <= 0 || glGetInteger(GL_SAMPLE_BUFFERS) > 0 || glGetInteger(GL_PIXEL_UNPACK_BUFFER_BINDING) != 0) {
                 retire()
