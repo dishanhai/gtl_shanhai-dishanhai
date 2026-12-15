@@ -17,6 +17,19 @@ class GuideCompilerTest {
         GuideId("uge", "group") to GuideComponent(false, mapOf("quota" to GuideParameter(GuideValue.Number::class.java)))
     ))
 
+    @Test fun externalRecipeIdsKeepStrictGuideIdentityWithoutThrowing() {
+        val path = "cosmos_simulation/creator_God_home"
+        assertNull(GuideId.fromExternal("dishanhai", path))
+        assertThrows(IllegalArgumentException::class.java) { GuideId.parse("dishanhai:$path") }
+
+        val canonical = "cosmos_simulation/creator_god_home"
+        assertEquals(GuideId.parse("dishanhai:$canonical"), GuideId.fromExternal("dishanhai", canonical))
+        assertNull(GuideId.fromExternal("Dishanhai", canonical))
+        for (invalid in listOf("", "/entry", "entry/", "entry//sub", "entry/./sub", "entry/../sub", "entry#anchor")) {
+            assertNull(GuideId.fromExternal("dishanhai", invalid), invalid)
+        }
+    }
+
     @Test fun compilesNestedMarkdownWithoutInterpretingEscapesOrCode() {
         val doc = compiler.compile(id, """
             ---
