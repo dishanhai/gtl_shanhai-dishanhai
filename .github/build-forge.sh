@@ -18,7 +18,8 @@ gradle() { bash "$project/gradlew" "$@"; }
 # Use the same pinned local libraries as GTSH. SHBUI treats these as build
 # dependencies, not files to bundle into its output.
 mkdir -p "$ui/libs"
-cp "$project/libs/kotlinforforge-4.12.0-all.jar" \
+kff="$project/libs/kotlinforforge-4.12.0-all.jar"
+cp "$kff" \
    "$project/libs/ldlib-forge-1.20.1-1.0.33.b.jar" "$ui/libs/"
 
 gradle --no-daemon --console=plain -I "$project/.github/shbui-forge-mixin-mappings.gradle" \
@@ -64,14 +65,14 @@ write_manifest() (
     printf 'gtsh_ref=%s\nshbui_ref=%s\nshclib_ref=%s\n' \
         "$(git -C "$project" rev-parse HEAD)" "$(git -C "$ui" rev-parse HEAD)" "$(git -C "$common" rev-parse HEAD)"
     cd -- "$shared"
-    for jar in "$archive_for_manifest" "${ui_dev[0]}" "${ui_runtime[0]}" "${common_runtime[0]}"; do
+    for jar in "$archive_for_manifest" "$kff" "${ui_dev[0]}" "${ui_runtime[0]}" "${common_runtime[0]}"; do
         sha256sum -- "${jar#"$shared/"}"
     done
 )
 stage_verified_jar() {
     local archive="$1" output="$project/build/$2"
     mkdir -p "$output"
-    cp "$archive" "$output/"
+    cp "$archive" "$kff" "$output/"
     write_manifest "$archive" > "$output/build-manifest.txt"
 }
 stage_verified_jar "$archive" ci-artifacts

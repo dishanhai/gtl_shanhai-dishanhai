@@ -6,6 +6,8 @@
 
 ## 本地构建和部署
 
+从 GTSH 5.0.Alpha.1 起，Forge 的 `releaseJar` 在主包旁单独输出 `kotlinforforge-4.12.0-all.jar`。两种 CI 制品均附带此文件，整合包候选将它放入必加模组目录并按构建清单核对 SHA-256。客户端与专用服务端都需要 Kotlin for Forge `[4.12,5)`。部署脚本只替换主包，首次升级请先将独立前置放入各自的 `mods`，避免重复安装。GTLAdditions 3.6.2Custom 自带的 4.11.0 低于下限。
+
 主 Forge 工程只使用根目录的 `build.gradle` 与 `settings.gradle`。资源编译、发布打包和回归测试在构建脚本中按职责分段；NeoForge 指南继续使用自己的 Gradle 工程。
 
 在 Windows 上设置 `JAVA_HOME` 为 JDK 21。新检出可运行 `.\gradlew.bat --version`，Wrapper 会下载并校验 Gradle 8.8。Forge 还需要 Rust 工具链和 `rustup target add wasm32-unknown-unknown`。默认构建运行 `check` 和 Forge JAR 校验。需要使用已有离线 Gradle 安装时，可以通过 `-GradleCommand` 指定。

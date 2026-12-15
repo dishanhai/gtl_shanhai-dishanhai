@@ -123,6 +123,10 @@ Integrations use AE2, JEI, GTMThings, FTB Quests, FTB Teams, Curios, ExtendedAE,
 
 ## 自动构建 / CI builds
 
+**GTSH 5.0.Alpha.1 起**，请在 Forge 客户端和专用服务端的 `mods` 目录中分别安装主模组和独立的 `kotlinforforge-4.12.0-all.jar`。已有兼容的 Kotlin for Forge（4.12 至 5.0 之前）时只保留一份。GTLAdditions 内嵌的 4.11 版本过低。
+
+**Starting with GTSH 5.0.Alpha.1 for Forge**, install the main mod and `kotlinforforge-4.12.0-all.jar` in the `mods` folder on both the client and dedicated server. Keep only one compatible Kotlin for Forge installation (4.12 or later, below 5.0).
+
 - **Build GTSH (Manual)**：在 [Actions](https://github.com/dishanhai/gtl_shanhai-dishanhai/actions) 选择工作流，点击 **Run workflow** 后选择分支。不需要创建 PR。工作流须先进入默认分支，旧分支须同步默认分支上的 CI 配置再运行。
 - **Build GTSH (Push)**：推送提交到本仓库任意分支时自动构建；本地提交或推送标签不会触发。Fork 提交到 `master` 的 PR 仍会检查，同仓库 PR 不重复构建。
 
