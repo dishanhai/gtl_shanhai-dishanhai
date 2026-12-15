@@ -510,5 +510,12 @@
         }
       }
     ]
-  }
+  },
+  "conditions": [
+    {
+      "type": "gt_shanhai:recipe_enabled",
+      "recipeId": "gt_shanhai:distort/distort_biological_simulation_laboratory_infinite",
+      "defaultEnabled": false
+    }
+  ]
 }
