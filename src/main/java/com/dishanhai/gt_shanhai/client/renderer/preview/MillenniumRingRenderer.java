@@ -1,6 +1,8 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumRenderer.SurfacePass;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumRing;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -14,6 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import org.joml.Matrix4f;
+import org.joml.Vector4f;
 import org.lwjgl.opengl.GL33;
 
 import java.io.IOException;
@@ -23,7 +26,7 @@ import java.util.List;
 final class MillenniumRingRenderer {
     private static final RenderType SURFACE = RenderType.entitySolid(InventoryMenu.BLOCK_ATLAS);
     private static ShaderInstance shader;
-    private static VertexBuffer rotor, station;
+    private static VertexBuffer rotor, station, nearFixtures, farFixtures;
 
     private MillenniumRingRenderer() {}
 
@@ -32,7 +35,10 @@ final class MillenniumRingRenderer {
         try {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                     new ResourceLocation(GTDishanhaiMod.MOD_ID, "millennium_ring"),
-                    DefaultVertexFormat.POSITION_TEX_COLOR), loaded -> shader = loaded);
+                    DefaultVertexFormat.POSITION_TEX_COLOR), loaded -> {
+                if (loaded.MODEL_VIEW_MATRIX != null && loaded.PROJECTION_MATRIX != null) shader = loaded;
+                else GTDishanhaiMod.LOGGER.warn("Millennium ring matrices unavailable, using vanilla vertex colours");
+            });
         } catch (IOException | RuntimeException error) {
             GTDishanhaiMod.LOGGER.warn("Millennium ring shader unavailable, using vanilla vertex colours", error);
         }
@@ -41,11 +47,16 @@ final class MillenniumRingRenderer {
     static void release() {
         if (station != null) station.close();
         if (rotor != null) rotor.close();
+        if (nearFixtures != null) nearFixtures.close();
+        if (farFixtures != null) farFixtures.close();
+        nearFixtures = farFixtures = null;
         station = null;
         rotor = null;
     }
 
-    static void draw(StarLifterRenderer.WorldView view, Matrix4f heading, double tick, boolean reduced, boolean compositeFog) {
+    static void draw(StarLifterRenderer.WorldView view, Matrix4f heading, double tick, boolean reduced,
+                     SurfacePass pass, Vector4f worldSun, boolean detail) {
+        if (shader == null && pass == SurfacePass.DEPTH) return;
         SURFACE.setupRenderState();
         int sampler = -1;
         try {
@@ -57,14 +68,32 @@ final class MillenniumRingRenderer {
                 int atlas = RenderSystem.getShaderTexture(0);
                 sampler = StarLifterMaterialRender.bindWorldAtlas(atlas);
                 shader.setSampler("Sampler0", atlas);
+                shader.safeGetUniform("WorldSun").set(worldSun.x, worldSun.y, worldSun.z, worldSun.w);
+                // Reference the stationary controller, independent of the rotor's periodic re-indexing.
+                shader.safeGetUniform("TrackAxis").set(base.m00(), base.m01(), base.m02());
+                var outer = MillenniumGeometry.LAYERS.getFirst();
+                var shade = new Matrix4f(base).rotate(outer.orientation(tick));
+                shader.safeGetUniform("RingShade").set(shade.m10(), shade.m11(), shade.m12(), outer.radius());
                 shader.safeGetUniform("Sweep").set(reduced ? 0f : (float) (Math.TAU * (tick % 120) / 120));
                 shader.safeGetUniform("Fade").set(view.fogStart(), view.fogEnd(), (float) view.fogShape(),
-                        compositeFog ? 1f : 0f);
+                        pass.solid() ? 0f : 1f);
                 shader.safeGetUniform("Mist").set(view.fogColor());
                 shader.PROJECTION_MATRIX.set(view.projection());
             }
-            drawBatch(station, base, view.projection(), compositeFog);
-            drawBatch(rotor, spin, view.projection(), compositeFog);
+            // Older packs can override either shader stage. Never send their shaders unposed local models.
+            boolean fixtures = shader != null && worldSun.lengthSquared() > .5f
+                    && shader.getUniform("FixtureMotion") != null && shader.getUniform("FixturePulse") != null;
+            if (fixtures) {
+                shader.safeGetUniform("FixtureMotion").set(MillenniumFixtures.phase(tick, reduced), reduced ? -1f : 1f);
+                shader.safeGetUniform("FixturePulse").set(reduced ? 0f : 1f);
+            }
+            drawBatch(station, base, view.projection(), pass);
+            if (fixtures) {
+                var buffer = fixtures(detail);
+                buffer.bind();
+                pass.draw(buffer);
+            }
+            drawBatch(rotor, spin, view.projection(), pass);
         } finally {
             if (shader != null) shader.clear();
             if (sampler >= 0) GL33.glBindSampler(0, sampler);
@@ -73,7 +102,7 @@ final class MillenniumRingRenderer {
         }
     }
 
-    private static void drawBatch(VertexBuffer buffer, Matrix4f pose, Matrix4f projection, boolean compositeFog) {
+    private static void drawBatch(VertexBuffer buffer, Matrix4f pose, Matrix4f projection, SurfacePass pass) {
         buffer.bind();
         if (shader == null) {
             buffer.drawWithShader(pose, projection, GameRenderer.getPositionColorShader());
@@ -81,8 +110,18 @@ final class MillenniumRingRenderer {
         }
         shader.MODEL_VIEW_MATRIX.set(pose);
         shader.apply();
-        if (compositeFog) MillenniumRenderer.drawFoggedSurface(buffer);
-        else buffer.draw();
+        pass.draw(buffer);
+    }
+
+    private static VertexBuffer fixtures(boolean detail) {
+        var mesh = detail ? nearFixtures : farFixtures;
+        if (mesh == null) {
+            mesh = StarLifterMeshUpload.upload(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR,
+                    out -> MillenniumFixtures.emit(MillenniumRenderer.sink(out, true), detail));
+            if (detail) nearFixtures = mesh;
+            else farFixtures = mesh;
+        }
+        return mesh;
     }
 
     private static VertexBuffer mesh(List<MillenniumRing.Piece> pieces) {

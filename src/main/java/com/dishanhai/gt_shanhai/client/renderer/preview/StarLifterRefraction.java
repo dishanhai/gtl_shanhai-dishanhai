@@ -40,7 +40,7 @@ public final class StarLifterRefraction {
     private static ShaderInstance shader;
     private static VertexBuffer quad;
     private static int framebuffer, color, depth, width, height, sourceDepth = -1, depthFormat;
-    private static boolean complete;
+    private static boolean complete, sourceStencil;
 
     private StarLifterRefraction() {}
 
@@ -214,12 +214,16 @@ public final class StarLifterRefraction {
         int draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
         try {
             int source = target.getDepthTextureId();
-            if (sourceDepth != source || width < copyWidth || height < copyHeight) {
+            // Forge can rebuild depth in-place when enabling stencil. A reused GL name does
+            // not guarantee a matching internal format, which is required by glBlitFramebuffer.
+            boolean stencil = target.isStencilEnabled();
+            if (sourceDepth != source || sourceStencil != stencil || width < copyWidth || height < copyHeight) {
                 int texture = glGetInteger(GL_TEXTURE_BINDING_2D);
                 int unpack = glGetInteger(GL_PIXEL_UNPACK_BUFFER_BINDING);
                 try {
                     if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
                     resize(source, target.getColorTextureId(), copyWidth, copyHeight);
+                    sourceStencil = stencil;
                 } finally {
                     RenderSystem.bindTexture(texture);
                     if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpack);

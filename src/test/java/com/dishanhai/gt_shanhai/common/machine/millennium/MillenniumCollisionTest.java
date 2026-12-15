@@ -158,6 +158,61 @@ final class MillenniumCollisionTest {
     }
 
     @Test
+    void playerStopsAtTheTrueFacetAcrossAllFourLayers() {
+        var site = new MillenniumWorld.Installation(CONTROLLER, Direction.EAST, EPOCH);
+        int tick = 133;
+        int checks = 0;
+        for (var layer : MillenniumGeometry.LAYERS) {
+            for (var panel : layer.panels()) {
+                var n = new Vec3(new Vector3f(panel.normal()).rotate(layer.orientation(tick)));
+                var mid = world(site, layer, panel.center(), tick);
+                double support = .3 * (Math.abs(n.x) + Math.abs(n.z)) + .9 * Math.abs(n.y);
+                for (var direction : Direction.values()) {
+                    Vec3 axis = Vec3.atLowerCornerOf(direction.getNormal());
+                    double projected = axis.dot(n);
+                    if (projected < .59) continue;
+                    var body = AABB.ofSize(mid.add(axis.scale(1 + support / projected)), .6, 1.8, .6);
+                    var surface = MillenniumCollision.shape(site, EPOCH + tick, body.expandTowards(axis.scale(-2)));
+                    int sign = -direction.getAxisDirection().getStep();
+                    double allowed = surface.collide(direction.getAxis(), body, 2 * sign);
+                    assertEquals(sign, allowed, .0001);
+                    var stopped = body.move(axis.scale(-Math.abs(allowed)));
+                    assertEquals(0., surface.collide(direction.getAxis(), stopped, sign * .25), 1e-6);
+                    assertEquals(-sign * .25, surface.collide(direction.getAxis(), stopped, -sign * .25), 1e-6);
+                    checks++;
+                }
+            }
+        }
+        assertTrue(checks > 600);
+    }
+
+    @Test
+    void fastTravelClipsAtTheDiamondStrutAndCanBackOut() {
+        for (var front : Direction.Plane.HORIZONTAL) {
+            var site = new MillenniumWorld.Installation(CONTROLLER, front, EPOCH);
+            for (int tick : new int[]{0, 182, 337}) {
+                var rotation = new Quaternionf().rotationY((float) Math.toRadians(site.heading()))
+                        .mul(MillenniumGeometry.cageOrientation(tick));
+                var strut = MillenniumGeometry.CAGE.getFirst();
+                var mid = new Vector3f(strut.from()).lerp(strut.to(), .5f).rotate(rotation);
+                var out = Direction.getNearest(mid.x, mid.y, mid.z);
+                Vec3 axis = Vec3.atLowerCornerOf(out.getNormal());
+                var body = AABB.ofSize(site.center().add(new Vec3(mid)).add(axis.scale(4)), .1, .1, .1);
+                var surface = MillenniumCollision.shape(site, EPOCH + tick, body.expandTowards(axis.scale(-8)));
+                int sign = -out.getAxisDirection().getStep();
+                double travel = Math.abs(surface.collide(out.getAxis(), body, 8 * sign));
+                assertTrue(travel > 3 && travel < 4);
+                var hit = body.move(axis.scale(-travel));
+                assertTrue(MillenniumCollision.shape(site, EPOCH + tick, hit.move(axis.scale(.0002))).isEmpty());
+                var inside = hit.move(axis.scale(-.0002));
+                assertFalse(MillenniumCollision.shape(site, EPOCH + tick, inside).isEmpty());
+                assertEquals(0., surface.collide(out.getAxis(), inside, 2 * sign), 1e-6);
+                assertEquals(-sign, surface.collide(out.getAxis(), inside, -sign), 1e-6);
+            }
+        }
+    }
+
+    @Test
     void nativeMovementStopsAtTheStarButItsHaloAndLayerGapsStayClear() {
         var site = new MillenniumWorld.Installation(CONTROLLER, Direction.WEST, EPOCH);
         Vec3 center = site.center();

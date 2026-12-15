@@ -7,7 +7,7 @@ import org.joml.Vector3fc;
 
 import java.util.List;
 
-/** 世界与加载页按同一顶点顺序、UV、倒角和材质编号构建。两者各自持有 GPU 资源。 */
+/** 世界与加载页共用几何、绕序、UV 和材质编号，各自持有 GPU 资源。 */
 public final class MillenniumMesh {
     public static final List<String> TRANSFORMS = List.of("Outer", "Middle", "Inner", "Veil");
     public static final List<String> MATERIALS = List.of("armor", "reflector", "rim", "joint", "lattice", "signal");
@@ -20,16 +20,29 @@ public final class MillenniumMesh {
         void put(double x, double y, double z, float u, float v, int layer, int material, int seed, int edge, int fallback);
     }
 
+    /** 同一静态批次内先画外甲与侧边，再画光笼和星核。壳内视角让近处内壁优先写入深度。 */
+    static void emitOpaque(Sink out) {
+        int layers = TRANSFORMS.size();
+        for (int i = 0; i < layers; i++) emitPlates(out, i, true, false);
+        emitLayer(out, layers);
+        for (int i = layers - 1; i >= 0; i--) emitPlates(out, i, false, true);
+    }
+
+    /** 加载页和纯色回退保留原有的逐板双面顺序。 */
     public static void emitLayer(Sink out, int index) {
         if (index < TRANSFORMS.size()) {
-            int seed = 0;
-            for (var panel : MillenniumGeometry.LAYERS.get(index).panels()) {
-                plate(out, panel, index, seed++ * 73 & 255);
-            }
-            return;
+            emitPlates(out, index, true, true);
+        } else {
+            emitCage(out);
+            emitCore(out);
         }
-        emitCage(out);
-        emitCore(out);
+    }
+
+    private static void emitPlates(Sink out, int layer, boolean exterior, boolean interior) {
+        int seed = 0;
+        for (var panel : MillenniumGeometry.LAYERS.get(layer).panels()) {
+            plate(out, panel, layer, seed++ * 73 & 255, exterior, interior);
+        }
     }
 
     public static void emitCage(Sink out) {
@@ -53,35 +66,52 @@ public final class MillenniumMesh {
         }
     }
 
-    private static void plate(Sink out, MillenniumGeometry.Panel panel, int layer, int seed) {
+    private static void plate(Sink out, MillenniumGeometry.Panel panel, int layer, int seed,
+                              boolean exterior, boolean interior) {
         var n = panel.normal();
         var center = panel.center();
         var points = panel.corners();
         float radius = points.getFirst().distance(center);
         var u = new Vector3f(points.getFirst()).sub(center).normalize();
         var v = n.cross(u, new Vector3f());
-        var back = new Vector3f(center).fma(-panel.thickness(), n);
-        Vector3fc a = points.getLast();
+        int outside = panel.hub() ? 3 : 0;
+        int inside = panel.hub() ? 8 : 1;
+        var back = interior ? new Vector3f(center).fma(-panel.thickness(), n) : null;
+        // 每条边的终点是下一条边的起点。内壁无需生成倒角，侧边仍需背部角点。
+        var a = points.getLast();
+        var delta = new Vector3f(a).sub(center);
+        float ax = u.dot(delta) / radius, ay = v.dot(delta) / radius;
+        var p = exterior ? new Vector3f(a).lerp(center, MillenniumGeometry.BEVEL_INSET) : null;
+        var e = exterior ? new Vector3f(a).fma(-MillenniumGeometry.BEVEL_DEPTH, n) : null;
+        var h = new Vector3f(a).fma(-panel.thickness(), n);
+        var q = exterior ? new Vector3f() : null;
+        var f = exterior ? new Vector3f() : null;
+        var k = new Vector3f();
         for (Vector3fc b : points) {
-            var p = new Vector3f(a).lerp(center, MillenniumGeometry.BEVEL_INSET);
-            var q = new Vector3f(b).lerp(center, MillenniumGeometry.BEVEL_INSET);
-            var e = new Vector3f(a).fma(-MillenniumGeometry.BEVEL_DEPTH, n);
-            var f = new Vector3f(b).fma(-MillenniumGeometry.BEVEL_DEPTH, n);
-            var h = new Vector3f(a).fma(-panel.thickness(), n);
-            var k = new Vector3f(b).fma(-panel.thickness(), n);
-            float ax = u.dot(new Vector3f(a).sub(center)) / radius, ay = v.dot(new Vector3f(a).sub(center)) / radius;
-            float bx = u.dot(new Vector3f(b).sub(center)) / radius, by = v.dot(new Vector3f(b).sub(center)) / radius;
-            int outside = panel.hub() ? 3 : 0;
-            vertex(out, center, 0, 0, layer, outside, seed, 0);
-            vertex(out, p, ax, ay, layer, outside, seed, 255);
-            vertex(out, q, bx, by, layer, outside, seed, 255);
-            int inside = panel.hub() ? 8 : 1;
-            vertex(out, back, 0, 0, layer, inside, seed, 0);
-            vertex(out, k, bx, by, layer, inside, seed, 255);
-            vertex(out, h, ax, ay, layer, inside, seed, 255);
-            band(out, p, e, f, q, layer, 7, seed);
-            band(out, e, h, k, f, layer, 2, seed);
-            a = b;
+            delta.set(b).sub(center);
+            float bx = u.dot(delta) / radius, by = v.dot(delta) / radius;
+            k.set(b).fma(-panel.thickness(), n);
+            if (exterior) {
+                q.set(b).lerp(center, MillenniumGeometry.BEVEL_INSET);
+                f.set(b).fma(-MillenniumGeometry.BEVEL_DEPTH, n);
+                vertex(out, center, 0, 0, layer, outside, seed, 0);
+                vertex(out, p, ax, ay, layer, outside, seed, 255);
+                vertex(out, q, bx, by, layer, outside, seed, 255);
+            }
+            if (interior) {
+                vertex(out, back, 0, 0, layer, inside, seed, 0);
+                vertex(out, k, bx, by, layer, inside, seed, 255);
+                vertex(out, h, ax, ay, layer, inside, seed, 255);
+            }
+            if (exterior) {
+                band(out, p, e, f, q, layer, 7, seed);
+                band(out, e, h, k, f, layer, 2, seed);
+                p.set(q);
+                e.set(f);
+            }
+            h.set(k);
+            ax = bx;
+            ay = by;
         }
     }
 

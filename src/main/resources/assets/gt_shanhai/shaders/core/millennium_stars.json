@@ -11,6 +11,11 @@
     {"name":"Inner","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
     {"name":"Veil","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
     {"name":"Cage","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Swarm","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"SwarmA","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"SwarmB","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ShelterOrbit","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ShelterPulse","type":"float","count":1,"values":[0]},
     {"name":"Tile0","type":"float","count":4,"values":[0,0,0,0]},
     {"name":"Tile1","type":"float","count":4,"values":[0,0,0,0]},
     {"name":"Tile2","type":"float","count":4,"values":[0,0,0,0]},
@@ -20,6 +25,8 @@
     {"name":"Phase","type":"float","count":1,"values":[0]},
     {"name":"Observation","type":"float","count":2,"values":[0,0]},
     {"name":"StarRadius","type":"float","count":1,"values":[0]},
+    {"name":"WorldSun","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"StationAxis","type":"float","count":2,"values":[0,0]},
     {"name":"Fade","type":"float","count":4,"values":[0,0,0,0]},
     {"name":"Mist","type":"float","count":4,"values":[0,0,0,0]}
   ]

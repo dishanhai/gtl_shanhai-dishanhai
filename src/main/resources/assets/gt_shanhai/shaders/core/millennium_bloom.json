@@ -1,0 +1,10 @@
+{
+  "vertex": "gt_shanhai:millennium_bloom",
+  "fragment": "gt_shanhai:millennium_bloom",
+  "attributes": ["Position"],
+  "samplers": [{"name":"Radiance"},{"name":"Blur"},{"name":"SceneDepth"}],
+  "uniforms": [
+    {"name":"Pass","type":"int","count":1,"values":[0]},
+    {"name":"CopyUv","type":"float","count":2,"values":[1,1]}
+  ]
+}

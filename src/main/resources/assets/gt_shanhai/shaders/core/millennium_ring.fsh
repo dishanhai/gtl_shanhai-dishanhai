@@ -1,8 +1,15 @@
 #version 150
 
 uniform sampler2D Sampler0;
+// xyz is the unit sun direction in eye space. A zero vector selects the original private passes.
+uniform vec4 WorldSun;
+// Eye-space opening axis of the outer half-shell and its radius, independent of the rotor.
+uniform vec4 RingShade;
+bool inWorld() { return dot(WorldSun.xyz, WorldSun.xyz) > .5; }
 uniform vec4 Frame, Fade, Mist;
 uniform float Sweep;
+uniform float FixturePulse;
+uniform vec3 TrackAxis;
 uniform mat4 ModelViewMat;
 in vec2 uv;
 in vec3 eye;
@@ -17,6 +24,123 @@ float stripe(float distance, float width) {
           * min(1., width / footprint);
 }
 
+// Eight travelling crests referenced to the fixed socket, continuous through a 30-tick pitch reset.
+float railPower(float a) {
+    float wave = 8.*a - 2.*Sweep;
+    float head = .5+.5*cos(wave);
+    float tail = .5+.5*cos(wave+.83);
+    return .78*pow(max(head,0.),15.)+.39*tail*tail*tail;
+}
+
+// The ring lies outside the sphere. Either intersection may land on its plated (-Y) half.
+// Filter both the limb and the opening; a rough reflection has a wider footprint than sunlight.
+float shellCoverage(vec3 p, vec3 ray, float blur) {
+    if (RingShade.w <= 0.) return 0.;
+    float along = -dot(p,ray);
+    vec3 closest = p + ray*along;
+    float chord2 = RingShade.w*RingShade.w - dot(closest,closest);
+    float low = dot(closest,RingShade.xyz) - sqrt(max(chord2,0.))*abs(dot(ray,RingShade.xyz));
+    float margin = 2.*RingShade.w*blur;
+    return smoothstep(0.,blur,along) * smoothstep(-margin,margin,chord2) * (1.-smoothstep(-blur,blur,low));
+}
+
+// Fixtures share the shell shadow and reflected sky with the running surface. Here "face" is
+// MillenniumFixtures.Paint, and the vertex stage supplies local heat, charge or light intensity in "edge".
+vec3 fixtureSurface(vec3 metal, float key, vec3 sheen, float grazing) {
+    vec2 rim = min(uv, 1.-uv);
+    float bead = stripe(min(rim.x,rim.y) - .046,.019);
+    float pulse = mix(.45,edge,FixturePulse);
+    vec3 steel = (.9*metal + vec3(.052,.065,.094))*key + .64*sheen;
+    if (face == 17 || face == 18) {
+        // Panels follow the fixed 3.75 degree bays. Keep the conduit and track as the brightest lines.
+        float joint = stripe(rim.x,.027);
+        float cut = stripe(rim.y-.17,.037);
+        float corner = stripe(rim.x-.058-max(.25-rim.y,0.)*.41,.015);
+        float stud = stripe(rim.x-.132,.030)*stripe(uv.y-.5,.117);
+        float notch = stripe(rim.x-.32,.049)*stripe(uv.y-.5,.084);
+        vec3 body = steel + vec3(.057,.075,.127)*key;
+        vec3 nickel = vec3(.38,.48,.67)*key + 1.28*sheen;
+        body = mix(body,body*.35,max(joint,cut));
+        body += nickel*(.48*bead+.41*corner+.20*stripe(rim.y-.24,.021));
+        if (face == 18) {
+            float inset = stripe(uv.y-.5,.192)*(1.-smoothstep(.32,.42,abs(uv.x-.5)));
+            return mix(body,body*.46,inset) + nickel*(.37*stud+.33*notch)
+                 + vec3(.30,.24,.65)*stripe(uv.y-.5,.029)*inset;
+        }
+        return body + vec3(1.20,.64,.18)*stud + nickel*notch
+             + vec3(.32,.26,.84)*stripe(uv.y-.50,.039)*smoothstep(.20,.28,rim.x);
+    }
+    if (part == 5) {
+        float y = abs(dot(eye - ModelViewMat[3].xyz, ModelViewMat[1].xyz));
+        float glow = (1.-smoothstep(1.,8.5,abs(y-15.5)))*(.54+.46*pulse);
+        steel += vec3(.093,.042,.19)*glow;
+        sheen += vec3(.082,.031,.156)*glow;
+    }
+    if (face == 0) {
+        vec3 armor = steel + (.08+.18*key)*bead*vec3(.66,.74,1.);
+        if (part == 8) {
+            // Narrow hot inlays on the rails stay readable when the fins are edge-on.
+            float slot = stripe(rim.y-.23,.049)*smoothstep(.04,.13,rim.x);
+            return armor + vec3(1.22,.34,.075)*(.22+.78*edge)*slot;
+        }
+        if (part == 5) armor += vec3(.14,.12,.27)*stripe(min(rim.x,rim.y)-.14,.036);
+        return armor;
+    }
+    if (face == 1) return vec3(.53,.63,.78)*key + 1.52*sheen + .10*bead + .15*grazing;
+    if (face == 2) return steel*.34 + vec3(.012,.015,.027);
+    if (face == 3) return vec3(.45,.28,1.)*(.84+.56*pulse) + .25*sheen + vec3(.18,.13,.21)*bead;
+    if (face == 4) return vec3(.76,.55,1.)*(1.06+.97*pulse) + .25*bead + .36*sheen;
+    if (face == 5) return vec3(.63,.30,.14)*(key+.23*bead) + sheen*vec3(1.4,.82,.49);
+    if (face == 6) {
+        // Filter the long narrow cooling channels as they shrink below a pixel.
+        float pitch = 10.*uv.x;
+        float slats = mix(.5+.5*cos(6.2831853*pitch), .5, smoothstep(.19,.65,fwidth(pitch)));
+        float rib = stripe(abs(uv.y-.5)-.33, .014);
+        float seam = stripe(uv.x-.5,.044);
+        vec3 graphite = steel*.46 + vec3(.037,.021,.034);
+        vec3 hot = mix(vec3(.33,.044,.019),vec3(2.03,.71,.115),edge);
+        vec3 fin = graphite + hot * (.10 + .88*slats*slats) + .26*sheen;
+        return mix(fin, steel+.12*hot, max(seam,max(rib,bead)));
+    }
+    if (face == 7) return mix(vec3(.89,.12,.022),vec3(1.95,.79,.19),edge);
+    if (face == 8) return vec3(.52,.87,1.24) + .32*sheen;
+    if (face == 9) return vec3(.018,.069,.14)*(.60+key) + 1.6*sheen + vec3(.09,.37,.55)*grazing;
+    if (face == 10) return vec3(1.2,.65,.22);
+    if (face == 11) {
+        // Four longitudinal fibres under a reflective jacket. Both phases wrap at the UV seam.
+        float a = 6.2831853*uv.x;
+        float crest = mix(.36,railPower(a),FixturePulse);
+        float band = cos(25.1327412*(uv.y+.0625));
+        float fibre = smoothstep(.50,.98,band);
+        float rail = smoothstep(.74,.94,-band);
+        float blur = smoothstep(.032,.16,fwidth(uv.y));
+        fibre = mix(fibre,.24,blur);
+        rail = mix(rail,.17,blur);
+        vec3 jacket = vec3(.095,.13,.39) + sheen*1.38 + vec3(.08,.29,.43)*grazing;
+        vec3 light = mix(vec3(.18,.53,1.23),vec3(.48,1.53,1.92),crest);
+        return mix(jacket + light*(.28 + .59*fibre + .59*crest), steel, rail);
+    }
+    if (face == 14 || face == 15) {
+        // U runs up the lens. A bright band sits below the ribbed outer cover.
+        float line = stripe(uv.x-.50,.114);
+        float ribs = stripe(abs(uv.x-.50)-.32,.032);
+        float bevel = smoothstep(.0,.17,rim.x);
+        vec3 lens = face == 14 ? vec3(.98,.054,.045)*(.83+.94*pulse)
+                               : vec3(.78,.88,1.)*(1.19-.38*pulse);
+        vec3 filament = face == 14 ? vec3(1.,.29,.105)*(.54+.93*pulse) : vec3(.56,.67,.73);
+        return lens*(.48+.52*bevel) + filament*(line+.39*ribs)
+             + 1.18*sheen + vec3(.11,.14,.23)*grazing*grazing;
+    }
+    if (face == 16) {
+        float swirl = sin(12.566371*uv.x + 8.*uv.y + Sweep)*sin(3.141593*uv.y);
+        float wave = cos(18.85*uv.y + 2.1*swirl - 2.*Sweep);
+        float arc = stripe(wave-.18,.095);
+        vec3 plasma = mix(vec3(.33,.16,1.18),vec3(.34,1.12,1.82),.5+.5*wave);
+        return plasma*(.82+.38*pulse) + vec3(.77,.74,1.)*(arc+.93*grazing*grazing);
+    }
+    return vec3(.21,1.23,1.39)*(.67+.59*pulse);
+}
+
 vec3 plate() {
     vec3 n = normalize(cross(dFdx(eye), dFdy(eye)));
     vec3 v = normalize(-eye);
@@ -24,9 +148,42 @@ vec3 plate() {
     float key = .65 + .34 * max(0., dot(n,l));
     float reflection = pow(max(0., dot(reflect(-l,n),v)), 14.);
     float grazing = 1. - abs(dot(n,v));
+    bool world = inWorld();
+    vec3 radial = eye - ModelViewMat[3].xyz;
+    float az = 0.;
+    float contact = 1.;
+    vec3 sheen = vec3(0.);
+    if (world) {
+        if (part < 5) az = atan(dot(radial,cross(ModelViewMat[1].xyz,TrackAxis)),dot(radial,TrackAxis));
+        // Station sockets occupy ±9° with a 3.2° half width, beginning at radius 129.
+        if (part < 5 && part != 3) {
+            float gap = abs(abs(az)-radians(9.))-radians(3.2);
+            contact -= .56*(1.-smoothstep(0.,.022,gap))*smoothstep(127.,129.,length(radial));
+        }
+        if (part == 2 && face < 2) contact *= .5+.5*smoothstep(.08,.43,min(uv.y,1.-uv.y));
+
+        float day = WorldSun.w;
+        float shade = shellCoverage(radial,WorldSun.xyz,2.6);
+        float sun = max(dot(n,WorldSun.xyz),0.) * day * (1.-.91*shade);
+        key = .40 + .27*day*(1.-.43*shade) + .49*sun;
+        float rough = part == 1 || part == 3 ? .23 : (part == 2 || face >= 2 ? .69 : .42);
+        if (part >= 5) rough = face == 1 || face == 9 || face == 11 ? .18 : .50;
+        vec3 ray = reflect(-v,n);
+        float up = dot(ray,ModelViewMat[1].xyz);
+        float line = 1.-smoothstep(.012,.11+.28*rough,abs(up));
+        float facingShell = shellCoverage(radial,ray,3.+14.*rough);
+        vec3 sky = mix(vec3(.035,.056,.13),vec3(.32,.48,.82),smoothstep(-.23,.37,up));
+        sky += vec3(.49,.59,.76)*line;
+        vec3 environment = mix(sky*(.19+.81*day),vec3(.068,.056,.15)*(.7+.3*day),facingShell);
+        float fresnel = pow(max(0.,grazing),5.);
+        reflection = pow(max(0.,dot(ray,WorldSun.xyz)),mix(184.,19.,rough))*sun;
+        sheen = environment * (.17+.69*fresnel)*(1.-.62*rough)
+              + vec3(1.,.91,.76) * reflection*(.75-.63*rough);
+    }
     vec2 span = Frame.zw - Frame.xy;
     vec3 metal = textureGrad(Sampler0, Frame.xy + span * clamp(uv,.032,.968),
                               dFdx(uv) * span, dFdy(uv) * span).rgb;
+    if (part >= 5) return fixtureSurface(metal, key, sheen, grazing);
     vec3 body = metal * (.87 + key * .46) + vec3(.014,.025,.052);
     vec3 trim = vec3(.44,.54,.72) * key + vec3(.09,.10,.13) * grazing;
     vec3 inset = vec3(.105,.132,.214);
@@ -44,6 +201,48 @@ vec3 plate() {
     float channel = stripe(h, .045);
     float pair = stripe(abs(h) - .19, .044);
     float glint = .075 * reflection;
+    if (world) {
+        float joint = stripe(abs(uv.x-.5)-.39,.021);
+        float rib = stripe(abs(uv.x-.5)-.326,.012);
+        float trench = stripe(abs(h)-.221,.015);
+        float highlight = stripe(abs(h)-.252,.008);
+        // Contact shading affects the metal under the guide; its light remains emissive.
+        body = contact*(body*(.48+.64*key) + .64*sheen);
+        inset = contact*(inset*(.51+.59*key) + .16*sheen);
+        trim = contact*(trim + sheen + vec3(.12,.17,.23)*grazing*grazing);
+        glint *= contact;
+        float crest = railPower(az);
+        // Match the final bidirectional pulse on the two guide strips, including at the clamps.
+        float arc = clamp((3.14159265-abs(az))/(.95*3.14159265),0.,1.);
+        float dt = abs(fract(Sweep/6.2831853 - (.837+.121*arc) + .5) - .5);
+        float release = 1.-smoothstep(.009,.076,dt);
+        crest += .69*release;
+        body += vec3(.075,.225,.29)*release*(.35+.65*shoulder);
+        amber += vec3(.07,.32,.51)*release;
+        if (part == 0 && face < 2) {
+            float recessed = stripe(h,.27)*joint;
+            body *= 1.-.39*recessed-.34*trench;
+            body += trim*(highlight*.28 + .46*recessed*pair + .21*rib*shoulder);
+            float chevron = stripe(abs(uv.x-.44+.63*abs(h))-.097,.014)*stripe(h,.142);
+            float line = stripe(abs(h)-.185,.014);
+            float diode = stripe(abs(uv.x-.5)-.32,.065)*line;
+            vec3 path = mix(vec3(.46,.47,.93),vec3(.9,.77,1.),crest);
+            body += path*((.067+.84*crest)*chevron+(.14+.6*crest)*line+.62*diode);
+            body += vec3(.055,.04,.15)*crest*stripe(h,.22);
+        } else if (part == 0) {
+            body += violet * crest * (.35*lip+.74*channel);
+        } else if (part == 2) {
+            inset += violet * (.12+.7*crest)*channel;
+        } else if (part == 3 || part == 4) {
+            lit = .63+.45*crest;
+            inset += amber*(.19+.55*crest)*stripe(uv.x-.27-.46*abs(h),.046);
+        }
+        if (part == 1) {
+            float thread = stripe(h,.043);
+            return body*.67 + trim*(lip+.22*joint) + violet*((.31+.28*crest)*stripe(h,.165)
+                    + (.36+.98*crest)*thread);
+        }
+    }
     if (part == 3 || part == 4) {
         // Fixed mirror-image clamps point back towards the control cabin.
         if (face >= 2) {
@@ -63,7 +262,8 @@ vec3 plate() {
     if (face >= 2) {
         return body * .56 + trim * lip + violet * (.12 + .54 * tooth) * shoulder;
     }
-    vec3 panel = mix(body, inset, step(.81,edge));
+    float chamfer = max(.002,.62*fwidth(edge));
+    vec3 panel = mix(body, inset, world ? smoothstep(.81-chamfer,.81+chamfer,edge) : step(.81,edge));
     panel += trim * (.69 * cut + .35 * band) + glint;
     panel += violet * (tooth * .72 + .14) * band;
     return panel;

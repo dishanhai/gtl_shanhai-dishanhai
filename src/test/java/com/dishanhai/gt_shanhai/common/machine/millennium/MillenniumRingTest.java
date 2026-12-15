@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -72,6 +73,23 @@ final class MillenniumRingTest {
                 assertEquals(0, motion.offset().y, 1e-5);
                 assertTrue(motion.offset().length() < .4);
             }
+        }
+    }
+
+    @Test
+    void vanillaAxisResolverLetsPlayersWalkOnTheDeckButDropThroughTheOpening() {
+        for (var front : Direction.Plane.HORIZONTAL) {
+            var site = new MillenniumWorld.Installation(HOST, front, START);
+            var pivot = site.center().add(new Vec3(new Vector3f(0, 0, -136).rotateY((float) Math.toRadians(site.heading()))));
+            var body = AABB.ofSize(pivot.add(0, 1.125 + .9, 0), .6, 1.8, .6);
+            var range = body.inflate(.8, .15, .8);
+            var surface = MillenniumCollision.shape(site, START + 15, range);
+            assertFalse(surface.isEmpty());
+            assertEquals(0., Shapes.collide(Direction.Axis.Y, body, List.of(surface), -.08), 1e-7);
+            assertEquals(.61, Shapes.collide(Direction.Axis.X, body, List.of(surface), .61), 1e-7);
+            assertEquals(-.45, Shapes.collide(Direction.Axis.Z, body, List.of(surface), -.45), 1e-7);
+            var open = MillenniumCollision.shape(site, START + 30, body.expandTowards(0, -4, 0));
+            assertEquals(-4., Shapes.collide(Direction.Axis.Y, body, List.of(open), -4.), 1e-7);
         }
     }
 
