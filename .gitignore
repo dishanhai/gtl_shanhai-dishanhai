@@ -57,6 +57,8 @@ Thumbs.db
 !/docs/guide/
 !/docs/guide/*.md
 !technical-docs/*.md
+!/technical-docs/millennium-stars/材质验收.md
+!/technical-docs/millennium-stars/世界加载.md
 !/technical-docs/ukn-visual-20261212/screenshots.json
 !technical-docs/universe-united/*.md
 !technical-docs/universe-united/personnel/*.md
@@ -125,6 +127,7 @@ __pycache__/
 !src/test/python/test_*.py
 !src/test/python/convert_aetherophasic_structure.py
 !src/test/python/compile_star_lifter_structure.py
+!src/test/python/compile_millennium_stars.py
 !src/test/python/draw_star_lifter_structure.py
 !src/test/python/cosmos_union_wordmarks.py
 !src/test/python/generate_star_lifter_capture_texture.py
@@ -168,6 +171,7 @@ gt_shanhai.code-workspace
 # Local integration versions not selected by the Forge build.
 /libs/GTL-Enhancedcore-*.jar
 /libs/gtlcore-1.2.3.2-fix4.jar
+/bin/
 
 # Downloaded by .github/prepare-gtl.sh, not source files.
 /libs/gtladditions-3.6.9Custom-fix1.jar
