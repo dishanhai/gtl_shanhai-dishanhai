@@ -55,7 +55,7 @@
   "conditions": [
     {
       "type": "gt_shanhai:recipe_enabled",
-      "recipeId": "dishanhai:assembler/Piggy_Big_Package",
+      "recipeId": "dishanhai:assembler/piggy_big_package",
       "defaultEnabled": false
     }
   ]
