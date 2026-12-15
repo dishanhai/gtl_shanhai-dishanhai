@@ -5,8 +5,7 @@ import java.math.BigDecimal
 /** Loader-independent identifier using Minecraft's resource naming rules. */
 data class GuideId(val namespace: String, val path: String) : Comparable<GuideId> {
     init {
-        require(NAMESPACE.matches(namespace) && PATH.matches(path) &&
-            path.split('/').none { it.isEmpty() || it == "." || it == ".." }) { "Invalid guide identifier: $namespace:$path" }
+        require(valid(namespace, path)) { "Invalid guide identifier: $namespace:$path" }
     }
 
     override fun compareTo(other: GuideId): Int = compareValuesBy(this, other, GuideId::namespace, GuideId::path)
@@ -15,6 +14,12 @@ data class GuideId(val namespace: String, val path: String) : Comparable<GuideId
     companion object {
         private val NAMESPACE = Regex("[a-z0-9_.-]+")
         private val PATH = Regex("[a-z0-9_./-]+")
+        private fun valid(namespace: String, path: String) = NAMESPACE.matches(namespace) && PATH.matches(path) &&
+            path.split('/').none { it.isEmpty() || it == "." || it == ".." }
+
+        @JvmStatic fun fromExternal(namespace: String, path: String): GuideId? =
+            if (valid(namespace, path)) GuideId(namespace, path) else null
+
         @JvmStatic fun parse(value: String): GuideId {
             val separator = value.indexOf(':')
             require(separator > 0) { "Expected a namespaced identifier: $value" }

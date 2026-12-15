@@ -196,7 +196,7 @@ public final class JeiKnowledgeContext {
         if (id == null) return subject;
         var keys = new LinkedHashSet<ContextKey>();
         if (subject != null) keys.addAll(subject.getKeys());
-        keys.add(new ContextKey("recipe", GuideId.parse(id.toString())));
+        RecipeViewerKnowledgeContext.addRecipeKey(keys, id);
         if (recipe instanceof GTRecipeWrapper wrapper) RecipeViewerKnowledgeContext.addRecipeType(keys, wrapper.recipe.recipeType.registryName);
         return new GuideContextApi.Target(subject == null ? Component.literal(id.toString()) : subject.getName(),
                 keys, subject == null ? keys : subject.getIdentity(), GuideContextApi.Type.RECIPE_VIEW);

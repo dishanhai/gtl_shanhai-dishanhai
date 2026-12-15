@@ -24,9 +24,14 @@ public final class RecipeViewerKnowledgeContext {
 
     private RecipeViewerKnowledgeContext() {}
 
+    static void addRecipeKey(Set<ContextKey> keys, ResourceLocation id) {
+        var target = GuideId.fromExternal(id.getNamespace(), id.getPath());
+        if (target != null) keys.add(new ContextKey("recipe", target));
+    }
+
     static void addRecipeType(Set<ContextKey> keys, ResourceLocation type) {
         if (com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog.recipeArchive(type) != null) {
-            keys.add(new ContextKey("recipe", GuideId.parse(type.toString())));
+            addRecipeKey(keys, type);
         }
     }
 
@@ -153,7 +158,7 @@ public final class RecipeViewerKnowledgeContext {
             if (id == null) return target == null ? empty(this) : target;
             Set<ContextKey> keys = new LinkedHashSet<>();
             if (target != null) keys.addAll(target.getKeys());
-            keys.add(new ContextKey("recipe", GuideId.parse(id.toString())));
+            addRecipeKey(keys, id);
             if (nativeRecipe instanceof com.gregtechceu.gtceu.api.recipe.GTRecipe gt) addRecipeType(keys, gt.recipeType.registryName);
             return new GuideContextApi.Target(target == null ? Component.literal(id.toString()) : target.getName(),
                     keys, target == null ? id : target.getIdentity(), GuideContextApi.Type.RECIPE_VIEW);
