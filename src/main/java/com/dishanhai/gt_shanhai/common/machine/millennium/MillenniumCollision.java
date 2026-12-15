@@ -4,6 +4,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.ArrayVoxelShape;
@@ -57,7 +58,7 @@ public final class MillenniumCollision {
         boolean supported = false;
         for (var site : sites) {
             if (gameTime < site.startTick() || !site.bounds().intersects(body)) continue;
-            var surface = shape(site, gameTime, body.expandTowards(0, drop, 0));
+            var surface = shape(site, gameTime, body.expandTowards(0, drop, 0), null, false);
             if (surface.isEmpty()) continue;
             // 保留船体原有足迹，侧擦、头顶接触、已经穿入和仍可下落都不能提供支撑。
             if (Shapes.joinIsNotEmpty(surface, Shapes.create(body), BooleanOp.AND)) return false;
@@ -71,6 +72,12 @@ public final class MillenniumCollision {
     }
 
     public static VoxelShape shape(MillenniumWorld.Installation site, long gameTime, AABB query, @Nullable Entity entity) {
+        // Boat's gravity probe and the vehicle packet must agree on the same stepped support.
+        return shape(site, gameTime, query, entity, !(entity instanceof Boat));
+    }
+
+    private static VoxelShape shape(MillenniumWorld.Installation site, long gameTime, AABB query,
+                                    @Nullable Entity entity, boolean precise) {
         if (!site.bounds().intersects(query)) return Shapes.empty();
         Vec3 center = site.center();
         AABB local = query.intersect(site.bounds()).move(-center.x, -center.y, -center.z);
@@ -84,6 +91,10 @@ public final class MillenniumCollision {
             grid = new Grid(local);
             grid.core();
         }
+        // Keep vanilla's voxel representation for occupancy, the core and broad area queries.
+        // For movement against solid pieces retain only the convex candidates already accepted below.
+        boolean retain = precise && grid == null && local.getSize() <= 16;
+        List<Surface> surfaces = null;
         Vec3 mid = local.getCenter();
         double halfDiagonal = halfDiagonal(local);
         for (Shell shell : SHELLS) {
@@ -94,12 +105,17 @@ public final class MillenniumCollision {
                 if (point.distanceSquared(hull.center) > square(halfDiagonal + hull.radius)) continue;
                 if (push != null && push.motion.contacts.contains(hull)) continue;
                 // 用真实查询框先排除分离件，避免格点外扩让已脱离的实体再次被判入侵。
-                if (new Sweep(local, rotation, rotation).contact(hull) == null) continue;
+                if (!new Sweep(local, rotation, rotation).overlap(hull)) continue;
                 if (grid == null) grid = new Grid(local);
                 grid.panel(hull, rotation);
+                if (retain) {
+                    if (surfaces == null) surfaces = new ArrayList<>(2);
+                    surfaces.add(new Surface(hull, rotation));
+                }
             }
         }
-        return grid == null || grid.cells.isEmpty() ? Shapes.empty() : grid.shape(center);
+        if (grid == null || grid.cells.isEmpty()) return Shapes.empty();
+        return surfaces == null ? grid.shape(center) : new ContactShape(grid, center, surfaces);
     }
 
     private static double square(double value) { return value * value; }
@@ -335,6 +351,9 @@ public final class MillenniumCollision {
         final Matrix3d before, now;
         final Vector3d normal = new Vector3d(), a = new Vector3d(), b = new Vector3d(), local = new Vector3d();
         double enter = -1, exit = 1, distance = Double.POSITIVE_INFINITY;
+        private Direction.Axis travelAxis;
+        private double travel;
+        private double closest = Double.NEGATIVE_INFINITY, escape;
 
         Sweep(AABB box, Matrix3d before, Matrix3d now) {
             this.box = box;
@@ -342,27 +361,42 @@ public final class MillenniumCollision {
             this.now = now;
         }
 
+        // A translating AABB and a fixed convex prism have a linear separation on every SAT axis.
+        // Reuse the exact same face / edge axes as the rotating-piece solver.
+        double allowed(Hull hull, Direction.Axis axis, double delta) {
+            travelAxis = axis;
+            travel = delta;
+            if (!overlap(hull)) return delta;
+            // If the rotor already entered the body, allow sliding and escape but no further penetration.
+            if (enter < 0) return escape < -1e-7 ? 0 : delta;
+            return delta * enter;
+        }
+
         @Nullable Plane contact(Hull hull) {
+            return overlap(hull) && distance > 0 ? new Plane(normal, distance + .001) : null;
+        }
+
+        private boolean overlap(Hull hull) {
             for (Plane plane : hull.planes) {
                 before.transform(plane.normal, a);
                 now.transform(plane.normal, b);
-                if (!clip(minimum(box, a) - plane.limit, minimum(box, b) - plane.limit)) return null;
+                if (!clip(minimum(box, a) - plane.limit, minimum(box, b) - plane.limit)) return false;
             }
             // 还要排除实体轴和棱边叉积上的分离，否则板角或杆旁经过的实体会被误推。
             for (var axis : AXES) {
                 a.set(axis);
                 b.set(axis);
-                if (!project(hull)) return null;
+                if (!project(hull)) return false;
                 for (var edge : hull.edges) {
                     before.transform(edge, a).cross(axis);
                     now.transform(edge, b).cross(axis);
                     if (a.lengthSquared() < 1e-10 || b.lengthSquared() < 1e-10) continue;
                     a.normalize();
                     b.normalize();
-                    if (!project(hull)) return null;
+                    if (!project(hull)) return false;
                 }
             }
-            return distance > 0 ? new Plane(normal, distance + .001) : null;
+            return true;
         }
 
         private boolean project(Hull hull) {
@@ -377,6 +411,16 @@ public final class MillenniumCollision {
         }
 
         private boolean clip(double old, double next) {
+            if (travelAxis != null) {
+                // Match vanilla contact tolerance at large coordinates and on tangential slides.
+                if (Math.abs(old) < 1e-7) old = 0;
+                next = old + travel * travelAxis.choose(b.x, b.y, b.z);
+                if (old > closest) {
+                    closest = old;
+                    escape = next - old;
+                }
+                if (Math.abs(next) < 1e-7) next = 0;
+            }
             if (old >= 0 && next >= 0) return false;
             if (next >= 0) exit = Math.min(exit, old / (old - next));
             double time = old < 0 ? -1 : old / (old - next);
@@ -386,6 +430,30 @@ public final class MillenniumCollision {
                 distance = -next;
             }
             return enter < exit;
+        }
+    }
+
+    private record Surface(Hull hull, Matrix3d pose) {}
+
+    /** Native shape operations still see a voxel shape. Axis movement stops at the actual mesh. */
+    private static final class ContactShape extends ArrayVoxelShape {
+        private final Vec3 center;
+        private final List<Surface> surfaces;
+
+        ContactShape(Grid grid, Vec3 center, List<Surface> surfaces) {
+            super(grid.cells, grid.x.coordinates(center.x), grid.y.coordinates(center.y), grid.z.coordinates(center.z));
+            this.center = center;
+            this.surfaces = surfaces;
+        }
+
+        @Override
+        public double collide(Direction.Axis axis, AABB box, double delta) {
+            var local = box.move(-center.x, -center.y, -center.z);
+            for (Surface surface : surfaces) {
+                if (Math.abs(delta) < 1e-7) return 0;
+                delta = new Sweep(local, surface.pose, surface.pose).allowed(surface.hull, axis, delta);
+            }
+            return delta;
         }
     }
 

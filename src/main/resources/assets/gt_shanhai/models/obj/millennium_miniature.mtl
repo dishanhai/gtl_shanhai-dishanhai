@@ -1,0 +1,59 @@
+newmtl hull
+Ka 0 0 0
+Kd 0.91 0.94 1
+map_Kd #armor
+forge_TintIndex -1
+
+newmtl gunmetal
+Ka 0 0 0
+Kd 0.96 0.98 1
+map_Kd #rim
+forge_TintIndex -1
+
+newmtl groove
+Ka 0 0 0
+Kd 0.45 0.48 0.68
+map_Kd #armor
+forge_TintIndex -1
+
+newmtl violet
+Ka 1 1 1
+Kd 0.63 0.57 1
+map_Kd #silver
+forge_TintIndex -1
+
+newmtl nickel
+Ka 0 0 0
+Kd 0.63 0.71 0.86
+map_Kd #silver
+forge_TintIndex -1
+
+newmtl bevel
+Ka 0 0 0
+Kd 1 1 1
+map_Kd #edge
+forge_TintIndex -1
+
+newmtl glass
+Ka 0.66 0.66 0.66
+Kd 0.31 0.35 0.74
+map_Kd #silver
+forge_TintIndex -1
+
+newmtl plasma
+Ka 1 1 1
+Kd 0.49 0.91 1
+map_Kd #silver
+forge_TintIndex -1
+
+newmtl iris
+Ka 1 1 1
+Kd 0.82 0.91 1
+map_Kd #iris
+forge_TintIndex -1
+
+newmtl amber
+Ka 1 1 1
+Kd 1 0.64 0.23
+map_Kd #silver
+forge_TintIndex -1

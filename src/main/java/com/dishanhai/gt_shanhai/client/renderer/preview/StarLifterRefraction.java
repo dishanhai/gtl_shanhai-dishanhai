@@ -40,7 +40,7 @@ public final class StarLifterRefraction {
     private static ShaderInstance shader;
     private static VertexBuffer quad;
     private static int framebuffer, color, depth, width, height, sourceDepth = -1, depthFormat;
-    private static boolean complete;
+    private static boolean complete, sourceStencil;
 
     private StarLifterRefraction() {}
 
@@ -117,18 +117,11 @@ public final class StarLifterRefraction {
                 float weight = bay < 0 || PROJECTED.w <= 0 || (activity.nodeFaults() & 1 << bay) != 0 && i != 3 ? 0 : 1;
                 shader.safeGetUniform(NODE_UNIFORMS[i]).set((px - x) / radius, (py - y) / radius, weight);
             }
-            if (quad == null) quad = StarLifterRenderer.uploadMesh(DefaultVertexFormat.POSITION, builder -> {
-                builder.vertex(0, 0, 0).endVertex();
-                builder.vertex(1, 0, 0).endVertex();
-                builder.vertex(1, 1, 0).endVertex();
-                builder.vertex(0, 1, 0).endVertex();
-            });
             RenderSystem.disableBlend();
             RenderSystem.disableDepthTest();
             RenderSystem.depthMask(false);
             glColorMask(true, true, true, false);
-            quad.bind();
-            quad.drawWithShader(IDENTITY, IDENTITY, shader);
+            drawQuad(shader);
             StarLifterProfile.draw(profile, 1, 4, 0);
             return true;
         } finally {
@@ -143,6 +136,17 @@ public final class StarLifterRefraction {
             RenderSystem.bindTexture(previousColor);
             RenderSystem.activeTexture(unit);
         }
+    }
+
+    static void drawQuad(ShaderInstance consumer) {
+        if (quad == null) quad = StarLifterMeshUpload.upload(DefaultVertexFormat.POSITION, builder -> {
+            builder.vertex(0, 0, 0).endVertex();
+            builder.vertex(1, 0, 0).endVertex();
+            builder.vertex(1, 1, 0).endVertex();
+            builder.vertex(0, 1, 0).endVertex();
+        });
+        quad.bind();
+        quad.drawWithShader(IDENTITY, IDENTITY, consumer);
     }
 
     static int capture(RenderTarget target, int left, int bottom, int right, int top) {
@@ -214,12 +218,16 @@ public final class StarLifterRefraction {
         int draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
         try {
             int source = target.getDepthTextureId();
-            if (sourceDepth != source || width < copyWidth || height < copyHeight) {
+            // Forge can rebuild depth in-place when enabling stencil. A reused GL name does
+            // not guarantee a matching internal format, which is required by glBlitFramebuffer.
+            boolean stencil = target.isStencilEnabled();
+            if (sourceDepth != source || sourceStencil != stencil || width < copyWidth || height < copyHeight) {
                 int texture = glGetInteger(GL_TEXTURE_BINDING_2D);
                 int unpack = glGetInteger(GL_PIXEL_UNPACK_BUFFER_BINDING);
                 try {
                     if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
                     resize(source, target.getColorTextureId(), copyWidth, copyHeight);
+                    sourceStencil = stencil;
                 } finally {
                     RenderSystem.bindTexture(texture);
                     if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpack);

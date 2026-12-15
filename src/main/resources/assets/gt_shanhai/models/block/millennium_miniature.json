@@ -1,0 +1,17 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "loader": "forge:obj",
+  "model": "gt_shanhai:models/obj/millennium_miniature.obj",
+  "flip_v": true,
+  "automatic_culling": true,
+  "emissive_ambient": true,
+  "textures": {
+    "particle": "#rim",
+    "armor": "gt_shanhai:block/millennium_armor",
+    "edge": "gt_shanhai:block/millennium_port_top",
+    "rim": "gt_shanhai:block/millennium_rim",
+    "silver": "gt_shanhai:block/millennium_dock",
+    "iris": "gt_shanhai:block/star_lifter/controller_4"
+  }
+}

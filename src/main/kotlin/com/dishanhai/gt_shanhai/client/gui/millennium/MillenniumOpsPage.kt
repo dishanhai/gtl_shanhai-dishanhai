@@ -1,5 +1,12 @@
 package com.dishanhai.gt_shanhai.client.gui.millennium
 
+import net.minecraft.network.chat.Component
+
+/** Stable intent, not the translated caption, joins press to release across a fresh machine snapshot. */
+internal class MillenniumDockAction(
+    val id: String, val label: Component, val run: (() -> Unit)?, val reason: Component? = null,
+)
+
 /** The display order is also the focus order. The native GT panel is not a ninth task domain. */
 internal enum class MillenniumOpsPage(val key: String) {
     OVERVIEW("overview"), JOB("job"), RESOURCES("resources"), IO("io"),

@@ -10,6 +10,175 @@ class MillenniumMotionTest {
     private fun ms(t: Int) = (1000L + t) * 1_000_000L
 
     @Test
+    fun allPageHandoffsCoverEachRowOnceAndLiftWithoutMovingTheScene() {
+        for (a in layouts) for (from in a.tabs.indices) for (to in a.tabs.indices) {
+            if (from == to) continue
+            val route = MillenniumMotion.Pages()
+            val bounds = a.foreground
+            val model = a.content
+            route.frame(from, false, ms(0))
+            var last = 0
+            for (time in 0..248 step 4) {
+                route.frame(to, false, ms(1 + time))
+                val old = route.clip(from, bounds)
+                val next = route.clip(to, bounds)
+                assertTrue(bounds.contains(old) && bounds.contains(next))
+                assertFalse(old.overlaps(next))
+                assertEquals(bounds.height, old.height + next.height)
+                assertTrue(next.height >= last)
+                last = next.height
+                if (time == 0) assertEquals(bounds, old)
+                if (time == 124) {
+                    assertTrue(kotlin.math.abs(old.height - next.height) <= 1)
+                    assertTrue(route.lift(old, bounds) * route.lift(next, bounds) < 0)
+                }
+                assertEquals(model, a.content)
+            }
+            assertEquals(bounds, route.clip(to, bounds))
+            assertEquals(0, route.lift(route.clip(to, bounds), bounds))
+            assertFalse(route.moving)
+        }
+    }
+
+    @Test
+    fun travellingSurfaceStillRespectsTheNativeToastLane() {
+        for (base in layouts) for (count in 1..5) {
+            val w = base.foreground.width
+            val h = base.dock.bottom + base.bar.x
+            val toast = WorkbenchArea(w - 160, 0, 160, count * 32)
+            val a = MillenniumLayout(w, h, toast)
+            if (a.deferSheet) continue
+            val route = MillenniumMotion.Pages()
+            route.frame(0, false, ms(0))
+            route.frame(2, false, ms(1))
+            for (time in 0..248 step 4) {
+                route.frame(2, false, ms(1 + time))
+                val clip = route.clip(2, a.foreground)
+                val sheet = a.workspace.moved(0, route.lift(clip, a.foreground))
+                assertFalse(sheet.overlaps(toast) && clip.overlaps(toast))
+            }
+        }
+    }
+
+    @Test
+    fun interruptedRoutesKeepEveryVisibleSeamEvenThroughReversalResizeAndAStall() {
+        val route = MillenniumMotion.Pages()
+        var time = 0
+        route.frame(0, false, ms(time))
+        for (page in listOf(7, 3, 5, 1, 7, 3, 7, 0, 1, 4, 2, 6, 0)) {
+            val a = layouts[page % layouts.size]
+            val before = a.tabs.indices.map { route.clip(it, a.foreground) }
+            route.frame(page, false, ms(time + 600))
+            assertEquals(before, a.tabs.indices.map { route.clip(it, a.foreground) })
+            time += 676
+            route.frame(page, false, ms(time))
+            for (layout in layouts) {
+                val clips = layout.tabs.indices.map { route.clip(it, layout.foreground) }
+                assertEquals(layout.foreground.height, clips.sumOf { it.height })
+                assertTrue(clips.all { layout.foreground.contains(it) })
+                assertTrue(clips.zipWithNext().all { (a, b) -> a.y == b.bottom })
+            }
+        }
+        route.frame(4, true, ms(time + 1))
+        for (a in layouts) assertEquals(a.foreground, route.clip(4, a.foreground))
+        assertFalse(route.moving)
+        route.reset()
+        route.frame(1, false, ms(time + 2))
+        for (a in layouts) assertEquals(a.foreground, route.clip(1, a.foreground))
+    }
+
+    @Test
+    fun everyVisibleRailTileOwnsExactlyItsMovingCornersAndTheGapIsInert() {
+        for (layout in layouts) {
+            val slide = MillenniumMotion.Panel()
+            slide.frame(true, false, ms(0))
+            for (time in 0..260 step 2) {
+                val rail = layout.railAt(slide.frame(true, false, ms(time)))
+                val cells = layout.tabsAt(rail)
+                assertTrue((if (layout.canExpand) layout.expandedRail else layout.navigation).contains(rail))
+                for ((i, tile) in cells.withIndex()) {
+                    assertTrue(rail.contains(tile))
+                    assertEquals(i, layout.hit(tile.x + .25, tile.y + .25, layout.canExpand, cells))
+                    assertEquals(i, layout.hit(tile.right - .25, tile.bottom - .25, layout.canExpand, cells))
+                    assertEquals(-1, layout.hit(tile.right + .25, tile.y + .25, layout.canExpand, cells))
+                }
+            }
+            if (layout.canExpand) assertSame(layout.expandedRail, layout.railAt(slide.value))
+            assertSame(layout.navigation, layout.railAt(slide.frame(false, true, ms(261))))
+        }
+    }
+
+    @Test
+    fun narrowRailDelaysAWholeCaptionAndItsOutlineInsteadOfCuttingTheFirstGlyph() {
+        for (layout in layouts.filter { it.canExpand }) {
+            val full = layout.expandedTabs.first().width
+            for (label in listOf(17, 22, 44, 60, 88, 120)) {
+                var previous = 0
+                for (step in 0..1000) {
+                    val tile = layout.tabsAt(layout.railAt(step / 1000f)).first()
+                    val ink = tile.railInk(full, label, M_MUTED)
+                    if (tile.width < full && tile.width < label + 30) assertEquals(0, ink)
+                    if (tile.width == full) assertEquals(M_MUTED, ink)
+                    val opacity = ink ushr 24
+                    assertTrue(opacity == 0 || opacity >= 20)
+                    assertTrue(opacity >= previous)
+                    previous = opacity
+                }
+            }
+            val atReversal = layout.tabsAt(layout.railAt(.12101f))
+            assertTrue(atReversal.all { it.railInk(full, 22, M_MUTED) == 0 })
+        }
+    }
+
+    @Test
+    fun appearanceMovesFromLeftAndReportFromBelowWithNoUnseenJumpOnReverse() {
+        for (a in layouts) {
+            val slide = MillenniumMotion.Panel()
+            val report = millenniumReportArea(a.workspace)
+            val options = a.appearance
+            assertEquals(report.bottom, slide.up(report).y)
+            assertEquals(options.x, slide.left(options).right)
+            slide.frame(true, false, ms(0))
+            slide.frame(true, false, ms(130))
+            val shown = slide.up(report) to slide.left(options)
+            assertEquals(options.width / 2, shown.second.right - options.x)
+            assertEquals((report.height + 1) / 2, report.bottom - shown.first.y)
+            slide.frame(false, false, ms(680))
+            assertEquals(shown, slide.up(report) to slide.left(options))
+            slide.frame(false, false, ms(721))
+            val less = slide.up(report) to slide.left(options)
+            assertTrue(less.first.y > shown.first.y && less.second.right < shown.second.right)
+            slide.frame(true, false, ms(722))
+            assertEquals(less, slide.up(report) to slide.left(options))
+            slide.frame(true, true, ms(723))
+            assertEquals(report, slide.up(report))
+            assertEquals(options, slide.left(options))
+        }
+    }
+
+    @Test
+    fun hoverAndPressureAreDistinctAndReducedMotionOwnsNoTail() {
+        val touch = MillenniumMotion.Touch()
+        touch.begin(ms(0), false)
+        assertEquals(0f, touch.value("a", false, false))
+        val first = touch.value("a", true, false)
+        assertTrue(first in .01f..1f)
+        touch.begin(ms(50), false)
+        val glow = touch.value("a", true, false)
+        assertTrue(glow > first)
+        val held = touch.value("a", true, true)
+        assertTrue(held > glow)
+        assertEquals(0f, touch.value("b", false, false))
+        touch.begin(ms(51), false)
+        assertTrue(touch.value("a", false, false) > 0f)
+        touch.begin(ms(52), true)
+        assertEquals(0f, touch.value("a", false, false))
+        assertEquals(1f, touch.value("a", true, true))
+        touch.begin(ms(60), false)
+        assertEquals(0f, touch.value("a", false, false))
+    }
+
+    @Test
     fun drawerReversesFromBothDirectionsWithoutStaleOcclusion() {
         val drawer = MillenniumMotion.Panel()
         // Smoothstep reaches 25%, 50%, 75% at these fractions of the full travel time.
@@ -19,7 +188,10 @@ class MillenniumMotionTest {
             val at = (260 * percent).toInt()
             val opened = drawer.frame(true, false, ms(at))
             assertTrue(opened > 0f && opened < 1f)
+            val openingSpeed = drawer.speed
+            assertTrue(openingSpeed > 0)
             assertEquals(opened, drawer.frame(false, false, ms(at)))
+            assertEquals(-openingSpeed, drawer.speed, .0001f)
             assertTrue(drawer.frame(false, false, ms(at + 60)) in 0f..<opened)
             assertEquals(0f, drawer.frame(false, false, ms(at + 240)))
             assertFalse(drawer.moving)
@@ -29,7 +201,10 @@ class MillenniumMotionTest {
             val back = 501 + (240 * percent).toInt()
             val closed = drawer.frame(false, false, ms(back))
             assertTrue(closed > 0f && closed < 1f)
+            val closingSpeed = drawer.speed
+            assertTrue(closingSpeed < 0)
             assertEquals(closed, drawer.frame(true, false, ms(back)))
+            assertEquals(-closingSpeed, drawer.speed, .0001f)
             assertTrue(drawer.frame(true, false, ms(back + 60)) > closed)
             assertEquals(1f, drawer.frame(true, false, ms(back + 260)))
             assertFalse(drawer.moving)
@@ -108,13 +283,13 @@ class MillenniumMotionTest {
         val target = smaller.copy(x = 132, width = 20)
         motion.frame(a, false, ms(0))
         motion.frame(b, false, ms(1))
-        assertEquals(a.copy(x = 560), motion.frame(b, false, ms(111)))
+        assertEquals(a.copy(x = 560), motion.frame(b, false, ms(91)))
         motion.rebase(grid, smaller)
         val half = target.copy(x = 102)
         assertEquals(half, motion.lens)
-        assertEquals(half, motion.frame(target, false, ms(111)))
+        assertEquals(half, motion.frame(target, false, ms(91)))
         assertTrue(motion.moving)
-        assertEquals(target, motion.frame(target, false, ms(221)))
+        assertEquals(target, motion.frame(target, false, ms(181)))
         assertFalse(motion.moving)
         motion.rebase(smaller, grid)
         assertEquals(b, motion.lens)

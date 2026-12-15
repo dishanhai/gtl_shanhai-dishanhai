@@ -208,6 +208,7 @@ public final class StarLifterRenderer {
         StarLifterQualityBudget.release();
         CoronaDepth.release();
         StarLifterRefraction.release();
+        MillenniumBloom.release();
         StarLifterMaterialRender.release();
     }
 

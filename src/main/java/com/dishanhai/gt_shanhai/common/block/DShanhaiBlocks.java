@@ -6,8 +6,11 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.client.renderer.RenderType;
 
 import com.tterrag.registrate.util.entry.BlockEntry;
+import com.tterrag.registrate.util.entry.BlockEntityEntry;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumMiniatureBlock;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumMiniatureBlockEntity;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumShellBlock;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterShellBlock;
@@ -93,6 +96,15 @@ public class DShanhaiBlocks {
             .item(BlockItem::new)
             .build()
             .register();
+    public static final BlockEntry<MillenniumMiniatureBlock> MILLENNIUM_MINIATURE = GTDishanhaiRegistration.REGISTRATE
+            .block("millennium_miniature", MillenniumMiniatureBlock::new)
+            .item(BlockItem::new)
+            .build()
+            .register();
+    public static final BlockEntityEntry<MillenniumMiniatureBlockEntity> MILLENNIUM_MINIATURE_ENTITY =
+            GTDishanhaiRegistration.REGISTRATE.blockEntity("millennium_miniature", MillenniumMiniatureBlockEntity::new)
+                    .validBlock(MILLENNIUM_MINIATURE)
+                    .register();
 
     private static BlockEntry<MillenniumShellBlock> millenniumShell(String name, boolean emissive) {
         return GTDishanhaiRegistration.REGISTRATE.block(name, MillenniumShellBlock::new)

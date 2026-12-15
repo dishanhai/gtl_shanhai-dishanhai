@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "dynamic=false": {
+      "model": "gt_shanhai:block/millennium_miniature"
+    },
+    "dynamic=true": {
+      "model": "gt_shanhai:block/millennium_miniature"
+    }
+  }
+}
