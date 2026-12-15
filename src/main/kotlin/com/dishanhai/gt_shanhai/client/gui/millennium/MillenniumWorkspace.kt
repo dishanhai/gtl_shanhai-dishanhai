@@ -237,6 +237,7 @@ internal class MillenniumWorkspace(
     private var nativeWidth = 0
     private var nativeMetrics = Long.MIN_VALUE
     private var sheetBounds: WorkbenchArea? = null
+    val readingBottom get() = maxOf(sheetBounds?.bottom ?: 0, inspector?.bottom ?: 0)
     private var evidence: MillenniumDiagnostics? = null
     private val overviewBounds = mutableListOf<WorkbenchArea>()
     private var auxiliary: String? = null

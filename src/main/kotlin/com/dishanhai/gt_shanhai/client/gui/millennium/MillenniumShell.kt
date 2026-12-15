@@ -11,9 +11,12 @@ import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
 import com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners
 import com.lowdragmc.lowdraglib.gui.modular.ModularUIGuiContainer
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
+import org.joml.Vector2i
 import org.lwjgl.glfw.GLFW.*
 
 internal const val M_TITLE = 0xfff4f6ff.toInt()
@@ -31,6 +34,32 @@ internal fun WorkbenchArea.plate(g: GuiGraphics, face: Int, edge: Int = 0) =
 
 private const val KEY = "gt_shanhai.millennium.ui.shell."
 private fun label(id: String) = Component.translatable(KEY + id)
+
+// Anchor the native tooltip by its measured bottom edge. A cursor offset alone can put it
+// across the last inspector row at 320x240, or over the last GT reading at 480x270.
+private val aboveDock = ClientTooltipPositioner { _, _, x, y, _, height -> Vector2i(x, y - height) }
+
+internal fun MillenniumLayout.railHint(g: GuiGraphics, font: Font, tip: Component, observing: Boolean,
+                                       readingBottom: Int, stackedGesture: Component? = null, elapsed: Long = 0L): Boolean {
+    val left = (if (observing && !detailsOnRight) observationDetails.right else navigation.right) + 8
+    val bottom = (if (observing) observationDock else dock).y - 8
+    if (!observing && (readingBottom == 0 || bottom - readingBottom < 18)) return false
+    val right = if (observing && detailsOnRight) observationDetails.x else foreground.right
+    val width = right - left - 8
+    val text = if (stackedGesture != null && font.width(tip) > width) stackedGesture else tip
+    val lines = font.split(text, width)
+    if (!observing && bottom - lines.size * 10 < readingBottom + 8) return false
+    // A toast stack can leave space for only one line. Keep complete lines and step
+    // through them without scrolling or covering the open rail or the selected part.
+    val top = maxOf(if (notice != null && notice.x < right) notice.bottom else 0,
+        if (canExpand) expandedRail.bottom else 0, if (observing) content.y + content.height * 2 / 3 + 2 else 0)
+    val rows = maxOf(1, (bottom - top - 6) / 10)
+    val visible = if (lines.size <= rows) lines else lines.chunked(rows).let { pages ->
+        pages[((elapsed / 1_500_000_000L) % pages.size).toInt()]
+    }
+    g.renderTooltip(font, visible, aboveDock, left, bottom)
+    return true
+}
 
 internal class MillenniumShell(val machine: MillenniumControllerMachine, val host: ModularUIGuiContainer) {
     private val client = Minecraft.getInstance()
@@ -50,6 +79,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     private val appearancePanel = MillenniumMotion.Panel()
     private var tooltipKey: Component? = null
     private var tooltipAfter = 0L
+    private var gestureUntil = 0L
     private val preferences = arrayOf(label("glass_quality"), label("glass_opaque"), label("glass_still"), label("glass_close"))
     private val qualityNames = arrayOf(label("glass_low"), label("glass_medium"), label("glass_high"))
     private val appearance = label("appearance")
@@ -59,6 +89,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     private val click = Component.translatable("gt_shanhai.millennium.ui.observation.click")
     private val rotate = Component.translatable("gt_shanhai.millennium.ui.observation.drag")
     private val gesture = Component.translatable(KEY + "gesture", click, rotate)
+    private val gestureRows = Component.empty().append(click).append("\n").append(rotate)
     private val help = label("hint")
     private val expand = label("nav_open")
     private val collapse = label("nav_close")
@@ -170,6 +201,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         workspace.cancel(keepView)
         touch.clear()
         tooltipKey = null
+        gestureUntil = 0L
         heldKey = null
         dragButton = -1
         buttons = 0
@@ -438,6 +470,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
 
     fun key(key: Int, scan: Int, modifiers: Int) {
         if (suspended || heldKey != null) return
+        gestureUntil = 0L
         val escape = key == GLFW_KEY_ESCAPE
         if (escape || client.options.keyInventory.matches(key, scan)) {
             // One physical Escape handles at most one layer, including when the OS repeats it.
@@ -544,6 +577,8 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 if (key == GLFW_KEY_END) input.key(GLFW_KEY_UP, 0)
                 else input.key(if (reverse || key == GLFW_KEY_UP) GLFW_KEY_UP else GLFW_KEY_DOWN, 0)
             }
+            if (observing && input.focused == page && (tab || key == GLFW_KEY_UP || key == GLFW_KEY_DOWN))
+                gestureUntil = System.nanoTime() + 3_360_000_000L
             if (exit || activate) heldKey = key
             if (activate && !exit && !expanded) input.cancel()
             if (!announce && input.focused != oldFocus && input.focused >= 0)
@@ -966,6 +1001,11 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 }
             }
             if (!suspended && !input.optionsOpen) dock.finish(routes.moving || railPanel.moving)
+            // A deliberate keyboard visit can discover the same gestures without parking a mouse
+            // on the icon. Pointer hints win; changing focus, opening a modal or leaving ends it.
+            val keyHint = normal && sheet && observing && a.hasRail && !blocked && tooltip == null &&
+                input.focused == page && now < gestureUntil
+            if (keyHint) tooltip = gesture
             // A navigation click must not immediately cover the first reading with a tooltip.
             val tip = if (buttons == 0 && !routes.moving && !railPanel.moving &&
                 !appearancePanel.moving && !reportPanel.moving) tooltip else null
@@ -973,8 +1013,12 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 tooltipKey = tip
                 tooltipAfter = now + 360_000_000L
             } else if (tip != null && now >= tooltipAfter) {
-                val y0 = if (hot in pages.indices) minOf(rail.bottom + 19, a.dock.y - 14) else my
-                g.renderTooltip(font, tip, mx, y0)
+                val navigation = hot in pages.indices || keyHint
+                if (!navigation || !sheet || !a.railHint(g, font, tip, observing, workspace.readingBottom,
+                        if (tip === gesture) gestureRows else null, now - tooltipAfter)) {
+                    val y0 = if (navigation) minOf(rail.bottom + 19, a.dock.y - 14) else my
+                    g.renderTooltip(font, tip, mx, y0)
+                }
             }
             g.flush()
         } finally {

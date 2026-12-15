@@ -7,6 +7,8 @@ import com.mojang.blaze3d.font.GlyphInfo
 import com.mojang.blaze3d.font.SheetGlyphInfo
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner
+import org.lwjgl.glfw.GLFW.*
 import net.minecraft.client.gui.font.FontSet
 import net.minecraft.client.gui.font.glyphs.BakedGlyph
 import net.minecraft.network.chat.Component
@@ -76,6 +78,83 @@ class MillenniumTypeScaleTest {
             dock.release(g.end.toDouble() - .5, g.y.toDouble() + .5)
             assertEquals(1, actions)
         }
+    }
+
+    private class HintCapture : GuiGraphics(null, null) {
+        var bounds: WorkbenchArea? = null
+        var text = ""
+        override fun renderTooltip(font: Font, rows: List<FormattedCharSequence>, positioner: ClientTooltipPositioner,
+                                   x: Int, y: Int) {
+            val width = rows.maxOf { font.width(it) }
+            val height = if (rows.size == 1) 8 else rows.size * 10
+            val p = positioner.positionTooltip(320, 240, x, y, width, height)
+            bounds = WorkbenchArea(p.x() - 6, p.y() - 6, width + 12, height + 12)
+            text = buildString { for (row in rows) row.accept { _, _, cp -> appendCodePoint(cp); true } }
+        }
+    }
+
+    @Test
+    fun observationGestureLeavesEveryInspectorRowAndZoomTargetClear() {
+        val g = HintCapture()
+        val input = MillenniumInput { fail<Unit>("Tab is not a page switch") }
+        val page = MillenniumOpsPage.OBSERVATION.ordinal
+        input.sync(page)
+        assertTrue(input.key(GLFW_KEY_TAB, 0))
+        assertEquals(page, input.focused)
+        for ((w, h) in frames) for (notice in listOf(null, WorkbenchArea(w - 160, 0, 160, 32))) {
+            val a = MillenniumLayout(w, h, notice)
+            val cell = a.tabs[input.focused]
+            assertEquals(page, a.hit(cell.x + .5, cell.y + .5))
+            for ((pick, turn) in listOf("点选表面 · ← → 切换" to "拖动旋转 · 滚轮缩放",
+                "Pick a surface · ← → cycle" to "Drag to orbit · Scroll to zoom")) {
+                val message = Component.literal("$pick     $turn")
+                val full = (pick + turn).replace(" ", "")
+                var shown = ""
+                for (step in 0..1) {
+                    assertTrue(a.railHint(g, font, message, true, 0, Component.literal("$pick\n$turn"),
+                        step * 1_500_000_000L))
+                    val box = requireNotNull(g.bounds)
+                    assertFalse(box.overlaps(a.details) || box.overlaps(a.observationDock) ||
+                        box.overlaps(a.tools) || box.overlaps(a.navigation) || notice?.overlaps(box) == true)
+                    assertTrue(box.x >= 0 && box.right <= w && box.y >= 0 && box.bottom <= h)
+                    assertTrue(g.text.isNotBlank())
+                    shown += g.text.replace(" ", "")
+                    if (shown == full) break
+                }
+                assertEquals(full, shown)
+            }
+        }
+        assertTrue(input.key(GLFW_KEY_TAB, GLFW_MOD_SHIFT))
+        assertNotEquals(page, input.focused)
+    }
+
+    @Test
+    fun stackedToastLeavesBothGestureRowsAccessibleWithoutCoveringTheSelection() {
+        val g = HintCapture()
+        val toast = WorkbenchArea(307, 0, 160, 160)
+        val a = MillenniumLayout(467, 240, toast)
+        val first = "Pick a surface · ← → cycle"
+        val last = "Drag to orbit · Scroll to zoom"
+        val message = Component.literal("$first     $last")
+        val stack = Component.literal("$first\n$last")
+        for ((i, expected) in listOf(first, last, first).withIndex()) {
+            assertTrue(a.railHint(g, font, message, true, 0, stack, i * 1_500_000_000L))
+            val b = requireNotNull(g.bounds)
+            assertEquals(expected, g.text)
+            assertFalse(b.overlaps(toast) || b.overlaps(a.expandedRail) || b.overlaps(a.details) ||
+                b.overlaps(a.observationDock))
+        }
+    }
+
+    @Test
+    fun narrowJobUsesOnlyTheAvailableGapAboveItsDock() {
+        val g = HintCapture()
+        val a = MillenniumLayout(480, 270)
+        val text = Component.literal("作业 · 1 总览 · 2 观测 · 3 诊断 · Tab 聚焦 · Enter 打开")
+        assertTrue(a.railHint(g, font, text, false, 187))
+        val box = requireNotNull(g.bounds)
+        assertTrue(box.y > 187 && box.bottom < a.dock.y)
+        assertFalse(a.railHint(g, font, text, false, a.dock.y - 4))
     }
 
     @Test
