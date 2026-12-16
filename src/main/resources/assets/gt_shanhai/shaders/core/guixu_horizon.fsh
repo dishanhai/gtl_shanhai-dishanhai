@@ -52,20 +52,28 @@ float gxInflow(vec3 pos, float r, float filterWidth, float grazing) {
     float web = sin(11.3*s + torque + 3.0*a - .041*t);
     float fluid = .86 + .19*web + .16*sin(seam+web) + .15*sin(5.0*a-.078*t-4.0*s+web);
     vec2 swirl = vec2(cos(a - .023*t), sin(a - .023*t));
-    float knots = gxWhiteKnots(swirl*3.4 + vec2(7.0,3.0)*s + torque*.27);
-    float flank = pos.z * (.05 + .95*grazing) / max(.018,uDiskPhysics.y*1.36);
-    float folds = 2.5*knots + 1.7*web + .9*torque + 1.08*flank + .4*sin(5.0*flank+web);
-    float flock = gxWhiteKnots(swirl*5.6 + vec2(17.0,6.0)*s + vec2(.5,1.9)*flank + torque*.44);
-    fluid += .35*(flock-.5) + .09*grazing*sin(13.0*flank + a*8.0 + 12.*s + .06*t + folds);
-    float streak = sin(36.0*s + 4.0*a - .092*t + folds);
-    fluid += .36*(knots-.47) + .21*streak;
-    float detail = uDetail * (1.0 - smoothstep(.008, .03, filterWidth/r));
+    float knots = gxWhiteKnots(swirl*3.35 + vec2(6.4,2.5)*s + torque*.30);
+    float z = pos.z / max(.018,uDiskPhysics.y*1.36);
+    float flank = z * (.09 + .91*grazing);
+    float folds = 2.8*knots + 1.15*web + .76*torque + .8*flank + .4*sin(3.0*flank+web);
+    float flock = gxWhiteKnots(swirl*6.1 + vec2(15.5,6.2)*s + vec2(.73,1.46)*flank + torque*.4 - .15*folds);
+    float stepSize = filterWidth/r;
+    float broad = (1.0-.15*grazing)*(1.0-smoothstep(.034,.095,stepSize));
+    float fine = (1.0-.48*grazing)*(1.0-smoothstep(.014,.044,stepSize));
+    float streak = sin(33.0*s + 4.0*a - .092*t + folds + 1.55*flock);
+    fluid = .88 + broad*(fluid-.86 + .39*(knots-.47)) + fine*(.38*(flock-.5) + (.06+.26*knots)*streak);
+    // Resolve broad eddies along the exposed flank even where compressed
+    // radial strands merge within a pixel. This coordinate is in the disk.
+    float roll = 12.0*a - .204*t + 3.25*z + 1.18*torque + 3.8*knots;
+    float wave = sin(roll + .81*sin(2.0*roll + 6.0*z + 3.4*knots + .95*web));
+    fluid += .26*grazing*(1.0-smoothstep(.045,.13,stepSize)) * wave;
+    float detail = uDetail * fine * (1.0-smoothstep(.008, .026, stepSize));
     if (detail > .0) {
-        float filament = sin(91.0*s + 5.0*a - .119*t + 2.1*folds + 1.4*streak);
-        float eddy = gxWhiteKnots(swirl*8.7 + vec2(24.0,12.0)*s + 2.0*folds+vec2(-2.,4.)*flank);
-        fluid += detail*(.15*filament + .29*(eddy-.5) + .085*sin(147.0*s + 8.0*a + filament + folds - .164*t));
+        float eddy = gxWhiteKnots(swirl*10.5 + vec2(22.7,9.9)*s + .61*folds + vec2(-1.4,2.7)*flank);
+        float filament = sin(71.0*s + 8.0*a - .119*t + 1.9*folds + 1.2*streak + 4.0*eddy);
+        fluid += detail*((.065+.22*flock)*filament + .37*(eddy-.5));
     }
-    return mix(.86, max(.12,fluid), 1.0 - smoothstep(.018,.082,filterWidth/r));
+    return max(.12, fluid);
 }
 
 // Front-to-back transfer; alpha holds transmittance. The sign of the line-of-sight
@@ -105,7 +113,12 @@ void gxTangent(vec3 p, vec3 v, float start, float stop, float inner, float outer
     vec2 moment = gxColumn(start,stop,sqrt(av),centre);
     float rho = exp(-radial*(dot(p,p)+p.z*p.z*k/av));
     float integral = moment.x*rho*h*inversesqrt(h2);
-    gxPlasma(p+v*moment.y,v,integral,inner,outer,px*(1.+.14/(.065+abs(v.z))),result);
+    vec3 gas = p + v*moment.y;
+    // Propagate the curved ray footprint to the tangent centroid on the disk.
+    // At a grazing crossing a one-pixel shift moves the centroid many pixels.
+    float slope = abs(dot(gas.xy,v.xy)) / max(.10,length(gas.xy));
+    float spread = 1.0 + (.05+.75*slope)*sqrt(max(.0,k)/av);
+    gxPlasma(gas,v,integral,inner,outer,px*spread,result);
 }
 
 // A bounded orbit connects the incoming and outgoing tangents. Sample the same
