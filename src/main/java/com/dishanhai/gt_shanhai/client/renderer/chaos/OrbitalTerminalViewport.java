@@ -184,13 +184,14 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
         g.flush();
         try (var bindings = new RenderTargetBindings()) {
             bindings.useUnitZero();
-            drawFrame(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,clipX,bindings,quad,rasterW,rasterH);
+            drawFrame(g,x,y,w,h,seconds,core,extraction,mask,low,reduced,structure,clipX,bindings,quad,rasterW,rasterH,
+                    placement==null ? 1f : placement.opacity());
         }
     }
     private int previousX,previousY,previousW,previousH;
     private void drawFrame(GuiGraphics g,int x,int y,int w,int h,float seconds,float core,float extraction,int mask,
                            boolean low,boolean reduced,OrbitalTerminalStructure structure,float clipX,RenderTargetBindings bindings,
-                           TerminalArchiveBlit.Quad quad,int rasterW,int rasterH){
+                           TerminalArchiveBlit.Quad quad,int rasterW,int rasterH,float opacity){
         boolean modeChanged=archiveMode!=(structure!=null);
         if(modeChanged){archiveMode=structure!=null;archiveCore=false;invalidate();}
         var window=Minecraft.getInstance().getWindow();
@@ -294,6 +295,7 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
         int equation=archive?glGetInteger(GL_BLEND_EQUATION_RGB):0;
         int equationA=archive?glGetInteger(GL_BLEND_EQUATION_ALPHA):0;
         int sampler=archive?glGetIntegeri(GL_SAMPLER_BINDING,0):0;
+        float[] previousInk=null;
         try{
             if(archive){
                 RenderSystem.enableBlend();
@@ -302,6 +304,13 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
                 RenderSystem.blendEquation(GL_FUNC_ADD);
                 RenderSystem.blendFuncSeparate(GL_ONE,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA);
                 glBindSampler(0,0);
+                // Fade premultiplied RGB and coverage together, only on this last quad.
+                // The private model target, its depth and its refresh cadence stay untouched.
+                var ink=RenderSystem.getShaderColor();
+                if(ink[0]!=opacity || ink[1]!=opacity || ink[2]!=opacity || ink[3]!=opacity){
+                    previousInk=ink.clone();
+                    RenderSystem.setShaderColor(opacity,opacity,opacity,opacity);
+                }
             }
             RenderSystem.setShader(()->archive&&archivePresent!=null?archivePresent:GameRenderer.getPositionTexShader());
             RenderSystem.setShaderTexture(0,target.getColorTextureId());
@@ -314,6 +323,7 @@ public final class OrbitalTerminalViewport implements AutoCloseable {
             BufferUploader.drawWithShader(b.end());
         }finally{
             if(archive){
+                if(previousInk!=null)RenderSystem.setShaderColor(previousInk[0],previousInk[1],previousInk[2],previousInk[3]);
                 glBindSampler(0,sampler);
                 glBlendEquationSeparate(equation,equationA);
                 RenderSystem.blendFuncSeparate(src,dst,srcA,dstA);

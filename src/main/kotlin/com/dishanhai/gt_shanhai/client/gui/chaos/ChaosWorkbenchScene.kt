@@ -16,6 +16,12 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
         private set
     var universe: OrbitalTerminalViewport? = null
         private set
+    // Updated only when the shared glass scene is actually recomposed. A GPU upload can
+    // succeed in a frame whose archive coverage is still zero; don't hit-test that frame.
+    var presentedArchive: ChaosArchiveChoreography.Frame? = null
+        private set
+    var archiveExposure = 0f
+        private set
     private var archive: OrbitalTerminalViewport? = null
     private var seed: Long? = null
     private var observationArea: WorkbenchArea? = null
@@ -33,7 +39,7 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
     fun draw(g: GuiGraphics, width: Int, height: Int, frame: WorkbenchArea, model: Boolean, observation: Boolean,
              live: TerminalTelemetry, now: Long, age: Long, seconds: Float, clientTick: Long, playerBound: Boolean,
              low: Boolean, still: Boolean, highContrast: Boolean, mx: Int, my: Int,
-             archiveStage: ChaosArchiveChoreography.Frame? = null) {
+             archiveStage: ChaosArchiveChoreography.Frame? = null, archiveInk: Float = 1f) {
         if (width <= 0 || height <= 0) return
         val enabled = OrbitalClientConfig.quality() != OrbitalClientConfig.Quality.OFF
         val fresh = live.valid(now)
@@ -58,6 +64,8 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
         // Only the already captured viewport and sky are sampled; no secondary blur target.
         glass.drawScene(g, width, height, if (low) 460_000 else 1_100_000, 0, 100, !low && !highContrast,
             0, 1, now, if (low) 12 else 30, dirty, true) {
+            presentedArchive = null
+            archiveExposure = 0f
             ChaosCatalogSky.draw(g, width, height, age, low, still, fresh, view, skyTick)
             val power = if (requested == null) 0f else if (live.data.getBoolean("energized")) 1f else .45f
             val matter = if (fresh && live.data.getBoolean("materialWorking")) .7f else 0f
@@ -69,10 +77,15 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
                     val placement=archiveStage?.let { frame ->
                         val clip=frame.clip
                         TerminalArchiveBlit.Placement(frame.x,frame.y,frame.width,frame.height,
-                            clip.x.toFloat(),clip.y.toFloat(),clip.right.toFloat(),clip.bottom.toFloat())
+                            clip.x.toFloat(),clip.y.toFloat(),clip.right.toFloat(),clip.bottom.toFloat(),archiveInk)
                     }
-                    viewport.drawArchive(g,raster.x,raster.y,raster.width,raster.height,structureView(),
+                    val shape = structureView()
+                    viewport.drawArchive(g,raster.x,raster.y,raster.width,raster.height,shape,
                         seconds,power,matter,mask,low,still,placement)
+                    if (shape.ready()) {
+                        archiveExposure = archiveInk
+                        if (archiveInk >= .12f) presentedArchive = archiveStage
+                    }
                 } else if (observation && requested != null) {
                     universe?.let {
                         it.drawStable(g,frame.x,frame.y,frame.width,frame.height,width,height,seconds,power,matter,mask,low,still)
@@ -94,6 +107,8 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
     }
 
     override fun close() {
+        presentedArchive = null
+        archiveExposure = 0f
         hideObservation()
         RenderTargetBindings().use { bindings ->
             try {

@@ -5,7 +5,12 @@ public final class TerminalArchiveBlit {
     private TerminalArchiveBlit() {}
 
     public record Placement(float x,float y,float width,float height,
-                            float clipLeft,float clipTop,float clipRight,float clipBottom) {
+                            float clipLeft,float clipTop,float clipRight,float clipBottom,float opacity) {
+        public Placement(float x,float y,float width,float height,
+                         float clipLeft,float clipTop,float clipRight,float clipBottom) {
+            this(x,y,width,height,clipLeft,clipTop,clipRight,clipBottom,1f);
+        }
+
         Quad visible() {
             if (!(width>0 && height>0)) return null;
             float left=Math.max(x,clipLeft), right=Math.min(x+width,clipRight);
