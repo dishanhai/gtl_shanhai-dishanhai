@@ -1,6 +1,7 @@
-// Analytic intensity proxy for a rotating, transmitting bounce with a luminous far disk.
-// Bi & Cao, EPJC 86:1422 (2026), figs. 4, 5, 7, 14. Not an observed image or a GRRT solve.
-// Jets, advected gas, temperature palettes and burst fronts are the machine's own emission.
+// Shadow and foreground gas are separate: Bi & Cao, EPJC 86:1422 (2026),
+// figs. 4, 7, 8 and 14, assume a luminous far disk and a transmitting bounce.
+// The intensity proxy does not solve geodesics or polarization. Colors, gas advection,
+// ejection and time-dependent shells are the existing game's emission layer.
 float gxWhiteBand(float d, float width, float px) {
     // Convolve small features with one pixel rather than casting additional rays.
     float sigma = sqrt(width * width + .22 * px * px);
@@ -43,12 +44,19 @@ vec3 gxWhitePalette(float index, float temperature) {
     return v / max(v.r, max(v.g, v.b));
 }
 
+// Length of the observer-side segment of an interval centered at z.
+float gxWhiteNear(float z, float halfLength) {
+    return clamp(z + halfLength, 0.0, 2.0 * halfLength);
+}
+
 vec4 guixuWhiteEmission(vec2 p, vec2 axis, float cosInclination, float pixel, float quality) {
     float r = length(p);
     if (r >= 4.0 || uWhiteHole.z <= 0.0) return vec4(0.0);
     vec2 q = vec2(dot(p, vec2(axis.y, -axis.x)), dot(p, axis));
     float ci = clamp(cosInclination, -1.0, 1.0);
-    float si = sqrt(max(0.0, 1.0 - ci * ci));
+    float ci2 = ci * ci;
+    float si2 = 1.0 - ci2;
+    float si = sqrt(max(0.0, si2));
     float a = uKerrParameters.x * si;
     float px = clamp(pixel, .0001, 1.0);
     float seed = uWhiteHole.w * (6.2831853 / 65536.0);
@@ -56,104 +64,144 @@ vec4 guixuWhiteEmission(vec2 p, vec2 axis, float cosInclination, float pixel, fl
     float detail = quality * (1.0 - smoothstep(.025, .11, px));
     float density = uWhiteStyle.x;
     float thickness = uWhiteStyle.y;
-    float height = sqrt(ci * ci + (.095 * thickness) * (.095 * thickness) * si * si);
+    float coreGain = uWhiteStyle.w;
+    float jetMode = smoothstep(1.25, 2.0, uWhiteTime.z);
+    bool burst = uWhiteTime.y >= 0.0 && uWhiteTime.y < 3.4 && uWhiteTime.w > .0;
+    bool aperture = r < 1.41 + px && coreGain > 0.0;
+
+    // Two homothetic oblate boundaries form one finite-thickness foreground
+    // annulus. Integrate an analytic optical column along the sight line;
+    // no iterative intersection, extra rays or texture lookups are needed.
+    float h = .024 + .062 * thickness;
+    float h2 = h * h;
+    float proj2 = ci2 + h2 * si2;
+    float invH = inversesqrt(proj2);
+    vec2 equator = vec2(q.x, q.y * invH);
+    float d2 = dot(equator, equator);
+    const float inner = 1.09;
+    const float outer = 2.78;
+    bool foreground = d2 < outer * outer && density > 0.0;
+    bool jets = uWhiteTime.z > 0.0 && (jetMode > 0.0 || burst) && si > .0 && abs(q.x) < .48;
+    if (!(aperture || foreground || jets || burst)) return vec4(0.0);
+
     float observer = sqrt((1.0 + uWhiteObserverBeta) / (1.0 - uWhiteObserverBeta));
     float temp = clamp(uDiskPhysics.z / 9400.0, .2, 7.0);
     float spectrum = uWhiteStyle.z;
     vec3 tint = gxWhitePalette(spectrum, clamp(9400.0 * temp * observer, 1100.0, 120000.0));
-    vec3 pearl = mix(vec3(1.0, .82, .62), tint, spectrum >= 3.5 ? 1.0 : .13);
-    vec3 gold = mix(vec3(1.0, .36, .078), pearl, spectrum >= 3.5 ? 1.0 : .12);
+    vec3 pearl = mix(vec3(1.0, .82, .62), tint, spectrum >= 3.5 ? 1.0 : .17);
+    vec3 gold = mix(vec3(1.0, .40, .12), pearl, spectrum >= 3.5 ? 1.0 : .17);
     vec3 light = vec3(0.0);
     float cover = 0.0;
 
-    if (r < 1.6 + px) {
-        // Solve |q + c(1 - s) ex| = s once for an entire family of nested, displaced
-        // images. The prograde separation contracts by (1-|c|); pole-on it is isotropic.
-        float c = .59 * a;
-        vec2 x = vec2(q.x * (1.0 + .061 * a * a) - .135 * a + c, q.y);
+    if (aperture) {
+        // |q + c(1-s) ex| = s. One analytic inverse yields all image orders.
+        // Spin/tilt changes their spacing, not just their overall brightness.
+        float c = .71 * a;
+        float squash = 1.0 + .073 * a * a;
+        vec2 x = vec2(q.x * squash - .118 * a + c, q.y);
         float k = 1.0 - c * c;
-        float l = sqrt(x.x * x.x + k * x.y * x.y);
+        float l2 = x.x * x.x + k * x.y * x.y;
+        float l = sqrt(l2);
         float s = (l - c * x.x) / k;
-        float side = -x.x * inversesqrt(.012 + l * l);
-        float approach = a * side;
-        float footprint = px * (1.0 + c * side) / k;
-        float beaming = 1.0 + approach * .86;
+        float safeInvL = inversesqrt(max(l2, .0016));
+        float ex = x.x * safeInvL;
+        float ey = x.y * safeInvL;
+        // The derivative of the transfer coordinate broadens unresolved rings
+        // most on the crowded side, avoiding shimmering there when moving away.
+        vec2 grad = vec2((ex - c) * squash / k, ey);
+        float footprint = px * clamp(length(grad), .50, 3.60);
         float edge = 1.0 - smoothstep(1.0 - footprint, 1.0 + footprint, s);
-        float front = 1.0 - exp2(-.09 * density * thickness / max(height, .16));
-        float veil = front * mix(1.0, gxWhiteBand(q.y + .18 * ci, .23 * thickness, px), si);
-        // Thin images get closer to the critical curve at higher order. Only
-        // smooth emissivity moves so the critical curve stays put while the gas flows.
-        float phase = 10.3 * s - 1.22 * t + seed;
-        float streaks = sin(phase + 3.2 * a * side + 2.6 * si * x.y);
-        float arc = sin(4.7 * x.y + approach * 5.9 + 2.4 * s - t * .39 + seed);
-        float knot = .5;
-        float shear = 1.0;
-        float fluid = detail * si * smoothstep(.13, .35, s) * (1.0 - smoothstep(.011, .065, footprint));
-        if (fluid > .0) {
-            vec2 thread = vec2(phase, (x.y - .36 * approach) * 5.7 + streaks);
-            knot = mix(.5, gxWhiteKnots(thread + 1.84 * arc), fluid);
-            shear += 1.09 * (knot - .5) + .14 * fluid * sin(6.0 * phase + 3.1 * arc + 5.6 * knot);
+        if (edge > .0) {
+            float approach = -a * ex;
+            float flow = .91 + .09 * sin(11.8 * s - .72 * t + 2.3 * a * ey + seed);
+            float moving = sin(8.6 * ey + 3.7 * ex + 2.1 * s - .57 * t + seed);
+            float sector = 1.0 + abs(a) * (.17 * moving + .17 * (2.0 * ey * ey - .62));
+            float relief = .0;
+            float fine = detail * abs(a) * (1.0 - smoothstep(.019, .062, footprint));
+            if (fine > .0) {
+                relief = fine * (gxWhiteKnots(vec2(s * 15.0 - .91 * t, 7.8 * ey + 3.3 * ex + seed)) - .5);
+            }
+            float leader = smoothstep(.04, .70, approach);
+            float trailer = smoothstep(.04, .70, -approach);
+            float brighten = (1.0 + 1.06 * leader) * (1.0 - .53 * trailer);
+            float order1 = gxWhiteBand(s - .363, .052 * sector, footprint);
+            float order2 = gxWhiteBand(s - .697, .025 * (1.1 - .28 * leader), footprint);
+            float order3 = gxWhiteBand(s - .882, .0125, footprint);
+            float order4 = gxWhiteBand(s - .960, .0065, footprint);
+            float separation = mix(.37, 1.0, smoothstep(.0, .36, abs(uKerrParameters.x)));
+            // Diffuse far-side radiation is underneath the resolved orders.
+            // A dark trough is not a black-hole shadow; the interior stays emissive.
+            float pedestal = .16 + (.26 + .29 * leader) * gxWhiteBand(s - .49, .27, footprint);
+            pedestal += .18 * gxWhiteBand(s - .17, .18, footprint);
+            float light1 = separation * order1 * (1.08 + .47 * approach + .16 * abs(a) * moving);
+            float light2 = separation * order2 * (.88 + .31 * approach);
+            float light3 = separation * (order3 * (.65 + .31 * leader)
+                                         + order4 * (.24 + .24 * leader + .20 * detail));
+            vec3 diffuse = mix(tint, pearl, clamp(.13 + .25 * approach + .39 * relief, .06, .44));
+            vec3 innerArc = mix(tint, pearl, clamp(.58 + .30 * approach + .97 * relief, .16, .96));
+            innerArc = mix(innerArc, gold, leader * (.10 + .08 * moving));
+            vec3 midArc = mix(tint, mix(pearl, gold, .26 + .41 * leader), .62 + .29 * leader);
+            vec3 thinArc = mix(tint, pearl, .38 + .32 * leader);
+            light = coreGain * edge * brighten * (
+                  diffuse * pedestal * flow
+                + 2.23 * sector * flow * (innerArc * light1 + midArc * light2 + thinArc * light3));
+            cover = edge * clamp(1.65 * coreGain, 0.0, 1.0);
         }
-        float pedestal = .66 + .34 * smoothstep(.0, .37, s);
-        float broad = gxWhiteBand(s - .53, .19, footprint);
-        float bands = 1.03 * gxWhiteBand(s - .39, .045, footprint)
-                    + .81 * gxWhiteBand(s - .719, .024, footprint)
-                    + .74 * gxWhiteBand(s - .891, .012, footprint);
-        if (detail > .0) bands += .61 * detail * gxWhiteBand(s - .961, .005, footprint);
-        float contrast = (1.0 - smoothstep(1.0, 3.5, density * thickness) * .73)
-                       * mix(.35, 1.0, smoothstep(.0, .4, abs(uKerrParameters.x)));
-        float flow = (.81 + .19 * streaks) * shear;
-        float core = mix(pedestal * .82, .104 * pedestal + .63 * broad * flow, contrast);
-        float rim = gxWhiteBand(s - 1.0, .009, footprint) + .16 * gxWhiteBand(s - 1.0, .072, footprint);
-        float body = (core * beaming * beaming + .44 * gxWhiteBand(s - .14, .17, footprint)) * edge;
-        float hot = bands * contrast * flow * beaming * (1.0 + si * (.60 * arc + .35 * streaks));
-        vec3 diskColor = mix(tint, pearl, clamp(.18 + .69 * approach + .24 * streaks + .58 * (knot - .5), .0, .91));
-        vec3 arcColor = mix(pearl, gold, clamp(.22 - .76 * a * side, .0, 1.0));
-        light = 2.25 * diskColor * body + 2.85 * arcColor * hot + tint * rim * beaming;
-        light += .26 * pearl * edge * (1.0 - smoothstep(.28, .49, s)) * (.78 + .22 * streaks);
-        light += .10 * tint * gxWhiteBand(s - 1.0, .16, footprint) * beaming;
-        light *= (1.0 - veil) * uWhiteStyle.w * (1.0 - smoothstep(1.38 + px, 1.6 + px, r));
-        cover = edge * clamp(1.65 * uWhiteStyle.w, 0.0, 1.0);
     }
 
-    // Project the foreground equatorial gas independently of the nested images.
-    vec2 equator = vec2(q.x, q.y / height);
-    float d = length(equator);
-    if (d < 3.82 && density > 0.0) {
-        float nearSide = smoothstep(-.25, .25, -equator.y * ci * si);
-        float fade = smoothstep(.60, 1.08, d) * (1.0 - smoothstep(1.55, 3.82, d));
-        float stepSize = px * length(vec2(equator.x, equator.y / height)) / max(d, .05);
-        float advect = d * 6.9 - 1.68 * t + seed;
-        float winding = uKerrParameters.w * equator.x / max(d, .06);
-        float warp = si * (2.85 * winding + 1.96 * equator.y);
-        float wave = sin(advect + warp);
-        float filaments = .67 + .25 * wave * (1.0 - smoothstep(.12, .38, stepSize));
-        float clarity = detail * (1.0 - smoothstep(.018, .094, stepSize));
-        float smoke = .5;
-        if (clarity > .0) {
-            float offset = warp * 1.81 - .23 * t;
-            smoke = mix(.5, gxWhiteKnots(vec2(advect + 1.24 * wave, offset)), clarity);
-            float strands = gxWhiteKnots(vec2(3.8 * advect + wave * 2.0 + 1.32 * smoke, 2.1 * offset + wave));
-            filaments += .62 * (smoke - .5) + .63 * clarity * (strands - .5);
+    if (foreground) {
+        // Axis projection is valid on either side of the equator and exactly
+        // edge-on. The x/y section at the eye is the *same* geometry on both paths.
+        float d = sqrt(d2);
+        float blur = min(.32, px * invH);
+        vec2 span = vec2(outer * outer, inner * inner) - d2;
+        vec2 halfChord = h * invH * sqrt(max(vec2(.0), span)) *
+                         smoothstep(vec2(.0), (.025 + 2.0 * blur) * vec2(outer, inner), span);
+        float z = -ci * si * (1.0 - h2) * q.y / proj2;
+        float nearLen = max(0.0, gxWhiteNear(z, halfChord.x) - gxWhiteNear(z, halfChord.y));
+        float farLen = max(0.0, 2.0 * (halfChord.x - halfChord.y) - nearLen);
+        float lane = gxWhiteBand(d - 1.21, .44, blur);
+        float radial = .25 + .86 * lane;
+        float tau = .67 * density * radial;
+        float transNear = exp2(-tau * nearLen);
+        float transFar = exp2(-tau * farLen);
+
+        // One representative point per column gives the two halves different
+        // advection and apparent depth. Low detail keeps the same optical columns.
+        vec2 zSample = vec2(max(0.0, z + halfChord.x), min(0.0, z - halfChord.x))
+                     + .55 * vec2(-nearLen, farLen);
+        vec2 diskY = ci * q.y - si * zSample;
+        vec2 rho = sqrt(q.x * q.x + diskY * diskY);
+        vec2 radialInv = 1.0 / max(vec2(.12), rho);
+        vec2 winding = uKerrParameters.w * si * q.x * radialInv;
+        vec2 sweep = 2.65 * winding + 3.14 * si * diskY * radialInv;
+        vec2 phase = rho * 12.7 - 1.12 * t + sweep + seed;
+        vec2 wave = sin(phase);
+        vec2 smoke = vec2(.0);
+        float fine = detail * (1.0 - smoothstep(.024, .090, blur));
+        if (fine > .0) {
+            vec2 wisps = sin(2.8 * phase + sweep * (1.5 + 1.6 * wave));
+            smoke.x = gxWhiteKnots(vec2(rho.x * 12.4 - 1.81 * t + wisps.x, 5.1 * sweep.x + wave.x + seed)) - .5;
+            smoke.y = gxWhiteKnots(vec2(rho.y * 12.4 - 1.81 * t + wisps.y, 5.1 * sweep.y + wave.y + seed)) - .5;
+            smoke = fine * (smoke + .24 * wisps);
         }
-        float profile = gxWhiteBand(d - 1.11, .155, stepSize) + .42 * gxWhiteBand(d - 1.68, .47, stepSize);
-        if (clarity > .0) profile += clarity * .57 * gxWhiteBand(d - 1.30 - .061 * wave, .031, stepSize);
-        float disk = .24 * density * fade * profile * max(filaments, .025) * (1.0 - .65 * si * winding);
-        disk *= 1.0 - cover * (1.0 - nearSide * .59);
-        vec3 gas = mix(tint, gold, .68 * smoothstep(.48, .97, smoke) * si);
-        light += mix(gas, pearl, .31 * profile) * disk;
-        cover += (1.0 - cover) * min(.66, .64 * disk);
+        vec2 glow = (.24 + .22 * lane) * (1.0 - .44 * winding) *
+                    (.74 + .24 * wave * (1.0 - smoothstep(.050, .19, blur)) + .55 * smoke);
+        vec3 nearGas = mix(tint, pearl, .13 + .27 * lane + .09 * wave.x);
+        vec3 farGas = mix(tint, pearl, .07 + .18 * lane + .09 * wave.y);
+        nearGas = mix(nearGas, gold, .18 * max(0.0, -winding.x) * (.66 + .34 * wave.x));
+        light = (light + (1.0 - cover) * (1.0 - transFar) * .73 * glow.y * farGas) * transNear
+                + (1.0 - transNear) * glow.x * nearGas;
+        cover = 1.0 - (1.0 - cover) * transFar * transNear;
     }
 
     // This is not part of the lens prediction. The default host preset (1.25)
     // draws no steady jets; stronger user settings opt in. A burst can briefly
     // illuminate weaker ejections, but the original zero setting always wins.
-    float jetMode = smoothstep(1.25, 2.0, uWhiteTime.z);
-    bool burst = uWhiteTime.y >= 0.0 && uWhiteTime.y < 3.4 && uWhiteTime.w > .0;
     float flash = burst ? min(uWhiteTime.w, 1.0) * smoothstep(.0, .18, uWhiteTime.y)
                         * (1.0 - smoothstep(.42, 1.6, uWhiteTime.y)) : .0;
     float ejection = uWhiteTime.z * (.45 * jetMode + .22 * flash);
-    if (ejection > .0 && si > .0 && abs(q.x) < .48) {
+    if (jets && ejection > .0) {
         float h = abs(q.y) / max(si, .08);
         float launch = smoothstep(.82, 1.1, h) * (1.0 - smoothstep(1.24, 2.38 + .64 * jetMode, h));
         float wave = sin(h * 11.0 - 4.65 * t + seed);
