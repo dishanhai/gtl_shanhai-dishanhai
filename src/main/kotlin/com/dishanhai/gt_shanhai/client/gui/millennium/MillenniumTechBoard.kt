@@ -428,7 +428,7 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
         }
 
         private fun mark(x: Int, y: Int, state: String, ink: Int, badge: Boolean = false) {
-            val color = when (state) { "done" -> if (badge) M_SURFACE else 0xff83efcb.toInt(); "short" -> M_WARN; else -> ink }
+            val color = when (state) { "done" -> if (badge) M_SURFACE else M_ACCENT; "short" -> M_WARN; else -> ink }
             TerminalIcons.drawIfPresent(g, "millennium/" + techMark(state), x - 5, y - 5, 10, color)
         }
 
@@ -587,7 +587,7 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             val statusInk = if (onSite) {
                 if (work?.running() == true) M_ACCENT else M_WARN
             } else when (status) {
-                "done" -> 0xff83efcb.toInt()
+                "done" -> M_ACCENT
                 "short" -> M_WARN
                 "ready" -> color
                 else -> M_MUTED
