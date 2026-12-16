@@ -14,6 +14,7 @@ import com.dishanhai.gt_shanhai.config.GuixuClientConfig;
 import com.dishanhai.gt_shanhai.config.KerrRenderConfig;
 import com.dishanhai.gt_shanhai.client.renderer.hostfx.GuixuStellarEndRenderer;
 import com.dishanhai.gt_shanhai.client.renderer.hostfx.HostFxGlassArDeferred;
+import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterRefraction;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreMachine;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 
@@ -293,6 +294,7 @@ public final class BlackHoleLensRenderer {
     private static final int GL_CURRENT_PROGRAM = 35725;
 
     private static final ResourceLocation SHADER_ID = new ResourceLocation("gt_shanhai", "guixu_blackhole");
+    private static final ResourceLocation HORIZON_ID = new ResourceLocation("gt_shanhai", "guixu_horizon");
     private static final ResourceLocation LEGACY_SHADER_ID = new ResourceLocation("gt_shanhai", "guixu_blackhole_legacy");
     private static final KerrRenderPass KERR_PASS = new KerrRenderPass();
 
@@ -351,7 +353,8 @@ public final class BlackHoleLensRenderer {
     // ==========================================================================================
     private static BlackHoleFallbackGuard guard;
 
-    private static ExteriorShader lensShader;
+    private static ExteriorShader lensShader, horizonShader, activeLens;
+    private static boolean horizonUnavailable;
     private static boolean shaderTried;
     private static boolean legacyShader;
     private static RenderMode renderMode = RenderMode.KERR;
@@ -395,6 +398,7 @@ public final class BlackHoleLensRenderer {
     private static int depthTexId = -1;
     /** 深度贴图边长；与 {@link #bgTexWidth} 不一致时要重建（背景贴图会长大）。 */
     private static int depthTexWidth, depthTexHeight;
+    private static int nativeCopyWidth;
     /** 第一次拷贝后做一次"排干历史错误 → 再拷 → 只认这次 glGetError"的实测（一次性）。 */
     private static boolean depthCopyVerified;
     /** 实测失败 ⇒ 永久关闭采样门（绝不拿脏深度把整块画面涂掉）。 */
@@ -1257,7 +1261,7 @@ public final class BlackHoleLensRenderer {
             legacyShader = f.legacyBlackHole;
             guard = new BlackHoleFallbackGuard(LOG_SINK);
             LEVEL_RETRY.disarm();
-            shaderTried = false;
+            shaderTried = lensShader != null;
             copyVerified = false;
             bhViewBadFrames = 0;
             bhViewBadWarned = false;
@@ -2036,14 +2040,28 @@ public final class BlackHoleLensRenderer {
      * @param depthOk false = 主渲染目标的深度<b>不是本帧世界</b>（Iris 合成掉了）⇒ 用无遮挡透镜版
      */
     private static boolean drawExterior(BlackHoleFallbackGuard g, Frame f, boolean depthOk, boolean sampleBackground) {
-        final ExteriorShader shader = ensureShader(g);
+        nativeCopyWidth = 0;
+        // The legacy host style and numerical diagnostic images keep their own optical contracts.
+        boolean requested = !f.legacyBlackHole && f.white.debugMode() == 0 && GuixuClientConfig.horizonOptics();
+        final ExteriorShader shader = ensureShader(g, requested);
         if (shader == null) {
             return false;
         }
-        final boolean whiteWorld = f.usesWhiteWorldPrimary();
-        final boolean lightweightWhite = !f.legacyBlackHole && f.white.mix() > 0
+        activeLens = shader;
+        final boolean whiteWorld = !shader.horizon && f.usesWhiteWorldPrimary();
+        final boolean lightweightWhite = !shader.horizon && !f.legacyBlackHole && f.white.mix() > 0
                 && !GuixuClientConfig.opticsEffects().rayTracing();
-        if (lightweightWhite) {
+        if (shader.horizon) {
+            // Bound the projected volume, even when the camera turns away from its centre.
+            double extent = f.white.mix() > 0 ? 4.1 : 5.6;
+            var rect = BlackHoleLensMath.projectVolume(f.proj, f.bhView,
+                    extent * BlackHoleLensMath.B_CRIT * f.rsBlocks, f.screenW, f.screenH);
+            if (rect == null) return false;
+            f.rectX0 = rect.x0;
+            f.rectY0 = rect.y0;
+            f.rectW = rect.w;
+            f.rectH = rect.h;
+        } else if (lightweightWhite) {
             // See drawWhiteExterior: the glow and jets are zero outside this radius.
             double extent = 3 * Math.max(f.screenR, 1) + 2;
             double left = Math.max(f.rectX0, Math.floor(f.holeScreen[0] - extent));
@@ -2058,13 +2076,11 @@ public final class BlackHoleLensRenderer {
         }
         final boolean copyWorld = !lightweightWhite && sampleBackground && (f.legacyBlackHole || f.kerr.worldSky() > 0.0F);
         final boolean compactBlack = f.mode == RenderMode.KERR && f.white.mix() == 0
-                && (!GuixuClientConfig.opticsEffects().rayTracing() || f.kerr.quality() == KerrRenderConfig.Quality.COMPATIBILITY);
+                && (shader.horizon || !GuixuClientConfig.opticsEffects().rayTracing()
+                || f.kerr.quality() == KerrRenderConfig.Quality.COMPATIBILITY);
         // Copy depth for volumetric foreground clipping even in object-only mode.
         final boolean copyScene = copyWorld || depthOk
                 && (!lightweightWhite && whiteWorld || compactBlack && BlackHoleTuning.depthGate());
-        if (copyScene && !ensureBgTexture(g, (int) Math.ceil(f.rectW), (int) Math.ceil(f.rectH))) {
-            return false;
-        }
         final Minecraft mc = Minecraft.getInstance();
         final RenderTarget main = mc == null ? null : mc.getMainRenderTarget();
         if (main == null || main.width != f.screenW || main.height != f.screenH) {
@@ -2113,19 +2129,27 @@ public final class BlackHoleLensRenderer {
             }
             if (!f.legacyBlackHole) {
                 // Feedback needs the cost of the scene copies as well as the Kerr passes.
-                KERR_PASS.beginFrame(f);
+                KERR_PASS.beginFrame(f, shader.horizon);
             }
-            if (copyScene && !copyBackground(g, main, f, copyWorld)) {
-                return false;
-            }
-            // 洞外透镜的采样深度门与颜色共用像素坐标。开关打开且本帧有世界深度时才复制。
-            boolean gate = false;
-            if (copyScene && depthOk && (whiteWorld || BlackHoleTuning.depthGate()) && ensureDepthTexture()) {
-                copyDepthRect(f.copyX0, f.copyY0, f.copyW, f.copyH);
-                gate = !depthGateDisabled;
+            // The optional volume reuses the shared, format-matched native snapshot.
+            // If a target is incompatible, take the original copy path, never a stale texture.
+            boolean shared = shader.horizon && copyScene && depthOk && BlackHoleTuning.depthGate()
+                    && copyNativeRegion(main, f, shader, copyWorld);
+            boolean gate = shared;
+            if (!shared) {
+                if (copyScene && !ensureBgTexture(g, (int) Math.ceil(f.rectW), (int) Math.ceil(f.rectH))) {
+                    return false;
+                }
+                if (copyScene && !copyBackground(g, main, f, copyWorld)) {
+                    return false;
+                }
+                if (copyScene && depthOk && (whiteWorld || BlackHoleTuning.depthGate()) && ensureDepthTexture()) {
+                    copyDepthRect(f.copyX0, f.copyY0, f.copyW, f.copyH);
+                    gate = !depthGateDisabled;
+                }
+                shader.setSampler("SceneDepth", gate ? depthTexId : null);
             }
             if (!f.legacyBlackHole) shader.safeGetUniform("uWhiteSceneDepth").set(whiteWorld && gate ? 1f : 0f);
-            shader.setSampler("SceneDepth", gate ? depthTexId : null);
             if (copyScene) {
                 // Use the actual integer copy rectangle in both the bloom source and the display pass.
                 shader.safeGetUniform("uBgRect").set((float) f.copyX0, (float) f.copyY0,
@@ -2152,10 +2176,12 @@ public final class BlackHoleLensRenderer {
             shader.safeGetUniform("uGateEps").set((float) f.gateEps);
 
             // 背景贴图绑到 0 号纹理单元（见 bindTextureForShader 的注释：setShaderTexture 只"记账"不绑）
-            final boolean kerrDepth = f.mode == RenderMode.KERR && depthOk;
+            final boolean kerrDepth = (f.mode == RenderMode.KERR || shader.horizon) && depthOk;
             if (!f.legacyBlackHole) shader.safeGetUniform("uKerrDepth").set(kerrDepth ? 1f : 0f);
             if (copyScene || kerrDepth) shader.safeGetUniform("uProjMat").set(new Matrix4f().set(f.proj));
-            if (copyScene) {
+            if (shared) {
+                if (!copyWorld) shader.setSampler("SceneColor", null);
+            } else if (copyScene) {
                 final float texel = 1.0F / (float) bgTexWidth;
                 shader.safeGetUniform("uBgTexel").set(texel, 1f / bgTexHeight);
                 shader.setSampler("SceneColor", copyWorld ? bgTexId : null);
@@ -2182,6 +2208,24 @@ public final class BlackHoleLensRenderer {
                 KERR_PASS.finishTiming();
             }
         }
+    }
+
+    private static boolean copyNativeRegion(RenderTarget main, Frame f, ExteriorShader shader, boolean color) {
+        int left = (int) Math.floor(f.rectX0), bottom = (int) Math.floor(f.rectY0);
+        int right = (int) Math.ceil(f.rectX0 + f.rectW), top = (int) Math.ceil(f.rectY0 + f.rectH);
+        if (left < 0 || bottom < 0 || right > main.width || top > main.height) return false;
+        main.bindWrite(false);
+        if (GL11.glGetError() != GL11.GL_NO_ERROR) return false;
+        boolean copied = color
+                ? StarLifterRefraction.sampleNativeRegion(main, left, bottom, right, top, shader)
+                : StarLifterRefraction.sampleNativeDepthRegion(main, left, bottom, right, top, shader);
+        if (GL11.glGetError() != GL11.GL_NO_ERROR || !copied) return false;
+        f.copyX0 = left;
+        f.copyY0 = bottom;
+        f.copyW = right - left;
+        f.copyH = top - bottom;
+        nativeCopyWidth = f.copyW;
+        return true;
     }
 
     private static void setLegacyUniforms(ExteriorShader shader, Frame f, boolean sampleBackground, float diskGain) {
@@ -2288,7 +2332,7 @@ public final class BlackHoleLensRenderer {
             } catch (Throwable ignored) {
                 // 量不到就如实写 -1 / 默认值，绝不编一个好看的数字
             }
-            final String depthTexState = depthTexId == -1 ? "none"
+            final String depthTexState = nativeCopyWidth > 0 ? "native" : depthTexId == -1 ? "none"
                     : (depthGateDisabled ? "fail" : "ok");
             lensGateTag = depthOk + "/" + gate + "/" + depthTestOn + "/" + depthFunc + "/" + depthWriteOn
                     + "/" + depthTexState + "/" + depthProbeVerdict + "/" + fe(f.gateEps);
@@ -2317,10 +2361,11 @@ public final class BlackHoleLensRenderer {
                     depthFunc == GL_LEQUAL ? "lequal" : (depthFunc == GL_ALWAYS ? "always" : "?"),
                     depthWriteOn ? "true" : "false",
                     fd(z), fd(f.holeScreen[2]), fd(f.holeDepthWin),
-                    depthTexState, depthTexWidth,
+                    depthTexState, nativeCopyWidth > 0 ? nativeCopyWidth : depthTexWidth,
                     fe(f.gateEps), gateEpsBlocksStr, fe(f.depthEpsPerBlock), fe(GATE_EPS_MIN),
                     f2(GATE_EPS_BLOCKS), epsFromBlocks ? "blocks" : "min",
-                    fd(depthProbeMin), fd(depthProbeMax), depthProbeVerdict,
+                    nativeCopyWidth > 0 ? "-" : fd(depthProbeMin), nativeCopyWidth > 0 ? "-" : fd(depthProbeMax),
+                    nativeCopyWidth > 0 ? "native-blit" : depthProbeVerdict,
                     f1(f.rectX0), f1(f.rectY0), f1(f.rectW), f1(f.rectH));
         }
         final MultiBufferSource.BufferSource buffers =
@@ -2519,6 +2564,7 @@ public final class BlackHoleLensRenderer {
     // ==========================================================================================
 
     static final class ExteriorShader extends ShaderInstance {
+        final boolean horizon;
         private int transferPass;
 
         void setTransferPass(int pass) {
@@ -2527,6 +2573,7 @@ public final class BlackHoleLensRenderer {
         }
         ExteriorShader(ResourceLocation id) throws IOException {
             super(Minecraft.getInstance().getResourceManager(), id, DefaultVertexFormat.POSITION);
+            horizon = id.equals(HORIZON_ID);
         }
 
         void setSampleBackground(boolean sampleBackground) {
@@ -2548,13 +2595,45 @@ public final class BlackHoleLensRenderer {
         }
     }
 
-    private static ExteriorShader ensureShader(BlackHoleFallbackGuard g) {
+    static boolean horizonAvailable() { return !horizonUnavailable; }
+
+    // An optional resource-pack override must never take down the original renderer.
+    static ExteriorShader tryHorizon() {
+        if (horizonUnavailable) return null;
+        try {
+            var shader = new ExteriorShader(HORIZON_ID);
+            String missing = firstMissingUniform(shader, new String[]{
+                    "uInvProj", "uProjMat", "uScreenSize", "uBhView", "uRs", "uDiskNormal", "uDisplay",
+                    "uWhiteHole", "uWhiteTime", "uWhiteStyle", "uWhiteObserverBeta",
+                    "uWhiteExtraBursts0", "uWhiteExtraBursts1", "uKerrParameters", "uDiskPhysics",
+                    "uDiskHeat", "uDiskGain", "uOuterDisk", "uEquatorialX", "uSkyMix", "uTime",
+                    "uStrength", "uBgRect", "uGateEps", "uKerrDepth", "uDepthGate",
+                    "uSampleBackground", "uCaptureDepthOnly", "uDetail"
+            });
+            if (missing != null) {
+                shader.close();
+                throw new IOException("Missing uniform " + missing);
+            }
+            GTDishanhaiMod.LOGGER.info("{} shader_ok id={}", PREFIX, HORIZON_ID);
+            return shader;
+        } catch (IOException | RuntimeException failure) {
+            horizonUnavailable = true;
+            GTDishanhaiMod.LOGGER.warn("{} {} unavailable; using original optics until reload", PREFIX, HORIZON_ID, failure);
+            return null;
+        }
+    }
+
+    private static ExteriorShader ensureShader(BlackHoleFallbackGuard g, boolean horizon) {
         // 🔴 先看"用户要求模拟一次失败"（/shanhai bh test）：这条旗必须在 shaderTried 之前消费，
         //    否则已经加载好的 shader 会让 test 命令什么都不发生。
         if (BlackHoleTuning.consumeSimulatedFailure()) {
             shaderTried = true;
             g.degradeTo(BlackHoleFallbackGuard.LEVEL_QUAD, "shader_load:simulated_by_command");
             return null;
+        }
+        if (horizon && !horizonUnavailable) {
+            if (horizonShader == null) horizonShader = tryHorizon();
+            if (horizonShader != null) return horizonShader;
         }
         if (shaderTried) {
             return lensShader;
@@ -3095,7 +3174,7 @@ public final class BlackHoleLensRenderer {
                     });
 
     private static ShaderInstance lensShaderForState() {
-        final ShaderInstance sh = lensShader;
+        final ShaderInstance sh = activeLens;
         if (sh == null) {
             throw new IllegalStateException("blackhole lens shader not loaded");
         }
@@ -3486,6 +3565,10 @@ public final class BlackHoleLensRenderer {
      * 2 秒一条。
      */
     public static String lensGateLine() {
+        if (nativeCopyWidth > 0 && BlackHoleTuning.depthGate()) {
+            return "lens_gate gate=on depthTex=native side=" + nativeCopyWidth
+                    + " depthProbeVerdict=native-blit abSwitch=on";
+        }
         final String tex = depthTexId == -1 ? "none" : (depthGateDisabled ? "fail" : "ok");
         final boolean on = depthTexId != -1 && !depthGateDisabled && BlackHoleTuning.depthGate();
         return "lens_gate gate=" + (on ? "on" : "off") + " depthTex=" + tex
@@ -3569,6 +3652,17 @@ public final class BlackHoleLensRenderer {
 
     private static void closeShaderQuietly() {
         KERR_PASS.close();
+        nativeCopyWidth = 0;
+        activeLens = null;
+        horizonUnavailable = false;
+        if (horizonShader != null) {
+            try {
+                horizonShader.close();
+            } catch (RuntimeException e) {
+                GTDishanhaiMod.LOGGER.warn("{} could not close horizon shader", PREFIX, e);
+            }
+            horizonShader = null;
+        }
         try {
             if (lensShader != null) {
                 lensShader.close();

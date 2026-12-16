@@ -88,6 +88,9 @@ public final class BlackHoleCommand {
         return Commands.literal(ARG)
                 .then(kerrBranch())
                 .then(whiteHoleBranch())
+                .then(Commands.literal("optics")
+                        .then(Commands.literal("original").executes(ctx -> optics(ctx.getSource(), false)))
+                        .then(Commands.literal("horizon").executes(ctx -> optics(ctx.getSource(), true))))
                 // 裸 /shanhai bh = status（最常敲的那条，省一次输入）
                 .executes(ctx -> {
                     status(ctx.getSource());
@@ -308,6 +311,13 @@ public final class BlackHoleCommand {
     }
 
     // ------------------------------------------------------------------ 子命令实现
+
+    private static int optics(CommandSourceStack source, boolean horizon) {
+        GuixuClientConfig.setHorizonOptics(horizon);
+        source.sendSuccess(() -> Component.translatable("gt_shanhai.kerr.value",
+                KerrDebugScreen.label("optics_style"), KerrDebugScreen.styleName(GuixuClientConfig.horizonOptics())), false);
+        return 1;
+    }
 
     private static LiteralArgumentBuilder<CommandSourceStack> kerrBranch() {
         var branch = Commands.literal("kerr").executes(ctx -> {

@@ -9,6 +9,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class KerrSamplingTest {
     @Test
+    void horizonLowersOnlyFineDetailUnderPressureEvenOnScientific() {
+        for (Quality quality : Quality.values()) {
+            float previous = -1;
+            for (int i = 0; i <= 100; i++) {
+                double scale = i * .01;
+                float high = KerrSampling.horizonDetail(quality, true, scale);
+                float normal = KerrSampling.horizonDetail(quality, false, scale);
+                assertTrue(0 <= normal && normal <= high && high <= 1 && high >= previous);
+                if (quality == LOW || quality == COMPATIBILITY || scale <= .15) assertEquals(0f, high);
+                else if (scale >= .44) assertEquals(1f, high);
+                previous = high;
+            }
+        }
+    }
+
+    @Test
     void archiveUpdatesOnlyOneBodyAndAlternatesWhenBothAreDue() {
         assertEquals(0, GuixuArchiveOptics.pickLayer(false, false, true));
         assertEquals(1, GuixuArchiveOptics.pickLayer(true, false, true));

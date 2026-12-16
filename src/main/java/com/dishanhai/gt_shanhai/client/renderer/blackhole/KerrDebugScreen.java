@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.blackhole;
 
+import com.dishanhai.gt_shanhai.config.GuixuClientConfig;
 import com.dishanhai.gt_shanhai.config.KerrRenderConfig.Background;
 import com.dishanhai.gt_shanhai.config.KerrRenderConfig.Parameter;
 import com.dishanhai.gt_shanhai.config.KerrRenderConfig.Quality;
@@ -73,6 +74,14 @@ final class KerrDebugScreen extends Screen {
                             WhiteHoleRenderState.isDemonstrating() || BlackHoleTuning.hasHostCenter()))
                     .create(left + column + 6, top + 101, column, 20, label("background"),
                             (b, background) -> optics.setBackground(background)));
+            var style = addRenderableWidget(CycleButton.<Boolean>builder(KerrDebugScreen::styleName)
+                    .withValues(false, true).withInitialValue(GuixuClientConfig.horizonOptics())
+                    .create(left, top + 122, panelWidth, 20, label("optics_style"), (button, horizon) -> {
+                        GuixuClientConfig.setHorizonOptics(horizon);
+                        numericalControls(horizon);
+                    }));
+            style.setTooltip(Tooltip.create(label("optics_style.hint")));
+            numericalControls(style.getValue());
         }
         addRenderableWidget(Button.builder(label("reset"), b -> {
             optics.reset();
@@ -83,6 +92,20 @@ final class KerrDebugScreen extends Screen {
     private void showPage(int index) {
         page = index;
         rebuildWidgets();
+    }
+
+    private void numericalControls(boolean horizon) {
+        boolean debug = optics == KerrControls.WHITE && WhiteHoleRenderState.preview().debugMode != 0;
+        for (var widget : children()) {
+            if (widget instanceof ParameterSlider slider && (slider.parameter == ACCURACY || slider.parameter == STEPS)) {
+                slider.active = !horizon || debug || !BlackHoleLensRenderer.horizonAvailable();
+            }
+        }
+    }
+
+    static Component styleName(boolean horizon) {
+        if (!horizon) return label("optics_style.original");
+        return label(BlackHoleLensRenderer.horizonAvailable() ? "optics_style.horizon" : "optics_style.fallback");
     }
 
     @Override

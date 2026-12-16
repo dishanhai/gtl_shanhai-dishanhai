@@ -57,6 +57,7 @@ final class KerrRenderPass implements AutoCloseable {
     private double adaptiveScale = Quality.ADAPTIVE.scale;
     private int width, height, completedPasses;
     private boolean particleAtlasActive;
+    private boolean horizon;
     private float exteriorWeight;
     private Effects effects = Effects.DEFAULT;
     private int adaptiveRecoverySamples;
@@ -97,6 +98,10 @@ final class KerrRenderPass implements AutoCloseable {
             // Compatibility rendering integrates gas directly in the production framebuffer.
             main.bindWrite(false);
             composite.safeGetUniform("uDisplay").set(settings.f(EXPOSURE), bloomStrength);
+            if (horizon) {
+                composite.safeGetUniform("uDetail").set(KerrSampling.horizonDetail(quality,
+                        effects.highResolutionSampling(), adaptiveScale));
+            }
             lastExposureTimestamp = 0;
             particleAtlasActive = false;
             completedPasses++;
@@ -565,7 +570,11 @@ final class KerrRenderPass implements AutoCloseable {
         }
     }
 
-    void beginFrame(BlackHoleLensRenderer.Frame frame) throws IOException {
+    void beginFrame(BlackHoleLensRenderer.Frame frame, boolean useHorizon) throws IOException {
+        if (useHorizon != horizon) {
+            resetMode();
+            horizon = useHorizon;
+        }
         cpuStartNanos = System.nanoTime();
         KerrControls.Frame settings = frame.kerr;
         double distance = 2 * frame.dist / frame.rsBlocks;
@@ -574,15 +583,15 @@ final class KerrRenderPass implements AutoCloseable {
             invalidateHistory();
             effects = requested;
         }
-        exteriorWeight = !effects.rayTracing() ? (frame.white.mix() > 0 ? 2f : 1f)
+        exteriorWeight = horizon ? 1f : !effects.rayTracing() ? (frame.white.mix() > 0 ? 2f : 1f)
                 : frame.whiteDemo ? 0f : KerrSampling.exteriorWeight(settings.quality(), frame.white.mix());
         if (exteriorWeight < 1f) selectTrace(frame.white.mix() == 0);
         if (timer == 0 && (GL.getCapabilities().OpenGL33 || GL.getCapabilities().GL_ARB_timer_query)) timer = glGenQueries();
-        boolean adaptive = settings.quality() == Quality.ADAPTIVE && exteriorWeight < 1f;
+        boolean adaptive = horizon || settings.quality() == Quality.ADAPTIVE && exteriorWeight < 1f;
         double shadowFraction = KerrSampling.shadowFraction(distance, frame.tanHalfFov);
         double budgetMs = 5.0 + 2.0 * frame.white.mix()
                 - 2.0 * Math.max(KerrSampling.nearWeight(distance), shadowFraction * shadowFraction);
-        updateTimer(adaptive, budgetMs);
+        updateTimer(adaptive, horizon ? 2.8 : budgetMs);
         if (exteriorWeight < 1f) {
             double area = frame.rectW * frame.rectH;
             sampling = KerrSampling.plan(settings.quality(), settings.renderScale(), adaptiveScale,
@@ -629,7 +638,7 @@ final class KerrRenderPass implements AutoCloseable {
     }
 
     String status() {
-        String path = exteriorWeight == 1f ? "L0 volume" : exteriorWeight > 1f ? "L0 analytic"
+        String path = horizon ? "Horizon 1x" : exteriorWeight == 1f ? "L0 volume" : exteriorWeight > 1f ? "L0 analytic"
                 : String.format(Locale.ROOT, "GRRT trace=%dx%d", width, height);
         return String.format(Locale.ROOT, "%s gpu=%s cpu=%.2fms frames=%d%s%s%s%s%s%s", path,
                 gpuMilliseconds == 0 ? "pending" : String.format(Locale.ROOT, "%.2fms", gpuMilliseconds),

@@ -35,9 +35,9 @@ public final class GuixuArchiveOptics implements AutoCloseable {
     private final Layer whiteLayer = new Layer();
     private BlackHoleLensRenderer.ExteriorShader shader;
     private Presentation presentation;
-    private boolean preferWhite, failed;
+    private boolean preferWhite, failed, requestedHorizon;
 
-    private record Look(Effects effects, int quality, boolean moving, float halo, boolean featured) {}
+    private record Look(Effects effects, int quality, boolean moving, float halo, boolean featured, boolean horizon) {}
 
     private static final class Layer {
         TextureTarget image;
@@ -91,7 +91,7 @@ public final class GuixuArchiveOptics implements AutoCloseable {
         long interval = featured
                 ? 240_000_000L
                 : switch (quality) { case 0 -> 200_000_000L; case 1 -> 166_000_000L; default -> 80_000_000L; };
-        Look look = new Look(effects, quality, moving, halo, featured);
+        Look look = new Look(effects, quality, moving, halo, featured, GuixuClientConfig.horizonOptics());
         int next = pickLayer(blackLayer.due(blackBody, look, w, h, now, interval, active),
                 whiteLayer.due(whiteBody, look, w, h, now, interval, active), preferWhite);
         if (next == 0 && !blackLayer.visible(blackBody, w, h) && !whiteLayer.visible(whiteBody, w, h)) return;
@@ -108,6 +108,12 @@ public final class GuixuArchiveOptics implements AutoCloseable {
                 layer.image.setFilterMode(GL_LINEAR);
                 layer.image.clear(false);
                 layer.image.bindWrite(true);
+                if (shader != null && requestedHorizon != look.horizon) {
+                    shader.close();
+                    shader = null;
+                }
+                requestedHorizon = look.horizon;
+                if (shader == null && look.horizon) shader = BlackHoleLensRenderer.tryHorizon();
                 if (shader == null) shader = new BlackHoleLensRenderer.ExteriorShader(
                         new ResourceLocation(GTDishanhaiMod.MOD_ID, "guixu_blackhole"));
                 Quality sampling = switch (quality) { case 0 -> Quality.COMPATIBILITY; case 1 -> Quality.LOW; default -> Quality.MEDIUM; };
@@ -171,7 +177,7 @@ public final class GuixuArchiveOptics implements AutoCloseable {
         frame.rsBlocks = 2 * frame.forwardDist * frame.tanHalfFov * body.radius / 2.55;
         frame.screenR = body.radius * frame.screenH;
         frame.holeScreen = new double[]{body.x * frame.screenW, (1 - body.y) * frame.screenH, 0};
-        double extent = frame.screenR * (outward ? 3.7 : 4.3);
+        double extent = frame.screenR * (outward ? 3.7 : shader.horizon ? 5.8 : 4.3);
         frame.rectX0 = Math.max(0, Math.floor(frame.holeScreen[0] - extent));
         frame.rectY0 = Math.max(0, Math.floor(frame.holeScreen[1] - extent));
         frame.rectW = Math.min(frame.screenW, Math.ceil(frame.holeScreen[0] + extent)) - frame.rectX0;
@@ -195,7 +201,7 @@ public final class GuixuArchiveOptics implements AutoCloseable {
         float[] axis = outward ? new float[]{0, .87f, .493f} : new float[]{.23f, .94f, .251f};
         float[] equator = outward ? new float[]{1, 0, 0} : new float[]{.971f, -.238f, 0};
         try {
-            pass.beginFrame(frame);
+            pass.beginFrame(frame, shader.horizon);
             shader.setSampleBackground(true);
             shader.safeGetUniform("uStrength").set((float) BlackHoleLensSpec.DEFLECT_GAIN);
             shader.safeGetUniform("uKerrDepth").set(0f);

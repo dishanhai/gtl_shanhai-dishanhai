@@ -11,6 +11,38 @@ import static com.dishanhai.gt_shanhai.client.renderer.blackhole.BlackHoleTuning
 
 class IntegrateBlackHoleTest {
     @Test
+    void horizonUsesOnlyTheTwoSceneSamplersAndNoNumericalRayLoops() throws Exception {
+        Path shaders = Path.of("src/main/resources/assets/gt_shanhai/shaders");
+        String scene = Files.readString(shaders.resolve("core/guixu_horizon.fsh"));
+        String outflow = Files.readString(shaders.resolve("include/guixu_white_emission.glsl"));
+        String program = Files.readString(shaders.resolve("core/guixu_horizon.json"));
+        var spec = com.google.gson.JsonParser.parseString(program).getAsJsonObject();
+        var samplers = spec.getAsJsonArray("samplers");
+        assertEquals(2, samplers.size());
+        assertEquals("SceneColor", samplers.get(0).getAsJsonObject().get("name").getAsString());
+        assertEquals("SceneDepth", samplers.get(1).getAsJsonObject().get("name").getAsString());
+        assertTrue(scene.contains("#moj_import <gt_shanhai:guixu_white_emission.glsl>"));
+        assertFalse(java.util.regex.Pattern.compile("\\b(?:for|while)\\s*\\(").matcher(scene + outflow).find());
+        assertFalse(scene.contains("guixu_kerr.glsl"));
+        assertFalse(outflow.contains("sampler2D"));
+        // The volume uses camera-space rays, a fixed world basis and the unwarped
+        // depth at the destination pixel before reading a warped background sample.
+        assertTrue(scene.contains("gxBlackVolume(ndc,eye,ray,bh)"));
+        assertTrue(scene.contains("texelFetch(SceneDepth, ivec2(local), 0)"));
+        assertTrue(scene.contains("gxTangent(impact,v,a,end"));
+        assertTrue(scene.contains("gxTurning(radial,v,b"));
+        assertTrue(scene.contains("gxTangent(point,outgoing"));
+        assertTrue(scene.contains("textureSize(SceneColor,0)"));
+        var declared = new java.util.HashSet<String>();
+        for (var uniform : spec.getAsJsonArray("uniforms")) {
+            assertTrue(declared.add(uniform.getAsJsonObject().get("name").getAsString()));
+        }
+        var used = java.util.regex.Pattern.compile("\\bu[A-Z]\\w+").matcher(scene + outflow);
+        assertEquals(declared, used.results().map(java.util.regex.MatchResult::group)
+                .collect(java.util.stream.Collectors.toSet()));
+    }
+
+    @Test
     void hostWhiteHoleOverrideMatchesOnlyTheRequestedWorldAndController() {
         Object world = new Object();
         Object anotherWorld = new Object();
@@ -155,6 +187,9 @@ class IntegrateBlackHoleTest {
         assertFalse(backgroundCopy.contains("copyDepthRect("), "The interior shares the color copy");
         assertTrue(source.contains("copyScene = copyWorld || depthOk"));
         assertTrue(source.contains("compactBlack && BlackHoleTuning.depthGate()"));
+        assertTrue(source.contains("shader.horizon && copyScene && depthOk && BlackHoleTuning.depthGate()"));
+        assertTrue(source.contains("StarLifterRefraction.sampleNativeRegion(main, left, bottom, right, top, shader)"));
+        assertTrue(source.contains("StarLifterRefraction.sampleNativeDepthRegion(main, left, bottom, right, top, shader)"));
         int gatedCopy = source.indexOf("if (copyScene && depthOk && (whiteWorld || BlackHoleTuning.depthGate()) && ensureDepthTexture()) {");
         assertTrue(gatedCopy >= 0, "Only valid world depth may be copied for lens sampling");
         assertTrue(source.substring(gatedCopy, source.indexOf('}', gatedCopy))

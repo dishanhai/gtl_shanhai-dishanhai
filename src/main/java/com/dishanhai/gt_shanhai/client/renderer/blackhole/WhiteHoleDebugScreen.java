@@ -2,10 +2,12 @@ package com.dishanhai.gt_shanhai.client.renderer.blackhole;
 
 import com.dishanhai.gt_shanhai.api.whitehole.StandardSpacetime;
 import com.dishanhai.gt_shanhai.api.whitehole.WhiteHoleEngine;
+import com.dishanhai.gt_shanhai.config.GuixuClientConfig;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.fml.loading.FMLPaths;
@@ -142,8 +144,10 @@ final class WhiteHoleDebugScreen extends Screen {
     }
 
     private void display(WhiteHoleRenderState.Session preview, int second, int column) {
-        addRenderableWidget(new ValueSlider(second, top + 38, column, "jets", 0, 2, preview.jetGain,
+        boolean horizon = GuixuClientConfig.horizonOptics() && BlackHoleLensRenderer.horizonAvailable();
+        var jets = addRenderableWidget(new ValueSlider(second, top + 38, column, "jets", 0, 2, preview.jetGain,
                 value -> preview.jetGain = (float) value));
+        if (horizon) jets.setTooltip(Tooltip.create(label("jets.horizon")));
         addRenderableWidget(new ValueSlider(left, top + 59, column, "disk_density", .05f, 4, preview.diskDensity,
                 value -> preview.diskDensity = (float) value));
         addRenderableWidget(new ValueSlider(second, top + 59, column, "disk_thickness", .25, 3,
@@ -155,12 +159,17 @@ final class WhiteHoleDebugScreen extends Screen {
                 .create(left, top + 80, column, 20, label("spectrum"), (button, i) -> preview.spectrum = i));
         addRenderableWidget(Button.builder(label("optics"), button -> minecraft.setScreen(new KerrDebugScreen(this, KerrControls.WHITE)))
                 .bounds(second, top + 80, column, 20).build());
-        addRenderableWidget(CycleButton.onOffBuilder(preview.automaticExposure)
+        var exposure = addRenderableWidget(CycleButton.onOffBuilder(preview.automaticExposure)
                 .create(left, top + 101, column, 20, label("auto_exposure"),
                         (button, on) -> preview.automaticExposure = on));
+        exposure.active = !horizon || preview.debugMode != 0;
+        if (horizon) exposure.setTooltip(Tooltip.create(label("auto_exposure.horizon")));
         addRenderableWidget(CycleButton.<Integer>builder(mode -> label("diagnostic." + mode))
                 .withValues(0, 1, 2).withInitialValue(preview.debugMode)
-                .create(second, top + 101, column, 20, label("diagnostic"), (button, mode) -> preview.debugMode = mode));
+                .create(second, top + 101, column, 20, label("diagnostic"), (button, mode) -> {
+                    preview.debugMode = mode;
+                    exposure.active = !horizon || mode != 0;
+                }));
     }
 
     private void presetFile(WhiteHoleRenderState.Session preview, boolean save) {

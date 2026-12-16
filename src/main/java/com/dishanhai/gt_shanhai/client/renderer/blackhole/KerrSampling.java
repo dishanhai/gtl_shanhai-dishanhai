@@ -109,6 +109,12 @@ record KerrSampling(double traceScale, double transferScale, int subpixels) {
         return quality == Quality.COMPATIBILITY && white == 0 ? 1f : 0f;
     }
 
+    /** Vary only secondary structure. The native silhouette and the one-pass budget never change. */
+    static float horizonDetail(Quality quality, boolean highResolution, double adaptiveScale) {
+        if (quality == Quality.COMPATIBILITY || quality == Quality.LOW) return 0;
+        return (float) ((highResolution ? 1 : .72) * smoothUnit((adaptiveScale - .15) / .29));
+    }
+
     // Cached composition has no temporal accumulation. Moving its coarse grid
     // just changes which side of a subpixel arc the pilot sees on each frame.
     static double blackHoleJitter(double transferScale, double observerDistance) {

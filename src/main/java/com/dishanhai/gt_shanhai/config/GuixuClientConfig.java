@@ -15,7 +15,7 @@ public final class GuixuClientConfig {
             new EnumMap<>(KerrRenderConfig.Parameter.class);
     private static final ForgeConfigSpec.EnumValue<KerrRenderConfig.Quality> KERR_QUALITY;
     private static final ForgeConfigSpec.EnumValue<KerrRenderConfig.Background> KERR_BACKGROUND;
-    private static final ForgeConfigSpec.BooleanValue KERR_REVERSE_DISK;
+    private static final ForgeConfigSpec.BooleanValue KERR_REVERSE_DISK, HORIZON_OPTICS;
     private static final ForgeConfigSpec.BooleanValue RAY_TRACING, HDR_SAMPLING, HIGH_RESOLUTION_SAMPLING;
     private static final ForgeConfigSpec.BooleanValue DISPLAY_ADAPTIVE, DISPLAY_CYCLE;
     private static final ForgeConfigSpec.IntValue DISPLAY_DISTANCE, DISPLAY_CYCLE_SECONDS;
@@ -52,6 +52,9 @@ public final class GuixuClientConfig {
         KERR_QUALITY = builder.defineEnum("quality", KerrRenderConfig.Quality.ADAPTIVE);
         KERR_BACKGROUND = builder.defineEnum("background", KerrRenderConfig.Background.WORLD);
         KERR_REVERSE_DISK = builder.define("reverse_disk", false);
+        HORIZON_OPTICS = builder.comment("Use single-pass, volumetric black holes and hypothetical white-hole outflows.",
+                        "Original optics, legacy host styles and numerical diagnostics remain available.")
+                .define("horizon_optics", false);
         var effects = KerrRenderConfig.Effects.DEFAULT;
         RAY_TRACING = builder.comment("Enable numerical light tracing for Guixu black holes, white holes and archive previews.")
                 .define("ray_tracing", effects.rayTracing());
@@ -93,6 +96,11 @@ public final class GuixuClientConfig {
                 : KerrRenderConfig.Effects.DEFAULT;
     }
     public static boolean kerrReverseDisk() { return SPEC.isLoaded() && KERR_REVERSE_DISK.get(); }
+    public static boolean horizonOptics() { return SPEC.isLoaded() && HORIZON_OPTICS.get(); }
+    public static void setHorizonOptics(boolean enabled) {
+        HORIZON_OPTICS.set(enabled);
+        SPEC.save();
+    }
     public static boolean displayAdaptive() { return !SPEC.isLoaded() || DISPLAY_ADAPTIVE.get(); }
     public static int displayDistance() { return SPEC.isLoaded() ? DISPLAY_DISTANCE.get() : 48; }
     public static double displayOpacity() { return SPEC.isLoaded() ? DISPLAY_OPACITY.get() : 0.72; }
