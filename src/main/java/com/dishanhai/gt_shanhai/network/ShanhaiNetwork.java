@@ -688,6 +688,7 @@ public class ShanhaiNetwork {
         if (packet.add) {
             // A formed packet may precede the first render. Real blocks stay visible until meshes exist.
             if (!com.dishanhai.gt_shanhai.client.renderer.machine.PrimordialOmegaEngineRingBuffer.hasReadyMeshes()) return;
+            if (!com.dishanhai.gt_shanhai.client.ShanhaiRingHelper.canSubstitute(level, packet.pos, packet.facing)) return;
             com.dishanhai.gt_shanhai.client.ShanhaiRingHelper.hideRings(level, packet.pos, packet.facing, true);
         } else {
             com.dishanhai.gt_shanhai.client.ShanhaiRingHelper.restoreRings(level, packet.pos, packet.facing);

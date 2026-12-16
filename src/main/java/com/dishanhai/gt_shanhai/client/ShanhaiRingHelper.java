@@ -20,6 +20,8 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.machine.PrimordialOmegaEngineRingBuffer;
 import com.dishanhai.gt_shanhai.client.renderer.machine.SpacetimeWaveMatrixRingBuffer;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gtladd.gtladditions.common.machine.multiblock.structure.StructureResourceLoader;
 import com.gtladd.gtladditions.utils.CommonUtils;
@@ -53,11 +55,15 @@ public class ShanhaiRingHelper {
 
     private static final class HiddenRing {
         final Direction facing;
+        final boolean omega;
         // A reloaded chunk is a fresh server snapshot; never restore pre-unload states into it.
         final Long2ObjectOpenHashMap<Long2ObjectOpenHashMap<BlockState>> chunks = new Long2ObjectOpenHashMap<>();
         long lastScan;
 
-        HiddenRing(Direction facing) { this.facing = facing; }
+        HiddenRing(Direction facing, boolean omega) {
+            this.facing = facing;
+            this.omega = omega;
+        }
     }
 
     public static void init() {}
@@ -68,6 +74,19 @@ public class ShanhaiRingHelper {
                     "rings/forge_of_the_antichrist_rings.bin", "forge_of_the_antichrist_rings");
         }
         return ringPatterns;
+    }
+
+    /** The sparse mask and baked vertex frame are calibrated to the upright, unmirrored BIN. */
+    public static boolean supportsOmegaPose(Direction front, Direction up, boolean flipped) {
+        return !flipped && front.getAxis().isHorizontal() && up != null
+                && RelativeDirection.UP.getRelativeFacing(front, up, false) == Direction.UP;
+    }
+
+    /** A delayed hide packet must not touch a replaced or differently oriented controller. */
+    public static boolean canSubstitute(Level level, BlockPos pos, Direction facing) {
+        return level.isLoaded(pos) && MetaMachine.getMachine(level, pos) instanceof PrimordialOmegaEngineMachine host
+                && host.isFormed() && host.getFrontFacing() == facing
+                && supportsOmegaPose(facing, host.getUpwardsFacing(), host.isFlipped());
     }
 
     public static void hideRings(Level level, BlockPos machinePos, Direction facing) {
@@ -86,7 +105,7 @@ public class ShanhaiRingHelper {
         }
         long tick = level.getGameTime();
         HiddenRing hidden = HIDDEN.get(machinePos);
-        if (hidden != null && hidden.facing != facing) {
+        if (hidden != null && (hidden.facing != facing || hidden.omega != omegaMaterials)) {
             restoreRings(level, machinePos, hidden.facing);
             hidden = null;
         }
@@ -94,7 +113,7 @@ public class ShanhaiRingHelper {
 
         long[] offsets = ringOffsets(facing);
         if (hidden == null) {
-            hidden = new HiddenRing(facing);
+            hidden = new HiddenRing(facing, omegaMaterials);
             HIDDEN.put(machinePos.immutable(), hidden);
         }
         hidden.lastScan = tick;
@@ -149,6 +168,11 @@ public class ShanhaiRingHelper {
         ledgerLevel = null;
     }
 
+    /** The 94-cell inner orbit has its pivot one layer behind the common center. */
+    public static int axialCorrection(int layers) {
+        return layers == 94 ? 1 : 0;
+    }
+
     // Each BIN is scanned once; each facing is transformed once, then shared by all controllers.
     static long[] ringOffsets(Direction facing) {
         return ROTATED_OFFSETS.computeIfAbsent(facing, ShanhaiRingHelper::rotateSparseRings);
@@ -172,7 +196,7 @@ public class ShanhaiRingHelper {
                         }
                     }
                 }
-                rings.add(new SparseRing(pattern.length == 94 ? -123 : -122, cells.toLongArray()));
+                rings.add(new SparseRing(-122 - axialCorrection(pattern.length), cells.toLongArray()));
             }
             ringSymbols = symbols.toString().toCharArray();
             sparseRings = rings;
@@ -237,6 +261,12 @@ public class ShanhaiRingHelper {
     }
 
     @SubscribeEvent
+    public static void onLogout(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        if (RenderSystem.isOnRenderThread()) PrimordialOmegaEngineRingBuffer.release();
+        else RenderSystem.recordRenderCall(PrimordialOmegaEngineRingBuffer::release);
+    }
+
+    @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel() == ledgerLevel) clearAll();
     }
@@ -250,9 +280,18 @@ public class ShanhaiRingHelper {
         }
         if (ledgerLevel.getGameTime() % 20L != 0L) return;
         for (BlockPos pos : List.copyOf(HIDDEN.keySet())) {
-            if (!ledgerLevel.isLoaded(pos)
+            HiddenRing hidden = HIDDEN.get(pos);
+            if (hidden == null) continue;
+            if (hidden.omega) {
+                // F3+T and off-screen pose changes may not be followed by another render callback.
+                if (!PrimordialOmegaEngineRingBuffer.hasReadyMeshes() || !canSubstitute(ledgerLevel, pos, hidden.facing)) {
+                    restoreRings(ledgerLevel, pos, hidden.facing);
+                }
+            } else if (!ledgerLevel.isLoaded(pos)
                     || !(MetaMachine.getMachine(ledgerLevel, pos) instanceof IMultiController controller)
-                    || !controller.isFormed()) restoreRings(ledgerLevel, pos, Direction.EAST);
+                    || !controller.isFormed()) {
+                restoreRings(ledgerLevel, pos, hidden.facing);
+            }
         }
     }
 }

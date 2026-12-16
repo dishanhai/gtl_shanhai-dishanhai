@@ -16,6 +16,7 @@ import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import org.gtlcore.gtlcore.utils.RenderUtil;
 
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineMachine;
+import com.dishanhai.gt_shanhai.client.ShanhaiRingHelper;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialSphereStyle;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
@@ -45,6 +46,10 @@ public class PrimordialOmegaEngineRenderer extends AbstractRingRenderer {
 
     @Override
     protected VertexBuffer[] getRingBuffers(MetaMachine machine) {
+        if (!(machine instanceof PrimordialOmegaEngineMachine host)
+                || !ShanhaiRingHelper.supportsOmegaPose(host.getFrontFacing(), host.getUpwardsFacing(), host.isFlipped())) {
+            return null; // Keep the physical blocks rather than drawing the upright orbit over a different pose.
+        }
         return PrimordialOmegaEngineRingBuffer.getRingBuffers();
     }
 
@@ -64,18 +69,19 @@ public class PrimordialOmegaEngineRenderer extends AbstractRingRenderer {
                                         PoseStack poseStack, MultiBufferSource buffer) {
         if (sphereStyleOf(machine) == PrimordialSphereStyle.NEUTRON_STAR) {
             // 中子星常驻可见，必须用连续时钟：smoothTick 停机归零会让三层球壳的累积角度瞬间弹回基准。
+            boolean reduced = UiPreferences.configured().reducedMotion();
             PrimordialNeutronStarSphereRenderer.enqueue(
-                    blockEntity, facing, RenderUtil.getSmoothTick(machine, partialTick), isWorking,
+                    blockEntity, facing, reduced ? 0 : RenderUtil.getSmoothTick(machine, partialTick), isWorking,
                     moduleSlotBonusOf(machine),
                     starRadiusOverrideOf(machine),
                     starHueOverrideOf(machine),
                     rainbowPaletteOf(machine),
                     rainbowPeriodOf(machine));
-            PrimordialNeutronStarSphereRenderer.renderSuctionPlanets(
-                    facing, RenderUtil.getSmoothTick(machine, partialTick), isWorking,
-                    moduleSlotBonusOf(machine),
-                    starRadiusOverrideOf(machine),
-                    poseStack);
+            if (!reduced) {
+                PrimordialNeutronStarSphereRenderer.renderSuctionPlanets(
+                        facing, RenderUtil.getSmoothTick(machine, partialTick), isWorking,
+                        moduleSlotBonusOf(machine), starRadiusOverrideOf(machine), poseStack);
+            }
         } else {
             PrimordialUniverseSphereRenderer.render(smoothTick, facing, poseStack);
         }

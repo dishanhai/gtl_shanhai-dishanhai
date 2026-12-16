@@ -70,7 +70,9 @@ class OmegaFrame(machine: IFancyUIProvider) : FancyMachineUIWidget(machine, WIDT
 
     private fun selectTab(index: Int) {
         // The native tab sends the navigation action as well as opening the client page.
-        sideTabsWidget.mouseClicked(sideTabsWidget.positionX + 12.0, sideTabsWidget.positionY + 20.0 + 24 * index, 0)
+        val center = OmegaDeck.TAB_PITCH / 2.0
+        sideTabsWidget.mouseClicked(sideTabsWidget.positionX + center,
+            sideTabsWidget.positionY + OmegaDeck.TAB_INSET + center + OmegaDeck.TAB_PITCH * index, 0)
     }
 
     override fun setupFancyUI(fancyUI: IFancyUIProvider, showInventory: Boolean) {
@@ -88,19 +90,45 @@ class OmegaFrame(machine: IFancyUIProvider) : FancyMachineUIWidget(machine, WIDT
     override fun drawInBackground(g: GuiGraphics, mx: Int, my: Int, partialTicks: Float) {
         val x = positionX
         val y = positionY
-        if (pageContainer.widgets.firstOrNull()?.id != OmegaConsole.ID) {
+        val page = pageContainer.widgets.firstOrNull()
+        val modulePage = page is OmegaModulePage || page is OmegaMountPage
+        if (modulePage) {
+            // GTCEu centers the body, not its 16 GU title or the other mods' bottom-left controls.
+            val titleY = maxOf(-16, -y)
+            if (titleBar.selfPositionY != titleY) titleBar.setSelfPositionY(titleY)
+        }
+        if (modulePage || monitor != null) {
+            val bottom = if (configuratorPanel.positionX < 72)
+                minOf(sizeHeight - 4, Minecraft.getInstance().window.guiScaledHeight - y - 28)
+            else sizeHeight - 4
+            val cy = bottom - configuratorPanel.sizeHeight
+            if (configuratorPanel.selfPositionY != cy) configuratorPanel.setSelfPositionY(cy)
+            if (monitor != null) {
+                // Six native controls fit above JEI at 320×240 if the two tabs move up 4 GU.
+                val ty = OmegaDeck.tabsY(cy, sideTabsWidget.subTabs.size + 1)
+                if (sideTabsWidget.selfPositionY != ty) sideTabsWidget.setSelfPositionY(ty)
+            }
+        }
+        if (page?.id != OmegaConsole.ID) {
             val now = ShBetterUiApi.motion().nowMs()
             background.sample(now, OmegaConsole.SCENE, currentPage, UiPreferences.configured().reducedMotion(), 0f, 0f, 0f)
             EngineeringRecipePass.drawPrimordial(g, x, y, sizeWidth, sizeHeight, background, -.8f, .4f)
             g.renderOutline(x, y, sizeWidth, sizeHeight, OmegaSkin.EDGE)
         }
         super.drawInBackground(g, mx, my, partialTicks)
+        if (page?.id != OmegaConsole.ID) drawInventoryHeader(g)
+    }
+
+    internal fun drawInventoryHeader(g: GuiGraphics) {
+        val x = positionX
         val inventory = playerInventory
         if (inventory != null && inventory.isVisible) {
             val iy = inventory.positionY
             g.fill(x + 5, iy, x + sizeWidth - 5, iy + 1, OmegaSkin.EDGE)
-            OmegaConsole.fit(g, inventoryLabel, x + 7, iy + 7,
-                (inventory.positionX - x - 5).coerceAtLeast(0), OmegaConsole.GOLD)
+            val space = inventory.positionX - x - 9
+            if (Minecraft.getInstance().font.width(inventoryLabel) <= space) {
+                OmegaConsole.fit(g, inventoryLabel, x + 7, iy + 7, space, OmegaConsole.GOLD)
+            }
         }
     }
 }
@@ -181,7 +209,10 @@ internal object OmegaSkin {
         }
         val section = bar.widgets.getOrNull(1) as? WidgetGroup ?: return
         section.setBackground(panel)
-        (section.widgets.getOrNull(1) as? com.lowdragmc.lowdraglib.gui.widget.ImageWidget)?.setImage(label(title))
+        (section.widgets.getOrNull(1) as? com.lowdragmc.lowdraglib.gui.widget.ImageWidget)?.apply {
+            setImage(label(title))
+            setHoverTooltips(title)
+        }
     }
 
     fun themeWidgets(widget: Widget, preview: Boolean = false) {

@@ -158,6 +158,20 @@ class ShanhaiRingHelperTest {
     }
 
     @Test
+    void switchingFromGenericToOmegaRestoresAnUnrelatedMaterialEvenInTheSameTick() throws Exception {
+        TestLevel level = testLevel();
+        BlockPos host = new BlockPos(12, 70, 0);
+        BlockPos cell = host.offset(BlockPos.of(ShanhaiRingHelper.ringOffsets(Direction.SOUTH)[0]));
+        level.loaded.add(ChunkPos.asLong(cell));
+        level.states.put(cell, Blocks.DIAMOND_BLOCK.defaultBlockState());
+        ShanhaiRingHelper.hideRings(level, host, Direction.SOUTH, false);
+        assertTrue(ShanhaiRingHelper.isBlockProtected(level, cell));
+        ShanhaiRingHelper.hideRings(level, host, Direction.SOUTH, true);
+        assertFalse(ShanhaiRingHelper.isBlockProtected(level, cell));
+        assertSame(Blocks.DIAMOND_BLOCK.defaultBlockState(), level.getBlockState(cell));
+    }
+
+    @Test
     void omegaGeometryNeverMasksAReplacementOfAnotherMaterial() throws Exception {
         TestLevel level = testLevel();
         BlockPos host = new BlockPos(12, 70, 0);

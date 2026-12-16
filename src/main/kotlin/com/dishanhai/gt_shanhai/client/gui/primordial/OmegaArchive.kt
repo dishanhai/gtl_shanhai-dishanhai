@@ -26,6 +26,7 @@ import com.lowdragmc.lowdraglib.jei.ModularWrapper
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.CommonComponents
 import net.minecraft.network.chat.Component
@@ -40,12 +41,13 @@ import java.util.Locale
 import java.lang.ref.WeakReference
 
 internal class OmegaArchive(
-    private val parent: Screen?,
+    parent: Screen?,
     private val types: Array<GTRecipeType>,
     private var page: ArchivePage,
     private val brand: BrandRegistry.Brand = BrandRegistry.IMAGINATION,
     initialType: GTRecipeType? = null,
-) : Screen(text("header")), PreviewHeaderBounds {
+    source: OmegaMonitor? = null,
+) : OmegaDetail(parent, source, text("header")), PreviewHeaderBounds {
     companion object {
         @JvmStatic
         fun openStructure() {
@@ -60,6 +62,7 @@ internal class OmegaArchive(
     private var wrapper: ModularWrapper<out WidgetGroup>? = null
     private var scene: SceneWidget? = null
     private var cameraMove: CameraMove? = null
+    private var fitZoom = 1f
     private var materialStrip: DraggableScrollableWidgetGroup? = null
     private var viewportWidth = 0
     private var viewportHeight = 0
@@ -104,13 +107,13 @@ internal class OmegaArchive(
         }
     }
 
-    private fun button(x: Int, y: Int, w: Int, label: Component, action: () -> Unit): Button =
-        addRenderableWidget(object : Button(x, y, w, 18, label, { action() }, { narration -> narration.get() }) {
+    private fun button(x: Int, y: Int, w: Int, label: Component, h: Int = 18, action: () -> Unit): Button =
+        addRenderableWidget(object : Button(x, y, w, h, label, { action() }, { narration -> narration.get() }) {
             override fun renderWidget(g: GuiGraphics, mx: Int, my: Int, delta: Float) {
                 OmegaConsole.surface(g, this.x, this.y, width, height, isHoveredOrFocused || !active)
                 val textWidth = font.width(message)
                 val labelX = this.x + ((width - textWidth) / 2).coerceAtLeast(4)
-                OmegaConsole.fit(g, message, labelX, this.y + 5, this.x + width - labelX - 3,
+                OmegaConsole.fit(g, message, labelX, this.y + (height - 8) / 2, this.x + width - labelX - 3,
                     if (active) OmegaConsole.WHITE else OmegaConsole.GOLD)
             }
         })
@@ -207,7 +210,8 @@ internal class OmegaArchive(
             }
             pattern.previewControls.expandButton().setVisible(false)
             wrapper = wrap(pattern)
-            moveCamera(35f, 24f, 350)
+            fitZoom = view.zoom
+            moveCamera(OmegaDeck.ELEVATION, OmegaDeck.AZIMUTH, fitZoom, 350)
             structureControls()
         } catch (error: RuntimeException) {
             releasePreview()
@@ -226,27 +230,49 @@ internal class OmegaArchive(
     }
 
     private fun structureControls() {
-        button(8, 52, 25, Component.literal("‹")) { orbit(-35f) }
-        button(35, 52, 25, Component.literal("›")) { orbit(35f) }
-        button(62, 52, 25, Component.literal("+")) { zoom(-1f) }
-        button(89, 52, 25, Component.literal("−")) { zoom(1f) }
+        // The native blueprint annotation begins at y=65. Keep the whole toolbar above it.
+        fun camera(x: Int, label: String, key: String, action: () -> Unit) {
+            button(x, 49, 25, Component.literal(label), 15, action).tooltip = Tooltip.create(text("deck.camera.$key"))
+        }
+        camera(8, "‹", "left") { orbit(-35f) }
+        camera(35, "›", "right") { orbit(35f) }
+        camera(62, "+", "in") { zoom(true) }
+        camera(89, "−", "out") { zoom(false) }
+        button(116, 49, 44, text("deck.reset"), 15, ::resetCamera).tooltip = Tooltip.create(text("deck.camera.reset"))
     }
 
     private fun orbit(degrees: Float) {
         val view = scene ?: return
-        moveCamera((cameraMove?.yaw ?: view.rotationYaw) + degrees, view.rotationPitch, 230)
+        val move = cameraMove
+        // LDLib 1.0.33.b uses rotationPitch for horizontal drag and rotationYaw for elevation.
+        // Changing rotationYaw here would tip the ring on edge and cross the vertical singularity.
+        moveCamera(move?.yaw ?: view.rotationYaw, (move?.pitch ?: view.rotationPitch) + degrees, move?.zoom ?: view.zoom, 230)
+    }
+
+    private fun resetCamera() {
+        val view = scene ?: return
+        moveCamera(OmegaDeck.ELEVATION, OmegaDeck.resetAzimuth(view.rotationPitch), fitZoom, 260)
+    }
+
+    private fun zoom(closer: Boolean) {
+        val view = scene ?: return
+        val move = cameraMove
+        val target = OmegaDeck.stepZoom(move?.zoom ?: view.zoom, closer)
+        moveCamera(move?.yaw ?: view.rotationYaw, move?.pitch ?: view.rotationPitch, target, 165)
     }
 
     private data class CameraMove(val start: Long, val duration: Int, val fromYaw: Float, val fromPitch: Float,
-                                  val yaw: Float, val pitch: Float)
+                                  val fromZoom: Float, val yaw: Float, val pitch: Float, val zoom: Float)
 
-    private fun moveCamera(yaw: Float, pitch: Float, duration: Int) {
+    private fun moveCamera(yaw: Float, pitch: Float, zoom: Float, duration: Int) {
         val view = scene ?: return
         if (UiPreferences.configured().reducedMotion()) {
             cameraMove = null
             view.setCameraYawAndPitch(yaw, pitch)
+            if (zoom != view.zoom) view.setZoom(zoom)
         } else {
-            cameraMove = CameraMove(ShBetterUiApi.motion().nowMs(), duration, view.rotationYaw, view.rotationPitch, yaw, pitch)
+            cameraMove = CameraMove(ShBetterUiApi.motion().nowMs(), duration, view.rotationYaw, view.rotationPitch,
+                view.zoom, yaw, pitch, zoom)
         }
     }
 
@@ -256,10 +282,9 @@ internal class OmegaArchive(
         val progress = if (reduced) 1f else UiLayeredMotion.window((now - move.start).toDouble() / move.duration, 0.0, 1.0).toFloat()
         view.setCameraYawAndPitch(move.fromYaw + (move.yaw - move.fromYaw) * progress,
             move.fromPitch + (move.pitch - move.fromPitch) * progress)
+        if (move.zoom != move.fromZoom) view.setZoom(move.fromZoom + (move.zoom - move.fromZoom) * progress)
         if (progress >= 1f) cameraMove = null
     }
-
-    private fun zoom(step: Float) { scene?.let { it.setZoom((it.zoom + step).coerceIn(.8f, 180f)) } }
 
     private fun <T : WidgetGroup> wrap(widget: T): ModularWrapper<T> =
         ModularWrapper(widget).apply {
@@ -301,6 +326,9 @@ internal class OmegaArchive(
         updateCamera(now, reduced)
         wrapper?.draw(g, mx, my, partialTick)
         super.render(g, mx, my, partialTick)
+        if (page == ArchivePage.RECIPES && recipe != null && mx in 8 until width - 8 && my in 93 until 104) {
+            g.renderTooltip(font, Component.literal(recipe.id.toString()), mx, my)
+        }
     }
 
     private fun renderTheory(g: GuiGraphics) {
@@ -358,15 +386,26 @@ internal class OmegaArchive(
             theoryScroll = (theoryScroll - (delta * 24).toInt()).coerceAtLeast(0)
             return true
         }
-        if (wrapper?.widget?.mouseWheelMove(x, y, delta) == true) return true
+        if (page == ArchivePage.STRUCTURE && y in 48.0..<65.0) return true
+        if (wrapper?.widget?.mouseWheelMove(x, y, delta) == true) {
+            cameraMove = null
+            return true
+        }
         if (page != ArchivePage.RECIPES || y < 91 || delta == 0.0 || shown.size < 2) return super.mouseScrolled(x, y, delta)
         turnRecipe(if (delta < 0) 1 else -1)
         return true
     }
 
     override fun keyPressed(key: Int, scanCode: Int, modifiers: Int): Boolean {
-        if (page == ArchivePage.STRUCTURE && (key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_RIGHT)) {
-            orbit(if (key == GLFW.GLFW_KEY_LEFT) -35f else 35f)
+        if (page == ArchivePage.STRUCTURE) {
+            when (key) {
+                GLFW.GLFW_KEY_LEFT -> orbit(-35f)
+                GLFW.GLFW_KEY_RIGHT -> orbit(35f)
+                GLFW.GLFW_KEY_HOME -> resetCamera()
+                GLFW.GLFW_KEY_EQUAL, GLFW.GLFW_KEY_KP_ADD -> zoom(true)
+                GLFW.GLFW_KEY_MINUS, GLFW.GLFW_KEY_KP_SUBTRACT -> zoom(false)
+                else -> return super.keyPressed(key, scanCode, modifiers)
+            }
             return true
         }
         return super.keyPressed(key, scanCode, modifiers)
@@ -387,11 +426,8 @@ internal class OmegaArchive(
     }
 
     override fun removed() { releasePreview() }
-    override fun isPauseScreen() = false
-    override fun onClose() {
-        val client = minecraft ?: return
-        if (parent != null && !UiPreferences.configured().reducedMotion()) ArchiveDeparture.begin(parent, width, height)
-        client.setScreen(parent)
+    override fun departingTo(parent: Screen) {
+        if (!UiPreferences.configured().reducedMotion()) ArchiveDeparture.begin(parent, width, height)
     }
 }
 

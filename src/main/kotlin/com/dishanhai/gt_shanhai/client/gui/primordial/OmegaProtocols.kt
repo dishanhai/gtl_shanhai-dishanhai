@@ -62,6 +62,10 @@ class OmegaProtocols(private val engine: PrimordialOmegaEngineMachine) : IFancyU
     private enum class Filter { ALL, ENABLED, DISABLED, RUNNING, BLOCKED }
     private var query = ""
     private var filter = Filter.ALL
+    private val permission = listOf(text("deck.off"), text("deck.on"))
+    private val pending = text("unknown")
+    private val progress = OmegaDeck.Work.entries.map { text("deck.work.${it.name}") }
+    private val stale = text("deck.stale")
 
     override fun getTitle(): Component = text("page.protocols")
 
@@ -101,7 +105,7 @@ class OmegaProtocols(private val engine: PrimordialOmegaEngineMachine) : IFancyU
             }
         }
         var matches = 0
-        var lastSelection: String? = null
+        var lastSelection: Set<String>? = null
         var lastActive: Set<String>? = null
         var lastBlocked: Set<String>? = null
         fun refresh() {
@@ -116,7 +120,7 @@ class OmegaProtocols(private val engine: PrimordialOmegaEngineMachine) : IFancyU
         val page = WidgetGroup(0, 0, OmegaConsole.WIDTH, OmegaConsole.HEIGHT)
         page.addWidget(object : Widget(0, 0, OmegaConsole.WIDTH, OmegaConsole.HEIGHT) {
             override fun updateScreen() {
-                val selected = engine.selectedRecipeTypesSyncValue
+                val selected = frame.monitor?.current?.admission
                 val running = frame.monitor?.current?.active
                 val blocked = frame.monitor?.current?.blocked
                 if (lastSelection != selected || lastActive != running || lastBlocked != blocked) {
@@ -131,7 +135,8 @@ class OmegaProtocols(private val engine: PrimordialOmegaEngineMachine) : IFancyU
                 val x = positionX
                 val y = positionY
                 EngineeringMarks.OMEGA.draw(g, x + 4f, y + 1f, 18f, 1f, 1f)
-                OmegaConsole.fit(g, title, x + 26, y + 5, 160, OmegaConsole.GOLD)
+                OmegaConsole.fit(g, title, x + 26, y + 5, 92, OmegaConsole.GOLD)
+                if (frame.monitor?.stale == true) OmegaConsole.fit(g, stale, x + 120, y + 5, 64, OmegaSkin.WARNING)
                 OmegaConsole.fit(g, text("protocol_results", matches, types.size), x + 179, y + 24, 55, OmegaSkin.SECONDARY)
                 if (matches == 0) OmegaConsole.fit(g, text("protocol_empty"), x + 5, y + 64, 228, OmegaConsole.WHITE)
             }
@@ -194,24 +199,26 @@ class OmegaProtocols(private val engine: PrimordialOmegaEngineMachine) : IFancyU
                              change: (() -> Unit) -> Unit, toggleAction: (ClickData) -> Unit) : WidgetGroup(0, 0, 113, 25) {
         private val protocol = OmegaProtocol.find(type)
         private val name = OmegaProtocol.name(type)
+        private val shortName = text("deck.card.${type.registryName.path}")
         private val description = protocol?.description ?: Component.literal(type.registryName.toString())
         private val serial = Component.literal(protocol?.number.orEmpty())
         private val toggle = ButtonWidget(0, 0, 81, 25, IGuiTexture.EMPTY) { click ->
             if (!click.isRemote) toggleAction(click)
         }.setHoverTooltips(name, serial, text("mode_action"), description, text("protocol_card_keys"))
         private val only = action(82, 0, 31, 12, text("select_only")) { if (!it.isRemote) change { engine.selectOnlyRecipeType(type) } }
-        private val detail = action(82, 13, 31, 12, text("protocol_detail")) {
+        private val detail = action(82, 13, 31, 12, text("deck.view")) {
             val client = Minecraft.getInstance()
-            client.setScreen(OmegaArchive(client.screen, engine.allSelectableRecipeTypes, ArchivePage.RECIPES, initialType = type))
-        }.setClientSideWidget().setHoverTooltips(name, description, Component.literal(type.registryName.toString()))
+            client.setScreen(OmegaArchive(client.screen, engine.allSelectableRecipeTypes, ArchivePage.RECIPES,
+                initialType = type, source = frame.monitor))
+        }.setClientSideWidget().setHoverTooltips(name, text("protocol_detail"), description, Component.literal(type.registryName.toString()))
 
         init { addWidget(toggle); addWidget(only); addWidget(detail) }
 
         fun matches(query: String, filter: Filter): Boolean {
             val passes = when (filter) {
                 Filter.ALL -> true
-                Filter.ENABLED -> engine.isRecipeTypeSelected(type)
-                Filter.DISABLED -> !engine.isRecipeTypeSelected(type)
+                Filter.ENABLED -> frame.monitor?.current?.enabled(type) == true
+                Filter.DISABLED -> frame.monitor?.current?.enabled(type) == false
                 Filter.RUNNING -> frame.monitor?.current?.running(type) == true
                 Filter.BLOCKED -> frame.monitor?.current?.blocked(type) == true
             }
@@ -223,15 +230,20 @@ class OmegaProtocols(private val engine: PrimordialOmegaEngineMachine) : IFancyU
         override fun drawInBackground(g: GuiGraphics, mx: Int, my: Int, ticks: Float) {
             val x = positionX
             val y = positionY
-            val selected = engine.isRecipeTypeSelected(type)
-            val running = frame.monitor?.current?.running(type) == true
-            val blocked = frame.monitor?.current?.blocked(type) == true
+            val live = frame.monitor?.current
+            val selected = live?.enabled(type) == true
+            val running = live?.running(type) == true
+            val blocked = live?.blocked(type) == true
             OmegaConsole.surface(g, x, y, sizeWidth, sizeHeight, toggle.isMouseOverElement(mx.toDouble(), my.toDouble()))
             protocol?.draw(g, x + 3, y + 3, 18, selected, running)
-            OmegaConsole.fit(g, name, x + 23, y + 3, 56, OmegaConsole.WHITE)
-            val state = if (blocked) "BLOCKED" else if (running) "RUNNING" else if (selected) "ENABLED" else "DISABLED"
-            OmegaConsole.fit(g, serial.copy().append(" ").append(text("filter.$state")), x + 23, y + 14, 57,
-                if (blocked) OmegaSkin.CRITICAL else if (running) OmegaSkin.ENERGY else if (selected) OmegaConsole.GOLD else OmegaSkin.SECONDARY)
+            val work = OmegaDeck.work(running, blocked)
+            val caption = if (Minecraft.getInstance().font.width(name) > 56) shortName else name
+            OmegaConsole.fit(g, caption, x + 23, y + 3, 56, OmegaConsole.WHITE)
+            OmegaConsole.fit(g, if (live?.admission == null) pending else permission[if (selected) 1 else 0], x + 23, y + 14, 19,
+                if (selected) OmegaConsole.GOLD else OmegaSkin.SECONDARY)
+            val status = if (work == OmegaDeck.Work.NONE) serial else progress[work.ordinal]
+            OmegaConsole.fit(g, status, x + 44, y + 14, 36,
+                if (blocked) OmegaSkin.CRITICAL else if (running) OmegaSkin.ENERGY else OmegaSkin.SECONDARY)
             super.drawInBackground(g, mx, my, ticks)
         }
     }

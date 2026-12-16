@@ -6,9 +6,11 @@ import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity.tex
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineMachine
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType
 import com.lowdragmc.lowdraglib.gui.widget.Widget
+import net.minecraft.Util
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.FriendlyByteBuf
 import net.minecraft.network.chat.Component
+import net.minecraft.world.level.Level
 import java.math.BigInteger
 
 /** One server subscription for the open container, independent of the selected tab. */
@@ -18,9 +20,16 @@ internal class OmegaMonitor(private val engine: PrimordialOmegaEngineMachine) : 
     private var sent = CompoundTag()
     var current = Reading(CompoundTag())
         private set
-    private val samples = ArrayDeque<BigInteger>()
+    data class Sample(val tick: Long, val draw: BigInteger)
+    private val samples = ArrayDeque<Sample>()
     private val events = ArrayDeque<Component>()
-    private var lastSampleTick = Long.MIN_VALUE
+    private var receivedAt = -1L
+    val stale get() = receivedAt >= 0 && Util.getMillis() - receivedAt > 5_000
+    var lastSampleTick = Long.MIN_VALUE
+        private set
+
+    fun owns(level: Level) = engine.level === level && !engine.isInValid && level.hasChunkAt(engine.pos) &&
+        level.getBlockEntity(engine.pos) === engine.holder && engine.holder.metaMachine === engine
 
     override fun detectAndSendChanges() {
         val time = engine.level?.gameTime ?: return
@@ -36,14 +45,22 @@ internal class OmegaMonitor(private val engine: PrimordialOmegaEngineMachine) : 
     override fun readUpdateInfo(id: Int, buffer: FriendlyByteBuf) {
         if (id != 1) return super.readUpdateInfo(id, buffer)
         val tick = buffer.readLong()
-        val next = Reading(buffer.readNbt() ?: return)
-        if (next.state != current.state) events.appendBounded(next.status, 24)
-        if (next.protocols != current.protocols) events.appendBounded(next.protocolSummary, 24)
+        val tag = buffer.readNbt() ?: return
+        receivedAt = Util.getMillis()
+        val previous = current
+        // A heartbeat is still a real sample. Keep the same formatted view when only its age changed.
+        val next = if (tag == previous.data) previous else Reading(tag)
+        if (next.state != previous.state) events.appendBounded(text("deck.event", tick, next.status), 24)
+        if (next.protocols != previous.protocols) events.appendBounded(text("deck.event", tick, next.protocolSummary), 24)
+        if (next.blocked != previous.blocked) {
+            val change = if (next.blocked.isEmpty()) text("deck.clear") else next.blockers
+            events.appendBounded(text("deck.event", tick, change), 24)
+        }
         if (lastSampleTick == Long.MIN_VALUE || tick - lastSampleTick >= 20) {
-            next.power.value()?.let { samples.appendBounded(it, 60) }
+            next.power.value()?.let { samples.appendBounded(Sample(tick, it), 60) }
             lastSampleTick = tick
         }
-        val previous = current
+        if (next === previous) return
         current = next
         OmegaSound.observe(previous, next)
     }
@@ -64,8 +81,22 @@ internal class OmegaMonitor(private val engine: PrimordialOmegaEngineMachine) : 
         val parallel = data.getLong("parallel")
         val configured = data.getLong("configured")
         val protocols = readSet("protocols")
+        // The machine descriptor and the menu arrive independently. The count, latches and
+        // filters must agree on this menu snapshot, including a confirmed empty selection.
+        val admission = protocols.takeIf { data.contains("protocols", 9) }
         val active = readSet("runningProtocols")
         val blocked = readSet("blockedProtocols")
+        val blockers: Component by lazy { text("deck.stalled", paths(blocked)) }
+        val advancing: Component by lazy { text("deck.advancing", paths(active)) }
+
+        private fun paths(ids: Set<String>): Component = Component.empty().apply {
+            ids.forEachIndexed { index, id ->
+                if (index > 0) append(" · ")
+                val known = OmegaProtocol.entries.firstOrNull { id == "gtceu:${it.path}" }
+                append(if (known == null) Component.literal(id) else text("craft.${known.path}"))
+            }
+        }
+
         val protocolSummary: Component = text("active_protocols", if (protocols.isEmpty()) text("no_protocols") else
             Component.empty().apply {
                 protocols.forEachIndexed { i, key ->
@@ -89,6 +120,7 @@ internal class OmegaMonitor(private val engine: PrimordialOmegaEngineMachine) : 
             List(list.size) { list.getString(it) }.toSet()
         }
 
+        fun enabled(type: GTRecipeType) = admission?.contains(type.registryName.path)
         fun running(type: GTRecipeType) = type.registryName.toString() in active
         fun blocked(type: GTRecipeType) = type.registryName.toString() in blocked
     }

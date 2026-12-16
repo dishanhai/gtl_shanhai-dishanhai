@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.machine;
 
+import com.dishanhai.gt_shanhai.client.ShanhaiRingHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
@@ -19,7 +20,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 /**
@@ -28,11 +29,13 @@ import java.util.List;
  */
 public class PrimordialOmegaEngineRingBuffer {
 
+    private static final Direction[] FACES = Direction.values();
+    private static final int ALL_FACES = (1 << FACES.length) - 1;
     private static final OrbitRingMeshCache MESHES = new OrbitRingMeshCache();
 
     public static VertexBuffer[] getRingBuffers() {
         return MESHES.get("primordial omega engine",
-                com.dishanhai.gt_shanhai.client.ShanhaiRingHelper::ringPatterns,
+                ShanhaiRingHelper::ringPatterns,
                 pattern -> OrbitRingMeshCache.upload(builder -> drawRing(pattern, builder)));
     }
 
@@ -43,10 +46,10 @@ public class PrimordialOmegaEngineRingBuffer {
     private static void drawRing(String[][] pattern, BufferBuilder builder) {
         PoseStack poseStack = new PoseStack();
         RandomSource random = RandomSource.create();
+        BlockRenderDispatcher dispatcher = Minecraft.getInstance().getBlockRenderer();
+        var materials = new HashMap<Character, Material>();
 
-        double centerY = pattern.length / 2.0;
-        double centerZ = pattern[0].length / 2.0;
-        double centerX = pattern[0][0].length() / 2.0;
+        var origin = origin(pattern);
 
         for (int y = 0; y < pattern.length; y++) {
             String[] layer = pattern[y];
@@ -56,95 +59,68 @@ public class PrimordialOmegaEngineRingBuffer {
                     char c = row.charAt(x);
                     if (c == ' ') continue;
 
-                    Block block = PrimordialRingMaterials.block(c);
-                    if (block == null || block == Blocks.AIR) {
-                        throw new IllegalStateException("No Omega ring material registered for " + c);
+                    Material material = materials.get(c);
+                    if (material == null) {
+                        material = material(c, dispatcher);
+                        materials.put(c, material);
                     }
-
-                    List<Direction> visibleFaces = getVisibleFaces(pattern, y, z, x);
-                    if (visibleFaces.isEmpty()) continue;
-
-                    BlockState state = block.defaultBlockState();
-                    BlockRenderDispatcher dispatcher = Minecraft.getInstance().getBlockRenderer();
-                    BakedModel model = dispatcher.getBlockModel(state);
-                    if (model == null) continue;
-
+                    if (material.model == null) continue;
+                    int faces = visibleMask(pattern, y, z, x, material.solid);
+                    if (faces == 0) continue;
                     poseStack.pushPose();
-                    poseStack.translate(
-                            y - centerY,
-                            z - centerZ,
-                            x - centerX
-                    );
-
-                    int lightUV = LightTexture.pack(
-                            block.getLightEmission(state, EmptyBlockGetter.INSTANCE, BlockPos.ZERO),
-                            13
-                    );
-
-                    renderBlockModelFaces(model, state, visibleFaces, lightUV, poseStack, builder, random);
-
-                    poseStack.popPose();
+                    try {
+                        poseStack.translate(origin.x + y, origin.y - z, origin.z + x);
+                        renderBlockModelFaces(material.model, material.state, faces, material.light,
+                                poseStack, builder, random);
+                    } finally {
+                        poseStack.popPose();
+                    }
                 }
             }
         }
-
     }
 
-    // ========== 可见面计算 ==========
-
-    private static List<Direction> getVisibleFaces(String[][] pattern, int y, int z, int x) {
-        List<Direction> faces = new ArrayList<>();
-        char current = pattern[y][z].charAt(x);
-
-        checkFace(pattern, y, z, x, -1, 0, 0, current, Direction.WEST, faces);
-        checkFace(pattern, y, z, x, 1, 0, 0, current, Direction.EAST, faces);
-        checkFace(pattern, y, z, x, 0, -1, 0, current, Direction.UP, faces);
-        checkFace(pattern, y, z, x, 0, 1, 0, current, Direction.DOWN, faces);
-        checkFace(pattern, y, z, x, 0, 0, -1, current, Direction.NORTH, faces);
-        checkFace(pattern, y, z, x, 0, 0, 1, current, Direction.SOUTH, faces);
-
-        return faces;
+    /** Vertex positions start at cube corners; ring anchors and rotation pivots are cell centers. */
+    static net.minecraft.world.phys.Vec3 origin(String[][] pattern) {
+        return new net.minecraft.world.phys.Vec3(ShanhaiRingHelper.axialCorrection(pattern.length) - pattern.length / 2 - 0.5,
+                pattern[0].length / 2 - 0.5, - (pattern[0][0].length() / 2) - 0.5);
     }
 
-    private static void checkFace(String[][] pattern, int y, int z, int x,
-                                   int dy, int dz, int dx, char current,
-                                   Direction direction, List<Direction> faces) {
-        int ny = y + dy;
-        int nz = z + dz;
-        int nx = x + dx;
+    private record Material(BlockState state, BakedModel model, int light, boolean solid) {}
 
-        if (ny < 0 || ny >= pattern.length ||
-            nz < 0 || nz >= pattern[ny].length ||
-            nx < 0 || nx >= pattern[ny][nz].length()) {
-            faces.add(direction);
-            return;
+    private static Material material(char symbol, BlockRenderDispatcher dispatcher) {
+        Block block = PrimordialRingMaterials.block(symbol);
+        if (block == null || block == Blocks.AIR) {
+            throw new IllegalStateException("No Omega ring material registered for " + symbol);
         }
-
-        char neighbor = pattern[ny][nz].charAt(nx);
-        if (!shouldCullFace(current, neighbor)) {
-            faces.add(direction);
-        }
-    }
-
-    private static boolean shouldCullFace(char current, char neighbor) {
-        if (neighbor == ' ') return false;
-
-        Block neighborBlock = PrimordialRingMaterials.block(neighbor);
-        if (neighborBlock == null || neighborBlock == Blocks.AIR) return false;
-
-        if (current != neighbor) return false;
-
-        BlockState state = neighborBlock.defaultBlockState();
-        // level 可能为空（渲染初始化阶段），此时不剔除面
+        BlockState state = block.defaultBlockState();
         var level = Minecraft.getInstance().level;
-        if (level == null) return false;
-        return state.isSolidRender(level, BlockPos.ZERO);
+        int light = LightTexture.pack(block.getLightEmission(state, EmptyBlockGetter.INSTANCE, BlockPos.ZERO), 13);
+        return new Material(state, dispatcher.getBlockModel(state), light,
+                level != null && state.isSolidRender(level, BlockPos.ZERO));
+    }
+
+    /** Local mesh X/Y/Z correspond to pattern layer/descending row/column, exactly as in poseStack.translate. */
+    static int visibleMask(String[][] pattern, int layer, int row, int column, boolean solid) {
+        if (!solid) return ALL_FACES;
+        int mask = ALL_FACES;
+        char symbol = pattern[layer][row].charAt(column);
+        for (Direction face : FACES) {
+            int l = layer + face.getStepX();
+            int r = row - face.getStepY();
+            int c = column + face.getStepZ();
+            if (l >= 0 && l < pattern.length && r >= 0 && r < pattern[l].length
+                    && c >= 0 && c < pattern[l][r].length() && pattern[l][r].charAt(c) == symbol) {
+                mask &= ~(1 << face.ordinal());
+            }
+        }
+        return mask;
     }
 
     // ========== 模型面渲染 ==========
 
     private static void renderBlockModelFaces(BakedModel model, BlockState state,
-                                               List<Direction> directions, int lightUV,
+                                               int faces, int lightUV,
                                                PoseStack poseStack, BufferBuilder builder,
                                                RandomSource random) {
         PoseStack.Pose pose = poseStack.last();
@@ -157,7 +133,8 @@ public class PrimordialOmegaEngineRingBuffer {
             builder.putBulkData(pose, quad, 1.0f, 1.0f, 1.0f, 1.0f, lightUV, overlay, true);
         }
 
-        for (Direction dir : directions) {
+        for (Direction dir : FACES) {
+            if ((faces & (1 << dir.ordinal())) == 0) continue;
             random.setSeed(42L);
             quads = model.getQuads(state, dir, random, modelData, null);
             for (BakedQuad quad : quads) {

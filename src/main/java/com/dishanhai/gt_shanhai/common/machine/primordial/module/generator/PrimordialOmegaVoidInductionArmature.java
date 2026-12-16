@@ -14,11 +14,9 @@ import com.gregtechceu.gtceu.api.machine.TickableSubscription;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableItemStackHandler;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.common.item.IntCircuitBehaviour;
-import com.lowdragmc.lowdraglib.gui.widget.ButtonWidget;
 import com.lowdragmc.lowdraglib.gui.widget.SlotWidget;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
-import com.lowdragmc.lowdraglib.gui.widget.WidgetGroup;
-import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
+import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaModulePage;
 
 import org.gtlcore.gtlcore.utils.MachineIO;
 
@@ -155,35 +153,22 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
     }
 
     @Override
+    protected Component unformedPanelHint() {
+        return PrimordialIdentity.text("module.inspect.zero");
+    }
+
+    @Override
     public Widget createUIWidget() {
         Widget widget = super.createUIWidget();
-        if (widget instanceof WidgetGroup group) {
+        if (widget instanceof OmegaModulePage group) {
             var size = group.getSize();
             var slot = new SlotWidget(circuitSlot.storage, 0, size.width - 52, size.height - 30, true, true);
             slot.setBackground(SlotWidget.ITEM_SLOT_TEXTURE);
-            slot.setHoverTooltips(
-                    Component.literal("§e§l编程电路槽"),
-                    Component.literal("§7放入 GT 编程电路决定真空零点能并行"),
-                    Component.literal("§7优先级高于结构仓室内的电路"));
             group.addWidget(slot);
-            labelBesideSlot(slot, "§e电路");
-
-            var yesBtn = new ButtonWidget(size.width - 52, size.height - 50, 24, 16,
-                    new TextTexture("YES", -1), clickData -> acceptRisk());
-            yesBtn.setHoverTooltips(
-                    Component.literal("§a§lYES · 承受风险"),
-                    Component.literal("§7仅在电路号 > 5 时生效"),
-                    Component.literal("§7点击后允许机器继续以当前电路号产电"),
-                    Component.literal("§7发电量随电路号指数级暴涨，具体位数见下方警告文本"));
-            group.addWidget(yesBtn);
-
-            var noBtn = new ButtonWidget(size.width - 26, size.height - 50, 24, 16,
-                    new TextTexture("NO", -1), clickData -> declineRisk());
-            noBtn.setHoverTooltips(
-                    Component.literal("§c§lNO · 拒绝风险"),
-                    Component.literal("§7点击后机器拒绝执行任何配方"),
-                    Component.literal("§7直到重新点击 YES 才会恢复运行"));
-            group.addWidget(noBtn);
+            group.port(slot, "circuit");
+            group.choices(() -> riskDecision - 1, "accept", "decline");
+            group.option(0, "accept", click -> acceptRisk(), Component.translatable("gt_shanhai.primordial.grid.accept"));
+            group.option(1, "decline", click -> declineRisk(), Component.translatable("gt_shanhai.primordial.grid.decline"));
         }
         return widget;
     }
@@ -220,28 +205,46 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
 
     @Override
     public boolean onWorking() {
-        boolean working = super.onWorking();
-        if (!working || !permitsGeneration()) return working;
+        if (!super.onWorking() || !permitsGeneration()) return false;
         long workingTick = getOffsetTimer();
-        if (lastThreadGenerationTick == workingTick) return working;
+        if (lastThreadGenerationTick == workingTick) return lastCreditBlock == null;
         lastThreadGenerationTick = workingTick;
-        var host = getHost();
-        UUID targetUuid = host != null && host.getUuid() != null ? host.getUuid() : getUuid();
-        if (targetUuid == null) return working;
-
-        try {
-            // 与 PrimordialMassEnergyCore 同款直接调用——gtmthings 是编译期硬依赖，
-            // 此前的 Class.forName+getMethod+invoke 每工作 tick 全套反射纯属遗留。
-            com.hepdd.gtmthings.api.misc.WirelessEnergyManager
-                    .addEUToGlobalEnergyMap(targetUuid, getGeneratedEuPerTick(), this);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return working;
+        lastCreditBlock = oversizedCircuit() ? PrimordialWirelessCredit.Block.CIRCUIT
+                : PrimordialWirelessCredit.deposit(this, resolveWirelessGridUuid(), getGeneratedEuPerTick());
+        return lastCreditBlock == null;
     }
 
     // 山海：這是機器級額外發電，多個配方執行緒仍然每機器 tick 只發一次。
     private long lastThreadGenerationTick = Long.MIN_VALUE;
+    private PrimordialWirelessCredit.Block lastCreditBlock;
+
+    @Override
+    public BigInteger getWirelessGridEnergy() {
+        return PrimordialWirelessCredit.balance(this, resolveWirelessGridUuid());
+    }
+
+    private boolean oversizedCircuit() {
+        return !PrimordialWirelessCredit.fitsPowerOfTwo(
+                OmegaArmatureCircuit.exponent(effectiveCircuit()) + EU_EXPONENT_BONUS);
+    }
+
+    private PrimordialWirelessCredit.Block nextCreditBlock() {
+        if (oversizedCircuit()) return PrimordialWirelessCredit.Block.CIRCUIT;
+        if (effectiveCircuit() == 0) return null;
+        return PrimordialWirelessCredit.check(getWirelessGridEnergy(), getGeneratedEuPerTick());
+    }
+
+    // All lanes share one credit per server tick, including its rejection. A full final credit
+    // must not suspend another lane which has already paid for this same machine tick.
+    PrimordialWirelessCredit.Block gridBlock() {
+        if (oversizedCircuit()) return PrimordialWirelessCredit.Block.CIRCUIT;
+        return lastThreadGenerationTick == getOffsetTimer() ? lastCreditBlock : nextCreditBlock();
+    }
+
+    public String gridBlockKey() {
+        var block = gridBlock();
+        return block == null ? null : block.key;
+    }
 
     /** 当前电路号（由 StartupUpdate 从编程电路自动读取） */
     public int getCircuitNumber() {
@@ -254,7 +257,7 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
     }
 
     public boolean canStartGeneratingRecipe() {
-        return isFormed() && hasProxies() && canModuleWork() && permitsGeneration();
+        return isFormed() && hasProxies() && canModuleWork() && permitsGeneration() && nextCreditBlock() == null;
     }
 
     private int effectiveCircuit() {
@@ -296,8 +299,7 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
         return new java.math.BigDecimal(exponent).multiply(LOG10_2).toBigInteger().longValueExact() + 1L;
     }
 
-    /** 当前电路号对应发电量的真实十进制位数（>5 号警告用，此前固定写"几万亿位"是夸大的错误文案，
-     *  实测 20 号电路（扫描上限）也只有约 3.2 亿位，远达不到万亿量级）。 */
+    /** 当前电路号理论发电量的十进制位数；不生成大整数文本。 */
     private long getCurrentCircuitDigitCount() {
         return decimalDigitsOfPowerOfTwo(OmegaArmatureCircuit.exponent(effectiveCircuit()) + EU_EXPONENT_BONUS);
     }
@@ -345,6 +347,13 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
                         .withStyle(ChatFormatting.GOLD));
                 return;
             }
+            var blocked = gridBlock();
+            if (blocked != null) {
+                textList.add(blocked.message().copy().withStyle(ChatFormatting.RED));
+                textList.add(Component.translatable("gt_shanhai.machine.primordial_void_induction_armature.name")
+                        .withStyle(ChatFormatting.GOLD));
+                return;
+            }
             if (!circuitFound) {
                 if (hasDarkEnergyMultiplierMounted()) {
                     textList.add(Component.literal("§e暗能量倍增器兜底模式（等效 1 号电路）"));
@@ -361,7 +370,7 @@ public class PrimordialOmegaVoidInductionArmature extends PrimordialOmegaEngineM
                         textList.add(Component.literal("§c⚠ 警告：" + circuitNumber + " 号电路发电量约为 " + digitsText + " 位十进制整数 §a(已接受风险)")
                                 .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
                     } else if (riskDecision == RISK_DECLINED) {
-                        textList.add(Component.literal("§c✗ 已拒绝风险，配方执行已阻止 · 点击右下角 YES 恢复运行")
+                        textList.add(Component.literal("§c已拒绝高风险档位 · 接受后仍须满足电网条件")
                                 .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
                     } else {
                         textList.add(Component.literal("§c⚠ 警告：" + circuitNumber + " 号电路发电量约为 " + digitsText + " 位十进制整数")

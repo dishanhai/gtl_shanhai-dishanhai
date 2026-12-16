@@ -475,12 +475,12 @@ public final class StarRenderConfigurator implements IFancyConfigurator {
         return "§7等级：§fLv." + bonus + "§7 · 渲染控制已解锁";
     }
 
-    /** 当前生效半径的文字（手动档显示覆盖值，跟随档显示"等级值"）。 */
+    /** 两个原生按钮之间只有 42 GU；模式已由下一行的选择键显示，不再挤入数值列。 */
     private String currentRadiusText() {
         if (machine.isStarRenderManual() && machine.getStarRadiusOverride() > 0) {
-            return machine.getStarRadiusOverride() + "（手动）";
+            return Integer.toString(machine.getStarRadiusOverride());
         }
-        return "13–35.1（随等级）";
+        return "13–35.1";
     }
 
     /** 当前色相文字。 */

@@ -22,13 +22,10 @@ import com.dishanhai.gt_shanhai.common.machine.misc.DShanhaiWirelessPowerTermina
 
 import com.gtladd.gtladditions.utils.CommonUtils;
 
-import com.hepdd.gtmthings.api.misc.WirelessEnergyManager;
 
-import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
-import com.lowdragmc.lowdraglib.gui.widget.ButtonWidget;
+import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaModulePage;
 import com.lowdragmc.lowdraglib.gui.widget.SlotWidget;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
-import com.lowdragmc.lowdraglib.gui.widget.WidgetGroup;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -62,13 +59,14 @@ public class PrimordialMassEnergyCore extends PrimordialOmegaEngineModuleBase {
     // 发电输出分配模式
     public static final byte MODE_GRID_ONLY = 0;       // 全电网模式：不为周围机器供电
     public static final byte MODE_HALF_BROADCAST = 1;  // 半网半广播模式（默认）
-    public static final byte MODE_BROADCAST_ONLY = 2;  // 完全广播模式：广播吃不下的剩余仍会回落到电网，不浪费
+    public static final byte MODE_BROADCAST_ONLY = 2;  // 完全广播模式：广播剩余尝试回落到电网
     private static final String KEY_DISTRIBUTION_MODE = "sh_distribution_mode";
     private byte distributionMode = MODE_HALF_BROADCAST;
 
     private long currentParallel = DEFAULT_PARALLEL;
     private TickableSubscription parallelScanSubs;
     private TickableSubscription powerGenSubs;
+    private PrimordialWirelessCredit.Block gridBlock;
     private final NotifiableItemStackHandler machineStorage;
 
     public PrimordialMassEnergyCore(IMachineBlockEntity holder, Object... args) {
@@ -85,55 +83,36 @@ public class PrimordialMassEnergyCore extends PrimordialOmegaEngineModuleBase {
     }
 
     @Override
-    protected int mainStatusTextWidth() {
-        return 104;
-    }
-
-    @Override
     protected boolean showsModuleAndThreadSlots() {
         // 质能档位完全由自己的 machineStorage 槽决定，基类自带的物质模块槽/线程倍率槽
         // 对本模块没有任何效果，只会跟 machineStorage 槽重叠、误导玩家。
         return false;
     }
 
+    // Generation runs on its own tick, not the workbench's recipe pool.
+    @Override
+    protected OmegaModulePage.Pool panelPool() {
+        return OmegaModulePage.Pool.NONE;
+    }
+
+    @Override
+    protected Component unformedPanelHint() {
+        return PrimordialIdentity.text("module.inspect.mass");
+    }
+
     @Override
     public Widget createUIWidget() {
         Widget w = super.createUIWidget();
-        if (w instanceof WidgetGroup g) {
+        if (w instanceof OmegaModulePage g) {
             var s = g.getSize();
             var slot = new SlotWidget(machineStorage.storage, 0, s.width - 30, s.height - 30, true, true);
             slot.setBackground(SlotWidget.ITEM_SLOT_TEXTURE);
-            slot.setHoverTooltips(
-                    Component.literal("§6§l质能档位槽"),
-                    Component.literal("§7放入山海物质模块系列"),
-                    Component.literal("§7决定本核心的发电档位"),
-                    Component.literal("§7插入即产电，不消耗任何物品"));
             g.addWidget(slot);
-            labelBesideSlot(slot, "§6档位");
-
-            var gridBtn = new ButtonWidget(s.width - 78, s.height - 50, 24, 16,
-                    new TextTexture("网", -1), clickData -> setDistributionMode(MODE_GRID_ONLY));
-            gridBtn.setHoverTooltips(
-                    Component.literal("§b§l全电网模式"),
-                    Component.literal("§7发电全部写入无线电网"),
-                    Component.literal("§7不为周围机器供电"));
-            g.addWidget(gridBtn);
-
-            var halfBtn = new ButtonWidget(s.width - 52, s.height - 50, 24, 16,
-                    new TextTexture("半", -1), clickData -> setDistributionMode(MODE_HALF_BROADCAST));
-            halfBtn.setHoverTooltips(
-                    Component.literal("§a§l半网半广播模式（默认）"),
-                    Component.literal("§7一半广播给已登记的可受电机器"),
-                    Component.literal("§7另一半连同广播剩余写入无线电网"));
-            g.addWidget(halfBtn);
-
-            var broadcastBtn = new ButtonWidget(s.width - 26, s.height - 50, 24, 16,
-                    new TextTexture("播", -1), clickData -> setDistributionMode(MODE_BROADCAST_ONLY));
-            broadcastBtn.setHoverTooltips(
-                    Component.literal("§d§l完全广播模式"),
-                    Component.literal("§7发电全部尝试广播给已登记的可受电机器"),
-                    Component.literal("§7广播吃不下的剩余部分仍会写入无线电网，不会浪费"));
-            g.addWidget(broadcastBtn);
+            g.port(slot, "tier");
+            g.choices(() -> distributionMode, "grid", "half", "broadcast");
+            g.option(0, "grid", click -> setDistributionMode(MODE_GRID_ONLY), PrimordialIdentity.text("module.grid.tip"));
+            g.option(1, "half", click -> setDistributionMode(MODE_HALF_BROADCAST), PrimordialIdentity.text("module.half.tip"));
+            g.option(2, "broadcast", click -> setDistributionMode(MODE_BROADCAST_ONLY), PrimordialIdentity.text("module.broadcast.tip"));
         }
         return w;
     }
@@ -214,6 +193,7 @@ public class PrimordialMassEnergyCore extends PrimordialOmegaEngineModuleBase {
     @Override
     public void onStructureInvalid() {
         super.onStructureInvalid();
+        gridBlock = null;
         if (parallelScanSubs != null) { parallelScanSubs.unsubscribe(); parallelScanSubs = null; }
         if (powerGenSubs != null) { powerGenSubs.unsubscribe(); powerGenSubs = null; }
     }
@@ -230,8 +210,8 @@ public class PrimordialMassEnergyCore extends PrimordialOmegaEngineModuleBase {
      *   {@link com.dishanhai.gt_shanhai.mixin.DShanhaiAutoPowerRegistryMixin} 与
      *   {@link DShanhaiWirelessPowerTerminalSavedData}，不限距离/维度），另一半写入电网；
      * - {@link #MODE_BROADCAST_ONLY}：全部尝试广播。
-     * 三种模式下，广播吃不下的剩余部分都会回落写入无线电网（GTM/gtladditions 共用同一张
-     * 电网，原初系机器天然打通），不会被浪费。
+     * 三种模式下，广播吃不下的剩余部分尝试写入无线电网（GTM/gtladditions 共用同一张
+     * 电网）；超过存储上限时拒绝整笔入账，不撤回已送达的广播。
      */
     private void generateTick() {
         if (!isFormed() || !canModuleWork()) return;
@@ -245,13 +225,18 @@ public class PrimordialMassEnergyCore extends PrimordialOmegaEngineModuleBase {
         BigInteger leftover = broadcastBudget.signum() > 0 ? broadcastEuToTerminals(broadcastBudget) : BigInteger.ZERO;
         BigInteger toGrid = gridShare.add(leftover);
 
-        UUID targetUuid = resolveWirelessGridUuid();
-        if (targetUuid == null || toGrid.signum() <= 0) return;
-        try {
-            WirelessEnergyManager.addEUToGlobalEnergyMap(targetUuid, toGrid, this);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        // The broadcast may already have delivered EU. Check only the actual unaccepted remainder.
+        gridBlock = toGrid.signum() > 0
+                ? PrimordialWirelessCredit.deposit(this, resolveWirelessGridUuid(), toGrid) : null;
+    }
+
+    @Override
+    public BigInteger getWirelessGridEnergy() {
+        return PrimordialWirelessCredit.balance(this, resolveWirelessGridUuid());
+    }
+
+    public String gridBlockKey() {
+        return gridBlock == null ? null : gridBlock.key;
     }
 
     /**
@@ -369,10 +354,12 @@ public class PrimordialMassEnergyCore extends PrimordialOmegaEngineModuleBase {
                         .withStyle(ChatFormatting.GOLD));
                 return;
             }
-            addEnergyDisplay(textList);
+            if (gridBlock == null) addEnergyDisplay(textList);
             addParallelDisplay(textList);
-            textList.add(Component.translatable("gt_shanhai.machine.primordial_mass_energy_core.mode")
-                    .withStyle(ChatFormatting.GREEN));
+            textList.add(gridBlock == null
+                    ? Component.translatable("gt_shanhai.machine.primordial_mass_energy_core.mode")
+                            .withStyle(ChatFormatting.GREEN)
+                    : gridBlock.message().copy().withStyle(ChatFormatting.RED));
         } else {
             textList.add(Component.translatable("gtceu.multiblock.invalid_structure")
                     .withStyle(ChatFormatting.RED));

@@ -57,12 +57,15 @@ final class PrimordialNeutronStarSuctionPlanets {
                 / PrimordialNeutronStarSuction.MODEL_HALF_EXTENT;
         int model = PrimordialOmegaEngineModelBuffers.ORBIT_START + (index % 3);
         poseStack.pushPose();
-        poseStack.translate(LOCAL[0], LOCAL[1], LOCAL[2]);
-        poseStack.mulPose(new Quaternionf().fromAxisAngleDeg(0.2f, 1.0f, 0.15f,
-                (tick * (0.8f + index * 0.17f) + index * 40.0f) % 360.0f));
-        poseStack.scale(scale, scale, scale);
-        PrimordialOmegaEngineModelBuffers.draw(buffers[model], poseStack);
-        poseStack.popPose();
+        try {
+            poseStack.translate(LOCAL[0], LOCAL[1], LOCAL[2]);
+            poseStack.mulPose(new Quaternionf().fromAxisAngleDeg(0.2f, 1.0f, 0.15f,
+                    (tick * (0.8f + index * 0.17f) + index * 40.0f) % 360.0f));
+            poseStack.scale(scale, scale, scale);
+            PrimordialOmegaEngineModelBuffers.draw(buffers[model], poseStack);
+        } finally {
+            poseStack.popPose();
+        }
     }
 
     /**

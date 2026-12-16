@@ -43,8 +43,13 @@ public enum PrimordialVoidInductionArmatureInfoProvider implements IBlockCompone
             tag.putBoolean("hasGrid", armature.hasTargetWirelessGrid());
             tag.putInt("circuit", armature.getCircuitNumber());
             tag.putInt("parallel", armature.getMaxParallel());
-            tag.putString("euPerTick", formatBig(armature.getGeneratedEuPerTick()));
-            tag.putString("euPerCycle", formatBig(armature.getGeneratedEuPerCycle()));
+            String gridBlock = armature.gridBlockKey();
+            if (gridBlock != null) {
+                tag.putString("gridBlock", gridBlock);
+            } else {
+                tag.putString("euPerTick", formatBig(armature.getGeneratedEuPerTick()));
+                tag.putString("euPerCycle", formatBig(armature.getGeneratedEuPerCycle()));
+            }
             tag.putLong("threadBoost", armature.getThreadBoost());
 
             // 无线电网余额：本机就是往这份账本里注能的，显示注入前后的实时总量
@@ -94,7 +99,10 @@ public enum PrimordialVoidInductionArmatureInfoProvider implements IBlockCompone
         }
 
         int circuit = data.getInt("circuit");
-        if (circuit <= 0) {
+        if (data.contains("gridBlock")) {
+            if (circuit > 0) tooltip.add(helper.text(Component.translatable(TEXT + "circuit", circuit)));
+            tooltip.add(helper.text(Component.translatable(data.getString("gridBlock")).withStyle(ChatFormatting.RED)));
+        } else if (circuit <= 0) {
             tooltip.add(helper.text(Component.translatable(TEXT + "circuit_missing")));
         } else {
             tooltip.add(helper.text(Component.translatable(TEXT + "circuit", circuit)));
@@ -123,6 +131,7 @@ public enum PrimordialVoidInductionArmatureInfoProvider implements IBlockCompone
             tooltip.add(helper.text(Component.translatable(TEXT + "module_missing")));
         }
 
+        if (data.contains("gridBlock")) return;
         if (data.getBoolean("working")) {
             tooltip.add(helper.text(Component.translatable(TEXT + "extracting")));
         } else if (data.getBoolean("canStart")) {

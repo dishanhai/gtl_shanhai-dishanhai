@@ -3,7 +3,6 @@ package com.dishanhai.gt_shanhai.client.renderer.machine;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
@@ -20,7 +19,6 @@ import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.client.renderer.machine.WorkableCasingMachineRenderer;
 
-import com.gtladd.gtladditions.utils.CommonUtils;
 import com.dishanhai.gt_shanhai.client.ShanhaiRingHelper;
 
 import org.joml.Quaternionf;
@@ -84,30 +82,28 @@ public abstract class AbstractRingRenderer extends WorkableCasingMachineRenderer
         if (!(meta instanceof IMultiController controller)) return;
 
         Direction facing = meta.getFrontFacing();
-        boolean formed = controller.isFormed();
-        VertexBuffer[] meshes = formed && facing.getAxis().isHorizontal() ? getRingBuffers(meta) : null;
-
-        // 只有可替代的轨道模型就绪时才隐藏原方块；失败时保留物理环而不是空白。
-        var clientLevel = Minecraft.getInstance().level;
-        if (clientLevel instanceof ClientLevel) {
-            if (meshes != null && meshes.length != 0) {
-                ShanhaiRingHelper.hideRings(clientLevel, blockEntity.getBlockPos(), facing,
-                        this instanceof PrimordialOmegaEngineRenderer);
-            } else {
-                ShanhaiRingHelper.restoreRings(clientLevel, blockEntity.getBlockPos(), facing);
-            }
+        var level = Minecraft.getInstance().level;
+        boolean omega = this instanceof PrimordialOmegaEngineRenderer;
+        boolean inWorld = level != null && blockEntity.getLevel() == level;
+        if (!controller.isFormed() || !facing.getAxis().isHorizontal()) {
+            if (inWorld) ShanhaiRingHelper.restoreRings(level, blockEntity.getBlockPos(), facing);
+            return;
         }
 
-        if (!formed) return;
+        try (var ignored = new OrbitMeshState()) {
+            VertexBuffer[] meshes = getRingBuffers(meta);
+            boolean ready = meshes != null && meshes.length != 0;
+            if (inWorld) {
+                if (ready) ShanhaiRingHelper.hideRings(level, blockEntity.getBlockPos(), facing, omega);
+                else ShanhaiRingHelper.restoreRings(level, blockEntity.getBlockPos(), facing);
+            }
 
-        float smoothTick = getSmoothTick(meta, partialTick);
-        boolean isWorking = smoothTick > 0;
-
-        // 轨道环
-        renderAllRings(meshes, facing, smoothTick, isWorking, poseStack);
-
-        // 特殊效果（由子类自行处理 centerPos 定位）
-        renderSpecialEffects(meta, blockEntity, smoothTick, isWorking, facing, partialTick, poseStack, buffer);
+            float smoothTick = getSmoothTick(meta, partialTick);
+            boolean isWorking = smoothTick > 0;
+            boolean motion = !omega || !com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences.configured().reducedMotion();
+            if (ready) drawRings(meshes, facing, smoothTick, motion && isWorking, poseStack);
+            renderSpecialEffects(meta, blockEntity, motion ? smoothTick : 0, isWorking, facing, partialTick, poseStack, buffer);
+        }
     }
 
     // ========== 轨道环渲染（共享） ==========
@@ -116,9 +112,14 @@ public abstract class AbstractRingRenderer extends WorkableCasingMachineRenderer
                                       float smoothTick, boolean isWorking, PoseStack poseStack) {
         if (ringBuffers == null || ringBuffers.length == 0) return;
 
-        Vec3 centerPos = CommonUtils.INSTANCE.getRotatedRenderPosition(
-                Direction.EAST, facing, -122.0, 0.0, 0.0);
+        try (var ignored = new OrbitMeshState()) {
+            drawRings(ringBuffers, facing, smoothTick, isWorking, poseStack);
+        }
+    }
 
+    private static void drawRings(VertexBuffer[] ringBuffers, Direction facing,
+                                  float smoothTick, boolean isWorking, PoseStack poseStack) {
+        Vec3 centerPos = PrimordialSphereAnchor.center(facing);
         RenderSystem.enableBlend();
         RenderSystem.enableDepthTest();
         RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
@@ -126,33 +127,40 @@ public abstract class AbstractRingRenderer extends WorkableCasingMachineRenderer
         RenderSystem.setShaderTexture(0, InventoryMenu.BLOCK_ATLAS);
         Minecraft.getInstance().gameRenderer.lightTexture().turnOnLightLayer();
 
-        int ringIdx = 0;
-        for (VertexBuffer buf : ringBuffers) {
-            int idx = ringIdx++;
-            poseStack.pushPose();
+        var shader = Objects.requireNonNull(RenderSystem.getShader());
+        var rotation = com.mojang.math.Axis.YP.rotationDegrees(yaw(facing));
+        poseStack.pushPose();
+        try {
             poseStack.translate(centerPos.x, centerPos.y, centerPos.z);
-
-            switch (facing) {
-                case NORTH -> poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(270f));
-                case SOUTH -> poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(90f));
-                case WEST  -> poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(0f));
-                case EAST  -> poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180f));
+            poseStack.mulPose(rotation);
+            for (int i = 0; i < ringBuffers.length; i++) {
+                VertexBuffer buffer = ringBuffers[i];
+                poseStack.pushPose();
+                try {
+                    if (isWorking) {
+                        float angle = PrimordialEngineRingOffset.angleDegrees(i, smoothTick);
+                        poseStack.mulPose(new Quaternionf().fromAxisAngleDeg(1, 0, 0, angle));
+                    }
+                    buffer.bind();
+                    buffer.drawWithShader(poseStack.last().pose(), RenderSystem.getProjectionMatrix(), shader);
+                } finally {
+                    poseStack.popPose();
+                }
             }
-
-            if (isWorking) {
-                float angle = PrimordialEngineRingOffset.angleDegrees(idx, smoothTick);
-                poseStack.mulPose(new Quaternionf().fromAxisAngleDeg(1, 0, 0, angle));
-            }
-
-            buf.bind();
-            buf.drawWithShader(poseStack.last().pose(), RenderSystem.getProjectionMatrix(),
-                    Objects.requireNonNull(RenderSystem.getShader()));
-            VertexBuffer.unbind();
+        } finally {
             poseStack.popPose();
+            VertexBuffer.unbind();
         }
+    }
 
-        RenderSystem.disableDepthTest();
-        RenderSystem.disableBlend();
+    static int yaw(Direction facing) {
+        return switch (facing) {
+            case NORTH -> 270;
+            case SOUTH -> 90;
+            case EAST -> 180;
+            case WEST -> 0;
+            default -> throw new IllegalArgumentException("Orbit requires a horizontal front");
+        };
     }
 
     // ========== 工具 ==========

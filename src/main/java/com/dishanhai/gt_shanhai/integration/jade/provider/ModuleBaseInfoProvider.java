@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.integration.jade.provider;
 
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineModuleBase;
+import com.dishanhai.gt_shanhai.common.machine.primordial.module.generator.PrimordialMassEnergyCore;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -36,6 +37,9 @@ public enum ModuleBaseInfoProvider implements IBlockComponentProvider, IServerDa
             if (mod instanceof com.dishanhai.gt_shanhai.common.machine.primordial.module.generator.PrimordialOmegaVoidInductionArmature) return;
 
             var tag = new CompoundTag();
+            if (mod instanceof PrimordialMassEnergyCore core && core.gridBlockKey() != null) {
+                tag.putString("gridBlock", core.gridBlockKey());
+            }
 
             // 模块信息
             String modName = mod.getModuleDisplayName();
@@ -96,6 +100,10 @@ public enum ModuleBaseInfoProvider implements IBlockComponentProvider, IServerDa
         String connection = data.getBoolean("hostConnected") ? "connected"
                 : data.getBoolean("canWorkAlone") ? "standalone" : "disconnected";
         tooltip.add(helper.text(Component.translatable(ARMATURE + connection)));
+        if (data.contains("gridBlock")) {
+            tooltip.add(helper.text(Component.translatable(data.getString("gridBlock"))
+                    .withStyle(net.minecraft.ChatFormatting.RED)));
+        }
 
         // 物质模块
         if (data.contains("moduleName")) {

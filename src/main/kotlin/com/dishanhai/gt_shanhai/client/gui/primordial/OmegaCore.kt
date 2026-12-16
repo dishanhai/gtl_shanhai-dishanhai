@@ -46,7 +46,7 @@ internal class OmegaCore {
             shaderMotion.sample(now, OmegaConsole.SCENE, reading.state, reduced, 0f, 0f, energy.toFloat(),
                 timeScale = speed.toFloat())
             shaderMotion.advanceBootTo(1.0)
-            EngineeringRecipePass.drawPrimordial(g, x, y, w, h - 9, shaderMotion, .5f, .5f)
+            EngineeringRecipePass.drawPrimordial(g, x, y, w, h, shaderMotion, .5f, .5f)
         }
 
         val lit = when (reading.state) {
@@ -59,17 +59,6 @@ internal class OmegaCore {
         val occupied = if (reading.capacity > 0) (reading.running.toDouble() / reading.capacity * usable).toInt() else 0
         g.fill(x + 6, y + h - 3, x + w - 6, y + h - 2, OmegaSkin.EDGE)
         if (occupied > 0) g.fill(x + 6, y + h - 3, x + 6 + occupied.coerceAtMost(usable), y + h - 2, lit)
-        for (index in OmegaProtocol.entries.indices) {
-            val protocol = OmegaProtocol.entries[index]
-            val light = when {
-                reading.blocked.any { it.substringAfter(':') == protocol.path } -> OmegaSkin.CRITICAL
-                reading.active.any { it.substringAfter(':') == protocol.path } -> OmegaSkin.ENERGY
-                protocol.path in reading.protocols -> OmegaSkin.WARNING
-                else -> OmegaSkin.EDGE
-            }
-            val node = x + w / 2 - 12 + index * 6
-            g.fill(node, y + h - 8, node + 3, y + h - 6, light)
-        }
     }
 
     companion object {

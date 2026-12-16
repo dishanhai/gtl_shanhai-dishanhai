@@ -44,6 +44,8 @@ final class PrimordialOmegaEngineModelBuffers {
             new ResourceLocation("gtlcore", "obj/space")
     );
 
+    // Render-thread scratch. Only a successful/failed rebuild holds a snapshot between frames.
+    private static final BakedModel[] CURRENT = new BakedModel[MODEL_IDS.size()];
     private static BakedModel[] bakedModels;
     private static VertexBuffer[] buffers;
     private static BakedModel[] failedModels;
@@ -54,7 +56,7 @@ final class PrimordialOmegaEngineModelBuffers {
         BakedModel[] currentModels = readCurrentModels();
         if (currentModels == null || java.util.Arrays.equals(currentModels, failedModels)) return null;
         if (buffers == null || bakedModels == null || modelsChanged(currentModels)) {
-            rebuild(currentModels);
+            rebuild(currentModels.clone());
         }
         return buffers;
     }
@@ -71,8 +73,11 @@ final class PrimordialOmegaEngineModelBuffers {
         ShaderInstance shader = RenderSystem.getShader();
         if (shader == null) return;
         buffer.bind();
-        buffer.drawWithShader(poseStack.last().pose(), RenderSystem.getProjectionMatrix(), shader);
-        VertexBuffer.unbind();
+        try {
+            buffer.drawWithShader(poseStack.last().pose(), RenderSystem.getProjectionMatrix(), shader);
+        } finally {
+            VertexBuffer.unbind();
+        }
     }
 
     static void endRender() {
@@ -81,7 +86,7 @@ final class PrimordialOmegaEngineModelBuffers {
     }
 
     private static BakedModel[] readCurrentModels() {
-        BakedModel[] models = new BakedModel[MODEL_IDS.size()];
+        BakedModel[] models = CURRENT;
         for (int i = 0; i < MODEL_IDS.size(); i++) {
             models[i] = ClientUtil.getBakedModel(MODEL_IDS.get(i));
             if (models[i] == null) return null;
@@ -135,13 +140,18 @@ final class PrimordialOmegaEngineModelBuffers {
                 RenderType.solid()
         );
 
-        VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
+        var mesh = builder.end();
+        VertexBuffer buffer = null;
+        boolean submitted = false;
         try {
+            buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
             buffer.bind();
-            buffer.upload(builder.end());
+            submitted = true;
+            buffer.upload(mesh);
             return buffer;
-        } catch (RuntimeException exception) {
-            buffer.close();
+        } catch (RuntimeException | Error exception) {
+            if (!submitted) mesh.release();
+            if (buffer != null) buffer.close();
             throw exception;
         } finally {
             VertexBuffer.unbind();
@@ -159,7 +169,17 @@ final class PrimordialOmegaEngineModelBuffers {
         }
     }
 
+    @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
+    public static final class Disconnect {
+        @SubscribeEvent
+        public static void onLogout(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+            if (RenderSystem.isOnRenderThread()) reset();
+            else RenderSystem.recordRenderCall(PrimordialOmegaEngineModelBuffers::reset);
+        }
+    }
+
     private static void reset() {
+        java.util.Arrays.fill(CURRENT, null);
         closeBuffers();
         bakedModels = null;
         failedModels = null;

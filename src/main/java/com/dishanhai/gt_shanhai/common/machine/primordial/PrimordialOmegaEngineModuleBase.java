@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.primordial;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -12,6 +13,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import com.dishanhai.gt_shanhai.api.DShanhaiTextUtil;
 import com.dishanhai.gt_shanhai.api.machine.CleanSelectableRecipeTypeSetMachine;
 import com.dishanhai.gt_shanhai.api.machine.output.IOutputMultiplierSource;
+import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaModulePage;
+import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaMountPage;
 import com.dishanhai.gt_shanhai.common.heat.ShanhaiHeatGate;
 import com.dishanhai.gt_shanhai.common.heat.ShanhaiHeatSources;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreMachine;
@@ -1036,31 +1039,36 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
 
     @Override
     public Widget createUIWidget() {
-        WidgetGroup page = new WidgetGroup(0, 0, MAIN_PAGE_WIDTH, MAIN_PAGE_HEIGHT);
         boolean omega = PrimordialIdentity.isProjectDevice(getDefinition().getId());
-        page.setBackground(omega ? com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame.panelTexture()
-                : GuiTextures.BACKGROUND_INVERSE);
+        WidgetGroup page = omega ? new OmegaModulePage(this::panelConnection, this::panelPool)
+                : new WidgetGroup(0, 0, MAIN_PAGE_WIDTH, MAIN_PAGE_HEIGHT);
         this.mainPage = page;
 
         int textWidth = mainStatusTextWidth();
-        DraggableScrollableWidgetGroup text = new DraggableScrollableWidgetGroup(4, 4, textWidth, 117);
-        text.setBackground(omega ? com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame.panelTexture() : getScreenTexture());
+        DraggableScrollableWidgetGroup text = new DraggableScrollableWidgetGroup(
+                4, omega ? 25 : 4, textWidth, omega ? 96 : 117);
+        if (omega) {
+            text.setYScrollBarWidth(3).setYBarStyle(OmegaModulePage.track(), OmegaModulePage.thumb());
+        } else {
+            page.setBackground(GuiTextures.BACKGROUND_INVERSE);
+            text.setBackground(getScreenTexture());
+            page.addWidget(new ImageWidget(MAIN_COLUMN_X, 4, MAIN_COLUMN_WIDTH, 117, GuiTextures.DISPLAY));
+        }
         boolean remote = getLevel() != null && getLevel().isClientSide;
-        text.addWidget(new ComponentPanelWidget(4, 5, this::addDisplayText)
-                .textSupplier(remote ? null : this::addDisplayText)
-                .setMaxWidthLimit(Math.max(40, textWidth - 8))
+        java.util.function.Consumer<List<Component>> lines = omega ? this::addPanelText : this::addDisplayText;
+        text.addWidget(new ComponentPanelWidget(4, 5, lines)
+                .textSupplier(remote ? null : lines)
+                .setMaxWidthLimit(Math.max(40, textWidth - (omega ? 12 : 8)))
                 .clickHandler(this::handleDisplayClick));
         page.addWidget(text);
-        page.addWidget(new ImageWidget(MAIN_COLUMN_X, 4, MAIN_COLUMN_WIDTH, 117,
-                omega ? com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame.panelTexture() : GuiTextures.DISPLAY));
 
         if (showsModuleAndThreadSlots()) {
-            addLabeledStorageSlot(page, moduleSlot.storage, page.getSize().width - 30, page.getSize().height - 68, "§6物质",
+            addLabeledStorageSlot(page, moduleSlot.storage, page.getSize().width - 30, page.getSize().height - 68, "matter", "§6物质",
                     Component.literal("§6§l物质模块"),
                     Component.literal("§7放入物质模块系列"),
                     Component.literal("§7用于标识模块等级并参与配方条件判定"),
                     Component.literal("§7并非模块并行槽位注意区分"));
-            addLabeledStorageSlot(page, threadBoostSlot.storage, page.getSize().width - 30, page.getSize().height - 48, "§d线程",
+            addLabeledStorageSlot(page, threadBoostSlot.storage, page.getSize().width - 30, page.getSize().height - 48, "thread", "§d线程",
                     Component.literal("§d§l线程倍率槽"),
                     Component.literal("§7放入已注册的线程倍率物品"),
                     Component.literal("§7提升本模块的跨配方线程数"),
@@ -1069,7 +1077,7 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
         } else if (showsStandaloneThreadSlot()) {
             // 質能核心／零點感應銜鐵的下方槽與按鈕保持原位，僅補上方線程入口。
             addLabeledStorageSlot(page, threadBoostSlot.storage, page.getSize().width - 30,
-                    page.getSize().height - 88, "§d线程",
+                    page.getSize().height - 88, "thread", "§d线程",
                     Component.literal("§d§l多线程并行"),
                     Component.literal("§7放入已注册的线程倍率物品增加独立运行批次数"),
                     Component.literal("§7各线程预留份额，共享整机并行上限"));
@@ -1077,22 +1085,60 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
         return page;
     }
 
-    /** 左侧状态栏宽度。质能核心要给右侧三个模式按钮留空，所以覆写收窄。 */
+    protected OmegaModulePage.Pool panelPool() {
+        if (!(getRecipeLogic() instanceof PrimordialThreadedRecipeLogic logic) || !logic.tracksActualParallel()) {
+            return OmegaModulePage.Pool.NONE;
+        }
+        return logic.usesIndependentRecipePools() ? OmegaModulePage.Pool.INDEPENDENT : OmegaModulePage.Pool.SHARED;
+    }
+
+    /** Read current facts only: no host lookup, recipe simulation, or optimistic acknowledgement. */
+    private OmegaModulePage.Connection panelConnection() {
+        if (!isFormed()) return OmegaModulePage.Connection.UNFORMED;
+        if (PrimordialSeriesMachines.isDisabled(getDefinition())) return OmegaModulePage.Connection.DISABLED;
+        if (isGuixuHostBlocked()) return OmegaModulePage.Connection.REQUIRES_HOST;
+        if (hostConnected && host != null && !host.isInValid() && host.isFormed()) {
+            return OmegaModulePage.Connection.LINKED;
+        }
+        return canWorkWithoutHost() ? OmegaModulePage.Connection.STANDALONE : OmegaModulePage.Connection.OFFLINE;
+    }
+
+    protected Component unformedPanelHint() {
+        return PrimordialIdentity.text("module.inspect");
+    }
+
+    private void addPanelText(List<Component> lines) {
+        addDisplayText(lines);
+        // The native title already carries the module name. Keep the original interactive components intact.
+        lines.removeIf(line -> line.getSiblings().isEmpty() && line.getContents() instanceof TranslatableContents t
+                && t.getKey().startsWith("gt_shanhai.machine.primordial_") && t.getKey().endsWith(".name"));
+        if (!isFormed()) {
+            lines.removeIf(line -> line.getContents() instanceof TranslatableContents t
+                    && t.getKey().equals("gtceu.multiblock.invalid_structure"));
+            lines.add(PrimordialIdentity.text("module.check"));
+            lines.add(unformedPanelHint().copy().withStyle(ChatFormatting.GRAY));
+        }
+    }
+
     protected int mainStatusTextWidth() {
         return 124;
     }
 
     private void addLabeledStorageSlot(WidgetGroup page, IItemTransfer storage,
-            int x, int y, String label, Component... tooltips) {
+            int x, int y, String key, String label, Component... tooltips) {
         SlotWidget slot = new SlotWidget(storage, 0, x, y, true, true);
         slot.setBackground(SlotWidget.ITEM_SLOT_TEXTURE);
-        slot.setHoverTooltips(tooltips);
+        if (!(page instanceof OmegaModulePage)) slot.setHoverTooltips(tooltips);
         page.addWidget(slot);
-        labelBesideSlot(slot, label);
+        labelBesideSlot(slot, key, label);
     }
 
     /** 槽在右缘时标签放左边，否则放右边，避免盖住槽本身。 */
-    protected void labelBesideSlot(SlotWidget slot, String label) {
+    protected void labelBesideSlot(SlotWidget slot, String key, String label) {
+        if (mainPage instanceof OmegaModulePage module) {
+            module.port(slot, key);
+            return;
+        }
         if (mainPage == null || slot == null) {
             return;
         }
@@ -1119,7 +1165,8 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
 
         @Override
         public Component getTitle() {
-            return Component.literal("§b额外挂载");
+            return PrimordialIdentity.isProjectDevice(getDefinition().getId())
+                    ? PrimordialIdentity.text("module.mount.title") : Component.literal("§b额外挂载");
         }
 
         @Override
@@ -1129,6 +1176,17 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
 
         @Override
         public Widget createMainPage(FancyMachineUIWidget widget) {
+            if (widget instanceof com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame) {
+                ensureExtraMountSlotCount();
+                OmegaMountPage page = new OmegaMountPage(canUseExtraMountAsHeatSource(), ShanhaiHeatGate.REQUIRED_COUNT,
+                        PrimordialOmegaEngineModuleBase.this::describeMount);
+                for (int i = 0; i < ShanhaiHeatGate.SLOT_COUNT; i++) {
+                    SlotWidget slot = new SlotWidget(extraMountSlots.storage, i, 8 + i % 2 * 86, 46 + i / 2 * 28, true, true);
+                    slot.setBackground(SlotWidget.ITEM_SLOT_TEXTURE);
+                    page.mount(slot);
+                }
+                return page;
+            }
             WidgetGroup page = new WidgetGroup(0, 0, PAGE_WIDTH, PAGE_HEIGHT);
             page.setBackground(GuiTextures.BACKGROUND_INVERSE);
             ensureExtraMountSlotCount();
@@ -1189,6 +1247,46 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
                     : "§8线圈与恒星容器在此机不生效";
         }
         return "§7暗能量 / 湮灭核心 / 黑洞种子§8：各算一次";
+    }
+
+    /** Derived from the very stack LDLib presents, never from another tab's label packets. */
+    private Component describeMount(ItemStack stack) {
+        if (stack.isEmpty()) return PrimordialIdentity.text("module.mount.empty");
+        String id = extraMountItemId(stack);
+        if (DARK_ENERGY_MULTIPLIER_ID.equals(id)) return Component.literal("EU −50%");
+        if (ANNIHILATION_CORE_ID.equals(id)) return PrimordialIdentity.text("module.mount.duration");
+        if (HYPERSTABLE_BLACK_HOLE_SEED_ID.equals(id)) return PrimordialIdentity.text("module.mount.sink");
+        var content = ShanhaiHeatSources.slotContentOf(stack);
+        if (content.allData) return PrimordialIdentity.text("module.mount.all");
+        if (content.isBlank()) return PrimordialIdentity.text("module.mount.invalid").withStyle(ChatFormatting.RED);
+        List<Component> parts = new ArrayList<>(3);
+        if (content.coilTemperature > 0 || content.containmentTier > 0) {
+            if (!canUseExtraMountAsHeatSource()) {
+                parts.add(PrimordialIdentity.text("module.mount.not_used").withStyle(ChatFormatting.YELLOW));
+            } else if (content.count < ShanhaiHeatGate.REQUIRED_COUNT) {
+                parts.add(Component.literal(content.count + "/" + ShanhaiHeatGate.REQUIRED_COUNT)
+                        .withStyle(ChatFormatting.YELLOW));
+            } else {
+                if (content.coilTemperature > 0) parts.add(Component.literal(content.coilTemperature + " K"));
+                if (content.containmentTier > 0) parts.add(PrimordialIdentity.text("module.mount.tier", content.containmentTier));
+            }
+        }
+        if (content.cleanroomTier > 0) {
+            parts.add(PrimordialIdentity.text(switch (content.cleanroomTier) {
+                case ShanhaiHeatGate.CLEANROOM_STERILE -> "module.mount.sterile";
+                case ShanhaiHeatGate.CLEANROOM_LAW -> "module.mount.law";
+                default -> "module.mount.clean";
+            }));
+        }
+        if (content.gravity) parts.add(PrimordialIdentity.text("module.mount.gravity"));
+        if (content.research) parts.add(PrimordialIdentity.text("module.mount.no_check"));
+        for (String dimension : content.dimensions) parts.add(Component.literal(dimension));
+        var result = Component.empty();
+        for (Component part : parts) {
+            if (!result.getSiblings().isEmpty()) result.append(" · ");
+            result.append(part);
+        }
+        return result;
     }
 
     /** 槽位右侧的一行状态。特殊效果物不走热力解析，不能标成无效挂载。 */
@@ -1312,12 +1410,12 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
 
     protected void configureParallelModuleSlot(SlotWidget slot) {
         slot.setBackground(SlotWidget.ITEM_SLOT_TEXTURE);
-        slot.setHoverTooltips(
+        if (!(mainPage instanceof OmegaModulePage)) slot.setHoverTooltips(
                 Component.literal("§6§l模块并行槽"),
                 Component.literal("§7放入山海物质模块系列"),
                 Component.literal("§7决定此原初模块的并行上限"),
                 Component.literal("§7等级越高并行越高，现实锚点/创始现实修改提供超高并行"));
-        labelBesideSlot(slot, "§6并行");
+        labelBesideSlot(slot, "parallel", "§6并行");
     }
 
     // ========== 显示 ==========

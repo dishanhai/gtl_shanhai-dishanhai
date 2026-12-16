@@ -27,26 +27,30 @@ final class PrimordialUniverseSphereRenderer {
         Vec3 centerPos = PrimordialSphereAnchor.center(facing);
 
         poseStack.pushPose();
-        poseStack.translate(centerPos.x, centerPos.y, centerPos.z);
-
-        PrimordialOmegaEngineModelBuffers.beginRender();
         try {
-            renderStar(smoothTick, poseStack, modelBuffers[PrimordialOmegaEngineModelBuffers.STAR]);
-            renderOrbitObjects(smoothTick, poseStack, modelBuffers);
-            renderOuterSpaceShell(poseStack, modelBuffers[PrimordialOmegaEngineModelBuffers.SPACE]);
+            poseStack.translate(centerPos.x, centerPos.y, centerPos.z);
+            PrimordialOmegaEngineModelBuffers.beginRender();
+            try {
+                renderStar(smoothTick, poseStack, modelBuffers[PrimordialOmegaEngineModelBuffers.STAR]);
+                renderOrbitObjects(smoothTick, poseStack, modelBuffers);
+                renderOuterSpaceShell(poseStack, modelBuffers[PrimordialOmegaEngineModelBuffers.SPACE]);
+            } finally {
+                PrimordialOmegaEngineModelBuffers.endRender();
+            }
         } finally {
-            PrimordialOmegaEngineModelBuffers.endRender();
+            poseStack.popPose();
         }
-
-        poseStack.popPose();
     }
 
     private static void renderStar(float smoothTick, PoseStack poseStack, VertexBuffer buffer) {
         poseStack.pushPose();
-        poseStack.scale(0.02f, 0.02f, 0.02f);
-        poseStack.mulPose(new Quaternionf().fromAxisAngleDeg(0, 1, 1, smoothTick / 200f * 360f % 360f));
-        PrimordialOmegaEngineModelBuffers.draw(buffer, poseStack);
-        poseStack.popPose();
+        try {
+            poseStack.scale(0.02f, 0.02f, 0.02f);
+            poseStack.mulPose(new Quaternionf().fromAxisAngleDeg(0, 1, 1, smoothTick / 200f * 360f % 360f));
+            PrimordialOmegaEngineModelBuffers.draw(buffer, poseStack);
+        } finally {
+            poseStack.popPose();
+        }
     }
 
     private static void renderOrbitObjects(float smoothTick, PoseStack poseStack, VertexBuffer[] buffers) {
@@ -56,21 +60,27 @@ final class PrimordialUniverseSphereRenderer {
                     + Math.sin(smoothTick / 100f * 1.5f / (i + 1) + 0.4) * 40;
 
             poseStack.pushPose();
-            poseStack.scale(scale, scale, scale);
-            poseStack.mulPose(new Quaternionf().fromAxisAngleDeg(1, 0, 1,
-                    smoothTick / 100f * 1.5f / (i + 1) * 360f % 360f));
-            poseStack.translate(distance, 0, 0);
-            PrimordialOmegaEngineModelBuffers.draw(
-                    buffers[PrimordialOmegaEngineModelBuffers.ORBIT_START + i], poseStack);
-            poseStack.popPose();
+            try {
+                poseStack.scale(scale, scale, scale);
+                poseStack.mulPose(new Quaternionf().fromAxisAngleDeg(1, 0, 1,
+                        smoothTick / 100f * 1.5f / (i + 1) * 360f % 360f));
+                poseStack.translate(distance, 0, 0);
+                PrimordialOmegaEngineModelBuffers.draw(
+                        buffers[PrimordialOmegaEngineModelBuffers.ORBIT_START + i], poseStack);
+            } finally {
+                poseStack.popPose();
+            }
         }
     }
 
     private static void renderOuterSpaceShell(PoseStack poseStack, VertexBuffer buffer) {
         float scale = 0.175f;
         poseStack.pushPose();
-        poseStack.scale(scale, scale, scale);
-        PrimordialOmegaEngineModelBuffers.draw(buffer, poseStack);
-        poseStack.popPose();
+        try {
+            poseStack.scale(scale, scale, scale);
+            PrimordialOmegaEngineModelBuffers.draw(buffer, poseStack);
+        } finally {
+            poseStack.popPose();
+        }
     }
 }
