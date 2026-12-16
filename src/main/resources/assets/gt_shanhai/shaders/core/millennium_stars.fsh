@@ -8,6 +8,7 @@ uniform mat4 ModelViewMat, Outer, Middle, Inner, Veil, Cage;
 uniform float Phase, StarRadius;
 uniform float ShelterPulse;
 uniform float BarrierRadius;
+uniform int BuiltShells, RingAssembly;
 uniform vec4 RainInner;
 // x: world / terminal / working terminal. y: signed one-based target.
 // Positive is a depth hit, negative a catalogue reference, zero the unmarked overview.
@@ -50,14 +51,14 @@ float apertureLight(vec3 ray, float r) {
     if (inWorld()) {
         // The photosphere spans a larger solid angle at the innermost shutters.
         // Coarse levels integrate many small slits, while retaining the moving terminator.
-        if (r > 50.) through *= 1.-panelMask(transpose(mat3(Veil))*ray,4.75).r;
-        if (r > 70.) through *= 1.-panelMask(transpose(mat3(Inner))*ray,4.25).r;
-        if (r > 96.) through *= 1.-panelMask(transpose(mat3(Middle))*ray,3.85).r;
+        if (r > 50. && BuiltShells >= 4) through *= 1.-panelMask(transpose(mat3(Veil))*ray,4.75).r;
+        if (r > 70. && BuiltShells >= 3) through *= 1.-panelMask(transpose(mat3(Inner))*ray,4.25).r;
+        if (r > 96. && BuiltShells >= 2) through *= 1.-panelMask(transpose(mat3(Middle))*ray,3.85).r;
         return through;
     }
-    if (r > 50.) through *= smoothstep(-.31, .31, dot(ray, Veil[1].xyz));
-    if (r > 70.) through *= smoothstep(-.23, .23, dot(ray, Inner[1].xyz));
-    if (r > 96.) through *= smoothstep(-.16, .16, dot(ray, Middle[1].xyz));
+    if (r > 50. && BuiltShells >= 4) through *= smoothstep(-.31, .31, dot(ray, Veil[1].xyz));
+    if (r > 70. && BuiltShells >= 3) through *= smoothstep(-.23, .23, dot(ray, Inner[1].xyz));
+    if (r > 96. && BuiltShells >= 2) through *= smoothstep(-.16, .16, dot(ray, Middle[1].xyz));
     return through;
 }
 
@@ -82,12 +83,12 @@ float shutterOpening(float at) {
 }
 
 // Opposed sliding covers in the recess between the two red windows. The plate stays solid.
-vec3 shutter(vec3 metal, vec2 uvPlate, vec2 aaPlate, float openAmount, float sun) {
+vec3 shutter(vec3 metal, vec2 uvPlate, vec2 aaPlate, float grilleFootprint, float openAmount, float sun) {
     vec2 p = abs(uvPlate);
     float footprint = max(aaPlate.x, aaPlate.y);
     if (p.x >= .455 || p.y >= .222 || footprint >= .12) return metal;
     float aa = min(.035, footprint);
-    float detail = 1. - smoothstep(.009, .039, footprint);
+    float detail = 1. - smoothstep(.009, .039, grilleFootprint);
     float bay = max(max(p.x-.377, p.y-.143), .707107*(p.x+p.y-.454));
     float inset = 1. - smoothstep(-aa, aa, bay);
     vec3 steel = vec3(.41,.52,.71) * (.58+.55*sun);
@@ -134,6 +135,8 @@ vec3 shutter(vec3 metal, vec2 uvPlate, vec2 aaPlate, float openAmount, float sun
 // Intersect in the stationary frame, then undo only the struck shell's rotation.
 // The lookup uses the same directions for all four sets of scaled polygons.
 vec4 shellHit(vec3 point, vec3 ray, float r, mat3 basis, bool inside, float lod) {
+    // Same outer-to-inner order as the vertex mask; apply it to shadows and return rays too.
+    if (BuiltShells < (r < 50. ? 4 : r < 70. ? 3 : r < 100. ? 2 : 1)) return vec4(0.);
     float b = dot(point,ray);
     float chord2 = b*b + r*r - dot(point,point);
     if (!inside && (b >= 0. || chord2 <= 0.)) return vec4(0.);
@@ -145,6 +148,7 @@ vec4 shellHit(vec3 point, vec3 ray, float r, mat3 basis, bool inside, float lod)
 // Ring housing and the two narrow latitude bands, seen from inside their cylinders.
 // x = coverage, y = light from the equatorial guide. Use a wider footprint for shadows.
 vec2 ringHit(vec3 point, vec3 ray, float blur) {
+    if (RingAssembly == 0) return vec2(0.);
     float a = max(dot(ray.xz,ray.xz),.00001);
     float b = dot(point.xz,ray.xz);
     vec2 radius = vec2(139.,120.);
@@ -235,7 +239,7 @@ vec3 secondImage(vec3 hit, vec3 incoming, vec3 normal, int target, float aa) {
 }
 
 vec3 facetColor(vec2 p, float e, float aa, bool lining, bool hub, float id,
-                int target, vec3 point, vec3 normal, vec3 ray) {
+                int target, vec3 point, vec3 normal, vec3 ray, vec2 grilleAA) {
     float light = skyPower();
     float sun = light*max(0.,dot(mat3(ModelViewMat)*normal,skyDirection()));
     float at = arrival(target,id);
@@ -277,7 +281,7 @@ vec3 facetColor(vec2 p, float e, float aa, bool lining, bool hub, float id,
     float interrupted = smoothstep(.058,.105,q.y)*smoothstep(.08,.155,q.x);
     metal += vec3(.53,.71,1.13)*trim*(.58+.32*light+.55*sun);
     metal += vec3(.39,.47,1.04)*interrupted*groove(e-.783,.016,aa)*(.21+.92*pulse);
-    metal = shutter(metal,p,vec2(aa),shutterOpening(at),sun);
+    metal = shutter(metal,p,grilleAA,grilleAA.x,shutterOpening(at),sun);
     float d = max(q.x-.17,abs(q.y-.344)-.026);
     float led = 1.-smoothstep(-aa,aa,d);
     metal *= .42+.58*smoothstep(.044-aa,.05+aa,d);
@@ -287,14 +291,27 @@ vec3 facetColor(vec2 p, float e, float aa, bool lining, bool hub, float id,
          + vec3(.45,.61,.87)*groove(e-1.,.012,aa);
 }
 
+// Differentiate the intersection with the already-chosen flat plane. Correct
+// the two screen steps along the ray, then measure them in the shutter's U/V.
+vec2 reflectedShutterAA(mat2x3 slide, vec3 travel, vec3 normal, vec3 u, vec3 v,
+                        float incidence, float scale, float rough) {
+    vec3 press = travel / incidence;
+    vec3 dx = slide[0]-press*dot(normal,slide[0]);
+    vec3 dy = slide[1]-press*dot(normal,slide[1]);
+    vec2 span = abs(vec2(dot(u,dx),dot(v,dx))) + abs(vec2(dot(u,dy),dot(v,dy)));
+    return clamp(.58*span/(.895*scale)+.043*rough*rough,vec2(.002),vec2(.12));
+}
+
 // Trace until the first opaque hit, or see through a gap onto the following
 // shell. RGBA is premultiplied radiance and coverage, including at silhouettes.
-vec4 adjacentShell(vec3 ray, bool outward, float rough, float footprint) {
+vec4 adjacentShell(vec3 ray, int first, bool outward, float rough, float footprint,
+                   mat2x3 originGrad, mat2x3 rayGrad) {
     int stepIndex = outward ? -1 : 1;
     float forward = -dot(local,ray);
     float impact2 = max(0.,dot(local,local)-forward*forward);
     vec4 result = vec4(0.);
-    for (int target = layer+stepIndex; target >= 0 && target < 4; target += stepIndex) {
+    for (int target = first; target >= 0 && target < 4; target += stepIndex) {
+        if (target >= BuiltShells) continue;
         float radius = shellRadius(target);
         float depth = outward ? 1.52-.04*float(target) : 0.;
         float boundary = radius-depth;
@@ -340,8 +357,15 @@ vec4 adjacentShell(vec3 ray, bool outward, float rough, float footprint) {
                 if (e >= 1.+aa) continue;
                 float weight = 1.-smoothstep(1.-aa,1.+aa,e);
                 float id = mod(float(indices[k])*73.,256.)/255.;
+                vec2 grilleAA = vec2(aa);
+                if (BarrierRadius > 0. && !outward && tangent.w > 0. &&
+                    all(lessThan(abs(p),.895*vec2(.455,.222)))) {
+                    // The rounding of the directional lookup must not affect derivatives.
+                    mat2x3 slide = transpose(basis)*(originGrad+distanceOnRay*rayGrad);
+                    grilleAA = reflectedShutterAA(slide,travel,plane.xyz,tangent.xyz,v,incidence,scale,rough);
+                }
                 vec3 color = facetColor(p,e,aa,outward,tangent.w < 0.,id,target,
-                                        basis*hit,basis*plane.xyz,ray);
+                                        basis*hit,basis*plane.xyz,ray,grilleAA);
                 resolved = vec4(color,1.)*weight;
                 break;
             }
@@ -397,7 +421,9 @@ vec3 shell(vec3 n, vec3 dir) {
         sun = max(0., light);
         highlight = celestial(reflected,ModelViewMat[1].xyz,incidence,lightPath,rough);
         spec = highlight.g;
-        facing = adjacentShell(wi,dot(local,wi) >= 0.,rough,footprint);
+        bool outward = dot(local,wi) >= 0.;
+        facing = adjacentShell(wi,layer+(outward ? -1 : 1),outward,rough,footprint,
+                               mat2x3(dFdx(local),dFdy(local)),mat2x3(dFdx(wi),dFdy(wi)));
         if (material != 1) environment = surroundings(wi,rough,footprint,facing);
     }
     float angle = dot(local, vec3(.054, .037, -.047));
@@ -632,7 +658,7 @@ vec3 shell(vec3 n, vec3 dir) {
             vec2 paint = uv*(length(local)*.103)+vec2(seed,1.-seed)*17.;
             metal = rainFinish(metal,paint,dot(n,ModelViewMat[1].xyz),graze,exposed,environment,wet);
         }
-        metal = shutter(metal, uv, vec2(xAA,yAA), openAmount, sun);
+        metal = shutter(metal, uv, vec2(xAA,yAA), max(xAA,yAA), openAmount, sun);
     }
     // Two independently inset windows, in plate coordinates, with subpixel coverage at distance.
     vec2 q = vec2(p.x, abs(p.y - .344));
@@ -867,18 +893,28 @@ vec3 flux() {
 
 // Ray from the wing toward the reflected scene. All intersections and the texture
 // on the virtual star are in the same local frame as the visible photosphere.
-vec3 wingReflection(vec3 ray, float blur) {
+vec3 wingReflection(vec3 ray, float blur, float footprint, float wingPixel) {
     float forward = -dot(local,ray);
     vec3 closest = (local + forward*ray) / StarRadius;
     float disk = dot(closest,closest);
     vec3 scene;
     if (inWorld()) {
-        vec4 hit = shellHit(local,ray,42.,mat3(Veil),true,.78+5.*blur);
-        scene = reflectedSky(mat3(ModelViewMat)*ray,ModelViewMat[1].xyz,.18)*(1.-hit.r)
-              + reflectedPanels(hit,1.,skyPower());
+        // Resolve only when both the reflected scene and the wing have useful
+        // pixel area. The distant path still samples the original veil mask alone.
+        // BarrierRadius is set only for the installed world structure, not its models.
+        float detailed = BarrierRadius > 0. ? (1.-smoothstep(.045,.095,blur))
+                * (1.-smoothstep(.045,.14,wingPixel)) * (1.-smoothstep(576.,2304.,dot(view,view))) : 0.;
+        vec4 hit = vec4(0.);
+        if (detailed < 1.) {
+            vec4 coarse = shellHit(local,ray,42.,mat3(Veil),true,.78+5.*blur);
+            hit = (1.-detailed)*vec4(reflectedPanels(coarse,1.,skyPower()),coarse.r);
+        }
+        if (detailed > 0.)
+            hit += detailed*adjacentShell(ray,3,true,.18,footprint,mat2x3(0.),mat2x3(0.));
+        scene = reflectedSky(mat3(ModelViewMat)*ray,ModelViewMat[1].xyz,.18)*(1.-hit.a) + hit.rgb;
     } else {
         // The observation target has no world textures or weather.
-        float openSky = smoothstep(-.11,.11,dot(ray,Veil[1].xyz));
+        float openSky = BuiltShells < 4 ? 1. : smoothstep(-.11,.11,dot(ray,Veil[1].xyz));
         float horizon = 1.-smoothstep(.012,.14,abs(ray.y+.09));
         scene = mix(vec3(.12,.093,.235),vec3(.29,.42,.73),.5+.5*ray.y);
         scene *= (.42+.58*openSky)*(.25+.75*WorldSun.w);
@@ -919,7 +955,7 @@ vec3 collector(vec3 n, vec3 dir) {
     vec3 reflected = reflect(-dir,n);
     vec3 ray = normalize(transpose(mat3(ModelViewMat))*reflected);
     float blur = clamp(3.4*length(fwidth(dir))+.15*length(fwidth(local)),.022,.35);
-    vec3 mirror = wingReflection(ray,blur);
+    vec3 mirror = wingReflection(ray,blur,length(fwidth(ray)),max(aa.x,aa.y));
     vec3 spec = celestial(reflected,ModelViewMat[1].xyz,exposure,path,.16);
     vec3 alloy = vec3(.39,.48,.66)*(.55+.54*sunlight+.46*edgeLight)+vec3(.43,.21,.51)*starlight;
     alloy += mirror*(.46+.41*fresnel)+vec3(.84,.96,1.)*spec;

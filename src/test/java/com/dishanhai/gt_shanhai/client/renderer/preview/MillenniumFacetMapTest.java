@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry;
+import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -72,6 +73,108 @@ class MillenniumFacetMapTest {
             }
             assertEquals(mesh.size(), vertex);
         }
+    }
+
+    @Test
+    void realCollectorRaysReachFurtherShellsThroughExistingOpenings() {
+        assertCollectorHit(640, new Vector3f(4.056973f, -11.522746f, 16.749636f), 2, 46.78774f);
+        assertCollectorHit(1300, new Vector3f(-6.574677f, 6.706824f, 20.699140f), 1, 92.51623f);
+    }
+
+    private static void assertCollectorHit(int tick, Vector3f eye, int expectedLayer, float distance) {
+        // Main collector 0, blade 0. The sampled point is inside the actual upper wing.
+        var pose = MillenniumSwarm.orbit(new Matrix4f(), tick).translate(MillenniumSwarm.RADIUS, 0f, -.22f)
+                .rotateY(.24f);
+        var origin = pose.transformPosition(1.22f, .05f, .085f, new Vector3f());
+        var normal = pose.transformDirection(new Vector3f(0, 0, 1)).normalize();
+        var eyeRay = new Vector3f(origin).sub(eye).normalize();
+        assertTrue(eyeRay.dot(normal) < 0f);
+        var reflected = eyeRay.reflect(normal);
+        for (int layer = 3; layer > expectedLayer; layer--) {
+            assertEquals(Float.POSITIVE_INFINITY, nearLining(origin, reflected, tick, layer));
+        }
+        assertEquals(distance, nearLining(origin, reflected, tick, expectedLayer), .003f);
+    }
+
+    private static float nearLining(Vector3fc origin, Vector3fc ray, int tick, int layerIndex) {
+        var layer = MillenniumGeometry.LAYERS.get(layerIndex);
+        var inverse = layer.orientation(tick).conjugate();
+        var p = inverse.transform(new Vector3f(origin));
+        var d = inverse.transform(new Vector3f(ray));
+        float closest = Float.POSITIVE_INFINITY;
+        for (int i = 0; i < layer.panels().size(); ++i) {
+            int row = 4 * SIZE * (SIZE + i);
+            var panel = layer.panels().get(i);
+            var n = vector(row);
+            float along = n.dot(d);
+            if (along <= .045f) continue;
+            float depth = DATA[row + 3] * layer.radius() - panel.thickness();
+            float t = (depth - n.dot(p)) / along;
+            if (t <= 0f || t >= closest) continue;
+            var hit = new Vector3f(p).fma(t,d);
+            var u = vector(row + 4);
+            var v = n.cross(u,new Vector3f());
+            float scale = Math.abs(DATA[row + 7]) * layer.radius();
+            float x = hit.dot(u) / scale, y = hit.dot(v) / scale;
+            float edge = Float.NEGATIVE_INFINITY;
+            for (int j = row + 8; j < row + 20; j += 2) edge = Math.max(edge, x * DATA[j] + y * DATA[j + 1]);
+            if (edge <= 1f) closest = t;
+        }
+        return closest;
+    }
+
+    @Test
+    void obliqueLouverFootprintKeepsResolvedColumnsWithoutSharpeningTheOtherAxis() {
+        // One-pixel reflected ray steps at 70 degrees / 1000 pixels. Tangent projections
+        // compare against actual intersections of neighbouring rays, not an atlas derivative.
+        var origin = new Vector3f(56.300326f, -93.597484f, -43.367439f);
+        var eye = new Vector3f(52.85316f, -89.35120f,-45.60647f);
+        var normal = new Vector3f(-.47907017f,.79643876f,.36902178f);
+        var layer = MillenniumGeometry.LAYERS.get(1);
+        var inverse = layer.orientation(1300).conjugate();
+        var ray = new Vector3f(origin).sub(eye).normalize();
+        var d = inverse.transform(new Vector3f(ray).reflect(normal));
+        var p = inverse.transform(new Vector3f(origin));
+        // Match the actual plane by its best interior UV hit, not the insertion ID.
+        int chosen = -1;
+        float nearest = Float.POSITIVE_INFINITY;
+        for (int i = 0; i < layer.panels().size(); ++i) {
+            int row = 4 * SIZE * (SIZE + i);
+            var n = vector(row);
+            float incidence = n.dot(d);
+            if (incidence >= -.045f) continue;
+            float t = (DATA[row + 3] * layer.radius() - n.dot(p)) / incidence;
+            if (t <= 0 || t >= nearest) continue;
+            var u = vector(row + 4); var v = n.cross(u,new Vector3f());
+            var hit = new Vector3f(p).fma(t,d);
+            float scale = layer.radius() * Math.abs(DATA[row + 7]);
+            float x = hit.dot(u) / scale, y = hit.dot(v) / scale;
+            if (!(Math.abs(x) < .455f * .895f && Math.abs(y) < .222f * .895f)) continue;
+            chosen = row; nearest = t;
+        }
+        assertTrue(chosen >= 0);
+        assertEquals(71.6927f, nearest, .006f);
+        var n = vector(chosen); var u = vector(chosen + 4); var v = n.cross(u,new Vector3f());
+        float scale = Math.abs(DATA[chosen + 7]) * layer.radius() * .895f;
+        var east = ray.cross(new Vector3f(0,1,0), new Vector3f()).normalize();
+        var up = east.cross(ray, new Vector3f()).normalize();
+        float step = (float) (2 * Math.tan(Math.toRadians(35)) / 1000);
+        var spans = new Vector2f();
+        for (var direction : new Vector3f[] {east,up}) {
+            var varied = new Vector3f(ray).fma(step, direction).normalize();
+            float eyeToSurface = new Vector3f(origin).sub(eye).dot(normal) / varied.dot(normal);
+            var shiftedP = inverse.transform(new Vector3f(eye).fma(eyeToSurface,varied));
+            var shiftedR = inverse.transform(varied.reflect(normal));
+            var shift = new Vector3f(shiftedP).sub(p).fma(nearest, new Vector3f(shiftedR).sub(d));
+            var projected = shift.fma(-n.dot(shift) / n.dot(d),d);
+            var actual = shiftedP.fma((DATA[chosen + 3] * layer.radius()-n.dot(shiftedP))/n.dot(shiftedR),shiftedR)
+                    .sub(new Vector3f(p).fma(nearest,d));
+            assertEquals(actual.dot(u) / scale, projected.dot(u) / scale, .0007f);
+            assertEquals(actual.dot(v) / scale, projected.dot(v) / scale, .0007f);
+            spans.add(Math.abs(projected.dot(u) / scale),Math.abs(projected.dot(v) / scale));
+        }
+        assertTrue(.58f * spans.x < .014f);
+        assertTrue(.58f * spans.y > .067f);
     }
 
     private static Vector3f vector(int p) {
