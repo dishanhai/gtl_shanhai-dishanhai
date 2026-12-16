@@ -782,7 +782,7 @@
   "gt_shanhai.chaos.orbital.accepted": "已接收樣本 · 待處理 %s",
   "gt_shanhai.chaos.orbital.port_unavailable": "捕獲介面未接通，請核對結構及解構裝置。",
   "gt_shanhai.chaos.orbital.readout": "%s · 負載 %s%% · 待處理 %s · 已完成 %s · 上次保留 %s 條路徑",
-  "gt_shanhai.chaos.orbital.first_sync": "聯合者，混沌演算工程已完成首次全域同步。源核約束、抽取介面、戴森節點與演算叢集已接入。萬物皆可演算，未來仍由文明選擇。感謝你的付出，員工。",
+  "gt_shanhai.chaos.orbital.first_sync": "聯合者，混沌演算工程已完成首次全域同步。源核約束已建立，供能滿足目前需求。萬物皆可演算，未來仍由文明選擇。感謝每一位參與建設的員工。",
   "gt_shanhai.chaos.orbital.organization": "寰宇聯合集團 · 空想技術中心",
   "gt_shanhai.chaos.orbital.manufacturer": "由寰宇聯合重工出品",
   "gt_shanhai.chaos.orbital.detail": "Shift　工程詳情",

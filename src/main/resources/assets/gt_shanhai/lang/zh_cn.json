@@ -655,7 +655,7 @@
   "gt_shanhai.chaos.orbital.accepted": "已接收样本 · 待处理 %s",
   "gt_shanhai.chaos.orbital.port_unavailable": "捕获接口未接通，请核对结构及解构装置。",
   "gt_shanhai.chaos.orbital.readout": "%s · 负载 %s%% · 待处理 %s · 已完成 %s · 上次保留 %s 条路径",
-  "gt_shanhai.chaos.orbital.first_sync": "联合者，混沌演算工程已完成首次全域同步。源核约束、抽取接口、戴森节点与演算集群已接入。万物皆可演算，未来仍由文明选择。感谢你的付出，员工。",
+  "gt_shanhai.chaos.orbital.first_sync": "联合者，混沌演算工程已完成首次全域同步。源核约束已建立，供能满足当前需求。万物皆可演算，未来仍由文明选择。感谢每一位参与建设的员工。",
   "gt_shanhai.chaos.orbital.organization": "寰宇联合集团 · 空想技术中心",
   "gt_shanhai.chaos.orbital.manufacturer": "由寰宇联合重工出品",
   "gt_shanhai.chaos.orbital.detail": "Shift　工程详情",

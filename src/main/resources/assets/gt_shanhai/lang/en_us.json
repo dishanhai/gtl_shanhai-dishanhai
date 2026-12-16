@@ -655,7 +655,7 @@
   "gt_shanhai.chaos.orbital.accepted": "Sample accepted · %s pending",
   "gt_shanhai.chaos.orbital.port_unavailable": "Capture port unavailable. Check the structure and decomposer.",
   "gt_shanhai.chaos.orbital.readout": "%s · %s%% load · %s pending · %s completed · %s paths retained in last result",
-  "gt_shanhai.chaos.orbital.first_sync": "Fellow Union Citizen, Chaos Computation has completed its first global synchronization. Confinement, extraction ports, Dyson nodes and computation clusters are connected. All things can be computed. The future remains ours to choose. Thank you for your work.",
+  "gt_shanhai.chaos.orbital.first_sync": "Fellow member, Chaos Computation has completed its first global synchronization. Core confinement is active and power meets current demand. All things can be computed. The future remains ours to choose. We thank everyone who helped build this project.",
   "gt_shanhai.chaos.orbital.organization": "Universe United Group · Imagination Technology Center",
   "gt_shanhai.chaos.orbital.manufacturer": "Manufactured by Universe United Heavy Industries",
   "gt_shanhai.chaos.orbital.detail": "Shift · Engineering details",
