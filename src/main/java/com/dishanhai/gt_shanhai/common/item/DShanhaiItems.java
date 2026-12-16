@@ -1,13 +1,19 @@
 package com.dishanhai.gt_shanhai.common.item;
 
+import com.dishanhai.gt_shanhai.common.fluid.DShanhaiFluids;
+import com.gregtechceu.gtceu.api.data.tag.TagPrefix;
 import com.gregtechceu.gtceu.api.item.ComponentItem;
+import com.gregtechceu.gtceu.api.item.TagPrefixItem;
 import com.dishanhai.gt_shanhai.common.patternmover.HostPatternMoverItem;
 import com.gregtechceu.gtceu.common.data.GTItems;
+import com.tterrag.registrate.providers.ProviderType;
 import com.tterrag.registrate.util.entry.ItemEntry;
 import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
 import com.dishanhai.gt_shanhai.common.item.generator.PatternGeneratorBehavior;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiWirelessPatternManagementTerminalItem;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiPatternTerminalIntegration;
+
+import java.util.List;
 
 import static com.dishanhai.gt_shanhai.GTDishanhaiRegistration.REGISTRATE;
 
@@ -98,6 +104,19 @@ public final class DShanhaiItems {
         KERR_ORIENTED_CORE = registerKerrComponent("kerr_oriented_core");
         KERR_SPACETIME_LAMINATE = registerKerrComponent("kerr_spacetime_laminate");
         KERR_FRACTURED_CORE = registerKerrComponent("kerr_fractured_core");
+
+        // GT forbids IngotProperty and GemProperty together. Bind only the three supplied
+        // forms, without enabling automatic processing chains or extra derivatives.
+        var material = DShanhaiFluids.LUMENWEFT;
+        for (var prefix : List.of(TagPrefix.ingot, TagPrefix.dust, TagPrefix.gem)) {
+            REGISTRATE.item(prefix.idPattern().formatted(material.getName()),
+                            properties -> new TagPrefixItem(properties, prefix, material))
+                    .setData(ProviderType.LANG, NonNullBiConsumer.noop())
+                    .transform(GTItems.unificationItem(prefix, material))
+                    .properties(p -> p.stacksTo(prefix.maxStackSize()))
+                    .model(NonNullBiConsumer.noop())
+                    .register();
+        }
     }
 
     private static ItemEntry<ComponentItem> registerKerrComponent(String id) {
