@@ -686,6 +686,7 @@ internal class MillenniumWorkspace(
     private fun switchTab(index: Int) {
         when {
             page == JOB -> jobTab(index)
+            page == CONTROL && filters.getOrNull(index) == "research" -> command("research", 0)
             page == STRUCTURE && index == 1 -> group(1, when (observationPart) {
                 Geometry.LAYERS.size -> "cage"
                 Geometry.LAYERS.size + 1 -> "core"
@@ -913,7 +914,7 @@ internal class MillenniumWorkspace(
                 add(Row("job", ui("batch"), batch, card + next, if (job == null) primary else viewBatch(), fill = ratio))
                 add(Row("power", ui("power_limit"), limit, action = go(RESOURCES)))
                 add(Row("budget", ui("budget_scope"), supply, action = go(RESOURCES)))
-                add(Row("shared", read("shared"), quantity(MillenniumControllerMachine.CWU_PER_TICK.toLong(), "cwu"),
+                add(Row("shared", read("shared"), quantity(s.ratedCwu().toLong(), "cwu"),
                     listOf(ui("compute_note")), go(RESOURCES)))
                 add(Row("io", ui("interfaces"), ioCount, listOf(ui("io_scope")), go(IO)))
                 add(Row("front", ui("front"), ui("front_face", face), action = ui("front_open") to {
@@ -1058,7 +1059,7 @@ internal class MillenniumWorkspace(
                 primary = nextStep(s)
                 val transmitters = ports.filter { "transmitter" in it.roles() }
                 val generators = ports.filter { "energy_out" in it.roles() }
-                val budget = Component.translatable(PREFIX + "diagnostics.shared", MillenniumControllerMachine.CWU_PER_TICK)
+                val budget = Component.translatable(PREFIX + "diagnostics.shared", s.ratedCwu())
                 banner = when (c.filter) {
                     0 -> s.millenniumBudgetHeading()
                     1 -> ui("power_note")
@@ -1071,7 +1072,7 @@ internal class MillenniumWorkspace(
                         s.formed() && s.capacity() == 0L && s.available() == 0L -> ui("zero_capacity")
                         else -> s.millenniumBudgetHeading()
                     }
-                    val rated = quantity(MillenniumControllerMachine.CWU_PER_TICK.toLong(), "cwu")
+                    val rated = quantity(s.ratedCwu().toLong(), "cwu")
                     val pool = listOf(poolNote, ui("compute_note"), pair(ui("power_limit"), limit), ui("limit_note"))
                     val source = ui(if (s.formed() && s.available() >= 0 && s.available() <= s.capacity())
                         "synchronized" else "unverified")
@@ -1446,7 +1447,7 @@ internal class MillenniumWorkspace(
                 }
             }
             CONTROL -> {
-                filters = listOf("machine", "terminal")
+                filters = listOf("machine", "terminal", "research")
                 if (c.filter == 0) {
                     banner = when {
                         !s.canControl() -> ui("readonly")

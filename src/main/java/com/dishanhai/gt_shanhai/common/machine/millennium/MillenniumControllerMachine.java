@@ -5,19 +5,27 @@ import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
 import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiBlocks;
 import com.dishanhai.gt_shanhai.common.machine.DShanhaiMachines;
+import com.gregtechceu.gtceu.api.block.IMachineBlock;
+import com.gregtechceu.gtceu.api.block.MetaMachineBlock;
+import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationProvider;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.data.RotationState;
+import com.gregtechceu.gtceu.api.item.MetaMachineItem;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
+import com.gregtechceu.gtceu.api.machine.feature.IDropSaveMachine;
 import com.gregtechceu.gtceu.api.machine.feature.IMachineLife;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
 import com.gregtechceu.gtceu.api.pattern.MultiblockState;
+import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldSavedData;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.RecipeHelper;
+import com.gregtechceu.gtceu.api.recipe.logic.OCParams;
+import com.gregtechceu.gtceu.api.recipe.logic.OCResult;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.syncdata.annotation.DescSynced;
 import com.lowdragmc.lowdraglib.syncdata.annotation.Persisted;
@@ -25,35 +33,44 @@ import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import org.gtlcore.gtlcore.api.machine.ISuspendableMachine;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationBuffer;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationNetwork;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationSource;
 import org.gtlcore.gtlcore.api.machine.trait.ILockRecipe;
 import org.gtlcore.gtlcore.api.recipe.RecipeResult;
 import org.gtlcore.gtlcore.api.recipe.RecipeRunnerHelper;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
 public final class MillenniumControllerMachine extends WorkableElectricMultiblockMachine
-        implements IMachineLife, IOpticalComputationProvider, ComputationSource {
+        implements IMachineLife, IDropSaveMachine, IOpticalComputationProvider, ComputationSource {
     private static final String TEXT = "gt_shanhai.multiblock.millennium_stars.";
-    public static final int CWU_PER_TICK = 256;
+    public static final int CWU_PER_TICK = MillenniumTech.BASE_CWU;
     private static final ManagedFieldHolder FIELDS = new ManagedFieldHolder(
             MillenniumControllerMachine.class, MANAGED_FIELD_HOLDER);
     @Persisted @DescSynced private boolean showEnabled = true;
     @Persisted private long startTick = -1;
+    @DescSynced private volatile int installedGrade = 1;
+    private int indexedGrade;
     private volatile BlockPos failedPosition;
     private Direction indexedFront;
     private long[] requiredChunks;
@@ -61,13 +78,16 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     private int pendingRecipeRebuilds;
     private boolean disconnecting;
     private ComputationBuffer computation;
+    private final MillenniumArchive archive = new MillenniumArchive(this);
+    private GTRecipe researchCandidate;
 
     public MillenniumControllerMachine(IMachineBlockEntity holder) {
         super(holder);
     }
 
     public static MultiblockMachineDefinition register() {
-        return GTDishanhaiRegistration.REGISTRATE.multiblock(MillenniumStructure.ID, MillenniumControllerMachine::new)
+        return GTDishanhaiRegistration.REGISTRATE.multiblock(MillenniumStructure.ID, MillenniumControllerMachine::new,
+                        MetaMachineBlock::new, ControllerItem::new, MetaMachineBlockEntity::createBlockEntity)
                 .rotationState(RotationState.NON_Y_AXIS)
                 .allowExtendedFacing(false)
                 .allowFlip(false)
@@ -84,8 +104,143 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
                 .register();
     }
 
+    private static final class ControllerItem extends MetaMachineItem {
+        private ControllerItem(IMachineBlock block, Item.Properties properties) {
+            super(block, properties);
+        }
+
+        // Vanilla merges BlockEntityTag before GT calls loadFromItem. Only the GT
+        // transfer ticket may restore research and no item may restore paid work.
+        @Override
+        protected boolean updateCustomBlockEntityTag(BlockPos pos, Level level, @Nullable Player player,
+                                                      ItemStack stack, BlockState state) {
+            return false;
+        }
+    }
+
     @Override
     public ManagedFieldHolder getFieldHolder() { return FIELDS; }
+
+    public MillenniumArchive archive() { return archive; }
+
+    @Override
+    public void saveCustomPersistedData(CompoundTag tag, boolean forDrop) {
+        super.saveCustomPersistedData(tag, forDrop);
+        if (forDrop) archive.saveDrop(tag);
+        else archive.save(tag);
+    }
+
+    @Override
+    public void loadCustomPersistedData(CompoundTag tag) {
+        super.loadCustomPersistedData(tag);
+        archive.load(tag, isFormed || startTick >= 0 || recipeLogic.getDuration() > 0);
+        installedGrade = archive.work().grade();
+        // LDLib restores the persisted RecipeLogic fields before this callback. A cached
+        // lastRecipe without duration is not paid work and must not become a new batch.
+        var paid = recipeLogic.getLastRecipe();
+        if (paid != null && recipeLogic.getDuration() > 0) {
+            var origin = recipeLogic.getLastOriginRecipe();
+            String job = MillenniumProduction.identify(paid.recipeType.registryName, paid.id);
+            if (!archive.job().isEmpty() && !archive.job().equals(job)) archive.clearBatch();
+            if (!job.isEmpty() && archive.job().isEmpty()
+                    && job.equals(MillenniumProduction.job(origin == null ? paid : origin))) {
+                archive.restoreLegacy(job);
+            }
+        } else {
+            archive.clearBatch();
+        }
+    }
+
+    // Item NBT must never import GT's paid work, arbitrary managed fields or a raw research ledger.
+    @Override public boolean savePickClone() { return false; }
+    @Override public void saveToItem(CompoundTag tag) { archive.saveDrop(tag); }
+    @Override
+    public void loadFromItem(CompoundTag tag) {
+        if (!(getLevel() instanceof ServerLevel level) || !archive.loadDrop(tag)) return;
+        installedGrade = archive.work().grade();
+        // EntityPlaceEvent can still cancel BlockItem.useOn and restore this snapshot.
+        if (level.captureBlockSnapshots) {
+            var server = level.getServer();
+            server.tell(new TickTask(server.getTickCount(), archive::placementFinished));
+        } else archive.placementFinished();
+    }
+
+    @Override
+    public void onMachinePlaced(@Nullable LivingEntity placer, ItemStack stack) {
+        if (getLevel() instanceof ServerLevel) archive.placed(placer instanceof Player player ? player : null);
+    }
+
+    public void researchChanged() {
+        installedGrade = archive.work().grade();
+        activate();
+        if (recipeLogic.getDuration() == 0) {
+            recipeLogic.markLastRecipeDirty();
+            recipeLogic.updateTickSubscription();
+        }
+        markDirty();
+    }
+
+    boolean canResearch() {
+        return !isInValid() && isFormed() && showEnabled && isWorkingEnabled() && !dockRecheckPending
+                && pendingRecipeRebuilds == 0 && !getMultiblockState().hasError();
+    }
+
+    MillenniumWork researchView() {
+        var order = archive.work();
+        return order.running() && !canResearch() ? order.at(order.ticks(), "offline", "", 0) : order;
+    }
+
+    void tickResearch(ServerLevel level) {
+        var before = archive.work();
+        MillenniumAssembly.tick(this, level);
+        if (before == archive.work()) return;
+        if (!archive.work().busy()) researchChanged();
+        else activate();
+    }
+
+    @Override
+    public BlockPattern getPattern() {
+        return MillenniumStructure.pattern(getDefinition(), Math.max(1, installedGrade));
+    }
+
+    boolean certifyLayer(int target) {
+        if (!(getLevel() instanceof ServerLevel level) || !canResearch()) return false;
+        var lock = getPatternLock();
+        lock.lock();
+        try {
+            var state = getMultiblockState();
+            for (long chunk : MillenniumStructure.requiredChunks(getPos(), getFrontFacing(), target)) {
+                if (!level.hasChunk(ChunkPos.getX(chunk), ChunkPos.getZ(chunk))) return false;
+            }
+            if (!MillenniumStructure.pattern(getDefinition(), target).checkPatternAt(state, false)) {
+                // A missing new cell does not invalidate the commissioned structure. Restore its native cache.
+                if (!checkPattern()) invalidate(level, failedPosition);
+                return false;
+            }
+            MultiblockWorldSavedData.getOrCreate(level).addMapping(state);
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** The same next-batch recipe is used by the read-only catalog and GT admission. */
+    public GTRecipe previewRecipe(GTRecipe base) {
+        return MillenniumProduction.preview(base, archive.current(), MillenniumProduction.job(base));
+    }
+
+    @Override
+    public GTRecipe fullModifyRecipe(GTRecipe recipe, OCParams params, OCResult result) {
+        String job = MillenniumProduction.job(recipe);
+        var adjusted = MillenniumProduction.preview(recipe, archive.current(), job);
+        var modified = super.fullModifyRecipe(adjusted, params, result);
+        // Classify the original cost before any native overclocking. GTRecipe.equals
+        // only compares IDs, so only the exact modified candidate can be admitted.
+        if (getLevel() instanceof ServerLevel level && level.getServer().isSameThread()) {
+            researchCandidate = job.isEmpty() ? null : modified;
+        }
+        return modified;
+    }
 
     @Override
     public ModularUI createUI(Player player) {
@@ -115,13 +270,58 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
                     updateTickSubscription();
                 } else {
                     super.resetRecipeLogic();
+                    archive.clearBatch();
                 }
+            }
+
+            @Override
+            public void interruptRecipe() {
+                super.interruptRecipe();
+                if (duration == 0) archive.clearBatch();
             }
 
             @Override
             public void serverTick() {
                 // GT may tick before the new block entity and its GTL recipe handlers are both ready.
-                if (!dockRecheckPending && pendingRecipeRebuilds == 0 && isRecipeLogicAvailable()) super.serverTick();
+                if (dockRecheckPending || pendingRecipeRebuilds != 0 || !isRecipeLogicAvailable()) return;
+                try {
+                    super.serverTick();
+                } finally {
+                    researchCandidate = null;
+                }
+            }
+
+            @Override
+            public void findAndHandleRecipe() {
+                if (duration > 0 || !(getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) return;
+                super.findAndHandleRecipe();
+                // GTL checks the unmodified inputs during the first lookup. Retry just the
+                // discounted built-ins via its normal modifier, condition and payment path.
+                if (lastRecipe != null || !isIdle() || !machine.hasProxies()
+                        || recipeLogic instanceof ILockRecipe lock && lock.isLock() && lock.getLockRecipe() != null) return;
+                for (var entry : MillenniumProduction.discounted(getRecipeType().registryName, archive.current())) {
+                    if (level.getRecipeManager().byKey(entry).orElse(null) instanceof GTRecipe candidate
+                            && candidate.recipeType == getRecipeType()
+                            && !MillenniumProduction.job(candidate).isEmpty()
+                            && checkMatchedRecipeAvailable(candidate)) return;
+                }
+            }
+
+            @Override
+            public void setupRecipe(GTRecipe recipe) {
+                if (duration > 0 && !archive.job().isEmpty()) return;
+                String job = recipe == researchCandidate ? MillenniumProduction.identify(recipe.recipeType.registryName, recipe.id) : "";
+                researchCandidate = null;
+                super.setupRecipe(recipe);
+                // setupRecipe may reject voltage or fail extraction even after preflight.
+                if (isWorking() && lastRecipe != null && duration > 0 && progress == 0) archive.begin(job);
+            }
+
+            @Override
+            public void handleRecipeWorking() {
+                int before = progress;
+                super.handleRecipeWorking();
+                if (progress == before + 1 && duration > 0 && isWorking()) archive.working();
             }
 
             @Override
@@ -146,8 +346,44 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
                         return;
                     }
                     if (recipe.recipeType != getRecipeType()) markLastRecipeDirty();
+                    if (!archive.job().isEmpty()) {
+                        finishResearchedRecipe(recipe);
+                        return;
+                    }
                 }
+                archive.clearBatch();
                 super.onRecipeFinish();
+            }
+
+            private void finishResearchedRecipe(GTRecipe recipe) {
+                // GTLCore discards handleRecipeOutput's return value and may start the
+                // next job inside onRecipeFinish. Settle only the confirmed output first.
+                GTRecipe remainder = MillenniumProduction.deliver(machine, recipe);
+                if (remainder != null) {
+                    lastRecipe = remainder;
+                    setWaiting(RecipeResult.FAIL_OUTPUT.reason());
+                    MillenniumControllerMachine.this.markDirty();
+                    return;
+                }
+                ComputationNetwork.forget(machine);
+                machine.afterWorking();
+                archive.finish(computation != null);
+                progress = duration = 0;
+                lastRecipe = null;
+                if (machine instanceof ISuspendableMachine stop && stop.gtlcore$isSuspendAfterFinish()) {
+                    setStatus(Status.IDLE);
+                    super.resetRecipeLogic();
+                    setStatus(Status.SUSPEND);
+                    stop.gtlcore$setSuspendAfterFinish(false);
+                    return;
+                }
+                // Keep the uninterrupted run when GT can immediately admit another
+                // batch. Always reapply research to its original, never the paid copy.
+                if (!recipeDirty && lastOriginRecipe != null && lastOriginRecipe.recipeType == getRecipeType()
+                        && checkMatchedRecipeAvailable(lastOriginRecipe)) return;
+                setStatus(Status.IDLE);
+                super.resetRecipeLogic();
+                markLastRecipeDirty();
             }
         };
     }
@@ -177,7 +413,11 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     public boolean onWorking() {
         if (!super.onWorking()) return false;
         // The GTL buffer makes this paid tick available on the following tick, independent of machine tick order.
-        if (computation != null) computation.produce(CWU_PER_TICK, false);
+        if (computation != null) {
+            boolean synthesis = recipeLogic.getLastRecipe() != null
+                    && recipeLogic.getLastRecipe().recipeType == DShanhaiRecipeTypes.MILLENNIUM_SYNTHESIS;
+            computation.produce(archive.job().isEmpty() ? CWU_PER_TICK : archive.active().cwu(synthesis), false);
+        }
         return true;
     }
 
@@ -240,7 +480,7 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
         // GT can retry from a worker. Test the known gap without requesting a chunk or scanning the shell again.
         BlockPos failed = failedPosition;
         if (failed != null) {
-            char symbol = MillenniumStructure.symbolAt(getPos(), getFrontFacing(), failed);
+            char symbol = MillenniumStructure.symbolAt(getPos(), getFrontFacing(), failed, installedGrade);
             if (symbol != ' ') {
                 var chunk = level.getChunkSource().getChunkForLighting(SectionPos.blockToSectionCoord(failed.getX()),
                         SectionPos.blockToSectionCoord(failed.getZ()));
@@ -256,8 +496,9 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     // A single missing edge chunk must not trigger repeated partial scans of the entire shell.
     private boolean chunksLoaded(Level level) {
         Direction front = getFrontFacing();
-        if (indexedFront != front) {
-            requiredChunks = MillenniumStructure.requiredChunks(getPos(), front);
+        if (indexedFront != front || indexedGrade != installedGrade) {
+            indexedGrade = installedGrade;
+            requiredChunks = MillenniumStructure.requiredChunks(getPos(), front, indexedGrade);
             indexedFront = front;
         }
         for (long chunk : requiredChunks) {
@@ -268,7 +509,7 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
 
     /** A replacement port's block entity may not yet exist at the block change notification. */
     public void checkChangedPosition(ServerLevel level, BlockPos pos) {
-        char symbol = MillenniumStructure.symbolAt(getPos(), getFrontFacing(), pos);
+        char symbol = MillenniumStructure.symbolAt(getPos(), getFrontFacing(), pos, installedGrade);
         if (MillenniumStructure.matches(symbol, level.getBlockState(pos))) {
             if (MillenniumStructure.port(symbol) && !dockRecheckPending) {
                 var part = MetaMachine.getMachine(level, pos);
@@ -366,7 +607,10 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     }
 
     @Override
-    public void onMachineRemoved() { deactivate(); }
+    public void onMachineRemoved() {
+        if (getLevel() instanceof ServerLevel level) archive.removed(level.restoringBlockSnapshots);
+        deactivate();
+    }
 
     public boolean isShowEnabled() { return showEnabled; }
 
@@ -393,12 +637,12 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
             startTick = level.getGameTime();
             markDirty();
         }
-        MillenniumWorld.publish(level, getPos(), getFrontFacing(), startTick);
+        MillenniumWorld.publish(level, getPos(), getFrontFacing(), startTick, archive.work());
     }
 
     private void deactivate() {
         if (computation != null) computation = new ComputationBuffer(this);
-        if (getLevel() instanceof ServerLevel level) MillenniumWorld.publish(level, getPos(), null, -1);
+        if (getLevel() instanceof ServerLevel level) MillenniumWorld.publish(level, getPos(), null, -1, archive.work());
     }
 
     @Override

@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.client.renderer.preview;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumRenderer.SurfacePass;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumOrbit;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumRing;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -25,7 +26,8 @@ import java.util.function.Consumer;
 final class MillenniumRingRenderer {
     private static final RenderType SURFACE = RenderType.entitySolid(InventoryMenu.BLOCK_ATLAS);
     private static ShaderInstance shader;
-    private static VertexBuffer rotor, station, nearFixtures, farFixtures;
+    private static VertexBuffer rotor, station, nearFixtures, farFixtures, poles;
+    private static final VertexBuffer[] belts = new VertexBuffer[2];
 
     private MillenniumRingRenderer() {}
 
@@ -48,18 +50,24 @@ final class MillenniumRingRenderer {
         if (rotor != null) rotor.close();
         if (nearFixtures != null) nearFixtures.close();
         if (farFixtures != null) farFixtures.close();
-        nearFixtures = farFixtures = null;
+        if (poles != null) poles.close();
+        nearFixtures = farFixtures = poles = null;
         station = null;
         rotor = null;
+        for (int i = 0; i < belts.length; i++) {
+            if (belts[i] != null) belts[i].close();
+            belts[i] = null;
+        }
     }
 
     static void draw(StarLifterRenderer.WorldView view, Matrix4f heading, double tick, boolean reduced,
                      SurfacePass pass, MillenniumLight lighting, boolean detail) {
-        draw(view, heading, tick, reduced, pass, lighting, detail, false, null, null);
+        draw(view, heading, tick, reduced, pass, lighting, detail, false, null, null, false);
     }
 
     static void draw(StarLifterRenderer.WorldView view, Matrix4f heading, double tick, boolean reduced,
-                     SurfacePass pass, MillenniumLight lighting, boolean detail, boolean preview, float[] weight, float[] phase) {
+                     SurfacePass pass, MillenniumLight lighting, boolean detail, boolean preview, float[] weight, float[] phase,
+                     boolean inclined) {
         if (shader == null && pass == SurfacePass.DEPTH) return;
         SURFACE.setupRenderState();
         int sampler = -1;
@@ -102,6 +110,9 @@ final class MillenniumRingRenderer {
                 pass.draw(buffer);
             }
             drawBatch(rotor, spin, view.projection(), pass);
+            if (inclined) {
+                installedVi(view.projection(), base, spin, tick, pass);
+            }
         } finally {
             if (shader != null) {
                 if (weight != null) MillenniumRenderer.route(shader, null, null);
@@ -111,6 +122,22 @@ final class MillenniumRingRenderer {
             VertexBuffer.unbind();
             SURFACE.clearRenderState();
         }
+    }
+
+    private static void installedVi(Matrix4f projection, Matrix4f base, Matrix4f scratch, double tick, SurfacePass pass) {
+        for (int i = 0; i < belts.length; i++) {
+            if (belts[i] == null) {
+                int index = i;
+                belts[i] = mesh(out -> {
+                    for (var piece : MillenniumOrbit.belt(index)) MillenniumMesh.emitRing(out, piece);
+                });
+            }
+            drawBatch(belts[i], scratch.set(base).rotate(MillenniumOrbit.orientation(i, tick)), projection, pass);
+        }
+        if (poles == null) poles = mesh(MillenniumPoles::emit);
+        drawBatch(poles, scratch.set(base).translate(0, MillenniumPoles.HEIGHT, 0).scale(MillenniumPoles.SCALE), projection, pass);
+        drawBatch(poles, scratch.set(base).rotateZ((float) Math.PI).translate(0, MillenniumPoles.HEIGHT, 0)
+                .scale(MillenniumPoles.SCALE), projection, pass);
     }
 
     private static void drawBatch(VertexBuffer buffer, Matrix4f pose, Matrix4f projection, SurfacePass pass) {

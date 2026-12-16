@@ -191,6 +191,8 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     private val view = lazy(LazyThreadSafetyMode.NONE) { MillenniumObservation(machine) }
     private val observation by view
     private val actions = MillenniumActions(machine, host)
+    private val research = MillenniumTechBoard(letters, actions)
+    private var researchFocus: Pair<Int, String?>? = null
     private val workspace = MillenniumWorkspace(::navigate, ::command, ::openPort, machine)
     private var layout = MillenniumLayout(host.width, host.height)
     private var rail = layout.navigation
@@ -276,6 +278,10 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             if (keepView) observation.resize() else observation.onLeave()
         }
         dock.cancel()
+        if (keepView) research.dock.cancel() else {
+            research.leave()
+            researchFocus = null
+        }
         announceSky = false
         if (!keepView) {
             expanded = false
@@ -302,6 +308,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         suspended = true
         val (railFocus, dockFocus) = dock.bookmark(input.focused)
         cancelGesture()
+        if (research.visible) research.interrupt()
         restoreFocus(railFocus to dockFocus)
         heldKey = null
         buttons = 0
@@ -411,6 +418,11 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 if (!nativeHome()) close()
             }
             "directions" -> if (actions.openDirections() || !nativeHome()) close()
+            "research" -> if (pages[page] == MillenniumOpsPage.CONTROL && workReady && !input.optionsOpen && !research.visible) {
+                researchFocus = dock.bookmark(input.focused)
+                cancelGesture()
+                research.open()
+            }
             "sky" -> cycleSky()
             "glass" -> if (!input.optionsOpen) toggleOptions()
         }
@@ -500,6 +512,10 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         buttons = buttons or (1 shl button)
         if (busy || !here || obscured(x, y) || heldKey != null) return true
         tooltipKey = null
+        if (research.visible) {
+            if (button == 0) research.dock.press(x, y)
+            return true
+        }
         if (input.optionsOpen) {
             if (button == 0) input.pressOption(optionsArea, x, if (layout.appearance.contains(x, y)) y else -1.0)
             return true
@@ -528,7 +544,9 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
 
     fun drag(x: Double, y: Double, button: Int): Boolean {
         if (buttons and (1 shl button) == 0) return buttons != 0 || inside(x, y)
-        if (input.optionsOpen) {
+        if (research.visible) {
+            if (button == 0) research.dock.drag(x, y)
+        } else if (input.optionsOpen) {
             if (button == 0) input.dragOption(optionsArea, x, if (layout.appearance.contains(x, y)) y else -1.0)
         } else if (button == 0 && dock.captured) dock.drag(x, y)
         else if (button == 0 && input.captured) input.drag(hit(x, y))
@@ -541,6 +559,10 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val bit = 1 shl button
         if (buttons and bit == 0) return buttons != 0 || inside(x, y)
         buttons = buttons and bit.inv()
+        if (research.visible) {
+            if (button == 0) research.dock.release(x, y)
+            return true
+        }
         if (input.optionsOpen) {
             if (button == 0 && input.optionPressed != null) {
                 input.releaseOption(optionsArea, x, if (layout.appearance.contains(x, y)) y else -1.0)
@@ -573,6 +595,10 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
 
     fun scroll(x: Double, y: Double, delta: Double): Boolean {
         if (!inside(x, y)) return buttons != 0
+        if (research.visible) {
+            if (!suspended && buttons == 0 && !obscured(x, y)) research.scroll(delta)
+            return true
+        }
         if (!suspended && buttons == 0 && !input.optionsOpen && !expanded && !layout.deferSheet &&
             !obscured(x, y) && !covered(x, y) && exposed(x, y)) when {
             observing -> observation.scroll(x, y, delta)
@@ -584,6 +610,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     private fun cancelGesture() {
         input.cancel(keepOptions = true)
         dock.cancel()
+        research.dock.cancel()
         navigationOrigin = null
         workspace.cancel(keepView = true)
         if (dragButton >= 0) observation.cancelGesture()
@@ -610,6 +637,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             heldKey = key
             when {
                 buttons != 0 -> cancelGesture()
+                research.visible -> research.back()
                 input.optionsOpen -> toggleOptions()
                 expanded -> toggleRail()
                 !escape -> exit = true
@@ -622,6 +650,11 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val plain = modifiers == 0
         val tab = key == GLFW_KEY_TAB && (plain || modifiers == GLFW_MOD_SHIFT)
         val activate = plain && (key == GLFW_KEY_SPACE || key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)
+        if (research.visible) {
+            research.key(key, modifiers)
+            if (activate) heldKey = key
+            return
+        }
         if (input.optionsOpen) {
             if (matches(MILLENNIUM_DISPLAY, key, scan, modifiers)) {
                 heldKey = key
@@ -730,10 +763,21 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             if (layout.deferHeader && input.optionsOpen) input.toggleOptions()
             reflowRail()
         }
+        if (!research.visible) researchFocus?.let {
+            researchFocus = null
+            restoreFocus(it)
+        }
         dock.begin()
         val domain = pages[page]
         val sourcePage = origins.previous?.page
-        actions.update(active = shown, detailed = domain.needsDetails(sourcePage))
+        actions.update(active = shown, detailed = research.visible || domain.needsDetails(sourcePage))
+        research.observe(suspended)
+        if (research.visible) {
+            val track = !suspended && !obscured(mx.toDouble(), my.toDouble())
+            research.draw(g, host.width, host.height, notice, if (track) mx else -1, if (track) my else -1,
+                partial, observation, suspended)
+            return
+        }
         val snapshot = actions.snapshot
         val phase = snapshot?.millenniumOperation() ?: "unavailable"
         val directCatalog = domain == MillenniumOpsPage.OVERVIEW && snapshot?.millenniumNextStep() == "mode_recipes"

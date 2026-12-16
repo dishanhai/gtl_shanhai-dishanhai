@@ -1,0 +1,229 @@
+package com.dishanhai.gt_shanhai.common.machine.millennium;
+
+import io.netty.buffer.Unpooled;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.UUID;
+
+import static com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class MillenniumArchiveTest {
+    private final UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+    private MillenniumTransfers transfers = new MillenniumTransfers();
+    private int writes;
+
+    private MillenniumArchive archive() { return new MillenniumArchive(() -> writes++, () -> transfers); }
+
+    private static CompoundTag save(MillenniumArchive ledger) {
+        var disk = new CompoundTag();
+        ledger.save(disk);
+        return disk;
+    }
+
+    private MillenniumArchive seeded(MillenniumTech initial) {
+        var ledger = archive();
+        var disk = save(ledger);
+        var raw = disk.getCompound(MillenniumArchive.ROOT);
+        raw.putUUID("Owner", owner);
+        raw.put("Current", initial.save());
+        ledger.load(disk);
+        return ledger;
+    }
+
+    @Test void oldControllersKeepRunningUntilAnAuthorizedAdminExplicitlyBinds() {
+        var a = archive();
+        a.load(new CompoundTag());
+        a.restoreLegacy("helium");
+        for (int i = 0; i < 160; i++) a.working();
+        a.finish(false);
+        a.begin("deuterium");
+        for (int i = 0; i < 41; i++) a.working();
+        assertEquals(1, a.current().points());
+        assertEquals(1, a.current().carry());
+        assertEquals(1, a.current().count("g"));
+        assertEquals("unbound", a.access(owner, true, false));
+        assertEquals("unbound", a.access(owner, false, true));
+        assertEquals("denied", a.apply(owner, "unbound", "bind", "", 0));
+        assertEquals("success", a.apply(owner, a.access(owner, true, true), "bind", "", 0));
+        assertEquals("denied", a.apply(visitor, "bind", "bind", "", 0));
+        var b = archive();
+        b.load(save(a));
+        assertEquals("write", b.access(owner, true, false));
+        assertEquals("read", b.access(owner, false, true));
+        assertEquals("read", b.access(visitor, true, true));
+        assertEquals(a.current(), b.current());
+        assertEquals("deuterium", b.job());
+        assertEquals("short", b.apply(owner, "write", "research", "g1", 0));
+        assertEquals("locked", b.apply(owner, "write", "research", "x", 0));
+    }
+
+    @Test void exactDebitIsLocalAndPaidBatchSurvivesReloadWithItsOriginalRating() {
+        var initial = new MillenniumTech(275, 84, 199, "off", 4, new MillenniumTech.Jobs(4, 0, 1, 0, 0, 1));
+        var a = seeded(initial);
+        var b = seeded(initial);
+        a.begin("helium");
+        int before = writes;
+        assertEquals("denied", a.apply(visitor, "write", "research", "c2", 4));
+        assertEquals("denied", a.apply(owner, "read", "research", "c2", 4));
+        assertEquals("invalid", a.apply(owner, "write", "research", "unknown", 4));
+        assertEquals("invalid", a.apply(owner, "write", "tune", "c", 4));
+        assertEquals(before, writes);
+        assertEquals("accepted", a.apply(owner, "write", "research", "c2", 4));
+        assertEquals(84, a.current().points());
+        assertFalse(a.current().has("c2"));
+        assertEquals("busy", a.apply(owner, "write", "research", "c2", 5));
+        for (int i = 1; i < 30; i++) assertFalse(a.advance(0));
+        assertTrue(a.advance(0));
+        assertEquals(48, a.current().points());
+        assertEquals("stale", a.apply(owner, "write", "research", "c2", 4));
+        assertEquals("invalid", a.apply(owner, "write", "research", "c2", 6));
+        assertEquals(initial, b.current());
+        a.working();
+        b.load(save(a));
+        assertEquals(49, b.current().points());
+        assertEquals(320, b.active().cwu(false));
+        assertEquals(384, b.current().cwu(false));
+        b.finish(true);
+        b.finish(true);
+        assertEquals(5, b.current().count("he"));
+        assertEquals(2, b.current().count("tx"));
+        assertEquals(384, b.active().cwu(false));
+        b.begin("unknown");
+        b.working();
+        b.finish(true);
+        assertEquals(0, b.current().carry());
+        assertEquals(2, b.current().count("tx"));
+    }
+
+    @Test void tuningIsFreeAndLockedUntilNextAdmission() {
+        var all = MillenniumTech.before("x").research("x");
+        var a = seeded(all);
+        a.begin("tritium");
+        assertEquals("success", a.apply(owner, "write", "tune", "s", all.revision()));
+        a.load(save(a));
+        assertEquals(0, a.current().points());
+        assertEquals(80, a.active().duration("tritium"));
+        assertEquals(72, a.current().duration("tritium"));
+        a.finish(false);
+        a.begin("tritium");
+        assertEquals(72, a.active().duration("tritium"));
+    }
+
+    @Test void unknownSchemaAndDamagedFieldsStayReadOnlyAndRoundTripVerbatim() {
+        for (String field : List.of("Schema", "Owner", "Current", "Unrecognized", "Job")) {
+            var a = seeded(MillenniumTech.before("s3"));
+            var disk = save(a);
+            disk.getCompound(MillenniumArchive.ROOT).putString(field, "future");
+            a.load(disk);
+            assertEquals("damaged", a.access(owner, true, true));
+            assertEquals("damaged", a.apply(owner, "write", "research", "g1", 0));
+            a.begin("oxygen");
+            a.working();
+            a.finish(true);
+            assertEquals(disk, save(a));
+        }
+    }
+
+    @Test void copiedDropOnlyMovesAnActuallyRemovedControllerOnceAndNeverTransfersItsPaidWork() {
+        for (boolean dropFirst : List.of(true, false)) {
+            var a = seeded(MillenniumTech.before("c2"));
+            a.begin("oxygen");
+            a.working();
+            var item = new CompoundTag();
+            if (dropFirst) {
+                a.saveDrop(item);
+                var clone = archive();
+                clone.loadDrop(item);
+                assertEquals(MillenniumTech.empty(), clone.current());
+            }
+            a.removed(false);
+            a.saveDrop(item);
+            var duplicate = new CompoundTag();
+            a.saveDrop(duplicate);
+            assertEquals(item, duplicate);
+            assertFalse(item.contains(MillenniumArchive.ROOT));
+            transfers = new MillenniumTransfers(transfers.save(new CompoundTag()));
+            var b = archive();
+            b.loadDrop(item);
+            assertEquals(a.current(), b.current());
+            assertEquals("write", b.access(owner, true, false));
+            assertTrue(b.job().isEmpty());
+            var c = archive();
+            c.loadDrop(duplicate);
+            c.loadDrop(save(a));
+            assertEquals(MillenniumTech.empty(), c.current());
+        }
+    }
+
+    @Test void cancelledForgePlacementReturnsEvenAnEmptyClaimedArchiveToTheOriginalStack() {
+        var original = seeded(MillenniumTech.empty());
+        var item = new CompoundTag();
+        original.saveDrop(item);
+        original.removed(false);
+        var cancelled = archive();
+        assertTrue(cancelled.loadDrop(item));
+        assertFalse(archive().loadDrop(item));
+        cancelled.removed(true);
+        cancelled.placementFinished();
+        var placed = archive();
+        assertTrue(placed.loadDrop(item));
+        placed.placementFinished();
+        assertEquals("write", placed.access(owner, true, false));
+        assertEquals("read", placed.access(visitor, true, true));
+        assertFalse(archive().loadDrop(item));
+        placed.removed(true);
+        assertFalse(archive().loadDrop(item));
+    }
+
+    @Test void requestWireRejectsMalformedUnboundedAndUnknownChoices() {
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            for (var request : List.of(new Request(1, 1, 0, "bind", ""), new Request(2, 3, 10, "research", "c2"),
+                    new Request(1, 4, 14, "tune", "off"), new Request(8, 20, 2, "tune", "g"),
+                    new Request(7, 2, 4, "pause", "g1"), new Request(7, 3, 5, "resume", "x"))) {
+                buf.clear();
+                request.write(buf);
+                assertEquals(request, Request.read(buf));
+                assertFalse(buf.isReadable());
+            }
+            for (var request : List.of(new Request(0, 1, 0, "bind", ""), new Request(1, -1, 0, "bind", ""),
+                    new Request(1, 1, -1, "tune", "g"), new Request(1, 1, 0, "research", "g9"),
+                    new Request(1, 1, 0, "bind", "g"), new Request(1, 1, 0, "tune", "x"))) {
+                buf.clear();
+                request.write(buf);
+                assertNull(Request.read(buf));
+            }
+            buf.clear();
+            new Request(1, 1, 0, "research", "x").write(buf);
+            int size = buf.writerIndex();
+            for (int i = 0; i < size; i++) {
+                buf.setIndex(0, i);
+                assertNull(Request.read(buf));
+            }
+            buf.setIndex(0, size);
+            buf.writeByte(0);
+            assertNull(Request.read(buf));
+            buf.setIndex(0, size);
+            buf.setByte(0, 99);
+            assertNull(Request.read(buf));
+        } finally { buf.release(); }
+    }
+
+    @Test void receiptAndDifferentActiveAndNextPlansRoundTripTogether() {
+        var before = MillenniumTech.before("c2");
+        var research = new Research(before.research("c2"), before, "write", 32, "success");
+        var sample = new Snapshot(12, true, true, "working", 0, true, null, List.of(), 32, 320, 0,
+                null, null, false, List.of(), false, true, research);
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            MillenniumTelemetry.write(buf, sample);
+            assertEquals(sample, MillenniumTelemetry.read(buf));
+            assertFalse(buf.isReadable());
+            assertEquals(320, sample.ratedCwu());
+        } finally { buf.release(); }
+    }
+}

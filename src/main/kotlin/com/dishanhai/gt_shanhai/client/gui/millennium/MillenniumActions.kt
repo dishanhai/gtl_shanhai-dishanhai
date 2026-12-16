@@ -206,14 +206,19 @@ internal class MillenniumActions(
         it.mainPage === machine && it.currentPage === machine && it.currentHomePage === machine
     }
 
-    private fun controls(): FancyMachineUIWidget? {
+    private fun controls(research: Boolean = false): FancyMachineUIWidget? {
         val client = Minecraft.getInstance()
         val player = client.player ?: return null
         val level = client.level ?: return null
         // A packet may revoke a displayed setting between paint and mouse/key release.
         val displayed = snapshot ?: return null
         val live = feed?.received()
-        if (!open || pending || dispatching || !displayed.millenniumControlCurrent(live, Util.getMillis() - sampleAt) ||
+        val age = Util.getMillis() - sampleAt
+        // Binding and pausing have their own server rules; a stopped construction is not a stale menu.
+        val valid = if (research) live != null && age in 0L..3000L && displayed.canControl() &&
+            live.canControl() && displayed.millenniumAccepts(live, lastTick)
+        else displayed.millenniumControlCurrent(live, age)
+        if (!open || pending || dispatching || !valid ||
             client.screen !== host || player.containerMenu !== host.menu || host.modularUI.holder !== machine ||
             host.modularUI.entityPlayer !== player || !host.menu.carried.isEmpty || host.draggingElement != null ||
             host.quickCrafting || host.quickCraftSlots.isNotEmpty() || host.lastFocus != null ||
@@ -277,6 +282,14 @@ internal class MillenniumActions(
     fun setEnabled(value: Boolean): Boolean = submit(enabled = value) { panel ->
         val actual = snapshot?.enabled() ?: return@submit false
         actual != value && actual == machine.isWorkingEnabled && power(panel, actual)?.activate() == true
+    }
+
+    fun submitResearch(proposal: MillenniumProposal): Int {
+        val current = feed ?: return 0
+        val sample = current.received() ?: return 0
+        if (controls(research = true) == null || current.received() !== sample ||
+            !proposal.available(sample) || !proposal.valid(sample.research())) return 0
+        return current.submit(proposal.action, proposal.target, proposal.revision)
     }
 
     // GT 1.4.4's vertical strip has a home tab followed by 24 GU cells. Verify identity before AND after clicking:

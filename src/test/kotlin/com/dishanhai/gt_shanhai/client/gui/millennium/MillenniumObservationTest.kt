@@ -15,6 +15,49 @@ import kotlin.math.sqrt
 
 class MillenniumObservationTest {
     @Test
+    fun onlyInstalledShellsAndTheOriginalCoreCanBeSelectedOrRestored() {
+        var hit = 2
+        val controls = ObservationControls({}) { _, _ -> hit }
+        controls.arrange(MillenniumLayout(640, 480))
+        controls.installedGrade(1)
+        controls.present(true)
+        fun click() {
+            assertTrue(controls.press(396.0, 235.0, 0))
+            assertTrue(controls.release(396.0, 235.0, 0))
+        }
+        click()
+        assertEquals(-1, controls.pickedLayer)
+        controls.selectPart(1)
+        assertEquals(0, controls.selected)
+        assertTrue(controls.key(GLFW_KEY_RIGHT))
+        assertEquals(4, controls.selected)
+        assertTrue(controls.key(GLFW_KEY_LEFT))
+        assertEquals(0, controls.selected)
+        assertTrue(controls.key(GLFW_KEY_LEFT))
+        assertEquals(5, controls.selected)
+        controls.installedGrade(3)
+        click()
+        assertEquals(2, controls.pickedLayer)
+        val saved = controls.bookmark()
+        controls.installedGrade(2)
+        assertEquals(-1, controls.pickedLayer)
+        controls.restore(saved)
+        assertEquals(0, controls.selected)
+        assertEquals(-1, controls.pickedLayer)
+        for (grade in 1..6) {
+            controls.installedGrade(grade)
+            for (index in 0..5) {
+                hit = index
+                click()
+                assertEquals(if (index < grade || index >= 4) index else -1, controls.pickedLayer)
+            }
+            hit = 6
+            click()
+            assertEquals(-1, controls.pickedLayer)
+        }
+    }
+
+    @Test
     fun radialBandsFollowTheActualFrontsBacksBevelsStrutsAndInscribedStar() {
         for ((i, layer) in Geometry.LAYERS.withIndex()) for (panel in layer.panels) {
             val center = panel.center()

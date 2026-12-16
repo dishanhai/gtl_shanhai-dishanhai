@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.network;
 
 import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumRenderer;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,10 +15,14 @@ import java.util.function.Supplier;
 
 /** One controller change, independent of block-entity tracking range. Null facing removes it. */
 public record MillenniumSyncPacket(ResourceLocation dimension, BlockPos controller, @Nullable Direction front,
-                                    long startTick) {
+                                    long startTick, MillenniumWork work) {
+    public MillenniumSyncPacket(ResourceLocation dimension, BlockPos controller, @Nullable Direction front, long startTick) {
+        this(dimension, controller, front, startTick, MillenniumWork.idle(5, "off"));
+    }
+
     public MillenniumSyncPacket(FriendlyByteBuf buffer) {
         this(buffer.readResourceLocation(), buffer.readBlockPos(),
-                buffer.readNullable(input -> input.readEnum(Direction.class)), buffer.readLong());
+                buffer.readNullable(input -> input.readEnum(Direction.class)), buffer.readLong(), MillenniumWork.read(buffer));
         if (front != null && !front.getAxis().isHorizontal()) throw new IllegalArgumentException("Vertical shell axis");
     }
 
@@ -26,6 +31,7 @@ public record MillenniumSyncPacket(ResourceLocation dimension, BlockPos controll
         buffer.writeBlockPos(controller);
         buffer.writeNullable(front, FriendlyByteBuf::writeEnum);
         buffer.writeLong(startTick);
+        work.write(buffer);
     }
 
     public static void handle(MillenniumSyncPacket packet, Supplier<NetworkEvent.Context> context) {

@@ -546,5 +546,32 @@
     "sounds": [
       {"name": "gt_shanhai:culture/scene_01/08_en_us", "stream": true}
     ]
-  }
+  },
+  "millennium.tech.enter": {"sounds": ["gt_shanhai:millennium/tech/enter"]},
+  "millennium.tech.move": {"sounds": ["gt_shanhai:millennium/tech/move"]},
+  "millennium.tech.select": {"sounds": ["gt_shanhai:millennium/tech/select"]},
+  "millennium.tech.branch": {"sounds": ["gt_shanhai:millennium/tech/branch"]},
+  "millennium.tech.review": {"sounds": ["gt_shanhai:millennium/tech/review"]},
+  "millennium.tech.submit": {"sounds": ["gt_shanhai:millennium/tech/submit"]},
+  "millennium.tech.cancel": {"sounds": ["gt_shanhai:millennium/tech/cancel"]},
+  "millennium.tech.back": {"sounds": ["gt_shanhai:millennium/tech/back"]},
+  "millennium.tech.locked": {"sounds": ["gt_shanhai:millennium/tech/locked"]},
+  "millennium.tech.g1": {"sounds": ["gt_shanhai:millennium/tech/g1"]},
+  "millennium.tech.g2": {"sounds": ["gt_shanhai:millennium/tech/g2"]},
+  "millennium.tech.g3": {"sounds": ["gt_shanhai:millennium/tech/g3"]},
+  "millennium.tech.g4": {"sounds": ["gt_shanhai:millennium/tech/g4"]},
+  "millennium.tech.c1": {"sounds": ["gt_shanhai:millennium/tech/c1"]},
+  "millennium.tech.c2": {"sounds": ["gt_shanhai:millennium/tech/c2"]},
+  "millennium.tech.c3": {"sounds": ["gt_shanhai:millennium/tech/c3"]},
+  "millennium.tech.c4": {"sounds": ["gt_shanhai:millennium/tech/c4"]},
+  "millennium.tech.s1": {"sounds": ["gt_shanhai:millennium/tech/s1"]},
+  "millennium.tech.s2": {"sounds": ["gt_shanhai:millennium/tech/s2"]},
+  "millennium.tech.s3": {"sounds": ["gt_shanhai:millennium/tech/s3"]},
+  "millennium.tech.s4": {"sounds": ["gt_shanhai:millennium/tech/s4"]},
+  "millennium.tech.x": {"sounds": ["gt_shanhai:millennium/tech/x"]},
+  "millennium.tech.tune_g": {"sounds": ["gt_shanhai:millennium/tech/tune_g"]},
+  "millennium.tech.tune_c": {"sounds": ["gt_shanhai:millennium/tech/tune_c"]},
+  "millennium.tech.tune_s": {"sounds": ["gt_shanhai:millennium/tech/tune_s"]},
+  "millennium.tech.tune_off": {"sounds": ["gt_shanhai:millennium/tech/tune_off"]},
+  "millennium.tech.bind": {"sounds": ["gt_shanhai:millennium/tech/bind"]}
 }

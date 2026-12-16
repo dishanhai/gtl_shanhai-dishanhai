@@ -10,6 +10,7 @@ uniform mat4 ShelterOrbit;
 uniform vec4 WorldSun;
 uniform vec2 Observation;
 uniform float StarRadius;
+uniform int BuiltShells, RingAssembly;
 uniform float BarrierRadius;
 uniform vec4 RainCycle;
 
@@ -151,7 +152,17 @@ vec3 shelter() {
 
 void main() {
     layer = int(Color.r * 255.0 + 0.5);
+    // Cache one mesh for all installations. Only the installed hulls write depth or colour.
+    if (layer >= BuiltShells && layer < 4) {
+        gl_Position = vec4(2.,2.,2.,1.);
+        return;
+    }
     material = int(Color.g * 255.0 + 0.5);
+    // Before IV, the authoritative hazard strips replace the decorative star arches.
+    if (layer == 7 && (((material == 9 || material == 10) && BuiltShells < 4) || (material == 12 && RingAssembly == 0))) {
+        gl_Position = vec4(2.,2.,2.,1.);
+        return;
+    }
     seed = Color.b;
     edge = Color.a;
     uv = UV0;

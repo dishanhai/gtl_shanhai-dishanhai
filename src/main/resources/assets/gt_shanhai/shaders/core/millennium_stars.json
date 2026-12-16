@@ -28,6 +28,8 @@
     {"name":"Phase","type":"float","count":1,"values":[0]},
     {"name":"Observation","type":"float","count":2,"values":[0,0]},
     {"name":"StarRadius","type":"float","count":1,"values":[0]},
+    {"name":"BuiltShells","type":"int","count":1,"values":[4]},
+    {"name":"RingAssembly","type":"int","count":1,"values":[1]},
     {"name":"Contact","type":"float","count":4,"values":[0,0,0,1]},
     {"name":"Glint","type":"float","count":1,"values":[0]},
     {"name":"PageLightA","type":"float","count":4,"values":[0,0,0,0]},

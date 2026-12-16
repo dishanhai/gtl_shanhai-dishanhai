@@ -33,6 +33,12 @@ public final class MillenniumSky {
         return shader == null || UiPreferences.configured().highContrast() ? 2 : theme();
     }
 
+    // A visit to the research board can select a local theme without writing the terminal preference.
+    static int effectiveTheme(int requested) {
+        int current = effectiveTheme();
+        return current == 2 || requested < 0 || requested > 3 ? current : requested;
+    }
+
     static void register(RegisterShadersEvent event) {
         shader = null;
         try {
@@ -91,9 +97,12 @@ public final class MillenniumSky {
 
     /** Called on a cleared, writable LEQUAL target before the model viewport is installed. */
     static boolean draw(int width, int height, float cx, float cy, boolean reduced, double tick) {
+        return draw(width, height, cx, cy, reduced, tick, effectiveTheme());
+    }
+
+    static boolean draw(int width, int height, float cx, float cy, boolean reduced, double tick, int active) {
         var pass = shader;
-        int active = effectiveTheme();
-        if (active == 2) return false;
+        if (pass == null || active == 2) return false;
         try {
             double phase = reduced ? 0 : (tick % 2400) / 2400;
             double angle = Math.TAU * phase;

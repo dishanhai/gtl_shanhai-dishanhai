@@ -6,6 +6,7 @@ import com.dishanhai.gt_shanhai.client.time.ShanhaiClientClock;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumRing;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWork;
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -168,7 +169,8 @@ public final class MillenniumRenderer {
                 route(shader, weight, phase);
             }
             drawModel(view, heading, tick, reduced, MillenniumLight.fixed(new Vector4f(0, 0, 0, 1)), detail, offset.length(),
-                    SurfacePass.SOLID, 0, preview, weight, phase);
+                    SurfacePass.SOLID, 0, preview, weight, phase, site.work());
+            if (!site.work().shielded()) MillenniumFlux.drawFlares(pose.last().pose(), view.projection(), tick, reduced);
         } finally {
             if (shader != null) {
                 shader.safeGetUniform("Observation").set(0f, 0f);
@@ -242,7 +244,7 @@ public final class MillenniumRenderer {
                     pose.translate(offset.x, offset.y, offset.z);
                     var transform = new Matrix4f().rotationY((float) Math.toRadians(site.heading()));
                     double distance = offset.length();
-                    double extent = world ? MillenniumFixtures.EXTENT : MillenniumRing.RADIUS + 1;
+                    double extent = world ? MillenniumFixtures.EXTENT : site.bounds().getXsize() * .5;
                     boolean compositeFog = view.afterShaderPack() && view.fogEnd() > view.fogStart()
                             && distance + extent > view.fogStart();
                     boolean detail = world && MillenniumFixtures.detailed(offset.x, offset.y, offset.z);
@@ -250,7 +252,11 @@ public final class MillenniumRenderer {
                             : (bloom ? SurfacePass.BLOOM : SurfacePass.SOLID);
                     double time = ShanhaiClientClock.frozen() ? Minecraft.getInstance().level.getGameTime() : view.gameTick();
                     var siteLight = lighting.withRain(RAIN.cycle(site, time, reduced));
-                    drawModel(view, transform, tick, reduced, siteLight, detail, distance, pass, 0, null, null, null);
+                    drawModel(view, transform, tick, reduced, siteLight, detail, distance, pass, 0, null, null, null, site.work());
+                    if (!site.work().shielded()) {
+                        long contactTick = Math.max(0, Minecraft.getInstance().level.getGameTime() - site.startTick());
+                        MillenniumFlux.drawFlares(pose.last().pose(), view.projection(), contactTick, reduced);
+                    }
                     if (world) MillenniumMiniatureRenderer.drawDisplays(view, transform, tick, reduced, pass);
                 } finally {
                     pose.popPose();
@@ -271,21 +277,26 @@ public final class MillenniumRenderer {
     // Model-only entry point. A miniature never traverses installations or renders another display.
     static void drawModel(StarLifterRenderer.WorldView view, Matrix4f transform, double tick, boolean reduced,
                           Vector4f worldSun, boolean detail, double distance, SurfacePass pass, int texture) {
-        drawModel(view, transform, tick, reduced, MillenniumLight.fixed(worldSun), detail, distance, pass, texture, null, null, null);
+        drawModel(view, transform, tick, reduced, MillenniumLight.fixed(worldSun), detail, distance, pass, texture, null, null, null, null);
     }
 
     private static void drawModel(StarLifterRenderer.WorldView view, Matrix4f transform, double tick, boolean reduced,
                                   MillenniumLight lighting, boolean detail, double distance, SurfacePass pass, int texture,
-                                  RenderTarget preview, float[] weight, float[] phase) {
-        if (pass == SurfacePass.FOG) {
-            MillenniumRingRenderer.draw(view, transform, tick, reduced, SurfacePass.DEPTH, lighting, detail);
+                                  RenderTarget preview, float[] weight, float[] phase, MillenniumWork work) {
+        int builtShells = work == null ? TRANSFORMS.size() : work.shellCount();
+        boolean rings = work == null || work.hasRingAssembly();
+        boolean inclined = work != null && work.hasInclinedBelts();
+        if (rings && pass == SurfacePass.FOG) {
+            MillenniumRingRenderer.draw(view, transform, tick, reduced, SurfacePass.DEPTH, lighting, detail, false, null, null, inclined);
         }
-        if (shader == null) {
-            MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, lighting, detail);
-            drawSimple(view, transform, tick);
+        if (shader == null || builtShells < TRANSFORMS.size() && shader.getUniform("BuiltShells") == null) {
+            if (rings) MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, lighting, detail, false, null, null, inclined);
+            drawSimple(view, transform, tick, builtShells);
             return;
         }
         prepare();
+        shader.safeGetUniform("BuiltShells").set(builtShells);
+        shader.safeGetUniform("RingAssembly").set(rings ? 1 : 0);
         var rotation = new Matrix4f();
         for (int i = 0; i < TRANSFORMS.size(); i++) {
             var layer = MillenniumGeometry.LAYERS.get(i);
@@ -309,7 +320,8 @@ public final class MillenniumRenderer {
         lighting.bindShells(shader);
         shader.safeGetUniform("StationAxis").set(transform.m00(), transform.m02());
         shader.safeGetUniform("StarRadius").set(MillenniumGeometry.CORE_RADIUS);
-        shader.safeGetUniform("BarrierRadius").set(world && texture == 0 && preview == null ? MillenniumGeometry.CAGE_RADIUS : 0f);
+        shader.safeGetUniform("BarrierRadius").set(world && texture == 0 && preview == null
+                && (work == null || work.shielded()) ? MillenniumGeometry.CAGE_RADIUS : 0f);
         shader.safeGetUniform("Fade").set(view.fogStart(), view.fogEnd(), (float) view.fogShape(),
                 pass.solid() ? 0f : 1f);
         shader.safeGetUniform("Mist").set(view.fogColor());
@@ -318,7 +330,8 @@ public final class MillenniumRenderer {
         // With no private colour target, all batches must agree on the nearest surface
         // before any of them fades into the shader pack's sky.
         if (pass == SurfacePass.FOG) drawSite(view, null, SurfacePass.DEPTH, texture);
-        MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, lighting, detail, preview != null, weight, phase);
+        if (rings) MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, lighting, detail,
+                preview != null, weight, phase, inclined);
         drawSite(view, light, pass, texture);
         if (shelter && light != null && !reduced && !UiPreferences.configured().highContrast()) {
             var lensTarget = preview == null ? Minecraft.getInstance().getMainRenderTarget() : preview;
@@ -417,12 +430,13 @@ public final class MillenniumRenderer {
     }
 
     /** Even with a broken resource pack, moving collision surfaces must remain visible. */
-    private static void drawSimple(StarLifterRenderer.WorldView view, Matrix4f heading, double tick) {
+    private static void drawSimple(StarLifterRenderer.WorldView view, Matrix4f heading, double tick, int builtShells) {
         SURFACE.setupRenderState();
         try {
             var base = new Matrix4f(view.pose().last().pose()).mul(heading);
             var pose = new Matrix4f();
             for (int i = 0; i < simpleLayers.length; i++) {
+                if (i >= builtShells && i < TRANSFORMS.size()) continue;
                 if (simpleLayers[i] == null) {
                     int layer = i;
                     simpleLayers[i] = StarLifterMeshUpload.upload(VertexFormat.Mode.TRIANGLES,

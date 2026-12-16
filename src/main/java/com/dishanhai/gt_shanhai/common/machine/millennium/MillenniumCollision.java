@@ -51,7 +51,15 @@ public final class MillenniumCollision {
         result.add(ROTOR);
         result.add(Shell.latitude(0));
         result.add(Shell.latitude(SEGMENTS));
+        result.add(Shell.belt(0));
+        result.add(Shell.belt(1));
         return List.copyOf(result);
+    }
+
+    private static boolean present(int index, MillenniumWork work) {
+        // Outermost first, permanent cage, original ring assembly, then inclined belts.
+        return index < 4 ? index < work.shellCount() : index == 4 ||
+                (index < 9 ? work.hasRingAssembly() : work.hasInclinedBelts());
     }
 
     private MillenniumCollision() {}
@@ -101,7 +109,9 @@ public final class MillenniumCollision {
         List<Surface> surfaces = null;
         Vec3 mid = local.getCenter();
         double halfDiagonal = halfDiagonal(local);
-        for (Shell shell : SHELLS) {
+        for (int i = 0; i < SHELLS.size(); i++) {
+            if (!present(i, site.work())) continue;
+            Shell shell = SHELLS.get(i);
             if (!shell.intersects(local, near2, far2)) continue;
             var rotation = shell.rotation(site, gameTime, false);
             var point = rotation.transformTranspose(mid.x, mid.y, mid.z, new Vector3d());
@@ -209,9 +219,12 @@ public final class MillenniumCollision {
         var local = box.move(-center.x, -center.y, -center.z);
         double near2 = local.distanceToSqr(Vec3.ZERO), far2 = farSquared(local);
         Vec3 mid = local.getCenter();
-        double extent = halfDiagonal(local) + MAX_SWEEP;
+        double maxMove = site.work().hasInclinedBelts() && far2 > square(155) ? 1.2 : MAX_SWEEP;
+        double extent = halfDiagonal(local) + maxMove;
         Motion motion = near2 < square(MillenniumGeometry.CORE_RADIUS) ? Motion.fromCore(local, Math.sqrt(near2)) : null;
-        for (Shell shell : SHELLS) {
+        for (int i = 0; i < SHELLS.size(); i++) {
+            if (!present(i, site.work())) continue;
+            Shell shell = SHELLS.get(i);
             if (!shell.intersects(local, near2, far2)) continue;
             var current = shell.rotation(site, gameTime, false);
             var previous = shell.elevation == 0 ? shell.rotation(site, gameTime, true) : current;
@@ -219,7 +232,7 @@ public final class MillenniumCollision {
             var candidates = shell.candidates(point, extent);
             for (Hull hull : candidates) {
                 if (point.distanceSquared(hull.center) > square(extent + hull.radius)) continue;
-                var hit = new Sweep(local, previous, current).contact(hull, shell.elevation != 0);
+                var hit = new Sweep(local, previous, current).contact(hull, shell.elevation != 0 || i >= 9);
                 if (hit == null) continue;
                 if (motion == null) motion = new Motion();
                 motion.add(hull, hit);
@@ -227,7 +240,7 @@ public final class MillenniumCollision {
             if (motion == null) continue;
             for (Hull hull : candidates) {
                 if (point.distanceSquared(hull.center) > square(extent + hull.radius) || motion.contacts.contains(hull)) continue;
-                var limit = new Sweep(local.move(motion.offset), current, current).contact(hull, shell.elevation != 0);
+                var limit = new Sweep(local.move(motion.offset), current, current).contact(hull, shell.elevation != 0 || i >= 9);
                 if (limit != null) motion.correct(limit.normal, limit.limit);
             }
             if (shell == ROTOR && motion.offset.horizontalDistanceSqr() > 0) {
@@ -244,8 +257,8 @@ public final class MillenniumCollision {
                 }
             }
         }
-        if (motion != null && motion.offset.lengthSqr() > square(MAX_SWEEP))
-            motion.offset = motion.offset.normalize().scale(MAX_SWEEP);
+        if (motion != null && motion.offset.lengthSqr() > square(maxMove))
+            motion.offset = motion.offset.normalize().scale(maxMove);
         return motion;
     }
 
@@ -261,6 +274,14 @@ public final class MillenniumCollision {
 
         Shell(DoubleFunction<Quaternionf> orientation, List<Hull> hulls, double inner, double outer) {
             this((elapsed, offset) -> orientation.apply(elapsed + offset), hulls, inner, outer, outer);
+        }
+
+        static Shell belt(int index) {
+            double r = MillenniumOrbit.radius(index);
+            return new Shell(elapsed -> MillenniumOrbit.orientation(index, elapsed),
+                    MillenniumOrbit.belt(index).stream().map(Hull::new).toList(),
+                    (r - MillenniumOrbit.HALF_WIDTH) * Math.cos(Math.PI / MillenniumOrbit.SEGMENTS) - .001,
+                    Math.hypot(r + MillenniumOrbit.HALF_WIDTH, MillenniumOrbit.HALF_HEIGHT) + .001);
         }
 
         static Shell latitude(int start) {

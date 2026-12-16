@@ -139,6 +139,22 @@ internal class ObservationControls(
         }
     var picked = false
         private set
+    private var builtShells = Geometry.LAYERS.size
+    fun installed(index: Int) = index in partIds.indices &&
+        (index < builtShells || index >= Geometry.LAYERS.size)
+
+    fun installedGrade(grade: Int) {
+        val next = grade.coerceIn(1, Geometry.LAYERS.size)
+        if (next == builtShells) return
+        builtShells = next
+        if (held == MODEL || held >= PART && !installed(held - PART)) cancelGesture()
+        if (!installed(selected)) {
+            selectedId = partIds.first()
+            picked = false
+            partMotion.reset()
+        }
+        invalidate()
+    }
     // resize() only retires the old depth buffer. The next draw must already carry the real pick.
     val pickedLayer get() = if (picked) selected else -1
     // Signed, one-based shader channel: a list reference lights the actual visible material
@@ -457,6 +473,7 @@ internal class ObservationControls(
         OUT -> ready && zoom > .75f
         IN -> ready && zoom < 4f
         RESET, MODEL -> ready
+        in PART until touchIds.size -> installed(action - PART)
         else -> true
     }
 
@@ -555,7 +572,7 @@ internal class ObservationControls(
             if (action != MODEL) apply(action) else {
                 val hit = pick(mx, my)
                 if (hit == MillenniumOptics.UNAVAILABLE) return true
-                picked = hit in partIds.indices
+                picked = installed(hit)
                 if (picked) {
                     selectedId = partIds[hit]
                     lockedAt = clock
@@ -603,10 +620,11 @@ internal class ObservationControls(
     fun bookmark() = Bookmark(selectedId, task, drawer, picked, userPose)
 
     fun restore(bookmark: Bookmark) {
-        selectedId = bookmark.id
+        val installed = installed(partIds.indexOf(bookmark.id))
+        selectedId = if (installed) bookmark.id else partIds.first()
         task = bookmark.pane
         drawer = bookmark.drawer
-        picked = bookmark.picked
+        picked = installed && bookmark.picked
         if (bookmark.view != userPose) {
             userPose = bookmark.view
             restoreFraming = true
@@ -617,7 +635,7 @@ internal class ObservationControls(
     }
 
     fun selectPart(index: Int) {
-        if (index !in partIds.indices) return
+        if (!installed(index)) return
         selectedId = partIds[index]
         picked = false
         task = PARAMETERS
@@ -630,7 +648,10 @@ internal class ObservationControls(
         tap(action)
         when (action) {
             PREV, NEXT -> {
-                selectedId = partIds[Math.floorMod(selected + if (action == NEXT) 1 else -1, partIds.size)]
+                val direction = if (action == NEXT) 1 else -1
+                var next = selected
+                do { next = Math.floorMod(next + direction, partIds.size) } while (!installed(next))
+                selectedId = partIds[next]
                 picked = false
             }
             DETAILS -> drawer = !drawer
@@ -687,6 +708,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
     private val design = text("design")
     private val reference = text("reference")
     private val pickHint = text("pick_help")
+    private val absent = text("not_built")
     private val camera = text("camera")
     private val rulerTip = text("ruler_tip", units(outerRadius))
     private val cameraActions = listOf(text("orbit_action"), text("zoom_action"), labels[RESET])
@@ -913,7 +935,8 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
             OBJECTS -> {
                 val stroke = tint(M_LINE)
                 for ((i, cell) in c.parts.withIndex()) {
-                    val hover = hot(cell)
+                    val allowed = c.installed(i)
+                    val hover = hot(cell) && allowed
                     val active = i == c.selected
                     val color = if (active && c.picked) M_TITLE else if (active) M_ACCENT else M_MUTED
                     val light = c.light(PART + i, hover)
@@ -943,7 +966,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
                         label(names[i], x, mid - em / 2, nw, em, textColor)
                         label(radius, cell.right - rw - 4, mid - 4, rw, 9, M_MUTED, Role.LABEL)
                     } else label(if (nw <= room) names[i] else partLabels[i], x, mid - em / 2, room, em, textColor)
-                    if (hover) hint = names[i]
+                    if (hot(cell)) hint = if (allowed) names[i] else text("scope_mode", names[i], absent)
                 }
             }
             PARAMETERS -> {
@@ -1072,10 +1095,21 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
         }
     }
 
+    /** The research board borrows the local scene without moving the user's observation camera. */
+    fun researchBackdrop(area: WorkbenchArea, partial: Float, snapshot: Snapshot?, sky: Int, showModel: Boolean) {
+        val frame = if (showModel) area.copy(y = area.y - area.height / 20) else area
+        pass.present(frame, .02f, .20f, area.previewZoom(1.04f), partial,
+            snapshot?.millenniumOperation() == "working", MillenniumGlass.reduceMotion,
+            MillenniumGlass.effectiveQuality,
+            allowModel = showModel && snapshot?.let { it.formed() && !it.unloaded() } == true,
+            route = MillenniumOpsPage.CONTROL, readTone = .15f, sky = sky)
+    }
+
     /** One presentation before any foreground on all eight pages. No tool or panel owns a camera. */
     fun backdrop(layout: MillenniumLayout, partial: Float, working: Boolean = false,
                  snapshot: Snapshot? = null, stale: Boolean = false, page: MillenniumOpsPage = MillenniumOpsPage.OVERVIEW) {
         controls.arrange(layout)
+        if (!stale) snapshot?.research()?.work()?.let { controls.installedGrade(it.grade()) }
         val reduced = MillenniumGlass.reduceMotion
         val quality = MillenniumGlass.effectiveQuality
         val tone = if (MillenniumSky.canTemper()) page.readTone(snapshot, stale, quality) else 0f

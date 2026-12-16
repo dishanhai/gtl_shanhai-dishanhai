@@ -20,7 +20,7 @@ public final class MillenniumShellBlock extends Block {
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
         Level level = world instanceof Level direct ? direct : world instanceof LevelChunk chunk ? chunk.getLevel() : null;
-        return level != null && MillenniumWorld.isReplaced(level, pos) ? Shapes.empty() : Shapes.block();
+        return level != null && MillenniumWorld.isReplaced(level, pos, state) ? Shapes.empty() : Shapes.block();
     }
 
     @Override

@@ -43,14 +43,32 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Bound to one native machine menu. Client requests contain only subscription depth and a read fence.
- * No position, player, machine command or inventory payload can be supplied by the client.
+ * Bound to one native machine menu. Research requests identify an operation, never a machine,
+ * player, price, inventory or resulting state.
  */
 public final class MillenniumTelemetry extends Widget {
     public record Snapshot(long tick, boolean formed, boolean enabled, String phase, int mode, boolean canControl,
                            @Nullable Job job, List<Job> recipes, long available, long capacity, long maxVoltage,
                            @Nullable Component reason, @Nullable BlockPos failedPos, boolean unloaded,
-                           List<Port> ports, boolean detailed, boolean complete) {}
+                           List<Port> ports, boolean detailed, boolean complete, Research research) {
+        public Snapshot(long tick, boolean formed, boolean enabled, String phase, int mode, boolean canControl,
+                        @Nullable Job job, List<Job> recipes, long available, long capacity, long maxVoltage,
+                        @Nullable Component reason, @Nullable BlockPos failedPos, boolean unloaded,
+                        List<Port> ports, boolean detailed, boolean complete) {
+            this(tick, formed, enabled, phase, mode, canControl, job, recipes, available, capacity, maxVoltage,
+                    reason, failedPos, unloaded, ports, detailed, complete,
+                    new Research(MillenniumTech.empty(), MillenniumTech.empty(), "read", 0, ""));
+        }
+
+        public int ratedCwu() { return research.active.cwu((job == null ? mode : job.mode) == 1); }
+    }
+    public record Research(MillenniumTech current, MillenniumTech active, String access, int request, String result,
+                           MillenniumWork work) {
+        public Research(MillenniumTech current, MillenniumTech active, String access, int request, String result) {
+            this(current, active, access, request, result,
+                    MillenniumWork.idle(MillenniumWork.gradeFor(Integer.bitCount(current.mask())), current.profile()));
+        }
+    }
     public record Job(ResourceLocation id, int mode, int progress, int duration, long eut,
                       List<Flow> inputs, List<Flow> outputs) {}
     /** Amounts are per batch. Available is observed input stock, not a verdict on admitting another batch. */
@@ -64,12 +82,16 @@ public final class MillenniumTelemetry extends Widget {
         }
     }
 
-    private static final int SUBSCRIPTION = 80, DATA = 81, MAX_PORTS = 8, MAX_SLOTS = 128, MAX_RECIPES = 16;
+    private static final int SUBSCRIPTION = 80, DATA = 81, RESEARCH = 82, MAX_PORTS = 8, MAX_SLOTS = 128, MAX_RECIPES = 16;
     private final MillenniumControllerMachine machine;
     private int depth, fence;
     private long nextSample;
     private Snapshot received;
     private int receivedFence;
+    private int issued, answered;
+    private String result = "";
+    private String awaiting = "";
+    private long orderId;
 
     MillenniumTelemetry(MillenniumControllerMachine machine) {
         super(0, 0, 0, 0);
@@ -88,6 +110,43 @@ public final class MillenniumTelemetry extends Widget {
         return fence;
     }
 
+    record Request(int fence, int number, long revision, String action, String target) {
+        boolean valid() {
+            return fence > 0 && number > 0 && revision >= 0 && switch (action) {
+                case "research", "pause", "resume" -> MillenniumTech.node(target) != null;
+                case "tune" -> MillenniumTech.validProfile(target);
+                case "bind" -> target.isEmpty();
+                default -> false;
+            };
+        }
+
+        void write(FriendlyByteBuf out) {
+            out.writeByte(MillenniumTech.RULES_VERSION).writeInt(fence).writeInt(number).writeLong(revision);
+            out.writeUtf(action, 8);
+            out.writeUtf(target, 3);
+        }
+
+        static @Nullable Request read(FriendlyByteBuf in) {
+            // Both identifiers are short ASCII strings with a closed vocabulary.
+            if (in.readableBytes() < 23 || in.readableBytes() > 29
+                    || in.readUnsignedByte() != MillenniumTech.RULES_VERSION) return null;
+            try {
+                var request = new Request(in.readInt(), in.readInt(), in.readLong(), in.readUtf(8), in.readUtf(3));
+                return !in.isReadable() && request.valid() ? request : null;
+            } catch (RuntimeException malformed) {
+                return null;
+            }
+        }
+    }
+
+    public int submit(String action, String target, long revision) {
+        var request = new Request(fence, issued + 1, revision, action, target);
+        if (depth == 0 || !request.valid()) return 0;
+        issued = request.number;
+        writeClientAction(RESEARCH, request::write);
+        return issued;
+    }
+
     private boolean bound(ServerPlayer player) {
         var gui = getGui();
         var level = player.serverLevel();
@@ -101,12 +160,29 @@ public final class MillenniumTelemetry extends Widget {
 
     @Override
     public void handleClientAction(int id, FriendlyByteBuf buf) {
-        if (id != SUBSCRIPTION || buf.readableBytes() != 5 || !(getGui().entityPlayer instanceof ServerPlayer player)) return;
+        if (!(getGui().entityPlayer instanceof ServerPlayer player)) return;
+        if (id == RESEARCH) {
+            var request = Request.read(buf);
+            if (depth == 0 || request == null || request.fence != fence || request.number <= answered || !bound(player)) return;
+            var archive = machine.archive();
+            answered = request.number;
+            result = !machine.canResearch() && ("research".equals(request.action) || "resume".equals(request.action))
+                    ? "offline" : archive.apply(player.getUUID(), archive.access(player, machine), request.action,
+                    request.target, request.revision);
+            awaiting = "accepted".equals(result) ? request.target : "";
+            orderId = archive.work().id();
+            if ("success".equals(result) && !"bind".equals(request.action)
+                    || "accepted".equals(result) || "paused".equals(result)) machine.researchChanged();
+            nextSample = 0;
+            return;
+        }
+        if (id != SUBSCRIPTION || buf.readableBytes() != 5) return;
         int requested = buf.readUnsignedByte();
         int sequence = buf.readInt();
         if (requested > 2 || sequence <= fence || requested != 0 && !bound(player)) return;
         depth = requested;
         fence = sequence;
+        nextSample = 0;
     }
 
     @Override
@@ -114,10 +190,17 @@ public final class MillenniumTelemetry extends Widget {
         if (depth == 0 || !(getGui().entityPlayer instanceof ServerPlayer player)) return;
         long tick = player.level().getGameTime();
         if (tick < nextSample) return;
-        nextSample = tick + (depth == 2 ? 10 : 5);
+        nextSample = tick + (machine.archive().work().running() ? 2 : depth == 2 ? 10 : 5);
         if (!bound(player)) {
             writeUpdateInfo(DATA, out -> out.writeInt(fence).writeBoolean(false));
             return;
+        }
+        if (!awaiting.isEmpty()) {
+            var ledger = machine.archive();
+            if (ledger.current().has(awaiting)) result = "success";
+            else if (ledger.work().id() != orderId) result = "stale";
+            else if (ledger.work().state().equals("paused")) result = "paused";
+            if (!"accepted".equals(result)) awaiting = "";
         }
         Snapshot state = new Sample(player, depth == 2).capture(tick);
         writeUpdateInfo(DATA, out -> {
@@ -196,7 +279,7 @@ public final class MillenniumTelemetry extends Widget {
                     var entries = player.server.getRecipeManager().getAllRecipesFor(type);
                     if (entries.size() > MAX_RECIPES) complete = false;
                     entries.stream().limit(MAX_RECIPES).sorted(Comparator.comparing(r -> r.id))
-                            .forEach(r -> catalog.add(job(r, -1, r.duration)));
+                            .map(machine::previewRecipe).forEach(r -> catalog.add(job(r, -1, r.duration)));
                 }
             }
             return new Snapshot(tick, formed, enabled, phase(formed, enabled, logic.getStatus()),
@@ -204,7 +287,9 @@ public final class MillenniumTelemetry extends Widget {
                     formed ? machine.gtlcore$availableComputation() : -1,
                     formed ? machine.gtlcore$computationCapacity() : -1,
                     formed ? machine.getMaxVoltage() : -1, formed ? reason(logic) : null,
-                    formed || unloaded ? null : machine.lastFailedPosition(), unloaded, ports, detailed, complete);
+                    formed || unloaded ? null : machine.lastFailedPosition(), unloaded, ports, detailed, complete,
+                    new Research(machine.archive().current(), machine.archive().active(),
+                            machine.archive().access(player, machine), answered, result, machine.researchView()));
         }
 
         private List<Port> ports() {
@@ -403,6 +488,15 @@ public final class MillenniumTelemetry extends Widget {
             buf.writeLong(port.stored).writeLong(port.capacity).writeLong(port.voltage).writeLong(port.amperage);
         });
         b.writeBoolean(s.detailed).writeBoolean(s.complete);
+        var state = s.research;
+        state.current.write(b);
+        boolean locked = !state.current.equals(state.active);
+        b.writeBoolean(locked);
+        if (locked) state.active.write(b);
+        b.writeUtf(state.access, 8);
+        b.writeVarInt(state.request);
+        b.writeUtf(state.result, 8);
+        state.work.write(b);
     }
 
     private static void writeJob(FriendlyByteBuf b, Job job) {
@@ -429,7 +523,14 @@ public final class MillenniumTelemetry extends Widget {
                             var id = material(in, fluid);
                             return new Slot(fluid ? "fluid" : "item", in.readBoolean(), in.readUnsignedByte(), id,
                                     in.readVarLong(), in.readVarLong(), in.readNullable(FriendlyByteBuf::readResourceLocation));
-                        })), buf.readLong(), buf.readLong(), buf.readLong(), buf.readLong()))), b.readBoolean(), b.readBoolean());
+                        })), buf.readLong(), buf.readLong(), buf.readLong(), buf.readLong()))), b.readBoolean(), b.readBoolean(),
+                readResearch(b));
+    }
+
+    private static Research readResearch(FriendlyByteBuf b) {
+        var current = MillenniumTech.read(b);
+        var active = b.readBoolean() ? MillenniumTech.read(b) : current;
+        return new Research(current, active, b.readUtf(8), b.readVarInt(), b.readUtf(8), MillenniumWork.read(b));
     }
 
     private static Job readJob(FriendlyByteBuf b) {

@@ -1,0 +1,86 @@
+package com.dishanhai.gt_shanhai.common.machine.millennium;
+
+import net.minecraft.network.FriendlyByteBuf;
+
+import java.util.Map;
+import java.util.Set;
+
+/** Shared projection of the committed structure and the one outstanding order, never a client quote. */
+public record MillenniumWork(int grade, int target, String node, int ticks, int duration, String state, long id,
+                             String missing, int remaining, String profile) {
+    private static final Set<String> STATES = Set.of("running", "paused", "material", "blocked", "offline");
+
+    public MillenniumWork {
+        boolean idle = state.equals("idle");
+        if (grade < 1 || grade > 6 || target < grade || target > Math.min(6, grade + 1)
+                || !MillenniumTech.validProfile(profile) || !profile.equals("off") && grade < 6
+                || remaining < 0 || remaining > 100_000 || missing.length() > 128 || id < 0
+                || state.equals("material") != (remaining > 0) || missing.isEmpty() != (remaining == 0)
+                || (idle ? target != grade || !node.isEmpty() || ticks != 0 || duration != 0 || id != 0
+                         : !STATES.contains(state) || id == 0 || grade == 6 || MillenniumTech.node(node) == null
+                        || ticks < 0 || ticks >= duration || duration != period(grade, target))) {
+            throw new IllegalArgumentException("Invalid Millennium order");
+        }
+    }
+
+    public static MillenniumWork idle(int grade, String profile) {
+        return new MillenniumWork(grade, grade, "", 0, 0, "idle", 0, "", 0, profile);
+    }
+
+    public boolean busy() { return !node.isEmpty(); }
+    public boolean building() { return grade < target; }
+    public boolean running() { return state.equals("running"); }
+    public int shellCount() { return Math.min(4, grade); }
+    public boolean shielded() { return shellCount() == 4; }
+    public boolean hasRingAssembly() { return grade >= 5; }
+    public boolean hasInclinedBelts() { return grade == 6; }
+    public float fraction() { return busy() ? (float) ticks / duration : 0; }
+
+    /** Only a structural order can move the stellar front. Holds retain its exact server tick. */
+    public float forming() { return building() ? fraction() : 0f; }
+
+    public static int gradeFor(int completed) {
+        if (completed < 0 || completed > 13) throw new IllegalArgumentException("Invalid research count");
+        return (completed + 2) / 3 + 1;
+    }
+
+    public static int next(int grade, int completed) {
+        return Math.max(grade, gradeFor(Math.min(13, completed + 1)));
+    }
+
+    private static int period(int grade, int target) {
+        return target == grade ? 30 : target == 6 ? 100 : target == 5 ? 80 : 60;
+    }
+
+    public static int duration(int grade, int completed) {
+        return period(grade, next(grade, completed));
+    }
+
+    public static Map<String, Integer> materials(int target) {
+        return target >= 2 && target <= 4 ? MillenniumStructure.bill(target) : Map.of();
+    }
+
+    static MillenniumWork begin(int grade, MillenniumTech current, String node) {
+        int count = Integer.bitCount(current.mask());
+        return new MillenniumWork(grade, next(grade, count), node, 0, duration(grade, count),
+                "running", current.revision(), "", 0, current.profile());
+    }
+
+    MillenniumWork at(int progress, String status, String item, int left) {
+        return new MillenniumWork(grade, target, node, progress, duration, status, id, item, left, profile);
+    }
+
+    public void write(FriendlyByteBuf out) {
+        out.writeByte(grade).writeByte(target);
+        out.writeUtf(node, 3).writeByte(ticks).writeByte(duration);
+        out.writeUtf(state, 8).writeLong(id);
+        out.writeUtf(missing, 128).writeInt(remaining);
+        out.writeUtf(profile, 3);
+    }
+
+    public static MillenniumWork read(FriendlyByteBuf in) {
+        return new MillenniumWork(in.readUnsignedByte(), in.readUnsignedByte(), in.readUtf(3),
+                in.readUnsignedByte(), in.readUnsignedByte(), in.readUtf(8), in.readLong(),
+                in.readUtf(128), in.readInt(), in.readUtf(3));
+    }
+}

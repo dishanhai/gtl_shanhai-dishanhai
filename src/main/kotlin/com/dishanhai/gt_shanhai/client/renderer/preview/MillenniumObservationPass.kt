@@ -230,6 +230,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
     private var frameWorking = false
     private var frameDetail = false
     private var frameModelVisible = false
+    private var frameGrade = 0
     var failed = false
         private set
 
@@ -293,7 +294,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                 working: Boolean, reduced: Boolean, quality: Int, opticalTarget: Int = 0,
                 allowModel: Boolean = true, wave: Float = 1f, glint: Float = 0f,
                 route: MillenniumOpsPage = MillenniumOpsPage.OVERVIEW,
-                pickArea: WorkbenchArea? = null, readTone: Float = 0f): Boolean {
+                pickArea: WorkbenchArea? = null, readTone: Float = 0f, sky: Int = -1): Boolean {
         if (failed) return false
         val client = Minecraft.getInstance()
         if (machine.isInValid || client.level == null || machine.level !== client.level) {
@@ -301,6 +302,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
             return false
         }
         val site = if (allowModel) synchronizedSite() else null
+        val grade = site?.work()?.grade() ?: 0
         val tone = if (site != null && !route.hasModel) readTone else 0f
         val target = if (site == null || route != MillenniumOpsPage.OBSERVATION) 0 else opticalTarget
         val pulse = if (target > 0 && !reduced) wave else 1f
@@ -322,7 +324,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                 return false
             }
             val now = System.nanoTime()
-            val theme = MillenniumSky.effectiveTheme()
+            val theme = MillenniumSky.effectiveTheme(sky)
             val resized = frameArea != area || width != w || height != h || guiWidth != gw || guiHeight != gh
             RenderTargetBindings().use { bindings ->
                 if (allocated && bindings.drawFramebuffer() == frameBufferId) {
@@ -333,7 +335,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                     else { routeLight.pause(); false }
                 if (linked || resized || frameTheme != theme || frameReadTone != tone ||
                     frameReduced != reduced || frameWorking != working ||
-                    frameDetail != detail || frameModelVisible != (site != null) || frameTarget != target ||
+                    frameDetail != detail || frameGrade != grade || frameModelVisible != (site != null) || frameTarget != target ||
                     site != null && (yaw != frameYaw || pitch != framePitch || zoom != frameZoom ||
                         frameWave != pulse || frameGlint != light) ||
                     !reduced && (site != null || theme != 2) && now >= nextFrame) {
@@ -353,7 +355,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                     frameWave = pulse
                     frameGlint = light
                     bindings.useUnitZero()
-                    scene(bindings, site, w, h, yaw, pitch, zoom, working, target, reduced, detail, tone)
+                    scene(bindings, site, w, h, yaw, pitch, zoom, working, target, reduced, detail, tone, theme)
                     frameReadTone = tone
                     frameAt = now
                     nextFrame = MillenniumOptics.deadline(now, nextFrame)
@@ -366,6 +368,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                     frameDetail = detail
                     frameTarget = target
                     frameModelVisible = site != null
+                    frameGrade = grade
                 }
                 blit()
             }
@@ -410,7 +413,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
 
     private fun scene(bindings: RenderTargetBindings, site: Installation?, w: Int, h: Int,
                       yaw: Float, pitch: Float, zoom: Float, working: Boolean, target: Int,
-                      reduced: Boolean, detail: Boolean, tone: Float) {
+                      reduced: Boolean, detail: Boolean, tone: Float, theme: Int) {
         // The draw owns its pose and projection. Neither RenderSystem matrix is replaced.
         val shader = RenderSystem.getShader()
         val tint = RenderSystem.getShaderColor().clone()
@@ -478,7 +481,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
             // skyTicks already stops on this preview's last visible phase in reduced motion.
             // Asking the sky for its canonical still instead would jump back to the first frame.
             MillenniumSky.draw(w, h, (model.x + .5f * model.width) / w, 1f - (model.y + .5f * model.height) / h,
-                false, skyTicks)
+                false, skyTicks, theme)
             if (site != null) {
                 drawModel(site, yaw, pitch, zoom, working, target, reduced, detail, tone > 0f)
                 if (tone > 0f) MillenniumSky.temper(tone)
@@ -570,6 +573,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
         frameAt = 0L
         nextFrame = 0L
         frameModelVisible = false
+        frameGrade = 0
         if (!allocated) return
         allocated = false
         MillenniumGlass.forget(this)
