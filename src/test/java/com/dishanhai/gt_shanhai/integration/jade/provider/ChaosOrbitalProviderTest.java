@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.integration.jade.provider;
 
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerBlockEntity.VisualState;
+import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalTerminalTopology;
 import com.google.gson.JsonParser;
 import net.minecraft.core.BlockPos;
@@ -24,6 +25,35 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChaosOrbitalProviderTest {
     private static final String JADE = "gt_shanhai.chaos.orbital.jade.";
+
+    @Test
+    void sealedWindowAndMicrocosmUseArchiveCoordinatesForEveryFacing() {
+        var origin = new BlockPos(-49, 137, 87);
+        // One of the 23 sealed windows, then the inscribed microcosm crystal.
+        var windows = List.of(origin.offset(-13, 36, -17), origin.offset(17, 36, -13),
+                origin.offset(13, 36, 17), origin.offset(-17, 36, 13));
+        var core = List.of(origin.offset(26, 4, 0), origin.offset(0, 4, 26),
+                origin.offset(-26, 4, 0), origin.offset(0, 4, -26));
+        for (var facing : OrbitalOrientation.values()) {
+            var site = new VisualState(origin, 1L, "stable", true, 0, 0, 43, 0, 0, 0, 0,
+                    0, 0x8f, 0x3f, -1, 0x09, 0, 0, 1, true, true, false, true, null, null,
+                    0, 0, 0, 0, true, true, -1L, facing);
+            assertEquals(new BlockPos(-13, 36, -17),
+                    ChaosOrbitalProvider.archivePosition(site, windows.get(facing.ordinal())));
+            assertEquals(new BlockPos(26, 4, 0),
+                    ChaosOrbitalProvider.archivePosition(site, core.get(facing.ordinal())));
+        }
+    }
+
+    @Test
+    void legacySnapshotRetainsNorthRelativeCoordinates() {
+        var origin = new BlockPos(-49, 137, -87);
+        var site = new VisualState(origin, 1L, "stable", true, 0, 0, 43, 0, 0, 0, 0,
+                0, 0x8f, 0x3f, -1, 0x09, 0, 0, 1, true, true, false, true, null, null,
+                0, 0, 0, 0, false, false);
+        var point = origin.offset(-13, 36, -17);
+        assertEquals(point.subtract(origin), ChaosOrbitalProvider.archivePosition(site, point));
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"orbital", "orbital_rift", "orbital_rift_sealed"})

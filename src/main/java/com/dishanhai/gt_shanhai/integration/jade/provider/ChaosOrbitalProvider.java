@@ -48,7 +48,6 @@ public final class ChaosOrbitalProvider implements IBlockComponentProvider {
             tooltip.append(Component.translatable(TEXT + "jade.no_data"), UID);
             return;
         }
-        BlockPos local = accessor.getPosition().subtract(snapshot.origin());
         var module = view.module();
         var state = Component.translatable(TEXT + "state." + snapshot.state());
         if (device == ChaosDeviceBlock.Device.CONTROLLER) {
@@ -64,7 +63,8 @@ public final class ChaosOrbitalProvider implements IBlockComponentProvider {
                 var fault = Component.Serializer.fromJson(tag.getString("fault"));
                 if (fault != null) tooltip.add(fault, UID);
             }
-        } else if (device == ChaosDeviceBlock.Device.PHASE_CRYSTAL && local.equals(new BlockPos(26,4,0))) {
+        } else if (device == ChaosDeviceBlock.Device.PHASE_CRYSTAL
+                && archivePosition(snapshot, accessor.getPosition()).equals(new BlockPos(26, 4, 0))) {
             badge(tooltip, device, snapshot.state(), activity(snapshot));
             tooltip.append(Component.translatable(TEXT + "jade.microcosm"), UID);
             tooltip.add(state, UID);
@@ -108,11 +108,15 @@ public final class ChaosOrbitalProvider implements IBlockComponentProvider {
 
     private record ModuleView(OrbitalControllerBlockEntity.VisualState snapshot, String module) {}
 
+    static BlockPos archivePosition(OrbitalControllerBlockEntity.VisualState snapshot, BlockPos world) {
+        return snapshot.orientation().local(snapshot.origin(), world);
+    }
+
     private static ModuleView locate(BlockAccessor accessor) {
         var key = BuiltInRegistries.BLOCK.getKey(accessor.getBlock());
         ModuleView match = null;
         for (var candidate : OrbitalControllerBlockEntity.visibleIn(accessor.getLevel())) {
-            var offset = accessor.getPosition().subtract(candidate.origin());
+            var offset = archivePosition(candidate, accessor.getPosition());
             if (Math.abs(offset.getX()) > 128 || Math.abs(offset.getY()) > 112 || Math.abs(offset.getZ()) > 128) continue;
             var module = ChaosConstruction.orbitalModuleAt(offset, key, candidate.rift(), candidate.sealedHall());
             if (module == null) continue;
@@ -123,7 +127,8 @@ public final class ChaosOrbitalProvider implements IBlockComponentProvider {
         var nearby = OrbitalControllerBlockEntity.findVisible(accessor.getLevel(), accessor.getPosition());
         if (nearby != null) {
             var snapshot = nearby.visualState();
-            var module = ChaosConstruction.orbitalModuleAt(accessor.getPosition().subtract(snapshot.origin()), key, snapshot.rift(), snapshot.sealedHall());
+            var module = ChaosConstruction.orbitalModuleAt(archivePosition(snapshot, accessor.getPosition()),
+                    key, snapshot.rift(), snapshot.sealedHall());
             if (module != null) return new ModuleView(snapshot, module);
         }
         return new ModuleView(null, null);
