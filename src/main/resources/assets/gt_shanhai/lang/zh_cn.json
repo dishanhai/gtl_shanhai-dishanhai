@@ -670,6 +670,7 @@
   "gt_shanhai.chaos.orbital.jade.certified": "结构校验通过",
   "gt_shanhai.chaos.orbital.jade.uncertified": "结构尚未通过校验",
   "gt_shanhai.chaos.orbital.jade.capacity": "演算群 %s / 32 · 戴森节点 %s / 8",
+  "gt_shanhai.chaos.orbital.jade.clusters": "演算群 %s / 32",
   "gt_shanhai.chaos.orbital.jade.network": "球壳模块 %s / 24 · 捕获装置 %s / 4",
   "gt_shanhai.chaos.orbital.jade.extraction": "上次抽取 %s 内部能量单位 · 完成 %s 个样本",
   "gt_shanhai.chaos.orbital.jade.local": "模块 %s · %s",

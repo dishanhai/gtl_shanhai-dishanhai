@@ -797,6 +797,7 @@
   "gt_shanhai.chaos.orbital.jade.certified": "結構校驗通過",
   "gt_shanhai.chaos.orbital.jade.uncertified": "結構尚未通過校驗",
   "gt_shanhai.chaos.orbital.jade.capacity": "演算群 %s / 32 · 戴森節點 %s / 8",
+  "gt_shanhai.chaos.orbital.jade.clusters": "演算群 %s / 32",
   "gt_shanhai.chaos.orbital.jade.network": "球殼模組 %s / 24 · 捕獲裝置 %s / 4",
   "gt_shanhai.chaos.orbital.jade.extraction": "上次抽取 %s 內部能量單位 · 完成 %s 個樣本",
   "gt_shanhai.chaos.orbital.jade.local": "模組 %s · %s",

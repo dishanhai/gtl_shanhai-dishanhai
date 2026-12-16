@@ -10,12 +10,15 @@ import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerBlockEntit
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import snownee.jade.api.BlockAccessor;
 import snownee.jade.api.IBlockComponentProvider;
 import snownee.jade.api.ITooltip;
 import snownee.jade.api.config.IPluginConfig;
+
+import java.util.function.BooleanSupplier;
 
 public final class ChaosOrbitalProvider implements IBlockComponentProvider {
     private static final ResourceLocation UID = new ResourceLocation(GTDishanhaiMod.MOD_ID, "chaos_orbital");
@@ -55,23 +58,8 @@ public final class ChaosOrbitalProvider implements IBlockComponentProvider {
             tooltip.add(Component.translatable(SERIES + "jade.controller",
                     snapshot.load(), snapshot.pending(), tag.getLong("completed"), tag.getInt("lastPaths")), UID);
             tooltip.add(Component.translatable(TEXT+"jade."+(snapshot.formed() ? "certified" : "uncertified")), UID);
-            if (snapshot.formed() && (!ShanhaiUiClientConfig.SERIES_TOOLTIP.settings().compactJade()
-                    || SeriesTooltipInput.details())) {
-                tooltip.add(Component.translatable(TEXT+"jade.capacity", Integer.bitCount(snapshot.clusterMask()),
-                        Integer.bitCount(snapshot.nodeMask())), UID);
-                if (!snapshot.rift()) {
-                    tooltip.add(Component.translatable(TEXT+"jade.network", Integer.bitCount(snapshot.shellMask()),
-                            Integer.bitCount(snapshot.captureMask())), UID);
-                }
-                tooltip.add(Component.translatable(TEXT+"jade.extraction",
-                        snapshot.extracted(), snapshot.throughput()), UID);
-                if (snapshot.rift()) {
-                    tooltip.add(Component.translatable(TEXT + "jade.field_cost", tag.getInt("fieldSpent")), UID);
-                } else {
-                    tooltip.add(Component.translatable(SERIES + "jade.exchange",
-                            tag.getInt("dysonDelivered"), tag.getInt("dysonSpent")), UID);
-                }
-            }
+            appendControllerDetails(tooltip, snapshot, tag, ShanhaiUiClientConfig.SERIES_TOOLTIP.settings().compactJade(),
+                    SeriesTooltipInput::details);
             if (tag.contains("fault")) {
                 var fault = Component.Serializer.fromJson(tag.getString("fault"));
                 if (fault != null) tooltip.add(fault, UID);
@@ -95,6 +83,26 @@ public final class ChaosOrbitalProvider implements IBlockComponentProvider {
                             snapshot.extracted(), snapshot.throughput()), UID);
                 }
             }
+        }
+    }
+
+    static void appendControllerDetails(ITooltip tooltip, OrbitalControllerBlockEntity.VisualState snapshot,
+                                        CompoundTag tag, boolean compact, BooleanSupplier details) {
+        if (!snapshot.formed() || (compact && !details.getAsBoolean())) return;
+        int clusters = Integer.bitCount(snapshot.clusterMask());
+        if (snapshot.rift()) {
+            tooltip.add(Component.translatable(TEXT + "jade.clusters", clusters), UID);
+        } else {
+            tooltip.add(Component.translatable(TEXT + "jade.capacity", clusters, Integer.bitCount(snapshot.nodeMask())), UID);
+            tooltip.add(Component.translatable(TEXT + "jade.network", Integer.bitCount(snapshot.shellMask()),
+                    Integer.bitCount(snapshot.captureMask())), UID);
+        }
+        tooltip.add(Component.translatable(TEXT + "jade.extraction", snapshot.extracted(), snapshot.throughput()), UID);
+        if (snapshot.rift()) {
+            tooltip.add(Component.translatable(TEXT + "jade.field_cost", tag.getInt("fieldSpent")), UID);
+        } else {
+            tooltip.add(Component.translatable(SERIES + "jade.exchange",
+                    tag.getInt("dysonDelivered"), tag.getInt("dysonSpent")), UID);
         }
     }
 

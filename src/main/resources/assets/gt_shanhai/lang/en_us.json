@@ -670,6 +670,7 @@
   "gt_shanhai.chaos.orbital.jade.certified": "Structure verified",
   "gt_shanhai.chaos.orbital.jade.uncertified": "Structure verification pending",
   "gt_shanhai.chaos.orbital.jade.capacity": "Clusters %s / 32 · Dyson nodes %s / 8",
+  "gt_shanhai.chaos.orbital.jade.clusters": "Clusters %s / 32",
   "gt_shanhai.chaos.orbital.jade.network": "Shell modules %s / 24 · capture funnels %s / 4",
   "gt_shanhai.chaos.orbital.jade.extraction": "Last interval · %s internal energy units extracted · %s samples completed",
   "gt_shanhai.chaos.orbital.jade.local": "Module %s · %s",
