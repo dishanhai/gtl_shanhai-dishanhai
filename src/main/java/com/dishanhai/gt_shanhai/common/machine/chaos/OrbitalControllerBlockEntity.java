@@ -192,9 +192,7 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
     public static void acceptVisuals(ResourceLocation dimension, List<CompoundTag> snapshots) {
         var visuals = snapshots.stream().filter(tag -> tag.contains("origin")).map(VisualState::read).toList();
         DIMENSION_VISUALS.put(dimension, visuals);
-        com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalMaterialPlayback.acceptLayouts(dimension,
-                visuals.stream().filter(VisualState::rift)
-                        .collect(java.util.stream.Collectors.toMap(VisualState::origin, VisualState::orientation, (a, b) -> b)));
+        com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalMaterialPlayback.acceptVisuals(dimension, visuals);
     }
 
     public static Collection<VisualState> visibleIn(Level level) {

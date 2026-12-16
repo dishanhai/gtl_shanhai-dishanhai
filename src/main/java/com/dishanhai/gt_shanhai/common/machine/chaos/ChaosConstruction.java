@@ -481,8 +481,12 @@ public final class ChaosConstruction {
 
     static ChaosStructure orbitalStructure() { return orbitalStructure(OrbitalLayout.LEGACY); }
 
+    static CompletableFuture<ChaosStructure> orbitalArchive(OrbitalLayout layout) {
+        return archive(layout.preset);
+    }
+
     static ChaosStructure orbitalStructure(OrbitalLayout layout) {
-        return archive(layout.preset).join();
+        return orbitalArchive(layout).join();
     }
 
     public static String orbitalModuleAt(BlockPos relative, ResourceLocation block) {
