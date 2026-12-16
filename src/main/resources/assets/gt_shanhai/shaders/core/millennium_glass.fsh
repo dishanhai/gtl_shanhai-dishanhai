@@ -3,7 +3,7 @@
 uniform sampler2D Scene;     // colour already presented beneath the GUI
 uniform vec4 Viewport;       // destination origin + extent, bottom-up framebuffer pixels
 uniform vec4 Scale;          // inverse logical size, then half a source texel
-uniform vec4 Panel;          // width, height, radius (GU); chrome, readings, selection, overlay
+uniform vec4 Panel;          // width, height, radius (GU); chrome, readings, selection, overlay, zoom
 uniform vec4 Optics;         // quality, borrowed source, press, fade out
 uniform vec2 Pointer;        // logical top-left coordinates, negative when inactive
 in vec2 uv;
@@ -25,7 +25,8 @@ vec3 bevelAt(vec2 p) {
 
 void main() {
     bool overlay = Panel.w == 3.0;
-    float dense = float(Panel.w == 1.0 || overlay);
+    float zoom = float(Panel.w == 4.0);
+    float dense = float(Panel.w == 1.0 || Panel.w >= 3.0);
     float lens = float(Panel.w == 2.0);
     float press = Optics.z;
     vec2 p = (uv - 0.5) * Panel.xy;
@@ -44,39 +45,47 @@ void main() {
     vec2 normal = sign(p) * (arc > 0.0001 ? bend / arc : face);
     vec2 source = (gl_FragCoord.xy - Viewport.xy) / Viewport.zw;
     float edge = 1.0 - smoothstep(0.15, 3.9 - lens, depth);
-    float reach = (1.92 - 0.54 * lens + 0.40 * press) * edge;
+    float reach = (1.24 - 0.36 * lens + 0.35 * press) * edge;
     vec2 at = source + normal * vec2(-1.0, 1.0) * reach * Scale.xy;
     bool fine = Optics.x > 1.5;
     vec3 ray = fine && edge > 0.0 ? bevelAt(at) : sceneAt(at);
     const vec3 luma = vec3(0.213, 0.715, 0.072);
-    float brightness = dot(ray, luma);
-    float peak = 0.0;
-    float pin = 0.0;
-    if (fine && edge == 0.0 && lens == 0.0) {
-        // Preserve isolated stellar peaks already in this frame. Never add synthetic stars.
-        vec2 d = Scale.zw * 3.4;
-        vec3 near = max(max(sceneAt(at + d), sceneAt(at - d)),
-                        max(sceneAt(at + vec2(d.x, -d.y)), sceneAt(at + vec2(-d.x, d.y))));
-        float ambient = dot(near, luma);
-        peak = max(0.0, brightness - ambient - 0.006);
-        pin = 0.16 * peak / (peak + 0.05) * (1.0 - smoothstep(0.04, 0.19, ambient));
+    // Reading and tool regions soften their borrowed scene only inside each mask. The
+    // medium tier uses two taps, the high tier four. Center and glyphs never get displaced.
+    vec3 scatter = vec3(0.0);
+    float frost = 0.0;
+    if (edge == 0.0 && lens == 0.0) {
+        vec2 d = clamp(Scale.xy * (0.68 + 0.19 * dense), 2.0 * Scale.zw, 8.0 * Scale.zw);
+        vec3 a = sceneAt(at + d), b = sceneAt(at - d);
+        vec3 neighbours = (a + b) * 0.5;
+        vec3 surround = max(a, b);
+        if (fine) {
+            vec3 c = sceneAt(at + vec2(d.x, -d.y)), e = sceneAt(at + vec2(-d.x, d.y));
+            neighbours = (a + b + c + e) * 0.25;
+            surround = max(surround, max(c, e));
+        }
+        float peak = dot(ray - surround, luma);
+        // A point of starlight keeps its shape; broad strokes and the passing rotor soften.
+        frost = (fine ? (0.38 + 0.14 * dense + 0.12 * zoom) : (0.21 + 0.11 * dense + 0.08 * zoom))
+                * (1.0 - 0.66 * smoothstep(0.04, 0.23, peak));
+        scatter = (neighbours - ray) * frost;
     }
 
-    // A transparent film, not an opaque sampled replacement. Roll off broad highlights
-    // with a monotone shoulder so a brilliant core cannot turn into a dark disc.
-    float coat = 0.055 + 0.14 * dense + (0.13 + 0.12 * press) * lens;
+    // A magnified rotor gets a denser inner film, not a second black rectangle over the lip.
+    float coat = 0.085 + 0.105 * dense + (0.13 + 0.12 * press) * lens + 0.29 * zoom * (1.0 - edge);
     vec3 tint = mix(vec3(0.119, 0.151, 0.245), vec3(0.048, 0.067, 0.126), dense);
     tint = mix(tint, vec3(0.399, 0.498, 0.824), lens);
-    float excess = max(0.0, brightness - 0.27 + 0.065 * dense);
-    float relief = excess * (3.9 + 1.9 * dense);
-    float glare = excess / max(0.001, brightness) * (relief / (1.0 + relief));
-    float through = (1.0 - coat) * (1.0 - glare * (1.0 - 0.76 * smoothstep(0.1, 0.37, peak)));
-    // Only a floating sheet has to erase underlying labels with the pre-UI scene.
-    float refractWeight = overlay ? 1.0 : smoothstep(0.0, 0.78, edge);
-    float alpha = 1.0 - through * (1.0 - refractWeight);
-    vec3 light = coat * tint + through * refractWeight * ray;
-    light = mix(light, ray / max(0.001, max(ray.r, max(ray.g, ray.b))), pin);
-    alpha = mix(alpha, 1.0, pin);
+    // Include saturated blue and gold in the shoulder, not just white. Preserve the low end.
+    vec3 bed = ray + scatter;
+    float brightness = max(dot(bed, luma), 0.69 * max(bed.r, max(bed.g, bed.b)));
+    float excess = max(0.0, brightness - 0.176 + 0.027 * dense);
+    float relief = excess * 9.0;
+    float through = (1.0 - coat) * (1.0 - excess / max(0.001, brightness) * relief / (1.0 + relief));
+    // The unturned part remains optically transparent. A floating sheet explicitly erases
+    // previous labels with the pre-UI scene. Sum of centre and neighbour weights is one.
+    float weight = overlay ? 1.0 : max(frost, smoothstep(0.0, 0.78, edge));
+    float alpha = 1.0 - through * (1.0 - weight);
+    vec3 light = coat * tint + through * (weight * ray + scatter);
 
     if (edge > 0.0) {
         // Broken silver glints at opposed grazing angles. Only the nearby lip tracks the pointer.
@@ -85,7 +94,7 @@ void main() {
         float tail = max(0.0, dot(normal, vec2(0.72, 0.694))) * smoothstep(0.40, 0.98, u);
         vec2 delta = (vec2(source.x, 1.0 - source.y) / Scale.xy - Pointer) / 39.0;
         float proximity = Pointer.x < 0.0 ? 0.0 : max(0.0, 1.0 - dot(delta, delta));
-        float lit = 0.54 * key + 0.34 * tail + 0.53 * proximity * proximity + 0.24 * press;
+        float lit = 0.48 * key + 0.23 * tail + 0.42 * proximity * proximity + 0.22 * press;
         float rim = 1.0 - smoothstep(0.07, max(0.72, 1.42 * pixel), depth);
         float shine = rim * (0.070 + 0.075 * lens + lit) + edge * (0.009 + 0.12 * lit);
         shine = min(0.86, shine);

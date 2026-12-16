@@ -5,6 +5,7 @@ uniform vec4 Stage;
 uniform vec2 Tide;
 uniform int Theme;
 uniform float Epoch;
+uniform float ReadScrim;
 in vec2 screen;
 out vec4 fragColor;
 
@@ -340,6 +341,10 @@ vec3 eternity(vec2 aspect, float shortSide, float safe, float quiet) {
 }
 
 void main() {
+    if (ReadScrim > 0.) {
+        fragColor = vec4(.010, .017, .031, ReadScrim);
+        return;
+    }
     float shortSide = min(Stage.x, Stage.y);
     vec2 aspect = Stage.xy / shortSide;
     vec2 p = (screen - Stage.zw) * aspect;

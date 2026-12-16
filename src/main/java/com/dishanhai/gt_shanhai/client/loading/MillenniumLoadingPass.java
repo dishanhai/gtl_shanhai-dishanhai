@@ -43,7 +43,11 @@ final class MillenniumLoadingPass implements AutoCloseable {
 
     private static Program modelProgram(StarHarvesterPass.Source source, String name) throws IOException {
         String path = "shaders/core/" + name;
-        return new Program("loading-" + name, source.read(path + ".vsh"), source.read(path + ".fsh"),
+        // Loading links raw GLSL before Minecraft's shader preprocessor is available.
+        String fragment = source.read(path + ".fsh");
+        String include = "#moj_import <gt_shanhai:millennium_light.glsl>";
+        if (fragment.contains(include)) fragment = fragment.replace(include, source.read("shaders/include/millennium_light.glsl"));
+        return new Program("loading-" + name, source.read(path + ".vsh"), fragment,
                 "fragColor", "Position", "UV0", "Color");
     }
 

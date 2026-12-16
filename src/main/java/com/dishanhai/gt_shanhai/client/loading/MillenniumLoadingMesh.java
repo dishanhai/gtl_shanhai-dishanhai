@@ -51,7 +51,7 @@ final class MillenniumLoadingMesh implements AutoCloseable {
             sink.put(x, y, 0, x, y, 6, 6, 0, 255, 0);
         }
         station = data.size() / STRIDE;
-        for (var piece : MillenniumRing.STATION) MillenniumMesh.emitRing(sink, piece);
+        MillenniumMesh.emitStation(sink);
         rotor = data.size() / STRIDE;
         for (var piece : MillenniumRing.ROTOR) MillenniumMesh.emitRing(sink, piece);
         cabin = data.size() / STRIDE;

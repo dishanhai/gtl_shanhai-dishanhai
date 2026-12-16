@@ -10,6 +10,8 @@ uniform mat4 ShelterOrbit;
 uniform vec4 WorldSun;
 uniform vec2 Observation;
 uniform float StarRadius;
+uniform float BarrierRadius;
+uniform vec4 RainCycle;
 
 out vec2 uv;
 out vec3 local;
@@ -126,35 +128,24 @@ vec3 shelter() {
         edge = .5 + .5*incoming.y;
         return (ModelViewMat * vec4(ball + Position,1.)).xyz;
     }
-    vec3 c, tangent;
-    if (material == 21) {
-        float a = 2.*PI*UV0.x;
-        vec3 radius = vec3(cos(a),0.,sin(a));
-        c = vec3(0.,Position.y,0.) + Position.x * radius;
-        tangent = vec3(-radius.z,0.,radius.x);
-    } else {
-        float a = PI*(UV0.x-.5);
-        vec3 radial = vec3(cos(a),0.,-sin(a));
-        vec3 along = vec3(radial.z,0.,-radial.x);
-        // Only the nearby segment bends towards the shield. Differentiate the
-        // deflection too, so the strip stays camera-facing through the bend.
-        float pull = .26 * Position.y * exp(-180.*a*a);
-        float radius = Position.x + Position.y - pull;
-        c = side * (mat3(ShelterOrbit) * (radius*radial));
-        tangent = side * (mat3(ShelterOrbit) * (radius*along + 360.*a*pull*radial));
-    }
+    float a = PI*(UV0.x-.5);
+    vec3 radial = vec3(cos(a),0.,-sin(a));
+    vec3 direction = vec3(radial.z,0.,-radial.x);
+    // Differentiate the deflection so each guide faces the camera through the bend.
+    float pull = .26 * Position.y * exp(-180.*a*a);
+    float radius = Position.x + Position.y - pull;
+    vec3 c = side * (mat3(ShelterOrbit) * (radius*radial));
+    vec3 tangent = side * (mat3(ShelterOrbit) * (radius*direction + 360.*a*pull*radial));
     local = c;
     vec3 centre = (ModelViewMat*vec4(c,1.)).xyz;
     vec3 normal = cross(mat3(ModelViewMat)*tangent,centre);
     float along = length(normal)/max(.001,length(centre)*length(tangent));
     normal *= inversesqrt(max(dot(normal,normal),1e-8));
     edge = smoothstep(.015,.26,along) * smoothstep(1.,6.,length(centre));
-    if (material != 21) {
-        vec3 toBall = (ModelViewMat*vec4(ball,1.)).xyz - centre;
-        vec3 ray = -centre/max(.001,length(centre));
-        float alongRay = clamp(dot(toBall,ray),0.,length(centre));
-        edge *= .5 + .5*smoothstep(1.25,1.5,length(toBall-ray*alongRay));
-    }
+    vec3 toBall = (ModelViewMat*vec4(ball,1.)).xyz - centre;
+    vec3 ray = -centre/max(.001,length(centre));
+    float alongRay = clamp(dot(toBall,ray),0.,length(centre));
+    edge *= .5 + .5*smoothstep(1.25,1.5,length(toBall-ray*alongRay));
     return centre + normal*UV0.y*Position.z;
 }
 
@@ -164,6 +155,36 @@ void main() {
     seed = Color.b;
     edge = Color.a;
     uv = UV0;
+    if (layer == 10 || layer == 11) {
+        if (BarrierRadius <= 0. || (material == 22 && RainCycle.w <= .001)) {
+            gl_Position = vec4(2.,2.,2.,1.);
+            return;
+        }
+        local = Position;
+        if (material == 21) {
+            // A single transparent boundary, with the nearer face on either side.
+            if (length(ModelViewMat[3].xyz) < BarrierRadius) local = -local;
+        } else if (material == 27) {
+            int axis = int(seed*255.+.5);
+            vec3 p = axis % 2 == 0 ? Position : Position*vec3(-1.,1.,-1.);
+            local = mat3(Cage)*(axis < 2 ? p.zxy : axis < 4 ? p.yzx : p);
+        } else if (layer == 11) {
+            local = mat3(Cage)*Position;
+        }
+        view = (ModelViewMat*vec4(local,1.)).xyz;
+        if (material == 22) {
+            // Anchor remains at the rain contact for the occlusion test. The plume
+            // rises in world Y and is swept sideways as it cools.
+            float age = fract(seed+RainCycle.z*1.25);
+            float size = .72 + .66*edge;
+            vec3 drift = vec3(.25+.32*sin(seed*97.),2.45*size,.26*cos(seed*82.));
+            view += mat3(ModelViewMat)*(age*drift+normalize(local)*(.07+.42*age));
+            view.xy += uv*size*vec2(.54+.64*age,.50+1.13*age);
+            edge = age;
+        }
+        gl_Position = ProjMat*vec4(view,1.);
+        return;
+    }
     if (layer == 9) {
         if (dot(WorldSun.xyz,WorldSun.xyz) <= .5 && Observation.x <= .5) {
             gl_Position = vec4(2.,2.,2.,1.);

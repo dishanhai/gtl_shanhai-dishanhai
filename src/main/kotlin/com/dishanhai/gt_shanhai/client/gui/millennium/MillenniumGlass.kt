@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.client.gui.millennium
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod
 import com.dishanhai.gt_shanhai.client.renderer.RenderTargetBindings
+import com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass.Material
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
@@ -24,7 +25,6 @@ import java.io.IOException
 
 /** Sample only this presentation's colour target. Never capture the GUI or own a second camera. */
 internal object MillenniumGlass {
-    private val surfaces = StellarSceneGlass()
     private var shader: ShaderInstance? = null
     private var source: RenderTarget? = null
     private val viewport = IntArray(4)
@@ -69,6 +69,7 @@ internal object MillenniumGlass {
     val reduceMotion get() = still || systemStill
     val reduceTransparency get() = opaque || systemOpaque
     val effectiveQuality get() = quality
+    val optical get() = quality > 0 && !reduceTransparency && source != null && shader != null
 
     fun locked(row: Int) = row == 1 && systemOpaque || row == 2 && systemStill
 
@@ -94,7 +95,7 @@ internal object MillenniumGlass {
     }
 
     private fun optical(g: GuiGraphics, box: WorkbenchArea, scene: RenderTarget, pass: ShaderInstance,
-                        layer: Int, press: Float, opacity: Float): Boolean {
+                        layer: Int, radius: Float, press: Float, opacity: Float): Boolean {
         val texture = scene.colorTextureId
         if (texture <= 0 || scene.frameBufferId < 0 || scene.width <= 0 || scene.height <= 0) return false
         g.flush()
@@ -132,7 +133,7 @@ internal object MillenniumGlass {
                 pass.safeGetUniform("Viewport").set(viewport[0].toFloat(), viewport[1].toFloat(),
                     viewport[2].toFloat(), viewport[3].toFloat())
                 pass.safeGetUniform("Scale").set(1f / g.guiWidth(), 1f / g.guiHeight(), .5f / scene.width, .5f / scene.height)
-                pass.safeGetUniform("Panel").set(box.width.toFloat(), box.height.toFloat(), if (layer == 0) 6f else 5f, layer.toFloat())
+                pass.safeGetUniform("Panel").set(box.width.toFloat(), box.height.toFloat(), radius, layer.toFloat())
                 pass.safeGetUniform("Optics").set(quality.toFloat(), 1f, press, 1f - opacity)
                 pass.safeGetUniform("Pointer").set(cursorX, cursorY)
                 val matrix = g.pose().last().pose()
@@ -162,21 +163,18 @@ internal object MillenniumGlass {
     fun draw(g: GuiGraphics, box: WorkbenchArea, layer: Int, pressure: Float, opacity: Float = 1f) {
         if (box.width <= 0 || box.height <= 0 || opacity <= 0f) return
         val alpha = opacity.coerceAtMost(1f)
+        // Use the same outline as Star Harvester without making a second capture or blit.
+        val face = if (layer == 0) Material.FROSTED else Material.DENSE
+        val radius = StellarSceneGlass.geometry(box.x, box.y, box.width, box.height, face).radius()
         val press = if (quality == 0 || reduceMotion) 0f else pressure.coerceIn(0f, 1f)
         val scene = source
         val pass = shader
-        // Layer 3 must clear previously drawn text even at the lowest scene quality.
-        if ((quality > 0 || layer == 3) && !reduceTransparency && scene != null && pass != null) {
+        if (quality > 0 && !reduceTransparency && scene != null && pass != null) {
             try {
-                if (optical(g, box, scene, pass, layer, press, alpha)) return
+                if (optical(g, box, scene, pass, layer, radius, press, alpha)) return
             } catch (error: RuntimeException) {
                 fallback(error)
             }
-        }
-        if (layer == 3) {
-            // No usable scene: don't let two sets of labels bleed through one another.
-            box.plate(g, ((255 * alpha).toInt() shl 24) or 0x0b1422, M_LINE)
-            return
         }
         if (layer == 2) {
             // A selected row is a local accent, not a second layer of dark panel chrome.
@@ -186,14 +184,10 @@ internal object MillenniumGlass {
                 (((rim ushr 24) * alpha).toInt() shl 24) or (rim and 0xffffff))
             return
         }
-        val material = when {
-            reduceTransparency -> Material.DEEP_SPACE_GLASS
-            layer == 1 -> Material.DENSE
-            else -> Material.FROSTED
-        }
-        val shape = StellarSceneGlass.geometry(box.x, box.y, box.width, box.height, material)
-        // Direct fallback uses FROSTED (.60) / DENSE (.77) with the same thin film as the shader.
-        val strength = if (reduceTransparency) 1f else if (layer == 1) .25f else .092f
-        surfaces.panel(g, shape, material, 0f, alpha * strength)
+        // Low, reduced transparency and a missing scene all mean the same thing: solid ink bed
+        // with no scene reads, including floating sheets. Only an explicit transition may fade it.
+        val opacityByte = (255 * alpha).toInt() shl 24
+        RoundedCorners.draw(g, box.x.toFloat(), box.y.toFloat(), box.width.toFloat(), box.height.toFloat(),
+            radius, 1f, opacityByte or (M_LINE and 0xffffff), opacityByte or 0x0b1422)
     }
 }

@@ -38,6 +38,7 @@ public final class MillenniumRenderer {
     private static final RenderType SURFACE = RenderType.entitySolid(InventoryMenu.BLOCK_ATLAS);
     private static ShaderInstance shader;
     private static VertexBuffer shells, halo, quietHalo, worldHalo;
+    private static final MillenniumRain RAIN = new MillenniumRain();
     private static final VertexBuffer[] simpleLayers = new VertexBuffer[TRANSFORMS.size() + 1];
 
     private MillenniumRenderer() {}
@@ -70,7 +71,12 @@ public final class MillenniumRenderer {
         }
     }
 
+    static void resetRain() {
+        RAIN.reset();
+    }
+
     static void release() {
+        MillenniumLight.release();
         MillenniumBloom.release();
         MillenniumInterference.release();
         MillenniumRingRenderer.release();
@@ -107,6 +113,7 @@ public final class MillenniumRenderer {
             // A resource pack may still supply the previous shader. Never draw untransformed collectors.
             if (shader.getUniform("Swarm") != null) MillenniumSwarm.emit(sink);
             if (hasEscorts()) MillenniumSwarm.emitEscorts(sink);
+            if (hasBarrier()) MillenniumStabilizers.emit(sink);
         });
     }
 
@@ -120,6 +127,10 @@ public final class MillenniumRenderer {
         return shader.getUniform("ShelterOrbit") != null && shader.getUniform("ShelterPulse") != null;
     }
 
+    private static boolean hasBarrier() {
+        return shader.getUniform("BarrierRadius") != null && shader.getUniform("RainCycle") != null;
+    }
+
     private static VertexBuffer haloBuffer(boolean withFlux, boolean shelter) {
         var buffer = withFlux ? worldHalo : shelter ? quietHalo : halo;
         if (buffer != null) return buffer;
@@ -131,6 +142,7 @@ public final class MillenniumRenderer {
             if (withFlux) MillenniumFlux.emit(sink(out, true));
             if (withFlux && hasEscorts()) MillenniumFlux.emitHarvest(sink(out, true));
             if (shelter) MillenniumShelter.emit(sink(out, true));
+            if (shelter && hasBarrier()) MillenniumShelter.emitBarrier(sink(out, true));
         });
         if (withFlux) worldHalo = buffer;
         else if (shelter) quietHalo = buffer;
@@ -141,7 +153,7 @@ public final class MillenniumRenderer {
     /** The terminal owns this colour/depth target and has already drawn its sky, never the GUI. */
     static void drawObservation(StarLifterRenderer.WorldView view, MillenniumWorld.Installation site,
                                 RenderTarget preview, double tick, boolean reduced, boolean detail, boolean working,
-                                int pickedLayer, Vector3f contact, float wave, float glint,
+                                int opticalTarget, Vector3f contact, float wave, float glint,
                                 float[] weight, float[] phase) {
         var offset = site.center().subtract(view.eye());
         var heading = new Matrix4f().rotationY((float) Math.toRadians(site.heading()));
@@ -150,12 +162,12 @@ public final class MillenniumRenderer {
         try {
             pose.translate(offset.x, offset.y, offset.z);
             if (shader != null) {
-                shader.safeGetUniform("Observation").set(working ? 2f : 1f, pickedLayer + 1f);
+                shader.safeGetUniform("Observation").set(working ? 2f : 1f, (float) opticalTarget);
                 shader.safeGetUniform("Contact").set(contact.x, contact.y, contact.z, wave);
                 shader.safeGetUniform("Glint").set(glint);
                 route(shader, weight, phase);
             }
-            drawModel(view, heading, tick, reduced, new Vector4f(), detail, offset.length(),
+            drawModel(view, heading, tick, reduced, MillenniumLight.fixed(new Vector4f(0, 0, 0, 1)), detail, offset.length(),
                     SurfacePass.SOLID, 0, preview, weight, phase);
         } finally {
             if (shader != null) {
@@ -191,32 +203,26 @@ public final class MillenniumRenderer {
     }
 
     static void draw(StarLifterRenderer.WorldView view, List<MillenniumWorld.Installation> sites) {
-        if (sites.isEmpty()) return;
         var level = Minecraft.getInstance().level;
         if (level == null) return;
+        RAIN.update(level, sites, view.eye());
+        if (sites.isEmpty()) return;
         float partial = (float) (view.gameTick() - Math.floor(view.gameTick()));
-        float angle = level.getSunAngle(partial);
-        float elevation = (float) Math.cos(angle);
-        float direct = level.dimensionType().hasSkyLight() ? Math.clamp(4f * elevation, 0f, 1f)
-                * (1f - .78f * level.getRainLevel(partial)) * (1f - .5f * level.getThunderLevel(partial)) : 0f;
-        // Both shader programs work in eye coordinates. Keep sunlight independent of camera and rotor.
-        var sun = new Vector3f(-(float) Math.sin(angle), elevation, 0);
-        view.pose().last().pose().transformDirection(sun).normalize();
-        draw(view, sites, new Vector4f(sun, direct));
+        draw(view, sites, MillenniumLight.world(level, view.pose().last().pose(), partial));
     }
 
     private static void draw(StarLifterRenderer.WorldView view, List<MillenniumWorld.Installation> sites,
-                             Vector4f worldSun) {
+                             MillenniumLight lighting) {
         // Only start the private colour target after culling. All visible installations share it.
         var target = Minecraft.getInstance().getMainRenderTarget();
-        boolean eligible = shader != null && worldSun.lengthSquared() > .5f
+        boolean eligible = shader != null && lighting.extended()
                 && !UiPreferences.configured().highContrast();
         boolean bloom = false;
         try {
             for (var site : sites) {
                 var offset = site.center().subtract(view.eye());
                 if (offset.lengthSqr() > 512 * 512) continue;
-                boolean world = worldSun.lengthSquared() > .5f;
+                boolean world = lighting.extended();
                 // Only the world pass has extended wings. Do not expand the contact query or the terminal.
                 var bounds = site.bounds();
                 if (world) {
@@ -242,7 +248,9 @@ public final class MillenniumRenderer {
                     boolean detail = world && MillenniumFixtures.detailed(offset.x, offset.y, offset.z);
                     var pass = compositeFog ? (bloom ? SurfacePass.RADIANCE : SurfacePass.FOG)
                             : (bloom ? SurfacePass.BLOOM : SurfacePass.SOLID);
-                    drawModel(view, transform, tick, reduced, worldSun, detail, distance, pass, 0);
+                    double time = ShanhaiClientClock.frozen() ? Minecraft.getInstance().level.getGameTime() : view.gameTick();
+                    var siteLight = lighting.withRain(RAIN.cycle(site, time, reduced));
+                    drawModel(view, transform, tick, reduced, siteLight, detail, distance, pass, 0, null, null, null);
                     if (world) MillenniumMiniatureRenderer.drawDisplays(view, transform, tick, reduced, pass);
                 } finally {
                     pose.popPose();
@@ -263,17 +271,17 @@ public final class MillenniumRenderer {
     // Model-only entry point. A miniature never traverses installations or renders another display.
     static void drawModel(StarLifterRenderer.WorldView view, Matrix4f transform, double tick, boolean reduced,
                           Vector4f worldSun, boolean detail, double distance, SurfacePass pass, int texture) {
-        drawModel(view, transform, tick, reduced, worldSun, detail, distance, pass, texture, null, null, null);
+        drawModel(view, transform, tick, reduced, MillenniumLight.fixed(worldSun), detail, distance, pass, texture, null, null, null);
     }
 
     private static void drawModel(StarLifterRenderer.WorldView view, Matrix4f transform, double tick, boolean reduced,
-                                  Vector4f worldSun, boolean detail, double distance, SurfacePass pass, int texture,
+                                  MillenniumLight lighting, boolean detail, double distance, SurfacePass pass, int texture,
                                   RenderTarget preview, float[] weight, float[] phase) {
         if (pass == SurfacePass.FOG) {
-            MillenniumRingRenderer.draw(view, transform, tick, reduced, SurfacePass.DEPTH, worldSun, detail);
+            MillenniumRingRenderer.draw(view, transform, tick, reduced, SurfacePass.DEPTH, lighting, detail);
         }
         if (shader == null) {
-            MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, worldSun, detail);
+            MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, lighting, detail);
             drawSimple(view, transform, tick);
             return;
         }
@@ -285,7 +293,7 @@ public final class MillenniumRenderer {
         }
         shader.safeGetUniform("Cage").set(rotation.set(transform).rotate(MillenniumGeometry.cageOrientation(tick)));
         double orbitalTick = reduced ? 0. : tick;
-        boolean world = worldSun.lengthSquared() > .5f;
+        boolean world = lighting.extended();
         boolean extended = world || preview != null;
         boolean shelter = extended && hasShelter();
         shader.safeGetUniform("Swarm").set(MillenniumSwarm.orbit(rotation.set(transform), orbitalTick));
@@ -298,9 +306,10 @@ public final class MillenniumRenderer {
             shader.safeGetUniform("ShelterPulse").set(reduced ? 0f : 1f);
         }
         shader.safeGetUniform("Phase").set(reduced ? 0f : (float) (Math.TAU * (tick % 2400) / 2400));
-        shader.safeGetUniform("WorldSun").set(worldSun.x, worldSun.y, worldSun.z, worldSun.w);
+        lighting.bindShells(shader);
         shader.safeGetUniform("StationAxis").set(transform.m00(), transform.m02());
         shader.safeGetUniform("StarRadius").set(MillenniumGeometry.CORE_RADIUS);
+        shader.safeGetUniform("BarrierRadius").set(world && texture == 0 && preview == null ? MillenniumGeometry.CAGE_RADIUS : 0f);
         shader.safeGetUniform("Fade").set(view.fogStart(), view.fogEnd(), (float) view.fogShape(),
                 pass.solid() ? 0f : 1f);
         shader.safeGetUniform("Mist").set(view.fogColor());
@@ -309,7 +318,7 @@ public final class MillenniumRenderer {
         // With no private colour target, all batches must agree on the nearest surface
         // before any of them fades into the shader pack's sky.
         if (pass == SurfacePass.FOG) drawSite(view, null, SurfacePass.DEPTH, texture);
-        MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, worldSun, detail, preview != null, weight, phase);
+        MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, lighting, detail, preview != null, weight, phase);
         drawSite(view, light, pass, texture);
         if (shelter && light != null && !reduced && !UiPreferences.configured().highContrast()) {
             var lensTarget = preview == null ? Minecraft.getInstance().getMainRenderTarget() : preview;

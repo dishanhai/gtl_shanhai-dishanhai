@@ -1,11 +1,11 @@
 #version 150
 
 uniform sampler2D Sampler0;
-// xyz is the unit sun direction in eye space. A zero vector selects the original private passes.
-uniform vec4 WorldSun;
+#moj_import <gt_shanhai:millennium_light.glsl>
 // Eye-space opening axis of the outer half-shell and its radius, independent of the rotor.
 uniform vec4 RingShade;
-bool inWorld() { return dot(WorldSun.xyz, WorldSun.xyz) > .5; }
+uniform vec3 RingEast;
+uniform vec4 RainRing;
 uniform vec4 Frame, Fade, Mist;
 uniform float Sweep;
 uniform float FixturePulse;
@@ -35,14 +35,65 @@ float railPower(float a) {
 
 // The ring lies outside the sphere. Either intersection may land on its plated (-Y) half.
 // Filter both the limb and the opening; a rough reflection has a wider footprint than sunlight.
-float shellCoverage(vec3 p, vec3 ray, float blur) {
-    if (RingShade.w <= 0.) return 0.;
+vec4 shellImage(vec3 p, vec3 ray, float blur, float lod) {
     float along = -dot(p,ray);
+    if (along <= 0. || RingShade.w <= 0.) return vec4(0.);
     vec3 closest = p + ray*along;
     float chord2 = RingShade.w*RingShade.w - dot(closest,closest);
-    float low = dot(closest,RingShade.xyz) - sqrt(max(chord2,0.))*abs(dot(ray,RingShade.xyz));
     float margin = 2.*RingShade.w*blur;
-    return smoothstep(0.,blur,along) * smoothstep(-margin,margin,chord2) * (1.-smoothstep(-blur,blur,low));
+    if (chord2 < -margin) return vec4(0.);
+    mat3 toShell = transpose(mat3(RingEast, RingShade.xyz, cross(RingEast,RingShade.xyz)));
+    vec3 chord = ray*sqrt(max(chord2,0.));
+    vec4 hit = panelMask(toShell*normalize(closest-chord),lod);
+    if (hit.r < .995) hit += (1.-hit.r)*panelMask(toShell*normalize(closest+chord),lod);
+    return hit * smoothstep(-margin,margin,chord2);
+}
+
+// One narrow band of polished violet alloy. Silver facets pick up the sky.
+// UV.x counts chords in a bay; the periodic fittings do not move or emit light.
+vec3 latitude(float key, vec3 sheen, float grazing) {
+    float x = min(uv.x, 8.-uv.x);
+    float y = abs(uv.y-.5);
+    float seam = abs(fract(uv.x*.5+.5)-.5);
+    float joint = stripe(x,.068);
+    vec3 silver = vec3(.80,.805,.935)*key + 1.22*sheen;
+    vec3 gold = vec3(1.,.76,.47)*key + sheen*vec3(1.2,.94,.67);
+    vec3 shell = vec3(.295,.255,.408)*key + .92*sheen;
+    vec3 dark = vec3(.125,.112,.214)*key + .39*sheen;
+    if (face == 20) {
+        vec3 edgeMetal = mix(silver*.74,silver,uv.y);
+        return mix(edgeMetal,gold,joint);
+    }
+    bool deck = face == 19;
+    float trim = deck ? .402 : .354;
+    float line = stripe(y-trim,deck ? .011 : .024);
+    float lip = stripe(y-.47,.031);
+    float cut = max(.0,.21-x)*.60;
+    float shoulder = stripe(y+cut,trim-.036);
+    float shoulderLight = smoothstep(.12,.34,y);
+    vec3 plum = mix(vec3(.435,.31,.65)*key + 1.17*sheen,shell,shoulderLight);
+    // A shallow milled channel catches light on one wall and shades the other.
+    float channel = deck ? .234 : .181;
+    plum = mix(plum,dark,.60*stripe(y-channel,.017));
+    plum += silver*(.21*stripe(y-channel-.022,.006) + .10*stripe(y-.17,.013));
+    plum *= .94 + .06*smoothstep(.22,.45,uv.y);
+    vec3 body = mix(dark,plum,shoulder);
+    body = mix(body,silver,.57*line+.24*lip);
+    body = mix(body,dark,.72*stripe(seam,.004));
+    // Milled breaks and paired champagne contacts sit flush with the band.
+    float seat = stripe(x,.16-.15*y);
+    body = mix(body,dark,seat);
+    body = mix(body,silver,.75*stripe(x+.15*y-.14,.009));
+    body = mix(body,gold,joint*stripe(y,.44));
+    body = mix(body,shell,stripe(x,.045)*stripe(y,.43));
+    float notch = stripe(x-.24,.047)*stripe(y-.308,.030);
+    float stud = stripe(x,.027)*stripe(y,.125);
+    float mark = stripe(abs(x-4.)-.082,.043)*stripe(y,.056);
+    float keyway = stripe(x+.21*y-.52,.22)*stripe(y,.094);
+    body = mix(body,dark,.75*keyway);
+    body = mix(body,silver,.65*keyway*stripe(y,.023));
+    body = mix(body,gold, max(notch,max(stud,mark)));
+    return body + .13*grazing*grazing*silver;
 }
 
 // Fixtures share the shell shadow and reflected sky with the running surface. Here "face" is
@@ -79,19 +130,36 @@ vec3 fixtureSurface(vec3 metal, float key, vec3 sheen, float grazing) {
     }
     if (face == 0) {
         vec3 armor = steel + (.08+.18*key)*bead*vec3(.66,.74,1.);
-        if (part == 8) {
-            // Narrow hot inlays on the rails stay readable when the fins are edge-on.
-            float slot = stripe(rim.y-.23,.049)*smoothstep(.04,.13,rim.x);
-            return armor + vec3(1.22,.34,.075)*(.22+.78*edge)*slot;
+        if (part == 7 || part == 8) {
+            float recess = stripe(uv.x-.5,.23) * smoothstep(.09,.17,rim.y);
+            float rivet = stripe(rim.x-.145,.032)*stripe(rim.y-.13,.035);
+            armor = mix(armor,steel*.38,recess) + vec3(.58,.44,.32)*key*rivet;
+            if (part == 7) return armor + vec3(.30,.24,.56)*key*stripe(uv.x-.5,.063)*recess;
+            float slot = stripe(rim.x-.235,.039)*smoothstep(.07,.16,rim.y);
+            return armor + vec3(.99,.29,.064)*(.22+.78*edge)*slot;
         }
         if (part == 5) armor += vec3(.14,.12,.27)*stripe(min(rim.x,rim.y)-.14,.036);
         return armor;
     }
     if (face == 1) return vec3(.53,.63,.78)*key + 1.52*sheen + .10*bead + .15*grazing;
     if (face == 2) return steel*.34 + vec3(.012,.015,.027);
-    if (face == 3) return vec3(.45,.28,1.)*(.84+.56*pulse) + .25*sheen + vec3(.18,.13,.21)*bead;
+    if (face == 3) {
+        if (part == 7) {
+            vec2 p = abs(uv-.5);
+            float nut = max(max(p.x,p.y),.707107*(p.x+p.y));
+            float collar = stripe(nut-.32,.042);
+            float slot = stripe(uv.y-.5,.063)*stripe(uv.x-.5,.18);
+            return mix(vec3(.35,.25,.68)*key + .64*sheen, steel*.45, slot)
+                 + collar*key*vec3(.31,.28,.40);
+        }
+        return vec3(.45,.28,1.)*(.84+.56*pulse) + .25*sheen + vec3(.18,.13,.21)*bead;
+    }
     if (face == 4) return vec3(.76,.55,1.)*(1.06+.97*pulse) + .25*bead + .36*sheen;
-    if (face == 5) return vec3(.63,.30,.14)*(key+.23*bead) + sheen*vec3(1.4,.82,.49);
+    if (face == 5) {
+        vec3 copper = vec3(.63,.30,.14)*(key+.23*bead) + sheen*vec3(1.4,.82,.49);
+        if (part == 8) copper = mix(copper, steel*.75, stripe(rim.x-.19,.022)*smoothstep(.04,.14,rim.y));
+        return copper;
+    }
     if (face == 6) {
         // Filter the long narrow cooling channels as they shrink below a pixel.
         float pitch = 10.*uv.x;
@@ -99,11 +167,16 @@ vec3 fixtureSurface(vec3 metal, float key, vec3 sheen, float grazing) {
         float rib = stripe(abs(uv.y-.5)-.33, .014);
         float seam = stripe(uv.x-.5,.044);
         vec3 graphite = steel*.46 + vec3(.037,.021,.034);
-        vec3 hot = mix(vec3(.33,.044,.019),vec3(2.03,.71,.115),edge);
-        vec3 fin = graphite + hot * (.10 + .88*slats*slats) + .26*sheen;
+        vec3 hot = mix(vec3(.33,.044,.019),vec3(1.4,.51,.095),edge);
+        float grille = stripe(abs(uv.y-.5)-.23,.008);
+        vec3 fin = graphite + hot * (.08 + .81*slats*slats) * (1.-.66*grille) + .26*sheen;
         return mix(fin, steel+.12*hot, max(seam,max(rib,bead)));
     }
-    if (face == 7) return mix(vec3(.89,.12,.022),vec3(1.95,.79,.19),edge);
+    if (face == 7) {
+        float core = stripe(uv.y-.5,.26)*smoothstep(.02,.10,rim.x);
+        vec3 heat = mix(vec3(.51,.092,.028),vec3(1.08,.42,.092),edge);
+        return mix(.35*steel + .40*heat, heat, core) + .18*sheen;
+    }
     if (face == 8) return vec3(.52,.87,1.24) + .32*sheen;
     if (face == 9) return vec3(.018,.069,.14)*(.60+key) + 1.6*sheen + vec3(.09,.37,.55)*grazing;
     if (face == 10) return vec3(1.2,.65,.22);
@@ -119,7 +192,10 @@ vec3 fixtureSurface(vec3 metal, float key, vec3 sheen, float grazing) {
         rail = mix(rail,.17,blur);
         vec3 jacket = vec3(.095,.13,.39) + sheen*1.38 + vec3(.08,.29,.43)*grazing;
         vec3 light = mix(vec3(.18,.53,1.23),vec3(.48,1.53,1.92),crest);
-        return mix(jacket + light*(.28 + .59*fibre + .59*crest), steel, rail);
+        // Refraction through the jacket, then incidence on the 45-degree return facet.
+        float sine = sqrt(max(0.,1.-(1.-grazing)*(1.-grazing)))/1.49;
+        float trapped = inWorld() ? guideReflection(.707107*(sqrt(1.-sine*sine)-sine)) : 0.;
+        return mix(jacket + light*(.28 + .59*fibre + .59*crest + .35*trapped*fibre), steel, rail);
     }
     if (face == 14 || face == 15) {
         // U runs up the lens. A bright band sits below the ribbed outer cover.
@@ -142,8 +218,8 @@ vec3 fixtureSurface(vec3 metal, float key, vec3 sheen, float grazing) {
     return vec3(.21,1.23,1.39)*(.67+.59*pulse);
 }
 
-vec3 plate() {
-    vec3 n = normalize(cross(dFdx(eye), dFdy(eye)));
+vec3 plate(vec3 n, out vec3 waterImage) {
+    waterImage = vec3(0.);
     vec3 v = normalize(-eye);
     vec3 l = normalize(vec3(-.42, .75, .56));
     float key = .65 + .34 * max(0., dot(n,l));
@@ -164,23 +240,31 @@ vec3 plate() {
         if (part == 2 && face < 2) contact *= .5+.5*smoothstep(.08,.43,min(uv.y,1.-uv.y));
 
         float day = WorldSun.w;
-        float shade = shellCoverage(radial,WorldSun.xyz,2.6);
-        float sun = max(dot(n,WorldSun.xyz),0.) * day * (1.-.91*shade);
-        key = .40 + .27*day*(1.-.43*shade) + .49*sun;
+        vec3 source = skyDirection();
+        float incidence = dot(n,source);
+        float shade = skyPower() > 0. ? shellImage(radial,source,2.6,2.7).r : 0.;
+        float sun = max(incidence,0.) * skyPower() * (1.-.96*shade);
+        key = .36 + .26*day*(1.-.43*shade) + .54*sun + .07*SkyAxis.w;
         float rough = part == 1 || part == 3 ? .23 : (part == 2 || face >= 2 ? .69 : .42);
         if (part >= 5) rough = face == 1 || face == 9 || face == 11 ? .18 : .50;
         vec3 ray = reflect(-v,n);
-        float up = dot(ray,ModelViewMat[1].xyz);
-        float line = 1.-smoothstep(.012,.11+.28*rough,abs(up));
-        float facingShell = shellCoverage(radial,ray,3.+14.*rough);
-        vec3 sky = mix(vec3(.035,.056,.13),vec3(.32,.48,.82),smoothstep(-.23,.37,up));
-        sky += vec3(.49,.59,.76)*line;
-        vec3 environment = mix(sky*(.19+.81*day),vec3(.068,.056,.15)*(.7+.3*day),facingShell);
+        vec3 up = ModelViewMat[1].xyz;
+        vec4 hit = shellImage(radial,ray,1.+5.*rough,.35+3.*rough);
+        vec3 environment = reflectedSky(ray,up,rough)*(1.-hit.r) + reflectedPanels(hit,0.,skyPower());
+        waterImage = environment;
+        // The rotating housing eclipses the central emitter as seen from the belt.
+        vec3 toCore = -normalize(radial);
+        float corona = pow(max(0.,dot(ray,toCore)),105.);
+        float stellar = 1.-shellImage(radial,toCore,4.,3.4).r;
+        environment += vec3(1.12,.38,1.66)*corona*(1.-hit.r);
+        environment += vec3(.32,.11,.48)*stellar*max(0.,dot(n,toCore));
         float fresnel = pow(max(0.,grazing),5.);
-        reflection = pow(max(0.,dot(ray,WorldSun.xyz)),mix(184.,19.,rough))*sun;
-        sheen = environment * (.17+.69*fresnel)*(1.-.62*rough)
-              + vec3(1.,.91,.76) * reflection*(.75-.63*rough);
+        vec3 specular = celestial(ray,up,incidence,1.-shade,rough);
+        reflection = specular.g;
+        sheen = environment * (.31+.68*fresnel)*(1.-.62*rough)
+              + specular*(.97-.66*rough) + .12*skyTint(up)*sun;
     }
+    if (part == 12 && face >= 19) return latitude(key, sheen, grazing);
     vec2 span = Frame.zw - Frame.xy;
     vec3 metal = textureGrad(Sampler0, Frame.xy + span * clamp(uv,.032,.968),
                               dFdx(uv) * span, dFdy(uv) * span).rgb;
@@ -319,7 +403,21 @@ void main() {
     vec3 relative = transpose(mat3(ModelViewMat)) * eye;
     float distanceToEye = Fade.z > .5 ? max(length(relative.xz), abs(relative.y)) : length(eye);
     float fog = Fade.y > Fade.x ? smoothstep(Fade.x, Fade.y, distanceToEye) * Mist.a : 0.;
-    vec3 color = plate();
+    vec3 n = normalize(cross(dFdx(eye),dFdy(eye)));
+    vec3 image;
+    vec3 color = plate(n,image);
+    vec2 wet = part == 12 ? RainRing.zw : RainRing.xy;
+    if (wet.y > 0. && (part < 5 || part == 12 || face < 7)) {
+        vec3 radial = eye - ModelViewMat[3].xyz;
+        vec3 up = ModelViewMat[1].xyz;
+        vec2 p = vec2(dot(radial,TrackAxis),dot(radial,cross(TrackAxis,up)));
+        // UVs on each rotor tile travel continuously through the 30-tick pitch wrap.
+        if (part < 3 && face < 2) p = uv * (part == 0 ? vec2(11.6,10.) : part == 1 ? vec2(12.5,2.25) : vec2(2.8,2.));
+        float exposure = 1.-shellImage(radial,up,.45,1.).r;
+        // The top latitude band shelters the matching band below it.
+        if (part == 12 && dot(radial,up) < 0.) exposure = 0.;
+        color = rainFinish(color,p,dot(n,up),1.-abs(dot(n,normalize(eye))),exposure,image,wet);
+    }
     if (part < 5 && !inWorld() && dot(PageLightA,vec4(1.)) + PageLightB.z > 0.) color = routeContact(color);
     if (Fade.w > .5) {
         if (fog >= 1.) discard;

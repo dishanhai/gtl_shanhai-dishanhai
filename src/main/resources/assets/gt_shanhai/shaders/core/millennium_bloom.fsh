@@ -22,7 +22,8 @@ vec3 bright(vec2 p, float here) {
     vec3 c = max(texelFetch(Radiance,texel,0).rgb,vec3(0.));
     float peak = max(c.r,max(c.g,c.b));
     float y = dot(c,vec3(.2126,.7152,.0722));
-    float strength = smoothstep(.60,1.13,.58*y+.42*peak);
+    // Saturated red windows and blue guides carry energy even at low photopic luminance.
+    float strength = smoothstep(.60,1.13,max(.58*y+.42*peak,.82*peak));
     if (strength == 0.) return vec3(0.);
     return min(c,vec3(2.8))*strength*keep(texelFetch(SceneDepth,texel,0).r,here);
 }
@@ -75,7 +76,7 @@ void main() {
             float f = (float(i)+.5)/16.;
             float a = float(i)*2.39996323;
             vec2 v = vec2(cos(a),sin(a));
-            glow += bright(uv+px*v*(1.35+11.2*f*f),here)*(.078-.047*f);
+            glow += bright(uv+px*v*(1.35+15.8*f*f),here)*(.078-.047*f);
         }
         fragColor = vec4(glow,1.-here);
         return;
@@ -86,7 +87,7 @@ void main() {
     bool exactHalf = all(equal(textureSize(Radiance,0),textureSize(Blur,0)*2));
     vec3 haze = exactHalf ? resolveEven(r,here) : tap(uv,here)*.36 +
                 (tap(uv+r,here)+tap(uv-r,here)+tap(uv+vec2(r.x,-r.y),here)+tap(uv+vec2(-r.x,r.y),here))*.16;
-    vec3 c = max(base.rgb,vec3(0.)) + haze*.286;
+    vec3 c = max(base.rgb,vec3(0.)) + haze*.36;
     // Soft shoulder retains the warm core of a saturated highlight without lifting the blacks.
     vec3 excess = max(c-.74,vec3(0.));
     fragColor = vec4(min(c,vec3(.74)) + .26*(1.-exp(-excess/.26)),base.a);

@@ -48,17 +48,60 @@ final class MillenniumRelays {
         m.box(VIOLET, front + .18, 0, 0, .12, .35, 5.3);
     }
 
+    // 从轴心向两端扫出同一条截面，避免方形抱箍与轴肩互穿。折叠不会改变活动件的 Z。
+    private record Step(double z, double radius, Paint paint, boolean fine) {}
+    private static final Step[] AXLE = {
+            new Step(4.14, .78, SILVER, false),
+            new Step(4.36, 1.23, ARMOR, false),
+            new Step(4.88, 1.23, INSET, true),
+            new Step(5.12, 1.23, VIOLET, true),
+            new Step(5.64, 1.23, INSET, false),
+            new Step(5.86, .78, ARMOR, false),
+            // 锁扣外缘为 11.41。到 11.58 之后才扩大轴径，两档均留出 0.17 格。
+            new Step(11.58, .78, SILVER, false),
+            new Step(11.80, 1.10, INSET, false),
+            new Step(12.63, 1.10, ARMOR, false),
+            new Step(12.85, .94, SILVER, false),
+            new Step(12.85, .70, INSET, true),
+            new Step(13.09, .60, COPPER, false),
+            new Step(13.09, .38, COPPER, true),
+            new Step(13.00, .29, INSET, true)
+    };
+
     private static void axle(Model m, int y, boolean detail) {
-        m.box(SILVER, 0, y, 0, 1.37, 1.42, 25.5);
+        int sides = detail ? 8 : 6;
         for (int s = -1; s <= 1; s += 2) {
-            m.beam(ARMOR, -2.55, y, s * 3.4, -.45, y, s * 9.35, 1.34, 1.26);
-            m.box(INSET, 0, y, s * 5., 2.35, 2.3, 1.57);
-            m.box(VIOLET, 0, y, s * 5., 2.44, 2.39, .42);
-            if (detail) {
-                m.box(ARMOR, 0, y, s * 12.1, 1.94, 1.96, 1.66);
-                m.box(COPPER, 0, y, s * 12.98, 1.38, 1.39, .31);
+            // 两头分别收进夹爪和转轴，避免露出斜梁的截面。
+            m.beam(ARMOR, -2.55, y * .81, s * 2.80, -.08, y, s * 9.35, .82, .82);
+            var a = profile(y, s, sides, 0, .78);
+            for (var step : AXLE) {
+                if (step.fine && !detail) continue;
+                var b = profile(y, s, sides, step.z, step.radius);
+                for (int i = 0; i < sides; i++) {
+                    int j = (i + 1) % sides;
+                    m.quad(step.paint, a[i], a[j], b[j], b[i]);
+                }
+                a = b;
+            }
+            // 端盖共用平面 UV，三角形内部不再各画一圈描边。
+            float diameter = 2 * a[0].distance(0, y, a[0].z);
+            for (int i = 1; i < sides - 1; i++) {
+                for (int j : new int[]{0, i, i + 1}) {
+                    m.vertex(detail ? VIOLET : INSET, a[j], .5f + a[j].x / diameter, .5f + (a[j].y - y) / diameter);
+                }
             }
         }
+    }
+
+    private static Vector3f[] profile(int y, int sign, int sides, double z, double radius) {
+        var points = new Vector3f[sides];
+        for (int i = 0; i < sides; i++) {
+            // 负端绕 X 轴翻转，两个端盖保持相同的向外绕序。
+            double a = ((sign > 0 ? i : sides - 1 - i) + .5) * Math.TAU / sides;
+            points[i] = new Vector3f((float) (radius * Math.cos(a)),
+                    (float) (y + radius * Math.sin(a)), z == 0 ? 0 : (float) (sign * z));
+        }
+        return points;
     }
 
     private static void pylon(Model m, int sign, boolean detail) {

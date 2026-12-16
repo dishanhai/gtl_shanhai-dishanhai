@@ -15,65 +15,85 @@ internal class MillenniumLayout @JvmOverloads constructor(width: Int, height: In
     val panel = WorkbenchArea(sceneX, sceneY, width - sceneX - sceneMargin,
         height - sceneY - if (compact) 42 else view.units(44))
     val content = panel
-    private val axis = content.x + content.width / 2
-    private val shortSide = minOf(content.width, content.height)
-    private val clearance = maxOf(11, (shortSide + 24) / 25 + 1)
 
-    private val margin = if (compact) 4 else view.margin()
-    private val gap = if (compact) 4 else view.units(8)
+    private val margin = if (width < 480 || height < 280) 5 else (width / 64).coerceIn(8, 18)
+    private val gap = if (width < 480 || height < 280) 5 else (width / 90).coerceIn(7, 12)
     private val span = width - 2 * margin
     private val safeRight = (notice?.x ?: width) - margin
     private val stripWidth = safeRight - margin
-    val stacked = stripWidth < 296
-    val padding = if (compact || stacked) 5 else view.units(10)
-    private val headerY = if (compact) 4 else view.units(8)
+    val stacked = stripWidth < 430
+    val padding = if (compact || stacked) 6 else view.units(9)
+    private val headerY = margin
     val bar = WorkbenchArea(margin, headerY, stripWidth.coerceAtLeast(144),
-        if (stacked) 36 else if (compact) 24 else view.units(34))
-    private val inner = bar.width - padding * 2
-    private val hWidth = when {
-        stacked -> 60
-        compact -> minOf(88, inner / 4)
-        else -> minOf(view.units(130), inner / 4)
+        if (stacked) 42 else (height / 11).coerceIn(30, 45))
+    private val labelRow = if (stacked) 13 else 16
+    private val headTool = if (stacked) 17 else (bar.height / 2 + 1).coerceIn(16, 24)
+    private val headToolGap = 3
+    val headerTools = List(4) { index ->
+        WorkbenchArea(bar.right - padding - (4 - index) * headTool - (3 - index) * headToolGap,
+            bar.y + (if (stacked) 4 else 5), headTool, headTool)
     }
-    val header = WorkbenchArea(bar.x + padding, bar.y, hWidth, if (stacked) 19 else bar.height)
-    private val locationWidth = if (!stacked && inner >= 540) minOf(view.units(170), inner / 4) else 0
-    val location = WorkbenchArea(bar.right - padding - locationWidth, bar.y, locationWidth, bar.height)
-    private val stateWidth = minOf(view.units(280), ((inner - locationWidth) / 2).coerceAtLeast(146))
-    val state = if (stacked) WorkbenchArea(header.x, header.bottom, inner, bar.bottom - header.bottom)
-        else WorkbenchArea(location.x - stateWidth, bar.y, stateWidth, bar.height)
-    val pageTitle = WorkbenchArea(header.right + 4, bar.y,
-        (if (stacked) state.right else state.x - 4) - header.right - 4, header.height)
+    val close = headerTools.last()
+    private val textLeft = bar.x + padding
+    private val textRight = headerTools.first().x - gap
+    private val rightWidth = if (stacked) textRight - textLeft else
+        minOf(textRight - textLeft, (bar.width * .42f).roundToInt()).coerceAtLeast(110)
+    private val stateX = if (stacked) textLeft else textRight - rightWidth
+    private val identityWidth = if (stacked) maxOf(1, textRight - textLeft) else stateX - textLeft - gap
+    val header = WorkbenchArea(textLeft, bar.y + 3, identityWidth, labelRow)
+    val state = WorkbenchArea(stateX, if (stacked) bar.y + 17 else bar.y + 3,
+        maxOf(1, textRight - stateX), labelRow)
+    val context = WorkbenchArea(if (stacked) textLeft else state.x,
+        state.bottom + 1, state.width, (bar.bottom - state.bottom - 2).coerceAtLeast(0))
+    val location = WorkbenchArea(header.x, header.bottom + 1, if (stacked) 0 else minOf(identityWidth * 3 / 5, 170),
+        (bar.bottom - header.bottom - 2).coerceAtLeast(0))
+    val pageTitle = WorkbenchArea(
+        if (stacked) header.x + minOf(103, header.width * 2 / 3) else location.right + gap,
+        if (stacked) header.y else location.y,
+        if (stacked) header.width - minOf(103, header.width * 2 / 3) else
+            (header.right - location.right - gap).coerceAtLeast(0),
+        if (stacked) labelRow else location.height)
 
-    // Five stable slots. The high-emphasis action always has one owner, even while awaiting a reply.
-    private val dockWidth = minOf(span, view.units(554))
-    private val dockHeight = if (compact) 26 else view.units(34)
+    // A single labeled task and five icon cells, fixed across pages. In particular a review
+    // never arms confirmation in the trailing cell that opened it.
+    private val dockHeight = if (width < 540) 25 else (height / 12).coerceIn(27, 32)
+    private val rim = 3
+    private val space = 3
+    private val toolSide = dockHeight - 2 * rim
+    private val primaryWidth = minOf((span * .17f).roundToInt().coerceIn(90, 136),
+        span - 2 * rim - 5 * (toolSide + space))
+    private val dockWidth = primaryWidth + 5 * (toolSide + space) + 2 * rim
     val dock = WorkbenchArea((width - dockWidth) / 2, height - margin - dockHeight, dockWidth, dockHeight)
-    private val rim = if (compact) 1 else view.units(4)
-    private val space = if (compact) 2 else view.units(5)
-    private val free = dock.width - rim * 2 - space * 4
-    private fun dockSlot(index: Int, from: Int, to: Int) = WorkbenchArea(
-        dock.x + rim + free * from / 100 + index * space, dock.y + rim,
-        free * to / 100 - free * from / 100, dock.height - rim * 2)
-    val sky = dockSlot(0, 0, 16)
-    val report = dockSlot(1, 16, 37)
-    val secondary = dockSlot(2, 37, 57)
-    val action = dockSlot(3, 57, 83)
-    val back = dockSlot(4, 83, 100)
+    private fun dockSlot(x: Int, w: Int) = WorkbenchArea(x, dock.y + rim, w, dock.height - rim * 2)
+    val action = dockSlot(dock.x + rim, primaryWidth)
+    private fun utility(i: Int) = dockSlot(action.right + space + i * (toolSide + space), toolSide)
+    val secondary = utility(0)
+    val dockObservation = utility(1)
+    val observationInspect = utility(2)
+    val dockSettings = utility(3)
+    val sky = utility(4)
 
-    val twoColumn = width < 560 || height < 340
-    private val columns = if (twoColumn) 2 else 1
-    private val rows = MillenniumOpsPage.entries.size / columns
-    private val inset = if (twoColumn) 2 else 4
-    private val groupGap = if (twoColumn) 4 else view.units(8)
-    private val railWidth = if (twoColumn) 50 else view.units(102)
     private val firstY = bar.bottom + gap
     private val toolH = if (compact) 22 else view.units(24)
     private val reserve = if (notice == null) 0 else toolH + 4 + rim
-    private val tabHeight = if (twoColumn) 22 else minOf(view.units(29),
-        (dock.y - reserve - firstY - gap - 2 * inset - groupGap - 2 * (rows - 1)) / rows)
+    private val railHeading = 15
+    private val railPages = MillenniumOpsPage.OBSERVATION.ordinal
+    private val tallRailRoom = dock.y - reserve - firstY - railHeading -
+        gap - 8 - (railPages - 1) * 2 - view.units(8)
+    val twoColumn = width < 540 || tallRailRoom < railPages * 18
+    private val columns = if (twoColumn) 2 else 1
+    private val rows = (railPages + columns - 1) / columns
+    private val inset = if (twoColumn) 2 else 4
+    private val groupGap = if (twoColumn) 4 else view.units(8)
+    private val railWidth = if (twoColumn) 49 else (width * .145f).roundToInt().coerceIn(80, 142)
+    private val rowsRoom = dock.y - reserve - firstY - railHeading - gap - 2 * inset - 2 * (rows - 1)
+    private val groupSpace = groupGap
+    // Preserve a caption below every 12 GU icon, the rail toggle and a separate strip for hints.
+    private val tabHeight = if (twoColumn) 24
+        else minOf((height / 16).coerceIn(18, 29), (rowsRoom - groupSpace) / rows)
     val navigation = WorkbenchArea(margin, firstY, railWidth,
-        rows * tabHeight + (rows - 1) * 2 + 2 * inset + groupGap)
-    val railToggle = WorkbenchArea(margin, navigation.bottom + 4, railWidth, 22)
+        railHeading + rows * tabHeight + (rows - 1) * 2 + 2 * inset + groupSpace)
+    val railToggle = WorkbenchArea(navigation.x + 3, navigation.y + 3, navigation.width - 6, railHeading - 3)
     val expandedRail = navigation.copy(width = minOf(248, bar.width))
     val hasRail = notice?.overlaps(navigation) != true
     val canExpand = twoColumn && hasRail && notice?.overlaps(expandedRail) != true
@@ -85,10 +105,11 @@ internal class MillenniumLayout @JvmOverloads constructor(width: Int, height: In
         return navigation.copy(width = navigation.width + grow)
     }
 
-    private fun tiles(rail: WorkbenchArea) = Array(MillenniumOpsPage.entries.size) { i ->
+    private fun tiles(rail: WorkbenchArea) = Array(railPages) { i ->
         val w = (rail.width - inset * 2 - (columns - 1) * 2) / columns
         val x = rail.x + inset + i % columns * (w + 2)
-        val y = rail.y + inset + i / columns * (tabHeight + 2) + if (i >= 4) groupGap else 0
+        val headings = if (i >= 4) groupGap else 0
+        val y = rail.y + railHeading + inset + i / columns * (tabHeight + 2) + headings
         WorkbenchArea(x, y, w, tabHeight)
     }
     val tabs = tiles(navigation)
@@ -106,95 +127,87 @@ internal class MillenniumLayout @JvmOverloads constructor(width: Int, height: In
     private val useLeft = notice != null && lowerY > firstY && endY - lowerY < 146
     val deferSheet = useLeft && safeRight - startX < 230
     val deferHeader = stripWidth < 144
-    // The sheet may lift above its resting position on a route change. Keep the native
-    // toast rows out of the travelling foreground unless the sheet already sits left of it.
+    // Keep the route lens out of the native notification area.
     val foreground = (if (useLeft) bar.bottom else lowerY - gap).coerceAtLeast(bar.bottom)
         .let { top -> WorkbenchArea(0, top, width, dock.y - top) }
     val workspace = WorkbenchArea(startX, if (useLeft) firstY else lowerY,
         (if (useLeft && !deferSheet) safeRight else width - margin) - startX,
         endY - if (useLeft) firstY else lowerY)
-    val sideBySide = workspace.width >= 480 && workspace.height >= 250
-    private val inspectorWidth = (workspace.width / 3).coerceIn(184, 230)
+    val sideBySide = width >= 560 && workspace.width >= 420 && workspace.height >= 214
+    private val inspectorWidth = (width * .25f).roundToInt().coerceIn(132, 234)
     val inspector = WorkbenchArea(workspace.right - inspectorWidth, workspace.y, inspectorWidth, workspace.height)
     val table = if (sideBySide) workspace.copy(width = inspector.x - gap - startX) else workspace
-    val drawer = if (sideBySide) inspector else workspace.copy(
-        x = workspace.right - minOf(workspace.width, 242), width = minOf(workspace.width, 242))
+    val drawer = if (sideBySide) inspector else workspace
+    // The finding and its evidence stay in one right-hand column. The central scene
+    // is never a reading or picking surface in this page. Narrow views keep their list.
+    val diagnosticBrief = inspector.copy(height = 54)
+    val diagnosticEvidence = inspector.copy(y = diagnosticBrief.bottom + gap,
+        height = inspector.bottom - diagnosticBrief.bottom - gap)
 
-    // At reset the star occupies 3.73% of the scene's short side on either side of the axis.
-    // Protect its inner corona, not just the centre pixel. The lens itself never moves.
-    private fun batchClearance(zoom: Float) =
-        kotlin.math.ceil(shortSide * maxOf(.0625, .03725 * 1.35 * zoom)).toInt() + 8
+    // Working pages retain the complete scene behind their surfaces; only observation can pick it.
+    // Leave the preview centre fixed when its summary folds. Layer tools belong in Observation.
+    private val footerH = if (sideBySide) 22 else 20
+    private val infoWidth = if (sideBySide) inspectorWidth else
+        minOf(156, 112 + (workspace.width - 258).coerceAtLeast(0) / 4, workspace.width / 2)
+    val overviewInfo = workspace.copy(x = workspace.right - infoWidth, width = infoWidth,
+        height = if (sideBySide) workspace.height else workspace.height - footerH - gap)
+    val overviewModel = workspace.copy(width = overviewInfo.x - gap - startX, height = workspace.height - footerH - gap)
+    val overviewOpen = WorkbenchArea(startX, workspace.y, footerH, footerH)
+    val overviewToggle = overviewOpen.moved(footerH + 3, 0)
+    // The aperture positions the real model inside the full-frame render target. It is
+    // independent of all left/right cards, tool rows, notifications and inspector reveals.
+    val sceneAnchor = WorkbenchArea(width / 32, height / 9, width * 29 / 32, height * 7 / 9)
 
-    fun batchSheet(docked: Boolean, zoom: Float = 1f): WorkbenchArea {
-        val sheet = if (docked) table else workspace
-        val available = axis - batchClearance(zoom) - sheet.x
-        return if (sideBySide && available in 180 until sheet.width) sheet.copy(width = available) else sheet
-    }
-
-    fun batchDrawer(zoom: Float): WorkbenchArea {
-        val left = axis + batchClearance(zoom)
-        return if (left > drawer.x && drawer.right - left >= 138)
-            drawer.copy(x = left, width = drawer.right - left) else drawer
-    }
-
-    // A single table cannot fit on either side at 320/480. Keep its tabs together above the star
-    // and partition the rows into matching name/value lanes, with no hot area in the aperture.
-    fun batchWindow(sheet: WorkbenchArea, top: Int, zoom: Float = 1f): WorkbenchArea? {
-        val margin = batchClearance(zoom)
-        val left = axis - margin
-        val right = axis + margin
-        if (left - sheet.x < 96 || sheet.right - right < 96 ||
-            top > content.y + content.height / 2 - margin) return null
-        return WorkbenchArea(left, top, right - left, sheet.bottom - top)
-    }
-
-    private val coreMargin = maxOf(clearance, (shortSide * 16 + 99) / 100 + 1)
-    private val rightSpace = workspace.right - axis - coreMargin
-    private val infoLeft = rightSpace < 120 && axis - startX - coreMargin >= 120
-    private val infoWidth = if (sideBySide) minOf(inspectorWidth, rightSpace)
-        else minOf(156, 126 + (width - 320) / 4, workspace.width - 86,
-            if (infoLeft) axis - startX - coreMargin else rightSpace)
-    val overviewInfo = WorkbenchArea(if (infoLeft) startX else workspace.right - infoWidth, workspace.y, infoWidth,
-        if (sideBySide) workspace.height else minOf(102, maxOf(78, workspace.height - 98)))
-    val overviewOpen = WorkbenchArea(if (infoLeft) overviewInfo.right + gap else startX, workspace.y,
-        if (twoColumn) 60 else view.units(86),
-        if (twoColumn) 22 else view.units(24))
-    val overviewStructure = overviewOpen.moved(overviewOpen.width + gap, 0)
-    val showStructure = overviewStructure.right + gap <= if (infoLeft) workspace.right else overviewInfo.x
-    private val signatureHeight = if (sideBySide) view.units(44) else 30
-    val signature = WorkbenchArea(startX, endY - signatureHeight,
-        if (sideBySide) minOf(view.units(236), overviewInfo.x - startX - gap) else minOf(294, workspace.width),
-        signatureHeight)
-
-    // Keep inspection tools above the model when there is room. At 320×240 they get a separate
-    // row immediately above the dock. In both cases the model projection is the one calculated above.
-    private val minTools = if (compact) 210 else 288
-    val toolsTop = height >= 264 && workspace.width >= minTools && workspace.height >= 184 &&
-        workspace.y + toolH + gap < content.y + content.height / 2 - clearance
-    val tools = if (toolsTop) WorkbenchArea(startX, workspace.y,
-        minOf(workspace.width, if (compact) 230 else 316), toolH)
-        else WorkbenchArea((width - maxOf(minTools, dockWidth - 2 * rim)) / 2, dock.y - toolH - 4,
-            maxOf(minTools, dockWidth - 2 * rim), toolH)
-    val observationDock = if (toolsTop) dock else dock.copy(y = tools.y - rim, height = dock.bottom - tools.y + rim)
-    private val rightWidth = minOf(view.units(190), workspace.right - axis - shortSide / 5)
-    val detailsOnRight = !twoColumn && rightWidth >= 142 && workspace.height >= 180
-    private val panelX = if (detailsOnRight) workspace.right - rightWidth else startX
-    private val panelY = if (toolsTop && tools.right + gap > panelX) tools.bottom + gap else workspace.y
-    val observationDetails = WorkbenchArea(panelX, panelY,
-        if (detailsOnRight) rightWidth else minOf(view.units(154),
-            axis - panelX - coreMargin),
-        minOf(if (detailsOnRight) view.units(244) else view.units(176), observationDock.y - gap - panelY))
+    // Observation has no navigation rail. Reserve the inspector lane once, even while it is
+    // closed; tab changes, toast avoidance and the 8 GU reveal must never move the optical axis.
+    val toolsTop = true
+    private val toolWidth = if (compact) 224 else 226
+    val tools = WorkbenchArea(margin, firstY, toolWidth, toolH)
+    val observationDock = dock
+    val detailsOnRight = true
+    private val lane = (width / 4).coerceIn(112, 234)
+    private val modelTop = tools.bottom + gap
+    val observationModel = WorkbenchArea(margin, modelTop, span - lane - gap, endY - modelTop)
+    private val panelX = width - margin - lane
+    private val panelY = maxOf(if (tools.right > panelX) tools.bottom + gap else firstY, (notice?.bottom ?: 0) + gap)
+    val observationDetails = WorkbenchArea(panelX, panelY, lane,
+        (endY - panelY).coerceIn(0, maxOf(128, height * 2 / 3)))
+    val observationDeferred = deferSheet || observationDetails.height < 118
     val details = observationDetails
 
+    fun hintReadingBottom(page: MillenniumOpsPage, readings: Int) =
+        if (page == MillenniumOpsPage.OVERVIEW) maxOf(readings, overviewOpen.bottom) else readings
+
+    fun hintSpace(observing: Boolean, readingBottom: Int, rail: WorkbenchArea): List<WorkbenchArea> {
+        if (observing) {
+            // The rail is absent. Use only the lower, core-free third of the fixed model aperture,
+            // not the live inspector or zoom strip. A stacked native toast narrows only this hint.
+            val area = observationModel
+            val top = area.y + area.height * 2 / 3 + 2
+            val right = if (notice != null && notice.bottom > top) minOf(area.right, notice.x - 2) else area.right
+            val band = WorkbenchArea(area.x, top, right - area.x, area.bottom - 1 - top)
+            return if (band.width >= 29 && band.height >= 20) listOf(band) else emptyList()
+        }
+        val end = dock.y - 1
+        val left = rail.right + 1
+        val right = foreground.right - 1
+        val y = maxOf(readingBottom, if (notice != null && right > notice.x) notice.bottom else 0) + 1
+        val belowRail = rail.bottom + 4
+        // Long/help text prefers the reading-free band. The rail's own footer is a second
+        // safe anchor when the reading table or an inspector uses that entire band.
+        return listOf(WorkbenchArea(left, y, right - left, end - y),
+            WorkbenchArea(navigation.x, belowRail, navigation.width, end - belowRail)).filter {
+            it.width >= 29 && it.height >= 20 && notice?.overlaps(it) != true
+        }
+    }
+
     fun modelBlocked(x: Double, y: Double) =
-        (notice?.contains(x, y) == true) || (!deferHeader && bar.contains(x, y)) ||
-            (hasRail && navigation.contains(x, y)) || (canExpand && railToggle.contains(x, y)) ||
-            observationDock.contains(x, y) || tools.contains(x, y)
+        !observationModel.contains(x, y) || notice?.contains(x, y) == true ||
+            !deferHeader && bar.contains(x, y)
 
     fun hit(x: Double, y: Double, expanded: Boolean = false,
             painted: Array<WorkbenchArea> = if (expanded) expandedTabs else tabs): Int = when {
         notice?.contains(x, y) == true -> -1
-        !expanded && back.contains(x, y) -> tabs.size
         !hasRail || expanded && !canExpand -> -1
         else -> painted.indexOfFirst { it.contains(x, y) }
     }

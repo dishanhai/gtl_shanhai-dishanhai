@@ -27,6 +27,7 @@
     "OrbitalWorldResolutionGameRendererMixin",
     "OrbitalWorldResolutionMinecraftMixin",
     "OrbitalWorldResolutionLevelRendererMixin",
+    "MillenniumRainMixin",
     "ShanhaiVanillaSkyBlendMixin",
     "KerrBlockOutlineMixin",
     "RecipeEditorPickerHoldMixin",

@@ -7,6 +7,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.contents.LiteralContents;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.FormattedCharSequence;
@@ -16,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Scoped terminal lettering. All sizes and glyph advances are GUI units, never framebuffer pixels. */
 public final class TerminalTypography {
@@ -53,10 +56,21 @@ public final class TerminalTypography {
 
     private static final java.util.regex.Pattern DECIMAL =
             java.util.regex.Pattern.compile("-?[0-9]+(?:[.][0-9]+)?(?:[eE][+-]?[0-9]+)?%?");
+    private static final java.util.regex.Pattern GROUPED =
+            java.util.regex.Pattern.compile("-?[0-9]{1,3}(?:,[0-9]{3})+");
+    private static final String MILLENNIUM_WORK = "gt_shanhai.millennium.ui.work.";
+    private static final Set<String> MILLENNIUM_MEASUREMENTS = Set.of(
+            "position", "progress", "ticks", "cwu", "eut", "volts", "amps_unit", "fluid", "item", "budget_pair");
     private final boolean platformFace;
-    public TerminalTypography() { this(false); }
-    private TerminalTypography(boolean platformFace) { this.platformFace = platformFace; }
+    private final boolean millenniumFigures;
+    public TerminalTypography() { this(false, false); }
+    private TerminalTypography(boolean platformFace) { this(platformFace, false); }
+    private TerminalTypography(boolean platformFace, boolean millenniumFigures) {
+        this.platformFace = platformFace;
+        this.millenniumFigures = millenniumFigures;
+    }
     public static TerminalTypography forChaos() { return new TerminalTypography(true); }
+    public static TerminalTypography forMillennium() { return new TerminalTypography(true, true); }
     /** Used by a caller that retains already-shaped lines across frames. */
     public long metricsGeneration() {
         return ((long)faceGeneration << 32) | (platformFace ? Integer.toUnsignedLong(ChaosSystemFace.failureGeneration()) : 0L);
@@ -158,6 +172,28 @@ public final class TerminalTypography {
         return (int)Math.ceil(width);
     }
 
+    // The units still come from the translation. Only quantities explicitly supplied by
+    // Millennium's readouts borrow tabular advances; arbitrary text, item IDs and other terminals don't.
+    static String figureValue(Component component, Role role, boolean millenniumFigures) {
+        if (role != Role.FIGURE || !component.getSiblings().isEmpty() || !component.getStyle().isEmpty()) return null;
+        if (component.getContents() instanceof LiteralContents literal)
+            return DECIMAL.matcher(literal.text()).matches() ? literal.text() : null;
+        if (!millenniumFigures || !(component.getContents() instanceof TranslatableContents translated)
+                || !translated.getKey().startsWith(MILLENNIUM_WORK)
+                || !MILLENNIUM_MEASUREMENTS.contains(translated.getKey().substring(MILLENNIUM_WORK.length()))) return null;
+        // A measurement may be unknown, pending, or contain a nested styled component. Keep
+        // its text and style unchanged unless the real arguments are a decimal or grouped integers.
+        final Object[] args = translated.getArgs();
+        if (args.length == 0) return null;
+        for (Object v : args) {
+            final String n = v instanceof Component arg && arg.getContents() instanceof LiteralContents literal
+                    && arg.getStyle().isEmpty() && arg.getSiblings().isEmpty() ? literal.text() : String.valueOf(v);
+            if (!DECIMAL.matcher(n).matches() && !GROUPED.matcher(n).matches()) return null;
+        }
+        final String value = component.getString();
+        return value.indexOf('\n') < 0 && !value.isEmpty() ? value : null;
+    }
+
     private Line prepare(Font font, Key key) {
         Component styled = selectedFace(key.source, key.role);
         // A single-line control may be given a multi-line failure/translation. Show the first line
@@ -172,9 +208,7 @@ public final class TerminalTypography {
             }, Style.EMPTY);
             styled = first;
         }
-        String value = key.role == Role.FIGURE && key.source.getSiblings().isEmpty()
-                && key.source.getStyle().isEmpty() && key.source.getContents() instanceof net.minecraft.network.chat.contents.LiteralContents literal
-                && DECIMAL.matcher(literal.text()).matches() ? literal.text() : null;
+        String value = figureValue(key.source, key.role, millenniumFigures);
         boolean number = value != null;
         if (value != null) prepareDigits(font);
         int size = measured(font, styled, value);

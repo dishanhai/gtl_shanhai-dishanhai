@@ -16,8 +16,8 @@ internal fun WorkbenchArea.glass(g: GuiGraphics, dense: Boolean = false) =
 internal fun WorkbenchArea.smoke(g: GuiGraphics) = glass(g)
 
 internal fun WorkbenchArea.lens(g: GuiGraphics, motion: MillenniumMotion, cell: WorkbenchArea = this,
-                                pressure: Float = 0f) {
-    val opacity = motion.weight(cell)
+                                pressure: Float = 0f, ink: Float = 1f) {
+    val opacity = motion.weight(cell) * ink
     if (opacity > 0f) MillenniumGlass.draw(g, this, 2, pressure, opacity)
 }
 
@@ -119,7 +119,7 @@ internal fun WorkbenchArea.reflection(g: GuiGraphics, light: Float) {
     val reach = (light.coerceAtMost(1f) * (width - 8) * .5f).toInt()
     if (reach < 1) return
     val cx = x + width / 2
-    val alpha = (light * 122).toInt().coerceAtMost(245)
+    val alpha = (light * 104).toInt().coerceAtMost(190)
     g.fill(cx - reach, y + 1, cx + reach, y + 2, (alpha shl 24) or 0xe6e6ff)
     if (light > 1f) g.fill(cx - reach, bottom - 2, cx + reach, bottom - 1,
         (((light - 1f) * 189).toInt() shl 24) or 0xbac5ff)
@@ -128,14 +128,27 @@ internal fun WorkbenchArea.reflection(g: GuiGraphics, light: Float) {
 internal fun WorkbenchArea.control(g: GuiGraphics, hover: Boolean, down: Boolean, active: Boolean = false,
                                    light: Float = if (hover) 1f else 0f) {
     val level = light.coerceAtMost(1f)
-    val alpha = if (active) 63 else 22
-    val face = if (down) 0x99627ba9.toInt() else ((alpha + (53 * level).toInt()) shl 24) or 0x526f9d
-    val edge = if (active) 0xbcb8d5ff.toInt() else ((76 + (112 * level).toInt()) shl 24) or 0x9fb6de
+    // Each row sits on the region's sampled glass. This coating reads as a button
+    // without replacing that softened scene with a filled rectangle.
+    val alpha = if (active) 55 else 27
+    val face = if (MillenniumGlass.reduceTransparency) (if (down) 0xff26354f.toInt() else 0xff162237.toInt())
+        else if (down) 0x805773a1.toInt() else ((alpha + (41 * level).toInt()) shl 24) or 0x546487
+    val edge = if (active) 0xa5b4c5ed.toInt() else ((52 + (104 * level).toInt()) shl 24) or 0x98add0
     plate(g, face, edge)
     reflection(g, light)
 }
 
-internal fun WorkbenchArea.tab(g: GuiGraphics, hover: Boolean, down: Boolean, selected: Boolean) {
+/** One shared strip. Only the primary action and the item being touched get a solid face. */
+internal fun WorkbenchArea.dockItem(g: GuiGraphics, hover: Boolean, down: Boolean, light: Float) {
+    if (hover || down || light > 0f || MillenniumGlass.reduceTransparency) {
+        control(g, hover, down, light = light)
+    } else {
+        g.fill(x - 1, y + height / 4, x, bottom - height / 4, M_LINE)
+    }
+}
+
+internal fun WorkbenchArea.tab(g: GuiGraphics, hover: Boolean, down: Boolean, selected: Boolean,
+                               accent: Int = M_ACCENT) {
     when {
         down && !selected -> plate(g, 0x76455e8a)
         hover && !selected -> plate(g, 0x185f80ae, 0x669abce7)
@@ -143,14 +156,15 @@ internal fun WorkbenchArea.tab(g: GuiGraphics, hover: Boolean, down: Boolean, se
     if (selected) {
         val half = (width / 4).coerceIn(8, 16)
         val center = x + width / 2
-        g.fill(center - half, bottom - 2, center + half, bottom, M_ACCENT)
+        g.fill(center - half, bottom - 2, center + half, bottom, accent)
     }
 }
 
 internal fun WorkbenchArea.primary(g: GuiGraphics, hover: Boolean, down: Boolean,
                                    light: Float = if (hover) 1f else 0f) {
-    val opacity = if (MillenniumGlass.reduceTransparency) 255 else 206 + (light.coerceAtMost(1f) * 27).toInt()
-    plate(g, (opacity shl 24) or if (down) 0xa1c2ef else 0xbad7ff, 0xd1d6eaff.toInt())
+    val opacity = if (MillenniumGlass.reduceTransparency) 255 else 109 + (light.coerceAtMost(1f) * 33).toInt()
+    val tint = if (down) 0x333e73 else 0x34496b
+    plate(g, (opacity shl 24) or tint, 0xc3bbd1f1.toInt())
     reflection(g, light)
 }
 

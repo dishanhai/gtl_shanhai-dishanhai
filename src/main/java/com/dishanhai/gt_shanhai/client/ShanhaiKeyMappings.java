@@ -33,6 +33,7 @@ public class ShanhaiKeyMappings {
     public static KeyMapping OPEN_HOVERED_SHOP_ITEM;
     public static KeyMapping STELLAR_PREVIOUS_PAGE, STELLAR_NEXT_PAGE, STELLAR_RECIPE_PREVIEW;
     public static KeyMapping TOOLTIP_VALUE_DETAILS, TOOLTIP_PREVIOUS_PAGE, TOOLTIP_NEXT_PAGE;
+    public static KeyMapping MILLENNIUM_DISPLAY, MILLENNIUM_SKY;
     public static KeyMapping SERIES_TOOLTIP_DETAILS, SERIES_TOOLTIP_TOPOLOGY;
 
     @SubscribeEvent
@@ -53,15 +54,19 @@ public class ShanhaiKeyMappings {
                 KeyConflictContext.GUI, InputConstants.Type.KEYSYM,
                 org.lwjgl.glfw.GLFW.GLFW_KEY_S, CATEGORY);
         event.register(OPEN_HOVERED_SHOP_ITEM);
-        TOOLTIP_VALUE_DETAILS = tooltipKey(event, "tooltip_value_details", InputConstants.Type.MOUSE,
+        MILLENNIUM_DISPLAY = guiKey(event, "millennium_display", InputConstants.Type.KEYSYM,
+                org.lwjgl.glfw.GLFW.GLFW_KEY_V);
+        MILLENNIUM_SKY = guiKey(event, "millennium_sky", InputConstants.Type.KEYSYM,
+                org.lwjgl.glfw.GLFW.GLFW_KEY_B);
+        TOOLTIP_VALUE_DETAILS = guiKey(event, "tooltip_value_details", InputConstants.Type.MOUSE,
                 org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT);
-        TOOLTIP_PREVIOUS_PAGE = tooltipKey(event, "tooltip_previous_page", InputConstants.Type.KEYSYM,
+        TOOLTIP_PREVIOUS_PAGE = guiKey(event, "tooltip_previous_page", InputConstants.Type.KEYSYM,
                 org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP);
-        TOOLTIP_NEXT_PAGE = tooltipKey(event, "tooltip_next_page", InputConstants.Type.KEYSYM,
+        TOOLTIP_NEXT_PAGE = guiKey(event, "tooltip_next_page", InputConstants.Type.KEYSYM,
                 org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN);
-        SERIES_TOOLTIP_DETAILS = tooltipKey(event, "series_tooltip_details", InputConstants.Type.KEYSYM,
+        SERIES_TOOLTIP_DETAILS = guiKey(event, "series_tooltip_details", InputConstants.Type.KEYSYM,
                 org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT);
-        SERIES_TOOLTIP_TOPOLOGY = tooltipKey(event, "series_tooltip_topology", InputConstants.Type.KEYSYM,
+        SERIES_TOOLTIP_TOPOLOGY = guiKey(event, "series_tooltip_topology", InputConstants.Type.KEYSYM,
                 org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_CONTROL);
         if (ModList.get().isLoaded("jade")) {
             STELLAR_PREVIOUS_PAGE = stellarKey(event, "stellar_previous_page", org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_BRACKET);
@@ -70,7 +75,7 @@ public class ShanhaiKeyMappings {
         }
     }
 
-    private static KeyMapping tooltipKey(RegisterKeyMappingsEvent event, String name, InputConstants.Type type, int key) {
+    private static KeyMapping guiKey(RegisterKeyMappingsEvent event, String name, InputConstants.Type type, int key) {
         var mapping = new KeyMapping("key." + GTDishanhaiMod.MOD_ID + "." + name, KeyConflictContext.GUI,
                 type, key, CATEGORY);
         event.register(mapping);

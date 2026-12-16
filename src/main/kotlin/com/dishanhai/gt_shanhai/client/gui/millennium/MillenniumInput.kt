@@ -7,13 +7,14 @@ import org.lwjgl.glfw.GLFW.*
 
 // The sheet covers the rail while active. Even the smallest layout keeps it left of the toast lane.
 internal val MillenniumLayout.appearance get() =
-    WorkbenchArea(bar.x, navigation.y, minOf(200, bar.width), 138)
+    WorkbenchArea(bar.x, navigation.y, minOf(200, bar.width), 122)
 
-internal fun WorkbenchArea.optionAt(i: Int) = WorkbenchArea(x + 7, y + 35 + 25 * i, width - 14, 21)
+internal fun WorkbenchArea.optionAt(i: Int) = WorkbenchArea(x + 7, y + 32 + 22 * i, width - 14, 20)
 
 /** Bind only the visible surfaces of the current layer. A press never retains a stale command. */
 internal class MillenniumDock {
     private val visible = linkedMapOf<WorkbenchArea, MillenniumDockAction>()
+    private val keyboardOnly = mutableSetOf<WorkbenchArea>()
     private var pressed: WorkbenchArea? = null
     private var pressX = 0.0
     private var pressY = 0.0
@@ -24,19 +25,29 @@ internal class MillenniumDock {
     val captured get() = pressed != null
     val focused get() = focus != null
 
-    fun begin() = visible.clear()
-    fun bind(box: WorkbenchArea, target: MillenniumDockAction) {
+    fun begin() {
+        visible.clear()
+        keyboardOnly.clear()
+    }
+    fun bind(box: WorkbenchArea, target: MillenniumDockAction, pointer: Boolean = true) {
         // A lifting button can move between press and release. Transfer only the same intent
         // while the pointer remains in it. Drag-out or a different command still cancels.
-        if (intent == target.id && box.contains(pressX, pressY)) pressed = box
+        if (pointer) {
+            keyboardOnly.remove(box)
+            if (intent == target.id && box.contains(pressX, pressY)) pressed = box
+        } else keyboardOnly.add(box)
         visible[box] = target
     }
-    fun finish(keepFocus: Boolean = false) {
+    /** True exactly once if a live press loses its target, not on ordinary drag-out or release. */
+    fun finish(keepFocus: Boolean = false): Boolean {
         if (!keepFocus && focus != null && visible.values.none { it.id == focus }) blur()
+        val held = intent ?: return false
         val target = pressed?.let { visible[it] }
-        if (target?.id != intent || target?.run == null) intent = null
+        if (target?.id == held && target.run != null && pressed !in keyboardOnly) return false
+        intent = null
+        return true
     }
-    fun down(box: WorkbenchArea) = pressed == box && intent != null && intent == visible[box]?.id
+    fun down(box: WorkbenchArea) = box !in keyboardOnly && pressed == box && intent != null && intent == visible[box]?.id
     fun focused(box: WorkbenchArea) = focus != null && focus == visible[box]?.id
     fun blur() { focus = null }
     fun bookmark(rail: Int) = pressOrigin ?: (rail to focus)
@@ -54,7 +65,7 @@ internal class MillenniumDock {
     }
 
     fun press(x: Double, y: Double, rail: Int = -1): Boolean {
-        val cell = visible.entries.firstOrNull { it.key.contains(x, y) }
+        val cell = visible.entries.firstOrNull { it.key !in keyboardOnly && it.key.contains(x, y) }
         // The source focus belongs to the press, not to the later release frame.
         pressOrigin = if (cell?.value?.run != null) rail to focus else null
         blur()
@@ -88,11 +99,12 @@ internal class MillenniumDock {
     }
 
     fun step(reverse: Boolean): Component? {
-        val items = visible.values.toList()
+        // Drawing order follows compositing; keyboard order follows the visible rows.
+        val items = visible.keys.sortedWith(compareBy({ it.y }, { it.x })).map { visible.getValue(it) }
         val index = items.indexOfFirst { it.id == focus }
         val next = items.getOrNull(if (reverse) (if (index < 0) items.size else index) - 1 else index + 1)
         focus = next?.id
-        return next?.let { it.reason ?: it.label }
+        return next?.let { it.reason ?: it.description ?: it.label }
     }
 
     fun activate() {
@@ -102,9 +114,48 @@ internal class MillenniumDock {
     }
 }
 
-/** The last rail item returns to the native container. Preserve the three original shortcuts. */
+/** Keep semantic destinations distinct when a task link opens another context on the same page. */
+internal class MillenniumRouteHistory<T> {
+    class Entry<T>(val page: Int, val state: T)
+    private val entries = mutableListOf<Entry<T>>()
+    val previous get() = entries.lastOrNull()
+
+    fun visit(from: Int, to: Int, contextual: Boolean, save: () -> T): T? {
+        val diagnosis = MillenniumOpsPage.DIAGNOSTICS.ordinal
+        val structure = MillenniumOpsPage.STRUCTURE.ordinal
+        val checkPair = from == diagnosis && to == structure || from == structure && to == diagnosis
+        val prior = if (contextual && !checkPair) -1 else entries.indexOfLast { it.page == to }
+        if (prior >= 0) {
+            val state = entries[prior].state
+            entries.subList(prior, entries.size).clear()
+            return state
+        }
+        // Preserve nested task links without growing indefinitely if someone keeps cycling.
+        if (entries.size >= 2 * MillenniumOpsPage.entries.size) entries.removeAt(0)
+        entries.add(Entry(from, save()))
+        return null
+    }
+
+    fun back() = entries.removeLastOrNull()
+}
+
+/** Only drawn working destinations are focusable. Observation retains its explicit shortcut. */
 internal class MillenniumInput(private val choose: (Int) -> Unit) {
-    private val rail = NavigationRailState(MillenniumOpsPage.entries.size + 1, 0) { true }
+    private val railCount = MillenniumOpsPage.OBSERVATION.ordinal
+    private val rail = NavigationRailState(railCount, 0) { true }
+    // A key that starts during an unpainted frame, resize, modal or pointer capture is spent.
+    // Never transfer a repeat into a newly live machine action; only its own release re-arms it.
+    private val activation = mutableSetOf<Int>()
+    fun firstPress(key: Int): Boolean = when (key) {
+        GLFW_KEY_SPACE, GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER -> activation.add(key)
+        else -> true
+    }
+    fun keyUp(key: Int) { activation.remove(key) }
+    fun resume(down: (Int) -> Boolean) {
+        for (key in intArrayOf(GLFW_KEY_SPACE, GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER))
+            if (down(key)) activation.add(key) else activation.remove(key)
+    }
+
     private var keyboard = false
     val focused get() = if (keyboard) rail.focusedIndex() else -1
     val pressed get() = rail.pressedIndex()
@@ -163,7 +214,7 @@ internal class MillenniumInput(private val choose: (Int) -> Unit) {
 
     fun sync(index: Int) {
         cancel()
-        rail.select(index)
+        if (index in 0 until railCount) rail.select(index)
     }
 
     fun focusEdge(last: Boolean) {
@@ -208,7 +259,7 @@ internal class MillenniumInput(private val choose: (Int) -> Unit) {
         return true
     }
 
-    fun key(key: Int, modifiers: Int): Boolean {
+    fun key(key: Int, modifiers: Int, painted: Array<WorkbenchArea>? = null): Boolean {
         if (captured) {
             if (key != GLFW_KEY_ESCAPE) return false
             cancel()
@@ -217,6 +268,12 @@ internal class MillenniumInput(private val choose: (Int) -> Unit) {
         if (modifiers and (GLFW_MOD_CONTROL or GLFW_MOD_ALT or GLFW_MOD_SUPER) != 0) return false
         val reverse = modifiers and GLFW_MOD_SHIFT != 0
         if (reverse && key != GLFW_KEY_TAB) return false
+        if (painted != null && keyboard && key in GLFW_KEY_RIGHT..GLFW_KEY_UP) {
+            val current = rail.focusedIndex()
+            if (current in painted.indices) restore(millenniumRailStep(painted, current, key))
+            // At an edge, the focused rail still owns the arrow; never pass it into work or view.
+            return true
+        }
         when (key) {
             GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER, GLFW_KEY_SPACE -> {
                 if (!keyboard) return false
@@ -224,12 +281,13 @@ internal class MillenniumInput(private val choose: (Int) -> Unit) {
                 return true
             }
             in GLFW_KEY_1..GLFW_KEY_3 -> {
+                if (key == GLFW_KEY_2) {
+                    cancel()
+                    choose(MillenniumOpsPage.OBSERVATION.ordinal)
+                    return true
+                }
                 keyboard = true
-                val target = when (key) {
-                    GLFW_KEY_1 -> MillenniumOpsPage.OVERVIEW
-                    GLFW_KEY_2 -> MillenniumOpsPage.OBSERVATION
-                    else -> MillenniumOpsPage.DIAGNOSTICS
-                }.ordinal
+                val target = (if (key == GLFW_KEY_1) MillenniumOpsPage.OVERVIEW else MillenniumOpsPage.DIAGNOSTICS).ordinal
                 val changed = rail.select(target)
                 rail.focusEntered()
                 if (changed) choose(target)
@@ -249,4 +307,20 @@ internal class MillenniumInput(private val choose: (Int) -> Unit) {
             else -> return false
         }
     }
+}
+
+internal fun millenniumRailStep(tiles: Array<WorkbenchArea>, index: Int, key: Int): Int {
+    val current = tiles.getOrNull(index) ?: return index
+    return tiles.indices.asSequence().filter { i ->
+        val next = tiles[i]
+        when (key) {
+            GLFW_KEY_LEFT -> next.y == current.y && next.x < current.x
+            GLFW_KEY_RIGHT -> next.y == current.y && next.x > current.x
+            GLFW_KEY_UP -> next.x == current.x && next.y < current.y
+            GLFW_KEY_DOWN -> next.x == current.x && next.y > current.y
+            else -> false
+        }
+    }.minByOrNull { i ->
+        kotlin.math.abs(tiles[i].x - current.x) + kotlin.math.abs(tiles[i].y - current.y)
+    } ?: index
 }

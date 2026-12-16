@@ -10,6 +10,24 @@ class MillenniumMotionTest {
     private fun ms(t: Int) = (1000L + t) * 1_000_000L
 
     @Test
+    fun aFoldingSummaryKeepsItsReadingsOnGlassAndReversesInPlace() {
+        val panel = MillenniumMotion.Panel(200L, 180L)
+        panel.frame(true, true, ms(0))
+        assertEquals(1f, panel.readingInk)
+        panel.frame(false, false, ms(1))
+        panel.frame(false, false, ms(84))
+        val ink = panel.readingInk
+        assertTrue(ink > 0f && ink < panel.value && panel.value < 1f)
+        panel.frame(true, false, ms(85))
+        assertEquals(ink, panel.readingInk)
+        panel.frame(true, false, ms(300))
+        assertEquals(1f, panel.readingInk)
+        panel.frame(false, true, ms(301))
+        assertEquals(0f, panel.readingInk)
+        assertFalse(panel.moving)
+    }
+
+    @Test
     fun allPageHandoffsCoverEachRowOnceAndLiftWithoutMovingTheScene() {
         for (a in layouts) for (from in a.tabs.indices) for (to in a.tabs.indices) {
             if (from == to) continue
@@ -18,7 +36,7 @@ class MillenniumMotionTest {
             val model = a.content
             route.frame(from, false, ms(0))
             var last = 0
-            for (time in 0..248 step 4) {
+            for (time in 0..MillenniumMotion.Pages.DURATION_MS.toInt() step 4) {
                 route.frame(to, false, ms(1 + time))
                 val old = route.clip(from, bounds)
                 val next = route.clip(to, bounds)
@@ -28,10 +46,11 @@ class MillenniumMotionTest {
                 assertTrue(next.height >= last)
                 last = next.height
                 if (time == 0) assertEquals(bounds, old)
-                if (time == 124) {
+                if (time == MillenniumMotion.Pages.DURATION_MS.toInt() / 2) {
                     assertTrue(kotlin.math.abs(old.height - next.height) <= 1)
                     assertTrue(route.lift(old, bounds) * route.lift(next, bounds) < 0)
                 }
+                assertTrue(kotlin.math.abs(route.lift(next, bounds)) <= 8)
                 assertEquals(model, a.content)
             }
             assertEquals(bounds, route.clip(to, bounds))
@@ -51,7 +70,7 @@ class MillenniumMotionTest {
             val route = MillenniumMotion.Pages()
             route.frame(0, false, ms(0))
             route.frame(2, false, ms(1))
-            for (time in 0..248 step 4) {
+            for (time in 0..MillenniumMotion.Pages.DURATION_MS.toInt() step 4) {
                 route.frame(2, false, ms(1 + time))
                 val clip = route.clip(2, a.foreground)
                 val sheet = a.workspace.moved(0, route.lift(clip, a.foreground))
@@ -63,17 +82,18 @@ class MillenniumMotionTest {
     @Test
     fun interruptedRoutesKeepEveryVisibleSeamEvenThroughReversalResizeAndAStall() {
         val route = MillenniumMotion.Pages()
+        val pages = MillenniumOpsPage.entries.indices
         var time = 0
         route.frame(0, false, ms(time))
         for (page in listOf(7, 3, 5, 1, 7, 3, 7, 0, 1, 4, 2, 6, 0)) {
             val a = layouts[page % layouts.size]
-            val before = a.tabs.indices.map { route.clip(it, a.foreground) }
+            val before = pages.map { route.clip(it, a.foreground) }
             route.frame(page, false, ms(time + 600))
-            assertEquals(before, a.tabs.indices.map { route.clip(it, a.foreground) })
+            assertEquals(before, pages.map { route.clip(it, a.foreground) })
             time += 676
             route.frame(page, false, ms(time))
             for (layout in layouts) {
-                val clips = layout.tabs.indices.map { route.clip(it, layout.foreground) }
+                val clips = pages.map { route.clip(it, layout.foreground) }
                 assertEquals(layout.foreground.height, clips.sumOf { it.height })
                 assertTrue(clips.all { layout.foreground.contains(it) })
                 assertTrue(clips.zipWithNext().all { (a, b) -> a.y == b.bottom })
@@ -131,27 +151,23 @@ class MillenniumMotionTest {
     }
 
     @Test
-    fun appearanceMovesFromLeftAndReportFromBelowWithNoUnseenJumpOnReverse() {
+    fun appearanceKeepsItsOwnLayerAndReversesWithoutAnUnseenJump() {
         for (a in layouts) {
             val slide = MillenniumMotion.Panel()
-            val report = millenniumReportArea(a.workspace)
             val options = a.appearance
-            assertEquals(report.bottom, slide.up(report).y)
             assertEquals(options.x, slide.left(options).right)
             slide.frame(true, false, ms(0))
-            slide.frame(true, false, ms(130))
-            val shown = slide.up(report) to slide.left(options)
-            assertEquals(options.width / 2, shown.second.right - options.x)
-            assertEquals((report.height + 1) / 2, report.bottom - shown.first.y)
+            slide.frame(true, false, ms(95))
+            val halfway = slide.left(options)
+            assertEquals(options.width / 2, halfway.right - options.x)
             slide.frame(false, false, ms(680))
-            assertEquals(shown, slide.up(report) to slide.left(options))
+            assertEquals(halfway, slide.left(options))
             slide.frame(false, false, ms(721))
-            val less = slide.up(report) to slide.left(options)
-            assertTrue(less.first.y > shown.first.y && less.second.right < shown.second.right)
+            val retracting = slide.left(options)
+            assertTrue(retracting.right < halfway.right)
             slide.frame(true, false, ms(722))
-            assertEquals(less, slide.up(report) to slide.left(options))
+            assertEquals(retracting, slide.left(options))
             slide.frame(true, true, ms(723))
-            assertEquals(report, slide.up(report))
             assertEquals(options, slide.left(options))
         }
     }
@@ -185,7 +201,7 @@ class MillenniumMotionTest {
         for (percent in listOf(0.32635, 0.5, 0.67365)) {
             drawer.reset()
             assertEquals(0f, drawer.frame(true, false, ms(0)))
-            val at = (260 * percent).toInt()
+            val at = (190 * percent).toInt()
             val opened = drawer.frame(true, false, ms(at))
             assertTrue(opened > 0f && opened < 1f)
             val openingSpeed = drawer.speed
@@ -193,12 +209,12 @@ class MillenniumMotionTest {
             assertEquals(opened, drawer.frame(false, false, ms(at)))
             assertEquals(-openingSpeed, drawer.speed, .0001f)
             assertTrue(drawer.frame(false, false, ms(at + 60)) in 0f..<opened)
-            assertEquals(0f, drawer.frame(false, false, ms(at + 240)))
+            assertEquals(0f, drawer.frame(false, false, ms(at + 170)))
             assertFalse(drawer.moving)
 
             assertEquals(1f, drawer.frame(true, true, ms(500)))
             assertEquals(1f, drawer.frame(false, false, ms(501)))
-            val back = 501 + (240 * percent).toInt()
+            val back = 501 + (170 * percent).toInt()
             val closed = drawer.frame(false, false, ms(back))
             assertTrue(closed > 0f && closed < 1f)
             val closingSpeed = drawer.speed
@@ -206,7 +222,7 @@ class MillenniumMotionTest {
             assertEquals(closed, drawer.frame(true, false, ms(back)))
             assertEquals(-closingSpeed, drawer.speed, .0001f)
             assertTrue(drawer.frame(true, false, ms(back + 60)) > closed)
-            assertEquals(1f, drawer.frame(true, false, ms(back + 260)))
+            assertEquals(1f, drawer.frame(true, false, ms(back + 190)))
             assertFalse(drawer.moving)
         }
     }
@@ -235,7 +251,7 @@ class MillenniumMotionTest {
             val right = frame.detailsOnRight
             assertNull(drawer.visible(area, right))
             drawer.frame(true, false, ms(0))
-            assertEquals(0.5f, drawer.frame(true, false, ms(130)), 0.001f)
+            assertEquals(0.5f, drawer.frame(true, false, ms(95)), 0.001f)
             val clip = requireNotNull(drawer.visible(area, right))
             assertTrue(area.contains(clip))
             assertEquals((area.width + 1) / 2, clip.width)
@@ -253,14 +269,14 @@ class MillenniumMotionTest {
     fun movingLensCannotDisplaceHotSpotsAndNeverCrossesTheRailOnResize() {
         val motion = MillenniumMotion()
         for (frame in layouts.reversed()) {
-            motion.frame(frame, 7, -1, false, ms(0))
+            motion.frame(frame, frame.tabs.lastIndex, -1, false, ms(0))
             assertTrue(frame.navigation.contains(motion.lens))
-            motion.frame(frame, 7, -1, false, ms(220))
-            assertEquals(frame.tabs[7], motion.lens)
+            motion.frame(frame, frame.tabs.lastIndex, -1, false, ms(220))
+            assertEquals(frame.tabs.last(), motion.lens)
             motion.frame(frame, 0, -1, false, ms(221))
             motion.frame(frame, 0, -1, false, ms(331))
             val interrupted = motion.lens
-            assertNotEquals(frame.tabs[7], interrupted)
+            assertNotEquals(frame.tabs.last(), interrupted)
             assertNotEquals(frame.tabs[0], interrupted)
             motion.frame(frame, 2, -1, false, ms(331))
             assertEquals(interrupted, motion.lens)
@@ -307,8 +323,8 @@ class MillenniumMotionTest {
         motion.frame(frame, 1, -1, false, ms(161))
         assertEquals(2, motion.pressIndex)
         assertEquals(0.5f, motion.pressure, 0.001f)
-        motion.frame(frame, 7, 3, true, ms(162))
-        assertSame(frame.tabs[7], motion.lens)
+        motion.frame(frame, frame.tabs.lastIndex, 3, true, ms(162))
+        assertSame(frame.tabs.last(), motion.lens)
         assertEquals(-1, motion.pressIndex)
         assertEquals(0f, motion.pressure)
         assertFalse(motion.moving)

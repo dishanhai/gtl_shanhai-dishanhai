@@ -1,10 +1,12 @@
 package com.dishanhai.gt_shanhai.client.gui.millennium
 
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalIcons
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalActionStyle
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role
 import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumObservationPass
 import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumOptics
+import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumSky
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControllerMachine
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry as Geometry
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Snapshot
@@ -30,6 +32,7 @@ private const val OUT = 2
 private const val IN = 3
 private const val RESET = 4
 private const val DETAILS = 5
+private val toolbarKeys = intArrayOf(GLFW_KEY_LEFT, GLFW_KEY_RIGHT, GLFW_KEY_PAGE_DOWN, GLFW_KEY_PAGE_UP, GLFW_KEY_R)
 private const val MODEL = 6
 private const val TASK = 7
 private const val OBJECTS = 0
@@ -39,10 +42,10 @@ private const val PART = TASK + 3
 // The depth pass and catalogue share the immutable geometry order. Store identity, not a row
 // number or a translated label: each shell has a distinct design radius, independent of rotation.
 private val partIds = Geometry.LAYERS.map { "shell:${it.radius}" } + listOf("cage", "core")
-private val camera = PART + partIds.size
-private val touchIds = List(camera + 3) { it.toString() }
+private val touchIds = List(PART + partIds.size) { it.toString() }
 private const val HOME_YAW = .13f
 private const val HOME_PITCH = .12f
+private const val OBSERVATION_ZOOM = 1.12f
 
 internal data class MillenniumCameraPose(val yaw: Float, val pitch: Float, val zoom: Float)
 
@@ -56,8 +59,31 @@ internal fun MillenniumOpsPage.framing(): MillenniumCameraPose = when (this) {
     // The fixed sockets are on local +X. Installation heading cancels in the model/view pair.
     MillenniumOpsPage.IO -> MillenniumCameraPose(-1.26f, .22f, 1.05f)
     MillenniumOpsPage.CONTROL -> MillenniumCameraPose(-1.75f, .42f, 1.14f)
-    MillenniumOpsPage.OBSERVATION -> MillenniumCameraPose(.02f, .10f, 1.12f)
+    MillenniumOpsPage.OBSERVATION -> MillenniumCameraPose(.02f, .10f, OBSERVATION_ZOOM)
 }
+
+// The equatorial rotors extend beyond the optical shell. In a tall cell fit the whole
+// home silhouette horizontally; keep both depth picking and the HUD on the same projection.
+internal fun WorkbenchArea.previewZoom(zoom: Float): Float =
+    zoom * minOf(1f, width / (minOf(width, height).coerceAtLeast(1) * 1.46f))
+
+internal val MillenniumOpsPage.hasModel get() =
+    this == MillenniumOpsPage.OVERVIEW || this == MillenniumOpsPage.OBSERVATION
+
+/** Reading pages show the verified physical installation, never a stock model of a missing machine. */
+internal fun MillenniumOpsPage.readTone(snapshot: Snapshot?, stale: Boolean, quality: Int): Float {
+    if (hasModel || quality <= 0 || stale || snapshot == null || !snapshot.formed() ||
+        snapshot.unloaded() || !snapshot.enabled()) return 0f
+    return when (this) {
+        MillenniumOpsPage.STRUCTURE -> .15f
+        MillenniumOpsPage.DIAGNOSTICS -> .23f
+        else -> .38f
+    }
+}
+
+/** The fixed ruler grows upward from zero, in the same block units as the readout. */
+internal fun observationRadiusMark(top: Int, bottom: Int, radius: Float, outer: Float) =
+    bottom - ((bottom - top) * radius / outer).roundToInt()
 
 /** Controls are local to this screen. A selected part is a design reference, not a machine state. */
 internal class ObservationControls(
@@ -77,11 +103,20 @@ internal class ObservationControls(
         private set
     var parts = emptyList<WorkbenchArea>()
         private set
-    var viewButtons = emptyList<WorkbenchArea>()
+    lateinit var scale: WorkbenchArea
         private set
     lateinit var fields: WorkbenchArea
         private set
+    lateinit var viewFields: WorkbenchArea
+        private set
+    private lateinit var viewPanel: WorkbenchArea
+    val presentedPanel get() = if (task == VIEW) viewPanel else panel
     private val slide = MillenniumMotion.Panel()
+    val reveal get() = slide.value
+    // The type never rides a fractional scissor: the entire line bed fits before ink fades in.
+    val ink get() = ((reveal - .44f) / .47f).coerceIn(0f, 1f)
+    val actionable get() = drawer && visible != null && ink >= .95f
+    val deferred get() = body?.observationDeferred == true
     val taskMotion = MillenniumMotion()
     val partMotion = MillenniumMotion()
     val taskFocus get() = taskMotion.lens
@@ -106,6 +141,13 @@ internal class ObservationControls(
         private set
     // resize() only retires the old depth buffer. The next draw must already carry the real pick.
     val pickedLayer get() = if (picked) selected else -1
+    // Signed, one-based shader channel: a list reference lights the actual visible material
+    // in lilac, never the silver contact pulse of a depth pick. No inspection marks on Home.
+    val opticalTarget get() = when {
+        framingPage != MillenniumOpsPage.OBSERVATION -> 0
+        picked -> pickedLayer + 1
+        else -> -selected - 1
+    }
     var ready = false
         private set
     var yaw = HOME_YAW
@@ -121,15 +163,24 @@ internal class ObservationControls(
     private var originYaw = 0f
     private var originPitch = 0f
     private var rotating = false
+    private var leftCanvas = false
 
     // Targets stay exact for repeated input. Project, label and pick the *displayed* pose.
+    private val aperture = MillenniumMotion(MillenniumMotion.Pages.DURATION_MS)
+    val scene get() = if (aperture.ready) aperture.lens else body?.sceneAnchor ?: model
     private val lens = InterruptibleAnimation(Spring.STAGGER)
     private val home = InterruptibleAnimation(Spring.PANEL, 1f)
     private var fromYaw = HOME_YAW
     private var fromPitch = HOME_PITCH
     private var returnArc = 0f
     private var framingPage: MillenniumOpsPage? = null
+    private var framingVisible = false
+    private val observing get() = framingPage == null || framingPage == MillenniumOpsPage.OBSERVATION
+    // Outside the fitted pose a bright rotor can pass under the UI. Protect just those local
+    // reading surfaces through the return to overview, until the displayed lens fits again.
+    val dense get() = ready && framingPage?.hasModel == true && shownZoom > OBSERVATION_ZOOM
     private var userPose: MillenniumCameraPose? = null
+    private var restoreFraming = false
     private var followingFraming = false
     var shownYaw = HOME_YAW
         private set
@@ -158,7 +209,7 @@ internal class ObservationControls(
 
     val focus: Float get() = when {
         tapped == MODEL && picked -> 1f - wave
-        tapped == PREV || tapped == NEXT || tapped in PART until camera -> response(tapped)
+        tapped == PREV || tapped == NEXT || tapped in PART until touchIds.size -> response(tapped)
         else -> 0f
     }
 
@@ -173,6 +224,16 @@ internal class ObservationControls(
         last = Long.MIN_VALUE
     }
 
+    // The stage is fixed across reading and observation. Route angles can travel; neither
+    // an inspector reveal nor a rectangular pointer capture retargets the optical centre.
+    fun sceneFrame(nowNanos: Long, reduced: Boolean, page: MillenniumOpsPage, passive: Boolean = false): WorkbenchArea {
+        val shown = page.hasModel || passive
+        val snap = reduced || !aperture.ready || !shown || !framingVisible
+        framingVisible = shown
+        cameraFrame(nowNanos, snap, page)
+        return aperture.frame(checkNotNull(body).sceneAnchor, snap, cameraClock * 1_000_000L)
+    }
+
     // Sample once, before the shared scene pass, never once per widget or per page.
     fun cameraFrame(nowNanos: Long, reduced: Boolean, page: MillenniumOpsPage? = null) {
         val now = nowNanos / 1_000_000L
@@ -182,12 +243,13 @@ internal class ObservationControls(
         // at the press pose and release resumes any unfinished zoom without catching up.
         if (held != MODEL) cameraClock += delta
         last = now
-        if (page != null && page != framingPage) {
+        if (page != null && (page != framingPage || restoreFraming)) {
             val first = framingPage == null
             framingPage = page
+            restoreFraming = false
             val target = (if (page == MillenniumOpsPage.OBSERVATION) userPose else null) ?: page.framing()
             followingFraming = !first && !reduced
-            aim(target, if (followingFraming) 298L + (abs(shortArc(target.yaw)) * 47f).toLong() else 0L)
+            aim(target, if (followingFraming) MillenniumMotion.Pages.DURATION_MS else 0L)
         }
         if (reduced) {
             lens.finish()
@@ -251,33 +313,44 @@ internal class ObservationControls(
 
     fun arrange(layout: MillenniumLayout) {
         if (body === layout) return
+        if (body?.sceneAnchor?.let { it != layout.sceneAnchor } == true) aperture.reset()
         cancelGesture()
         visible = null
         body = layout
         wide = !layout.compact
-        model = layout.content
+        model = layout.observationModel
         panel = layout.observationDetails
         val area = layout.tools
-        val step = if (wide) 4 else 2
-        val tool = if (wide) 28 else 24
-        val name = if (wide) 88 else 62
-        val reset = if (wide) 54 else 36
-        val strip = tool * 4 + name + reset + step * 5
-        val gap = minOf(if (wide) 12 else 8, area.width - strip)
-        val width = strip + gap
-        val x = if (layout.toolsTop) area.x else area.x + (area.width - width) / 2
+        val step = 1
+        val tool = 24
+        val name = 62
+        val reset = tool
+        val gap = if (wide) 4 else 2
+        val scaleW = area.width - tool * 4 - name - reset - step * 6 - gap
+        val x = area.x
         fun button(left: Int, w: Int = tool) = WorkbenchArea(left, area.y, w, area.height)
         title = button(x + tool + step, name)
         val next = button(title.right + step)
         val out = button(next.right + step + gap)
-        val plus = button(out.right + step)
+        scale = button(out.right + step, scaleW)
+        val plus = button(scale.right + step)
         val home = button(plus.right + step, reset)
-        buttons = listOf(button(x), next, out, plus, home, layout.action)
+        buttons = listOf(button(x), next, out, plus, home, layout.observationInspect)
 
+        if (layout.observationDeferred) {
+            fields = panel.copy(height = 0)
+            viewFields = fields
+            viewPanel = panel
+            tasks = emptyList()
+            parts = emptyList()
+            taskMotion.reset()
+            partMotion.reset()
+            return
+        }
         // Tall 320-wide windows have the largest projected core. Preserve three real 24-unit
         // buttons even there rather than squeezing a tab or covering the star at 4×.
         val tight = panel.height < 130
-        val padding = if (tight) 2 else if (panel.width < 100) 5 else 8
+        val padding = if (tight) 5 else if (panel.width < 126) 6 else 8
         val content = panel.inset(minOf(padding, (panel.width - 76) / 2).coerceAtLeast(0))
         val tabsY = content.y + if (tight) 18 else if (content.width < 100) 19 else 22
         val tabH = if (tight || content.width < 100) 20 else 22
@@ -290,6 +363,10 @@ internal class ObservationControls(
         }
         val start = tabsY + tabH + 4
         fields = WorkbenchArea(content.x, start, content.width, content.bottom - start)
+        // View is a short control legend. Exactly the same optical aperture continues behind it;
+        // freed pixels are background, never a second implicit pick or scroll area.
+        viewFields = fields.copy(height = minOf(fields.height, if (fields.width < 126) 54 else 62))
+        viewPanel = panel.copy(height = viewFields.bottom + padding - panel.y)
         val cols = if (fields.height >= 22 * partIds.size) 1 else 2
         val rows = (partIds.size + cols - 1) / cols
         val stride = minOf(32, fields.height / rows)
@@ -307,20 +384,22 @@ internal class ObservationControls(
             if ((oldParts[0].x == oldParts[1].x) != (cols == 1)) partMotion.reset()
             else partMotion.rebase(bounds(oldParts), bounds(parts))
         }
-        val unit = minOf(36, (fields.width - 4) / 3)
-        val h = minOf(25, fields.height / 3)
-        viewButtons = List(3) { i ->
-            val left = fields.x + i * (unit + 2)
-            WorkbenchArea(left, fields.bottom - h, if (i == 2) fields.right - left else unit, h)
-        }
     }
 
     // Hit testing uses the last drawn mask, not the destination of a partially open lens.
     fun frame(nowNanos: Long, reduced: Boolean) {
         val layout = body ?: return
         touch.begin(nowNanos, reduced)
-        slide.frame(drawer, reduced, nowNanos)
-        visible = slide.visible(panel, layout.detailsOnRight)
+        slide.frame(drawer && !layout.observationDeferred, reduced || layout.observationDeferred, nowNanos)
+        // A native toast stack can temporarily exhaust the inspector lane. Preserve the
+        // selection, but neither paint nor accept clipped controls beneath the stack.
+        val inset = ((1f - reveal) * 8f).roundToInt()
+        val face = presentedPanel
+        visible = when {
+            reveal <= 0f || layout.observationDeferred -> null
+            inset == 0 -> face
+            else -> face.copy(x = face.x + inset, width = face.width - inset)
+        }
         if (visible != null) taskMotion.frame(tasks[task], reduced, nowNanos)
         else if (taskMotion.ready) taskMotion.reset()
         if (visible != null && task == OBJECTS) partMotion.frame(parts[selected], reduced, nowNanos)
@@ -333,7 +412,7 @@ internal class ObservationControls(
             picked = false
             lockedAt = -1000L
             turnedAt = -1000L
-            if (held == MODEL || held in OUT..RESET || held >= camera) cancelGesture()
+            if (held == MODEL || held in OUT..RESET) cancelGesture()
         }
     }
 
@@ -348,7 +427,8 @@ internal class ObservationControls(
         held = -1
     }
 
-    fun resize() {
+    fun resize(transfer: Boolean = false) {
+        if (!transfer) aperture.reset()
         touch.clear()
         cancelGesture()
         ready = false
@@ -366,6 +446,7 @@ internal class ObservationControls(
         home.finish()
         followingFraming = false
         framingPage = null
+        framingVisible = false
         drawer = false
         slide.reset()
         taskMotion.reset()
@@ -376,49 +457,34 @@ internal class ObservationControls(
         OUT -> ready && zoom > .75f
         IN -> ready && zoom < 4f
         RESET, MODEL -> ready
-        in camera..camera + 2 -> enabled(OUT + action - camera)
         else -> true
     }
 
-    fun detailArea(): WorkbenchArea = panel
+    fun detailArea(): WorkbenchArea = presentedPanel
 
-    // A missing structure has no zoom target. Keep catalogue details here, off the primary action.
-    fun detailsButton(diagnose: Boolean): WorkbenchArea {
-        if (!diagnose) return buttons[DETAILS]
-        val left = buttons[OUT]
-        return left.copy(width = buttons[RESET].right - left.x)
-    }
-
-    // Missing-preview text is foreground, not part of the projection. Reserve the full inspector
-    // and the native toast lane even while the drawer is moving so a failure never slides under it.
+    // An unavailable projection leaves the entire inspector usable for reference.
     fun unavailableArea(layout: MillenniumLayout): WorkbenchArea {
-        val left = if (layout.detailsOnRight) maxOf(model.x, layout.navigation.right) else panel.right
-        val right = if (layout.detailsOnRight) panel.x else model.right
-        val top = maxOf(model.y, layout.bar.bottom, layout.notice?.bottom ?: 0,
-            if (layout.toolsTop) layout.tools.bottom else 0)
-        val bottom = minOf(model.bottom, layout.observationDock.y)
-        return WorkbenchArea(left + 2, top + 1, right - left - 4, bottom - top - 2)
+        val top = maxOf(model.y, layout.bar.bottom)
+        val notice = layout.notice
+        val right = if (notice != null && notice.bottom > top) minOf(notice.x, model.right) else model.right
+        return WorkbenchArea(model.x + 2, top + 1, right - model.x - 4, model.bottom - top - 2)
     }
 
     private fun hit(mx: Double, my: Double): Int {
         val layout = body ?: return -1
-        if (layout.deferSheet || layout.notice?.contains(mx, my) == true) return -1
+        if (!observing || layout.deferSheet || layout.notice?.contains(mx, my) == true) return -1
         val clip = visible
         if (clip != null && clip.contains(mx, my)) {
-            if (!drawer) return -1
+            if (!actionable) return -1
             val tab = tasks.indexOfFirst { clip.contains(it) && it.contains(mx, my) }
             if (tab >= 0) return TASK + tab
-            val cells = when (task) {
-                OBJECTS -> parts
-                VIEW -> viewButtons
-                else -> return -1
-            }
-            val i = cells.indexOfFirst { clip.contains(it) && it.contains(mx, my) }
-            return if (i < 0) -1 else (if (task == OBJECTS) PART else camera) + i
+            if (task != OBJECTS) return -1
+            val i = parts.indexOfFirst { clip.contains(it) && it.contains(mx, my) }
+            return if (i < 0) -1 else PART + i
         }
         val button = buttons.indexOfFirst { it.contains(mx, my) }
         if (button >= 0) return button
-        return if (model.contains(mx, my) && !layout.modelBlocked(mx, my)) MODEL else -1
+        return if (aperture.moving || layout.modelBlocked(mx, my)) -1 else MODEL
     }
 
     fun press(mx: Double, my: Double, button: Int): Boolean {
@@ -431,6 +497,7 @@ internal class ObservationControls(
         originYaw = if (home.running()) shownYaw else yaw
         originPitch = if (home.running()) shownPitch else pitch
         rotating = false
+        leftCanvas = false
         return true
     }
 
@@ -451,6 +518,9 @@ internal class ObservationControls(
             cancelGesture()
             return true
         }
+        // A sub-threshold excursion across the canvas seam still revokes the click. Keep
+        // capture so a drag that started on the very last texel can continue outside it.
+        if (!rotating && !leftCanvas && hit(mx, my) != MODEL) leftCanvas = true
         if (rotating || dx * dx + dy * dy >= 9f) {
             if (!rotating) {
                 takeFraming()
@@ -481,7 +551,7 @@ internal class ObservationControls(
         val action = held
         held = -1
         if (action == MODEL && rotating) rememberView()
-        if (hit(mx, my) == action && !rotating) {
+        if (!rotating && !leftCanvas && hit(mx, my) == action) {
             if (action != MODEL) apply(action) else {
                 val hit = pick(mx, my)
                 if (hit == MillenniumOptics.UNAVAILABLE) return true
@@ -510,7 +580,7 @@ internal class ObservationControls(
     }
 
     fun key(key: Int): Boolean {
-        if (body?.deferSheet != false || held >= 0) return false
+        if (!observing || body?.deferSheet != false || held >= 0) return false
         return when (key) {
             GLFW_KEY_LEFT -> apply(PREV)
             GLFW_KEY_RIGHT -> apply(NEXT)
@@ -518,11 +588,32 @@ internal class ObservationControls(
             GLFW_KEY_PAGE_DOWN -> apply(OUT)
             GLFW_KEY_R -> apply(RESET)
             GLFW_KEY_I -> apply(DETAILS)
-            GLFW_KEY_LEFT_BRACKET -> drawer && apply(TASK + Math.floorMod(task - 1, tasks.size))
-            GLFW_KEY_RIGHT_BRACKET -> drawer && apply(TASK + (task + 1) % tasks.size)
+            GLFW_KEY_LEFT_BRACKET -> drawer && !deferred && apply(TASK + Math.floorMod(task - 1, tasks.size))
+            GLFW_KEY_RIGHT_BRACKET -> drawer && !deferred && apply(TASK + (task + 1) % tasks.size)
             GLFW_KEY_ESCAPE -> drawer && apply(DETAILS)
             else -> false
         }
+    }
+
+    class Bookmark internal constructor(
+        internal val id: String, internal val pane: Int, internal val drawer: Boolean,
+        internal val picked: Boolean, internal val view: MillenniumCameraPose?,
+    )
+
+    fun bookmark() = Bookmark(selectedId, task, drawer, picked, userPose)
+
+    fun restore(bookmark: Bookmark) {
+        selectedId = bookmark.id
+        task = bookmark.pane
+        drawer = bookmark.drawer
+        picked = bookmark.picked
+        if (bookmark.view != userPose) {
+            userPose = bookmark.view
+            restoreFraming = true
+        }
+        lockedAt = -1000L
+        tapped = -1
+        invalidate()
     }
 
     fun selectPart(index: Int) {
@@ -544,11 +635,10 @@ internal class ObservationControls(
             }
             DETAILS -> drawer = !drawer
             in TASK until PART -> task = action - TASK
-            in PART until camera -> {
+            in PART until touchIds.size -> {
                 selectedId = partIds[action - PART]
                 picked = false
             }
-            in camera..camera + 2 -> return apply(OUT + action - camera)
             RESET -> {
                 followingFraming = false
                 aim((framingPage ?: MillenniumOpsPage.OVERVIEW).framing(), 380L)
@@ -566,6 +656,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
     private val controls = ObservationControls({ pass.invalidate() }) { x, y -> pass.pick(x, y) }
     private val markerProjection = Matrix4f()
     private val markerRadii = Geometry.LAYERS.map { it.radius } + listOf(Geometry.CAGE_RADIUS, Geometry.CORE_RADIUS)
+    private val outerRadius = markerRadii.max()
     private fun text(key: String, vararg args: Any): Component =
         Component.translatable("gt_shanhai.millennium.ui.observation.$key", *args)
     private val actions = listOf("previous", "next", "out", "in", "reset", "inspect", "close")
@@ -587,23 +678,36 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
     private val pickSource = text("pick")
     private val tabs = listOf("objects", "parameters", "view")
     private val taskLabels = tabs.map { text(it) }
+    private val toolScopes = listOf(text("scope_shell"), text("scope_component"))
+    private val toolCaptions = toolScopes.map { scope -> taskLabels.map { text("scope_mode", scope, it) } }
     private val taskTips = tabs.map { text("${it}_tip") }
+    private val taskIcons = listOf("millennium/part_select", "millennium/parameters", "millennium/view")
     private val partLabels = Geometry.LAYERS.indices.map { text("short_shell", it + 1) } +
         listOf(text("short_cage"), text("star"))
-    private val gestures = listOf(text("pick_help"), text("orbit_help"), text("zoom_help"))
-    private val resetKey = text("reset_key")
+    private val design = text("design")
+    private val reference = text("reference")
+    private val pickHint = text("pick_help")
+    private val camera = text("camera")
+    private val rulerTip = text("ruler_tip", units(outerRadius))
+    private val cameraActions = listOf(text("orbit_action"), text("zoom_action"), labels[RESET])
+    private val cameraInputs = listOf(text("drag_key"), text("wheel_key"), text("reset_key"))
+    private val cameraTips = listOf(text("drag"), text("zoom_keys"), tips[RESET])
+    private fun percent(value: Int) = Component.translatable("gt_shanhai.millennium.ui.work.percent", value)
+    private var scaleLabel = percent(100)
     private var zoomPercent = 100
     private var zoomLabel = text("zoom", zoomPercent)
     val inspectHint = text("check")
     private var previewState = "pending"
     val diagnose get() = !ready && previewState == "unformed"
-    val detailsButton get() = controls.detailsButton(diagnose)
-    val detailsHint get() = tips[if (detailsOpen) labels.lastIndex else DETAILS]
+    val detailsButton get() = controls.buttons[DETAILS]
+    private val reserved = text("toast_reserved")
+    val detailsHint get() = if (controls.deferred) reserved else tips[if (detailsOpen) labels.lastIndex else DETAILS]
     private val pending = Component.translatable("gt_shanhai.millennium.ui.readings.pending")
     private val staleLabel = Component.translatable("gt_shanhai.millennium.ui.shell.state_stale")
     val ready: Boolean get() = controls.ready
     val selectedPart get() = controls.selected
     val zoom get() = controls.shownZoom
+    val dense get() = controls.dense
     val picked: Boolean get() = controls.picked
     val detailsOpen get() = controls.drawer
     private val waiting = text("sync")
@@ -621,39 +725,8 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
         else -> waiting
     }
 
-    /** Static geometry is labelled as a catalogue entry until an actual depth hit selects it. */
-    fun signature(g: GuiGraphics, area: WorkbenchArea, letters: TerminalTypography, mx: Int, my: Int): Component? {
-        val hot = area.contains(mx.toDouble(), my.toDouble())
-        val font = Minecraft.getInstance().font
-        val source = if (!ready) unavailable() else if (picked) pickSource else catalog
-        val (field, radius) = readings[selectedPart].first()
-        val valueW = letters.width(font, radius, 10, Role.BODY)
-        val capW = letters.width(font, field, 9, Role.LABEL)
-        val name = names[selectedPart]
-        val mid = area.y + area.height / 2
-        val x = area.x + 9
-        val end = area.right - 9
-        val split = end - valueW - 8
-        area.smoke(g)
-        if (hot || picked) g.fill(area.x + 3, area.y + 5, area.x + 5, area.bottom - 5, M_ACCENT)
-        if (area.height >= 36) {
-            letters.ink(g, font, source, x, mid - 13, end - capW - 8 - x, 9, M_MUTED, Role.LABEL)
-            letters.ink(g, font, field, end - capW, mid - 13, capW, 9, M_MUTED, Role.LABEL)
-            letters.ink(g, font, name, x, mid, split - x, 12, M_TITLE, Role.ACTION)
-            letters.ink(g, font, radius, end - valueW, mid + 1, valueW, 10, M_ACCENT, Role.BODY)
-        } else {
-            val nameW = letters.width(font, name, 10, Role.ACTION)
-            letters.ink(g, font, name, x, mid - 5, nameW, 10, M_TITLE, Role.ACTION)
-            val start = x + nameW + 8
-            letters.ink(g, font, source, start, mid - 5, split - capW - 8 - start, 9, M_MUTED, Role.LABEL)
-            letters.ink(g, font, field, split - capW, mid - 5, capW, 9, M_MUTED, Role.LABEL)
-            letters.ink(g, font, radius, end - valueW, mid - 5, valueW, 10, M_ACCENT, Role.BODY)
-        }
-        return if (hot) source else null
-    }
-
     fun draw(g: GuiGraphics, layout: MillenniumLayout, letters: TerminalTypography,
-             mx: Int, my: Int, interactive: Boolean, dock: () -> Unit): Component? {
+             mx: Int, my: Int, interactive: Boolean, keyboard: MillenniumDock?, dock: () -> Unit): Component? {
         if (layout.deferSheet) return null
         val font = Minecraft.getInstance().font
         var tooltip: Component? = null
@@ -679,26 +752,46 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
         }
         if (!interactive) return tooltip
         c.frame(System.nanoTime(), MillenniumGlass.reduceMotion)
-        if (c.ready) drawMarker(g, layout, c)
+        if (c.ready && (c.task != VIEW || c.picked)) drawMarker(g, layout, c)
         dock()
-        // The compact toolbar already lives on the dock. Only floating controls need a surface.
+        // The two wells share one row. The drawer explains these controls; it never duplicates them.
         if (layout.toolsTop) {
             val first = c.buttons[PREV]
             val zoom = c.buttons[OUT]
-            first.copy(width = c.buttons[NEXT].right - first.x).smoke(g)
-            zoom.copy(width = c.buttons[RESET].right - zoom.x).smoke(g)
+            val layer = if (c.dense) 4 else 0
+            MillenniumGlass.draw(g, first.copy(width = c.buttons[NEXT].right - first.x), layer, 0f)
+            MillenniumGlass.draw(g, zoom.copy(width = c.buttons[RESET].right - zoom.x), layer, 0f)
+        }
+        val pct = (c.shownZoom * 100).roundToInt()
+        if (pct != zoomPercent) {
+            zoomPercent = pct
+            zoomLabel = text("zoom", pct)
+            scaleLabel = percent(pct)
+        }
+        val scale = c.scale
+        if (c.ready) {
+            val room = scale.width - 2
+            val atTen = letters.width(font, scaleLabel, 10, Role.BODY).coerceAtLeast(1)
+            val em = (room * 10 / atTen).coerceIn(1, 10)
+            label(scaleLabel, scale.x + 1, scale.y + (scale.height - em) / 2, room, M_TITLE, Role.BODY, em, true)
+            if (scale.contains(mx.toDouble(), my.toDouble())) tooltip = zoomLabel
         }
         val name = names[c.selected]
         val title = c.title
-        val inset = if (c.picked) 5 else 0
-        val em = if (c.wide) Role.ACTION.em(g.guiWidth(), g.guiHeight(), 14) else 11
-        label(name, title.x + inset, title.y + (title.height - em) / 2, title.width - inset * 2,
-            M_TITLE, Role.ACTION, em, true)
+        val inset = if (c.picked) 4 else 2
+        val titleW = title.width - inset * 2
+        val em = letters.fittedEm(font, name, titleW, Role.BODY, 10, 9)
+        val group = if (c.selected in Geometry.LAYERS.indices) 0 else 1
+        val caption = toolCaptions[group][c.task]
+        val short = if (letters.width(font, caption, 8, Role.LABEL) <= titleW) caption else toolScopes[group]
+        label(short, title.x + inset, title.y + 2, titleW, M_MUTED, Role.LABEL, 8, true)
+        label(name, title.x + inset, title.bottom - em - 2, titleW, M_TITLE, Role.BODY, em, true)
         val source = if (c.picked) pickSource else catalog
         if (c.focus > 0f) title.reflection(g, c.focus * 1.8f)
-        if (tooltip == null && title.contains(mx.toDouble(), my.toDouble())) tooltip = source
+        if (tooltip == null && title.contains(mx.toDouble(), my.toDouble()))
+            tooltip = text("scope_mode", caption, source)
         if (c.picked) {
-            val slack = (title.width - letters.width(font, name, em, Role.ACTION)) / 2
+            val slack = (title.width - letters.width(font, name, em, Role.BODY)) / 2
             val l = title.x + maxOf(0, slack - 7)
             val r = title.right - maxOf(0, slack - 7)
             g.fill(l, title.y + 4, l + 1, title.y + 10, M_ACCENT)
@@ -707,11 +800,14 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
             g.fill(r - 5, title.bottom - 5, r, title.bottom - 4, M_ACCENT)
         }
         // The dock owns both the drawing and the press/release identity of the details action.
-        for (index in PREV..(if (diagnose) NEXT else RESET)) {
+        for (index in PREV..RESET) {
             val box = c.buttons[index]
             val hot = box.contains(mx.toDouble(), my.toDouble())
             val down = c.held == index && hot
             val enabled = c.enabled(index)
+            val action: (() -> Unit)? = if (enabled) ({ c.key(toolbarKeys[index]); Unit }) else null
+            keyboard?.bind(box, MillenniumDockAction("observing-tool:" + index, tips[index], action),
+                pointer = false)
             val light = c.light(index, enabled && hot)
             if (enabled && light > .01f) {
                 box.plate(g, ((43 * light).toInt() shl 24) or 0x9baaf9)
@@ -722,14 +818,20 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
             val step = if (MillenniumGlass.reduceMotion) 0 else (1.4f * light).roundToInt().coerceAtMost(2)
             val x = box.x + box.width / 2 + direction * step
             val y = box.y + box.height / 2 + if (down && !MillenniumGlass.reduceMotion) 1 else 0
-            if (index == OUT || index == IN) {
+            if (index == RESET) {
+                if (!TerminalIcons.drawIfPresent(g, "millennium/reset_view", x - 6, y - 6, 12, ink))
+                    label(labels[RESET], box.x, y - 4, box.width, ink, Role.LABEL, 8, true)
+            } else if (index == OUT || index == IN) {
                 val size = (if (c.wide) 5 else 4) + step
-                g.fill(x - size, y - 1, x + size, y + 1, ink)
-                if (index == IN) g.fill(x - 1, y - size, x + 1, y + size, ink)
-            } else if (index > NEXT || !arrow(g, x, y, index == NEXT, ink)) {
-                val size = if (c.wide) em else 10
-                label(labels[index], box.x + 2, y - size / 2, box.width - 4, ink, Role.ACTION, size, true)
-            }
+                val glyph = if (index == IN) "millennium/zoom_in" else "millennium/zoom_out"
+                if (!TerminalIcons.drawIfPresent(g, glyph, x - size, y - size, size * 2, ink)) {
+                    g.fill(x - size, y - 1, x + size, y + 1, ink)
+                    if (index == IN) g.fill(x - 1, y - size, x + 1, y + size, ink)
+                }
+            } else if (!arrow(g, x, y, index == NEXT, ink))
+                label(labels[index], box.x + 2, y - 5, box.width - 4, ink, Role.BODY, 10, true)
+            if (keyboard?.focused(box) == true)
+                TerminalActionStyle.focus(g, box.x, box.y, box.width, box.height, 5f)
             if (hot) tooltip = tips[index]
         }
         val clip = c.visible
@@ -737,7 +839,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
             g.enableScissor(clip.x, clip.y, clip.right, clip.bottom)
             try {
                 val hint = inspector(g, letters, clip, mx, my)
-                clip.seam(g, layout.detailsOnRight, clip.width.toFloat() / c.panel.width)
+                clip.seam(g, layout.detailsOnRight, c.reveal)
                 if (clip.contains(mx.toDouble(), my.toDouble())) tooltip = if (c.drawer) hint else null
             } finally {
                 g.disableScissor()
@@ -749,12 +851,15 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
     /** The scissor and hit testing share a single sampled reveal. No animation moves the text or camera. */
     private fun inspector(g: GuiGraphics, letters: TerminalTypography, clip: WorkbenchArea, mx: Int, my: Int): Component? {
         val c = controls
-        val body = c.fields
+        val body = if (c.task == VIEW) c.viewFields else c.fields
         val font = Minecraft.getInstance().font
         var hint: Component? = null
-        fun hot(cell: WorkbenchArea) = c.drawer && clip.contains(cell) && cell.contains(mx.toDouble(), my.toDouble())
+        MillenniumGlass.draw(g, clip, if (c.dense) 4 else 1, 0f, c.reveal)
+        if (c.ink < .03f) return null
+        fun tint(color: Int) = (color and 0xffffff) or (((color ushr 24) * c.ink).roundToInt() shl 24)
+        fun hot(cell: WorkbenchArea) = c.actionable && clip.contains(cell) && cell.contains(mx.toDouble(), my.toDouble())
         fun label(value: Component, x: Int, y: Int, w: Int, size: Int, ink: Int, role: Role = Role.BODY) {
-            if (letters.ink(g, font, value, x, y, w, size, ink, role) &&
+            if (letters.ink(g, font, value, x, y, w, size, tint(ink), role) &&
                 mx in x until x + w && my in y until y + size + 2) hint = value
         }
         fun centered(cell: WorkbenchArea, value: Component, ink: Int) {
@@ -763,89 +868,134 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
             label(value, cell.x + offset, cell.y + (cell.height - em) / 2,
                 cell.width - offset, em, ink, Role.ACTION)
         }
-        c.panel.glass(g, dense = true)
-        val name = names[c.selected]
-        val source = if (c.picked) pickSource else catalog
+        val source = when (c.task) {
+            OBJECTS -> if (c.picked) pickSource else reference
+            PARAMETERS -> design
+            else -> null
+        }
         val headY = c.panel.y + body.x - c.panel.x + 2
-        val titleEm = if (body.width < 100) 12 else 14
-        val sourceWidth = letters.width(font, source, 9, Role.LABEL)
-        label(name, body.x, headY, body.width, titleEm, M_TITLE, Role.TITLE)
-        if (letters.width(font, name, titleEm, Role.TITLE) + sourceWidth + 6 <= body.width)
-            label(source, body.right - sourceWidth, headY + 2, sourceWidth, 9, M_ACCENT, Role.LABEL)
-        if (my < c.tasks.first().y) hint = source
+        val titleEm = if (body.width < 110) 12 else 14
+        val sourceWidth = source?.let { letters.width(font, it, 8, Role.LABEL) } ?: 0
+        val room = if (source == null) body.width else body.width - sourceWidth - 6
+        val name = names[c.selected]
+        val title = when {
+            c.task == VIEW -> camera
+            letters.width(font, name, titleEm, Role.TITLE) <= room -> name
+            else -> partLabels[c.selected]
+        }
+        label(title, body.x, headY, room, titleEm, M_TITLE, Role.TITLE)
+        if (source != null) label(source, body.right - sourceWidth, headY + 3, sourceWidth,
+            8, if (c.task == OBJECTS && c.picked) M_TITLE else M_MUTED, Role.LABEL)
+        if (my < c.tasks.first().y && hint == null) hint = when (c.task) {
+            OBJECTS -> if (c.picked) pickSource else pickHint
+            PARAMETERS -> catalog
+            else -> taskTips[c.task]
+        }
 
         for ((i, cell) in c.tasks.withIndex()) {
             val hover = hot(cell)
             val light = c.light(TASK + i, hover)
-            cell.lens(g, c.taskMotion, pressure = light.coerceAtMost(1f))
-            cell.tab(g, hover, hover && c.held == TASK + i, i == c.task)
-            cell.reflection(g, light)
-            centered(cell, taskLabels[i], if (i == c.task || hover) M_TITLE else M_MUTED)
+            cell.lens(g, c.taskMotion, pressure = light.coerceAtMost(1f), ink = c.ink)
+            cell.tab(g, hover, hover && c.held == TASK + i, i == c.task, tint(M_ACCENT))
+            cell.reflection(g, light * c.ink)
+            val color = if (i == c.task || hover) M_TITLE else M_MUTED
+            val title = taskLabels[i]
+            val em = if (cell.width < 40) 9 else 10
+            val tw = letters.width(font, title, em, Role.ACTION)
+            val left = cell.x + (cell.width - tw - 13) / 2
+            val marked = tw + 17 <= cell.width && TerminalIcons.drawIfPresent(
+                g, taskIcons[i], left, cell.y + (cell.height - 10) / 2, 10, tint(color))
+            if (marked) label(title, left + 13, cell.y + (cell.height - em) / 2, tw, em, color, Role.ACTION)
+            else centered(cell, title, color)
             if (hover) hint = taskTips[i]
         }
         when (c.task) {
             OBJECTS -> {
+                val stroke = tint(M_LINE)
                 for ((i, cell) in c.parts.withIndex()) {
                     val hover = hot(cell)
-                    val light = c.light(PART + i, hover)
-                    cell.lens(g, c.partMotion, pressure = light.coerceAtMost(1f))
-                    cell.reflection(g, light)
                     val active = i == c.selected
+                    val color = if (active && c.picked) M_TITLE else if (active) M_ACCENT else M_MUTED
+                    val light = c.light(PART + i, hover)
+                    cell.lens(g, c.partMotion, pressure = light.coerceAtMost(1f), ink = c.ink)
+                    cell.reflection(g, light * c.ink)
                     if (hover && !active) cell.tab(g, true, c.held == PART + i, false)
-                    if (active) g.fill(cell.x, cell.y + 4, cell.x + 2, cell.bottom - 4, M_ACCENT)
+                    val mid = cell.y + cell.height / 2
+                    // Structure order, not a live load display. A filled contact and a hollow
+                    // reference are distinct even when highlights are disabled.
+                    val node = cell.x + 5
+                    g.fill(node, cell.y + 1, node + 1, cell.bottom, stroke)
+                    g.fill(node, mid, node + 5, mid + 1, stroke)
+                    val mark = tint(color)
+                    g.fill(node - 2, mid - 2, node + 3, mid - 1, mark)
+                    g.fill(node - 2, mid + 2, node + 3, mid + 3, mark)
+                    g.fill(node - 2, mid - 1, node - 1, mid + 2, mark)
+                    g.fill(node + 2, mid - 1, node + 3, mid + 2, mark)
+                    if (active && c.picked) g.fill(node - 1, mid - 1, node + 2, mid + 2, mark)
+                    val x = cell.x + 12
+                    val room = cell.right - x - 4
+                    val em = if (cell.width < 58) 9 else 10
                     val radius = readings[i].first().second
-                    val rw = letters.width(font, radius, 10, Role.BODY)
-                    val nw = letters.width(font, names[i], 10, Role.BODY)
-                    val y = cell.y + (cell.height - 10) / 2
-                    val ink = if (active || hover) M_TITLE else M_MUTED
-                    if (nw + rw + 16 <= cell.width) {
-                        label(names[i], cell.x + 6, y, nw, 10, ink)
-                        label(radius, cell.right - rw - 5, y, rw, 10, ink)
-                    } else centered(cell, if (nw + 6 <= cell.width) names[i] else partLabels[i], ink)
+                    val rw = letters.width(font, radius, 9, Role.LABEL)
+                    val nw = letters.width(font, names[i], em, Role.BODY)
+                    val textColor = if (active || hover) M_TITLE else M_MUTED
+                    if (nw + rw + 8 <= room) {
+                        label(names[i], x, mid - em / 2, nw, em, textColor)
+                        label(radius, cell.right - rw - 4, mid - 4, rw, 9, M_MUTED, Role.LABEL)
+                    } else label(if (nw <= room) names[i] else partLabels[i], x, mid - em / 2, room, em, textColor)
                     if (hover) hint = names[i]
                 }
             }
             PARAMETERS -> {
+                // The fixed edge scale uses the maximum design radius for every part; there is no
+                // telemetry on this axis. Keep the ruler lighter than the number at either scale.
+                val rail = body.right - 4
+                val topTick = body.y + 4
+                val bottomTick = body.bottom - 4
+                val stroke = tint(M_LINE)
+                g.fill(rail, topTick, rail + 1, bottomTick + 1, stroke)
+                for (tick in 0..6) {
+                    val y = topTick + (bottomTick - topTick) * tick / 6
+                    g.fill(rail - if (tick % 3 == 0) 5 else 3, y, rail, y + 1, stroke)
+                }
+                val radius = markerRadii[c.selected]
+                val yMark = observationRadiusMark(topTick, bottomTick, radius, outerRadius)
+                val shade = tint(if (c.picked) M_TITLE else M_ACCENT)
+                g.fill(rail - 7, yMark, rail + 2, yMark + 1, shade)
+                g.fill(rail - 3, yMark - 2, rail, yMark + 3, shade)
+                if (mx in rail - 9 until body.right && my in body.y until body.bottom) hint = rulerTip
+                val right = rail - 11
+                val width = right - body.x
                 val rows = readings[c.selected]
                 val stride = body.height / rows.size
-                val large = stride >= 40
-                val em = if (large) 14 else 10
+                val large = stride >= 37
                 for ((i, row) in rows.withIndex()) {
                     val (caption, value) = row
                     val top = body.y + i * stride
-                    val width = letters.width(font, value, em, Role.BODY)
-                    val stack = large || letters.width(font, caption, 10, Role.BODY) + width + 5 > body.width
-                    val y = top + (stride - em - if (stack) 12 else 0) / 2
-                    if (i > 0) {
-                        g.fill(body.x, top, body.right, top + 1, M_LINE)
-                        val end = body.x + (body.width * (1f - c.focus)).toInt()
-                        if (end < body.right) g.fill(end, top, body.right, top + 1, M_ACCENT)
-                    }
-                    label(caption, body.x, y, body.width, 10, M_MUTED)
-                    if (stack) label(value, body.x, y + 12, body.width, em, M_TITLE)
-                    else label(value, body.right - width, y, width, em, M_TITLE)
+                    val em = letters.fittedEm(font, value, width, Role.BODY, if (i == 0 && large) 15 else if (large) 13 else 10, 9)
+                    val numberWidth = letters.width(font, value, em, Role.BODY)
+                    val stack = large || letters.width(font, caption, 9, Role.LABEL) + numberWidth + 4 > width
+                    val y = top + (stride - em - if (stack) 10 else 0) / 2
+                    if (i > 0) g.fill(body.x, top, right, top + 1, stroke)
+                    label(caption, body.x, y, if (stack) width else width - numberWidth - 4, 9, M_MUTED, Role.LABEL)
+                    label(value, if (stack) body.x else right - numberWidth, y + if (stack) 10 else 0,
+                        if (stack) width else numberWidth, em, M_TITLE)
                 }
             }
             VIEW -> {
-                val pct = (c.shownZoom * 100).roundToInt()
-                if (pct != zoomPercent) {
-                    zoomPercent = pct
-                    zoomLabel = text("zoom", pct)
-                }
-                val step = (c.viewButtons.first().y - body.y) / (gestures.size + 1)
-                val top = body.y + (step - 10) / 2
-                label(zoomLabel, body.x, top, body.width, 10, M_TITLE, Role.ACTION)
-                for ((i, gesture) in gestures.withIndex())
-                    label(gesture, body.x, top + step * (i + 1), body.width, 10, M_MUTED)
-                for ((i, cell) in c.viewButtons.withIndex()) {
-                    val hover = hot(cell)
-                    val enabled = c.enabled(OUT + i)
-                    cell.control(g, enabled && hover, enabled && hover && c.held == camera + i,
-                        light = c.light(camera + i, enabled && hover))
-                    val caption = labels[OUT + i]
-                    val short = OUT + i == RESET && letters.width(font, caption, 10, Role.ACTION) > cell.width - 2
-                    centered(cell, if (short) resetKey else caption, if (enabled) M_TITLE else M_MUTED)
-                    if (hover) hint = tips[OUT + i]
+                // No controls in this card; the fixed toolbar remains the single mouse target.
+                val step = body.height / cameraActions.size
+                for (i in cameraActions.indices) {
+                    val y = body.y + i * step
+                    val key = cameraInputs[i]
+                    val keyWidth = letters.width(font, key, 9, Role.LABEL)
+                    val keyX = body.right - keyWidth - 6
+                    val textY = y + (step - 9) / 2
+                    val badge = WorkbenchArea(keyX - 5, textY - 2, keyWidth + 10, 13)
+                    badge.plate(g, tint(0x3b536885), tint(0x66778cab))
+                    label(cameraActions[i], body.x, textY, badge.x - body.x - 4, 9, M_TITLE)
+                    label(key, keyX, textY, keyWidth, 9, M_ACCENT, Role.LABEL)
+                    if (my in y until y + step && mx in body.x until body.right) hint = cameraTips[i]
                 }
             }
         }
@@ -856,23 +1006,25 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
     // Let the foreground cover a bracket in place: relocating it during a reveal would move pixels
     // outside the changing mask. The underlying scene texture never contains any of these HUD marks.
     private fun drawMarker(g: GuiGraphics, layout: MillenniumLayout, c: ObservationControls) {
-        val area = c.model
+        val area = c.scene
         val radius = markerRadii[c.selected]
         val distance = MillenniumOptics.DISTANCE
-        MillenniumOptics.project(markerProjection, area.width.toFloat() / area.height, c.shownZoom)
+        MillenniumOptics.project(markerProjection, area.width.toFloat() / area.height, area.previewZoom(c.shownZoom))
         val extent = (.5f * area.width * markerProjection.m00() * radius /
             sqrt(distance * distance - radius * radius)).roundToInt()
         val x = area.x + area.width / 2
         val y = area.y + area.height / 2
+        val pointerArea = c.model
+        if (!pointerArea.contains(x.toDouble(), y.toDouble())) return
         val length = if (extent < 18) 3 else 5
         val boost = maxOf(c.glint, c.focus)
         val reach = (boost * if (c.wide) 9 else 5).roundToInt()
         val shade = if (c.picked) M_TITLE else M_ACCENT
-        fun free(mark: WorkbenchArea) = area.contains(mark) &&
+        fun free(mark: WorkbenchArea) = pointerArea.contains(mark) &&
             !layout.modelBlocked(mark.x.toDouble(), mark.y.toDouble()) &&
             !layout.modelBlocked((mark.right - 1).toDouble(), (mark.bottom - 1).toDouble())
         for (side in -1..1 step 2) {
-            val margin = if (side < 0) maxOf(area.x, layout.navigation.right) else area.right - 1
+            val margin = if (side < 0) pointerArea.x else pointerArea.right - 1
             val limit = (margin - x) * side - length - 1
             val reachToEdge = limit - extent - 2
             // Crossfade on the equator before the limb leaves the view. Stepping to the next
@@ -925,10 +1077,15 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
                  snapshot: Snapshot? = null, stale: Boolean = false, page: MillenniumOpsPage = MillenniumOpsPage.OVERVIEW) {
         controls.arrange(layout)
         val reduced = MillenniumGlass.reduceMotion
-        controls.cameraFrame(System.nanoTime(), reduced, page)
-        controls.present(pass.present(controls.model, controls.shownYaw, controls.shownPitch, controls.shownZoom,
-            partial, working, reduced, MillenniumGlass.effectiveQuality, controls.pickedLayer,
-            stale || snapshot?.let { it.formed() && it.enabled() } != false, controls.wave, controls.glint, route = page))
+        val quality = MillenniumGlass.effectiveQuality
+        val tone = if (MillenniumSky.canTemper()) page.readTone(snapshot, stale, quality) else 0f
+        val active = page.hasModel && (stale || snapshot?.let { it.formed() && it.enabled() } != false)
+        val area = controls.sceneFrame(System.nanoTime(), reduced, page, passive = tone > 0f)
+        val available = pass.present(area, controls.shownYaw, controls.shownPitch, area.previewZoom(controls.shownZoom),
+            partial, working, reduced, quality, controls.opticalTarget, active || tone > 0f, controls.wave,
+            controls.glint, route = page, pickArea = if (page == MillenniumOpsPage.OBSERVATION) controls.model else null,
+            readTone = tone)
+        if (page.hasModel) controls.present(available)
         previewState = snapshot.millenniumPreviewState(stale, pass.failed)
     }
 
@@ -936,6 +1093,9 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
         controls.arrange(layout)
         controls.selectPart(index)
     }
+
+    fun bookmark() = controls.bookmark()
+    fun restore(bookmark: ObservationControls.Bookmark) = controls.restore(bookmark)
 
     fun press(mx: Double, my: Double, button: Int) = controls.press(mx, my, button)
     fun drag(mx: Double, my: Double, button: Int) = controls.drag(mx, my, button)
@@ -950,7 +1110,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
     fun showPausedBackdrop() = pass.showPausedBackdrop()
     val failed get() = pass.failed
     fun switchPage() {
-        controls.resize()
+        controls.resize(transfer = true)
         // A failed target gets one fresh attempt per explicit page change, never one per frame.
         if (pass.failed) pass.close()
     }

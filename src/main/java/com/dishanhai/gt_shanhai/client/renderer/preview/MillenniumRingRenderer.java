@@ -16,11 +16,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import org.joml.Matrix4f;
-import org.joml.Vector4f;
 import org.lwjgl.opengl.GL33;
 
 import java.io.IOException;
-import java.util.List;
+import java.util.function.Consumer;
 
 /** 固定接口用局部原点朝向。活动板只绕星心的 Y 轴旋转，顶点与服务端接触面共用。 */
 final class MillenniumRingRenderer {
@@ -55,31 +54,34 @@ final class MillenniumRingRenderer {
     }
 
     static void draw(StarLifterRenderer.WorldView view, Matrix4f heading, double tick, boolean reduced,
-                     SurfacePass pass, Vector4f worldSun, boolean detail) {
-        draw(view, heading, tick, reduced, pass, worldSun, detail, false, null, null);
+                     SurfacePass pass, MillenniumLight lighting, boolean detail) {
+        draw(view, heading, tick, reduced, pass, lighting, detail, false, null, null);
     }
 
     static void draw(StarLifterRenderer.WorldView view, Matrix4f heading, double tick, boolean reduced,
-                     SurfacePass pass, Vector4f worldSun, boolean detail, boolean preview, float[] weight, float[] phase) {
+                     SurfacePass pass, MillenniumLight lighting, boolean detail, boolean preview, float[] weight, float[] phase) {
         if (shader == null && pass == SurfacePass.DEPTH) return;
         SURFACE.setupRenderState();
         int sampler = -1;
         try {
-            if (station == null) station = mesh(MillenniumRing.STATION);
-            if (rotor == null) rotor = mesh(MillenniumRing.ROTOR);
+            if (station == null) station = mesh(MillenniumMesh::emitStation);
+            if (rotor == null) rotor = mesh(out -> {
+                for (var piece : MillenniumRing.ROTOR) MillenniumMesh.emitRing(out, piece);
+            });
             var base = new Matrix4f(view.pose().last().pose()).mul(heading);
             var spin = new Matrix4f(base).rotate(MillenniumRing.orientation(tick));
             if (shader != null) {
                 int atlas = RenderSystem.getShaderTexture(0);
                 sampler = StarLifterMaterialRender.bindWorldAtlas(atlas);
                 shader.setSampler("Sampler0", atlas);
-                shader.safeGetUniform("WorldSun").set(worldSun.x, worldSun.y, worldSun.z, worldSun.w);
+                lighting.bind(shader);
                 if (weight != null) MillenniumRenderer.route(shader, weight, phase);
                 // Reference the stationary controller, independent of the rotor's periodic re-indexing.
                 shader.safeGetUniform("TrackAxis").set(base.m00(), base.m01(), base.m02());
                 var outer = MillenniumGeometry.LAYERS.getFirst();
                 var shade = new Matrix4f(base).rotate(outer.orientation(tick));
                 shader.safeGetUniform("RingShade").set(shade.m10(), shade.m11(), shade.m12(), outer.radius());
+                shader.safeGetUniform("RingEast").set(shade.m00(), shade.m01(), shade.m02());
                 shader.safeGetUniform("Sweep").set(reduced ? 0f : (float) (Math.TAU * (tick % 120) / 120));
                 shader.safeGetUniform("Fade").set(view.fogStart(), view.fogEnd(), (float) view.fogShape(),
                         pass.solid() ? 0f : 1f);
@@ -87,7 +89,7 @@ final class MillenniumRingRenderer {
                 shader.PROJECTION_MATRIX.set(view.projection());
             }
             // Older packs can override either shader stage. Never send their shaders unposed local models.
-            boolean fixtures = shader != null && (preview || worldSun.lengthSquared() > .5f)
+            boolean fixtures = shader != null && (preview || lighting.extended())
                     && shader.getUniform("FixtureMotion") != null && shader.getUniform("FixturePulse") != null;
             if (fixtures) {
                 shader.safeGetUniform("FixtureMotion").set(MillenniumFixtures.phase(tick, reduced), reduced ? -1f : 1f);
@@ -133,16 +135,14 @@ final class MillenniumRingRenderer {
         return mesh;
     }
 
-    private static VertexBuffer mesh(List<MillenniumRing.Piece> pieces) {
+    private static VertexBuffer mesh(Consumer<MillenniumMesh.Sink> emit) {
         if (shader != null) {
             var tile = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
                     .apply(new ResourceLocation(GTDishanhaiMod.MOD_ID, "block/millennium_rim"));
             shader.safeGetUniform("Frame").set(tile.getU0(), tile.getV0(), tile.getU1(), tile.getV1());
         }
         return StarLifterMeshUpload.upload(VertexFormat.Mode.TRIANGLES,
-                shader == null ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.POSITION_TEX_COLOR, out -> {
-                    var sink = MillenniumRenderer.sink(out, shader != null);
-                    for (var piece : pieces) MillenniumMesh.emitRing(sink, piece);
-                });
+                shader == null ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.POSITION_TEX_COLOR,
+                out -> emit.accept(MillenniumRenderer.sink(out, shader != null)));
     }
 }

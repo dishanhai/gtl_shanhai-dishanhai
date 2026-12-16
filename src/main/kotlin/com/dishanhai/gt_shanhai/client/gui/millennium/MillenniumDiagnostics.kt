@@ -17,7 +17,7 @@ internal val millenniumPorts = listOf(
 // The controller checks this limit while advancing a paid recipe, not when exporting its final products.
 internal fun Snapshot.millenniumPowerShortfall(): Boolean {
     val batch = job() ?: return false
-    return formed() && enabled() && phase() != "pending" && maxVoltage() >= 0 &&
+    return formed() && !unloaded() && enabled() && phase() != "pending" && maxVoltage() >= 0 &&
         batch.progress() >= 0 && batch.progress() < batch.duration() && batch.eut() > maxVoltage()
 }
 
@@ -29,7 +29,7 @@ private fun Component.isRecipeFailure() = when ((contents as? TranslatableConten
 }
 
 internal fun Snapshot.millenniumReportedFailure(): Component? {
-    if (!formed() || !enabled() || (phase() != "idle" && phase() != "waiting")) return null
+    if (!formed() || unloaded() || !enabled() || (phase() != "idle" && phase() != "waiting")) return null
     // Telemetry appends each source as a plain copy. Do not scan hover text, arguments or nested advice.
     val message = reason() ?: return null
     return if (message.isRecipeFailure()) message else message.siblings.firstOrNull { it.isRecipeFailure() }
@@ -37,16 +37,30 @@ internal fun Snapshot.millenniumReportedFailure(): Component? {
 
 // A lookup miss describes a lookup, not an admission verdict or a shortage of any material.
 internal fun Snapshot.millenniumLookup(): Component? {
-    if (!formed() || !enabled() || phase() != "idle" && phase() != "waiting") return null
+    if (!formed() || unloaded() || !enabled() || phase() != "idle" && phase() != "waiting") return null
     val source = reason() ?: return null
     fun exact(value: Component) = (value.contents as? TranslatableContents)?.key == "gtceu.recipe.fail.find"
     return source.takeIf(::exact) ?: source.siblings.firstOrNull(::exact)
 }
 
+// A lookup for the next mode cannot diagnose the already paid job. Keep GT's own text
+// in the native report, and an explicit rejection (e.g. full output) in the current facts.
+internal fun Snapshot.millenniumCurrentEvidence(includeNote: Boolean = false): Component? {
+    // Show the outcome only. Siblings may describe a different lookup and stay in the original report.
+    val outcome = millenniumReportedFailure() ?: millenniumLookup()?.let {
+        if (!millenniumMissedRecipe()) return null
+        it
+    }
+    if (outcome != null) return if (outcome.siblings.isEmpty()) outcome else outcome.plainCopy()
+    return reason()?.takeIf { includeNote && formed() && !unloaded() && enabled() &&
+        (phase() == "idle" || phase() == "waiting") }
+}
+
 // The GT widget and the world installation list are independent streams. Only the same menu
 // sample that drives the header may declare a missing structure or a disabled machine.
 internal fun Snapshot?.millenniumPreviewState(stale: Boolean, failed: Boolean) = when {
-    this == null -> if (stale) "stale" else "pending"
+    stale -> "stale"
+    this == null -> "pending"
     !formed() -> "unformed"
     !enabled() -> "off"
     failed -> "failed"
@@ -55,6 +69,19 @@ internal fun Snapshot?.millenniumPreviewState(stale: Boolean, failed: Boolean) =
 
 internal fun Snapshot.millenniumEmptyIdle() =
     formed() && enabled() && !unloaded() && phase() == "idle" && job() == null
+
+// Availability of a read-only catalog is independent of permission to modify machine settings.
+// A lookup may be stale, belong to the next batch, or sit beside an explicit rejection.
+internal fun Snapshot.millenniumMissedRecipe(): Boolean {
+    if (!millenniumEmptyIdle() || millenniumLookup() == null) return false
+    val message = reason() ?: return false
+    // An additional GT failure, including a new type we cannot explain, rules out the shortcut.
+    fun otherFailure(component: Component): Boolean {
+        val key = (component.contents as? TranslatableContents)?.key ?: return false
+        return key.startsWith("gtceu.recipe.fail.") && key != "gtceu.recipe.fail.find"
+    }
+    return !otherFailure(message) && message.siblings.none(::otherFailure)
+}
 
 // GT's reason also includes advisory tooltip text. A hint alone must never be promoted to a machine fault.
 internal fun Snapshot.millenniumAttention(): String? = when {
@@ -73,20 +100,57 @@ internal fun millenniumDiagnosis(y: Int, low: Int, high: Int, formed: Boolean, e
     else -> "formed"
 }
 
+// Resolve on first entry, not every draw: the player may already be inspecting another row.
+// A GT lookup hint cannot outrank a concrete failure or be attributed to a paid batch.
+internal fun Snapshot.millenniumEvidenceKey(): String = when {
+    unloaded() -> "chunks"
+    !formed() -> if (failedPos() != null) "gap" else "frame"
+    phase() == "pending" -> "operation"
+    !enabled() -> "enable"
+    millenniumPowerShortfall() -> "voltage"
+    millenniumReportedFailure() != null -> "reason"
+    millenniumMissedRecipe() -> "lookup"
+    millenniumOperation() == "working" -> "batch"
+    else -> "operation"
+}
+
 // Front view, not hatch facing. Matches MillenniumStructure.symbolAt in all four orientations.
 internal fun millenniumSocket(center: BlockPos, front: Direction, cell: Int): BlockPos =
     center.above(1 - cell / 3).relative(front.clockWise, 1 - cell % 3)
 
 internal fun millenniumRatio(value: Long, capacity: Long): Float? =
-    if (value < 0 || capacity <= 0) null else (value.toFloat() / capacity).coerceIn(0f, 1f)
+    if (capacity <= 0 || value !in 0L..capacity) null else value.toFloat() / capacity
 
 // Inputs are already paid when a batch begins. This is a stock comparison, not a server verdict.
 internal fun millenniumNextDeficit(need: Long, stock: Long): Long? =
     if (need < 0 || stock < 0) null else (need - stock).coerceAtLeast(0)
 
+// The catalogue includes both modes, but a default must come from the setting in this sample.
+internal fun Snapshot.millenniumMatchesMode(recipe: Job) = mode() in 0..1 && mode() == recipe.mode()
+
+internal fun Snapshot.millenniumCatalogDefault(): Job? =
+    if (detailed()) recipes().firstOrNull(::millenniumMatchesMode) else null
+
+// A paid batch can belong to the old mode. Only a browsed recipe is a different-mode preview.
+internal fun Snapshot.millenniumPreviewOnly(selected: ResourceLocation?, recipe: Job) =
+    selected != null && !millenniumMatchesMode(recipe)
+
+// Output handling keeps a completed batch only while it waits; a full bar isn't proof of delivery.
+internal fun Snapshot.millenniumOperation(): String =
+    when {
+        !formed() || unloaded() -> "unavailable"
+        phase() == "working" && job()?.let { it.duration() > 0 && it.progress() in 0..it.duration() } != true -> "pending"
+        enabled() && phase() == "waiting" &&
+            job()?.let { it.duration() > 0 && it.progress() >= it.duration() } == true -> "awaiting_output"
+        else -> when (val value = phase()) {
+            "idle", "working", "waiting", "suspended", "pending" -> value
+            else -> "unavailable"
+        }
+    }
+
 // An explicit preview ID must never fall back to a different, paid batch after a recipe reload.
 internal fun Snapshot.millenniumTarget(tab: Int, selected: ResourceLocation?): Job? =
-    if (tab == 0 || selected == null) job() else recipes().firstOrNull { it.id() == selected }
+    if (tab == 0 || selected == null) job() else recipes().singleOrNull { it.id() == selected }
 
 private fun addAmount(current: Long, amount: Long): Long =
     if (current < 0 || amount < 0 || current > Long.MAX_VALUE - amount) -1L else current + amount
@@ -108,14 +172,21 @@ internal fun List<Flow>.millenniumGrouped(): List<Flow> {
 
 /** One disposable, client-only index per machine sample. No level, recipe-manager or inventory queries. */
 internal class MillenniumDiagnostics(private val sample: Snapshot) {
-    val ports = sample.ports().distinctBy { it.pos() }
+    // A record appearing twice by reference is still one port. Two independent observations at
+    // one address cannot prove which holder owns the slots; exclude those addresses from matching.
+    private val observed = if (sample.formed() && !sample.unloaded()) sample.ports() else emptyList()
+    private val unique = observed.distinctBy { it.pos() }
+    private val collisions = if (unique.size == observed.size) emptySet() else observed
+        .filter { candidate -> unique.any { it.pos() == candidate.pos() && it !== candidate } }
+        .mapTo(mutableSetOf()) { it.pos() }
+    val ports = if (collisions.isEmpty()) unique else unique.filterNot { it.pos() in collisions }
     val inputs = ports.count { "item_in" in it.roles() || "fluid_in" in it.roles() }
     val outputs = ports.count { "item_out" in it.roles() || "fluid_out" in it.roles() || "energy_out" in it.roles() }
     private val inventory = mutableMapOf<BlockPos, List<Slot>>()
     private val stored = mutableMapOf<Triple<String, Boolean, ResourceLocation>, MutableMap<BlockPos, Long>>()
 
     init {
-        if (sample.formed() && sample.detailed() && sample.canControl()) {
+        if (sample.detailed() && sample.canControl()) {
             for (port in ports) {
                 if (!port.accessible()) continue
                 val slots = port.slots().distinctBy { Triple(it.kind(), it.output(), it.index()) }
@@ -134,9 +205,12 @@ internal class MillenniumDiagnostics(private val sample: Snapshot) {
 
     /** Keep the server's unknown sentinel. Never upgrade a partial list of local hatches into total stock. */
     fun stock(flow: Flow): Long {
-        if (!sample.formed() || !sample.canControl() || flow.available() < 0 ||
+        if (!sample.formed() || sample.unloaded() || !sample.canControl() || flow.available() < 0 ||
             flow.kind() != "item" && flow.kind() != "fluid") return -1
+        if (collisions.isNotEmpty()) return -1
         if (!sample.detailed()) return flow.available()
+        // A partial, hidden inventory must not accidentally verify an apparent zero.
+        if (ports.any { !it.accessible() && flow.kind() + "_in" in it.roles() }) return -1
         val amounts = stored[Triple(flow.kind(), false, flow.id())]
         val observed = amounts?.values?.fold(0L, ::addAmount) ?: 0L
         return if (observed == flow.available()) observed else -1

@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumLatitude;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,7 @@ class MillenniumShelterTest {
         emit((x, y, z, u, v, layer, part, side, edge, color) -> {
             assertEquals(9, layer);
             assertTrue(side == 0 || side == 255);
-            assertTrue(part >= SHIELD && part <= BELT);
+            assertTrue(part >= SHIELD && part <= ARC + 1);
             var p = new Vector3f((float) x, (float) y, (float) z);
             assertTrue(p.isFinite());
             vertices.add(new Vertex(p, u, v, part, side));
@@ -119,25 +120,68 @@ class MillenniumShelterTest {
     }
 
     @Test
-    void eachSideHasTwoDistinctArcsAndOneContinuousLatitudeBelt() {
+    void polishedLatitudesAreClosedOpaqueAndFollowEveryCollisionChord() {
+        var faces = new ArrayList<Vector3f>();
+        var finishes = new HashSet<Integer>();
+        MillenniumMesh.emitStation((x, y, z, u, v, kind, paint, id, edge, fallback) -> {
+            if (kind < 5) return;
+            assertEquals(12, kind);
+            assertEquals(255, fallback >>> 24);
+            assertTrue(u >= 0 && u <= 8 && (v == 0 || v == 1));
+            finishes.add(paint);
+            faces.add(new Vector3f((float) x, (float) y, (float) z));
+        });
+        assertEquals(java.util.Set.of(19, 20, 21), finishes);
+        int vertices = 8 * 6;
+        assertEquals(vertices * MillenniumLatitude.SECTIONS.size(), faces.size());
+        var edges = new HashSet<Edge>();
+        for (int i = 0; i < faces.size(); i += 3) {
+            var top = MillenniumLatitude.SECTIONS.get(i / vertices).top();
+            var a = faces.get(i);
+            var b = faces.get(i + 1);
+            var c = faces.get(i + 2);
+            var centre = new Vector3f(top.get(0)).lerp(top.get(2), .5f).sub(0, MillenniumLatitude.HALF_HEIGHT, 0);
+            var normal = new Vector3f(b).sub(a).cross(new Vector3f(c).sub(a));
+            assertTrue(normal.dot(new Vector3f(a).sub(centre)) > 0);
+            int facet = i % vertices / 6;
+            if (facet == 0 || facet == 4) {
+                float y = top.get(0).y() - (facet == 0 ? 0 : 2 * MillenniumLatitude.HALF_HEIGHT);
+                assertEquals(y, a.y);
+                assertEquals(y, b.y);
+                assertEquals(y, c.y);
+                if (i % 6 == 0) assertEquals(2 * MillenniumLatitude.HALF_WIDTH - .36f, a.distance(b), 2e-5);
+            }
+            for (int k = 0; k < 3; k++) {
+                var p = faces.get(i + k);
+                assertTrue(edges.add(new Edge(p, faces.get(i + (k + 1) % 3))));
+                double r = Math.hypot(p.x, p.z);
+                double halfWidth = MillenniumLatitude.HALF_WIDTH;
+                double offset = Math.abs(r - MillenniumLatitude.RADIUS);
+                double height = Math.abs(p.y - centre.y);
+                assertTrue(offset <= halfWidth + 1e-5 && height <= MillenniumLatitude.HALF_HEIGHT);
+                if (facet == 2 || facet == 6) assertEquals(halfWidth, offset, 1e-5);
+                assertTrue(Math.hypot((MillenniumLatitude.RADIUS - halfWidth)
+                        * Math.cos(Math.PI / MillenniumLatitude.SEGMENTS), Math.abs(p.y)) > ORBIT + ENVELOPE);
+            }
+        }
+        for (var edge : edges) assertTrue(edges.contains(new Edge(edge.b, edge.a)), edge::toString);
+    }
+
+    @Test
+    void transparentBatchContainsOnlyTheShieldsAndTheirTwoGuides() {
         for (int side : new int[]{0, 255}) {
             assertNotEquals(strip(side, ARC).getFirst().p, strip(side, ARC + 1).getFirst().p);
-            for (int part : new int[]{ARC, ARC + 1, BELT}) {
+            for (int part : new int[]{ARC, ARC + 1}) {
                 var path = strip(side, part);
-                int steps = part == BELT ? 192 : 96;
+                int steps = 96;
                 assertEquals(4 * steps, path.size());
                 var p = path.getFirst().p;
-                if (part == BELT) {
-                    assertTrue(side == 0 ? p.y > 0 : p.y < 0);
-                    assertTrue(Math.hypot(p.x, p.y) - p.z > ORBIT + ENVELOPE);
-                } else {
-                    assertEquals(ORBIT, p.x);
-                    assertEquals(part == ARC ? -GUIDE_OFFSET : GUIDE_OFFSET, p.y);
-                    assertTrue(Math.abs(p.y) > RADIUS);
-                    assertTrue(Math.abs(p.y) + p.z < ENVELOPE);
-                    assertTrue((ORBIT - GUIDE_OFFSET) * Math.cos(Math.PI / (2 * steps))
-                            - p.z > MillenniumGeometry.SWEEP_RADIUS);
-                }
+                assertEquals(ORBIT, p.x);
+                assertEquals(part == ARC ? -GUIDE_OFFSET : GUIDE_OFFSET, p.y);
+                assertTrue(Math.abs(p.y) > RADIUS);
+                assertTrue(Math.abs(p.y) + p.z < ENVELOPE);
+                assertTrue((ORBIT - GUIDE_OFFSET) * Math.cos(Math.PI / (2 * steps))
+                        - p.z > MillenniumGeometry.SWEEP_RADIUS);
                 for (int i = 0; i < steps; i++) {
                     float from = (float) i / steps, to = (float) (i + 1) / steps;
                     assertEquals(List.of(new Vertex(p, from, -1, part, side), new Vertex(p, to, -1, part, side),

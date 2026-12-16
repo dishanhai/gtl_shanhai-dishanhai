@@ -120,6 +120,49 @@ class TerminalTypographyTest {
         assertNull(type.fit(font(false),Component.literal("11.11%"),80,9,FIGURE).cells());
     }
 
+    @Test void millenniumMeasuresLocalizedAmountsWithStableUnitsWithoutChangingOtherTerminals() throws Exception {
+        String key = "gt_shanhai.millennium.ui.work.";
+        var milli = TerminalTypography.forMillennium();
+        var power = Component.translatable(key + "eut", "16,777,216");
+        var change = Component.translatable(key + "eut", "88,888,888");
+        var supply = Component.translatable(key + "budget_pair", Component.literal("0"), Component.literal("0"));
+        var unknown = Component.translatable(key + "budget_pair", Component.translatable(key + "unknown"), Component.literal("0"));
+        var invalid = Component.translatable(key + "eut", "16,77,216");
+        var unrelated = Component.translatable(key + "next_step", "16,777,216");
+        var previous = Language.getInstance();
+        try {
+            for (String locale : new String[]{"zh_cn","zh_tw","en_us"}) {
+                var strings = new java.util.HashMap<String,String>();
+                try (var in = com.dishanhai.gt_shanhai.api.pack.TextAssetPack.openBuiltin("lang/" + locale + ".json")) {
+                    assertNotNull(in, locale);
+                    Language.loadFromJson(in, strings::put);
+                }
+                Language.inject(new Language() {
+                    public String getOrDefault(String k, String fallback) { return strings.getOrDefault(k, fallback); }
+                    public boolean has(String k) { return strings.containsKey(k); }
+                    public boolean isDefaultRightToLeft() { return false; }
+                    public FormattedCharSequence getVisualOrder(FormattedText text) { return previous.getVisualOrder(text); }
+                });
+                var f = font(true);
+                var actual = milli.fit(f, power, 112, 10, FIGURE);
+                var varied = milli.fit(f, change, 112, 10, FIGURE);
+                var units = milli.fit(f, supply, 112, 10, FIGURE);
+                assertEquals("16,777,216 EU/t", plain(actual.ink()).replace('\u00a0',' '), locale);
+                assertEquals("0 / 0 CWU/t", plain(units.ink()).replace('\u00a0',' '), locale);
+                assertFalse(actual.abbreviated() || varied.abbreviated() || units.abbreviated(), locale);
+                assertEquals(actual.width(), varied.width(), locale);
+                assertEquals(actual.cells().get(11).x(), varied.cells().get(11).x(), locale);
+                assertFalse(type.fit(f, power, 112, 10, FIGURE).number(), locale);
+                assertFalse(milli.fit(f, unknown, 112, 10, FIGURE).number(), locale);
+                assertNull(TerminalTypography.figureValue(invalid, FIGURE, true), locale);
+                assertNull(TerminalTypography.figureValue(unrelated, FIGURE, true), locale);
+                assertNull(TerminalTypography.figureValue(power, BODY, true), locale);
+            }
+        } finally {
+            Language.inject(previous);
+        }
+    }
+
     @Test void multilineLabelsDiscloseTheOriginalWithoutJoiningContradictoryStates() {
         var raw = Component.literal("当前缺电").withStyle(s -> s.withColor(0xffb744))
                 .append(Component.literal("\n历史：运行正常"));

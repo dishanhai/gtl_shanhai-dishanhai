@@ -9,6 +9,7 @@ import org.joml.Vector3f
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.lwjgl.glfw.GLFW.*
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -98,36 +99,38 @@ class MillenniumObservationTest {
             c.arrange(frame)
             c.present(true)
             val scene = c.model
-            val cells = c.buttons + c.title
+            val cells = c.buttons + c.title + c.scale
             for ((i, a) in cells.withIndex()) {
-                assertTrue(area.contains(a) && a.width >= 24 && a.height >= 20)
+                val minSide = if (i == 5) 18 else 24
+                assertTrue(area.contains(a) && a.width >= minSide && a.height >= minOf(20, minSide))
                 // Only Details belongs to the action stripe. The other five controls and part name
                 // have their own anchored tool strip, floating on tall windows or above a short dock.
                 if (i == 5) {
-                    assertSame(frame.action, a)
+                    assertSame(frame.observationInspect, a)
                     assertTrue(frame.dock.contains(a))
                 } else {
                     assertTrue(frame.tools.contains(a))
                     assertEquals(!frame.toolsTop, frame.observationDock.contains(a))
                 }
                 assertFalse(a.overlaps(c.detailArea()))
-                assertFalse(a.overlaps(frame.back) || a.overlaps(frame.sky) || a.overlaps(frame.secondary) ||
-                    a.overlaps(frame.report) || a.overlaps(frame.navigation) || a.overlaps(frame.bar))
+                assertFalse(a.overlaps(frame.close) || a.overlaps(frame.dockObservation) ||
+                    a.overlaps(frame.dockSettings) || a.overlaps(frame.sky) || a.overlaps(frame.secondary) ||
+                    a.overlaps(frame.action) || a.overlaps(frame.observationModel) || a.overlaps(frame.bar))
                 assertFalse(cells.drop(i + 1).any(a::overlaps))
             }
             assertTrue(area.contains(scene) && area.contains(c.panel))
-            assertSame(frame.content, scene)
+            assertSame(frame.observationModel, scene)
             assertSame(frame.observationDetails, c.panel)
             assertFalse(c.detailArea().contains(scene.x + scene.width / 2.0, scene.y + scene.height / 2.0))
             assertTrue(c.title.width >= 62)
-            assertTrue(c.buttons[5].width >= 46)
+            assertTrue(c.buttons[5].width >= 18)
             assertEquals(6, c.buttons.size)
             val angles = listOf(c.yaw, c.pitch, c.zoom)
             assertTrue(c.key(GLFW_KEY_I))
             c.frame(0L, true)
             assertTrue(c.drawer)
             assertSame(scene, c.model)
-            assertEquals(cells, c.buttons + c.title)
+            assertEquals(cells, c.buttons + c.title + c.scale)
             assertFalse(c.press(c.panel.x + 1.0, c.panel.y + 1.0, 0))
             assertFalse(c.scroll(c.panel.x + 1.0, c.panel.y + 1.0, 1.0))
             assertTrue(c.key(GLFW_KEY_ESCAPE))
@@ -136,15 +139,11 @@ class MillenniumObservationTest {
             assertFalse(c.drawer)
             assertFalse(c.key(GLFW_KEY_ESCAPE))
             assertSame(scene, c.model)
-            var hiddenOverlap: Pair<Double, Double>? = null
-            val card = c.detailArea()
-            for (x in maxOf(scene.x, card.x) until minOf(scene.right, card.right))
-                for (y in maxOf(scene.y, card.y) until minOf(scene.bottom, card.bottom))
-                    if (hiddenOverlap == null && !frame.modelBlocked(x + .5, y + .5)) hiddenOverlap = x + .5 to y + .5
-            hiddenOverlap?.let { (x, y) ->
-                assertTrue(c.press(x, y, 0))
-                c.cancelGesture()
-            }
+            // The clear sky reserved for the inspector is not an invisible pick extension.
+            assertFalse(c.panel.overlaps(scene))
+            assertFalse(c.press(c.panel.x + 1.0, c.panel.y + 1.0, 0))
+            assertTrue(c.press(scene.x + .5, scene.y + .5, 0))
+            c.cancelGesture()
         }
     }
 
@@ -316,6 +315,8 @@ class MillenniumObservationTest {
             val frame = MillenniumLayout(width, height)
             c.arrange(frame)
             c.present(true)
+            assertEquals(34, c.scale.width, "Percent slot at ${width}×${height}")
+            assertTrue(c.buttons.take(5).all { it.width == 24 && !it.overlaps(c.scale) })
             val x = c.model.x + c.model.width / 2.0
             val y = c.model.y + c.model.height / 2.0
             assertTrue(c.press(x, y, 0))
@@ -340,8 +341,9 @@ class MillenniumObservationTest {
             assertFalse(c.release(x, y, 0))
             assertFalse(c.drawer || c.picked)
             assertEquals(view, listOf(c.yaw, c.pitch, c.zoom))
-            assertSame(frame.content, c.model)
-            for (cell in frame.tabs + frame.sky + frame.back + c.title) {
+            assertSame(frame.observationModel, c.model)
+            for (cell in listOf(frame.bar, frame.sky, frame.action, frame.secondary, frame.close,
+                frame.dockObservation, frame.dockSettings, c.title, c.scale)) {
                 assertFalse(c.press(cell.x + .5, cell.y + .5, 0))
                 assertFalse(c.scroll(cell.right - .5, cell.bottom - .5, 1.0))
             }
@@ -374,7 +376,7 @@ class MillenniumObservationTest {
             assertEquals(part, c.selected)
             assertTrue(c.drawer)
             assertFalse(c.picked) // catalogue navigation is not a false surface click
-            assertSame(layout.content, c.model)
+            assertSame(layout.observationModel, c.model)
             assertEquals(pose, listOf(c.yaw, c.pitch, c.zoom))
         }
         c.selectPart(-1)
@@ -420,27 +422,27 @@ class MillenniumObservationTest {
                 c.arrange(frame)
                 val panel = c.panel
                 assertFalse(panel.overlaps(frame.bar) || panel.overlaps(frame.tools))
-                assertFalse(panel.overlaps(frame.navigation) || panel.overlaps(frame.observationDock))
+                assertFalse(panel.overlaps(frame.observationModel) || panel.overlaps(frame.observationDock))
                 val fallback = c.unavailableArea(frame)
                 assertTrue(c.model.contains(fallback) && fallback.width >= 146 && fallback.height >= 24,
                     "$width × $height: status clipped at $fallback")
-                for (obstacle in listOf(panel, frame.bar, frame.navigation, frame.tools, frame.observationDock))
+                for (obstacle in listOf(panel, frame.bar, frame.tools, frame.observationDock))
                     assertFalse(fallback.overlaps(obstacle), "$width × $height: $fallback overlaps $obstacle")
-                for (cells in listOf(c.tasks, c.parts, c.viewButtons)) for ((i, cell) in cells.withIndex()) {
+                for (cells in listOf(c.tasks, c.parts)) for ((i, cell) in cells.withIndex()) {
                     assertTrue(panel.contains(cell) && cell.width >= 24 && cell.height >= 20,
                         "$width × $height: $panel -> $cell")
                     assertFalse(cells.drop(i + 1).any(cell::overlaps))
                     if (cells !== c.tasks) assertTrue(c.fields.contains(cell))
                 }
-                val gui = c.model
+                val gui = frame.sceneAnchor
                 val texW = minOf(2 * width + 1, Optics.maxEdge(width, height))
                 val texH = (texW.toDouble() * height / width).roundToInt()
                 val viewport = Optics.viewport(gui, width, height, texW, texH)
-                val projection = Optics.project(Matrix4f(), viewport.width.toFloat() / viewport.height, 4f)
+                val projection = Optics.fullFrame(Matrix4f(), viewport, texW, texH, gui.previewZoom(4f))
                 val radius = Geometry.CORE_RADIUS
                 val near = sqrt(Optics.DISTANCE * Optics.DISTANCE - radius * radius)
-                val r = .5 * viewport.width * projection.m00() * radius / near * width / texW
-                val x = (viewport.x + .5 * viewport.width) * width / texW
+                val r = .5 * projection.m00() * radius / near * width
+                val x = (1.0 - projection.m20()) * width / 2
                 assertTrue(panel.right <= x - r || panel.x >= x + r,
                     "$width × $height: panel $panel intersects projected core $x ± $r")
             }
@@ -460,14 +462,27 @@ class MillenniumObservationTest {
             for (height in listOf(32, 64, 96, 128, 160)) {
                 val toast = WorkbenchArea(w - 160, 0, 160, height)
                 val layout = MillenniumLayout(w, h, toast)
-                assertEquals(original.content, layout.content)
+                assertEquals(original.sceneAnchor, layout.sceneAnchor)
                 controls.arrange(layout)
+                assertEquals(original.sceneAnchor, controls.scene)
+                assertFalse(controls.model.overlaps(layout.observationDetails))
                 controls.present(true)
                 controls.frame(0L, true)
                 assertEquals(pose, listOf(controls.yaw, controls.pitch, controls.zoom))
                 assertEquals(4, controls.selected)
                 assertFalse(controls.press(toast.x + .5, toast.bottom - .5, 0))
                 assertFalse(controls.scroll(toast.x + .5, toast.bottom - .5, 1.0))
+                if (layout.observationDeferred) {
+                    assertNull(controls.visible)
+                    assertTrue(controls.tasks.isEmpty() && controls.parts.isEmpty())
+                    assertFalse(controls.actionable)
+                    assertFalse(controls.key(GLFW_KEY_RIGHT_BRACKET))
+                    assertFalse(controls.key(GLFW_KEY_LEFT_BRACKET))
+                } else {
+                    assertEquals(3, controls.tasks.size)
+                    assertEquals(6, controls.parts.size)
+                    assertTrue(controls.actionable)
+                }
                 if (layout.deferSheet) {
                     assertFalse(controls.key(GLFW_KEY_R))
                     assertFalse(controls.press(w * .5, h * .5, 0))
@@ -525,7 +540,13 @@ class MillenniumObservationTest {
         assertEquals(0, c.task)
         assertTrue(c.key(GLFW_KEY_LEFT_BRACKET))
         assertEquals(2, c.task)
-        val stale = c.viewButtons[1]
+        // View is explanatory: the complete field is inert, even where a second set of tools used to be.
+        val field = c.fields
+        for (x in field.x until field.right step 7) {
+            assertFalse(c.press(x + .5, field.bottom - 4.0, 0))
+            assertFalse(c.scroll(x + .5, field.bottom - 4.0, 1.0))
+        }
+        val stale = c.buttons[3]
         assertTrue(c.press(stale.x + 1.0, stale.y + 1.0, 0))
         c.resize()
         assertNull(c.visible)
@@ -534,20 +555,20 @@ class MillenniumObservationTest {
         c.present(true)
         c.frame(1L, true)
         assertTrue(c.drawer && c.picked)
-        assertEquals(c.panel, c.visible)
+        assertEquals(c.presentedPanel, c.visible)
         assertEquals(2, c.task)
         assertEquals("core", c.selectedId)
         assertEquals(original, pose())
-        click(c.viewButtons[1])
+        click(c.buttons[3])
         assertTrue(c.zoom > original[2])
-        click(c.viewButtons[0])
+        click(c.buttons[2])
         assertEquals(original, pose())
-        click(c.viewButtons[2])
+        click(c.buttons[4])
         assertEquals(1f, c.zoom)
         c.present(false)
         assertFalse(c.picked)
         assertEquals("core", c.selectedId)
-        for (cell in c.viewButtons) assertFalse(c.press(cell.x + 1.0, cell.y + 1.0, 0))
+        for (cell in c.buttons.subList(2, 5)) assertFalse(c.press(cell.x + 1.0, cell.y + 1.0, 0))
         click(c.tasks[0])
         click(c.parts[0])
         assertEquals(ids[0], c.selectedId)
@@ -555,7 +576,77 @@ class MillenniumObservationTest {
     }
 
     @Test
-    fun reflowRebasesMovingLensesAndKeepsTheRevealedFractionAcrossSides() {
+    fun viewUsesShortGlassWithoutCreatingAnInvisiblePickLane() {
+        var read = 0
+        val c = ObservationControls({}) { _, _ -> read++; 0 }
+        for ((w, h) in listOf(640 to 360, 320 to 240)) {
+            c.leave()
+            val frame = MillenniumLayout(w, h)
+            c.arrange(frame)
+            c.present(true)
+            val scene = c.sceneFrame(0L, true, MillenniumOpsPage.OBSERVATION)
+            assertEquals(frame.sceneAnchor, scene)
+            fun click(a: WorkbenchArea) {
+                val x = a.x + a.width * .5
+                val y = a.y + a.height * .5
+                assertTrue(c.press(x, y, GLFW_MOUSE_BUTTON_LEFT))
+                assertTrue(c.release(x, y, GLFW_MOUSE_BUTTON_LEFT))
+            }
+            val expected = read + 1
+            repeat(12) { c.key(GLFW_KEY_PAGE_UP) }
+            c.cameraFrame(1_000_000L, true)
+            assertEquals(4f, c.shownZoom)
+            // The projection anchor is fixed independently of the available pointer canvas.
+            click(c.model)
+            val picked = listOf(c.selected, c.opticalTarget)
+            assertTrue(c.key(GLFW_KEY_I))
+            c.frame(1_000_000L, true)
+            assertEquals(c.panel, c.visible)
+            val pose = listOf(c.shownYaw, c.shownPitch, c.shownZoom)
+            val tabs = c.tasks
+            // A previous pane survives the reflow. Begin at Parameters in both windows.
+            click(tabs[1])
+            assertEquals(1, c.task)
+            assertTrue(c.key(GLFW_KEY_RIGHT_BRACKET))
+            c.frame(2_000_000L, true)
+            assertEquals(2, c.task)
+            val face = requireNotNull(c.visible)
+            assertSame(tabs, c.tasks)
+            assertTrue(face.contains(c.viewFields))
+            assertTrue(tabs.all(face::contains))
+            assertEquals(c.presentedPanel, face)
+            assertTrue(face.height < c.panel.height && c.viewFields.height >= 48)
+            assertEquals(scene, c.sceneFrame(2_000_000L, true, MillenniumOpsPage.OBSERVATION))
+            val releasedX = face.x + .5
+            val releasedY = face.bottom + .5
+            assertTrue(c.panel.contains(releasedX, releasedY))
+            assertFalse(c.press(releasedX, releasedY, GLFW_MOUSE_BUTTON_LEFT))
+            assertFalse(c.scroll(releasedX, releasedY, 1.0))
+            assertEquals(expected, read)
+            click(c.tasks[0])
+            c.frame(3_000_000L, true)
+            assertSame(c.panel, c.visible)
+            assertEquals(picked, listOf(c.selected, c.opticalTarget))
+            assertEquals(pose, listOf(c.shownYaw, c.shownPitch, c.shownZoom))
+        }
+    }
+
+    @Test
+    fun radiusRulerUsesOneGeometryScaleRatherThanPerPartPercentages() {
+        val radii = Geometry.LAYERS.map { it.radius } + listOf(Geometry.CAGE_RADIUS, Geometry.CORE_RADIUS)
+        for ((top, bottom) in listOf(49 to 120, 80 to 300)) {
+            val bound = radii.max()
+            val marks = radii.map { observationRadiusMark(top, bottom, it, bound) }
+            assertEquals(bottom, observationRadiusMark(top, bottom, 0f, bound))
+            assertEquals(top, marks.first())
+            assertTrue(marks.zipWithNext().all { (a, b) -> a < b })
+            assertTrue(marks.all { it in top until bottom })
+            assertTrue(abs(marks.last() - (bottom - (bottom - top) * Geometry.CORE_RADIUS / bound)) <= .5f)
+        }
+    }
+
+    @Test
+    fun reflowRebasesMovingLensesWithoutChangingSidesOrMovingTheInk() {
         val c = ObservationControls({ fail<Unit>() }) { _, _ -> fail<Int>() }
         fun frame(ms: Int) = c.frame(ms * 1_000_000L, false)
         fun reflow(width: Int, height: Int, time: Int) {
@@ -588,11 +679,12 @@ class MillenniumObservationTest {
         assertTrue(c.key(GLFW_KEY_I))
         frame(1300)
         frame(1420)
-        assertEquals(c.panel.x, c.visible!!.x)
-        val fraction = c.visible!!.width.toDouble() / c.panel.width
+        assertEquals(c.panel.right, c.visible!!.right)
+        val inset = c.visible!!.x - c.panel.x
+        assertTrue(inset in 1..8)
         reflow(640, 480, 1420)
         assertEquals(c.panel.right, c.visible!!.right)
-        assertEquals(fraction, c.visible!!.width.toDouble() / c.panel.width, .02)
+        assertEquals(inset, c.visible!!.x - c.panel.x)
         assertEquals(1, c.selected)
         assertFalse(c.drawer)
     }
@@ -606,27 +698,33 @@ class MillenniumObservationTest {
                 c.arrange(layout)
                 c.present(true)
                 fun draw(ms: Int) = c.frame((1000L + ms) * 1_000_000, false)
+                // At wide sizes the inspector starts alongside the top toolbar; compare the
+                // masking seam on a common row below the tools and tab capture, not above the canvas.
+                fun commonRow() = maxOf(c.panel.y + 6, c.model.y + 2, c.tasks.last().bottom + 2).toDouble()
                 fun checkClip() {
                     val clip = requireNotNull(c.visible)
                     assertTrue(clip.width in 1 until c.panel.width)
-                    val y = clip.y + 6.0
+                    val y = commonRow()
+                    assertTrue(y < minOf(c.model.bottom, clip.bottom))
                     val inside = if (layout.detailsOnRight) clip.x + .5 else clip.right - .5
                     val outside = if (layout.detailsOnRight) clip.x - .5 else clip.right + .5
                     assertFalse(c.press(inside, y, 0))
                     assertFalse(c.scroll(inside, y, 1.0))
-                    assertTrue(c.press(outside, y, 0))
+                    assertFalse(c.press(outside, y, 0))
+                    assertFalse(c.scroll(outside, y, 1.0))
+                    assertTrue(c.press(c.model.right - .5, y, 0))
                     assertEquals(6, c.held)
                     c.cancelGesture()
                     for (tab in c.tasks) {
                         val x = if (layout.detailsOnRight) tab.right - .5 else tab.x + .5
                         if (!clip.contains(x, tab.y + .5)) continue
-                        assertEquals(c.drawer && clip.contains(tab), c.press(x, tab.y + .5, 0))
+                        assertEquals(c.actionable && clip.contains(tab), c.press(x, tab.y + .5, 0))
                         c.cancelGesture()
                     }
                 }
                 assertTrue(c.key(GLFW_KEY_I))
                 draw(0)
-                val at = (260 * fraction).roundToInt()
+                val at = (190 * fraction).roundToInt()
                 draw(at)
                 checkClip()
                 val opening = c.visible
@@ -634,9 +732,10 @@ class MillenniumObservationTest {
                 draw(at)
                 assertEquals(opening, c.visible)
                 checkClip()
-                draw(at + 240)
+                draw(at + 170)
                 assertNull(c.visible)
-                assertTrue(c.press(c.panel.x + 1.0, c.panel.y + 6.0, 0))
+                assertFalse(c.press(c.panel.x + 1.0, commonRow(), 0))
+                assertTrue(c.press(c.model.right - .5, commonRow(), 0))
                 c.cancelGesture()
                 assertTrue(c.key(GLFW_KEY_I))
                 draw(500)
@@ -644,7 +743,7 @@ class MillenniumObservationTest {
                 assertEquals(c.panel, c.visible)
                 assertTrue(c.key(GLFW_KEY_I))
                 draw(800)
-                val back = 800 + (240 * fraction).roundToInt()
+                val back = 800 + (170 * fraction).roundToInt()
                 draw(back)
                 checkClip()
                 val closing = c.visible
@@ -652,9 +751,9 @@ class MillenniumObservationTest {
                 draw(back)
                 assertEquals(closing, c.visible)
                 checkClip()
-                draw(back + 260)
+                draw(back + 190)
                 assertEquals(c.panel, c.visible)
-                assertSame(layout.content, c.model)
+                assertSame(layout.observationModel, c.model)
             }
     }
     @Test
@@ -672,6 +771,58 @@ class MillenniumObservationTest {
         assertEquals(1f, zoom(.25, .75, -1.0), .000001f)
         assertEquals(4f, zoom(Double.MAX_VALUE))
         assertEquals(.75f, zoom(-Double.MAX_VALUE))
+    }
+
+    @Test
+    fun leavingTheCanvasEvenByHalfATexelDisarmsTheClickButNotAnOrbit() {
+        var reads = 0
+        val c = ObservationControls({}) { _, _ -> reads++; 3 }
+        c.arrange(MillenniumLayout(640, 360))
+        c.present(true)
+        val x = c.model.right - .25
+        val y = c.model.y + c.model.height * .5
+        val before = c.yaw
+        assertTrue(c.press(x, y, 0))
+        assertTrue(c.drag(x + .5, y, 0))
+        assertTrue(c.release(x, y, 0))
+        assertEquals(0, reads)
+        assertEquals(before, c.yaw)
+        assertTrue(c.press(x, y, 0))
+        assertTrue(c.drag(x + .5, y, 0))
+        assertTrue(c.release(x + 6, y, 0))
+        assertNotEquals(before, c.yaw)
+        assertEquals(0, reads)
+        assertTrue(c.press(x, y, 0))
+        assertTrue(c.release(x, y, 0))
+        assertEquals(1, reads)
+    }
+
+    @Test
+    fun catalogueAndContactUseDistinctChannelsOnEachActualSurfaceOnlyInObservation() {
+        var hit = 0
+        val c = ObservationControls({}) { _, _ -> hit }
+        c.arrange(MillenniumLayout(640, 360))
+        c.present(true)
+        c.cameraFrame(0L, true, MillenniumOpsPage.OBSERVATION)
+        val x = c.model.x + c.model.width * .5
+        val y = c.model.y + c.model.height * .5
+        val original = listOf(c.yaw, c.pitch, c.zoom)
+        for (index in 0 until Geometry.LAYERS.size + 2) {
+            c.selectPart(index)
+            c.frame(0L, true)
+            assertEquals(-index - 1, c.opticalTarget)
+            assertEquals(-1, c.pickedLayer)
+            hit = index
+            assertTrue(c.press(x, y, 0))
+            assertTrue(c.release(x, y, 0))
+            assertEquals(index + 1, c.opticalTarget)
+            assertEquals(index, c.pickedLayer)
+            assertTrue(c.key(GLFW_KEY_RIGHT))
+            assertEquals(-c.selected - 1, c.opticalTarget)
+            assertEquals(original, listOf(c.yaw, c.pitch, c.zoom))
+        }
+        c.cameraFrame(1L, true, MillenniumOpsPage.OVERVIEW)
+        assertEquals(0, c.opticalTarget)
     }
 
     @Test
@@ -731,13 +882,13 @@ class MillenniumObservationTest {
             c.arrange(a)
             c.present(true)
             c.key(GLFW_KEY_R)
-            assertFalse(c.scroll(a.content.x - .5, a.content.y + 40.0, .25))
+            assertFalse(c.scroll(a.observationModel.x - .5, a.observationModel.y + 40.0, .25))
             assertTrue(c.key(GLFW_KEY_I))
             c.frame(0L, true)
             assertFalse(c.scroll(c.panel.x + 5.0, c.panel.y + 5.0, -.1))
             assertEquals(1f, c.zoom)
-            val x = a.content.x + a.content.width / 2.0
-            val y = a.content.y + a.content.height / 2.0
+            val x = a.observationModel.x + a.observationModel.width / 2.0
+            val y = a.observationModel.y + a.observationModel.height / 2.0
             repeat(3) { assertTrue(c.scroll(x, y, 1.0)) }
             assertEquals(1.728f, c.zoom, .000001f)
             assertTrue(c.scroll(x, y, -3.0))

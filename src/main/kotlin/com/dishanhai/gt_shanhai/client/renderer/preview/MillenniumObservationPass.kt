@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.client.renderer.preview
 
 import com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumGlass
 import com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumOpsPage
+import com.dishanhai.gt_shanhai.client.gui.millennium.hasModel
 import com.dishanhai.gt_shanhai.client.renderer.RenderTargetBindings
 import com.dishanhai.gt_shanhai.client.time.ShanhaiClientClock
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControllerMachine
@@ -220,8 +221,10 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
     private var skyTicks = 0.0
     private var poseTick = 0.0
     private var sampleTick = Double.NaN
-    private var framePicked = -1
+    private var frameTarget = 0
     private var frameArea: WorkbenchArea? = null
+    private var framePickArea: WorkbenchArea? = null
+    private var frameReadTone = 0f
     private var frameTheme = -1
     private var frameReduced = false
     private var frameWorking = false
@@ -255,7 +258,10 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
         return visible.firstOrNull()
     }
 
-    fun invalidate() { frameArea = null }
+    fun invalidate() {
+        frameArea = null
+        framePickArea = null
+    }
 
     fun pause() {
         routeLight.pause()
@@ -284,9 +290,10 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
 
     // Called after the shell flushes, before any controls or content scissors. Sky alone is not a model.
     fun present(area: WorkbenchArea, yaw: Float, pitch: Float, zoom: Float, partial: Float,
-                working: Boolean, reduced: Boolean, quality: Int, pickedLayer: Int = -1,
+                working: Boolean, reduced: Boolean, quality: Int, opticalTarget: Int = 0,
                 allowModel: Boolean = true, wave: Float = 1f, glint: Float = 0f,
-                route: MillenniumOpsPage = MillenniumOpsPage.OVERVIEW): Boolean {
+                route: MillenniumOpsPage = MillenniumOpsPage.OVERVIEW,
+                pickArea: WorkbenchArea? = null, readTone: Float = 0f): Boolean {
         if (failed) return false
         val client = Minecraft.getInstance()
         if (machine.isInValid || client.level == null || machine.level !== client.level) {
@@ -294,9 +301,10 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
             return false
         }
         val site = if (allowModel) synchronizedSite() else null
-        val picked = if (site == null) -1 else pickedLayer
-        val pulse = if (picked >= 0 && !reduced) wave else 1f
-        val light = if (site != null && !reduced) glint else 0f
+        val tone = if (site != null && !route.hasModel) readTone else 0f
+        val target = if (site == null || route != MillenniumOpsPage.OBSERVATION) 0 else opticalTarget
+        val pulse = if (target > 0 && !reduced) wave else 1f
+        val light = if (site != null && !reduced && tone == 0f) glint else 0f
         val detail = quality >= 2
         try {
             glGetIntegerv(GL_VIEWPORT, viewport)
@@ -321,10 +329,11 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                     invalidate()
                     return false
                 }
-                val linked = if (site != null) routeLight.sample(route, now, reduced)
+                val linked = if (site != null && tone == 0f) routeLight.sample(route, now, reduced)
                     else { routeLight.pause(); false }
-                if (linked || resized || frameTheme != theme || frameReduced != reduced || frameWorking != working ||
-                    frameDetail != detail || frameModelVisible != (site != null) || framePicked != picked ||
+                if (linked || resized || frameTheme != theme || frameReadTone != tone ||
+                    frameReduced != reduced || frameWorking != working ||
+                    frameDetail != detail || frameModelVisible != (site != null) || frameTarget != target ||
                     site != null && (yaw != frameYaw || pitch != framePitch || zoom != frameZoom ||
                         frameWave != pulse || frameGlint != light) ||
                     !reduced && (site != null || theme != 2) && now >= nextFrame) {
@@ -344,7 +353,8 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                     frameWave = pulse
                     frameGlint = light
                     bindings.useUnitZero()
-                    scene(bindings, site, w, h, yaw, pitch, zoom, working, picked, reduced, detail)
+                    scene(bindings, site, w, h, yaw, pitch, zoom, working, target, reduced, detail, tone)
+                    frameReadTone = tone
                     frameAt = now
                     nextFrame = MillenniumOptics.deadline(now, nextFrame)
                     frameYaw = yaw
@@ -354,7 +364,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                     frameReduced = reduced
                     frameWorking = working
                     frameDetail = detail
-                    framePicked = picked
+                    frameTarget = target
                     frameModelVisible = site != null
                 }
                 blit()
@@ -362,6 +372,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
             // The private target is no longer bound for writing. Pass only its completed colour.
             MillenniumGlass.borrow(this, viewport)
             frameArea = area
+            framePickArea = if (route == MillenniumOpsPage.OBSERVATION && frameModelVisible) pickArea else null
             presentedWidth = client.window.width
             presentedHeight = client.window.height
             return frameModelVisible
@@ -374,7 +385,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
     }
 
     private fun drawModel(site: Installation, yaw: Float, pitch: Float, zoom: Float,
-                          working: Boolean, picked: Int, reduced: Boolean, detail: Boolean) {
+                          working: Boolean, target: Int, reduced: Boolean, detail: Boolean, passive: Boolean) {
         RenderSystem.viewport(0, 0, width, height)
         val spin = MillenniumOptics.view(yaw, pitch, site.heading())
         val offset = MillenniumOptics.eye(spin)
@@ -389,14 +400,17 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
         pose.last().pose().set(spin)
         val view = StarLifterRenderer.WorldView(eye, frustum, pose, projection, poseTick, false, 0f, 0f, 0, noFog)
         frameTick = MillenniumRenderer.geometryTick(view, site)
-        if (frameWave < 1f) MillenniumOptics.rotor(picked, site.heading(), frameTick).transform(anchor, contact)
+        if (frameWave < 1f) MillenniumOptics.rotor(target - 1, site.heading(), frameTick).transform(anchor, contact)
         // Same entity meshes and bounded distortion as the world, but never its colour target.
+        // Behind a reading page, decorative routes do not light up or masquerade as telemetry.
         MillenniumRenderer.drawObservation(view, site, this, frameTick, reduced, detail,
-            working, picked, contact, frameWave, frameGlint, routeLight.weights, routeLight.phases)
+            working, target, contact, frameWave, frameGlint,
+            if (passive) null else routeLight.weights, if (passive) null else routeLight.phases)
     }
 
     private fun scene(bindings: RenderTargetBindings, site: Installation?, w: Int, h: Int,
-                      yaw: Float, pitch: Float, zoom: Float, working: Boolean, picked: Int, reduced: Boolean, detail: Boolean) {
+                      yaw: Float, pitch: Float, zoom: Float, working: Boolean, target: Int,
+                      reduced: Boolean, detail: Boolean, tone: Float) {
         // The draw owns its pose and projection. Neither RenderSystem matrix is replaced.
         val shader = RenderSystem.getShader()
         val tint = RenderSystem.getShaderColor().clone()
@@ -465,7 +479,10 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
             // Asking the sky for its canonical still instead would jump back to the first frame.
             MillenniumSky.draw(w, h, (model.x + .5f * model.width) / w, 1f - (model.y + .5f * model.height) / h,
                 false, skyTicks)
-            if (site != null) drawModel(site, yaw, pitch, zoom, working, picked, reduced, detail)
+            if (site != null) {
+                drawModel(site, yaw, pitch, zoom, working, target, reduced, detail, tone > 0f)
+                if (tone > 0f) MillenniumSky.temper(tone)
+            }
         } finally {
             bindings.restoreFramebuffers()
             RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3])
@@ -506,20 +523,22 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
     }
 
     fun pick(mx: Double, my: Double): Int {
-        if (!frameModelVisible) return MillenniumOptics.UNAVAILABLE
+        if (framePickArea == null) return MillenniumOptics.UNAVAILABLE
         val site = synchronizedSite() ?: return MillenniumOptics.UNAVAILABLE
-        val area = frameArea ?: return MillenniumOptics.UNAVAILABLE
+        // The installation list may have changed, retiring the previously shown depth.
+        val area = framePickArea ?: return MillenniumOptics.UNAVAILABLE
         if (!area.contains(mx, my) || frameBufferId < 0 || glGetInteger(GL_PIXEL_PACK_BUFFER_BINDING) != 0 ||
             glGetInteger(GL_PACK_SKIP_PIXELS) != 0 || glGetInteger(GL_PACK_SKIP_ROWS) != 0 ||
             glGetBoolean(GL_PACK_SWAP_BYTES)) return MillenniumOptics.UNAVAILABLE
         val window = Minecraft.getInstance().window
         if (window.guiScaledWidth != guiWidth || window.guiScaledHeight != guiHeight ||
             window.width != presentedWidth || window.height != presentedHeight) return MillenniumOptics.UNAVAILABLE
-        // The extended projection and the nearest blit now both use absolute target texels.
-        // Off-viewport extensions of the model are decorative, never additional click targets.
+        // The fixed optical centre does not define a hot zone. The usable canvas was checked
+        // against the last rendered frame above; convert into the same full-frame texels the
+        // blit sampled, even when that point lies outside the smaller projection anchor.
         val x = MillenniumOptics.pixel(mx, 0, guiWidth, viewport[2].toDouble() / guiWidth, width, false)
         val y = MillenniumOptics.pixel(my, 0, guiHeight, viewport[3].toDouble() / guiHeight, height, true)
-        if (x !in model.x until model.right || y !in model.y until model.bottom) return MillenniumOptics.UNAVAILABLE
+        if (x !in 0 until width || y !in 0 until height) return MillenniumOptics.UNAVAILABLE
         // Unwritten on a rejected GL read: distinguish it from a valid clear-depth sample.
         val depth = floatArrayOf(Float.NaN)
         val original = glGetInteger(GL_READ_FRAMEBUFFER_BINDING)

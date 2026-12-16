@@ -156,6 +156,12 @@ public final class MillenniumMesh {
         });
     }
 
+    /** 承座和两道纬环共用固定批次。 */
+    public static void emitStation(Sink out) {
+        for (var piece : MillenniumRing.STATION) emitRing(out, piece);
+        MillenniumLatitudeMesh.emit(out);
+    }
+
     public static void emitRing(Sink out, MillenniumRing.Piece piece) {
         var center = piece.center();
         var points = piece.top();

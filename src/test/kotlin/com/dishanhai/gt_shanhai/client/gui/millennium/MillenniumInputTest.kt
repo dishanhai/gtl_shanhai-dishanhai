@@ -8,6 +8,35 @@ import org.lwjgl.glfw.GLFW.*
 
 class MillenniumInputTest {
     @Test
+    fun theObservationToolCanBeReachedByKeyboardWithoutClaimingItsPointerGesture() {
+        val dock = MillenniumDock()
+        val label = Component.literal("Previous part")
+        val tool = MillenniumDockAction("tool", label, {})
+        val area = MillenniumLayout(640, 360).tools.copy(width = 22)
+        val x = area.x + 8.5
+        val y = area.y + 5.5
+        var invoked = 0
+        dock.bind(area, tool, pointer = false)
+        assertFalse(dock.press(x, y))
+        assertFalse(dock.captured)
+        assertSame(label, dock.step(false))
+        assertTrue(dock.focused(area))
+        dock.begin()
+        val reflow = area.moved(2, 1)
+        dock.bind(reflow, MillenniumDockAction(tool.id, label, { invoked++ }), pointer = false)
+        assertFalse(dock.finish())
+        assertTrue(dock.focused(reflow))
+        dock.activate()
+        assertEquals(1, invoked)
+        dock.bind(area, tool)
+        assertTrue(dock.press(x, y))
+        dock.begin()
+        dock.bind(area, tool, pointer = false)
+        assertTrue(dock.finish())
+        assertFalse(dock.down(area))
+    }
+
+    @Test
     fun returningFromAnOverlayRestoresFocusButNeverTheOldHandler() {
         val opened = mutableListOf<Int>()
         val input = MillenniumInput(opened::add)
@@ -83,16 +112,16 @@ class MillenniumInputTest {
         val dock = MillenniumDock()
         val a = MillenniumLayout(320, 240)
         val saved = mutableListOf<Pair<Int, String?>>()
-        val label = Component.literal("GT")
-        val report = MillenniumDockAction("report", label, { saved.add(dock.bookmark(-1)) })
+        val label = Component.literal("Inspect")
+        val inspect = MillenniumDockAction("inspect", label, { saved.add(dock.bookmark(-1)) })
         fun bind() {
             dock.begin()
             dock.bind(a.action, MillenniumDockAction("locate", label, { fail<Unit>("stale locator") }))
-            dock.bind(a.report, report)
+            dock.bind(a.observationInspect, inspect)
             dock.finish()
         }
-        val x = a.report.x + 1.0
-        val y = a.report.y + 1.0
+        val x = a.observationInspect.x + 1.0
+        val y = a.observationInspect.y + 1.0
         bind()
         dock.step(false)
         assertTrue(dock.press(x, y))
@@ -148,6 +177,54 @@ class MillenniumInputTest {
             input.releaseOption(box, w - 1.0, h - 1.0)
             assertFalse(input.optionsOpen)
             assertFalse(input.captured)
+        }
+    }
+
+    @Test
+    fun overviewAndFullscreenShareTheCatalogueOnlyWhenTheTaskCallsForIt() {
+        val overview = MillenniumOpsPage.OVERVIEW
+        val view = MillenniumOpsPage.OBSERVATION
+        assertTrue(overview.needsDetails(null))
+        assertTrue(view.needsDetails(overview.ordinal))
+        assertTrue(view.needsDetails(null))
+        for (source in MillenniumOpsPage.entries.filter { it != overview && it != view })
+            assertFalse(view.needsDetails(source.ordinal), source.key)
+        assertFalse(MillenniumOpsPage.CONTROL.needsDetails(null))
+        assertFalse(MillenniumOpsPage.RESOURCES.needsDetails(null))
+    }
+
+    @Test
+    fun oneReviewNoticePerInvalidatedIntentAndTabOrderMatchesThePaintedRow() {
+        for ((w, h) in listOf(320 to 240, 480 to 270, 640 to 360, 960 to 540)) {
+            val layout = MillenniumLayout(w, h)
+            val dock = MillenniumDock()
+            val row = listOf(layout.action, layout.secondary, layout.dockObservation, layout.observationInspect, layout.dockSettings, layout.sky)
+            val items = row.mapIndexed { i, box ->
+                box to MillenniumDockAction("item:$i", Component.literal("Item $i"), { fail<Unit>("wrong target") })
+            }
+            fun paint() {
+                dock.begin()
+                for ((box, item) in items.asReversed()) dock.bind(box, item)
+            }
+            paint()
+            assertFalse(dock.finish())
+            for ((_, item) in items) assertSame(item.label, dock.step(false))
+            assertNull(dock.step(false))
+            for ((_, item) in items.asReversed()) assertSame(item.label, dock.step(true))
+            val x = layout.action.x + .5
+            val y = layout.action.y + .5
+            assertTrue(dock.press(x, y))
+            dock.begin()
+            dock.bind(layout.action, items[1].second)
+            assertTrue(dock.finish())
+            assertFalse(dock.finish())
+            paint()
+            assertFalse(dock.finish())
+            dock.release(x, y)
+            assertTrue(dock.press(x, y))
+            dock.drag(-1.0, -1.0)
+            assertFalse(dock.finish())
+            dock.release(x, y)
         }
     }
 
@@ -252,23 +329,25 @@ class MillenniumInputTest {
     fun tabAndArrowsMoveFocusWithoutSendingAnAction() {
         val opened = mutableListOf<Int>()
         val input = MillenniumInput(opened::add)
+        val last = MillenniumLayout(640, 360).tabs.lastIndex
+        assertEquals(MillenniumOpsPage.CONTROL.ordinal, last)
         assertEquals(-1, input.focused)
         assertFalse(input.key(GLFW_KEY_ENTER, 0))
         assertTrue(input.key(GLFW_KEY_TAB, 0))
         assertEquals(0, input.focused)
         assertTrue(input.key(GLFW_KEY_TAB, GLFW_MOD_SHIFT))
-        assertEquals(8, input.focused)
+        assertEquals(last, input.focused)
         assertTrue(input.key(GLFW_KEY_DOWN, 0))
         assertEquals(0, input.focused)
         assertTrue(input.key(GLFW_KEY_UP, 0))
-        assertEquals(8, input.focused)
+        assertEquals(last, input.focused)
         assertTrue(input.key(GLFW_KEY_HOME, 0))
         assertEquals(0, input.focused)
         assertTrue(input.key(GLFW_KEY_END, 0))
-        assertEquals(8, input.focused)
+        assertEquals(last, input.focused)
         assertTrue(opened.isEmpty())
         assertTrue(input.key(GLFW_KEY_KP_ENTER, 0))
-        assertEquals(listOf(8), opened)
+        assertEquals(listOf(last), opened)
         assertFalse(input.key(GLFW_KEY_ESCAPE, 0))
     }
 
@@ -309,7 +388,7 @@ class MillenniumInputTest {
         for (mod in intArrayOf(GLFW_MOD_SHIFT, GLFW_MOD_CONTROL, GLFW_MOD_ALT, GLFW_MOD_SUPER)) {
             assertFalse(input.key(GLFW_KEY_2, mod))
         }
-        for (index in intArrayOf(-1, 9, Int.MAX_VALUE)) {
+        for (index in intArrayOf(-1, 7, 8, 9, Int.MAX_VALUE)) {
             assertFalse(input.press(index))
             assertFalse(input.release(index))
             assertFalse(input.drag(index))
@@ -320,7 +399,7 @@ class MillenniumInputTest {
 
     @Test
     fun onlyReleaseOnTheSameTargetCanChangePage() {
-        for (start in 0..8) for (over in -1..8) for (end in -1..8) {
+        for (start in MillenniumLayout(640, 360).tabs.indices) for (over in -1..8) for (end in -1..8) {
             val opened = mutableListOf<Int>()
             val input = MillenniumInput(opened::add)
             assertTrue(input.press(start))

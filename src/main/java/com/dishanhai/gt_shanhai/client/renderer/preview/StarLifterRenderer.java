@@ -208,6 +208,7 @@ public final class StarLifterRenderer {
         StarLifterQualityBudget.release();
         CoronaDepth.release();
         StarLifterRefraction.release();
+        MillenniumRenderer.resetRain();
         MillenniumBloom.release();
         StarLifterMaterialRender.release();
     }
@@ -244,6 +245,7 @@ public final class StarLifterRenderer {
         if (budgetLevel != level) {
             StarLifterQualityBudget.release();
             StarLifterMaterialRender.release();
+            MillenniumRenderer.resetRain();
             RADII.clear();
             budgetLevel = level;
         }
@@ -263,7 +265,10 @@ public final class StarLifterRenderer {
         }
         if (installations.isEmpty()) {
             RADII.clear();
-            if (MillenniumWorld.installations(level).isEmpty()) return;
+            if (MillenniumWorld.installations(level).isEmpty()) {
+                MillenniumRenderer.resetRain();
+                return;
+            }
         }
         if (RADII.size() > installations.size()) {
             var current = new java.util.HashSet<RadiusKey>();

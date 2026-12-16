@@ -10,10 +10,13 @@ final class MillenniumFixtures {
 
     // Red 0..4 are reserved by MillenniumRing.Part. The green channel selects the surface finish.
     // Blue identifies an instance within its group. See millennium_ring.vsh and millennium_ring.fsh.
-    enum Kind { TOWER, COIL, HINGE, WING, PIPE, DRONE, BEACON, GIRDER }
+    enum Kind {
+        TOWER, COIL, HINGE, WING, PIPE, DRONE, BEACON, GIRDER;
+        int layer() { return 5 + ordinal(); }
+    }
     enum Paint {
         ARMOR, SILVER, INSET, VIOLET, CORE, COPPER, FIN, HEAT, ICE, GLASS, AMBER, FLOW, SCAN, RAY, RED, WHITE, PLASMA,
-        GIRDER_PLATE, DECK
+        GIRDER_PLATE, DECK, LATITUDE_DECK, LATITUDE_BEVEL, LATITUDE_WALL
     }
 
     private MillenniumFixtures() {}
@@ -37,7 +40,7 @@ final class MillenniumFixtures {
 
     record Model(MillenniumMesh.Sink out, Kind kind, int index) {
         void vertex(Paint paint, Vector3fc p, float u, float v) {
-            out.put(p.x(), p.y(), p.z(), u, v, 5 + kind.ordinal(), paint.ordinal(), index, 255, 0);
+            out.put(p.x(), p.y(), p.z(), u, v, kind.layer(), paint.ordinal(), index, 255, 0);
         }
 
         void tri(Paint paint, Vector3fc a, Vector3fc b, Vector3fc c) {

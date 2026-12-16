@@ -42,14 +42,25 @@ final class MillenniumRadiators {
             m.box(SILVER, (end + 5) * .5, y, z + s * (halfWidth - .25), end - 5, 1.60, .20);
             m.beam(INSET, end, y, z + s * (halfWidth - .67),
                     length - .28, y, z + s * (hip - .55), .41, 1.54);
-            // 供热管仅在根部发亮，铜回路跨过两块散热芯之间的开口。
-            m.box(HEAT, length * .25 + 1.1, y, z + s * (halfWidth - 1.73), length * .5 - 2.2, .63, .14);
-            m.box(COPPER, (end + 3.0) * .5, y, z + s * (halfWidth - 1.4), end - 3.8, .76, .24);
+            // 铜管两头埋入纵梁和末端压条。仅根部正反两道窄面透光，侧壁保留金属。
+            double pipe = halfWidth - 1.54;
+            var inlet = section(2.2, y, z, s, pipe - .09, pipe + .09, .37);
+            var split = section(length * .5, y, z, s, pipe - .09, pipe + .09, .37);
+            var outlet = section(end - .4, y, z, s, pipe - .09, pipe + .09, .37);
+            rail(m, inlet, split, HEAT, COPPER);
+            rail(m, split, outlet, COPPER, COPPER);
         }
         double span = halfWidth - 1.06;
         double gap = .46 * length;
         m.box(COPPER, (end - .4) * .5, y, z, end - .4, .83, .35);
-        slab(m, ARMOR, HEAT, y, z, 4.6, 5.35, span, .54);
+        slab(m, ARMOR, INSET, y, z, 4.6, 5.35, span, .54);
+        // 端面分成两枚热窗，中间给纵向铜管让位。斜边接到暗色底板，不叠加共面亮片。
+        for (int s = -1; s <= 1; s += 2) {
+            var slot = section(4.47, y, z, s, .44, halfWidth - 2.05, .085);
+            var frame = section(4.6, y, z, s, .25, halfWidth - 1.90, .29);
+            rail(m, slot, frame, COPPER, COPPER);
+            m.quad(HEAT, slot.a, slot.b, slot.c, slot.d);
+        }
         slab(m, FIN, INSET, y, z, 5.28, gap - .62, span, .24);
         slab(m, FIN, COPPER, y, z, gap + .62, end, span, .24);
         if (detail) slab(m, INSET, COPPER, y, z, end - .71, end - .20, span, .45);
@@ -66,7 +77,7 @@ final class MillenniumRadiators {
 
     private static void rail(Model m, Section p, Section q, Paint face, Paint edge) {
         m.quad(face, p.d, p.c, q.c, q.d);
-        m.quad(face, p.a, q.a, q.b, p.b);
+        m.quad(face, p.b, p.a, q.a, q.b);
         m.quad(edge, p.b, q.b, q.c, p.c);
         m.quad(INSET, p.a, p.d, q.d, q.a);
     }

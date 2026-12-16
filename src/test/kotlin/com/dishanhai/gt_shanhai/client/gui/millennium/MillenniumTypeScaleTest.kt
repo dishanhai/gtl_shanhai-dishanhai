@@ -49,6 +49,28 @@ class MillenniumTypeScaleTest {
     }
 
     @Test
+    fun narrowRailAndTaskCaptionsFitTheirPhysicalClickTargetsWithoutEllipses() {
+        val a = MillenniumLayout(320, 240)
+        fun fit(box: WorkbenchArea, role: Role, floor: Int, vararg captions: String) {
+            for (caption in captions) {
+                val text = Component.literal(caption)
+                val em = type.fittedEm(font, text, box.width, role, role.em(320, 240, box.height), floor)
+                val actual = type.width(font, text, em, role)
+                assertTrue(em >= floor && em <= box.height && actual <= box.width, "$caption: $actual / $box")
+            }
+        }
+        for (cell in a.tabs) fit(cell.copy(y = cell.y + 13, height = cell.height - 15), Role.LABEL, 8,
+            "总览", "算力", "介面", "Main", "CWU", "Diag")
+        fit(a.action.inset(3), Role.BODY, 9, "查看本模式配方", "查看對應介面", "Mode recipes", "View ports")
+        for (slot in listOf(a.secondary, a.dockObservation, a.observationInspect, a.dockSettings, a.sky)) {
+            assertEquals(slot.height, slot.width)
+            assertTrue(slot.inset(3).width >= 12)
+        }
+        assertTrue(a.bar.contains(a.close))
+        assertFalse(a.dock.overlaps(a.close))
+    }
+
+    @Test
     fun dockCaptionStaysInsideItsPointerAndFocusTargetAtEveryGuiScale() {
         val g = Capture()
         for ((w, h) in frames) for (s in 1..4) for (caption in listOf("检查待机原因", "檢查待機原因", "Why idle?")) {
@@ -96,15 +118,17 @@ class MillenniumTypeScaleTest {
     @Test
     fun observationGestureLeavesEveryInspectorRowAndZoomTargetClear() {
         val g = HintCapture()
-        val input = MillenniumInput { fail<Unit>("Tab is not a page switch") }
+        val opened = mutableListOf<Int>()
+        val input = MillenniumInput(opened::add)
         val page = MillenniumOpsPage.OBSERVATION.ordinal
-        input.sync(page)
-        assertTrue(input.key(GLFW_KEY_TAB, 0))
-        assertEquals(page, input.focused)
+        assertTrue(input.key(GLFW_KEY_2, 0))
+        assertEquals(listOf(page), opened)
+        assertEquals(-1, input.focused)
         for ((w, h) in frames) for (notice in listOf(null, WorkbenchArea(w - 160, 0, 160, 32))) {
             val a = MillenniumLayout(w, h, notice)
-            val cell = a.tabs[input.focused]
-            assertEquals(page, a.hit(cell.x + .5, cell.y + .5))
+            val cell = a.dockObservation
+            assertTrue(a.dock.contains(cell))
+            assertEquals(-1, a.hit(cell.x + .5, cell.y + .5))
             for ((pick, turn) in listOf("点选表面 · ← → 切换" to "拖动旋转 · 滚轮缩放",
                 "Pick a surface · ← → cycle" to "Drag to orbit · Scroll to zoom")) {
                 val message = Component.literal("$pick     $turn")
@@ -115,7 +139,7 @@ class MillenniumTypeScaleTest {
                         step * 1_500_000_000L))
                     val box = requireNotNull(g.bounds)
                     assertFalse(box.overlaps(a.details) || box.overlaps(a.observationDock) ||
-                        box.overlaps(a.tools) || box.overlaps(a.navigation) || notice?.overlaps(box) == true)
+                        box.overlaps(a.tools) || notice?.overlaps(box) == true)
                     assertTrue(box.x >= 0 && box.right <= w && box.y >= 0 && box.bottom <= h)
                     assertTrue(g.text.isNotBlank())
                     shown += g.text.replace(" ", "")
@@ -124,8 +148,7 @@ class MillenniumTypeScaleTest {
                 assertEquals(full, shown)
             }
         }
-        assertTrue(input.key(GLFW_KEY_TAB, GLFW_MOD_SHIFT))
-        assertNotEquals(page, input.focused)
+        assertEquals(listOf(page), opened)
     }
 
     @Test
@@ -137,13 +160,17 @@ class MillenniumTypeScaleTest {
         val last = "Drag to orbit · Scroll to zoom"
         val message = Component.literal("$first     $last")
         val stack = Component.literal("$first\n$last")
-        for ((i, expected) in listOf(first, last, first).withIndex()) {
+        val shown = StringBuilder()
+        for (i in 0..1) {
             assertTrue(a.railHint(g, font, message, true, 0, stack, i * 1_500_000_000L))
             val b = requireNotNull(g.bounds)
-            assertEquals(expected, g.text)
-            assertFalse(b.overlaps(toast) || b.overlaps(a.expandedRail) || b.overlaps(a.details) ||
+            shown.append(g.text.replace(" ", ""))
+            assertFalse(b.overlaps(toast) || b.overlaps(a.tools) || b.overlaps(a.details) ||
                 b.overlaps(a.observationDock))
+            assertTrue(b.y > a.observationModel.y + a.observationModel.height * .60)
+            if (shown.toString() == (first + last).replace(" ", "")) break
         }
+        assertEquals((first + last).replace(" ", ""), shown.toString())
     }
 
     @Test

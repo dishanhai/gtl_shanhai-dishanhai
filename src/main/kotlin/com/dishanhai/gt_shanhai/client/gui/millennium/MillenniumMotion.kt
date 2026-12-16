@@ -8,7 +8,7 @@ import com.dishanhai.sh_better_ui.client.gui.scaled.SpringTable
 import kotlin.math.roundToInt
 
 /** Lens coordinates retain the rebasing trajectory. Selection paint uses only actual endpoint cells. */
-internal class MillenniumMotion {
+internal class MillenniumMotion(private val travelMillis: Long = 180L) {
     private val travel = InterruptibleAnimation(Spring.INDICATOR)
     private val press = InterruptibleAnimation(Spring.INDICATOR)
     private var destination: WorkbenchArea? = null
@@ -97,7 +97,7 @@ internal class MillenniumMotion {
             start = lens
             destination = target
             travel.snapTo(0f)
-            if (start != target) travel.blendTo(1f, nowNanos / 1_000_000L, 0, 180L, SMOOTHSTEP)
+            if (start != target) travel.blendTo(1f, nowNanos / 1_000_000L, 0, travelMillis, SMOOTHSTEP)
         }
         if (travel.running()) {
             val t = travel.sample(nowNanos / 1_000_000L)
@@ -111,30 +111,43 @@ internal class MillenniumMotion {
     }
 
     /**
-     * Moving seams subdivide the live foreground; every pixel belongs to exactly one page.
-     * Keep the last *displayed* seams on a retarget, including A → B → C → A between frames.
-     * Unlike a two-page dissolve this never replays a bitmap or blends two sets of GT numbers.
+     * Track the moving seam without making two pages' content visible together.
+     * A change of destination revokes page input until its first complete, steady frame.
+     * Retarget from the last displayed seam; navigation itself remains available.
      */
     class Pages {
+        companion object { const val DURATION_MS = 168L }
+
         private val edges = FloatArray(MillenniumOpsPage.entries.size - 1)
         private val from = edges.copyOf()
         private val travel = InterruptibleAnimation(Spring.INDICATOR)
         private var selected = -1
         val moving get() = travel.running()
+        private var presentedPage = -1
+
+        fun invalidate() { presentedPage = -1 }
+
+        fun present(page: Int, available: Boolean) {
+            presentedPage = if (available && !moving && selected == page) page else -1
+        }
+
+        fun accepts(page: Int) = page >= 0 && page == presentedPage && page == selected && !moving
 
         fun reset() {
+            invalidate()
             selected = -1
             travel.snapTo(1f)
         }
 
         fun frame(page: Int, reduced: Boolean, nowNanos: Long) {
             val now = nowNanos / 1_000_000L
+            if (page != selected) invalidate()
             if (selected < 0 || reduced) {
                 travel.snapTo(1f)
             } else if (page != selected) {
                 edges.copyInto(from)
                 travel.snapTo(0f)
-                travel.blendTo(1f, now, 0, 248L, SMOOTHSTEP)
+                travel.blendTo(1f, now, 0, DURATION_MS, SMOOTHSTEP)
             } else if (!moving) return
             selected = page
             val t = travel.sample(now)
@@ -153,7 +166,7 @@ internal class MillenniumMotion {
 
         // The glass and the controls lift together. Keep the model projection fixed.
         fun lift(clip: WorkbenchArea, bounds: WorkbenchArea): Int {
-            val distance = minOf(24, bounds.height / 11)
+            val distance = minOf(8, bounds.height / 11)
             return ((clip.y - bounds.y + clip.bottom - bounds.bottom) * distance.toFloat() / bounds.height).roundToInt()
         }
     }
@@ -194,12 +207,14 @@ internal class MillenniumMotion {
     }
 
     /** One instance per drawer. While closing the visible strip occludes input but owns no actions. */
-    class Panel {
+    class Panel(private val opening: Long = 190L, private val closing: Long = 170L) {
         private val reveal = InterruptibleAnimation(Spring.STAGGER)
         private var last = 0L
         private var clock = 0L
         private var until = 0L
         val value get() = reveal.value()
+        // Readouts enter after their sampled substrate and withdraw before it vanishes.
+        val readingInk get() = ((value - .24f) / .76f).coerceIn(0f, 1f)
         val moving get() = reveal.running()
         val speed get() = reveal.velocity()
         fun reset() = reveal.snapTo(0f)
@@ -213,7 +228,7 @@ internal class MillenniumMotion {
             } else if (goal != reveal.target()) {
                 // Do not advance an unseen frame on reversal. UUK's REVERSE turns the last sampled
                 // velocity toward the new goal without restarting from rest or replaying an endpoint.
-                val duration = if (open) 260L else 240L
+                val duration = if (open) opening else closing
                 until = clock + duration
                 if (goal == value) reveal.snapTo(goal)
                 else if (moving) reveal.transitionTo(goal, clock, InterruptibleAnimation.Policy.REVERSE, 0)

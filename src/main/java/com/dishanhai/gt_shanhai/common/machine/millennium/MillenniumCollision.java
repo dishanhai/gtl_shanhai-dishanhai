@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.DoubleFunction;
 
+import static com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumLatitude.*;
+
 /** 读取渲染使用的凸板和旋转时刻，在移动查询附近求实体体素。 */
 public final class MillenniumCollision {
     // 外壳最快处每刻移动 0.63 格，赤道环不超过 0.51 格，光笼杆小于 0.4 格。
@@ -47,6 +49,8 @@ public final class MillenniumCollision {
                 MillenniumGeometry.CAGE_RADIUS + MillenniumGeometry.STRUT_RADIUS));
         result.add(STATION);
         result.add(ROTOR);
+        result.add(Shell.latitude(0));
+        result.add(Shell.latitude(SEGMENTS));
         return List.copyOf(result);
     }
 
@@ -101,7 +105,7 @@ public final class MillenniumCollision {
             if (!shell.intersects(local, near2, far2)) continue;
             var rotation = shell.rotation(site, gameTime, false);
             var point = rotation.transformTranspose(mid.x, mid.y, mid.z, new Vector3d());
-            for (Hull hull : shell.hulls) {
+            for (Hull hull : shell.candidates(point, halfDiagonal)) {
                 if (point.distanceSquared(hull.center) > square(halfDiagonal + hull.radius)) continue;
                 if (push != null && push.motion.contacts.contains(hull)) continue;
                 // 用真实查询框先排除分离件，避免格点外扩让已脱离的实体再次被判入侵。
@@ -210,19 +214,20 @@ public final class MillenniumCollision {
         for (Shell shell : SHELLS) {
             if (!shell.intersects(local, near2, far2)) continue;
             var current = shell.rotation(site, gameTime, false);
-            var previous = shell.rotation(site, gameTime, true);
+            var previous = shell.elevation == 0 ? shell.rotation(site, gameTime, true) : current;
             var point = current.transformTranspose(mid.x, mid.y, mid.z, new Vector3d());
-            for (Hull hull : shell.hulls) {
+            var candidates = shell.candidates(point, extent);
+            for (Hull hull : candidates) {
                 if (point.distanceSquared(hull.center) > square(extent + hull.radius)) continue;
-                var hit = new Sweep(local, previous, current).contact(hull);
+                var hit = new Sweep(local, previous, current).contact(hull, shell.elevation != 0);
                 if (hit == null) continue;
                 if (motion == null) motion = new Motion();
                 motion.add(hull, hit);
             }
             if (motion == null) continue;
-            for (Hull hull : shell.hulls) {
+            for (Hull hull : candidates) {
                 if (point.distanceSquared(hull.center) > square(extent + hull.radius) || motion.contacts.contains(hull)) continue;
-                var limit = new Sweep(local.move(motion.offset), current, current).contact(hull);
+                var limit = new Sweep(local.move(motion.offset), current, current).contact(hull, shell.elevation != 0);
                 if (limit != null) motion.correct(limit.normal, limit.limit);
             }
             if (shell == ROTOR && motion.offset.horizontalDistanceSqr() > 0) {
@@ -231,7 +236,7 @@ public final class MillenniumCollision {
                 var fixed = STATION.rotation(site, gameTime, false);
                 for (var stop : STATION.hulls) {
                     if (motion.contacts.contains(stop)) continue;
-                    if (new Sweep(local.move(motion.offset), fixed, fixed).contact(stop) == null) continue;
+                    if (new Sweep(local.move(motion.offset), fixed, fixed).contact(stop, false) == null) continue;
                     double half = 0;
                     for (var hit : motion.contacts) half = Math.max(half, hit.thickness * .5);
                     motion.offset = new Vec3(0, mid.y < 0 ? -half - local.maxY - .001 : half - local.minY + .001, 0);
@@ -249,13 +254,45 @@ public final class MillenniumCollision {
         Quaternionf at(double elapsed, double offset);
     }
 
-    private record Shell(Pose pose, List<Hull> hulls, double inner, double outer, double halfHeight) {
+    private record Shell(Pose pose, List<Hull> hulls, double inner, double outer, double halfHeight, double elevation) {
+        Shell(Pose pose, List<Hull> hulls, double inner, double outer, double halfHeight) {
+            this(pose, hulls, inner, outer, halfHeight, 0);
+        }
+
         Shell(DoubleFunction<Quaternionf> orientation, List<Hull> hulls, double inner, double outer) {
             this((elapsed, offset) -> orientation.apply(elapsed + offset), hulls, inner, outer, outer);
         }
 
+        static Shell latitude(int start) {
+            var ring = SECTIONS.subList(start, start + SEGMENTS);
+            var hulls = new ArrayList<Hull>(2 * SEGMENTS);
+            for (var segment : ring) hulls.add(new Hull(segment));
+            // 重复引用让跨零度的候选区间仍是一次连续切片。窄相检测只看一圈以内。
+            for (int i = 0; i < SEGMENTS; i++) hulls.add(hulls.get(i));
+            double minRadius = (RADIUS - HALF_WIDTH) * Math.cos(Math.PI / SEGMENTS);
+            return new Shell((elapsed, offset) -> new Quaternionf(), List.copyOf(hulls),
+                    Math.hypot(minRadius, HEIGHT - HALF_HEIGHT) - .0001,
+                    Math.hypot(RADIUS + HALF_WIDTH, HEIGHT + HALF_HEIGHT) + .0001,
+                    HALF_HEIGHT, ring.getFirst().top().getFirst().y() - HALF_HEIGHT);
+        }
+
         boolean intersects(AABB box, double near2, double far2) {
-            return box.minY < halfHeight && box.maxY > -halfHeight && far2 >= square(inner) && near2 <= square(outer);
+            return box.minY < elevation + halfHeight && box.maxY > elevation - halfHeight
+                    && far2 >= square(inner) && near2 <= square(outer);
+        }
+
+        List<Hull> candidates(Vector3d point, double reach) {
+            if (elevation == 0) return hulls;
+            // 从轴心向查询包围球作切线，只检查投影夹角内的纬环段。
+            double radius = Math.sqrt(square(point.x) + square(point.z));
+            if (radius <= reach) return hulls.subList(0, SEGMENTS);
+            double step = Math.TAU / SEGMENTS;
+            double angle = Math.atan2(-point.z, point.x);
+            double spread = Math.asin(reach / radius) + 1e-6;
+            int low = Mth.floor((angle - spread) / step);
+            int high = Mth.ceil((angle + spread) / step);
+            int first = Math.floorMod(low, SEGMENTS);
+            return hulls.subList(first, first + high - low);
         }
 
         Matrix3d rotation(MillenniumWorld.Installation site, long gameTime, boolean previous) {
@@ -292,6 +329,12 @@ public final class MillenniumCollision {
         Hull(MillenniumRing.Piece piece) {
             this(new Vector3d(piece.center()), new Vector3d(0, 1, 0), piece.height(),
                     piece.top().stream().map(Vector3d::new).toArray(Vector3d[]::new), false);
+        }
+
+        Hull(MillenniumLatitude.Segment segment) {
+            this(new Vector3d(segment.top().get(0)).lerp(new Vector3d(segment.top().get(2)), .5).sub(0, HALF_HEIGHT, 0),
+                    new Vector3d(0, 1, 0), 2 * HALF_HEIGHT,
+                    segment.top().stream().map(Vector3d::new).toArray(Vector3d[]::new), false);
         }
 
         Hull(MillenniumGeometry.Strut rod) {
@@ -372,8 +415,23 @@ public final class MillenniumCollision {
             return delta * enter;
         }
 
-        @Nullable Plane contact(Hull hull) {
-            return overlap(hull) && distance > 0 ? new Plane(normal, distance + .001) : null;
+        @Nullable Plane contact(Hull hull, boolean latitude) {
+            if (!overlap(hull) || distance <= 0) return null;
+            if (latitude) {
+                // 启机时实体可能跨过两片的接缝。共用的端面仅用于分离检测，不可沿端面把实体推向相邻段。
+                distance = Double.POSITIVE_INFINITY;
+                for (int i = 0; i < hull.planes.length; i++) {
+                    if (i == 2 || i == 4) continue;
+                    var plane = hull.planes[i];
+                    now.transform(plane.normal, b);
+                    double depth = plane.limit - minimum(box, b);
+                    if (depth < distance) {
+                        normal.set(b);
+                        distance = depth;
+                    }
+                }
+            }
+            return new Plane(normal, distance + .001);
         }
 
         private boolean overlap(Hull hull) {

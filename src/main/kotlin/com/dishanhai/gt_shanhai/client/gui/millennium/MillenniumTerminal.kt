@@ -5,6 +5,7 @@ import com.dishanhai.gt_shanhai.client.gui.TooltipNumberDetails
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControllerMachine
 import com.gregtechceu.gtceu.api.machine.MetaMachine
 import com.lowdragmc.lowdraglib.gui.modular.ModularUIGuiContainer
+import java.lang.ref.WeakReference
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraftforge.api.distmarker.Dist
@@ -19,6 +20,9 @@ import org.lwjgl.glfw.GLFW.GLFW_KEY_F6
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = [Dist.CLIENT])
 internal object MillenniumTerminal {
     private var shell: MillenniumShell? = null
+    // Identity guard only. Never reinstall a screen or retain an obsolete menu.
+    private var panel = WeakReference<Screen>(null)
+    private var resume: ((MillenniumShell) -> Unit)? = null
 
     // LDLib assigns player.containerMenu after setScreen; only bind identity here.
     @JvmStatic @SubscribeEvent
@@ -29,7 +33,12 @@ internal object MillenniumTerminal {
         if (previous != null && previous.host === host) previous.resize()
         else {
             previous?.cancel()
-            shell = MillenniumShell(machine, host)
+            val next = MillenniumShell(machine, host)
+            if (panel.get() === host && Minecraft.getInstance().player?.containerMenu === host.menu)
+                resume?.invoke(next)
+            panel.clear()
+            resume = null
+            shell = next
         }
     }
 
@@ -50,9 +59,16 @@ internal object MillenniumTerminal {
 
     @JvmStatic @SubscribeEvent
     fun tick(event: TickEvent.ClientTickEvent) {
-        val s = shell ?: return
         if (event.phase != TickEvent.Phase.END) return
         val client = Minecraft.getInstance()
+        if (resume != null) {
+            val source = panel.get() as? ModularUIGuiContainer
+            if (source == null || client.player?.containerMenu !== source.menu) {
+                resume = null
+                panel.clear()
+            }
+        }
+        val s = shell ?: return
         if (!attached(s, client.screen)) detach(s)
         else if (s.shown && (!client.isWindowActive || client.overlay != null || TooltipNumberDetails.isActive(s.host))) s.blur()
     }
@@ -66,7 +82,13 @@ internal object MillenniumTerminal {
     fun screen(event: ScreenEvent) {
         val s = shell ?: return
         if (event.screen !== s.host || event is ScreenEvent.Render.Post) return
-        if (event is ScreenEvent.Closing) return detach(s)
+        if (event is ScreenEvent.Closing) {
+            if (!s.shown && Minecraft.getInstance().player?.containerMenu === s.host.menu) {
+                panel = WeakReference(s.host)
+                resume = s.nativeReturn()
+            }
+            return detach(s)
+        }
         val client = Minecraft.getInstance()
         val ready = client.isWindowActive && client.overlay == null
         if (!s.shown) {
@@ -101,6 +123,8 @@ internal object MillenniumTerminal {
     @JvmStatic @SubscribeEvent(priority = EventPriority.LOWEST)
     fun draw(event: ScreenEvent.Render.Post) {
         val s = shell ?: return
-        if (active(event.screen) && Minecraft.getInstance().overlay == null) s.draw(event.guiGraphics, event.mouseX, event.mouseY, event.partialTick)
+        if (Minecraft.getInstance().overlay != null || !valid(s, event.screen)) return
+        if (s.shown) s.draw(event.guiGraphics, event.mouseX, event.mouseY, event.partialTick)
+        else s.nativeHint(event.guiGraphics)
     }
 }
