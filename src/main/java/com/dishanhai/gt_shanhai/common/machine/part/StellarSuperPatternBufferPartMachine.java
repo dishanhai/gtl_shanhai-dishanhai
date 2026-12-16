@@ -8,6 +8,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.storage.MEStorage;
 
+import com.google.common.collect.Iterators;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.gui.fancy.ConfiguratorPanel;
 import com.gregtechceu.gtceu.api.gui.fancy.IFancyConfigurator;
@@ -51,7 +52,9 @@ import org.gtlcore.gtlcore.utils.NumberUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Iterator;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * 星律樣板總成的 EnhancedCore 相容基類。
@@ -181,24 +184,21 @@ public class StellarSuperPatternBufferPartMachine extends MEPatternBufferPartMac
     @Nullable
     protected AEItemKey findStockItemKey(Ingredient ingredient, Object2LongMap<AEItemKey> internal,
             Object2LongMap<AEItemKey> catalyst, long needAmount, boolean includeCatalyst) {
-        for (ItemStack item : ingredient.getItems()) {
-            if (!item.isEmpty()) {
-                AEItemKey key = AEItemKey.of(item);
-                long amount = NumberUtils.saturatedAdd(internal.getLong(key), stockItemHandler.getAvailableAmount(key));
-                if (includeCatalyst) amount = NumberUtils.saturatedAdd(amount, catalyst.getLong(key));
-                if (amount >= needAmount) return key;
-            }
-        }
-        java.util.Iterator<AEItemKey> iterator = stockItemHandler.configList.iterator();
-        while (iterator.hasNext()) {
-            AEItemKey key = iterator.next();
-            if (key.matches(ingredient)) {
-                long amount = NumberUtils.saturatedAdd(internal.getLong(key), stockItemHandler.getAvailableAmount(key));
-                if (includeCatalyst) amount = NumberUtils.saturatedAdd(amount, catalyst.getLong(key));
-                if (amount >= needAmount) return key;
-            }
+        var candidates = stockItemCandidates(ingredient);
+        while (candidates.hasNext()) {
+            AEItemKey key = candidates.next();
+            long amount = NumberUtils.saturatedAdd(internal.getLong(key), stockItemHandler.getAvailableAmount(key));
+            if (includeCatalyst) amount = NumberUtils.saturatedAdd(amount, catalyst.getLong(key));
+            if (amount >= needAmount) return key;
         }
         return null;
+    }
+
+    private Iterator<AEItemKey> stockItemCandidates(Ingredient ingredient) {
+        return Iterators.concat(
+                Iterators.transform(Iterators.filter(Iterators.forArray(ingredient.getItems()), item -> !item.isEmpty()),
+                        AEItemKey::of),
+                Iterators.filter(stockItemHandler.configList.iterator(), key -> key.matches(ingredient)));
     }
 
     @Nullable
@@ -225,14 +225,34 @@ public class StellarSuperPatternBufferPartMachine extends MEPatternBufferPartMac
     }
 
     protected boolean consumeStockItem(Object2LongMap<AEItemKey> internal, AEItemKey key, long needAmount) {
-        long internalAmount = internal.getLong(key);
-        long consumed = Math.min(internalAmount, needAmount);
-        if (consumed > 0) {
-            long left = internalAmount - consumed;
-            if (left <= 0) internal.removeLong(key); else internal.put(key, left);
-            needAmount -= consumed;
+        if (needAmount <= 0) return true;
+        var demand = new Object2LongOpenHashMap<AEItemKey>();
+        demand.put(key, needAmount);
+        return consumeStockItems(demand, internal, Iterators::singletonIterator);
+    }
+
+    private <D> boolean consumeStockItems(Object2LongMap<D> left, Object2LongMap<AEItemKey> internal,
+            Function<D, Iterator<AEItemKey>> candidates) {
+        IGrid grid = getMainNode().getGrid();
+        return StellarItemReservationPlan.consume(left, internal, candidates,
+                key -> grid == getMainNode().getGrid() ? stockItemHandler.getAvailableAmount(key) : 0L,
+                (key, count) -> grid == getMainNode().getGrid() && stockItemHandler.configList.contains(key)
+                        ? stockItemHandler.pullStock(key, count) : 0L,
+                stockItemHandler::refreshStock, pulled -> refundStockItems(grid, pulled));
+    }
+
+    private void refundStockItems(@Nullable IGrid grid, Object2LongOpenHashMap<AEItemKey> pulled) {
+        // AEUtils removes only accepted amounts. Do not offer these items to a replacement grid.
+        var keys = List.copyOf(pulled.keySet());
+        try {
+            if (grid != null && grid == getMainNode().getGrid()) AEUtils.reFunds(pulled, grid, actionSource);
+        } finally {
+            if (!pulled.isEmpty()) {
+                refundSlot(pulled, new Object2LongOpenHashMap<>());
+                markDirty();
+            }
         }
-        return needAmount <= 0 || stockItemHandler.extractStock(key, needAmount) >= needAmount;
+        keys.forEach(stockItemHandler::refreshStock);
     }
 
     protected boolean consumeStockFluid(Object2LongMap<AEFluidKey> internal, AEFluidKey key, long needAmount) {
@@ -333,26 +353,16 @@ public class StellarSuperPatternBufferPartMachine extends MEPatternBufferPartMac
             if (left.isEmpty() && leftCircuit < 0) return true;
             if (simulate && leftCircuit > 0 && leftCircuit != getCacheManager().getCircuitCache()) return false;
             Object2LongMap<AEItemKey> internal = getItemInventory();
-            Object2LongMap<AEItemKey> catalyst = getItemCatalystInventory();
-            for (Object2LongMap.Entry<Ingredient> entry : left.object2LongEntrySet()) {
-                if (entry.getLongValue() > 0 && findStockItemKey(entry.getKey(), internal, catalyst,
-                        entry.getLongValue(), simulate) == null) return false;
-            }
-            if (!simulate) {
-                ObjectIterator<Object2LongMap.Entry<Ingredient>> iterator = Object2LongMaps.fastIterator(left);
-                while (iterator.hasNext()) {
-                    Object2LongMap.Entry<Ingredient> entry = iterator.next();
-                    long amount = entry.getLongValue();
-                    if (amount <= 0) iterator.remove();
-                    else {
-                        AEItemKey key = findStockItemKey(entry.getKey(), internal,
-                                Object2LongMaps.emptyMap(), amount, false);
-                        if (key == null || !consumeStockItem(internal, key, amount)) return false;
-                        iterator.remove();
-                    }
+            if (simulate) {
+                Object2LongMap<AEItemKey> catalyst = getItemCatalystInventory();
+                for (Object2LongMap.Entry<Ingredient> entry : left.object2LongEntrySet()) {
+                    if (entry.getLongValue() > 0 && findStockItemKey(entry.getKey(), internal, catalyst,
+                            entry.getLongValue(), true) == null) return false;
                 }
+                return true;
             }
-            return true;
+
+            return consumeStockItems(left, internal, StellarSuperPatternBufferPartMachine.this::stockItemCandidates);
         }
 
         @Override
@@ -446,14 +456,21 @@ public class StellarSuperPatternBufferPartMachine extends MEPatternBufferPartMac
                             Actionable.SIMULATE, actionSource) : 0L;
         }
 
-        public long extractStock(AEItemKey key, long amount) {
+        private long pullStock(AEItemKey key, long amount) {
             IGrid grid = getMainNode().getGrid();
             if (amount <= 0 || grid == null) return 0L;
-            long extracted = grid.getStorageService().getInventory().extract(key, amount,
-                    Actionable.MODULATE, actionSource);
-            if (extracted <= 0) return 0L;
+            return grid.getStorageService().getInventory().extract(key, amount, Actionable.MODULATE, actionSource);
+        }
+
+        private void refreshStock(AEItemKey key) {
             long left = getAvailableAmount(key);
             if (left <= 0) stockMap.removeLong(key); else stockMap.put(key, left);
+        }
+
+        public long extractStock(AEItemKey key, long amount) {
+            long extracted = pullStock(key, amount);
+            if (extracted <= 0) return 0L;
+            refreshStock(key);
             return extracted;
         }
     }
