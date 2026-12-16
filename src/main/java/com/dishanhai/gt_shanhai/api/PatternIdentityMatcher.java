@@ -67,7 +67,7 @@ public final class PatternIdentityMatcher {
         if (recipe == null || pattern == null) {
             return false;
         }
-        return matchesOutputs(recipe, pattern) && matchesInputs(recipe, pattern);
+        return outputMismatch(recipe, pattern, false) == null && inputMismatch(recipe, pattern, false) == null;
     }
 
     /**
@@ -81,11 +81,11 @@ public final class PatternIdentityMatcher {
         if (matches(recipe, pattern)) {
             return null;
         }
-        String output = explainOutputMismatch(recipe, pattern);
+        String output = outputMismatch(recipe, pattern, true);
         if (output != null) {
             return output;
         }
-        String input = explainInputMismatch(recipe, pattern);
+        String input = inputMismatch(recipe, pattern, true);
         return input == null ? "身份不符但未定位到具体输入或输出" : input;
     }
 
@@ -96,7 +96,9 @@ public final class PatternIdentityMatcher {
     // 样板保留物品时只校验物品主产物，保留流体时只校验流体主产物。
     // ---------------------------------------------------------------------
 
-    private static boolean matchesOutputs(GTRecipe recipe, IPatternDetails pattern) {
+    // 两个入口共用同一组判定：null 表示通过，拒绝时只有诊断调用才生成原因。
+    // matches 的拒绝结果复用空串，不能提前求值描述方法或再次查询配方。
+    private static String outputMismatch(GTRecipe recipe, IPatternDetails pattern, boolean explain) {
         Set<Item> patternItems = new HashSet<>();
         Set<Fluid> patternFluids = new HashSet<>();
         collectPatternStacks(pattern.getOutputs(), patternItems, patternFluids);
@@ -105,7 +107,21 @@ public final class PatternIdentityMatcher {
                 recipe.getOutputContents(ItemRecipeCapability.CAP), patternItems);
         boolean fluidMatches = !patternFluids.isEmpty() && primaryFluidOutputMatches(
                 recipe.getOutputContents(FluidRecipeCapability.CAP), patternFluids);
-        return itemMatches || fluidMatches;
+        if (itemMatches || fluidMatches) {
+            return null;
+        }
+        if (!explain) {
+            return "";
+        }
+        if (patternItems.isEmpty() && patternFluids.isEmpty()) {
+            return "样板没有输出";
+        }
+        if (!patternItems.isEmpty()) {
+            return "主产物不在样板输出中 " + describePrimaryItem(
+                    recipe.getOutputContents(ItemRecipeCapability.CAP), patternItems);
+        }
+        return "主流体不在样板输出中 " + describePrimaryFluid(
+                recipe.getOutputContents(FluidRecipeCapability.CAP), patternFluids);
     }
 
     /**
@@ -153,13 +169,14 @@ public final class PatternIdentityMatcher {
     // 输入指纹：配方输入 ⊆ 样板输入
     // ---------------------------------------------------------------------
 
-    private static boolean matchesInputs(GTRecipe recipe, IPatternDetails pattern) {
+    private static String inputMismatch(GTRecipe recipe, IPatternDetails pattern, boolean explain) {
         Set<Item> patternItems = new HashSet<>();
         Set<Fluid> patternFluids = new HashSet<>();
         collectPatternInputs(pattern, patternItems, patternFluids);
 
-        return recipeInputItemsCoveredBy(recipe.getInputContents(ItemRecipeCapability.CAP), patternItems)
-                && recipeInputFluidsCoveredBy(recipe.getInputContents(FluidRecipeCapability.CAP), patternFluids);
+        String item = firstUncoveredItem(recipe.getInputContents(ItemRecipeCapability.CAP), patternItems, explain);
+        return item != null ? item
+                : firstUncoveredFluid(recipe.getInputContents(FluidRecipeCapability.CAP), patternFluids, explain);
     }
 
     // ---------------------------------------------------------------------
@@ -205,11 +222,13 @@ public final class PatternIdentityMatcher {
     // 例外：编程电路那一路被跳过（GTLCore 样板身份已剥离电路，见类头说明）。
     // ---------------------------------------------------------------------
 
-    private static boolean recipeInputItemsCoveredBy(java.util.List<Content> contents, Set<Item> patternItems) {
+    private static String firstUncoveredItem(java.util.List<Content> contents, Set<Item> patternItems, boolean explain) {
         if (contents == null || contents.isEmpty()) {
-            return true;
+            return null;
         }
+        int index = -1;
         for (Content content : contents) {
+            index++;
             if (content == null || content.chance <= 0) {
                 // chance <= 0 视为非硬性输入，跳过（与 GTLCore 催化剂判定一致）
                 continue;
@@ -223,10 +242,10 @@ public final class PatternIdentityMatcher {
                 continue;
             }
             if (!ingredientCoveredByItems(ingredient, patternItems)) {
-                return false;
+                return explain ? "输入物品未覆盖 #" + index + " " + describeIngredient(ingredient, patternItems) : "";
             }
         }
-        return true;
+        return null;
     }
 
     /**
@@ -246,11 +265,13 @@ public final class PatternIdentityMatcher {
         return false;
     }
 
-    private static boolean recipeInputFluidsCoveredBy(java.util.List<Content> contents, Set<Fluid> patternFluids) {
+    private static String firstUncoveredFluid(java.util.List<Content> contents, Set<Fluid> patternFluids, boolean explain) {
         if (contents == null || contents.isEmpty()) {
-            return true;
+            return null;
         }
+        int index = -1;
         for (Content content : contents) {
+            index++;
             if (content == null || content.chance <= 0) {
                 continue;
             }
@@ -259,10 +280,10 @@ public final class PatternIdentityMatcher {
                 continue;
             }
             if (!fluidIngredientCoveredByFluids(fluidIngredient, patternFluids)) {
-                return false;
+                return explain ? "输入流体未覆盖 #" + index + " " + describeFluidIngredient(fluidIngredient, patternFluids) : "";
             }
         }
-        return true;
+        return null;
     }
 
     private static boolean ingredientCoveredByItems(Ingredient ingredient, Set<Item> patternItems) {
@@ -301,43 +322,6 @@ public final class PatternIdentityMatcher {
         return false;
     }
 
-    private static String explainOutputMismatch(GTRecipe recipe, IPatternDetails pattern) {
-        Set<Item> patternItems = new HashSet<>();
-        Set<Fluid> patternFluids = new HashSet<>();
-        collectPatternStacks(pattern.getOutputs(), patternItems, patternFluids);
-        boolean itemMatches = !patternItems.isEmpty() && primaryItemOutputMatches(
-                recipe.getOutputContents(ItemRecipeCapability.CAP), patternItems);
-        boolean fluidMatches = !patternFluids.isEmpty() && primaryFluidOutputMatches(
-                recipe.getOutputContents(FluidRecipeCapability.CAP), patternFluids);
-        if (itemMatches || fluidMatches) {
-            return null;
-        }
-        if (patternItems.isEmpty() && patternFluids.isEmpty()) {
-            return "样板没有输出";
-        }
-        if (!patternItems.isEmpty()) {
-            return "主产物不在样板输出中 " + describePrimaryItem(
-                    recipe.getOutputContents(ItemRecipeCapability.CAP), patternItems);
-        }
-        return "主流体不在样板输出中 " + describePrimaryFluid(
-                recipe.getOutputContents(FluidRecipeCapability.CAP), patternFluids);
-    }
-
-    private static String explainInputMismatch(GTRecipe recipe, IPatternDetails pattern) {
-        Set<Item> patternItems = new HashSet<>();
-        Set<Fluid> patternFluids = new HashSet<>();
-        collectPatternInputs(pattern, patternItems, patternFluids);
-        String item = firstUncoveredItem(recipe.getInputContents(ItemRecipeCapability.CAP), patternItems);
-        if (item != null) {
-            return "输入物品未覆盖 " + item;
-        }
-        String fluid = firstUncoveredFluid(recipe.getInputContents(FluidRecipeCapability.CAP), patternFluids);
-        if (fluid != null) {
-            return "输入流体未覆盖 " + fluid;
-        }
-        return null;
-    }
-
     private static String describePrimaryItem(java.util.List<Content> contents, Set<Item> patternItems) {
         if (contents == null || contents.isEmpty()) {
             return "配方没有物品输出 样板=" + formatItems(patternItems, 6);
@@ -370,56 +354,6 @@ public final class PatternIdentityMatcher {
             return describeFluidIngredient(fluidIngredient, patternFluids);
         }
         return "配方没有可解析的流体输出 样板=" + formatFluids(patternFluids, 6);
-    }
-
-    private static String firstUncoveredItem(java.util.List<Content> contents, Set<Item> patternItems) {
-        if (contents == null || contents.isEmpty()) {
-            return null;
-        }
-        int index = 0;
-        for (Content content : contents) {
-            if (content == null || content.chance <= 0) {
-                index++;
-                continue;
-            }
-            Object raw = content.getContent();
-            if (!(raw instanceof Ingredient ingredient)) {
-                index++;
-                continue;
-            }
-            if (isIntegratedCircuitIngredient(ingredient)) {
-                index++;
-                continue;
-            }
-            if (!ingredientCoveredByItems(ingredient, patternItems)) {
-                return "#" + index + " " + describeIngredient(ingredient, patternItems);
-            }
-            index++;
-        }
-        return null;
-    }
-
-    private static String firstUncoveredFluid(java.util.List<Content> contents, Set<Fluid> patternFluids) {
-        if (contents == null || contents.isEmpty()) {
-            return null;
-        }
-        int index = 0;
-        for (Content content : contents) {
-            if (content == null || content.chance <= 0) {
-                index++;
-                continue;
-            }
-            Object raw = content.getContent();
-            if (!(raw instanceof FluidIngredient fluidIngredient)) {
-                index++;
-                continue;
-            }
-            if (!fluidIngredientCoveredByFluids(fluidIngredient, patternFluids)) {
-                return "#" + index + " " + describeFluidIngredient(fluidIngredient, patternFluids);
-            }
-            index++;
-        }
-        return null;
     }
 
     private static String describeIngredient(Ingredient ingredient, Set<Item> patternItems) {
