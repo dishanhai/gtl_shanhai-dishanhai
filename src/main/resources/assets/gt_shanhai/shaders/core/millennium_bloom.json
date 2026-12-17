@@ -2,8 +2,17 @@
   "vertex": "gt_shanhai:millennium_bloom",
   "fragment": "gt_shanhai:millennium_bloom",
   "attributes": ["Position"],
-  "samplers": [{"name":"Radiance"},{"name":"Blur"},{"name":"SceneDepth"}],
+  "samplers": [{"name":"Radiance"},{"name":"Blur"},{"name":"SceneDepth"},{"name":"LocalBlocks"},{"name":"Wide"}],
   "uniforms": [
+    {"name":"WideEnabled","type":"int","count":1,"values":[0]},
+    {"name":"LightCount","type":"int","count":1,"values":[0]},
+    {"name":"LightFog","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"ProbeSky","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"ProbeBasis","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ClipToWorld","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"LightCenters","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"LightTracks","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"LightAxes","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
     {"name":"Pass","type":"int","count":1,"values":[0]},
     {"name":"CopyUv","type":"float","count":2,"values":[1,1]}
   ]

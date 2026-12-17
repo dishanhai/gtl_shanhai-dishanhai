@@ -99,13 +99,16 @@ record MillenniumConstruction(MillenniumWork work, float front, double pose, flo
         return work.grade() >= grade || work.target() == grade && front > 0;
     }
 
-    void bind(ShaderInstance program) {
-        int profile = switch (work.profile()) {
+    static int profile(MillenniumWork work) {
+        return switch (work.profile()) {
             case "g" -> 1;
             case "c" -> 2;
             case "s" -> 3;
             default -> 0;
         };
-        program.safeGetUniform("Construction").set((float) work.grade(), (float) work.target(), front, (float) profile);
+    }
+
+    void bind(ShaderInstance program) {
+        program.safeGetUniform("Construction").set((float) work.grade(), (float) work.target(), front, (float) profile(work));
     }
 }

@@ -20,6 +20,7 @@ import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.phys.AABB;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -39,6 +40,7 @@ public final class MillenniumRenderer {
     private static ShaderInstance shader;
     private static VertexBuffer shells, halo, quietHalo, worldHalo;
     private static final MillenniumRain RAIN = new MillenniumRain();
+    private static final MillenniumIrradiance LIGHTS = new MillenniumIrradiance();
     private static final VertexBuffer[] simpleLayers = new VertexBuffer[TRANSFORMS.size() + 2];
 
     private MillenniumRenderer() {}
@@ -253,7 +255,10 @@ public final class MillenniumRenderer {
         var target = Minecraft.getInstance().getMainRenderTarget();
         boolean eligible = canBloom(lighting);
         boolean bloom = false;
+        boolean rendered = false;
         boolean sampled = false;
+        LIGHTS.clear();
+        boolean reduced = UiPreferences.configured().reducedMotion();
         try {
             for (var site : sites) {
                 var offset = site.center().subtract(view.eye());
@@ -267,7 +272,13 @@ public final class MillenniumRenderer {
                             site.work().target() == 6 ? Math.max(0, reach - bounds.getYsize() * .5) : 0,
                             Math.max(0, reach - bounds.getZsize() * .5));
                 }
-                if (!view.frustum().isVisible(bounds)) continue;
+                boolean visible = view.frustum().isVisible(bounds);
+                // A receiver may still be visible when the installation is behind the camera.
+                if (!visible) {
+                    int diameter = 2 * MillenniumIrradiance.REACH;
+                    if (!(eligible || bloom) || !view.frustum().isVisible(
+                            AABB.ofSize(site.center(), diameter, diameter, diameter))) continue;
+                }
                 if (!sampled && lighting.worldSpace() && usesProbe()) {
                     lighting = lighting.withProbe(view, view.eye());
                     sampled = true;
@@ -277,7 +288,9 @@ public final class MillenniumRenderer {
                     bloom = MillenniumBloom.WORLD.begin(target);
                 }
                 double tick = geometryTick(view, site);
-                boolean reduced = UiPreferences.configured().reducedMotion();
+                if (bloom) LIGHTS.add(site, offset, tick, reduced);
+                if (!visible) continue;
+                rendered = true;
                 var pose = view.pose();
                 pose.pushPose();
                 try {
@@ -300,7 +313,7 @@ public final class MillenniumRenderer {
                 }
             }
         } finally {
-            if (bloom) MillenniumBloom.WORLD.finish(target);
+            if (bloom) MillenniumBloom.WORLD.finishWorld(target, view, lighting, LIGHTS, rendered);
         }
     }
 

@@ -33,10 +33,7 @@ float stripe(float distance, float width) {
 
 // Eight travelling crests referenced to the fixed socket, continuous through a 30-tick pitch reset.
 float railPower(float a) {
-    float wave = 8.*a - 2.*Sweep;
-    float head = .5+.5*cos(wave);
-    float tail = .5+.5*cos(wave+.83);
-    return .78*pow(max(head,0.),15.)+.39*tail*tail*tail;
+    return conduitPower(a,Sweep);
 }
 
 vec3 tuning() {
@@ -181,7 +178,10 @@ vec3 latitude(float key, vec3 sheen, float grazing) {
     body = mix(body,dark,.75*keyway);
     body = mix(body,silver,.65*keyway*stripe(y,.023));
     body = mix(body,gold, max(notch,max(stud,mark)));
-    return body + .13*grazing*grazing*silver;
+    // Brushed shoulders catch a longer reflection than the recessed violet centre.
+    float polish = stripe(y-trim+.028,.024) + .51*stripe(y-.465,.029);
+    return body + .13*grazing*grazing*silver
+         + (sheen*.83 + silver*(.16+.44*grazing))*polish*(1.-seat);
 }
 
 // Fixtures share the shell shadow and reflected sky with the running surface. Here "face" is
@@ -213,8 +213,9 @@ vec3 fixtureSurface(vec3 metal, float key, vec3 sheen, float grazing) {
     if (part == 5) {
         float y = abs(dot(eye - ModelViewMat[3].xyz, ModelViewMat[1].xyz));
         float glow = (1.-smoothstep(1.,8.5,abs(y-15.5)))*(.54+.46*pulse);
-        steel += vec3(.093,.042,.19)*glow;
-        sheen += vec3(.082,.031,.156)*glow;
+        vec3 coil = relayLight(pulse)*glow;
+        steel += coil*(.31+.18*bead);
+        sheen += coil*(.27+.35*grazing);
     }
     if (face == 0) {
         vec3 armor = steel + (.08+.18*key)*bead*vec3(.66,.74,1.);
@@ -279,11 +280,13 @@ vec3 fixtureSurface(vec3 metal, float key, vec3 sheen, float grazing) {
         fibre = mix(fibre,.24,blur);
         rail = mix(rail,.17,blur);
         vec3 jacket = vec3(.095,.13,.39) + sheen*1.38 + vec3(.08,.29,.43)*grazing;
-        vec3 light = mix(vec3(.18,.53,1.23),vec3(.48,1.53,1.92),crest);
+        vec3 light = mix(vec3(.18,.60,1.36),vec3(.48,1.53,1.92),crest);
         // Refraction through the jacket, then incidence on the 45-degree return facet.
         float sine = sqrt(max(0.,1.-(1.-grazing)*(1.-grazing)))/1.49;
         float trapped = inWorld() ? guideReflection(.707107*(sqrt(1.-sine*sine)-sine)) : 0.;
-        return mix(jacket + light*(.28 + .59*fibre + .59*crest + .35*trapped*fibre), steel, rail);
+        vec3 filament = mix(light,vec3(1.58,2.05,2.32),.65*fibre);
+        return mix(jacket + filament*(.31 + .67*fibre + .59*crest + .35*trapped*fibre),
+                   steel + .14*light, rail);
     }
     if (face == 14 || face == 15) {
         // U runs up the lens. A bright band sits below the ribbed outer cover.
@@ -329,6 +332,36 @@ float surfaceRoughness() {
     return part == 1 || part == 3 ? .23 : (part == 2 || face >= 2 ? .69 : .42);
 }
 
+// Only the front intersection lies between a ring plate and the photosphere. The
+// back of the shell can occlude the external sky but cannot eclipse the star.
+float coreTransmission(vec3 radial, vec3 toCore) {
+    if (dot(radial,radial) <= RingShade.w*RingShade.w || RingShade.w <= 0.) return 1.;
+    mat3 basis = mat3(RingEast,RingShade.xyz,cross(RingEast,RingShade.xyz));
+    return 1.-panelMask(transpose(basis)*(-toCore),3.4).r;
+}
+
+// Project the specular and diffuse directions into the cross-section of the
+// stationary guide. The reflection slides across the girders as the eye moves.
+vec3 guideReturn(vec3 radial, vec3 up, vec3 n, vec3 reflected, float rough, float angle) {
+    float height = dot(radial,up);
+    vec3 horizontal = radial - height*up;
+    float radius = length(horizontal);
+    if (abs(radius-guideRadius) >= 18. || abs(height+5.5) >= 23.5) return vec3(0.);
+    vec3 outward = horizontal/radius;
+    vec3 toward = outward*(guideRadius-radius) + up*(guideHeight(angle)-height);
+    float d2 = dot(toward,toward);
+    float facing = dot(n,toward);
+    if (d2 >= 324. || facing <= 0.) return vec3(0.);
+    toward *= inversesqrt(max(.01,d2));
+    vec2 r = vec2(dot(reflected,outward),dot(reflected,up));
+    float alignment = max(0.,dot(reflected,toward))*inversesqrt(max(.04,dot(r,r)));
+    float spec = pow(min(1.,alignment),mix(36.,5.,rough));
+    float diffuse = max(0.,dot(n,toward));
+    float crest = mix(.36,railPower(angle),FixturePulse);
+    float falloff = (1.-smoothstep(100.,324.,d2))/(1.+.035*d2);
+    return guideLight(crest)*falloff*(.62*diffuse+spec*(1.4-rough));
+}
+
 vec3 plate(vec3 n, out vec3 waterImage) {
     waterImage = vec3(0.);
     vec3 v = normalize(-eye);
@@ -363,16 +396,26 @@ vec3 plate(vec3 n, out vec3 waterImage) {
         vec3 exterior = reflectedWorld(eye,ray,up,rough,blockHit);
         vec4 hit = shellImage(radial,ray,1.+5.*rough,.35+3.*rough,blockHit);
         vec3 environment = exterior*(1.-hit.r) + reflectedPanels(hit,0.,skyPower());
-        waterImage = environment;
-        // The rotating housing eclipses the central emitter as seen from the belt.
         vec3 toCore = -normalize(radial);
-        float corona = pow(max(0.,dot(ray,toCore)),105.);
-        float stellar = 1.-shellImage(radial,toCore,4.,3.4).r;
-        environment += vec3(1.12,.38,1.66)*corona*(1.-hit.r)*(1.-blockHit.y);
-        environment += vec3(.32,.11,.48)*stellar*max(0.,dot(n,toCore));
+        vec3 star = stellarHue(Construction.x,Construction.w);
+        if (Construction.y != Construction.x) star = mix(star,stellarHue(Construction.y,Construction.w),Construction.z);
+        float facing = dot(n,toCore);
+        vec3 spill = vec3(0.);
+        if (facing > 0.) {
+            vec3 incident = star*coreTransmission(radial,toCore);
+            float corona = pow(max(0.,dot(ray,toCore)),105.);
+            environment += incident*(2.15*corona*(1.-blockHit.y)+.43*facing);
+            spill = incident*facing*(.13+.13*rough);
+        }
+        if (Construction.x >= 5. && part <= 12 && part != 10 && !(part == 12 && face >= 19)
+                && !(part == 9 && face == 11)) {
+            float angle = part < 5 ? az : atan(dot(radial,cross(up,TrackAxis)),dot(radial,TrackAxis));
+            spill += guideReturn(radial,up,n,ray,rough,angle);
+        }
+        waterImage = environment + spill;
         vec3 specular = celestial(ray,up,incidence,1.-shade,rough)*(1.-blockHit.y);
         reflection = specular.g;
-        sheen = environment * surfaceGain(rough,grazing)
+        sheen = spill + environment * surfaceGain(rough,grazing)
               + specular*(.97-.66*rough) + .12*skyTint(up)*sun;
     }
     if (part == 17) return polarFinish(key,sheen,grazing);
@@ -409,11 +452,11 @@ vec3 plate(vec3 n, out vec3 waterImage) {
         inset = contact*(inset*(.51+.59*key) + .16*sheen);
         trim = contact*(trim + sheen + vec3(.12,.17,.23)*grazing*grazing);
         glint *= contact;
-        float crest = railPower(az);
+        float crest = mix(.36,railPower(az),FixturePulse);
         // Match the final bidirectional pulse on the two guide strips, including at the clamps.
         float arc = clamp((3.14159265-abs(az))/(.95*3.14159265),0.,1.);
         float dt = abs(fract(Sweep/6.2831853 - (.837+.121*arc) + .5) - .5);
-        float release = 1.-smoothstep(.009,.076,dt);
+        float release = FixturePulse*(1.-smoothstep(.009,.076,dt));
         crest += .69*release;
         body += vec3(.075,.225,.29)*release*(.35+.65*shoulder);
         amber += vec3(.07,.32,.51)*release;
@@ -437,8 +480,10 @@ vec3 plate(vec3 n, out vec3 waterImage) {
         }
         if (part == 1) {
             float thread = stripe(h,.043);
-            return body*.67 + trim*(lip+.22*joint) + violet*((.31+.28*crest)*stripe(h,.165)
-                    + (.36+.98*crest)*thread);
+            vec3 line = mix(violet,vec3(.56,.86,1.25),.68*release);
+            vec3 wall = line*(.14+.19*crest)*exp(-6.*abs(h))*contact;
+            return body*.67 + trim*(lip+.22*joint) + wall + line*((.45+.31*crest)*stripe(h,.165)
+                    + (.55+.98*crest)*thread);
         }
     }
     if (part == 3 || part == 4) {

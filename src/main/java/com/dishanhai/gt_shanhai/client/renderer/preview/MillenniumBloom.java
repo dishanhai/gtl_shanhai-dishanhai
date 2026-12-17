@@ -29,10 +29,11 @@ final class MillenniumBloom {
     private static final float[] CLEAR = new float[4];
     private static final int[] VIEWPORT = new int[4];
     private static final int[] MASK = new int[4];
-    private static final int[] TEXTURES = new int[3], SAMPLERS = new int[3];
+    private static final int[] TEXTURES = new int[5], SAMPLERS = new int[5];
     private static ShaderInstance pass;
     private VertexBuffer triangle;
     private int width, height, depth, source, reduced, fullTarget, halfTarget, resolveTarget;
+    private int wide, wideTarget;
     private boolean ready;
     final MillenniumInterference lenses = new MillenniumInterference();
 
@@ -85,6 +86,12 @@ final class MillenniumBloom {
                 fullTarget = attach(source);
                 halfTarget = attach(reduced);
                 if (glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
+                // A pack may only override the original two passes. The terminal never needs this layer.
+                if (this == WORLD && pass.getUniform("WideEnabled") != null) {
+                    wide = texture((width + 7) / 8, (height + 7) / 8);
+                    wideTarget = attach(wide);
+                    if (glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) closeWide();
+                }
                 triangle = StarLifterMeshUpload.upload(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION, out -> {
                     out.vertex(-1, -1, 0).endVertex();
                     out.vertex(3, -1, 0).endVertex();
@@ -143,12 +150,13 @@ final class MillenniumBloom {
                 && glGetTextureLevelParameteri(id, 0, GL_TEXTURE_HEIGHT) == world.height;
     }
 
-    // Both passes need raw, nearest depth. Never change a shared texture's sampling parameters.
+    // All passes need raw, nearest depth. Never change a shared texture's sampling parameters.
     private boolean canSampleDepth(RenderTarget world) {
         var caps = GL.getCapabilities();
         if ((!caps.OpenGL45 && !caps.GL_ARB_direct_state_access) || glIsEnabled(GL_SCISSOR_TEST)
                 || world.getDepthTextureId() != depth || world.getColorTextureId() == depth
-                || world.getColorTextureId() == source || world.getColorTextureId() == reduced) return false;
+                || world.getColorTextureId() == source || world.getColorTextureId() == reduced
+                || world.getColorTextureId() == wide) return false;
         if ((caps.OpenGL43 || caps.GL_ARB_stencil_texturing) && world.isStencilEnabled()
                 && glGetTextureParameteri(depth, GL_DEPTH_STENCIL_TEXTURE_MODE) != GL_DEPTH_COMPONENT) return false;
         return glGetTextureParameteri(depth, GL_TEXTURE_BASE_LEVEL) == 0
@@ -159,15 +167,28 @@ final class MillenniumBloom {
     }
 
     void finish(RenderTarget target) {
+        // The terminal shares the shader but has no world receivers.
+        pass.setSampler("LocalBlocks", null);
+        pass.safeGetUniform("LightCount").set(0);
+        finishComposite(target, true);
+    }
+
+    void finishWorld(RenderTarget target, StarLifterRenderer.WorldView view, MillenniumLight lighting,
+                     MillenniumIrradiance lights, boolean rendered) {
+        lights.bind(pass, view, lighting);
+        finishComposite(target, rendered);
+    }
+
+    private void finishComposite(RenderTarget target, boolean rendered) {
         try {
-            resolve(target);
+            resolve(target, rendered);
             lenses.resolve(target);
         } finally {
             lenses.clear();
         }
     }
 
-    private void resolve(RenderTarget world) {
+    private void resolve(RenderTarget world, boolean rendered) {
         GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fullTarget);
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
         GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, world.frameBufferId);
@@ -207,11 +228,29 @@ final class MillenniumBloom {
             RenderSystem.depthMask(false);
             triangle.bind();
             pass.setSampler("Radiance", source);
+            pass.setSampler("Wide", source);
+            boolean useWide = sampled && rendered && wideTarget != 0 && pass.getUniform("WideEnabled") != null;
+            pass.safeGetUniform("WideEnabled").set(useWide ? 1 : 0);
+            if (!rendered) {
+                // Only surrounding surfaces are visible. No HDR emission to blur or upsample.
+                if (sampled && pass.getUniform("LightCount") != null) {
+                    pass.setSampler("Blur", source);
+                    composite(4);
+                }
+                return;
+            }
             if (sampled) {
                 GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, halfTarget);
                 RenderSystem.viewport(0, 0, (width + 1) / 2, (height + 1) / 2);
                 pass.setSampler("Blur", source);
                 composite(1);
+                if (useWide) {
+                    GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, wideTarget);
+                    RenderSystem.viewport(0, 0, (width + 7) / 8, (height + 7) / 8);
+                    pass.setSampler("Blur", reduced);
+                    composite(5);
+                    pass.setSampler("Wide", wide);
+                }
                 GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, direct ? resolveTarget : world.frameBufferId);
                 RenderSystem.viewport(0, 0, width, height);
             } else {
@@ -246,7 +285,7 @@ final class MillenniumBloom {
         pass.safeGetUniform("Pass").set(mode);
         try {
             pass.apply();
-            if (mode == 1) RenderSystem.disableBlend();
+            if (mode == 1 || mode == 5) RenderSystem.disableBlend();
             else {
                 RenderSystem.enableBlend();
                 RenderSystem.blendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
@@ -262,7 +301,14 @@ final class MillenniumBloom {
         TERMINAL.close();
     }
 
+    private void closeWide() {
+        if (wideTarget != 0) glDeleteFramebuffers(wideTarget);
+        if (wide != 0) GlStateManager._deleteTexture(wide);
+        wideTarget = wide = 0;
+    }
+
     void close() {
+        closeWide();
         lenses.clear();
         if (triangle != null) triangle.close();
         triangle = null;

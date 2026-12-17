@@ -76,8 +76,12 @@ record MillenniumLight(Vector4f sun, Vector4f skyAxis, int moonPhase, Millennium
         }
     }
 
+    void bindEnvironment(ShaderInstance program, Matrix4f basis) {
+        ENVIRONMENT.bind(program, worldSpace(), basis);
+    }
+
     void bind(ShaderInstance program) {
-        ENVIRONMENT.bind(program, worldSpace(), probe);
+        bindEnvironment(program, probe);
         program.safeGetUniform("WorldSun").set(sun.x, sun.y, sun.z, sun.w);
         wetness(program, "RainCycle", rain == null ? null : rain.shell());
         wetness(program, "RainRing", rain == null ? null : rain.ring());
