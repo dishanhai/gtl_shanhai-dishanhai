@@ -38,8 +38,7 @@ public enum EngineeringSeriesJadeProvider implements IBlockComponentProvider {
     private static final Set<String> MILLENNIUM_BLOCKS = Set.of(
             "millennium_armor", "millennium_rim", "millennium_reflector", "millennium_signal",
             "millennium_joint", "millennium_lattice", "millennium_core", "millennium_corona",
-            "millennium_stars", "millennium_dock", "millennium_input_bus", "millennium_output_bus",
-            "millennium_dynamo", "millennium_fuel_hatch", "millennium_reagent_hatch", "millennium_product_hatch",
+            "millennium_stars", "millennium_dock", "millennium_fuel_hatch",
             "millennium_transmitter", "millennium_research_hatch");
     private TooltipTheme lastMaterial;
     private Theme lastTheme;

@@ -4,7 +4,6 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
 import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiBlocks;
-import com.dishanhai.gt_shanhai.common.machine.DShanhaiMachines;
 import com.gregtechceu.gtceu.api.block.IMachineBlock;
 import com.gregtechceu.gtceu.api.block.MetaMachineBlock;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
@@ -544,7 +543,7 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
         boolean transmitter = false;
         for (var part : getParts()) {
             var port = part.self();
-            if (port.getDefinition() == DShanhaiMachines.MILLENNIUM_PORTS.get('P')) transmitter = true;
+            if (MillenniumComputation.TRANSMITTERS.contains(port.getDefinition().getBlock())) transmitter = true;
             if (port.getFrontFacing() != front && part.getControllers().size() == 1) port.setFrontFacing(front);
         }
         // All installed transmitters share one budget. A dock without any cannot supply CWU.
