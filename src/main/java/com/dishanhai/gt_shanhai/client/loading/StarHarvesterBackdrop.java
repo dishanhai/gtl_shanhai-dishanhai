@@ -30,6 +30,7 @@ public final class StarHarvesterBackdrop {
     private static Object owner;
     private static long worldSession;
     private static WorldLoadingScene worldScene = WorldLoadingScene.HARVESTER;
+    private static int worldLifterTier;
     static final Object WORLD = new Object();
     private static final StarHarvesterSettings WELCOME = welcomeSettings();
     private static final StarHarvesterSettings TERMINAL_BALANCED = terminalSettings(12);
@@ -56,21 +57,23 @@ public final class StarHarvesterBackdrop {
     }
 
     static boolean draw(Object session, boolean reduced, boolean expanded, float opacity) {
-        return draw(session, reduced, expanded, opacity, false, null);
+        return draw(session, reduced, expanded, opacity, false, null, null);
     }
 
     static void beginWorld() {
-        worldScene = WorldLoadingScene.choose(ThreadLocalRandom.current());
+        var random = ThreadLocalRandom.current();
+        worldScene = WorldLoadingScene.choose(random);
+        if (worldScene.harvester()) worldLifterTier = WorldLoadingScene.nextLifterTier(random, worldLifterTier);
         worldFailed = false;
     }
 
     static boolean drawWorld(ShanhaiLoadingState.Frame frame, boolean reduced, float opacity) {
-        return draw(WORLD, reduced, false, opacity, false, frame);
+        return draw(WORLD, reduced, false, opacity, false, frame, null);
     }
 
     /** Draws the same backdrop behind the startup announcement, regardless of the loading theme. */
     public static boolean drawAnnouncement(Object session, boolean reduced, float opacity) {
-        return draw(session, reduced, false, opacity, true, null);
+        return draw(session, reduced, false, opacity, true, null, null);
     }
 
     /** Uses a bounded demo viewport and never binds to installations in the world. */
@@ -84,12 +87,8 @@ public final class StarHarvesterBackdrop {
     }
 
     private static boolean draw(Object session, boolean reduced, boolean expanded, float opacity, boolean announcement,
-                                ShanhaiLoadingState.Frame world) {
-        return draw(session, reduced, expanded, opacity, announcement, world, ShanhaiLoadingPreferences.background());
-    }
-
-    private static boolean draw(Object session, boolean reduced, boolean expanded, float opacity, boolean announcement,
-                                ShanhaiLoadingState.Frame world, StarHarvesterSettings cfg) {
+                                ShanhaiLoadingState.Frame world, StarHarvesterSettings panelSettings) {
+        var cfg = panelSettings == null ? ShanhaiLoadingPreferences.background() : panelSettings;
         if (!announcement && cfg.theme != StarHarvesterSettings.Theme.STAR_HARVESTER) {
             release();
             return false;
@@ -140,12 +139,20 @@ public final class StarHarvesterBackdrop {
         }
         float x = (float) Math.clamp(mc.mouseHandler.xpos() * 2 / Math.max(1, window.getScreenWidth()) - 1, -1, 1);
         float y = (float) Math.clamp(mc.mouseHandler.ypos() * 2 / Math.max(1, window.getScreenHeight()) - 1, -1, 1);
-        if (world != null) motion.updateWorld(now, cfg, world, focused, reduced, x, y);
-        else motion.update(now, cfg, state, power, reserve, focused, reduced, x, y);
+        if (world != null) {
+            motion.tier = scene.harvester() ? worldLifterTier : 4;
+            motion.updateWorld(now, cfg, world, focused, reduced, x, y);
+        } else if (announcement && panelSettings == null) {
+            motion.updateAnnouncement(now, cfg, focused, reduced, x, y);
+        } else {
+            motion.tier = device == null ? 4 : device.engineeringTier();
+            motion.spectrum = device == null ? -1 : device.spectrum();
+            motion.update(now, cfg, state, power, reserve, focused, reduced, x, y);
+        }
         try {
             if (pass != null && !pass.sceneChoice.equals(scene)) closePass();
             if (pass == null) pass = new StarHarvesterPass(StarHarvesterBackdrop::open, scene);
-            if (scene.millennium()) pass.layout(window.getGuiScaledWidth(), window.getGuiScaledHeight());
+            if (!scene.harvester()) pass.layout(window.getGuiScaledWidth(), window.getGuiScaledHeight());
             int maxSide = cfg == TERMINAL_BALANCED ? 580 : cfg == WELCOME || cfg == TERMINAL_REFRESH ? 740 : 0;
             float scale = maxSide > 0 ? Math.min(1f, (float) maxSide / Math.max(target.width, target.height)) : 1f;
             pass.draw(cfg, motion, now, Math.max(1, Math.round(target.width * scale)),

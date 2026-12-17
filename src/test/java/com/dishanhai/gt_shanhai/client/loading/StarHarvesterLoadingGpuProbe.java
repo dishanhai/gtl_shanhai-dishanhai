@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
+import com.dishanhai.gt_shanhai.client.renderer.asteria.LoadingAsteriaFixture;
+import com.dishanhai.gt_shanhai.client.renderer.preview.LoadingLifterFixture;
 import com.mojang.blaze3d.systems.RenderSystem;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.system.MemoryUtil;
@@ -38,15 +40,31 @@ public final class StarHarvesterLoadingGpuProbe {
             glfwMakeContextCurrent(context);
             GL.createCapabilities();
             RenderSystem.initRenderThread();
+            run(args);
+        } finally {
+            glfwDestroyWindow(context);
+            glfwTerminate();
+        }
+    }
+
+    private static StarHarvesterPass createPass(LoadingLifterFixture fixture, WorldLoadingScene choice) {
+        return new StarHarvesterPass(StarHarvesterLoadingGpuProbe::resource, choice, fixture.assets(), 0);
+    }
+
+    private static void run(String[] args) throws Exception {
+        try (var fixture = new LoadingLifterFixture()) {
             Files.createDirectories(REPORT);
-            verifyWorldSkies();
+            try (var miner = new LoadingAsteriaFixture()) {
+                verifyWorldSkies(fixture, miner.atlas());
+            }
+            verifyLifter(fixture);
             if (Arrays.asList(args).contains("--world-skies")) return;
             StringBuilder results = new StringBuilder();
             results.append(glGetString(GL_RENDERER)).append(" / ").append(glGetString(GL_VERSION)).append('\n');
             results.append("heapMiB=").append(Runtime.getRuntime().maxMemory() / (1024 * 1024)).append('\n');
             results.append("case,resolution,frames,gpuP50,gpuP95,gpuP99,submitP95,submitP99,frameP95,frameP99\n");
             int vramBefore = freeVram();
-            try (var output = new Surface(); var theme = new StarHarvesterPass(StarHarvesterLoadingGpuProbe::resource)) {
+            try (var output = new Surface(); var theme = createPass(fixture, WorldLoadingScene.HARVESTER)) {
                 for (var quality : StarHarvesterSettings.Quality.values()) {
                     var cfg = configuration(quality);
                     benchmark(results, output, theme, cfg, 1280, 720, quality.name(), false, false);
@@ -72,10 +90,10 @@ public final class StarHarvesterLoadingGpuProbe {
                 if (SOAK_SECONDS > 0) soak(results, output, theme);
                 if (freeVram() >= 0) results.append("freeVramKiBWhileResident=").append(freeVram()).append('\n');
             }
-            verifyMillennium(results);
-            verifyStaticMillennium();
+            verifyMillennium(fixture, results);
+            verifyStaticMillennium(fixture);
             for (int i = 0; i < 10; i++) {
-                try (var output = new Surface(); var theme = new StarHarvesterPass(StarHarvesterLoadingGpuProbe::resource)) {
+                try (var output = new Surface(); var theme = createPass(fixture, WorldLoadingScene.HARVESTER)) {
                     int width = 320 + 16 * i, height = 240 + 8 * i;
                     output.resize(width, height);
                     var cfg = configuration(StarHarvesterSettings.Quality.ADAPTIVE);
@@ -104,13 +122,15 @@ public final class StarHarvesterLoadingGpuProbe {
                     .append(" after=").append(freeVram()).append('\n');
             Files.writeString(REPORT.resolve("timings.csv"), results);
             System.out.print(results);
-        } finally {
-            glfwDestroyWindow(context);
-            glfwTerminate();
         }
     }
 
     private static InputStream resource(String name) throws IOException {
+        if (name.startsWith(AsteriaSky.ROOT)) {
+            var stream = StarHarvesterLoadingGpuProbe.class.getResourceAsStream("/assets/gt_shanhai/" + name);
+            if (stream == null) throw new IOException("Missing packaged plate: " + name);
+            return stream;
+        }
         var path = !COMPOSITE.isEmpty() && name.equals("shaders/loading/star_harvester/composite.fsh")
                 ? Path.of(COMPOSITE) : ROOT.resolve(name);
         return Files.newInputStream(path);
@@ -166,21 +186,28 @@ public final class StarHarvesterLoadingGpuProbe {
                 pct(cpu, .95), pct(cpu, .99), pct(frame, .95), pct(frame, .99)));
     }
 
-    private static void verifyWorldSkies() throws Exception {
+    private static void verifyWorldSkies(LoadingLifterFixture fixture, int atlas) throws Exception {
         var cfg = configuration(StarHarvesterSettings.Quality.LOW);
         cfg.setLayer(StarHarvesterSettings.Layer.POST, 0);
         var frame = new ShanhaiLoadingState.Frame(true, 0, 1, java.util.List.of());
-        for (boolean model : new boolean[]{false, true}) {
+        for (var model : WorldLoadingScene.Model.values()) {
             var seen = new java.util.HashSet<Integer>();
-            for (int id : new int[]{0, 1, 3, WorldLoadingScene.UNIVERSE}) {
-                boolean universe = id == WorldLoadingScene.UNIVERSE;
-                for (int k = 0; k < (universe ? WorldLoadingScene.SKIES : 1); k++) {
-                    var choice = new WorldLoadingScene(model, id, universe ? k : -1, universe ? 31824 : 0);
-                    String name = (model ? "millennium-" : "harvester-") + id + "-" + k;
+            for (int id : new int[]{0, 1, 3, WorldLoadingScene.UNIVERSE, WorldLoadingScene.EDITORIAL, WorldLoadingScene.ASTERIA}) {
+                int variants = switch (id) {
+                    case WorldLoadingScene.UNIVERSE -> WorldLoadingScene.SKIES;
+                    case WorldLoadingScene.EDITORIAL -> WorldLoadingScene.EDITORIAL_SKIES;
+                    case WorldLoadingScene.ASTERIA -> AsteriaSky.VIEWS.size();
+                    default -> 0;
+                };
+                for (int k = 0; k < Math.max(1, variants); k++) {
+                    var choice = new WorldLoadingScene(model, id, variants == 0 ? -1 : k,
+                            id == WorldLoadingScene.UNIVERSE ? 31824 : 0);
+                    String name = model.name().toLowerCase(Locale.ROOT) + "-" + id + "-" + k;
                     var motion = new StarHarvesterMotion();
+                    if (choice.harvester() && id == WorldLoadingScene.EDITORIAL) motion.tier = k + 1;
                     motion.updateWorld(1, cfg, frame, true, true, 0, 0);
                     try (var target = new Surface();
-                         var pass = new StarHarvesterPass(StarHarvesterLoadingGpuProbe::resource, choice)) {
+                         var pass = new StarHarvesterPass(StarHarvesterLoadingGpuProbe::resource, choice, fixture.assets(), atlas)) {
                         int[] first = null;
                         for (int width : new int[]{960, 640, 960}) {
                             target.resize(width, 540);
@@ -197,23 +224,66 @@ public final class StarHarvesterLoadingGpuProbe {
                                 first = sample;
                             } else if (!Arrays.equals(first, sample)) throw new AssertionError("Resize changed " + name);
                         }
+                        if (id == WorldLoadingScene.EDITORIAL || id == WorldLoadingScene.ASTERIA) {
+                            // Measure the upper left sky away from the device, with bloom off.
+                            long now = 1;
+                            for (int step = 0; step < 3; step++) {
+                                now += 2_000_000_000L;
+                                boolean still = step == 0;
+                                motion.updateWorld(now, cfg, frame, true, still, 0, 0);
+                                pass.draw(cfg, motion, now, 960, 540, true, still, false, 1);
+                                assertGlState(target.id, 960, 540);
+                                int[] region = capture(960, 540).getRGB(12, 12, 925, 60, null, 0, 925);
+                                if (still && !Arrays.equals(first, region)) throw new AssertionError("Reduced motion moved " + name);
+                                if (step == 2) {
+                                    int changed = 0;
+                                    for (int y = 0; y < 60; y++) for (int x = 0; x < 340; x++) {
+                                        int i = 925 * y + x;
+                                        if (region[i] != first[i]) changed++;
+                                    }
+                                    if (changed < 340) throw new AssertionError("Static sky " + name);
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    private static void verifyMillennium(StringBuilder results) throws Exception {
+    private static void verifyLifter(LoadingLifterFixture fixture) throws Exception {
+        var cfg = configuration(StarHarvesterSettings.Quality.HIGH);
+        cfg.setLayer(StarHarvesterSettings.Layer.POST, 0);
+        cfg.setLayer(StarHarvesterSettings.Layer.STRUCTURE, 0);
+        var motion = new StarHarvesterMotion();
+        motion.update(1, cfg, null, 0, 1, true, true, 0, 0);
+        try (var output = new Surface(); var pass = createPass(fixture, WorldLoadingScene.HARVESTER)) {
+            output.resize(960, 540);
+            int[] previous = null;
+            // The linear photosphere still needs a display transfer with optional post effects off.
+            for (int stage : new int[]{-1, 1, 4}) {
+                motion.spectrum = stage;
+                pass.draw(cfg, motion, (stage + 2L) * 1_000_000_000, 960, 540, true, true, false, 1);
+                assertGlState(output.id, 960, 540);
+                int[] core = capture(960, 540).getRGB(624, 260, 20, 20, null, 0, 20);
+                if (Arrays.stream(core).distinct().count() < 8 || Arrays.equals(previous, core))
+                    throw new AssertionError("Missing photosphere detail or stale spectrum " + stage);
+                previous = core;
+            }
+        }
+    }
+
+    private static void verifyMillennium(LoadingLifterFixture fixture, StringBuilder results) throws Exception {
         int width = 1920, height = 1080;
         var cfg = configuration(StarHarvesterSettings.Quality.ADAPTIVE);
         var frame = new ShanhaiLoadingState.Frame(true, 0, 1, java.util.List.of());
         var clouds = new java.util.HashSet<Integer>();
         for (int sky = 0; sky <= WorldLoadingScene.SKIES; sky++) {
             // Last case repeats the first composition with a different seed.
-            var choice = new WorldLoadingScene(true, WorldLoadingScene.UNIVERSE,
+            var choice = new WorldLoadingScene(WorldLoadingScene.Model.MILLENNIUM, WorldLoadingScene.UNIVERSE,
                     sky % WorldLoadingScene.SKIES, sky == 4 ? 19392 : 31824);
             try (var target = new Surface();
-                 var pass = new StarHarvesterPass(StarHarvesterLoadingGpuProbe::resource, choice)) {
+                 var pass = createPass(fixture, choice)) {
                 var motion = new StarHarvesterMotion();
                 target.resize(width, height);
                 pass.layout(width / 2, height / 2);
@@ -265,7 +335,7 @@ public final class StarHarvesterLoadingGpuProbe {
     }
 
     // A progress change still redraws the UI. The frozen 3D scene needs only its composite triangle.
-    private static void verifyStaticMillennium() throws Exception {
+    private static void verifyStaticMillennium(LoadingLifterFixture fixture) throws Exception {
         int width = 800, height = 450;
         var cfg = configuration(StarHarvesterSettings.Quality.LOW);
         cfg.set(StarHarvesterSettings.Control.BLOOM, 0);
@@ -274,8 +344,7 @@ public final class StarHarvesterLoadingGpuProbe {
         var state = new ShanhaiLoadingState();
         state.begin(0);
         try (var output = new Surface();
-             var pass = new StarHarvesterPass(StarHarvesterLoadingGpuProbe::resource,
-                     new WorldLoadingScene(true, WorldLoadingScene.UNIVERSE, 2, 71))) {
+             var pass = createPass(fixture, new WorldLoadingScene(WorldLoadingScene.Model.MILLENNIUM, WorldLoadingScene.UNIVERSE, 2, 71))) {
             output.resize(width, height);
             pass.layout(width, height);
             motion.updateWorld(1, cfg, state.snapshot(0, true), true, true, 0, 0);
@@ -333,7 +402,7 @@ public final class StarHarvesterLoadingGpuProbe {
         long now = System.nanoTime();
         for (int i = 0; i <= 100; i++) {
             now += 100_000_000;
-            motion.update(now, cfg, null, 0, 1, true, false, 0, 0);
+            motion.updateAnnouncement(now, cfg, true, false, 0, 0);
             theme.draw(cfg, motion, now, width, height, true, false, false, 1);
             if (i % 20 == 0) {
                 ImageIO.write(capture(width, height), "PNG", REPORT.resolve("boot-" + i / 10 + ".png").toFile());

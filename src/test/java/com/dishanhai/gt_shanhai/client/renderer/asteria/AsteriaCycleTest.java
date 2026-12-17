@@ -19,6 +19,17 @@ import java.util.zip.GZIPInputStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AsteriaCycleTest {
+    @Test void loadingPreviewHasNoWorldClockOrServerSample() {
+        var start = AsteriaCycle.loadingFrame(0, false);
+        var next = AsteriaCycle.loadingFrame(6, false);
+        assertEquals(1, start.laser());
+        assertEquals(1, start.flow(1));
+        assertTrue(next.cut() > start.cut());
+        assertTrue(next.yaw() > 0 && next.orbit() < 0);
+        assertEquals(start.cut(), AsteriaCycle.loadingFrame(24, false).cut());
+        assertEquals(AsteriaCycle.loadingFrame(0, true), AsteriaCycle.loadingFrame(300, true));
+    }
+
     private static AsteriaSyncPacket packet(long ticks, int progress, int duration, boolean working, long receipt) {
         return new AsteriaSyncPacket(new ResourceLocation("minecraft:overworld"), BlockPos.ZERO, Direction.SOUTH,
                 ticks, progress, duration, working, receipt);

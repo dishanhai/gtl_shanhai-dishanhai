@@ -1,10 +1,15 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
 import com.dishanhai.gt_shanhai.client.renderer.ShaderProgramCache;
+import com.dishanhai.gt_shanhai.client.renderer.asteria.AsteriaRenderer;
 import com.dishanhai.gt_shanhai.client.renderer.blackhole.CompactHdrPostProcessing;
+import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterLoadingRenderer;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterGeometry;
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexSorting;
 import org.joml.Matrix3f;
-import org.joml.Quaternionf;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.system.MemoryStack;
@@ -20,23 +25,11 @@ import static com.dishanhai.gt_shanhai.client.loading.StarHarvesterSettings.Cont
 import static com.dishanhai.gt_shanhai.client.loading.StarHarvesterSettings.Layer.*;
 import static org.lwjgl.opengl.GL33C.*;
 
-/** Scene, low-resolution volume and final composition within the existing loading backdrop. */
+/** Sky, shared megastructure renderers and final composition within the existing loading backdrop. */
 final class StarHarvesterPass implements AutoCloseable {
     static final String SHADERS = "shaders/loading/star_harvester/";
-    private static final int[] SAMPLES = {8, 14, 24, 38};
-    private static final float[] VOLUME_SCALE = {.25f, .34f, .48f, .66f};
-    private static final float[] RING_RADII = new float[4];
-    private static final float[] RING_WIDTHS = new float[4];
     private static final int[] CAPS = {GL_DEPTH_TEST, GL_BLEND, GL_CULL_FACE, GL_SCISSOR_TEST,
             GL_STENCIL_TEST, GL_FRAMEBUFFER_SRGB, GL_DITHER, GL_MULTISAMPLE};
-
-    static {
-        for (int i = 0; i < 4; i++) {
-            var ring = StarLifterGeometry.RINGS.get(i);
-            RING_RADII[i] = (float) ring.radius();
-            RING_WIDTHS[i] = (float) ring.width();
-        }
-    }
 
     @FunctionalInterface
     interface Source {
@@ -51,38 +44,44 @@ final class StarHarvesterPass implements AutoCloseable {
     private final Source source;
     private final MillenniumLoadingPass millennium;
     private final CompactHdrPostProcessing hdr;
-    private final StarHarvesterMesh mesh = new StarHarvesterMesh();
-    private final Target sky = new Target(), scene = new Target(), volume = new Target();
+    private final StarLifterLoadingRenderer.Assets assets;
+    private final int asteriaAtlas;
+    private final Target sky = new Target(), scene = new Target();
     private final MultisampleTarget multisample = new MultisampleTarget();
     private final Matrix3f camera = new Matrix3f();
-    private final Matrix3f[] rings = {new Matrix3f(), new Matrix3f(), new Matrix3f(), new Matrix3f()};
-    private final Quaternionf rotation = new Quaternionf();
+    private final Matrix4f view = new Matrix4f(), projection = new Matrix4f();
     private final Vector3f eye = new Vector3f(), right = new Vector3f(), up = new Vector3f(), forward = new Vector3f();
-    private final Vector3f light = new Vector3f();
-    private Program nebulaProgram, sceneProgram, ringProgram, filamentProgram, volumeProgram, compositeProgram;
+    private Program nebulaProgram, sceneProgram, compositeProgram;
     private int vao, skyQuality, bloom, adaptive = 2, timerStart, timerEnd, maxSamples;
-    private boolean timerPending, volumeValid, sceneValid, measured, sampledScene;
+    private boolean timerPending, sceneValid, measured, sampledScene;
     private float exposure = 1, pressure, spare, gpuMs, cpuMs;
-    private float tanX, tanY, framing, radius, brightness, magnetism, capture, skyAspect;
-    private int lightTemperature;
+    private float tanX, tanY, framing, radius, skyAspect;
     private long lastDraw;
     private StarHarvesterSettings previousSettings;
     private boolean previousReduced;
+    private int previousTier, previousSpectrum;
     private float previousFlow, previousField, previousNodes, previousReserve;
 
-    StarHarvesterPass(Source source) {
-        this(source, WorldLoadingScene.HARVESTER);
+    StarHarvesterPass(Source source, WorldLoadingScene choice) {
+        this(source, choice, null, 0);
     }
 
-    StarHarvesterPass(Source source, WorldLoadingScene choice) {
+    StarHarvesterPass(Source source, WorldLoadingScene choice, StarLifterLoadingRenderer.Assets assets, int asteriaAtlas) {
+        this.assets = assets;
+        this.asteriaAtlas = asteriaAtlas;
         this.source = source;
         this.sceneChoice = choice;
-        this.millennium = choice.millennium() ? new MillenniumLoadingPass() : null;
+        this.millennium = choice.model() == WorldLoadingScene.Model.MILLENNIUM ? new MillenniumLoadingPass() : null;
         hdr = new CompactHdrPostProcessing(extension -> source.read("shaders/post/bright_pass." + extension));
     }
 
     void layout(int guiWidth, int guiHeight) {
         if (millennium != null && millennium.layout(guiWidth, guiHeight)) sceneValid = false;
+        if (sceneChoice.model() == WorldLoadingScene.Model.ASTERIA) {
+            float inset = ShanhaiLoadingLayout.artworkInset(guiWidth, guiHeight);
+            if (framing != inset) sceneValid = false;
+            framing = inset;
+        }
     }
 
     void draw(StarHarvesterSettings cfg, StarHarvesterMotion motion, long now, int width, int height,
@@ -93,9 +92,10 @@ final class StarHarvesterPass implements AutoCloseable {
         if (adaptiveMode && adaptive <= 1) fps = Math.min(fps, adaptive == 0 ? 20 : 30);
         boolean resized = scene.width != width || scene.height != height;
         boolean dirty = !sceneValid || resized || cfg != previousSettings || reduced != previousReduced;
-        boolean activityChanged = millennium == null && (Math.abs(motion.flow - previousFlow) > .02f
+        boolean activityChanged = sceneChoice.harvester() && (Math.abs(motion.flow - previousFlow) > .02f
                 || Math.abs(motion.field - previousField) > .02f || Math.abs(motion.nodes - previousNodes) > .02f
-                || Math.abs(motion.reserve - previousReserve) > .01f);
+                || Math.abs(motion.reserve - previousReserve) > .01f || motion.tier != previousTier
+                || motion.spectrum != previousSpectrum);
         boolean update = dirty || (adaptiveMode && !measured)
                 || ((!reduced || activityChanged) && now - lastDraw >= 1_000_000_000L / fps);
         try (var stack = MemoryStack.stackPush()) {
@@ -115,7 +115,7 @@ final class StarHarvesterPass implements AutoCloseable {
                     pollTimer();
                     boolean query = timerStart != 0 && !timerPending;
                     if (query) glQueryCounter(timerStart, GL_TIMESTAMP);
-                    updateScene(cfg, motion, width, height, quality, matrices, now);
+                    updateScene(cfg, motion, width, height, quality, matrices, now, state, reduced);
                     if (query) {
                         glQueryCounter(timerEnd, GL_TIMESTAMP);
                         timerPending = true;
@@ -128,6 +128,8 @@ final class StarHarvesterPass implements AutoCloseable {
                     previousField = motion.field;
                     previousNodes = motion.nodes;
                     previousReserve = motion.reserve;
+                    previousTier = motion.tier;
+                    previousSpectrum = motion.spectrum;
                     lastDraw = now;
                 }
                 glBindFramebuffer(GL_DRAW_FRAMEBUFFER, state.framebuffer);
@@ -141,9 +143,8 @@ final class StarHarvesterPass implements AutoCloseable {
                 compositeProgram.use();
                 bind(0, GL_TEXTURE_2D, scene.color);
                 bind(1, GL_TEXTURE_2D, scene.depth);
-                bind(2, GL_TEXTURE_2D, volumeValid ? volume.color : scene.color);
                 bind(3, GL_TEXTURE_2D, bloom != 0 ? bloom : scene.color);
-                compositeProgram.i4("uFeatures", volumeValid ? 1 : 0, bloom == 0 ? 0 : hdr.lastLevel() + 1,
+                compositeProgram.i4("uFeatures", 0, bloom == 0 ? 0 : hdr.lastLevel() + 1,
                         cfg.layer(POST), sampledScene ? 1 : 0);
                 compositeProgram.f4("uPost", exposure, cfg.ratio(BLOOM) * (.25f + .75f * cfg.layer(POST) / 4f),
                         opacity, expanded ? .52f : .08f);
@@ -180,7 +181,14 @@ final class StarHarvesterPass implements AutoCloseable {
         sceneProgram.i("uDetail", detail);
         sceneProgram.f("uDensity", cfg.ratio(NEBULA));
         float phase = motion.phase();
-        if (sceneChoice.backdrop() == WorldLoadingScene.UNIVERSE) {
+        if (sceneChoice.backdrop() == WorldLoadingScene.ASTERIA) {
+            sceneProgram.f2("resolution", width, height);
+            sceneProgram.f("seconds", (float) motion.seconds);
+            sceneProgram.f("framing", .78f);
+        } else if (sceneChoice.backdrop() == WorldLoadingScene.EDITORIAL) {
+            sceneProgram.f2("uResolution", width, height);
+            sceneProgram.f("uInkPhase", phase);
+        } else if (sceneChoice.backdrop() == WorldLoadingScene.UNIVERSE) {
             bind(0, GL_TEXTURE_2D, sky.color);
             sceneProgram.f2("uResolution", width, height);
             sceneProgram.f3("uMotion", motion.x, motion.y, phase);
@@ -195,30 +203,21 @@ final class StarHarvesterPass implements AutoCloseable {
     }
 
     private void updateScene(StarHarvesterSettings cfg, StarHarvesterMotion motion, int width, int height,
-                             int quality, FloatBuffer matrices, long now) {
+                             int quality, FloatBuffer matrices, long now, GlState state, boolean reduced) {
         int space = Math.min(cfg.layer(SPACE), quality + 1);
         prepareWorldClouds(width, height, space);
-        if (millennium != null) {
+        if (!sceneChoice.harvester()) {
             beginScene(width, height, true);
             sceneProgram.use();
             bindWorldSky(cfg, motion, width, height, space);
             fullScreen();
-            millennium.render(cfg, motion, width, height, matrices);
+            if (millennium != null) millennium.render(cfg, motion, width, height, matrices);
+            else drawAsteria(cfg, motion, width, height, state, reduced);
             resolveScene(width, height);
             finishScene(cfg, width, height, now);
             return;
         }
         setupCamera(cfg, motion, width, height);
-        int surface = cfg.layer(SURFACE);
-        int structures = cfg.layer(STRUCTURE);
-        int count = cfg.value(RING_COUNT);
-        int field = Math.min(cfg.layer(FIELD), quality + 1);
-        int transport = Math.min(cfg.layer(TRANSPORT), quality + 1);
-        boolean drawRings = structures > 0 && motion.reveal > .003f;
-        magnetism = motion.field * cfg.ratio(MAGNETISM);
-        capture = motion.flow * cfg.ratio(HARVEST);
-        boolean drawFilaments = field > 0 && magnetism > .007f || transport > 0 && capture > .007f;
-        int flares = surface >= 2 && motion.star > .02f ? (surface >= 3 ? 7 : 4) : 0;
         boolean newSky = sky.color == 0 || space != skyQuality;
         if (sceneChoice == WorldLoadingScene.HARVESTER && space > 0 && newSky) {
             int size = space > 1 ? 1024 : 512;
@@ -229,76 +228,107 @@ final class StarHarvesterPass implements AutoCloseable {
             fullScreen();
             skyQuality = space;
         }
-        beginScene(width, height, drawRings || drawFilaments || flares > 0);
+        beginScene(width, height, true);
         sceneProgram.use();
         common(sceneProgram, motion, matrices);
-        sceneProgram.i4("uLayers", space, surface, cfg.layer(REFRACTION), cfg.layer(ENGINEERING));
+        sceneProgram.i4("uLayers", space, 0, cfg.layer(REFRACTION), cfg.layer(ENGINEERING));
         if (sceneChoice == WorldLoadingScene.HARVESTER) {
             bind(0, GL_TEXTURE_2D, sky.color);
             sceneProgram.f("uNebulaDensity", cfg.ratio(NEBULA));
         } else bindWorldSky(cfg, motion, width, height, space);
         fullScreen();
 
-        if (drawRings) {
-            glDepthFunc(GL_LESS);
-            blend();
-            ringProgram.use();
-            common(ringProgram, motion, matrices);
-            ringUniforms(ringProgram, matrices);
-            glUniform4fv(ringProgram.location("uRingWidth"), RING_WIDTHS);
-            ringProgram.i("uRingCount", count);
-            ringProgram.i("uDetail", structures);
-            ringProgram.f("uRingReveal", motion.reveal);
-            bind(0, GL_TEXTURE_2D_ARRAY, mesh.texture());
-            mesh.draw(count);
-            glDisable(GL_BLEND);
-        }
-
-        if (drawFilaments || flares > 0) {
-            glDepthFunc(GL_LEQUAL);
-            glDepthMask(false);
-            glEnable(GL_BLEND);
-            glBlendEquation(GL_FUNC_ADD);
-            glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
-            filamentProgram.use();
-            common(filamentProgram, motion, matrices);
-            ringUniforms(filamentProgram, matrices);
-            filamentProgram.f2("uCollectorPort", (float) StarLifterGeometry.collectorFaceRadius(),
-                    (float) StarLifterGeometry.collectorFaceAngle(0));
-            filamentProgram.f2("uScreenSize", width, height);
-            filamentProgram.f("uStress", motion.stress);
-            filamentProgram.f("uIgnition", motion.star);
-            int strands = 1 + (Math.max(field, transport) >= 3 ? 1 : 0);
-            int segments = quality < 2 ? 20 : 30;
-            int ports = drawFilaments ? StarLifterGeometry.COLLECTOR_COUNT : 0;
-            int links = drawFilaments && field >= 3 && structures > 0 && count > 1 ? 6 : 0;
-            filamentProgram.i4("uPaths", segments, ports, strands, count);
-            filamentProgram.i2("uDetail", field, transport);
-            filamentProgram.i("uLinks", links);
-            glBindVertexArray(vao);
-            glDrawArrays(GL_TRIANGLES, 0, (ports * strands * 2 + links + flares) * segments * 6);
-            glDisable(GL_BLEND);
-        }
+        drawLifter(cfg, motion, quality, state);
         resolveScene(width, height);
-        volumeValid = surface > 0 && motion.star > .005f ||
-                field > 0 && magnetism > .007f || transport > 0 && capture > .007f;
-        if (volumeValid) {
-            float scale = Math.min(VOLUME_SCALE[quality], (float) Math.sqrt(850_000.0 / (width * (double) height)));
-            volume.bind(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)),
-                    false, GL_RGBA16F, false);
-            volumeProgram.use();
-            common(volumeProgram, motion, matrices);
-            volumeProgram.matrix("uCollector", rings[StarLifterGeometry.COLLECTOR], matrices);
-            volumeProgram.f2("uCollectorPort", (float) StarLifterGeometry.collectorFaceRadius(),
-                    (float) StarLifterGeometry.collectorFaceAngle(0));
-            volumeProgram.i("uPorts", StarLifterGeometry.COLLECTOR_COUNT);
-            volumeProgram.i("uSamples", SAMPLES[quality]);
-            volumeProgram.i3("uVolumeLayers", Math.min(surface, quality + 1), field, transport);
-            volumeProgram.f("uIgnition", motion.star);
-            bind(0, GL_TEXTURE_2D, scene.depth);
-            fullScreen();
-        }
         finishScene(cfg, width, height, now);
+    }
+
+    private void drawAsteria(StarHarvesterSettings cfg, StarHarvesterMotion motion, int width, int height,
+                             GlState state, boolean reduced) {
+        boolean rings = cfg.layer(STRUCTURE) > 0, ore = cfg.layer(SURFACE) > 0;
+        if (!rings && !ore) return;
+        // World-space block units keep the laser thickness and glow consistent with the real machine.
+        // Keep the line of sight off the tilted cutting ring's plane so the ore remains visible.
+        float yaw = -.52f + motion.x * .18f + motion.orbit * .42f * (float) Math.sin(motion.phase() * 2);
+        float pitch = .436f + motion.y * .18f + motion.orbit * .26f * (float) Math.sin(motion.phase() * 3);
+        float distance = 510 + (cfg.value(DISTANCE) - 340) * .65f;
+        float radius = 158;
+        float fit = .45f * Math.min(height, width * (1 - framing)) * Math.min(1f, 340f / cfg.value(DISTANCE));
+        float focal = fit * (float) Math.sqrt(distance * distance - radius * radius) / radius;
+        projection.setPerspective(2f * (float) Math.atan(.5f * height / focal), width / (float) height, 50, 1100)
+                .m20(-framing);
+        view.identity().translate(0, 0, -distance).rotateX(pitch).rotateY(yaw);
+        drawRegistered(state, () -> AsteriaRenderer.drawLoading(view, projection, motion.seconds * cfg.ratio(RING_SPEED),
+                reduced, asteriaAtlas, rings, ore, rings && ore && cfg.layer(TRANSPORT) > 0));
+    }
+
+    private void drawLifter(StarHarvesterSettings cfg, StarHarvesterMotion motion, int quality, GlState state) {
+        var frame = new StarLifterLoadingRenderer.Frame(motion.seconds * 20, motion.ringTicks,
+                motion.reveal, motion.star, motion.scan, motion.nodes, motion.field * cfg.ratio(MAGNETISM),
+                motion.flow * cfg.ratio(HARVEST), motion.stress, motion.reserve, motion.tier, motion.spectrum,
+                cfg.value(TEMPERATURE), cfg.ratio(BRIGHTNESS), cfg.value(RING_COUNT),
+                cfg.layer(SURFACE), cfg.layer(STRUCTURE), Math.min(cfg.layer(FIELD), quality + 1),
+                Math.min(cfg.layer(TRANSPORT), quality + 1), quality);
+        drawRegistered(state, () -> StarLifterLoadingRenderer.draw(view, projection, frame, assets));
+    }
+
+    // The sky is raw GL. Return its bindings to Minecraft before the registered
+    // world shaders run, and restore both RenderSystem's cache and raw GL afterwards.
+    private void drawRegistered(GlState state, Runnable render) {
+        var modelView = RenderSystem.getModelViewStack();
+        var oldProjection = RenderSystem.getProjectionMatrix();
+        var sorting = RenderSystem.getVertexSorting();
+        var shader = RenderSystem.getShader();
+        var color = RenderSystem.getShaderColor().clone();
+        int atlas = RenderSystem.getShaderTexture(0);
+        float fogStart = RenderSystem.getShaderFogStart(), fogEnd = RenderSystem.getShaderFogEnd();
+        modelView.pushPose();
+        try {
+            modelView.last().pose().identity();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setProjectionMatrix(projection, VertexSorting.DISTANCE_TO_ORIGIN);
+            RenderSystem.setShaderFogStart(1_000_000f);
+            RenderSystem.setShaderFogEnd(2_000_000f);
+            glUseProgram(0);
+            glBindVertexArray(0);
+            glDepthFunc(GL_LEQUAL);
+            glEnable(GL_CULL_FACE);
+            glBlendEquation(GL_FUNC_ADD);
+            state.restoreTextures();
+            RenderSystem.activeTexture(GL_TEXTURE0);
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthMask(true);
+            RenderSystem.colorMask(true, true, true, true);
+            RenderSystem.disableBlend();
+            withTightPixels(render);
+        } finally {
+            modelView.popPose();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setProjectionMatrix(oldProjection, sorting);
+            RenderSystem.setShaderFogStart(fogStart);
+            RenderSystem.setShaderFogEnd(fogEnd);
+            RenderSystem.setShader(() -> shader);
+            RenderSystem.setShaderTexture(0, atlas);
+            RenderSystem.setShaderColor(color[0], color[1], color[2], color[3]);
+            state.restoreGameState();
+            glDisable(GL_BLEND);
+            glDisable(GL_CULL_FACE);
+            glColorMask(true, true, true, true);
+        }
+    }
+
+    static void withTightPixels(Runnable upload) {
+        // Minecraft atlas and glyph uploads can leave strides and offsets for a different image.
+        int[] names = {GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH, GL_UNPACK_IMAGE_HEIGHT,
+                GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, GL_UNPACK_SKIP_IMAGES};
+        int[] previous = new int[names.length];
+        for (int i = 0; i < names.length; i++) previous[i] = glGetInteger(names[i]);
+        try {
+            for (int i = 0; i < names.length; i++) glPixelStorei(names[i], i == 0 ? 1 : 0);
+            upload.run();
+        } finally {
+            for (int i = 0; i < names.length; i++) glPixelStorei(names[i], previous[i]);
+        }
     }
 
     private int sampleCount(int width, int height) {
@@ -327,9 +357,9 @@ final class StarHarvesterPass implements AutoCloseable {
     private void finishScene(StarHarvesterSettings cfg, int width, int height, long now) {
         double dt = lastDraw == 0 ? 0 : Math.clamp((now - lastDraw) * 1e-9, 0, .12);
         boolean post = cfg.layer(POST) > 0;
-        // The in-world Millennium shaders already return display-referred colour.
-        boolean meter = millennium == null && cfg.layer(POST) >= 2;
-        exposure = millennium != null ? cfg.ratio(BRIGHTNESS) : hdr.adaptExposure(post ? .94f : 1, dt, meter);
+        // Only Star Lifter emits linear radiance. The other two shaders return display colour.
+        boolean meter = sceneChoice.harvester() && cfg.layer(POST) >= 2;
+        exposure = sceneChoice.harvester() ? hdr.adaptExposure(post ? .94f : 1, dt, meter) : cfg.ratio(BRIGHTNESS);
         bloom = post && (cfg.value(BLOOM) > 0 || meter) ? hdr.draw(scene.color, width, height, exposure) : 0;
         sceneValid = true;
     }
@@ -349,51 +379,19 @@ final class StarHarvesterPass implements AutoCloseable {
         tanY = Math.max(Math.max(.47f, .55f / aspect), 1.28f / distance);
         tanX = tanY * aspect;
         framing = .32f * Math.clamp((aspect - 1.1f) * 1.5f, 0, 1);
-        for (int i = 0; i < rings.length; i++) {
-            var ring = StarLifterGeometry.RINGS.get(i);
-            if (ring.spatialPeriod() == 0) {
-                rotation.rotationY((float) Math.toRadians(ring.rimDegrees(motion.ringTicks)));
-            } else {
-                double azimuth = Math.toRadians(ring.axisAzimuth());
-                rotation.rotationAxis((float) Math.toRadians(ring.spatialDegrees(motion.ringTicks)),
-                        (float) Math.cos(azimuth), 0, (float) Math.sin(azimuth))
-                        .rotateY((float) Math.toRadians(ring.heading())).rotateX((float) (Math.PI / 2));
-            }
-            rings[i].set(rotation);
-        }
+        view.setLookAt(eye.x, eye.y, eye.z, 0, 0, 0, 0, 1, 0);
+        projection.setPerspective(2f * (float) Math.atan(tanY), aspect, .05f, 40f).m20(-framing);
         radius = (float) StarLifterGeometry.STAR_RADIUS * StarLifterGeometry.photosphereScale(motion.reserve);
-        brightness = 1.40f * cfg.ratio(BRIGHTNESS);
-        int kelvin = cfg.value(TEMPERATURE);
-        if (kelvin != lightTemperature) {
-            light.set(blackbody(640, kelvin), blackbody(550, kelvin), blackbody(450, kelvin));
-            light.div(Math.max(light.x, Math.max(light.y, light.z)));
-            lightTemperature = kelvin;
-        }
-    }
-
-    // Relative Planck radiance at three representative visible wavelengths, white-balanced at 6500 K.
-    private static float blackbody(int nm, int kelvin) {
-        double constant = 1.4387769e7 / nm;
-        return (float) (Math.expm1(constant / 6500) / Math.expm1(constant / kelvin));
     }
 
     private void common(Program program, StarHarvesterMotion motion, FloatBuffer matrices) {
         program.matrix("uCamera", camera, matrices);
         program.f3("uEye", eye.x, eye.y, eye.z);
         program.f3("uFrame", tanX, tanY, framing);
-        program.f3("uStellarLight", light.x * brightness, light.y * brightness, light.z * brightness);
         program.f("uStarRadius", radius);
         program.f("uPhase", motion.phase());
-        program.f("uFlowPhase", motion.flowPhase());
         program.f4("uReveals", motion.space, motion.star, motion.scan, 0);
-        program.f4("uActivity", motion.nodes, magnetism, capture, motion.stress);
-    }
-
-    private void ringUniforms(Program program, FloatBuffer matrices) {
-        matrices.clear();
-        for (int i = 0; i < rings.length; i++) rings[i].get(i * 9, matrices);
-        glUniformMatrix3fv(program.location("uRings[0]"), false, matrices);
-        glUniform4fv(program.location("uRingRadius"), RING_RADII);
+        program.f4("uActivity", motion.nodes, 0, 0, motion.stress);
     }
 
     private void pollTimer() {
@@ -423,48 +421,50 @@ final class StarHarvesterPass implements AutoCloseable {
     private void initialize() throws IOException {
         String fullScreen = shader("fullscreen.vsh");
         if (sceneChoice == WorldLoadingScene.HARVESTER) {
-            nebulaProgram = new Program("harvester-nebula", fullScreen, shader("nebula.fsh"), false);
-            sceneProgram = new Program("harvester-scene", fullScreen, shader("scene.fsh"), false);
+            nebulaProgram = new Program("harvester-nebula", fullScreen, shader("nebula.fsh"));
+            sceneProgram = new Program("harvester-scene", fullScreen, shader("scene.fsh"));
             sceneProgram.use();
             sceneProgram.i("uNebula", 0);
         } else {
             String dir = MillenniumLoadingPass.SHADERS;
-            boolean universe = sceneChoice.backdrop() == WorldLoadingScene.UNIVERSE;
-            String shell = millennium == null ? shader("scene.fsh") : source.read(dir + "sky.fsh");
-            String slot = (millennium == null ? "harvester-" : "millennium-") + (universe ? "universe" : "terminal");
+            String sky = switch (sceneChoice.backdrop()) {
+                case WorldLoadingScene.UNIVERSE -> "universe";
+                case WorldLoadingScene.EDITORIAL -> WorldLoadingScene.PRINTS.get(sceneChoice.sky());
+                case WorldLoadingScene.ASTERIA -> "asteria-" + AsteriaSky.VIEWS.get(sceneChoice.sky());
+                default -> "terminal";
+            };
+            String shell = sceneChoice.harvester() ? shader("scene.fsh") : source.read(dir + "sky.fsh");
+            String slot = (sceneChoice.harvester() ? "harvester-" : "millennium-") + sky;
             if (!shell.contains("// @world-sky")) throw new IOException("Missing world sky hook: " + slot);
-            String skyCode = source.read(dir + (universe ? "universe.glsl" : "terminal.glsl"));
+            String skyCode = sceneChoice.backdrop() == WorldLoadingScene.ASTERIA
+                    ? AsteriaSky.code(source, sceneChoice.sky()) : source.read(dir + sky + ".glsl");
+            if (sceneChoice.backdrop() == WorldLoadingScene.EDITORIAL) {
+                skyCode = source.read(dir + "editorial_common.glsl") + "\n" + skyCode;
+            }
             sceneProgram = new Program(slot, fullScreen,
-                    shell.replace("// @world-sky", skyCode), false);
-            if (universe) {
-                nebulaProgram = new Program("millennium-clouds", fullScreen, source.read(dir + "clouds.fsh"), false);
+                    shell.replace("// @world-sky", skyCode));
+            if (sceneChoice.backdrop() == WorldLoadingScene.UNIVERSE) {
+                nebulaProgram = new Program("millennium-clouds", fullScreen, source.read(dir + "clouds.fsh"));
                 sceneProgram.use();
                 sceneProgram.i("uClouds", 0);
             }
         }
-        if (millennium != null) {
-            millennium.initialize(source);
+        if (!sceneChoice.harvester()) {
+            if (millennium != null) millennium.initialize(source);
             compositeProgram = new Program("millennium-composite", fullScreen,
-                    source.read(MillenniumLoadingPass.SHADERS + "composite.fsh"), false);
+                    source.read(MillenniumLoadingPass.SHADERS + "composite.fsh"));
         } else {
-            ringProgram = new Program("harvester-ring", shader("ring.vsh"), shader("ring.fsh"), true);
-            filamentProgram = new Program("harvester-filament", shader("filament.vsh"), shader("filament.fsh"), false);
-            volumeProgram = new Program("harvester-volume", fullScreen, shader("volume.fsh"), false);
-            compositeProgram = new Program("harvester-composite", fullScreen, shader("composite.fsh"), false);
-            ringProgram.use();
-            ringProgram.i("uMaterials", 0);
-            volumeProgram.use();
-            volumeProgram.i("uDepth", 0);
+            String composite = shader("composite.fsh").replace("#moj_import <gt_shanhai:stellar_radiance.glsl>",
+                    source.read("shaders/include/stellar_radiance.glsl"));
+            compositeProgram = new Program("harvester-composite", fullScreen, composite);
         }
         compositeProgram.use();
         compositeProgram.i("uScene", 0);
         compositeProgram.i("uDepth", 1);
-        compositeProgram.i("uVolume", 2);
         compositeProgram.i("uBloom", 3);
         vao = glGenVertexArrays();
         maxSamples = glGetInteger(GL_MAX_SAMPLES);
         glActiveTexture(GL_TEXTURE0);
-        if (millennium == null) mesh.allocate(source);
         if (GL.getCapabilities().OpenGL33) {
             timerStart = glGenQueries();
             timerEnd = glGenQueries();
@@ -499,16 +499,11 @@ final class StarHarvesterPass implements AutoCloseable {
     public void close() {
         if (nebulaProgram != null) nebulaProgram.close();
         if (sceneProgram != null) sceneProgram.close();
-        if (ringProgram != null) ringProgram.close();
-        if (filamentProgram != null) filamentProgram.close();
-        if (volumeProgram != null) volumeProgram.close();
         if (compositeProgram != null) compositeProgram.close();
         sky.close();
         scene.close();
-        volume.close();
         multisample.close();
         if (millennium != null) millennium.close();
-        else mesh.close();
         hdr.close();
         glDeleteVertexArrays(vao);
         glDeleteQueries(timerStart);
@@ -609,8 +604,8 @@ final class StarHarvesterPass implements AutoCloseable {
         private final int id;
         private final Map<String, Integer> uniforms = new HashMap<>();
 
-        Program(String slot, String vertex, String fragment, boolean mesh) throws IOException {
-            this(slot, vertex, fragment, "color", mesh ? new String[]{"aPosition", "aNormal", "aUv", "aPart"} : new String[0]);
+        Program(String slot, String vertex, String fragment) throws IOException {
+            this(slot, vertex, fragment, "color");
         }
 
         Program(String slot, String vertex, String fragment, String output, String... inputs) throws IOException {
@@ -630,8 +625,6 @@ final class StarHarvesterPass implements AutoCloseable {
             return result;
         }
         void i(String n, int x) { glUniform1i(location(n), x); }
-        void i2(String n, int x, int y) { glUniform2i(location(n), x, y); }
-        void i3(String n, int x, int y, int z) { glUniform3i(location(n), x, y, z); }
         void i4(String n, int x, int y, int z, int w) { glUniform4i(location(n), x, y, z, w); }
         void f(String n, float x) { glUniform1f(location(n), x); }
         void f2(String n, float x, float y) { glUniform2f(location(n), x, y); }
@@ -663,7 +656,6 @@ final class StarHarvesterPass implements AutoCloseable {
         final java.nio.IntBuffer viewport, textures;
         final java.nio.ByteBuffer mask;
         int capabilities;
-        final int textureArray;
 
         GlState(MemoryStack stack) {
             viewport = stack.mallocInt(4);
@@ -676,8 +668,27 @@ final class StarHarvesterPass implements AutoCloseable {
                 glActiveTexture(GL_TEXTURE0 + i);
                 textures.put(i, glGetInteger(GL_TEXTURE_BINDING_2D));
             }
-            textureArray = glGetInteger(GL_TEXTURE_BINDING_2D_ARRAY);
             if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+        }
+
+        void restoreTextures() {
+            for (int i = 3; i >= 0; i--) bind(i, GL_TEXTURE_2D, textures.get(i));
+            glActiveTexture(active);
+        }
+
+        void restoreGameState() {
+            if ((capabilities & 1) != 0) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
+            if ((capabilities & 2) != 0) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
+            if ((capabilities & 4) != 0) RenderSystem.enableCull(); else RenderSystem.disableCull();
+            RenderSystem.depthMask(writeDepth);
+            RenderSystem.depthFunc(depth);
+            RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
+            RenderSystem.colorMask(mask.get(0) != 0, mask.get(1) != 0, mask.get(2) != 0, mask.get(3) != 0);
+            for (int i = 3; i >= 0; i--) {
+                RenderSystem.activeTexture(GL_TEXTURE0 + i);
+                GlStateManager._bindTexture(textures.get(i));
+            }
+            RenderSystem.activeTexture(active);
         }
 
         void restore() {
@@ -693,9 +704,7 @@ final class StarHarvesterPass implements AutoCloseable {
             glDepthFunc(depth);
             glBlendEquationSeparate(rgb, alpha);
             glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
-            for (int i = 3; i >= 0; i--) bind(i, GL_TEXTURE_2D, textures.get(i));
-            glBindTexture(GL_TEXTURE_2D_ARRAY, textureArray);
-            glActiveTexture(active);
+            restoreTextures();
             glUseProgram(program);
             glBindVertexArray(vao);
             glBindBuffer(GL_ARRAY_BUFFER, array);

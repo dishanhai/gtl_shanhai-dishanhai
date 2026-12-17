@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterVisualState;
+
 import static com.dishanhai.gt_shanhai.client.loading.StarHarvesterSettings.Control.*;
 
 /** The presentation clock is independent of loading progress and device ticks. */
@@ -24,8 +26,10 @@ final class StarHarvesterMotion {
     }
 
     private static final double INTRO_LENGTH = 9.5;
+    private enum Playback { REPORT, ANNOUNCEMENT, WORLD }
     long previous;
-    double introTime, seconds, ringTicks = 145, flowCycles;
+    double introTime, seconds, ringTicks = 145;
+    int tier = 4, spectrum = -1;
     float delta, space, star, scan, nodes, field, flow, stress, speed, brand, x, y, reveal, orbit;
     float reserve = 1;
     boolean paused, skipped;
@@ -34,36 +38,36 @@ final class StarHarvesterMotion {
 
     void update(long now, StarHarvesterSettings cfg, State real, float power, float actualReserve,
                 boolean focused, boolean reduced, float pointerX, float pointerY) {
-        update(now, cfg, real, power, actualReserve, focused, reduced, pointerX, pointerY, false);
+        update(now, cfg, real, power, actualReserve, focused, reduced, pointerX, pointerY, Playback.REPORT);
     }
 
     void updateWorld(long now, StarHarvesterSettings cfg, ShanhaiLoadingState.Frame frame,
                      boolean focused, boolean reduced, float pointerX, float pointerY) {
-        float fraction = frame.stageFraction();
-        update(now, cfg, worldState(frame), fraction < 0 ? 0 : fraction, 1,
-                focused, reduced, pointerX, pointerY, true);
+        update(now, cfg, worldState(frame), 1, 1, focused, reduced, pointerX, pointerY, Playback.WORLD);
+    }
+
+    void updateAnnouncement(long now, StarHarvesterSettings cfg, boolean focused, boolean reduced,
+                            float pointerX, float pointerY) {
+        tier = 4;
+        update(now, cfg, State.FULL_POWER, 1, 1, focused, reduced, pointerX, pointerY, Playback.ANNOUNCEMENT);
     }
 
     static State worldState(ShanhaiLoadingState.Frame frame) {
         return switch (frame.phase()) {
-            case COMPLETED -> State.FULL_POWER;
+            case INITIALIZING, LOADING, SYNCHRONIZING, FINALIZING, COMPLETED -> State.FULL_POWER;
             case FAILED, CANCELLED -> State.SHUTDOWN;
-            case FINALIZING -> State.HARVESTING;
-            case SYNCHRONIZING -> State.CALIBRATING;
-            case INITIALIZING, LOADING -> {
-                var task = frame.stageTask();
-                yield task == null ? State.INITIALIZING : switch (task.key()) {
-                    case "terrain", "chunks" -> State.HARVESTING;
-                    case "recipes", "structures", "sync" -> State.CALIBRATING;
-                    default -> State.INITIALIZING;
-                };
-            }
             case IDLE -> State.STANDBY;
         };
     }
 
     private void update(long now, StarHarvesterSettings cfg, State real, float power, float actualReserve,
-                        boolean focused, boolean reduced, float pointerX, float pointerY, boolean world) {
+                        boolean focused, boolean reduced, float pointerX, float pointerY, Playback playback) {
+        boolean world = playback == Playback.WORLD;
+        boolean showcase = playback != Playback.REPORT;
+        if (showcase) {
+            // T1–T3 showcase the red dwarf, yellow dwarf and white main sequence profiles.
+            spectrum = tier == 4 ? StarLifterVisualState.UNIVERSAL_SOURCE : tier;
+        }
         boolean first = previous == 0;
         double elapsed = first ? 0 : Math.max(0, (now - previous) * 1e-9);
         delta = (float) Math.min(elapsed, .12);
@@ -75,7 +79,7 @@ final class StarHarvesterMotion {
         boolean sequence = !world && cfg.intro && !skipped && !reduced;
         if (!paused) introTime = Math.min(INTRO_LENGTH, introTime + motionElapsed);
         boolean booting = sequence && introTime < INTRO_LENGTH;
-        boolean demo = !world && cfg.source == StarHarvesterSettings.Source.DEMO;
+        boolean demo = !showcase && cfg.source == StarHarvesterSettings.Source.DEMO;
         state = demo ? (booting ? bootState(introTime) : reduced ? State.HARVESTING : demoState(seconds))
                 : real == null ? State.STANDBY : real;
 
@@ -92,7 +96,7 @@ final class StarHarvesterMotion {
         nodes = approach(nodes, state.node * (sequence ? smooth(3.5f, 5.0f, during) : 1), response);
         field = approach(field, state.field * supply * (sequence ? smooth(4.6f, 6.2f, during) : 1), response);
         flow = approach(flow, state.flow * supply * (sequence ? smooth(5.85f, 7.35f, during) : 1), response);
-        stress = approach(stress, state.stress * supply, response);
+        stress = approach(stress, showcase && state == State.FULL_POWER ? 0 : state.stress * supply, response);
         reserve = approach(reserve, real == null || demo ? 1 : actualReserve, response);
         speed = approach(speed, state.speed, response);
         brand = approach(brand, sequence ? smooth(7.2f, 7.9f, during) * (1 - smooth(8.55f, 9.3f, during)) : 0, response);
@@ -102,12 +106,10 @@ final class StarHarvesterMotion {
         orbit = approach(orbit, cfg.camera && !reduced ? cfg.ratio(ORBIT) : 0, response);
         if (motionElapsed > 0) {
             ringTicks += motionElapsed * 92 * cfg.ratio(RING_SPEED) * speed;
-            flowCycles += motionElapsed * (.12 + .57 * flow);
         }
     }
 
     float phase() { return (float) ((seconds % 120) * (Math.TAU / 120)); }
-    float flowPhase() { return (float) ((flowCycles % 1) * Math.TAU); }
 
     private static State bootState(double t) {
         if (t < 1.4) return State.STANDBY;

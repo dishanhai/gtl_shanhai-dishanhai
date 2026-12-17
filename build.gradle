@@ -251,6 +251,12 @@ minecraft {
 
 processResources {
     filteringCharset = 'UTF-8'
+    // Share the Asteria terminal's original procedural plates, without its HTML or preview images.
+    from('design/asteria/GTSH/terminal-v2') {
+        include 'firmament.frag', 'eclipse.glsl', 'aurora.glsl', 'spiral.glsl',
+                'deep.glsl', 'nebula.glsl', 'limb.glsl', 'accretion.glsl'
+        into 'assets/gt_shanhai/shaders/loading/asteria'
+    }
     var replaceProperties = [
             mod_id: mod_id, mod_name: mod_name, mod_version: mod_version,
             mod_authors: mod_authors, mod_description: mod_description,

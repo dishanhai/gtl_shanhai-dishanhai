@@ -13,6 +13,7 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
@@ -44,6 +45,7 @@ public final class AsteriaRenderer {
     private static final Map<BlockPos, Site> SITES = new HashMap<>();
     private static final Map<Part, Integer> TEXTURES = new EnumMap<>(Part.class);
     private static final Matrix4f IDENTITY = new Matrix4f();
+    private static final ResourceLocation ATLAS = AsteriaAssets.asset("atlas.png");
     private static ShaderInstance shader;
     private static AsteriaAssets assets;
     private static int vao;
@@ -195,10 +197,31 @@ public final class AsteriaRenderer {
         }
     }
 
+    /** Render the loading illustration in block units without creating a site or consuming a server sample. */
+    public static void drawLoading(Matrix4f view, Matrix4f projection, double seconds, boolean reduced,
+                                   int atlasOverride, boolean showStructure, boolean showAsteroid, boolean showFlux) {
+        if (!showStructure && !showAsteroid && !showFlux) return;
+        if (shader == null || assets == null) throw new IllegalStateException("Missing ASTERIA shader or geometry");
+        var frame = AsteriaCycle.loadingFrame(seconds, reduced);
+        try (var ignored = new State()) {
+            int atlas = atlasOverride;
+            if (atlas <= 0) {
+                var texture = Minecraft.getInstance().getTextureManager().getTexture(ATLAS);
+                if (texture == MissingTextureAtlasSprite.getTexture()) throw new IllegalStateException("Missing " + ATLAS);
+                atlas = texture.getId();
+            }
+            draw(new AsteriaBeams(assets.body(), frame), view, projection, atlas, showStructure, showAsteroid, showFlux);
+        }
+    }
+
     private static void draw(AsteriaBeams scene, Matrix4f pose, Matrix4f projection) {
+        draw(scene, pose, projection, Minecraft.getInstance().getTextureManager().getTexture(ATLAS).getId(), true, true, true);
+    }
+
+    private static void draw(AsteriaBeams scene, Matrix4f pose, Matrix4f projection, int atlas,
+                             boolean showStructure, boolean showAsteroid, boolean showFlux) {
         if (vao == 0) vao = glGenVertexArrays();
         var frame = scene.frame;
-        var atlas = Minecraft.getInstance().getTextureManager().getTexture(AsteriaAssets.asset("atlas.png"));
         shader.setSampler("Atlas", atlas);
         shader.safeGetUniform("ModelViewMat").set(pose);
         shader.safeGetUniform("ProjMat").set(projection);
@@ -206,7 +229,8 @@ public final class AsteriaRenderer {
         var hits = new Matrix4f().zero();
         for (int i = 0; i < 8; i++) {
             var beam = scene.beams[i];
-            if (beam != null) hits.setColumn(i % 4, new org.joml.Vector4f(beam.hit().point(), beam.weight()));
+            if (showFlux && beam != null && beam.hit() != null)
+                hits.setColumn(i % 4, new org.joml.Vector4f(beam.hit().point(), beam.weight()));
             if (i % 4 == 3) {
                 shader.safeGetUniform(i == 3 ? "HitsA" : "HitsB").set(hits);
                 hits.zero();
@@ -217,14 +241,17 @@ public final class AsteriaRenderer {
         RenderSystem.enableCull();
         RenderSystem.depthMask(true);
         try {
-            drawPart(Part.EQUATOR, scene.equator, 0);
-            drawPart(Part.OBLIQUE, scene.oblique, 0);
-            drawPart(Part.CAPTURE, scene.equator, 0);
-            drawPart(Part.BRIDGE, IDENTITY, 0);
-            if (frame.cut() < 65535) drawPart(Part.ASTEROID, IDENTITY, frame.cut());
+            if (showStructure) {
+                drawPart(Part.EQUATOR, scene.equator, 0);
+                drawPart(Part.OBLIQUE, scene.oblique, 0);
+                drawPart(Part.CAPTURE, scene.equator, 0);
+                drawPart(Part.BRIDGE, IDENTITY, 0);
+            }
+            if (showAsteroid && frame.cut() < 65535) drawPart(Part.ASTEROID, IDENTITY, frame.cut());
             shader.clear();
             VertexBuffer.unbind();
-            AsteriaFlux.draw(assets.body(), scene, pose, projection);
+            if (showFlux) AsteriaFlux.draw(assets.body(), scene, pose, projection);
+            if (!showStructure) return;
             drawPart(Part.GLASS, scene.equator, 0);
             drawPart(Part.WINDOWS, IDENTITY, 0);
             glow(Part.EQUATOR, scene.equator);

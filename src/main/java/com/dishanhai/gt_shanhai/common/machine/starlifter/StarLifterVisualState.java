@@ -18,6 +18,7 @@ public record StarLifterVisualState(Mode mode, long since, boolean resonance, in
                 telemetry, engineeringTier, ring, spectrum, mode.extracting());
     }
     private static final int MAX_SPECTRUM = 9;
+    public static final int UNIVERSAL_SOURCE = 8;
     public enum Mode {
         IDLE, RUNNING, HIGH_LOAD, FAULT, DORMANT, SCANNING, LIMIT_LOAD, OVERLOAD, DEPLETED;
 
@@ -100,7 +101,7 @@ public record StarLifterVisualState(Mode mode, long since, boolean resonance, in
             case "red_supergiant" -> 5;
             case "blue_supergiant" -> 6;
             case "supermassive" -> 7;
-            case "universal_source" -> 8;
+            case "universal_source" -> UNIVERSAL_SOURCE;
             case "artificial" -> 9;
             default -> 0;
         };
