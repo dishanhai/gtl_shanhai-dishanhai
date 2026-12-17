@@ -37,13 +37,19 @@ public final class ShaderProgramCacheGpuProbe {
             require(glGetInteger(GL_NUM_PROGRAM_BINARY_FORMATS) > 0, "Driver does not support program binaries");
             Path cache = Files.createTempDirectory("gtsh-gpu-bin-");
             var shaders = new ArrayList<Shader>();
-            for (String name : new String[]{"nebula", "scene", "ring", "filament", "volume", "composite"}) {
-                String path = "loading/star_harvester/";
-                String shared = read(path + "shared.glsl");
-                String vertex = (name.equals("ring") || name.equals("filament")) ? name : "fullscreen";
-                shaders.add(new Shader("harvester-" + name, read(path + vertex + ".vsh").replace("#include \"shared.glsl\"", shared),
-                        read(path + name + ".fsh").replace("#include \"shared.glsl\"", shared),
-                        null, "color", name.equals("ring") ? new String[]{"aPosition", "aNormal", "aUv", "aPart"} : new String[0]));
+            String path = "loading/star_harvester/";
+            String fullscreen = read(path + "fullscreen.vsh");
+            String shared = read(path + "shared.glsl");
+            for (String name : new String[]{"nebula", "scene", "composite"}) {
+                String fragment = read(path + name + ".fsh").replace("#include \"shared.glsl\"", shared)
+                        .replace("#moj_import <gt_shanhai:stellar_radiance.glsl>", read("include/stellar_radiance.glsl"));
+                shaders.add(new Shader("harvester-" + name, fullscreen, fragment, null, "color"));
+            }
+            String dir = "loading/millennium_stars/";
+            for (String name : new String[]{"editorial", "editorial_vortex", "editorial_aurora", "editorial_tides"}) {
+                String code = read(dir + "editorial_common.glsl") + "\n" + read(dir + name + ".glsl");
+                shaders.add(new Shader("millennium-" + name, fullscreen,
+                        read(dir + "sky.fsh").replace("// @world-sky", code), null, "color"));
             }
             for (String name : new String[]{"post", "whitehole"}) {
                 shaders.add(new Shader(name + "-bright", read(name + "/bright_pass.vsh"),
