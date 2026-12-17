@@ -1,5 +1,46 @@
 # 千载星辰、星律云端样板库与全息菜单：Forge 1.20.1 联调
 
+## 千载工程与算力接口
+
+基线为 `2eaf10ac` 加当时工作区的千载星辰档案、配方查看器和主机安全改动。简中对照为需求中的主机、归墟摘星模块、微缩模型、科研接收舱和物品输出总线五张截图，原图的 GUI Scale 未知。另有工作区中 `build/ms-dossier-1217/candidate5` 的背包对照，GUI Scale 4 与 2。保留原动态星体、端口图案和归墟图标。
+
+### 制造与接入
+
+1. 用超时空装配线制造 `gt_shanhai:guixu_millennium_module`。参照归墟摘星模块的成本，以两个 MAX 机械臂替换两只 OPV 储罐。此配方不消耗千载部件。
+2. 将归墟千载模块装入归墟视界枢核的模块位，按预览搭建，枢核和模块均须成型。无需摘星者共鸣。注册和宿主限制分别在 `GuixuVisionCoreMachines`、`GuixuVisionCoreStructure` 与 `GuixuMillenniumModule`。
+3. 在 JEI 查找「千载工程」即 `gtceu:millennium_engineering`，最多输入 16 种物品、4 种流体，输出 1 种物品。主机、九种结构件、燃料仓和发射仓的 12 份配方仅更换类型。文件留在原目录，沿用旧配方 ID、开关、消耗和产量。微缩模型另用控制舱外壳、星核网架、日冕层及反射内衬各一件与 144 mB `gtceu:super_mutated_living_solder` 制作，耗时 40 刻。科研接收舱仍由主机「恒星合成」制作，保留原科研任务判定。
+
+### 旧舱室与存档
+
+`MillenniumControlPanel` 将五个旧 ID 映射到同等级、同方向的 GT 部件。`MillenniumStructure`、Builder 模板、编译脚本和预览仍保留八个可换装位置。成型后由 `MillenniumPortSkins` 绘制面板图案，仅保留模型与材质，不再注册下列专用方块和物品。
+
+| 旧 ID（gt_shanhai） | 替换 ID（gtceu） |
+| --- | --- |
+| `millennium_input_bus` | `iv_input_bus` |
+| `millennium_output_bus` | `iv_output_bus` |
+| `millennium_dynamo` | `uev_energy_output_hatch` |
+| `millennium_product_hatch` | `iv_output_hatch` |
+| `millennium_reagent_hatch` | `iv_input_hatch` |
+
+升级前备份存档并同步更新客户端和服务端。Forge 缺失映射处理方块与物品，区块加载时另核对本区块坐标与实际替换方块，仅更新匹配的实体 ID。若整合包禁用 UEV 动力输出仓，则旧动力仓没有等价映射，升级前需单独处理。自定义脚本直接引用旧 ID 时也要改用表中的 GT ID。
+
+### 算力与三语提示
+
+原「普通 GT 接收仓无法替代」改为分别说明两种接法。光缆直连允许千载算力发射仓或 GT 算力数据源仓接科研接收舱或 GT 算力数据靶仓。云端使用同一团队的 `gtladditions:cloud_computation_transmitter_hatch` 和 `gtladditions:cloud_computation_receiver_hatch`，前者装在千载星辰，后者装在摘星者。`MillenniumComputation` 核对来源，`StellarEvolutionRuntime` 按刻防止重复扣算。T8 起每推进一刻仍从千载星辰取得 64 CWU。
+
+主机说明补充千载工程入口、两种模式的算力供给和启用时的危险范围。原「右键单击模型，在动态与静态之间切换」补充减少动效下的静止表现。简中、繁中和英文同步更新档案、Jade 说明和知识中枢。GTLAdditions 3.6.9Custom-fix1 未提供繁中仓名，本模组按简中术语译写。
+
+### 本地 master 隔离复验
+
+从 `2eaf10ac` 单独合入归墟千载模块、舱室迁移、算力链路和三语提示，源码对应 `c3a6b7e3`。沿用主线的 5.0.Alpha.5 版本号。未合入其他渲染、配方页和伤害机制的改动。主线的创造模式玩家免疫星核伤害，主机和星核说明只提示灼伤与耀斑。
+
+Forge 1.20.1 / 47.4.16，JDK 21，GTCEu 1.4.4，GTLCore 1.2.3.3-fix5，GTLAdditions 3.6.9Custom-fix1。验收包 `gt_shanhai-5.0.Alpha.5.jar` 的 SHA-256 为 `69830cdd42159c411804e0b17a8cdde7493085e7c6ef82cf144de2420c76499f`。
+
+- 隔离客户端加载的 JAR 与构建产物哈希相同。简中 2560 × 1600，GUI Scale 2、4，共 35 张截图。28 次面板测量均未覆盖悬停槽。抽查主机和科研接收舱的原图标及新说明。五种旧舱的方块和物品均已退出注册，三组算力收发仓均可查到。JEI 列出全部 13 份千载工程配方，主机、模块与科研接收舱的配方页均能打开。验收记录见 `build/ms-engineering/qa/candidate4/capture.json`。
+
+- 全量回归首次缺少相邻的 SH-Better-UI 源码，14 项源码契约测试无法读取文件。在隔离目录补齐并比对相同的源码副本后，`build fullTest verifyModJar` 通过。JVM 通过 4,248 项，跳过 6 项，名称含 Millennium 或 Guixu 的 837 项全部通过。Python 39 项、KubeJS 12 项、Rust 19 项和 30 个 GTBSS 结构校验通过。三语文案扫描零错误。构建日志和同哈希的测试包分别位于 `build/ms-merge/recheck.log` 和 `build/ms-merge/verified/`。
+- [ ] 在旧存档副本实测五种舱的物品、能量、流体、封面、方向及二次重载。用实际成型的归墟枢核验证制造、断供与恢复。在专服复核原生光缆、同队云端、跨队拒绝、混合来源及断链恢复，核对 64 CWU 扣算。繁中、英文、窄窗、高对比和旁白仍需实机复核。未部署至正式实例。
+
 ## 从旧版本迁移
 
 基线为 `fc9d4119`。千载星辰新增四层球壳、控制舱、发电和合成配方、科研链路、运行终端、Jade 题签及世界加载场景。网络协议从 42 更新为 43，客户端与服务端请一起升级。请先在存档副本验证，不要用不同版本的客户端和服务端测试功能。
