@@ -15,6 +15,8 @@ public final class ShanhaiHoloCommandScreen extends Screen {
     private TextFieldHelper editor;
     private boolean enterDown;
     private String windowText = "";
+    private String[] lines = {};
+    private String draft;
 
     public ShanhaiHoloCommandScreen() {
         this(false);
@@ -45,7 +47,7 @@ public final class ShanhaiHoloCommandScreen extends Screen {
     }
 
     private void replace(String text) {
-        ShanhaiHoloMenuInput.cancelCommandConfirmation();
+        ShanhaiHoloMenuInput.edited();
         ShanhaiHoloMenuPanel.clear();
         for (int i = 0; i < text.length(); i++) ShanhaiHoloMenuPanel.append(text.charAt(i));
     }
@@ -77,12 +79,8 @@ public final class ShanhaiHoloCommandScreen extends Screen {
             enterDown = true;
             return true;
         }
-        if (key == GLFW.GLFW_KEY_DELETE || isSelectAll(key)) {
-            replace("");
-            editor.setCursorToEnd();
-        } else {
-            editor.keyPressed(key);
-        }
+        // Vanilla selection, delete and clipboard semantics. Ctrl+A must not erase the draft.
+        editor.keyPressed(key);
         updateWindow();
         return true;
     }
@@ -101,7 +99,12 @@ public final class ShanhaiHoloCommandScreen extends Screen {
     }
 
     private void updateWindow() {
-        windowText = window(ShanhaiHoloMenuPanel.command(), editor.getCursorPos(), editor.getSelectionPos());
+        String text = ShanhaiHoloMenuPanel.command();
+        windowText = window(text, editor.getCursorPos(), editor.getSelectionPos());
+        if (!text.equals(draft)) {
+            draft = text;
+            lines = reviewLines(text);
+        }
     }
 
     /** 按码点而非 UTF-16 单元截取；光标、选区和两侧溢出一起可见。 */
@@ -120,6 +123,23 @@ public final class ShanhaiHoloCommandScreen extends Screen {
         }
         if (right < text.length()) line.append('…');
         return line.toString();
+    }
+
+    /** Lossless read-back, including spaces, alongside the cursor window. Never split a surrogate pair. */
+    static String[] reviewLines(String text) {
+        int points = text.codePointCount(0, text.length());
+        String[] lines = new String[(points + 31) / 32];
+        for (int i = 0, start = 0; i < lines.length; i++) {
+            int end = text.offsetByCodePoints(start, Math.min(points, 32));
+            lines[i] = text.substring(start, end);
+            start = end;
+            points -= 32;
+        }
+        return lines;
+    }
+
+    String[] review() {
+        return lines;
     }
 
     String windowText() {

@@ -423,7 +423,8 @@ public final class ShanhaiHoloMenuPanel {
 
     /** 面板那 5 块行板的局部位姿（= 几何核里唯一一处，渲染与命中判定共用）。 */
     public static ShanhaiHoloMenuLayout.Board[] rows() {
-        return rows(ShanhaiHoloMenuState.distance());
+        int mode = ShanhaiHoloMenuState.panelMode();
+        return ShanhaiHoloMenuLayout.panelRows(ShanhaiHoloMenuState.distance(), mode, visibleRowCount(mode));
     }
 
     public static ShanhaiHoloMenuLayout.Board[] rows(float distance) {

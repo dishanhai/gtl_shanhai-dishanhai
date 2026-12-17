@@ -19,19 +19,19 @@ public final class ShanhaiHoloMenuTuning {
     public static final float BOARD_WIDTH_BU = 560.0f;
     public static final float BOARD_HEIGHT_BU = 62.0f;
     public static final float ROW_WIDTH_BU = 166.0f;
-    public static final float ROW_HEIGHT_BU = 184.0f;
+    public static final float ROW_HEIGHT_BU = 218.0f;
     public static final float COLUMN_HEIGHT_BU = 76.0f;
     public static final float RING_HEIGHT_BU = 136.0f;
     public static final float BOARD_HALF_WIDTH_BLOCKS = 1.15f;
     public static final float BLOCKS_PER_BU = 2.0f * BOARD_HALF_WIDTH_BLOCKS / BOARD_WIDTH_BU;
     public static final float BOARD_HALF_HEIGHT_BLOCKS = BOARD_HEIGHT_BU * BLOCKS_PER_BU * .5f;
-    public static final float[] BOARD_SCALE = {.94f, 1f, .94f, 1f, 1f};
+    public static final float[] BOARD_SCALE = {.76f, 1f, .76f, 1f, 1f};
     public static final float DISTANCE_BLOCKS = 2.8f;
     public static final float HEIGHT_OFFSET_FROM_EYE = -0.10f;
     public static final float EYE_HEIGHT_BLOCKS = 1.62f;
     public static final float CENTER_HEIGHT_ABOVE_GROUND = EYE_HEIGHT_BLOCKS + HEIGHT_OFFSET_FROM_EYE;
     public static final float PANEL_ROW_PITCH_BLOCKS = .314f;
-    public static final float PANEL_MAGNIFICATION = 1.26f;
+    public static final float PANEL_MAGNIFICATION = 1.32f;
     // Radial construction: panel normals face the eye. Arc step exceeds the actual angular width.
     public static final float ARC_STEP_DEG = 15.5f;
     public static final float COLUMN_STEP_DEG = 8.3f;
@@ -49,9 +49,9 @@ public final class ShanhaiHoloMenuTuning {
     public static final float YAW_TAU_SNAP_SEC = 0f;
     public static final float MAX_FRAME_DT_SEC = .25f;
 
-    // Silver edge, violet projection and a nearly opaque graphite text well.
-    static final int PLATE_LT = 0xE732395B, PLATE_LB = 0xEF121829;
-    static final int PLATE_RT = 0xDE252E4B, PLATE_RB = 0xE5141C32;
+    // Neutral ink fallback and silver-violet optical highlights. Amber is reserved for confirmation.
+    static final int PLATE_LT = 0xFF222D4F, PLATE_LB = 0xFF0A0F23;
+    static final int PLATE_RT = 0xFF191F3D, PLATE_RB = 0xFF0E1226;
     static final int OUTLINE = 0xA18DA3DD, TOP_HIGHLIGHT = 0xEBE8EFFF;
     static final int ACCENT = 0xFFABC6FF, SILVER = 0xFFF5F7FF, PALE = 0xFFD4DFF7;
     static final int VIOLET = 0xFFCCB7FF, AMBER = 0xFFFFCD8C;
