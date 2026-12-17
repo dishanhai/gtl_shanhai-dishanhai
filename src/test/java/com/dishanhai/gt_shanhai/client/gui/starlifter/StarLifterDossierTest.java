@@ -3,6 +3,9 @@ package com.dishanhai.gt_shanhai.client.gui.starlifter;
 import com.dishanhai.gt_shanhai.common.engineering.EngineeringCatalog;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterItemSpecifications;
 import com.dishanhai.sh_better_ui.client.gui.display.BuiltInSvgIcons;
+import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipPositionResolver.Placement;
+import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipPositionResolver.Rect;
+import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipPositionResolver.Side;
 import com.mojang.blaze3d.font.GlyphInfo;
 import com.mojang.blaze3d.font.SheetGlyphInfo;
 import net.minecraft.client.gui.Font;
@@ -22,9 +25,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StarLifterDossierTest {
     @Test
+    void millenniumDossierKeepsTheHoveredHotbarSlotVisibleWhenSidebarsAreFull() {
+        var screen = new Rect(4, 4, 632, 392);
+        var slot = new Rect(240, 258, 16, 16);
+        var blocked = new Placement(new Rect(4, 217, 290, 179), Side.LEFT);
+        var clear = MillenniumDossier.avoidSlot(screen, blocked, slot);
+        assertEquals(0, clear.bounds().intersection(slot));
+        assertEquals(290 * 179, clear.bounds().intersection(screen));
+        assertSame(clear, MillenniumDossier.avoidSlot(screen, clear, slot));
+        assertSame(blocked, MillenniumDossier.avoidSlot(screen, blocked, new Rect(244, 261, 1, 1)));
+        var full = new Placement(screen, Side.ABOVE);
+        assertSame(full, MillenniumDossier.avoidSlot(screen, full, slot));
+    }
+
+    @Test
     void profilesMatchPublishedProductsAndReferenceKeepsTheFullParallelCeiling() throws Exception {
         var profiles = java.util.Arrays.stream(StarLifterTooltipProfile.values())
-                .filter(profile -> profile != StarLifterTooltipProfile.RESONANCE)
+                .filter(profile -> !profile.millennium() && profile != StarLifterTooltipProfile.RESONANCE)
                 .map(profile -> profile.item).toList();
         assertEquals(13, profiles.size());
         assertEquals(java.util.Set.copyOf(profiles), EngineeringCatalog.products().stream()
@@ -38,6 +55,23 @@ class StarLifterDossierTest {
                 reference.stage(reference.stageCount() - 1).parallel());
         assertEquals("9,223,372,036,854,775,807", text);
         assertEquals(100, reference.reserveDepths().stream().mapToInt(Integer::intValue).sum());
+    }
+
+    @Test
+    void millenniumProfilesOnlyReplaceTheirOwnNativeInstructions() {
+        var main = StarLifterTooltipProfile.MILLENNIUM;
+        var hatch = StarLifterTooltipProfile.RESEARCH_HATCH;
+        assertSame(main, StarLifterTooltipProfile.find(ResourceLocation.fromNamespaceAndPath("gt_shanhai", "millennium_stars")));
+        assertNull(StarLifterTooltipProfile.find(ResourceLocation.fromNamespaceAndPath("other", "millennium_stars")));
+        assertNull(StarLifterTooltipProfile.find(ResourceLocation.fromNamespaceAndPath("gt_shanhai", "millennium_miniature")));
+        for (String key : List.of("tooltip", "compute", "ports")) {
+            assertTrue(MillenniumDossier.replaces(main, "gt_shanhai.multiblock.millennium_stars." + key));
+        }
+        assertTrue(MillenniumDossier.replaces(main, MillenniumDossier.KEY + "hazard"));
+        assertFalse(MillenniumDossier.replaces(main, "gt_shanhai.multiblock.millennium_stars.budget"));
+        assertFalse(MillenniumDossier.replaces(main, "gt_shanhai.millennium_research_hatch.bonus"));
+        assertTrue(MillenniumDossier.replaces(hatch, "gt_shanhai.millennium_research_hatch.bonus"));
+        assertFalse(MillenniumDossier.replaces(hatch, "other.tooltip"));
     }
 
     @Test
@@ -73,6 +107,7 @@ class StarLifterDossierTest {
                         return originalLanguage.getVisualOrder(text);
                     }
                 });
+                checkMillennium(font, locale, translations);
                 String prefix = "block.gt_shanhai.star_lifter_";
                 var names = translations.keySet().stream()
                         .filter(key -> key.startsWith(prefix) && key.indexOf('.', prefix.length()) < 0).toList();
@@ -163,6 +198,79 @@ class StarLifterDossierTest {
             }
         } finally {
             Language.inject(originalLanguage);
+        }
+    }
+
+    private static void checkMillennium(Font font, String locale, java.util.Map<String, String> translations) {
+        var keys = translations.keySet().stream().filter(k -> k.startsWith("gt_shanhai.tooltip.millennium.")
+                && k.endsWith(".inscription")).map(k -> k.split("\\.")[3]).toList();
+        assertEquals(13, keys.size());
+        int footer = 2 * (font.lineHeight + 2);
+        var bindings = new StarLifterDossier.Controls("J", false, "K", false, false, "F7", "F8", false);
+        for (String part : keys) {
+            var id = ResourceLocation.fromNamespaceAndPath("gt_shanhai", "millennium_" + part);
+            var profile = StarLifterTooltipProfile.find(id);
+            assertNotNull(profile, part);
+            assertFalse(profile.tiered());
+            assertEquals(part.equals("stars"), profile.controller());
+            for (int width : new int[]{205, 290}) {
+                String context = locale + " " + id + " " + width;
+                var dossier = new StarLifterDossier(font, width, 245, locale, profile, 0, null, 1, footer, bindings);
+                assertTrue(dossier.fitsViewport, context);
+                int headerWidth = dossier.preview ? width - MillenniumTooltipArt.TITLE_X - StarLifterDossier.PAD
+                        : dossier.textWidth;
+                assertTrue(font.width(dossier.titleText) * dossier.titleScale <= headerWidth + .01f, context);
+                assertTrue(font.width(dossier.subtitle) <= headerWidth, context);
+                assertTrue(font.width(dossier.wordmark) <= headerWidth, context);
+                assertEquals(0, font.width(dossier.label), context);
+                if (profile.controller() && width == 290) assertTrue(dossier.preview, context);
+                for (int mode = 0; mode < 3; mode++) {
+                    String body = body(dossier, mode);
+                    assertFalse(body.isBlank() || body.contains("gt_shanhai.") || body.contains("%1$"), context + body);
+                    for (var page : dossier.pages[mode]) {
+                        assertTrue(page.metadataY() + footer + StarLifterDossier.PAD <= 245, context);
+                        assertTrue(page.spans().length > 0, context);
+                        for (var line : page.footer()) {
+                            if (line.text() != null) assertTrue(line.x() + font.width(line.text()) <= width, context);
+                        }
+                    }
+                }
+                String overview = body(dossier, StarLifterDossier.OVERVIEW);
+                String engineering = body(dossier, StarLifterDossier.ENGINEERING);
+                String research = body(dossier, StarLifterDossier.PROJECT);
+                var hints = new StringBuilder();
+                for (var span : dossier.pages[StarLifterDossier.OVERVIEW][0].footer()) {
+                    if (span.text() != null) span.text().accept((index, style, cp) -> { hints.appendCodePoint(cp); return true; });
+                }
+                assertTrue(hints.toString().contains("F7") && hints.toString().contains("F8"), context);
+                assertFalse(hints.toString().contains(translations.get("gt_shanhai.star_lifter.dossier.ctrl")), context);
+                assertTrue(research.contains("200"), context);
+                if (profile.controller()) {
+                    assertTrue(overview.contains("16"), context);
+                    for (var value : List.of("121", "128", "187", "256", "64")) assertTrue(engineering.contains(value), context);
+                    assertTrue(dossier.pages[StarLifterDossier.ENGINEERING].length > 1, context);
+                    assertTrue(dossier.canRead(StarLifterDossier.ENGINEERING), context);
+                    var unbound = new StarLifterDossier.Controls("", false, "", false, false, "F7", "F8", false);
+                    var noPaging = new StarLifterDossier(font, width, 245, locale, profile, 0, null, 1, footer, unbound);
+                    assertFalse(noPaging.canRead(StarLifterDossier.ENGINEERING), context);
+                    var wheel = new StarLifterDossier.Controls("", false, "", false, true, "F7", "F8", false);
+                    var inInventory = new StarLifterDossier(font, width, 245, locale, profile, 0, null, 1, footer, wheel);
+                    assertTrue(inInventory.canRead(StarLifterDossier.ENGINEERING), context);
+                    var custom = new StarLifterDossier.Controls("J", false, "K", false, true, "F7", "F8", true);
+                    var detailed = new StarLifterDossier(font, width, 245, locale, profile, 0, null, 1, footer, custom);
+                    assertTrue(body(detailed, StarLifterDossier.ENGINEERING).startsWith(overview), context);
+                    var footerText = new StringBuilder();
+                    for (var span : detailed.pages[StarLifterDossier.ENGINEERING][0].footer()) {
+                        if (span.text() != null) span.text().accept((i, style, cp) -> { footerText.appendCodePoint(cp); return true; });
+                    }
+                    assertTrue(footerText.toString().contains("F7") && footerText.toString().contains("F8"), context);
+                } else {
+                    assertTrue(overview.contains(compact(translations.get("gt_shanhai.tooltip.millennium." + part + ".detail"))), context);
+                }
+                if (profile == StarLifterTooltipProfile.RESEARCH_HATCH) {
+                    assertTrue(engineering.contains("64") && research.contains("80%"), context);
+                }
+            }
         }
     }
 

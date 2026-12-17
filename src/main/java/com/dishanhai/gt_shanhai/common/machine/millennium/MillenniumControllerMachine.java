@@ -98,7 +98,9 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
                 .pattern(MillenniumStructure::pattern)
                 .shapeInfos(MillenniumStructure::previews)
                 .multiblockPreviewRenderer(true, true)
-                .tooltips(Component.translatable(TEXT + "tooltip"), Component.translatable(TEXT + "ports"),
+                .tooltips(Component.translatable(TEXT + "tooltip"),
+                        Component.translatable("gt_shanhai.millennium.dossier.hazard", MillenniumHazard.HEAT_RADIUS),
+                        Component.translatable(TEXT + "ports"),
                         Component.translatable(TEXT + "compute", CWU_PER_TICK))
                 .register();
     }

@@ -45,12 +45,19 @@ final class StarLifterDossier {
 
     record Span(int x, int y, int icon, int iconSize, FormattedCharSequence text, int color, boolean heading) {}
     record Page(Span[] spans, Span[] footer, int footerY, int metadataY, int height) {}
-    private record Row(String text, int icon, int color, boolean heading, int gap, boolean pagination) {
+    record Row(String text, int icon, int color, boolean heading, int gap, boolean pagination) {
         Row(String text, int icon, int color, boolean heading, int gap) {
             this(text, icon, color, heading, gap, false);
         }
     }
-    record Controls(String previous, boolean defaultPrevious, String next, boolean defaultNext, boolean wheel) {
+    record Controls(String previous, boolean defaultPrevious, String next, boolean defaultNext, boolean wheel,
+                    String details, String research, boolean defaultDetails) {
+        Controls(String previous, boolean defaultPrevious, String next, boolean defaultNext, boolean wheel) {
+            this(previous, defaultPrevious, next, defaultNext, wheel,
+                    Component.translatable("key.keyboard.left.shift").getString(),
+                    Component.translatable("key.keyboard.left.control").getString(), false);
+        }
+
         static Controls defaults() {
             return new Controls(Component.translatable("key.keyboard.page.up").getString(), true,
                     Component.translatable("key.keyboard.page.down").getString(), true, true);
@@ -112,6 +119,26 @@ final class StarLifterDossier {
         };
         titleText = Component.translatable(nameKey).getVisualOrderText();
         int titleWidth = font.width(titleText);
+        textWidth = width - 2 * PAD - 4;
+        if (profile.millennium()) {
+            var content = new MillenniumDossier(profile);
+            departmentDetails = "";
+            wordmark = content.inscription().getVisualOrderText();
+            subtitle = content.subtitle().getVisualOrderText();
+            label = FormattedCharSequence.EMPTY;
+            int headerWidth = Math.max(font.width(wordmark), font.width(subtitle));
+            int beside = width - MillenniumTooltipArt.TITLE_X - PAD;
+            preview = height >= 148 && beside >= Math.max(headerWidth, titleWidth);
+            int titleColumn = preview ? beside : textWidth;
+            titleScale = Math.min(profile.controller() ? 1.60f : 1.30f, (float) titleColumn / Math.max(1, titleWidth));
+            var overview = content.overview();
+            var engineering = content.engineering(controls.defaultDetails ? overview : List.of());
+            pages[OVERVIEW] = paginate(overview, OVERVIEW);
+            pages[ENGINEERING] = paginate(engineering, ENGINEERING);
+            pages[PROJECT] = paginate(content.research(), PROJECT);
+            fitsViewport = headerWidth <= titleColumn && titleScale >= .72f && fitsViewport(pages, height);
+            return;
+        }
         var english = Component.translatable(nameKey + ".dossier.english");
         subtitle = (english.getString().equals(Component.translatable(nameKey).getString())
                 ? Component.translatable(KEY + "series") : english).getVisualOrderText();
@@ -128,7 +155,6 @@ final class StarLifterDossier {
         int headerWidth = Math.max(font.width(label), Math.max(titleWidth, font.width(subtitle)));
         preview = !resonance && height >= 148 && width >= headerWidth + 94;
         int titleColumn = width - (preview ? 88 : 2 * PAD + 4);
-        textWidth = width - 2 * PAD - 4;
         boolean compactMark = font.width(shortBrand) > titleColumn - 16;
         var bilingualBrand = Component.literal(localBrand + "  /  " + englishBrand);
         if (terminal && !localBrand.equals(englishBrand) && font.width(bilingualBrand) <= titleColumn - 16) {
@@ -241,6 +267,13 @@ final class StarLifterDossier {
     }
 
     private String n(long value) { return numbers.format(value); }
+
+    boolean canRead(int mode) {
+        if (!fitsViewport) return false;
+        if (!profile.millennium() || pages[mode].length == 1) return true;
+        return !controls.previous.isEmpty() && !controls.next.isEmpty()
+                || mode == ENGINEERING && controls.wheel && !controls.details.isEmpty();
+    }
     private String n(java.math.BigInteger value) { return numbers.format(value); }
 
     private void addTier(List<Row> rows, StarLifterItemSpecifications reference, int tier) {
@@ -276,7 +309,7 @@ final class StarLifterDossier {
         return new Row(Component.translatable(KEY + key, args).getString(), icon, color, heading, gap);
     }
 
-    private static Row partRow(String prefix, String key, int icon, int color, boolean heading, int gap, Object... args) {
+    static Row partRow(String prefix, String key, int icon, int color, boolean heading, int gap, Object... args) {
         return new Row(Component.translatable(prefix + key, args).getString(), icon, color, heading, gap);
     }
 
@@ -331,7 +364,7 @@ final class StarLifterDossier {
         addKey(doc, style, controls.previous, controls.defaultPrevious, 0);
         addKey(doc, style, controls.next, controls.defaultNext, 1);
         if (wheel) {
-            doc.text(Component.translatable(KEY + "wheel_modifier", Component.translatable("key.keyboard.left.shift")).getString(), style);
+            doc.text(Component.translatable(KEY + "wheel_modifier", controls.details).getString(), style);
             int side = metrics.ascent() + metrics.descent();
             doc.image(CONTROL_IMAGES.get(2), side, side, Component.translatable(KEY + "pages.wheel").getString());
         }
@@ -365,14 +398,30 @@ final class StarLifterDossier {
         if (mode == PROJECT && viewportHeight >= 160 && !departmentDetails.isEmpty()) {
             hints.add(new Row(departmentDetails, 0, MUTED, false, 0));
         }
-        if (attribution != 0 && viewportHeight >= 150) hints.add(new Row(
+        Row source = attribution != 0 && viewportHeight >= 150 ? new Row(
                 attribution == 1 ? DShanhaiAttributionAPI.addedText() : DShanhaiAttributionAPI.modifiedText(),
-                0, MUTED, false, 0));
-        if (mode == OVERVIEW && profile != StarLifterTooltipProfile.RESONANCE) {
+                0, MUTED, false, 0) : null;
+        if (source != null && !profile.millennium()) hints.add(source);
+        if (profile.millennium()) {
+            if (mode == OVERVIEW && !controls.details.isEmpty()) {
+                hints.add(partRow(MillenniumDossier.KEY, "shift", 0, MillenniumTooltipArt.JADE, false, 1, controls.details));
+            }
+            if ((mode == OVERVIEW || mode == ENGINEERING && controls.defaultDetails) && !controls.research.isEmpty()) {
+                hints.add(partRow(MillenniumDossier.KEY, "ctrl", 0, MillenniumTooltipArt.JADE, false, 1, controls.research));
+            }
+            if (hints.size() == 2) {
+                String inline = hints.getFirst().text + "    " + hints.getLast().text;
+                if (font.width(inline) <= textWidth) {
+                    hints.clear();
+                    hints.add(new Row(inline, 0, MillenniumTooltipArt.JADE, false, 2));
+                }
+            }
+            if (source != null) hints.add(source);
+        } else if (mode == OVERVIEW && profile != StarLifterTooltipProfile.RESONANCE) {
             hints.add(row("shift", SHIFT, MUTED, false, 0));
             hints.add(row("ctrl", CTRL, MUTED, false, 0));
         }
-        boolean allowWheel = controls.wheel && mode == ENGINEERING;
+        boolean allowWheel = controls.wheel && mode == ENGINEERING && !controls.details.isEmpty();
         int hintHeight = footerHeight;
         for (var hint : hints) for (var line : wrap(hint)) hintHeight += line.height;
         int available = viewportHeight - HEADER - hintHeight - 2 * PAD;
