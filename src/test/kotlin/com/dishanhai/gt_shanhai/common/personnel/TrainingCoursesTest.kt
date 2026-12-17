@@ -19,6 +19,34 @@ class TrainingCoursesTest {
     private val world = UUID.randomUUID()
 
     @Test
+    fun `an old recipe lookup session yields to other courses and keeps its receipts`() {
+        val recipe = "UUG-IND-005"
+        val profile = employee()
+        val oldProgress = CompoundTag().apply {
+            put("1", CompoundTag().apply {
+                putString("selected", "guided")
+                put("guided", CompoundTag().apply {
+                    putUUID("session", UUID.randomUUID())
+                    put("receipts", CompoundTag().apply {
+                        put("recipe_open", CompoundTag().apply { putString("type", "observed") })
+                    })
+                })
+            })
+        }
+        profile.courses.putString("active", recipe)
+        profile.courses.put("progress", CompoundTag().apply { put(recipe, oldProgress) })
+
+        val restored = PersonnelProfile.load(profile.save(world))!!
+        assertEquals("", TrainingCourses.snapshot(restored).getString("active"))
+        assertFalse(catalog(restored).any { it.getString("id") == recipe })
+        assertFalse(TrainingCourses.handle(restored, "course_start", recipe, 12))
+        assertFalse(TrainingRuntime.acceptsObservation("recipe_open"))
+        assertTrue(TrainingCourses.handle(restored, "course_start", production, 13))
+        assertEquals("industrial_craft", TrainingCourses.snapshot(restored).getString("next"))
+        assertEquals(oldProgress, restored.courses.getCompound("progress").getCompound(recipe))
+    }
+
+    @Test
     fun `only the correct running session and expected step accept observations`() {
         val profile = employee(signed = false)
         assertFalse(TrainingCourses.handle(profile, "course_start", terminal, 12))

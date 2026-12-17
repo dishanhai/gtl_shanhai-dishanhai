@@ -47,8 +47,6 @@ internal object TrainingCourses {
         Course(RESEARCH, "stellar_engineering",
             listOf("research_open", "research_zoom", "research_pan", "research_node", "research_dependency", RESEARCH_VERIFIED),
             listOf(RESEARCH_COMMITTED)),
-        Course("UUG-IND-005", "heavy_industries",
-            listOf("recipe_open", "recipe_input", "recipe_output", "recipe_source", "recipe_use")),
         Course(INDUSTRIAL, "heavy_industries", listOf("industrial_craft"), listOf("industrial_craft")),
         Course("UUG-IND-007", "stellar_engineering",
             listOf("structure_preview", "structure_scan", "structure_fault", "structure_certify"), listOf("structure_certify")),
@@ -56,7 +54,6 @@ internal object TrainingCourses {
         Course(GUIXU, "imagination_technology", guixuSteps)
     ).associateBy(Course::id)
     private val assistanceLevels = setOf("full", "standard", "light", "independent")
-    private val recipeCourses = setOf("UUG-IND-005", INDUSTRIAL)
 
     private data class Session(val course: Course, val stage: String, val data: CompoundTag) {
         val steps get() = course.steps(stage)
@@ -374,7 +371,7 @@ internal object TrainingCourses {
 
     private fun unavailable(profile: PersonnelProfile, course: Course, craftingAvailable: Boolean) = when {
         profile.phase < OnboardingPhase.CREDENTIAL_ISSUED -> "identity"
-        !craftingAvailable && course.id in recipeCourses -> "recipe_target"
+        !craftingAvailable && course.id == INDUSTRIAL -> "recipe_target"
         else -> ""
     }
 

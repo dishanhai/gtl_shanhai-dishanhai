@@ -192,6 +192,10 @@ object PersonnelService {
         if ((full || open) && !registry.archiveDurable) registry.commitArchive(player.server)
         val profile = profile(player, registry)
         val greeting = finishLogin(player, registry, profile)
+        if (!profile.paused && finishTraining(player, registry, profile, System.currentTimeMillis()) &&
+            registry.commitArchive(player.server)) {
+            EasterEggServerEvents.dispatch(player, Event.ONBOARDING, "onboarding_completed")
+        }
         updateProgress(player, registry, profile)
         val result = request?.let { actionResult(it, "", registry.archiveDurable) }
         send(player, profile, registry, open, full = full, actionResult = result)
@@ -302,6 +306,7 @@ object PersonnelService {
                 value.trim() != profile.alias && change { profile.alias = value.trim() }
             else -> return
         }
+        val finishedOnResume = changed && action == "resume" && finishTraining(player, registry, profile, now)
         if (changed) {
             registry.setDirty()
             when (action) {
@@ -312,7 +317,7 @@ object PersonnelService {
                 "skip", "skip_all" -> PersonnelCareerService.record(player.server, registry, profile, "training_skipped",
                     "onboarding", "personnel", "${now}_$action")
             }
-            if (phaseBefore != profile.phase && profile.phase == OnboardingPhase.ONBOARDING_COMPLETED) {
+            if (!finishedOnResume && phaseBefore != profile.phase && profile.phase == OnboardingPhase.ONBOARDING_COMPLETED) {
                 PersonnelCareerService.record(player.server, registry, profile, "onboarding_completed", "onboarding", "personnel", "onboarding",
                     commitHonors = false)
             }
@@ -328,7 +333,7 @@ object PersonnelService {
             "defer" -> profile.deferred
             else -> false
         }
-        val archiveReceipt = action == "issue" ||
+        val archiveReceipt = action == "issue" || finishedOnResume ||
             ((action == "skip" || action == "skip_all") && profile.phase == OnboardingPhase.ONBOARDING_COMPLETED)
         val accepted = (changed || reachedPhase || reachedState) && (!archiveReceipt || registry.commitArchive(player.server))
         if (accepted && changed && phaseBefore != profile.phase)
@@ -353,8 +358,6 @@ object PersonnelService {
         val role = if (player.isCreative) "creative" else "direct"
         val course = authoritative && TrainingCourses.record(profile, step, now, proof, role)
         if (!enrolled && !course) return
-        val firstQualification = profile.trainedAt == 0L
-        val onboardingFinished = enrolled && profile.finishTraining(TrainingRuntime.steps, now)
         registry.setDirty()
         if (authoritative) PersonnelCareerService.record(player.server, registry, profile, "training_step_verified",
             stepId, "training", "$stepId/$now", role = role)
@@ -362,17 +365,25 @@ object PersonnelService {
             "knowledge_viewed", TrainingRuntime.KNOWLEDGE_DOCUMENT, "ukn", "onboarding_search", evidence = "observed")
         if (enrolled && stepId == "knowledge_note") PersonnelCareerService.record(player.server, registry, profile,
             "note_created", "private_note", "ukn", "onboarding_note", evidence = "observed")
-        if (onboardingFinished) PersonnelCareerService.record(player.server, registry, profile,
+        val onboardingFinished = enrolled && finishTraining(player, registry, profile, now)
+        issueCourseAwards(player, registry, profile, now)
+        if (onboardingFinished && registry.commitArchive(player.server))
+            EasterEggServerEvents.dispatch(player, Event.ONBOARDING, "onboarding_completed")
+        send(player, profile, registry)
+    }
+
+    private fun finishTraining(player: ServerPlayer, registry: PersonnelRegistry, profile: PersonnelProfile, now: Long): Boolean {
+        val firstQualification = profile.trainedAt == 0L
+        if (!profile.finishTraining(TrainingRuntime.steps, now)) return false
+        registry.setDirty()
+        PersonnelCareerService.record(player.server, registry, profile,
             "onboarding_completed", "onboarding", "personnel", "onboarding", commitHonors = false)
         if (firstQualification && profile.trainedAt > 0L) {
             profile.trainingCarePending = true
             PersonnelCareerService.record(player.server, registry, profile, "training_completed", "onboarding", "personnel", "onboarding",
                 commitHonors = false)
         }
-        issueCourseAwards(player, registry, profile, now)
-        if (onboardingFinished && registry.commitArchive(player.server))
-            EasterEggServerEvents.dispatch(player, Event.ONBOARDING, "onboarding_completed")
-        send(player, profile, registry)
+        return true
     }
 
     private fun issueCourseAwards(player: ServerPlayer, registry: PersonnelRegistry, profile: PersonnelProfile, now: Long) {

@@ -72,7 +72,7 @@ object PersonnelTraining {
     fun stepLabel(id: String): Component = when {
         id == "knowledge_search" -> Component.translatable(PREFIX + "step." + id,
             Component.translatable(PREFIX + "declaration"))
-        id == "recipe_open" || id == "industrial_craft" -> Component.translatable(PREFIX + "step." + id,
+        id == "industrial_craft" -> Component.translatable(PREFIX + "step." + id,
             targetItem().takeUnless(ItemStack::isEmpty)?.hoverName ?: Component.translatable(PREFIX + "unavailable"))
         else -> Component.translatable(PREFIX + "step." + id)
     }
@@ -81,14 +81,6 @@ object PersonnelTraining {
         ?.takeIf { it.getString("active").isNotEmpty() }
 
     internal fun activeCourseId(snapshot: CompoundTag?) = course(snapshot)?.getString("active")
-
-    @JvmStatic
-    fun recipeAttempt() = recipeAttempt(PersonnelClient.snapshot)
-
-    internal fun recipeAttempt(snapshot: CompoundTag?): String? {
-        course(snapshot)?.let { return it.getString("session") }
-        return snapshot?.let(::lastOnboardingArchive)?.takeIf { it > 0L }?.toString()
-    }
 
     private fun lastOnboardingArchive(snapshot: CompoundTag): Long {
         val runs = snapshot.getList("trainingRuns", Tag.TAG_COMPOUND.toInt())
