@@ -179,6 +179,7 @@
       "accent": "#A4A8ED",
       "machines": [
         "guixu_vision_core",
+        "guixu_millennium_module",
         "guixu_kerr_singularity_engine",
         "guixu_penrose_containment_field"
       ],
@@ -186,6 +187,7 @@
         "gtceu:guixu_matter_decompression",
         "gtceu:guixu_energy_extraction",
         "gtceu:guixu_paradigm_simplification",
+        "gtceu:millennium_engineering",
         "gtceu:black_hole_compressor",
         "gtceu:black_hole_neutronium_compressor",
         "gtceu:black_hole_event_horizon_blast"
@@ -543,6 +545,7 @@
     "guixu_star_lifting_module": "star_harvester",
     "aetherophasic_engine_preview": "aetherophasic_engine",
     "guixu_vision_core": "guixu",
+    "guixu_millennium_module": "guixu",
     "guixu_kerr_singularity_engine": "guixu_kerr",
     "guixu_penrose_containment_field": "guixu_kerr",
     "white_hole_engine": "guixu_white"

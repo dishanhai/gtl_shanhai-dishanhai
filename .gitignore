@@ -51,6 +51,8 @@ NUL
 *.mb
 *.md
 *.json
+!/design/asteria/R5/motion.json
+!/design/asteria/GTSH/materials.json
 .DS_Store
 Thumbs.db
 *.stackdump
@@ -78,6 +80,8 @@ Thumbs.db
 # 观星台正式验收复用离屏探针
 !/tools/
 /tools/*
+!/tools/asteria/
+!/tools/asteria/*.py
 !/tools/chaos/
 !/tools/chaos/*.py
 !/tools/chaos/structure/*.json

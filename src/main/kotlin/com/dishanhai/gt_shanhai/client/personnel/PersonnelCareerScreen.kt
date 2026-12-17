@@ -392,19 +392,17 @@ internal class PersonnelCareerScreen(private var page: Page, private val observa
         catalog.forEach { course ->
             val id = course.getString("id")
             val stateName = course.getString("status").key()
-            val recipeViewerMissing = id == "UUG-IND-005" && !PersonnelTraining.recipeViewerAvailable()
-            val reason = course.getString("lockReason").ifBlank { if (recipeViewerMissing) "recipe_viewer" else "" }
-            val displayStatus = if (reason.isNotBlank() && stateName == "available") "locked" else stateName
+            val reason = course.getString("lockReason")
             val qualified = course.getLong("certifiedAt")
             val visual = when (id) {
                 "UUG-ADV-001" -> "stellar"
                 "UUG-ADV-002" -> "guixu"
                 "UUG-ADV-003" -> "imagination"
-                "UUG-IND-003", "UUG-IND-004", "UUG-IND-005" -> "research"
+                "UUG-IND-003", "UUG-IND-004" -> "research"
                 "UUG-IND-006", "UUG-IND-007", "UUG-IND-008", "UUG-IND-009", "UUG-IND-010" -> "industrial"
                 else -> "humanistic"
             }
-            rows += card("course.$id", courseName(course), careerText("training_progress", courseStatus(displayStatus),
+            rows += card("course.$id", courseName(course), careerText("training_progress", courseStatus(stateName),
                 course.getInt("observed"), course.getInt("passed"), course.getInt("total")), visual, selected = selection == id) {
                 selection = id.takeUnless { it == selection }
                 refresh()
@@ -496,7 +494,7 @@ internal class PersonnelCareerScreen(private var page: Page, private val observa
             "UUG-IND-004" -> rows += action("$id.practice", careerText("practice_research")) {
                 request("stellar_link", "research")
             }
-            "UUG-IND-005", "UUG-IND-006" -> if (PersonnelTraining.recipeViewerAvailable() && !PersonnelTraining.targetItem().isEmpty) {
+            "UUG-IND-006" -> if (PersonnelTraining.recipeViewerAvailable() && !PersonnelTraining.targetItem().isEmpty) {
                 rows += action("$id.practice", careerText("practice_recipe")) {
                     if (!PersonnelTraining.openRecipe()) { status = careerText("recipe_unavailable"); refresh() }
                 }

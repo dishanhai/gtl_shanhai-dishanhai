@@ -34,15 +34,20 @@ class GuixuRecipeUiTemplateTest {
     }
 
     @Test
-    void starLiftingUsesTheAssemblyLineLayoutWithoutTheResearchSlot() throws Exception {
-        Path path = Path.of("src/main/resources/assets/gtceu/ui/recipe_type/star_lifting.rtui");
-        CompoundTag starLifting;
+    void constructionModulesUseTheAssemblyLineLayoutWithoutTheResearchSlot() throws Exception {
+        checkConstructionTemplate("star_lifting");
+        checkConstructionTemplate("millennium_engineering");
+    }
+
+    private void checkConstructionTemplate(String type) throws Exception {
+        Path path = Path.of("src/main/resources/assets/gtceu/ui/recipe_type", type + ".rtui");
+        CompoundTag template;
         try (var input = new DataInputStream(Files.newInputStream(path))) {
-            starLifting = NbtIo.read(input);
+            template = NbtIo.read(input);
             assertEquals(-1, input.read());
         }
-        assertEquals("gtceu:star_lifting", starLifting.getString("recipe_type"));
-        starLifting.putString("recipe_type", "gtceu:assembly_line");
+        assertEquals("gtceu:" + type, template.getString("recipe_type"));
+        template.putString("recipe_type", "gtceu:assembly_line");
         try (var jar = new ZipFile("libs/gtceu-1.20.1-1.4.4.jar");
              var input = new DataInputStream(jar.getInputStream(
                      jar.getEntry("assets/gtceu/ui/recipe_type/assembly_line.rtui")))) {
@@ -51,7 +56,7 @@ class GuixuRecipeUiTemplateTest {
             int size = widgets.size();
             widgets.removeIf(widget -> ((CompoundTag) widget).getCompound("data").getString("id").equals("item_in_16"));
             assertEquals(size - 1, widgets.size());
-            assertEquals(assemblyLine, starLifting);
+            assertEquals(assemblyLine, template);
         }
     }
 

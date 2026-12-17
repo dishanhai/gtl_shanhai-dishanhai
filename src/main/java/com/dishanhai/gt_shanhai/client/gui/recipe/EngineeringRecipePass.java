@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.recipe;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.client.gui.starlifter.StellarAtlasUpload;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -13,7 +14,11 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
+import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -32,6 +37,7 @@ import static org.lwjgl.opengl.GL33.*;
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class EngineeringRecipePass {
     private static final int SKY_SIZE = 1536;
+    private static final ResourceLocation SHELL = new ResourceLocation(GTDishanhaiMod.MOD_ID, "dynamic/millennium_recipe_shell");
     private static final Matrix4f IDENTITY = new Matrix4f();
     private static final String[] MASKS = {"MaskA", "MaskB"};
     private static ShaderInstance shader;
@@ -42,6 +48,26 @@ public final class EngineeringRecipePass {
     private static double averageGpu = .7;
 
     private EngineeringRecipePass() {}
+
+    @SubscribeEvent
+    public static void prepareShell(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener(new SimplePreparableReloadListener<int[]>() {
+            @Override protected int[] prepare(ResourceManager resources, ProfilerFiller profiler) {
+                byte[] rgba = MillenniumRecipeAtlas.bake();
+                int[] argb = new int[rgba.length / 4];
+                for (int i = 0, p = 0; i < argb.length; i++, p += 4) {
+                    argb[i] = (rgba[p + 3] << 24) | ((rgba[p] & 255) << 16)
+                            | ((rgba[p + 1] & 255) << 8) | (rgba[p + 2] & 255);
+                }
+                return argb;
+            }
+
+            @Override protected void apply(int[] argb, ResourceManager resources, ProfilerFiller profiler) {
+                int size = MillenniumRecipeAtlas.SIZE;
+                StellarAtlasUpload.register(Minecraft.getInstance().getTextureManager(), SHELL, size, size, argb);
+            }
+        });
+    }
 
     public static void drawPrimordial(GuiGraphics graphics, int x, int y, int width, int height,
                                      RecipeSceneMotion motion, float centerX, float centerY) {
@@ -77,14 +103,13 @@ public final class EngineeringRecipePass {
             RenderSystem.setShader(EngineeringRecipePass::shader);
             var weights = motion.getWeights();
             var ids = motion.getSceneIds();
-            if (!baked) {
-                for (int i = 0; i < ids.length; i++) {
-                    if (ids[i] >= 0 && ids[i] != 4 && weights[i] > .001f) {
-                        bake();
-                        break;
-                    }
-                }
+            boolean chart = false;
+            for (int i = 0; i < ids.length; i++) {
+                if (weights[i] <= .001f || ids[i] < 0 || ids[i] == 4) continue;
+                chart |= EngineeringRecipeTheme.isMillennium(ids[i]);
+                if (!baked) bake();
             }
+            shader.setSampler("Shell", chart ? Minecraft.getInstance().getTextureManager().getTexture(SHELL).getId() : 0);
             shader.safeGetUniform("Bake").set(0);
             shader.safeGetUniform("SceneIds").set(ids[0], ids[1], ids[2], ids[3]);
             shader.safeGetUniform("Themes").set(weights[0], weights[1], weights[2], weights[3]);

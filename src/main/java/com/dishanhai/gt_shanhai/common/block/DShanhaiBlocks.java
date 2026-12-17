@@ -9,6 +9,7 @@ import com.tterrag.registrate.util.entry.BlockEntry;
 import com.tterrag.registrate.util.entry.BlockEntityEntry;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
+import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaBlocks;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumMiniatureBlock;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumMiniatureBlockEntity;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumShellBlock;
@@ -148,7 +149,9 @@ public class DShanhaiBlocks {
     }
 
     /** 由 {@code GTDishanhaiGTAddon.initializeAddon()} 呼叫，藉此在 RegisterEvent 之前完成上面的靜態註冊。 */
-    public static void init() {}
+    public static void init() {
+        AsteriaBlocks.init();
+    }
 
     private DShanhaiBlocks() {}
 }

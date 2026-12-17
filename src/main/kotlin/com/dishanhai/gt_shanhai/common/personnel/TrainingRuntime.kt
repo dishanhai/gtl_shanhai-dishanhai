@@ -25,7 +25,6 @@ object TrainingRuntime {
         Step("knowledge_link"),
         Step("research_open"), Step("research_zoom"), Step("research_pan"), Step("research_node"),
         Step("research_dependency"),
-        Step("recipe_open"), Step("recipe_input"), Step("recipe_output"), Step("recipe_source"), Step("recipe_use"),
         Step("industrial_craft", true), Step("structure_preview"), Step("structure_scan", true),
         Step("structure_fault"), Step("structure_certify", true)
     )
@@ -44,8 +43,7 @@ object TrainingRuntime {
     @JvmStatic
     fun target(player: ServerPlayer, stepId: String): String? = when (stepId) {
         "knowledge_search" -> KNOWLEDGE_DOCUMENT
-        "recipe_open", "recipe_input", "recipe_output", "recipe_source", "recipe_use", "industrial_craft" ->
-            activeOutput(player)?.toString()
+        "industrial_craft" -> activeOutput(player)?.toString()
         else -> null
     }
 

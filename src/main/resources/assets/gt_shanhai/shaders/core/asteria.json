@@ -1,0 +1,15 @@
+{
+  "vertex": "gt_shanhai:asteria",
+  "fragment": "gt_shanhai:asteria",
+  "attributes": [],
+  "samplers": [{"name":"Atlas"}, {"name":"Faces"}],
+  "uniforms": [
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Rotation","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"HitsA","type":"matrix4x4","count":16,"values":[0]},
+    {"name":"HitsB","type":"matrix4x4","count":16,"values":[0]},
+    {"name":"Work","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"Part","type":"int","count":1,"values":[0]}
+  ]
+}

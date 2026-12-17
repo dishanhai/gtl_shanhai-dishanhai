@@ -1,6 +1,7 @@
 // Author: dishanhai
 package com.dishanhai.gt_shanhai.client.personnel
 
+import com.dishanhai.gt_shanhai.common.personnel.TrainingRuntime
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -27,25 +28,21 @@ class PersonnelTrainingPresentationTest {
     }
 
     @Test
-    fun recipeSourceContextSurvivesPauseAndChangesOnRepeat() {
-        val profile = CompoundTag()
-        assertNull(PersonnelTraining.recipeAttempt(profile))
-        profile.put("trainingRuns", ListTag().apply {
-            add(CompoundTag().apply { putLong("archivedAt", 10L) })
-            add(CompoundTag().apply { putLong("archivedAt", 20L) })
-        })
-        assertEquals("20", PersonnelTraining.recipeAttempt(profile))
+    fun onboardingMovesFromResearchToCraftingWithoutRecipeViewerSteps() {
+        val progress = CompoundTag().apply {
+            TrainingRuntime.steps.takeWhile { it.id != "research_dependency" }.forEach {
+                putString(it.id, "OBSERVED")
+            }
+            putString("research_dependency", "OBSERVED")
+        }
+        val profile = CompoundTag().apply {
+            putString("phase", "TRAINING_IN_PROGRESS")
+            put("training", progress)
+        }
 
-        val current = attempt()
-        profile.put("courses", current)
-        current.putBoolean("running", false)
-        assertEquals(session.toString(), PersonnelTraining.recipeAttempt(profile))
-        current.putBoolean("running", true)
-        assertEquals(session.toString(), PersonnelTraining.recipeAttempt(profile))
-
-        val nextSession = UUID.randomUUID().toString()
-        current.putString("session", nextSession)
-        assertEquals(nextSession, PersonnelTraining.recipeAttempt(profile))
+        assertEquals("industrial_craft", PersonnelTraining.onboardingNext(profile))
+        progress.putString("recipe_open", "OBSERVED")
+        assertEquals("industrial_craft", PersonnelTraining.onboardingNext(profile))
     }
 
     @Test

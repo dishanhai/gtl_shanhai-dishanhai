@@ -13,9 +13,10 @@ from scipy.ndimage import label
 
 ID = "millennium_stars"
 BLOCKS = {symbol: "gt_shanhai:millennium_" + name for symbol, name in zip(
-    "BCDEFGHIJKLMNOPQ~",
-    ("armor rim reflector signal joint lattice core corona dock input_bus dynamo output_bus "
-     "fuel_hatch product_hatch transmitter reagent_hatch stars").split(), strict=True)}
+    "BCDEFGHIJNP~",
+    "armor rim reflector signal joint lattice core corona dock fuel_hatch transmitter stars".split(), strict=True)}
+BLOCKS.update(K="gtceu:iv_input_bus", L="gtceu:uev_energy_output_hatch", M="gtceu:iv_output_bus",
+              O="gtceu:iv_output_hatch", Q="gtceu:iv_input_hatch")
 PANEL = ("KLM", "N~O", "PQP")
 
 

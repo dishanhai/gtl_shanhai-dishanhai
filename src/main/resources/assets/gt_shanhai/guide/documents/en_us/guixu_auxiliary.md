@@ -12,6 +12,9 @@ indexes:
   - {type: block, target: "gt_shanhai:guixu_star_lifting_module", anchor: stellar, category: engineering, priority: 100}
   - {type: item, target: "gt_shanhai:guixu_star_lifting_module", anchor: stellar, category: engineering, priority: 100}
   - {type: machine, target: "gt_shanhai:guixu_star_lifting_module", anchor: stellar, category: engineering, priority: 100}
+  - {type: block, target: "gt_shanhai:guixu_millennium_module", anchor: millennium, category: engineering, priority: 100}
+  - {type: item, target: "gt_shanhai:guixu_millennium_module", anchor: millennium, category: engineering, priority: 100}
+  - {type: machine, target: "gt_shanhai:guixu_millennium_module", anchor: millennium, category: engineering, priority: 100}
   - {type: item, target: "gt_shanhai:guixu_nyarlathotep_link_module", anchor: echo, category: engineering, priority: 100}
   - {type: item, target: "gt_shanhai:guixu_event_horizon_matrix", anchor: matrix, category: safety, priority: 100}
   - {type: item, target: "gt_shanhai:guixu_horizon_inversion_matrix", anchor: inversion, category: engineering, priority: 100}
@@ -34,6 +37,13 @@ The host horizon governs inner and outer orbit processing. Actual input and outp
 :::
 
 Runs stellar collection processes within the control domain. Construction batches and remote-link requirements still apply. See the [Star Harvester archive](doc:gt_shanhai:star_lifter).
+
+## Guixu Millennium Module {#millennium}
+
+:::gt_shanhai:structure-preview {machine="gt_shanhai:guixu_millennium_module"}
+:::
+
+Place the controller in a Guixu Vision Core module slot and build the module as shown in the preview. Once both structures have formed, supply the inputs for a [Millennium Engineering](doc:gt_shanhai:guixu_processes#millennium) recipe. No Star Harvester link is required.
 
 ## Nyarlathotep link {#echo}
 

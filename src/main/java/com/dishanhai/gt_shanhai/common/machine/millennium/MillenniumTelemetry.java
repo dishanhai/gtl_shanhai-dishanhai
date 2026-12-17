@@ -1,6 +1,5 @@
 package com.dishanhai.gt_shanhai.common.machine.millennium;
 
-import com.dishanhai.gt_shanhai.common.machine.DShanhaiMachines;
 import com.gregtechceu.gtceu.api.capability.recipe.EURecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
@@ -320,7 +319,7 @@ public final class MillenniumTelemetry extends Widget {
         private Port port(IMultiPart part, MetaMachine port, boolean accessible) {
             var slots = new ArrayList<Slot>();
             var roles = new LinkedHashSet<String>();
-            if (port.getDefinition() == DShanhaiMachines.MILLENNIUM_PORTS.get('P')) roles.add("transmitter");
+            if (MillenniumComputation.TRANSMITTERS.contains(port.getDefinition().getBlock())) roles.add("transmitter");
             for (var handler : part.getRecipeHandlers()) {
                 var cap = handler.getCapability();
                 var io = handler.getHandlerIO();

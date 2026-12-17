@@ -127,7 +127,7 @@ final class MillenniumStructure {
                 () -> new BlockInfo[]{BlockInfo.fromBlock(controller)});
         palette.put('~', Predicates.controller(anchor));
         palette.put('J', Predicates.blocks(DShanhaiBlocks.MILLENNIUM_DOCK.get()));
-        DShanhaiMachines.MILLENNIUM_PORTS.keySet().forEach(symbol ->
+        MillenniumControlPanel.SOCKETS.forEach(symbol ->
                 palette.put(symbol, Predicates.blocks(MillenniumControlPanel.candidates(symbol))));
         palette.put('.', Predicates.air());
         palette.put(' ', Predicates.any());
@@ -153,7 +153,7 @@ final class MillenniumStructure {
         var palette = new HashMap<Character, BlockInfo>();
         DShanhaiBlocks.MILLENNIUM_SHELL.forEach((symbol, block) -> palette.put(symbol, new BlockInfo(block.get())));
         palette.put('J', new BlockInfo(DShanhaiBlocks.MILLENNIUM_DOCK.get()));
-        DShanhaiMachines.MILLENNIUM_PORTS.keySet().forEach(symbol -> palette.put(symbol,
+        MillenniumControlPanel.SOCKETS.forEach(symbol -> palette.put(symbol,
                 new BlockInfo(MillenniumControlPanel.suggested(symbol).defaultBlockState()
                         .setValue(BlockStateProperties.FACING, Direction.NORTH), true)));
         palette.put('.', BlockInfo.EMPTY);
@@ -214,7 +214,7 @@ final class MillenniumStructure {
     }
 
     static boolean port(char symbol) {
-        return symbol >= 'K' && symbol <= 'Q';
+        return MillenniumControlPanel.SOCKETS.contains(symbol);
     }
 
     static boolean matches(char symbol, BlockState state) {

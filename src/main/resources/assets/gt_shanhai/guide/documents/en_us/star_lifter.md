@@ -330,11 +330,15 @@ Use the technology tree to review prerequisites, Stellar Research Point (SRP) co
 
 Select the certification node for the stage, then compare measured values with requirements. Open 3D diagnostics to inspect the structure. Where coordinates are available, inspect the indicated component. Otherwise, check the component class against the [blueprint and bill of materials](#structure). Rescan after corrections. Comprehensive structural certification provides evidence for installation advancement.
 
-**Connect Millennium Stars at T8.** Select Stellar Synthesis on its controller to craft a Millennium Stars Research Receiver. Install the receiver in a Star Harvester interface slot and run an optical cable directly to a Millennium Stars Computation Transmitter in any of the eight slots around its controller. A standard GT computation receiver cannot establish this research link.
+**From T8, Star Harvester needs computation from Millennium Stars.** Use Millennium Engineering recipes in the Guixu Millennium Module to make the Millennium Stars controller and structural parts. Once assembled, run Stellar Power Generation or Stellar Synthesis. Fit the output in one of the eight slots around the controller and the input in a Star Harvester interface slot.
 
-Each tick of generation or synthesis supplies 256 CWU for all transmitters to share on the next tick. Unused capacity expires. A Star Harvester at T8 or above consumes 64 CWU per tick of harvesting progress. Automatic research and settlement of completed batches check availability without drawing extra computation.
+**Direct optical link.** Fit a Computation Transmitter or GT Computation Data Transmission Hatch on Millennium Stars. Fit a Research Receiver or GT Computation Data Reception Hatch on Star Harvester. Connect the two directly with an optical cable. You can craft a Research Receiver with Stellar Synthesis on Millennium Stars.
 
-If the connection breaks or computation runs short, this Star Harvester pauses harvesting and automatic research until supply returns. Other eligible Star Harvesters belonging to the same player can still process the shared research queue.
+**Cloud transfer.** Fit a Cloud Computation Transmitter Hatch on Millennium Stars and a Cloud Computation Receiver Hatch on Star Harvester. Both hatches must belong to the same team.
+
+Each tick of generation or synthesis supplies computation for the next tick. All outputs initially share 256 CWU/t. Unused capacity expires. From T8, Star Harvester consumes 64 CWU per tick of harvesting progress. Automatic research and settlement of completed batches check availability without drawing extra computation.
+
+If the connection breaks or computation runs short, this Star Harvester pauses harvesting and automatic research until supply returns. Other eligible Star Harvesters with the same owner can still process the shared research queue.
 
 A fully supplied harvest earns 20% additional SRP at T8–T9, 50% at T10–T11 and 80% from T12 onward. If the operating stage changes during a batch, the lowest applicable bonus applies.
 

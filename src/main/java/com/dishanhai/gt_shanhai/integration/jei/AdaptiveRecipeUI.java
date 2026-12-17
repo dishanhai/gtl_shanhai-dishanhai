@@ -4,6 +4,7 @@ package com.dishanhai.gt_shanhai.integration.jei;
 
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
+import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarBatchReceipt;
 import com.google.common.collect.HashBasedTable;
 import com.google.common.collect.ImmutableTable;
@@ -14,6 +15,7 @@ import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.RecipeCapability;
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
+import com.gregtechceu.gtceu.api.recipe.RecipeHelper;
 import com.gregtechceu.gtceu.api.recipe.content.Content;
 import com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient;
 import com.gregtechceu.gtceu.api.recipe.ui.GTRecipeTypeUI;
@@ -58,9 +60,23 @@ public final class AdaptiveRecipeUI {
                                 WidgetGroup card) {
         Widget inputs = child(card, INPUTS);
         Widget outputs = child(card, OUTPUTS);
-        if (inputs != null || outputs != null) card.setId(CARD);
+        if (inputs == null && outputs == null) return;
+        boolean centered = "adaptive_centered".equals(card.getId());
+        card.setId(CARD);
         if (inputs != null) populatePane(recipe, contents, card, inputs, IO.IN);
         if (outputs != null) populatePane(recipe, contents, card, outputs, IO.OUT);
+        if (centered && inputs != null && outputs != null) centerPanes(card, inputs, outputs);
+    }
+
+    /** The mixed intake spans two rows. Centre each pane on the same transfer axis. */
+    static void centerPanes(WidgetGroup card, Widget inputs, Widget outputs) {
+        var in = child(card, INPUTS);
+        var out = child(card, OUTPUTS);
+        if (in == null || out == null) return;
+        in.addSelfPosition(0, Math.max(0, inputs.getSizeHeight() - in.getSizeHeight()) / 2);
+        out.addSelfPosition(0, Math.max(0, outputs.getSizeHeight() - out.getSizeHeight()) / 2);
+        var progress = child(card, "progress");
+        if (progress != null) progress.setSelfPositionY((card.getSizeHeight() - progress.getSizeHeight()) / 2);
     }
 
     /** The machine terminal supplies the outer scrolling viewport and the collection core. */
@@ -134,16 +150,26 @@ public final class AdaptiveRecipeUI {
             progress.setSelfPosition(progressX, firstSlotCenterY - progress.getSizeHeight() / 2);
         }
         var contents = HashBasedTable.<IO, RecipeCapability<?>, List<Content>>create();
+        // The fullscreen rebuild runs after GTRecipeWidget.addSlots, so it must restore GT's
+        // own content overlays (8,192 mB -> 8.2 B). Settled batches supply their own amounts.
+        boolean restoreOverlays = receipt == null && millennium(recipe);
         if (inputs != null) {
             card.removeWidget(inputs);
             int availableWidth = outputs == null ? width - 2 * margin - gap : inputWidth;
-            addPane(recipe, contents, card, new Widget(margin, margin, availableWidth, paneHeight).setId(INPUTS), IO.IN, receipt);
+            addPane(recipe, contents, card, new Widget(margin, margin, availableWidth, paneHeight).setId(INPUTS),
+                    IO.IN, receipt, restoreOverlays);
         }
         if (outputs != null) {
             card.removeWidget(outputs);
             int availableWidth = width - margin - outputsX - (inputs == null && progress != null ? gap : 0);
-            addPane(recipe, contents, card, new Widget(outputsX, margin, availableWidth, paneHeight).setId(OUTPUTS), IO.OUT, receipt);
+            addPane(recipe, contents, card, new Widget(outputsX, margin, availableWidth, paneHeight).setId(OUTPUTS),
+                    IO.OUT, receipt, restoreOverlays);
         }
+    }
+
+    private static boolean millennium(GTRecipe recipe) {
+        return recipe.recipeType == DShanhaiRecipeTypes.MILLENNIUM_GENERATION
+                || recipe.recipeType == DShanhaiRecipeTypes.MILLENNIUM_SYNTHESIS;
     }
 
     private static Widget child(WidgetGroup group, String id) {
@@ -156,11 +182,11 @@ public final class AdaptiveRecipeUI {
     private static void populatePane(GTRecipe recipe, Table<IO, RecipeCapability<?>, List<Content>> contents,
                                      WidgetGroup card, Widget anchor, IO io) {
         card.removeWidget(anchor);
-        addPane(recipe, contents, card, anchor, io, null);
+        addPane(recipe, contents, card, anchor, io, null, false);
     }
 
     private static void addPane(GTRecipe recipe, Table<IO, RecipeCapability<?>, List<Content>> contents,
-                                WidgetGroup card, Widget anchor, IO io, StellarBatchReceipt receipt) {
+                                WidgetGroup card, Widget anchor, IO io, StellarBatchReceipt receipt, boolean restoreOverlays) {
         var items = combinedContents(recipe, io, ItemRecipeCapability.CAP);
         var fluids = combinedContents(recipe, io, FluidRecipeCapability.CAP);
         List<BigInteger> itemAmounts = List.of(), fluidAmounts = List.of();
@@ -197,7 +223,12 @@ public final class AdaptiveRecipeUI {
         boolean research = io == IO.IN && recipe.recipeType.isHasResearchSlot() && ConfigHolder.INSTANCE.machines.enableResearch
                 && recipe.conditions.stream().anyMatch(ResearchCondition.class::isInstance);
         int itemSlots = items.size() + (research ? 1 : 0);
-        if (itemSlots == 0 && fluids.isEmpty()) return;
+        if (itemSlots == 0 && fluids.isEmpty()) {
+            if (io == IO.OUT && recipe.recipeType == DShanhaiRecipeTypes.MILLENNIUM_GENERATION) {
+                addPowerOutput(card, anchor, RecipeHelper.getOutputEUt(recipe));
+            }
+            return;
+        }
 
         int columns = Math.max(1, (anchor.getSizeWidth() - SCROLLBAR_WIDTH) / SLOT_SIZE);
         int itemHeight = sectionHeight(itemSlots, columns);
@@ -218,9 +249,26 @@ public final class AdaptiveRecipeUI {
 
         String direction = io == IO.IN ? "_in" : "_out";
         addSection(recipe, contents, pane, io, ItemRecipeCapability.CAP, items, itemSlots, columns, 0, itemViewport,
-                "item" + direction, 0xfff2d79c, itemAmounts, false);
+                "item" + direction, 0xfff2d79c, itemAmounts, restoreOverlays);
         addSection(recipe, contents, pane, io, FluidRecipeCapability.CAP, fluids, fluids.size(), columns,
-                itemViewport, fluidViewport, "fluid" + direction, 0xffa5eafa, fluidAmounts, false);
+                itemViewport, fluidViewport, "fluid" + direction, 0xffa5eafa, fluidAmounts, restoreOverlays);
+    }
+
+    /** The generator produces EU directly, so its arrow ends at a reading, never a fake ingredient. */
+    private static void addPowerOutput(WidgetGroup card, Widget anchor, long power) {
+        if (power <= 0) return;
+        var pane = new WidgetGroup(anchor.getSelfPositionX(), anchor.getSelfPositionY(),
+                anchor.getSizeWidth(), HEADING_HEIGHT + SLOT_SIZE);
+        pane.setId(OUTPUTS);
+        var heading = Component.translatable("gt_shanhai.millennium.ui.work.generated");
+        var exact = Component.translatable("gt_shanhai.millennium.ui.work.eut",
+                NumberFormat.getIntegerInstance(Locale.ROOT).format(power));
+        var value = Minecraft.getInstance().font.width(exact) + 4 <= pane.getSizeWidth() ? exact :
+                Component.translatable("gt_shanhai.millennium.ui.work.eut", compactAmount(BigInteger.valueOf(power), false));
+        pane.addWidget(new LabelWidget(4, 0, heading).setTextColor(0xfff2d79c).setDropShadow(true));
+        pane.addWidget(new LabelWidget(4, HEADING_HEIGHT + 4, value).setTextColor(0xffffe0a6).setDropShadow(true)
+                .setHoverTooltips(exact, Component.translatable("gt_shanhai.millennium.ui.work.power_note")));
+        card.addWidget(pane);
     }
 
     public static List<Content> combinedContents(GTRecipe recipe, IO io, RecipeCapability<?> capability) {
@@ -272,9 +320,10 @@ public final class AdaptiveRecipeUI {
                 Widget slot = capability == ItemRecipeCapability.CAP ? new ItemSlot(body, amount) : fluidSlot(body, amount);
                 slot.setId(capability.slotName(io, index));
                 slot.setSelfPosition(column * SLOT_SIZE, 0);
-                var entry = standalone ? entries.get(index) : null;
+                var entry = standalone && index < entries.size() ? entries.get(index) : null;
                 capability.applyWidgetInfo(slot, index, true, io, holder, recipe.recipeType, recipe, entry, storage);
                 if (entry != null) slot.setOverlay(entry.createOverlay(index >= fixedSlots));
+                if (slot instanceof TankWidget tank && millennium(recipe)) tank.setShowAmount(false);
                 if (amount != null) {
                     var number = NumberFormat.getIntegerInstance().format(amount);
                     if (slot instanceof ItemSlot item) {

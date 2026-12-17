@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.common.machine.millennium;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
+import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumPortSkins;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiBlocks;
 import com.dishanhai.gt_shanhai.common.machine.DShanhaiMachines;
 import com.gregtechceu.gtceu.api.GTValues;
@@ -17,38 +18,103 @@ import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.registry.registrate.MachineBuilder;
 import com.gregtechceu.gtceu.common.data.GTMachines;
-import com.gregtechceu.gtceu.common.machine.multiblock.part.EnergyHatchPartMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine;
-import com.gregtechceu.gtceu.common.machine.multiblock.part.ItemBusPartMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.OpticalComputationHatchMachine;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraftforge.event.level.ChunkDataEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.MissingMappingsEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /** The blueprint supplies a suggested layout. All eight sockets accept the same parts. */
+@Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
 public final class MillenniumControlPanel {
     private MillenniumControlPanel() {}
 
+    static final List<Character> SOCKETS = List.of('K', 'L', 'M', 'N', 'O', 'P', 'Q');
+
     public static Map<Character, MachineDefinition> register() {
         return Map.of(
-                'K', bus("input_bus", IO.IN),
-                'L', port("dynamo", GTValues.UEV, holder -> new EnergyHatchPartMachine(holder, GTValues.UEV, IO.OUT, 2) {
+                'N', port('N', "fuel_hatch", GTValues.UV, holder -> new FluidHatchPartMachine(holder,
+                        GTValues.UV, IO.IN, FluidHatchPartMachine.INITIAL_TANK_CAPACITY_1X, 1) {
                     @Override public boolean replacePartModelWhenFormed() { return false; }
                 }),
-                'M', bus("output_bus", IO.OUT),
-                'N', fluid("fuel_hatch", GTValues.UV, IO.IN),
-                'O', fluid("product_hatch", GTValues.IV, IO.OUT),
-                'P', port("transmitter", GTValues.IV, holder -> new OpticalComputationHatchMachine(holder, true) {
+                'P', port('P', "transmitter", GTValues.IV, holder -> new OpticalComputationHatchMachine(holder, true) {
                     @Override public boolean replacePartModelWhenFormed() { return false; }
-                }),
-                'Q', fluid("reagent_hatch", GTValues.IV, IO.IN));
+                }));
+    }
+
+    // These five parts used native GT inventories, tiers and tank sizes.
+    private static final Map<String, Character> RETIRED = Map.of(
+            GTDishanhaiMod.MOD_ID + ":millennium_input_bus", 'K',
+            GTDishanhaiMod.MOD_ID + ":millennium_dynamo", 'L',
+            GTDishanhaiMod.MOD_ID + ":millennium_output_bus", 'M',
+            GTDishanhaiMod.MOD_ID + ":millennium_product_hatch", 'O',
+            GTDishanhaiMod.MOD_ID + ":millennium_reagent_hatch", 'Q');
+
+    @SubscribeEvent
+    public static void remapPorts(MissingMappingsEvent event) {
+        remap(event.getMappings(Registries.BLOCK, GTDishanhaiMod.MOD_ID), MachineDefinition::getBlock);
+        remap(event.getMappings(Registries.ITEM, GTDishanhaiMod.MOD_ID), MachineDefinition::getItem);
+    }
+
+    private static <T> void remap(List<MissingMappingsEvent.Mapping<T>> missing, Function<MachineDefinition, T> target) {
+        for (var mapping : missing) {
+            var role = RETIRED.get(mapping.getKey().toString());
+            if (role == null) continue;
+            var replacement = standard(role);
+            if (replacement != null) mapping.remap(target.apply(replacement));
+        }
+    }
+
+    // Forge 47 does not save the block entity type registry. ChunkSerializer still holds these
+    // exact tags for deferred loading. Only consult the current chunk on this async callback.
+    @SubscribeEvent
+    public static void remapPortEntities(ChunkDataEvent.Load event) {
+        var chunk = event.getChunk();
+        if (!event.getData().contains("block_entities", Tag.TAG_LIST)) return;
+        boolean changed = migratePortEntities(event.getData(), chunk.getPos(), (pos, role) -> {
+            var replacement = standard(role);
+            if (replacement == null || !chunk.getBlockState(pos).is(replacement.getBlock())) return null;
+            return BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(replacement.getBlockEntityType());
+        });
+        if (changed) chunk.setUnsaved(true);
+    }
+
+    static boolean migratePortEntities(CompoundTag data, ChunkPos chunk,
+                                       BiFunction<BlockPos, Character, ResourceLocation> replacement) {
+        var entities = data.getList("block_entities", Tag.TAG_COMPOUND);
+        boolean changed = false;
+        for (int index = 0; index < entities.size(); index++) {
+            var tag = entities.getCompound(index);
+            var role = RETIRED.get(tag.getString("id"));
+            if (role == null || !tag.contains("x", Tag.TAG_INT) || !tag.contains("y", Tag.TAG_INT)
+                    || !tag.contains("z", Tag.TAG_INT)) continue;
+            var pos = BlockEntity.getPosFromTag(tag);
+            if (ChunkPos.asLong(pos) != chunk.toLong()) continue;
+            var id = replacement.apply(pos, role);
+            if (id == null) continue;
+            tag.putString("id", id.toString());
+            changed = true;
+        }
+        return changed;
     }
 
     // Resolve capabilities after block registration. A dual hatch keeps all its GT handlers;
@@ -58,6 +124,7 @@ public final class MillenniumControlPanel {
 
         static {
             DShanhaiMachines.MILLENNIUM_PORTS.forEach((role, machine) -> ROLES.put(machine.getBlock(), role));
+            MillenniumComputation.TRANSMITTERS.forEach(block -> ROLES.put(block, 'P'));
             include('L', PartAbility.OUTPUT_ENERGY, PartAbility.SUBSTATION_OUTPUT_ENERGY, PartAbility.OUTPUT_LASER);
             include('K', PartAbility.IMPORT_ITEMS);
             include('M', PartAbility.EXPORT_ITEMS);
@@ -92,10 +159,11 @@ public final class MillenniumControlPanel {
         }
     }
 
-    static Block suggested(char socket) {
-        var machine = switch (socket) {
+    private static @Nullable MachineDefinition standard(char socket) {
+        return switch (socket) {
             case 'K' -> GTMachines.ITEM_IMPORT_BUS[GTValues.IV];
-            case 'L' -> GTMachines.ENERGY_OUTPUT_HATCH[GTValues.UEV];
+            case 'L' -> GTMachines.ENERGY_OUTPUT_HATCH.length > GTValues.UEV
+                    ? GTMachines.ENERGY_OUTPUT_HATCH[GTValues.UEV] : null;
             case 'M' -> GTMachines.ITEM_EXPORT_BUS[GTValues.IV];
             case 'N' -> GTMachines.FLUID_IMPORT_HATCH[GTValues.UV];
             case 'O' -> GTMachines.FLUID_EXPORT_HATCH[GTValues.IV];
@@ -103,9 +171,15 @@ public final class MillenniumControlPanel {
             case 'Q' -> GTMachines.FLUID_IMPORT_HATCH[GTValues.IV];
             default -> throw new IllegalArgumentException("Unknown socket " + socket);
         };
-        // GT may be running without its optional high-tier dynamo.
-        return machine != null && Sockets.ROLES.containsKey(machine.getBlock())
-                ? machine.getBlock() : DShanhaiMachines.MILLENNIUM_PORTS.get(socket).getBlock();
+    }
+
+    static Block suggested(char socket) {
+        var machine = standard(socket);
+        if (machine != null && Sockets.ROLES.containsKey(machine.getBlock())) return machine.getBlock();
+        // A pack may disable the optional high-tier dynamo. Only the preview may use a lower tier.
+        if (socket == 'L') return GTMachines.ENERGY_OUTPUT_HATCH[GTValues.UV].getBlock();
+        return Sockets.ROLES.entrySet().stream().filter(entry -> entry.getValue() == socket)
+                .map(Map.Entry::getKey).findFirst().orElse(DShanhaiBlocks.MILLENNIUM_DOCK.get());
     }
 
     static Block[] candidates(char socket) {
@@ -122,11 +196,9 @@ public final class MillenniumControlPanel {
     }
 
     /** Call only for a part linked to this formed controller. No block or machine is replaced. */
-    public static @Nullable MachineDefinition skinFor(Block block, MillenniumControllerMachine controller, BlockPos partPos) {
+    public static char skinFor(Block block, MillenniumControllerMachine controller, BlockPos partPos) {
         char socket = MillenniumStructure.symbolAt(controller.getPos(), controller.getFrontFacing(), partPos);
-        Character role = Sockets.ROLES.get(block);
-        if (role == null) return null;
-        return DShanhaiMachines.MILLENNIUM_PORTS.get(skinRole(socket, role));
+        return skinRole(socket, Sockets.ROLES.getOrDefault(block, ' '));
     }
 
     static char skinRole(char socket, char role) {
@@ -135,20 +207,7 @@ public final class MillenniumControlPanel {
 
     // The symbol on each front is part of its base model. GT's default part replacement
     // would draw the controller's central lens in all nine positions after formation.
-    private static MachineDefinition bus(String name, IO io) {
-        return port(name, GTValues.IV, holder -> new ItemBusPartMachine(holder, GTValues.IV, io) {
-            @Override public boolean replacePartModelWhenFormed() { return false; }
-        });
-    }
-
-    private static MachineDefinition fluid(String name, int tier, IO io) {
-        return port(name, tier, holder -> new FluidHatchPartMachine(holder, tier, io,
-                FluidHatchPartMachine.INITIAL_TANK_CAPACITY_1X, 1) {
-            @Override public boolean replacePartModelWhenFormed() { return false; }
-        });
-    }
-
-    private static MachineDefinition port(String name, int tier, Function<IMachineBlockEntity, MetaMachine> factory) {
+    private static MachineDefinition port(char role, String name, int tier, Function<IMachineBlockEntity, MetaMachine> factory) {
         String id = "millennium_" + name;
         // These parts use native GT handlers, without advertising them as substitutes in unrelated structures.
         return MachineBuilder.create(GTDishanhaiRegistration.REGISTRATE, id, MachineDefinition::createDefinition,
@@ -156,7 +215,7 @@ public final class MillenniumControlPanel {
                 .tier(tier)
                 .rotationState(RotationState.ALL)
                 .blockProp(properties -> properties.lightLevel(state -> 8))
-                .modelRenderer(() -> new ResourceLocation(GTDishanhaiMod.MOD_ID, "block/" + id))
+                .renderer(() -> MillenniumPortSkins.renderer(role))
                 .register();
     }
 }

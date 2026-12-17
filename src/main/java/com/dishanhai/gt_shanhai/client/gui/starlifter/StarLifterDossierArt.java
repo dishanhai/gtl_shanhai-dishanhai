@@ -292,6 +292,22 @@ final class StarLifterDossierArt extends SimplePreparableReloadListener<StarLift
         }
     }
 
+    /** Triangle fan for a convex, projected panel in the same batch as the icons. */
+    void face(float[] xy, int count, int rgb, float alpha) {
+        float u = (SIDE - 1.5f) / SIDE, v = (SIDE + .5f) / ATLAS_HEIGHT;
+        int a = Math.round(alpha * 255);
+        boolean reverse = (xy[2] - xy[0]) * (xy[5] - xy[1]) > (xy[3] - xy[1]) * (xy[4] - xy[0]);
+        for (int i = 1; i < count - 1; i += 2) {
+            int next = Math.min(i + 2, count - 1);
+            int first = 2 * (reverse ? next : i), last = 2 * (reverse ? i : next);
+            vertex(xy[0], xy[1], u, v, rgb, a);
+            vertex(xy[first], xy[first + 1], u, v, rgb, a);
+            vertex(xy[i * 2 + 2], xy[i * 2 + 3], u, v, rgb, a);
+            vertex(xy[last], xy[last + 1], u, v, rgb, a);
+            vertices += 4;
+        }
+    }
+
     void controllerPreview(float x, float y, double time, int quality, float alpha, float project) {
         int detail = Math.max(0, quality - 1);
         double phase = detail == 0 ? 0 : time;

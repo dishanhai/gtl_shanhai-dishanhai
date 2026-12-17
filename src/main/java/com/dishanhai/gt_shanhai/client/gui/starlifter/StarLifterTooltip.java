@@ -89,6 +89,7 @@ public final class StarLifterTooltip {
     }
 
     private final StarLifterDossierArt art = new StarLifterDossierArt();
+    private final MillenniumTooltipArt millenniumArt = new MillenniumTooltipArt(art);
     private final InterruptibleAnimation opacity = track(), width = track(), height = track();
     private final Layer[] layers = {new Layer(), new Layer(), new Layer(), new Layer()};
     private final int[] pages = new int[3];
@@ -209,7 +210,7 @@ public final class StarLifterTooltip {
                 if (terminal) tooltip.gatheredFooter.add(terminalAffiliation().withStyle(line.getStyle()));
                 continue;
             }
-            if (owned(text)) continue;
+            if (owned(profile, text)) continue;
             String visible = ChatFormatting.stripFormatting(text.getString());
             if (visible == null || visible.isBlank() || visible.equals(SourceMod.NAME)) continue;
             if (visible.equals(DShanhaiAttributionAPI.addedText())) {
@@ -222,9 +223,10 @@ public final class StarLifterTooltip {
         }
     }
 
-    private static boolean owned(FormattedText text) {
+    private static boolean owned(StarLifterTooltipProfile profile, FormattedText text) {
         if (text instanceof Component component && component.getContents() instanceof TranslatableContents localized) {
             String key = localized.getKey();
+            if (profile.millennium()) return MillenniumDossier.replaces(profile, key);
             if (key.startsWith("gt_shanhai.star_lifter.") || key.startsWith("block.gt_shanhai.star_lifter_")
                     || key.startsWith("gt_shanhai.engineering.") || key.equals("gt_shanhai.uuhi.signature")
                     || key.startsWith(StarLifterTooltipProfile.RESONANCE_TEXT)) return true;
@@ -317,8 +319,13 @@ public final class StarLifterTooltip {
         var previous = ShanhaiKeyMappings.TOOLTIP_PREVIOUS_PAGE;
         var next = ShanhaiKeyMappings.TOOLTIP_NEXT_PAGE;
         if (previous == null || next == null) return Controls.defaults();
+        var details = ShanhaiKeyMappings.SERIES_TOOLTIP_DETAILS;
+        var research = ShanhaiKeyMappings.SERIES_TOOLTIP_TOPOLOGY;
         return new Controls(previous.isUnbound() ? "" : previous.getTranslatedKeyMessage().getString(), previous.isDefault(),
-                next.isUnbound() ? "" : next.getTranslatedKeyMessage().getString(), next.isDefault(), wheel);
+                next.isUnbound() ? "" : next.getTranslatedKeyMessage().getString(), next.isDefault(), wheel,
+                details != null && details.isUnbound() ? "" : SeriesTooltipInput.detailsKey().getString(),
+                research != null && research.isUnbound() ? "" : SeriesTooltipInput.topologyKey().getString(),
+                ShanhaiUiClientConfig.SERIES_TOOLTIP.settings().defaultDetails());
     }
 
     private boolean turnPage(int requestedMode, int step, int icon) {
@@ -362,7 +369,7 @@ public final class StarLifterTooltip {
     }
 
     private static int layoutWidth(int width, StarLifterTooltipProfile profile) {
-        int preferred = profile == StarLifterTooltipProfile.CONTROLLER ? 290 : 268;
+        int preferred = profile.controller() ? 290 : 268;
         return Math.min(Math.min(preferred, ShanhaiUiClientConfig.SERIES_TOOLTIP.settings().width()), width - 2 * MARGIN);
     }
 
@@ -415,7 +422,7 @@ public final class StarLifterTooltip {
         String source = DShanhaiAttributionAPI.isEnabled() ? DShanhaiAttributionAPI.resolveMode(profile.item.toString()) : null;
         int attribution = "added".equals(source) ? 1 : "modified".equals(source) ? 2 : 0;
         layout(mc.font, layoutWidth(screen.width, profile), layoutHeight(screen.height),
-                profile, profile == StarLifterTooltipProfile.RESONANCE || profile == StarLifterTooltipProfile.CONTROLLER ? 0 : 1,
+                profile, profile.tiered() ? 1 : 0,
                 attribution, 0, controls(false));
     }
 
@@ -462,8 +469,7 @@ public final class StarLifterTooltip {
         }
         var footerLines = footer.isEmpty() ? List.<FormattedCharSequence>of() : wrappedFooter;
         int footerHeight = footerLines.size() * (font.lineHeight + 2);
-        int tier = profile == StarLifterTooltipProfile.CONTROLLER || profile == StarLifterTooltipProfile.RESONANCE
-                ? 0 : StellarTierBlock.itemTier(event.getItemStack());
+        int tier = profile.tiered() ? StellarTierBlock.itemTier(event.getItemStack()) : 0;
         Controls controls = controls(wheelAllowed(screen));
         boolean sameItem = dossier != null && dossier.profile == profile && dossier.tier == tier;
         boolean cold = owner != screen || dossier == null || frame - lastTooltipFrame > 1 && now - lastSeen > WARM_MS;
@@ -472,7 +478,7 @@ public final class StarLifterTooltip {
                 || dossier.attribution != attribution || dossier.footerHeight != footerHeight || !dossier.controls.equals(controls)) {
             dossier = layout(font, nextWidth, availableHeight, profile, tier, attribution, footerHeight, controls);
         }
-        if (!dossier.fitsViewport) {
+        if (!dossier.canRead(requestedMode)) {
             foreign = true;
             return false;
         }
@@ -503,7 +509,7 @@ public final class StarLifterTooltip {
         mode = requestedMode;
         pages[mode] = Math.min(pages[mode], dossier.pages[mode].length - 1);
         int finalHeight = dossier.pages[mode][pages[mode]].height();
-        int extraWidth = mode == ENGINEERING ? 18 : mode == PROJECT ? 10 : 0;
+        int extraWidth = profile.millennium() ? 0 : mode == ENGINEERING ? 18 : mode == PROJECT ? 10 : 0;
         long transitionDuration = quality == 0 || cold || hidden ? 0 : sameItem ? FOLD_MS : SWAP_MS;
         if (sameItem && active != null && active.mode == mode && active.page == pages[mode]) {
             active.dossier = dossier;
@@ -573,8 +579,9 @@ public final class StarLifterTooltip {
         float w = Math.min(viewWidth - 2 * MARGIN, width.sample(now));
         float h = Math.min(viewHeight - 2 * MARGIN, height.sample(now));
         int boundsWidth = Math.round(w), boundsHeight = Math.round(h);
-        var where = TooltipPositionResolver.resolve(TooltipSurface.viewport(viewWidth, viewHeight),
-                anchor, boundsWidth, boundsHeight, exclusions, side);
+        var viewport = TooltipSurface.viewport(viewWidth, viewHeight);
+        var where = TooltipPositionResolver.resolve(viewport, anchor, boundsWidth, boundsHeight, exclusions, side);
+        if (dossier.profile.millennium()) where = MillenniumDossier.avoidSlot(viewport, where, hoveredBounds);
         side = where.side();
         x = where.bounds().x();
         y = where.bounds().y();
@@ -596,8 +603,9 @@ public final class StarLifterTooltip {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             var base = ShanhaiTooltips.material(TooltipTypes.ARCHIVE, 0xff000000 | accent, viewWidth, viewHeight);
-            var material = new TooltipTheme(contrast ? 0xff080a13 : 0xfc0a0c19,
-                    contrast ? 0xff697b94 : 0x38423f59, 0, base.shadow(), 0, base.title(), base.body(),
+            boolean millennium = dossier.profile.millennium();
+            var material = new TooltipTheme(contrast ? 0xff080a13 : millennium ? 0xed0f1717 : 0xfc0a0c19,
+                    contrast ? 0xff697b94 : millennium ? 0x4774827d : 0x38423f59, 0, base.shadow(), 0, base.title(), base.body(),
                     base.secondary(), base.muted(), base.good(), base.warning(), base.fault(), base.border(),
                     base.cut(), base.padding(), base.gap(), base.minimumWidth(), base.maximumWidth(),
                     base.enterMs(), base.exitMs());
@@ -605,14 +613,18 @@ public final class StarLifterTooltip {
             gui.flush();
             var seriesOptions = ShanhaiUiClientConfig.SERIES_TOOLTIP.settings();
             boolean proxy = seriesOptions.themed() && seriesOptions.proxy();
-            boolean controller = dossier.profile == StarLifterTooltipProfile.CONTROLLER;
-            boolean drewSky = quality >= 2 && StarLifterTooltipSky.draw(gui, w, h, alpha, time,
+            boolean controller = dossier.profile.controller();
+            boolean drewSky = !millennium && quality >= 2 && StarLifterTooltipSky.draw(gui, w, h, alpha, time,
                     Mth.clamp((hoverX - x - w / 2) * .024f, -3, 3),
                     Mth.clamp((hoverY - y - h / 2) * .024f, -3, 3), accent, quality, proxy && dossier.preview, contrast);
             art.begin(gui);
-            if (proxy && dossier.preview && !controller) art.headerLight(w, accent, alpha, contrast);
-            if (seriesOptions.themed() && seriesOptions.frame()) art.frame(w, h, alpha, time, quality,
-                    1, accent, controller);
+            boolean frameEnabled = seriesOptions.themed() && seriesOptions.frame();
+            if (millennium) {
+                millenniumArt.glass(w, h, alpha, frameEnabled, contrast);
+            } else {
+                if (proxy && dossier.preview && !controller) art.headerLight(w, accent, alpha, contrast);
+                if (frameEnabled) art.frame(w, h, alpha, time, quality, 1, accent, controller);
+            }
             Layer readable = active;
             float project = 0;
             for (var layer : layers) {
@@ -623,27 +635,31 @@ public final class StarLifterTooltip {
                     project = Math.max(project, layer.alpha / alpha);
                 }
             }
-            if (proxy && controller && dossier.preview && w >= dossier.width - 26) {
+            if (proxy && dossier.profile == StarLifterTooltipProfile.CONTROLLER && dossier.preview && w >= dossier.width - 26) {
                 art.controllerPreview(w - 45, 25, time, quality, alpha, project);
             }
             for (var layer : layers) {
                 if (layer.alpha > readable.alpha) readable = layer;
                 if (layer.alpha < .025f) continue;
                 float reveal = componentPhase(layer, now);
-                if (layer.dossier.profile != StarLifterTooltipProfile.CONTROLLER
-                        && proxy && layer.dossier.preview && w >= layer.dossier.width - 26) {
+                if (layer.dossier.profile.millennium()) {
+                    if (proxy && layer.dossier.preview && w >= layer.dossier.width - 26) {
+                        millenniumArt.preview(layer.dossier.profile, time, quality, layer.alpha, layer.mode);
+                    }
+                } else if (layer.dossier.profile.tiered() && proxy && layer.dossier.preview && w >= layer.dossier.width - 26) {
                     art.componentPreview(layer.dossier.profile, w - 40, 31, reveal, time, quality, layer.alpha,
                             layer.mode, layer.page);
                 }
                 drawDecorations(layer, w, h, now);
             }
             int vertices = art.end();
-            BrandClient.drawAnimated(gui, BrandRegistry.STELLAR, PAD + 1, 9, 12, 1f, alpha);
+            if (!readable.dossier.profile.millennium()) {
+                BrandClient.drawAnimated(gui, BrandRegistry.STELLAR, PAD + 1, 9, 12, 1f, alpha);
+            }
             StarLifterProfile.draw(measurement, 1 + (drewSky ? 1 : 0) + (vertices > 0 ? 1 : 0),
                     vertices + (drewSky ? 4 : 0), vertices * 24 + (drewSky ? 80 : 0));
             // Geometry can overlap during the crossfade. Use one legible text layer while the ink changes.
-            drawContent(gui, readable, h, now, alpha);
-            write(gui, dossier.font, dossier.wordmark, PAD + 14, 11, contrast ? 0xF6F2EE : GOLD, alpha);
+            drawContent(gui, readable, h, now, alpha, proxy);
             gui.flush();
         } finally {
             gui.pose().popPose();
@@ -663,11 +679,14 @@ public final class StarLifterTooltip {
 
     private void drawDecorations(Layer layer, float w, float h, long now) {
         var page = layer.dossier.pages[layer.mode][layer.page];
+        boolean millennium = layer.dossier.profile.millennium();
         for (var span : page.spans()) {
             float y = span.y() + layer.y;
             if (y < HEADER - 2 || y + 10 > h - 5) continue;
             float alpha = layer.alpha * dataPhase(span.y(), now);
-            if (span.color() == CORE && span.icon() != 0 && layer.mode != OVERVIEW) {
+            if (millennium && span.color() == MillenniumTooltipArt.CAUTION && span.text() != null) {
+                art.rect(PAD - 2, y - 1, PAD - 1, y + 9, MillenniumTooltipArt.CAUTION, alpha);
+            } else if (span.color() == CORE && span.icon() != 0 && layer.mode != OVERVIEW) {
                 art.rect(PAD - 2, y - 1, Math.min(w, layer.dossier.width) - PAD, y + 10,
                         layer.dossier.profile.accent, alpha * .10f);
                 art.line(PAD - 2, y, PAD - 2, y + 9, 1.35f, layer.dossier.profile.accent, alpha * .68f);
@@ -680,7 +699,7 @@ public final class StarLifterTooltip {
             } else if (span.icon() != 0) {
                 art.sprite(span.icon(), span.x(), y, span.iconSize(), span.iconSize(), span.color(), .85f * alpha);
             }
-            if (span.heading()) {
+            if (span.heading() && !millennium) {
                 float reveal = smooth(bootPhase(now, 105, 240));
                 art.line(PAD, y + 10, PAD + (Math.min(w, layer.dossier.width) - 2 * PAD) * reveal,
                         y + 10, 1, layer.dossier.profile.accent, alpha * .52f);
@@ -688,8 +707,12 @@ public final class StarLifterTooltip {
         }
         float footer = page.footerY() + layer.y;
         if (footer <= h - 8) {
-            art.line(PAD, footer - 3, Math.min(w, layer.dossier.width) - PAD, footer - 3, 1,
-                    VIOLET, layer.alpha * .5f);
+            if (millennium) {
+                art.rect(2, footer - 4, w - 2, h - 2, MillenniumTooltipArt.JADE, layer.alpha * .06f);
+            } else {
+                art.line(PAD, footer - 3, Math.min(w, layer.dossier.width) - PAD, footer - 3, 1,
+                        VIOLET, layer.alpha * .5f);
+            }
             for (var span : page.footer()) {
                 int size = span.iconSize();
                 float y = span.y() + layer.y;
@@ -701,18 +724,27 @@ public final class StarLifterTooltip {
         }
     }
 
-    private void drawContent(GuiGraphics gui, Layer layer, float h, long now, float alpha) {
+    private void drawContent(GuiGraphics gui, Layer layer, float h, long now, float alpha, boolean proxy) {
         var layout = layer.dossier;
         float ink = Math.max(layer.alpha, alpha * .72f);
         float identityAlpha = lifecycle == State.ITEM_TRANSITION ? ink : alpha;
         var pose = gui.pose();
         pose.pushPose();
-        pose.translate(PAD + 2, 25, 0);
+        boolean millennium = layout.profile.millennium();
+        int left = millennium && proxy && layout.preview ? MillenniumTooltipArt.TITLE_X : PAD + 2;
+        pose.translate(left, millennium ? 20 : 25, 0);
         pose.scale(layout.titleScale, layout.titleScale, 1);
-        write(gui, layout.font, layout.titleText, 0, 0, layout.profile.accent, identityAlpha);
+        write(gui, layout.font, layout.titleText, 0, 0,
+                millennium ? MillenniumTooltipArt.PEARL : layout.profile.accent, identityAlpha);
         pose.popPose();
-        write(gui, layout.font, layout.subtitle, PAD + 2, 39, BODY, identityAlpha);
-        write(gui, layout.font, layout.label, PAD + 2, 50, MUTED, identityAlpha);
+        if (millennium) {
+            write(gui, layout.font, layout.wordmark, left, 7, MillenniumTooltipArt.COPPER, identityAlpha);
+            write(gui, layout.font, layout.subtitle, left, 39, layout.profile.accent, identityAlpha);
+        } else {
+            write(gui, layout.font, layout.wordmark, PAD + 14, 11, contrast ? 0xF6F2EE : GOLD, alpha);
+            write(gui, layout.font, layout.subtitle, PAD + 2, 39, BODY, identityAlpha);
+            write(gui, layout.font, layout.label, PAD + 2, 50, MUTED, identityAlpha);
+        }
         var page = layout.pages[layer.mode][layer.page];
         for (var span : page.spans()) drawSpan(gui, layout.font, span, layer.y,
                 ink * dataPhase(span.y(), now), h - 5);
@@ -746,6 +778,13 @@ public final class StarLifterTooltip {
         float y = span.y() + offset;
         if (span.text() == null || y < HEADER - 2 || y + font.lineHeight > clip) return;
         int color = contrast && (span.color() == MUTED || span.color() == BODY) ? 0xe0e7f2 : span.color();
+        if (dossier.profile.millennium() && !contrast) color = switch (color) {
+            case BODY -> 0xCDD8D3;
+            case MUTED -> 0x9CB3AE;
+            case BLUE, VIOLET -> MillenniumTooltipArt.JADE;
+            case GOLD -> MillenniumTooltipArt.COPPER;
+            default -> color;
+        };
         write(gui, font, span.text(), span.x(), y, color, alpha);
     }
 

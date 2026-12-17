@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MillenniumTelemetryTest {
     private static final ResourceLocation WATER = new ResourceLocation("minecraft", "water");
     private static final ResourceLocation IRON = new ResourceLocation("minecraft", "iron_ingot");
-    private static final ResourceLocation BUS = new ResourceLocation("gt_shanhai", "millennium_input_bus");
+    private static final ResourceLocation BUS = new ResourceLocation("gtceu", "iv_input_bus");
     private static final BlockPos POS = new BlockPos(-4, 80, 99);
 
     @Test

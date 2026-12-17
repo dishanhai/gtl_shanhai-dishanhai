@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "gt_shanhai:block/asteria_quartz"
+  },
+  "render_type": "minecraft:translucent"
+}

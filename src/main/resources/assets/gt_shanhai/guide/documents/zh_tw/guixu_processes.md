@@ -9,6 +9,7 @@ indexes:
   - {type: recipe, target: "gtceu:guixu_matter_decompression", anchor: matter, category: process, priority: 100}
   - {type: recipe, target: "gtceu:guixu_energy_extraction", anchor: energy, category: process, priority: 100}
   - {type: recipe, target: "gtceu:guixu_paradigm_simplification", anchor: paradigm, category: process, priority: 100}
+  - {type: recipe, target: "gtceu:millennium_engineering", anchor: millennium, category: process, priority: 100}
 ---
 
 ## 工程工藝 {#overview}
@@ -37,5 +38,9 @@ indexes:
 
 :::uge:svg {src="/shared/blueprints/guixu_paradigm.svg" title="工業拓撲收束"}
 :::
+
+## 千載工程 {#millennium}
+
+在配方檢視器中查找千載星辰的目標部件。核對物品和流體用量，向[歸墟千載模組](doc:gt_shanhai:guixu_auxiliary#millennium)供料，並為成品預留物品輸出空間。
 
 

@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "id": "millennium_stars",
-  "source_sha256": "536e560412af70fa4885dcb1a61bbcb814f9c3baed1ec0748f914c5a0dc67055",
+  "source_sha256": "afb6d0c3f52b58dc7d1d8506f0fe394560d3bb305341c987e0642b9124f40a92",
   "size": [
     242,
     203,
@@ -59,19 +59,19 @@
       "Name": "gt_shanhai:millennium_dock"
     },
     "K": {
-      "Name": "gt_shanhai:millennium_input_bus",
+      "Name": "gtceu:iv_input_bus",
       "Properties": {
         "facing": "east"
       }
     },
     "L": {
-      "Name": "gt_shanhai:millennium_dynamo",
+      "Name": "gtceu:uev_energy_output_hatch",
       "Properties": {
         "facing": "east"
       }
     },
     "M": {
-      "Name": "gt_shanhai:millennium_output_bus",
+      "Name": "gtceu:iv_output_bus",
       "Properties": {
         "facing": "east"
       }
@@ -83,7 +83,7 @@
       }
     },
     "O": {
-      "Name": "gt_shanhai:millennium_product_hatch",
+      "Name": "gtceu:iv_output_hatch",
       "Properties": {
         "facing": "east"
       }
@@ -95,7 +95,7 @@
       }
     },
     "Q": {
-      "Name": "gt_shanhai:millennium_reagent_hatch",
+      "Name": "gtceu:iv_input_hatch",
       "Properties": {
         "facing": "east"
       }

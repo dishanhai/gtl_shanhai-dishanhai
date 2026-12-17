@@ -1,0 +1,29 @@
+{
+  "replace": false,
+  "values": [
+    "gt_shanhai:asteria_alloy",
+    "gt_shanhai:asteria_atrium",
+    "gt_shanhai:asteria_baffle",
+    "gt_shanhai:asteria_carbon",
+    "gt_shanhai:asteria_cell",
+    "gt_shanhai:asteria_chevron",
+    "gt_shanhai:asteria_coil",
+    "gt_shanhai:asteria_conduit",
+    "gt_shanhai:asteria_fin",
+    "gt_shanhai:asteria_foil",
+    "gt_shanhai:asteria_gravity",
+    "gt_shanhai:asteria_helm",
+    "gt_shanhai:asteria_iris",
+    "gt_shanhai:asteria_optic",
+    "gt_shanhai:asteria_plating",
+    "gt_shanhai:asteria_port",
+    "gt_shanhai:asteria_quartz",
+    "gt_shanhai:asteria_rivet",
+    "gt_shanhai:asteria_shell",
+    "gt_shanhai:asteria_skin",
+    "gt_shanhai:asteria_slate",
+    "gt_shanhai:asteria_spar",
+    "gt_shanhai:asteria_strip",
+    "gt_shanhai:asteria_vent"
+  ]
+}

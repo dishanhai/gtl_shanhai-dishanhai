@@ -5,8 +5,8 @@ import appeng.api.stacks.AEKey;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
 import com.dishanhai.gt_shanhai.common.culture.CultureEvents;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumComputation;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumResearch;
-import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumResearchHatch;
 import com.dishanhai.gt_shanhai.common.personnel.PersonnelService;
 import com.gtladd.gtladditions.common.machine.multiblock.part.WirelessEnergyNetworkTerminalPartMachineBase;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
@@ -27,6 +27,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import org.gtlcore.gtlcore.api.machine.computation.ComputationNetwork;
 
 import javax.annotation.Nullable;
 import java.math.BigInteger;
@@ -128,6 +129,7 @@ final class StellarEvolutionRuntime {
     private static final int INITIAL_UPGRADE_BATCH = 16;
     private static final int MAX_UPGRADE_BATCH = 512;
     private final StarLifterControllerMachine machine;
+    private long millenniumPaidTick = Long.MIN_VALUE;
     private StellarStructureTiers structure;
     private long structureRevision;
     private StellarEngineeringCertification.Scan certificationScan;
@@ -241,6 +243,7 @@ final class StellarEvolutionRuntime {
     }
 
     void structureChanged() {
+        millenniumPaidTick = Long.MIN_VALUE;
         structure = null;
         structureRevision++;
         clearHarvestBlock();
@@ -904,8 +907,13 @@ final class StellarEvolutionRuntime {
     }
 
     private boolean drawMillennium(boolean simulate) {
+        if (!(machine.getLevel() instanceof ServerLevel level)) return false;
+        long tick = ComputationNetwork.tick(level);
+        if (millenniumPaidTick == tick) return true;
         for (var part : machine.getParts()) {
-            if (part instanceof MillenniumResearchHatch hatch && hatch.draw(simulate)) return true;
+            if (!MillenniumComputation.draw(part, simulate)) continue;
+            if (!simulate) millenniumPaidTick = tick;
+            return true;
         }
         return false;
     }

@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.mixin;
 
+import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumPortSkins;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControlPanel;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControllerMachine;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
@@ -35,9 +36,10 @@ abstract class MillenniumPortSkinMixin {
         // GT 同步部件归属并触发区块重绘。手动暂停只停止演出，舱口仍属于成型的主机。
         for (var owner : part.getControllers()) {
             if (!(owner instanceof MillenniumControllerMachine host) || !host.isFormed()) continue;
-            var skin = MillenniumControlPanel.skinFor(definition.getBlock(), host, machine.getPos());
-            if (skin == null || skin == definition || !(skin.getRenderer() instanceof MachineRenderer renderer)) continue;
-            renderer.renderBaseModel(quads, skin, machine, front, side, random);
+            char role = MillenniumControlPanel.skinFor(definition.getBlock(), host, machine.getPos());
+            var renderer = MillenniumPortSkins.renderer(role);
+            if (renderer == null || renderer == original) continue;
+            renderer.renderBaseModel(quads, definition, machine, front, side, random);
             return false;
         }
         return true;

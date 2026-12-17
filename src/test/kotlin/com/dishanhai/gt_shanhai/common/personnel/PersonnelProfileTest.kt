@@ -72,6 +72,21 @@ class PersonnelProfileTest {
     }
 
     @Test
+    fun `legacy onboarding can finish with an incomplete recipe lookup section`() {
+        val profile = training()
+        assertTrue(profile.recordTraining("recipe_open", "OBSERVED", 11))
+        val steps = TrainingRuntime.steps
+        for (step in steps) {
+            assertTrue(profile.recordTraining(step.id, if (step.authoritative) "PASSED" else "OBSERVED", 12))
+        }
+
+        assertTrue(profile.finishTraining(steps, 13))
+        assertEquals(OnboardingPhase.ONBOARDING_COMPLETED, profile.phase)
+        assertEquals(13L, profile.trainedAt)
+        assertEquals("OBSERVED", profile.training.getString("recipe_open"))
+    }
+
+    @Test
     fun `older format recovers unsigned records and future format is read-only`() {
         val worldId = UUID.randomUUID()
         val legacy = CompoundTag().apply {

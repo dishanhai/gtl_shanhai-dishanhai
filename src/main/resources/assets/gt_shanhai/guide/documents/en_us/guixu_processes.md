@@ -9,6 +9,7 @@ indexes:
   - {type: recipe, target: "gtceu:guixu_matter_decompression", anchor: matter, category: process, priority: 100}
   - {type: recipe, target: "gtceu:guixu_energy_extraction", anchor: energy, category: process, priority: 100}
   - {type: recipe, target: "gtceu:guixu_paradigm_simplification", anchor: paradigm, category: process, priority: 100}
+  - {type: recipe, target: "gtceu:millennium_engineering", anchor: millennium, category: process, priority: 100}
 ---
 
 ## Process archive {#overview}
@@ -37,5 +38,9 @@ Reconstruct a complex process into registered operations. Inputs, catalysts and 
 
 :::uge:svg {src="/shared/blueprints/guixu_paradigm.svg" title="Process paths converge"}
 :::
+
+## Millennium Engineering {#millennium}
+
+Look up the Millennium Stars component in the recipe viewer. Check item and fluid quantities, supply the [Guixu Millennium Module](doc:gt_shanhai:guixu_auxiliary#millennium) and leave room in the item output bus for the finished components.
 
 

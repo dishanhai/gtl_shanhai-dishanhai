@@ -1,6 +1,9 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
 import com.dishanhai.gt_shanhai.client.gui.recipe.RecipeSceneMotion;
+import com.dishanhai.gt_shanhai.client.gui.recipe.MillenniumRecipeAtlas;
+import com.dishanhai.gt_shanhai.client.gui.recipe.EngineeringRecipeScene;
+import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.system.MemoryStack;
 
@@ -100,7 +103,8 @@ public final class EngineeringRecipeGpuProbe {
     private static void run() throws Exception {
         long start = System.nanoTime();
         var fragment = Files.readString(ASSETS.resolve("core/engineering_recipe.fsh"));
-        for (String include : new String[]{"stellar_photosphere.glsl", "distant_stellar_field.glsl", "primordial_mechanism.glsl"}) {
+        for (String include : new String[]{"stellar_photosphere.glsl", "distant_stellar_field.glsl",
+                "primordial_mechanism.glsl", "millennium_recipe.glsl"}) {
             fragment = fragment.replace("#moj_import <gt_shanhai:" + include + ">",
                     Files.readString(ASSETS.resolve("include").resolve(include)));
         }
@@ -110,7 +114,8 @@ public final class EngineeringRecipeGpuProbe {
         var report = new StringBuilder(glGetString(GL_RENDERER)).append(" / ").append(glGetString(GL_VERSION));
         report.append(String.format(Locale.ROOT, "%ncompile_link_wall_ms,%.3f%n", millis(start)));
         int vao = glGenVertexArrays(), vbo = glGenBuffers();
-        try (var atlas = Target.create(1536, 1536); var regular = Target.create(1280, 720);
+        try (var shell = Target.create(MillenniumRecipeAtlas.SIZE, MillenniumRecipeAtlas.SIZE);
+             var atlas = Target.create(1536, 1536); var regular = Target.create(1280, 720);
              var full = Target.create(1920, 1080); var portrait = Target.create(900, 1440);
              var wide = Target.create(2560, 1080); var ultra = Target.create(3840, 2160);
              var feedback = Target.create(2560, 1600)) {
@@ -129,6 +134,13 @@ public final class EngineeringRecipeGpuProbe {
             glUniformMatrix4fv(uniform(program, "ProjMat"), false,
                     new float[]{2,0,0,0, 0,-2,0,0, 0,0,1,0, -1,1,0,1});
             var uniforms = new Uniforms(program);
+            byte[] plates = MillenniumRecipeAtlas.bake();
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, shell.texture);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, shell.width, shell.height, GL_RGBA, GL_UNSIGNED_BYTE,
+                    BufferUtils.createByteBuffer(plates.length).put(plates).flip());
+            glUniform1i(uniform(program, "Shell"), 1);
+            glActiveTexture(GL_TEXTURE0);
             var motion = new RecipeSceneMotion();
             atlas.bind();
             glEnable(GL_CULL_FACE);
@@ -163,10 +175,37 @@ public final class EngineeringRecipeGpuProbe {
             measure("guixu-decompression-1080p", uniforms, full, full, 10, report);
             measure("guixu-extraction-1080p", uniforms, full, full, 11, report);
             measure("guixu-paradigm-1080p", uniforms, full, full, 12, report);
-            for (int scene = 5; scene <= 7; scene++) {
+            measure("millennium-generation-1080p", uniforms, full, full, 13, report);
+            measure("millennium-synthesis-1080p", uniforms, full, full, 14, report);
+            for (int scene = 5; scene <= 9; scene++) {
                 motion.sample(1800L + 1900L * scene, scene, null, true, 0, 0, .6f);
                 uniforms.draw(full, motion, 2, true, true, 1);
-                ImageIO.write(read(full.width, full.height), "png", REPORT.resolve("guixu-scene-" + scene + ".png").toFile());
+                String prefix = scene >= 8 ? "millennium" : "guixu";
+                ImageIO.write(read(full.width, full.height), "png", REPORT.resolve(prefix + "-scene-" + scene + ".png").toFile());
+            }
+            for (int scene = 8; scene <= 9; scene++) {
+                motion.sample(30000L + scene, scene, null, true, 0, 0, .6f);
+                feedback.bind();
+                uniforms.update(feedback, motion, 4, 1, .1586f, .5f);
+                glUniform4f(uniforms.maskA, .3172f, .26f, .6828f, .88f);
+                glUniform4f(uniforms.maskB, 0, 0, 0, 0);
+                glDrawArrays(GL_TRIANGLES, 0, 6);
+                var image = read(feedback.width, feedback.height);
+                int core = image.getRGB(406, 800) >> 16 & 255;
+                int itemList = image.getRGB(1950, 800) >> 16 & 255;
+                if (core < itemList + 100) throw new AssertionError("Millennium core behind the JEI ingredient list");
+                ImageIO.write(image, "png", REPORT.resolve("millennium-jei-" + scene + ".png").toFile());
+                var panel = EngineeringRecipeScene.millenniumPreview(640, 400, 198, 102);
+                float cx = panel.getX() / 1280f;
+                uniforms.update(feedback, motion, 4, 1, cx, .53f);
+                glUniform4f(uniforms.maskA, panel.getX() / 640f, panel.getY() / 400f,
+                        (panel.getX() + panel.getWidth()) / 640f, (panel.getY() + panel.getHeight()) / 400f);
+                glDrawArrays(GL_TRIANGLES, 0, 6);
+                var expanded = read(feedback.width, feedback.height);
+                int nucleus = brightness(expanded.getRGB(Math.round(cx * feedback.width), 848));
+                int behindCard = brightness(expanded.getRGB(4 * panel.getX() + 396, 4 * panel.getY() + 204));
+                if (nucleus <= behindCard + 100) throw new AssertionError("Preview obscures the stellar core");
+                ImageIO.write(expanded, "png", REPORT.resolve("millennium-full-" + scene + ".png").toFile());
             }
             renderSamples(uniforms, regular, full, portrait, wide);
             renderStellarLayouts(uniforms, feedback);

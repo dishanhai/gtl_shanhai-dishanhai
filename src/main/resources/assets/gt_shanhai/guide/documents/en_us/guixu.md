@@ -54,6 +54,10 @@ The [transdimensional link](doc:gt_shanhai:guixu_hyperdimensional_link) admits a
 
 The [Star Harvester](doc:gt_shanhai:star_lifter) supplies stellar resources. Primordial industry standardizes processing. Guixu coordinates installations across dimensions. The existing [Guixu Star Lifting Module](doc:gt_shanhai:guixu_auxiliary#stellar) applies stellar collection processes within the Guixu program.
 
+## Millennium Engineering {#millennium}
+
+Use the [Guixu Millennium Module](doc:gt_shanhai:guixu_auxiliary#millennium) to build components for Millennium Stars.
+
 ## Engineering lineage {#evolution}
 
 :::uge:flowchart {id="engineering_tree" title="Universe United engineering lineage"}

@@ -10,6 +10,7 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaArchive;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity;
 import com.dishanhai.gt_shanhai.client.gui.recipe.EngineeringRecipeCard;
+import com.dishanhai.gt_shanhai.client.gui.recipe.MillenniumRecipeCard;
 import com.dishanhai.gt_shanhai.client.gui.recipe.EngineeringRecipeScene;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarBatchReceipt;
 import com.dishanhai.gt_shanhai.client.gui.recipe.EngineeringRecipeTheme;
@@ -156,6 +157,16 @@ public final class AdaptiveRecipePreview extends Screen {
         var root = (WidgetGroup) wrapper.getWidget();
         boolean adaptive = AdaptiveRecipeUI.hasAdaptiveCard(root);
         showingReceipt = adaptive && receipt != null;
+        if (adaptive && receipt == null && root.getBackgroundTexture() instanceof MillenniumRecipeCard) {
+            // The whole two-row recipe fits. Move JEI's layout itself so every input stays registered
+            // at its native size while the cutaway has the remaining viewport.
+            layout = runtime.getRecipeManager().createRecipeLayoutDrawableOrShowError(
+                    new GTRecipeTypeCategory(helpers, recipe.recipeType), wrapper, helpers.getFocusFactory().getEmptyFocusGroup());
+            var bounds = EngineeringRecipeScene.millenniumPreview(width, height, root.getSizeWidth(), root.getSizeHeight());
+            layout.setPosition(bounds.getX(), bounds.getY());
+            panes = new Rect2i[]{bounds};
+            return;
+        }
         if (adaptive) {
             AdaptiveRecipeUI.expand(root, recipe, width, height, headerHeight(), receipt);
             panes = AdaptiveRecipeUI.previewPanes(root);
@@ -192,6 +203,7 @@ public final class AdaptiveRecipePreview extends Screen {
     }
 
     private int headerHeight() {
+        if (engineering != null && engineering.millennium()) return HEADER_HEIGHT;
         if (engineering != null) return 32 + EngineeringRecipeScene.IDENTITY_HEIGHT;
         return recipeBrand == null ? HEADER_HEIGHT : HEADER_HEIGHT + 18;
     }
@@ -212,8 +224,9 @@ public final class AdaptiveRecipePreview extends Screen {
                     width / 2 - 33, height / 2 + 14, 66, 10, BrandLoading.UNKNOWN, 1, reduced, now);
         }
         int header = headerHeight();
-        graphics.fill(0, 0, width, header - 1, stellarDevice == null ? 0xb7111929 : 0xf5101d2a);
-        graphics.fill(0, header - 1, width, header, stellarDevice == null ? 0xff485a73 : 0xff548dab);
+        boolean chart = engineering != null && engineering.millennium();
+        graphics.fill(0, 0, width, header - 1, chart ? 0x89061526 : stellarDevice == null ? 0xb7111929 : 0xf5101d2a);
+        graphics.fill(0, header - 1, width, header, chart ? 0x70000000 | engineering.accent() : stellarDevice == null ? 0xff485a73 : 0xff548dab);
         var heading = layout != null && showingReceipt ? batchLabels.title : getTitle();
         var title = Language.getInstance().getVisualOrder(font.substrByWidth(heading, Math.max(1, width - buttonGutter - 12)));
         graphics.drawString(font, title, 10, stellarDevice == null ? 11 : 4, 0xfff2f5fc);
@@ -228,7 +241,12 @@ public final class AdaptiveRecipePreview extends Screen {
             int y = stellarOrigin == null ? 16 : Math.round(Mth.lerp(blend, stellarOrigin.getY() + 5, 16));
             graphics.drawString(font, name, x, y, 0xff9ecce5, false);
         }
-        if (engineering != null) EngineeringRecipeScene.identity(graphics, engineering, 10, 28, width - 20, false);
+        if (chart) {
+            if (panes.length == 1 && panes[0].getY() - 23 > header) {
+                var area = panes[0];
+                EngineeringRecipeScene.identity(graphics, engineering, area.getX(), area.getY() - 23, area.getWidth(), true);
+            }
+        } else if (engineering != null) EngineeringRecipeScene.identity(graphics, engineering, 10, 28, width - 20, false);
         else if (recipeBrand != null) BrandClient.drawIdentity(graphics, recipeBrand, 10, HEADER_HEIGHT - 1,
                 width - 20, brandMotion.progress(BrandLoading.now()));
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -249,24 +267,29 @@ public final class AdaptiveRecipePreview extends Screen {
         }
     }
 
+    // JEI translates the draw call and ingredient lookups. Raw LDLib events need the same origin.
+    private double localX(double x) { return x - layout.getRect().getX(); }
+    private double localY(double y) { return y - layout.getRect().getY(); }
+
     @Override
     public boolean mouseScrolled(double x, double y, double delta) {
-        return layout != null && wrapper.mouseScrolled(x, y, delta) || super.mouseScrolled(x, y, delta);
+        return layout != null && wrapper.mouseScrolled(localX(x), localY(y), delta) || super.mouseScrolled(x, y, delta);
     }
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
-        return super.mouseClicked(x, y, button) || layout != null && wrapper.mouseClicked(x, y, button);
+        return super.mouseClicked(x, y, button) || layout != null && wrapper.mouseClicked(localX(x), localY(y), button);
     }
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-        return super.mouseDragged(x, y, button, dx, dy) || layout != null && wrapper.mouseDragged(x, y, button, dx, dy);
+        return super.mouseDragged(x, y, button, dx, dy)
+                || layout != null && wrapper.mouseDragged(localX(x), localY(y), button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
-        return layout != null && wrapper.mouseReleased(x, y, button) || super.mouseReleased(x, y, button);
+        return layout != null && wrapper.mouseReleased(localX(x), localY(y), button) || super.mouseReleased(x, y, button);
     }
 
     @Override
