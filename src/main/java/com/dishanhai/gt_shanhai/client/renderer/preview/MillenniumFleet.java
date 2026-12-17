@@ -5,12 +5,20 @@ import org.joml.Vector3f;
 import static com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumFixtures.*;
 import static com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumFixtures.Paint.*;
 
-/** 维护无人机的局部 -Y 朝向轨面，Z 沿轨道切线。上下两侧共用几何。 */
+/** 常驻维护机。保留巡检机原有机身，前端局部 -Z 指向装配场，机腹保留光学镜头。 */
 final class MillenniumFleet {
     private MillenniumFleet() {}
 
     static void emit(MillenniumMesh.Sink out, boolean detail) {
-        for (int i = 0; i < 12; i++) drone(new Model(out, Kind.DRONE, i), detail);
+        emit(out, 1, detail);
+    }
+
+    static void emit(MillenniumMesh.Sink out, int grade, boolean detail) {
+        for (int i = 0; i < 12; i++) {
+            var m = new Model(out, Kind.DRONE, i);
+            drone(m, detail);
+            if (grade > 1) upgrade(m, grade, detail);
+        }
     }
 
     private static void drone(Model m, boolean detail) {
@@ -19,31 +27,81 @@ final class MillenniumFleet {
                 section(0, .12, -.42, .89, .69),
                 section(0, .17, .93, .55, .42));
         m.box(SILVER, 0, .29, .23, 3.54, .24, .65);
+        hull(m, COPPER, SILVER, SCAN,
+                section(0, 0, -1.19, .46, .44), section(0, 0, -1.58, .31, .29));
+        m.box(ICE, 0, 0, -1.62, .39, .34, .09);
         lens(m, detail ? 10 : 6);
         for (int side = -1; side <= 1; side += 2) {
             double x = 1.77 * side;
             hull(m, ARMOR, SILVER, ICE,
                     section(x, .37, -.66, .26, .23),
                     section(x, .37, 1.08, .39, .38));
-            m.beam(SILVER, side * .52, -.17, -.66, side * .91, -.79, -1.16, .20, .22);
-            m.beam(COPPER, side * .91, -.79, -1.16, side * .64, -1.32, -1.24, .15, .16);
+            m.box(COPPER, x, .37, -.68, .51, .46, .13);
+            m.box(ICE, x, .37, -.78, .27, .23, .12);
             if (!detail) continue;
-            m.box(INSET, side * .91, -.79, -1.16, .32, .29, .31);
-            m.beam(SILVER, side * .65, -1.29, -1.24, side * .47, -1.33, -1.10, .14, .14);
             m.beam(VIOLET, side * .74, .40, .22, x, .40, .22, .11, .15);
             m.box(INSET, x, .37, 1.02, .67, .65, .20);
             m.box(ICE, x, .37, 1.14, .42, .36, .12);
             m.beam(SILVER, x, .60, .53, x, 1.01, 1.22, .12, .30);
         }
         if (detail) {
-            m.box(GLASS, 0, .05, -1.28, .63, .32, .16);
-            m.box(AMBER, 0, .06, -1.37, .41, .11, .09);
+            m.box(GLASS, 0, .67, -.65, .7, .23, .48);
+            m.box(AMBER, 0, .69, -.9, .56, .09, .09);
             m.beam(INSET, 0, .78, -.41, 0, .61, .76, .16, .38);
-            m.beam(RAY, 0, -1.04, -.36, 0, -8.4, -.36, .038, .038);
         }
     }
 
-    /** 扫描光由 (0, -1.04, -.36) 射向轨面。夹爪位于光路前方，固定镜筒嵌入腹部。 */
+    private static void upgrade(Model m, int grade, boolean detail) {
+        Paint lamp = grade == 6 ? CORE : ICE;
+        for (int side = -1; side <= 1; side += 2) {
+            // 双侧悬浮感应镜。没有伸缩机械末端或直线光束。
+            double x = side * (grade >= 4 ? 1.61 : 1.38);
+            m.beam(ARMOR, side * 1.33, .38, .12, side * 1.92, -.49, -.79, .39, .32);
+            m.beam(SILVER, side * 1.92, -.49, -.79, x, -.50, -1.92, .38, .28);
+            hull(m, COPPER, INSET, lamp, section(x, -.5, -1.73, .37, .37), section(x, -.5, -2.16, .29, .29));
+            m.box(lamp, x, -.5, -2.17, .33, .33, .13);
+            if (detail) arc(m, lamp, x, -.5, -2.24, .43, .43, 0, 0, Math.TAU, 8, .069);
+            if (grade < 3) continue;
+            // 一对后掠翼，四级增设下翼并抬高主翼。
+            for (int bank = 1; bank >= (grade == 3 ? 1 : -1); bank -= 2) {
+                double tip = side * (grade == 3 ? 3.48 : 3.06);
+                double y = .34 + bank * (grade == 3 ? .46 : 1.56);
+                m.beam(ARMOR, side * 1.63, .34, .39, tip, y, 1.18, 1.04, .21);
+                m.beam(SILVER, side * 1.64, .34, -.13, tip, y, .89, .32, .27);
+                m.beam(COPPER, side * 1.8, .39, .79, tip, y, 1.42, .13, .17);
+                m.beam(lamp, tip, y, .69, tip, y, 1.53, .21, .23);
+            }
+            if (grade < 5) continue;
+            // 装配架的两段独立弧轨逐级延伸。六级加装倾斜双轴的悬浮星核。
+            double spread = grade == 6 ? 1.28 : .82;
+            double start = (side > 0 ? 0 : Math.PI) - spread;
+            m.beam(COPPER, side * 1.77, .34, .04, side * 3.37, .3, -.26, .26, .29);
+            arc(m, ARMOR, 0, 0, -.26, 3.37, 3.37, 0, start, 2 * spread, 8, .34);
+            arc(m, lamp, 0, 0, -.46, 3.37, 3.37, 0, start, 2 * spread, 8, .12);
+            if (detail) arc(m, SILVER, 0, 0, -.26, 3.59, 3.59, 0, start, 2 * spread, 8, .125);
+            for (int k = -1; k <= 1; k += 2) {
+                double px = side * 3.37 * Math.cos(spread), py = k * 3.37 * Math.sin(spread);
+                m.box(SILVER, px, py, -.24, .56, .57, .83);
+                m.box(AMBER, px, py, -.72, .39, .34, .14);
+            }
+            if (grade == 6) {
+                m.beam(COPPER, side * .45, .54, .44, side * .88, 1.96, .60, .25, .24);
+                arc(m, lamp, 0, 1.96, .60, 1.05, .74, side * .74, 0, Math.TAU, detail ? 16 : 10, .11);
+            }
+        }
+        if (grade == 6) hull(m, COPPER, ARMOR, CORE, section(0, 1.96, 1.01, .32, .32),
+                section(0, 1.96, .56, .62, .62), section(0, 1.96, .08, .38, .38));
+    }
+
+    private static void arc(Model m, Paint paint, double x, double y, double z, double rx, double ry,
+                            double rz, double start, double span, int segments, double width) {
+        for (int i = 0; i < segments; i++) {
+            double a = start + i * span / segments, b = start + (i + 1) * span / segments;
+            m.beam(paint, x + rx * Math.cos(a), y + ry * Math.sin(a), z + rz * Math.sin(a),
+                    x + rx * Math.cos(b), y + ry * Math.sin(b), z + rz * Math.sin(b), width, width);
+        }
+    }
+
     private static void lens(Model m, int sides) {
         var mount = new Vector3f[sides];
         var bezel = new Vector3f[sides];

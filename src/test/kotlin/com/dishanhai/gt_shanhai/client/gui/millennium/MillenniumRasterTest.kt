@@ -34,15 +34,18 @@ class MillenniumRasterTest {
         check(320, 240, 320, 240, narrow, 153, WorkbenchArea(48, 42, 266, 174))
         check(1440, 900, 720, 450, WorkbenchArea(164, 34, 544, 372), 512)
         check(1920, 1080, 480, 270, WorkbenchArea(48, 24, 426, 204), 414)
+        check(2560, 1600, 640, 400, WorkbenchArea(95, 72, 370, 248), 992,
+            WorkbenchArea(380, 320, 1480, 992))
         check(1280, 1280, 320, 320, WorkbenchArea(48, 24, 266, 254), 847)
         check(1280, 1408, 320, 352, WorkbenchArea(48, 24, 266, 286), 956)
     }
 
     @Test
     fun sharpTierKeepsNativePixelsAtAllGuiScalesAndBoundsOversizedWindows() {
-        for ((w, h) in listOf(719 to 451, 1280 to 960, 1365 to 767, 1440 to 900, 1920 to 1080, 1080 to 1920))
+        for ((w, h) in listOf(719 to 451, 1280 to 960, 1365 to 767, 1440 to 900, 1920 to 1080, 1080 to 1920,
+            2560 to 1440, 2560 to 1600, 1600 to 2560, 1920 to 1920, 2048 to 2048))
             assertEquals(1.0, Optics.rasterScale(w, h, 2), "native ${w}x$h")
-        for ((w, h) in listOf(2560 to 1440, 3840 to 2160, 2160 to 3840, 5120 to 1440, 1920 to 1920)) {
+        for ((w, h) in listOf(2560 to 1660, 3840 to 2160, 2160 to 3840, 5120 to 1440, 2304 to 2304)) {
             var previous = 0
             for (quality in 0..2) {
                 val scale = Optics.rasterScale(w, h, quality)
@@ -51,8 +54,9 @@ class MillenniumRasterTest {
                 val cap = when (quality) {
                     0 -> 768 * 768
                     1 -> 1_048_576
-                    else -> 2_097_152
+                    else -> 4_194_304
                 }
+                assertTrue(maxOf(rw, rh) <= 3072)
                 assertTrue(rw < w && rh < h && rw * rh <= cap && rw * rh > previous)
                 assertEquals(w.toDouble() / h, rw.toDouble() / rh, .011, "aspect ${w}x$h tier $quality")
                 previous = rw * rh

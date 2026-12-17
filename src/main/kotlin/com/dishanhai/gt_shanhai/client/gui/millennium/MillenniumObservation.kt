@@ -70,10 +70,14 @@ internal fun WorkbenchArea.previewZoom(zoom: Float): Float =
 internal val MillenniumOpsPage.hasModel get() =
     this == MillenniumOpsPage.OVERVIEW || this == MillenniumOpsPage.OBSERVATION
 
+internal fun Snapshot?.liveModelGrade(stale: Boolean): Int {
+    if (stale || this == null || !formed() || unloaded() || !enabled()) return 0
+    return research().work().grade().takeIf { it in 1..6 } ?: 0
+}
+
 /** Reading pages show the verified physical installation, never a stock model of a missing machine. */
 internal fun MillenniumOpsPage.readTone(snapshot: Snapshot?, stale: Boolean, quality: Int): Float {
-    if (hasModel || quality <= 0 || stale || snapshot == null || !snapshot.formed() ||
-        snapshot.unloaded() || !snapshot.enabled()) return 0f
+    if (hasModel || quality <= 0 || snapshot.liveModelGrade(stale) == 0) return 0f
     return when (this) {
         MillenniumOpsPage.STRUCTURE -> .15f
         MillenniumOpsPage.DIAGNOSTICS -> .23f
@@ -1113,12 +1117,13 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
         val reduced = MillenniumGlass.reduceMotion
         val quality = MillenniumGlass.effectiveQuality
         val tone = if (MillenniumSky.canTemper()) page.readTone(snapshot, stale, quality) else 0f
-        val active = page.hasModel && (stale || snapshot?.let { it.formed() && it.enabled() } != false)
+        val grade = snapshot.liveModelGrade(stale)
+        val active = page.hasModel && grade > 0
         val area = controls.sceneFrame(System.nanoTime(), reduced, page, passive = tone > 0f)
         val available = pass.present(area, controls.shownYaw, controls.shownPitch, area.previewZoom(controls.shownZoom),
             partial, working, reduced, quality, controls.opticalTarget, active || tone > 0f, controls.wave,
             controls.glint, route = page, pickArea = if (page == MillenniumOpsPage.OBSERVATION) controls.model else null,
-            readTone = tone)
+            readTone = tone, liveGrade = grade)
         if (page.hasModel) controls.present(available)
         previewState = snapshot.millenniumPreviewState(stale, pass.failed)
     }

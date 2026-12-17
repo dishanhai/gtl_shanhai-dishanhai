@@ -65,6 +65,23 @@ vec3 resolveEven(vec2 r, float here) {
     return quad(a,b,c,d,fract(centre))*.36 + (se+nw+ne+sw)*.16;
 }
 
+// Terminal-only antialiasing on premultiplied coverage, before compositing the sky.
+// Crossing gradients identify stair steps. Leave aligned cuts and isolated lamps sharp.
+float edgeSignal(vec4 c) {
+    return dot(min(c.rgb,vec3(1.)),vec3(.21,.72,.07)) + .36*c.a;
+}
+
+vec4 smoothDiagonal(vec4 centre, vec2 px) {
+    vec4 l = texture(Radiance,uv-vec2(px.x,0.));
+    vec4 r = texture(Radiance,uv+vec2(px.x,0.));
+    vec4 t = texture(Radiance,uv+vec2(0.,px.y));
+    vec4 b = texture(Radiance,uv-vec2(0.,px.y));
+    float dx = abs(edgeSignal(l)-edgeSignal(r));
+    float dy = abs(edgeSignal(t)-edgeSignal(b));
+    float blend = .47*smoothstep(.055,.27,min(dx,dy));
+    return mix(centre,(t+b+l+r)*.25,blend);
+}
+
 void main() {
     if (Pass == 0) { fragColor = texelFetch(Radiance,ivec2(gl_FragCoord.xy),0); return; }
     vec2 px = 1./vec2(textureSize(Radiance,0));
@@ -82,6 +99,7 @@ void main() {
         return;
     }
     vec4 base = texelFetch(Radiance,ivec2(gl_FragCoord.xy),0);
+    if (Pass == 3) base = smoothDiagonal(base,px);
     vec2 r = px*2.4;
     // Odd sizes use independent tap coordinates because the scale is no longer exactly 2:1.
     bool exactHalf = all(equal(textureSize(Radiance,0),textureSize(Blur,0)*2));

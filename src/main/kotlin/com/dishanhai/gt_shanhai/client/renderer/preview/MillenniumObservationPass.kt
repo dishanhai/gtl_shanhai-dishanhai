@@ -7,10 +7,13 @@ import com.dishanhai.gt_shanhai.client.renderer.RenderTargetBindings
 import com.dishanhai.gt_shanhai.client.time.ShanhaiClientClock
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControllerMachine
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry as Geometry
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumOrbit
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumRing
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWork
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld.Installation
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.systems.RenderSystem
@@ -56,6 +59,18 @@ internal object MillenniumOptics {
     private const val BOUND_SQUARED = MillenniumRing.RADIUS * MillenniumRing.RADIUS +
         MillenniumRing.HALF_HEIGHT * MillenniumRing.HALF_HEIGHT
     private val tangent = sqrt(BOUND_SQUARED / (DISTANCE * DISTANCE - BOUND_SQUARED))
+    private val orbitSquared = MillenniumOrbit.REACH.toFloat() * MillenniumOrbit.REACH
+    private val orbitScale = tangent / sqrt(orbitSquared / (DISTANCE * DISTANCE - orbitSquared))
+
+    fun built(layer: Int, grade: Int): Boolean =
+        layer in 0 until minOf(grade, Geometry.LAYERS.size) || layer in Geometry.LAYERS.size..Geometry.LAYERS.size + 1
+
+    // The menu and the world subscription arrive independently. An order's target is
+    // provisional and cannot stand in for the grade that the server has committed.
+    fun matching(site: Installation?, liveGrade: Int) =
+        site?.takeIf { liveGrade == 0 || it.work().grade() == liveGrade }
+
+    fun frameScale(target: Int) = if (target >= 6) orbitScale else 1f
     private val radii = Geometry.LAYERS.map { layer ->
         layer.panels.minOf { it.center().length() - it.thickness }..layer.panels.maxOf { p -> p.corners.maxOf { it.length() } }
     } + listOf(
@@ -65,9 +80,10 @@ internal object MillenniumOptics {
         (Geometry.CORE_RADIUS * Math.cos(Math.PI / 48).toFloat())..Geometry.CORE_RADIUS,
     )
 
-    // Only the terminal's decorative pose clock pauses; the world and machine are never adjusted.
-    fun pose(visibleTick: Double, lastTick: Double, currentTick: Double, continuous: Boolean) = when {
-        !lastTick.isFinite() -> currentTick
+    // The design plate can resume a decorative clock. A live rotor must always rejoin the world.
+    fun pose(visibleTick: Double, lastTick: Double, currentTick: Double, continuous: Boolean,
+             live: Boolean = false) = when {
+        live || !lastTick.isFinite() -> currentTick
         !continuous -> visibleTick
         currentTick < lastTick -> currentTick
         else -> visibleTick + (currentTick - lastTick)
@@ -82,12 +98,12 @@ internal object MillenniumOptics {
         out.setPerspective(2f * atan(1.005f * tangent / (minOf(aspect, 1f) * zoom)), aspect, 100f, 600f)
 
     // The destination is the actual framebuffer, not the logical GUI or the world render scale.
-    // Maximum sharp tier is native through 1080p (2 Mi pixels); oversized windows stay bounded.
+    // Native through 2560x1600. Limit oversize HDR scenes to 4 Mi pixels and 3072 per axis.
     fun maxEdge(w: Int, h: Int, quality: Int = 2): Int {
         if (quality == 0) return 768
         val landscape = maxOf(w, h).toDouble() / minOf(w, h).coerceAtLeast(1)
         return if (quality == 1) minOf(1440, sqrt(1_048_576.0 * landscape).toInt())
-            else minOf(2160, sqrt(2_097_152.0 * landscape).toInt())
+            else minOf(3072, sqrt(4_194_304.0 * landscape).toInt())
     }
 
     fun rasterScale(physicalW: Int, physicalH: Int, quality: Int): Double =
@@ -198,8 +214,10 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
     private val mask = BufferUtils.createByteBuffer(4)
     private val clearColor = FloatArray(4)
     private val depthRange = DoubleArray(2)
-    private val shaderTextures = IntArray(3)
-    private val units = IntArray(3)
+    // Atlas, celestial image, panel map, facet data, local block volume.
+    private val shaderTextures = IntArray(5)
+    private val units = IntArray(shaderTextures.size)
+    private val samplers = IntArray(shaderTextures.size)
     private val noFog = FloatArray(4)
     private var guiWidth = 0
     private var guiHeight = 0
@@ -227,10 +245,14 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
     private var frameReadTone = 0f
     private var frameTheme = -1
     private var frameReduced = false
+    private var frameContrast = false
     private var frameWorking = false
     private var frameDetail = false
     private var frameModelVisible = false
     private var frameGrade = 0
+    private var frameWorkTarget = 0
+    private var framePreview = false
+    private var design: Installation? = null
     var failed = false
         private set
 
@@ -284,9 +306,10 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
 
     private fun blit() {
         GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, frameBufferId)
-        // Use the exact same texel in the presentation, optical overlay and depth picker.
+        // Reconstruct colour at the physical pixel centre. Picking still uses the nearest
+        // unfiltered depth texel there, never an interpolated point between two shells.
         glBlitFramebuffer(0, 0, width, height, viewport[0], viewport[1], viewport[0] + viewport[2],
-            viewport[1] + viewport[3], GL_COLOR_BUFFER_BIT, GL_NEAREST)
+            viewport[1] + viewport[3], GL_COLOR_BUFFER_BIT, GL_LINEAR)
     }
 
     // Called after the shell flushes, before any controls or content scissors. Sky alone is not a model.
@@ -294,20 +317,37 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                 working: Boolean, reduced: Boolean, quality: Int, opticalTarget: Int = 0,
                 allowModel: Boolean = true, wave: Float = 1f, glint: Float = 0f,
                 route: MillenniumOpsPage = MillenniumOpsPage.OVERVIEW,
-                pickArea: WorkbenchArea? = null, readTone: Float = 0f, sky: Int = -1): Boolean {
+                pickArea: WorkbenchArea? = null, readTone: Float = 0f, sky: Int = -1,
+                previewGrade: Int = 0, isolate: Int = 0, liveGrade: Int = 0): Boolean {
         if (failed) return false
         val client = Minecraft.getInstance()
         if (machine.isInValid || client.level == null || machine.level !== client.level) {
             close()
             return false
         }
-        val site = if (allowModel) synchronizedSite() else null
+        // A stage sample is a private render descriptor. Never insert it into the world's
+        // installation list or let it replace a stationary construction flight.
+        val preview = previewGrade in 1..6
+        val site = when {
+            !allowModel -> null
+            !preview -> MillenniumOptics.matching(synchronizedSite(), liveGrade)
+            else -> {
+                val front = machine.frontFacing.takeIf { it.axis.isHorizontal } ?: Direction.EAST
+                design?.takeIf { it.work().grade() == previewGrade && it.front() == front }
+                    ?: Installation(machine.pos, front, 0, MillenniumWork.idle(previewGrade, "off")).also { design = it }
+            }
+        }
         val grade = site?.work()?.grade() ?: 0
+        val workTarget = site?.work()?.target() ?: 0
         val tone = if (site != null && !route.hasModel) readTone else 0f
-        val target = if (site == null || route != MillenniumOpsPage.OBSERVATION) 0 else opticalTarget
-        val pulse = if (target > 0 && !reduced) wave else 1f
+        val target = if (site != null && route == MillenniumOpsPage.OVERVIEW &&
+            (isolate in 1..site.work().shellCount() || isolate == 6)) 10 + isolate
+        else if (site != null && route == MillenniumOpsPage.OBSERVATION &&
+            MillenniumOptics.built(kotlin.math.abs(opticalTarget) - 1, grade)) opticalTarget else 0
+        val pulse = if (target in 1..6 && !reduced) wave else 1f
         val light = if (site != null && !reduced && tone == 0f) glint else 0f
         val detail = quality >= 2
+        val contrast = UiPreferences.configured().highContrast()
         try {
             glGetIntegerv(GL_VIEWPORT, viewport)
             val gw = client.window.guiScaledWidth
@@ -334,8 +374,9 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                 val linked = if (site != null && tone == 0f) routeLight.sample(route, now, reduced)
                     else { routeLight.pause(); false }
                 if (linked || resized || frameTheme != theme || frameReadTone != tone ||
-                    frameReduced != reduced || frameWorking != working ||
-                    frameDetail != detail || frameGrade != grade || frameModelVisible != (site != null) || frameTarget != target ||
+                    frameReduced != reduced || frameContrast != contrast || frameWorking != working ||
+                    frameDetail != detail || frameGrade != grade || frameWorkTarget != workTarget ||
+                    frameModelVisible != (site != null) || frameTarget != target || framePreview != preview ||
                     site != null && (yaw != frameYaw || pitch != framePitch || zoom != frameZoom ||
                         frameWave != pulse || frameGlint != light) ||
                     !reduced && (site != null || theme != 2) && now >= nextFrame) {
@@ -349,10 +390,12 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                     val advancing = !reduced && !frameReduced && frameAt != 0L && !ShanhaiClientClock.frozen()
                     if (advancing) skyTicks += (now - frameAt).coerceIn(0L, 100_000_000L) / 50_000_000.0
                     val tick = client.level!!.gameTime.toDouble() + partial
-                    if (!frameModelVisible || site == null || poseTick < site.startTick()) sampleTick = Double.NaN
-                    poseTick = MillenniumOptics.pose(poseTick, sampleTick, tick, advancing)
+                    if (!frameModelVisible || site == null || framePreview != preview || poseTick < site.startTick())
+                        sampleTick = Double.NaN
+                    poseTick = MillenniumOptics.pose(poseTick, sampleTick, tick, advancing, live = !preview && !reduced)
                     sampleTick = tick
                     frameWave = pulse
+                    framePreview = preview
                     frameGlint = light
                     bindings.useUnitZero()
                     scene(bindings, site, w, h, yaw, pitch, zoom, working, target, reduced, detail, tone, theme)
@@ -364,11 +407,13 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                     frameZoom = zoom
                     frameTheme = theme
                     frameReduced = reduced
+                    frameContrast = contrast
                     frameWorking = working
                     frameDetail = detail
                     frameTarget = target
                     frameModelVisible = site != null
                     frameGrade = grade
+                    frameWorkTarget = workTarget
                 }
                 blit()
             }
@@ -393,7 +438,8 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
         val spin = MillenniumOptics.view(yaw, pitch, site.heading())
         val offset = MillenniumOptics.eye(spin)
         val eye = site.center().add(offset.x.toDouble(), offset.y.toDouble(), offset.z.toDouble())
-        MillenniumOptics.fullFrame(projection, model, width, height, zoom)
+        val fit = if (target > 10) 1f else MillenniumOptics.frameScale(site.work().target())
+        MillenniumOptics.fullFrame(projection, model, width, height, zoom * fit)
         // Reconstruct the actual world-aligned hit under the cursor, not its screen projection.
         inverse.set(projection).translate(0f, 0f, -MillenniumOptics.DISTANCE).mul(spin).invert()
         val frustum = Frustum(spin, projection)
@@ -408,7 +454,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
         // Behind a reading page, decorative routes do not light up or masquerade as telemetry.
         MillenniumRenderer.drawObservation(view, site, this, frameTick, reduced, detail,
             working, target, contact, frameWave, frameGlint,
-            if (passive) null else routeLight.weights, if (passive) null else routeLight.phases)
+            if (passive) null else routeLight.weights, if (passive) null else routeLight.phases, framePreview)
     }
 
     private fun scene(bindings: RenderTargetBindings, site: Installation?, w: Int, h: Int,
@@ -420,7 +466,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
         val program = glGetInteger(GL_CURRENT_PROGRAM)
         val vao = glGetInteger(GL_VERTEX_ARRAY_BINDING)
         val array = glGetInteger(GL_ARRAY_BUFFER_BINDING)
-        val sampler = if (StarLifterPreviewSamples.hasSamplerObjects()) glGetIntegeri(GL_SAMPLER_BINDING, 0) else -1
+        val samplerObjects = StarLifterPreviewSamples.hasSamplerObjects()
         val depth = glIsEnabled(GL_DEPTH_TEST)
         val write = glGetBoolean(GL_DEPTH_WRITEMASK)
         val func = glGetInteger(GL_DEPTH_FUNC)
@@ -438,16 +484,18 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
         glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor)
         glGetBooleanv(GL_COLOR_WRITEMASK, mask)
         glGetDoublev(GL_DEPTH_RANGE, depthRange)
-        for (i in 2 downTo 0) {
+        for (i in units.lastIndex downTo 0) {
             shaderTextures[i] = RenderSystem.getShaderTexture(i)
             RenderSystem.activeTexture(GL_TEXTURE0 + i)
             units[i] = glGetInteger(GL_TEXTURE_BINDING_2D)
+            if (samplerObjects) samplers[i] = glGetIntegeri(GL_SAMPLER_BINDING, i)
         }
         val atlas = Minecraft.getInstance().textureManager.getTexture(InventoryMenu.BLOCK_ATLAS)
         atlas.bind()
         val minFilter = glGetTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER)
         val magFilter = glGetTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER)
         try {
+            if (samplerObjects) for (i in samplers.indices) if (samplers[i] != 0) glBindSampler(i, 0)
             RenderSystem.disableScissor()
             RenderSystem.enableDepthTest()
             RenderSystem.depthFunc(GL_LEQUAL)
@@ -459,6 +507,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
             RenderSystem.disableBlend()
             RenderSystem.blendEquation(GL_FUNC_ADD)
             RenderSystem.enableCull()
+            if (!detail && frameDetail) MillenniumBloom.TERMINAL.close()
             if (!allocated || width != w || height != h) {
                 if (allocated) {
                     bindings.retiring(this)
@@ -473,6 +522,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                 }
                 allocated = true
                 resize(w, h, Minecraft.ON_OSX)
+                setFilterMode(GL_LINEAR)
                 setClearColor(.022f, .038f, .075f, 1f)
             }
             clear(Minecraft.ON_OSX)
@@ -503,7 +553,6 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
             if (clip) RenderSystem.enableScissor(scissor[0], scissor[1], scissor[2], scissor[3]) else RenderSystem.disableScissor()
             RenderSystem.setShader { shader }
             RenderSystem.setShaderColor(tint[0], tint[1], tint[2], tint[3])
-            if (sampler >= 0) glBindSampler(0, sampler)
             RenderSystem.activeTexture(GL_TEXTURE0)
             // entitySolid configures the shared block atlas; preserve both its bookkeeping and custom filtering.
             atlas.bind()
@@ -513,10 +562,11 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter)
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magFilter)
             }
-            for (i in 2 downTo 0) {
+            for (i in units.lastIndex downTo 0) {
                 RenderSystem.setShaderTexture(i, shaderTextures[i])
                 RenderSystem.activeTexture(GL_TEXTURE0 + i)
                 RenderSystem.bindTexture(units[i])
+                if (samplerObjects) glBindSampler(i, samplers[i])
             }
             BufferUploader.reset()
             GlStateManager._glBindVertexArray(vao)
@@ -530,6 +580,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
         val site = synchronizedSite() ?: return MillenniumOptics.UNAVAILABLE
         // The installation list may have changed, retiring the previously shown depth.
         val area = framePickArea ?: return MillenniumOptics.UNAVAILABLE
+        if (frameGrade != site.work().grade() || frameWorkTarget != site.work().target()) return MillenniumOptics.UNAVAILABLE
         if (!area.contains(mx, my) || frameBufferId < 0 || glGetInteger(GL_PIXEL_PACK_BUFFER_BINDING) != 0 ||
             glGetInteger(GL_PACK_SKIP_PIXELS) != 0 || glGetInteger(GL_PACK_SKIP_ROWS) != 0 ||
             glGetBoolean(GL_PACK_SWAP_BYTES)) return MillenniumOptics.UNAVAILABLE
@@ -553,6 +604,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
         }
         if (depth[0] !in 0f..1f) return MillenniumOptics.UNAVAILABLE
         val hit = MillenniumOptics.part(inverse, x, y, width, height, depth[0], contact)
+        if (!MillenniumOptics.built(hit, frameGrade)) return -1
         if (hit >= 0) {
             MillenniumOptics.rotor(hit, site.heading(), frameTick).transformInverse(contact, anchor).normalize()
             frameWave = -1f // a second click on the same shell still has a new physical origin
@@ -574,13 +626,17 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
         nextFrame = 0L
         frameModelVisible = false
         frameGrade = 0
+        frameWorkTarget = 0
         if (!allocated) return
         allocated = false
         MillenniumGlass.forget(this)
         RenderTargetBindings().use { bindings ->
             bindings.useUnitZero()
             bindings.retiring(this)
-            try { destroyBuffers() } finally { bindings.forgetDeleted() }
+            try {
+                MillenniumBloom.TERMINAL.close()
+                destroyBuffers()
+            } finally { bindings.forgetDeleted() }
         }
     }
 }

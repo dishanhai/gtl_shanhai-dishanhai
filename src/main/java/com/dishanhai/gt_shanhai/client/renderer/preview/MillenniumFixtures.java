@@ -1,12 +1,21 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry;
+import com.google.gson.Gson;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
+
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
 
 /** Static, local-space decoration geometry. No hulls or block entities are registered for these models. */
 final class MillenniumFixtures {
     // Encloses a fully deployed wing at r=150, including the outer corners and vertical offset.
     static final int EXTENT = 188;
+    // The terminal cabin stays fixed even when the southern polar platform (17) is being assembled.
+    private static final int CABIN = 18;
 
     // Red 0..4 are reserved by MillenniumRing.Part. The green channel selects the surface finish.
     // Blue identifies an instance within its group. See millennium_ring.vsh and millennium_ring.fsh.
@@ -22,10 +31,33 @@ final class MillenniumFixtures {
     private MillenniumFixtures() {}
 
     static void emit(MillenniumMesh.Sink out, boolean detail) {
-        MillenniumRelays.emit(out, detail);
+        emitStation(out, detail);
         MillenniumFleet.emit(out, detail);
+    }
+
+    static void emitStation(MillenniumMesh.Sink out, boolean detail) {
+        MillenniumRelays.emit(out, detail);
         MillenniumConduit.emit(out, detail);
         MillenniumGirders.emit(new Model(out, Kind.GIRDER, 0), detail);
+    }
+
+    /** 终端没有区块渲染器，复用加载页的控制舱裁片。世界中的同一位置仍由真实方块负责。 */
+    static void emitCabin(MillenniumMesh.Sink out) {
+        var model = new Model((x, y, z, u, v, layer, paint, index, edge, color) ->
+                out.put(x, y, z, u, v, CABIN, paint, index, edge, color), Kind.GIRDER, 0);
+        String resource = "/assets/gt_shanhai/shaders/loading/millennium_stars/dock.json";
+        try (var reader = new InputStreamReader(Objects.requireNonNull(
+                MillenniumFixtures.class.getResourceAsStream(resource)), StandardCharsets.UTF_8)) {
+            var grid = new Gson().fromJson(reader, String[][].class);
+            for (int d = 0; d < grid.length; d++) for (int y = 0; y < 13; y++) for (int z = 0; z < 13; z++) {
+                char symbol = grid[d][y].charAt(z);
+                if (symbol == '.') continue;
+                var paint = symbol == '~' ? Paint.CORE : symbol == 'J' ? Paint.SILVER : Paint.GLASS;
+                model.box(paint, MillenniumGeometry.CONTROLLER_OFFSET - d, y - 6, z - 6, .995, .995, .995);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot load Millennium dock", e);
+        }
     }
 
     static boolean detailed(double x, double y, double z) {

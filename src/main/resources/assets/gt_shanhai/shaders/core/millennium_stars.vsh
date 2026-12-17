@@ -9,10 +9,15 @@ uniform mat4 Outer, Middle, Inner, Veil, Cage, Swarm, SwarmA, SwarmB;
 uniform mat4 ShelterOrbit;
 uniform vec4 WorldSun;
 uniform vec2 Observation;
+uniform float WorkbenchPart;
 uniform float StarRadius;
-uniform int BuiltShells, RingAssembly;
 uniform float BarrierRadius;
 uniform vec4 RainCycle;
+// Zero selects the standalone loading renderer. Live views always carry a committed grade.
+uniform vec4 Construction;
+uniform float Fabrication;
+uniform float Forming;
+out float frontier;
 
 out vec2 uv;
 out vec3 local;
@@ -35,12 +40,15 @@ vec3 azimuth(vec3 axis) {
 vec3 filament(float t, vec3 n, vec3 u, vec3 w, float phase, float reach) {
     float bow = sin(PI*t);
     if (material == 9) {
-        // Both feet stay buried. The apex rises, leans with the rotation and rains back.
-        float surge = .5+.5*cos(phase+Phase*12.);
-        float lift = (3.45 + 4.25*surge) * bow * (1.+.11*sin(phase+t*6.28+Phase*9.));
-        float span = (3.8 + 1.35*cos(phase*2.)) * cos(PI*t);
-        float curl = (1.36*sin(5.*t+phase+Phase*7.) + .18*sin(t*13.-Phase*17.)) * bow;
-        return n * (StarRadius-1.55+lift) + u * (span + bow*(1.3*sin(phase+Phase*8.)-.55)) + w*curl;
+        // Start on MillenniumFlares' 14 paths. This collapsing strand is optical only.
+        // The hot server-matched strand is still drawn separately through tick 59.
+        float id = floor((Position.y+1.)*7.);
+        bool major = id < 12. && mod(id,2.) < .5;
+        float lift = (major ? 10.1 : 4.2) + 1.25*cos(phase+Phase*12.);
+        float span = (major ? 5.6 : 3.2) + .55*cos(phase*2.);
+        float side = span*cos(PI*t) + bow*sin(phase+8.*Phase);
+        float curl = bow*(1.4*cos(PI*t)+.62*sin(phase+3.*PI*t+Phase*7.));
+        return n*(StarRadius-1.85+bow*lift*mix(1.,.53,frontier)) + u*side + w*curl;
     }
     if (material == 16) {
         float braid = phase + 4.*t - Phase*12.;
@@ -152,20 +160,64 @@ vec3 shelter() {
 
 void main() {
     layer = int(Color.r * 255.0 + 0.5);
-    // Cache one mesh for all installations. Only the installed hulls write depth or colour.
-    if (layer >= BuiltShells && layer < 4) {
-        gl_Position = vec4(2.,2.,2.,1.);
-        return;
-    }
     material = int(Color.g * 255.0 + 0.5);
-    // Before IV, the authoritative hazard strips replace the decorative star arches.
-    if (layer == 7 && (((material == 9 || material == 10) && BuiltShells < 4) || (material == 12 && RingAssembly == 0))) {
-        gl_Position = vec4(2.,2.,2.,1.);
-        return;
+    // A dedicated uniform is also the capability check for old packs that only implement highlighting.
+    if (WorkbenchPart > 0.) {
+        bool shown = WorkbenchPart == 6. ? material == 5 || material == 6
+            : layer == int(WorkbenchPart) - 1 && material != 11;
+        if (!shown) {
+            gl_Position = vec4(2.,2.,2.,1.);
+            return;
+        }
     }
     seed = Color.b;
     edge = Color.a;
     uv = UV0;
+    vec3 assembled = Position;
+    frontier = -1.;
+    if (Construction.x > 0.) {
+        bool absent = layer < 4 && float(layer) >= Construction.y;
+        bool unlocked = layer == 8 || layer >= 10 || material == 10 || material == 16;
+        if (material == 9) {
+            float delay = .12+.28*(1.-abs(Position.y));
+            frontier = Construction.x >= 4. ? 1. : Construction.y == 4. ? smoothstep(delay,delay+.58,Forming) : 0.;
+            absent = frontier <= 0.;
+        }
+        if (material == 28) {
+            float grade = seed*255. < 2.5 ? 5. : 6.;
+            frontier = Construction.x >= grade ? 1. : Construction.y == grade
+                    ? smoothstep(.0,.19,Construction.z-.80*abs(UV0.x*2.-1.)) : 0.;
+            if (Construction.y < grade) absent = true;
+        }
+        bool rail = layer == 9 || material == 12;
+        bool lensPending = material == 11 && float(layer) >= Construction.x;
+        if (absent || (unlocked && Construction.x < 4.) || (rail && Construction.x < 5.) || lensPending) {
+            gl_Position = vec4(2.,2.,2.,1.);
+            return;
+        }
+        if (layer < 4 && material != 11) {
+            vec2 key = floor(.25*UV0+.5);
+            uv -= key*4.;
+            if (float(layer) >= Construction.x) {
+                float a = key.x*PI/256.;
+                float theta = key.y*PI/512.;
+                float order = min(1.,theta/(.5*PI)*.96+.035*seed);
+                float q = (Construction.z-.68*order)/.32;
+                if (q <= 0. || (Fabrication < 0. && q < .73)) {
+                    gl_Position = vec4(2.,2.,2.,1.);
+                    return;
+                }
+                frontier = min(q,1.);
+                // A rigid plate approaches from outside. Brake to the latch, then take up
+                // the last 0.38 blocks of clearance. The rear lining uses the same seed.
+                float brake = max(0.,1.-q/.56);
+                float seat = 1.-smoothstep(.56,.73,q);
+                vec3 radial = vec3(cos(a)*sin(theta),-cos(theta),sin(a)*sin(theta));
+                vec3 drift = vec3(-sin(a),0.,cos(a)) * (seed < .5 ? -1. : 1.);
+                assembled += radial*(8.8*brake*brake+.38*seat) + drift*(2.8*brake*brake*brake);
+            }
+        }
+    }
     if (layer == 10 || layer == 11) {
         if (BarrierRadius <= 0. || (material == 22 && RainCycle.w <= .001)) {
             gl_Position = vec4(2.,2.,2.,1.);
@@ -205,7 +257,7 @@ void main() {
         gl_Position = ProjMat * vec4(view,1.);
         return;
     }
-    vec4 p = vec4(Position, 1.0);
+    vec4 p = vec4(assembled, 1.0);
     if (layer == 0) p = Outer * p;
     else if (layer == 1) p = Middle * p;
     else if (layer == 2) p = Inner * p;
@@ -231,6 +283,19 @@ void main() {
     if (material == 9 || material == 10 || material == 16) eye.xyz = ribbon();
     if (material == 11) eye.xyz = lens(p.xyz);
     if (material == 12) eye.xyz = guide();
+    if (material == 28) {
+        // Eye-facing light ribbons keep their width from both sides of the equator.
+        float slope = seed*255. < 2.5 ? 1.30 : seed*255. < 3.5 ? .93 : 1.13;
+        float tilt = seed*255. < 2.5 ? .04 : seed*255. < 3.5 ? .70 : -.73;
+        vec3 right = vec3(cos(tilt),sin(slope)*sin(tilt),-cos(slope)*sin(tilt));
+        vec3 up = vec3(0.,cos(slope),sin(slope));
+        float a = 2.*PI*fract(UV0.x);
+        vec3 center = Position.x*(cos(a)*right + sin(a)*up) + vec3(0.,Position.y,0.);
+        eye = ModelViewMat*vec4(center*(Construction.w == 1. ? .89 : 1.),1.);
+        vec3 tangent = cos(a)*up - sin(a)*right;
+        vec3 side = cross(mat3(ModelViewMat)*tangent,eye.xyz);
+        eye.xyz += side*inversesqrt(max(1.e-8,dot(side,side)))*UV0.y*.44;
+    }
     view = eye.xyz;
     gl_Position = ProjMat * eye;
 }

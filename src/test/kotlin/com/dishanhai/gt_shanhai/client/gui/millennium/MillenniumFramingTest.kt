@@ -253,6 +253,12 @@ class MillenniumFramingTest {
         fun world(formed: Boolean = true, enabled: Boolean = true, unloaded: Boolean = false) =
             Snapshot(20, formed, enabled, "idle", 0, false, null, emptyList(), 0, 0, 0,
                 null, null, unloaded, emptyList(), false, true)
+        assertEquals(world().research().work().grade(), world().liveModelGrade(false))
+        assertEquals(0, null.liveModelGrade(false))
+        assertEquals(0, world().liveModelGrade(true))
+        assertEquals(0, world(formed = false).liveModelGrade(false))
+        assertEquals(0, world(enabled = false).liveModelGrade(false))
+        assertEquals(0, world(unloaded = true).liveModelGrade(false))
         for (page in MillenniumOpsPage.entries) {
             assertEquals(0f, page.readTone(world(), false, 0))
             assertEquals(0f, page.readTone(null, false, 2))

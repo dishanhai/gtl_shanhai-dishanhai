@@ -6,10 +6,16 @@ in vec4 Color;
 uniform mat4 ModelViewMat, ProjMat;
 // One 90-second cycle. y=0 also protects the loading cabin, whose tile IDs overlap the model IDs.
 uniform vec2 FixtureMotion;
+uniform vec4 Construction; // built grade, target, revealed fraction, tuning
+uniform vec4 Fleet; // deployment, field strength, working radius, latitude height or second radius
+uniform vec4 Polar; // wrapped clock, signed mount height, scale, assembly field (-1 for reduced motion)
+uniform mat4 WorkA, WorkB;
 
 out vec2 uv;
 out vec3 eye;
 out float edge;
+out float frontier;
+out float orbitPhase;
 flat out int part;
 flat out int face;
 
@@ -54,33 +60,135 @@ vec3 fixture(vec3 p, int kind, int paint, float id, out float signal) {
             p.xy = pin + turn(p.xy - pin, side * radians(angle));
         }
         p.x += 150.;
-    } else if (kind == 9 || kind == 11 || kind == 12) {
+    } else {
         // Conduit, lamps and girders are already in the controller frame.
         if (kind == 11 && moving) signal = smoothstep(.28, 1., cos(30.*t - id*.52359878));
         return p;
-    } else {
-        // A service arc per drone. The smoothed turnaround gives it time to scan the rail.
-        float side = id < 6. ? 1. : -1.;
-        float lane = mod(id, 6.);
-        float cycle = 4.*t + .83*id;
-        float swing = sin(cycle);
-        float stop = smoothstep(.71,.94,abs(swing));
-        float center = 45. + 45.*lane + (lane >= 3. ? 45. : 0.);
-        az = radians(center + 22.5*(2.*smoothstep(-.87,.87,swing)-1.));
-        float altitude = 9.5 + .46*sin(12.*t + id) - .65*stop;
-        signal = moving ? stop : 0.;
-        if (paint == 13) {
-            // Collapse the thin inspection ray into its emitter in flight and in reduced motion.
-            vec3 lens = vec3(0., -1.04, -.36);
-            float reach = clamp((lens.y-p.y)/7.36, 0., 1.);
-            p.x += side*reach*2.65;
-            p.z += reach*1.55*sin(27.*t + id);
-            p.y += reach*(9.54-altitude);
-            p = mix(lens, p, signal);
-        }
-        p.xy = vec2(138., 0.) + side*(p.xy + vec2(0.,altitude));
     }
     p.xz = turn(p.xz, -az);
+    return p;
+}
+
+const float PI = 3.14159265;
+vec3 polar(float radius, float angle, float height) {
+    return vec3(radius*cos(angle), height, radius*sin(angle));
+}
+
+// All placements are in the controller frame. WorkA/B are exactly the rotations of the growing mesh.
+void worksite(float id, float lane, float side, out vec3 target, out vec3 site) {
+    float advance = clamp((Construction.z-.18)/.68,0.,1.);
+    if (Construction.y <= 4.) {
+        float a = id*PI/6. + side*.17*sin(5.*advance);
+        float theta = clamp(advance*PI*.5,.025,1.57);
+        vec3 radial = polar(1.,a,0.);
+        vec3 n = radial*sin(theta) - vec3(0.,cos(theta),0.);
+        target = mat3(WorkA)*(n*(Fleet.z+1.2));
+        site = mat3(WorkA)*(n*(Fleet.z+16.+mod(id,2.)*5.) + radial*12.);
+        return;
+    }
+    float angle = side*clamp(PI*advance, .06, PI-.04);
+    float shift = floor(lane*.5);
+    float top = mod(lane,2.) == 0. ? 1. : -1.;
+    if (Construction.y == 5.) {
+        float r = shift == 0. ? Fleet.z : 132.+shift*5.;
+        float h = top * (shift == 0. ? Fleet.w : 3.);
+        target = polar(r,angle,h);
+        site = polar(r+14.,angle+side*.083*(shift-1.),h+top*(17.+2.*shift));
+    } else {
+        // Six machines per inclined belt, distributed over both advancing ends.
+        mat3 orbit = top > 0. ? mat3(WorkA) : mat3(WorkB);
+        float r = top > 0. ? Fleet.z : Fleet.w;
+        float a = angle + side*.034*(shift-1.);
+        target = orbit*polar(r+5.*(shift-1.),a,2.);
+        site = orbit*polar(r+13.*(shift-1.),a+side*.05,shift == 1. ? -17. : 17.);
+    }
+}
+
+// Four falling streams curl into a closed three-strand knot without a beam to the hull.
+vec3 filament(float t, float lane, float phase) {
+    if (lane < 4.) {
+        float q = 1.-t;
+        float a = lane*PI*.5 + phase*.5 + 3.7*t + .36*sin(phase+5.*t);
+        return vec3(cos(a),sin(a),0.) * (1.3+8.3*q*q) + vec3(0.,0.,1.2+q*8.+1.5*sin(a)*q);
+    }
+    float a = 2.*PI*t + phase*.5;
+    float braid = 3.*a + (lane-4.)*2.*PI/3. + phase;
+    vec2 xy = vec2(cos(a),sin(a))*(4.2+1.22*cos(braid));
+    return vec3(xy,3.9+1.41*sin(braid)+.31*xy.x);
+}
+
+vec3 assembly(vec3 target, mat3 axes, float phase) {
+    float lane = float(face);
+    if (part == 16) {
+        float t = fract(phase/(2.*PI) + lane*.375);
+        vec3 p = filament(t,mod(lane,4.),phase);
+        vec2 panel = turn(Position.xy,phase+lane)*(1.15-.48*t);
+        return target + axes*(p + vec3(panel,.45*panel.y));
+    }
+    float t = Position.x;
+    vec3 point = target + axes*filament(t,lane,phase);
+    vec3 tangent = axes*(filament(t+.01,lane,phase)-filament(t-.01,lane,phase));
+    vec3 toEye = -transpose(mat3(ModelViewMat))*ModelViewMat[3].xyz - point;
+    vec3 across = cross(tangent,toEye);
+    across *= inversesqrt(max(1.e-8,dot(across,across)));
+    return point + across*Position.y*Fleet.y*(lane < 4. ? .094 : .16);
+}
+
+vec3 fleet(float id) {
+    float side = id < 6. ? 1. : -1.;
+    float lane = mod(id,6.);
+    float t = FixtureMotion.x;
+    float az = -radians(45.+45.*lane+(lane >= 3. ? 45. : 0.))+.34*sin(5.*t+.83*id);
+    vec3 home = polar(138.,az,side*((Construction.x >= 5. ? 12. : 21.)+3.*sin(10.*t+id)));
+    vec3 axis = normalize(polar(1.,az,side*.42));
+    vec3 body = home;
+    vec3 target = home;
+    if (Fleet.x > 0.) {
+        vec3 site;
+        worksite(id,lane,side,target,site);
+        body = mix(home,site,Fleet.x);
+        axis = normalize(mix(axis, normalize(site-target),Fleet.x)+vec3(.001,0.,0.));
+    }
+    vec3 right = normalize(cross(abs(axis.y) > .99 ? vec3(1,0,0) : vec3(0,1,0),axis));
+    mat3 axes = mat3(right,cross(axis,right),axis);
+    edge = .55+.45*Fleet.x;
+    if (part == 10) return body + axes*Position*(1.56+.32*Fleet.x);
+    return assembly(target,axes,36.*t+id*1.37);
+}
+
+// One rigid transform per bearing, mirror, jaw or winding. UV.x is shared by all vertices
+// in an assembly so that travel never scales a part or tears its cap away from the wall.
+vec3 polarDevice(float joint) {
+    vec3 p = Position;
+    float t = Polar.x;
+    if (joint == 1.) p.xz = turn(p.xz,6.*t);
+    if (joint == 2.) {
+        p.y -= 6.2;
+        p.xy = turn(p.xy,.19*sin(16.*t));
+        p.yz = turn(p.yz,.15*cos(16.*t));
+        p.y += 6.2;
+    }
+    float pressure = .5+.5*cos(2.*PI*.67-36.*t);
+    if (joint == 3.) p.x -= sign(p.x)*1.68*pressure;
+    if (joint == 4.) {
+        vec2 pin = vec2(5.,22.);
+        p.yz = pin + turn(p.yz-pin,17.*t)*(1.-.34*pressure);
+    }
+    if (joint == 5.) {
+        vec2 pin = vec2(6.4,-2.);
+        p.yz = pin + turn(p.yz-pin,6.*t);
+    }
+    if (Construction.x < 6. && Polar.w >= 0.) {
+        // The tallest amplifier stays inside the inner belt even while docking.
+        float brake = max(0.,1.-frontier/.56);
+        float lock = 1.-smoothstep(.56,.73,frontier);
+        float lift = mix(5.4,1.1,smoothstep(.56,.68,uv.x));
+        p.y += lift*brake*brake + .22*lock;
+        p.z -= 7.*brake*brake*brake + .16*lock;
+    }
+    p *= Polar.z;
+    if (Polar.y < 0.) p.xy = -p.xy;
+    p.y += Polar.y;
     return p;
 }
 
@@ -89,9 +197,69 @@ void main() {
     face = int(Color.g * 255. + .5);
     uv = UV0;
     edge = Color.a;
+    frontier = -1.;
+    orbitPhase = 0.;
     vec3 model = Position;
-    if (part >= 5 && FixtureMotion.y != 0.) {
-        model = fixture(model, part, face, floor(Color.b * 255. + .5), edge);
+    float id = floor(Color.b * 255. + .5);
+    if (part == 19 && Construction.y == 5.) {
+        // The two station arms land first. Withdraw whole cradle sectors from the free rim
+        // to the aft yoke. A suspended construction keeps the exact same sectors.
+        frontier = (Construction.z - .33 - .51 * id / 255.) / .12;
+        if (frontier >= 1.) {
+            gl_Position = vec4(2.,2.,2.,1.);
+            return;
+        }
+    } else if (part == 17) {
+        frontier = clamp((Construction.z-.68*uv.x)/.32,0.,1.);
+        if (Construction.x < 6. && (frontier <= 0. || ((Polar.w < 0. || id == 4.) && frontier < .73))) {
+            gl_Position = vec4(2.,2.,2.,1.);
+            return;
+        }
+        model = polarDevice(id);
+    } else if (Construction.x > 0. && (part == 10 || part == 15 || part == 16)) {
+        model = fleet(id);
+    } else if (part >= 5 && part <= 12 && FixtureMotion.y != 0.) {
+        model = fixture(model, part, face, id, edge);
+    }
+    if (Construction.x > 0. && part != 10 && part < 15) {
+        float angle = atan(model.z,model.x);
+        if (part >= 13) orbitPhase = angle;
+        if (Construction.x < (part >= 13 ? 6. : 5.)) {
+            bool latitude = part == 12 && face >= 19;
+            bool orbit = part >= 13;
+            bool trim = orbit && face >= 4;
+            // One pivot per actual chord, socket, relay or wing. The service pipes and
+            // continuous frames are stationary and receive their current after the track.
+            float a = angle;
+            if (part < 5) a = -2.*PI*id/256.;
+            else if (part <= 6) a = -radians(45.+90.*id);
+            else if (part <= 8) a = -radians(22.5+45.*id);
+            else if (latitude || (orbit && !trim)) a = -2.*PI*(id+.5)/192.;
+            else if (trim) a = -2.*PI*id/36.;
+            float rank = abs(fract(a/(2.*PI)+.5)-.5)*2.;
+            float delay = trim ? .077 : part == 1 || latitude ? .042 : part >= 5 && !orbit ? .073 : 0.;
+            float q = (Construction.z-.68*min(1.,rank*.92+delay))/.32;
+            bool fixedFrame = part == 9 || part == 11 || (part == 12 && !latitude);
+            frontier = clamp(q,.0,1.);
+            if (fixedFrame) {
+                // These are continuous cable runs rather than separate moving sectors.
+                frontier = q;
+            } else {
+                if (q <= 0. || (FixtureMotion.y < 0. && q < .73)) {
+                    gl_Position = vec4(2.,2.,2.,1.);
+                    return;
+                }
+                float brake = max(0.,1.-q/.56);
+                float clearance = 1.-smoothstep(.56,.73,q);
+                // Feed along a slightly larger orbit, reduce tangential velocity,
+                // and engage the radial/axial seat without scaling the segment.
+                float coast = brake*brake;
+                float bank = orbit ? (part == 13 ? 1. : -1.) : latitude ? sign(model.y) : 1.;
+                model.xz = turn(model.xz,sign(sin(a))*.025*coast*brake);
+                model.xz += vec2(cos(a),sin(a)) * ((orbit ? 3.4 : 6.4)*coast + .27*clearance);
+                model.y += bank*((orbit ? 9. : 4.4)*coast + .34*clearance);
+            }
+        }
     }
     vec4 p = ModelViewMat * vec4(model, 1.);
     eye = p.xyz;

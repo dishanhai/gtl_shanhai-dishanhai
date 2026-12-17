@@ -21,21 +21,26 @@ import static org.lwjgl.opengl.ARBDirectStateAccess.glGetTextureParameteri;
 import static org.lwjgl.opengl.ARBStencilTexturing.GL_DEPTH_STENCIL_TEXTURE_MODE;
 import static org.lwjgl.opengl.GL33.*;
 
-/** Captures only this structure, sharing the game's depth. The world colour is never a bloom source. */
+/** Each view borrows only its own depth. Switching from the world to the terminal must not
+ * reallocate alternating full-size HDR attachments or borrow the other view's lenses. */
 final class MillenniumBloom {
+    static final MillenniumBloom WORLD = new MillenniumBloom();
+    static final MillenniumBloom TERMINAL = new MillenniumBloom();
     private static final float[] CLEAR = new float[4];
     private static final int[] VIEWPORT = new int[4];
     private static final int[] MASK = new int[4];
     private static final int[] TEXTURES = new int[3], SAMPLERS = new int[3];
     private static ShaderInstance pass;
-    private static VertexBuffer triangle;
-    private static int width, height, depth, source, reduced, fullTarget, halfTarget, resolveTarget;
-    private static boolean ready;
+    private VertexBuffer triangle;
+    private int width, height, depth, source, reduced, fullTarget, halfTarget, resolveTarget;
+    private boolean ready;
+    final MillenniumInterference lenses = new MillenniumInterference();
 
     private MillenniumBloom() {}
 
     static boolean active() {
-        return fullTarget != 0 && glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING) == fullTarget;
+        int draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
+        return draw != 0 && (draw == WORLD.fullTarget || draw == TERMINAL.fullTarget);
     }
 
     static void register(RegisterShadersEvent event) {
@@ -49,7 +54,7 @@ final class MillenniumBloom {
         }
     }
 
-    static boolean begin(RenderTarget world) {
+    boolean begin(RenderTarget world) {
         if (pass == null || world.width != world.viewWidth || world.height != world.viewHeight
                 || world.width < 2 || world.height < 2 || world.getDepthTextureId() <= 0
                 || world.frameBufferId <= 0 || world.frameBufferId != glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING)
@@ -68,7 +73,7 @@ final class MillenniumBloom {
         if (width != world.width || height != world.height || depth != world.getDepthTextureId()) {
             int texture = glGetInteger(GL_TEXTURE_BINDING_2D);
             try (var unpack = new TextureUnpack2D()) {
-                release();
+                close();
                 width = world.width;
                 height = world.height;
                 depth = world.getDepthTextureId();
@@ -89,7 +94,7 @@ final class MillenniumBloom {
             } finally {
                 GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, world.frameBufferId);
                 RenderSystem.bindTexture(texture);
-                if (!ready) release();
+                if (!ready) close();
             }
         }
         if (!ready) return false;
@@ -98,7 +103,7 @@ final class MillenniumBloom {
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth, 0);
         if (glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
             GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, world.frameBufferId);
-            release();
+            close();
             return false;
         }
         glClearBufferfv(GL_COLOR, 0, CLEAR);
@@ -139,7 +144,7 @@ final class MillenniumBloom {
     }
 
     // Both passes need raw, nearest depth. Never change a shared texture's sampling parameters.
-    private static boolean canSampleDepth(RenderTarget world) {
+    private boolean canSampleDepth(RenderTarget world) {
         var caps = GL.getCapabilities();
         if ((!caps.OpenGL45 && !caps.GL_ARB_direct_state_access) || glIsEnabled(GL_SCISSOR_TEST)
                 || world.getDepthTextureId() != depth || world.getColorTextureId() == depth
@@ -153,7 +158,16 @@ final class MillenniumBloom {
                 && glGetTextureParameteri(depth, GL_TEXTURE_MAG_FILTER) == GL_NEAREST;
     }
 
-    static void finish(RenderTarget world) {
+    void finish(RenderTarget target) {
+        try {
+            resolve(target);
+            lenses.resolve(target);
+        } finally {
+            lenses.clear();
+        }
+    }
+
+    private void resolve(RenderTarget world) {
         GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fullTarget);
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
         GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, world.frameBufferId);
@@ -205,7 +219,7 @@ final class MillenniumBloom {
                 pass.setSampler("SceneDepth", source);
             }
             pass.setSampler("Blur", sampled ? reduced : source);
-            composite(sampled ? 2 : 0);
+            composite(sampled ? (this == TERMINAL ? 3 : 2) : 0);
         } finally {
             if (borrowed) {
                 GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resolveTarget);
@@ -228,7 +242,7 @@ final class MillenniumBloom {
         }
     }
 
-    private static void composite(int mode) {
+    private void composite(int mode) {
         pass.safeGetUniform("Pass").set(mode);
         try {
             pass.apply();
@@ -244,6 +258,12 @@ final class MillenniumBloom {
     }
 
     static void release() {
+        WORLD.close();
+        TERMINAL.close();
+    }
+
+    void close() {
+        lenses.clear();
         if (triangle != null) triangle.close();
         triangle = null;
         if (fullTarget != 0) glDeleteFramebuffers(fullTarget);

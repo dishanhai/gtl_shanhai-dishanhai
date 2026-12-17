@@ -16,11 +16,16 @@ final class MillenniumLatitudeMesh {
     private MillenniumLatitudeMesh() {}
 
     static void emit(MillenniumMesh.Sink out) {
+        emit(out, false);
+    }
+
+    static void emit(MillenniumMesh.Sink sink, boolean staged) {
         for (int ring = 0; ring < 2; ring++) {
             int first = ring * SEGMENTS;
             var start = profile(first);
             var current = start;
             for (int i = 0; i < SEGMENTS; i++) {
+                var out = staged ? MillenniumAssembly.indexed(sink, i) : sink;
                 var next = i + 1 == SEGMENTS ? start : profile(first + i + 1);
                 // 上下环的浅金接缝错半个节距。U 每段递增 1，V 横跨一个切面。
                 int u = (i + ring * PITCH / 2) % PITCH;

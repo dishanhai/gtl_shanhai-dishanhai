@@ -50,6 +50,76 @@ vec3 reflectedSky(vec3 ray, vec3 up, float rough) {
     return sky*(.115+.885*WorldSun.w) + vec3(.075,.13,.25)*SkyAxis.w*(.44+horizon+.31*h);
 }
 
+// Rough coatings return a dim, broad lobe even at grazing angles. Optical surfaces
+// keep fine colour detail. Never feed emission or a terminal overlay into this map.
+float surfaceGain(float rough, float grazing) {
+    float polish = 1. - clamp(rough, 0., 1.);
+    float base = .027 + .90 * polish * polish * polish;
+    return base + (.04+.38*polish)*(1.-base)*pow(clamp(grazing,0.,1.),5.);
+}
+
+uniform sampler2D LocalBlocks;
+uniform mat4 ProbeBasis;
+uniform vec4 ProbeSky;
+
+vec4 volumeCell(int index) {
+    return texelFetch(LocalBlocks, ivec2(index & 511, index >> 9), 0);
+}
+
+// Distance and coverage of a local block, in the same units as the analytic hull intersections.
+// A panel behind the block may only contribute through the uncovered portion of the ray.
+float unblocked(vec2 blockHit, float distanceOnRay) {
+    return distanceOnRay > blockHit.x ? 1.-blockHit.y : 1.;
+}
+
+vec3 reflectedWorld(vec3 eyePoint, vec3 eyeRay, vec3 eyeUp, float rough, out vec2 blockHit) {
+    blockHit = vec2(0.);
+    vec3 sky = reflectedSky(eyeRay,eyeUp,rough);
+    if (ProbeSky.w < .5) return sky;
+    sky = mix(sky,ProbeSky.rgb,.52*smoothstep(-.19,.35,dot(eyeRay,eyeUp)));
+    if (ProbeSky.w < 1.5) return sky;
+    vec3 ray = mat3(ProbeBasis)*eyeRay;
+    vec3 origin = (ProbeBasis*vec4(eyePoint,1.)).xyz;
+    float range = max(max(abs(origin.x-32.),abs(origin.y-32.)),abs(origin.z-32.));
+    if (range >= 32.) return sky;
+    // Traverse 4-block empty bricks in a single step. Once occupied, mirror finishes
+    // trace individual blocks, while rough lobes integrate the footprint of the brick.
+    vec3 positive = step(vec3(0.),ray);
+    vec3 inverseRay = (positive*2.-1.)/max(abs(ray),vec3(.00001));
+    float travel = .08;
+    float blur = clamp(rough*rough*1.64,0.,1.);
+    // At 24 blocks a diagonal can cross 42 voxel boundaries even inside occupied bricks.
+    for (int i=0; i<48; i++) {
+        vec3 at = origin + ray*travel;
+        if (any(lessThan(at,vec3(0.))) || any(greaterThanEqual(at,vec3(64.)))) break;
+        ivec3 cell = ivec3(at);
+        ivec3 block = cell >> 2;
+        vec4 mean = volumeCell(262144 + block.x + block.y*16 + block.z*256);
+        vec3 plane = (vec3(block)+positive)*4.;
+        if (mean.a > .0) {
+            vec4 sampleColor = volumeCell(cell.x + 64*cell.y + 4096*cell.z);
+            if (sampleColor.a > .0 || blur > .80) {
+                float diffuse = .32+.68*skyPower();
+                vec3 surface = mix(sampleColor.rgb,mean.rgb,blur);
+                surface *= diffuse + max(0.,sampleColor.a-.5)*1.75;
+                float weight = mix(1.,mean.a,blur)*(1.-smoothstep(26.,32.,range));
+                blockHit = vec2(travel,weight*(1.-smoothstep(24.,48.,travel)));
+                return mix(sky, surface, blockHit.y);
+            }
+            plane = vec3(cell)+positive;
+        }
+        vec3 stepTo = (plane-origin)*inverseRay;
+        travel = min(stepTo.x,min(stepTo.y,stepTo.z))+.002;
+        if (travel >= 48.) break;
+    }
+    return sky;
+}
+
+vec3 reflectedWorld(vec3 eyePoint, vec3 eyeRay, vec3 eyeUp, float rough) {
+    vec2 ignored;
+    return reflectedWorld(eyePoint,eyeRay,eyeUp,rough,ignored);
+}
+
 // MillenniumPanelMap stores coverage, polished trim, lamps and facet brightness.
 // All channels are premultiplied. A ray in a real inter-panel slit can see the next layer.
 vec4 panelMask(vec3 direction, float lod) {

@@ -75,7 +75,7 @@ class MillenniumFixturesTest {
                 var materials = finishes.get(key);
                 assertNotNull(materials, key::toString);
                 assertTrue(materials.containsAll(required), () -> key + " has " + materials);
-                assertEquals(kind == Kind.DRONE && detail, materials.contains(RAY));
+                assertFalse(materials.contains(RAY), "Field assembly never emits a straight inspection beam");
             }
         }
         return counts;
@@ -129,12 +129,8 @@ class MillenniumFixturesTest {
                     }
                 }
                 case DRONE -> {
-                    if (vertex.paint == RAY) {
-                        assertTrue(p.y <= -1.04f && p.y >= -8.4f);
-                    } else {
-                        assertTrue(9.5 - .46 - .65 - y > 5);
-                        assertTrue(Math.hypot(138 + x, z) < 141);
-                    }
+                    assertTrue(9.5 - .46 - .65 - y > 5);
+                    assertTrue(Math.hypot(138 + x, z) < 141);
                 }
             }
         }

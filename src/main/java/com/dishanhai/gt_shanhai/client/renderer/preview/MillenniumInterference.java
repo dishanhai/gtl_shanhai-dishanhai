@@ -20,10 +20,8 @@ import static org.lwjgl.opengl.GL33.*;
 /** 只在每颗掩体的屏幕投影附近折射。泛光合成完成后才读取主目标，绝不采样正在写入的附件。 */
 final class MillenniumInterference {
     private static ShaderInstance shader;
-    private static final List<Lens> pending = new ArrayList<>();
+    private final List<Lens> pending = new ArrayList<>();
     private static final int[] mask = new int[4], viewport = new int[4];
-
-    private MillenniumInterference() {}
 
     static void register(RegisterShadersEvent event) {
         release();
@@ -38,10 +36,9 @@ final class MillenniumInterference {
 
     static void release() {
         shader = null;
-        clear();
     }
 
-    static void clear() {
+    void clear() {
         pending.clear();
     }
 
@@ -74,8 +71,8 @@ final class MillenniumInterference {
         return new Lens(left, bottom, right, top, x, y, radius, front, dx / length, dy / length, phase);
     }
 
-    static void submit(RenderTarget target, Matrix4f view, Matrix4f projection, Matrix4f orbit, double tick,
-                       boolean deferred) {
+    void submit(RenderTarget target, Matrix4f view, Matrix4f projection, Matrix4f orbit, double tick,
+                boolean deferred) {
         if (shader == null) return;
         for (int side = 1; side >= -1; side -= 2) {
             var lens = project(view, projection, orbit, side, tick, target.viewWidth, target.viewHeight);
@@ -85,7 +82,7 @@ final class MillenniumInterference {
         }
     }
 
-    static void resolve(RenderTarget target) {
+    void resolve(RenderTarget target) {
         for (var lens : pending) draw(target, lens);
     }
 

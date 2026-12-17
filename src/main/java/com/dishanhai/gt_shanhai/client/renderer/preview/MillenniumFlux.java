@@ -22,6 +22,16 @@ public final class MillenniumFlux {
 
     private MillenniumFlux() {}
 
+    /** The three parallels and two inclined guides are light only, inside the 24-block cage. */
+    static void emitBands(MillenniumMesh.Sink out) {
+        for (int i = 0; i < 5; i++) {
+            // Original guide radii and offsets were drawn around a 75-unit model of the 12-block core.
+            float radius = (i == 0 ? 103 : i < 3 ? 94 : i == 3 ? 121 : 131) * MillenniumGeometry.CORE_RADIUS / 75f;
+            float height = (i == 1 ? 33 : i == 2 ? -33 : 0) * MillenniumGeometry.CORE_RADIUS / 75f;
+            ribbon(out, new Vector3f(radius, height, 0), 28, i, 192);
+        }
+    }
+
     /** Keep the eight capture paths in the same frame as their actual orbiting receivers. */
     public static void emitHarvest(MillenniumMesh.Sink out) {
         for (int i = 0; i < MillenniumSwarm.LEADS; i++) {

@@ -8,8 +8,11 @@ uniform mat4 ModelViewMat, Outer, Middle, Inner, Veil, Cage;
 uniform float Phase, StarRadius;
 uniform float ShelterPulse;
 uniform float BarrierRadius;
-uniform int BuiltShells, RingAssembly;
 uniform vec4 RainInner;
+uniform vec4 Construction;
+uniform float Fabrication;
+uniform float Forming;
+in float frontier;
 // x: world / terminal / working terminal. y: signed one-based target.
 // Positive is a depth hit, negative a catalogue reference, zero the unmarked overview.
 uniform vec2 Observation;
@@ -51,14 +54,14 @@ float apertureLight(vec3 ray, float r) {
     if (inWorld()) {
         // The photosphere spans a larger solid angle at the innermost shutters.
         // Coarse levels integrate many small slits, while retaining the moving terminator.
-        if (r > 50. && BuiltShells >= 4) through *= 1.-panelMask(transpose(mat3(Veil))*ray,4.75).r;
-        if (r > 70. && BuiltShells >= 3) through *= 1.-panelMask(transpose(mat3(Inner))*ray,4.25).r;
-        if (r > 96. && BuiltShells >= 2) through *= 1.-panelMask(transpose(mat3(Middle))*ray,3.85).r;
+        if (r > 50. && Construction.x >= 4.) through *= 1.-panelMask(transpose(mat3(Veil))*ray,4.75).r;
+        if (r > 70. && Construction.x >= 3.) through *= 1.-panelMask(transpose(mat3(Inner))*ray,4.25).r;
+        if (r > 96. && Construction.x >= 2.) through *= 1.-panelMask(transpose(mat3(Middle))*ray,3.85).r;
         return through;
     }
-    if (r > 50. && BuiltShells >= 4) through *= smoothstep(-.31, .31, dot(ray, Veil[1].xyz));
-    if (r > 70. && BuiltShells >= 3) through *= smoothstep(-.23, .23, dot(ray, Inner[1].xyz));
-    if (r > 96. && BuiltShells >= 2) through *= smoothstep(-.16, .16, dot(ray, Middle[1].xyz));
+    if (r > 50.) through *= smoothstep(-.31, .31, dot(ray, Veil[1].xyz));
+    if (r > 70.) through *= smoothstep(-.23, .23, dot(ray, Inner[1].xyz));
+    if (r > 96.) through *= smoothstep(-.16, .16, dot(ray, Middle[1].xyz));
     return through;
 }
 
@@ -135,8 +138,8 @@ vec3 shutter(vec3 metal, vec2 uvPlate, vec2 aaPlate, float grilleFootprint, floa
 // Intersect in the stationary frame, then undo only the struck shell's rotation.
 // The lookup uses the same directions for all four sets of scaled polygons.
 vec4 shellHit(vec3 point, vec3 ray, float r, mat3 basis, bool inside, float lod) {
-    // Same outer-to-inner order as the vertex mask; apply it to shadows and return rays too.
-    if (BuiltShells < (r < 50. ? 4 : r < 70. ? 3 : r < 100. ? 2 : 1)) return vec4(0.);
+    if (Construction.x > 0. && (r < 50. ? Construction.x < 4. : r < 70. ? Construction.x < 3.
+                                      : r < 100. && Construction.x < 2.)) return vec4(0.);
     float b = dot(point,ray);
     float chord2 = b*b + r*r - dot(point,point);
     if (!inside && (b >= 0. || chord2 <= 0.)) return vec4(0.);
@@ -147,8 +150,8 @@ vec4 shellHit(vec3 point, vec3 ray, float r, mat3 basis, bool inside, float lod)
 
 // Ring housing and the two narrow latitude bands, seen from inside their cylinders.
 // x = coverage, y = light from the equatorial guide. Use a wider footprint for shadows.
-vec2 ringHit(vec3 point, vec3 ray, float blur) {
-    if (RingAssembly == 0) return vec2(0.);
+vec2 ringHit(vec3 point, vec3 ray, float blur, vec2 blockHit) {
+    if (Construction.x > 0. && Construction.x < 5.) return vec2(0.);
     float a = max(dot(ray.xz,ray.xz),.00001);
     float b = dot(point.xz,ray.xz);
     vec2 radius = vec2(139.,120.);
@@ -156,8 +159,13 @@ vec2 ringHit(vec3 point, vec3 ray, float blur) {
     vec2 h = abs(point.y+t*ray.y);
     vec2 width = vec2(5.3,.625)+abs(ray.y)*inversesqrt(a)*vec2(8.,1.25);
     vec2 hit = 1.-smoothstep(width-blur,width+blur,abs(h-vec2(0.,42.)));
+    hit *= vec2(unblocked(blockHit,t.x),unblocked(blockHit,t.y));
     float band = 1.-smoothstep(.18,1.3+blur,abs(h.x-1.1));
     return vec2(max(hit.x,hit.y),band*hit.x);
+}
+
+vec2 ringHit(vec3 point, vec3 ray, float blur) {
+    return ringHit(point,ray,blur,vec2(0.));
 }
 
 float visibility(vec3 point) {
@@ -187,6 +195,7 @@ float rainPath(vec3 point) {
 }
 
 vec3 starImage(vec3 p);
+vec3 starHue(float stage);
 
 // A direction selects possible faces, never a colour. Resolve each hit on the
 // rotating plate plane in the same UV frame as MillenniumMesh.plate.
@@ -305,13 +314,13 @@ vec2 reflectedShutterAA(mat2x3 slide, vec3 travel, vec3 normal, vec3 u, vec3 v,
 // Trace until the first opaque hit, or see through a gap onto the following
 // shell. RGBA is premultiplied radiance and coverage, including at silhouettes.
 vec4 adjacentShell(vec3 ray, int first, bool outward, float rough, float footprint,
-                   mat2x3 originGrad, mat2x3 rayGrad) {
+                   mat2x3 originGrad, mat2x3 rayGrad, vec2 blockHit) {
     int stepIndex = outward ? -1 : 1;
     float forward = -dot(local,ray);
     float impact2 = max(0.,dot(local,local)-forward*forward);
     vec4 result = vec4(0.);
     for (int target = first; target >= 0 && target < 4; target += stepIndex) {
-        if (target >= BuiltShells) continue;
+        if (Construction.x > 0. && float(target) >= Construction.x) continue;
         float radius = shellRadius(target);
         float depth = outward ? 1.52-.04*float(target) : 0.;
         float boundary = radius-depth;
@@ -330,7 +339,7 @@ vec4 adjacentShell(vec3 ray, int first, bool outward, float rough, float footpri
             float lod = clamp(log2(max(1.,width*430.)) + 2.2*rough,.0,4.);
             vec4 mask = panelMask(dir,lod);
             if (!outward) mask *= smoothstep(0.,.019*radius*radius,chord2);
-            plate = vec4(reflectedPanels(mask,outward ? 1. : 0.,skyPower()),mask.r);
+            plate = vec4(reflectedPanels(mask,outward ? 1. : 0.,skyPower()),mask.r)*unblocked(blockHit,t);
         }
         if (detail > 0.) {
             int size = textureSize(FacetMap,0).x;
@@ -366,7 +375,7 @@ vec4 adjacentShell(vec3 ray, int first, bool outward, float rough, float footpri
                 }
                 vec3 color = facetColor(p,e,aa,outward,tangent.w < 0.,id,target,
                                         basis*hit,basis*plane.xyz,ray,grilleAA);
-                resolved = vec4(color,1.)*weight;
+                resolved = vec4(color,1.)*weight*unblocked(blockHit,distanceOnRay);
                 break;
             }
             plate = mix(plate,resolved,detail);
@@ -379,19 +388,19 @@ vec4 adjacentShell(vec3 ray, int first, bool outward, float rough, float footpri
 
 // A facet can see a neighbouring reflector, the moving ring or the open sky.
 // On inward-facing metal, solve the near hit on the stellar sphere in the same frame.
-vec3 surroundings(vec3 ray, float rough, float footprint, vec4 hit) {
+vec3 surroundings(vec3 ray, float rough, float footprint, vec4 hit, vec3 env, vec2 blockHit) {
     float r = length(local);
     float forward = -dot(local,ray);
     bool outward = forward <= 0.;
-    vec3 env = reflectedSky(mat3(ModelViewMat)*ray,ModelViewMat[1].xyz,rough);
-    vec2 belt = ringHit(local,ray,.48+3.6*rough+65.*footprint);
+    vec2 belt = ringHit(local,ray,.48+3.6*rough+65.*footprint,blockHit);
     env = mix(env,vec3(.095,.083,.21),belt.x) + vec3(.36,.26,1.25)*belt.y;
     float disc = max(0.,r*r-forward*forward)/(StarRadius*StarRadius);
     if (!outward && disc < 3.) {
         float blur = .035+rough*.65+min(.7,footprint*r/StarRadius);
-        vec3 point = local + ray*(forward-StarRadius*sqrt(max(0.,1.-disc)));
-        vec3 image = mix(starImage(normalize(point)),vec3(.8,.37,1.14),rough);
-        float through = apertureLight(local/r,r);
+        float depth = forward-StarRadius*sqrt(max(0.,1.-disc));
+        vec3 point = local + ray*depth;
+        vec3 image = mix(starImage(normalize(point)),starHue(Construction.x),rough);
+        float through = apertureLight(local/r,r)*unblocked(blockHit,depth);
         env = mix(env,image*1.64,through*(1.-smoothstep(1.-blur,1.+blur,disc)));
         env += vec3(.59,.23,.85)*through*exp(-1.83*abs(disc-1.));
     }
@@ -409,9 +418,11 @@ vec3 shell(vec3 n, vec3 dir) {
     vec3 reflected = reflect(-dir,n);
     vec3 wi = transpose(mat3(ModelViewMat))*reflected;
     float footprint = length(fwidth(dir));
-    float rough = material == 1 ? .095 : material == 7 ? .15 : material == 2 ? .39 : .23;
+    float rough = material == 1 ? .085 : material == 7 ? .18 : material == 2 ? .40
+                : material == 0 ? .81 : material == 4 ? .58 : .32;
     vec3 environment = vec3(0.);
     vec4 facing = vec4(0.);
+    vec2 blockHit = vec2(0.);
     vec3 highlight = vec3(0.);
     if (world) {
         float lightPath = visibility(local);
@@ -419,17 +430,16 @@ vec3 shell(vec3 n, vec3 dir) {
         day = skyPower()*(.26+.74*lightPath);
         light = incidence * skyPower()*lightPath;
         sun = max(0., light);
-        highlight = celestial(reflected,ModelViewMat[1].xyz,incidence,lightPath,rough);
+        environment = reflectedWorld(view,reflected,ModelViewMat[1].xyz,rough,blockHit);
+        highlight = celestial(reflected,ModelViewMat[1].xyz,incidence,lightPath,rough)*(1.-blockHit.y);
         spec = highlight.g;
         bool outward = dot(local,wi) >= 0.;
         facing = adjacentShell(wi,layer+(outward ? -1 : 1),outward,rough,footprint,
-                               mat2x3(dFdx(local),dFdy(local)),mat2x3(dFdx(wi),dFdy(wi)));
-        if (material != 1) environment = surroundings(wi,rough,footprint,facing);
+                               mat2x3(dFdx(local),dFdy(local)),mat2x3(dFdx(wi),dFdy(wi)),blockHit);
+        if (material != 1) environment = surroundings(wi,rough,footprint,facing,environment,blockHit);
     }
     float angle = dot(local, vec3(.054, .037, -.047));
-    bool terminal = Observation.x > .5;
-    bool working = Observation.x > 1.5;
-    float pulse = terminal ? 0. : 0.5 + 0.5 * cos(Phase * (world ? 15. : 30.) + seed * 5.1 + angle);
+    float pulse = 0.5 + 0.5 * cos(Phase * (world ? 15. : 30.) + seed * 5.1 + angle);
     float aa = max(.002, .58 * fwidth(edge));
     vec2 p = abs(uv);
     if (material == 1) {
@@ -442,7 +452,9 @@ vec3 shell(vec3 n, vec3 dir) {
             float bounce = clamp(42. / radius, 0., 1.);
             float image = max(0., -dot(ray,wi));
             float bowl = facing.a;
-            float glint = pow(image, 44.) * (.28 + .72 * direct) * (1.-bowl);
+            float disk = max(0.,1.-image*image)*radius*radius/(StarRadius*StarRadius);
+            float visible = (1.-bowl)*unblocked(blockHit,image*radius-StarRadius*sqrt(max(0.,1.-disk)));
+            float glint = pow(image, 44.) * (.28 + .72 * direct) * visible;
             float close = 1. - smoothstep(.02, .10, aa);
             vec3 mirror = tile(Tile1, uv * 3.);
             float collar = smoothstep(.79-aa,.98+aa,edge);
@@ -462,18 +474,16 @@ vec3 shell(vec3 n, vec3 dir) {
             // and the fine coronal loops stay distinct against the last bowl.
             float polish = (.71+.29*seed) * (1.-.39*graze);
             vec3 silver = mix(vec3(.72,.65,.96),vec3(.21,.117,.41),bounce*bounce);
-            vec3 backing = silver*(.83+.37*direct)*(1.-bowl) + facing.rgb*1.23;
+            vec3 backing = mix(silver*(.83+.37*direct),environment,surfaceGain(rough,graze))*(1.-bowl) + facing.rgb*1.23;
             vec3 c = cool * (1.-.56*bowl-.21*bounce) + backing * polish;
             c *= 1. - .59 * collar - .16 * join - .19 * spoke * close;
             c += vec3(.44,.56,.80)*ridge*(.36+.42*sky) + highlight*(1.-.69*collar);
             // Apparent angular size of the star seen in the polished plane. The next bowl
             // screens it unless a real aperture lies between this panel and the core.
-            float size = StarRadius / radius;
-            float disk = max(0.,1.-image*image)/(size*size);
             float blur = clamp(.75*fwidth(disk),.15,1.3);
             float limb = groove(disk-.96,.16,blur);
             float fieldStop = (1.-smoothstep(.65-blur,1.13+blur,disk))*(1.-collar);
-            float shine = direct * (1.-bowl) * (.37+.63*bounce);
+            float shine = direct * visible * (.37+.63*bounce);
             vec3 specular = vec3(.49,.31,.65)*limb;
             if (fieldStop > 0. && image > 0. && shine > .001) {
                 vec3 hit = local+wi*(image*radius-StarRadius*sqrt(max(0.,1.-disk)));
@@ -481,7 +491,7 @@ vec3 shell(vec3 n, vec3 dir) {
                 // Let the image replace part of the sky reflection. Adding
                 // both at full intensity erases the mottling on near mirrors.
                 c *= 1.-.76*shine*fieldStop;
-                specular += mix(mirrorStar,vec3(.47,.21,.76),.09+.47*blur)*fieldStop;
+                specular += mix(mirrorStar,starHue(Construction.x),.09+.47*blur)*fieldStop;
             }
             c += .08*vec3(.98,.71,1.)*glint + .93*shine*specular;
             c += vec3(.35,.45,.63) * graze * graze * (.25+.27*day);
@@ -503,9 +513,9 @@ vec3 shell(vec3 n, vec3 dir) {
         float core = clamp((StarRadius * 3.4) / radius, 0., 1.);
         float glint = pow(max(0., dot(reflect(mat3(ModelViewMat) * ray, n), dir)), 18.);
         vec3 mirror = tile(Tile1, uv * 3.0);
-        float sweep = terminal ? 0. : pow(max(0.0, cos(angle + Phase * 8.0)), 10.0);
+        float sweep = pow(max(0.0, cos(angle + Phase * 8.0)), 10.0);
         float border = smoothstep(.90 - aa, .975 + aa, edge);
-        float rim = terminal ? groove(edge - .89, .012, aa) : strip(edge - .89, .012, aa);
+        float rim = strip(edge - .89, .012, aa);
         float exposure = .59 + .24 * core + .15 * direct + .075 * light - .20 * graze - .26 * border;
         vec3 silver = mirror * mix(vec3(.83,.91,1.11), vec3(1.04,.92,1.04), core) * exposure;
         vec3 violet = vec3(.31,.115,.44) * core * direct * (.10 + .66 * glint + .16 * sweep);
@@ -527,7 +537,7 @@ vec3 shell(vec3 n, vec3 dir) {
             float gap = (.055+.87*through) * (.78+.22*sky);
             float internal = guideReflection(dot(n,mat3(ModelViewMat)*(local/radius)));
             vec3 spill = vec3(.79,.59,1.) * gap*(.59+.37*internal);
-            alloy += (environment*(.29+.37*graze*graze) + highlight)*(.91-.48*lock);
+            alloy += (environment*surfaceGain(rough,graze) + highlight)*(.91-.48*lock);
             if (material == 7) {
                 float fresnel = graze*graze;
                 return alloy + spill * (.18+.68*uv.y+.38*ridge) * (1.-.63*lock)
@@ -539,24 +549,10 @@ vec3 shell(vec3 n, vec3 dir) {
             return alloy * (.46+.28*lock+.33*lip) + rail + vec3(.48,.55,.72) * lock*ridge
                  + spill * (.53+.63*uv.y+.32*cut) * (1.-.66*lock);
         }
-        if (terminal && material == 7) {
-            // Only subpixel trim loses its high-frequency glint. The silhouette stays sharp.
-            float coverage = min(1., .095 / max(.01, fwidth(uv.y)));
-            return trim * (.46 + .78 * sun)
-                    + vec3(.35,.49,.73) * (coverage * (.57 * lip + .82 * spec) + .19 * graze) * (.34 + sun);
-        }
         if (material == 7) return trim * (.57 + sun * .62) + vec3(.065,.068,.12) * (lip + spec + graze);
         return trim * (.41 + light * .16 + .09 * key) + vec3(.24,.012,.036) * key * lip;
     }
     if (material == 4) {
-        if (terminal) {
-            // Phase is one revolution per 120 s, held at zero for reduced motion.
-            float footprint = .58 * fwidth(uv.x);
-            float flow = working ? groove(fract(uv.x - Phase * 3.81972 + seed) - .5, .09, max(.068, footprint)) : 0.;
-            float joint = groove(min(uv.x, 1.-uv.x), .058, max(.032, footprint));
-            return tile(Tile4, vec2(uv.x * 8., uv.y)) * (.51 + .19 * light)
-                 + vec3(.41,.32,.68) * joint + vec3(.87,.76,1.) * flow;
-        }
         if (world) {
             float uAA = max(.002,.60*fwidth(uv.x));
             float vAA = max(.003,.60*fwidth(uv.y));
@@ -567,7 +563,7 @@ vec3 shell(vec3 n, vec3 dir) {
             float contact = groove(joint-.036,.019,uAA);
             float wave = transfer(.304 + .082*uv.x + .029*seed, .074);
             vec3 beam = tile(Tile4,vec2(uv.x*6.,uv.y)) * (.38+.23*sun+.14*sky);
-            beam += (environment*(.32+.28*graze)+highlight)*(.92-.51*fibre);
+            beam += (environment*surfaceGain(rough,graze)+highlight*.54)*(.92-.51*fibre);
             return beam + vec3(.59,.54,.78)*collar + vec3(.52,.25,.85)*fibre*(.57+.87*run)
                  + vec3(.19,.18,.32) * graze + vec3(.46,.82,1.)*wave*(.27+.87*contact + .87*fibre);
         }
@@ -586,7 +582,6 @@ vec3 shell(vec3 n, vec3 dir) {
             ribs += strip(p.x, .027, aa) * strip(p.y - .46, .14, aa);
             lamp += ribs * vec3(.96,.15,.22);
         }
-        if (terminal) return hub * vec3(.46,.57,.85) + (working ? vec3(.72,.64,.96) : vec3(.31,.16,.24)) * lamp.r;
         if (world) {
             float gate = groove(r-.564,.023,aa);
             // Counter-rotating arcs leave the existing red locator visible.
@@ -594,7 +589,7 @@ vec3 shell(vec3 n, vec3 dir) {
             float sensor = groove(r-.66,.034,aa) * smoothstep(.32,.60,abs(dot(uv,spin)));
             float stroke = groove(r-.59,.017,aa)*smoothstep(.31,.57,abs(dot(uv,vec2(spin.x,-spin.y))));
             float hit = transfer(.49+.081*(3.-float(layer)),.093);
-            hub += (environment*(.48+.39*graze)+highlight)*smoothstep(.18,.49,r);
+            hub += (environment*surfaceGain(rough,graze)+highlight)*smoothstep(.18,.49,r);
             return hub*(material == 8 ? .56 : .76) + lamp*1.06
                  + vec3(1.,.61,.32)*hit*(.76*gate + .51*pin + .51*arc)
                  + vec3(1.,.27,.36)*sensor + vec3(.58,.61,1.)*stroke
@@ -603,8 +598,7 @@ vec3 shell(vec3 n, vec3 dir) {
         return hub + lamp;
     }
     vec3 armor = tile(Tile0, uv * .48 + .5);
-    float seam = terminal ? groove(edge - .82, .014, aa) + groove(edge - .93, .008, aa)
-                          : strip(edge - .82, .014, aa) + strip(edge - .93, .008, aa);
+    float seam = strip(edge - .82, .014, aa) + strip(edge - .93, .008, aa);
     float face = .68 + sun * .53 + seed * .13 + spec * .52;
     vec3 metal = armor * face + vec3(.038,.045,.084) * (graze * graze + seam * .41);
     if (world) {
@@ -629,11 +623,9 @@ vec3 shell(vec3 n, vec3 dir) {
         metal = armor * vec3(.89,.91,1.09)*exposure;
         metal += vec3(.064,.069,.13) * (.39*sky + 1.2*glancing + .30*shellRim);
         metal *= 1.-.45*slot - .26*latch - .24*socket;
-        float fresnel = glancing*glancing*graze;
         float polish = (.92+.08*seed)*(1.-.72*slot-.53*socket-.28*latch);
-        float reflection = layer == 0 ? .22 : .39;
-        vec3 coating = environment*(reflection+.56*fresnel+.09*shellRim);
-        metal += (coating+highlight*.89+skyTint(ModelViewMat[1].xyz)*(.065*sun))*polish;
+        float reflection = surfaceGain(rough,graze);
+        metal += (environment*reflection + highlight*.12 + skyTint(ModelViewMat[1].xyz)*(.065*sun))*polish;
         metal += vec3(.36,.46,.63) * ((.22+.52*sun+.26*sky)*rim + .19*seamLight
                + (.27*ribs+.18*lip)*close);
         // Slots and an interrupted perimeter guide let a pulse pass across the plate and die out.
@@ -666,7 +658,9 @@ vec3 shell(vec3 n, vec3 dir) {
     float d = max(q.x - .17, q.y - .026);
     float frame = 1.0 - smoothstep(.043 - w, .052 + w, d);
     float aperture = (1.0 - smoothstep(-w, w, d)) * min(1., .055 / w);
-    float led = .84 + .16 * cos(uv.x * 111.) * (world || terminal ? 1. - smoothstep(.009,.045,fwidth(uv.x)) : 1.);
+    float led = .84 + .16 * cos(uv.x * 111.) * (world ? 1. - smoothstep(.009,.045,fwidth(uv.x)) : 1.);
+    // GT operation readback only accents the narrow bezels. Keep the real lamps and hull intact.
+    if (Observation.x > 1.5) metal += vec3(.13,.48,.62) * groove(d-.035,.012,w) * (.64+.36*pulse);
     vec3 lamp = tile(Tile5, vec2(uv.x * 2.5 + .5, q.y * 10.0 + .42));
     float glow = exp(-max(d,0.) * 15.);
     return metal * (1.0 - .57 * frame) + vec3(.27,.006,.039) * glow * (.55 + .45 * pulse)
@@ -690,25 +684,132 @@ float field(vec3 p) {
     return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 
-// A lower-frequency reflection of the same moving convection field, without screen-space lookups.
+// Clock multipliers are integers so the 2400-tick world clock wraps without a cut.
+// Only advection depends on Phase. The arrival map lives on the unperturbed sphere.
+vec3 tuningLight() {
+    return Construction.w == 1. ? vec3(1.,.59,.12)
+         : Construction.w == 2. ? vec3(.13,.92,1.)
+         : Construction.w == 3. ? vec3(.90,.39,1.) : vec3(.82,.68,1.);
+}
+
+vec3 starHue(float stage) {
+    return stage == 1. ? vec3(1.,.14,.027) : stage == 2. ? vec3(1.,.52,.11)
+         : stage == 3. ? vec3(1.,.15,.49) : stage == 4. ? vec3(.09,.54,1.)
+         : stage == 5. ? vec3(.56,.24,1.) : mix(vec3(.37,.10,.93),tuningLight(),.63);
+}
+
+float longitude(vec3 p) {
+    return dot(p.xz,p.xz) < 1.e-10 ? 0. : atan(p.z,p.x);
+}
+
+float stellarArrival(vec3 p) {
+    float y = p.y, a = longitude(p), r = length(p.xz);
+    float ripple = .18*(field(p*4.3)-.5)+.095*(field(p*14.)-.5)+.057*(field(p*37.)-.5);
+    float drift = .04*sin(3.*a+6.*y)*r;
+    if (Construction.x == 1.) return abs(y+.12*sin(2.*a)*r)+drift+ripple;
+    if (Construction.x == 2.) return .48+.34*cos(3.*a+10.*y+.63*sin(4.*a)*r)*r+.21*y+ripple;
+    if (Construction.x == 3.) return 1.-abs(y+.105*r*sin(2.*a+3.*y))+drift+ripple;
+    if (Construction.x == 4.) return 1.62*abs(abs(y+.055*r*sin(4.*a))-.34)+.13*cos(2.*a)*r+ripple;
+    vec2 d = abs(vec2(y-.61*p.x,y+.61*p.x));
+    return 1.5*min(d.x,d.y+.11)+.08*sin(3.*a)*r+ripple;
+}
+
+float stellarLag(vec3 p) {
+    if (Forming <= .11 || Construction.y == Construction.x) return -1.;
+    return 1.22*smoothstep(.11,1.,Forming)-.11-clamp(stellarArrival(p),.015,.985);
+}
+
+// Gas follows differential rotation. Each octave fades before its wavelength is subpixel.
+// Use the same flow and optical bands for the lower-frequency return image in a mirror.
+vec3 surfaceFlow(vec3 p, float mu, float stage, float footprint, bool mirror) {
+    float t = Phase*(stage == 6. && Construction.w == 3. ? 4. : 2.);
+    float y = p.y, r = length(p.xz);
+    float a = longitude(p)+Phase+.24*sin(4.*y+t)+(.17+.36*y*y)*sin(t+stage*.44);
+    vec3 q = vec3(r*cos(a),y,r*sin(a));
+    vec3 wind = vec3(sin(t),cos(t),sin(Phase*3.));
+    float plume = field(3.4*q+.72*wind);
+    float spiral = sin((6.+stage)*a+12.*plume+16.*y+3.*t);
+    float shear = stage == 1. ? 0. : stage == 2. ? .34 : stage == 3. ? .61 : stage == 4. ? .32 : stage == 5. ? .8 : .6;
+    float lane = sin((stage<4.?17.:27.)*y+3.3*plume+sin(a*2.+t)*2.);
+    q.xz *= 1.+.042*spiral*shear;
+    q.y += .025*lane*shear*r;
+    vec3 flow = q+.18*vec3(plume,field(6.*q+wind*.28),field(9.*q-wind*.15));
+    float mid = field(flow*(stage<2.?7.:11.)+wind*.43);
+    float detail = mirror ? 0. : 1.-smoothstep(.5,2.,footprint*(83.+stage*5.));
+    float grain = field(flow*(20.+3.*stage)+mid*.9+wind);
+    float fine = detail > .001 ? mix(grain,field(flow*(83.+stage*5.)+grain*1.43-wind),detail) : grain;
+    float lace = 1.-smoothstep(.019,.18,abs(.66*grain+.34*fine-.5));
+    float hot = .38*mid+.28*plume+.19*fine+.22*lace+.19*grain+.13*mu-.17;
+    vec3 dark = vec3(.065,.001,.006), hue = vec3(.91,.042,.005), ice = vec3(1.,.69,.265);
+    if (stage == 1.) hot += .18*(field(flow*6.4+wind*.13)-.78)-.035;
+    if (stage == 2.) { dark=vec3(.13,.016,.002); hue=vec3(1.,.26,.016); ice=vec3(1.,.95,.60); hot+=.069*lane; }
+    if (stage == 3.) { dark=vec3(.077,.003,.059); hue=vec3(.94,.026,.34); ice=vec3(1.,.865,.77); hot+=.091*spiral; }
+    if (stage == 4.) { dark=vec3(.002,.013,.115); hue=vec3(.044,.32,1.); ice=vec3(.65,1.,1.); hot+=.077*lane; }
+    if (stage == 5.) { dark=vec3(.026,.003,.124); hue=vec3(.29,.12,.98); ice=vec3(.995,.718,.98); hot+=.15*lane; }
+    if (stage == 6.) { dark=vec3(.012,.003,.039); hue=vec3(.35,.038,.72); ice=vec3(.89,.95,1.); hot+=.13*spiral; }
+    vec3 c = mix(dark,hue,smoothstep(.215,.60,hot));
+    c = mix(c,ice,smoothstep(.508,.80,hot));
+    c *= .43+.53*mu+.36*fine;
+    c += .115*ice*lace;
+    if (stage == 2.) {
+        float tide = cos(19.*y+sin(4.*a+t)*.68+plume*.56);
+        c *= .72+.26*tide;
+        c += vec3(.95,.50,.046)*pow(max(0.,tide),7.);
+    }
+    if (stage == 3.) {
+        float arm = cos(3.*a+10.*y+1.4*plume-t*2.);
+        c *= .67+.33*arm;
+        c += vec3(.69,.07,.24)*pow(max(0.,arm),5.)+.37*ice*pow(max(0.,spiral),9.);
+    }
+    if (stage >= 4.) c += vec3(.2,.52,.75)*pow(max(0.,cos(y*51.+.5*sin(4.*a+t)+Phase)),18.)*.21;
+    if (stage == 5.) c += vec3(1.,.48,.10)*exp(-1800.*pow(abs(abs(y+.04*sin(4.*a+t))-.34),2.));
+    if (stage == 6.) {
+        vec3 tint = tuningLight();
+        float braid = sin(a*3.+8.*y+t*2.+plume);
+        float width = Construction.w == 1. ? .89 : 1.;
+        float knot = exp(-38.*pow(abs(y-.56*width*braid),2.));
+        float diag = exp(-150.*pow(abs(y+.59*width*cos(a-Phase)),2.))
+                   + exp(-150.*pow(abs(y-.59*width*cos(a+Phase)),2.));
+        c = mix(c*.72,tint*(.54+.64*grain),.42*knot)+tint*(.32+.56*lace)*diag;
+        c += tint*.78*pow(max(0.,cos(a*3.-y*9.-3.*t)),12.)*smoothstep(.37,.83,abs(y));
+        c *= .89/(1.+.31*c);
+    }
+    c += mix(hue,ice,.67)*pow(1.-mu,2.24)*1.29;
+    return max(c,vec3(0.));
+}
+
+vec3 stellarImage(vec3 point, float mu, float footprint, bool mirror) {
+    float lag = stellarLag(point);
+    float w = smoothstep(-.095,.095,lag);
+    vec3 c = vec3(0.);
+    if (w < 1.) c = surfaceFlow(point,mu,Construction.x,footprint,mirror);
+    if (w > 0.) {
+        vec3 next = surfaceFlow(point,mu,Construction.y,footprint,mirror);
+        c = mix(c,next,w);
+        if (w < 1. && Fabrication > 0.) {
+            float ridge = exp(-750.*lag*lag)*(.09+.38*field(point*29.+sin(Phase*2.)));
+            c += ridge*sqrt(max(next,vec3(.02)));
+        }
+    }
+    // The design shader wrote linear RGB through an sRGB framebuffer. Forge's colour
+    // target is already display encoded. Keep some headroom for the local bloom pass.
+    return sqrt(c)*.96 + c*.075;
+}
+
 vec3 starImage(vec3 p) {
-    float theta = Phase*2.+p.y*p.y*.46;
-    p.xz = mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*p.xz;
-    vec3 flow = vec3(cos(Phase*5.),sin(Phase*7.),cos(Phase*3.));
-    vec3 q = p*5.6;
-    float broad = field(q+flow);
-    float roll = field(q.yzx*2.1-flow.zxy+(broad-.5)*2.5);
-    float grain = field(q.zxy*4.4+flow.yzx+roll*1.9);
-    float heat = .49*broad+.36*roll+.15*grain;
-    vec3 c = mix(vec3(.10,.044,.31),vec3(.63,.16,1.06),smoothstep(.21,.57,heat));
-    c = mix(c,vec3(1.21,.98,1.32),smoothstep(.51,.75,heat));
-    return c + vec3(.39,.31,.48)*(1.-smoothstep(.01,.085,abs(roll-.52+(grain-.5)*.22)));
+    return stellarImage(p,.74,.036,true);
 }
 
 // Sample the actual sphere, so convection never stretches at the poles or wraps at a UV seam.
 vec3 photosphere() {
     vec3 p = normalize(local);
     float mu = clamp(dot(mat3(ModelViewMat) * p, normalize(-view)), 0., 1.);
+    if (Construction.x > 0.) {
+        vec3 color = stellarImage(p,mu,length(fwidth(p)),false);
+        if (Observation.y == float(layer+1)) color = mix(color,vec3(.92,.96,1.),1.-smoothstep(.23,.59,mu));
+        return color;
+    }
+    // Standalone loading renderer, before a world snapshot is available.
     float theta = Phase * 2. + p.y * p.y * .46;
     p.xz = mat2(cos(theta), sin(theta), -sin(theta), cos(theta)) * p.xz;
     vec3 flow = vec3(cos(Phase * 5.), sin(Phase * 7.), cos(Phase * 3.));
@@ -725,39 +826,7 @@ vec3 photosphere() {
     float arc = abs(roll - .52 + (grain - .5) * .22);
     float line = 1. - smoothstep(.018, .068 + .32 * fwidth(arc), arc);
     float filament = 1. - smoothstep(.015,.068,abs(eddy + .27 * grain - .61));
-    if (inWorld()) {
-        // Look through the moving chromosphere into a slower layer. The secondary ray
-        // sample shifts in the tangent plane at the limb rather than sliding with the camera.
-        vec3 sight = transpose(mat3(ModelViewMat)) * normalize(-view);
-        sight.xz = mat2(cos(theta),sin(theta),-sin(theta),cos(theta)) * sight.xz;
-        vec3 under = p - .094*(sight - mu*p);
-        float spin = -Phase + .42*p.y*p.y;
-        under.xz = mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*under.xz;
-        float basin = field(under*3.85 + .63*flow.zxy);
-        float cell = field(under.yzx*13.2 + vec3(roll,basin,broad)*2.35 - flow.zxy);
-        float rift = smoothstep(.31,.66,basin*.73 + cell*.27);
-        float spot = 1.-smoothstep(.19,.37,basin*.68 + broad*.23 + cell*.09);
-        float ignition = transfer(.046 + .036*basin,.092);
-        heat += .135*(basin-.5) + .09*(cell-.5) + .051*ignition*rift;
-        float layerHeat = smoothstep(.24,.72, heat);
-        vec3 plasma = mix(vec3(.058,.026,.21),vec3(.408,.193,.94),smoothstep(.16,.55,heat));
-        plasma = mix(plasma,vec3(1.14,.84,1.25), smoothstep(.48,.78,heat));
-        float thread = line * (.22+.63*grain) + .46*nearWeight*filament * (.23+layerHeat);
-        plasma += vec3(.52,.46,.66) * thread;
-        // Warm material wells up at the exposed hot boundaries of the underlying cells.
-        float vents = rift * smoothstep(.44,.68,heat+thread*.13);
-        vec3 furnace = vec3(1.39,.84,.94) + vec3(.54,.94,.81)*thread;
-        plasma = mix(plasma, furnace, vents*(.53+.41*ignition));
-        // Give the hot granules a cool white centre. The same footprint as the
-        // fine convection fades them out when the star shrinks in the distance.
-        float sparks = smoothstep(.62,.86,eddy*.75 + cell*.25);
-        plasma += vec3(.34,.42,.49)*nearWeight*sparks;
-        plasma *= 1.-.69*spot;
 
-        float limb = pow(1.-mu,2.35);
-        plasma = plasma * (1. - .29*limb) + vec3(1.17,1.02,1.47)*limb*(.86+.43*grain);
-        return plasma/(1.+.215*plasma);
-    }
     // Resolve convection into broader violet pools as the real star shrinks. This depends
     // only on pixel footprint, not on GT state; no fullscreen blur or extra texture taps.
     float distant = Observation.x > .5 ? smoothstep(.13, .81, footprint) : 0.;
@@ -796,7 +865,9 @@ vec3 corona() {
         float tail = 1.-smoothstep(1.44,3.40,max(r,length(p)));
         // Only the broad veil is still visible at this height. The stream's
         // maximum contribution there is .97*exp(-1.7*3.45), below 1/255.
-        vec3 haze = vec3(.31,.102,.81)*veil;
+        vec3 hue = mix(starHue(Construction.x),starHue(Construction.y),
+                       smoothstep(-.12,.12,stellarLag(direction)));
+        vec3 haze = hue*(.83*veil);
         if (h >= 1.7) return haze*tail;
         float plume = field(direction*19. + 2.3*wind + shift.yzx - h*3.);
         float root = exp(-h*23.)*(.48+.62*wind);
@@ -808,7 +879,7 @@ vec3 corona() {
             float burst = transfer(.06+.21*h,.105);
             jet = smoothstep(.41,.9,wind*.57 + filament*.43) * exp(-h*6.) * (.24+.74*burst);
         }
-        return (vec3(.93,.81,1.18)*root + vec3(.61,.32,.95)*stream + haze + vec3(1.,.48,.22)*jet) * tail;
+        return (mix(hue,vec3(1.),.52)*root + hue*stream + haze + mix(hue,vec3(1.),.17)*jet) * tail;
     }
     vec2 d = p / max(length(p), .001);
     float wind = field(vec3(d * 7. + h * 1.7, sin(Phase * 11.) - h * 2.5));
@@ -816,7 +887,8 @@ vec3 corona() {
     float rays = exp(-h * (2.8 + 5. * (1. - wind))) * (.17 + .69 * plume);
     float haze = exp(-h * 1.95) * (.32 + .38 * wind);
     float flare = exp(-abs(p.y) * 25.) * .28 + exp(-abs(p.x) * 34.) * .12;
-    return (vec3(.73,.40,.99) * rays + vec3(.47,.12,.89) * haze + vec3(.75,.53,1.) * flare)
+    vec3 hue = Construction.x > 0. ? mix(starHue(Construction.x),starHue(Construction.y),Forming) : vec3(.47,.12,.89);
+    return (mix(hue,vec3(1.),.36) * rays + hue * haze + mix(hue,vec3(1.),.48) * flare)
          * (1. - smoothstep(1.35, 3.5, max(r, length(p))));
 }
 
@@ -878,7 +950,11 @@ vec3 flux() {
         float braid = exp(-abs(strand2)*8.);
         vec3 hot = vec3(1.,.79,.46)*(.92*vein+.55*split + loop*(.33+.84*rain));
         vec3 flare = vec3(1.,.27,.09)*(diffuse+.54*braid) + vec3(.67,.055,.21)*exp(-4.*y*y);
-        return edge*bundle*body*(hot*.83 + flare*.52);
+        float intensity = smoothstep(.0,.32,frontier);
+        vec3 tone = Construction.x == 5. ? vec3(1.,.57,.21) : Construction.x == 6. ? tuningLight() : vec3(.15,.56,1.);
+        hot = mix(hot,mix(tone,vec3(1.),.54)*hot.r,frontier);
+        flare = mix(flare,tone*flare.r,frontier);
+        return intensity*edge*bundle*body*(hot*.93+flare*.62);
     }
     float light = energy*energy*energy;
     float gate = .26+.74*smoothstep(.07,.95,.5+.5*cos(phase + Phase*9.));
@@ -898,23 +974,26 @@ vec3 wingReflection(vec3 ray, float blur, float footprint, float wingPixel) {
     vec3 closest = (local + forward*ray) / StarRadius;
     float disk = dot(closest,closest);
     vec3 scene;
+    vec2 blockHit = vec2(0.);
     if (inWorld()) {
+        vec3 exterior = reflectedWorld(view,mat3(ModelViewMat)*ray,ModelViewMat[1].xyz,.18,blockHit);
         // Resolve only when both the reflected scene and the wing have useful
         // pixel area. The distant path still samples the original veil mask alone.
-        // BarrierRadius is set only for the installed world structure, not its models.
+        // A complete fourth shell permits the detailed barrier reflection.
         float detailed = BarrierRadius > 0. ? (1.-smoothstep(.045,.095,blur))
                 * (1.-smoothstep(.045,.14,wingPixel)) * (1.-smoothstep(576.,2304.,dot(view,view))) : 0.;
         vec4 hit = vec4(0.);
         if (detailed < 1.) {
             vec4 coarse = shellHit(local,ray,42.,mat3(Veil),true,.78+5.*blur);
+            coarse *= unblocked(blockHit,forward+sqrt(max(0.,forward*forward+42.*42.-dot(local,local))));
             hit = (1.-detailed)*vec4(reflectedPanels(coarse,1.,skyPower()),coarse.r);
         }
         if (detailed > 0.)
-            hit += detailed*adjacentShell(ray,3,true,.18,footprint,mat2x3(0.),mat2x3(0.));
-        scene = reflectedSky(mat3(ModelViewMat)*ray,ModelViewMat[1].xyz,.18)*(1.-hit.a) + hit.rgb;
+            hit += detailed*adjacentShell(ray,3,true,.18,footprint,mat2x3(0.),mat2x3(0.),blockHit);
+        scene = exterior*(1.-hit.a) + hit.rgb;
     } else {
-        // The observation target has no world textures or weather.
-        float openSky = BuiltShells < 4 ? 1. : smoothstep(-.11,.11,dot(ray,Veil[1].xyz));
+        // The standalone loading scene has no world textures or weather.
+        float openSky = smoothstep(-.11,.11,dot(ray,Veil[1].xyz));
         float horizon = 1.-smoothstep(.012,.14,abs(ray.y+.09));
         scene = mix(vec3(.12,.093,.235),vec3(.29,.42,.73),.5+.5*ray.y);
         scene *= (.42+.58*openSky)*(.25+.75*WorldSun.w);
@@ -928,7 +1007,8 @@ vec3 wingReflection(vec3 ray, float blur, float footprint, float wingPixel) {
     float limb = groove(disk-.948,.041,blur);
     vec3 image = vec3(.43,.18,.75);
     if (blur < .29) image = mix(starImage(normalOnStar),image,smoothstep(.065,.29,blur));
-    return mix(scene,image,coverage) + vec3(.64,.41,.72)*limb;
+    float clear = unblocked(blockHit,forward-StarRadius*sqrt(max(0.,1.-disk)));
+    return mix(scene,image,coverage*clear) + vec3(.64,.41,.72)*limb*clear;
 }
 
 // Keep the cell pattern visible even when the large reflected disc fills an entire wing.
@@ -1200,7 +1280,7 @@ vec3 stabilizer(vec3 n) {
     float polish = fin ? .16 : alloy ? .50 : 1.;
     vec3 gloss = vec3(.51,.21,.94)*(.19*facing+.66*reflectedCore);
     gloss += vec3(.62,.76,1.)*(.44*cobalt + .18*grazing);
-    gloss += celestial(ray,up,incidence,path,.29)*.69 + reflectedSky(ray,up,.34)*(.11+.17*grazing);
+    gloss += celestial(ray,up,incidence,path,.29)*.69 + reflectedWorld(view,ray,up,.34)*surfaceGain(.34,grazing);
     // Violet light returning from the surrounding lining and the narrow copper
     // highlight from the excitation pulse travelling toward the aperture.
     float horizon = dot(ray,up);
@@ -1271,7 +1351,8 @@ vec4 barrier() {
     float cell = dot(mask,vec3(shelterCells(grid.zy),shelterCells(grid.xz),shelterCells(grid.xy)));
     float angle = abs(dot(mat3(ModelViewMat)*normal,normalize(view)));
     float rim = pow(1.-clamp(angle,0.,1.),3.);
-    vec3 tint = mix(vec3(.47,.23,1.05),vec3(.09,.81,1.25),.35+.65*falloff);
+    vec3 tint = mix(vec3(.09,.70,1.13),vec3(.13,.89,1.25),falloff);
+    if (Construction.x >= 5.) tint = mix(tint,Construction.x == 5. ? vec3(1.,.57,.31) : tuningLight(),.56);
     float light = .019+.21*rim+cell*(.12+.24*rim);
     light += falloff*power*(.045+.18*cell+.16*pulse*ShelterPulse)+power*(focus+.42*exp(-radius*radius));
     float rain = barrierRain(normal*BarrierRadius);
@@ -1361,29 +1442,51 @@ void main() {
         fragColor = (material >= 19 ? shelterArc() : shelterField()) * (1.-fog);
         return;
     }
+    if (material == 28) {
+        float lane = floor(seed*255.+.5);
+        float pitch = Construction.w == 3. ? 49. : 28.;
+        float wave = .5+.5*cos(uv.x*25.132741 + Phase*pitch + lane*2.);
+        vec3 dye = lane < 3. ? vec3(1.,.63,.31) : tuningLight();
+        float alpha = lane < 3. && Construction.x == 6. ? .51 : 1.;
+        float width = max(.026,.5*fwidth(uv.y));
+        float shape = .42*exp(-6.*uv.y*uv.y)+.64*groove(uv.y,lane == 0. || lane >= 3. ? .32 : .19,width);
+        fragColor = vec4(dye*shape*frontier*alpha*(.66+.34*wave)*(1.-fog),0.);
+        return;
+    }
     if ((material >= 9 && material <= 12) || material == 16) {
         fragColor = vec4(flux() * (1. - fog), 0.);
         return;
     }
     if (material == 6) {
         fragColor = vec4(corona() * (1. - fog), 0.);
-        if (Observation.x > .5) fragColor.rgb *= .64;
         return;
     }
     vec3 n = normalize(cross(dFdx(view), dFdy(view)));
     vec3 color = layer == 11 ? stabilizer(n)
                : layer == 8 ? collector(n, normalize(-view))
                : material == 5 ? photosphere() : shell(n, normalize(-view));
-    if (Observation.x > .5) {
-        if (material == 1) color *= vec3(.58,.70,.83);
-        if (material == 0) {
-            // Regrade the two existing red windows, retaining the alloy shading and sprite detail.
-            float inlay = max(0., color.r - max(color.g, color.b));
-            color *= vec3(1.08,1.22,1.36);
-            color += inlay * (Observation.x > 1.5 ? vec3(-.39,.78,.94) : vec3(-.76,.02,.04));
+    if (frontier >= 0.) {
+        // Mechanical lock runs along the bevel before power reaches the panel bus.
+        float lane = material == 2 || material == 7 ? uv.x : clamp(edge,0.,1.);
+        float ramp = smoothstep(.73,1.,frontier);
+        float power = smoothstep(.0,.18,1.18*ramp-.95*lane);
+        float cold = dot(color,vec3(.21,.65,.14));
+        color = mix(vec3(.049,.074,.112)+vec3(.31,.40,.51)*cold,color,power);
+        if (Fabrication > 0.) {
+            float contact = 1.-smoothstep(.015,.082,abs(frontier-.63-.068*lane));
+            float wave = 1.-smoothstep(.015,.10,abs(lane-ramp));
+            float joint = material == 2 || material == 7 ? 1. : smoothstep(.86,.99,edge);
+            color += vec3(1.,.53,.19)*joint*contact + vec3(.19,.77,1.2)*wave*(4.*ramp*(1.-ramp));
         }
     }
-    if (Observation.x > .5 && dot(PageLightA + PageLightB,vec4(1.)) > 0. && !inWorld()) color += routeLight();
+    // Grade IV prepares only the open struts. A continuous boundary remains strictly
+    // gated by the committed grade. The original hot arcs keep their contact envelope.
+    if (layer == 4 && Construction.x == 3. && Construction.y == 4. && Fabrication >= 0.) {
+        float charge = smoothstep(.57,.99,Construction.z);
+        float trace = 1.-smoothstep(.0,.15,abs(uv.x+seed*.3-1.3*charge));
+        color += vec3(.69,.29,.08)*charge*(.26+trace*.87);
+    }
+    if (Observation.x > .5 && dot(PageLightA + PageLightB,vec4(1.)) > 0.) color += routeLight();
     if (Observation.x > .5 && Glint > 0. && layer < 5) {
         // A grazing, camera-relative rim catches the plates while turning, not the sky or star.
         float grazing = 1. - abs(dot(n, normalize(-view)));

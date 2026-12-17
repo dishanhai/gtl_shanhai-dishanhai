@@ -40,19 +40,33 @@ class MillenniumLightTest {
     }
 
     @Test
-    void overcastOrSkylessWorldKeepsItsGeometryAndPrivateViewsHaveNoCelestialDisc() {
+    void overcastOrSkylessWorldKeepsItsGeometryAndStudioViewsHaveNoCelestialDisc() {
         for (float angle : new float[]{0, (float) Math.PI}) {
             for (boolean hasSky : new boolean[]{false, true}) {
                 var dark = MillenniumLight.sky(new Matrix4f(), angle, hasSky, hasSky ? 1 : 0, 0, 0, 1);
                 assertTrue(dark.extended());
+                assertTrue(dark.worldSpace());
                 assertEquals(0f, dark.sun().w + dark.skyAxis().w);
             }
         }
         var display = MillenniumLight.fixed(new Vector4f(0, 1, 0, .86f));
         assertTrue(display.extended());
+        assertFalse(display.worldSpace());
         assertEquals(new Vector4f(0f), display.skyAxis());
-        var observation = MillenniumLight.fixed(new Vector4f(0, 0, 0, 1));
-        assertFalse(observation.extended());
-        assertEquals(0f, observation.skyAxis().w);
+        var fallback = MillenniumLight.fixed(new Vector4f(0, 0, 0, 1));
+        assertFalse(fallback.extended());
+        assertFalse(fallback.worldSpace());
+        assertEquals(0f, fallback.skyAxis().w);
+    }
+
+    @Test
+    void liveObservationResumesAtWorldPhaseAndUsesIndependentColourAndLensTargets() {
+        var optics = MillenniumOptics.INSTANCE;
+        assertEquals(2000.5, optics.pose(126., 2000., 2000.5, false, true));
+        assertEquals(2000.5, optics.pose(126., 2000., 2000.5, true, true));
+        assertEquals(126., optics.pose(126., 2000., 2000.5, false, false));
+        assertEquals(126.5, optics.pose(126., 2000., 2000.5, true, false));
+        assertNotSame(MillenniumBloom.WORLD, MillenniumBloom.TERMINAL);
+        assertNotSame(MillenniumBloom.WORLD.lenses, MillenniumBloom.TERMINAL.lenses);
     }
 }

@@ -107,10 +107,12 @@ final class MillenniumRain {
             double altitude = Math.max(0., eye.y - c.y);
             double ratio = flat / Math.max(1., Math.hypot(flat, altitude));
             var layers = MillenniumGeometry.LAYERS;
+            int grade = site.work().grade();
             keep = outer.shell(c, layers.get(0).radius(), angle, ratio, dt, intensity, probe);
-            keep |= middle.shell(c, layers.get(1).radius(), angle, ratio, dt, intensity, probe);
-            keep |= inner.shell(c, layers.get(2).radius(), angle, ratio, dt, intensity, probe);
-            keep |= cage.shell(c, MillenniumGeometry.CAGE_RADIUS, angle, ratio, dt, intensity, probe);
+            if (grade >= 2) keep |= middle.shell(c, layers.get(1).radius(), angle, ratio, dt, intensity, probe);
+            if (grade >= 3) keep |= inner.shell(c, layers.get(2).radius(), angle, ratio, dt, intensity, probe);
+            if (grade >= 4) keep |= cage.shell(c, MillenniumGeometry.CAGE_RADIUS, angle, ratio, dt, intensity, probe);
+            if (grade < 5) return;
             keep |= latitude.sample(c, MillenniumLatitude.RADIUS, MillenniumLatitude.HEIGHT + MillenniumLatitude.HALF_HEIGHT,
                     angle, dt, intensity, probe);
             // The controller sits in the open ±6° sector. Probe the nearest actual socket there.

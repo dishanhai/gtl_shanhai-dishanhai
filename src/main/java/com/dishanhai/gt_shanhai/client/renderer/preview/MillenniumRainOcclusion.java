@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.client.time.ShanhaiClientClock;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumOrbit;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumRing;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld;
 import net.minecraft.client.Minecraft;
@@ -43,26 +44,36 @@ public final class MillenniumRainOcclusion {
             var center = site.center();
             if (now < site.startTick() || center.distanceToSqr(x, y, z) > 512 * 512) continue;
             double dx = center.x - .5 - left - RANGE, dz = center.z - .5 - north - RANGE;
-            double reach = MillenniumRing.RADIUS + 1.5 * RANGE;
-            if (dx * dx + dz * dz > reach * reach || center.y + MillenniumGeometry.SWEEP_RADIUS < floor) continue;
+            int grade = site.work().grade();
+            double reach = (grade >= 6 ? MillenniumOrbit.REACH : MillenniumRing.RADIUS) + 1.5 * RANGE;
+            double height = grade >= 6 ? MillenniumOrbit.REACH : MillenniumGeometry.SWEEP_RADIUS;
+            if (dx * dx + dz * dz > reach * reach || center.y + height < floor) continue;
             if (!active) Arrays.fill(heights, Integer.MIN_VALUE);
             active = true;
             origin.set((float) dx + RANGE, (float) center.y, (float) dz + RANGE);
-            cage();
             double tick = now - site.startTick();
             float heading = (float) Math.toRadians(site.heading());
-            rotation.rotationY(heading).rotate(MillenniumGeometry.cageOrientation(tick));
-            project(Roofs.STABILIZERS, floor);
-            for (int i = 0; i < MillenniumGeometry.LAYERS.size(); i++) {
+            if (Math.hypot(dx, dz) <= 50.) {
+                boolean shielded = site.work().shielded();
+                sphere(shielded ? MillenniumGeometry.CAGE_RADIUS : MillenniumGeometry.CORE_RADIUS);
+                rotation.rotationY(heading).rotate(MillenniumGeometry.cageOrientation(tick));
+                project(shielded ? Roofs.STABILIZERS : Roofs.STRUTS, floor);
+            }
+            for (int i = 0; i < Math.min(grade, MillenniumGeometry.LAYERS.size()); i++) {
                 var layer = MillenniumGeometry.LAYERS.get(i);
                 if (center.y + layer.radius() < floor) continue;
                 rotation.rotationY(heading).rotate(layer.orientation(tick));
                 project(Roofs.LAYERS.get(i), floor);
             }
+            if (grade < 5) continue;
             rotation.rotationY(heading);
             project(Roofs.STATION, floor);
             rotation.rotate(MillenniumRing.orientation(tick));
             project(Roofs.ROTOR, floor);
+            if (grade >= 6) for (int i = 0; i < 2; i++) {
+                rotation.rotationY(heading).rotate(MillenniumOrbit.orientation(i, tick));
+                project(Orbits.BELTS.get(i), floor);
+            }
         }
     }
 
@@ -71,8 +82,7 @@ public final class MillenniumRainOcclusion {
         return Math.min(top, Math.max(bottom, heights[(z - north) * WIDTH + x - left]));
     }
 
-    private void cage() {
-        float radius = MillenniumGeometry.CAGE_RADIUS;
+    private void sphere(float radius) {
         if (Math.abs(origin.x - RANGE) > radius + RANGE || Math.abs(origin.z - RANGE) > radius + RANGE) return;
         for (int z = 0; z < WIDTH; z++) for (int x = 0; x < WIDTH; x++) {
             float dx = origin.x - x, dz = origin.z - z;
@@ -121,12 +131,19 @@ public final class MillenniumRainOcclusion {
 
     private record Patch(Vector3f center, float radius, float[] vertices) {}
 
+    private static final class Orbits {
+        static final List<Patch[]> BELTS = IntStream.range(0, 2)
+                .mapToObj(i -> Roofs.capture(out -> MillenniumOrbit.belt(i).forEach(p -> MillenniumMesh.emitRing(out, p))))
+                .toList();
+    }
+
     // Build once on the first nearby downpour. Six consecutive triangles span one panel edge
     // including its bevel, side and back. Keep each group local for cheap bounding-sphere culling.
     private static final class Roofs implements MillenniumMesh.Sink {
         static final List<Patch[]> LAYERS = IntStream.range(0, MillenniumGeometry.LAYERS.size())
                 .mapToObj(i -> capture(out -> MillenniumMesh.emitLayer(out, i))).toList();
         static final Patch[] STABILIZERS = capture(MillenniumStabilizers::emit);
+        static final Patch[] STRUTS = capture(MillenniumMesh::emitCage);
         static final Patch[] STATION = capture(MillenniumMesh::emitStation);
         static final Patch[] ROTOR = capture(out -> MillenniumRing.ROTOR.forEach(piece -> MillenniumMesh.emitRing(out, piece)));
         private final List<Patch> patches = new ArrayList<>();

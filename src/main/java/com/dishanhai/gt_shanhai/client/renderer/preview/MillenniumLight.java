@@ -8,6 +8,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -15,10 +16,20 @@ import org.joml.Vector4f;
 import static org.lwjgl.opengl.GL33.*;
 
 /** 日月与板面查询图由球壳和星环共用。世界方向仅随视图变换，不跟随控制器或转子。 */
-record MillenniumLight(Vector4f sun, Vector4f skyAxis, int moonPhase, MillenniumRain.Cycle rain) {
+record MillenniumLight(Vector4f sun, Vector4f skyAxis, int moonPhase, MillenniumRain.Cycle rain, Matrix4f probe) {
     private static final ResourceLocation SUN = new ResourceLocation("minecraft", "textures/environment/sun.png");
     private static final ResourceLocation MOON = new ResourceLocation("minecraft", "textures/environment/moon_phases.png");
     private static int panels, facets;
+    private static final MillenniumEnvironment ENVIRONMENT = new MillenniumEnvironment();
+
+    MillenniumLight withProbe(StarLifterRenderer.WorldView view, Vec3 observer) {
+        return new MillenniumLight(sun, skyAxis, moonPhase, rain,
+                ENVIRONMENT.update(Minecraft.getInstance().level, view, observer));
+    }
+
+    static void resetProbe() {
+        ENVIRONMENT.reset();
+    }
 
     static MillenniumLight world(ClientLevel level, Matrix4f view, float partial) {
         boolean sky = level.dimensionType().hasSkyLight()
@@ -36,20 +47,25 @@ record MillenniumLight(Vector4f sun, Vector4f skyAxis, int moonPhase, Millennium
         float transmission = sky ? (1f - rain) * (1f - .5f * thunder) : 0f;
         float day = Math.clamp(4f * elevation, 0f, 1f) * transmission;
         float moon = Math.clamp(-4f * elevation, 0f, 1f) * transmission * moonBrightness;
-        return new MillenniumLight(new Vector4f(direction, day), new Vector4f(discU, moon), phase, null);
+        return new MillenniumLight(new Vector4f(direction, day), new Vector4f(discU, moon), phase, null, null);
     }
 
     static MillenniumLight fixed(Vector4f key) {
-        return new MillenniumLight(key, new Vector4f(0f), 0, null);
+        return new MillenniumLight(key, new Vector4f(0f), 0, null, null);
     }
 
     MillenniumLight withRain(MillenniumRain.Cycle cycle) {
-        return cycle == null ? this : new MillenniumLight(sun, skyAxis, moonPhase, cycle);
+        return cycle == null ? this : new MillenniumLight(sun, skyAxis, moonPhase, cycle, probe);
     }
 
     boolean extended() {
-        // Match inWorld() in GLSL. The observation lamp has unit intensity but no world direction.
+        // Match inWorld() in GLSL. Only the directionless fallback uses simplified materials.
         return sun.x * sun.x + sun.y * sun.y + sun.z * sun.z > .5f;
+    }
+
+    boolean worldSpace() {
+        // An exhibit has a key light but uses scaled coordinates. Only a real sky carries the world axis.
+        return extended() && skyAxis.lengthSquared() > .5f;
     }
 
     private static void wetness(ShaderInstance program, String name, Vector4f value) {
@@ -61,6 +77,7 @@ record MillenniumLight(Vector4f sun, Vector4f skyAxis, int moonPhase, Millennium
     }
 
     void bind(ShaderInstance program) {
+        ENVIRONMENT.bind(program, worldSpace(), probe);
         program.safeGetUniform("WorldSun").set(sun.x, sun.y, sun.z, sun.w);
         wetness(program, "RainCycle", rain == null ? null : rain.shell());
         wetness(program, "RainRing", rain == null ? null : rain.ring());
@@ -89,6 +106,7 @@ record MillenniumLight(Vector4f sun, Vector4f skyAxis, int moonPhase, Millennium
         try (var unpack = new TextureUnpack2D()) {
             RenderSystem.bindTexture(texture);
             if (geometry) {
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
                 int size = MillenniumFacetMap.SIZE;
                 var data = MillenniumFacetMap.pixels();
                 glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, size, data.length / (4 * size), 0, GL_RGBA, GL_FLOAT, data);
@@ -111,6 +129,7 @@ record MillenniumLight(Vector4f sun, Vector4f skyAxis, int moonPhase, Millennium
     }
 
     static void release() {
+        ENVIRONMENT.release();
         if (panels != 0) GlStateManager._deleteTexture(panels);
         if (facets != 0) GlStateManager._deleteTexture(facets);
         panels = facets = 0;
