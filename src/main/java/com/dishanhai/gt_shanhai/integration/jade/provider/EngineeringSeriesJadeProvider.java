@@ -83,7 +83,7 @@ public enum EngineeringSeriesJadeProvider implements IBlockComponentProvider {
         if (level == null || accessor.getLevel() != level) return;
         var pos = accessor.getPosition();
         if (!level.isLoaded(pos) || !level.getBlockState(pos).is(block)
-                || block instanceof MillenniumShellBlock && MillenniumWorld.isReplaced(level, pos)) return;
+                || block instanceof MillenniumShellBlock && MillenniumWorld.isReplaced(level, pos, accessor.getBlockState())) return;
         if (!tooltip.get(ID).isEmpty()) return;
         String key = MILLENNIUM + id.getPath().substring("millennium_".length());
         if (!I18n.exists(key + ".inscription")) return;

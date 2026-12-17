@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.common.machine.MachineEditAccess;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
@@ -13,12 +14,10 @@ import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.ModList;
 
 import java.util.UUID;
 import java.util.Map;
@@ -554,17 +553,7 @@ final class StellarEvolutionCommands {
     }
 
     static boolean canUpgradeAt(ServerPlayer player, BlockPos part) {
-        var level = player.serverLevel();
-        return player.mayBuild() && level.hasChunkAt(part) && level.mayInteract(player, part)
-                && (!ModList.get().isLoaded("ftbchunks") || FtbClaims.canEdit(player, part));
-    }
-
-    private static final class FtbClaims {
-        private static boolean canEdit(ServerPlayer player, BlockPos pos) {
-            var api = dev.ftb.mods.ftbchunks.api.FTBChunksAPI.api();
-            return api.isManagerLoaded() && !api.getManager().shouldPreventInteraction(player,
-                    InteractionHand.MAIN_HAND, pos, dev.ftb.mods.ftbchunks.api.Protection.EDIT_BLOCK, null);
-        }
+        return MachineEditAccess.allowed(player, part);
     }
 
     private static int upgradePart(ServerPlayer player, StarLifterControllerMachine machine,
