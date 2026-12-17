@@ -84,7 +84,10 @@ internal fun TerminalTypography.cellInk(g: GuiGraphics, font: Font, source: Comp
     val dy = centeredInkOffset(slot.height - em, scale)
     val x = slot.x + dx.toInt()
     val y = slot.y + dy.toInt()
-    val width = slot.right - x
+    // TerminalTypography right-aligns tabular numbers inside its available width.
+    // Once centred here, give it just the measured run, including any translated units.
+    val width = if (center && role == TerminalTypography.Role.FIGURE && measured in 1..slot.width)
+        measured else slot.right - x
     val shiftX = dx - dx.toInt()
     val shiftY = dy - dy.toInt()
     if (shiftX == 0f && shiftY == 0f) return ink(g, font, source, x, y, width, em, color, role)
@@ -130,15 +133,15 @@ internal fun WorkbenchArea.control(g: GuiGraphics, hover: Boolean, down: Boolean
     val level = light.coerceAtMost(1f)
     // Each row sits on the region's sampled glass. This coating reads as a button
     // without replacing that softened scene with a filled rectangle.
-    val alpha = if (active) 55 else 27
+    val alpha = if (active) 52 else 15
     val face = if (MillenniumGlass.reduceTransparency) (if (down) 0xff26354f.toInt() else 0xff162237.toInt())
-        else if (down) 0x805773a1.toInt() else ((alpha + (41 * level).toInt()) shl 24) or 0x546487
-    val edge = if (active) 0xa5b4c5ed.toInt() else ((52 + (104 * level).toInt()) shl 24) or 0x98add0
+        else if (down) 0x70465365 else ((alpha + (29 * level).toInt()) shl 24) or 0xe4f1ff
+    val edge = if (active) 0xb6d6e6ff.toInt() else ((50 + (98 * level).toInt()) shl 24) or 0xe1e9f2
     plate(g, face, edge)
     reflection(g, light)
 }
 
-/** One shared strip. Only the primary action and the item being touched get a solid face. */
+/** One shared strip. Highlight the current action without covering the scene. */
 internal fun WorkbenchArea.dockItem(g: GuiGraphics, hover: Boolean, down: Boolean, light: Float) {
     if (hover || down || light > 0f || MillenniumGlass.reduceTransparency) {
         control(g, hover, down, light = light)
@@ -160,12 +163,23 @@ internal fun WorkbenchArea.tab(g: GuiGraphics, hover: Boolean, down: Boolean, se
     }
 }
 
+internal const val M_GLASS_EDGE = 0xe0c6dcff.toInt()
+
 internal fun WorkbenchArea.primary(g: GuiGraphics, hover: Boolean, down: Boolean,
-                                   light: Float = if (hover) 1f else 0f) {
-    val opacity = if (MillenniumGlass.reduceTransparency) 255 else 109 + (light.coerceAtMost(1f) * 33).toInt()
-    val tint = if (down) 0x333e73 else 0x34496b
-    plate(g, (opacity shl 24) or tint, 0xc3bbd1f1.toInt())
-    reflection(g, light)
+                                   light: Float = if (hover) 1f else 0f, opacity: Float = 1f,
+                                   edge: Int = M_GLASS_EDGE) {
+    // Read the same pre-UI scene in the actual button mask; never sample the surrounding text.
+    // The glass pass supplies a dark, opaque bed without a usable source or on reduced transparency.
+    MillenniumGlass.draw(g, this, 1, if (down) .32f else 0f, opacity)
+    val tint = when {
+        down -> 0x404c6f
+        MillenniumGlass.reduceTransparency -> 0x354680
+        else -> 0x7f8ee0
+    }
+    val coat = if (MillenniumGlass.reduceTransparency) 255 else 99 + (light.coerceIn(0f, 1f) * 34).toInt()
+    val rim = (((edge ushr 24) * opacity).toInt() shl 24) or (edge and 0xffffff)
+    plate(g, ((coat * opacity).toInt() shl 24) or tint, rim)
+    reflection(g, light * opacity)
 }
 
 /** Light catches the advancing bevel, never the text bed. No flash at either endpoint. */

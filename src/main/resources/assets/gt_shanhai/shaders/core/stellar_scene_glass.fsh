@@ -17,6 +17,9 @@ uniform vec3 Surface;
 in vec2 uv;
 out vec4 fragColor;
 
+#define MILLENNIUM_PYRAMID
+#moj_import <gt_shanhai:millennium_glass.glsl>
+
 vec3 linearColor(vec3 display) { return pow(max(display, vec3(0)), vec3(2.2)); }
 vec3 displayColor(vec3 linear) { return pow(max(linear, vec3(0)), vec3(1.0 / 2.2)); }
 
@@ -36,6 +39,14 @@ void main() {
     vec2 screenUv = gl_FragCoord.xy / OutputSize;
     if (Mode == 0) {
         fragColor = vec4(texture(Scene, screenUv).rgb, SceneOpacity);
+        return;
+    }
+
+    if (Mode == 5) {
+        vec2 scale = vec2(length(dFdx(uv) * PanelSize), length(dFdy(uv) * PanelSize));
+        vec2 span = max(scale * OutputSize, vec2(1.0));
+        fragColor = millenniumGlass(vec2(uv.x, 1.0 - uv.y), PanelSize, Corner, screenUv, 1.0 / span,
+                                    (screenUv - Pointer.xy) * span, Pointer.z, Pointer.w, SceneOpacity);
         return;
     }
 

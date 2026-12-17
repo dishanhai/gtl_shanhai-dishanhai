@@ -418,7 +418,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                 blit()
             }
             // The private target is no longer bound for writing. Pass only its completed colour.
-            MillenniumGlass.borrow(this, viewport)
+            MillenniumGlass.borrow(this, viewport, frameAt)
             frameArea = area
             framePickArea = if (route == MillenniumOpsPage.OBSERVATION && frameModelVisible) pickArea else null
             presentedWidth = client.window.width

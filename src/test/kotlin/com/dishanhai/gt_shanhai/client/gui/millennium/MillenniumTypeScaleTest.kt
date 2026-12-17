@@ -71,6 +71,20 @@ class MillenniumTypeScaleTest {
     }
 
     @Test
+    fun centeredReadoutDoesNotConsumeTheRightHalfOfItsPaddingTwice() {
+        val g = Capture()
+        for (s in listOf(1f, 2f, 4f, 6f)) for (width in listOf(35, 90, 133)) {
+            val cell = WorkbenchArea(12, 17, width, 16)
+            val label = Component.literal("100")
+            val measured = type.width(font, label, 10, Role.FIGURE)
+            assertFalse(type.cellInk(g, font, label, cell, 10, M_SURFACE, Role.FIGURE, center = true, scale = s))
+            assertEquals(cell.x + centeredInkOffset(width - measured, s), g.x, .001f)
+            assertFalse(type.cellInk(g, font, label, cell, 10, M_SURFACE, Role.FIGURE, right = true, scale = s))
+            assertEquals((cell.right - measured).toFloat(), g.x, .001f)
+        }
+    }
+
+    @Test
     fun dockCaptionStaysInsideItsPointerAndFocusTargetAtEveryGuiScale() {
         val g = Capture()
         for ((w, h) in frames) for (s in 1..4) for (caption in listOf("检查待机原因", "檢查待機原因", "Why idle?")) {

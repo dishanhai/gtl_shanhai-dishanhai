@@ -14,6 +14,7 @@
     {"name": "PanelSize", "type": "float", "count": 2, "values": [1,1]},
     {"name": "Corner", "type": "float", "count": 1, "values": [0]},
     {"name": "Pointer", "type": "float", "count": 4, "values": [0,0,0,0]},
+    {"name": "Millennium", "type": "float", "count": 4, "values": [0,1,0,0]},
     {"name": "Optics", "type": "float", "count": 4, "values": [0,0,0,0]},
     {"name": "Tint", "type": "float", "count": 3, "values": [0,0,0]},
     {"name": "Spectrum", "type": "float", "count": 3, "values": [0,0,0]},

@@ -5,6 +5,8 @@ import com.dishanhai.gt_shanhai.client.renderer.RenderTargetBindings
 import com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass.Material
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StellarSceneOption
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.WorkbenchEffect
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
 import com.mojang.blaze3d.pipeline.RenderTarget
@@ -27,10 +29,20 @@ import java.io.IOException
 internal object MillenniumGlass {
     private var shader: ShaderInstance? = null
     private var source: RenderTarget? = null
+    private val shared = StellarSceneGlass()
+    private var owner: RenderTarget? = null
+    private var sharedReady = false
+    private var prepared = false
+    private var frameStamp = 0L
+    private var sharedFailed = false
     private val viewport = IntArray(4)
 
     @JvmStatic
     fun register(event: RegisterShadersEvent) {
+        shared.close()
+        sharedFailed = false
+        owner = null
+        sharedReady = false
         shader = null
         source = null
         try {
@@ -50,13 +62,20 @@ internal object MillenniumGlass {
         LogUtils.getLogger().warn("Millennium glass unavailable; using direct panels until resource reload", error)
     }
 
-    fun borrow(target: RenderTarget, bounds: IntArray) {
+    fun borrow(target: RenderTarget, bounds: IntArray, stamp: Long) {
         source = target
+        owner = target
+        frameStamp = stamp
         bounds.copyInto(viewport)
     }
 
     fun forget(target: RenderTarget) {
         if (source === target) source = null
+        if (owner === target) {
+            owner = null
+            shared.close()
+            sharedReady = false
+        }
     }
 
     // Session-only terminal preferences may strengthen, but never override, platform accessibility.
@@ -69,7 +88,7 @@ internal object MillenniumGlass {
     val reduceMotion get() = still || systemStill
     val reduceTransparency get() = opaque || systemOpaque
     val effectiveQuality get() = quality
-    val optical get() = quality > 0 && !reduceTransparency && source != null && shader != null
+    val optical get() = quality > 0 && !reduceTransparency && source != null && (sharedReady || shader != null)
 
     fun locked(row: Int) = row == 1 && systemOpaque || row == 2 && systemStill
 
@@ -84,14 +103,45 @@ internal object MillenniumGlass {
 
     private var cursorX = -1f
     private var cursorY = -1f
+    private var density = 100
+    private var blur = 0
+    private var refraction = false
 
     fun begin(pointerX: Int = -1, pointerY: Int = -1) {
         source = null
+        prepared = false
+        sharedReady = false
         val preferences = UiPreferences.configured()
         systemStill = preferences.reducedMotion()
-        systemOpaque = preferences.highContrast()
-        cursorX = if (reduceMotion || quality < 2 || pointerY < 0) -1f else pointerX.toFloat()
+        systemOpaque = preferences.highContrast() || WorkbenchEffect.HIGH_CONTRAST.enabled()
+        val detail = quality >= 2 && !reduceTransparency
+        density = StellarSceneOption.DENSITY.current()
+        blur = if (detail && preferences.backgroundBlur()) StellarSceneOption.BLUR.current() else 0
+        refraction = detail && WorkbenchEffect.GLASS_REFRACTION.enabled()
+        cursorX = if (detail && !reduceMotion && pointerY >= 0 && WorkbenchEffect.POINTER_REFLECTION.enabled())
+            pointerX.toFloat() else -1f
         cursorY = pointerY.toFloat()
+    }
+
+    private fun prepare(g: GuiGraphics, target: RenderTarget) {
+        prepared = true
+        // The shared shader samples the whole viewport. Offset subviews keep the original
+        // viewport-aware optics. Both paths use the exact same private pre-UI colour target.
+        if (sharedFailed || viewport[0] != 0 || viewport[1] != 0) return
+        g.flush()
+        RenderTargetBindings().use { state ->
+            if (state.drawFramebuffer() == target.frameBufferId || state.drawFramebuffer() != 0 &&
+                glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                    GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) == GL_TEXTURE &&
+                glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                    GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME) == target.colorTextureId) return
+            state.useUnitZero()
+            val now = net.minecraft.Util.getMillis()
+            shared.appearance(cursorX / g.guiWidth(), cursorY / g.guiHeight(),
+                cursorX >= 0, systemOpaque, now)
+            sharedReady = shared.borrowScene(g, target, viewport[2], viewport[3], blur, density,
+                refraction, M_ACCENT, frameStamp, now)
+        }
     }
 
     private fun optical(g: GuiGraphics, box: WorkbenchArea, scene: RenderTarget, pass: ShaderInstance,
@@ -135,6 +185,8 @@ internal object MillenniumGlass {
                 pass.safeGetUniform("Scale").set(1f / g.guiWidth(), 1f / g.guiHeight(), .5f / scene.width, .5f / scene.height)
                 pass.safeGetUniform("Panel").set(box.width.toFloat(), box.height.toFloat(), radius, layer.toFloat())
                 pass.safeGetUniform("Optics").set(quality.toFloat(), 1f, press, 1f - opacity)
+                pass.safeGetUniform("Millennium").set(layer.toFloat(), density * .01f, blur * .01f,
+                    if (refraction) 1f else 0f)
                 pass.safeGetUniform("Pointer").set(cursorX, cursorY)
                 val matrix = g.pose().last().pose()
                 val quad = Tesselator.getInstance().builder
@@ -162,12 +214,29 @@ internal object MillenniumGlass {
 
     fun draw(g: GuiGraphics, box: WorkbenchArea, layer: Int, pressure: Float, opacity: Float = 1f) {
         if (box.width <= 0 || box.height <= 0 || opacity <= 0f) return
-        val alpha = opacity.coerceAtMost(1f)
-        // Use the same outline as Star Harvester without making a second capture or blit.
-        val face = if (layer == 0) Material.FROSTED else Material.DENSE
-        val radius = StellarSceneGlass.geometry(box.x, box.y, box.width, box.height, face).radius()
+        // Floating sheets must replace the previous labels even on the first frame of their reveal.
+        val alpha = if (layer == 3) 1f else opacity.coerceAtMost(1f)
+        val face = when (layer) {
+            0 -> Material.FROSTED
+            2 -> Material.CLEAR
+            3 -> Material.MODAL
+            else -> Material.DENSE
+        }
+        val shape = StellarSceneGlass.geometry(box.x, box.y, box.width, box.height, face)
+        val radius = shape.radius()
         val press = if (quality == 0 || reduceMotion) 0f else pressure.coerceIn(0f, 1f)
         val scene = source
+        if (quality > 0 && !reduceTransparency && scene != null && !sharedFailed) {
+            try {
+                if (!prepared) prepare(g, scene)
+                if (sharedReady && shared.millenniumPanel(g, shape, layer, press, alpha)) return
+            } catch (error: RuntimeException) {
+                sharedFailed = true
+                sharedReady = false
+                shared.close()
+                LogUtils.getLogger().warn("Millennium workbench glass unavailable until resource reload", error)
+            }
+        }
         val pass = shader
         if (quality > 0 && !reduceTransparency && scene != null && pass != null) {
             try {
@@ -178,16 +247,22 @@ internal object MillenniumGlass {
         }
         if (layer == 2) {
             // A selected row is a local accent, not a second layer of dark panel chrome.
-            val fill = (if (reduceTransparency) 118 else 47) + (32 * press).toInt()
-            val rim = if (reduceTransparency) M_TITLE else 0x9cb9ceff.toInt()
-            box.plate(g, ((fill * alpha).toInt() shl 24) or 0x688bce,
+            val fill = if (reduceTransparency) 255 else 66 + (36 * press).toInt()
+            val rim = if (reduceTransparency) M_TITLE else 0xaf9bdcff.toInt()
+            box.plate(g, ((fill * alpha).toInt() shl 24) or (if (reduceTransparency) 0x234169 else 0x609beb),
                 (((rim ushr 24) * alpha).toInt() shl 24) or (rim and 0xffffff))
             return
         }
         // Low, reduced transparency and a missing scene all mean the same thing: solid ink bed
         // with no scene reads, including floating sheets. Only an explicit transition may fade it.
         val opacityByte = (255 * alpha).toInt() shl 24
+        val faceColor = when {
+            systemOpaque -> 0x0b1422
+            layer == 0 -> 0x252832
+            else -> 0x1c1f28
+        }
         RoundedCorners.draw(g, box.x.toFloat(), box.y.toFloat(), box.width.toFloat(), box.height.toFloat(),
-            radius, 1f, opacityByte or (M_LINE and 0xffffff), opacityByte or 0x0b1422)
+            radius, if (systemOpaque) 1f else .65f, opacityByte or (if (systemOpaque) 0xa7cef0 else 0x747984),
+            opacityByte or faceColor)
     }
 }

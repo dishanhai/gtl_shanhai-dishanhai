@@ -4,6 +4,7 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StellarSceneOption;
 import com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners;
 import com.dishanhai.sh_better_ui.kernel.api.glass.GlassOptics;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -88,6 +89,9 @@ public final class StellarSceneGlass implements AutoCloseable {
     private ShaderInstance sceneShader;
     private final TextureTarget[] levels = new TextureTarget[2];
     private TextureTarget scene;
+    // A terminal with its own scene target lends the completed colour for one presentation.
+    // The owner alone resizes, presents and destroys it. Only the blur pyramid belongs here.
+    private RenderTarget borrowed;
     private int outputWidth, outputHeight, requestedWidth, requestedHeight, spectrum, blur, tint;
     private final StellarTargetRetry retry = new StellarTargetRetry();
     private long lastScene;
@@ -129,6 +133,7 @@ public final class StellarSceneGlass implements AutoCloseable {
     public void drawScene(GuiGraphics g, int width, int height, int pixelBudget, int blur, int tint, boolean refraction,
                           int spectrum, int tier, long now, int fps, boolean refresh, boolean nativeScene,
                           Runnable drawBackground) {
+        if (borrowed != null) close();
         boolean blurChanged = (this.blur == 0) != (blur == 0);
         boolean blurGeometryChanged = this.nativeScene != nativeScene;
         refresh |= blurChanged || blurGeometryChanged;
@@ -176,9 +181,41 @@ public final class StellarSceneGlass implements AutoCloseable {
         presentScene(g, width, height, 1);
     }
 
+    /** Share the workbench optics with a native, full-viewport colour pass. No GUI capture or second presentation. */
+    public boolean borrowScene(GuiGraphics g, RenderTarget target, int width, int height, int blur, int tint,
+                               boolean refraction, int accent, long frame, long now) {
+        if (shader == null || target.getColorTextureId() <= 0 || target.frameBufferId < 0 ||
+                target.width <= 0 || target.height <= 0 || width <= 0 || height <= 0) return false;
+        if (scene != null) close();
+        boolean changed = sceneShader != shader || borrowed != target || requestedWidth != target.width ||
+                requestedHeight != target.height || (this.blur == 0) != (blur == 0);
+        borrowed = target;
+        outputWidth = width;
+        outputHeight = height;
+        nativeScene = true;
+        this.blur = blur;
+        this.tint = tint;
+        this.refraction = refraction;
+        spectrum = accent;
+        boolean allocate = retry.due(changed, buffersReady, now);
+        if (allocate) {
+            g.flush();
+            sceneShader = shader;
+            requestedWidth = target.width;
+            requestedHeight = target.height;
+            buffersReady = reserve(target.width, target.height);
+            retry.result(buffersReady, now);
+        }
+        if (buffersReady && blur > 0 && (allocate || lastScene != frame)) {
+            capture(g, null);
+            lastScene = frame;
+        }
+        return buffersReady;
+    }
+
     /** Dissolve chrome against the same scene just presented, without a second capture or a moving scissor. */
     public void coverChrome(GuiGraphics g, int width, int height, float opacity) {
-        if (sceneAvailable() && opacity > 0) presentScene(g, width, height, Math.min(opacity, 1));
+        if (scene != null && sceneAvailable() && opacity > 0) presentScene(g, width, height, Math.min(opacity, 1));
     }
 
     private void presentScene(GuiGraphics g, int width, int height, float opacity) {
@@ -208,8 +245,10 @@ public final class StellarSceneGlass implements AutoCloseable {
         try (var bindings = new FramebufferBindings()) {
             try {
                 if (unpack != 0) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-                if (scene == null) scene = new TextureTarget(1, 1, false, Minecraft.ON_OSX);
-                resize(scene, width, height);
+                if (borrowed == null) {
+                    if (scene == null) scene = new TextureTarget(1, 1, false, Minecraft.ON_OSX);
+                    resize(scene, width, height);
+                }
                 for (int i = 0; blur > 0 && i < levels.length; i++) {
                     int reduction = (nativeScene ? 1 : 2) + i;
                     if (levels[i] == null) levels[i] = new TextureTarget(1, 1, false, Minecraft.ON_OSX);
@@ -237,16 +276,18 @@ public final class StellarSceneGlass implements AutoCloseable {
         if (clipped) glGetIntegerv(GL_SCISSOR_BOX, scissor);
         try {
             if (clipped) RenderSystem.disableScissor();
-            scene.bindWrite(true);
-            try (var profile = StarLifterProfile.begin("StarLifterUI.SceneColor", true)) {
-                drawBackground.run();
-                g.flush();
-                StarLifterProfile.framebuffer(profile);
-                StarLifterProfile.backgroundStorage(profile, bytes(scene));
+            if (borrowed == null) {
+                scene.bindWrite(true);
+                try (var profile = StarLifterProfile.begin("StarLifterUI.SceneColor", true)) {
+                    drawBackground.run();
+                    g.flush();
+                    StarLifterProfile.framebuffer(profile);
+                    StarLifterProfile.backgroundStorage(profile, bytes(scene));
+                }
             }
             if (blur > 0) {
                 try (var profile = StarLifterProfile.begin("StarLifterUI.GlassBlur", true); var state = new PaintState()) {
-                    TextureTarget input = scene;
+                    RenderTarget input = borrowed != null ? borrowed : scene;
                     for (int i = 0; i < levels.length; i++) {
                         levels[i].bindWrite(true);
                         samplers(input, input, input);
@@ -270,6 +311,26 @@ public final class StellarSceneGlass implements AutoCloseable {
 
     public boolean sceneAvailable() {
         return shader != null && sceneShader == shader && buffersReady;
+    }
+
+    /** The Millennium viewport lends a completed, pre-UI scene. Older shader packs use the local fallback. */
+    public boolean millenniumPanel(GuiGraphics g, Geometry shape, int layer, float pressure, float opacity) {
+        if (borrowed == null || !sceneAvailable() || shader.getUniform("Millennium") == null) return false;
+        g.flush();
+        try (var state = new PaintState()) {
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            shader.safeGetUniform("Mode").set(5);
+            shader.safeGetUniform("SceneOpacity").set(opacity);
+            shader.safeGetUniform("OutputSize").set((float) outputWidth, (float) outputHeight);
+            shader.safeGetUniform("PanelSize").set((float) shape.width(), (float) shape.height());
+            shader.safeGetUniform("Corner").set(shape.radius());
+            shader.safeGetUniform("Pointer").set(pointerX, pointerY, reflection, pressure);
+            shader.safeGetUniform("Millennium").set((float) layer, tint * .01f, blur * .01f, refraction ? 1f : 0f);
+            samplers(borrowed, levels[0] == null ? borrowed : levels[0], levels[1] == null ? borrowed : levels[1]);
+            quad(g.pose().last().pose(), shape.x(), shape.y(), shape.width(), shape.height());
+            return true;
+        }
     }
 
     public void panel(GuiGraphics g, int x, int y, int w, int h, Material material, float emphasis) {
@@ -312,7 +373,9 @@ public final class StellarSceneGlass implements AutoCloseable {
             shader.safeGetUniform("Surface").set(emphasis, material.shadow, material == Material.CLEAR ? .77f : 1f);
             color("Tint", material.tint);
             color("Spectrum", material == Material.CEREMONY || material == Material.CREDENTIAL_ALLOY ? 0xd5be93 : spectrum);
-            samplers(scene, levels[0] == null ? scene : levels[0], levels[1] == null ? scene : levels[1]);
+            RenderTarget source = borrowed != null ? borrowed : scene;
+            if (borrowed != null) shader.safeGetUniform("OutputSize").set((float) outputWidth, (float) outputHeight);
+            samplers(source, levels[0] == null ? source : levels[0], levels[1] == null ? source : levels[1]);
             quad(g.pose().last().pose(), shape.x(), shape.y(), w, h);
             StarLifterProfile.draw(profile, 1, 4, 0);
         }
@@ -322,7 +385,7 @@ public final class StellarSceneGlass implements AutoCloseable {
         shader.safeGetUniform(name).set((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
     }
 
-    private static void samplers(TextureTarget sharp, TextureTarget soft, TextureTarget dense) {
+    private static void samplers(RenderTarget sharp, RenderTarget soft, RenderTarget dense) {
         shader.setSampler("Scene", sharp.getColorTextureId());
         shader.setSampler("Soft", soft.getColorTextureId());
         shader.setSampler("Dense", dense.getColorTextureId());
@@ -355,9 +418,10 @@ public final class StellarSceneGlass implements AutoCloseable {
 
     @Override
     public void close() {
-        if (scene != null) {
+        if (scene != null || borrowed != null) {
             try (var bindings = new FramebufferBindings()) { releaseTargets(); }
         }
+        borrowed = null;
         sceneShader = null;
     }
 
