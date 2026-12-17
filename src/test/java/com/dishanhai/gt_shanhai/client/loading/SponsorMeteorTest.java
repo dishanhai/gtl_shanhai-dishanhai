@@ -53,9 +53,9 @@ class SponsorMeteorTest {
     }
 
     @Test void laneCountFitsTheAvailableSpaceAndRoster() {
-        var wide = ShanhaiLoadingLayout.glassPanel(640, 400, true);
-        var centered = ShanhaiLoadingLayout.glassPanel(320, 240, false);
-        var narrow = ShanhaiLoadingLayout.glassPanel(150, 240, false);
+        var wide = ShanhaiLoadingLayout.glassPanel(640, 400, true, true);
+        var centered = ShanhaiLoadingLayout.glassPanel(320, 240, false, true);
+        var narrow = ShanhaiLoadingLayout.glassPanel(150, 240, false, true);
         for (int count : List.of(0, 1, 2, 3, 13)) {
             assertEquals(Math.min(3, count), SponsorMeteor.lanes(640, 400, wide, count));
             assertEquals(Math.min(2, count), SponsorMeteor.lanes(320, 240, centered, count));
