@@ -1,0 +1,19 @@
+{
+  "type": "gtceu:assembler",
+  "data": { "euTier": 10 },
+  "duration": 400,
+  "tickInputs": { "eu": [{ "content": 8388608 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:high_power_casing"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtceu:uev_emitter"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtceu:duranium_drill_head"}}}
+    ]
+  },
+  "outputs": { "item": [{"content":{"item":"gt_shanhai:asteria"}}] },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:assembler/asteria",
+    "defaultEnabled": true
+  }]
+}

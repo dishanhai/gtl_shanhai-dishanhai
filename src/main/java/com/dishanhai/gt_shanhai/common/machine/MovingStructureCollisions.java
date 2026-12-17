@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.machine;
 
+import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaPlatform;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumCollision;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterWorld;
@@ -16,9 +17,10 @@ public final class MovingStructureCollisions {
     private MovingStructureCollisions() {}
 
     public static List<VoxelShape> query(Level level, Entity entity, AABB box) {
-        var rings = StarLifterWorld.collisions(level, entity, box);
+        if (entity != null && entity.isSpectator()) return List.of();
+        var rings = AsteriaPlatform.withCollisions(level, box, StarLifterWorld.collisions(level, entity, box));
         var installations = MillenniumWorld.installations(level);
-        if (installations.isEmpty() || entity != null && entity.isSpectator()) return rings;
+        if (installations.isEmpty()) return rings;
         List<VoxelShape> combined = null;
         for (var site : installations) {
             if (!site.bounds().intersects(box)) continue;

@@ -1,0 +1,13 @@
+{
+  "vertex": "gt_shanhai:asteria_deck",
+  "fragment": "gt_shanhai:asteria_deck",
+  "attributes": [],
+  "samplers": [],
+  "uniforms": [
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Feet","type":"matrix4x4","count":16,"values":[0]},
+    {"name":"Waves","type":"matrix4x4","count":16,"values":[0]},
+    {"name":"Seconds","type":"float","count":1,"values":[0]}
+  ]
+}

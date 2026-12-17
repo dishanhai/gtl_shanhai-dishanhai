@@ -1,0 +1,23 @@
+{
+  "type": "gtceu:asteria_mining",
+  "data": { "euTier": 10 },
+  "duration": 480,
+  "tickInputs": { "eu": [{ "content": 8388608 }] },
+  "inputs": {
+    "item": [{"content":{"item":"gtceu:duranium_drill_head"}}],
+    "fluid": [{"content":{"amount":4000,"value":[{"fluid":"gtceu:lubricant"}]}}]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":48,"ingredient":{"item":"gtceu:raw_platinum"}}},
+      {"content":{"type":"gtceu:sized","count":64,"ingredient":{"item":"minecraft:raw_gold"}}},
+      {"content":{"type":"gtceu:sized","count":64,"ingredient":{"item":"gtceu:raw_silver"}}},
+      {"content":{"type":"gtceu:sized","count":32,"ingredient":{"item":"minecraft:amethyst_shard"}}}
+    ]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:asteria_mining/platinum_core",
+    "defaultEnabled": true
+  }]
+}
