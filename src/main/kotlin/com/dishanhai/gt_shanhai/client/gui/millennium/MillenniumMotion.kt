@@ -286,7 +286,7 @@ internal class MillenniumMotion(private val travelMillis: Long = 180L) {
         }
 
         /** The whole sheet translates. The aperture and hit tests use its clipped pose. */
-        fun left(area: WorkbenchArea) = area.moved((area.width * value).roundToInt() - area.width, 0)
+        fun right(area: WorkbenchArea) = area.moved(area.width - (area.width * value).roundToInt(), 0)
         fun up(area: WorkbenchArea) = area.moved(0, area.height - (area.height * value).roundToInt())
 
         fun visible(area: WorkbenchArea, fromRight: Boolean): WorkbenchArea? {

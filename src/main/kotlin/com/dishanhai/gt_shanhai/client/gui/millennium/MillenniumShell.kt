@@ -11,7 +11,6 @@ import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControllerMa
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarWorkbenchFoundation
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
 import com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners
-import com.gregtechceu.gtceu.api.gui.fancy.FancyMachineUIWidget
 import com.lowdragmc.lowdraglib.gui.modular.ModularUIGuiContainer
 import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.KeyMapping
@@ -26,14 +25,14 @@ import net.minecraft.network.chat.contents.TranslatableContents
 import org.joml.Vector2i
 import org.lwjgl.glfw.GLFW.*
 
-internal const val M_TITLE = 0xfff4f6ff.toInt()
-internal const val M_TEXT = 0xffd6dff5.toInt()
-internal const val M_MUTED = 0xffafbcd6.toInt()
-internal const val M_ACCENT = 0xffc6c1ff.toInt()
+internal const val M_TITLE = 0xfff6faff.toInt()
+internal const val M_TEXT = 0xffe1eeff.toInt()
+internal const val M_MUTED = 0xffbbcee7.toInt()
+internal const val M_ACCENT = 0xffd1ccff.toInt()
 internal const val M_WARN = 0xfff2be73.toInt()
 internal const val M_ERROR = 0xfff49790.toInt()
-internal const val M_LINE = 0xff414c65.toInt()
-internal const val M_SURFACE = 0xff101529.toInt()
+internal const val M_LINE = 0x4bbfcddd
+internal const val M_SURFACE = 0xff0e1c2d.toInt()
 
 internal fun WorkbenchArea.plate(g: GuiGraphics, face: Int, edge: Int = 0) =
     RoundedCorners.draw(g, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), 5f,
@@ -51,11 +50,14 @@ private fun MillenniumDockAction.at(region: String) =
 private val aboveDock = ClientTooltipPositioner { _, _, x, y, _, height -> Vector2i(x, y - height) }
 
 // Native pointer placement can cover the selected quality or the next switch. Use the
-// upper gap beside the sheet, or the strip below it while keeping the dock exposed.
+// gap to the left of the sheet, or the strip below it while keeping the dock exposed.
 internal fun MillenniumLayout.preferenceHintSpace(): WorkbenchArea {
     val sheet = appearance
-    val gap = minOf(bar.right, overviewInfo.x) - sheet.right
-    if (gap >= 180) return WorkbenchArea(sheet.right, sheet.y, minOf(340, gap), 60)
+    val gap = sheet.x - bar.x
+    if (gap >= 180) {
+        val width = minOf(340, gap)
+        return WorkbenchArea(sheet.x - width, sheet.y, width, 60)
+    }
     val end = if (notice == null || notice.bottom <= sheet.bottom) foreground.right - bar.x else bar.right
     return WorkbenchArea(bar.x, sheet.bottom, minOf(340, end - bar.x), minOf(48, dock.y - sheet.bottom))
 }
@@ -100,13 +102,32 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     private val pages = MillenniumOpsPage.entries
     private val labels = pages.map { label("ops_" + it.key) }
     private val compactLabels = pages.map { label("ops_short_" + it.key) }
-    private val railIcons = arrayOf("overview", "work", "resources", "io", "structure", "diagnostics", "control")
-    private val railFallbacks = arrayOf("terminal", "order", "cal", "network", "chambers", "scan", "binding")
+    private val railIcons = arrayOf("overview", "extraction", "network", "distinct_io", "machine_parts", "diagnostic", "power")
+    private val visualOrder = listOf(0, 7, 1, 2, 3, 4, 5, 6)
+    private var windowed = false
+    private var folded = false
+    private var upgrading = false
+    private var readings = false
+    private val stages = MillenniumStageView()
+    private val homeCamera = MillenniumBenchCamera()
+    private val camera get() = if (upgrading) stages.camera else homeCamera
+    private val tree get() = research.visible && !upgrading
+    private fun cameraArea() = if (upgrading) MillenniumStageLayout(layout).model else layout.overviewModel
+    private fun cameraHit(x: Double, y: Double) =
+        (upgrading || page == 0) && cameraArea().contains(x, y)
+
     private val motion = MillenniumMotion()
+    private val entrance = MillenniumMotion.Entrance()
+    private var introductionAnnounced = false
+    private val opening by lazy(LazyThreadSafetyMode.NONE) { MillenniumOpening() }
     private val touch = MillenniumMotion.Touch()
     private val routes = MillenniumMotion.Pages()
     private val railPanel = MillenniumMotion.Panel()
     private val appearancePanel = MillenniumMotion.Panel()
+    private val reportCue = MillenniumMotion.Cue<Boolean>(180L)
+    private val stateCue = MillenniumMotion.Cue<String>(410L)
+    private val windowPanel = MillenniumMotion.Panel(240L, 220L)
+    private var windowAmount = 0f
     private var tooltipKey: Component? = null
     private var tooltipAfter = 0L
     private var gestureUntil = 0L
@@ -150,29 +171,19 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     private val keys = label("keys")
     private var announceSky = false
     private var nativeFocus: Pair<Int, String?>? = null
-    private val returnLabel = label("native_return")
     private val dock = MillenniumDock()
-    private val options = MillenniumDockAction("display", appearance, ::toggleOptions)
-    private val headerOptions = options.at("header")
-    private val closePanel = MillenniumDockAction("exit", label("close_terminal"), {
-        if (nativeFocus == null) nativeFocus = dock.bookmark(input.focused)
-        exit = true
-    })
+    private val headerOptions = MillenniumDockAction("header:display", appearance, ::toggleOptions)
+    private val closePanel = MillenniumDockAction("exit", label("close_terminal"), { exit = true })
     private val toggle = MillenniumDockAction("expand", expand, ::toggleRail)
     private val fold = MillenniumDockAction("fold", collapse, ::toggleRail)
     private val skyAction = MillenniumDockAction("sky", label("sky"), ::cycleSky)
+    private val readingsAction = MillenniumDockAction("gt", wb("readings"), ::showReadings)
+    private val catalogAction = MillenniumDockAction("recipes", wb("recipes"), { recipes(null) })
+    private val exitStage = MillenniumDockAction("exit-preview", techText("up"), ::exitPreview)
     private val unsent = label("unsent")
     private val reviewTarget = label("target_changed")
     private var reviewUntil = 0L
-    private val manage = MillenniumDockAction("manage", label("ops_short_control"), {
-        navigate(MillenniumOpsPage.CONTROL)
-    })
     private val observe = MillenniumDockAction("observe", label("view"), { navigate(MillenniumOpsPage.OBSERVATION, -1) })
-    private val foldSummary = listOf("show_summary", "hide_summary").map {
-        MillenniumDockAction("summary:" + it, label(it), { workspace.foldOverview() })
-    }
-    private val sceneObserve = observe.at("scene")
-    private val sceneSummaries = foldSummary.map { it.at("scene") }
     private val details = listOf("inspect", "close").map {
         MillenniumDockAction("details:" + it, Component.translatable("gt_shanhai.millennium.ui.observation." + it),
             { observation.key(GLFW_KEY_I) })
@@ -184,8 +195,6 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     private val leaveObservation = MillenniumDockAction("exit-observation", label("exit_observation"), {
         if (!returnToSource()) { open(0); input.sync(page) }
     })
-    private val headerObserve = observe.at("header")
-    private val headerLeave = leaveObservation.at("header")
     private var expanded = false
     private var returning: MillenniumDockAction? = null
     private val input = MillenniumInput(::open)
@@ -195,21 +204,33 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     private val research = MillenniumTechBoard(letters, actions)
     private var researchFocus: Pair<Int, String?>? = null
     private val workspace = MillenniumWorkspace(::navigate, ::command, ::openPort, machine)
+    init {
+        MillenniumResearchSky.enter(net.minecraft.Util.getMillis())
+        workspace.onResearch = { openResearch() }
+        workspace.onUpgrade = { upgrade() }
+        research.onStructure = { upgrade() }
+        research.onRecipe = { recipes(it) }
+    }
+
+    private fun measure() = MillenniumLayout(host.width, host.height,
+        StellarWorkbenchFoundation.notice(host.width, client), windowed, folded, windowAmount)
     private var layout = MillenniumLayout(host.width, host.height)
     private var rail = layout.navigation
     private var tiles = layout.tabs
     private var page = MillenniumOpsPage.OVERVIEW.ordinal
     // Return to a live route and its selection, never an old callback or a cached machine sample.
-    private class Origin(
+    private data class Origin(
         val caption: Component,
         val focus: Pair<Int, String?>,
         val selection: Pair<Int, List<MillenniumWorkspace.Cursor>>?,
         val observed: ObservationControls.Bookmark?,
+        val research: MillenniumTechBoard.Bookmark? = null,
+        val parkedJob: Pair<Int, List<MillenniumWorkspace.Cursor>>? = null,
     )
     private var origins = MillenniumRouteHistory<Origin>()
     private var navigationOrigin: Pair<Int, String?>? = null
     private var railKeyboard = false
-    private val observing get() = page == MillenniumOpsPage.OBSERVATION.ordinal
+    private val observing get() = !upgrading && page == MillenniumOpsPage.OBSERVATION.ordinal
     private val railVisible get() = !observing && layout.hasRail
     private var announce = true
     private var exit = false
@@ -228,7 +249,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val focus = input.focused
         val action = dock.focusId
         cancel(keepView = keep)
-        layout = MillenniumLayout(host.width, host.height, StellarWorkbenchFoundation.notice(host.width, client))
+        layout = measure()
         reflowRail()
         if (layout.deferHeader && input.optionsOpen) input.toggleOptions()
         if (keep) {
@@ -238,38 +259,20 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         if (!available()) shown = false
     }
 
-    // The native panel still owns its menu, keys, title, JEI sidebars and inventory. Only the
-    // clear top gutter over that same container is available for a passive return hint.
-    fun nativeHint(g: GuiGraphics) {
-        if (nativeFocus == null || host.guiTop < 43 || !canReturn()) return
-        val width = letters.width(client.font, returnLabel, 10, Role.LABEL) + 16
-        if (width > host.getXSize() || host.guiLeft < 0 || host.guiLeft + host.getXSize() > host.width) return
-        val cell = WorkbenchArea(host.guiLeft + (host.getXSize() - width) / 2, 5, width, 17)
-        cell.plate(g, 0xdb101529.toInt(), M_LINE)
-        letters.cellInk(g, client.font, returnLabel, cell, 10, M_TITLE, Role.LABEL, true)
-    }
+    val returningHome get() = actions.atController && !actions.transferring
+    fun switchingEditor(x: Double, y: Double) = actions.switchingEditor(x, y)
 
-    // Identify the same native home, without traversing, copying or drawing any of its readings.
-    private fun nativeHome(): Boolean {
-        val panel = host.modularUI.mainGroup.widgets.singleOrNull { it is FancyMachineUIWidget }
-            as? FancyMachineUIWidget ?: return false
-        return panel.mainPage === machine && panel.currentPage === machine && panel.currentHomePage === machine
-    }
-
-    private fun canReturn() = available() && host.lastFocus == null && host.draggingElement == null &&
-        !host.quickCrafting && host.quickCraftSlots.isEmpty() && nativeHome()
-
-    fun reopen(): Boolean {
-        if (!canReturn()) return false
-        for (button in 0..GLFW_MOUSE_BUTTON_LAST)
-            if (glfwGetMouseButton(client.window.window, button) != GLFW_RELEASE) return false
+    fun resumeController() {
+        if (!available()) {
+            close()
+            return
+        }
         input.sync(page)
         nativeFocus?.let(::restoreFocus)
         nativeFocus = null
         input.resume { glfwGetKey(client.window.window, it) != GLFW_RELEASE }
         shown = true
         announce = true
-        return true
     }
 
     fun cancel(keepView: Boolean = false) {
@@ -279,7 +282,10 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             if (keepView) observation.resize() else observation.onLeave()
         }
         dock.cancel()
+        camera.finish(true)
         if (keepView) research.cancelGesture() else {
+            readings = false
+            upgrading = false
             research.leave()
             researchFocus = null
         }
@@ -306,6 +312,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
 
     fun blur() {
         if (suspended) return
+        entrance.pause()
         suspended = true
         val (railFocus, dockFocus) = dock.bookmark(input.focused)
         cancelGesture()
@@ -317,7 +324,84 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         if (view.isInitialized()) observation.pause()
     }
 
+    private fun resizeDesk(size: Boolean) {
+        cancelGesture()
+        if (size) windowed = !windowed else folded = !folded
+        layout = measure()
+        reflowRail()
+        routes.invalidate()
+        MillenniumTechSounds.play("select")
+    }
+
+    private fun openResearch() {
+        if (input.optionsOpen || suspended) return
+        if (!research.visible) {
+            researchFocus = dock.bookmark(input.focused)
+            workspace.leavePage()
+            research.open()
+        }
+        cancelGesture()
+        expanded = false
+        upgrading = false
+    }
+
+    private fun upgrade() {
+        if (suspended || input.optionsOpen) return
+        MillenniumResearchSky.change(net.minecraft.Util.getMillis(), false)
+        cancelGesture()
+        expanded = false
+        workspace.leavePage()
+        stages.open(actions.snapshot?.research(), research.selectedNode.takeIf { research.visible })
+        upgrading = true
+        reflowRail()
+        MillenniumTechSounds.play("select")
+        client.narrator.sayNow(techText("upgrade"))
+    }
+
+    private fun exitPreview() {
+        stages.camera.finish(true)
+        upgrading = false
+        dock.cancel()
+        reflowRail()
+    }
+
+    private fun showReadings() {
+        cancelGesture()
+        reportCue.reset()
+        readings = true
+        client.narrator.sayNow(wb("readings"))
+    }
+
+    private fun recipes(node: String?) {
+        val job = MillenniumOpsPage.JOB
+        if (node != null && tree) {
+            val source = origin().copy(caption = millenniumWorkLabel("research"),
+                focus = researchFocus ?: dock.bookmark(input.focused),
+                research = research.bookmark(),
+                parkedJob = if (page == job.ordinal) null else workspace.bookmark(job))
+            research.leave()
+            researchFocus = null
+            // A new catalogue on JOB is still a distinct task, even if JOB was behind the tree.
+            origins.visit(page, job.ordinal, true) { source }
+            switchTo(job.ordinal)
+            input.sync(page)
+        } else {
+            if (research.visible) research.leave()
+            if (upgrading) exitPreview()
+            navigate(job, contextual = true)
+        }
+        workspace.showRecipes(node)
+    }
+
+    fun charTyped(c: Char) {
+        if (tree && !suspended) research.charTyped(c)
+    }
+
     private fun open(index: Int) {
+        if (upgrading) {
+            if (research.visible) research.leave()
+            exitPreview()
+        }
         expanded = false
         if (index in pages.indices && page != index) {
             navigate(pages[index])
@@ -326,6 +410,8 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     }
 
     private fun switchTo(index: Int) {
+        MillenniumResearchSky.change(net.minecraft.Util.getMillis(), false)
+        MillenniumTechSounds.play("move")
         if (view.isInitialized()) observation.switchPage()
         workspace.leavePage()
         routes.invalidate()
@@ -347,10 +433,15 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         dock.restore(position.second)
     }
 
-    private fun restoreOrigin(origin: Origin) {
+    private fun restoreOrigin(origin: Origin, returnToResearch: Boolean = false) {
+        origin.parkedJob?.let { workspace.restore(MillenniumOpsPage.JOB, it) }
         origin.selection?.let { workspace.restore(pages[page], it) }
         origin.observed?.let { observation.restore(it) }
         restoreFocus(origin.focus)
+        if (returnToResearch) origin.research?.let {
+            researchFocus = origin.focus
+            research.restore(it)
+        }
     }
 
     private fun origin(): Origin {
@@ -369,17 +460,22 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val index = page
         val summary = workspace.overviewVisible
         return { next ->
+            next.entrance.skip()
             next.origins = trail
             next.switchTo(index)
             next.input.sync(index)
             next.restoreOrigin(current)
             next.nativeFocus = landing
             if (!summary) next.workspace.foldOverview()
-            next.shown = false // JEI was entered from the native panel; F6 still opens the terminal.
+            next.shown = false // Check the actual LDLib page on the next draw, including JEI returns.
         }
     }
 
     private fun navigate(target: MillenniumOpsPage, part: Int = -1, contextual: Boolean = false) {
+        if (upgrading) {
+            if (research.visible) research.leave()
+            exitPreview()
+        }
         if (target.ordinal != page) {
             val prior = origins.visit(page, target.ordinal, contextual, ::origin)
             switchTo(target.ordinal)
@@ -398,11 +494,15 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val origin = origins.back() ?: return false
         switchTo(origin.page)
         input.sync(page)
-        restoreOrigin(origin.state)
+        restoreOrigin(origin.state, returnToResearch = true)
         return true
     }
 
     private fun close() {
+        if (client.screen === host && client.player?.containerMenu === host.menu) host.onClose()
+    }
+
+    private fun yieldToEditor() {
         if (nativeFocus == null) nativeFocus = dock.bookmark(input.focused)
         shown = false
         cancel()
@@ -416,14 +516,10 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             "enable" -> if (value == 0 || value == 1) actions.setEnabled(value != 0)
             "mode" -> if (value in machine.recipeTypes.indices) {
                 actions.setMode(value)
-                if (!nativeHome()) close()
+                if (!actions.atController) yieldToEditor()
             }
-            "directions" -> if (actions.openDirections() || !nativeHome()) close()
-            "research" -> if (pages[page] == MillenniumOpsPage.CONTROL && workReady && !input.optionsOpen && !research.visible) {
-                researchFocus = dock.bookmark(input.focused)
-                cancelGesture()
-                research.open()
-            }
+            "directions" -> if (actions.openDirections() || !actions.atController) yieldToEditor()
+            "research" -> if (workReady) openResearch()
             "sky" -> cycleSky()
             "glass" -> if (!input.optionsOpen) toggleOptions()
         }
@@ -433,7 +529,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
 
     private fun openPort(pos: BlockPos) {
         if (!workReady || suspended || !shown || client.screen !== host || client.player?.containerMenu !== host.menu) return
-        if (actions.openPort(pos, workspace::validPortContext) || !nativeHome()) close()
+        if (actions.openPort(pos, workspace::validPortContext) || !actions.atController) yieldToEditor()
         else flagReview()
     }
 
@@ -475,6 +571,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     }
 
     private fun cycleSky() {
+        MillenniumTechSounds.play("select")
         MillenniumSky.cycle()
         announceSky = true
     }
@@ -490,7 +587,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         tiles = layout.tabsAt(rail)
     }
 
-    private val optionsArea get() = appearancePanel.left(layout.appearance)
+    private val optionsArea get() = appearancePanel.right(layout.appearance)
 
     // A retreating modal owns the strip it still covers, but owns no actions there.
     private fun covered(x: Double, y: Double): Boolean =
@@ -507,13 +604,21 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
 
     fun press(x: Double, y: Double, button: Int): Boolean {
         val here = inside(x, y)
-        if (suspended) return here
+        if (entrance.active) {
+            if (!suspended && here && button == GLFW_MOUSE_BUTTON_LEFT && !obscured(x, y)) entrance.requestSkip()
+            return true
+        }
+        if (suspended || windowPanel.moving) return here
         if (!here && buttons == 0) return false
         val busy = buttons != 0
         buttons = buttons or (1 shl button)
         if (busy || !here || obscured(x, y) || heldKey != null) return true
         tooltipKey = null
-        if (research.visible) {
+        if (readings) {
+            if (button == 0) dock.press(x, y)
+            return true
+        }
+        if (tree) {
             research.press(x, y, button)
             return true
         }
@@ -525,6 +630,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val prior = dock.bookmark(input.focused)
         if (button == 0) {
             if (dock.press(x, y, input.focused)) {
+                MillenniumTechSounds.play("move")
                 input.cancel()
                 return true
             }
@@ -537,7 +643,9 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         }
         input.cancel()
         if (expanded || layout.deferSheet || !exposed(x, y)) return true
-        if (observing) {
+        if (cameraHit(x, y) && button == 0) camera.begin(x, y)
+        else if (upgrading) return true
+        else if (observing) {
             if (observation.press(x, y, button)) dragButton = button
         } else if (workspace.press(x, y, button)) navigationOrigin = prior
         return true
@@ -545,8 +653,10 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
 
     fun drag(x: Double, y: Double, button: Int): Boolean {
         if (buttons and (1 shl button) == 0) return buttons != 0 || inside(x, y)
-        if (research.visible) {
+        if (tree) {
             research.drag(x, y, button)
+        } else if (camera.dragging && button == 0) {
+            camera.drag(x, y)
         } else if (input.optionsOpen) {
             if (button == 0) input.dragOption(optionsArea, x, if (layout.appearance.contains(x, y)) y else -1.0)
         } else if (button == 0 && dock.captured) dock.drag(x, y)
@@ -560,7 +670,11 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val bit = 1 shl button
         if (buttons and bit == 0) return buttons != 0 || inside(x, y)
         buttons = buttons and bit.inv()
-        if (research.visible) {
+        if (camera.dragging && button == 0) {
+            camera.finish(!inside(x, y) || obscured(x, y))
+            return true
+        }
+        if (tree) {
             research.release(x, y, button)
             return true
         }
@@ -595,13 +709,17 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     }
 
     fun scroll(x: Double, y: Double, delta: Double): Boolean {
+        if (entrance.active || windowPanel.moving) return true
         if (!inside(x, y)) return buttons != 0
-        if (research.visible) {
+        if (readings) return true
+        if (tree) {
             if (!suspended && buttons == 0 && !obscured(x, y)) research.scroll(x, y, delta)
             return true
         }
         if (!suspended && buttons == 0 && !input.optionsOpen && !expanded && !layout.deferSheet &&
             !obscured(x, y) && !covered(x, y) && exposed(x, y)) when {
+            cameraHit(x, y) -> camera.magnify(delta)
+            upgrading -> if (MillenniumStageLayout(layout).details.contains(x, y)) stages.scroll(delta)
             observing -> observation.scroll(x, y, delta)
             else -> if (workspace.scroll(x, y, delta)) dock.begin()
         }
@@ -612,6 +730,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         input.cancel(keepOptions = true)
         dock.cancel()
         research.cancelGesture()
+        camera.finish(true)
         navigationOrigin = null
         workspace.cancel(keepView = true)
         if (dragButton >= 0) observation.cancelGesture()
@@ -630,16 +749,39 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     }
 
     fun key(key: Int, scan: Int, modifiers: Int) {
-        if (!input.firstPress(key) || suspended || heldKey != null) return
+        if (!input.firstPress(key, entrance.active) || suspended || heldKey != null) return
+        if (entrance.active) {
+            when {
+                key == GLFW_KEY_ESCAPE || key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER ||
+                    key == GLFW_KEY_SPACE -> entrance.requestSkip()
+                client.options.keyInventory.matches(key, scan) -> {
+                    heldKey = key
+                    exit = true
+                }
+            }
+            return
+        }
         gestureUntil = 0L
         val escape = key == GLFW_KEY_ESCAPE
-        if (escape || client.options.keyInventory.matches(key, scan)) {
+        if (readings && buttons == 0) {
+            when (if (client.options.keyInventory.matches(key, scan)) GLFW_KEY_ESCAPE else key) {
+                GLFW_KEY_ESCAPE, GLFW_KEY_G, GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER, GLFW_KEY_SPACE -> {
+                    heldKey = key
+                    readings = false
+                    dock.cancel()
+                }
+                GLFW_KEY_TAB -> dock.step(false)?.let(client.narrator::sayNow)
+            }
+            return
+        }
+        if (escape || !(tree && research.searching) && client.options.keyInventory.matches(key, scan)) {
             // One physical Escape handles at most one layer, including when the OS repeats it.
             heldKey = key
             when {
                 buttons != 0 -> cancelGesture()
-                research.visible -> research.back()
                 input.optionsOpen -> toggleOptions()
+                upgrading -> exitPreview()
+                tree -> research.back()
                 expanded -> toggleRail()
                 !escape -> exit = true
                 routes.accepts(page) && (if (observing) observation.key(key) else workspace.key(key, dock)) -> dock.begin()
@@ -651,7 +793,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val plain = modifiers == 0
         val tab = key == GLFW_KEY_TAB && (plain || modifiers == GLFW_MOD_SHIFT)
         val activate = plain && (key == GLFW_KEY_SPACE || key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)
-        if (research.visible) {
+        if (tree) {
             research.key(key, modifiers)
             if (activate) heldKey = key
             return
@@ -666,12 +808,32 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             }
             return
         }
+        if (modifiers == GLFW_MOD_ALT && key in GLFW_KEY_1..GLFW_KEY_8) {
+            heldKey = key
+            open(visualOrder[key - GLFW_KEY_1])
+            return
+        }
+        if (modifiers == GLFW_MOD_CONTROL && (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)) {
+            heldKey = key
+            resizeDesk(true)
+            return
+        }
+        if (!expanded && plain && key == GLFW_KEY_G && !matches(MILLENNIUM_DISPLAY, key, scan, modifiers) &&
+            !matches(MILLENNIUM_SKY, key, scan, modifiers)) {
+            heldKey = key
+            showReadings()
+            return
+        }
+        if (upgrading && plain && (key == GLFW_KEY_PAGE_UP || key == GLFW_KEY_PAGE_DOWN)) {
+            stages.scroll(if (key == GLFW_KEY_PAGE_UP) 1.0 else -1.0)
+            return
+        }
         if (!expanded && matches(MILLENNIUM_DISPLAY, key, scan, modifiers) && !layout.deferHeader) {
             heldKey = key
             toggleOptions()
             return
         }
-        if (!expanded && !observing && routes.accepts(page) && modifiers == GLFW_MOD_CONTROL &&
+        if (!expanded && !observing && !upgrading && routes.accepts(page) && modifiers == GLFW_MOD_CONTROL &&
             (key == GLFW_KEY_LEFT || key == GLFW_KEY_RIGHT)) {
             if (workspace.stepTab(if (key == GLFW_KEY_LEFT) -1 else 1)) {
                 input.cancel()
@@ -702,10 +864,11 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         }
         if (activate && dock.focused) {
             heldKey = key
+            MillenniumTechSounds.play("move")
             dock.activate()
             return
         }
-        if (oldFocus < 0 && !dock.focused && plain && !expanded && !observing && routes.accepts(page) &&
+        if (oldFocus < 0 && !dock.focused && plain && !expanded && !observing && !upgrading && routes.accepts(page) &&
             (key == GLFW_KEY_UP || key == GLFW_KEY_DOWN || key == GLFW_KEY_HOME || key == GLFW_KEY_END) &&
             workspace.key(key)) {
             dock.begin()
@@ -738,7 +901,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                     input.cancel()
                     dock.blur()
                 }
-            } else if (workspace.key(key)) {
+            } else if (!upgrading && workspace.key(key)) {
                 if (activate) heldKey = key
                 if (!input.optionsOpen) input.cancel()
                 dock.cancel()
@@ -758,12 +921,19 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             suspended = false
         } else blur()
         val notice = StellarWorkbenchFoundation.notice(host.width, client)
-        if (notice != layout.notice) {
+        val now = System.nanoTime()
+        val amount = windowPanel.frame(windowed, MillenniumGlass.reduceMotion || suspended, now)
+        if (notice != layout.notice || amount != windowAmount) {
+            val focus = dock.bookmark(input.focused)
             cancelGesture()
-            layout = MillenniumLayout(host.width, host.height, notice)
+            windowAmount = amount
+            layout = measure()
             if (layout.deferHeader && input.optionsOpen) input.toggleOptions()
             reflowRail()
+            restoreFocus(focus)
         }
+        // A wide native notification can leave no room for the title or skip hint.
+        if (entrance.active && layout.deferHeader) entrance.skip()
         if (!research.visible) researchFocus?.let {
             researchFocus = null
             restoreFocus(it)
@@ -771,9 +941,9 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         dock.begin()
         val domain = pages[page]
         val sourcePage = origins.previous?.page
-        actions.update(active = shown, detailed = research.visible || domain.needsDetails(sourcePage))
+        actions.update(active = shown, detailed = upgrading || research.visible || domain.needsDetails(sourcePage))
         research.observe(suspended)
-        if (research.visible) {
+        if (tree) {
             val track = !suspended && !obscured(mx.toDouble(), my.toDouble())
             research.draw(g, host.width, host.height, notice, if (track) mx else -1, if (track) my else -1,
                 partial, observation, suspended)
@@ -781,7 +951,6 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         }
         val snapshot = actions.snapshot
         val phase = snapshot?.millenniumOperation() ?: "unavailable"
-        val directCatalog = domain == MillenniumOpsPage.OVERVIEW && snapshot?.millenniumNextStep() == "mode_recipes"
         val readKey = "gt_shanhai.millennium.ui.readings."
         val status = when {
             actions.stale -> Component.translatable(readKey + "stale")
@@ -792,22 +961,22 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val requestTarget = actions.targetEnabled?.let {
             Component.translatable(readKey + if (it) "enabled" else "disabled")
         } ?: actions.targetMode?.let(::millenniumModeName)
-        if (announce && !suspended) {
+        if (announce && !suspended && !entrance.active) {
             val summary = Component.translatable(KEY + "nav_tip", status, contextLine)
             client.narrator.sayNow(Component.translatable(KEY + "page", identity, labels[page], summary))
             announce = false
         }
-        val now = System.nanoTime()
-        val track = !suspended && !obscured(mx.toDouble(), my.toDouble())
+        val track = !suspended && !entrance.active && !obscured(mx.toDouble(), my.toDouble())
         MillenniumGlass.begin(if (track) mx else -1, if (track) my else -1)
         val still = MillenniumGlass.reduceMotion
-        if (!suspended) MillenniumSky.begin(still, buttons != 0 || input.optionsOpen || dock.captured)
+        if (!suspended) MillenniumSky.begin(still, buttons != 0 || input.optionsOpen || readings ||
+            actions.pending || workspace.confirmingChange || dock.captured || camera.dragging)
         routes.frame(page, still, now)
         railPanel.frame(expanded, still, now)
         appearancePanel.frame(input.optionsOpen, still || layout.deferHeader, now)
         reflowRail()
         touch.begin(now, still)
-        val blocked = input.optionsOpen || suspended || obscured(mx.toDouble(), my.toDouble()) ||
+        val blocked = entrance.active || readings || input.optionsOpen || suspended || obscured(mx.toDouble(), my.toDouble()) ||
             covered(mx.toDouble(), my.toDouble())
         val pointerX = if (blocked) -1 else mx
         val pointerY = if (blocked) -1 else my
@@ -815,9 +984,9 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val y = pointerY.toDouble()
         val a = layout
         val hot = hit(x, y)
-        val normal = !suspended && !expanded && !input.optionsOpen
+        val normal = !readings && !suspended && !expanded && !input.optionsOpen
         val sheet = !suspended && !a.deferSheet
-        val clearLayer = !appearancePanel.moving && !railPanel.moving
+        val clearLayer = !appearancePanel.moving && !railPanel.moving && !windowPanel.moving
         val pageReady = normal && sheet && clearLayer && !routes.moving
         routes.present(page, pageReady)
         val font = client.font
@@ -830,6 +999,8 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 tooltip = value
         }
 
+        val cover = a.appearance.takeIf { appearancePanel.value > 0f && !a.deferHeader }
+        val frame = MillenniumBenchFrame(a, g, letters, pointerX, pointerY, dock.takeIf { pageReady }, touch, cover)
         fun WorkbenchArea.frameGlass() {
             if (observation.dense) MillenniumGlass.draw(g, this, 4, 0f) else smoke(g)
         }
@@ -849,13 +1020,14 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             return when {
                 key.startsWith("confirm_") -> "confirm"
                 key.startsWith("cancel_") -> "cancel"
-                key.contains("pause") || key == "stop" || key.startsWith("review_stop") -> "pause"
+                key.contains("pause") || key == "disable" || key == "stop" || key.startsWith("review_stop") -> "pause"
                 key.contains("resume") || key == "enable" || key.startsWith("review_start") -> "resume"
                 key == "open_inventory" || key.contains("open_port") || key.contains("chamber") -> "open_chamber"
                 key == "port_info" -> "locate_port"
                 key == "compare" || key == "check_io" || key.contains("input") || key.contains("review") -> "verify_input"
                 key.contains("recipe") || key.contains("catalog") -> "recipe"
-                key.contains("diagnos") || key.contains("evidence") -> "diagnostics"
+                key.contains("diagnos") || key.contains("evidence") || key == "check_idle" || key == "check_reason" -> "diagnostics"
+                key == "review_control" -> "control"
                 key.contains("structure") || key.contains("frame") -> "structure"
                 action.id.startsWith("back") || key.startsWith("back_") -> "back"
                 else -> "work"
@@ -874,30 +1046,34 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             // Travel is not a disabled state. Keep the task visually anchored without arming it.
             val arriving = !bind && primary && enabled && normal && sheet && clearLayer &&
                 routes.moving && !workspace.confirmingChange
-            if (primary && enabled && (bind || arriving)) cell.primary(g, hover, down, light)
-            else cell.control(g, hover && enabled, down, active && enabled, light)
+            val leading = primary && enabled && (bind || arriving)
+            if (leading) cell.primary(g, hover, down, light)
+            else if (active || hover || down || !enabled) cell.control(g, hover && enabled, down, active && enabled, light)
             val ink = when {
-                arriving -> M_TITLE
+                leading -> M_TITLE
                 !enabled || !bind -> M_MUTED
-                primary -> M_TITLE
-                hover || active -> M_TITLE
+                active -> M_ACCENT
+                hover -> M_TITLE
                 else -> M_TEXT
             }
             val slot = cell.inset(3)
-            val role = Role.BODY
+            val role = if (primary) Role.ACTION else Role.BODY
             val symbol = icon ?: actionIcon(action)
-            val side = minOf(slot.height, 15).coerceAtLeast(9)
+            val side = minOf(slot.height, if (iconOnly) 11 else 13).coerceAtLeast(9)
             if (iconOnly) {
                 if (!glyph(symbol, fallback, cell, side, ink))
                     text(action.label, slot, Role.LABEL, ink, true, 9)
             } else {
-                val room = slot.width - side - 4
-                val em = letters.fittedEm(font, action.label, maxOf(room, 12), role, size(role, slot.height), 9)
-                val show = room >= letters.width(font, action.label, em, role) &&
-                    glyph(symbol, fallback, slot.copy(width = side + 2), side, ink)
-                val textSlot = if (show) slot.copy(x = slot.x + side + 4, width = room) else slot
-                text(action.label, textSlot, role, ink, !show,
-                    letters.fittedEm(font, action.label, textSlot.width, role, size(role, slot.height), 9))
+                // Centre the symbol and its caption as a unit. Drop the symbol before shrinking a long label.
+                val em = letters.fittedEm(font, action.label, slot.width, role, minOf(size(role, slot.height),
+                    if (primary) 12 else 10), 9)
+                val measured = letters.width(font, action.label, em, role)
+                val slack = slot.width - measured - side - 4
+                val start = slot.x + slack / 2
+                val show = slack >= 0 && action.id != "waiting" &&
+                    glyph(symbol, fallback, slot.copy(x = start, width = side), side, ink)
+                val textSlot = if (show) slot.copy(x = start + side + 4, width = measured) else slot
+                text(action.label, textSlot, role, ink, !show, em)
             }
             if (bind) focus(cell)
             if (hover) tooltip = action.reason ?: action.description ?: hint ?: action.label
@@ -912,6 +1088,9 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             // Present the single, live viewport before the first foreground pixel on every page.
             if (suspended) {
                 if (view.isInitialized()) observation.showPausedBackdrop()
+            } else if ((upgrading || page == 0) && sheet) {
+                observation.workbench(if (upgrading) cameraArea() else a.overviewFrame, partial, snapshot, actions.stale,
+                    camera, if (upgrading) stages.grade else 0)
             } else observation.backdrop(a, partial, phase == "working", snapshot, actions.stale, domain)
             val bright = !suspended && !observation.failed && MillenniumSky.effectiveTheme() == 1
             g.pose().translate(0f, 0f, 800f)
@@ -926,7 +1105,13 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 // carried by the lens, model and a seam in the gutter, never by retiring readouts.
                 val px = if (pageReady && (!railVisible || !rail.contains(x, y))) pointerX else -1
                 val py = if (px >= 0) pointerY else -1
-                if (observing) {
+                if (upgrading) {
+                    stages.draw(frame, snapshot?.research(), actions.stale, ::openResearch, { target, review ->
+                        openResearch()
+                        research.focusNode(target)
+                        if (review) research.requestNode()
+                    }) { navigate(MillenniumOpsPage.OBSERVATION) }
+                } else if (observing) {
                     tooltip = observation.draw(g, a, letters, px, py, true, dock.takeIf { pageReady }) {
                         if (!a.toolsTop) a.observationDock.frameGlass()
                     }
@@ -938,15 +1123,8 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                         hasSwitch, hasModes, hasDirections, now = now, rail = rail, focusDock = dock.takeIf { pageReady },
                         bright = bright, protectModel = observation.dense)
                     if (domain == MillenniumOpsPage.OVERVIEW) {
-                        val entry = a.overviewOpen
-                        val toggle = a.overviewToggle
-                        entry.copy(width = toggle.right - entry.x).frameGlass()
-                        if (!rail.overlaps(entry)) {
-                            button(entry, sceneObserve, hint = gesture, bind = pageReady, icon = "observe", fallback = "mirror", iconOnly = true)
-                        }
-                        if (!rail.overlaps(toggle)) {
-                            button(toggle, sceneSummaries[if (workspace.overviewVisible) 1 else 0], bind = pageReady,
-                                icon = if (workspace.overviewVisible) "inspector_hide" else "inspector_show", fallback = "parts", iconOnly = true)
+                        frame.camera(a.overviewModel, homeCamera, snapshot?.research()?.work()?.grade() ?: 0, false) {
+                            navigate(MillenniumOpsPage.OBSERVATION)
                         }
                     }
                 }
@@ -960,35 +1138,52 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
 
             if (!a.deferHeader) {
                 a.bar.frameGlass()
-                val titleWidth = if (a.stacked) a.pageTitle.x - a.header.x - 3 else a.header.width
-                val titleSize = if (a.stacked) 10 else 12
-                val emblem = if (a.stacked) 11 else 15
-                val titleRoom = titleWidth - emblem - 4
-                val title = if (letters.width(font, identity, titleSize, Role.TITLE) <= titleRoom) identity else compactIdentity
-                glyph("overview", "parts", a.header.copy(width = emblem + 1), emblem, M_ACCENT)
-                val titleSlot = a.header.copy(x = a.header.x + emblem + 4, width = titleRoom)
-                text(title, titleSlot, Role.TITLE, M_TITLE, em = letters.fittedEm(font, title, titleRoom, Role.TITLE, titleSize, 9))
-                val pageSlot = a.pageTitle.inset(1)
-                val pageEm = if (a.stacked) 9 else minOf(10, pageSlot.height)
-                val sub = if (sheet && !observing) workspace.subTitle else null
-                val breadcrumb = sub?.let { Component.translatable(KEY + "path", labels[page], it) }
-                val name = if (breadcrumb != null && letters.width(font, breadcrumb, pageEm, Role.LABEL) <= pageSlot.width)
-                    breadcrumb else caption(page, pageSlot, pageEm, Role.LABEL)
-                text(name, pageSlot, Role.LABEL, M_ACCENT,
-                    em = letters.fittedEm(font, name, pageSlot.width, Role.LABEL, pageEm, 8))
-                val pos = machine.pos
-                val place = Component.translatable("gt_shanhai.millennium.ui.work.position", pos.x, pos.y, pos.z)
-                val face = Component.translatable("gt_shanhai.millennium.ui.work." + machine.frontFacing.serializedName)
-                val location = Component.translatable(KEY + "nav_tip", place, face)
-                if (a.location.width > 0) {
-                    val slot = a.location.inset(3)
-                    text(location, slot.copy(height = a.location.height), Role.LABEL, M_MUTED,
-                        em = letters.fittedEm(font, location, slot.width, Role.LABEL, 9, 8))
+                val emblem = a.terminalEmblem.width
+                benchGlyph(g, "millennium/system", a.terminalEmblem, emblem, M_WARN)
+                val start = a.header.x + emblem + 5
+                val pageName = if (upgrading) techText("upgrade") else labels[page]
+                val emTitle = if (a.stacked) 10 else minOf(12, a.header.height - 3)
+                val main = a.header.copy(x = start, width = (a.header.right - start).coerceAtLeast(1))
+                text(pageName, main, Role.TITLE, M_TITLE,
+                    em = letters.fittedEm(font, pageName, main.width, Role.TITLE, emTitle, 8))
+                val trail = start + letters.width(font, pageName, emTitle, Role.TITLE) + 12
+                val right = if (a.stacked) a.pageTitle.right else a.header.right
+                if (right - trail >= 50) {
+                    g.fill(trail - 6, main.y + 2, trail - 5, main.bottom - 2, M_LINE)
+                    text(if (a.stacked) compactIdentity else identity, main.copy(x = trail, width = right - trail),
+                        Role.LABEL, M_MUTED, em = 9)
                 }
-                if (a.pageTitle.contains(x, y)) tooltip = Component.translatable(KEY + "nav_tip", breadcrumb ?: labels[page], location)
+                val pos = machine.pos
+                val place = millenniumWorkLabel("position", pos.x, pos.y, pos.z)
+                val face = millenniumWorkLabel(machine.frontFacing.serializedName)
+                val location = Component.translatable(KEY + "nav_tip", place, face)
+                if (!a.stacked) {
+                    val sub = if (sheet && !observing && !upgrading) workspace.subTitle else null
+                    val line = if (sub == null) location else Component.translatable(KEY + "path", sub, location)
+                    text(line, main.copy(y = a.location.y, height = a.location.height), Role.LABEL, M_MUTED, em = 9)
+                }
+                if (a.header.contains(x, y)) tooltip = Component.translatable(KEY + "nav_tip", pageName, location)
                 val attention = actions.stale || snapshot?.millenniumAttention() != null
-                val head = a.state.inset(1)
-                val em = letters.fittedEm(font, status, head.width, Role.ACTION, if (a.stacked) 10 else 11, 9)
+                val stateBox = a.state.copy(height = a.context.bottom - a.state.y)
+                if (pageReady) {
+                    dock.bind(stateBox, diagnose.at("header"))
+                    focus(stateBox)
+                }
+                if (!a.stacked) stateBox.plate(g, 0x0effffff, 0x44d5deec)
+                val change = stateCue.frame(actions.feedback ?: phase, now / 1_000_000L, still)
+                if (change < 1f) stateBox.seam(g, false, change)
+                stateBox.reflection(g, touch.value("header:diagnose", pageReady && stateBox.contains(x, y),
+                    dock.down(stateBox)))
+                val grade = snapshot?.research()?.takeIf { it.techIssue(actions.stale) == null }?.work()?.grade()
+                val markWidth = if (a.state.width >= 217 && grade != null) minOf(a.state.width / 2, 110) else 0
+                if (markWidth > 0 && grade != null) {
+                    val badge = stateBox.copy(x = stateBox.right - markWidth, width = markWidth - 6)
+                    frame.text(badge, techText(if (grade < 4) "unprotected" else "protected", gradeNumber(grade)),
+                        if (grade < 4) M_WARN else M_ACCENT, 9, right = true)
+                    if (frame.hot(badge)) frame.hint = protection(grade)
+                }
+                val head = a.state.inset(1).copy(x = a.state.x + 4, width = a.state.width - markWidth - 6)
+                val em = letters.fittedEm(font, status, head.width, Role.ACTION, minOf(11, head.height - 2), 9)
                 val mark = head.width - letters.width(font, status, em, Role.ACTION) >= 19 && head.height >= 11
                 if (mark) glyph(if (attention) "warning" else "overview", if (attention) "scan" else "order",
                     head.copy(width = 16), minOf(13, head.height), if (attention) M_WARN else M_ACCENT)
@@ -996,14 +1191,15 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 text(status, slot, Role.ACTION, if (attention) M_WARN else M_TITLE, em = em)
                 if (a.state.contains(x, y)) tooltip = status
 
-                val context = a.context
+                val context = a.context.copy(x = head.x, width = head.width)
                 val observationStatus = if (requestTarget == null) null else
                     millenniumReceiptForHeader(actions.feedback, workspace.confirmingChange)?.let { label("setting_" + it) }
                 val receiptWidth = observationStatus?.let {
                     minOf(context.width / 2, letters.width(font, it, 9, Role.LABEL) + 8)
                 } ?: 0
-                val secondary = WorkbenchArea(context.x + 2, context.y + 1, context.width - receiptWidth - 4,
-                    context.height - 1)
+                val align = if (mark && context.width - receiptWidth >= 114) 18 else 0
+                val secondary = WorkbenchArea(context.x + align, context.y, context.width - receiptWidth - align - 2,
+                    context.height)
                 val labelSize = 9
                 val changed = now < reviewUntil
                 val line = when {
@@ -1035,8 +1231,9 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 }
                 button(a.headerTools[1], headerOptions, hint = Component.translatable(KEY + "glass_tip", identity, shortcut(MILLENNIUM_DISPLAY)),
                     icon = "settings", fallback = "binding", iconOnly = true)
-                button(a.headerTools[2], if (observing) headerLeave else headerObserve, hint = if (observing) null else gesture,
-                    bind = pageReady, icon = if (observing) "exit_fullscreen" else "fullscreen", fallback = "mirror", iconOnly = true)
+                button(a.headerTools[2], MillenniumDockAction("size", wb(if (windowed) "maximize" else "window"),
+                    { resizeDesk(true) }), bind = pageReady, icon = if (windowed) "fullscreen" else "exit_fullscreen",
+                    fallback = "mirror", iconOnly = true)
                 button(a.close, closePanel, hint = help, bind = !suspended && !input.optionsOpen,
                     icon = "close", fallback = "close", iconOnly = true)
             }
@@ -1052,14 +1249,60 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 val pressed = input.pressed.takeIf { it in pages.indices && it == hot && MillenniumGlass.effectiveQuality > 0 } ?: -1
                 motion.frame(a, page, pressed, still, now)
                 val heading = a.railToggle.copy(x = rail.x + 3, width = rail.width - 6)
-                if (!obscured(heading)) text(label("nav_title"), heading, Role.LABEL, M_MUTED, true, 9)
-                val divider = (tiles[3].bottom + tiles[4].y) / 2
+                if (!obscured(heading)) {
+                    val nav = when {
+                        expanded -> fold
+                        folded -> MillenniumDockAction("restore", expand, { resizeDesk(false) })
+                        a.canExpand -> toggle
+                        else -> MillenniumDockAction("collapse", collapse, { resizeDesk(false) })
+                    }
+                    if (normal || expanded) dock.bind(heading, nav)
+                    if (heading.width >= 64) {
+                        benchGlyph(g, "navigation", heading.copy(x = heading.x + 4, width = 13), 10, M_MUTED)
+                        text(label("nav_title"), heading.copy(x = heading.x + 19, width = heading.width - 21),
+                            Role.LABEL, M_MUTED, em = 9)
+                    } else text(label("nav_title"), heading, Role.LABEL, M_MUTED, true, 9)
+                    if (heading.contains(x, y)) tooltip = nav.label
+                    focus(heading)
+                }
+                val divider = (tiles.last().bottom + a.quick(rail, 1).y) / 2
                 g.fill(rail.x + 7, divider, rail.right - 7, divider + 1, M_LINE)
+                val shortcuts = listOf(
+                    MillenniumDockAction("rail:observe", labels.last(), { navigate(MillenniumOpsPage.OBSERVATION) }),
+                    MillenniumDockAction("rail:research", millenniumWorkLabel("research"), ::openResearch),
+                    MillenniumDockAction("rail:upgrade", techText("upgrade"), ::upgrade))
+                shortcuts.forEachIndexed { i, shortcut ->
+                    val box = a.quick(rail, i)
+                    if (obscured(box)) return@forEachIndexed
+                    val on = i == 2 && upgrading
+                    if ((normal || expanded) && clearLayer && !routes.moving) dock.bind(box, shortcut)
+                    val hover = box.contains(x, y)
+                    val shimmer = touch.value(shortcut.id, hover, dock.down(box))
+                    if (on || hover || dock.down(box)) box.control(g, hover, dock.down(box), on, shimmer)
+                    else box.reflection(g, shimmer)
+                    val ink = if (on) M_ACCENT else if (i == 1) M_WARN else M_TEXT
+                    val display = box.width >= 46
+                    val icon = when (i) { 0 -> "star"; 1 -> "chart"; else -> "layers" }
+                    if (i == 0 && !display) {
+                        benchGlyph(g, icon, box.copy(height = 13), 11, ink)
+                        val slot = box.copy(y = box.y + 13, height = box.height - 15)
+                        val title = compactLabels.last()
+                        text(title, slot, Role.LABEL, ink, true, letters.fittedEm(font, title, slot.width, Role.LABEL, 9, 8))
+                    } else if (display) {
+                        benchGlyph(g, icon, box.copy(x = box.x + 4, width = 13), 11, ink)
+                        val cell = box.copy(x = box.x + 19, width = box.width - 21)
+                        text(shortcut.label, cell, Role.BODY, ink,
+                            em = letters.fittedEm(font, shortcut.label, cell.width, Role.BODY, 10, 8))
+                    } else benchGlyph(g, icon, box, minOf(11, box.height - 2), ink)
+                    if (hover) tooltip = shortcut.label
+                    focus(box)
+                }
                 tiles.forEachIndexed { i, cell ->
                     if (obscured(cell)) return@forEachIndexed
-                    val on = i == page
+                    val on = !upgrading && i == page
                     val down = input.pressed == i && hot == i
-                    cell.lens(g, motion, a.tabs[i], if (on && motion.pressIndex == i) motion.pressure else 0f)
+                    if (!upgrading) cell.lens(g, motion, a.tabs[i], if (on && motion.pressIndex == i) motion.pressure else 0f)
+                    if (on) cell.plate(g, 0x224f5894, 0x7edce3fc)
                     val light = touch.value("rail:$i", hot == i, down)
                     if (!on && (down || hot == i)) cell.tab(g, hot == i, down, false)
                     cell.reflection(g, light)
@@ -1079,20 +1322,20 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                     val tint = if (on) M_ACCENT else ink
                     if (a.twoColumn && cell.width < 46) {
                         // All seven work routes remain visible before expanding.
-                        glyph(railIcons[i], railFallbacks[i], cell.copy(height = 13), 11, tint)
+                        benchGlyph(g, railIcons[i], cell.copy(height = 13), 11, tint)
                         val slot = cell.copy(y = cell.y + 13, height = cell.height - 15)
                         val title = compactLabels[i]
                         text(title, slot, Role.LABEL, ink, true,
                             letters.fittedEm(font, title, slot.width, Role.LABEL, 9, 8))
                     } else {
-                        glyph(railIcons[i], railFallbacks[i], cell.copy(x = cell.x + 5, width = 15), 13, tint)
-                        val slot = cell.copy(x = cell.x + 24, width = a.expandedTabs[i].width - 27)
+                        benchGlyph(g, railIcons[i], cell.copy(x = cell.x + 4, width = 13), 10, tint)
+                        val slot = cell.copy(x = cell.x + 19, width = a.expandedTabs[i].width - 21)
                         val railRole = if (on) Role.ACTION else Role.BODY
-                        val railEm = if (a.stacked) 10 else 11
+                        val railEm = if (a.stacked || cell.height < 20) 10 else 11
                         val title = caption(i, slot, railEm, railRole)
                         val em = letters.fittedEm(font, title, slot.width, railRole, minOf(railEm, slot.height - 4), 9)
                         val full = a.expandedTabs[i].width
-                        val tone = if (cell.width == full) ink else
+                        val tone = if (cell.width == full) tint else
                             cell.railInk(full, letters.width(font, title, em, railRole), ink)
                         if (tone != 0) text(title, slot, railRole, tone, em = em)
                     }
@@ -1102,8 +1345,38 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             }
 
             if (!suspended) {
-                a.dock.frameGlass()
-                if (sheet && observing) {
+                var returnDrawn = false
+                val bench = sheet && (upgrading || domain == MillenniumOpsPage.OVERVIEW)
+                val review = sheet && !bench && !observing && workspace.confirmingChange
+                val setting = sheet && !bench && !observing && !review && workspace.switchSite(a) != null &&
+                    workspace.mainAction != null
+                when {
+                    bench -> a.taskBar
+                    review || a.hasUtilities && !setting -> a.shortDock
+                    else -> a.dock
+                }.frameGlass()
+                if (bench) {
+                    val buttons = a.commands
+                    val task = if (upgrading) observe else workspace.mainTask ?: MillenniumDockAction("waiting", status, null)
+                    button(buttons[0], task, primary = true, bind = pageReady, icon = if (upgrading) "observe" else null)
+                    button(buttons[1], readingsAction, bind = pageReady, icon = "data", iconOnly = true)
+                    val divider = (buttons[2].right + buttons[3].x) / 2
+                    g.fill(divider, buttons[3].y + 4, divider + 1, buttons[3].bottom - 4, M_LINE)
+                    if (upgrading) {
+                        button(buttons[2], catalogAction, bind = pageReady, icon = "recipe", iconOnly = true)
+                        button(buttons[3], exitStage, bind = pageReady, icon = "back")
+                        returnDrawn = true
+                    } else {
+                        val on = workspace.overviewVisible
+                        val inspect = MillenniumDockAction("inspector", label(if (on) "hide_summary" else "show_summary"),
+                            { workspace.foldOverview() })
+                        button(buttons[2], inspect, active = on, bind = pageReady, iconOnly = true,
+                            icon = if (on) "inspector_hide" else "inspector_show")
+                        val power = workspace.overviewSwitch ?: workspace.secondaryAction
+                        if (power != null) button(buttons[3], power, bind = pageReady, icon = "control")
+                        else text(label("unsynced"), buttons[3].inset(3), Role.LABEL, M_MUTED, true, 9)
+                    }
+                } else if (sheet && observing) {
                     val fromTask = sourcePage != null && sourcePage != MillenniumOpsPage.OVERVIEW.ordinal
                     val task = if (fromTask) returning else snapshot?.let { s ->
                         val (caption, visit) = workspace.nextStep(s)
@@ -1111,6 +1384,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                     }
                     button(a.action, task ?: leaveObservation, primary = true, bind = pageReady,
                         icon = if (task == null || fromTask) "back" else null)
+                    returnDrawn = task != null && task === returning
                     if (task != null) button(a.dockObservation, leaveObservation, bind = pageReady,
                         icon = "exit_fullscreen", fallback = "back", iconOnly = true)
                     button(a.observationInspect, details[if (observation.detailsOpen) 1 else 0],
@@ -1121,35 +1395,37 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                         (fromTask || snapshot?.millenniumNextStep() == "check_frame"))
                         button(a.secondary, diagnose, hint = observation.inspectHint, bind = pageReady,
                             icon = "diagnostics", fallback = "scan", iconOnly = true)
+                } else if (review) {
+                    // The initiating control cannot submit the review. Only the leading button can do so.
+                    workspace.mainTask?.let { button(a.action, it, primary = true, bind = workReady) }
+                    workspace.secondaryAction?.let { button(a.reviewCancel, it, bind = workReady) }
+                } else if (setting) {
+                    // Let the actual permission/mode command own a labelled target, even when
+                    // the supporting link is already the user's return route.
+                    val related = workspace.mainTask ?: returning ?: diagnose
+                    returnDrawn = related === returning
+                    button(a.action, related, bind = workReady, icon = if (returnDrawn) "back" else null)
+                    button(a.secondary, readingsAction, bind = pageReady, icon = "data", iconOnly = true)
+                    button(a.settingAction, requireNotNull(workspace.mainAction), primary = true, bind = workReady)
                 } else if (sheet) {
-                    val switchSite = workspace.switchSite(a)
-                    val secondary = when {
-                        workspace.confirmingChange || workspace.returnsToBatch -> workspace.secondaryAction
-                        switchSite != null -> returning
-                        else -> returning ?: workspace.secondaryAction
-                    }
+                    val secondary = if (workspace.returnsToBatch) workspace.secondaryAction else returning ?: workspace.secondaryAction
                     secondary?.let {
                         button(a.secondary, it, bind = workReady, icon = if (it === returning) "back" else null, iconOnly = true)
+                        returnDrawn = it === returning
                     }
                     val task = workspace.mainTask ?: MillenniumDockAction("waiting",
                         if (snapshot == null) status else label("no_task"), null, contextLine)
                     button(a.action, task, primary = true, bind = workReady)
-                    // Confirm only at the leading button. The trailing origin has no target in review.
-                    if (switchSite == a.sky) workspace.mainAction?.let { button(a.sky, it, bind = workReady, iconOnly = true) }
                     button(a.dockObservation, observe, hint = gesture, bind = pageReady,
                         icon = "observe", fallback = "mirror", iconOnly = true)
-                    if (domain == MillenniumOpsPage.OVERVIEW) {
-                        val on = workspace.overviewVisible
-                        button(a.observationInspect, foldSummary[if (on) 1 else 0], bind = pageReady,
-                            icon = if (on) "inspector_hide" else "inspector_show", fallback = "parts", iconOnly = true)
-                    } else if (domain != MillenniumOpsPage.DIAGNOSTICS) {
+                    if (domain != MillenniumOpsPage.DIAGNOSTICS) {
                         button(a.observationInspect, diagnose, bind = pageReady, icon = "diagnostics", fallback = "scan", iconOnly = true)
                     }
                 } else {
                     text(label("notice"), a.action.copy(width = a.observationInspect.right - a.action.x),
                         Role.BODY, M_MUTED, true, 10)
                 }
-                if (sheet) {
+                if (sheet && !review) {
                     val theme = MillenniumSky.theme()
                     val active = if (observation.failed) 2 else MillenniumSky.effectiveTheme()
                     val auto = theme == 7 && active != 2
@@ -1159,11 +1435,22 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                         theme == active -> "sky_tip"
                         else -> "sky_fallback"
                     }, current, skyTitle(MillenniumSky.nextTheme()), shortcut(MILLENNIUM_SKY))
-                    val localOptions = if (!observing && directCatalog) manage else options
-                    button(a.dockSettings, localOptions, bind = normal,
-                        icon = if (localOptions === manage) "control" else "settings", fallback = "binding", iconOnly = true)
-                    if (observing || workspace.switchSite(a) == null)
+                    if (!bench && !setting) button(a.dockSettings, readingsAction, bind = pageReady, icon = "data", iconOnly = true)
+                    if (a.hasUtilities) {
+                        val first = if (returnDrawn) 1 else 0
+                        button(a.utilities[first], MillenniumDockAction("sound", MillenniumTechSounds.toggleLabel, MillenniumTechSounds::toggle),
+                            bind = pageReady, icon = MillenniumTechSounds.icon, iconOnly = true)
+                        button(a.utilities[first + 1], skyAction, hint = skyHint, bind = pageReady,
+                            icon = "orbit", fallback = "mirror", iconOnly = true)
+                        // A stable action ID has one focus target. The right utility is the fallback,
+                        // not a second copy of the return already in the task dock.
+                        if (!returnDrawn) {
+                            val back = returning ?: closePanel.at("dock")
+                            button(a.utilities[2], back, bind = pageReady, icon = "back", iconOnly = true)
+                        }
+                    } else if (!bench && !setting) {
                         button(a.sky, skyAction, hint = skyHint, bind = pageReady, icon = "orbit", fallback = "mirror", iconOnly = true)
+                    }
                     if (announceSky) {
                         client.narrator.sayNow(if (theme == active || auto) current else skyHint)
                         announceSky = false
@@ -1178,7 +1465,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 g.flush()
                 g.pose().translate(0f, 0f, 24f)
                 MillenniumGlass.draw(g, sheet, 3, 0f)
-                sheet.seam(g, false, appearancePanel.value)
+                sheet.seam(g, true, appearancePanel.value)
                 val titleArea = WorkbenchArea(sheet.x + 9, sheet.y + 4, sheet.width - 18, 16)
                 text(appearance, titleArea, Role.ACTION, M_TITLE, em = 11)
                 val effective = if (MillenniumGlass.optical) Component.translatable(KEY + "glass_session",
@@ -1205,6 +1492,20 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 }
                 g.flush()
                 g.pose().translate(0f, 0f, -24f)
+            }
+            frame.hint?.let { tooltip = it }
+            if (readings && !suspended) {
+                tooltip = null
+                dock.begin()
+                g.flush()
+                g.pose().translate(0f, 0f, 32f)
+                val reveal = reportCue.frame(true, now / 1_000_000L, still)
+                MillenniumBenchFrame(a, g, letters, mx, my, dock, touch).readings(snapshot, actions.stale, reveal) {
+                    readings = false
+                    dock.cancel()
+                }
+                g.flush()
+                g.pose().translate(0f, 0f, -32f)
             }
             // Preserve only an identity while a closing sheet withholds its targets. Notify once
             // when an armed task disappears instead of releasing into its replacement.
@@ -1234,7 +1535,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                         ?.let { letters.selectedFace(it, Role.BODY) }
                     if (sheet) a.railHint(g, font, readable, observing, a.hintReadingBottom(domain, workspace.readingBottom),
                         separate, now - tooltipAfter, rail)
-                } else if (a.dock.contains(x, y)) {
+                } else if (y >= a.dock.y) {
                     // A dock tooltip goes above the controls, not over the paired actions.
                     val span = minOf(host.width - 12, 330).coerceAtLeast(1)
                     val left = (mx - span / 2).coerceIn(6, maxOf(6, host.width - span - 6))
@@ -1244,6 +1545,20 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             g.flush()
         } finally {
             g.pose().popPose()
+        }
+        if (entrance.active && !suspended) {
+            entrance.frame(net.minecraft.Util.getMillis(), still)
+            if (entrance.active) {
+                if (!introductionAnnounced) {
+                    introductionAnnounced = true
+                    client.narrator.sayNow(Component.translatable("gt_shanhai.millennium.ui.opening.title")
+                        .append("  ").append(Component.translatable("gt_shanhai.millennium.ui.opening.skip")))
+                    MillenniumTechSounds.play("enter")
+                }
+                opening.layout = a
+                opening.status = status
+                opening.draw(g, host.width, host.height, entrance.elapsed)
+            }
         }
     }
 }

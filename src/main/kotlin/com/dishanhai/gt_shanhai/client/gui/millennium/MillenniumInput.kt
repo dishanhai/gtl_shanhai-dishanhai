@@ -5,9 +5,9 @@ import com.dishanhai.sh_better_ui.client.gui.scaled.NavigationRailState
 import net.minecraft.network.chat.Component
 import org.lwjgl.glfw.GLFW.*
 
-// The sheet covers the rail while active. Even the smallest layout keeps it left of the toast lane.
+// Follow the header gear, including when a notification shifts the tool strip left.
 internal val MillenniumLayout.appearance get() =
-    WorkbenchArea(bar.x, navigation.y, minOf(200, bar.width), 122)
+    WorkbenchArea(maxOf(bar.x, bar.right - 200), navigation.y, minOf(200, bar.width), 122)
 
 internal fun WorkbenchArea.optionAt(i: Int) = WorkbenchArea(x + 7, y + 32 + 22 * i, width - 14, 20)
 
@@ -146,14 +146,18 @@ internal class MillenniumInput(private val choose: (Int) -> Unit) {
     // A key that starts during an unpainted frame, resize, modal or pointer capture is spent.
     // Never transfer a repeat into a newly live machine action; only its own release re-arms it.
     private val activation = mutableSetOf<Int>()
-    fun firstPress(key: Int): Boolean = when (key) {
-        GLFW_KEY_SPACE, GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER -> activation.add(key)
-        else -> true
+    fun firstPress(key: Int, opening: Boolean = false): Boolean {
+        // Swallow repeats from the intro one key at a time. Holding a movement key
+        // must not prevent a different key from skipping the intro or closing the menu.
+        return if (opening || key == GLFW_KEY_SPACE || key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)
+            activation.add(key)
+        else key !in activation
     }
     fun keyUp(key: Int) { activation.remove(key) }
     fun resume(down: (Int) -> Boolean) {
+        activation.removeIf { it !in GLFW_KEY_SPACE..GLFW_KEY_LAST || !down(it) }
         for (key in intArrayOf(GLFW_KEY_SPACE, GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER))
-            if (down(key)) activation.add(key) else activation.remove(key)
+            if (down(key)) activation.add(key)
     }
 
     private var keyboard = false

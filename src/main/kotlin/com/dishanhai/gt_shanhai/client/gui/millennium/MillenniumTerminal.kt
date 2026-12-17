@@ -14,7 +14,6 @@ import net.minecraftforge.event.TickEvent
 import net.minecraftforge.eventbus.api.EventPriority
 import net.minecraftforge.eventbus.api.SubscribeEvent
 import net.minecraftforge.fml.common.Mod
-import org.lwjgl.glfw.GLFW.GLFW_KEY_F6
 
 /** LDLib routes widget packets through the current screen. Never replace that screen or its menu. */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = [Dist.CLIENT])
@@ -69,8 +68,10 @@ internal object MillenniumTerminal {
             }
         }
         val s = shell ?: return
-        if (!attached(s, client.screen)) detach(s)
-        else if (s.shown && (!client.isWindowActive || client.overlay != null || TooltipNumberDetails.isActive(s.host))) s.blur()
+        if (!attached(s, client.screen)) {
+            detach(s)
+            if (client.screen === s.host && client.player?.containerMenu === s.host.menu) s.host.onClose()
+        } else if (s.shown && (!client.isWindowActive || client.overlay != null || TooltipNumberDetails.isActive(s.host))) s.blur()
     }
 
     private fun detach(s: MillenniumShell) {
@@ -81,7 +82,7 @@ internal object MillenniumTerminal {
     @JvmStatic @SubscribeEvent(priority = EventPriority.HIGHEST)
     fun screen(event: ScreenEvent) {
         val s = shell ?: return
-        if (event.screen !== s.host || event is ScreenEvent.Render.Post) return
+        if (event.screen !== s.host || event is ScreenEvent.Render.Post || event is ScreenEvent.Init) return
         if (event is ScreenEvent.Closing) {
             if (!s.shown && Minecraft.getInstance().player?.containerMenu === s.host.menu) {
                 panel = WeakReference(s.host)
@@ -91,13 +92,26 @@ internal object MillenniumTerminal {
         }
         val client = Minecraft.getInstance()
         val ready = client.isWindowActive && client.overlay == null
-        if (!s.shown) {
-            // Only an unhandled, unmodified key on the original panel may re-enter.
-            if (event is ScreenEvent.KeyPressed.Post && event.keyCode == GLFW_KEY_F6 &&
-                event.modifiers == 0 && ready && valid(s, event.screen) && s.reopen()) event.isCanceled = true
+        if (!attached(s, event.screen)) {
+            if (event.isCancelable) event.isCanceled = true
             return
         }
-        if (!valid(s, event.screen)) return
+        if (TooltipNumberDetails.isActive(s.host)) {
+            if (event is ScreenEvent.Render.Pre && s.shown) event.isCanceled = true
+            return
+        }
+        if (!s.shown) {
+            if (!s.returningHome) {
+                if (event is ScreenEvent.MouseButtonPressed.Pre && s.switchingEditor(event.mouseX, event.mouseY))
+                    event.isCanceled = true
+                return
+            }
+            // GT navigates on mouse down. Don't send the release or a second press to
+            // an invisible home page while waiting for the terminal's next full frame.
+            if (event is ScreenEvent.Render.Pre) s.resumeController()
+            if (event.isCancelable) event.isCanceled = true
+            return
+        }
         if (!ready) s.blur()
         val consume = when (event) {
             is ScreenEvent.Render.Pre -> true
@@ -113,7 +127,10 @@ internal object MillenniumTerminal {
                 s.keyUp(event.keyCode)
                 true
             }
-            is ScreenEvent.CharacterTyped.Pre -> true
+            is ScreenEvent.CharacterTyped.Pre -> {
+                if (ready) s.charTyped(event.codePoint)
+                true
+            }
             else -> false
         }
         if (consume) event.isCanceled = true
@@ -125,6 +142,5 @@ internal object MillenniumTerminal {
         val s = shell ?: return
         if (Minecraft.getInstance().overlay != null || !valid(s, event.screen)) return
         if (s.shown) s.draw(event.guiGraphics, event.mouseX, event.mouseY, event.partialTick)
-        else s.nativeHint(event.guiGraphics)
     }
 }

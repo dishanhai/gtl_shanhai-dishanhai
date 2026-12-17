@@ -155,20 +155,20 @@ class MillenniumMotionTest {
         for (a in layouts) {
             val slide = MillenniumMotion.Panel()
             val options = a.appearance
-            assertEquals(options.x, slide.left(options).right)
+            assertEquals(options.right, slide.right(options).x)
             slide.frame(true, false, ms(0))
             slide.frame(true, false, ms(95))
-            val halfway = slide.left(options)
-            assertEquals(options.width / 2, halfway.right - options.x)
+            val halfway = slide.right(options)
+            assertEquals(options.width / 2, options.right - halfway.x)
             slide.frame(false, false, ms(680))
-            assertEquals(halfway, slide.left(options))
+            assertEquals(halfway, slide.right(options))
             slide.frame(false, false, ms(721))
-            val retracting = slide.left(options)
-            assertTrue(retracting.right < halfway.right)
+            val retracting = slide.right(options)
+            assertTrue(retracting.x > halfway.x)
             slide.frame(true, false, ms(722))
-            assertEquals(retracting, slide.left(options))
+            assertEquals(retracting, slide.right(options))
             slide.frame(true, true, ms(723))
-            assertEquals(options, slide.left(options))
+            assertEquals(options, slide.right(options))
         }
     }
 

@@ -6,7 +6,40 @@ import org.junit.jupiter.api.Test
 import org.lwjgl.glfw.GLFW.*
 
 class MillenniumLayoutTest {
-    private val sizes = listOf(320 to 240, 480 to 270, 640 to 360, 640 to 480, 720 to 450, 960 to 540)
+    private val sizes = listOf(320 to 240, 480 to 270, 640 to 360, 640 to 400, 640 to 480, 720 to 450, 960 to 540)
+
+    @Test fun normalAndInsetViewsKeepTwoLabelsAndTwoToolsBelowTheModel() {
+        for (height in listOf(360, 400)) {
+            val home = MillenniumLayout(640, height)
+            assertTrue(home.overviewModel.width >= 398)
+            assertTrue(home.overviewModel.height >= height - 120)
+            assertTrue(home.navigation.height <= 220)
+            for (i in 0..20) {
+                val a = MillenniumLayout(640, height, windowAmount = i / 20f)
+                assertTrue(a.hasUtilities)
+                val (task, readings, inspector, power) = a.commands
+                assertTrue(task.width >= 100 && task.height >= 19)
+                assertTrue(power.width in 72 until task.width)
+                assertTrue(listOf(readings, inspector).all { it.width == it.height && it.height >= 19 })
+                assertTrue(a.taskBar.width < 260)
+                assertTrue(a.utilities.zip(a.headerTools.drop(1)).all { (tool, header) -> tool.x == header.x })
+                assertTrue(a.utilities.none(a.taskBar::overlaps))
+                assertTrue(a.context.height >= 10 && a.location.height >= 10)
+                assertTrue(a.tabs.all { it.height >= 17 && it.width >= 66 })
+                assertTrue(a.navigation.bottom < a.dock.y)
+                assertFalse(a.overviewKpis.overlaps(a.overviewModel))
+                assertFalse(a.overviewInfo.overlaps(a.overviewModel))
+            }
+        }
+    }
+
+    @Test fun narrowProjectionPreservesTheScaleAndToolCoordinates() {
+        for ((w, h) in sizes + (427 to 240)) {
+            val a = MillenniumLayout(w, h)
+            assertEquals(a.overviewModel.moved(0, if (w < 560) 8 else 0), a.overviewFrame)
+            assertEquals(a.workspace.y, a.overviewModel.y)
+        }
+    }
 
     @Test fun nativeToastsHaltCoveredInputButNeverMoveTheSharedSceneAnchor() {
         for ((w, h) in sizes) {
@@ -59,6 +92,13 @@ class MillenniumLayoutTest {
             val icons = listOf(f.secondary, f.dockObservation, f.observationInspect, f.dockSettings, f.sky)
             val dock = listOf(f.action) + icons
             check(dock)
+            check(f.commands + if (f.hasUtilities) f.utilities else emptyList())
+            assertTrue(f.commands.last().x > f.action.right, "Repeated power click can confirm at $why")
+            assertTrue(f.shortDock.contains(f.reviewCancel) && !f.action.overlaps(f.reviewCancel))
+            assertFalse(f.shortDock.overlaps(f.sky))
+            check(listOf(f.action, f.secondary, f.settingAction))
+            assertTrue(f.settingAction.contains(f.sky) && f.settingAction.width >= 63)
+            assertTrue(f.commands.first().width > f.commands.last().width)
             assertTrue(dock.zipWithNext().all { (first, next) -> first.right < next.x }, why)
             assertTrue(icons.all { it.height == it.width && it.width in 18..26 })
             assertTrue(dock.all { f.dock.contains(it) } && f.action.width >= 88)

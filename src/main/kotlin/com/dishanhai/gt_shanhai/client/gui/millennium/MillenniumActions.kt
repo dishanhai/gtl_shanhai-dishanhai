@@ -174,7 +174,7 @@ internal class MillenniumActions(
             lastTick = Long.MIN_VALUE
             snapshot = null
             stale = false
-            // Returning to the GT panel retires this request. A later reopen is a new subscription.
+            // A chamber or direction editor owns its own page. Resume with a fresh subscription.
             clearFeedback()
             return
         }
@@ -206,6 +206,19 @@ internal class MillenniumActions(
         it.mainPage === machine && it.currentPage === machine && it.currentHomePage === machine
     }
 
+    val atController get() = main() != null
+    val transferring get() = !host.menu.carried.isEmpty || host.draggingElement != null || host.quickCrafting
+
+    /** Keep a carried stack in its current editor until the player puts it down. */
+    fun switchingEditor(x: Double, y: Double): Boolean {
+        val panel = frame ?: return false
+        return transferring && (panel.currentPage === panel.pageSwitcher ||
+            panel.sideTabsWidget.getHoveredTab(x, y) != null ||
+            panel.titleBar.getWidgetsByType(ButtonWidget::class.java).any {
+                it.isActive && it.isVisible && it.isMouseOverElement(x, y)
+            })
+    }
+
     private fun controls(research: Boolean = false): FancyMachineUIWidget? {
         val client = Minecraft.getInstance()
         val player = client.player ?: return null
@@ -220,8 +233,7 @@ internal class MillenniumActions(
         else displayed.millenniumControlCurrent(live, age)
         if (!open || pending || dispatching || !valid ||
             client.screen !== host || player.containerMenu !== host.menu || host.modularUI.holder !== machine ||
-            host.modularUI.entityPlayer !== player || !host.menu.carried.isEmpty || host.draggingElement != null ||
-            host.quickCrafting || host.quickCraftSlots.isNotEmpty() || host.lastFocus != null ||
+            host.modularUI.entityPlayer !== player || transferring || host.lastFocus?.gui === host.modularUI ||
             !player.isAlive || !player.mayBuild() || player.isSpectator || player.distanceToSqr(Vec3.atCenterOf(machine.pos)) > 64 ||
             machine.level !== level || machine.isInValid || !level.hasChunkAt(machine.pos) ||
             MetaMachine.getMachine(level, machine.pos) !== machine) return null
@@ -352,7 +364,11 @@ internal class MillenniumActions(
         if (index < 0 || menu?.activate() != true || panel.currentPage !== panel.pageSwitcher) return unavailable()
         // GT's page switcher has already replaced the main page. Recover the current context on failure.
         fun restore(): Boolean {
-            if (open && panel.currentPage === panel.pageSwitcher) panel.select(machine)
+            // GT disables the side strip on the switcher. The title's sole active
+            // control is Back, which also reinstates those tabs on both sides.
+            if (open && panel.currentPage === panel.pageSwitcher)
+                panel.titleBar.getWidgetsByType(ButtonWidget::class.java)
+                    .singleOrNull { it.isActive && it.isVisible }?.activate()
             return unavailable()
         }
         val grid = panel.pageContainer.getWidgetsByType(DraggableScrollableWidgetGroup::class.java).singleOrNull()

@@ -99,9 +99,11 @@ class MillenniumLayoutInteractionTest {
                     return hit
                 }
                 frame(1000)
-                assertTrue(click(layout.sky))
+                assertEquals(layout.settingAction, cursor.switchSite(page, layout, false))
+                assertTrue(click(layout.settingAction))
                 assertEquals(1, target ?: -1)
                 frame(1000 + gap)
+                assertFalse(click(layout.settingAction))
                 assertFalse(click(layout.sky))
                 assertEquals(0, sent)
                 assertTrue(lock)
@@ -285,7 +287,8 @@ class MillenniumLayoutInteractionTest {
                 assertTrue(zone.x >= 0 && zone.right <= w && zone.width >= 180 && zone.height >= 28)
                 if (toast == null && w == 320) assertEquals(a.appearance.bottom, zone.y)
                 if (toast == null && w == 640 && h == 360) {
-                    assertEquals(a.appearance.right, zone.x)
+                    assertEquals(a.bar.right, a.appearance.right)
+                    assertEquals(a.appearance.x, zone.right)
                     assertFalse(zone.overlaps(a.overviewInfo))
                 }
             }
@@ -320,13 +323,14 @@ class MillenniumLayoutInteractionTest {
 
     @Test
     fun overviewHelpNeverCoversObservationOrSummaryActions() {
-        for ((w, h) in sizes) {
+        for ((w, h) in sizes + (640 to 400)) {
             val a = MillenniumLayout(w, h)
-            val bottom = a.hintReadingBottom(OVERVIEW, a.overviewInfo.bottom)
-            assertTrue(bottom >= a.overviewOpen.bottom && bottom >= a.overviewToggle.bottom)
+            // Overview draws its own cards without registering a table or a drawer.
+            val bottom = a.hintReadingBottom(OVERVIEW, 0)
+            assertTrue(bottom >= a.overviewKpis.bottom)
             val bands = a.hintSpace(false, bottom, a.navigation)
             assertTrue(bands.isNotEmpty())
-            assertTrue(bands.none { it.overlaps(a.overviewOpen) || it.overlaps(a.overviewToggle) || it.overlaps(a.overviewInfo) })
+            assertTrue(bands.none { it.overlaps(a.overviewModel) || it.overlaps(a.overviewKpis) || it.overlaps(a.overviewInfo) })
         }
     }
 
@@ -358,6 +362,23 @@ class MillenniumLayoutInteractionTest {
             input.resume { false }
         }
         repeat(5) { assertTrue(input.firstPress(GLFW_KEY_DOWN)) }
+    }
+
+    @Test
+    fun concurrentOpeningKeysDoNotLeakRepeatsAcrossTheHandoff() {
+        val input = MillenniumInput { fail<Unit>("Intro must not navigate") }
+        assertTrue(input.firstPress(GLFW_KEY_LEFT_SHIFT, opening = true))
+        assertTrue(input.firstPress(GLFW_KEY_G, opening = true))
+        assertTrue(input.firstPress(GLFW_KEY_ESCAPE, opening = true))
+        assertFalse(input.firstPress(GLFW_KEY_ESCAPE))
+        assertFalse(input.firstPress(GLFW_KEY_G))
+        input.keyUp(GLFW_KEY_ESCAPE)
+        assertTrue(input.firstPress(GLFW_KEY_ESCAPE))
+        input.resume { it == GLFW_KEY_G }
+        assertTrue(input.firstPress(GLFW_KEY_LEFT_SHIFT))
+        assertFalse(input.firstPress(GLFW_KEY_G))
+        input.keyUp(GLFW_KEY_G)
+        assertTrue(input.firstPress(GLFW_KEY_G))
     }
 
     @Test
