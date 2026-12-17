@@ -6,6 +6,8 @@ import java.util.function.ToIntFunction;
 
 /** 山海：窄視窗仍保留完整字串，過長內容逐行換行。 */
 public final class ShanhaiLoadingLayout {
+    static final int CREDIT_WIDTH = 184;
+    static final int CREDIT_HEIGHT = 52;
     private ShanhaiLoadingLayout() {}
 
     static Genesis genesis(int width, int height) {
@@ -46,6 +48,10 @@ public final class ShanhaiLoadingLayout {
     }
 
     static GlassPanel glassPanel(int guiWidth, int guiHeight, boolean showArtwork) {
+        return glassPanel(guiWidth, guiHeight, showArtwork, false);
+    }
+
+    static GlassPanel glassPanel(int guiWidth, int guiHeight, boolean showArtwork, boolean reserveCredits) {
         int margin = guiHeight < 240 ? 10 : 16;
         int width = Math.max(1, Math.min(760, guiWidth - margin * 2));
         int height = Math.max(1, Math.min(440, guiHeight - margin * 2));
@@ -55,6 +61,12 @@ public final class ShanhaiLoadingLayout {
             height = Math.min(height, Math.max(178, Math.round(guiHeight * .68f)));
         }
         int x = side ? margin : (guiWidth - width) / 2, y = (guiHeight - height) / 2;
+        // Keep the bottom edge and native text size when the meteor needs its own header.
+        if (reserveCredits && guiWidth >= CREDIT_WIDTH && guiWidth - x - width < CREDIT_WIDTH
+                && guiHeight >= 220 && y < CREDIT_HEIGHT) {
+            height -= CREDIT_HEIGHT - y;
+            y = CREDIT_HEIGHT;
+        }
         int padding = width >= 560 ? 18 : 12;
         int rail = width >= 560 ? 128 : 0;
         int header = height >= 220 ? 56 : 44;

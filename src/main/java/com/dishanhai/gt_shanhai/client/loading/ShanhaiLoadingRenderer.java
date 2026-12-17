@@ -249,7 +249,8 @@ public final class ShanhaiLoadingRenderer {
             RenderSystem.defaultBlendFunc();
             RenderSystem.setShaderColor(1, 1, 1, 1);
             boolean artwork = StarHarvesterBackdrop.drawWorld(frame, reduceMotion, opacity);
-            var panel = ShanhaiLoadingLayout.glassPanel(width, height, artwork);
+            boolean showCredits = SponsorRoster.INSTANCE.hasCredits();
+            var panel = ShanhaiLoadingLayout.glassPanel(width, height, artwork, showCredits);
             if (artwork) {
                 ShanhaiLoadingBackdrop.release();
                 themedPanel(graphics, panel.x(), panel.y(), panel.width(), panel.height(), opacity);
@@ -273,6 +274,7 @@ public final class ShanhaiLoadingRenderer {
             }
             graphics.flush();
             RenderSystem.setShaderColor(1, 1, 1, 1);
+            if (showCredits) SponsorMeteor.draw(graphics, mc.font, panel, frame, opacity, reduceMotion);
             ShanhaiLoadingFont atlas = null;
             List<TextRun> text = new ArrayList<>();
             add(text, text("title"), panel.x() + panel.padding(), panel.y() + 8, 18, GlassPalette.TEXT);

@@ -43,15 +43,24 @@ public final class StellarEngineeringArt {
     private GuiGraphics graphics;
 
     void bind(GuiGraphics graphics) {
+        bind(graphics, graphics.bufferSource().getBuffer(RenderType.gui()));
+    }
+
+    private void bind(GuiGraphics graphics, VertexConsumer buffer) {
         this.graphics = graphics;
         matrix = graphics.pose().last().pose();
-        vertices = graphics.bufferSource().getBuffer(RenderType.gui());
+        vertices = buffer;
     }
 
     static StellarEngineeringArt sharedMark() { return SHARED_MARK; }
 
     public static StellarEngineeringArt vector(GuiGraphics graphics) {
-        SHARED_MARK.bind(graphics);
+        return vector(graphics, graphics.bufferSource().getBuffer(RenderType.gui()));
+    }
+
+    /** Keep strokes in the same position/color quad batch as the caller's fills. */
+    public static StellarEngineeringArt vector(GuiGraphics graphics, VertexConsumer buffer) {
+        SHARED_MARK.bind(graphics, buffer);
         return SHARED_MARK;
     }
 
