@@ -1100,13 +1100,13 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
     }
 
     /** The research board borrows the local scene without moving the user's observation camera. */
-    fun researchBackdrop(area: WorkbenchArea, partial: Float, snapshot: Snapshot?, sky: Int, showModel: Boolean) {
+    fun researchBackdrop(area: WorkbenchArea, partial: Float, snapshot: Snapshot?, showModel: Boolean) {
         val frame = if (showModel) area.copy(y = area.y - area.height / 20) else area
         pass.present(frame, .02f, .20f, area.previewZoom(1.04f), partial,
             snapshot?.millenniumOperation() == "working", MillenniumGlass.reduceMotion,
             MillenniumGlass.effectiveQuality,
             allowModel = showModel && snapshot?.let { it.formed() && !it.unloaded() } == true,
-            route = MillenniumOpsPage.CONTROL, readTone = .15f, sky = sky)
+            route = MillenniumOpsPage.CONTROL, readTone = .15f)
     }
 
     fun workbench(area: WorkbenchArea, partial: Float, sample: Snapshot?, stale: Boolean,

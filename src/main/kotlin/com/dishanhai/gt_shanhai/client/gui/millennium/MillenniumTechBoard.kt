@@ -4,6 +4,7 @@ import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalActionStyle
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalIcons
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role
+import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumSky
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumResearch
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTech
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Research
@@ -19,9 +20,9 @@ internal fun techText(key: String, vararg args: Any) =
     Component.translatable("gt_shanhai.millennium.ui.research." + key, *args)
 
 internal fun techColor(branch: Char) = when (branch) {
-    'g' -> 0xffa6c4f5.toInt()
-    'c' -> 0xffe4eaf6.toInt()
-    's' -> 0xffc7acff.toInt()
+    'g' -> 0xffffc478.toInt()
+    'c' -> 0xffb4c9ee.toInt()
+    's' -> 0xffc0a2ff.toInt()
     else -> 0xffd4c5fb.toInt()
 }
 
@@ -46,6 +47,9 @@ private val minimumStudies = (1..6).associateWith { level ->
 internal class MillenniumTechBoard(private val letters: TerminalTypography, private val actions: MillenniumActions) {
     private val plan = MillenniumTechPlan()
     private val motion = MillenniumTechMotion()
+    private val chartCue = MillenniumMotion.Cue<Boolean>(520L)
+    private val layerCue = MillenniumMotion.Cue<String>(180L)
+    private val touch = MillenniumMotion.Touch()
     val dock = MillenniumDock()
     var visible = false
         private set
@@ -70,19 +74,98 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
     private var tipAfter = 0L
     private val client get() = Minecraft.getInstance()
 
+    var onStructure: () -> Unit = {}
+    var onRecipe: (String) -> Unit = {}
+    val selectedNode: String get() = selected
+    private val camera = MillenniumTechCamera()
+    private var engineering = false
+    private var immersive = false
+    private var branchesOpen = true
+    private var inspect = true
+    private var links = true
+    private var effects = true
+    private var query = ""
+    private var matches = emptyList<String>()
+    private var cursor = 0
+    private var replaceQuery = false
+    var searching = false
+        private set
+    private var requested: MillenniumProposal? = null
+    private data class Pan(val x: Double, val y: Double, val dx: Double, val dy: Double, val button: Int)
+    private var pan: Pan? = null
+    private var dragging = false
+    private var previousPick = ""
+    private var pickedAt = 0L
+    private val graphVisible get() = !layout.singlePane || !detailOpen || immersive
+    private val free get() = modal.isEmpty() && plan.quote == null && !searching
+
     fun open() {
-        sky = MillenniumResearchSky.next()
+        MillenniumResearchSky.change(Util.getMillis(), true)
         MillenniumTechSounds.play("enter")
         visible = true
         firstFrame = true
         filter = '*'
         detailOpen = false
         proposedProfile = null
+        engineering = false
+        immersive = false
+        inspect = true
+        branchesOpen = true
+        links = true
+        previousPick = ""
         offset = 0
         interrupt()
+        camera.reset()
+    }
+
+    // Only UI values travel through a recipe link, never a quote, command or sampled machine state.
+    data class Bookmark(
+        val node: String, val filter: Char, val detail: Boolean, val engineering: Boolean,
+        val immersive: Boolean, val branches: Boolean, val inspector: Boolean, val links: Boolean,
+        val offset: Int, val view: MillenniumTechCamera.Bookmark, val focus: String?
+    )
+
+    fun bookmark() = Bookmark(selected, filter, detailOpen, engineering, immersive, branchesOpen, inspect,
+        links, offset, camera.bookmark(), dock.bookmark(-1).second)
+
+    fun restore(saved: Bookmark) {
+        interrupt()
+        val now = Util.getMillis()
+        visible = true
+        firstFrame = false
+        selected = saved.node
+        filter = saved.filter
+        detailOpen = saved.detail
+        engineering = saved.engineering
+        immersive = saved.immersive
+        branchesOpen = saved.branches
+        inspect = saved.inspector
+        links = saved.links
+        offset = saved.offset
+        camera.restore(saved.view)
+        motion.select(now)
+        dock.restore(saved.focus)
+    }
+
+    fun focusNode(id: String) {
+        if (MillenniumTech.node(id) == null) return
+        firstFrame = false
+        immersive = false
+        select(id, true)
+    }
+
+    /** Rebuild the quote from the next authoritative frame, as for a click on Research. */
+    fun requestNode() {
+        val current = actions.snapshot?.research() ?: return
+        if (actions.stale || !free) return
+        firstFrame = false
+        requested = MillenniumProposal("research", selected, current.current().revision())
     }
 
     fun leave() {
+        chartCue.reset()
+        layerCue.reset()
+        touch.clear()
         visible = false
         previous = null
         lastWorkState = ""
@@ -90,7 +173,9 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
     }
 
     fun interrupt() {
-        dock.cancel()
+        cancelGesture()
+        requested = null
+        searching = false
         plan.cancel()
         modal = ""
         controlsLive = false
@@ -98,6 +183,15 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
     }
 
     fun back() {
+        if (pan != null) {
+            cancelGesture()
+            return
+        }
+        if (searching) {
+            closeSearch()
+            MillenniumTechSounds.play("cancel")
+            return
+        }
         MillenniumTechSounds.play(if (plan.quote != null) "cancel" else "back")
         if (modal == "stellar") {
             modal = "structure"
@@ -107,7 +201,8 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
         }
         when {
             modal.isNotEmpty() || plan.quote != null -> interrupt()
-            detailOpen && !layout.wide -> { detailOpen = false; dock.cancel() }
+            immersive -> { immersive = false; dock.cancel() }
+            detailOpen && layout.singlePane -> { detailOpen = false; dock.cancel() }
             else -> leave()
         }
         offset = 0
@@ -116,8 +211,9 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
     private fun say(text: Component) = client.narrator.sayNow(text)
 
     private fun select(id: String, inspect: Boolean, cue: String = "select") {
-        val issue = previous.techIssue(actions.stale)
-        val state = issue ?: previous?.let {
+        val sample = actions.snapshot?.research() ?: previous
+        val issue = sample.techIssue(actions.stale)
+        val state = issue ?: sample?.let {
             if (it.work().busy() && it.work().node() == id) "work." + it.work().state()
             else it.current().status(id)
         } ?: "unknown"
@@ -126,12 +222,206 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
         selected = id
         motion.select(Util.getMillis())
         detailOpen = inspect
+        if (inspect) this.inspect = true
+        if (::layout.isInitialized && layout.graphical) {
+            val node = layout.allNodes.firstOrNull { it.id == id }
+            if (node != null && !layout.graph.contains(node.cell)) center(node)
+        }
         offset = 0
         dock.cancel()
         say(pair(techName(id), techText(state)))
     }
 
-    fun scroll(delta: Double) {
+    private fun center(node: MillenniumTechLayout.NodeBox, magnify: Boolean = false) {
+        val area = layout.graph
+        if (magnify) camera.scale(area, layout.centerX, layout.centerY, 1.42 / camera.zoom)
+        val ratio = camera.zoom / layout.scale
+        camera.move(area, (layout.centerX - node.x) * ratio, (layout.centerY - node.y) * ratio)
+    }
+
+    private var compactTap: MillenniumChartTap? = null
+    private var repeatPress: MillenniumChartTap? = null
+
+    private fun pick(node: MillenniumTechLayout.NodeBox) {
+        val now = Util.getMillis()
+        val again = layout.graphical && (!layout.singlePane || immersive) &&
+            previousPick == node.id && now - pickedAt < 320
+        select(node.id, !immersive)
+        if (again) {
+            center(node, true)
+            previousPick = ""
+        } else {
+            previousPick = node.id
+            pickedAt = now
+        }
+    }
+
+    fun cancelGesture() {
+        pan?.let { camera.move(layout.graph, it.dx, it.dy) }
+        pan = null
+        dragging = false
+        compactTap = null
+        repeatPress = null
+        previousPick = ""
+        dock.cancel()
+    }
+
+    fun press(x: Double, y: Double, button: Int) {
+        if (!controlsLive || pan != null) return
+        val tap = compactTap
+        compactTap = null
+        if (button == 0 && free && !graphVisible && tap?.repeats(layout, selected, x, y, Util.getMillis()) == true) {
+            // Capture before the dock can arm the newly exposed Pause or Resume action.
+            repeatPress = tap
+            dock.cancel()
+            return
+        }
+        if (!graphVisible || !layout.graph.contains(x, y)) previousPick = ""
+        if (button == 0 && !dock.press(x, y) && searching) {
+            closeSearch()
+            return
+        }
+        if ((button == 0 || button == 2) && free && graphVisible && layout.graphical && layout.graph.contains(x, y))
+            pan = Pan(x, y, camera.x, camera.y, button)
+    }
+
+    fun drag(x: Double, y: Double, button: Int) {
+        if (button == 0 && repeatPress?.sameSpot(x, y) == false) repeatPress = null
+        val p = pan
+        if (p != null && button == p.button) {
+            val dx = x - p.x
+            val dy = y - p.y
+            if (dragging || dx * dx + dy * dy >= 9.0) {
+                if (!dragging) dock.cancel()
+                dragging = true
+                camera.move(layout.graph, p.dx + dx, p.dy + dy)
+                return
+            }
+        }
+        if (button == 0) dock.drag(x, y)
+    }
+
+    fun release(x: Double, y: Double, button: Int) {
+        val repeat = repeatPress
+        if (button == 0 && repeat != null) {
+            repeatPress = null
+            if (controlsLive && free && !graphVisible && layout.graphical &&
+                repeat.sameSpot(x, y) && repeat.sameChart(layout, selected)) {
+                center(layout.allNodes.first { it.id == selected }, true)
+                detailOpen = false
+                MillenniumTechSounds.play("move")
+            }
+            dock.cancel()
+            return
+        }
+        if (pan?.button == button) {
+            if (!layout.graph.contains(x, y)) {
+                cancelGesture()
+                return
+            }
+            pan = null
+            dragging = false
+        }
+        if (button == 0 && controlsLive) {
+            val wasMap = free && layout.singlePane && graphVisible && layout.graph.contains(x, y)
+            dock.release(x, y)
+            if (wasMap && !graphVisible && previousPick == selected) {
+                compactTap = MillenniumChartTap(layout, selected, x, y, pickedAt)
+            }
+        }
+    }
+
+    private fun zoom(direction: Int, x: Double = layout.graph.x + layout.graph.width * .5,
+                     y: Double = layout.graph.y + layout.graph.height * .5) {
+        if (!layout.graphical || !graphVisible) return
+        val before = camera.zoom
+        camera.scale(layout.graph, x, y, if (direction > 0) 1.16 else 1 / 1.16)
+        if (before != camera.zoom) MillenniumTechSounds.play("move")
+        dock.cancel()
+    }
+
+    fun scroll(x: Double, y: Double, delta: Double) {
+        if (delta == 0.0 || !controlsLive || pan != null) return
+        if (searching) searchStep(if (delta > 0) -1 else 1)
+        else if (free && graphVisible && layout.graphical && layout.graph.contains(x, y))
+            zoom(if (delta > 0) 1 else -1, x, y)
+        else if (!free || !graphVisible || layout.showDetail && layout.detail.contains(x, y)) scroll(delta)
+    }
+
+    private fun beginSearch() {
+        cancelGesture()
+        searching = true
+        setQuery("")
+        MillenniumTechSounds.play("select")
+        say(techText("wb.search"))
+    }
+
+    private fun closeSearch() {
+        searching = false
+        query = ""
+        matches = emptyList()
+        dock.cancel()
+    }
+
+    private fun setQuery(input: String) {
+        replaceQuery = false
+        query = input.filter { !it.isISOControl() && it != '§' && !it.isSurrogate() }.take(24)
+        val term = query.trim()
+        cursor = 0
+        matches = MillenniumTech.nodes().filter { n ->
+            val id = n.id()
+            term.isBlank() || id.contains(term, true) || techName(id).string.contains(term, true) ||
+                techText(id[0].toString()).string.contains(term, true) ||
+                techText("effect.$id").string.contains(term, true) ||
+                n.gate().isNotBlank() && techText("gate." + n.gate()).string.contains(term, true)
+        }.sortedBy { n -> if (techName(n.id()).string.startsWith(term, true)) 0 else 1 }.map { it.id() }
+        dock.cancel()
+    }
+
+    fun charTyped(c: Char): Boolean {
+        if (!searching || !controlsLive) return false
+        if (c != '/' || query.isNotEmpty()) setQuery(if (replaceQuery) c.toString() else query + c)
+        return true
+    }
+
+    private fun searchStep(delta: Int) {
+        if (matches.isEmpty()) return
+        cursor = Math.floorMod(cursor + delta, matches.size)
+        val id = matches[cursor]
+        val status = previous.techIssue(actions.stale) ?: previous?.let {
+            if (it.work().busy() && it.work().node() == id) "work." + it.work().state()
+            else it.current().status(id)
+        } ?: "unknown"
+        say(pair(techName(id), techText(status)))
+        MillenniumTechSounds.play("move")
+    }
+
+    private fun locate(id: String) {
+        closeSearch()
+        filter = '*'
+        immersive = false
+        select(id, true)
+        if (camera.zoom != 1.0 || camera.x != 0.0 || camera.y != 0.0)
+            layout.allNodes.find { it.id == id }?.let(::center)
+    }
+
+    private fun searchKey(key: Int, mods: Int) {
+        val ctrl = mods and GLFW_MOD_CONTROL != 0
+        when (key) {
+            GLFW_KEY_ESCAPE -> back()
+            GLFW_KEY_A -> if (ctrl) replaceQuery = true
+            GLFW_KEY_V -> if (ctrl) setQuery((if (replaceQuery) "" else query) + client.keyboardHandler.clipboard)
+            GLFW_KEY_BACKSPACE -> setQuery(if (replaceQuery || ctrl) "" else query.dropLast(1))
+            GLFW_KEY_DELETE -> setQuery("")
+            GLFW_KEY_UP -> searchStep(-1)
+            GLFW_KEY_DOWN -> searchStep(1)
+            GLFW_KEY_TAB -> searchStep(if (mods and GLFW_MOD_SHIFT == 0) 1 else -1)
+            GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER -> matches.getOrNull(cursor)?.let(::locate)
+                ?: MillenniumTechSounds.play("locked")
+        }
+    }
+
+    private fun scroll(delta: Double) {
         if (delta == 0.0 || !controlsLive || limit == 0) return
         val next = (offset + if (delta < 0.0) 30 else -30).coerceIn(0, limit)
         if (next == offset) return
@@ -152,6 +442,15 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
 
     fun key(key: Int, mods: Int) {
         if (!controlsLive) return
+        if (searching) {
+            searchKey(key, mods)
+            return
+        }
+        if (pan != null) return
+        if (free && key == GLFW_KEY_F && mods == GLFW_MOD_CONTROL) {
+            beginSearch()
+            return
+        }
         if (key == GLFW_KEY_TAB && (mods == 0 || mods == GLFW_MOD_SHIFT)) {
             val reverse = mods != 0
             step(reverse)
@@ -160,12 +459,20 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
         if (mods != 0) return
         val dialog = modal.isNotEmpty() || plan.quote != null
         when (key) {
+            GLFW_KEY_G -> if (!dialog) show("readings") else if (modal == "readings") back()
+            GLFW_KEY_SLASH -> if (!dialog) beginSearch()
+            GLFW_KEY_0, GLFW_KEY_KP_0 -> if (!dialog) { camera.reset(); dock.cancel() }
+            GLFW_KEY_EQUAL, GLFW_KEY_KP_ADD -> if (!dialog) zoom(1)
+            GLFW_KEY_MINUS, GLFW_KEY_KP_SUBTRACT -> if (!dialog) zoom(-1)
             GLFW_KEY_PAGE_DOWN -> scroll(-1.0)
             GLFW_KEY_PAGE_UP -> scroll(1.0)
             GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER, GLFW_KEY_SPACE -> when {
                 dock.focused -> dock.activate()
                 dialog -> step(false)
-                !layout.wide && !detailOpen -> select(selected, true)
+                immersive || (if (layout.singlePane) !detailOpen else !inspect) -> {
+                    immersive = false
+                    select(selected, true)
+                }
                 else -> {
                     dock.restore(primaryId)
                     MillenniumTechSounds.play(if (primaryId != null) "select" else "locked")
@@ -173,7 +480,7 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
                 }
             }
             GLFW_KEY_LEFT, GLFW_KEY_RIGHT, GLFW_KEY_UP, GLFW_KEY_DOWN -> {
-                if (dialog || !layout.wide && detailOpen) {
+                if (dialog || layout.singlePane && detailOpen) {
                     val reverse = key == GLFW_KEY_LEFT || key == GLFW_KEY_UP
                     step(reverse)
                 } else {
@@ -186,7 +493,12 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
         }
     }
 
-    private fun show(layer: String) {
+    private fun show(layer: String, report: Boolean = false) {
+        if (layer == "structure" && !report) {
+            dock.cancel()
+            onStructure()
+            return
+        }
         MillenniumTechSounds.play("select")
         modal = layer
         offset = 0
@@ -222,7 +534,7 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
 
     fun draw(g: GuiGraphics, width: Int, height: Int, notice: WorkbenchArea?, mx: Int, my: Int, partial: Float,
              observation: MillenniumObservation, suspended: Boolean) {
-        layout = MillenniumTechLayout(width, height, notice, filter)
+        layout = MillenniumTechLayout(width, height, notice, filter, engineering, branchesOpen, inspect, immersive, camera)
         val snapshot = actions.snapshot
         val now = Util.getMillis()
         if (snapshot != null || !actions.stale) previous = snapshot?.research()
@@ -239,12 +551,17 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
         dock.begin()
         controlsLive = !suspended && !layout.deferred
         MillenniumGlass.begin(mx, my)
+        touch.begin(now * 1_000_000L, MillenniumGlass.reduceMotion || !effects)
+        if (!suspended) {
+            MillenniumSky.begin(MillenniumGlass.reduceMotion, !free || pan != null || dock.captured ||
+                plan.pending || requested != null)
+            sky = MillenniumSky.effectiveTheme()
+        }
         g.flush()
         g.pose().pushPose()
         try {
             if (suspended) observation.showPausedBackdrop()
-            else observation.researchBackdrop(layout.model ?: WorkbenchArea(0, 0, width, height),
-                partial, snapshot, sky, layout.model != null)
+            else observation.researchBackdrop(WorkbenchArea(0, 0, width, height), partial, snapshot, false)
             g.pose().translate(0f, 0f, 800f)
             if (observation.failed) g.fill(0, 0, width, height, M_SURFACE)
             if (!controlsLive) {
@@ -255,7 +572,7 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             }
             val view = Frame(g, mx, my, record, now)
             view.draw()
-            dock.finish()
+            dock.finish(keepFocus = plan.quote != null && dock.focusId == "cancel")
             if (view.tip != pointerTip) {
                 pointerTip = view.tip
                 tipAfter = now + 390
@@ -278,24 +595,32 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
         private val growth = record?.takeIf { issue == null }?.let(::MillenniumEvolution)
         private val work = growth?.work?.takeIf { it.busy() }
         private val onSite = work?.node() == selected
-        private val pulse = motion.frame(growth?.work, selected, now, MillenniumGlass.reduceMotion)
+        private val pulse = motion.frame(growth?.work, selected, now, MillenniumGlass.reduceMotion || !effects)
         private val access = issue ?: record?.access() ?: "refresh"
         private val quote = plan.quote
-        private var interactive = quote == null && modal.isEmpty()
-        private val showingDetail = layout.wide || detailOpen
+        private val reduced = MillenniumGlass.reduceMotion || !effects
+        private val unfold = chartCue.frame(engineering, now, reduced)
+        private val reveal = layerCue.frame(when {
+            searching -> "search"
+            quote != null -> "review"
+            else -> modal
+        }, now, reduced)
+        private var interactive = free
+        private val showingDetail = layout.showDetail || layout.singlePane && detailOpen && !immersive
         private val selectedNode = requireNotNull(MillenniumTech.node(selected))
         private val status = tech?.status(selected) ?: "unknown"
         private val amount = if (tech == null) techText("unknown") else techText("points", tech.points())
         private val progress = tech?.let { techText("progress", Integer.bitCount(it.mask()), MillenniumTech.nodes().size) }
         private val carry = tech?.let { techText("carry", it.carry(), MillenniumTech.TICKS_PER_POINT) }
-        private val pad = if (layout.roomy) 11 else 6
+        private val pad = if (layout.roomy) 8 else 6
         private val em = if (layout.roomy) 11 else 10
         var tip: Component? = null
 
         private fun hot(box: WorkbenchArea) = interactive && box.contains(mx.toDouble(), my.toDouble())
         private fun text(box: WorkbenchArea, value: Component, color: Int = M_TEXT,
                          size: Int = em, center: Boolean = false, role: Role = Role.BODY, right: Boolean = false) {
-            val fitted = letters.fittedEm(font, value, box.width, role, size, 9)
+            if (box.width < 1 || box.height < 1) return
+            val fitted = letters.fittedEm(font, value, box.width, role, size, if (layout.roomy) 9 else 8)
             if (letters.cellInk(g, font, value, box, fitted, color, role, center, right) && hot(box)) tip = value
         }
 
@@ -303,27 +628,41 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             if (interactive && dock.focused(box)) TerminalActionStyle.focus(g, box.x, box.y, box.width, box.height, 4f)
         }
 
+        /** Centre the glyph and the measured label together. Drop the glyph before shrinking the text. */
+        private fun caption(box: WorkbenchArea, value: Component, icon: String?, ink: Int, size: Int, role: Role) {
+            val side = minOf(13, box.height - 5)
+            val width = letters.width(font, value, size, role)
+            val advance = side + 3
+            if (icon != null && width + advance + 6 <= box.width) {
+                val start = box.x + (box.width - width - advance) / 2
+                benchGlyph(g, icon, box.copy(x = start, width = side), side, ink)
+                text(box.copy(x = start + advance, width = width), value, ink, size, role = role)
+            } else text(box.inset(2), value, ink, size, true, role)
+        }
+
         private fun button(box: WorkbenchArea, id: String, value: Component, primary: Boolean = false,
-                           active: Boolean = false, enabled: Boolean = true, click: () -> Unit) {
+                           active: Boolean = false, enabled: Boolean = true, icon: String? = null, click: () -> Unit) {
             if (interactive) dock.bind(box, MillenniumDockAction(id, value, click.takeIf { enabled }))
             val hover = hot(box) && enabled
             val down = interactive && dock.down(box)
             val prominent = primary && enabled
-            if (prominent) box.primary(g, hover, down) else box.control(g, hover, down, active)
-            val icon = when {
-                id.startsWith("suggest:") -> "millennium/target"
-                id == "data" && layout.wide -> "millennium/data"
-                id == "back" && layout.wide -> "back"
+            val light = touch.value(id, hover, down)
+            if (prominent) box.primary(g, hover, down, light)
+            else box.control(g, hover, down, active, light)
+            val symbol = icon ?: when {
+                id.startsWith("confirm:") -> "millennium/confirm"
+                id == "cancel" -> "millennium/cancel"
+                id == "close" || id == "stellar.back" -> "millennium/back"
                 else -> null
             }
-            if (icon != null) TerminalIcons.drawIfPresent(g, icon, box.x + 5, box.y + box.height / 2 - 6, 12, M_ACCENT)
-            text(if (icon != null) box.copy(x = box.x + 18, width = box.width - 22) else box.inset(2), value, when {
+            val ink = when {
                 prominent -> M_TITLE
                 !enabled -> M_MUTED
-                id == "data" -> M_ACCENT
                 active || hover -> M_TITLE
                 else -> M_TEXT
-            }, if (primary) em + 1 else em, true, if (primary) Role.ACTION else Role.BODY)
+            }
+            caption(box, value, symbol, ink, if (prominent) em + 1 else em, if (prominent) Role.ACTION else Role.BODY)
+            if (hot(box) && tip == null && !enabled) tip = value
             focus(box)
         }
 
@@ -339,55 +678,54 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
                     say(pair(growth.state(), growth.shortage() ?: techText("why." + work.state())))
                 }
             }
-            val returnDetail = !a.wide && detailOpen
-            val line = a.header
-            line.smoke(g)
-            val backW = if (a.wide) 83 else 53
-            val dataW = minOf(if (a.wide) 170 else 120, line.width / 3)
-            val returnBox = line.copy(x = line.right - backW, width = backW)
-            val pointsBox = line.copy(x = returnBox.x - dataW - 4, width = dataW)
-            val titleBox = line.copy(width = pointsBox.x - line.x - 4)
-            val title = if (a.wide) pair(Component.translatable("block.gt_shanhai.millennium_stars"), techText("title"))
-                else Component.translatable("gt_shanhai.millennium.ui.work.research")
-            val head = if (progress != null && !a.wide) pair(title, progress) else title
-            val progressRoom = if (a.wide && progress != null) minOf(titleBox.width / 3, 110) else 0
-            if (a.roomy) {
-                val name = Component.translatable("block.gt_shanhai.millennium_stars")
-                val width = minOf(letters.width(font, name, 16, Role.TITLE), (titleBox.width - progressRoom) / 2)
-                TerminalIcons.drawIfPresent(g, "millennium/system", line.x + 2, line.y + 1, 28, M_ACCENT)
-                text(titleBox.copy(x = line.x + 37, width = width), name, M_TITLE, 16, role = Role.TITLE)
-                val left = line.x + width + 49
-                text(titleBox.copy(x = left, width = titleBox.right - left - progressRoom),
-                    Component.literal("/    ").append(techText("title")), M_MUTED, 12, role = Role.ACTION)
-                g.fill(line.x, line.bottom + 1, line.right, line.bottom + 2, M_LINE)
-            } else text(titleBox.copy(width = titleBox.width - progressRoom), head, M_TITLE,
-                if (a.wide) 13 else 10, role = Role.TITLE)
-            if (a.wide && progress != null) {
-                val room = minOf(titleBox.width / 3, 110)
-                text(titleBox.copy(x = titleBox.right - room, width = room), progress, M_MUTED, center = true)
-            }
-            button(pointsBox, "data", amount) { show("rules") }
-            if (hot(pointsBox)) tip = carry ?: amount
-            button(returnBox, "back", techText(if (returnDetail) "up" else "back")) { back() }
-            if (a.wide || !detailOpen) {
-                branches()
+            val search = heading()
+            tabs()
+            if (graphVisible) {
+                if (a.showBranches) branches()
                 graph()
             }
-            if (showingDetail) {
-                (if (a.wide) a.detail else a.body).glass(g, dense = true)
-                detail()
-            }
-            a.bottom.smoke(g)
+            if (showingDetail) detail()
             footer()
+            if (searching) {
+                interactive = true
+                g.flush()
+                g.pose().pushPose()
+                try {
+                    g.pose().translate(0f, 0f, 32f)
+                    results(search)
+                    g.flush()
+                } finally { g.pose().popPose() }
+                return
+            }
+            requested?.let { intent ->
+                requested = null
+                val candidate = proposal()
+                if (interactive && intent == candidate && actions.snapshot?.let(intent::available) == true) {
+                    review(intent)
+                } else {
+                    receipt = techText(issue ?: if (intent == candidate) "receipt.offline" else "receipt.stale")
+                    receiptUntil = now + 5_000
+                    receipt?.let(::say)
+                    MillenniumTechSounds.play("locked")
+                }
+            }
             if (!interactive) {
                 interactive = true
                 g.flush()
                 g.pose().pushPose()
                 try {
                     g.pose().translate(0f, 0f, 32f)
-                    g.fill(a.frame.x, a.frame.y, a.frame.right, a.frame.bottom, 0xc3050817.toInt())
+                    if (modal != "readings") {
+                        val alpha = if (MillenniumGlass.reduceTransparency) 255 else 118 + (77 * reveal).toInt()
+                        g.fill(a.frame.x, a.frame.y, a.frame.right, a.frame.bottom, (alpha shl 24) or 0x050817)
+                    }
                     g.flush()
                     when {
+                        modal == "readings" -> {
+                            val shell = MillenniumLayout(g.guiWidth(), g.guiHeight(), a.notice)
+                            MillenniumBenchFrame(shell, g, letters, mx, my, dock, touch)
+                                .readings(actions.snapshot, actions.stale, reveal, ::back)
+                        }
                         growth != null && (modal == "structure" || quote?.action == "research" && growth.building) ->
                             upgrade(growth, quote)
                         modal == "stellar" && growth != null -> stellarReport(growth)
@@ -401,145 +739,379 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             }
         }
 
+        private fun tool(box: WorkbenchArea, id: String, label: Component, icon: String? = null,
+                         active: Boolean = false, enabled: Boolean = true, iconOnly: Boolean = false, run: () -> Unit) {
+            if (interactive) dock.bind(box, MillenniumDockAction(id, label, run.takeIf { enabled }))
+            val hover = hot(box) && enabled
+            val down = interactive && enabled && dock.down(box)
+            val light = touch.value(id, hover, down)
+            val projection = id.startsWith("map:")
+            val locate = id == "nextReady"
+            val ink = when {
+                !enabled -> M_MUTED
+                locate || hover || down -> M_TITLE
+                active -> M_ACCENT
+                else -> M_TEXT
+            }
+            if (locate || projection && active) {
+                box.control(g, hover, down, enabled, light)
+            } else {
+                box.tab(g, hover, down, active, M_ACCENT)
+                box.reflection(g, light)
+            }
+            if (iconOnly && icon != null) benchGlyph(g, icon, box, minOf(12, box.height - 5), ink)
+            else caption(box, label, icon, ink, if (projection || locate) em else em - 1,
+                if (projection || locate) Role.ACTION else Role.BODY)
+            if (hot(box)) tip = label
+            focus(box)
+        }
+
+        private fun heading(): WorkbenchArea {
+            val a = layout
+            a.header.glass(g)
+            val head = a.heading
+            val backWidth = if (a.wide) 54 else 36
+            val back = head.copy(x = head.right - backWidth, width = backWidth)
+            val w = if (a.wide) 66 else head.height + 2
+            val mode = head.copy(x = back.x - w - 3, width = w)
+            val sw = (head.width / 5).coerceIn(65, 190)
+            val search = head.copy(x = mode.x - sw - 4, width = sw)
+            val dw = (head.width / 5).coerceAtMost(200)
+            val data = head.copy(x = search.x - dw - 4, width = dw)
+            val left = head.copy(width = data.x - head.x - 4)
+            val logo = if (a.wide) head.height + 4 else 0
+            if (logo > 0) benchGlyph(g, "millennium/system", left.copy(width = head.height), head.height - 3, techGold)
+            val title = left.copy(x = left.x + logo, width = left.width - logo, height = a.titleHeight)
+            text(title, if (a.wide) techText("wb.title") else techText("wb.compact"), M_TITLE,
+                if (a.roomy) 14 else 11, role = Role.TITLE)
+            val sub = title.copy(y = title.bottom, height = left.bottom - title.bottom)
+            val note = when {
+                issue != null -> techText(issue)
+                plan.pending -> techText(if (plan.result == "timeout") "receipt.timeout" else "pending")
+                now < receiptUntil && receipt != null && (work == null || plan.result !in setOf("accepted", "paused")) -> receipt
+                access != "write" -> techText(if (access == "bind") "unbound" else access)
+                else -> null
+            }
+            if (note == null && work != null && growth != null) {
+                val label = pair(techName(work.node()), if (work.running()) growth.clock() else growth.state())
+                if (interactive) dock.bind(sub, MillenniumDockAction("task:" + work.id(), label, { locate(work.node()) }))
+                text(sub.copy(height = sub.height - 1), label, if (work.running()) M_ACCENT else M_WARN, 9)
+                meter(sub.moved(0, 2), growth)
+                if (hot(sub)) tip = growth.shortage() ?: label
+                focus(sub)
+            } else {
+                val summary = if (a.wide && growth != null && progress != null)
+                    pair(pair(techText("grade", gradeNumber(growth.grade)), stellarName(growth.grade)), progress) else progress
+                text(sub, note ?: summary ?: techText("refresh"), if (note == null) M_MUTED
+                    else if (plan.result == "success" && access == "write") M_ACCENT else M_WARN, 9)
+            }
+            if (interactive) dock.bind(data, MillenniumDockAction("data", amount, { show("rules") }))
+            if (a.wide && carry != null) {
+                text(data.copy(height = data.height / 2), amount, M_ACCENT, em, true, Role.FIGURE)
+                text(data.copy(y = data.y + data.height / 2, height = data.height / 2), carry, M_MUTED, 9, true)
+            } else text(data, tech?.let { techText("wb.points", it.points()) } ?: amount, M_ACCENT, 10, true)
+            if (hot(data)) tip = carry?.let { pair(amount, it) } ?: amount
+            focus(data)
+            if (interactive) dock.bind(search, MillenniumDockAction("search", techText("wb.search"), ::beginSearch))
+            search.control(g, hot(search), dock.down(search), searching)
+            val field = search.inset(2)
+            if (searching) {
+                var shown = query
+                while (shown.isNotEmpty() && letters.width(font, Component.literal(shown + "│"), 10, Role.BODY) > field.width)
+                    shown = shown.drop(1)
+                text(field, Component.literal(shown + "│"), M_TITLE, 10)
+            } else {
+                val glyph = if (field.width >= 90) 18 else 0
+                if (glyph != 0) benchGlyph(g, "locate", field.copy(width = glyph), 12, M_MUTED)
+                text(field.copy(x = field.x + glyph, width = field.width - glyph), techText("wb.search"), M_MUTED,
+                    10, center = glyph == 0)
+            }
+            if (hot(search)) tip = techText("wb.keys")
+            focus(search)
+            tool(mode, "immerse", techText(if (immersive) "wb.leave" else "wb.immerse"), "immersion",
+                immersive, iconOnly = !a.wide) {
+                immersive = !immersive
+                detailOpen = false
+                MillenniumTechSounds.play("select")
+                dock.cancel()
+            }
+            tool(back, "back", techText("up"), "millennium/back") { back() }
+            return search
+        }
+
+        private fun results(search: WorkbenchArea) {
+            val rowHeight = if (layout.roomy) 27 else 22
+            val count = minOf(matches.size.coerceAtLeast(1), 6)
+            val width = minOf(layout.frame.width, 347)
+            val box = WorkbenchArea(maxOf(layout.frame.x, search.right - width), search.bottom + 1,
+                width, rowHeight * count + 4)
+            MillenniumGlass.draw(g, box, 3, 0f)
+            box.seam(g, true, reveal)
+            dock.bind(search, MillenniumDockAction("search", techText("wb.search"), { replaceQuery = true }))
+            if (replaceQuery) TerminalActionStyle.focus(g, search.x, search.y, search.width, search.height, 4f)
+            if (matches.isEmpty()) text(box.inset(3), techText("wb.empty"), M_MUTED, center = true)
+            val first = (cursor - count + 1).coerceAtLeast(0)
+            for ((i, id) in matches.drop(first).take(count).withIndex()) {
+                val cell = box.inset(2).copy(y = box.y + 2 + i * rowHeight, height = rowHeight - 1)
+                val node = requireNotNull(MillenniumTech.node(id))
+                val status = tech?.status(id) ?: "unknown"
+                val missing = node.prerequisites().firstOrNull { tech?.has(it) != true }
+                val condition = when {
+                    issue != null -> techText(issue)
+                    work?.node() == id && growth != null -> growth.clock()
+                    missing != null -> techName(missing)
+                    status == "locked" && node.gate().isNotEmpty() -> techText("gate." + node.gate())
+                    status == "done" -> techText(id.first().toString())
+                    else -> techText("price", node.cost())
+                }
+                val label = if (work?.node() == id && growth != null) growth.state() else techText(issue ?: status)
+                val caption = pair(techName(id), pair(label, condition))
+                dock.bind(cell, MillenniumDockAction("lookup:$id", caption, { locate(id) }))
+                cell.control(g, hot(cell), dock.down(cell), cursor == first + i,
+                    touch.value("lookup:$id", hot(cell), dock.down(cell)))
+                val w = cell.width / 3
+                text(cell.copy(x = cell.x + 4, width = w - 5), techName(id), techColor(id[0]), 10)
+                text(cell.copy(x = cell.x + w, width = w), label, M_TEXT, 9, true)
+                text(cell.copy(x = cell.right - w, width = w - 5), condition, M_MUTED, 9, right = true)
+                if (hot(cell)) tip = caption
+            }
+        }
+
+        private fun next() {
+            if (work != null) { locate(work.node()); return }
+            val ready = MillenniumTech.nodes().map { it.id() }.filter { tech?.status(it) == "ready" }
+            if (ready.isNotEmpty()) {
+                locate(ready[(ready.indexOf(selected) + 1) % ready.size])
+                return
+            }
+            receipt = techText(if (growth?.complete == true) "complete" else "wb.none")
+            receiptUntil = now + 4_000
+            receipt?.let(::say)
+            MillenniumTechSounds.play("locked")
+        }
+
+        private fun tabs() {
+            val a = layout
+            a.projections.glass(g)
+            a.services.glass(g)
+            a.locate.glass(g)
+            fun map(line: Boolean) {
+                engineering = line
+                camera.reset()
+                detailOpen = false
+                dock.cancel()
+                MillenniumTechSounds.play("branch")
+            }
+            if (a.graphical) {
+                tool(a.projection(0), "map:star", techText("wb.star"), "chart", !engineering) { map(false) }
+                tool(a.projection(1), "map:line", techText("wb.line"), "network", engineering) { map(true) }
+            } else {
+                text(a.projections, techText("wb.branches"), M_ACCENT, 10, true)
+            }
+            val structure = a.service(0)
+            val icons = structure.width < 54
+            tool(structure, "structure", techText("upgrade"), "layers", enabled = growth != null,
+                iconOnly = icons) { show("structure") }
+            if (!icons && hot(structure) && growth != null) tip = pair(growth.star.current(), protection(growth.grade))
+            tool(a.service(1), "compare", techText("compare"), "archive", enabled = growth != null,
+                iconOnly = icons) { show("compare") }
+            tool(a.service(2), "rules", techText("rules"), "guide", iconOnly = icons) { show("rules") }
+            tool(a.locate, "nextReady", techText(if (a.wide) "wb.locate" else "wb.next"),
+                "locate", enabled = growth != null) { next() }
+        }
+
         private fun branches() {
-            val strip = layout.tabs
-            val width = if (layout.wide) minOf(strip.width, 302) else strip.width
+            val rail = layout.rail
+            val side = layout.wide
+            val stage = if (side) (rail.height * 31 / 100).coerceAtMost(168) else 0
+            val group = if (side) rail.copy(height = rail.height - stage - 5) else rail
+            group.glass(g, true)
+            val h = if (layout.roomy) 25 else 15
+            if (side) {
+                benchGlyph(g, "navigation", group.copy(x = group.x + 5, width = 14, height = h), 11, M_ACCENT)
+                text(group.copy(x = group.x + 22, width = group.width - 27, height = h),
+                    techText("wb.branches"), M_TITLE, em, role = Role.ACTION)
+            }
+            val per = (group.height - h - 4) / 4
+            val metrics = listOf(MillenniumMetric.HELIUM, MillenniumMetric.GENERATION, MillenniumMetric.DEUTERIUM)
             "*gcs".forEachIndexed { i, key ->
-                val box = strip.copy(x = strip.x + width * i / 4, width = width / 4 - 2)
+                val box = if (side) WorkbenchArea(group.x + 4, group.y + h + i * per, group.width - 8, per - 2)
+                    else group.copy(x = group.x + i * group.width / 4, width = group.width / 4 - 1)
                 val label = techText(if (key == '*') "all" else key.toString())
+                val color = if (key == '*') M_ACCENT else techColor(key)
                 if (interactive) dock.bind(box, MillenniumDockAction("filter:$key", label, {
                     filter = key
                     select(if (key == '*' || selected[0] == key) selected else key + "1", false, "branch")
                 }))
-                val color = if (key == '*') M_ACCENT else techColor(key)
-                box.tab(g, hot(box), dock.down(box), key == filter, color)
-                text(box, label, color, em, true, Role.ACTION)
+                if (side) {
+                    if (key == filter || hot(box)) box.control(g, hot(box), dock.down(box), key == filter)
+                    val ids = layout.allNodes.filter { key == '*' || key == it.id[0] }
+                    val done = ids.count { tech?.has(it.id) == true }
+                    val title = box.inset(3).copy(height = if (box.height > 39) box.height / 2 - 3 else 14)
+                    val icon = if (box.width > 109) 17 else 0
+                    if (icon > 0) benchGlyph(g, if (key == '*') "chart" else "millennium/" + key + "1",
+                        title.copy(width = icon), 13, color)
+                    val tail = minOf(title.width / 3, 34)
+                    text(title.copy(x = title.x + icon, width = title.width - icon - tail), label, color, em)
+                    text(title.copy(x = title.right - tail, width = tail), if (tech == null) techText("unknown")
+                        else Component.literal("$done/" + ids.size), M_MUTED, 9, right = true)
+                    val y = title.bottom + 1
+                    g.fill(title.x, y, title.right, y + 2, M_LINE)
+                    if (done > 0) g.fill(title.x, y, title.x + done * title.width / ids.size, y + 2, color)
+                    val stats = actual ?: tech
+                    val info = if (i == 0) techText("wb.merge") else if (stats == null) techText("unknown")
+                        else metrics[i - 1].let { techText("overview.$key", labelAmount(it, it.read(stats))) }
+                    if (box.bottom - y >= 14) text(title.copy(y = y + 3, height = box.bottom - y - 4), info, M_MUTED, 9)
+                    if (hot(box)) tip = pair(label, info)
+                } else {
+                    box.tab(g, hot(box), dock.down(box), key == filter, color)
+                    text(box, label, color, 10, true)
+                }
                 focus(box)
             }
-            if (layout.wide && strip.width - width >= 220) {
-                val states = listOf("done", "ready", "locked", "short")
-                val w = (strip.width - width) / states.size
-                states.forEachIndexed { i, state ->
-                    val box = strip.copy(x = strip.x + width + w * i, width = w)
-                    mark(box.x + 5, box.y + box.height / 2, state, M_TEXT)
-                    text(box.copy(x = box.x + 12, width = w - 13), techText(state), M_MUTED, 9)
-                }
-            }
+            val model = growth ?: return
+            if (!side) return
+            val pane = rail.copy(y = rail.bottom - stage, height = stage)
+            pane.glass(g, true)
+            val level = (model.grade + 1).coerceAtMost(6)
+            val left = minimumStudies.getValue(level) - model.count
+            val top = pane.inset(4).copy(height = h)
+            val note = if (work != null) model.state() else if (left > 0) techText("wb.needed", left) else techText("done")
+            text(top.copy(width = top.width / 2), techText(if (model.grade == 6) "here" else "wb.stage"), M_TITLE, 10)
+            text(top.copy(x = top.x + top.width / 2, width = top.width / 2), note, M_MUTED, 9, right = true)
+            val foot = top.copy(y = pane.bottom - h - 4)
+            button(foot, "stage", techText("upgrade"), icon = "layers") { show("structure") }
+            val mid = top.copy(y = top.bottom, height = foot.y - top.bottom)
+            val w = minOf(mid.width / 3, mid.height)
+            drawMillenniumStar(g, mid.copy(width = w), level)
+            val layer = mid.copy(x = mid.x + w, width = mid.width - w, height = mid.height / 2)
+            text(layer, techText("step.$level", gradeNumber(level)), techGold, em)
+            text(layer.moved(0, layer.height), stellarName(level), M_MUTED, 9)
+            if (interactive) dock.bind(mid, MillenniumDockAction("stage:preview", gradeName(level), { show("structure") }))
+            focus(mid)
         }
 
-        private fun mark(x: Int, y: Int, state: String, ink: Int, badge: Boolean = false) {
+        private fun mark(x: Int, y: Int, state: String, ink: Int, badge: Boolean = false, size: Int = 10) {
             val color = when (state) { "done" -> if (badge) M_SURFACE else M_ACCENT; "short" -> M_WARN; else -> ink }
-            TerminalIcons.drawIfPresent(g, "millennium/" + techMark(state), x - 5, y - 5, 10, color)
+            TerminalIcons.drawIfPresent(g, "millennium/" + techMark(state), x - size / 2, y - size / 2, size, color)
         }
 
         private fun graph() {
-            val model = layout.model
-            if (model != null) drawTechLinks(g, layout, tech, selected, dock, if (interactive) mx else -1, my, pulse, work?.node())
-            if (layout.wide) {
-                val graph = layout.graph
-                val labels = listOf(MillenniumMetric.HELIUM, MillenniumMetric.GENERATION, MillenniumMetric.DEUTERIUM)
-                val plan = actual ?: tech
-                "gcs".forEachIndexed { index, key ->
-                    if (filter != '*' && key != filter) return@forEachIndexed
-                    val y = when (key) {
-                        'g' -> graph.y + graph.height / 6 - 16
-                        'c' -> requireNotNull(model).bottom + 4
-                        else -> graph.y + graph.height * 5 / 6 - 11
+            val a = layout
+            val area = a.graph
+            a.canvas.plate(g, if (MillenniumGlass.reduceTransparency) M_SURFACE else 0x58061523, M_LINE)
+            area.clipped(g) {
+                if (a.graphical) drawTechLinks(g, a, tech, selected, dock, if (interactive) mx else -1, my,
+                    pulse, work?.node(), links, unfold)
+                for (node in a.allNodes) {
+                    val id = node.id
+                    val cell = node.cell
+                    if (!cell.overlaps(area)) continue
+                    val state = if (work?.node() == id) "working" else tech?.status(id) ?: "unknown"
+                    val name = techName(id)
+                    val caption = pair(name, if (work?.node() == id && growth != null) growth.state() else techText(issue ?: state))
+                    val target = if (area.contains(cell)) cell else {
+                        val x = maxOf(cell.x, area.x)
+                        val y = maxOf(cell.y, area.y)
+                        WorkbenchArea(x, y, minOf(cell.right, area.right) - x, minOf(cell.bottom, area.bottom) - y)
                     }
-                    val labelWidth = graph.width * 23 / 100
-                    val box = WorkbenchArea(graph.x + maxOf(0, (requireNotNull(model).width - labelWidth) / 2), y, labelWidth, 15)
-                    text(box, techText(key.toString()), techColor(key), em + 2, true, Role.ACTION)
-                    if (plan != null) {
-                        val metric = labels[index]
-                        text(box.moved(0, 15), techText("overview.$key", labelAmount(metric, metric.read(plan))),
-                            M_TEXT, em, true)
+                    if (interactive) dock.bind(target, MillenniumDockAction("node:$id", caption, { pick(node) }))
+                    val active = id == selected
+                    val color = when {
+                        node !in a.nodes -> 0xff637a94.toInt()
+                        active -> techGold
+                        state == "done" -> M_ACCENT
+                        state == "locked" || state == "unknown" -> M_MUTED
+                        else -> techColor(id[0])
                     }
+                    if (a.graphical) {
+                        val size = (node.radius * if (id == "x") 1.51 else 1.13).toInt().coerceAtLeast(7)
+                        val icon = WorkbenchArea(node.x - size / 2, node.y - size / 2, size, size)
+                        if (id == "x") drawMillenniumStar(g, icon, 6)
+                        else benchGlyph(g, "millennium/$id", icon, size, color)
+                        val label = cell.copy(y = cell.bottom - 11, height = 11)
+                        val w = minOf(label.width, letters.width(font, name, em, Role.ACTION) + 6)
+                        g.fill(node.x - w / 2, label.y, node.x + w / 2, label.bottom, 0xe1071325.toInt())
+                        text(label, name, if (active || node !in a.nodes) color else if (state == "locked") M_MUTED else M_TEXT,
+                            em, true, if (active) Role.ACTION else Role.BODY)
+                        mark(node.x + node.radius * 3 / 4, node.y + node.radius * 2 / 3, state, color, badge = true,
+                            size = node.radius.coerceIn(6, 10))
+                    } else {
+                        cell.control(g, hot(cell), dock.down(cell), active,
+                            touch.value("node:$id", hot(cell), dock.down(cell)))
+                        val light = pulse?.light(id) ?: 0.0
+                        if (light > 0.0)
+                            g.fill(cell.x, cell.bottom - 2, cell.x + (cell.width * light).toInt(), cell.bottom, color)
+                        val size = minOf(14, cell.height - 2)
+                        TerminalIcons.drawIfPresent(g, "millennium/$id", cell.x + 3, cell.y + (cell.height - size) / 2, size, color)
+                        text(cell.copy(x = cell.x + 6 + size, width = cell.width - 22 - size), name,
+                            if (active || node !in a.nodes) color else M_TEXT, 10)
+                        mark(cell.right - 8, cell.y + cell.height / 2, state, color)
+                    }
+                    if (hot(target)) tip = caption
+                    focus(target)
                 }
-            } else (layout.lanes + "x").forEachIndexed { i, key ->
-                text(layout.group(i), techText(key.toString()), techColor(key), 10, true, Role.ACTION)
             }
-            for (node in layout.nodes) {
-                val id = node.id
-                val cell = node.cell
-                val state = if (work?.node() == id) "working" else tech?.status(id) ?: "unknown"
-                val name = techName(id)
-                val caption = pair(name, if (work?.node() == id && growth != null) growth.state() else techText(issue ?: state))
-                if (interactive) dock.bind(cell, MillenniumDockAction("node:$id", caption, { select(id, true) }))
-                val color = if (state == "locked") M_MUTED else techColor(id[0])
-                val active = id == selected
-                if (layout.wide) {
-                    val size = node.radius + 1
-                    if (!TerminalIcons.drawIfPresent(g, "millennium/$id", node.x - size / 2, node.y - size / 2, size, color))
-                        text(cell.copy(height = node.radius * 2), name, color, 9, true)
-                    val label = cell.copy(y = cell.bottom - 12, height = 12)
-                    text(label, name, if (active) M_TITLE else if (state == "locked") M_MUTED else M_TEXT,
-                        em, true, if (active) Role.ACTION else Role.BODY)
-                    mark(node.x + node.radius * 3 / 4, node.y + node.radius * 2 / 3, state, color, badge = true)
-                } else {
-                    cell.control(g, hot(cell), dock.down(cell), active)
-                    val light = pulse?.light(id) ?: 0.0
-                    if (light > 0.0) {
-                        val width = if (pulse?.grade == 1) cell.width * (pulse.phase * 1.5).coerceAtMost(1.0)
-                            else cell.width * light
-                        g.fill(cell.x, cell.bottom - 2, cell.x + width.toInt(), cell.bottom, techColor(id[0]))
-                    }
-                    val size = minOf(14, cell.height - 2)
-                    TerminalIcons.drawIfPresent(g, "millennium/$id", cell.x + 3, cell.y + (cell.height - size) / 2, size, color)
-                    text(cell.copy(x = cell.x + 6 + size, width = cell.width - 22 - size), name,
-                        if (active) color else M_TEXT, 10)
-                    mark(cell.right - 8, cell.y + cell.height / 2, state, color)
-                }
-                if (hot(cell)) tip = caption
-                focus(cell)
+            val strip = a.legend ?: return
+            val w = minOf(83, strip.width / 4)
+            listOf("done", "ready", "locked", "short").forEachIndexed { i, state ->
+                val box = strip.copy(x = strip.x + strip.width / 2 + (i - 2) * w, width = w)
+                val label = techText(state)
+                val labelWidth = minOf(w - 16, letters.width(font, label, 9, Role.BODY))
+                val x = box.x + (w - labelWidth - 13) / 2
+                mark(x + 5, box.y + box.height / 2, state, if (state == "ready") M_ACCENT else M_MUTED)
+                text(box.copy(x = x + 13, width = labelWidth), label, M_MUTED, 9)
             }
         }
 
         private fun footer() {
-            val box = layout.bottom
-            val w = if (layout.wide) 80 else 56
-            val compare = box.copy(x = box.right - w, width = w)
-            button(compare, "compare", techText("compare"), enabled = tech != null && !actions.stale) { show("compare") }
-            button(compare.moved(-w - 3, 0), "rules", techText("rules")) { show("rules") }
-            val gradeWidth = if (layout.wide) 117 else 67
-            val grade = box.copy(x = compare.x - w - gradeWidth - 6, width = gradeWidth)
-            val level = growth?.grade
-            val gradeLabel = if (level == null) techText("structure") else techText(
-                if (!layout.wide) "grade" else if (level >= 4) "protected" else "unprotected", gradeNumber(level))
-            button(grade, "structure", gradeLabel, enabled = growth != null) {
-                show("structure")
-                if (growth != null) say(pair(growth.star.current(), protection(growth.grade)))
+            val a = layout
+            a.tray.glass(g)
+            fun divider(left: Int, right: Int) {
+                val x = (left + right) / 2
+                g.fill(x, a.tray.y + 4, x + 1, a.tray.bottom - 4, M_LINE)
             }
-            if (growth != null && hot(grade)) tip = pair(growth.star.current(), protection(growth.grade))
-            val note = when {
-                access == "stale" -> techText("stale")
-                plan.pending -> techText(if (plan.result == "timeout") "receipt.timeout" else "pending")
-                now < receiptUntil && receipt != null && (work == null || plan.result !in setOf("accepted", "paused")) -> receipt
-                work == null && access != "write" && access != "bind" -> techText(access)
-                else -> null
+            divider(a.readout(1).right, a.view(0).x)
+            if (a.graphical) divider(a.view(2).right, a.fit.x)
+            divider(if (a.graphical) a.zoomIn.right else a.view(1).right, a.setting(0).x)
+            fun changed() { MillenniumTechSounds.play("select"); dock.cancel() }
+            tool(a.readout(0), "gt", wb("readings"), "millennium/data", iconOnly = true) { show("readings") }
+            tool(a.readout(1), "report", wb("report"), "millennium/structure",
+                enabled = growth != null, iconOnly = true) {
+                show("structure", report = true)
             }
-            val area = box.copy(width = grade.x - box.x - 3)
-            if (work != null && growth != null && note == null) {
-                val reading = if (work.running()) growth.clock() else growth.state()
-                val label = pair(techName(work.node()), reading)
-                button(area, "task:" + work.id(), if (area.width >= 174) label else reading, active = true) {
-                    select(work.node(), true)
-                }
-                meter(area, growth)
-                if (hot(area)) tip = growth.shortage() ?: pair(label, growth.forecast())
-                return
+            tool(a.setting(0), "motion", techText("wb.motion"), "render", effects && !MillenniumGlass.reduceMotion,
+                !MillenniumGlass.reduceMotion, iconOnly = true) { effects = !effects; changed() }
+            tool(a.setting(1), "sound", MillenniumTechSounds.toggleLabel,
+                "millennium/" + MillenniumTechSounds.icon, iconOnly = true, run = MillenniumTechSounds::toggle)
+            val auto = MillenniumSky.theme() == 7
+            val skyHint = if (auto) pair(wb("sky"), skyTitle(sky)) else
+                Component.translatable("gt_shanhai.millennium.ui.shell.sky_tip", skyTitle(MillenniumSky.theme()),
+                    skyTitle(MillenniumSky.nextTheme()), Component.empty())
+            tool(a.setting(2), "sky", skyHint, "millennium/orbit", iconOnly = true) {
+                if (auto) MillenniumResearchSky.change(Util.getMillis(), true) else MillenniumSky.cycle()
+                changed()
             }
-            if (note != null || tech == null) {
-                text(area, note ?: techText("refresh"), if (plan.result == "success" && access == "write") M_ACCENT else M_WARN)
-                return
+            val icons = a.view(0).width < 42
+            tool(a.view(0), "bough", techText("wb.rail"), "navigation", a.showBranches && graphVisible, iconOnly = icons) {
+                branchesOpen = immersive || !graphVisible || !branchesOpen
+                detailOpen = false
+                immersive = false
+                changed()
             }
-            val suggestion = tech.suggestion(selected)
-            val label = if (suggestion == null) techText("complete")
-                else techText("suggest", techName(suggestion.id()), suggestion.cost())
-            val hint = techText("keys")
-            val suggest = area.copy(width = minOf(area.width, 225))
-            button(suggest, "suggest:" + suggestion?.id(), label) { select(suggestion?.id() ?: "x", true) }
-            if (area.width - suggest.width > 152) text(area.copy(x = suggest.right + 2,
-                width = area.width - suggest.width - 2), hint, M_MUTED, 9, true)
+            tool(a.view(1), "pane", techText("wb.pane"), "workbench_panels", showingDetail, iconOnly = icons) {
+                if (a.singlePane) detailOpen = !showingDetail else inspect = !showingDetail
+                immersive = false
+                changed()
+            }
+            if (!a.graphical) return
+            tool(a.view(2), "links", techText("wb.path"), "link", links, iconOnly = icons) { links = !links; changed() }
+            tool(a.fit, "fit", techText("wb.fit"), "fit", iconOnly = true) { camera.reset(); detailOpen = false; changed() }
+            button(a.zoomOut, "chartZoom:-1", Component.literal("−"),
+                enabled = graphVisible && camera.zoom > camera.minimum(a.graph)) { zoom(-1) }
+            button(a.zoomIn, "chartZoom:1", Component.literal("+"), enabled = graphVisible && camera.zoom < 2.6) { zoom(1) }
+            text(a.zoomLabel, Component.literal((camera.zoom * 100 + .5).toInt().toString() + "%"), M_TEXT, 10, true, Role.FIGURE)
+            if (hot(a.zoomLabel)) tip = techText("wb.keys")
         }
 
         private fun meter(box: WorkbenchArea, evolution: MillenniumEvolution) {
@@ -574,8 +1146,8 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             val box = layout.detail
             box.glass(g, true)
             val inner = box.inset(pad)
-            val color = techColor(selected[0])
-            val wide = layout.wide
+            val color = if (selected == "x") techGold else techColor(selected[0])
+            val wide = !layout.singlePane
             val line = if (wide) 19 else 15
             val large = layout.roomy
             val badge = techText(selected[0].toString())
@@ -592,11 +1164,18 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
                 "ready" -> color
                 else -> M_MUTED
             }
-            if (large) statusBox.inset(2).plate(g, M_SURFACE, statusInk)
-            text(statusBox.inset(if (large) 4 else 0),
-                if (onSite && growth != null) growth.state() else techText(issue ?: status), statusInk, em, true)
+            val statusLabel = if (onSite && growth != null) growth.state() else techText(issue ?: status)
+            val statusWidth = letters.width(font, statusLabel, em, Role.BODY)
+            if (statusWidth + 14 <= statusBox.width && issue == null && !onSite)
+                mark(statusBox.right - statusWidth - 8, statusBox.y + statusBox.height / 2, status, statusInk)
+            text(statusBox, statusLabel, statusInk, em, right = true)
             val name = title.copy(y = title.bottom + 2, height = if (large) 29 else 19)
-            if (wide) text(name, techName(selected), M_TITLE, if (large) 19 else 15, role = Role.TITLE)
+            if (wide) {
+                val size = name.height - 2
+                benchGlyph(g, "millennium/$selected", name.copy(width = size), size, color)
+                text(name.copy(x = name.x + size + 5, width = name.width - size - 5), techName(selected), M_TITLE,
+                    if (large) 19 else 15, role = Role.TITLE)
+            }
             val candidate = proposal()
             val proposal = candidate?.takeIf { actions.snapshot?.let(it::available) == true }
             val afterCost = if (proposal?.action == "research" && tech != null)
@@ -613,9 +1192,8 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             val rowH = if (large) 23 else line
             fun row(height: Int = rowH): WorkbenchArea = viewport.copy(y = y, height = height).also { y += height + 1 }
             viewport.clipped(g) {
-                if (growth != null && !growth.complete && (onSite || work == null && status != "done")) {
-                    val hint = growth.forecast()
-                    text(row(), hint, if (growth.building) M_ACCENT else M_MUTED, 10)
+                if (growth != null && onSite) {
+                    text(row(), growth.forecast(), M_ACCENT, 10)
                     if (work != null && !work.running()) {
                         for (note in listOfNotNull(growth.shortage(), techText("why." + work.state()))) {
                             for (part in letters.wrap(font, note, viewport.width, 10)) {
@@ -636,13 +1214,30 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
                 if (tune && tech != null) {
                     for (profile in listOf("off", "g", "c", "s")) {
                         val effect = tuningEffect(tech, profile)
-                        val cell = row()
+                        val cell = row(if (large) 37 else rowH)
                         if (viewport.contains(cell)) {
-                            button(cell, "profile:$profile", pair(profileName(profile), effect),
-                                active = profile == (proposedProfile ?: tech.profile())) {
+                            val current = profile == tech.profile()
+                            val active = profile == (proposedProfile ?: tech.profile())
+                            val enabled = access == "write" && !plan.pending && !actions.pending && work == null
+                            val label = pair(profileName(profile), effect)
+                            val action = MillenniumDockAction("profile:$profile", label, if (!enabled) null else ({
                                 proposedProfile = profile
                                 MillenniumTechSounds.play("select")
-                            }
+                                say(label)
+                            }))
+                            if (interactive) dock.bind(cell, action)
+                            val ink = if (current) M_ACCENT else if (active) techGold else M_TEXT
+                            cell.control(g, hot(cell) && enabled, dock.down(cell), active)
+                            if (active || current) g.fill(cell.x, cell.y + 2, cell.x + 2, cell.bottom - 2, ink)
+                            val content = cell.copy(x = cell.x + 6, width = cell.width - 23)
+                            if (large) {
+                                text(content.copy(height = 18), profileName(profile), ink, em, role = Role.ACTION)
+                                text(content.copy(y = content.y + 17, height = 16), effect, M_MUTED, 10)
+                            } else text(content, label, ink, 10)
+                            if (current) mark(cell.right - 9, cell.y + cell.height / 2, "done", ink)
+                            else text(cell.copy(x = cell.right - 15, width = 12), Component.literal("›"), ink, 12, true)
+                            if (hot(cell)) tip = label
+                            focus(cell)
                         }
                     }
                     text(row(), techText("set", profileName(tech.profile())), M_ACCENT)
@@ -737,6 +1332,28 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
                         text(row(), techText("need", tech.missingTicks(selectedNode)), M_WARN)
                 }
                 if (carry != null && status == "short") text(row(), carry, M_MUTED, 10)
+                if (growth != null && work == null && status in setOf("ready", "short")) {
+                    val hint = growth.forecast()
+                    if (growth.building) {
+                        y += if (large) 7 else 2
+                        val box = row(if (large) 40 else 18)
+                        val caption = pair(techText("wb.building"), hint)
+                        if (viewport.contains(box)) {
+                            if (interactive) dock.bind(box, MillenniumDockAction("stage:detail", caption, { show("structure") }))
+                            box.control(g, hot(box), dock.down(box), false)
+                            g.fill(box.x, box.y + 1, box.x + 1, box.bottom - 1, techGold)
+                            benchGlyph(g, "layers", box.copy(width = 22), 13, techGold)
+                            val body = box.copy(x = box.x + 23, width = box.width - 36)
+                            if (large) {
+                                text(body.copy(height = 19), techText("wb.building"), techGold, 11, role = Role.ACTION)
+                                text(body.copy(y = body.y + 18, height = 18), hint, M_MUTED, 10)
+                            } else text(body, hint, techGold, 10)
+                            text(box.copy(x = box.right - 13, width = 11), Component.literal("›"), techGold, 13, true)
+                            if (hot(box)) tip = caption
+                            focus(box)
+                        }
+                    } else text(row(), hint, M_MUTED, 10)
+                }
             }
             if (interactive) {
                 limit = (y + detailOffset - viewport.bottom).coerceAtLeast(0)
@@ -764,7 +1381,7 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             } else if (large && access == "write" && status != "done") {
                 text(cost.copy(width = cost.width * 2 / 3), techText("expense"), M_TEXT, em, role = Role.ACTION)
                 text(cost.copy(x = cost.right - cost.width / 3, width = cost.width / 3),
-                    techText("price", selectedNode.cost()), M_ACCENT, 14, role = Role.FIGURE, right = true)
+                    techText("price", selectedNode.cost()), techGold, 14, role = Role.FIGURE, right = true)
             } else text(cost, balance, if (access == "write") M_ACCENT else M_WARN)
             if (hintH > 0 && afterCost != null) {
                 text(inner.copy(y = button.bottom, height = hintH), pair(afterCost, techText("next")), M_MUTED, 10, true)
@@ -772,6 +1389,7 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             val id = "review:$proposal"
             val label = when {
                 work != null && !onSite -> techText("locate", techName(work.node()))
+                proposal?.action == "research" && growth?.building == true -> techText("wb.build", techName(selected))
                 proposal != null -> title(proposal)
                 candidate != null -> techText("receipt.offline")
                 plan.pending -> techText("pending")
@@ -782,28 +1400,71 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             }
             if (work != null && !onSite) {
                 primaryId = "locate:" + work.id()
-                button(button, requireNotNull(primaryId), label) { select(work.node(), true) }
+                button(button, requireNotNull(primaryId), label, primary = true, icon = "locate") { select(work.node(), true) }
+                return
+            }
+            val guide = proposal == null && issue == null && work == null && !plan.pending && access == "write"
+            if (guide && status == "done") {
+                primaryId = "compare:node"
+                button(button, requireNotNull(primaryId), techText("wb.compare"), primary = true, icon = "archive") {
+                    show("compare")
+                }
+                return
+            }
+            if (guide && status == "short" && tech != null) {
+                primaryId = "rules:short"
+                button(button, requireNotNull(primaryId), techText("wb.missing", selectedNode.cost() - tech.points()),
+                    primary = true, icon = "guide") {
+                    show("rules")
+                }
+                return
+            }
+            if (guide && status == "locked") {
+                val missing = selectedNode.prerequisites().firstOrNull { tech?.has(it) != true }
+                if (missing != null) {
+                    primaryId = "requires:$missing"
+                    button(button, requireNotNull(primaryId), techText("wb.locked", techName(missing)),
+                        primary = true, icon = "link") { select(missing, true) }
+                } else {
+                    primaryId = "recipe:$selected"
+                    button(button, requireNotNull(primaryId), techText("wb.recipe"), primary = true, icon = "millennium/recipe") {
+                        MillenniumTechSounds.play("select")
+                        onRecipe(selected)
+                    }
+                }
                 return
             }
             primaryId = id.takeIf { proposal != null }
-            button(button, id, label, primary = proposal?.action != "pause", enabled = proposal != null) {
-                if (proposal != null && record != null) {
-                    plan.review(proposal, record)
-                    if (proposal.action == "pause" || proposal.action == "resume") {
-                        submit()
-                        return@button
-                    }
-                    MillenniumTechSounds.play("review")
-                    offset = 0
-                    dock.restore("cancel")
-                    receiptUntil = 0
-                    val prompt = title(proposal)
-                    if (proposal.action == "research" && growth != null) prompt.append(" ").append(growth.forecast())
-                        .append(" ").append(techText("cost", selectedNode.cost()))
-                        .append(" ").append(techText("balance", record.current().points() - selectedNode.cost()))
-                    say(pair(prompt, techText("review." + proposal.action)))
-                }
+            val symbol = when (proposal?.action) {
+                "bind" -> "archive"
+                "research" -> "chart"
+                "tune" -> "millennium/settings"
+                "pause" -> "millennium/pause"
+                "resume" -> "millennium/resume"
+                else -> null
             }
+            button(button, id, label, primary = proposal?.action != "pause", enabled = proposal != null, icon = symbol) {
+                if (proposal != null) review(proposal)
+            }
+        }
+
+        private fun review(proposal: MillenniumProposal) {
+            if (record == null || plan.pending || actions.pending || actions.stale) return
+            plan.review(proposal, record)
+            if (plan.quote != proposal) return
+            if (proposal.action == "pause" || proposal.action == "resume") {
+                submit()
+                return
+            }
+            MillenniumTechSounds.play("review")
+            offset = 0
+            dock.restore("cancel")
+            receiptUntil = 0
+            val prompt = title(proposal)
+            if (proposal.action == "research" && growth != null) prompt.append(" ").append(growth.forecast())
+                .append(" ").append(techText("cost", selectedNode.cost()))
+                .append(" ").append(techText("balance", record.current().points() - selectedNode.cost()))
+            say(pair(prompt, techText("review." + proposal.action)))
         }
 
         private fun tuningEffect(tech: MillenniumTech, profile: String): Component {
@@ -823,7 +1484,7 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             val w = minOf(364, a.width - 4)
             val h = minOf(height, a.height - 2)
             val box = WorkbenchArea(a.x + (a.width - w) / 2, a.y + (a.height - h) / 2, w, h)
-            box.glass(g, dense = true)
+            MillenniumGlass.draw(g, box, 3, 0f)
             return box.inset(10)
         }
 
@@ -906,7 +1567,7 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             val icon = if (large) 22 else 16
             val price = request?.let { requireNotNull(MillenniumTech.node(it.target)).cost() }
             fun number(value: Int) = "%,d".format(java.util.Locale.ROOT, value)
-            a.dialog.glass(g, dense = true)
+            MillenniumGlass.draw(g, a.dialog, 3, 0f)
             val head = a.head
             val heading = if (request == null) a.heading else head.copy(width = head.width * 55 / 100)
             val lead = if (heading.width < 135) 0 else icon + 6
@@ -1088,7 +1749,7 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             val star = e.star
             val hue = stellarTint(star.grade)
             val safety = if (star.shielded) 0xffb7ccfb.toInt() else M_WARN
-            a.dialog.glass(g, dense = true)
+            MillenniumGlass.draw(g, a.dialog, 3, 0f)
             text(a.head.copy(width = a.head.width / 2), techText("stellar"), M_TITLE,
                 if (a.spacious) 16 else 12, role = Role.TITLE)
             text(a.head.copy(x = a.head.x + a.head.width / 2, width = a.head.width / 2),

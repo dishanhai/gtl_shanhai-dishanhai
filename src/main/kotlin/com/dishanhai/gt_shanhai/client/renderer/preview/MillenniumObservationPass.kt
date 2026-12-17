@@ -244,6 +244,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
     private var framePickArea: WorkbenchArea? = null
     private var frameReadTone = 0f
     private var frameTheme = -1
+    private var frameBlend = 1f
     private var frameReduced = false
     private var frameContrast = false
     private var frameWorking = false
@@ -317,7 +318,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                 working: Boolean, reduced: Boolean, quality: Int, opticalTarget: Int = 0,
                 allowModel: Boolean = true, wave: Float = 1f, glint: Float = 0f,
                 route: MillenniumOpsPage = MillenniumOpsPage.OVERVIEW,
-                pickArea: WorkbenchArea? = null, readTone: Float = 0f, sky: Int = -1,
+                pickArea: WorkbenchArea? = null, readTone: Float = 0f,
                 previewGrade: Int = 0, isolate: Int = 0, liveGrade: Int = 0): Boolean {
         if (failed) return false
         val client = Minecraft.getInstance()
@@ -364,7 +365,8 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                 return false
             }
             val now = System.nanoTime()
-            val theme = MillenniumSky.effectiveTheme(sky)
+            val theme = MillenniumSky.effectiveTheme()
+            val blend = MillenniumSky.transition()
             val resized = frameArea != area || width != w || height != h || guiWidth != gw || guiHeight != gh
             RenderTargetBindings().use { bindings ->
                 if (allocated && bindings.drawFramebuffer() == frameBufferId) {
@@ -379,6 +381,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                     frameModelVisible != (site != null) || frameTarget != target || framePreview != preview ||
                     site != null && (yaw != frameYaw || pitch != framePitch || zoom != frameZoom ||
                         frameWave != pulse || frameGlint != light) ||
+                    frameBlend != blend && (blend == 1f || now >= nextFrame) ||
                     !reduced && (site != null || theme != 2) && now >= nextFrame) {
                     if (resized) {
                         guiWidth = gw
@@ -406,6 +409,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                     framePitch = pitch
                     frameZoom = zoom
                     frameTheme = theme
+                    frameBlend = blend
                     frameReduced = reduced
                     frameContrast = contrast
                     frameWorking = working

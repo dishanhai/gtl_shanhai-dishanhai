@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumResearchSky;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -8,6 +9,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.Util;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 
@@ -22,6 +24,9 @@ import static org.lwjgl.opengl.GL11.GL_ZERO;
 public final class MillenniumSky {
     private static ShaderInstance shader;
     private static VertexBuffer triangle;
+    private static int displayed = 2;
+    private static int previous = 2;
+    private static float blend = 1;
 
     private MillenniumSky() {}
 
@@ -29,15 +34,17 @@ public final class MillenniumSky {
     public static int nextTheme() { return ShanhaiUiClientConfig.nextMillenniumSky(); }
     public static void cycle() { ShanhaiUiClientConfig.cycleMillenniumSky(); }
 
-    public static int effectiveTheme() {
-        return shader == null || UiPreferences.configured().highContrast() ? 2 : theme();
+    public static void begin(boolean reduced, boolean busy) {
+        boolean dark = shader == null || UiPreferences.configured().highContrast();
+        displayed = MillenniumResearchSky.update(dark ? 2 : theme(), Util.getMillis(), reduced || dark, busy);
+        previous = MillenniumResearchSky.previous();
+        blend = MillenniumResearchSky.transition();
     }
 
-    // A visit to the research board can select a local theme without writing the terminal preference.
-    static int effectiveTheme(int requested) {
-        int current = effectiveTheme();
-        return current == 2 || requested < 0 || requested > 3 ? current : requested;
-    }
+    public static int effectiveTheme() { return shader == null ? 2 : displayed; }
+    public static int previousTheme() { return previous; }
+    public static float transition() { return blend; }
+    public static int transitionStyle() { return MillenniumResearchSky.style(); }
 
     static void register(RegisterShadersEvent event) {
         shader = null;
@@ -67,18 +74,16 @@ public final class MillenniumSky {
         if (tone == null || amount <= 0f) return;
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);
-        RenderSystem.enableBlend();
-        RenderSystem.blendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
         tone.set(amount);
         try {
-            paint(pass);
+            paint(pass, true);
         } finally {
             tone.set(0f);
         }
         // The private scene pass restores the caller's depth/blend state.
     }
 
-    private static void paint(ShaderInstance pass) {
+    private static void paint(ShaderInstance pass, boolean scrim) {
         if (triangle == null) triangle = StarLifterMeshUpload.upload(VertexFormat.Mode.TRIANGLES,
                 DefaultVertexFormat.POSITION, out -> {
                     out.vertex(-1, -1, 0).endVertex();
@@ -87,6 +92,12 @@ public final class MillenniumSky {
                 });
         pass.apply();
         try {
+            // Applying the sky shader installs its opaque blend mode. The reading veil
+            // runs after the model and must instead preserve the colour underneath it.
+            if (scrim) {
+                RenderSystem.enableBlend();
+                RenderSystem.blendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+            }
             triangle.bind();
             triangle.draw();
         } finally {
@@ -102,17 +113,20 @@ public final class MillenniumSky {
 
     static boolean draw(int width, int height, float cx, float cy, boolean reduced, double tick, int active) {
         var pass = shader;
-        if (pass == null || active == 2) return false;
+        if (pass == null || active == 2 && blend >= 1f) return false;
         try {
             double phase = reduced ? 0 : (tick % 2400) / 2400;
             double angle = Math.TAU * phase;
             pass.safeGetUniform("Stage").set((float) width, (float) height, cx, cy);
             pass.safeGetUniform("Tide").set((float) Math.sin(angle), (float) Math.cos(angle));
             pass.safeGetUniform("Theme").set(active);
-            if (active == 3) pass.safeGetUniform("Epoch").set((float) phase);
+            pass.safeGetUniform("Epoch").set((float) phase);
+            pass.safeGetUniform("PreviousTheme").set(previous);
+            pass.safeGetUniform("Transition").set(blend);
+            pass.safeGetUniform("TransitionStyle").set(transitionStyle());
             RenderSystem.depthMask(false);
             try {
-                paint(pass);
+                paint(pass, false);
             } finally {
                 RenderSystem.depthMask(true);
             }

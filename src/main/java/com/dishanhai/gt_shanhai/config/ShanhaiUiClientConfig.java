@@ -662,7 +662,7 @@ public final class ShanhaiUiClientConfig {
         builder.pop();
         CLEAR_GLASS = builder.define("clearGlass", false);
         STELLAR_GLASS = builder.define("stellarGlass", true);
-        MILLENNIUM_SKY = builder.defineInRange("millenniumSky", 0, 0, 3);
+        MILLENNIUM_SKY = builder.defineInRange("millenniumSky", MillenniumSkies.AUTO, 0, MillenniumSkies.AUTO);
         MILLENNIUM_DENSE = builder.define("millenniumDense", false);
         MILLENNIUM_DETAILS = builder.define("millenniumDetails", true);
         builder.push("starLifter");
@@ -862,7 +862,23 @@ public final class ShanhaiUiClientConfig {
     public static boolean clearGlass() { return CLEAR_GLASS.get(); }
     public static void setClearGlass(boolean clear) { CLEAR_GLASS.set(clear); }
 
-    public static int millenniumSky() { return SPEC.isLoaded() ? MILLENNIUM_SKY.get() : 0; }
+    /** Stable stored IDs. The picker and Auto share one ordered list of drawable skies. */
+    public static final class MillenniumSkies {
+        public static final int AUTO = 7;
+        public static final int DARK = 2;
+        public static final List<Integer> THEMES = List.of(0, 1, 3, 4, 5, 6);
+
+        private MillenniumSkies() {}
+
+        public static int next(int mode) {
+            if (mode == AUTO) return THEMES.get(0);
+            int index = THEMES.indexOf(mode);
+            if (index < 0) return AUTO;
+            return index + 1 < THEMES.size() ? THEMES.get(index + 1) : DARK;
+        }
+    }
+
+    public static int millenniumSky() { return SPEC.isLoaded() ? MILLENNIUM_SKY.get() : MillenniumSkies.AUTO; }
     public static boolean millenniumDense() { return SPEC.isLoaded() && MILLENNIUM_DENSE.get(); }
     public static boolean millenniumDetails() { return !SPEC.isLoaded() || MILLENNIUM_DETAILS.get(); }
     public static void setMillenniumDense(boolean dense) {
@@ -876,13 +892,7 @@ public final class ShanhaiUiClientConfig {
         SPEC.save();
     }
     public static int nextMillenniumSky() {
-        // Keep the existing OFF value (2) while presenting it last in the cycle.
-        return switch (millenniumSky()) {
-            case 0 -> 1;
-            case 1 -> 3;
-            case 3 -> 2;
-            default -> 0;
-        };
+        return MillenniumSkies.next(millenniumSky());
     }
     public static void cycleMillenniumSky() {
         if (!SPEC.isLoaded()) return;

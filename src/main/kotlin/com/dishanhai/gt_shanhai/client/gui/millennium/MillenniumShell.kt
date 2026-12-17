@@ -41,6 +41,8 @@ internal fun WorkbenchArea.plate(g: GuiGraphics, face: Int, edge: Int = 0) =
 
 private const val KEY = "gt_shanhai.millennium.ui.shell."
 private fun label(id: String) = Component.translatable(KEY + id)
+private val skyTitles = listOf("tide", "vangogh", "sky_off", "eternal", "aurora", "nebula", "binary", "auto")
+internal fun skyTitle(id: Int) = label(skyTitles.getOrElse(id) { "auto" })
 private fun MillenniumDockAction.at(region: String) =
     MillenniumDockAction(region + ":" + id, label, run, reason, description)
 
@@ -146,7 +148,6 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     private val expand = label("nav_open")
     private val collapse = label("nav_close")
     private val keys = label("keys")
-    private val skies = arrayOf(label("tide"), label("vangogh"), label("sky_off"), label("eternal"))
     private var announceSky = false
     private var nativeFocus: Pair<Int, String?>? = null
     private val returnLabel = label("native_return")
@@ -278,7 +279,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             if (keepView) observation.resize() else observation.onLeave()
         }
         dock.cancel()
-        if (keepView) research.dock.cancel() else {
+        if (keepView) research.cancelGesture() else {
             research.leave()
             researchFocus = null
         }
@@ -513,7 +514,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         if (busy || !here || obscured(x, y) || heldKey != null) return true
         tooltipKey = null
         if (research.visible) {
-            if (button == 0) research.dock.press(x, y)
+            research.press(x, y, button)
             return true
         }
         if (input.optionsOpen) {
@@ -545,7 +546,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     fun drag(x: Double, y: Double, button: Int): Boolean {
         if (buttons and (1 shl button) == 0) return buttons != 0 || inside(x, y)
         if (research.visible) {
-            if (button == 0) research.dock.drag(x, y)
+            research.drag(x, y, button)
         } else if (input.optionsOpen) {
             if (button == 0) input.dragOption(optionsArea, x, if (layout.appearance.contains(x, y)) y else -1.0)
         } else if (button == 0 && dock.captured) dock.drag(x, y)
@@ -560,7 +561,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         if (buttons and bit == 0) return buttons != 0 || inside(x, y)
         buttons = buttons and bit.inv()
         if (research.visible) {
-            if (button == 0) research.dock.release(x, y)
+            research.release(x, y, button)
             return true
         }
         if (input.optionsOpen) {
@@ -596,7 +597,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     fun scroll(x: Double, y: Double, delta: Double): Boolean {
         if (!inside(x, y)) return buttons != 0
         if (research.visible) {
-            if (!suspended && buttons == 0 && !obscured(x, y)) research.scroll(delta)
+            if (!suspended && buttons == 0 && !obscured(x, y)) research.scroll(x, y, delta)
             return true
         }
         if (!suspended && buttons == 0 && !input.optionsOpen && !expanded && !layout.deferSheet &&
@@ -610,7 +611,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     private fun cancelGesture() {
         input.cancel(keepOptions = true)
         dock.cancel()
-        research.dock.cancel()
+        research.cancelGesture()
         navigationOrigin = null
         workspace.cancel(keepView = true)
         if (dragButton >= 0) observation.cancelGesture()
@@ -800,6 +801,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val track = !suspended && !obscured(mx.toDouble(), my.toDouble())
         MillenniumGlass.begin(if (track) mx else -1, if (track) my else -1)
         val still = MillenniumGlass.reduceMotion
+        if (!suspended) MillenniumSky.begin(still, buttons != 0 || input.optionsOpen || dock.captured)
         routes.frame(page, still, now)
         railPanel.frame(expanded, still, now)
         appearancePanel.frame(input.optionsOpen, still || layout.deferHeader, now)
@@ -1150,15 +1152,20 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 if (sheet) {
                     val theme = MillenniumSky.theme()
                     val active = if (observation.failed) 2 else MillenniumSky.effectiveTheme()
-                    val skyHint = Component.translatable(KEY + if (theme == active) "sky_tip" else "sky_fallback",
-                        skies[theme], skies[MillenniumSky.nextTheme()], shortcut(MILLENNIUM_SKY))
+                    val auto = theme == 7 && active != 2
+                    val current = if (auto) Component.translatable(KEY + "auto_name", skyTitle(active)) else skyTitle(theme)
+                    val skyHint = Component.translatable(KEY + when {
+                        auto -> "auto_tip"
+                        theme == active -> "sky_tip"
+                        else -> "sky_fallback"
+                    }, current, skyTitle(MillenniumSky.nextTheme()), shortcut(MILLENNIUM_SKY))
                     val localOptions = if (!observing && directCatalog) manage else options
                     button(a.dockSettings, localOptions, bind = normal,
                         icon = if (localOptions === manage) "control" else "settings", fallback = "binding", iconOnly = true)
                     if (observing || workspace.switchSite(a) == null)
                         button(a.sky, skyAction, hint = skyHint, bind = pageReady, icon = "orbit", fallback = "mirror", iconOnly = true)
                     if (announceSky) {
-                        client.narrator.sayNow(if (theme == active) skies[active] else skyHint)
+                        client.narrator.sayNow(if (theme == active || auto) current else skyHint)
                         announceSky = false
                     }
                 }
