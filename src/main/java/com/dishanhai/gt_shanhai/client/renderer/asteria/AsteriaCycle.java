@@ -2,7 +2,7 @@ package com.dishanhai.gt_shanhai.client.renderer.asteria;
 
 import com.dishanhai.gt_shanhai.network.AsteriaSyncPacket;
 
-/** Only interpolate between acknowledged samples. A stopped or disconnected server cannot mine locally. */
+/** World instances only interpolate acknowledged samples. The loading illustration has no instance state. */
 final class AsteriaCycle {
     private AsteriaSyncPacket sample;
     private double received, previousTicks, previousProgress;
@@ -40,10 +40,22 @@ final class AsteriaCycle {
         double progress = previousProgress + (sample.progress() - previousProgress) * fraction;
         float phase = sample.duration() > 0 ? (float) (progress / sample.duration()) :
                 sample.completion() >= 0 ? 1 : 0;
-        // Opening the seam and clearing the transfer chamber occupy their own portions of each job.
-        int cut = (int) (65535 * Math.clamp((phase - .08f) / .775f, 0, 1));
         float drain = live ? 0 : (float) Math.clamp((now - drainStart) / 24, 0, 1.5);
         if (reduced && !live) drain = 1.5f;
+        return compose(phase, ticks, live, drain, reduced);
+    }
+
+    static Frame loadingFrame(double seconds, boolean reduced) {
+        // Stay on the first group of seams (cut < 36%) with both transfer channels already full.
+        // Reverse smoothly before exhausting the lode, so no new asteroid pops into view.
+        double time = reduced ? 0 : seconds;
+        float phase = .30f + .04f * (float) Math.sin(time * Math.TAU / 24);
+        return compose(phase, time * 20, true, 0, reduced);
+    }
+
+    private static Frame compose(float phase, double ticks, boolean live, float drain, boolean reduced) {
+        // Opening the seam and clearing the transfer chamber occupy their own portions of each job.
+        int cut = (int) (65535 * Math.clamp((phase - .08f) / .775f, 0, 1));
         float power = smooth(0, .065f, phase) * (1 - smooth(.855f, 1, phase));
         float laser = live ? smooth(.022f, .074f, phase) * (1 - smooth(.822f, .855f, phase)) : 0;
         float gate = smooth(.06f, .155f, phase) * (1 - smooth(.93f, 1, phase)) * (1 - smooth(.76f, 1.45f, drain));

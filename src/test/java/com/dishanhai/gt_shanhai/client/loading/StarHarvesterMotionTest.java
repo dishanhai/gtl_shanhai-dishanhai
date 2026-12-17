@@ -8,6 +8,57 @@ import java.util.EnumSet;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StarHarvesterMotionTest {
+    @Test void worldKeepsItsTierUntilTheNextEntryAndAnnouncementAlwaysUsesTierFour() {
+        var cfg = new StarHarvesterSettings();
+        var state = new ShanhaiLoadingState();
+        state.begin(0);
+        for (int tier = 1; tier <= 4; tier++) {
+            var motion = new StarHarvesterMotion();
+            motion.tier = tier;
+            for (int i = 1; i <= 4; i++) {
+                motion.updateWorld(i * 1_000_000_000L, cfg, state.snapshot(i * 1000L, false), i != 2, i == 3, 0, 0);
+                assertEquals(tier, motion.tier);
+                assertEquals(tier == 4 ? 8 : tier, motion.spectrum);
+                assertEquals(1, motion.flow);
+            }
+            motion.skipped = true;
+            motion.updateAnnouncement(5_000_000_000L, cfg, true, false, 0, 0);
+            assertEquals(4, motion.tier);
+            assertEquals(8, motion.spectrum);
+        }
+    }
+
+    @Test void tierFourKeepsTheFinalNaturalStarAtFullPowerEvenWithoutTelemetry() {
+        var config = new StarHarvesterSettings();
+        var state = new ShanhaiLoadingState();
+        state.begin(0);
+        state.update("recipes", "Recipes", "", 0, 100);
+        for (var source : StarHarvesterSettings.Source.values()) {
+            config.source = source;
+            for (boolean world : new boolean[]{true, false}) {
+                var motion = new StarHarvesterMotion();
+                motion.skipped = true;
+                for (int second : new int[]{0, 29, 43, 50}) {
+                    long now = 1L + second * 1_000_000_000L;
+                    if (world) motion.updateWorld(now, config, state.snapshot(second * 1000L, false), true, false, 0, 0);
+                    else motion.updateAnnouncement(now, config, true, false, 0, 0);
+                    assertEquals(StarHarvesterMotion.State.FULL_POWER, motion.state);
+                    assertEquals(4, motion.tier);
+                    assertEquals(8, motion.spectrum);
+                    assertEquals(1, motion.reserve);
+                    assertEquals(1, motion.nodes);
+                    assertEquals(1, motion.field);
+                    assertEquals(1, motion.flow);
+                    assertEquals(0, motion.stress);
+                }
+            }
+        }
+        for (var phase : java.util.List.of(ShanhaiLoadingState.Phase.FAILED, ShanhaiLoadingState.Phase.CANCELLED)) {
+            assertEquals(StarHarvesterMotion.State.SHUTDOWN, StarHarvesterMotion.worldState(
+                    new ShanhaiLoadingState.Frame(phase, 0, 1, java.util.List.of())));
+        }
+    }
+
     @Test void thePresentationClockUsesElapsedTimeEvenAtVeryLowFrameRates() {
         var cfg = new StarHarvesterSettings();
         var fast = new StarHarvesterMotion();

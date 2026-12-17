@@ -726,6 +726,15 @@ public final class StarLifterRenderer {
         return new AABB(center.x - x, center.y - y, center.z - z, center.x + x, center.y + y, center.z + z);
     }
 
+    // Borrow for this draw only: atlas reloads replace the meshes and logout releases the sprite table.
+    static StarLifterLoadingRenderer.Assets loadingAssets() {
+        prepareMeshes();
+        int atlas = Minecraft.getInstance().getTextureManager().getTexture(InventoryMenu.BLOCK_ATLAS).getId();
+        var rings = new VertexBuffer[meshes.rings().length];
+        for (int i = 0; i < rings.length; i++) rings[i] = meshes.rings()[i].buffer();
+        return new StarLifterLoadingRenderer.Assets(atlas, StarLifterMaterialRender.spriteTexture(), meshes.plasma(), rings);
+    }
+
     private static void prepareMeshes() {
         if (meshes != null) return;
         try (var profile = StarLifterProfile.begin("ResourceUpdate", true)) {

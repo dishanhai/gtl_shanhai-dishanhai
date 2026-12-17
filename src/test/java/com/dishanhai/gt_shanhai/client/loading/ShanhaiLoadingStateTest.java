@@ -40,17 +40,17 @@ class ShanhaiLoadingStateTest {
         assertEquals(100, frame.stageElapsedMs());
     }
 
-    @Test void fastWorldStagesDriveTheStarHarvesterWithoutWaitingForItsDemo() {
+    @Test void worldLoadingKeepsTheShowcaseAtFullPowerAcrossTaskChanges() {
         var state = new ShanhaiLoadingState();
         state.begin(0);
         state.update("data", "Data", "", 0, -1);
-        assertEquals(StarHarvesterMotion.State.INITIALIZING,
+        assertEquals(StarHarvesterMotion.State.FULL_POWER,
                 StarHarvesterMotion.worldState(state.snapshot(0, false)));
         state.update("recipes", "Recipes", "", 12, 100);
-        assertEquals(StarHarvesterMotion.State.CALIBRATING,
+        assertEquals(StarHarvesterMotion.State.FULL_POWER,
                 StarHarvesterMotion.worldState(state.snapshot(50, false)));
         state.phase(ShanhaiLoadingState.Phase.FINALIZING);
-        assertEquals(StarHarvesterMotion.State.HARVESTING,
+        assertEquals(StarHarvesterMotion.State.FULL_POWER,
                 StarHarvesterMotion.worldState(state.snapshot(80, false)));
         state.finish(100);
         var motion = new StarHarvesterMotion();

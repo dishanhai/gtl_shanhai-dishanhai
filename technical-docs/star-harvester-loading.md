@@ -1,28 +1,43 @@
 # 摘星者加载背景
 
-「摘星者」是 GTSH 世界加载动画的默认背景，也用于「加载分析」预览和开屏更新公告。资源初始化使用[寰宇初启](universal-genesis-loading.md)。可在 GTSH 模组配置中将世界加载背景切换为「山海玻璃」。客户端设置保存在 `config/gt_shanhai/client/loading_animation.json` 的 `background` 节点。
+## 同步前对照
 
-`F8` 跳过启动演出，`F9` 暂停或恢复演出。加载和原生按钮照常运行。「减少动态效果」冻结镜头与时间纹理，实际设备状态变化仍可渐变显示。失焦时主题按至多 10 FPS 刷新场景，重新聚焦后从当时的演出时间接续。
+本轮以 `2eaf10ace13495d204c902f512cf03147eaccf28` 工作树为基线。进入世界、开屏更新公告、加载报告分别经过 `drawWorld`、`drawAnnouncement`、`draw`，最终共用 `StarHarvesterPass`。简中 2560 × 1600、GUI Scale 4 的原实机对照在 `build/meteor-group/qa/run6/screenshots/sample-motion-12300.png`。加入四套星空后的改前包为 `build/meteor-group/lifter-before/base.jar`（SHA-256 `07ed8f3598e7feed19cd2b9418057be7e976e6b2c09405920303272199751e4c`）。同目录保留 800 × 450 启动演出逐段截图、七种工况和 GPU 计时。
+
+## 显示入口
+
+世界加载的「[随机巨构](millennium-stars/世界加载.md)」在摘星者、千载星辰和裂陨中选取一座。开屏更新公告和加载分析预览使用摘星者，公告直接显示运转阶段。资源初始化使用[寰宇初启](universal-genesis-loading.md)。可在 GTSH 模组配置中将世界加载背景切换为「山海玻璃」。客户端设置保存在 `config/gt_shanhai/client/loading_animation.json` 的 `background` 节点。
+
+加载分析预览中，`F8` 跳过启动演出，`F9` 暂停或恢复演出。加载和原生按钮照常运行。「减少动态效果」冻结镜头与时间纹理，实际设备状态变化仍可渐变显示。失焦时主题按至多 10 FPS 刷新场景，重新聚焦后从当时的演出时间接续。
 
 ## 渲染与状态
 
-- 星环直接使用 `StarLifterGeometry` 的四层箱梁、装甲、陶瓷、磁体、导槽及采集口，用摘星者原有方块材质生成 mipmap。星环运动在加载画面内单独积分。
-- 恒星使用球体解析相交、随纬度变化的等离子体流、颗粒周围的冷却下沉带及临边昏暗。采集强度影响热点和轨迹，日冕以低分辨率光线积分近似密度和温度衰减。近景可见解析日珥和扰动的发光弧段。
-- 磁约束和输运的细丝在全分辨率下按真实采集口布局绘制，星体与箱梁通过深度遮挡细丝。离轴背景使用弱引力偏折与局部热扰动。
-- 深空星云缓存在程序生成的球面纹理上。显卡支持时，工业轮廓在 260 万像素以内使用 4 倍 MSAA，在 440 万像素以内使用 2 倍 MSAA。更大的目标使用屏幕空间边缘处理。体积缓冲与远景复杂度随画质单独调整，HDR 泛光与异步曝光使用项目现有的亮部处理。
+- [加载渲染入口](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/StarLifterLoadingRenderer.java)借用世界渲染器的球体、四层星环和材质图集，调用设备已注册的星面、结构材质、机械组件与磁场输运程序。星环按启动时间线分圈展开。加载页不再维护独立的星环、体积和细丝着色器。
+- 开屏公告使用满级 T4 摘星者和寰宇源星。世界加载选中摘星者时，首次在 T1–T4 中等概率抽取，以后从上次以外的三个等级等概率选取。千载星辰和裂陨不改变上次等级，重启客户端清空记录。升降等级只影响演示，不写入存档。
+- 演示搭配依次为 T1 红矮星、T2 黄矮星、T3 白色主序星、T4 寰宇源星。这组搭配只用于加载展示。该等级的星环材质、采集器和输运效果共用设备渲染逻辑。正常加载以满储量、满功率和无故障状态展示，失败或取消时停机。界面进度取自真实加载任务。默认显示四环，画质、环数、各层开关和特效强度设置仍然生效。
+- 加载分析的独立演示按色温选择最接近的主序星光谱。绑定设备后，使用设备的工程等级、光谱、余量及运行状态。演出时钟单独推进，不影响设备运行。
+- [场景合成](../src/main/java/com/dishanhai/gt_shanhai/client/loading/StarHarvesterPass.java)保留加载页的镜头、背景折射、过载热扰动、亮度控制和界面淡入淡出。星体和结构共用深度缓冲，关闭泛光仍保留恒星辐射的色调映射。绘制后恢复游戏的矩阵、雾、纹理和渲染状态。
 - 八个视觉层各有 0–4 级设置，0 关闭。配置还包括画质档、亮度、色温、环数、环速、采集、磁场、星云、泛光、视差、环绕、观察距离、帧率上限及启动演出。
 - 「独立演示」播放七种状态。「实际设备」读取当前世界最近的已加载摘星者主控的同步视觉快照。设备数据缺失时显示待机与「暂无设备遥测」。资源重载重建 GPU 资源，并保留本次演出时钟。
 - 宽屏加载页把进度面板布置在左侧，高分辨率巨构保留在右侧。窄窗口继续使用加载页的原生字级、换行和分页。
 
 ## 复测
 
-使用项目 Gradle 8.8 和 JDK 21 执行以下任务。离屏探针使用生产 GLSL、材质及帧内渲染代码，输出图像与 CSV 到 `build/reports/star-harvester-loading`。
+使用项目 Gradle 8.8 和 JDK 21 执行以下任务。离屏探针注册生产 GLSL，使用测试图集和网格，输出图像与 CSV 到 `build/reports/star-harvester-loading`。实际资源包和客户端图集另用 Forge 验证。
 
 ```bash
 ./gradle-install/gradle-8.8/bin/gradle test --tests 'com.dishanhai.gt_shanhai.client.loading.*' starHarvesterLoadingGpuProbe -PstarHarvesterSoakSeconds=150
 ./gradle-install/gradle-8.8/bin/gradle kerrGpuProbe --args='build/reports/star-harvester-loading/kerr loading-reference' -PkerrWidth=1280 -PkerrHeight=720
 ./gradle-install/gradle-8.8/bin/gradle whiteHoleGpuProbe --args='--loading-reference' -PwhiteHoleWidth=1280 -PwhiteHoleHeight=720
 ```
+
+## 同步后的验证
+
+- 在 Forge 47.4.16、简中 2560 × 1600、GUI Scale 4 下，隔离客户端加载随机等级版 `eb09b4e1fd44626c5ec96519d20b5a8fdaa32c4408b861036b87e2908c0a72b4`。进入测试世界后调用 512 次会话选择入口，千载星辰 247 次，摘星者 T1–T4 分别 67、69、64、65 次，相邻摘星者没有重级。该计数来自同一客户端内的受控调用。
+- 核对了开屏的星面、机械组件、输运和结构材质四个活动 GL 程序及 12 个资源文件。11 秒与 17 秒时各程序的运动参数均有变化。手动设置演出时钟到 43 秒和 50 秒仍为 T4、寰宇源星、满功率。受控截图与正常入场帧分开保存在本地 `build/meteor-group/qa/run10`。
+- 离屏 High、RTX 4060 Laptop GPU、1280 × 720、每项 60 帧。原演示 GPU P50 / P95 为 0.396 / 0.421 ms，接入设备着色器后的同一演示为 0.482 / 1.101 ms。新增细节提高了绘制成本。额外测量 T4 寰宇源星的三轮 P50 为 0.993、0.770、0.769 ms，P95 为 3.242、1.530、1.599 ms。该结果包含测试图集和同步计时开销，游戏帧率需另测。
+
+## 同步前的历史性能记录
 
 黑洞系列在世界渲染器中提供。它们的离屏数据使用相同分辨率、显卡和 GPU 时间查询，涵盖各自的镜头与渲染工作量。摘星者的离屏数据涵盖背景本身和最终合成。整合包的加载帧时间还包括资源任务、加载 UI、窗口交换和操作系统调度。
 
