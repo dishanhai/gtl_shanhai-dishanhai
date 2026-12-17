@@ -2895,7 +2895,7 @@
   "gt_shanhai.millennium.dossier.controller": "Stellar controller",
   "gt_shanhai.millennium.dossier.class": "Plasma power and synthesis",
   "gt_shanhai.millennium.dossier.purpose": "Generate EU from helium or oxygen plasma. Synthesis produces deuterium, tritium or a Research Receiver. Both modes supply computation.",
-  "gt_shanhai.millennium.dossier.hazard": "Until the fourth shell is complete, avoid flares while the controller is enabled. Getting closer than %1$s blocks to the center causes burns.",
+  "gt_shanhai.millennium.dossier.hazard": "Until the fourth shell is complete, avoid flares while the controller is enabled. Getting closer than %1$s blocks to the center causes burns and kills instantly in Creative mode.",
   "gt_shanhai.millennium.dossier.placement": "Site and assembly",
   "gt_shanhai.millennium.dossier.clearance": "Keep the controller front clear and leave %1$s blocks above and below it. The star’s center lies %2$s blocks behind it.",
   "gt_shanhai.millennium.dossier.expansion": "Use Millennium Engineering recipes in the Guixu Millennium Module to make the controller and structural parts. Follow the preview to build the first shell. Allow a radius of %1$s blocks for the two inclined rings.",
@@ -2917,7 +2917,7 @@
   "gt_shanhai.tooltip.millennium.signal.detail": "Place beacons as shown in the structure preview. Light access paths separately.",
   "gt_shanhai.tooltip.millennium.joint.detail": "When assembling the pentagonal panels, set aside one extra hub for a Research Receiver.",
   "gt_shanhai.tooltip.millennium.lattice.detail": "Fit lattice blocks around the core and at the center of each pentagonal panel.",
-  "gt_shanhai.tooltip.millennium.core.detail": "Stop the machine before servicing it. Until the fourth shell is complete, an active core can cause burns.",
+  "gt_shanhai.tooltip.millennium.core.detail": "Stop the machine before servicing it. Until the fourth shell is complete, an active core can kill even in Creative mode.",
   "gt_shanhai.tooltip.millennium.corona.detail": "Follow the structure preview to cover the core surface and lattice joints.",
   "gt_shanhai.tooltip.millennium.dock.detail": "Fit ports in the eight slots around the controller. Keep the rest of the bay wall intact.",
   "gt_shanhai.tooltip.millennium.fuel_hatch.detail": "Helium and oxygen plasma both generate EU. Use helium plasma for deuterium or a Research Receiver, and oxygen plasma for tritium. GT fluid input hatches also work.",
@@ -11546,7 +11546,7 @@
   "gt_shanhai.millennium.ui.work.expand_group": "Expand %1$s",
   "gt_shanhai.millennium.ui.work.fold_group": "Collapse %1$s",
   "gt_shanhai.millennium.ui.work.stellar_structure": "Star & structure",
-  "gt_shanhai.millennium.ui.work.core_danger": "Burns within %1$s blocks. Avoid flares and move out.",
+  "gt_shanhai.millennium.ui.work.core_danger": "In Creative mode, entering within %1$s blocks of the core is lethal. Avoid flares until shell IV is complete.",
   "gt_shanhai.millennium.ui.work.core_safe": "Core shielded",
   "gt_shanhai.millennium.ui.work.core_unsafe": "Unshielded · Keep clear",
   "gt_shanhai.millennium.ui.work.paid_fuel": "Fuel spent",
@@ -11820,5 +11820,7 @@
   "gt_shanhai.millennium.ui.research.catalog": "Next batch · JEI shows base costs",
   "gt_shanhai.millennium.ui.research.batch": "Parameters locked for this batch",
   "gt_shanhai.millennium.ui.research.details": "Details",
-  "gt_shanhai.millennium.ui.research.tuning": "Tune core"
+  "gt_shanhai.millennium.ui.research.tuning": "Tune core",
+  "gt_shanhai.millennium.hazard.lethal": "Lethal core · Creative mode",
+  "gt_shanhai.millennium.hazard.lethal_near": "Stay at least %1$s blocks from the center. Moving closer is fatal."
 }

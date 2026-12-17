@@ -33,6 +33,7 @@ public final class MillenniumHazardHud {
 
     enum Tone {
         WARNING("warning", "near", 0xffc66e),
+        LETHAL("lethal", "lethal_near", 0xff8172),
         CORE("core", "retreat", 0xff8d58),
         FLARE("flare", "avoid", 0xff667b),
         SHIELD("shield", "shield_note", 0x74e1ff);
@@ -69,7 +70,7 @@ public final class MillenniumHazardHud {
     public static void render(RenderGuiEvent.Post event) {
         var mc = Minecraft.getInstance();
         var player = mc.player;
-        if (mc.level == null || player == null || player.isCreative() || player.isSpectator()) {
+        if (mc.level == null || player == null || !player.isAlive() || player.isSpectator()) {
             clear();
             return;
         }
@@ -89,8 +90,9 @@ public final class MillenniumHazardHud {
             clear();
             return;
         }
-        if (nearest.work().shielded() || impact != null && !impact.controller().equals(nearest.controller())) impact = null;
-        Tone tone = nearest.work().shielded() ? Tone.SHIELD : impact == null ? Tone.WARNING
+        if (player.isCreative() || nearest.work().shielded()
+                || impact != null && !impact.controller().equals(nearest.controller())) impact = null;
+        Tone tone = nearest.work().shielded() ? Tone.SHIELD : player.isCreative() ? Tone.LETHAL : impact == null ? Tone.WARNING
                 : impact.flare() ? Tone.FLARE : Tone.CORE;
         var title = Component.translatable(KEY + tone.label);
         var hint = Component.translatable(KEY + tone.hint, MillenniumHazard.HEAT_RADIUS);
