@@ -214,7 +214,8 @@ public final class GuixuVisionCoreStructure {
         }
         return predicate.or(Predicates.blocks(
                 requireBlock("gt_shanhai:" + GuixuVisionCoreMachines.KERR_ID),
-                requireBlock("gt_shanhai:" + GuixuVisionCoreMachines.STAR_LIFTING_ID)));
+                requireBlock("gt_shanhai:" + GuixuVisionCoreMachines.STAR_LIFTING_ID),
+                requireBlock("gt_shanhai:" + GuixuVisionCoreMachines.MILLENNIUM_ID)));
     }
 
     /** 按 id 取方块；取不到就抛（带 id），绝不返回 null。 */

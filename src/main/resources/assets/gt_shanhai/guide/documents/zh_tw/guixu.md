@@ -54,6 +54,10 @@ indexes:
 
 [摘星者](doc:gt_shanhai:star_lifter)使恆星成為工業資源，原初工業統一物質加工范式，歸墟協調跨維度設施。[歸墟摘星模組](doc:gt_shanhai:guixu_auxiliary#stellar)沿用恆星採集工藝，三條主線各有獨立的工程職責。
 
+## 千載工程 {#millennium}
+
+建造千載星辰時，使用[歸墟千載模組](doc:gt_shanhai:guixu_auxiliary#millennium)製造部件。
+
 ## 知識演進 {#evolution}
 
 :::uge:flowchart {id="engineering_tree" title="寰宇聯合工程譜系"}

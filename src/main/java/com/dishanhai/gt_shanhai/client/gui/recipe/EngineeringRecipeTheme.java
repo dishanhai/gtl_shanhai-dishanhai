@@ -34,6 +34,7 @@ public record EngineeringRecipeTheme(int scene, String archive, Brand brand, Com
         registerGuixu(5, DShanhaiRecipeTypes.GUIXU_MATTER_DECOMPRESSION, "matter");
         registerGuixu(6, DShanhaiRecipeTypes.GUIXU_ENERGY_EXTRACTION, "energy");
         registerGuixu(7, DShanhaiRecipeTypes.GUIXU_PARADIGM_SIMPLIFICATION, "paradigm");
+        registerGuixu(7, DShanhaiRecipeTypes.MILLENNIUM_ENGINEERING, "millennium");
         register(CONTAINMENT, DShanhaiRecipeTypes.BLACK_HOLE_COMPRESSOR,
                 DShanhaiRecipeTypes.BLACK_HOLE_NEUTRONIUM_COMPRESSOR, DShanhaiRecipeTypes.BLACK_HOLE_EVENT_HORIZON_BLAST);
         Map<ResourceLocation, Set<Brand>> owners = new HashMap<>();

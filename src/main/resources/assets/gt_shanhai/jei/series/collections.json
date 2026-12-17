@@ -26,7 +26,7 @@
         {"id": "black_hole", "items": ["gt_shanhai:guixu_penrose_containment_field", "gt_shanhai:guixu_kerr_singularity_engine"]},
         {"id": "white_hole", "items": ["gt_shanhai:guixu_horizon_inversion_matrix"]},
         {"id": "field", "items": ["gt_shanhai:guixu_event_horizon_matrix"]},
-        {"id": "transfer", "items": ["gt_shanhai:guixu_hyperdimensional_link_module", "gt_shanhai:guixu_nyarlathotep_link_module", "gt_shanhai:guixu_star_lifting_module"]},
+        {"id": "transfer", "items": ["gt_shanhai:guixu_hyperdimensional_link_module", "gt_shanhai:guixu_nyarlathotep_link_module", "gt_shanhai:guixu_star_lifting_module", "gt_shanhai:guixu_millennium_module"]},
         {"id": "resonance", "shared": ["gt_shanhai:stellar_abyss_resonance_core"]}
       ]
     },

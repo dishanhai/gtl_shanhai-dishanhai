@@ -9,7 +9,8 @@
     {"id":"ITC-GX-005","project":"guixu","subject":"gt_shanhai:guixu_star_lifting_module","document":"gt_shanhai:guixu_auxiliary","classification":"stellar","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_link.svg","recipes":[]},
     {"id":"ITC-GX-006","project":"guixu","subject":"gt_shanhai:guixu_nyarlathotep_link_module","document":"gt_shanhai:guixu_auxiliary","classification":"echo","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_link.svg","recipes":[]},
     {"id":"ITC-GX-007","project":"guixu","subject":"gt_shanhai:guixu_event_horizon_matrix","document":"gt_shanhai:guixu_auxiliary","classification":"matrix","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_containment.svg","recipes":[]},
-    {"id":"ITC-GX-008","project":"guixu","subject":"gt_shanhai:guixu_horizon_inversion_matrix","document":"gt_shanhai:guixu_auxiliary","classification":"inversion","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_containment.svg","recipes":[]}
+    {"id":"ITC-GX-008","project":"guixu","subject":"gt_shanhai:guixu_horizon_inversion_matrix","document":"gt_shanhai:guixu_auxiliary","classification":"inversion","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_containment.svg","recipes":[]},
+    {"id":"ITC-GX-009","project":"guixu","subject":"gt_shanhai:guixu_millennium_module","document":"gt_shanhai:guixu_auxiliary","classification":"millennium","manufacturer":"UUHI","technologyProvider":"imagination_technology","vector":"gt_shanhai:guide/shared/blueprints/guixu_link.svg","recipes":["gtceu:millennium_engineering"]}
   ],
   "organizations": [
     {"code": "UUG"},

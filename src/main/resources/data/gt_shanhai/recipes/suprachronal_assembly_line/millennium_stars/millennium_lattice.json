@@ -1,5 +1,5 @@
 {
-  "type": "gtceu:suprachronal_assembly_line",
+  "type": "gtceu:millennium_engineering",
   "data": { "euTier": 13 },
   "duration": 180,
   "tickInputs": { "eu": [{ "content": 503316480 }] },

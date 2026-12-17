@@ -36,6 +36,8 @@ class BrandArtworkTest {
         assertSame(BrandRegistry.STELLAR, machine("star_lifter_terminal"));
         assertSame(BrandRegistry.STELLAR, machine("guixu_star_lifting_module"));
         assertSame(BrandRegistry.HORIZON, machine("guixu_vision_core"));
+        assertSame(BrandRegistry.GUIXU, BrandRegistry.markForMachine(new ResourceLocation("gt_shanhai", "guixu_millennium_module")));
+        assertSame(BrandRegistry.HORIZON, BrandRegistry.forRecipe(new ResourceLocation("gtceu", "millennium_engineering")));
         assertSame(BrandRegistry.RESOURCES, machine("nebula_siphon"));
         assertSame(BrandRegistry.ORBITAL, machine("gravitational_wave_antenna_transmitter"));
         assertSame(BrandRegistry.STELLAR, BrandRegistry.forRecipe(new ResourceLocation("gtceu", "star_lifting")));

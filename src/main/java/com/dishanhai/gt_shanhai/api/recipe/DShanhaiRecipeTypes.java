@@ -26,6 +26,7 @@ public class DShanhaiRecipeTypes {
     public static GTRecipeType MILLENNIUM_SYNTHESIS;
     public static GTRecipeType ASTERIA_MINING;
     public static GTRecipeType STAR_LIFTING;
+    public static GTRecipeType MILLENNIUM_ENGINEERING;
 
     public static GTRecipeType SPACETIME_DISTORTION;
     public static GTRecipeType GUIXU_MATTER_DECOMPRESSION;
@@ -120,6 +121,10 @@ public class DShanhaiRecipeTypes {
                 .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
                 .setSound(GTSoundEntries.MINER);
         STAR_LIFTING = register("star_lifting", "multiblock")
+                .setMaxIOSize(16, 1, 4, 0).setEUIO(IO.IN)
+                .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
+                .setMaxTooltips(4);
+        MILLENNIUM_ENGINEERING = register("millennium_engineering", "multiblock")
                 .setMaxIOSize(16, 1, 4, 0).setEUIO(IO.IN)
                 .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
                 .setMaxTooltips(4);

@@ -11,6 +11,26 @@ import static org.junit.jupiter.api.Assertions.*;
 class GuixuIntegrateResourcesTest {
     private static final Path JAVA = Path.of("src/main/java/com/dishanhai/gt_shanhai/common/machine/primordial/guixu");
 
+    @Test void millenniumModuleHasASeparateBootstrapRecipeAndGuixuSlot() throws Exception {
+        var recipes = Path.of("src/main/resources/data/gt_shanhai/recipes/suprachronal_assembly_line");
+        var recipe = JsonParser.parseString(Files.readString(recipes.resolve("guixu_millennium_module.json")))
+                .getAsJsonObject();
+        var other = JsonParser.parseString(Files.readString(recipes.resolve("guixu_star_lifting_module.json")))
+                .getAsJsonObject();
+        assertEquals("gtceu:suprachronal_assembly_line", recipe.get("type").getAsString());
+        assertNotEquals(other.get("inputs"), recipe.get("inputs"));
+        assertFalse(recipe.get("inputs").toString().contains("gt_shanhai:millennium_"));
+        assertEquals("gt_shanhai:guixu_millennium_module", recipe.getAsJsonObject("outputs").getAsJsonArray("item")
+                .get(0).getAsJsonObject().getAsJsonObject("content").getAsJsonObject("ingredient").get("item").getAsString());
+        assertEquals("gt_shanhai:suprachronal_assembly_line/guixu_millennium_module",
+                recipe.getAsJsonArray("conditions").get(0).getAsJsonObject().get("recipeId").getAsString());
+        String machines = Files.readString(JAVA.resolve("GuixuVisionCoreMachines.java"));
+        assertTrue(machines.contains(".multiblock(MILLENNIUM_ID, GuixuMillenniumModule::new)"));
+        assertTrue(machines.contains(".recipeTypes(DShanhaiRecipeTypes.MILLENNIUM_ENGINEERING)"));
+        assertTrue(Files.readString(JAVA.resolve("GuixuVisionCoreStructure.java"))
+                .contains("GuixuVisionCoreMachines.MILLENNIUM_ID"));
+    }
+
     @Test void patternBuffersUseOptionalExplicitBlocksAndPreservePhysicalIo() throws Exception {
         String source = Files.readString(JAVA.resolve("GuixuVisionCoreStructure.java"));
         for (String id : List.of("gtceu:me_pattern_buffer", "gtladditions:me_super_pattern_buffer",

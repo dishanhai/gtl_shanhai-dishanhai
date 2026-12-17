@@ -12,6 +12,9 @@ indexes:
   - {type: block, target: "gt_shanhai:guixu_star_lifting_module", anchor: stellar, category: engineering, priority: 100}
   - {type: item, target: "gt_shanhai:guixu_star_lifting_module", anchor: stellar, category: engineering, priority: 100}
   - {type: machine, target: "gt_shanhai:guixu_star_lifting_module", anchor: stellar, category: engineering, priority: 100}
+  - {type: block, target: "gt_shanhai:guixu_millennium_module", anchor: millennium, category: engineering, priority: 100}
+  - {type: item, target: "gt_shanhai:guixu_millennium_module", anchor: millennium, category: engineering, priority: 100}
+  - {type: machine, target: "gt_shanhai:guixu_millennium_module", anchor: millennium, category: engineering, priority: 100}
   - {type: item, target: "gt_shanhai:guixu_nyarlathotep_link_module", anchor: echo, category: engineering, priority: 100}
   - {type: item, target: "gt_shanhai:guixu_event_horizon_matrix", anchor: matrix, category: safety, priority: 100}
   - {type: item, target: "gt_shanhai:guixu_horizon_inversion_matrix", anchor: inversion, category: engineering, priority: 100}
@@ -34,6 +37,13 @@ indexes:
 :::
 
 在控制域内提供恒星采集工艺，保留相应的建设批次与远端链接要求。相关技术可查阅[摘星工程](doc:gt_shanhai:star_lifter)。
+
+## 归墟千载模块 {#millennium}
+
+:::gt_shanhai:structure-preview {machine="gt_shanhai:guixu_millennium_module"}
+:::
+
+将控制器装入归墟视界枢核的模块位，按预览搭建模块。确认枢核与模块都已成型，再按[千载工程](doc:gt_shanhai:guixu_processes#millennium)配方投料。此工艺无需绑定摘星者。
 
 ## 奈亚拉托提普链接 {#echo}
 
