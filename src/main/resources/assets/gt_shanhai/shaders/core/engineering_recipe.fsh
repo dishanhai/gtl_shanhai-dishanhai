@@ -4,6 +4,7 @@
 #moj_import <gt_shanhai:distant_stellar_field.glsl>
 
 uniform sampler2D Sky;
+uniform sampler2D Shell;
 uniform int Bake;
 uniform ivec4 SceneIds;
 uniform vec4 Themes;
@@ -185,6 +186,7 @@ vec3 engineering(int scene, vec2 p, float r, float phi, float t, float pixel, fl
 }
 
 #moj_import <gt_shanhai:primordial_mechanism.glsl>
+#moj_import <gt_shanhai:millennium_recipe.glsl>
 
 void main() {
     if (Bake == 1) {
@@ -201,21 +203,35 @@ void main() {
     float pixel = pagePixel / subjectScale;
     float t = Scene.y * TAU;
     float q = Scene.w;
-    float primordialWeight = dot(Themes, vec4(equal(SceneIds, ivec4(4))));
+    float content = max(mask(MaskA), mask(MaskB));
+    float generation = dot(Themes, vec4(equal(SceneIds, ivec4(8))));
+    float synthesis = dot(Themes, vec4(equal(SceneIds, ivec4(9))));
+    float millennium = generation + synthesis;
+    vec4 others = Themes;
+    vec3 horizon = vec3(0.0);
+    if (millennium > .001) {
+        horizon = millenniumRecipe(uv, world, pagePixel, t, q, synthesis / millennium, content);
+        if (millennium > .999) {
+            fragColor = vec4(horizon, 1.0);
+            return;
+        }
+        // Composite the remaining scenes at full strength before fading into the stellar chart.
+        others = Themes * vec4(lessThan(SceneIds, ivec4(8))) / (1.0 - millennium);
+    }
+    float primordialWeight = dot(others, vec4(equal(SceneIds, ivec4(4))));
     if (primordialWeight > .999) {
-        fragColor = vec4(primordialMechanism(p, uv, world, pixel, t, q), 1.0);
+        fragColor = vec4(mix(primordialMechanism(p, uv, world, pixel, t, q), horizon, millennium), 1.0);
         return;
     }
-    float kerrWeight = dot(Themes, vec4(equal(SceneIds, ivec4(2)))) + dot(Themes, vec4(equal(SceneIds, ivec4(6))));
-    float whiteWeight = dot(Themes, vec4(equal(SceneIds, ivec4(3))));
-    float harvestWeight = dot(Themes, vec4(equal(SceneIds, ivec4(0))));
+    float kerrWeight = dot(others, vec4(equal(SceneIds, ivec4(2)))) + dot(others, vec4(equal(SceneIds, ivec4(6))));
+    float whiteWeight = dot(others, vec4(equal(SceneIds, ivec4(3))));
+    float harvestWeight = dot(others, vec4(equal(SceneIds, ivec4(0))));
     float bend = kerrWeight * .009 - whiteWeight * .006 + harvestWeight * .003;
     vec2 offset = p * bend * subjectScale / max(dot(p, p), .012);
     vec2 skyUv = .5 + ((uv - .5) * world + offset - Camera.xy * .25) * (.91 / max(1.0, Scene.x));
     vec3 base = texture(Sky, skyUv).rgb;
-    float content = max(mask(MaskA), mask(MaskB));
     float fade = mix(1.0, .24, content);
-    float stellarWeight = harvestWeight + dot(Themes, vec4(equal(SceneIds, ivec4(1))));
+    float stellarWeight = harvestWeight + dot(others, vec4(equal(SceneIds, ivec4(1))));
     if (stellarWeight > .001 && r > .24) {
         float separation = smoothstep(.24, .41, r);
         base += distantStellarField(uv, Scene.x, Camera.xy * .18, pagePixel, q) * (stellarWeight * separation * fade);
@@ -229,7 +245,7 @@ void main() {
     if (r < .64 && Reveal.z > 0.0) {
         float phi = atan(p.y, abs(p.x) < .000001 ? .000001 : p.x);
         for (int i = 0; i < 4; ++i) {
-            if (Themes[i] > .001) structure += Themes[i] * engineering(SceneIds[i], p, r, phi, t, pixel, q);
+            if (others[i] > .001) structure += others[i] * engineering(SceneIds[i], p, r, phi, t, pixel, q);
         }
         if (kerrWeight > .001) {
             float shadow = length((p - vec2(.017, 0)) * vec2(.93, 1.08));
@@ -249,5 +265,5 @@ void main() {
     if (primordialWeight > .001) {
         color = mix(color, primordialMechanism(p, uv, world, pixel, t, q), primordialWeight);
     }
-    fragColor = vec4(color, 1.0);
+    fragColor = vec4(mix(color, horizon, millennium), 1.0);
 }

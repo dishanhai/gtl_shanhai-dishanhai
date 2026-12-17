@@ -2902,6 +2902,7 @@
   "gt_shanhai.millennium.dossier.harvester": "Star Harvester · SRP",
   "gt_shanhai.millennium.dossier.shift": "Hold [%1$s] for assembly and operation",
   "gt_shanhai.millennium.dossier.ctrl": "Hold [%1$s] for research and expansion",
+  "gt_shanhai.millennium.dossier.recipe_basis": "Base amounts and time",
   "gt_shanhai.tooltip.millennium.armor.detail": "All four shells need armor. Check the materials for the next shell at the research workbench.",
   "gt_shanhai.tooltip.millennium.rim.detail": "Frame each panel separately. Leave the gaps between panels open.",
   "gt_shanhai.tooltip.millennium.reflector.detail": "Line the side facing the star. Use pentagonal hubs for the five-sided panels.",

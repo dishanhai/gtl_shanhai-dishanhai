@@ -75,7 +75,12 @@ abstract class StarLiftingJeiPageMixin {
         var recipe = first == null ? null : first.getRecipe();
         EngineeringRecipeScene.page(graphics, theme, recipe instanceof GTRecipeWrapper wrapper ? wrapper.recipe : null,
                 mouseX, mouseY, false, shanhai$mask, null);
-        graphics.renderOutline(area.x(), area.y(), area.width(), area.height(), 0x7065849c);
+        if (theme.millennium()) {
+            int x = area.x(), y = area.y(), right = x + area.width(), bottom = y + area.height();
+            graphics.fillGradient(x, y, right, bottom, 0x92081226, 0x5c040914);
+            graphics.fill(x, y, right, y + 1, 0x8a000000 | theme.accent());
+            graphics.fill(x, bottom - 1, right, bottom, 0x52000000 | theme.accent());
+        } else graphics.renderOutline(area.x(), area.y(), area.width(), area.height(), 0x7065849c);
         if (shanhai$identity != null) {
             EngineeringRecipeScene.identity(graphics, theme, area.x() + 8, shanhai$identity.y(), area.width() - 16,
                     shanhai$identity.compact());

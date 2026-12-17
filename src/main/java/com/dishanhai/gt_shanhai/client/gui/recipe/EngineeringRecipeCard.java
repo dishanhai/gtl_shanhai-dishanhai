@@ -55,10 +55,13 @@ public final class EngineeringRecipeCard implements IGuiTexture {
     public static void apply(GTRecipe recipe, WidgetGroup root, LabelWidget voltage, EngineeringRecipeTheme theme,
                              boolean pageBackground) {
         if (theme == null) return;
+        if (theme.millennium() && MillenniumRecipeCard.attach(theme, recipe, root)) return;
         var skin = root.getBackgroundTexture() instanceof EngineeringRecipeCard current
                 ? current : new EngineeringRecipeCard(theme, recipe, pageBackground);
         root.setBackground(skin);
-        if (!root.widgets.isEmpty() && root.widgets.getFirst() instanceof WidgetGroup template) template.setBackground(IGuiTexture.EMPTY);
+        if (!root.widgets.isEmpty() && root.widgets.getFirst() instanceof WidgetGroup template) {
+            template.setBackground(IGuiTexture.EMPTY);
+        }
         for (var widget : root.widgets) {
             if (widget instanceof LabelWidget label) label.setTextColor(0xffdce6ef).setDropShadow(true);
         }
@@ -67,8 +70,10 @@ public final class EngineeringRecipeCard implements IGuiTexture {
         Widget inputPane = null, outputPane = null;
         for (var widget : root.getWidgetsByType(Widget.class)) {
             IngredientIO io;
-            if (widget instanceof ProgressWidget progress && (theme == EngineeringRecipeTheme.PRIMORDIAL || theme.scene() >= 5)) {
-                progress.setProgressTexture(new RouteArrow(progress, theme.scene()));
+            if (widget instanceof ProgressWidget progress) {
+                if (theme == EngineeringRecipeTheme.PRIMORDIAL || theme.scene() >= 5) {
+                    progress.setProgressTexture(new RouteArrow(progress, theme.scene()));
+                }
                 continue;
             } else if (widget instanceof SlotWidget slot) {
                 io = slot.getIngredientIO();
@@ -147,9 +152,9 @@ public final class EngineeringRecipeCard implements IGuiTexture {
             if (!pageBackground) EngineeringRecipePass.draw(graphics, Math.round(x), Math.round(y), width, height, nested,
                     .72f, .57f, null, null, false, "EngineeringRecipe.Embedded");
         }
-        var motion = EngineeringRecipeScene.motion(graphics, nested);
         var matrix = graphics.pose().last().pose();
         var vertices = graphics.bufferSource().getBuffer(RenderType.gui());
+        var motion = EngineeringRecipeScene.motion(graphics, nested);
         boolean primordial = theme == EngineeringRecipeTheme.PRIMORDIAL;
         int panel = primordial ? (page ? 0x46100e0c : 0x69100e0c) : (page ? 0x31101a2c : 0x84101a2c);
         if (!pageBackground) rect(vertices, matrix, x, y, x + width, y + height, panel);
@@ -176,11 +181,11 @@ public final class EngineeringRecipeCard implements IGuiTexture {
             if (width < 5 || height < 5) return;
             boolean hover = port != Port.ENERGY && widget.isMouseOverElement(mouseX, mouseY);
             boolean pressed = hover && Minecraft.getInstance().mouseHandler.isLeftPressed();
+            var vertices = graphics.bufferSource().getBuffer(RenderType.gui());
+            var matrix = graphics.pose().last().pose();
             var motion = EngineeringRecipeScene.motion(graphics, skin.nested);
             float reveal = motion.slots(), pulse = motion.pulse();
             float strength = hover ? pressed ? 1 : .89f : .36f + .19f * reveal + .18f * pulse;
-            var vertices = graphics.bufferSource().getBuffer(RenderType.gui());
-            var matrix = graphics.pose().last().pose();
             float inset = fluid ? 1.15f : .6f;
             x += inset;
             y += inset;

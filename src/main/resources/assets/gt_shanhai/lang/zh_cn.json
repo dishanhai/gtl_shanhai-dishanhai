@@ -2904,6 +2904,7 @@
   "gt_shanhai.millennium.dossier.harvester": "摘星者 · 恒星研究点",
   "gt_shanhai.millennium.dossier.shift": "按住 [%1$s] 查看装配与运行",
   "gt_shanhai.millennium.dossier.ctrl": "按住 [%1$s] 查看科研与扩建",
+  "gt_shanhai.millennium.dossier.recipe_basis": "升级前的用量与耗时",
   "gt_shanhai.tooltip.millennium.armor.detail": "四层球壳都要铺设装甲。扩建前，在科研工作台核对本层用量。",
   "gt_shanhai.tooltip.millennium.rim.detail": "沿每块壳板的边缘铺设框架，板与板之间留空。",
   "gt_shanhai.tooltip.millennium.reflector.detail": "将反射内衬装在朝向星心的一面。五角板使用五边形枢纽。",

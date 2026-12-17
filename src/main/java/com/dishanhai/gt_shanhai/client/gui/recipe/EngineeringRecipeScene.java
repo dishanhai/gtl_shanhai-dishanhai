@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.recipe;
 
 import com.dishanhai.gt_shanhai.client.branding.BrandClient;
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalIcons;
 import com.dishanhai.gt_shanhai.common.branding.BrandRegistry;
 import com.dishanhai.sh_better_ui.client.api.ShBetterUiApi;
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
@@ -22,6 +23,7 @@ public final class EngineeringRecipeScene {
     private static final int COMPACT_IDENTITY_HEIGHT = 15;
     private static final RecipeSceneMotion PAGE = new RecipeSceneMotion();
     private static final Component STANDARD = Component.translatable(EngineeringRecipeTheme.TEXT + "standard");
+    private static final Component BASIS = Component.translatable("gt_shanhai.millennium.dossier.recipe_basis");
     private static boolean whiteModel, reduced, fullscreen;
     private static GuiGraphics pageGraphics;
     private static GTRecipe recipe;
@@ -49,6 +51,12 @@ public final class EngineeringRecipeScene {
     }
 
     private EngineeringRecipeScene() {}
+
+    public static Rect2i millenniumPreview(int width, int height, int w, int h) {
+        int x = Math.clamp(Math.round(.73f * width) - w / 2, 0, Math.max(0, width - w - 10));
+        int y = Math.clamp((height - h) / 2 + 20, 0, Math.max(0, height - h - 5));
+        return new Rect2i(x, y, w, h);
+    }
 
     public static boolean whiteModel() { return whiteModel; }
 
@@ -99,8 +107,11 @@ public final class EngineeringRecipeScene {
         reduced = UiPreferences.configured().reducedMotion();
         PAGE.sample(now, theme.scene(), recipeId, reduced, x, y, load, transfer);
         float subjectX = .65f, subjectY = .52f;
-        if (!full && maskA != null) {
-            // Compose the subject along the right-hand edge of the card stack.
+        if (theme.millennium() && maskA != null) {
+            subjectX = maskA.getX() * .5f / width;
+            subjectY = full ? .53f : .5f;
+        } else if (!full && maskA != null) {
+            // JEI draws its ingredient list over the right margin. Use the left margin for the shell.
             subjectX = Math.clamp((maskA.getX() + maskA.getWidth()) / (float) width + .055f, .57f, .79f);
             subjectY = .54f;
         } else if (full && maskA != null && maskB != null) {
@@ -129,45 +140,79 @@ public final class EngineeringRecipeScene {
         float reveal = PAGE.identity();
         if (reveal < .02f) return;
         var brand = theme.brand();
-        int icon = compact ? 15 : 19;
-        if (!com.dishanhai.gt_shanhai.client.gui.guixu.GuixuVisual.processIcon(graphics, theme.scene(),
-                reduced ? 0 : PAGE.getPhase() * 64.0, x, y, icon, icon)) {
-            BrandClient.drawAnimated(graphics, brand, x, y, icon, reveal, .92f * reveal);
+        int icon = compact ? 15 : brand == null ? 28 : 19;
+        int ink = opacity(brand == null ? theme.accent() : brand.getHighlight(), reveal);
+        int subdued = opacity(brand == null ? 0xe0e6e3 : brand.getInk(), PAGE.data());
+        if (brand == null && compact) {
+            var font = Minecraft.getInstance().font;
+            var name = theme.classification();
+            int split = x + 25 + font.width(name);
+            TerminalIcons.drawIfPresent(graphics, "millennium/overview", x, y, 15, ink);
+            graphics.drawString(font, name, x + 19, y + 3, ink, false);
+            if (split + 12 < x + width) {
+                graphics.fill(split, y + 3, split + 1, y + 11, opacity(theme.accent(), .43f * reveal));
+                graphics.drawString(font, fit(font, Language.getInstance(), BASIS, x + width - split - 7),
+                        split + 7, y + 3, opacity(0xb6c7dc, PAGE.data()), false);
+            }
+            return;
+        } else if (brand == null) {
+            if (!compact) {
+                graphics.fill(x, y + 7, x + width, y + 41, opacity(0x0b192d, .56f * reveal));
+                graphics.fill(x, y + 7, x + 1, y + 41, ink);
+            }
+            TerminalIcons.drawIfPresent(graphics, "millennium/overview", x + (compact ? 0 : 5),
+                    y + (compact ? 0 : 10), icon, ink);
+        } else {
+            if (!com.dishanhai.gt_shanhai.client.gui.guixu.GuixuVisual.processIcon(graphics, theme.scene(),
+                    reduced ? 0 : PAGE.getPhase() * 64.0, x, y, icon, icon)) {
+                BrandClient.drawAnimated(graphics, brand, x, y, icon, reveal, .92f * reveal);
+            }
+            if (!compact) BrandClient.drawAnimated(graphics, BrandRegistry.GROUP, x, y + 21, 19, reveal, .92f * reveal);
         }
-        if (!compact) BrandClient.drawAnimated(graphics, BrandRegistry.GROUP, x, y + 21, 19, reveal, .92f * reveal);
-        int offset = compact ? 18 : 25;
+        int offset = compact ? 18 : brand == null ? 38 : 25;
         if (width <= offset) return;
         int available = width - offset;
         var font = Minecraft.getInstance().font;
         var language = Language.getInstance();
         if (identity == null || identity.theme != theme || identity.available != available
                 || identity.language != language || identity.compact != compact) {
-            var archive = Component.literal(theme.archive());
-            FormattedCharSequence[] lines = compact ? new FormattedCharSequence[]{fit(font, language, archive, available)}
-                    : new FormattedCharSequence[]{fit(font, language, brand.affiliation(), available),
-                    fit(font, language, Component.literal(brand.getEn()), available),
-                    fit(font, language, BrandRegistry.GROUP.label(), available),
-                    fit(font, language, archive, available),
-                    fit(font, language, theme.classification().copy().append(" / ").append(STANDARD), available)};
+            var labels = identityLines(theme, compact);
+            var lines = new FormattedCharSequence[labels.length];
+            for (int i = 0; i < lines.length; i++) lines[i] = fit(font, language, labels[i], available);
             identity = new Identity(theme, language, available, compact, lines);
         }
-        int ink = opacity(brand.getHighlight(), reveal);
-        int subdued = opacity(brand.getInk(), PAGE.data());
         for (int i = 0; i < identity.lines.length; i++) {
             int color = i == 0 ? ink : subdued;
-            if (color >>> 24 > 4) graphics.drawString(font, identity.lines[i], x + offset, y + (compact ? 3 : i * 10), color, true);
+            int lineY = compact ? 3 : brand == null ? 14 + i * 12 : i * 10;
+            if (color >>> 24 > 4) graphics.drawString(font, identity.lines[i], x + offset, y + lineY, color, true);
         }
+    }
+
+    static Component[] identityLines(EngineeringRecipeTheme theme, boolean compact) {
+        var brand = theme.brand();
+        var archive = Component.literal(theme.archive());
+        if (brand == null) {
+            var name = theme.classification();
+            return compact ? new Component[]{name.copy().append(" · ").append(BASIS)}
+                    : new Component[]{name.copy().append("  /  ").append(Component.translatable(
+                            "gt_shanhai.millennium.ui.shell.context_" +
+                                    (theme.scene() == EngineeringRecipeTheme.MILLENNIUM_GENERATION ? "generation" : "synthesis"))), BASIS};
+        }
+        return compact ? new Component[]{archive}
+                : new Component[]{brand.affiliation(), Component.literal(brand.getEn()), BrandRegistry.GROUP.label(),
+                archive, theme.classification().copy().append(" / ").append(STANDARD)};
     }
 
     public static Component identityTooltip(EngineeringRecipeTheme theme) {
         theme = theme.model(whiteModel);
         var brand = theme.brand();
+        if (brand == null) return theme.classification().copy().append("\n").append(theme.archive()).append("\n").append(BASIS);
         return brand.affiliation().copy().append(" / ").append(brand.getEn()).append("\n")
                 .append(BrandRegistry.GROUP.label()).append("\n")
                 .append(theme.archive()).append(" / ").append(theme.classification());
     }
 
-    private static FormattedCharSequence fit(Font font, Language language, Component text, int width) {
+    static FormattedCharSequence fit(Font font, Language language, Component text, int width) {
         if (font.width(text) <= width) return text.getVisualOrderText();
         var ellipsis = FormattedText.of("…");
         var prefix = font.substrByWidth(text, Math.max(0, width - font.width(ellipsis)));

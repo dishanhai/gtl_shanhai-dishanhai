@@ -22,7 +22,9 @@ abstract class StarLiftingJeiCardMixin {
             target = "Lmezz/jei/api/gui/drawable/IScalableDrawable;draw(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/renderer/Rect2i;)V"))
     private void shanhai$drawEngineeringCard(IScalableDrawable background, GuiGraphics graphics,
                                             Rect2i area, Operation<Void> original) {
-        if (recipe instanceof GTRecipeWrapper wrapper && EngineeringRecipeTheme.forType(wrapper.recipe.recipeType) != null) {
+        var theme = recipe instanceof GTRecipeWrapper wrapper ? EngineeringRecipeTheme.forType(wrapper.recipe.recipeType) : null;
+        if (theme != null) {
+            if (theme.millennium()) return; // Its glass card includes the rim.
             if (!EngineeringRecipeScene.isPage(graphics)) {
                 graphics.fill(area.getX(), area.getY(), area.getX() + area.getWidth(), area.getY() + area.getHeight(), 0xff0b1424);
             }

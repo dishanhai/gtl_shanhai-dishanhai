@@ -9,6 +9,7 @@ import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,9 +17,10 @@ import java.util.Map;
 import java.util.Set;
 
 /** Registration uses the actual GTCEu recipe category ID shared by JEI and GTRecipeWidget. */
-public record EngineeringRecipeTheme(int scene, String archive, Brand brand, Component classification,
+public record EngineeringRecipeTheme(int scene, String archive, @Nullable Brand brand, Component classification,
                                      boolean offersWhiteModel) {
     public static final String TEXT = "gt_shanhai.engineering.recipe.";
+    public static final int MILLENNIUM_GENERATION = 8, MILLENNIUM_SYNTHESIS = 9;
     private static final Map<ResourceLocation, EngineeringRecipeTheme> THEMES = new HashMap<>();
 
     private static final EngineeringRecipeTheme HARVEST = theme(0, "UUHI-STC-001", BrandRegistry.STELLAR, "harvest", false);
@@ -31,6 +33,8 @@ public record EngineeringRecipeTheme(int scene, String archive, Brand brand, Com
     public static void install() {
         register(HARVEST, DShanhaiRecipeTypes.STAR_LIFTING);
         register(DECONSTRUCTION, DShanhaiRecipeTypes.STELLAR_DECONSTRUCTION);
+        registerMillennium(MILLENNIUM_GENERATION, DShanhaiRecipeTypes.MILLENNIUM_GENERATION);
+        registerMillennium(MILLENNIUM_SYNTHESIS, DShanhaiRecipeTypes.MILLENNIUM_SYNTHESIS);
         registerGuixu(5, DShanhaiRecipeTypes.GUIXU_MATTER_DECOMPRESSION, "matter");
         registerGuixu(6, DShanhaiRecipeTypes.GUIXU_ENERGY_EXTRACTION, "energy");
         registerGuixu(7, DShanhaiRecipeTypes.GUIXU_PARADIGM_SIMPLIFICATION, "paradigm");
@@ -59,6 +63,26 @@ public record EngineeringRecipeTheme(int scene, String archive, Brand brand, Com
 
     public static EngineeringRecipeTheme forType(GTRecipeType type) { return forType(type.registryName); }
 
+    private static void registerMillennium(int scene, GTRecipeType type) {
+        register(millennium(scene, type.registryName), type);
+    }
+
+    static EngineeringRecipeTheme millennium(int scene, ResourceLocation type) {
+        // No department or archive number has been assigned to this device.
+        return new EngineeringRecipeTheme(scene, type.toString(), null,
+                Component.translatable("block.gt_shanhai.millennium_stars"), false);
+    }
+
+    public boolean millennium() { return isMillennium(scene); }
+
+    public int accent() {
+        return scene == MILLENNIUM_GENERATION ? 0xffce84 : 0x89deff;
+    }
+
+    static boolean isMillennium(int scene) {
+        return scene == MILLENNIUM_GENERATION || scene == MILLENNIUM_SYNTHESIS;
+    }
+
     private static void registerGuixu(int scene, GTRecipeType type, String process) {
         var archive = java.util.Objects.requireNonNull(EngineeringCatalog.recipeArchive(type.registryName));
         register(new EngineeringRecipeTheme(scene, archive.getId(), BrandRegistry.HORIZON,
@@ -67,7 +91,7 @@ public record EngineeringRecipeTheme(int scene, String archive, Brand brand, Com
 
     public EngineeringRecipeTheme model(boolean white) { return white && offersWhiteModel ? WHITE : this; }
 
-    public Component division() { return brand.label(); }
+    public Component division() { return brand == null ? classification : brand.label(); }
 
     private static EngineeringRecipeTheme theme(int scene, String archive, Brand brand, String classification,
                                                 boolean offersWhiteModel) {
