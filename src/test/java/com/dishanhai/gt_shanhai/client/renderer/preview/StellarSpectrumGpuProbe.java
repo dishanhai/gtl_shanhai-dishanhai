@@ -1076,7 +1076,7 @@ public final class StellarSpectrumGpuProbe {
         return new Matrix4f().perspective(FOV, width / (float) height, .05f, 40);
     }
 
-    private static VertexBuffer mesh(int ring) {
+    static VertexBuffer mesh(int ring) {
         return StarLifterRenderer.uploadMesh(DefaultVertexFormat.NEW_ENTITY, buffer ->
                 StarLifterGeometry.ring(ring, (surface, a, b, c, d) -> {
                     var side = new Vec3(b.x() - a.x(), b.y() - a.y(), b.z() - a.z());
