@@ -13,9 +13,19 @@ import net.minecraft.sounds.SoundEvent
 internal object MillenniumTechSounds {
     val keys = setOf("enter", "move", "select", "branch", "review", "submit", "cancel", "back", "locked")
     private var lastMove = -100L
+    // A local session switch, independent of the player's saved engineering and research gains.
+    var muted = false
+        private set
+    val icon get() = if (muted) "mute" else "sound"
+    val toggleLabel get() = wb(if (muted) "unmute" else "mute")
+
+    fun toggle() {
+        muted = !muted
+        if (!muted) play("select")
+    }
 
     fun play(cue: String) {
-        if (cue !in keys) return
+        if (muted || cue !in keys) return
         val gain = ShanhaiUiClientConfig.engineeringVolume()
         if (gain <= 0f) return
         if (cue == "move") {
@@ -34,6 +44,7 @@ internal object MillenniumTechSounds {
     }
 
     fun receipt(action: String, target: String) {
+        if (muted) return
         val cue = receiptCue(action, target) ?: return
         val gain = ShanhaiUiClientConfig.researchVolume()
         if (gain > 0f) emit(cue, gain * .62f)

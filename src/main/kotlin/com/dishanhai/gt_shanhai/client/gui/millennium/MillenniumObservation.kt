@@ -1109,6 +1109,18 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
             route = MillenniumOpsPage.CONTROL, readTone = .15f, sky = sky)
     }
 
+    fun workbench(area: WorkbenchArea, partial: Float, sample: Snapshot?, stale: Boolean,
+                  camera: MillenniumBenchCamera, preview: Int) {
+        val liveGrade = sample.liveModelGrade(stale)
+        val reduced = MillenniumGlass.reduceMotion
+        val grade = if (preview > 0) preview else liveGrade
+        val pose = camera.pose(System.nanoTime(), reduced, grade)
+        pass.present(area, pose.yaw, pose.pitch, area.previewZoom(pose.zoom), partial,
+            preview == 0 && sample?.millenniumOperation() == "working", reduced, MillenniumGlass.effectiveQuality,
+            allowModel = grade > 0, previewGrade = preview, isolate = camera.isolate, liveGrade = liveGrade)
+        previewState = sample.millenniumPreviewState(stale, pass.failed)
+    }
+
     /** One presentation before any foreground on all eight pages. No tool or panel owns a camera. */
     fun backdrop(layout: MillenniumLayout, partial: Float, working: Boolean = false,
                  snapshot: Snapshot? = null, stale: Boolean = false, page: MillenniumOpsPage = MillenniumOpsPage.OVERVIEW) {
