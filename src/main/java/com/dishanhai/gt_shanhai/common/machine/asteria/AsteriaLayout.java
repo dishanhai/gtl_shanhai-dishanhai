@@ -6,11 +6,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
 
-import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.util.zip.GZIPInputStream;
 
 /** R5 rings and fixed V3 bridge. The GT port panel owns its own fifteen predicates. */
 public record AsteriaLayout(BlockPos center, Direction front) {
@@ -43,12 +41,19 @@ public record AsteriaLayout(BlockPos center, Direction front) {
         static final byte[][] ROWS = new byte[HEIGHT * DEPTH][];
         static final int[] CELLS = read();
 
+        private static DataInputStream open() throws IOException {
+            String path = "/data/gt_shanhai/asteria/rings.bin";
+            var original = AsteriaLayout.class.getResourceAsStream(path + ".gz");
+            if (original != null) return AsteriaTable.original(original);
+            var packed = AsteriaLayout.class.getResourceAsStream(path + ".xz");
+            if (packed == null) throw new IOException("Missing ASTERIA layout");
+            return AsteriaTable.unpack(packed);
+        }
+
         static int[] read() {
             int[] packed = new int[SHELL];
             int size = 0, panel = 0;
-            var stream = AsteriaLayout.class.getResourceAsStream("/data/gt_shanhai/asteria/rings.bin.gz");
-            if (stream == null) throw new IllegalStateException("Missing ASTERIA layout");
-            try (stream; var in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(stream)))) {
+            try (var in = open()) {
                 if (in.readInt() != 0x41534231 || in.readInt() != COUNT) throw new IOException("Bad ASB1 header");
                 for (int i = 0; i < COUNT; i++) {
                     int x = in.readShort(), y = in.readShort(), z = in.readShort(), id = in.readUnsignedByte();

@@ -1,11 +1,14 @@
 """Compact release resources while retaining the original assets for tools and tests."""
 import argparse
+import gzip
 import io
 import lzma
 from pathlib import Path
 import shutil
 import struct
 import zlib
+
+from asteria import columns
 
 ASSETS = "assets/gt_shanhai/"
 DIRECT = (
@@ -72,6 +75,18 @@ def pack_groups(root, groups, write):
           + entries + b"".join(struct.pack(">I", len(block)) + block for block in blocks))
 
 
+def pack_asteria(root, write, removed):
+    for folder in (ASSETS + "asteria", "data/gt_shanhai/asteria"):
+        for source in sorted((root / folder).glob("*.bin.gz")):
+            rows = gzip.decompress(source.read_bytes())
+            packed = columns.encode(rows)
+            if columns.decode(packed) != rows:
+                raise ValueError(f"ASTERIA round trip failed for {source.name}")
+            name = source.relative_to(root)
+            write(name.with_suffix(".xz"), packed)
+            removed.add(name.as_posix())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("resources", type=Path)
@@ -112,6 +127,7 @@ def main():
             if optimized != raw:
                 write(ASSETS + name, optimized)
                 removed.add(ASSETS + name)
+    pack_asteria(root, write, removed)
     pack_groups(root, groups, write)
     removed.update(ASSETS + path for group in groups for path in group)
     for name in DIRECT:

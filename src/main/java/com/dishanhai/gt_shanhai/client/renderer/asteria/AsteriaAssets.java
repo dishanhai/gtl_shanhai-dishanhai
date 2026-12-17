@@ -1,14 +1,13 @@
 package com.dishanhai.gt_shanhai.client.renderer.asteria;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaTable;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceProvider;
 
-import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.util.EnumMap;
-import java.util.zip.GZIPInputStream;
 
 /** Read in the resource preparation phase. No zip inflation or meshing on the render thread. */
 record AsteriaAssets(AsteriaBody body, EnumMap<Part, int[]> faces, EnumMap<Part, Integer> lights) {
@@ -61,13 +60,9 @@ record AsteriaAssets(AsteriaBody body, EnumMap<Part, int[]> faces, EnumMap<Part,
     }
 
     private static DataInputStream open(ResourceProvider resources, String name) throws IOException {
-        var source = resources.open(asset(name + ".bin.gz"));
-        try {
-            return new DataInputStream(new BufferedInputStream(new GZIPInputStream(source)));
-        } catch (IOException ex) {
-            source.close();
-            throw ex;
-        }
+        var original = resources.getResource(asset(name + ".bin.gz"));
+        if (original.isPresent()) return AsteriaTable.original(original.get().open());
+        return AsteriaTable.unpack(resources.open(asset(name + ".bin.xz")));
     }
 
     // Each 16-byte big-endian face becomes a single RGBA32UI texel, independent of the host byte order.

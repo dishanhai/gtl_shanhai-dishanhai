@@ -15,6 +15,8 @@ import moderngl as gl
 import numpy as np
 from PIL import Image
 
+from columns import decode
+
 
 def camera(width, height):
     eye = np.array([39., 39., 99.])
@@ -41,7 +43,9 @@ def probe(jar, movie):
         shader = base + "shaders/core/asteria."
         program = ctx.program(vertex_shader=package.read(shader+"vsh").decode(),
                               fragment_shader=package.read(shader+"fsh").decode())
-        raw = gzip.decompress(package.read(base+"asteria/asteroid.bin.gz"))
+        path = base + "asteria/asteroid.bin"
+        raw = (gzip.decompress(package.read(path + ".gz")) if path + ".gz" in package.namelist()
+               else decode(package.read(path + ".xz")))
         magic, count = struct.unpack_from(">4sI", raw)
         if magic != b"ASR1" or not 0 < count <= 512000 or len(raw) != 8 + count * 16:
             raise ValueError("Invalid asteroid face texture")
@@ -77,7 +81,8 @@ def probe(jar, movie):
         draw(cut)
         rgba = target.read(components=4)
         mask = np.frombuffer(rgba, dtype="u1").reshape(height, width, 4)[:, :, 3] > 0
-        print("threshold", cut, "instances", count, "occupied pixels", mask.sum())
+        print("threshold", cut, "instances", count, "occupied pixels", mask.sum(),
+              "RGBA SHA-256", hashlib.sha256(rgba).hexdigest())
         if (cut < 65535) != mask.any() or mask[[0, -1]].any() or mask[:, [0, -1]].any():
             raise AssertionError("Missing surface, clipped model or residual pixels")
         if previous is None:

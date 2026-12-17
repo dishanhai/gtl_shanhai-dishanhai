@@ -6,9 +6,10 @@ import json
 from pathlib import Path
 import struct
 import zipfile
+import zlib
 
 import numpy as np
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 from erosion import excavation
 
@@ -88,8 +89,13 @@ def atlas(motion):
         index.append((offset, speed, frames if connected else 0))
         offset += len(batch)
     raster = tiles.reshape(128, 128, 16, 16, 4).transpose(0, 2, 1, 3, 4)
+    # PNG filter 0 keeps repeated CTM corners byte-identical across neighboring tiles.
+    rows = np.pad(raster.reshape(2048, -1), ((0, 0), (1, 0)))
     image = io.BytesIO()
-    Image.fromarray(raster.reshape(2048, 2048, 4)).save(image, "PNG")
+    image.write(b"\x89PNG\r\n\x1a\n")
+    PngImagePlugin.putchunk(image, b"IHDR", struct.pack(">IIBBBBB", 2048, 2048, 8, 6, 0, 0, 0))
+    PngImagePlugin.putchunk(image, b"IDAT", zlib.compress(rows, 9))
+    PngImagePlugin.putchunk(image, b"IEND")
     return image.getvalue(), np.array(index, dtype=np.int32)
 
 

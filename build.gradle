@@ -1040,6 +1040,7 @@ void configureRuntimeAssets() {
         dependsOn resources
         inputs.files(resources).withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.file(packer)
+        inputs.file('tools/asteria/columns.py')
         outputs.dir(compact)
         outputs.cacheIf { true }
         doFirst {
@@ -1047,7 +1048,11 @@ void configureRuntimeAssets() {
         }
     }
 
-    tasks.named('test') { dependsOn packRuntime }
+    tasks.named('test') {
+        dependsOn packRuntime
+        inputs.files(packRuntime).withPathSensitivity(PathSensitivity.RELATIVE)
+        systemProperty 'shanhai.compactResources', compact.get().dir('resources').asFile.absolutePath
+    }
 
     tasks.named('jar') {
         dependsOn packRuntime
