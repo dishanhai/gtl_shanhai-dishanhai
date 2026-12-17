@@ -2686,6 +2686,8 @@
   "gt_shanhai.millennium.ui.observation.part_keys": "Change part (← / →)",
   "gt_shanhai.millennium.ui.observation.zoom_keys": "Zoom (PgUp / PgDn)",
   "gt_shanhai.millennium.ui.shell.native_return": "F6 · Return to terminal",
+  "gt_shanhai.millennium.ui.opening.title": "Project Millennium",
+  "gt_shanhai.millennium.ui.opening.skip": "Click or press Space to skip",
   "gt_shanhai.millennium.ui.shell.keys": "1 Overview · 2 View · 3 Diagnostics · Tab focus · Enter open",
   "gt_shanhai.millennium.ui.shell.shortcuts": "1 / 2 / 3  Tabs",
   "gt_shanhai.millennium.ui.shell.back": "GT panel  Esc",

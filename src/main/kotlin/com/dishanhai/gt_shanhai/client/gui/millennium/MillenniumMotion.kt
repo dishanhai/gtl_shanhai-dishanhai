@@ -9,6 +9,45 @@ import kotlin.math.roundToInt
 
 /** Lens coordinates retain the rebasing trajectory. Selection paint uses only actual endpoint cells. */
 internal class MillenniumMotion(private val travelMillis: Long = 180L) {
+    /** One-shot UI accent, keyed by the selection or layer, never by the telemetry tick. */
+    class Cue<T : Any>(private val duration: Long) {
+        private var target: T? = null
+        private var started = 0L
+
+        fun reset() { target = null }
+
+        fun frame(key: T, nowMillis: Long, reduced: Boolean): Float {
+            if (key != target) {
+                target = key
+                started = nowMillis
+            }
+            if (reduced) started = nowMillis - duration
+            val t = ((nowMillis - started).toFloat() / duration).coerceIn(0f, 1f)
+            return t * t * (3f - 2f * t)
+        }
+    }
+
+    /** Time starts with the first painted frame, so a cold shader compile can't eat the opening. */
+    class Entrance {
+        private var last = -1L
+        private var skipRequested = false
+        var elapsed = 0L
+            private set
+        val active get() = elapsed < MillenniumOpening.DURATION_MS
+
+        // Keep consuming input until the first uncovered frame, even on double-click.
+        fun requestSkip() { skipRequested = true }
+        fun skip() { elapsed = MillenniumOpening.DURATION_MS }
+        fun pause() { last = -1L }
+        fun frame(nowMillis: Long, reduced: Boolean) {
+            if (reduced || skipRequested) skip()
+            if (!active) return
+            if (last >= 0L) elapsed = (elapsed + (nowMillis - last).coerceAtLeast(0L))
+                .coerceAtMost(MillenniumOpening.DURATION_MS)
+            last = nowMillis
+        }
+    }
+
     private val travel = InterruptibleAnimation(Spring.INDICATOR)
     private val press = InterruptibleAnimation(Spring.INDICATOR)
     private var destination: WorkbenchArea? = null
@@ -99,7 +138,12 @@ internal class MillenniumMotion(private val travelMillis: Long = 180L) {
             travel.snapTo(0f)
             if (start != target) travel.blendTo(1f, nowNanos / 1_000_000L, 0, travelMillis, SMOOTHSTEP)
         }
-        if (travel.running()) {
+        if (!travel.running()) {
+            // A rounded intermediate pose can already coincide with the new compact
+            // tab. Adopt its actual hit rectangle even when there is no travel left.
+            lens = target
+            destination = target
+        } else {
             val t = travel.sample(nowNanos / 1_000_000L)
             fun mix(a: Int, b: Int) = a + ((b - a) * t).roundToInt()
             val x = mix(start.x, target.x)

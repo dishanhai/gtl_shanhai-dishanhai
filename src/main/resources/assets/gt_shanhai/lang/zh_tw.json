@@ -2526,6 +2526,8 @@
   "gt_shanhai.millennium.ui.observation.part_keys": "切換部件（← / →）",
   "gt_shanhai.millennium.ui.observation.zoom_keys": "縮放（PgUp / PgDn）",
   "gt_shanhai.millennium.ui.shell.native_return": "F6 · 返回千載星辰",
+  "gt_shanhai.millennium.ui.opening.title": "千載工程",
+  "gt_shanhai.millennium.ui.opening.skip": "點擊或按空白鍵略過",
   "gt_shanhai.millennium.ui.shell.keys": "1 總覽 · 2 觀測 · 3 診斷 · Tab 聚焦 · Enter 開啟",
   "gt_shanhai.millennium.ui.shell.shortcuts": "1 / 2 / 3  切頁",
   "gt_shanhai.millennium.ui.shell.back": "原面板  Esc",
