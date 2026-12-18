@@ -1,4 +1,4 @@
-"""Discover both regression suites and run the production guidance checker."""
+"""Discover regression suites and run the production guidance checker."""
 
 import subprocess
 import sys
@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if __name__ == "__main__":
     suites = unittest.TestSuite(
         unittest.TestLoader().discover(str(ROOT / directory))
-        for directory in (".github", "src/test/python")
+        for directory in (".github", "src/test/python", "tools/afdian")
     )
     result = unittest.TextTestRunner(verbosity=2).run(suites)
     guidance = subprocess.run(

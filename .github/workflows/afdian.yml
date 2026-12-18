@@ -1,0 +1,137 @@
+name: GTSH Afdian credits
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Check privately or replace the entire Pages site
+        required: true
+        type: choice
+        default: check
+        options:
+          - check
+          - publish
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+
+permissions: {}
+
+concurrency:
+  group: >-
+    ${{ inputs.mode == 'check' && 'afdian-check' ||
+        (github.run_attempt == '1' && github.ref == 'refs/heads/master' &&
+         vars.AFDIAN_PAGES_ENABLED == 'true' &&
+         (inputs.mode == 'publish' || (github.event_name == 'schedule' && vars.AFDIAN_SCHEDULE_ENABLED == 'true')))
+        && 'pages' || 'afdian-inactive' }}
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    if: >-
+      github.repository == 'dishanhai/gtl_shanhai-dishanhai' &&
+      github.ref == 'refs/heads/master' && github.event.repository.default_branch == 'master' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'schedule' && vars.AFDIAN_PAGES_ENABLED == 'true' && vars.AFDIAN_SCHEDULE_ENABLED == 'true'))
+    environment:
+      name: afdian-sync
+      deployment: false
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - name: Require an explicit release and reject stale re-runs
+        id: gate
+        env:
+          MODE: ${{ inputs.mode }}
+          PAGES_ENABLED: ${{ vars.AFDIAN_PAGES_ENABLED }}
+          SCHEDULE_ENABLED: ${{ vars.AFDIAN_SCHEDULE_ENABLED }}
+        run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo "::error::Stale run. Start a fresh run from master."
+            exit 1
+          fi
+          case "$GITHUB_EVENT_NAME:$MODE" in
+            workflow_dispatch:check) echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+            workflow_dispatch:publish) ;;
+            schedule:) test "$SCHEDULE_ENABLED" = true ;;
+            *) exit 1 ;;
+          esac
+          if [[ "$PAGES_ENABLED" != true ]]; then
+            echo "::error::Publishing disabled. Check repository settings."
+            exit 1
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/afdian
+
+      - name: Check consent and snapshot handling with synthetic data
+        run: python -B -m unittest discover -s tools/afdian
+
+      - name: Verify current master and, for publication, the Pages destination
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ steps.gate.outputs.publish }}
+        run: |
+          if [[ "$PUBLISH" == true ]]; then
+            python -B tools/afdian/check_pages.py --workflow
+          else
+            python -B tools/afdian/check_pages.py --master-only
+          fi
+
+      - name: Reconcile privately or generate an authorized snapshot
+        env:
+          PUBLISH: ${{ steps.gate.outputs.publish }}
+          AFDIAN_USER_ID: ${{ secrets.AFDIAN_USER_ID }}
+          AFDIAN_TOKEN: ${{ secrets.AFDIAN_TOKEN }}
+          AFDIAN_CONSENTS: ${{ secrets.AFDIAN_CONSENTS }}
+          AFDIAN_EXCLUDE_IDS: ${{ secrets.AFDIAN_EXCLUDE_IDS }}
+          AFDIAN_EXCLUDE_ORDERS: ${{ secrets.AFDIAN_EXCLUDE_ORDERS }}
+          AFDIAN_PLAN_IDS: ${{ secrets.AFDIAN_PLAN_IDS }}
+        run: |
+          if [[ "$PUBLISH" == true ]]; then
+            mkdir "$RUNNER_TEMP/afdian-output"
+            python -B tools/afdian/sync.py --pages --once "$RUNNER_TEMP/afdian-output"
+          else
+            python -B tools/afdian/sync.py --pages --check
+          fi
+
+      - name: Stage only the landing page and public snapshot
+        if: steps.gate.outputs.publish == 'true'
+        run: |
+          file="$RUNNER_TEMP/afdian-output/sponsors-v2.json"
+          test -f "$file" && test -s "$file" && test ! -L "$file" || exit 1
+          mkdir "$RUNNER_TEMP/afdian-pages"
+          cp tools/afdian/index.html "$RUNNER_TEMP/afdian-pages/index.html"
+          cp "$file" "$RUNNER_TEMP/afdian-pages/sponsors-v2.json"
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.gate.outputs.publish == 'true'
+        with:
+          retention-days: 1
+          path: ${{ runner.temp }}/afdian-pages
+
+  deploy:
+    needs: snapshot
+    if: >-
+      needs.snapshot.outputs.publish == 'true' && github.run_attempt == '1' &&
+      vars.AFDIAN_PAGES_ENABLED == 'true' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.mode == 'publish') ||
+       (github.event_name == 'schedule' && vars.AFDIAN_SCHEDULE_ENABLED == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
