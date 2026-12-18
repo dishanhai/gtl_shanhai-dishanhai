@@ -39,6 +39,14 @@ Forge 1.20.1 / 47.4.16，JDK 21，GTCEu 1.4.4，GTLCore 1.2.3.3-fix5，GTLAdditi
 - 隔离客户端加载的 JAR 与构建产物哈希相同。简中 2560 × 1600，GUI Scale 2、4，共 35 张截图。28 次面板测量均未覆盖悬停槽。抽查主机和科研接收舱的原图标及新说明。五种旧舱的方块和物品均已退出注册，三组算力收发仓均可查到。JEI 列出全部 13 份千载工程配方，主机、模块与科研接收舱的配方页均能打开。验收记录见 `build/ms-engineering/qa/candidate4/capture.json`。
 
 - 全量回归首次缺少相邻的 SH-Better-UI 源码，14 项源码契约测试无法读取文件。在隔离目录补齐并比对相同的源码副本后，`build fullTest verifyModJar` 通过。JVM 通过 4,248 项，跳过 6 项，名称含 Millennium 或 Guixu 的 837 项全部通过。Python 39 项、KubeJS 12 项、Rust 19 项和 30 个 GTBSS 结构校验通过。三语文案扫描零错误。构建日志和同哈希的测试包分别位于 `build/ms-merge/recheck.log` 和 `build/ms-merge/verified/`。
+
+### 工作区 5.0.Alpha.7 初验
+
+Forge 1.20.1 / 47.4.16，JDK 21，GTCEu 1.4.4，GTLCore 1.2.3.3-fix5，GTLAdditions 3.6.9Custom-fix1。隔离输出 `build/ms-engineering/out/libs/gt_shanhai-5.0.Alpha.7.jar`，SHA-256 为 `224da94943deaf2ef476fe8139b5bd0d448ea0a567f68ea1e0c2f4f72e48adf8`。
+
+- `build`、`fullTest` 和针对上述发行包单独运行的 `verifyModJar` 通过。JVM 通过 4,290 项，跳过 6 项。名称包含 Millennium 或 Guixu 的 843 项全部通过。Python 51 项、KubeJS 12 项、Rust 8 + 11 项及 30 个 GTBSS 结构校验通过。文案扫描零错误。
+- 比对压缩前的结构 NBT 和 JSON，除五个名称和源文件校验值外保持一致。核对发行包内 13 份千载工程配方、模块制作、科研接收舱合成、JEI 布局、原图标实现和退役舱资源清理。
+- 隔离 Forge 客户端加载上述 JAR，类来源与哈希一致。首轮验收脚本因 Rhino 无法访问 Java 不可变列表而中断 JEI 检查，改用 ArrayList 后同包复验通过。记录在 `build/ms-engineering/qa/candidate3/capture.json` 和同目录的 `screenshots/`。简中 2560 × 1600，GUI Scale 2、4，共 35 张截图。28 次千载档案面板测量均未覆盖悬停槽。抽查主机、Shift、Ctrl、科研接收舱、微缩模型与归墟千载模块提示。JEI 列出全部 13 份千载工程配方，主机、模块和科研接收舱的配方页均能打开。五种旧舱的方块和物品都已退出注册，三组算力收发仓均可查到。客户端保存后正常退出。
 - [ ] 在旧存档副本实测五种舱的物品、能量、流体、封面、方向及二次重载。用实际成型的归墟枢核验证制造、断供与恢复。在专服复核原生光缆、同队云端、跨队拒绝、混合来源及断链恢复，核对 64 CWU 扣算。繁中、英文、窄窗、高对比和旁白仍需实机复核。未部署至正式实例。
 
 ## 从旧版本迁移
@@ -50,6 +58,252 @@ Forge 1.20.1 / 47.4.16，JDK 21，GTCEu 1.4.4，GTLCore 1.2.3.3-fix5，GTLAdditi
 - 运行依赖：[GTLAdditions 3.6.9Custom-fix1](https://github.com/Dragonators/GTLAdditions/releases/tag/v3.6.9Custom-fix1)、[GTLCore 1.2.3.3-fix5](https://github.com/Dragonators/GTLAdditions/blob/00ea0b0e41da7cc328df24692960ffd87844cc25/libs/gtlcore-1.2.3.3-fix5.jar)。按前者的模组清单配齐依赖，包括双端 SGJourney 0.6.55 和客户端 Embeddium ≥ 0.3.19、Oculus ≥ 1.7.0、Fusion ≥ 1.3.16。
 - 未带 fix1 的 3.6.9Custom 仅用于旧版输入谓词回归。不要将它与 fix1 一起安装。
 - 本次 R5 合并构建的 `releaseJar` 单独输出 KotlinForForge 4.12.0，客户端与服务端均需安装。单靠上游内含的 4.11 不满足本模组的 `[4.12,5)` 要求。SH-Better-UI 和 SH-Common-Lib 继续独立安装。其他构建请核对对应的[交付说明](development-delivery.md)和实际制品。
+
+## 千载星辰整体光效（2026-12-17）
+
+本轮从 `d3d064ff4b993bfd596fb827d6b074f6a9cd2387` 加上一轮工作区开始。对照采用已在隔离客户端加载的 `build/mslight/gt_shanhai-v2.jar`，SHA-256 为 `ee3a7606c9df124af17f21a5cfd6cc5082fd566173ece0872813ab70437424f9`。入口为 `StarLifterRenderer` → `MillenniumRenderer.draw`，五阶、东向、待机，简中 1600×1000、GUI Scale 2、视野 70°，Forge 47.4.16、Oculus 1.8.0、Complementary Unbound r5.4。世界基线见 `build/mslight/candidate3/screenshots/deck.png`。固定时刻模型基线在 `build/mslight/modelbench/preview-v2`，其中 `star2-day` 的亮区泛白，`full-moon` 的红灯与环带周围金属偏暗，`mirror-day` 的灯槽和外缘光照变化集中在窄线内。
+
+### 光源、材质和泛光
+
+- [星体与外甲](../src/main/resources/assets/gt_shanhai/shaders/core/millennium_stars.fsh)保留原有阶段色、星面流场和传输时钟。用热度和细纹区分亮丝与对流暗带，日冕的细流由原有噪声场驱动。内镜在恒星反射像的外缘散射星光，外甲灯窗在槽边留下红色反光，开合的百叶和扣件反射线圈的琥珀色。
+- [环带](../src/main/resources/assets/gt_shanhai/shaders/core/millennium_ring.fsh)从金属向星心计算直射光时只检查迎向金属的半壳。星心之后的半壳仍参与天光与外部环境反射。赤道梁架按导管截面、观察角和粗糙度计算蓝青色高光，湿润涂层也收到这部分光。纬环保留实体金属截面。模型材质由世界、微缩和终端预览共用，终端界面、玻璃和交互未改动。
+- [共享光色](../src/main/resources/assets/gt_shanhai/shaders/include/millennium_light.glsl)和[地形投光](../src/main/resources/assets/gt_shanhai/shaders/include/millennium_irradiance.glsl)共用导管下穿曲线与中继塔色谱。五阶起，四个对角方向、上下两排的线圈以固定轴心近似光源，忽略线圈的 0.3 格浮动。半径 15 格的受光区互不相交，每个像素只需检查所在象限和高度对应的一个轴心。投光强度在亮部压缩前由夜间 1.24 过渡到白天 0.32。保持已有的四座上限、雾和近墙遮挡，不写入游戏光照数据。
+- [合成器](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumBloom.java)和[片元着色器](../src/main/resources/assets/gt_shanhai/shaders/core/millennium_bloom.fsh)对世界画面使用半分辨率 13 点近光与长宽各 1/8 的 25 点宽光晕。宽层用独立 RGBA16F 纹理，1080p 约增加 253 KiB。缩小与放大时分别按深度筛除远光，空白区域跳过逐点读取。亮部同时按色相和各通道压缩，减轻大面积发白。宽层不可用时回到原 17 点路径。终端继续走原单层泛光。只有受光面入镜时省略两层扩散，高对比度继续关闭泛光和地形受光。
+
+### 候选包与验证
+
+Forge 1.20.1 主包 `build/mslight/forge/libs/gt_shanhai-5.0.Alpha.6.jar`，SHA-256 为 `6cf3878234034e697f0c599708ce716ea059f9062eed68e99f40b22eeca6e8ea`，同内容副本为 `build/mslight/gt_shanhai-v4.jar`。与前一轮包相比，仅 `MillenniumBloom.class`、五个着色器源码和 `millennium_bloom.json` 的归档条目内容变化。包中包含工作区原有改动。没有修改网络或存档格式，没有替换用户实例。
+
+- `releaseJar`、`verifyEasterEggPackaging`、独立 `verifyModJar` 和 `FULL_NATIVE fullTest` 通过。4,221 项 JVM 测试无失败或跳过，另有 19 项 Rust、30 个结构、JNI 探针、39 项 Python 和 12 项 Node 测试通过。文案检查零错误。
+- [离屏合成探针](../src/test/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumIrradianceOffscreen.java)验证中继塔迎光、相反相位和减少动态效果，另查亮条旁 24～35 像素的扩散、1 像素细柱和 12 像素墙的前景保护、目标透明度以及清空后残留。855×535 下的宽层为 107×67，224 个前景采样点颜色不变。另在同一奇数尺寸关闭宽层，星核、全景及导管三组遮挡检查通过。
+- 两个 JAR 在 1280×800、五阶第 160 刻、相同镜头下各渲染 17 组离屏画面并通过遮挡检查。直视星核的 `star2-day` 中，全图 RGB 三通道均达到 245 的像素占比由 14.293% 降至 0.214%。这项统计仅描述亮部接近白色的范围。模型截图使用测试天空，湿润场景使用模拟方块，见 `build/mslight/modelbench/preview-v2` 和 `preview-final4`。
+- 稳定阶段的壳体、日冕和环带跳过第二次星色计算。对照优化前的同光效包 `gt_shanhai-v3.jar`，以上 17 组图像逐像素相同。另将一至六阶、六阶四种调谐参数和五段升级的中点及终点输入同一测试网格，分别拍摄星核、全景、湿润导管和外甲，640×400 的 76 组结果均逐像素相同。此项验证的是着色器输入，未运行生存升级流程。
+
+### 隔离客户端实拍
+
+`build/mslight/candidate4` 和 `candidate6` 各取得 19 张原图。两轮的初始区块、存档模板、配套模组和 14 个对照机位相同。核对了主包哈希、渲染器等六个类的实际来源、截图哈希和偏好切换事件。两次均正常保存并退出。可在 `build/mslight/ensemble4.html` 拖动分界线，查看 14 组实拍、10 组固定时刻离屏图，以及从本次任务最初版本 `base1` 到成品的 4 组平台对照。实拍的动画相位可能不同。
+
+- 直视星核的 `star` 实拍中，RGB 三通道均不低于 245 的像素占比从上一轮的 22.34% 降至 0.23%。星面暗带和橙色光弧仍可分辨。
+- 沿用下节的平台、近墙和远侧墙面取样框。夜间蓝通道均值按最初版本、上一轮、本轮排列，平台为 85.34 → 139.04 → 148.15，近墙为 59.82 → 104.84 → 113.25，远侧墙面为 54.18 → 61.75 → 63.46。正午同一平台为 210.84 → 230.74 → 231.03。数值来自截图的 8 位色彩通道。
+- 关闭光影后，平台蓝通道为 166.41，重开后为 148.00。高对比度下回到 85.35，减少动态效果时相隔 30 刻的两次读数均为 153.91。偏好切换使用渲染线程的临时预览。原始取样见 `build/mslight/ensemble4-results.log`。
+
+### 光效增强前后的 GPU 耗时
+
+RTX 4060 Laptop，隔离客户端退出后离屏计时。沿用下节的网格、帧数和测试输入。模型按上一轮、成品、成品、上一轮的顺序测试，每批三轮。每轮预热 90 帧，采样 101 帧。每个场景取六轮 P50 和 P95 的中位数。
+
+1280×800 的 15 组模型场景中，P50 均有增加，平均值从 0.4709 升至 0.4891 ms（+3.86%），P95 均值从 1.2787 升至 1.3016 ms。湿润外甲近景 P50 从 0.6973 升至 0.7209 ms，湿润纬环近景从 0.5699 升至 0.5996 ms。后台 GPU 负载会影响结果，不能由此推断整包帧率。
+
+另用同光效的 `gt_shanhai-v3.jar` 和成品做单独对照，复用上述模型测试方法，四批首轮画面逐像素一致。跳过重复星色计算后，15 组中 14 组 P50 下降，均值从 0.5098 降至 0.4949 ms（−2.91%），P95 均值从 1.3749 降至 1.3408 ms。湿润星核近景 P50 增加 0.0020 ms。该轮数据见 `build/mslight/ensemble4-optimization.log`。
+
+1920×1080 的合成测试包括全部扩散层。每组交替提交两个版本，分别预热 240 帧、采样 400 帧，取三轮中位数。两版在仅有受光面入镜时均跳过空泛光。模型与合成使用不同输入和分辨率，分开统计。明细见 `build/mslight/ensemble4-gpu.log`。
+
+| 合成场景 | 上一轮 P50 / P95（ms） | 本轮 P50 / P95（ms） |
+| --- | ---: | ---: |
+| 近墙 | 0.2734 / 0.9011 | 0.2785 / 0.8868 |
+| 导管与受光面 | 0.3553 / 0.9697 | 0.3635 / 0.9697 |
+| 天空 | 0.1812 / 0.7772 | 0.1638 / 0.7598 |
+| 不透明结构与亮条 | 0.2130 / 0.8253 | 0.2140 / 0.8253 |
+| 仅有受光面 | 0.1546 / 0.7496 | 0.1628 / 0.7598 |
+
+- [ ] 验证其他光影包、多人多座同屏、无天光维度、资源重载和长时间整包帧率。
+- [ ] 实机复验终端和微缩模型、连续升阶，以及雨天中继塔附近的投光与遮挡。
+
+## 千载星辰世界受光与渲染开销（2026-12-17）
+
+改动前取 `d3d064ff4b993bfd596fb827d6b074f6a9cd2387` 加本地工作区的 Forge 5.0.Alpha.6，主包 SHA-256 为 `2f3bcf4b5594939a6701d37f1d226fbef983dd15f8bee381f2073088f84738f7`。入口为 `StarLifterRenderer` → `MillenniumRenderer.draw`，东向五阶控制器处于成型、待机状态。在隔离副本中搭建了石板、近墙和立柱作为受光面，使用 Forge 47.4.16、Oculus 1.8.0、Complementary Unbound r5.4、简中、1600×1000、GUI Scale 2、视野 70°。启动和拍摄记录在 `build/mslight/base1/{receipt,capture}.json`，原图在该目录的 `screenshots`。夜间 `deck.png` 的蓝色下穿导管发亮，邻近地板和墙面缺少对应的光带。另取 `outward`、`ramp`、`below`、`far`、`day`、关闭光影的 `plain` 与 `away`、重新开启后的 `return` 作对照。
+
+### 投光和遮挡
+
+- [世界渲染入口](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumRenderer.java)沿用普通世界绘制和光影完成后的延迟绘制。[光源数据](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumIrradiance.java)以相机为原点，每帧在受光范围与视锥相交的设备中保留最近四座，模型本身仍分别绘制。光源取自已同步的投影，停止显示后不再提交，不写世界亮度、存档、协议或刷怪规则。
+- [周围表面着色](../src/main/resources/assets/gt_shanhai/shaders/include/millennium_irradiance.glsl)从已有深度恢复位置和朝向，跨轮廓时选择深度连续的一侧。星光沿用六阶星色和第六阶调谐色，按外壳开口、距离、日照及雾衰减，离星心 208 格归零。五阶起蓝青导管沿半径 145.48 格的实际路径投光，正面最低处下沉 11 格，受光距离上限 26 格。减少动态效果时导管光强取固定值。高对比度旁路泛光和地形投光。
+- 复用倒影的 64³ 方块数据，在采样区域内部沿受光方向最多取八个点，抑制近墙漏光。只覆盖当前视图有深度的表面，部分实体也可能受光。体素是方块近似，透明材质、非整块、远墙及体积边界没有完整阴影。天空、终端、微缩模型本身、深度不可用和不兼容帧缓冲不产生这一路投光。
+- [世界合成](../src/main/resources/assets/gt_shanhai/shaders/core/millennium_bloom.fsh)维持半分辨率 17 点亮部采样，世界泛光系数从 0.36 调到 0.43。天空直接用线性过滤，偶数分辨率的全黑邻域跳过逐点遮挡，只有受光面入镜时省略模糊。金属背面不再查询星核遮光，已完全遮挡或权重为零的星面倒影不再求值。
+
+### 本地构建与复验
+
+Forge 5.0.Alpha.6 的 `releaseJar`、`verifyEasterEggPackaging`、独立 `verifyModJar` 与 `FULL_NATIVE fullTest` 通过。4,221 项 JVM 测试无失败、无跳过，另有 8 项摘星者 Rust、11 项 GTBSS Rust、30 个结构、JNI 探针、39 项 Python 和 12 项 Node 测试通过。文案检查零错误。主包位于 `build/mslight/forge/libs/gt_shanhai-5.0.Alpha.6.jar`，SHA-256 为 `ee3a7606c9df124af17f21a5cfd6cc5082fd566173ece0872813ab70437424f9`。本地包包含构建时工作区的其他改动，网络协议仍为 45，未部署至用户实例。
+
+### 隔离客户端对照
+
+`build/mslight/base1` 与 `build/mslight/candidate3` 使用相同初始区块、配套模组和九组可比机位。已核对两轮的存档模板、分辨率、语言、加载类来源、主包及截图哈希。候选包加载了新的 `MillenniumIrradiance`，预置的五阶结构经控制器判定成型。两轮均正常保存退出。对照页为 `build/mslight/compare.html`，可拖动分界线查看九组原图。动画相位存在差异。
+
+- 夜间 `deck` 的导管下方石板（左上角 245,644，宽 405、高 135）的平均 RGB 从 (49.3, 59.6, 85.3) 增至 (58.7, 90.9, 138.9)。近墙（900,480，55×36）的蓝通道从 59.8 增至 104.6，沿墙远离导管（1210,696，60×43）从 54.2 增至 61.7。地砖接缝仍可见。日间同一石板蓝通道从 210.8 增至 230.9。远景 `far` 底部区域（125,720，1350×235）前后平均 RGB 均为 (46.0, 55.6, 79.5)。
+- 关闭光影和重新开启后，同一石板蓝通道分别从 104.0 增至 155.9、从 85.3 增至 137.2。通过当前渲染线程的临时偏好预览切换高对比度，平均 RGB 回到 (49.3, 59.6, 85.3)。减少动态效果时，两次相隔 30 刻的读数均为 (63.8, 100.7, 142.8)。清除临时设置后恢复动态投光。未修改用户的偏好文件。
+- 较早的 `candidate2` 在第十张截图后因测试脚本重复声明变量而中断偏好检查。修正脚本后使用相同主包重跑，`candidate3` 取得全部 14 张截图，进程退出码为 0。对照取样见 `build/mslight/percept3.log`，其余偏好原图和日志在 `candidate3` 下。本次未走生存搭建和升级流程。
+
+### GPU 对照
+
+RTX 4060 Laptop，以下是离屏 GPU 时间，不含游戏世界和第三方光影的开销。模型和合成的分辨率与输入不同，耗时不能直接相加。测试时有其他 GPU 负载，P95 存在波动。
+
+1. 模型用同一五阶网格、第 160 刻、视野 70°、1280×800、RGBA16F，分别读取基线和最终 JAR。全景、外甲、星核、纬环、赤道带各测试日间、月夜和湿润场景。每版两批，每批三轮，每轮预热 90 帧后采 101 帧，分别取六轮 P50、P95 的中位数。各批首轮保存的 15 组图像与基线逐像素相同，前景遮挡检查通过。15 组 P50 均下降，各场景 P50 的算术平均值从 0.4785 降至 0.4703 ms，约降 1.7%。P95 均值从 1.2986 升至 1.3090 ms，未确认慢帧改善。
+2. [离屏合成测试](../src/test/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumIrradianceOffscreen.java)在 1920×1080 以相同深度和颜色输入交替提交两个程序。每组预热 240 帧再采 400 帧，取三次结果中位数。第 1 至 4 行对比原包和候选包，最后一行仅比较候选包在相同受光输出下执行和跳过空泛光的差别，原包不会在模型离开视野后投光。
+
+| 合成场景 | 对照 P50 / P95（ms） | 候选 P50 / P95（ms） |
+| --- | --- | --- |
+| 满屏近墙，四阶星光与近墙遮挡 | 0.2243 / 0.8294 | 0.2734 / 0.8837 |
+| 满屏受光面，五阶星光和侧导管 | 0.2253 / 0.8294 | 0.3543 / 1.0435 |
+| 天空 | 0.2243 / 0.8243 | 0.1812 / 0.7793 |
+| 不透明结构与亮条 | 0.2253 / 0.8315 | 0.2130 / 0.8335 |
+| 只有受光面入镜，执行空泛光与直接投光 | 0.2744 / 0.8827 | 0.1546 / 0.7485 |
+
+两版对照明细在 `build/mslight/gpu-summary.txt`，模型和合成日志分别在同目录的 `modelbench` 和 `gputest`。1920×1080 与 855×535 均通过昼夜、阶别和调谐色、导管下穿、前后面、遮挡、距离、天空、雾、半雾模型覆盖、终端、无深度和光源清空断言。离屏 LWJGL 3.3.1 在 JDK 21 下提示不支持该 JNI 版本，进程正常退出，未检测到 GL 错误。
+
+- [ ] 复验其他光影包、无天光维度、多人多座同屏、F3+T 资源重载和长时间整包帧率。
+
+## 千载星辰 R7.9–R7.10 壳间倒影、积水与星核隔离（2026-12-16）
+
+基线为 `6e10a39cd3aec46c49675de344e9c07154c05234` 加工作区的 R7.8。入口为 `StarLifterRenderer` → `MillenniumRenderer.draw`。改动前在 `build/rain-1216/baseline.txt` 记录雨天、星核、环带和日光截图的摘要。以下本地文件均相对 `build/rain-1216/`。
+
+### 四层壳之间的反射
+
+R7.8 把覆盖、边框、灯窗和亮度压在一张 512×512 图里。近看时，两道红窗和百叶之间的细节丢失。R7.10 的 [MillenniumFacetMap](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumFacetMap.java) 从实际网格提取板面法线、板心距离、切向、尺度和五至六条边界方程。128×128 的索引区只负责给出三个候选面。[MillenniumLight](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumLight.java) 按需上传这张浮点纹理，和原有遮罩一起在资源重载时释放。
+
+[球壳着色器](../src/main/resources/assets/gt_shanhai/shaders/core/millennium_stars.fsh) 把反射线变换到目标壳的旋转坐标中，按正反面厚度求交。板缝可以露出下一层。近景内镜重建外甲的双红窗、嵌边、锁扣、格栅和百叶，直接显示与倒影共用开合时序。外甲映出内镜的双圈框线、径向刻线和节点，二次反射按命中板的平面法线计算返回星核的方向。远景、粗糙材质和接近轮廓处渐变至过滤遮罩。该模型未追踪任意世界方块、玩家或无限次镜面反弹。
+
+### 积水、蒸发与稳定器
+
+- [MillenniumRain](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumRain.java) 在客户端按世界刻记录六个区域各八个方位的雨量。满强度持续降雨约 6 秒积满，完全停雨后约 12 秒排干。仅查询已加载区块，考虑降水类型和高度图。每个区域向着色器提供近侧代表值，局部屋檐和跨群系边界仍有近似。
+- 球壳和环带共用[积水着色](../src/main/resources/assets/gt_shanhai/shaders/include/millennium_light.glsl)。水膜随材质移动，斜面排水，雨滴激起涟漪。接近星核时积水减少。雨水穿过上层开口落在半径 24 格的隔离场上，形成闪光和上升的蒸汽。[MillenniumRainMixin](../src/main/java/com/dishanhai/gt_shanhai/mixin/MillenniumRainMixin.java) 在 Forge 1.20.1 原版雨幕绘制时按[投影高度](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumRainOcclusion.java)截断相机附近的雨柱，雪保持原样。自定义天气渲染器可能绕开该入口。
+- [六座稳定器](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumStabilizers.java) 随光笼转动，每座对应一个[隔离节点](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumShelter.java)。单座从初稿的 888 个三角形细化到 3,804 个，加入凹入式光圈、三爪触点、分段护圈、铜线圈及散热片。中心和爪尖的光路与对应节点共用相位和受雨反馈。球端下沉 0.09 格，使整根光管穿过旋转时的球面弦差。
+- 隔离作用于客户端雨幕和光效。保留半径 12 格的星核碰撞，没有增加实体阻挡、伤害或免伤规则，不放置或消耗世界里的水。稳定器属于巨构的渲染组件。存档格式和网络协议不变。
+
+### 构建与复验
+
+Forge 1.20.1 / 47.4.16、GTSH 5.0.Alpha.5、JDK 21、`FULL_NATIVE`。通过 `releaseJar`、`verifyModJar`、`fullTest`、`starHarvesterLoadingGpuProbe`。JVM 通过 3,929 项，跳过 6 项。千载星辰 246 项全部通过，覆盖四层共用坐标、光路两端交点、雨幕、余水和隔离场。102 组 1280×800、34 组 855×535 离屏遮挡检查通过，前景像素保持不变。
+
+| 用途 | 本地文件 | SHA-256 |
+| --- | --- | --- |
+| 雨水与隔离改动前 | `baseline.jar` | `d5f5d72b833232e87917faa4588ef2f2af7be6d2cee1f91fbb96d420eab07e4d` |
+| 细化壳间反射前 | `r79.jar` | `cd818369f00b528bf5e73ccdadd3fb0f85ea5ad8747ce4085cb09f27c9132ffb` |
+| R7.10 | `forge/libs/gt_shanhai-5.0.Alpha.5.jar` | `cfb793588909312c5e1ecadc01ea6182827b13644dae8f21ca95b1b4ca62dcdf` |
+
+复拍时发现短暂的客户端计时回拨会清空余水。新增回归测试复现了这个问题。现在同一世界内回拨不超过 20 刻会等待时钟追平，期间不重复积水或排水。清空站点、切换世界及更大的时间跳变仍会重置状态。
+
+### 隔离客户端与绘制耗时
+
+使用同一平坦世界模板、相同的其余 97 份模组文件、简中、GUI 缩放 2、1600×1000、视野 70°、视距 16 区块。通过 `MillenniumWorld.apply` 向客户端与集成服务端注入启动态。最终运行正常退出，校验了加载类来源、JAR 摘要和 45 张截图的机位、相位与雨量。此前相位错误的一批基线已排除。另有两次在拍摄前退出，分别记录到 Re-Avaritia 的玩家能力并发异常和加载时停止后的纹理关闭异常，均未计入验收。
+
+- `reflections.html` 用 `forgeqa/silver` 与 `forgeqa/final` 对照 7 个机位。第 1300 刻的 120 格内镜上能分辨 84 格外甲的灯窗、格栅与下层板缝。反向能看到内镜双圈边框。帧内插值会带来小幅位移。
+- `compare.html` 对照 `forgeqa/reference` 与 `forgeqa/final` 的 31 个场景。放晴指令后约 108 刻外甲、主环、纬环仍有积水，约 348 刻恢复。星面中央 640×640 区域内，雨天蓝红通道差横向二阶差分绝对值大于 24 的像素从 3.32% 降至 0.095%，外部天空抽样仍约 15.7%。这项指标用于辅助辨认雨丝，不能逐列证明遮挡。
+- `stabilizers.html` 对照初稿与成品的 6 组离屏图，并链接实际客户端的正面、侧面、尾部和隔离场原图。
+
+RTX 4060 Laptop 上的 `WorldSubmission` 包含场景内其他物体。每次截图前 100 至 750 毫秒按机位等量配对。31 组各版 334 帧，GPU 中位数由 0.855 升至 1.031 毫秒，P95 由 2.247 升至 3.652 毫秒。7 组壳间近景各版 66 帧，GPU 中位数由 0.878 升至 1.587 毫秒，P95 由 1.066 升至 3.350 毫秒。后台运行时采样帧数有差异，不能据此推算整机帧率。
+
+另用基线和最终 JAR 在 1280×800 离屏交替绘制三轮，每轮每个机位预热 60 帧、采样 101 帧，含泛光，不含原版雨幕和其他世界绘制。三轮 GPU 中位数的中位数，晴天格栅特写由 0.309 升至 0.421 毫秒，雨中隔离场俯视由 0.462 升至 0.837 毫秒，晴天全景由 0.268 升至 0.299 毫秒。详见 `gpu/performance-final.csv`。
+
+### 待验收
+
+- [ ] 用生存模式实际成型、运行和停机，检查多座同时运行、多人换维和资源重载后的雨水缓存与显存释放。
+- [ ] 在其他显卡、第三方光影、自定义天气渲染器和跨群系屋顶下确认倒影稳定性、雨幕截断与湿润过渡。
+
+## 千载星辰 R7.8 日月、壳层反射与泛光（2026-12-16）
+
+本次从 `6e10a39cd3aec46c49675de344e9c07154c05234` 加工作区已有的 R7.7 等改动开始。两张 2560×1600 参考图的 GUI 缩放未知。原来的内镜能映出紫色星核，背板两道红灯之间的金属则缺少周围壳层的倒影。验收时在层间看背板与侧边，再到外壳上方观察同一块板随日月、天气和视角发生的变化。世界入口为 [StarLifterRenderer.drawInstallations](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/StarLifterRenderer.java) 调用 [MillenniumRenderer.draw](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumRenderer.java)。
+
+### 光源与材质
+
+- [MillenniumLight](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumLight.java) 按 1.20.1 的天空旋转计算太阳和反方向的月亮，读取游戏当前的太阳贴图、月相图集、月亮亮度与雨雷强度。普通有天光的维度才启用日月直射。日月方向随相机变换，独立于转子。终端、微缩展台与加载场景保留各自的照明。
+- [MillenniumPanelMap](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumPanelMap.java) 将现有面板多边形、倒角和灯窗投影到共用的 512×512 纹理，首次使用时生成，重载时释放。[球壳](../src/main/resources/assets/gt_shanhai/shaders/core/millennium_stars.fsh) 按每层的实时姿态查询缝隙和阴影。背板可通过相邻壳层的银色内衬再次映出星核。侧壁、节点、光笼、采集翼、护罩、[主环、纬环与附属构件](../src/main/resources/assets/gt_shanhai/shaders/core/millennium_ring.fsh) 按材质响应光源与视角。
+- [共用着色代码](../src/main/resources/assets/gt_shanhai/shaders/include/millennium_light.glsl) 对导光介质采用折射率 1.49 的临界角全反射近似。金属按粗糙度和掠射角调整反射。壳层和环带用球面与圆柱相交近似，未追踪地形、玩家或其他机器的倒影，也未改变世界方块光照、机器逻辑或协议。加载页直接编译 GLSL，由 `MillenniumLoadingPass` 展开同一段引用。
+- [泛光](../src/main/resources/assets/gt_shanhai/shaders/core/millennium_bloom.fsh) 同时考虑亮度和峰值通道，扩展红灯、蓝色导光槽与星核的光晕。沿用半分辨率 17 点采样、逐点深度检查和高对比度模式下的旁路。
+
+### 构建与实机对照
+
+Forge 1.20.1 / 47.4.16，GTSH 5.0.Alpha.5，JDK 21，`FULL_NATIVE`。`releaseJar`、`verifyModJar`、`fullTest`、`starHarvesterLoadingGpuProbe` 和文案检查通过。JVM 通过 3,908 项、跳过 6 项，千载星辰 225 项全部通过。新增测试覆盖日月轴向、八种月相、天气、无天光、固定灯光、板缝和灯窗。KotlinForForge 4.12.0 独立提供。
+
+| 本地制品 | SHA-256 |
+| --- | --- |
+| `build/light-1216/baseline.jar` | `b398128cfe06e6e869886914bb42e42cd647f76aaa8c0c0704dd2210ad3b2429` |
+| `build/light-1216/forge/libs/gt_shanhai-5.0.Alpha.5.jar` | `d5f5d72b833232e87917faa4588ef2f2af7be6d2cee1f91fbb96d420eab07e4d` |
+
+本地对照页为 `build/light-1216/compare.html`，读取 `forgeqa/candidate-reference` 与 `forgeqa/candidate-proof` 下的截图。两个隔离平坦世界使用相同模板、依赖、简中、GUI Scale 2、1600×1000、视野 70°、视距 16 区块。通过 `MillenniumWorld.apply` 向客户端和集成服务端注入启动态。已核对运行包哈希、渲染类来源、相机坐标与朝向、世界时间、截图尺寸和哈希。两轮正常退出。两版退出时均有 ModernFix 的 BufferBuilder 警告，日志未指明来源。
+
+29 组同机位对照涵盖清晨、正午、满月、新月与近景细节。旋转相位约为第 160 刻，帧内插值有差异。新版另拍 9 张，含约第 187 刻开启的散热窗。外甲同一反射点的中央 120×120 像素按 RGB 权重 0.2126、0.7152、0.0722 计算平均亮度，正午为 231.47，满月 95.09，半月 54.85，新月 27.72，正午降雨 34.05。移动相机后月面离开原位置。雨中太阳高光消退，红灯仍然可见。
+
+### 绘制成本与待验收项
+
+RTX 4060 Laptop，实机在每次截图前 100 至 750 毫秒内按机位等量配对，29 组合计每版 642 帧。`WorldSubmission` 的 GPU 中位数由 0.697 升至 0.790 毫秒，P95 由 0.833 升至 0.956 毫秒。该阶段包含其他世界绘制，不能直接换算为整机帧率变化。
+
+另以两份 JAR 的网格与着色器在 1280×800、视野 70°、第 160 刻交替运行三轮，每个机位每轮预热 60 帧、采样 101 帧。包含泛光，未绘制世界、界面、微缩展台和镜头干涉。下表取三轮 GPU 耗时分位数的中位数，单位为毫秒。完整数据在 `build/light-1216/gpu/performance.csv`。21 种机位与光照组合在 1280×800 和 855×535 的前景遮挡检查均通过。
+
+| 机位 | 基线中位数 / P95 | 新版中位数 / P95 |
+| --- | --- | --- |
+| 正午全景 | 0.228 / 0.834 | 0.262 / 0.879 |
+| 正午背板 | 0.304 / 0.937 | 0.445 / 1.387 |
+| 正午外甲 | 0.329 / 1.089 | 0.446 / 1.137 |
+| 满月正对倒影 | 0.284 / 0.969 | 0.373 / 1.219 |
+| 正午纬环 | 0.315 / 0.994 | 0.388 / 1.138 |
+
+- [ ] 在正常成型运行的设备与独立服务端多人场景复验，检查转动时的层间反射和阴影。
+- [ ] 在第三方光影、无天光维度及资源包热重载后复验日月贴图、深度遮挡和显存释放。未部署至用户实例。
+
+## 千载星辰 R7.7 细金属小环（2026-12-16）
+
+以 `a573143a` 加下文 R7.6 实体版为基线，参考两张新增图片中赤道主环上下的水平细环。观察入口为世界主结构、环上展台和独立微缩方块。主环、散热翼、倾斜护罩与球壳均沿用 R7.6。开发中试过双层斜撑和大晶座，最终采用连续的削角金属环身。
+
+- [共享截面尺寸](../src/main/java/com/dishanhai/gt_shanhai/common/machine/millennium/MillenniumLatitude.java) 的中心半径由 116 改为 120 格，约为赤道环外半径 146.5 格的 82%。两道小环从星心上下 53 格移至上下 42 格。宽度从 3.25 收窄至 2.5 格，厚度从 1.75 减至 1.25 格。最内弦与倾斜护罩包络之间仍有约 0.687 格净空。
+- [小环网格](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumLatitudeMesh.java) 沿每圈 192 段弦扫出八边截面，顶底面各有 2.14 格平面。两侧各削去 0.18 格宽、0.16 格高的角。沿用固定批次，两个环合计 6,144 个三角形。[不透明材质](../src/main/resources/assets/gt_shanhai/shaders/core/millennium_ring.fsh) 采用深紫合金、窄银边、浅金接缝与刻槽。每圈 24 处接缝，上下环错开半个节距。没有流动光带和自发光。
+- [双端碰撞](../src/main/java/com/dishanhai/gt_shanhai/common/machine/millennium/MillenniumCollision.java) 跟随新的弦段及高度，保留完整矩形包络，倒角处也可承重。微缩投影可穿过，独立底座仍有碰撞。存档、蓝图及协议 43 不变，联机应同步更新两端。
+
+### 实体版对照
+
+离屏比较沿用 R7.6 的 RTX 4060 Laptop、1280×800 和第 160 刻。全景统一在星心相对坐标 (233, 36, 31)，环面和侧壁机位随小环位置平移。各版使用对应的编译类与包内着色器，不含泛光。交替三轮，每轮预热 60 帧、采样 101 帧。下表分别取三轮中位数与 P95 的中位数，单位为 GPU 毫秒。
+
+| 机位 | R7.6 中位数 / P95 | 参考图版中位数 / P95 |
+| --- | --- | --- |
+| 全景 | 0.128 / 0.134 | 0.129 / 0.135 |
+| 环面 | 0.130 / 0.135 | 0.129 / 0.141 |
+| 侧壁 | 0.130 / 0.137 | 0.139 / 0.147 |
+
+### 构建与隔离实机
+
+Forge 1.20.1 / 47.4.16、JDK 21、GTSH 5.0.Alpha.3，保留工作区已有改动。`FULL_NATIVE` 的 `releaseJar`、独立 `verifyModJar`、`fullTest` 均通过。JVM 通过 3,860 项、跳过 6 项，含千载星辰相关 177 项全部通过。发布包在 `build/ring-1215/reference/forge/libs/gt_shanhai-5.0.Alpha.3.jar`，SHA-256 为 `5dd7217bcf320b95abcdf78858231822ee2d3926f6b926c6821138392a901eb1`。KotlinForForge 4.12.0 独立提供。
+
+沿用 R7.6 的隔离平坦世界设置，简中、GUI Scale 2、1600×1000、FOV 70、视距 16。通过 `MillenniumWorld.apply` 向客户端和集成服务端注入启动态，核对加载日志中小环网格、共享几何与碰撞的来源及实际加载包的哈希。以星心 Y 为 180.5 测试生存模式下落，上环停在 223.125，下环停在 139.125。穿过微缩投影后停在底座 180.1875。每处各取 10 个服务端落地样本，均保持站稳。
+
+本地对照页 `build/ring-1215/ring-final.html` 使用 `forgeqa/candidate` 和 `forgeqa/candidate5` 的截图。22 组相机坐标、角度和模组依赖相同，旋转部件相位有差异。首轮漏拍对侧，第二轮把定点停留从 44 刻延长到 66 刻，取得全部 22 组对照、5 个新环机位和 3 个落点。已核对 30 张截图的相机、尺寸、文件哈希及对照页切换。原版近景仍对准原来的环位，细节请看新环补拍图。
+
+实机 `WorldSubmission` 统计截图前 100 至 750 毫秒内的有效帧，各机位等量配对，22 组每版各 485 帧。R7.6 与本次复测的 GPU 中位数分别为 0.579、0.647 毫秒，P95 分别为 0.679、1.489 毫秒。仅看三次运行共有的 21 组机位，每版 457 帧，同一新版首轮和复测的 P95 分别为 0.786 和 1.491 毫秒。该阶段包含其他世界绘制，实机波动较大，仍需在固定负载下复核，不能据此推断小环独立耗时或帧率改善。
+
+待验收项包括正常搭建成型后的启停、独立服务端多人联机与第三方光影。未替换用户实例。
+
+## 千载星辰 R7.6 实体纬环与散热翼（2026-12-15）
+
+基线为 `a573143a` 加工作区已有改动。入口为世界主结构、环上展台和独立微缩方块。原始截图为 2560×1600，按快捷栏宽度推测 GUI Scale 4，微缩图为局部裁切。录像约第 6 秒可见大面积亮黄端面，第 10 秒可见相交的方轴端，第 62 秒可见近处淡出的水平光带。原录像加载的 JAR 未知。
+
+- [两道纬环](../src/main/java/com/dishanhai/gt_shanhai/common/machine/millennium/MillenniumLatitude.java) 固定在星心上下 53 格，半径 116 格，宽 3.25 格，厚 1.75 格。每圈 192 段，共用弦端点。[固定批次](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumMesh.java) 绘制顶底面和内外壁，段间没有重叠端盖。[材质](../src/main/resources/assets/gt_shanhai/shaders/core/millennium_ring.fsh) 用金属包边、紫色陶瓷嵌板和铜色紧固件，随光照与球壳阴影明暗变化。移除原水平光带与流动光标，保留倾斜的护罩导轨。
+- [主结构碰撞](../src/main/java/com/dishanhai/gt_shanhai/common/machine/millennium/MillenniumCollision.java) 在客户端与服务端使用同一组顶点。按高度、径距和方位角筛选候选段，启机脱困时只沿外露面推出。微缩投影只复用外观，独立方块仍只有底座承重。蓝图、存档和网络协议 43 不变，联机须同步更新两端以匹配碰撞。
+- [铰轴](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumRelays.java) 改用分级轴肩和嵌入式端盖，避开锁扣。[散热翼](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/preview/MillenniumRadiators.java) 用两枚窄热窗、铜质斜边和暗色端板收口，整理双面鳍片方向与管线。
+
+### 验证环境与结果
+
+Forge 1.20.1 / 47.4.16、JDK 21、GTSH 5.0.Alpha.3。使用 `FULL_NATIVE` 执行 `fullTest` 和 `releaseJar`，再对成品执行 `verifyModJar`，均通过。JVM 通过 3,860 项，跳过 6 项，千载星辰 177 项全过。构建目录为 `build/ring-1215/forge`，独立依赖 KotlinForForge 4.12.0。
+
+隔离实机使用简中、GUI Scale 2、1600×1000、FOV 70、视距 16、精美画质，关闭垂直同步，帧率上限 72。两次独立启动均采用空白平坦世界，排除旧测试夹具中不兼容的 GTL-Enhancedcore 与 GTMAdvancedHatch。通过 `MillenniumWorld.apply` 向客户端与集成服务端注入启动状态，再由生存角色实际下落。两版其余模组及脚本哈希、22 组相机位置与截图尺寸均核对一致，旋转部件的相位有差异。已从类加载日志核对渲染与碰撞来源。
+
+| 版本 | 实机 JAR 的 SHA-256 | 上环 / 下环 | 独立微缩投影 |
+| --- | --- | --- | --- |
+| 本地旧包 | `8867d8245ec8e2f3aaaa23ea5e04f2587729cd305ee91da7b694d503fb618dce` | 两次下落均于第 10 刻采到穿过环顶的坐标 | 落在原底座 |
+| 本次构建 | `dea4fffd67af5b7763e07d8c6df928253acf754020d6878451b80c5178fa49e5` | 星心 Y 为 180.5，分别站稳在 234.375 和 128.375 | 穿过投影，落在 Y 为 180.1875 的底座 |
+
+新版三处落点各取 10 次服务端样本，均保持着地且水平坐标不变。原始截图与哈希在本地 `build/ring-1215/forgeqa/{before6,candidate}`，可打开同一构建目录下的 `build/ring-1215/ring-comparison.html` 查看双环、底面、内外壁、铰轴、鳍片及微缩投影。清理构建目录会移除这些本地证据。
+
+### 绘制成本与待验收项
+
+两道纬环合计 3,072 个三角形，复用固定批次。原透明层减少 768 个三角形。近景装饰从 53,060 增至 58,884 个三角形，远景从 27,700 增至 31,284 个。下表为 RTX 4060 Laptop 的离屏 GPU 毫秒数。使用编译后的网格类和各自包内的材质与着色器，1280×800、固定第 160 刻，不含泛光和游戏主线程。两版交替跑三轮，每轮预热 60 帧、采样 101 帧，分别取各轮中位数和 P95 的中位数。
+
+| 机位 | 旧版中位数 / P95 | 新版中位数 / P95 |
+| --- | --- | --- |
+| 全景 | 0.083 / 0.091 | 0.086 / 0.087 |
+| 铰轴 | 0.145 / 0.153 | 0.144 / 0.153 |
+| 散热翼 | 0.128 / 0.135 | 0.133 / 0.142 |
+| 环面 | 0.142 / 0.151 | 0.131 / 0.136 |
+| 侧壁 | 0.146 / 0.148 | 0.131 / 0.138 |
+
+实机另取每张定点截图前 100 至 750 毫秒内的等量样本，每版合计 482 个。`WorldSubmission` 阶段 CPU 中位数 / P95 从 0.161 / 0.233 变为 0.149 / 0.223 毫秒，GPU 从 0.572 / 0.717 变为 0.579 / 0.679 毫秒。该阶段含整机及其他场景提交，不能据此推算整帧帧率。
+
+- [ ] 在真实成型的控制器上复查启停、跨维度返回和专用服务端多人接缝行走。
+- [ ] 复查第三方光影、终端与世界加载页的实际显示，以及资源重载后的材质。
 
 ## 千载星辰 R7.5 终端对齐（2026-12-15）
 
@@ -168,6 +422,8 @@ Forge 1.20.1 / 47.4.16，GTSH 5.0.Alpha.3，JDK 21。隔离构建的发布包 SH
 - [ ] 使用同包客户端与专服验证旋转板缝、光笼、载具接触和切维重进时的碰撞同步。
 
 ## 复核入口
+
+- [ ] 按[配方与物品提示记录](millennium-jei-tooltip.md)在繁中、英文和第三方字体下检查千载星辰的槽位标题与快捷键换行，复验高对比、减动、旁白及实体键盘改键后的翻页。
 
 结构蓝图、方块资源和三语指引已作静态检查。正式构建使用 `.github/build-forge.sh` 的 `fullTest`、打包和两份 `verifyModJar`。结构检查和打包均不能代替下列现场复验：
 

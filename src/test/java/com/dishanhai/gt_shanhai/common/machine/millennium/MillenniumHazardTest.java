@@ -65,6 +65,25 @@ class MillenniumHazardTest {
     }
 
     @Test
+    void creativeLethalityUsesTheSameStrictBoundaryAndCommittedShield() {
+        var center = new Vec3(120, 90, -45);
+        for (int grade = 1; grade <= 6; grade++) {
+            var work = MillenniumWork.idle(grade, "off");
+            assertEquals(grade < 4, lethal(work, at(15.999).move(center), center));
+            assertFalse(lethal(work, at(16).move(center), center));
+            assertFalse(lethal(work, at(12).move(center).move(0, 13, 0), center));
+        }
+        var flares = new MillenniumFlares();
+        flares.sample(0);
+        for (String state : List.of("running", "paused", "blocked", "offline", "material")) {
+            boolean missing = state.equals("material");
+            var order = new MillenniumWork(3, 4, "g4", 59, 60, state, 6, missing ? "rim" : "", missing ? 1 : 0, "off");
+            assertTrue(lethal(order, point(flares.point(1, 16)), Vec3.ZERO));
+            assertFalse(lethal(order, point(flares.point(0, 16)), Vec3.ZERO));
+        }
+    }
+
+    @Test
     void segmentHitsIncludeBothEndCapsButExcludeTheCornersOfAnInflatedBox() {
         var box = new AABB(-.5, -.5, -.5, .5, .5, .5);
         assertTrue(MillenniumFlares.touches(box, new Vector3f(-2, 0, 0), new Vector3f(2, 0, 0)));
@@ -143,7 +162,19 @@ class MillenniumHazardTest {
                 assertTrue(text.get(key + ".player").getAsString().contains("%2$s"));
             }
         }
-        var bypass = root.resolve("data/minecraft/tags/damage_type/bypasses_armor.json");
-        if (Files.exists(bypass)) assertFalse(Files.readString(bypass).contains("gt_shanhai:millennium_"));
+        var lethal = root.resolve("data/gt_shanhai/damage_type/millennium_core_lethal.json");
+        var data = JsonParser.parseString(Files.readString(lethal)).getAsJsonObject();
+        assertEquals("gt_shanhai.millennium_core", data.get("message_id").getAsString());
+        assertEquals("never", data.get("scaling").getAsString());
+        for (String tag : List.of("armor", "invulnerability", "cooldown", "effects")) {
+            var path = root.resolve("data/minecraft/tags/damage_type/bypasses_" + tag + ".json");
+            var bypass = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+            assertFalse(bypass.get("replace").getAsBoolean());
+            var values = new java.util.ArrayList<String>();
+            bypass.getAsJsonArray("values").forEach(v -> values.add(v.getAsString()));
+            assertTrue(values.contains("gt_shanhai:millennium_core_lethal"));
+            assertFalse(values.contains("gt_shanhai:millennium_core"));
+            assertFalse(values.contains("gt_shanhai:millennium_flare"));
+        }
     }
 }

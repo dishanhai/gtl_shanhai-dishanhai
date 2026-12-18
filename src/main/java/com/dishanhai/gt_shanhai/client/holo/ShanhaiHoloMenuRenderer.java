@@ -32,8 +32,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * World-space projection. One depth-tested carrier, one additive batch shared with the
- * orbit, then normal (also depth-tested) text. No screen capture or GUI-space backdrop.
+ * World-space prisms, ink, engraving and type share the same board transform.
+ * One background sample for the whole instrument, never a post-process over the HUD.
  */
 @OnlyIn(Dist.CLIENT)
 public final class ShanhaiHoloMenuRenderer {
@@ -47,7 +47,9 @@ public final class ShanhaiHoloMenuRenderer {
     private static RenderType plate, glow;
     private static boolean still, contrast, armed;
     private static int panel, focus, hoverRow, hoverCell, pending;
-    private static float alpha, time, pulse, sweep, pressure;
+    private static float alpha, time, pulse, sweep, highlight, arrival;
+    private static boolean optical;
+    private static long clock;
     private static Vec3 lastAnchor;
     private static float lastYaw;
     private static Board[] lastBoards;
@@ -120,6 +122,7 @@ public final class ShanhaiHoloMenuRenderer {
         var step = ShanhaiHoloMenuAnim.frame(enabled, now, still);
         if (step.changed()) logAnim(step);
         if (ShanhaiHoloMenuAnim.hidden()) {
+            ShanhaiHoloOptics.release();
             lastAnchor = null;
             lastBoards = null;
             return;
@@ -141,6 +144,9 @@ public final class ShanhaiHoloMenuRenderer {
                 lastYaw = ShanhaiHoloMenuState.panelFrameYaw();
                 lastBoards = rows();
             }
+            var window = mc.getWindow();
+            lastBoards = ShanhaiHoloMenuLayout.fit(lastBoards, ShanhaiHoloMenuState.distance(),
+                    window.getGuiScaledWidth(), window.getGuiScaledHeight());
             // Hit testing sees the unmodified world view, never a second menu transform.
             ShanhaiHoloMenuInput.onFrame(mc, player, lastAnchor, lastYaw, lastBoards, event);
         }
@@ -151,7 +157,12 @@ public final class ShanhaiHoloMenuRenderer {
         pending = enabled && panel == MODE_NONE && ShanhaiHoloMenuPending.isPending()
                 ? ShanhaiHoloMenuPending.boardIndex() : -1;
         armed = enabled && panel == MODE_COMMAND && ShanhaiHoloMenuInput.commandArmed();
-        pressure = pending >= 0 && !still ? ShanhaiHoloMenuPending.pressAmount(now) : 0;
+        clock = now;
+        ShanhaiHoloMenuAnim.accents(panel == MODE_NONE ? 4 + ShanhaiHoloMenuState.layout().ordinal() : panel,
+                panel == MODE_ADVANCED ? advPage() : 0,
+                panel == MODE_NONE ? focus * CELLS : hoverRow * CELLS + hoverCell, now);
+        highlight = ShanhaiHoloMenuAnim.focusAt(now, still);
+        arrival = ShanhaiHoloMenuAnim.sweepAt(now, still);
         sweep = still ? .5f : ShanhaiHoloMenuPending.sweep01(now);
         alpha = ShanhaiHoloMenuAnim.alpha01();
         if (alpha < .016f) return; // Vanilla fonts promote near-zero alpha to solid.
@@ -171,7 +182,7 @@ public final class ShanhaiHoloMenuRenderer {
         for (Board b : lastBoards) {
             if (panel != MODE_NONE && !rowVisible(panel, b.index())) continue;
             Matrix4f m = POSE[b.index()];
-            ShanhaiHoloSurroundView.mount(m, FRAME, b, b.index() == pending ? pressure : 0);
+            ShanhaiHoloSurroundView.mount(m, FRAME, b, 0);
             if (!ShanhaiHoloSurroundView.frontFacing(m, b)) continue;
             VISIBLE[count++] = b;
         }
@@ -181,6 +192,17 @@ public final class ShanhaiHoloMenuRenderer {
         }
         if (plate == null) plate = layer("shanhai_holo_plate", false);
         try {
+            boolean blur = prefs.useBackdropBlur();
+            if (!blur) ShanhaiHoloOptics.release();
+            RenderType prism = count == 0 || !blur ? null : ShanhaiHoloOptics.capture(mc, ALPHA_BLEND);
+            optical = prism != null;
+            if (optical) {
+                VertexConsumer glass = batch.getBuffer(prism);
+                for (int i = 0; i < count; i++) {
+                    Board b = VISIBLE[i];
+                    ShanhaiHoloOptics.face(glass, POSE[b.index()], b, tint(b.index()), alpha);
+                }
+            }
             VertexConsumer surface = batch.getBuffer(plate);
             for (int i = 0; i < count; i++) carrier(surface, POSE[VISIBLE[i].index()], VISIBLE[i]);
             ShanhaiHoloSurroundRenderer.render(event, batch, view,
@@ -194,9 +216,9 @@ public final class ShanhaiHoloMenuRenderer {
                 Matrix4f m = POSE[b.index()];
                 rim(light, m, b);
                 if (panel == MODE_NONE) instrument(light, m, b);
-                else controls(light, m, b.index());
+                else controls(light, m, b);
             }
-            language();
+            language(panel);
             for (int i = 0; i < count; i++) {
                 Board b = VISIBLE[i];
                 if (panel == MODE_NONE) plateText(mc.font, POSE[b.index()], b);
@@ -223,7 +245,8 @@ public final class ShanhaiHoloMenuRenderer {
     }
 
     private static boolean active(int index) {
-        return panel != MODE_NONE ? index == hoverRow : index == focus || index == pending;
+        return panel != MODE_NONE ? index == hoverRow : index == pending
+                || index == focus && ShanhaiHoloMenuBoards.isEnabled(index);
     }
 
     private static int tint(int index) {
@@ -237,73 +260,93 @@ public final class ShanhaiHoloMenuRenderer {
         };
     }
 
-    /** The top rail and the lower rebate are cut from the same piece, not screen overlays. */
-    private static void carrier(VertexConsumer v, Matrix4f m, Board b) {
-        float w = b.widthBu() / 2, h = b.heightBu() / 2;
-        float cut = Math.min(h * .24f, 13);
-        int lb = contrast ? 0xFF050916 : PLATE_LB, rb = contrast ? 0xFF060A17 : PLATE_RB;
-        int lt = contrast ? 0xFF0B1224 : PLATE_LT, rt = contrast ? 0xFF0C1222 : PLATE_RT;
-        rect(v, m, -w, -h + cut, w, h - cut, 0, lb, rb, rt, lt, 1);
-        vert(v, m, -w, h - cut, 0, lt, 1);
-        vert(v, m, w, h - cut, 0, rt, 1);
-        vert(v, m, w - cut, h, 0, rt, 1);
-        vert(v, m, -w + cut, h, 0, lt, 1);
-        vert(v, m, -w + cut, -h, 0, lb, 1);
-        vert(v, m, w - cut, -h, 0, rb, 1);
-        vert(v, m, w, -h + cut, 0, rb, 1);
-        vert(v, m, -w, -h + cut, 0, lb, 1);
+    private static boolean slot(int i) {
+        return panel == MODE_NONE && !ShanhaiHoloMenuBoards.isEnabled(i);
+    }
 
-        // Stable text backing and an upper bevel. Depth write is confined to the carrier.
-        solid(v, m, -w + cut, h - 5, w - cut, h - 1, .1f, 0xFFCFDBFF, active(b.index()) ? .15f : .065f);
-        solid(v, m, -w + cut, -h + 2, w - cut, -h + 6, .1f, 0xFF05091A, .68f);
-        if (contrast) return;
+    private static float press(int row, int cell) {
+        return ShanhaiHoloMenuAnim.pulseAt(row * CELLS + cell, clock, still);
+    }
+
+    /** The etched strip, text well and selected control are all on the physical face. */
+    private static void carrier(VertexConsumer v, Matrix4f m, Board b) {
+        float w = b.widthBu() * .5f, h = b.heightBu() * .5f;
+        int row = b.index(), c = tint(row);
+        boolean hot = active(row);
+        if (contrast) solid(v, m, -w, -h, w, h, 0, 0xFF040819, 1);
+        else if (!optical) rect(v, m, -w, -h, w, h, 0, PLATE_LB, PLATE_RB, PLATE_RT, PLATE_LT, 1);
+        if (slot(row) && !contrast) {
+            solid(v, m, -w, -h, w, h, .1f, 0xFF0D1427, .43f);
+            return;
+        }
+        boolean portrait = b.widthBu() == ROW_WIDTH_BU;
+        float edge = portrait ? -12 : -h + 5;
+        if (!contrast) {
+            // Specular shoulder fading towards the action, never drawn behind the digits.
+            rect(v, m, -w + 2, edge, portrait ? w - 2 : -w + 135, h - 2, .1f,
+                    c & 0xffffff, c & 0xffffff, 0x1BEBF0FF, c, hot ? .24f : .12f);
+        }
         if (panel == MODE_NONE) {
-            boolean compact = b.widthBu() == ROW_WIDTH_BU;
-            float right = compact ? w - cut : -w + (h > 50 ? 120 : 80);
-            rect(v, m, -w + cut, compact ? 0 : -h + 6, right, h - 5, .2f,
-                    0x701E2546, 0x001E2546, 0x50667ED2, 0x889BADF9, .46f);
-        } else {
-            int row = b.index();
-            if (fullRow(panel, row)) return;
-            for (int c = 0; c < CELLS; c++) {
-                float x = cellLeftBu(c);
-                boolean on = selected(panel, row, c);
-                boolean hot = hoverRow == row && hoverCell == c;
-                if (hot || on || !clickable(panel, row, c)) {
-                    int color = on ? 0xFF435684 : hot ? 0xFF344060 : 0xFF080C1C;
-                    solid(v, m, x + 5, -h + 7, x + CELL_W_BU - 5, h - 7, .25f, color, on ? .51f : .42f);
-                }
+            if (portrait) {
+                rect(v, m, -w + 3, -h + 4, w - 3, -14, .2f,
+                        0xAA080C21, 0xAA080C21, 0x3C080C21, 0x3C080C21, 1);
+                solid(v, m, -w + 11, -h + 11, w - 11, -h + 54, .3f, c, hot ? .14f : .045f);
+            } else {
+                solid(v, m, -w + 111, -h + 6, w - 5, h - 6, .2f, 0xFF060B1D, .24f);
+                solid(v, m, 28, -h + 12, w - 14, h - 12, .3f, c, hot ? .13f : .045f);
             }
+            return;
+        }
+        if (fullRow(panel, row)) {
+            if (panel == MODE_COMMAND && row == COMMAND_INPUT_ROW) {
+                solid(v, m, -w + 9, -91, w - 9, 90, .3f, 0xFF020619, .53f);
+            } else {
+                solid(v, m, -w + 6, -h + 5, -w + 196, h - 5, .3f, c, hot ? .17f : .075f);
+            }
+            return;
+        }
+        for (int j = 0; j < CELLS; j++) {
+            float x = cellLeftBu(j);
+            boolean chosen = selected(panel, row, j);
+            boolean locked = !clickable(panel, row, j);
+            int ink = locked ? 0xFF05091C : chosen ? 0xFFA3B4FF : c;
+            float k = locked ? .49f : chosen ? .2f : hot && hoverCell == j ? .15f : .043f;
+            solid(v, m, x + 4, -h + 4, x + CELL_W_BU - 4, h - 4, .3f, ink, k);
         }
     }
 
+    /** Split corner brackets follow the focus; the physical plate and picking plane stay fixed. */
     private static void rim(VertexConsumer v, Matrix4f m, Board b) {
         int row = b.index(), c = tint(row);
-        float w = b.widthBu() / 2, h = b.heightBu() / 2;
-        float cut = Math.min(h * .24f, 13);
+        float w = b.widthBu() * .5f, h = b.heightBu() * .5f;
         boolean hot = active(row);
-        float light = hot ? .89f : .44f;
-        float weight = hot ? 2.5f : 1.45f;
-        solid(v, m, -w + cut, h - weight, w - cut, h, .6f, TOP_HIGHLIGHT, light);
-        solid(v, m, -w + cut, -h, w - cut, -h + weight, .6f, c, light);
+        float dim = contrast ? .69f : slot(row) ? .16f : .33f;
+        float light = hot ? .72f + .2f * highlight : dim;
+        frame(v, m, -w, -h, w, h, hot ? 2f : 1.28f, c, light);
+        if (slot(row)) return;
+        float hit = panel == MODE_NONE || fullRow(panel, row) ? press(row, 0) : 0;
+        float reach = hot ? 12 + 18 * highlight + 12 * hit : 9;
         for (int side = -1; side <= 1; side += 2) {
-            float x = side * (w - 1.5f);
-            solid(v, m, x - .9f, -h + cut, x + .9f, h - cut, .6f, c, light);
+            float x = side * (w - 2);
             for (int edge = -1; edge <= 1; edge += 2) {
-                float y = edge * (h - 1.35f);
-                line(v, m, x, y - edge * cut, x - side * cut, y, weight, c, light);
-                if (hot) line(v, m, x - side * cut, y, x - side * (cut + 16), y, weight, SILVER, .84f);
+                float y = edge * (h - 2);
+                line(v, m, x - side * reach, y, x, y, 3.15f, SILVER, light);
+                line(v, m, x, y, x, y - edge * Math.min(reach * .5f, h - 8), 3.15f, c, light);
             }
         }
-
-        // Reflected light runs along the lip only; it never sweeps through type.
-        float f = still ? .5f : phase(time * .21f + row * .137f);
-        float span = Math.min(w * .43f, 61), travel = w - cut - span;
-        float head = (2 * f - 1) * travel;
-        flare(v, m, head, h - 2, span, 2.1f, c, light * pulse);
+        if (hit > 0) {
+            float inset = 4 + 7 * hit;
+            frame(v, m, -w + inset, -h + inset, w - inset, h - inset, 2.1f, SILVER, hit);
+        }
+        float span = Math.min(w * .41f, 65);
+        float t = still ? .5f : arrival < 1 ? arrival : (float) (.5 + .5 * Math.sin(time * 1.6 + row));
+        float x = (2 * t - 1) * (w - span - 2);
+        flare(v, m, x, h - 2.9f, span, 2.4f, TOP_HIGHLIGHT, arrival < 1 ? 1 : light * pulse);
         if (row == pending && panel == MODE_NONE) {
-            float x = (2 * sweep - 1) * (w - cut - span);
-            flare(v, m, x, -h + 4.5f, span, 2.7f, SILVER, .96f);
+            flare(v, m, (2 * sweep - 1) * (w - span), -h + 4, span, 3, SILVER, .98f);
+        }
+        if (hot && ShanhaiHoloMenuState.keyboardFocus() && (panel == MODE_NONE || fullRow(panel, row))) {
+            solid(v, m, w - 10, -h + 10, w - 7, h - 10, 1, SILVER, 1);
         }
     }
 
@@ -351,83 +394,119 @@ public final class ShanhaiHoloMenuRenderer {
         }
     }
 
+    /** A slanted orbital dial with alternating shoulders. The glyph is static so it reads in motion. */
     private static void instrument(VertexConsumer v, Matrix4f m, Board b) {
         int i = b.index(), c = tint(i);
-        boolean compact = b.widthBu() == ROW_WIDTH_BU, large = b.heightBu() == RING_HEIGHT_BU;
-        float x = compact ? 0 : large ? -215 : -235, y = compact ? 28 : large ? 8 : 0;
-        float r = compact ? 36 : large ? 39 : 25;
-        boolean live = ShanhaiHoloMenuBoards.isEnabled(i);
-        float intensity = active(i) ? .89f : live ? .56f : .31f;
-        int moving = (int) (phase(time * .105f + .18f * i) * DIVISIONS);
+        boolean portrait = b.widthBu() == ROW_WIDTH_BU, ring = b.heightBu() == RING_HEIGHT_BU;
+        boolean hot = active(i);
+        float x = portrait ? 0 : ring ? -219 : -203;
+        float y = portrait ? 42 : ring ? 3 : 0;
+        float r = portrait ? 40 : ring ? 37 : 25;
+        if (slot(i)) {
+            glyph(v, m, i, x, y, r * .62f, PALE);
+            if (portrait) line(v, m, -52, -8, 52, -8, 1.6f, PALE, .36f);
+            return;
+        }
+        float intensity = hot ? .63f + .29f * highlight : .6f;
+        float angle = still ? .72f : time * (hot ? 1.02f : .44f) + .86f * i + arrival * .9f;
+        float ax = (float) Math.cos(angle), ay = (float) Math.sin(angle);
+        float rx = r * 1.32f, ry = r * .83f;
         for (int j = 0; j < DIVISIONS; j++) {
-            if (j % 6 == 0) continue;
-            float amount = (j == moving && live ? .98f : intensity);
-            line(v, m, x + r * COS[j], y + r * SIN[j], x + r * COS[j + 1], y + r * SIN[j + 1],
-                    j == moving && live ? 3 : 1.45f, c, amount);
-        }
-        glyph(v, m, i, x, y, r * .55f, live ? SILVER : PALE);
-        if (large) {
-            // A compass, not adjacent button labels: the entire face operates this slot only.
-            for (int side = -1; side <= 1; side += 2) {
-                float x0 = side * 239;
-                line(v, m, x0, -43, x0 - side * 10, -35, 2.4f, c, .82f);
-                line(v, m, x0, -43, x0 - side * 10, -51, 2.4f, c, .82f);
+            int k = j + 1;
+            if (j % 12 < 8) {
+                line(v, m, x + r * COS[j], y + r * SIN[j], x + r * COS[k], y + r * SIN[k],
+                        j % 12 < 2 ? 2.85f : 1.5f, c, intensity);
             }
-            for (int j = 0; j < 15; j++) {
-                float u = 65 + 10 * j;
-                float size = j % 5 == 0 ? 12 : 5;
-                solid(v, m, u, -49, u + 2.5f, -49 + size, 1, c, .39f);
-            }
-            // The long notch is this board, not arbitrary progress.
-            for (int j = 0; j < BOARD_COUNT; j++) {
-                float t = (j - 2) * 18;
-                solid(v, m, t - 5, -50, t + 5, j == i ? -37 : -46, 1, j == i ? SILVER : c, j == i ? 1 : .44f);
-            }
+            // Keep the sloping flight path off the centre glyph.
+            line(v, m, x + rx * COS[j], y + ry * SIN[j] + .32f * r * COS[j],
+                    x + rx * COS[k], y + ry * SIN[k] + .32f * r * COS[k], 1.3f, c, .45f);
         }
-        if (compact) {
-            line(v, m, -59, -14, 59, -14, 1.4f, c, .42f);
-            flare(v, m, 0, -14, 44, 2.5f, c, .41f);
-        } else {
-            float seam = large ? -162 : -191;
-            line(v, m, seam, -19, seam, 21, 1.65f, c, intensity);
+        float sx = x + rx * ax, sy = y + ry * ay + .32f * r * ax;
+        flare(v, m, sx, sy, 9, 1.7f, SILVER, pulse);
+        solid(v, m, sx - 1.4f, sy - 4, sx + 1.4f, sy + 4, 1, c, .96f);
+        glyph(v, m, i, x, y, r * .5f, SILVER);
+        if (portrait) {
+            line(v, m, -63, -11, 63, -11, 1.6f, c, .49f);
+            if (hot) flare(v, m, 0, -11, 48, 2.2f, c, .62f);
+            solid(v, m, 44, 87, 67, 90, 1, c, intensity);
+            solid(v, m, 58, 81, 67, 83, 1, c, intensity * .62f);
+            return;
         }
-        if (active(i)) {
-            float w = b.widthBu() / 2, h = b.heightBu() / 2;
-            float x1 = w - 11;
-            line(v, m, x1, -h + 17, x1, h - 17, 4.4f, c, pulse * .87f);
-            if (ShanhaiHoloMenuState.keyboardFocus()) {
-                line(v, m, x1 - 6, -h + 17, x1 - 6, h - 17, 2.5f, SILVER, .83f);
-            }
+        if (!ring) {
+            line(v, m, -158, -22, -158, 22, 1.6f, c, intensity);
+            return;
         }
+        // Physical compass: one tick per actual slot. The full plate still performs only its own action.
+        for (int j = 0; j < BOARD_COUNT; j++) {
+            float u = -128 + j * 28;
+            boolean live = ShanhaiHoloMenuBoards.isEnabled(j);
+            solid(v, m, u - 8, -46, u + 8, j == i ? -37 : -43, 1,
+                    j == i ? SILVER : c, j == i ? .98f : live ? .59f : .28f);
+        }
+        line(v, m, -157, -50, -157, 50, 1.65f, c, intensity);
     }
 
-    private static void controls(VertexConsumer v, Matrix4f m, int row) {
-        float h = BOARD_HEIGHT_BU * .5f;
-        boolean wide = fullRow(panel, row);
-        boolean nav = panel == MODE_ADVANCED && row == ADV_NAV_ROW;
-        for (int c = 0; c < (wide ? 1 : CELLS); c++) {
-            float x = cellLeftBu(c), end = x + (wide ? BOARD_WIDTH_BU : CELL_W_BU);
-            if (c > 0) line(v, m, x, nav ? -1 : -h + 10, x, h - 10, 1.7f, PALE, .28f);
-            boolean chosen = selected(panel, row, c);
-            boolean hot = hoverRow == row && (wide || hoverCell == c);
-            if (chosen) {
-                line(v, m, x + 12, 0, x + 17, -5, 3, SILVER, .98f);
-                line(v, m, x + 17, -5, x + 26, 7, 3, SILVER, .98f);
-                solid(v, m, x + 14, -h + 6, end - 14, -h + 8, 1, ACCENT, .87f);
+    private static void meter(VertexConsumer v, Matrix4f m, float x, int row) {
+        int c = tint(row);
+        float fraction;
+        if (panel == MODE_SETTINGS) {
+            fraction = (ShanhaiHoloMenuState.distance() - .8f) / 7.2f;
+        } else {
+            int index = advParamIndex(row);
+            float lo = ShanhaiHoloSurroundTuning.PARAM_MIN[index], hi = ShanhaiHoloSurroundTuning.PARAM_MAX[index];
+            fraction = (ShanhaiHoloSurroundTuning.param(index) - lo) / (hi - lo);
+        }
+        float u = x + 16 + (CELL_W_BU - 32) * Math.clamp(fraction, 0, 1);
+        solid(v, m, x + 16, -18, x + CELL_W_BU - 16, -16, 1, PALE, .4f);
+        if (u > x + 16) solid(v, m, x + 16, -18, u, -16, 1, c, 1);
+        solid(v, m, u - 1.7f, -21, u + 1.7f, -13, 1, SILVER, 1);
+    }
+
+    private static void controls(VertexConsumer v, Matrix4f m, Board b) {
+        int row = b.index(), c = tint(row);
+        float h = b.heightBu() * .5f;
+        if (panel == MODE_COMMAND && row == COMMAND_INPUT_ROW) {
+            glyph(v, m, ShanhaiHoloMenuBoards.COMMAND_INDEX, -247, 108, 12, c);
+            float left = ShanhaiHoloMenuInput.confirmationLeft(clock);
+            solid(v, m, -270, -92, 270, -90, 1, c, .39f);
+            if (armed && left > 0) {
+                solid(v, m, -270, -93, still ? 270 : -270 + 540 * left, -89, 1, AMBER, 1);
             }
-            if (!clickable(panel, row, c)) continue;
-            if (!ShanhaiHoloMenuInput.actionEnabled(panel, row, c)) {
-                // A physical end stop distinguishes a limit from a merely subdued action.
-                float y = nav ? 9 : 0;
-                solid(v, m, x + 10, y - 6, x + 13, y + 6, 1, PALE, .83f);
-                solid(v, m, x + 16, y - 6, x + 19, y + 6, 1, PALE, .83f);
-            } else if (hot) {
-                frame(v, m, x + 6, nav ? -2 : -h + 5.5f, end - 6, h - 5.5f, 1.85f, tint(row), .9f);
-                if (ShanhaiHoloMenuState.keyboardFocus()) {
-                    solid(v, m, x + 10, nav ? 1 : -h + 10, x + 13, h - 10, 1, SILVER, 1);
+            return;
+        }
+        if (fullRow(panel, row)) {
+            if (panel == MODE_SETTINGS && row == SETTINGS_ADV_ROW) {
+                glyph(v, m, ShanhaiHoloMenuBoards.SETTINGS_INDEX, -241, 0, 13, SILVER);
+            } else {
+                line(v, m, -255, 0, -243, 11, 3.3f, SILVER, 1);
+                line(v, m, -255, 0, -243, -11, 3.3f, SILVER, 1);
+                line(v, m, -254, 0, -224, 0, 3.3f, SILVER, 1);
+            }
+            return;
+        }
+        boolean nav = panel == MODE_ADVANCED && row == ADV_NAV_ROW;
+        boolean measured = panel == MODE_ADVANCED ? !nav : row == SETTINGS_DIST_ROW;
+        for (int j = 0; j < CELLS; j++) {
+            float x = cellLeftBu(j), end = x + CELL_W_BU;
+            boolean chosen = selected(panel, row, j);
+            boolean hot = hoverRow == row && hoverCell == j;
+            if (j > 0) line(v, m, x, -h + 9, x, h - 9, 1.5f, PALE, .29f);
+            if (measured && j == ADV_CELL_VALUE) meter(v, m, x, row);
+            if (chosen) {
+                line(v, m, x + 13, 0, x + 19, -6, 3.4f, SILVER, 1);
+                line(v, m, x + 19, -6, x + 30, 7, 3.4f, SILVER, 1);
+                solid(v, m, x + 14, -h + 6, end - 14, -h + 9, 1, ACCENT, .94f);
+            }
+            if (!clickable(panel, row, j)) continue;
+            if (!ShanhaiHoloMenuInput.actionEnabled(panel, row, j)) {
+                solid(v, m, x + 10, -6, x + 13, 6, 1, PALE, .87f);
+                solid(v, m, x + 16, -6, x + 19, 6, 1, PALE, .87f);
+            } else if (hot || press(row, j) > 0) {
+                float k = press(row, j);
+                frame(v, m, x + 5, -h + 5, end - 5, h - 5, 2 + 2 * k, c, .71f + .26f * highlight);
+                if (hot && ShanhaiHoloMenuState.keyboardFocus()) {
+                    solid(v, m, end - 12, -h + 10, end - 9, h - 10, 1, SILVER, 1);
                 }
-            } else if (!wide && !nav && !chosen) {
-                solid(v, m, x + 19, -h + 8, end - 19, -h + 9.5f, .9f, ACCENT, .24f);
             }
         }
     }
@@ -457,7 +536,7 @@ public final class ShanhaiHoloMenuRenderer {
         return COPY.computeIfAbsent(key, k -> locale.getOrDefault("gt_shanhai.holo.ui." + k));
     }
 
-    private static void language() {
+    private static void language(int mode) {
         Language next = Language.getInstance();
         if (next != locale) {
             locale = next;
@@ -474,11 +553,11 @@ public final class ShanhaiHoloMenuRenderer {
                 PLUS[i] = "+ " + step;
             }
         }
-        if (panel == MODE_SETTINGS && distance != ShanhaiHoloMenuState.distance()) {
+        if (mode == MODE_SETTINGS && distance != ShanhaiHoloMenuState.distance()) {
             distance = ShanhaiHoloMenuState.distance();
             range = String.format(Locale.ROOT, "%.1f %s", distance, tr("unit.block"));
         }
-        if (panel == MODE_ADVANCED && page != advPage()) {
+        if (mode == MODE_ADVANCED && page != advPage()) {
             page = advPage();
             String first = group(advParamIndex(0)), last = group(advParamIndex(advParamCountOnPage() - 1));
             group = first.equals(last) ? first : first + "/" + last;
@@ -521,30 +600,41 @@ public final class ShanhaiHoloMenuRenderer {
         return ShanhaiHoloMenuInput.guidance();
     }
 
+    static String focusLabel(int mode, int row, int cell) {
+        language(mode);
+        if (mode == MODE_NONE) return tr(TITLE_KEYS[row]);
+        if (mode == MODE_ADVANCED && row != ADV_NAV_ROW || mode == MODE_SETTINGS && row == SETTINGS_DIST_ROW) {
+            return value(mode, row, 0) + "  " + value(mode, row, ADV_CELL_VALUE) + "  " + value(mode, row, cell);
+        }
+        return value(mode, row, cell);
+    }
+
     private static void plateText(Font font, Matrix4f m, Board b) {
         int i = b.index();
         boolean engaged = i == focus, busy = pending == i;
         boolean enabled = ShanhaiHoloMenuInput.boardEnabled(i);
-        int color = enabled || busy ? SILVER : PALE;
-        boolean compact = b.widthBu() == ROW_WIDTH_BU, large = b.heightBu() == RING_HEIGHT_BU;
+        boolean portrait = b.widthBu() == ROW_WIDTH_BU, ring = b.heightBu() == RING_HEIGHT_BU;
+        int ink = enabled || busy || contrast ? SILVER : 0xFFB2C0DE;
         String title = tr(TITLE_KEYS[i]);
         String hint = busy ? tr("pending") : !enabled ? tr("inactive") : engaged ? guide() : tr(HINTS[i]);
-        if (compact) {
-            label(font, m, LABEL_INDEX[i], -45, 70, 42, 2.25f, SILVER);
-            label(font, m, title, 0, -34, 137, 3.38f, color);
-            if (engaged && enabled && !busy) {
-                guideLines(font, m, hint, -66);
-            } else {
-                label(font, m, hint, 0, -66, 137, 2.39f, PALE);
-            }
+        if (portrait) {
+            label(font, m, LABEL_INDEX[i], -51, 88, 38, 2.45f, PALE);
+            label(font, m, title, 0, -34, 146, 3.75f, ink);
+            if (engaged && enabled && !busy) guideLines(font, m, hint, -76);
+            else label(font, m, hint, 0, -76, 135, 2.54f, ink);
             return;
         }
-        label(font, m, LABEL_INDEX[i], large ? -138 : -165, large ? 40 : 0, 36, 2.28f, SILVER);
-        label(font, m, title, large ? -84 : -80, large ? 6 : 0, large ? 146 : 126, large ? 4.4f : 3.3f, color);
-        label(font, m, hint, 132, large ? 8 : 0, 224, large ? 2.98f : 2.6f, busy ? VIOLET : PALE);
-        if (large) {
-            label(font, m, tr("ring"), -140, -43, 126, 2.3f, PALE);
+        if (ring) {
+            label(font, m, LABEL_INDEX[i], -127, 42, 33, 2.4f, PALE);
+            label(font, m, tr("turn"), -52, 42, 110, 2.22f, PALE);
+            label(font, m, title, -79, 3, 130, 4.03f, ink);
+            label(font, m, busy || !enabled ? hint : tr(HINTS[i]), 145, 17, 218, 3.15f, ink);
+            label(font, m, !engaged || busy || !enabled ? tr("ring") : hint, 145, -20, 213, 2.48f, PALE);
+            return;
         }
+        label(font, m, LABEL_INDEX[i], -254, 0, 29, 2.28f, PALE);
+        label(font, m, title, -74, 0, 139, 3.75f, ink);
+        label(font, m, hint, 146, 0, 213, 2.77f, ink);
     }
 
     private static String lastGuide, upper, lower;
@@ -571,8 +661,8 @@ public final class ShanhaiHoloMenuRenderer {
         label(font, m, lower, 0, y - 10, 136, 2, PALE);
     }
 
-    private static String value(int row, int cell) {
-        if (panel == MODE_SETTINGS) return switch (row) {
+    private static String value(int mode, int row, int cell) {
+        if (mode == MODE_SETTINGS) return switch (row) {
             case SETTINGS_DIST_ROW -> switch (cell) {
                 case 0 -> tr("distance");
                 case 1 -> nearer;
@@ -584,7 +674,7 @@ public final class ShanhaiHoloMenuRenderer {
             case SETTINGS_ADV_ROW -> tr("advanced");
             default -> tr("back");
         };
-        if (panel == MODE_COMMAND) return tr("back");
+        if (mode == MODE_COMMAND) return tr(row == COMMAND_INPUT_ROW ? "board.command" : "back");
         if (row == ADV_NAV_ROW) return switch (cell) {
             case ADV_CELL_PREV -> tr("prev");
             case ADV_CELL_INFO -> fraction;
@@ -600,48 +690,67 @@ public final class ShanhaiHoloMenuRenderer {
         };
     }
 
-    private static void panelText(Minecraft mc, Matrix4f m, int row) {
+    private static void commandText(Minecraft mc, Matrix4f m, boolean targeted) {
+        Font font = mc.font;
         boolean editing = mc.screen instanceof ShanhaiHoloCommandScreen;
+        boolean blank = inputIsPlaceholder();
+        label(font, m, tr("admin"), -139, 108, 171, 2.9f, SILVER);
+        label(font, m, armed ? tr("armed") : tr("enter"), 149, 108, 229, 2.65f, armed ? AMBER : PALE);
+        if (blank) {
+            label(font, m, tr("prompt"), 0, 24, 482, 3.75f, PALE);
+        } else if (armed && mc.screen instanceof ShanhaiHoloCommandScreen editor) {
+            // Full read-back: use a common size and a shared left edge, even for the short final line.
+            String[] lines = editor.review();
+            int longest = 1;
+            for (String line : lines) longest = Math.max(longest, font.width(line));
+            float scale = Math.min(Math.min(4, 493f / longest), 166f / (lines.length * (font.lineHeight + 1)));
+            float pitch = scale * (font.lineHeight + 1);
+            for (int j = 0; j < lines.length; j++) {
+                float x = (font.width(lines[j]) - longest) * scale * .5f;
+                label(font, m, lines[j], x, ((lines.length - 1) * .5f - j) * pitch, 505, scale, SILVER);
+            }
+        } else {
+            label(font, m, ShanhaiHoloMenuInput.commandView(), 0, 22, 503, 3.5f, SILVER);
+        }
+        if (targeted || editing) {
+            label(font, m, guide(), 0, -109, 512, 2.72f, armed ? AMBER : PALE);
+        }
+    }
+
+    private static void panelText(Minecraft mc, Matrix4f m, int row) {
         Font font = mc.font;
         boolean targeted = row == hoverRow;
         if (panel == MODE_COMMAND && row == COMMAND_INPUT_ROW) {
-            boolean placeholder = !editing && inputIsPlaceholder();
-            String text = placeholder ? tr("prompt") : ShanhaiHoloMenuInput.commandView();
-            boolean detail = armed || targeted || editing;
-            label(font, m, text, 0, 9.5f, 510, 2.6f, placeholder ? PALE : SILVER);
-            if (detail) {
-                String hint = guide();
-                if (armed && (hint == null || hint.isBlank())) hint = tr("armed");
-                label(font, m, hint, 0, -13, 510, 2.02f, armed ? AMBER : PALE);
-            }
+            commandText(mc, m, targeted);
             return;
         }
         if (fullRow(panel, row)) {
-            label(font, m, value(row, 0), -173, 0, 155, 3, SILVER);
+            label(font, m, value(panel, row, 0), -151, 0, 120, 3.02f, SILVER);
             if (targeted || panel == MODE_SETTINGS && row == SETTINGS_BACK_ROW && hoverRow < SETTINGS_ADV_ROW) {
-                label(font, m, guide(), 93, 0, 319, 2.42f, PALE);
+                label(font, m, guide(), 92, 0, 324, 2.5f, PALE);
+            } else if (panel == MODE_SETTINGS && row == SETTINGS_ADV_ROW) {
+                label(font, m, tr("tuning"), 92, 0, 321, 2.52f, PALE);
             }
             return;
         }
         boolean nav = panel == MODE_ADVANCED && row == ADV_NAV_ROW;
+        boolean measured = panel == MODE_ADVANCED ? !nav : row == SETTINGS_DIST_ROW;
         for (int c = 0; c < CELLS; c++) {
             boolean chosen = selected(panel, row, c);
             boolean clickable = clickable(panel, row, c);
-            boolean enabled = clickable && ShanhaiHoloMenuInput.actionEnabled(panel, row, c);
-            boolean limit = clickable && !enabled;
-            float x = cellLeftBu(c) + CELL_W_BU * .5f + (chosen ? 8 : limit ? 6 : 0);
-            int ink = chosen || enabled || (!clickable && c == ADV_CELL_VALUE) ? SILVER : PALE;
-            label(font, m, value(row, c), x, nav ? 10 : 0,
-                    chosen ? 90 : limit ? 94 : 106, nav ? 2.4f : 2.92f, ink);
+            boolean limit = clickable && !ShanhaiHoloMenuInput.actionEnabled(panel, row, c);
+            boolean readout = measured && c == ADV_CELL_VALUE;
+            float center = cellLeftBu(c) + CELL_W_BU * .5f;
+            float x = center + (chosen ? 10 : limit ? 7 : 0);
+            int ink = chosen || readout || (clickable && !limit) || contrast ? SILVER : PALE;
+            if (nav && c == ADV_CELL_INFO) {
+                label(font, m, fraction, x, 10, 114, 2.62f, SILVER);
+                label(font, m, group, x, -12, 116, 2.08f, PALE);
+            } else {
+                label(font, m, value(panel, row, c), x, readout ? 5 : 0,
+                        chosen ? 86 : limit ? 97 : 113, readout ? 3.25f : 2.88f, ink);
+            }
         }
-        if (nav) {
-            label(font, m, group, -174, -13, 172, 2.1f, PALE);
-            label(font, m, guide(), 82, -13, 339, 2.1f, PALE);
-        }
-    }
-
-    private static float phase(float f) {
-        return f - (float) Math.floor(f);
     }
 
     private static void frame(VertexConsumer v, Matrix4f m, float x, float y, float r, float t,

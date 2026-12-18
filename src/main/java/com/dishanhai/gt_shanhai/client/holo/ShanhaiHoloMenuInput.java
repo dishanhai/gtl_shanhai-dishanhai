@@ -10,6 +10,7 @@ import com.dishanhai.gt_shanhai.common.holo.ShanhaiHoloMenuNetwork;
 import com.dishanhai.sh_better_ui.kernel.api.interaction.WorldInteractionGate;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUIGuiContainer;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -43,7 +44,18 @@ import org.lwjgl.glfw.GLFW;
 public final class ShanhaiHoloMenuInput {
     public static final String PREFIX = ShanhaiHoloMenuBoards.PREFIX;
     public static final ResourceLocation MODULE_ID = new ResourceLocation("dishanhai", "create_mk");
-    private static final WorldInteractionGate COMMAND_CONFIRM = new WorldInteractionGate(3_000_000_000L);
+    private static final long CONFIRM_NANOS = 3_000_000_000L;
+    private static final WorldInteractionGate COMMAND_CONFIRM = new WorldInteractionGate(CONFIRM_NANOS);
+    private static long reviewAt;
+    private static final int[][] CYCLE_KEYS = {
+            {GLFW.GLFW_KEY_HOME, GLFW.GLFW_KEY_END},
+            {GLFW.GLFW_KEY_PAGE_UP, GLFW.GLFW_KEY_PAGE_DOWN},
+            {GLFW.GLFW_KEY_LEFT_BRACKET, GLFW.GLFW_KEY_RIGHT_BRACKET},
+            {GLFW.GLFW_KEY_KP_4, GLFW.GLFW_KEY_KP_6},
+            {GLFW.GLFW_KEY_INSERT, GLFW.GLFW_KEY_DELETE}
+    };
+    private static int prevKey, nextKey, enterKey, backKey;
+    private static String pickHint, cycleHint, returnHint;
     private static final Matrix4f VIEW = new Matrix4f();
     private static final double AIM_LIMIT = Math.cos(Math.toRadians(1.5));
     private static LocalPlayer actor;
@@ -127,6 +139,7 @@ public final class ShanhaiHoloMenuInput {
             invalidate();
             return;
         }
+        if (boards == null) resolveKeys(mc);
         boards = drawn;
         anchor = origin;
         frameYaw = yaw;
@@ -247,7 +260,12 @@ public final class ShanhaiHoloMenuInput {
     }
 
     private static void focus(int id, boolean keyboard) {
+        boolean announce = keyboard && id >= 0 && (!ShanhaiHoloMenuState.keyboardFocus() || id != selected());
         ShanhaiHoloMenuState.focus(id < 0 ? -1 : id / CELLS, id < 0 ? -1 : id % CELLS, keyboard);
+        if (announce) {
+            String text = ShanhaiHoloMenuRenderer.focusLabel(frameMode, id / CELLS, id % CELLS);
+            Minecraft.getInstance().getNarrator().sayNow(Component.literal(text));
+        }
     }
 
     /** 横向先移动一格、纵向找同列；整行按钮不重复停靠。 */
@@ -274,31 +292,74 @@ public final class ShanhaiHoloMenuInput {
         return -1;
     }
 
+    // SHCLIB and the knowledge book can both own the arrows. Do not steal a mapped key;
+    // use one unbound pair for linear navigation, including controls on the next row.
+    static int[] choosePair(java.util.function.IntPredicate free) {
+        for (int[] pair : CYCLE_KEYS) if (free.test(pair[0]) && free.test(pair[1])) return pair;
+        return null;
+    }
+
+    static int cycle(int mode, int from, int delta, java.util.function.IntPredicate allowed) {
+        int n = ROWS * CELLS;
+        if (from < 0) from = delta > 0 ? -1 : n;
+        for (int i = 1; i <= n; i++) {
+            int id = Math.floorMod(from + delta * i, n);
+            if (id == target(mode, id / CELLS, id % CELLS) && allowed.test(id)) return id;
+        }
+        return -1;
+    }
+
+    private static boolean free(Minecraft mc, int key, int scan) {
+        for (var mapping : mc.options.keyMappings) if (mapping.matches(key, scan)) return false;
+        return true;
+    }
+
+    private static String keyName(int key) {
+        return InputConstants.getKey(key, 0).getDisplayName().getString();
+    }
+
+    private static void resolveKeys(Minecraft mc) {
+        int[] pair = choosePair(key -> free(mc, key, 0));
+        prevKey = pair == null ? 0 : pair[0];
+        nextKey = pair == null ? 0 : pair[1];
+        enterKey = free(mc, GLFW.GLFW_KEY_ENTER, 0) ? GLFW.GLFW_KEY_ENTER
+                : free(mc, GLFW.GLFW_KEY_KP_ENTER, 0) ? GLFW.GLFW_KEY_KP_ENTER : 0;
+        backKey = free(mc, GLFW.GLFW_KEY_BACKSPACE, 0) ? GLFW.GLFW_KEY_BACKSPACE
+                : nextKey != GLFW.GLFW_KEY_END && free(mc, GLFW.GLFW_KEY_END, 0) ? GLFW.GLFW_KEY_END : 0;
+        pickHint = cycleHint = returnHint = Component.translatable("gt_shanhai.holo.hint.pick").getString();
+        if (pair == null || enterKey == 0) return;
+        String prev = keyName(prevKey), next = keyName(nextKey);
+        pickHint = Component.translatable("gt_shanhai.holo.hint.start", prev, next).getString();
+        cycleHint = Component.translatable("gt_shanhai.holo.hint.cycle", prev, next, keyName(enterKey)).getString();
+        returnHint = backKey == 0 ? cycleHint : Component.translatable(
+                "gt_shanhai.holo.hint.return", keyName(enterKey), keyName(backKey)).getString();
+    }
+
     @SubscribeEvent
     public static void onKey(InputEvent.Key event) {
         if (event.getAction() != GLFW.GLFW_PRESS || event.getModifiers() != 0) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen != null || !current(mc) || holding(actor) || !moduleAnywhere(actor)) return;
         int key = event.getKey();
-        for (var mapping : mc.options.keyMappings) {
-            if (mapping.matches(key, event.getScanCode())) return;
-        }
-        if (key == GLFW.GLFW_KEY_BACKSPACE) {
+        if (!free(mc, key, event.getScanCode())) return;
+        if (backKey != 0 && key == backKey) {
             if (frameMode != MODE_NONE) back(true);
             else invalidate();
             return;
         }
         boolean enter = key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER;
         boolean vertical = key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN;
-        if (!enter && !vertical && key != GLFW.GLFW_KEY_LEFT && key != GLFW.GLFW_KEY_RIGHT) return;
+        boolean linear = prevKey != 0 && (key == prevKey || key == nextKey);
+        if (!linear && !enter && !vertical && key != GLFW.GLFW_KEY_LEFT && key != GLFW.GLFW_KEY_RIGHT) return;
         int id = selected();
         if (enter && ShanhaiHoloMenuState.keyboardFocus()) {
             if (enabledAt(id) && visible(id)) activate(mc, id, true);
             return;
         }
         if (ShanhaiHoloMenuState.keyboardFocus() || !enabledAt(id) || !visible(id)) {
-            int step = key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_UP ? -1 : 1;
-            id = move(frameMode, id, step, vertical, n -> enabledAt(n) && visible(n));
+            int step = key == prevKey || key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_UP ? -1 : 1;
+            id = linear ? cycle(frameMode, id, step, n -> enabledAt(n) && visible(n))
+                    : move(frameMode, id, step, vertical, n -> enabledAt(n) && visible(n));
         }
         if (id >= 0) {
             keyboardLook = look;
@@ -361,6 +422,7 @@ public final class ShanhaiHoloMenuInput {
     }
 
     private static void activate(Minecraft mc, int id, boolean keyboard) {
+        ShanhaiHoloMenuAnim.press(id, System.nanoTime());
         int row = id / CELLS, cell = id % CELLS;
         if (frameMode == MODE_NONE) {
             int action = ShanhaiHoloMenuInputRules.decide(false, true, false, row, true, true);
@@ -423,9 +485,8 @@ public final class ShanhaiHoloMenuInput {
         String key;
         if (mc.screen instanceof ShanhaiHoloCommandScreen) key = commandArmed() ? "confirm" : "edit";
         else if (holding(actor)) key = "put_away";
-        else if (!enabledAt(selected())) return "";
-        else if (ShanhaiHoloMenuState.keyboardFocus()) key = frameMode == MODE_NONE ? "enter" : "back";
-        else key = "use";
+        else if (ShanhaiHoloMenuState.keyboardFocus()) return frameMode == MODE_NONE ? cycleHint : returnHint;
+        else return pickHint;
         return Component.translatable("gt_shanhai.holo.hint." + key).getString();
     }
 
@@ -436,6 +497,10 @@ public final class ShanhaiHoloMenuInput {
 
     public static boolean commandArmed() {
         return previewShown;
+    }
+
+    static float confirmationLeft(long now) {
+        return previewShown ? Math.clamp(1f - (now - reviewAt) / (float) CONFIRM_NANOS, 0, 1) : 0;
     }
 
     private static void status(String key, Object... args) {
@@ -464,9 +529,15 @@ public final class ShanhaiHoloMenuInput {
             invalidInput();
             return false;
         }
-        if (!COMMAND_CONFIRM.tap(cmd, System.nanoTime())) {
+        long now = System.nanoTime();
+        if (!COMMAND_CONFIRM.tap(cmd, now)) {
+            reviewAt = now;
             previewShown = true;
-            status("confirm", cmd);
+            // The full command is already on the lens. Do not echo a clipped copy across
+            // the hotbar, where it can cover the Back control or expose a private draft.
+            Component message = Component.translatable("gt_shanhai.holo.command.review");
+            setLastResult(message.getString());
+            mc.getNarrator().sayNow(message);
             return false;
         }
         previewShown = false;
@@ -475,6 +546,17 @@ public final class ShanhaiHoloMenuInput {
         status("requested");
         GTDishanhaiMod.LOGGER.info("{} holo_cmd_submit src={} len={}", PREFIX, source, cmd.length());
         return true;
+    }
+
+    // Editing closes the review immediately. A stale hotbar cancellation would
+    // contradict a subsequent preview opened before the old toast fades away.
+    static void edited() {
+        if (!previewShown) return;
+        COMMAND_CONFIRM.cancel();
+        previewShown = false;
+        var message = Component.translatable("gt_shanhai.holo.command.cancelled");
+        setLastResult(message.getString());
+        Minecraft.getInstance().getNarrator().sayNow(message);
     }
 
     public static void cancelCommandConfirmation() {
@@ -498,6 +580,7 @@ public final class ShanhaiHoloMenuInput {
         ShanhaiHoloMenuPending.clear();
         ShanhaiHoloMenuState.setEnabled(false);
         ShanhaiHoloMenuAnim.resetScene();
+        ShanhaiHoloOptics.release();
         ShanhaiHoloSurround.invalidateScene();
         captured = useWasDown = false;
         handledTick = Integer.MIN_VALUE;

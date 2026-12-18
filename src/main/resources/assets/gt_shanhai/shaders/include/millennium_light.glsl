@@ -6,6 +6,40 @@ uniform sampler2D CelestialMap, PanelMap;
 // Current rainfall, stored surface water, world seconds modulo 120, rain above the cage.
 uniform vec4 RainCycle;
 
+// The photosphere, the guide and the surfaces they illuminate share the same spectrum and clock.
+vec3 stellarTuning(float profile) {
+    return profile == 1. ? vec3(1.,.59,.12)
+         : profile == 2. ? vec3(.13,.92,1.)
+         : profile == 3. ? vec3(.90,.39,1.) : vec3(.82,.68,1.);
+}
+
+vec3 stellarHue(float stage, float profile) {
+    return stage == 1. ? vec3(1.,.14,.027) : stage == 2. ? vec3(1.,.52,.11)
+         : stage == 3. ? vec3(1.,.15,.49) : stage == 4. ? vec3(.09,.54,1.)
+         : stage == 5. ? vec3(.56,.24,1.) : mix(vec3(.37,.10,.93),stellarTuning(profile),.63);
+}
+
+float conduitPower(float angle, float sweep) {
+    float wave = 8.*angle - 2.*sweep;
+    float head = .5+.5*cos(wave);
+    float tail = .5+.5*cos(wave+.83);
+    return .78*pow(max(head,0.),15.)+.39*tail*tail*tail;
+}
+
+// In the controller frame the guide ducks under the socket, then rejoins the equator.
+const float guideRadius = 145.48;
+float guideHeight(float angle) {
+    return -11.*(1.-smoothstep(radians(5.),radians(17.5),abs(angle)));
+}
+
+vec3 guideLight(float crest) {
+    return mix(vec3(.105,.51,1.),vec3(.34,.90,1.),crest)*(.40+.17*crest);
+}
+
+vec3 relayLight(float pulse) {
+    return mix(vec3(.56,.22,1.),vec3(.18,.86,1.),pulse);
+}
+
 bool inWorld() { return dot(WorldSun.xyz, WorldSun.xyz) > .5; }
 vec3 skyDirection() { return SkyAxis.w > 0. ? -WorldSun.xyz : WorldSun.xyz; }
 float skyPower() { return WorldSun.w + .38*SkyAxis.w; }

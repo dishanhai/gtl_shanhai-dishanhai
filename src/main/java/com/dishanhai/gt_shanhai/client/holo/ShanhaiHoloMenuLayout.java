@@ -23,6 +23,8 @@ public final class ShanhaiHoloMenuLayout {
     private static Board[] arc, ring, panel;
     private static boolean arcRow;
     private static float radius, ringDistance, panelDistance;
+    private static int panelShape;
+    private static Board[] fittedSource, fitted;
 
     private static float sizeAt(float distance) {
         return distance / DISTANCE_BLOCKS * Math.max(.86f, Math.min(1.04f, 1 + .03f * (DISTANCE_BLOCKS - distance)));
@@ -53,16 +55,63 @@ public final class ShanhaiHoloMenuLayout {
     }
 
     public static Board[] panelRows(float distance) {
-        if (panel == null || panelDistance != distance) {
-            panelDistance = distance;
-            float scale = panelScale(distance);
-            panel = new Board[BOARD_COUNT];
-            for (int i = 0; i < panel.length; i++) {
-                float y = ((BOARD_COUNT - 1) * .5f - i) * PANEL_ROW_PITCH_BLOCKS * scale;
-                panel[i] = new Board(i, 0, y, 0, 0, 0, scale);
+        return panelRows(distance, ShanhaiHoloMenuPanel.MODE_SETTINGS, BOARD_COUNT);
+    }
+
+    /** Row IDs are also input IDs. A short page moves the footer, never the action it represents. */
+    static Board[] panelRows(float distance, int mode, int visible) {
+        boolean command = mode == ShanhaiHoloMenuPanel.MODE_COMMAND;
+        int shape = command ? -1 : visible;
+        if (panel != null && panelDistance == distance && shape == panelShape) return panel;
+        panelDistance = distance;
+        panelShape = shape;
+        float scale = panelScale(distance);
+        panel = new Board[BOARD_COUNT];
+        for (int i = 0; i < panel.length; i++) {
+            boolean footer = i == ShanhaiHoloMenuPanel.ADV_NAV_ROW;
+            int row = footer ? visible - 1 : i;
+            boolean present = row < visible - 1 || footer;
+            float y = ((visible - 1) * .5f - row) * PANEL_ROW_PITCH_BLOCKS;
+            float height = BOARD_HEIGHT_BU;
+            if (command) {
+                boolean input = i == ShanhaiHoloMenuPanel.COMMAND_INPUT_ROW;
+                present = input || i == ShanhaiHoloMenuPanel.COMMAND_BACK_ROW;
+                height = input ? 262 : BOARD_HEIGHT_BU;
+                y = (input ? 40 : -140) * BLOCKS_PER_BU;
             }
+            // A hidden row has no hit surface, even if it shares the footer's world position.
+            panel[i] = new Board(i, 0, y * scale, 0, 0, 0, present ? scale : 0, BOARD_WIDTH_BU, height);
         }
         return panel;
+    }
+
+    /**
+     * A 320-wide GUI can devote its first 102 units to the player HUD. Tuck the fan to
+     * the right and tighten the arcs instead of masking that HUD or moving just the labels.
+     * Never change the fixed world azimuth of the surround ring.
+     */
+    static Board[] fit(Board[] source, float distance, int guiWidth, int guiHeight) {
+        if (guiWidth > 432 || guiWidth * 3 >= guiHeight * 5 || source[0].heightBu() == RING_HEIGHT_BU) {
+            return source;
+        }
+        if (source == fittedSource) return fitted;
+        fittedSource = source;
+        fitted = new Board[source.length];
+        for (Board b : source) {
+            if (b.widthBu() == ROW_WIDTH_BU) {
+                // -11° centres the primary (recipe) entry, not the inactive middle bay.
+                float phi = b.rotY() * .73f - 11;
+                double rad = Math.toRadians(phi);
+                fitted[b.index()] = new Board(b.index(), (float) (-distance * Math.sin(rad)), 0,
+                        (float) (distance * (1 - Math.cos(rad))), 0, phi, b.scale() * .73f,
+                        b.widthBu(), b.heightBu());
+            } else {
+                float k = b.heightBu() == COLUMN_HEIGHT_BU ? .95f : .81f;
+                fitted[b.index()] = new Board(b.index(), .137f * distance, b.y() * k, b.z() * k, b.rotX(),
+                        b.rotY(), b.scale() * k, b.widthBu(), b.heightBu());
+            }
+        }
+        return fitted;
     }
 
     static float panelScale(float distance) {

@@ -14,6 +14,10 @@ final class MillenniumConduit {
 
     private MillenniumConduit() {}
 
+    static float sweep(double tick) {
+        return (float) (Math.TAU * (tick % 120) / 120);
+    }
+
     static void emit(MillenniumMesh.Sink out, boolean detail) {
         tube(out, detail ? 288 : 144);
         var pipe = new Model(out, Kind.PIPE, 0);

@@ -24,9 +24,11 @@ public final class MillenniumHazard {
     static final int CORE_DAMAGE = 16;
     static final int FLARE_DAMAGE = 32;
     private static final ResourceKey<DamageType> CORE = type("millennium_core");
+    private static final ResourceKey<DamageType> LETHAL_CORE = type("millennium_core_lethal");
     private static final ResourceKey<DamageType> FLARE = type("millennium_flare");
     // Server thread only. Both hazards and all installations share the same interval for this player.
     private static final Map<ServerPlayer, Long> LAST_HIT = new WeakHashMap<>();
+    private static final Map<ServerPlayer, Long> LAST_LETHAL_ATTEMPT = new WeakHashMap<>();
 
     private MillenniumHazard() {}
 
@@ -42,10 +44,18 @@ public final class MillenniumHazard {
         return last == null || tick < last || tick - last >= 20;
     }
 
+    private static boolean insideCore(AABB box, Vec3 center) {
+        return box.distanceToSqr(center) < HEAT_RADIUS * HEAT_RADIUS;
+    }
+
+    static boolean lethal(MillenniumWork work, AABB box, Vec3 center) {
+        return !work.shielded() && insideCore(box, center);
+    }
+
     static int damage(MillenniumWork work, AABB local, MillenniumFlares flares) {
         if (work.shielded() || !near(local, Vec3.ZERO)) return 0;
         if (flares.touches(local)) return FLARE_DAMAGE;
-        return local.distanceToSqr(Vec3.ZERO) < HEAT_RADIUS * HEAT_RADIUS ? CORE_DAMAGE : 0;
+        return insideCore(local, Vec3.ZERO) ? CORE_DAMAGE : 0;
     }
 
     static void tick(ServerLevel level, MillenniumWorld.Installation site, long tick) {
@@ -53,8 +63,20 @@ public final class MillenniumHazard {
         Vec3 center = site.center();
         MillenniumFlares flares = null;
         // Query the players themselves, including riders. A vehicle's contact is not its passenger's.
-        for (var player : level.getPlayers(p -> p.isAlive() && !p.isCreative() && !p.isSpectator()
-                && near(p.getBoundingBox(), center) && ready(LAST_HIT.get(p), tick))) {
+        for (var player : level.getPlayers(p -> p.isAlive() && !p.isSpectator() && near(p.getBoundingBox(), center))) {
+            // A mode switch must not carry a survival cooldown into the lethal zone.
+            // Creative players are still immune to flares outside the core.
+            if (player.isCreative()) {
+                if (lethal(site.work(), player.getBoundingBox(), center)
+                        && ready(LAST_LETHAL_ATTEMPT.get(player), tick)) {
+                    // Respect death cancellations from other mods without firing another event every tick.
+                    LAST_LETHAL_ATTEMPT.put(player, tick);
+                    var type = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(LETHAL_CORE);
+                    player.hurt(new DamageSource(type), Float.MAX_VALUE);
+                }
+                continue;
+            }
+            if (!ready(LAST_HIT.get(player), tick)) continue;
             if (flares == null) {
                 flares = new MillenniumFlares();
                 flares.sample(Math.max(0, tick - site.startTick()));

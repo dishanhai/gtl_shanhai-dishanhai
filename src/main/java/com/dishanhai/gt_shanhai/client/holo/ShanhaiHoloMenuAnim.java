@@ -230,7 +230,44 @@ public final class ShanhaiHoloMenuAnim {
         resetScene();
     }
 
+    private static int face = -1, page = -1, targetId = -1, pressedId = -1;
+    private static long pageAt, focusAt, pressAt;
+
+    // Only light and ink move during navigation. The silhouette and all ray tests stay registered.
+    static void accents(int currentFace, int currentPage, int focus, long now) {
+        if (face != currentFace || page != currentPage) {
+            face = currentFace;
+            page = currentPage;
+            pageAt = now;
+            targetId = -1;
+            pressedId = -1;
+        }
+        if (targetId != focus) {
+            targetId = focus;
+            focusAt = now;
+        }
+    }
+
+    static void press(int id, long now) {
+        pressedId = id;
+        pressAt = now;
+    }
+
+    static float pulseAt(int id, long now, boolean still) {
+        if (still || id < 0 || id != pressedId) return 0;
+        return 1 - ease(Math.clamp((now - pressAt) / 190_000_000f, 0, 1));
+    }
+
+    static float focusAt(long now, boolean still) {
+        return still ? 1 : ease(Math.clamp((now - focusAt) / 140_000_000f, 0, 1));
+    }
+
+    static float sweepAt(long now, boolean still) {
+        return still ? 1 : ease(Math.clamp((now - pageAt) / 270_000_000f, 0, 1));
+    }
+
     public static void resetScene() {
+        face = page = targetId = pressedId = -1;
         progress = 0.0f;
         target = 0;
         lastNanos = 0L;

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>裂陨 · 动态星空</title>
+<style>
+body{margin:0;background:#080b15;color:#eff2ff}
+canvas{position:fixed;inset:0;width:100%;height:100%;cursor:pointer;touch-action:manipulation}
+p{text-align:center;margin:45vh auto 0}
+</style>
+</head>
+<body>
+<canvas id="sky" data-plate aria-label="动态手绘星空，带星环的铜色行星、月牙与银河"></canvas>
+<p id="unavailable" role="status" hidden>星空无法显示，请使用支持 WebGL 2 的浏览器。</p>
+<script>
+{{sky}}
+paintSky(document.getElementById('sky'));
+</script>
+</body>
+</html>

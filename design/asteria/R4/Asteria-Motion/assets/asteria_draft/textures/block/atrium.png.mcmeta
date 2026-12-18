@@ -1,0 +1,9 @@
+{
+  "animation": {
+    "frametime": 6,
+    "interpolate": false
+  },
+  "ldlib": {
+    "connection": "asteria_draft:block/atrium_ctm"
+  }
+}
