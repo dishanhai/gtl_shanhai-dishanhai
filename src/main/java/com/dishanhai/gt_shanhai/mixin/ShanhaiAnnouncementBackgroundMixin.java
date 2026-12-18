@@ -19,6 +19,11 @@ public abstract class ShanhaiAnnouncementBackgroundMixin {
         ChangelogClientEvents.renderBackground(screen, frame);
     }
 
+    @Inject(method = "drawPanel", at = @At("RETURN"), remap = false, require = 0)
+    private static void gtShanhai$drawPrint(UiScreen screen, UiFrame frame, CallbackInfo ci) {
+        ChangelogClientEvents.renderPrint(screen, frame);
+    }
+
     @ModifyArg(method = "drawPanel", at = @At(value = "INVOKE", target =
             "Lcom/dishanhai/sh_common_lib/api/client/announcement/AnnouncementAppearance;drawPanel(Lcom/dishanhai/sh_better_ui/client/api/UiFrame;Lcom/dishanhai/sh_better_ui/client/gui/display/GraphicDisplayLayout$Bounds;)V"),
             index = 1, remap = false, require = 0)

@@ -12,10 +12,12 @@ import com.dishanhai.sh_better_ui.client.api.UiFrame;
 import com.dishanhai.sh_better_ui.client.api.UiScreen;
 import com.dishanhai.sh_better_ui.client.gui.display.GraphicDisplayLayout.Bounds;
 import com.dishanhai.sh_better_ui.client.gui.scaled.PageTransition;
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiButton;
 import com.dishanhai.sh_common_lib.api.client.announcement.FullscreenAnnouncements;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
@@ -99,9 +101,18 @@ public final class ChangelogClientEvents {
 
     /** Only the glass moves. The readable content and its hit areas stay at the final coordinates. */
     public static Bounds panelBounds(Bounds bounds) {
-        if (surface == null || surface.reduced || surface.visible >= 1) return bounds;
+        if (surface == null) return bounds;
+        surface.panel = bounds;
+        if (surface.reduced || surface.visible >= 1) return bounds;
         int inset = Math.round((1 - surface.visible) * Math.min(12, bounds.width() * .035f));
         return new Bounds(bounds.x() + inset, bounds.y(), bounds.width() - 2 * inset, bounds.height());
+    }
+
+    public static void renderPrint(UiScreen screen, UiFrame frame) {
+        if (surface == null || surface.screen != screen || surface.panel == null || surface.titleWidth == 0
+                || Minecraft.getInstance().getOverlay() != null) return;
+        surface.checkWrappedButtons();
+        if (surface.visible >= 1) AnnouncementPrint.draw(frame, surface.panel, surface.titleWidth, surface.reduced);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -126,15 +137,40 @@ public final class ChangelogClientEvents {
         private final UiScreen screen;
         private final boolean reduced;
         private final LoadingSurfaceTransition motion;
+        private final int titleWidth;
+        private Bounds panel;
+        private GuiEventListener lastWidget;
         private float visible;
         private boolean closing, committed;
 
         private Surface(UiScreen screen, UiFrame frame) {
             this.screen = screen;
+            var title = screen.getTitle().getString();
+            var font = Minecraft.getInstance().font;
+            titleWidth = title.startsWith("gt_shanhai 5.0 ") || title.startsWith("gt_shanhai 4.9.5 ")
+                    ? Math.max(font.width(title), font.width("gt_shanhai 4.9.5 Release Notes")) : 0;
             reduced = frame.preferences().reducedMotion() || ShanhaiLoadingPreferences.reduceMotion()
                     || !ShanhaiLoadingPreferences.announcementAnimation();
             motion = new LoadingSurfaceTransition(reduced ? 1 : 0);
             motion.target(frame.nowMs(), 1, reduced ? 0 : 230);
+        }
+
+        // SHCLIB 0.4.1 moves the final column to the left even on subsequent rows.
+        // In a two-column layout this places both actions in the same slot.
+        private void checkWrappedButtons() {
+            var widgets = screen.children();
+            if (widgets.isEmpty() || lastWidget == widgets.getLast()) return;
+            lastWidget = widgets.getLast();
+            UiButton previous = null;
+            for (var child : widgets) {
+                if (!(child instanceof UiButton button)) continue;
+                if (previous != null && previous.getY() == button.getY() && previous.getX() == button.getX()
+                        && previous.getWidth() == button.getWidth()) {
+                    int rightColumn = panel.right() - 8 - button.getWidth();
+                    if (rightColumn >= previous.getX() + previous.getWidth() + 4) button.setX(rightColumn);
+                }
+                previous = button;
+            }
         }
 
         private boolean requestClose() {
