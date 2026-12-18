@@ -1,6 +1,18 @@
 // render.py supplies the GLSL 150 preamble and the announcement's print helpers.
 uniform int Subject;
 
+// Print on uncoated stock. Interpolate the inks at antialiased edges too.
+const vec3 stock = vec3(.973,.963,.937);
+const vec3 charcoal = vec3(.145,.137,.118);
+const vec3 clay = vec3(.64,.26,.155);
+const vec3 sage = vec3(.66,.68,.59);
+
+vec3 overprint(vec3 color) {
+    vec3 warm = mix(clay,stock,smoothstep(.46,.94,color.g));
+    vec3 cool = mix(charcoal,sage,smoothstep(.16,.72,color.g));
+    return mix(cool,warm,smoothstep(.0,.22,color.r-color.b));
+}
+
 float segment(vec2 p, vec2 a, vec2 b) {
     vec2 v = b-a;
     return length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0.,1.));
@@ -26,7 +38,7 @@ void rift(inout vec3 c, vec2 p, float t, float hatch) {
     crack = min(crack,segment(q,vec2(-.058,.036),vec2(.054,-.023)));
     crack = min(crack,segment(q,vec2(.054,-.023),vec2(-.024,.39)));
     float crystal = abs(q.x)+abs(q.y)*.64-.195;
-    vec3 facet = q.x*.54+q.y<0. ? vec3(.74,.65,.91) : vec3(.45,.36,.69);
+    vec3 facet = q.x*.54+q.y<0. ? mist : jade;
     stamp(c,crystal,mix(facet,ink,.52*hatch*step(.0,q.x-.42*q.y)));
     c = mix(c,red,solid(crack-.038-.01*sin(t*tau)));
     c = mix(c,paper,solid(crack-.016));
@@ -135,10 +147,11 @@ void atlas(inout vec3 c, vec2 p, float t, float hatch) {
     vec2 d=vec2(.135,-.365), e=vec2(.313,-.227);
     vec2 mid=vec2(0.,-.214+.024*sin(t*tau));
     float wire=min(min(segment(p,a,b),segment(p,b,mid)),min(segment(p,mid,d),segment(p,d,e)));
-    c=mix(c,mist,solid(wire-.006));
+    c=mix(c,ink,solid(wire-.006));
     c=mix(c,gold,solid(min(min(length(p-a),length(p-b)),min(length(p-d),length(p-e)))-.026));
-    c=mix(c,gold,glint(turn(.785)*(p-mid),.102));
-    c=mix(c,paper,glint(p-mid,.165+.02*cos(t*tau)));
+    c=mix(c,ink,glint(turn(.785)*(p-mid),.112));
+    c=mix(c,red,glint(p-mid,.157+.02*cos(t*tau)));
+    c=mix(c,paper,glint(p-mid,.085));
 }
 
 // Three brush trails follow the same star with staggered tips.
@@ -163,7 +176,7 @@ void meteor(inout vec3 c, vec2 p, float t) {
     c=mix(c,gold,solid(shape+.021));
     c=mix(c,paper,glint(q,.186+.024*beat));
     c=mix(c,gold,glint(p-vec2(-.253,-.281),.081+.02*beat));
-    c=mix(c,paper,glint(p-vec2(.294,.214),.115-.02*beat));
+    c=mix(c,ink,glint(p-vec2(.294,.214),.115-.02*beat));
 }
 
 void main() {
@@ -173,12 +186,22 @@ void main() {
     float grain=hash(floor(p*226.));
     p+=.006*vec2(ridge(p.y*83.),ridge(p.x*91.))+.003*(grain-.5);
     float hatch=solid((abs(fract((p.x-p.y*.57)*43.)-.5)-.19)*.023);
-    vec3 c=sky(p+vec2(1.48,float(Subject)*.35),t,grain);
+    vec3 c=paper;
+    // Fixed, sparse marginal stars leave the paper clear around each silhouette.
+    for (int i=0; i<7; ++i) {
+        float seed=float(i)+float(Subject)*9.;
+        float a=tau*(float(i)+.23*float(Subject))/7.;
+        vec2 pt=p-.432*vec2(cos(a),sin(a));
+        float size=.022+.029*hash(vec2(seed,2.));
+        c=mix(c,i%3==1 ? red : ink,i%2==0 ? glint(pt,size) : solid(length(pt)-.011));
+    }
     if (Subject==0) rift(c,p,t,hatch);
     if (Subject==1) harvest(c,p,t,hatch);
     if (Subject==2) engine(c,p,t,hatch);
     if (Subject==3) library(c,p,t,hatch);
     if (Subject==4) atlas(c,p,t,hatch);
     if (Subject==5) meteor(c,p,t);
-    fragColor=vec4(c+.09*(grain-.5),1.);
+    if (Subject==6) star(c,p*1.16,t,hatch);
+    if (Subject==7) asteroid(c,p*1.12,t,hatch);
+    fragColor=vec4(overprint(c)+.048*(grain-.5),1.);
 }

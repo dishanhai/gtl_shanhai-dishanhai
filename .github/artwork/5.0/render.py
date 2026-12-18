@@ -9,7 +9,7 @@ OUTPUT = Path(__file__).resolve().parent
 SHADERS = OUTPUT.parents[2] / "src/main/resources/assets/gt_shanhai/shaders/core"
 SIZE = (1200, 250)
 FRAMES = 48
-SPOTS = ("chaos", "harvester", "omega", "patterns", "nexus", "credits")
+SPOTS = ("chaos", "harvester", "omega", "patterns", "nexus", "credits", "shell", "rings")
 VERTEX = """#version 150
 out vec2 uv;
 void main() {
@@ -24,7 +24,7 @@ def export(context, source, spots):
     size = (168, 168) if spots else SIZE
     if spots:
         # Reuse the game's inks, paper, stars and geometry helpers without shipping
-        # the six release-only illustrations in the client shader.
+        # the release-only illustrations in the client shader.
         header, entry, _ = source.partition("void main()")
         if not entry:
             raise ValueError("Missing announcement shader entry point")
@@ -40,25 +40,28 @@ def export(context, source, spots):
         return Image.frombytes("RGB", target.size, target.read(alignment=1)).resize(
             size, Image.Resampling.LANCZOS)
 
-    def print_strip(name, frames, palette):
+    def print_strip(name, frames, palette, *, repeat=False):
         pages = [image.quantize(palette=palette, dither=Image.Dither.NONE) for image in frames]
         pages[0].save(OUTPUT / (name + ".gif"), save_all=True, append_images=pages[1:],
-                      duration=100, loop=0, optimize=True)
+                      duration=100, optimize=True, **({"loop": 0} if repeat else {}))
 
     # Fix the inks across frames to keep the sky and paper grain stationary.
     if spots:
         for index, name in enumerate(SPOTS):
             program["Subject"].value = index
-            print_strip(name, (frame(i) for i in range(FRAMES)), frame(0).quantize(96))
+            # One short gesture. The still frame at either end is a complete drawing.
+            phases = (0, 3, 5, 7, 8.5, 9.5, 10.25, 10.5)
+            print_strip(name, (frame(i) for i in phases), frame(phases[-1]).quantize(96))
         return
 
     frames = [frame(i) for i in range(FRAMES)]
     palette = frames[0].quantize(96)
-    print_strip("stars", frames, palette)
+    print_strip("stars", frames, palette, repeat=True)
+    print_strip("nightfall", frames[:8], palette)
     for name, center in (("millennium", 253), ("asteria", 947)):
         square = (center - 125, 0, center + 125, 250)
         print_strip(name, (page.crop(square).resize((120, 120), Image.Resampling.LANCZOS)
-                           for page in frames), palette)
+                           for page in frames), palette, repeat=True)
 
 
 def main():
