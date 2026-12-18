@@ -34,7 +34,8 @@
         'controller','capture','decomposer'
     ].map(id => 'gt_shanhai:chaos_' + id)
     ids.push('minecraft:iron_ingot', 'gt_shanhai:guixu_vision_core', 'gt_shanhai:aetherophasic_engine_preview')
-    var folders = ['star_harvester','guixu','aetherphase','chaos_computation']
+    var folders = ['star_harvester','guixu','aetherphase','chaos_computation','millennium','asteria','primordial','nyarlathotep']
+    var seriesQuery = '摘星工程 | 归墟工程 | 以太相工程 | 混沌演算工程 | 千载星辰工程 | 裂陨工程 | 原初工程 | 奈亚工程'
     var stages = [], age = 0, due = 0, step = 0, shot = '', film = 0, lastFilm = 0, inventory, move
     var corner = -1, reload = null
     var ae2Screen, ae2Chest, ae2Error, drawItemTooltip, uiSettings
@@ -101,10 +102,10 @@
     function scheduleFolder(id) {
         schedule(10, game => {
             var match = hoverFolder(game, id)
-            var total = 0
-            for (var count of match[1].getCounts().values()) total += count
-            if (total !== match[1].getTotal()) throw Error('Category sum for ' + id)
-            log('COLLECTION ' + id + ' visible=' + total + ' matched=' + match[1].getMatched())
+            var matched = 0
+            for (var count of match[1].getCounts().values()) matched += Number(count)
+            if (matched !== match[1].getMatched() || matched > match[1].getTotal()) throw Error('Category sum for ' + id)
+            log('COLLECTION ' + id + ' visible=' + match[1].getTotal() + ' matched=' + matched)
         })
         schedule(5, () => capture('jei-' + id))
     }
@@ -199,7 +200,7 @@
         game.resizeDisplay()
         inventory = new Inventory(game.player)
         game.setScreen(inventory)
-        jei.getIngredientFilter().setFilterText('摘星工程 | 归墟工程 | 以太相工程 | 混沌演算工程')
+        jei.getIngredientFilter().setFilterText(seriesQuery)
         for (var i = 0; i < ids.length; i++) {
             var item = Registries.ITEMS.getValue(new Resource(ids[i]))
             if (item === null) throw Error('Missing registered item ' + ids[i])
@@ -242,8 +243,7 @@
         schedule(10, game => slot(game, 16))
         schedule(12, () => capture('matrix-engineering'))
         schedule(12, () => log('RELEASE_MODIFIERS'))
-        schedule(8, (game, jei) => jei.getIngredientFilter().setFilterText(
-            '摘星工程 | 归墟工程 | 以太相工程 | 混沌演算工程'))
+        schedule(8, (game, jei) => jei.getIngredientFilter().setFilterText(seriesQuery))
         for (var id of folders) scheduleFolder(id)
         schedule(7, game => pointer(game, 2, 2))
         schedule(4, () => { film = 1; Profile.mark('Tooltip.QA.MotionStart') })

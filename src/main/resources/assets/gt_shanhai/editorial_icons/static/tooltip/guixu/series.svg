@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>tooltip/guixu/series</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 12C8 3 16 3 21 12C16 21 8 21 3 12Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8.5 12C8.5 9.9 10.32 8.5 12 8.5C14.205 8.5 15.5 10.25 15.5 12C15.5 14.03 13.75 15.5 12 15.5C9.9 15.5 8.5 13.645 8.5 12Z"/>
+</svg>

@@ -119,6 +119,12 @@ public final class SeriesTooltipCatalog {
         var memberships = SeriesRegistry.INSTANCE.memberships(id);
         if (memberships.isEmpty()) return null;
         var entry = memberships.getFirst();
+        // A JEI folder does not opt its members into generic item dossiers or Jade providers.
+        switch (entry.getSeries().getId()) {
+            case STELLAR, GUIXU, AETHER -> {}
+            case CHAOS -> { if (chaos == null) return null; }
+            default -> { return null; }
+        }
         Style style = style(entry.getSeries());
         Level level = chaos == null ? switch (entry.getCategory()) {
             case "controller" -> Level.T3;

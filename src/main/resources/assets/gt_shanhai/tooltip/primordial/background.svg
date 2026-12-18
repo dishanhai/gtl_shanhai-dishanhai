@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Omega Matrix</title>
+<g data-spin="1.5">
+  <polyline points="53.73 20.56 53.73 27.44" fill="none" stroke="#b79edc" stroke-width="0.6"/>
+  <polyline points="49.8 36.93 44.93 41.8" fill="none" stroke="#b79edc" stroke-width="0.6"/>
+  <polyline points="35.44 45.73 28.56 45.73" fill="none" stroke="#b79edc" stroke-width="0.6"/>
+  <polyline points="19.07 41.8 14.2 36.93" fill="none" stroke="#b79edc" stroke-width="0.6"/>
+  <polyline points="10.27 27.44 10.27 20.56" fill="none" stroke="#b79edc" stroke-width="0.6"/>
+  <polyline points="14.2 11.07 19.07 6.2" fill="none" stroke="#b79edc" stroke-width="0.6"/>
+  <polyline points="28.56 2.27 35.44 2.27" fill="none" stroke="#b79edc" stroke-width="0.6"/>
+  <polyline points="44.93 6.2 49.8 11.07" fill="none" stroke="#b79edc" stroke-width="0.6"/>
+</g>
+<g data-flow="1.2">
+  <polyline points="22 8 12 8 6 14 6 33 14 41 21 41" fill="none" stroke="#a47ed6" stroke-width="0.85"/>
+  <polyline points="42 8 52 8 58 14 58 33 50 41 43 41" fill="none" stroke="#a47ed6" stroke-width="0.85"/>
+  <circle cx="6" cy="24" r="1.3" fill="#ffe5a0"/>
+  <circle cx="58" cy="24" r="1.3" fill="#ffe5a0"/>
+</g>
+</svg>

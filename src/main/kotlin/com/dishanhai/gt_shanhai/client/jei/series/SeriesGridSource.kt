@@ -32,13 +32,20 @@ class SeriesGridSource(
 
     class SeriesSlot(val definition: SeriesRegistry.Definition) : IElement<Void> {
         var matched: Int = 0
-            internal set
+            private set
         var total: Int = 0
-            internal set
+            private set
         var counts: Map<String, Int> = emptyMap()
-            internal set
+            private set
         var searching: Boolean = false
-            internal set
+            private set
+
+        internal fun update(categories: Sequence<String>, visible: Int, searching: Boolean) {
+            counts = categories.groupingBy { it }.eachCount()
+            matched = counts.values.sum()
+            total = visible
+            this.searching = searching
+        }
 
         override fun getTypedIngredient(): ITypedIngredient<Void> =
             error("ESC display slot ${definition.id} has no real ingredient")
@@ -58,15 +65,22 @@ class SeriesGridSource(
     var query: String = ""
     var drawSeparate = false
     var suspended = false
+    var filtersAvailable = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidateDirectory()
+        }
     val flat = linkedSetOf<String>()
     private var native: List<IElement<*>>? = null
     private var display: List<IElement<*>>? = null
-    private var totals: Map<SeriesRegistry.Definition, Map<String, Int>>? = null
+    private var totals: Map<SeriesRegistry.Definition, Int>? = null
     private var rulesByElement = emptyMap<IElement<*>, List<SeriesRegistry.Membership>>()
     private var members = emptyMap<SeriesRegistry.Definition, List<Member>>()
     private var folded: List<IElement<*>> = emptyList()
     private var directory: List<IElement<*>> = emptyList()
     private var filterText = ""
+    private var exactMatch = false
     private var directoryDirty = true
     private var projectionDirty = true
     private var failed = false
@@ -79,10 +93,11 @@ class SeriesGridSource(
 
     fun project(unfolded: List<IElement<*>>): List<IElement<*>> {
         if (ClientShopJeiMode.isEnabled()) return shopSource.elements
-        if (!available() || ShanhaiJEIPlugin.getRuntime() == null) return unfolded
+        // RecipesGui does not draw or handle virtual slots. Keep GTL's own tag groups intact there.
+        if (suspended || !available() || ShanhaiJEIPlugin.getRuntime() == null) return unfolded
         return runSafely(unfolded) {
             prepare(realSource.elements, unfolded)
-            if (!suspended && !drawSeparate && active != null) directoryElements() else folded
+            if (!drawSeparate && active?.let(::hasMembers) == true) directoryElements() else folded
         }
     }
 
@@ -94,8 +109,8 @@ class SeriesGridSource(
             if (directoryDirty) {
                 directoryDirty = false
                 val current = members[active].orEmpty().asSequence()
-                val text = SeriesRegistry.normalize(query).takeIf { ENABLE_LOCAL_SEARCH.enabled() }.orEmpty()
-                val selectedCategory = category.takeIf { ENABLE_CATEGORY_BAR.enabled() }
+                val text = SeriesRegistry.normalize(query).takeIf { filtersAvailable && ENABLE_LOCAL_SEARCH.enabled() }.orEmpty()
+                val selectedCategory = category.takeIf { filtersAvailable && ENABLE_CATEGORY_BAR.enabled() }
                 val filtered = current.filter {
                     (selectedCategory == null || it.rule.category == selectedCategory) &&
                         (text.isEmpty() || matchesLocal(it.element, text))
@@ -110,7 +125,7 @@ class SeriesGridSource(
     }
 
     fun hasMembers(definition: SeriesRegistry.Definition): Boolean =
-        members[definition].orEmpty().isNotEmpty() && definition.id !in flat &&
+        !exactMatch && members[definition].orEmpty().isNotEmpty() && definition.id !in flat &&
             !JeiSeriesConfig.Override.DISABLED.contains(definition.id)
 
     fun invalidateDirectory() { directoryDirty = true }
@@ -134,11 +149,8 @@ class SeriesGridSource(
     }
 
     override fun addSourceListChangedListener(listener: IIngredientGridSource.SourceListChangedListener) {
-        realSource.addSourceListChangedListener {
-            val currentText = ShanhaiJEIPlugin.getRuntime()?.ingredientFilter?.filterText.orEmpty()
-            if (currentText == filterText) totals = null
-            listener.onSourceListChanged()
-        }
+        // The main grid and the drawer observe the same immutable JEI list. Invalidate once in prepare.
+        realSource.addSourceListChangedListener(listener)
     }
 
     private inline fun <T> runSafely(fallback: T, action: () -> T): T =
@@ -187,27 +199,22 @@ class SeriesGridSource(
             projectionDirty = true
         }
         if (!projectionDirty) return
-        if (filterText.isBlank()) totals = members.mapValues { (_, entries) ->
-            entries.groupingBy { it.rule.category }.eachCount()
-        }
-        val visible = totals ?: buildMap<SeriesRegistry.Definition, MutableMap<String, Int>> {
+        if (filterText.isBlank()) totals = members.mapValues { (_, entries) -> entries.size }
+        val visible = totals ?: buildMap<SeriesRegistry.Definition, Int> {
             val visibility = runtime.ingredientVisibility
             for (stack in runtime.ingredientManager.allItemStacks) {
                 val id = ForgeRegistries.ITEMS.getKey(stack.item) ?: continue
                 val entries = SeriesRegistry.memberships(id)
                 if (entries.isEmpty() || !visibility.isIngredientVisible(VanillaTypes.ITEM_STACK, stack)) continue
-                for (entry in entries) {
-                    getOrPut(entry.series, ::HashMap).merge(entry.category, 1, Int::plus)
-                }
+                for (entry in entries) merge(entry.series, 1, Int::plus)
             }
         }.also { totals = it }
         for ((definition, slot) in slots) {
-            slot.matched = members[definition]?.size ?: 0
-            slot.counts = visible[definition].orEmpty()
-            slot.total = slot.counts.values.sum()
-            slot.searching = filterText.isNotBlank()
+            val categories = members[definition].orEmpty().asSequence().map { it.rule.category }
+            slot.update(categories, visible[definition] ?: 0, filterText.isNotBlank())
         }
-        folded = if (EXACT_MATCH_UNWRAP.enabled() && list.size == 1 && isExact(list.first())) unfolded
+        exactMatch = EXACT_MATCH_UNWRAP.enabled() && list.size == 1 && isExact(list.first())
+        folded = if (exactMatch) unfolded
         else fold(unfolded) { ingredient ->
             slots[collapsibleOwner(rulesByElement[ingredient].orEmpty())]
         }
@@ -216,9 +223,7 @@ class SeriesGridSource(
 
     private fun isExact(element: IElement<*>): Boolean {
         val stack = element.typedIngredient.itemStack.orElse(null) ?: return false
-        val query = SeriesRegistry.normalize(filterText).removeSurrounding("\"")
-        return query.isNotEmpty() && (query == SeriesRegistry.normalize(stack.hoverName.string) ||
-            query == ForgeRegistries.ITEMS.getKey(stack.item)?.toString())
+        return exactQuery(filterText, stack.hoverName.string, ForgeRegistries.ITEMS.getKey(stack.item)?.toString())
     }
 
     private fun matchesLocal(element: IElement<*>, text: String): Boolean {
@@ -229,6 +234,11 @@ class SeriesGridSource(
 
     companion object {
         private val LOGGER = LogManager.getLogger("gt_shanhai:jei_series")
+
+        internal fun exactQuery(filter: String, name: String, id: String?): Boolean {
+            val query = SeriesRegistry.normalize(filter).removeSurrounding("\"")
+            return query.isNotEmpty() && (query == SeriesRegistry.normalize(name) || query == id)
+        }
 
         /** The first hidden member supplies the virtual slot's native ordering position. */
         @JvmStatic
