@@ -59,6 +59,7 @@ public final class DShanhaiConfig {
     }
 
     public static class ConfigValues {
+        public ForgeConfigSpec.LongValue asteriaBaseMultiplier;
         public ForgeConfigSpec.BooleanValue gtStructuresBinary, gtStructuresCompile, gtStructuresNative;
         public ForgeConfigSpec.IntValue gtStructuresCachePositions, gtStructuresCacheMemory, gtStructuresCacheDisk;
 
@@ -255,6 +256,12 @@ public final class DShanhaiConfig {
                     .comment("并行覆写模式：false=精准覆写（仅对已知机器类生效，默认），true=全面覆写（尝试覆写所有机器）",
                              "开启全面覆写后，可突破纳米核心(gtceu:nano_core)等机器内部的8192并行限制")
                     .define("forceMode", false);
+            builder.pop();
+
+            builder.push("asteria");
+            asteriaBaseMultiplier = builder
+                    .comment("裂陨基础并行倍率，作用于各研发阶段。调整后从下一批开始生效。")
+                    .defineInRange("baseMultiplier", 1L, 1L, Long.MAX_VALUE);
             builder.pop();
 
             builder.push("hub_parallel_behavior");

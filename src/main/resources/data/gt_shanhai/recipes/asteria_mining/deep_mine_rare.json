@@ -1,0 +1,23 @@
+{
+  "type": "gtceu:asteria_mining",
+  "data": { "euTier": 10, "asteriaSurvey": "deep_mine_rare" },
+  "duration": 480,
+  "tickInputs": { "eu": [{ "content": 8388608 }] },
+  "inputs": {
+    "item": [{"content":{"item":"gtceu:naquadah_alloy_drill_head"}}],
+    "fluid": [
+      {"content":{"amount":4000,"value":[{"fluid":"gtceu:lubricant"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":48,"ingredient":{"item":"gtceu:raw_monazite"}}},
+      {"content":{"type":"gtceu:sized","count":48,"ingredient":{"item":"gtceu:raw_bastnasite"}}}
+    ]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:asteria_mining/deep_mine_rare",
+    "defaultEnabled": true
+  }]
+}

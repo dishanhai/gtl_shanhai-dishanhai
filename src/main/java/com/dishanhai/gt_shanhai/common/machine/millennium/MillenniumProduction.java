@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.millennium;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.gregtechceu.gtceu.api.capability.recipe.EURecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
@@ -32,11 +33,38 @@ final class MillenniumProduction {
     private static final List<ResourceLocation> GENERATORS = List.of(id(GENERATION, "helium"), id(GENERATION, "oxygen"));
     private static final List<ResourceLocation> ISOTOPES = List.of(id(SYNTHESIS, "deuterium"), id(SYNTHESIS, "tritium"));
     private static final ResourceLocation HATCH = id(SYNTHESIS, "research_hatch");
+    private static final List<ResourceLocation> COMPUTE = List.of(id(GENERATION, "compute_helium"),
+            id(GENERATION, "compute_oxygen"));
 
     private MillenniumProduction() {}
 
     private static ResourceLocation id(ResourceLocation type, String job) {
         return new ResourceLocation(GTDishanhaiMod.MOD_ID, type.getPath() + "/" + job);
+    }
+
+    static boolean computation(ResourceLocation id) { return id != null && COMPUTE.contains(id); }
+    static boolean generator(ResourceLocation id) { return id != null && GENERATORS.contains(id); }
+    static boolean synthesis(ResourceLocation id) { return id != null && (ISOTOPES.contains(id) || HATCH.equals(id)); }
+
+    /** The two opt-in calculation jobs are deliberately excluded from identify() and research. */
+    static boolean validComputation(GTRecipe recipe) {
+        if (!computation(recipe.id) || !GENERATION.equals(recipe.recipeType.registryName)
+                || recipe.duration != 200 || recipe.inputs.size() != 1 || !recipe.outputs.isEmpty()
+                || !recipe.tickInputs.isEmpty() || !recipe.tickOutputs.isEmpty() || !recipe.ingredientActions.isEmpty()) {
+            return false;
+        }
+        var inputs = recipe.getInputContents(FluidRecipeCapability.CAP);
+        return inputs.size() == 1 && fluid(inputs.getFirst(), plasma(recipe.id), 4_096);
+    }
+
+    static String plasma(ResourceLocation id) {
+        return id.getPath().endsWith("oxygen") || id.getPath().endsWith("/tritium")
+                ? "gtceu:oxygen_plasma" : "gtceu:helium_plasma";
+    }
+
+    // The opt-in computation jobs can occupy the same plasma lookup entry as ordinary generators.
+    static List<ResourceLocation> fallback(ResourceLocation type, MillenniumTech tech) {
+        return GENERATION.equals(type) ? GENERATORS : discounted(type, tech);
     }
 
     static List<ResourceLocation> discounted(ResourceLocation type, MillenniumTech tech) {
@@ -60,13 +88,12 @@ final class MillenniumProduction {
         if (job.isEmpty() || recipe.duration != BASE.duration(job) || !recipe.tickInputs.isEmpty()) return "";
         var fluids = recipe.getInputContents(FluidRecipeCapability.CAP);
         boolean isotope = ISOTOPES.contains(recipe.id);
-        String fuel = switch (job) {
-            case "oxygen", "tritium" -> "gtceu:oxygen_plasma";
-            default -> "gtceu:helium_plasma";
-        };
-        if (fluids.size() != (isotope ? 2 : 1) || !fluid(fluids.get(0), fuel, BASE.fuel(job))) return "";
+        if (fluids.size() != (isotope ? 2 : 1) || !fluid(fluids.get(0), plasma(recipe.id), BASE.fuel(job))) return "";
         if (GENERATORS.contains(recipe.id)) {
+            var power = recipe.getTickOutputContents(EURecipeCapability.CAP);
             return recipe.inputs.size() == 1 && recipe.outputs.isEmpty() && recipe.tickOutputs.size() == 1
+                    && power.size() == 1 && power.getFirst().chance > 0
+                    && power.getFirst().chance == power.getFirst().maxChance
                     && RecipeHelper.getOutputEUt(recipe) == 8_388_608L ? job : "";
         }
         if (!recipe.tickOutputs.isEmpty() || recipe.outputs.size() != 1) return "";
@@ -100,13 +127,38 @@ final class MillenniumProduction {
                 && id.equals(BuiltInRegistries.ITEM.getKey(variants[0].getItem()).toString());
     }
 
-    static GTRecipe preview(GTRecipe base, MillenniumTech tech, String job) {
-        if (job.isEmpty() || tech.duration(job) == base.duration && tech.fuel(job) == BASE.fuel(job)) return base;
+    static GTRecipe preview(GTRecipe base, MillenniumTech tech, String job, String strategy) {
+        if (job.isEmpty()) return base;
+        boolean generating = generator(base.id);
+        int duration = generating ? duration(tech.duration(job), strategy) : tech.duration(job);
+        if (duration == base.duration && tech.fuel(job) == BASE.fuel(job)) return base;
         var next = base.copy();
-        next.duration = tech.duration(job);
+        next.duration = duration;
+        if (generating) RecipeHelper.setOutputEUt(next, power(strategy));
         var plasma = next.getInputContents(FluidRecipeCapability.CAP).get(0);
         ((FluidIngredient) plasma.content).setAmount(tech.fuel(job));
         return next;
+    }
+
+    static boolean fits(long output, long capacity) {
+        return output >= 0 && output <= capacity;
+    }
+
+    static long power(String strategy) {
+        return switch (strategy) {
+            case "eco" -> 4_194_304L;
+            case "overdrive" -> 16_777_216L;
+            default -> 8_388_608L;
+        };
+    }
+
+    static int duration(int standard, String strategy) {
+        return switch (strategy) {
+            case "eco" -> standard * 5 / 2;
+            // Nearest whole tick: oxygen lasts 77 ticks at twice the standard power.
+            case "overdrive" -> (standard * 2 + 2) / 5;
+            default -> standard;
+        };
     }
 
     /**

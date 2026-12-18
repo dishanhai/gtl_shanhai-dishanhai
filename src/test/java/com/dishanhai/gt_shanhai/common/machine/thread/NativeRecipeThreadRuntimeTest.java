@@ -414,6 +414,30 @@ class NativeRecipeThreadRuntimeTest {
 
     private static final String TEST_OUTPUT = "test_hub_setup_output";
 
+    @Test void retryableDeliveryKeepsTheRemainderAcrossSaveWithoutReplayingWork() throws Exception {
+        Probe first = probe(true);
+        first.queue("ore", 1);
+        first.refuseDelivery = true;
+        first.runtime.tickAt(0);
+        first.runtime.tickAt(1);
+        assertEquals(1, first.inputs);
+        assertTrue(first.isWaiting());
+        assertEquals(1, first.runtime.getActiveRecipeThreadCount());
+        assertEquals(0, first.runtime.getRecipeThreadSnapshot().completedBatches());
+        assertEquals(7, first.getLastRecipe().data.getInt("pending"));
+        var saved = new CompoundTag();
+        first.runtime.save(saved);
+        Probe restored = probe(true);
+        restored.runtime.load(saved);
+        assertEquals(7, restored.getLastRecipe().data.getInt("pending"));
+        restored.runtime.tickAt(2);
+        assertEquals(List.of("ore"), restored.finished);
+        assertEquals(0, restored.inputs);
+        assertEquals(0, restored.machineWorkingCalls);
+        assertEquals(1, restored.runtime.getRecipeThreadSnapshot().completedBatches());
+        assertEquals(0, restored.runtime.getActiveRecipeThreadCount());
+    }
+
     private static void assertPaidShape(Probe probe, int duration, int output) {
         assertEquals(duration, probe.getLastRecipe().duration);
         assertEquals(output, probe.getLastRecipe().data.getInt(TEST_OUTPUT));
@@ -463,7 +487,7 @@ class NativeRecipeThreadRuntimeTest {
         List<Long> settledShares;
         boolean outputAvailable = true, refuseSetup, payInLookup = true, drain, payAtFinish;
         boolean checkInputGates, sawPaidReplay, sawFinishInputRejection;
-        boolean usePriority;
+        boolean usePriority, refuseDelivery;
         String blockedRecipe;
         boolean scaleHubSetup;
         int inputs, setupCalls, blockedRenewals, machineWorkingCalls, hubScales;
@@ -503,6 +527,13 @@ class NativeRecipeThreadRuntimeTest {
             if (runtime.onWorking(machine)) { progress++; setStatus(Status.WORKING); }
         }
         @Override public void onRecipeFinish() {
+            if (refuseDelivery) {
+                lastRecipe = lastRecipe.copy();
+                lastRecipe.data = lastRecipe.data.copy();
+                lastRecipe.data.putInt("pending", 7);
+                setWaiting(null);
+                return;
+            }
             if (checkInputGates) {
                 assertEquals(Boolean.FALSE, NativeRecipeThreadRuntime.inputDecision(machine, lastRecipe));
                 sawFinishInputRejection = true;
@@ -550,14 +581,20 @@ class NativeRecipeThreadRuntimeTest {
     }
 
     private static Probe probe() throws Exception {
+        return probe(false);
+    }
+
+    private static Probe probe(boolean retryable) throws Exception {
         Probe p = (Probe) UNSAFE.allocateInstance(Probe.class);
         p.runtime = new TestRuntime(p); p.pending = new ArrayDeque<>();
         p.finished = new ArrayList<>(); p.shares = new ArrayList<>(); p.settledShares = new ArrayList<>();
         p.outputAvailable = p.payInLookup = true;
         p.shanhai$threadStatus(RecipeLogic.Status.IDLE);
+        Class<?>[] contracts = retryable
+                ? new Class<?>[]{IRecipeLogicMachine.class, ISuspendableMachine.class, NativeRecipeThreadRuntime.RetryableDelivery.class}
+                : new Class<?>[]{IRecipeLogicMachine.class, ISuspendableMachine.class};
         IRecipeLogicMachine machine = (IRecipeLogicMachine) Proxy.newProxyInstance(
-                NativeRecipeThreadRuntimeTest.class.getClassLoader(),
-                new Class<?>[]{IRecipeLogicMachine.class, ISuspendableMachine.class}, (proxy, method, args) -> {
+                NativeRecipeThreadRuntimeTest.class.getClassLoader(), contracts, (proxy, method, args) -> {
                     return switch (method.getName()) {
                         case "onWorking" -> { p.machineWorkingCalls++; yield true; }
                         case "gtlcore$isSuspendAfterFinish" -> p.drain;

@@ -85,13 +85,13 @@ class MillenniumArchiveTest {
         a.working();
         b.load(save(a));
         assertEquals(49, b.current().points());
-        assertEquals(320, b.active().cwu(false));
-        assertEquals(384, b.current().cwu(false));
+        assertEquals(1L << 16, b.active().cwu(false));
+        assertEquals(1L << 32, b.current().cwu(false));
         b.finish(true);
         b.finish(true);
         assertEquals(5, b.current().count("he"));
         assertEquals(2, b.current().count("tx"));
-        assertEquals(384, b.active().cwu(false));
+        assertEquals(1L << 32, b.active().cwu(false));
         b.begin("unknown");
         b.working();
         b.finish(true);
@@ -111,6 +111,19 @@ class MillenniumArchiveTest {
         a.finish(false);
         a.begin("tritium");
         assertEquals(72, a.active().duration("tritium"));
+    }
+
+    @Test void fullRatingStaysBoundToThePaidBatchAcrossRetuningAndReload() {
+        var compute = MillenniumTech.before("x").research("x").tune("c");
+        var a = seeded(compute);
+        a.begin("helium");
+        assertEquals("success", a.apply(owner, "write", "tune", "off", compute.revision()));
+        a.load(save(a));
+        assertEquals(Long.MAX_VALUE, a.active().cwu(false));
+        assertEquals(1L << 48, a.current().cwu(false));
+        a.finish(true);
+        a.begin("helium");
+        assertEquals(1L << 48, a.active().cwu(false));
     }
 
     @Test void unknownSchemaAndDamagedFieldsStayReadOnlyAndRoundTripVerbatim() {
@@ -216,14 +229,30 @@ class MillenniumArchiveTest {
     @Test void receiptAndDifferentActiveAndNextPlansRoundTripTogether() {
         var before = MillenniumTech.before("c2");
         var research = new Research(before.research("c2"), before, "write", 32, "success");
-        var sample = new Snapshot(12, true, true, "working", 0, true, null, List.of(), 32, 320, 0,
+        var sample = new Snapshot(12, true, true, "working", 0, true, null, List.of(), 32, 65_536, 0,
                 null, null, false, List.of(), false, true, research);
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
             MillenniumTelemetry.write(buf, sample);
             assertEquals(sample, MillenniumTelemetry.read(buf));
             assertFalse(buf.isReadable());
-            assertEquals(320, sample.ratedCwu());
+            assertEquals(1L << 16, sample.ratedCwu());
+        } finally { buf.release(); }
+    }
+
+    @Test void fullRatingAndSingleOpticalWithdrawalRoundTripWithoutRounding() {
+        var tech = MillenniumTech.before("x").research("x").tune("c");
+        var research = new Research(tech, tech, "write", 0, "");
+        var sample = new Snapshot(12, true, true, "working", 1, true, null, List.of(),
+                Long.MAX_VALUE - 64, Long.MAX_VALUE, 0, null, null, false, List.of(), false, true, research);
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            MillenniumTelemetry.write(buf, sample);
+            var copy = MillenniumTelemetry.read(buf);
+            assertEquals(sample, copy);
+            assertEquals(Long.MAX_VALUE, copy.ratedCwu());
+            assertEquals(64L, copy.capacity() - copy.available());
+            assertFalse(buf.isReadable());
         } finally { buf.release(); }
     }
 }

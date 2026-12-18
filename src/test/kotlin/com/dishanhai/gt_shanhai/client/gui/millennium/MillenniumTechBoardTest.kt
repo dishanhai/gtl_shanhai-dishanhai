@@ -354,12 +354,18 @@ class MillenniumTechBoardTest {
             assertEquals(next, metric.read(current.research(id)))
             assertNotEquals(base, next)
         }
-        assertEquals(Triple(MillenniumMetric.GENERATION, 320, 384), MillenniumMetric.effect("c2"))
-        assertEquals(Triple(MillenniumMetric.TRITIUM, 90, 80), MillenniumMetric.effect("s3"))
-        assertEquals(Triple(MillenniumMetric.HELIUM, 14848, 14336), MillenniumMetric.effect("g4"))
+        assertEquals(Triple(MillenniumMetric.GENERATION, 256L, 1L shl 16), MillenniumMetric.effect("c1"))
+        assertEquals(Triple(MillenniumMetric.GENERATION, 1L shl 16, 1L shl 32), MillenniumMetric.effect("c2"))
+        assertEquals(Triple(MillenniumMetric.SYNTHESIS, 1L shl 16, 1L shl 32), MillenniumMetric.effect("c3"))
+        assertEquals(Triple(MillenniumMetric.GENERATION, 1L shl 32, 1L shl 48), MillenniumMetric.effect("c4"))
+        assertEquals(Triple(MillenniumMetric.TRITIUM, 90L, 80L), MillenniumMetric.effect("s3"))
+        assertEquals(Triple(MillenniumMetric.HELIUM, 14848L, 14336L), MillenniumMetric.effect("g4"))
         val job = Job(ResourceLocation("gt_shanhai", "helium"), 0, 7, 160, 0, emptyList(), emptyList())
-        assertEquals(320, sample(after, job = job).ratedCwu())
-        assertEquals(384, sample(after).ratedCwu())
+        assertEquals(1L shl 16, sample(after, job = job).ratedCwu())
+        assertEquals(1L shl 32, sample(after).ratedCwu())
+        val tuned = MillenniumTech.before("x").research("x").tune("c")
+        assertEquals(Long.MAX_VALUE, sample(tuned).ratedCwu())
+        assertEquals(Long.MAX_VALUE, MillenniumMetric.SYNTHESIS.read(tuned))
     }
 
     @Test

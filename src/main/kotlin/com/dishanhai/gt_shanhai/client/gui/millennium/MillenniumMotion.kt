@@ -5,6 +5,7 @@ import com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation
 import com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation.BlendCurve.SMOOTHSTEP
 import com.dishanhai.sh_better_ui.client.gui.scaled.Spring
 import com.dishanhai.sh_better_ui.client.gui.scaled.SpringTable
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
 import kotlin.math.roundToInt
 
 /** Lens coordinates retain the rebasing trajectory. Selection paint uses only actual endpoint cells. */
@@ -220,13 +221,23 @@ internal class MillenniumMotion(private val travelMillis: Long = 180L) {
         private val hover = SpringTable<String>(Spring.HOVER)
         private val pressure = SpringTable<String>(Spring.INDICATOR)
         private var time = 0L
-        private var still = false
+        var animateHover = true
+            private set
+        var animatePress = true
+            private set
         private var nextSweep = 0L
 
-        fun begin(now: Long, reduced: Boolean) {
+        fun beginConfigured(now: Long, reduced: Boolean) {
+            val feedback = UiPreferences.configured().feedback()
+            begin(now, reduced, feedback.hoverAnimation(), feedback.pressAnimation())
+        }
+
+        fun begin(now: Long, reduced: Boolean, hoverMotion: Boolean = true, pressMotion: Boolean = true) {
             time = now / 1_000_000L
-            if (reduced && !still) clear()
-            still = reduced
+            if (animateHover && (reduced || !hoverMotion)) hover.clear()
+            if (animatePress && (reduced || !pressMotion)) pressure.clear()
+            animateHover = !reduced && hoverMotion
+            animatePress = !reduced && pressMotion
             if (time >= nextSweep) {
                 hover.sweep(time)
                 pressure.sweep(time)
@@ -240,9 +251,9 @@ internal class MillenniumMotion(private val travelMillis: Long = 180L) {
         }
 
         fun value(id: String, hot: Boolean, down: Boolean): Float {
-            if (still) return if (hot) 1f else 0f
-            val light = if (hot || hover.contains(id))
+            val light = if (!animateHover) (if (hot) 1f else 0f) else if (hot || hover.contains(id))
                 hover.follow(id, if (hot) 1f else 0f, time).coerceIn(0f, 1f) else 0f
+            if (!animatePress) return maxOf(if (hot) .24f else 0f, light)
             if (down && !pressure.contains(id)) pressure.start(id, 1f, 1f, time, 0)
             val depth = if (down || pressure.contains(id))
                 pressure.follow(id, if (down) 1f else 0f, time).coerceIn(0f, 1f) else 0f

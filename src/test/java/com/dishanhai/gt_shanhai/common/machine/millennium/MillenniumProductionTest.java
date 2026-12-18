@@ -61,6 +61,8 @@ class MillenniumProductionTest {
     @Test
     void retryOnlyReducedRecipesInTheSelectedModeAndNeverTheHatch() {
         assertEquals(List.of(), discounted(GENERATION, BASE));
+        assertEquals(List.of("helium", "oxygen"), MillenniumProduction.fallback(GENERATION, BASE).stream()
+                .map(id -> identify(GENERATION, id)).toList());
         assertEquals(List.of(), discounted(SYNTHESIS, BASE));
         var heat = MillenniumTech.before("g1").research("g1");
         assertEquals(List.of("helium", "oxygen"), discounted(GENERATION, heat).stream()

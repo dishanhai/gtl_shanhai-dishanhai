@@ -36,9 +36,8 @@ internal fun techMark(state: String) = when (state) {
 
 internal fun techName(id: String) = techText("node.$id")
 private fun profileName(id: String) = techText("profile.$id")
-private fun labelAmount(metric: MillenniumMetric, value: Int) = quantity(value.toLong(), metric.unit)
+private fun labelAmount(metric: MillenniumMetric, value: Long) = quantity(value, metric.unit)
 private fun pair(a: Component, b: Component) = Component.empty().append(a).append("   ").append(b)
-private val maxComputeShares = MillenniumTech.before("x").research("x").tune("c").cwu(false) / MillenniumResearch.CWU_PER_TICK
 private val minimumStudies = (1..6).associateWith { level ->
     (0..MillenniumTech.nodes().size).first { MillenniumWork.gradeFor(it) == level }
 }
@@ -1266,22 +1265,9 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
                         text(effect.copy(x = effect.x + left, width = effect.width - left),
                             labelAmount(metric, after), color, size, role = Role.FIGURE)
                         if (selected[0] == 'c') {
-                            // One segment represents one potential hatch load, not research progress.
+                            // The number of possible 64-CWU consumers can exceed any drawable segment count.
                             val share = MillenniumResearch.CWU_PER_TICK
-                            val n = before / share
-                            val m = after / share
-                            for (index in 0 until maxComputeShares) {
-                                val x = effect.x + index * effect.width / maxComputeShares
-                                val end = effect.x + (index + 1) * effect.width / maxComputeShares - 2
-                                val ink = when {
-                                    index >= m -> M_LINE
-                                    index >= n -> color
-                                    else -> if (MillenniumGlass.reduceTransparency) M_TEXT else 0xff5786a5.toInt()
-                                }
-                                g.fill(x, y + 2, end, y + 6, ink)
-                            }
-                            y += 10
-                            val hint = techText("shares", share, n, m)
+                            val hint = techText("shares", share, grouped(before / share), grouped(after / share))
                             for (part in letters.wrap(font, hint, viewport.width, 10)) {
                                 letters.inkRow(g, font, part, viewport.x, y, M_MUTED, 10)
                                 y += 13

@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.asteria;
 
+import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaLayout;
 import com.dishanhai.gt_shanhai.network.AsteriaSyncPacket;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
@@ -100,7 +101,7 @@ class AsteriaCycleTest {
                 case CAPTURE -> 1168;
                 case ASTEROID -> 261703;
                 case GLASS -> 5175;
-                case BRIDGE -> 10980;
+                case BRIDGE -> 11020;
                 case WINDOWS -> 248;
             };
             assertEquals(4 * faces, words.length, part.name);
@@ -128,7 +129,7 @@ class AsteriaCycleTest {
             try (var input = read(part.name)) {
                 int[] words = AsteriaAssets.readFaces(input);
                 int[] source = words.clone();
-                int count = AsteriaAssets.groupEmitters(words);
+                int count = AsteriaAssets.groupEmitters(words, words.length / 4);
                 int expected = switch (part) {
                     case BRIDGE -> 523;
                     case CAPTURE -> 80;
@@ -147,6 +148,31 @@ class AsteriaCycleTest {
                 }
                 assertEquals(4 * count, next);
             }
+        }
+    }
+
+    @Test
+    void worldBridgeLeavesThePanelVisibleAndStandaloneViewsKeepAllItsFaces() throws IOException {
+        try (var input = read("bridge")) {
+            int[] words = AsteriaAssets.readFaces(input);
+            int count = AsteriaAssets.groupBridgeShell(words);
+            assertEquals(10932, count);
+            assertEquals(523, AsteriaAssets.groupEmitters(words, count));
+            var fronts = new java.util.HashSet<BlockPos>();
+            for (int i = 0; i < words.length; i += 4) {
+                int x = words[i] >> 16, y = (short) words[i], z = words[i + 1] >> 16;
+                boolean panel = AsteriaLayout.isPanelCell(x, y, z);
+                assertEquals(i >= count * 4, panel);
+                if (panel) {
+                    assertEquals(x == 0 && y == -11 ? 14 : 19, words[i + 1] & 255, "helm or plating");
+                    if ((words[i + 1] >> 8 & 255) == 0) assertTrue(fronts.add(new BlockPos(x,y,z)));
+                }
+            }
+            assertEquals(27, fronts.size());
+        }
+        try (var input = read("windows")) {
+            int[] words = AsteriaAssets.readFaces(input);
+            assertEquals(words.length / 4, AsteriaAssets.groupBridgeShell(words));
         }
     }
 

@@ -2,9 +2,14 @@ package com.dishanhai.gt_shanhai.common.machine.asteria;
 
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic.Status;
 
-/** Map server recipe state to the two clocks in the ring snapshot. */
+/** Admission and progress guards shared by the server recipe and the ring snapshot. */
 final class AsteriaProgress {
     private AsteriaProgress() {}
+
+    static boolean powered(long maxVoltage, long requiredEUt) {
+        // Formation alone no longer implies an energy hatch. Actual EU is still charged by GT.
+        return maxVoltage > 0 && requiredEUt >= 0 && requiredEUt <= maxVoltage;
+    }
 
     static int progress(int elapsed, int duration) {
         return Math.max(0, Math.min(elapsed, duration));

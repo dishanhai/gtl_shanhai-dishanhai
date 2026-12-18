@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.api.recipe;
 
+import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaSurvey;
+import com.dishanhai.gt_shanhai.common.recipe.AsteriaCollectionRecipes;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
 import com.dishanhai.gt_shanhai.integration.jei.ModuleCatalystSlotUI;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
@@ -25,6 +27,7 @@ public class DShanhaiRecipeTypes {
     public static GTRecipeType MILLENNIUM_GENERATION;
     public static GTRecipeType MILLENNIUM_SYNTHESIS;
     public static GTRecipeType ASTERIA_MINING;
+    public static GTRecipeType ASTERIA_COLLECTION;
     public static GTRecipeType STAR_LIFTING;
     public static GTRecipeType MILLENNIUM_ENGINEERING;
 
@@ -117,8 +120,15 @@ public class DShanhaiRecipeTypes {
                 .setMaxIOSize(2, 1, 2, 1).setEUIO(IO.NONE)
                 .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT);
         ASTERIA_MINING = register("asteria_mining", "multiblock")
-                .setMaxIOSize(1, 4, 1, 0).setEUIO(IO.IN)
+                .setMaxIOSize(1, 4, 2, 0).setEUIO(IO.IN)
                 .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
+                .setMaxTooltips(4) // Leave the last line to GT's voltage control.
+                .addDataInfo(AsteriaSurvey::recipeInfo)
+                .setSound(GTSoundEntries.MINER);
+        ASTERIA_COLLECTION = register("asteria_collection", "multiblock")
+                .setMaxIOSize(2, 6, 1, 0).setEUIO(IO.IN)
+                .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
+                .addCustomRecipeLogic(AsteriaCollectionRecipes.FALLBACK)
                 .setSound(GTSoundEntries.MINER);
         STAR_LIFTING = register("star_lifting", "multiblock")
                 .setMaxIOSize(16, 1, 4, 0).setEUIO(IO.IN)

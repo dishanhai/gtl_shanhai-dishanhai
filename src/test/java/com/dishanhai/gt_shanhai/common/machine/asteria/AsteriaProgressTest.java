@@ -8,6 +8,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AsteriaProgressTest {
     @Test
+    void anEmptyPanelCannotAdmitOrResumeARecipeAfterHatchRemoval() {
+        assertFalse(powered(0, 0));
+        assertFalse(powered(0, 2_097_152));
+        assertFalse(powered(2_097_152, 8_388_608));
+        assertTrue(powered(8_388_608, 8_388_608));
+        assertTrue(powered(8_388_608, 2_097_152));
+        assertFalse(powered(8_388_608, -1));
+    }
+
+    @Test
     void sharesRealTicksWithoutQuantizingOrRunningAnIdleController() {
         assertFalse(working(true, Status.WORKING, 0, 0));
         for (int ticks : new int[]{0, 1, 100, 123_456_789, Integer.MAX_VALUE - 1}) {

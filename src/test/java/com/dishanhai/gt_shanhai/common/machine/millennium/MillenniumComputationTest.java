@@ -3,6 +3,8 @@ package com.dishanhai.gt_shanhai.common.machine.millennium;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationHatch;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationProvider;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationNode;
+import org.gtlcore.gtlcore.api.machine.computation.ComputationScheduler;
+import org.gtlcore.gtlcore.api.machine.computation.ComputationSource;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collection;
@@ -53,7 +55,204 @@ class MillenniumComputationTest {
         assertEquals(64, wire.transferred);
     }
 
-    private static final class Node implements ComputationNode, IOpticalComputationHatch {
+    @Test
+    void oneSharedHostCountsOnceAcrossWiresAndCloudAndOnlyPaidWiresLight() {
+        var network = new ComputationScheduler();
+        network.advance(10);
+        var first = new Source(Long.MAX_VALUE - 5);
+        var second = new Source(41);
+        var wire = new Node(false, new Node(true, first));
+        var duplicate = new Node(false, new Node(true, first));
+        var pool = new MillenniumComputation.Pool();
+        connect(pool, WIRE, wire);
+        connect(pool, WIRE, duplicate);
+        connect(pool, CLOUD, new Node(false, first, second));
+        assertEquals(List.of(first, second), pool.providers);
+        var sources = sources(pool);
+        assertEquals(Long.MAX_VALUE, network.available(pool, sources));
+        assertEquals(Long.MAX_VALUE, network.available(pool, sources));
+        assertEquals(0, first.used);
+        try (var payment = reserve(network, pool, Long.MAX_VALUE)) {
+            assertNotNull(payment);
+            assertEquals(0L, wire.transferred);
+            assertEquals(Long.MAX_VALUE - 5, first.used);
+            assertEquals(5L, second.used);
+            assertEquals(36L, network.available(new Object(), sources));
+            payment.commit();
+            payment.commit();
+        }
+        assertEquals(Long.MAX_VALUE - 5, wire.transferred);
+        assertEquals(0L, duplicate.transferred);
+        assertEquals(36L, network.available(new Object(), sources));
+    }
+
+    @Test
+    void exactLongWithdrawalRollsBackOnCloseAndPreservesOtherConsumersGrants() {
+        var network = new ComputationScheduler();
+        network.advance(100);
+        var other = new Object();
+        var source = new Source(Long.MAX_VALUE);
+        var wire = new Node(false, new Node(true, source));
+        var pool = new MillenniumComputation.Pool();
+        connect(pool, WIRE, wire);
+        var sources = sources(pool);
+        assertEquals(64L, network.offer(other, sources, 64L, 64L));
+        assertEquals(Long.MAX_VALUE - 64L, network.available(pool, sources));
+        assertNull(reserve(network, pool, Long.MAX_VALUE));
+        try (var payment = reserve(network, pool, Long.MAX_VALUE - 64L)) {
+            assertNotNull(payment);
+            assertEquals(0, network.available(pool, sources));
+            assertEquals(64L, network.available(other, sources));
+        }
+        assertEquals(0L, source.used);
+        assertEquals(0L, wire.transferred);
+        try (var payment = network.withdraw(other, 64L)) {
+            assertNotNull(payment);
+            payment.commit();
+        }
+        assertEquals(64L, source.used);
+        network.forget(other);
+        network.advance(101);
+        assertEquals(Long.MAX_VALUE - 64L, network.available(new Object(), sources));
+    }
+
+    @Test
+    void cappedReserveSurvivesGtlGrantsAcrossCloudAndWireAndRollsBackTogether() {
+        var scheduler = new ComputationScheduler();
+        var generic = new Object();
+        var wire = new Node(false);
+        var host = new RoutedSource();
+        var cloud = new RoutedSource();
+        var pool = new MillenniumComputation.Pool();
+        pool.add(host, wire);
+        pool.add(host, null);
+        pool.add(cloud, null);
+        var sources = sources(pool);
+        scheduler.advance(10);
+        assertEquals(192, scheduler.offer(generic, List.of(host), 192, 192));
+        assertEquals(0, scheduler.available(new Object(), List.of(host)));
+        var previous = host.dispatch.selectNetwork("consumer", 11, host, () -> {
+            scheduler.advance(11); // First network query renews the generic consumer under the shared budget.
+            assertEquals(192, host.gtlcore$availableComputation());
+            return scheduler.available(pool, List.of(host));
+        });
+        var priorCloud = cloud.dispatch.selectNetwork("consumer", 11, cloud,
+                () -> scheduler.available(pool, List.of(cloud)));
+        try {
+            assertEquals(64, scheduler.available(pool, List.of(host)));
+            assertEquals(128, scheduler.available(pool, sources));
+            assertNull(host.gtlcore$withdrawComputation(65));
+            assertNull(reserve(scheduler, pool, 129));
+            try (var payment = reserve(scheduler, pool, 128)) {
+                assertNotNull(payment);
+                assertEquals(0, scheduler.available(pool, sources));
+            }
+            assertEquals(128, scheduler.available(pool, sources));
+            assertEquals(0, wire.transferred);
+            try (var payment = reserve(scheduler, pool, 128)) {
+                assertNotNull(payment);
+                payment.commit();
+            }
+            assertEquals(64, wire.transferred);
+            assertEquals(64, host.raw.used);
+            assertEquals(64, cloud.raw.used);
+        } finally {
+            host.dispatch.restore(previous);
+            cloud.dispatch.restore(priorCloud);
+        }
+        try (var payment = scheduler.withdraw(generic, 192)) {
+            assertNotNull(payment);
+            payment.commit();
+        }
+        assertEquals(256, host.raw.used);
+        assertEquals(192, scheduler.available(new Object(), sources));
+    }
+
+    @Test
+    void rejectedSecondHostRefundsTheFirstAndAnExactSingleHostCanSpendLongMax() {
+        var network = new ComputationScheduler();
+        network.advance(42);
+        var first = new Source(32);
+        var second = new Source(Long.MAX_VALUE);
+        var wire = new Node(false, new Node(true, first, second));
+        var pool = new MillenniumComputation.Pool();
+        connect(pool, WIRE, wire);
+        second.refuse = true;
+        assertNull(reserve(network, pool, Long.MAX_VALUE));
+        assertEquals(0, first.used);
+        assertEquals(0, wire.transferred);
+        first.online = false;
+        second.refuse = false;
+        try (var payment = reserve(network, pool, Long.MAX_VALUE)) {
+            assertNotNull(payment);
+            payment.commit();
+        }
+        assertEquals(Long.MAX_VALUE, wire.transferred);
+        assertEquals(Long.MAX_VALUE, second.used);
+        assertNull(reserve(network, pool, 1L));
+    }
+
+    private static void connect(MillenniumComputation.Pool pool, MillenniumComputation.Route route, Node link) {
+        route.visit(link, provider -> {
+            if (provider instanceof Source source) pool.add(source, route == WIRE ? link : null);
+            return false;
+        });
+    }
+
+    private static List<ComputationSource> sources(MillenniumComputation.Pool pool) {
+        return pool.providers.stream().map(ComputationSource.class::cast).toList();
+    }
+
+    // Use the real GTL scheduler without the Forge server singleton that normally owns it.
+    private static MillenniumComputation.Reservation reserve(ComputationScheduler network,
+                                                            MillenniumComputation.Pool pool, long amount) {
+        try {
+            return pool.withdraw(() -> network.offer(pool, sources(pool), amount, amount) == amount
+                    ? network.withdraw(pool, amount) : null);
+        } finally {
+            network.forget(pool);
+        }
+    }
+
+    private static final class RoutedSource extends Node implements ComputationSource {
+        final Source raw = new Source(256);
+        final StellarDispatch dispatch = new StellarDispatch();
+
+        RoutedSource() {
+            super(false);
+            dispatch.quote("consumer", 10, () -> 0);
+            assertTrue(dispatch.configure("consumer", 64, 64, 256));
+        }
+
+        @Override public long gtlcore$computationCapacity() { return raw.capacity; }
+        @Override public long gtlcore$availableComputation() {
+            return dispatch.available(11, raw.gtlcore$availableComputation());
+        }
+        @Override public boolean gtlcore$canBridgeComputation() { return true; }
+        @Override public Receipt gtlcore$withdrawComputation(long amount) { return dispatch.withdraw(11, raw, amount); }
+    }
+
+    private static final class Source extends Node implements ComputationSource {
+        final long capacity;
+        long used;
+        boolean refuse;
+
+        Source(long capacity) {
+            super(false);
+            this.capacity = capacity;
+        }
+
+        @Override public long gtlcore$computationCapacity() { return online ? capacity : 0L; }
+        @Override public long gtlcore$availableComputation() { return online ? capacity - used : 0L; }
+        @Override public boolean gtlcore$canBridgeComputation() { return true; }
+        @Override public Receipt gtlcore$withdrawComputation(long amount) {
+            if (refuse || amount <= 0 || amount > gtlcore$availableComputation()) return null;
+            used = Math.addExact(used, amount);
+            return new Receipt(amount, () -> used -= amount);
+        }
+    }
+
+    private static class Node implements ComputationNode, IOpticalComputationHatch {
         final boolean transmitter;
         final List<IOpticalComputationProvider> links;
         boolean online = true;

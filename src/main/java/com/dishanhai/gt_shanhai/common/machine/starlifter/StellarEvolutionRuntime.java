@@ -911,7 +911,7 @@ final class StellarEvolutionRuntime {
         long tick = ComputationNetwork.tick(level);
         if (millenniumPaidTick == tick) return true;
         for (var part : machine.getParts()) {
-            if (!MillenniumComputation.draw(part, simulate)) continue;
+            if (!MillenniumComputation.draw(part, simulate, machine)) continue;
             if (!simulate) millenniumPaidTick = tick;
             return true;
         }

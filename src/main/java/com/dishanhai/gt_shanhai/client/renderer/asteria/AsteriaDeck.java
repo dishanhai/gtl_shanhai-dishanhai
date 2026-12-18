@@ -139,7 +139,8 @@ final class AsteriaDeck {
             field.safeGetUniform("Waves").set(contacts.pulses);
             field.apply();
             glBindVertexArray(vao);
-            glDrawArrays(GL_TRIANGLES, 0, 30);
+            // The other three edges abut opaque bridge faces. Coplanar skirts would fight their depth.
+            glDrawArrays(GL_TRIANGLES, 0, 12);
         } finally {
             field.clear();
             VertexBuffer.unbind();

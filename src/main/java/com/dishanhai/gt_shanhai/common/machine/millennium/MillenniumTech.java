@@ -12,7 +12,8 @@ import java.util.Set;
 
 /** Research for one controller. Keep the snapshot taken at admission for the entire paid batch. */
 public record MillenniumTech(int mask, long points, int carry, String profile, long revision, Jobs jobs) {
-    public static final int RULES_VERSION = 1;
+    // Both ends derive the rating from the shared mask. Older clients would quote the old rates.
+    public static final int RULES_VERSION = 2;
     public static final int TICKS_PER_POINT = 200;
     public static final int BASE_CWU = 256;
     private static final int SCHEMA = 1;
@@ -216,9 +217,12 @@ public record MillenniumTech(int mask, long points, int carry, String profile, l
         };
     }
 
-    public int cwu(boolean synthesis) {
-        return BASE_CWU + (has("c1") ? 64 : 0) + (has(synthesis ? "c3" : "c2") ? 64 : 0)
-                + (has("c4") ? 64 : 0) + (profile.equals("c") ? 64 : 0);
+    /** Each tier replaces the previous rating. Only the middle tier is mode-specific. */
+    public long cwu(boolean synthesis) {
+        if (profile.equals("c")) return Long.MAX_VALUE;
+        if (has("c4")) return 1L << 48;
+        if (has(synthesis ? "c3" : "c2")) return 1L << 32;
+        return has("c1") ? 1L << 16 : BASE_CWU;
     }
 
     public CompoundTag save() {

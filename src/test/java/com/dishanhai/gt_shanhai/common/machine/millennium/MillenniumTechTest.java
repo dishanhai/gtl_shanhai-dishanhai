@@ -136,6 +136,8 @@ class MillenniumTechTest {
     @Test
     void researchHatchesQualifyForComputeOnlyAndTheTwoModesConverge() {
         var tech = work(empty(), 31_200);
+        assertEquals(256L, tech.cwu(false));
+        assertEquals(256L, tech.cwu(true));
         for (int i = 0; i < 3; i++) tech = tech.finish("research_hatch", false);
         assertEquals("locked", tech.status("c1"));
         tech = tech.finish("research_hatch", true).research("c1");
@@ -143,21 +145,35 @@ class MillenniumTechTest {
         assertEquals(1, tech.count("tx"));
         assertEquals(0, tech.count("s"));
         assertEquals("locked", tech.status("s1"));
-        assertEquals(320, tech.cwu(true));
+        assertEquals(65_536L, tech.cwu(true));
+        assertEquals(65_536L, tech.cwu(false));
         tech = tech.research("c3");
-        assertEquals(384, tech.cwu(true));
-        assertEquals(320, tech.cwu(false));
+        assertEquals(4_294_967_296L, tech.cwu(true));
+        assertEquals(65_536L, tech.cwu(false));
         tech = tech.finish("helium", false).finish("oxygen", false).finish("oxygen", false);
         assertEquals("locked", tech.status("c2"));
         assertEquals("locked", tech.status("c4"));
         tech = tech.finish("helium", false).research("c2");
-        assertEquals(384, tech.cwu(false));
+        assertEquals(4_294_967_296L, tech.cwu(false));
+        assertEquals(4_294_967_296L, tech.cwu(true));
         assertEquals(2, tech.count("he"));
         assertEquals(2, tech.count("o"));
         tech = tech.research("c4");
-        assertEquals(448, tech.cwu(true));
-        assertEquals(448, tech.cwu(false));
+        assertEquals(281_474_976_710_656L, tech.cwu(true));
+        assertEquals(281_474_976_710_656L, tech.cwu(false));
         assertEquals(0, tech.points());
+    }
+
+    @Test
+    void originalMasksLoadWithoutRepricingTheOppositeModeOrRequiringANewSaveSchema() {
+        var old = before("c2").save();
+        assertEquals(1, old.getInt("Schema"));
+        old.putInt("Mask", 0x30);
+        old.putLong("Revision", 2);
+        var generator = load(old);
+        assertEquals(1L << 32, generator.cwu(false));
+        assertEquals(1L << 16, generator.cwu(true));
+        assertEquals(old, generator.save());
     }
 
     @Test
@@ -181,7 +197,7 @@ class MillenniumTechTest {
                 assertEquals(tech == speed ? 72 : 80, tech.duration(id));
                 assertEquals(3_584, tech.fuel(id));
             }
-            assertEquals(tech == compute ? 512 : 448, tech.cwu(true));
+            assertEquals(tech == compute ? Long.MAX_VALUE : 1L << 48, tech.cwu(true));
             assertEquals(tech.cwu(false), tech.cwu(true));
         }
     }
@@ -293,6 +309,7 @@ class MillenniumTechTest {
         } finally {
             buf.release();
         }
+        rejectWire(buf2 -> buf2.setByte(0, 1));
         rejectWire(buf2 -> buf2.setByte(0, RULES_VERSION + 1));
         rejectWire(buf2 -> buf2.setByte(3, 200));
         rejectWire(buf2 -> buf2.setByte(4, 4));

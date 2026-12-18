@@ -45,7 +45,7 @@ private fun enabled(value: Boolean) = read(if (value) "enabled" else "disabled")
 private fun switchLabel(target: Boolean) = ui(if (target) "enable" else "disable")
 private fun modeLabel(target: Int) = ui("switch_mode", ui(if (target == 1) "synthesis" else "generation"))
 // Pass decimal strings to the translator. In particular a Long must never take a round trip through Double.
-private fun grouped(value: Long) = if (value < 1_000) value.toString() else "%,d".format(java.util.Locale.ROOT, value)
+internal fun grouped(value: Long) = if (value < 1_000) value.toString() else "%,d".format(java.util.Locale.ROOT, value)
 internal fun quantity(value: Long, unit: String): Component =
     if (value < 0) ui("unknown") else ui(unit, grouped(value))
 // Count the same rows the player will see, including the electrical-only output of a generator.

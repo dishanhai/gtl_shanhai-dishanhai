@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.renderer.asteria;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.client.renderer.TextureUnpack2D;
 import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaLayout;
 import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaPlatform;
 import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaShell;
@@ -172,6 +173,7 @@ public final class AsteriaRenderer {
     }
 
     private static void release() {
+        AsteriaPreview.release();
         TEXTURES.values().forEach(GlStateManager::_deleteTexture);
         TEXTURES.clear();
         if (vao != 0) glDeleteVertexArrays(vao);
@@ -184,7 +186,7 @@ public final class AsteriaRenderer {
         var buffer = MemoryUtil.memCallocInt(height * 4096);
         int previous = glGetInteger(GL_TEXTURE_BINDING_2D);
         int texture = GlStateManager._genTexture();
-        try {
+        try (var unpack = new TextureUnpack2D()) {
             buffer.put(words).rewind();
             GlStateManager._bindTexture(texture);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -210,16 +212,33 @@ public final class AsteriaRenderer {
                 if (texture == MissingTextureAtlasSprite.getTexture()) throw new IllegalStateException("Missing " + ATLAS);
                 atlas = texture.getId();
             }
-            draw(new AsteriaBeams(assets.body(), frame), view, projection, atlas, showStructure, showAsteroid, showFlux);
+            draw(new AsteriaBeams(assets.body(), frame), view, projection, atlas,
+                    new Layers(showStructure, showStructure, showStructure, showAsteroid, showFlux, showFlux), false);
         }
     }
 
     private static void draw(AsteriaBeams scene, Matrix4f pose, Matrix4f projection) {
-        draw(scene, pose, projection, Minecraft.getInstance().getTextureManager().getTexture(ATLAS).getId(), true, true, true);
+        draw(scene, pose, projection, Minecraft.getInstance().getTextureManager().getTexture(ATLAS).getId(), Layers.ALL, true);
+    }
+
+    record Layers(boolean equator, boolean oblique, boolean bridge, boolean asteroid, boolean cutters, boolean transfer) {
+        static final Layers ALL = new Layers(true, true, true, true, true, true);
+        static final Layers EQUATOR = new Layers(true, false, false, false, false, true);
+        static final Layers OBLIQUE = new Layers(false, true, false, false, true, false);
+        static final Layers ORE = new Layers(false, false, false, true, true, true);
+        static final Layers BRIDGE = new Layers(false, false, true, false, false, false);
+    }
+
+    static boolean drawPreview(AsteriaCycle.Frame frame, Matrix4f pose, Matrix4f projection, Layers layers) {
+        if (shader == null || assets == null) return false;
+        var texture = Minecraft.getInstance().getTextureManager().getTexture(ATLAS);
+        if (texture == MissingTextureAtlasSprite.getTexture()) return false;
+        draw(new AsteriaBeams(assets.body(), frame), pose, projection, texture.getId(), layers, false);
+        return true;
     }
 
     private static void draw(AsteriaBeams scene, Matrix4f pose, Matrix4f projection, int atlas,
-                             boolean showStructure, boolean showAsteroid, boolean showFlux) {
+                             Layers layers, boolean world) {
         if (vao == 0) vao = glGenVertexArrays();
         var frame = scene.frame;
         shader.setSampler("Atlas", atlas);
@@ -229,7 +248,7 @@ public final class AsteriaRenderer {
         var hits = new Matrix4f().zero();
         for (int i = 0; i < 8; i++) {
             var beam = scene.beams[i];
-            if (showFlux && beam != null && beam.hit() != null)
+            if (layers.cutters && beam != null && beam.hit() != null)
                 hits.setColumn(i % 4, new org.joml.Vector4f(beam.hit().point(), beam.weight()));
             if (i % 4 == 3) {
                 shader.safeGetUniform(i == 3 ? "HitsA" : "HitsB").set(hits);
@@ -241,23 +260,22 @@ public final class AsteriaRenderer {
         RenderSystem.enableCull();
         RenderSystem.depthMask(true);
         try {
-            if (showStructure) {
-                drawPart(Part.EQUATOR, scene.equator, 0);
-                drawPart(Part.OBLIQUE, scene.oblique, 0);
-                drawPart(Part.CAPTURE, scene.equator, 0);
-                drawPart(Part.BRIDGE, IDENTITY, 0);
-            }
-            if (showAsteroid && frame.cut() < 65535) drawPart(Part.ASTEROID, IDENTITY, frame.cut());
+            if (layers.equator) drawPart(Part.EQUATOR, scene.equator, 0);
+            if (layers.oblique) drawPart(Part.OBLIQUE, scene.oblique, 0);
+            if (layers.equator) drawPart(Part.CAPTURE, scene.equator, 0);
+            if (layers.bridge) drawPart(Part.BRIDGE, IDENTITY, 0,
+                    world ? assets.worldBridgeFaces() : assets.faces().get(Part.BRIDGE).length / 4);
+            if (layers.asteroid && frame.cut() < 65535) drawPart(Part.ASTEROID, IDENTITY, frame.cut());
             shader.clear();
             VertexBuffer.unbind();
-            if (showFlux) AsteriaFlux.draw(assets.body(), scene, pose, projection);
-            if (!showStructure) return;
-            drawPart(Part.GLASS, scene.equator, 0);
-            drawPart(Part.WINDOWS, IDENTITY, 0);
-            glow(Part.EQUATOR, scene.equator);
-            glow(Part.OBLIQUE, scene.oblique);
-            glow(Part.CAPTURE, scene.equator);
-            glow(Part.BRIDGE, IDENTITY);
+            if (layers.cutters || layers.transfer)
+                AsteriaFlux.draw(assets.body(), scene, pose, projection, layers.cutters, layers.transfer);
+            if (layers.equator) drawPart(Part.GLASS, scene.equator, 0);
+            if (layers.bridge) drawPart(Part.WINDOWS, IDENTITY, 0);
+            if (layers.equator) glow(Part.EQUATOR, scene.equator);
+            if (layers.oblique) glow(Part.OBLIQUE, scene.oblique);
+            if (layers.equator) glow(Part.CAPTURE, scene.equator);
+            if (layers.bridge) glow(Part.BRIDGE, IDENTITY);
         } finally {
             VertexBuffer.unbind();
             shader.clear();
@@ -280,9 +298,12 @@ public final class AsteriaRenderer {
     }
 
     private static void drawPart(Part part, Matrix4f transform, int cut) {
-        var words = assets.faces().get(part);
-        int count = words.length / 4;
+        drawPart(part, transform, cut, assets.faces().get(part).length / 4);
+    }
+
+    private static void drawPart(Part part, Matrix4f transform, int cut, int count) {
         if (part == Part.ASTEROID) {
+            var words = assets.faces().get(part);
             // Birth times are sorted. Buried strata have no instances until the excavation exposes them.
             int lo = 0;
             while (lo < count) {
@@ -305,7 +326,7 @@ public final class AsteriaRenderer {
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, count);
     }
 
-    private static final class State implements AutoCloseable {
+    static final class State implements AutoCloseable {
         final boolean depth = glIsEnabled(GL_DEPTH_TEST), write = glGetBoolean(GL_DEPTH_WRITEMASK);
         final boolean blend = glIsEnabled(GL_BLEND), cull = glIsEnabled(GL_CULL_FACE);
         final int func = glGetInteger(GL_DEPTH_FUNC), src = glGetInteger(GL_BLEND_SRC_RGB);
@@ -321,7 +342,7 @@ public final class AsteriaRenderer {
         @Override public void close() {
             RenderSystem.depthMask(write);
             RenderSystem.depthFunc(func);
-            if (!depth) RenderSystem.disableDepthTest();
+            if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
             if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
             RenderSystem.blendFuncSeparate(src, dst, srcA, dstA);
             if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();

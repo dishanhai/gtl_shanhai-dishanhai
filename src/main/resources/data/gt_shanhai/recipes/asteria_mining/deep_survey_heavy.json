@@ -1,0 +1,14 @@
+{
+  "type": "gtceu:asteria_mining",
+  "data": { "euTier": 10, "asteriaSurvey": "deep_survey_heavy" },
+  "duration": 600,
+  "tickInputs": { "eu": [{ "content": 8388608 }] },
+  "inputs": {
+    "item": [{"content":{"item":"gtceu:uev_sensor"}}]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:asteria_mining/deep_survey_heavy",
+    "defaultEnabled": true
+  }]
+}

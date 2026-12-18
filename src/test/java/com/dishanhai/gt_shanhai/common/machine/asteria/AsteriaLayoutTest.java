@@ -44,6 +44,21 @@ class AsteriaLayoutTest {
         assertThrows(IllegalArgumentException.class, () -> AsteriaLayout.at(CENTER, Direction.DOWN));
     }
 
+    @Test
+    void diagramLooksAtTheExposedFaceFromTheDeck() {
+        assertEquals(9, AsteriaLayout.PANEL_WIDTH);
+        assertEquals(3, AsteriaLayout.PANEL_HEIGHT);
+        for (int column = 0; column < 9; column++) {
+            assertEquals(column == 0 || column == 8 ? 1 : 0, AsteriaLayout.panelOffset(column, 0));
+            assertEquals(column == 1 || column == 7 ? 1 : 0, AsteriaLayout.panelOffset(column, 1));
+            assertEquals(0, AsteriaLayout.panelOffset(column, 2));
+        }
+        assertThrows(IndexOutOfBoundsException.class, () -> AsteriaLayout.panelOffset(9, 1));
+        assertThrows(IndexOutOfBoundsException.class, () -> AsteriaLayout.panelOffset(-1, 0));
+        assertThrows(IndexOutOfBoundsException.class, () -> AsteriaLayout.panelOffset(0, 3));
+        assertThrows(IndexOutOfBoundsException.class, () -> AsteriaLayout.panelOffset(4, -1));
+    }
+
     @ParameterizedTest
     @EnumSource(value = Direction.class, names = {"NORTH", "SOUTH", "EAST", "WEST"})
     void bridgeHasAnUnobstructedDeckAndRestoresAllFormerPanelArmor(Direction front) {
@@ -87,11 +102,12 @@ class AsteriaLayoutTest {
             assertEquals(-1, layout.material(world(front, 0, 0, sign * 151)));
         }
 
-        var expected = new Long2ByteOpenHashMap(333919);
+        var expected = new Long2ByteOpenHashMap(333907);
         expected.defaultReturnValue((byte) -1);
         var sections = new LongOpenHashSet();
         var chunks = new LongOpenHashSet();
-        var panel = new LongOpenHashSet();
+        var panel = new Long2ByteOpenHashMap();
+        panel.defaultReturnValue((byte) -1);
         int bridgeBlocks = 0;
         int[] counts = new int[32];
         int limits = 0;
@@ -117,9 +133,12 @@ class AsteriaLayoutTest {
                 boolean bridge = Math.abs(x) <= 23 && y >= -16 && y <= 8 && z >= 131 && z <= 150;
                 assertEquals(bridge, layout.bridge(pos));
                 if (bridge) bridgeBlocks++;
-                if (z == 142 && x >= -2 && x <= 2 && y >= -12 && y <= -10) {
-                    assertEquals(19, id);
-                    assertTrue(panel.add(pos.asLong()));
+                // Four cells project forward one block. The supports behind the rivets stay fixed.
+                boolean raised = (Math.abs(x) == 3 && y == -11) || (Math.abs(x) == 4 && y == -10);
+                boolean exposed = Math.abs(x) <= 4 && y >= -12 && y <= -10 && z == (raised ? 143 : 142);
+                assertEquals(exposed, AsteriaLayout.isPanelCell(x, y, z));
+                if (exposed) {
+                    assertEquals(-1, panel.put(pos.asLong(), (byte) id));
                     assertEquals(-1, layout.material(pos));
                     continue;
                 }
@@ -132,10 +151,11 @@ class AsteriaLayoutTest {
         }
         assertArrayEquals(MATERIAL_COUNTS, counts);
         assertEquals(63, limits);
-        assertEquals(15, panel.size());
+        assertEquals(27, panel.size());
+        assertEquals(26, AsteriaLayout.PORT_COUNT);
         assertEquals(4338, bridgeBlocks);
         assertEquals(333934, AsteriaLayout.COUNT);
-        assertEquals(333919, AsteriaLayout.SHELL);
+        assertEquals(333907, AsteriaLayout.SHELL);
         assertEquals(AsteriaLayout.SHELL, expected.size());
         var actual = new BlockPos.MutableBlockPos();
         for (int i = 0; i < AsteriaLayout.SHELL; i++) {
@@ -143,6 +163,14 @@ class AsteriaLayoutTest {
             assertEquals(material, expected.remove(actual.asLong()));
         }
         assertTrue(expected.isEmpty());
+        for (int i = AsteriaLayout.SHELL; i < AsteriaLayout.COUNT; i++) {
+            int material = layout.locate(i, actual);
+            assertEquals(material, panel.remove(actual.asLong()));
+            for (int ahead = 1; ahead <= 8; ahead++) {
+                assertEquals(-1, layout.material(actual.relative(front, ahead)));
+            }
+        }
+        assertTrue(panel.isEmpty());
         assertEquals(sections, layout.sections());
         assertEquals(chunks, layout.chunks());
     }

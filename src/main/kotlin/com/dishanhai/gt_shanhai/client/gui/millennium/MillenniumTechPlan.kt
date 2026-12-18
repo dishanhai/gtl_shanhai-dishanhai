@@ -132,17 +132,17 @@ internal fun MillenniumTech.suggestion(target: String): Node? {
 }
 
 /** Per-node comparison intentionally excludes unrelated research and tuning. */
-internal enum class MillenniumMetric(val key: String, val unit: String, val read: (MillenniumTech) -> Int) {
-    HELIUM("helium", "fluid", { it.fuel("helium") }),
-    OXYGEN("oxygen", "fluid", { it.fuel("oxygen") }),
+internal enum class MillenniumMetric(val key: String, val unit: String, val read: (MillenniumTech) -> Long) {
+    HELIUM("helium", "fluid", { it.fuel("helium").toLong() }),
+    OXYGEN("oxygen", "fluid", { it.fuel("oxygen").toLong() }),
     GENERATION("generation", "cwu", { it.cwu(false) }),
     SYNTHESIS("synthesis", "cwu", { it.cwu(true) }),
-    DEUTERIUM("deuterium", "ticks", { it.duration("deuterium") }),
-    TRITIUM("tritium", "ticks", { it.duration("tritium") }),
-    PLASMA("plasma", "fluid", { it.fuel("deuterium") });
+    DEUTERIUM("deuterium", "ticks", { it.duration("deuterium").toLong() }),
+    TRITIUM("tritium", "ticks", { it.duration("tritium").toLong() }),
+    PLASMA("plasma", "fluid", { it.fuel("deuterium").toLong() });
 
     companion object {
-        fun effect(id: String): Triple<MillenniumMetric, Int, Int>? {
+        fun effect(id: String): Triple<MillenniumMetric, Long, Long>? {
             val before = MillenniumTech.before(id)
             val after = before.research(id)
             val metric = entries.firstOrNull { it.read(before) != it.read(after) } ?: return null

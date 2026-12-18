@@ -53,6 +53,11 @@ final class AsteriaCycle {
         return compose(phase, time * 20, true, 0, reduced);
     }
 
+    /** A terminal can scrub the displayed batch without advancing or resetting a world sample. */
+    static Frame previewFrame(float phase, double ticks, boolean working, boolean reduced) {
+        return compose(Math.clamp(phase, 0, 1), ticks, working, working ? 0 : 1.5f, reduced);
+    }
+
     private static Frame compose(float phase, double ticks, boolean live, float drain, boolean reduced) {
         // Opening the seam and clearing the transfer chamber occupy their own portions of each job.
         int cut = (int) (65535 * Math.clamp((phase - .08f) / .775f, 0, 1));

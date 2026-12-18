@@ -37,6 +37,8 @@ public final class AsteriaShell {
         final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         volatile boolean ready;
         int index;
+        boolean blocked;
+        boolean unloaded;
         AsteriaSyncPacket published;
 
         Scan(ServerLevel level, AsteriaMachine machine) {
@@ -49,6 +51,8 @@ public final class AsteriaShell {
         void reset() {
             ready = false;
             index = 0;
+            blocked = false;
+            unloaded = false;
             remove();
             if (machine.isFormed() && !machine.isInValid()) machine.invalidateShell();
         }
@@ -61,6 +65,8 @@ public final class AsteriaShell {
                 return;
             }
             if (!ready) {
+                blocked = false;
+                unloaded = false;
                 int y = layout.center().getY();
                 if (y - 151 < level.getMinBuildHeight() || y + 151 >= level.getMaxBuildHeight()) return;
                 // Only read loaded chunks. A missing block is retried in place. Removal and unload
@@ -70,7 +76,11 @@ public final class AsteriaShell {
                     int material = layout.locate(index, cursor);
                     var chunk = level.getChunkSource().getChunkNow(cursor.getX() >> 4, cursor.getZ() >> 4);
                     if (chunk == null || !(chunk.getBlockState(cursor).getBlock() instanceof AsteriaBlock block)
-                            || block.material() != material) return;
+                            || block.material() != material) {
+                        blocked = true;
+                        unloaded = chunk == null;
+                        return;
+                    }
                     index++;
                 }
                 ready = index == AsteriaLayout.SHELL;
@@ -146,6 +156,15 @@ public final class AsteriaShell {
     static boolean check(AsteriaMachine machine) {
         var scan = SCANS.get(machine);
         return scan != null && scan.ready && scan.layout.front() == machine.getFrontFacing();
+    }
+
+    record Inspection(int checked, int chunks, BlockPos fault, boolean unloaded) {}
+
+    /** Reuse the last verification result. Opening the menu must not scan or load the rings. */
+    static Inspection inspect(AsteriaMachine machine) {
+        var scan = SCANS.get(machine);
+        if (scan == null || scan.layout.front() != machine.getFrontFacing()) return new Inspection(0, 0, null, false);
+        return new Inspection(scan.index, scan.chunks.size(), scan.blocked ? scan.cursor.immutable() : null, scan.unloaded);
     }
 
     static void formed(AsteriaMachine machine) {

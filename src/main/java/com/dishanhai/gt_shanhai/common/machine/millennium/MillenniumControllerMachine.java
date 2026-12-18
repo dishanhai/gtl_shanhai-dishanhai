@@ -37,6 +37,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -49,6 +50,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.gtlcore.gtlcore.api.machine.ISuspendableMachine;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationBuffer;
+import org.gtlcore.gtlcore.api.machine.computation.ComputationMath;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationNetwork;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationSource;
 import org.gtlcore.gtlcore.api.machine.trait.ILockRecipe;
@@ -64,6 +66,7 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
         implements IMachineLife, IDropSaveMachine, IOpticalComputationProvider, ComputationSource {
     private static final String TEXT = "gt_shanhai.multiblock.millennium_stars.";
     public static final int CWU_PER_TICK = MillenniumTech.BASE_CWU;
+    public static final int QUEUE_LIMIT = MillenniumSchedule.LIMIT;
     private static final ManagedFieldHolder FIELDS = new ManagedFieldHolder(
             MillenniumControllerMachine.class, MANAGED_FIELD_HOLDER);
     @Persisted @DescSynced private boolean showEnabled = true;
@@ -78,6 +81,11 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     private boolean disconnecting;
     private ComputationBuffer computation;
     private final MillenniumArchive archive = new MillenniumArchive(this);
+    private final StellarDispatch dispatch = new StellarDispatch();
+    private final MillenniumOutputSample sample = new MillenniumOutputSample();
+    private MillenniumSchedule schedule = new MillenniumSchedule();
+    private boolean scheduledSearch;
+    private boolean skippedCalculation;
     private GTRecipe researchCandidate;
 
     public MillenniumControllerMachine(IMachineBlockEntity holder) {
@@ -123,23 +131,79 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     public ManagedFieldHolder getFieldHolder() { return FIELDS; }
 
     public MillenniumArchive archive() { return archive; }
+    public StellarDispatch dispatch() { return dispatch; }
+    public boolean canSchedule(ServerPlayer player) { return archive.access(player, this).equals("write"); }
+    public static boolean isCompute(ResourceLocation id) { return MillenniumProduction.computation(id); }
+    public MillenniumTech activeProductionTech() {
+        return schedule.computation() != null ? schedule.computation() : archive.active();
+    }
+
+    public long productionRevision() { return schedule.revision(); }
+
+    public CompoundTag productionView() {
+        var view = schedule.view(installedGrade, archive.current(), isWorkingEnabled());
+        var paid = recipeLogic.getDuration() > 0 ? recipeLogic.getLastRecipe() : null;
+        var step = schedule.step();
+        var next = step == null ? null : step.recipe();
+        var id = paid == null ? next : paid.id;
+        long power = paid == null ? 0L : RecipeHelper.getOutputEUt(paid);
+        String active = "standard";
+        if (paid != null && MillenniumProduction.generator(id)) {
+            if (power == MillenniumProduction.power("eco")) active = "eco";
+            if (power == MillenniumProduction.power("overdrive")) active = "overdrive";
+        }
+        view.putString("ActiveStrategy", active);
+        view.putLong("ActiveEU", power);
+        view.putLong("ActiveCWU", paid == null || computation == null ? 0 : ratedCwu(paid));
+        sample.read(view, getLevel() instanceof ServerLevel level ? level.getGameTime() : -1);
+        MillenniumStock.fuel(this, view, id, paid, activeProductionTech());
+        return view;
+    }
+
+    /** The native menu verifies the owner, edit rights, menu identity and revision before invoking this. */
+    public boolean productionCommand(CompoundTag cmd) {
+        if (!(getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
+                || isInValid() || !isFormed() || !schedule.command(cmd, installedGrade, archive.current())) return false;
+        if (cmd.getString("Action").equals("start") || cmd.getString("Action").equals("stop")) {
+            if (recipeLogic instanceof ILockRecipe lock) lock.setLockRecipe(null);
+        }
+        recipeLogic.markLastRecipeDirty();
+        recipeLogic.updateTickSubscription();
+        markDirty();
+        return true;
+    }
 
     @Override
     public void saveCustomPersistedData(CompoundTag tag, boolean forDrop) {
         super.saveCustomPersistedData(tag, forDrop);
         if (forDrop) archive.saveDrop(tag);
-        else archive.save(tag);
+        else {
+            archive.save(tag);
+            schedule.save(tag);
+            dispatch.save(tag);
+        }
     }
 
     @Override
     public void loadCustomPersistedData(CompoundTag tag) {
         super.loadCustomPersistedData(tag);
+        dispatch.load(tag);
         archive.load(tag, isFormed || startTick >= 0 || recipeLogic.getDuration() > 0);
         installedGrade = archive.work().grade();
         // LDLib restores the persisted RecipeLogic fields before this callback. A cached
         // lastRecipe without duration is not paid work and must not become a new batch.
         var paid = recipeLogic.getLastRecipe();
-        if (paid != null && recipeLogic.getDuration() > 0) {
+        int duration = recipeLogic.getDuration();
+        int progress = recipeLogic.getProgress();
+        if (duration > 0 && (paid == null || progress < 0 || progress > duration
+                || isCompute(paid.id) && (paid.duration != duration || !MillenniumProduction.validComputation(paid)))) {
+            // A corrupt paid payload must neither be paid for again nor yield output.
+            schedule = MillenniumSchedule.damaged(tag);
+            return;
+        }
+        schedule = MillenniumSchedule.load(tag, paid != null && duration > 0 ? paid.id : null,
+                installedGrade, archive.current());
+        if (paid != null && duration > 0) {
             var origin = recipeLogic.getLastOriginRecipe();
             String job = MillenniumProduction.identify(paid.recipeType.registryName, paid.id);
             if (!archive.job().isEmpty() && !archive.job().equals(job)) archive.clearBatch();
@@ -227,16 +291,32 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
 
     /** The same next-batch recipe is used by the read-only catalog and GT admission. */
     public GTRecipe previewRecipe(GTRecipe base) {
-        return MillenniumProduction.preview(base, archive.current(), MillenniumProduction.job(base));
+        return MillenniumProduction.preview(base, archive.current(), MillenniumProduction.job(base), schedule.strategyFor(base.id));
     }
 
     @Override
     public GTRecipe fullModifyRecipe(GTRecipe recipe, OCParams params, OCResult result) {
+        // The ordinary generation lookup can match the cheaper calculation recipes too.
+        // Only an explicitly selected order is allowed to consume their plasma.
+        if (!selected(recipe)) {
+            if (schedule.automatic() && isCompute(recipe.id) && getLevel() instanceof ServerLevel level
+                    && level.getServer().isSameThread()) skippedCalculation = true;
+            return null;
+        }
         String job = MillenniumProduction.job(recipe);
-        var adjusted = MillenniumProduction.preview(recipe, archive.current(), job);
-        var modified = super.fullModifyRecipe(adjusted, params, result);
-        // Classify the original cost before any native overclocking. GTRecipe.equals
-        // only compares IDs, so only the exact modified candidate can be admitted.
+        var adjusted = MillenniumProduction.preview(recipe, archive.current(), job, schedule.strategyFor(recipe.id));
+        GTRecipe modified;
+        if (!job.isEmpty() && MillenniumProduction.generator(recipe.id)) {
+            // The two built-in generators already have their final EU/t and duration. GT's
+            // electric overclock modifier rounds a 2 A dynamo down to its single voltage
+            // tier, rejecting a 16,777,216 EU/t strategy on a 16,777,216 EU/t output.
+            // Leave tick acceptance and actual EU transfer to the native generator.
+            result.reset();
+            modified = MillenniumProduction.fits(RecipeHelper.getOutputEUt(adjusted), getMaxVoltage()) ? adjusted : null;
+        } else {
+            modified = super.fullModifyRecipe(adjusted, params, result);
+        }
+        // GTRecipe.equals only compares IDs. Only the exact modified candidate can be admitted.
         if (getLevel() instanceof ServerLevel level && level.getServer().isSameThread()) {
             researchCandidate = job.isEmpty() ? null : modified;
         }
@@ -245,7 +325,20 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public ModularUI createUI(Player player) {
-        return super.createUI(player).widget(new MillenniumTelemetry(this));
+        return super.createUI(player).widget(new MillenniumTelemetry(this))
+                .widget(new com.dishanhai.gt_shanhai.common.machine.StellarControl(this));
+    }
+
+    private boolean selected(GTRecipe recipe) {
+        var step = schedule.step();
+        if (step == null) return schedule.automatic() && !isCompute(recipe.id);
+        return scheduledSearch && step.recipe().equals(recipe.id) && step.unlocked(installedGrade, archive.current())
+                && (!isCompute(recipe.id) || computation != null);
+    }
+
+    @Override
+    public boolean keepSubscribing() {
+        return schedule != null && schedule.running() || super.keepSubscribing();
     }
 
     BlockPos lastFailedPosition() { return failedPosition; }
@@ -272,19 +365,27 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
                 } else {
                     super.resetRecipeLogic();
                     archive.clearBatch();
+                    schedule.detached();
                 }
             }
 
             @Override
             public void interruptRecipe() {
                 super.interruptRecipe();
-                if (duration == 0) archive.clearBatch();
+                if (duration == 0) {
+                    archive.clearBatch();
+                    schedule.detached();
+                }
             }
 
             @Override
             public void serverTick() {
                 // GT may tick before the new block entity and its GTL recipe handlers are both ready.
                 if (dockRecheckPending || pendingRecipeRebuilds != 0 || !isRecipeLogicAvailable()) return;
+                if (duration > 0 && schedule.damaged()) {
+                    if (!isSuspend() && !isWaiting()) setWaiting(null);
+                    return;
+                }
                 try {
                     super.serverTick();
                 } finally {
@@ -295,12 +396,29 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
             @Override
             public void findAndHandleRecipe() {
                 if (duration > 0 || !(getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) return;
+                if (!schedule.automatic()) {
+                    findScheduled(level);
+                    return;
+                }
+                skippedCalculation = false;
                 super.findAndHandleRecipe();
                 // GTL checks the unmodified inputs during the first lookup. Retry just the
                 // discounted built-ins via its normal modifier, condition and payment path.
                 if (lastRecipe != null || !isIdle() || !machine.hasProxies()
                         || recipeLogic instanceof ILockRecipe lock && lock.isLock() && lock.getLockRecipe() != null) return;
-                for (var entry : MillenniumProduction.discounted(getRecipeType().registryName, archive.current())) {
+                // GTL fix5 exposes only the first match. If it was an opt-in calculation, keep
+                // searching the original index so ordinary generators and addons remain usable.
+                if (skippedCalculation) {
+                    var matches = getRecipeType().getLookup().getRecipeIterator(machine, candidate ->
+                            !isCompute(candidate.id) && RecipeRunnerHelper.matchRecipe(machine, candidate)
+                                    && candidate.matchTickRecipe(machine).isSuccess()
+                                    && candidate.checkConditions(this).isSuccess());
+                    while (matches.hasNext()) {
+                        var candidate = matches.next();
+                        if (candidate != null && checkMatchedRecipeAvailable(candidate)) return;
+                    }
+                }
+                for (var entry : MillenniumProduction.fallback(getRecipeType().registryName, archive.current())) {
                     if (level.getRecipeManager().byKey(entry).orElse(null) instanceof GTRecipe candidate
                             && candidate.recipeType == getRecipeType()
                             && !MillenniumProduction.job(candidate).isEmpty()
@@ -308,28 +426,94 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
                 }
             }
 
+            private void findScheduled(ServerLevel level) {
+                lastRecipe = lastOriginRecipe = null;
+                lastFailedMatches = null;
+                recipeDirty = false;
+                if (!schedule.running() || !isIdle() || !isRecipeLogicAvailable() || isSuspend()) return;
+                scheduledSearch = true;
+                try {
+                    // One pass per lookup, even if every item in a looping plan is skipped.
+                    for (int i = 0; i < schedule.size() && schedule.running(); i++) {
+                        var step = schedule.step();
+                        String result = attempt(level, step);
+                        if (result.equals("running")) return;
+                        if (!result.equals("satisfied") && !(step.skip() && result.equals("missing"))) {
+                            schedule.waiting(result);
+                            return;
+                        }
+                        schedule.next();
+                        MillenniumControllerMachine.this.markDirty();
+                        if (schedule.running()) schedule.waiting(result.equals("satisfied") ? "stock" : result);
+                    }
+                } finally {
+                    scheduledSearch = false;
+                }
+            }
+
+            private String attempt(ServerLevel level, MillenniumSchedule.Step step) {
+                if (!step.unlocked(installedGrade, archive.current())) return "locked";
+                if (isCompute(step.recipe()) && computation == null) return "transmitter";
+                int mode = MillenniumProduction.synthesis(step.recipe()) ? 1 : 0;
+                if (!(level.getRecipeManager().byKey(step.recipe()).orElse(null) instanceof GTRecipe base)
+                        || base.recipeType != getRecipeTypes()[mode]
+                        || (isCompute(base.id) ? !MillenniumProduction.validComputation(base)
+                        : MillenniumProduction.job(base).isEmpty())) return "recipe";
+                if (step.stock() > 0) {
+                    long held = MillenniumStock.product(MillenniumControllerMachine.this, base);
+                    if (held < 0) return "stock";
+                    if (held >= step.stock()) return "satisfied";
+                }
+                var preview = previewRecipe(base);
+                if (!MillenniumProduction.fits(RecipeHelper.getOutputEUt(preview), getMaxVoltage())) return "voltage";
+                if (!machine.hasProxies()) return "waiting";
+                if (!RecipeRunnerHelper.matchRecipeInputNocache(machine, preview)) return "missing";
+                if (!RecipeRunnerHelper.matchRecipeOutput(machine, preview)) return "output";
+                // Skipped or already stocked rows should not switch GT's mode and invalidate its cache.
+                setActiveRecipeType(mode);
+                if (!preview.checkConditions(this).isSuccess()) return "recipe";
+                return checkMatchedRecipeAvailable(base) ? "running" : "waiting";
+            }
+
             @Override
             public void setupRecipe(GTRecipe recipe) {
-                if (duration > 0 && !archive.job().isEmpty()) return;
+                if (duration > 0 && (!archive.job().isEmpty() || schedule.computation() != null)
+                        || !selected(recipe) || isCompute(recipe.id) && !MillenniumProduction.validComputation(recipe)) return;
                 String job = recipe == researchCandidate ? MillenniumProduction.identify(recipe.recipeType.registryName, recipe.id) : "";
                 researchCandidate = null;
                 super.setupRecipe(recipe);
                 // setupRecipe may reject voltage or fail extraction even after preflight.
-                if (isWorking() && lastRecipe != null && duration > 0 && progress == 0) archive.begin(job);
+                if (isWorking() && lastRecipe != null && duration > 0 && progress == 0) {
+                    if (job.isEmpty()) archive.clearBatch();
+                    else archive.begin(job);
+                    schedule.admitted(lastRecipe.id, archive.current());
+                    MillenniumControllerMachine.this.markDirty();
+                }
             }
 
             @Override
             public void handleRecipeWorking() {
+                if (lastRecipe != null && isCompute(lastRecipe.id)
+                        && (computation == null || schedule.computation() == null)) {
+                    schedule.waiting("transmitter");
+                    setWaiting(null);
+                    return;
+                }
                 int before = progress;
                 super.handleRecipeWorking();
-                if (progress == before + 1 && duration > 0 && isWorking()) archive.working();
+                if (progress == before + 1 && duration > 0 && isWorking()) {
+                    schedule.waiting("running");
+                    // Dedicated calculation advances persisted GT progress but never the observation ledger.
+                    if (schedule.computation() != null) MillenniumControllerMachine.this.markDirty();
+                    else archive.working();
+                } else if (isWaiting()) schedule.waiting("waiting");
             }
 
             @Override
             public GTRecipe.ActionResult handleTickRecipe(GTRecipe recipe) {
                 // Swapping a dynamo preserves a paid batch. Spare EU capacity alone does not
                 // qualify the new output for this recipe's voltage.
-                if (RecipeHelper.getOutputEUt(recipe) > getMaxVoltage()) {
+                if (!MillenniumProduction.fits(RecipeHelper.getOutputEUt(recipe), getMaxVoltage())) {
                     return GTRecipe.ActionResult.fail(RecipeResult.FAIL_VOLTAGE_TIER::reason);
                 }
                 return super.handleTickRecipe(recipe);
@@ -343,11 +527,12 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
                     var output = RecipeRunnerHelper.handleRecipe(IO.OUT, machine, recipe.outputs,
                             Map.of(), true, recipe, true);
                     if (!output.isSuccess()) {
+                        schedule.waiting("output");
                         setWaiting(output.reason());
                         return;
                     }
                     if (recipe.recipeType != getRecipeType()) markLastRecipeDirty();
-                    if (!archive.job().isEmpty()) {
+                    if (!archive.job().isEmpty() || isCompute(recipe.id)) {
                         finishResearchedRecipe(recipe);
                         return;
                     }
@@ -362,6 +547,7 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
                 GTRecipe remainder = MillenniumProduction.deliver(machine, recipe);
                 if (remainder != null) {
                     lastRecipe = remainder;
+                    schedule.waiting("output");
                     setWaiting(RecipeResult.FAIL_OUTPUT.reason());
                     MillenniumControllerMachine.this.markDirty();
                     return;
@@ -369,6 +555,8 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
                 ComputationNetwork.forget(machine);
                 machine.afterWorking();
                 archive.finish(computation != null);
+                schedule.delivered(recipe.id);
+                MillenniumControllerMachine.this.markDirty();
                 progress = duration = 0;
                 lastRecipe = null;
                 if (machine instanceof ISuspendableMachine stop && stop.gtlcore$isSuspendAfterFinish()) {
@@ -376,6 +564,12 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
                     super.resetRecipeLogic();
                     setStatus(Status.SUSPEND);
                     stop.gtlcore$setSuspendAfterFinish(false);
+                    return;
+                }
+                if (!schedule.automatic()) {
+                    setStatus(Status.IDLE);
+                    super.resetRecipeLogic();
+                    if (schedule.running()) findAndHandleRecipe();
                     return;
                 }
                 // Keep the uninterrupted run when GT can immediately admit another
@@ -392,6 +586,8 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     @Override
     public void setActiveRecipeType(int index) {
         if (index < 0 || index >= getRecipeTypes().length || index == getActiveRecipeType()) return;
+        // A mode tab has no owner credential and cannot cancel an owner's production plan.
+        if (!isRemote() && !scheduledSearch && schedule != null && !schedule.automatic()) return;
         super.setActiveRecipeType(index);
         if (isRemote()) return;
         // Finish already paid work. Neither a cached lookup nor a recipe lock may restart the old mode.
@@ -403,8 +599,8 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public boolean beforeWorking(GTRecipe recipe) {
-        return recipe != null && recipe.recipeType == getRecipeType() && showEnabled
-                && RecipeHelper.getOutputEUt(recipe) <= getMaxVoltage() && super.beforeWorking(recipe);
+        return recipe != null && selected(recipe) && recipe.recipeType == getRecipeType() && showEnabled
+                && MillenniumProduction.fits(RecipeHelper.getOutputEUt(recipe), getMaxVoltage()) && super.beforeWorking(recipe);
     }
 
     @Override
@@ -414,12 +610,19 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     public boolean onWorking() {
         if (!super.onWorking()) return false;
         // The GTL buffer makes this paid tick available on the following tick, independent of machine tick order.
-        if (computation != null) {
-            boolean synthesis = recipeLogic.getLastRecipe() != null
-                    && recipeLogic.getLastRecipe().recipeType == DShanhaiRecipeTypes.MILLENNIUM_SYNTHESIS;
-            computation.produce(archive.job().isEmpty() ? CWU_PER_TICK : archive.active().cwu(synthesis), false);
+        var recipe = recipeLogic.getLastRecipe();
+        if (recipe != null && getLevel() instanceof ServerLevel level) {
+            long cwu = computation == null ? 0 : ratedCwu(recipe);
+            if (cwu > 0 && !computation.produce(cwu, false)) cwu = 0;
+            sample.record(level.getGameTime(), RecipeHelper.getOutputEUt(recipe), cwu);
         }
         return true;
+    }
+
+    private long ratedCwu(GTRecipe recipe) {
+        if (isCompute(recipe.id)) return schedule.computation() == null ? 0 : schedule.computation().cwu(false);
+        return archive.job().isEmpty() ? CWU_PER_TICK
+                : archive.active().cwu(recipe.recipeType == DShanhaiRecipeTypes.MILLENNIUM_SYNTHESIS);
     }
 
     private boolean online() {
@@ -431,14 +634,16 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     public long gtlcore$computationCapacity() { return online() ? computation.gtlcore$computationCapacity() : 0; }
 
     @Override
-    public long gtlcore$availableComputation() { return online() ? computation.gtlcore$availableComputation() : 0; }
+    public long gtlcore$availableComputation() {
+        return online() ? dispatch.available(ComputationNetwork.tick(getLevel()), computation.gtlcore$availableComputation()) : 0;
+    }
 
     @Override
     public boolean gtlcore$canBridgeComputation() { return true; }
 
     @Override
     public ComputationSource.Receipt gtlcore$withdrawComputation(long amount) {
-        return online() ? computation.gtlcore$withdrawComputation(amount) : null;
+        return online() ? dispatch.withdraw(ComputationNetwork.tick(getLevel()), computation, amount) : null;
     }
 
     @Override
@@ -450,7 +655,8 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     @Override
     public int getMaxCWUt(Collection<IOpticalComputationProvider> seen) {
         seen.add(this);
-        return (int) gtlcore$computationCapacity();
+        // Only the legacy optical API is int-sized. GTL consumers share the full long budget.
+        return ComputationMath.toInt(gtlcore$computationCapacity());
     }
 
     @Override
@@ -552,7 +758,11 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
         if (!transmitter) computation = null;
         else if (computation == null) computation = new ComputationBuffer(this);
         failedPosition = null;
-        if (recipeLogic.isWorkingEnabled() != showEnabled) recipeLogic.setWorkingEnabled(showEnabled);
+        // GT restores paid work on enable. An idle cache by itself cannot prove admission.
+        if (recipeLogic.isWorkingEnabled() != showEnabled || showEnabled && recipeLogic.isIdle()
+                && recipeLogic.getDuration() > 0 && recipeLogic.getLastRecipe() != null && !schedule.damaged()) {
+            recipeLogic.setWorkingEnabled(showEnabled);
+        }
         // GTL queues its handler rebuild from super.onStructureFormed(). An idle search
         // before that task can unsubscribe forever when only the output hatch changed.
         if (getLevel() instanceof ServerLevel level) {

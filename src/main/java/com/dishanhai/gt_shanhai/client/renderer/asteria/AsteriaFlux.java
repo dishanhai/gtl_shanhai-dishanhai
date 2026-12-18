@@ -46,7 +46,8 @@ final class AsteriaFlux {
         t = frame.clock() * .05f;
     }
 
-    static void draw(AsteriaBody body, AsteriaBeams scene, Matrix4f pose, Matrix4f projection) {
+    static void draw(AsteriaBody body, AsteriaBeams scene, Matrix4f pose, Matrix4f projection,
+                     boolean cutters, boolean transfer) {
         var shader = glow != null ? glow : GameRenderer.getPositionColorShader();
         if (shader == null || scene.frame.power() <= 0 && scene.frame.gate() <= 0) return;
         var builder = Tesselator.getInstance().getBuilder();
@@ -54,8 +55,8 @@ final class AsteriaFlux {
                 : DefaultVertexFormat.POSITION_COLOR);
         try {
             var fx = new AsteriaFlux(builder, pose, scene);
-            fx.cutters();
-            if (scene.frame.gate() > 0) {
+            if (cutters) fx.cutters();
+            if (transfer && scene.frame.gate() > 0) {
                 fx.transfer(body, 0);
                 fx.transfer(body, 1);
             }

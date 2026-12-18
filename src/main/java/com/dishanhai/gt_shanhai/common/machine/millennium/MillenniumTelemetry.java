@@ -59,7 +59,7 @@ public final class MillenniumTelemetry extends Widget {
                     new Research(MillenniumTech.empty(), MillenniumTech.empty(), "read", 0, ""));
         }
 
-        public int ratedCwu() { return research.active.cwu((job == null ? mode : job.mode) == 1); }
+        public long ratedCwu() { return research.active.cwu((job == null ? mode : job.mode) == 1); }
     }
     public record Research(MillenniumTech current, MillenniumTech active, String access, int request, String result,
                            MillenniumWork work) {
@@ -69,7 +69,9 @@ public final class MillenniumTelemetry extends Widget {
         }
     }
     public record Job(ResourceLocation id, int mode, int progress, int duration, long eut,
-                      List<Flow> inputs, List<Flow> outputs) {}
+                      List<Flow> inputs, List<Flow> outputs) {
+        public boolean computing() { return mode == 0 && MillenniumProduction.computation(id); }
+    }
     /** Amounts are per batch. Available is observed input stock, not a verdict on admitting another batch. */
     public record Flow(String kind, ResourceLocation id, long amount, long available) {}
     public record Port(BlockPos pos, ResourceLocation id, Direction facing, int tier, List<String> roles,
@@ -277,7 +279,9 @@ public final class MillenniumTelemetry extends Widget {
                 for (var type : machine.getRecipeTypes()) {
                     var entries = player.server.getRecipeManager().getAllRecipesFor(type);
                     if (entries.size() > MAX_RECIPES) complete = false;
-                    entries.stream().limit(MAX_RECIPES).sorted(Comparator.comparing(r -> r.id))
+                    // Keep automatic recipes ahead of opt-in computation in the mode's default selection.
+                    entries.stream().limit(MAX_RECIPES).sorted(Comparator
+                                    .comparing((GTRecipe r) -> MillenniumProduction.computation(r.id)).thenComparing(r -> r.id))
                             .map(machine::previewRecipe).forEach(r -> catalog.add(job(r, -1, r.duration)));
                 }
             }
@@ -287,7 +291,7 @@ public final class MillenniumTelemetry extends Widget {
                     formed ? machine.gtlcore$computationCapacity() : -1,
                     formed ? machine.getMaxVoltage() : -1, formed ? reason(logic) : null,
                     formed || unloaded ? null : machine.lastFailedPosition(), unloaded, ports, detailed, complete,
-                    new Research(machine.archive().current(), machine.archive().active(),
+                    new Research(machine.archive().current(), machine.activeProductionTech(),
                             machine.archive().access(player, machine), answered, result, machine.researchView()));
         }
 
