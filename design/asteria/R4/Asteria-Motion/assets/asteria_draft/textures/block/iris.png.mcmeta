@@ -1,0 +1,9 @@
+{
+  "animation": {
+    "frametime": 2,
+    "interpolate": false
+  },
+  "ldlib": {
+    "connection": "asteria_draft:block/iris_ctm"
+  }
+}

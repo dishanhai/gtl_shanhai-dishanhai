@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>裂陨 · 动态星空</title>
+<style>
+body{margin:0;background:#080b15;color:#eff2ff}
+canvas{position:fixed;inset:0;width:100%;height:100%;cursor:pointer;touch-action:manipulation}
+p{text-align:center;margin:45vh auto 0}
+</style>
+</head>
+<body>
+<canvas id="sky" data-plate aria-label="动态手绘星空，带星环的铜色行星、月牙与银河"></canvas>
+<p id="unavailable" role="status" hidden>星空无法显示，请使用支持 WebGL 2 的浏览器。</p>
+<script>
+// One triangle, one ink plate. There is deliberately no image, CPU raster or texture path.
+(() => {
+    'use strict';
+    const vertex = `#version 300 es
+    void main() {
+        gl_Position=vec4(gl_VertexID==1 ? 3. : -1., gl_VertexID==2 ? 3. : -1., 0., 1.);
+    }`;
+    // Compile just the selected view. Large combined shaders stall ANGLE's D3D compiler.
+    const source=`#version 300 es
+// The night plate. All distances are measured in a 1000-unit high drawing.
+// No textures. Grain stays on the paper as printing plates drift.
+precision highp float;
+precision highp int;
+uniform vec2 resolution;
+uniform float seconds;
+uniform float framing;
+out vec4 outColor;
+
+const vec3 INK = vec3(.041,.087,.147);
+const vec3 BLUE = vec3(.122,.275,.380);
+const vec3 SKY = vec3(.29,.487,.578);
+const vec3 OCHRE = vec3(.895,.516,.292);
+const vec3 GOLD = vec3(1.,.773,.451);
+const vec3 PAPER = vec3(1.,.917,.749);
+const float TAU = 6.2831853;
+
+float px, w, t, grain;
+float hash(vec2 p) {
+    vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));
+    a+=dot(a,a.yzx+33.33);
+    return fract((a.x+a.y)*a.z);
+}
+float wash(vec2 p) {
+    vec2 a=floor(p), b=fract(p);
+    b=b*b*(3.-2.*b);
+    return mix(mix(hash(a),hash(a+vec2(1,0)),b.x),
+               mix(hash(a+vec2(0,1)),hash(a+1.),b.x),b.y)-.5;
+}
+float rough(vec2 p) {
+    return wash(p)+.48*wash(p*2.19+4.)+.23*wash(p*4.6-72.)+.11*wash(p*9.3);
+}
+float sat(float a) {return clamp(a,0.,1.);}
+float fill(float d) {return 1.-smoothstep(-.62*px,.62*px,d);}
+float nib(float d,float r) {return fill(abs(d)-r);}
+mat2 rot(float a) {return mat2(cos(a),sin(a),-sin(a),cos(a));}
+float hatch(float v,float pitch,float weight) {
+    return nib((fract(v/pitch)-.5)*pitch,weight);
+}
+
+// The Milky Way is cut in long, broken strokes, following the same curved spine.
+vec3 milkyWay(vec2 p) {
+    float x=p.x-.51*w;
+    float spine=p.y-490.+x*.54+64.*sin(x*.006+1.5+.055*t);
+    vec2 uv=vec2(x-2.8*t,spine);
+    float bend=rough(uv*vec2(.0048,.008));
+    float d=spine+124.*bend+8.*wash(uv*.066);
+    float fur=rough(vec2(uv.x*.006,d*.018));
+    float f=d+fur*57.;
+    float haze=1.-smoothstep(12.,310.,abs(f));
+    float rim=smoothstep(215.,600.,abs(x));
+    float edge=wash(p*.18)*2.4+grain*2.3;
+    float h=abs(f+edge)-18.-24.*bend;
+    vec3 base=mix(vec3(.055,.124,.216),vec3(.106,.226,.333),sat(.54+bend*.5-p.y*.00032));
+    vec3 c=mix(base,BLUE,haze*(.57+.45*rim));
+    float mask=(.29+.71*rim)*sat(.83+fur+grain*.26);
+    c=mix(c,SKY,mask*(.42*haze+.17*fill(h-42.)+.21*fill(h-12.)));
+    float streak=rough(vec2((x-4.*t)*.007,(d+fur*13.)*.143));
+    float dust=fill(h+grain*23.+11.*streak)*sat(.52+streak);
+    c=mix(c,vec3(.64,.725,.687),mask*dust*.97);
+    c+=vec3(.092,.126,.117)*streak*haze;
+    float s=spine+38.*bend+grain*1.4;
+    float comb=hatch(s,5.8,.46)*smoothstep(.07,.54,fur+.4*bend)*haze;
+    c=mix(c,vec3(.54,.73,.73),comb*.55);
+    c=mix(c,PAPER,mask*sat(grain*2.-.66+streak*.52)*haze*rim*.74);
+    return c;
+}
+
+vec3 sparks(vec2 p,float pitch,float amount,float salt) {
+    vec2 v=(p+vec2(t*(.5+salt*.36),salt*90.))/pitch;
+    vec2 id=floor(v),a=fract(v);
+    float r=hash(id+salt);
+    vec2 q=(a-.15-.7*vec2(hash(id+4.),hash(id-8.)))*pitch;
+    float size=amount*(.42+1.52*r*r*r);
+    float glimmer=.68+.32*sin(t*(.9+hash(id)*1.3)+r*51.);
+    float dotInk=fill(length(q*vec2(1.+.27*grain,.91))-size*(.64+.5*glimmer));
+    vec3 pigment=mix(vec3(.59,.747,.84),PAPER,step(.54,r));
+    return pigment*dotInk*(.38+.62*glimmer)*(.55+.45*r);
+}
+
+// Four scimitar points and four offset pen flicks. A gold keyline on large stars.
+float starShape(vec2 q,float r) {
+    q=abs(q)/r;
+    return (sqrt(q.x)+sqrt(q.y)-1.)*r;
+}
+vec3 star(vec3 c,vec2 p,float r,float seed) {
+    if(max(abs(p.x),abs(p.y))>r*1.9+3.) return c;
+    float light=.5+.5*sin(t*1.58+seed);
+    vec2 a=rot(.15*sin(seed)+.07*sin(seed+t*.47))*p;
+    a.x*=1.34;
+    float d=starShape(a,r*(.76+.33*light));
+    vec2 b=rot(.785)*a;
+    float rays=nib(min(abs(b.x),abs(b.y)),.5)*fill(length(b)-r*.64);
+    c=mix(c,GOLD,rays*.8);
+    c=mix(c,mix(GOLD,PAPER,light),fill(d+.48*grain));
+    if(r>15.) {
+        c=mix(c,INK,fill(d+r*.17));
+        c=mix(c,PAPER,fill(d+r*.32));
+        c=mix(c,GOLD,fill(length(abs(a)-vec2(0,r*1.29))-1.32));
+    }
+    return c;
+}
+
+vec3 falling(vec3 c,vec2 p,float size,float seed) {
+    float cycle=fract(seed+t*.052);
+    vec2 v=rot(.54)*p;
+    float x=v.x+size*(cycle-.5)*4.;
+    float y=v.y-.00041*v.x*v.x;
+    float tail=x/size;
+    if(tail<-.13 || tail>1. || abs(y)>23.) return c;
+    float a=smoothstep(0.,.2,cycle)*(1.-smoothstep(.73,1.,cycle));
+    float fade=sat(1.-tail);
+    vec3 v0=c;
+    if(x>0.) {
+        float brush=grain+.47*wash(vec2(x*.12,y*1.22));
+        c=mix(c,GOLD,nib(y+1.5*sin(tail*4.),1.4*fade+.55*brush)*fade);
+        c=mix(c,PAPER,nib(y-2.-tail*3.,.4+brush)*fade*.85);
+        c=mix(c,OCHRE,nib(y+4.+tail*7.,.75+brush)*fade*.86);
+    }
+    return mix(v0,star(c,vec2(x,y),9.,seed),a);
+}
+
+vec3 orbitArc(vec3 c, vec2 p, float r, float strength) {
+    float d=length(p)-r+.62*grain+.58*wash(p*.05);
+    if(abs(d)>7.) return c;
+    float tick=fract((p.x*.55+p.y)*.036);
+    float broken=step(.24,tick)*nib(d-5.,.45);
+    return mix(c,GOLD,(nib(d,.58)+broken*.48)*strength);
+}
+
+// Etched crescent. The unlit side has a separate pass of dry diagonal ink.
+vec3 moon(vec3 c,vec2 p,float r) {
+    float a=length(p);
+    if(a>1.76*r) return c;
+    float d=a-r;
+    float grit=wash(p*.26)+grain*.8;
+    c=mix(c,GOLD,nib(d-5.+grit,.42)*.76);
+    if(a>r+8.) {
+        float angle=atan(p.y,p.x)/TAU+.5;
+        float len=pow(.5+.5*cos(angle*TAU*12.),16.);
+        float sun=nib((fract(angle*48.)-.5)*a*TAU/48.,.51);
+        return mix(c,GOLD,sun*fill(d-11.-len*13.)*.85);
+    }
+    vec2 q=rot(.41)*p;
+    float craters=rough(q*.098);
+    float shadow=length(q-vec2(15.,9.))-r*1.02+craters*r*.092;
+    float line=hatch(q.y-q.x*.72+.017*q.x*q.x+grit,4.5,.66);
+    vec3 lit=mix(GOLD,PAPER,.77+craters*.52);
+    lit=mix(lit,OCHRE,line*.37*sat(.55+craters));
+    vec3 dark=mix(INK,BLUE,.56+craters*.69);
+    dark=mix(dark,SKY,line*.83*sat(.58+craters));
+    dark=mix(dark,GOLD,nib(shadow+3.+grit,.48)*.72);
+    vec3 rock=mix(dark,lit,fill(-shadow+grit));
+    c=mix(c,INK,fill(d-2.));
+    c=mix(c,rock,fill(d+grit));
+    return mix(c,PAPER,nib(d+.86*grit,.76));
+}
+
+// A cutaway through a copper gas giant, with a front and back plane of dust.
+vec3 saturn(vec3 c,vec2 v,float r) {
+    if(length(v)>r*2.28) return c;
+    vec2 p=rot(.39+.023*sin(t*.25))*v;
+    float grit=grain+.37*wash(p*.28);
+    float d=length(p)-r+grit*1.2;
+    if(d<7.) {
+        vec2 q=p/r;
+        float a=sqrt(max(.0,1.-dot(q,q)));
+        float y=p.y+r*.174*a;
+        float jet=rough(vec2((p.x+t*3.3)*.037,y*.18));
+        float band=y+4.5*jet+grit;
+        float z=sin(band*.131)+.44*sin(band*.34)+.3*sin(band*.049);
+        float lit=dot(vec3(q,a),vec3(.63,-.72,.28));
+        vec3 rust=mix(vec3(.715,.265,.185),vec3(.975,.585,.331),.5+.37*z);
+        rust=mix(rust,GOLD,fill(z*2.+2.2)*.6);
+        float grooves=hatch(band+jet*.5,5.2,.67);
+        rust=mix(rust,PAPER,grooves*sat(jet*.81+.29));
+        rust=mix(rust,PAPER,smoothstep(.74,.94,lit)*.45);
+        float hatch1=hatch((p.y+p.x*.77)+grit+2.*jet,4.3,.87);
+        float hatch2=hatch(p.y-.38*p.x+jet,7.3,.46);
+        vec3 shade=mix(INK,vec3(.47,.231,.225),.35+.19*z+.27*grooves);
+        shade=mix(shade,OCHRE,hatch1*.52*sat(.73+lit));
+        shade=mix(shade,INK,hatch2*.49);
+        vec3 globe=mix(shade,rust,smoothstep(-.27,.22,lit+.09*jet+.23*grain));
+        globe=mix(globe,INK,hatch1*sat(.55-lit)*.46);
+        c=mix(c,INK,fill(d-2.)); c=mix(c,globe,fill(d));
+        c=mix(c,GOLD,nib(d,1.08));
+        c=mix(c,OCHRE,nib(d-4.,.5)*step(.2,lit));
+    }
+    float rho=length(vec2(p.x,p.y*4.4));
+    if(p.y>=0. || d>0.) {
+        float a=rho/r+grit*.012;
+        float band=fill((abs(a-1.53)-.26)*r*.45);
+        float stroke=hatch(rho+grit*1.36,7.,1.);
+        vec3 rings=mix(vec3(.64,.313,.21),GOLD,.44+grit*.38+stroke*.32);
+        rings=mix(rings,PAPER,step(1.7,a));
+        c=mix(c,INK,fill((abs(a-1.53)-.307)*r*.41));
+        c=mix(c,rings,band);
+        c=mix(c,INK,nib((a-1.64)*r*.45,1.52));
+        c=mix(c,PAPER,nib((a-1.84)*r*.5,.91));
+        c=mix(c,GOLD,nib((a-2.02)*r*.48,.53));
+        c=mix(c,OCHRE,nib((a-1.14)*r*.5,.74));
+    }
+    return c;
+}
+
+// The far body is stippled in two inks. Its light falls from the opposite side.
+vec3 marble(vec3 c,vec2 p,float r){
+    float d=length(p)-r;
+    if(d>13.)return c;
+    float line=rough(p*.14)+grain*.3;
+    vec2 q=p/r;
+    float lit=dot(q,vec2(-.91,-.46))+.19*line;
+    vec3 jade=mix(vec3(.24,.51,.53),vec3(.76,.84,.7),sat(lit+.49*line));
+    float scratch=hatch(p.y+.32*p.x+.012*p.x*p.x+line,3.7,.71);
+    jade=mix(jade,INK,scratch*.54+sat(-lit)*.77);
+    jade=mix(jade,PAPER,nib(d+3.+line,.57)*sat(lit));
+    c=mix(c,jade,fill(d+line));
+    c=mix(c,INK,nib(d,1.64));
+    c=mix(c,PAPER,nib(d-1.+line,.62));
+    return mix(c,GOLD,nib(d-7.+line,.47)*.66);
+}
+
+vec3 copper(vec2 p,float space) {
+    vec3 base=milkyWay(p);
+    vec3 c=base;
+    vec2 drift=vec2(sin(t*.14)*6.,cos(t*.11)*4.);
+    vec2 u=p-drift;
+    c+=(sparks(p,18.,.65,2.)*.82+sparks(p,46.,1.09,7.)*.91)*(1.-.24*framing);
+    // Sparse, larger cuts alternate with much finer dots.
+    vec2 cell=u/125., id=floor(cell);
+    float seed=hash(id+.31);
+    vec2 loc=(fract(cell)-.2-.6*vec2(hash(id+24.),hash(id-26.)))*125.;
+    if(seed>.37) c=star(c,loc,3.6+seed*6.9,seed*13.);
+    c=star(c,u-vec2(w*.357,238.),20.,12.);
+    c=star(c,u-vec2(w*.697,597.),16.,15.);
+    c=star(c,u-vec2(w*.218,669.),14.,9.);
+    c=star(c,u-vec2(w*.553,785.),19.,7.);
+    c=star(c,u-vec2(w*.825,348.),26.,8.);
+    c=falling(c,p-vec2(.701*w,407.),202.,.47);
+    c=falling(c,p-vec2(.234*w,564.),142.,.14);
+    c=falling(c,p-vec2(.79*w,182.),282.,.81);
+
+    // The chart shifts toward portrait composition on narrow viewports.
+    float portrait=1.-smoothstep(720.,1350.,w);
+    vec2 a=vec2(.222*w,305.+portrait*62.)+drift;
+    vec2 b=vec2(w*.097+portrait*50.,819.)-drift;
+    float r=mix(83.,63.,portrait);
+    c=orbitArc(c,p-vec2(a.x+531.,a.y+647.),841.,.44);
+    c=orbitArc(c,p-vec2(b.x+.38*w,b.y-166.),.401*w,.38);
+    c=mix(base,c,1.-.91*space);
+    c=mix(c,vec3(.033,.054,.111),space*.64);
+    c=moon(c,p-a,46.-portrait*16.);
+    c=saturn(c,p-b,r*(1.-.048*framing));
+    c=mix(c,marble(c,u-vec2(.878*w,745.),34.),1.-framing);
+    c=star(c,u-vec2(.209*w,723.),12.,5.);
+    // A cooler second impression for the ink behind the terminal glass.
+    vec3 night=c*vec3(.94,.83,.99)+vec3(.014,.004,.017);
+    return mix(c,mix(night,INK,.15),framing);
+}
+
+// {{scenes}}
+
+void main() {
+    w=1000.*resolution.x/resolution.y;
+    px=1000./resolution.y;
+    vec2 p=vec2(gl_FragCoord.x,resolution.y-gl_FragCoord.y)*px;
+    t=seconds;
+    grain=hash(gl_FragCoord.xy)-.5;
+    // Reserve a dark opening for the cutters. Let the page margins fall into
+    // shadow under the type, and restore the full plate in the chart view.
+    vec2 uv=p/vec2(w,1000.);
+    float well=1.-smoothstep(.118,.334,length((uv-vec2(.455,.46))*vec2(1.47,1.)));
+    float top=1.-smoothstep(.08,.165,uv.y);
+    float foot=smoothstep(.751,.835,uv.y);
+    float left=(1.-smoothstep(.131,.208,uv.x))*(1.-smoothstep(.60,.71,uv.y));
+    float right=smoothstep(.72,.777,uv.x);
+    float margin=max(max(top,right),max(foot,left));
+    float space=max(well,margin)*framing;
+#if MODE == 1
+    vec3 c=copper(p,space);
+#else
+    vec3 c=VIEW(p);
+#if MODE >= 5
+    // The optical plates have no paper grain or ink treatment.
+    outColor=vec4(c*(1.-framing*(.27*well+.54*margin)),1.);
+    return;
+#else
+    c=mix(c,INK,framing*(.055+.28*well+.51*margin));
+#endif
+#endif
+
+    float fibers=wash(p*vec2(.42,1.2))*.034+wash(p*.084)*.017;
+    c+=(grain*.074+fibers)*(.65+min(1.,c.g*1.25))*(1.-space*.45);
+    outColor=vec4(c,1.);
+}
+`;
+    const parts={"eclipse": "// Second plate: the dark limb, a diamond ring and a sunlit debris belt.\nconst vec3 SUN_INK=vec3(.061,.052,.113);\nconst vec3 SUN_RED=vec3(.702,.236,.169);\nconst vec3 SUN_FIRE=vec3(1.,.707,.32);\n\nvec3 corona(vec3 c,vec2 v,float r){\n    float rad=length(v),d=rad-r;\n    if(d>r*2.7)return c;\n    vec2 axis=v/max(.01,rad);\n    float angle=atan(v.y,v.x)/TAU+.5;\n    float n=wash(axis*16.+t*.12);\n    float wisp=rough(axis*6.+vec2(.14*t-d*.002,.04*t));\n    float glow=exp(-abs(d)/r*2.47);\n    float margin=wash(v*.12)*1.44+grain;\n    float shaft=angle*192.+.21*n+.058*sin(t*.73+angle*TAU*36.);\n    float seed=hash(vec2(floor(shaft),.694));\n    float cut=(fract(shaft)-.5)*max(.01,rad)*TAU/192.;\n    float tip=r*(.16+1.67*seed*seed*seed)*(.83+.52*wisp);\n    float taper=1.-smoothstep(0.,tip+3.,d);\n    float traces=nib(cut,(.34+seed*.86)*taper)*taper;\n    float flame=d-r*(.114+.093*n+.102*wisp);\n    c=mix(c,SUN_RED,sat(glow*(1.35+wisp)));\n    c=mix(c,SUN_FIRE,fill(flame+margin*2.)*.88);\n    c=mix(c,PAPER,fill(flame+margin*3.+r*.066)*.93);\n    c=mix(c,GOLD,traces*(.82+grain*.22));\n    c=mix(c,PAPER,nib(flame+margin+1.,.74)*.84);\n    float ring=abs(d-.234*r+.8*margin);\n    c=mix(c,SUN_FIRE,fill(ring-.63)*.76);\n    float longRay=nib((fract(angle*32.+.071)-.5)*rad*TAU/32.,.58);\n    c=mix(c,GOLD,longRay*(1.-smoothstep(.13*r,.63*r,d))*.85);\n    c=mix(c,PAPER,nib(d+margin,3.45)*.99);\n    // In the occulting disc, faint engraved lines turn with the unlit surface.\n    if(d<3.) {\n        vec3 rock=mix(SUN_INK,vec3(.212,.094,.159),.45+.37*wisp+.16*n);\n        float contour=length(v-vec2(.56*r,-.83*r))+.46*margin;\n        float grooves=hatch(contour,4.36,.62)*smoothstep(.51*r,.96*r,rad);\n        rock=mix(rock,vec3(.566,.236,.216),grooves*.44);\n        rock=mix(rock,SUN_RED,nib(d+5.7+margin,.6)*sat(-axis.x+.36));\n        c=mix(c,rock,fill(d+.69*margin));\n    }\n    // One bead of escaping light, drawn as a diamond crossing the corona.\n    vec2 q=v-r*vec2(cos(-.825+.14*sin(t*.22)),sin(-.825+.14*sin(t*.22)));\n    float flare=length(q)/r;\n    c=mix(c,GOLD,exp(-flare*9.)*.9);\n    c=mix(c,PAPER,fill(starShape(rot(-.25)*q*vec2(1.08,.84),r*.41)));\n    return mix(c,PAPER,fill(length(q)-r*.062+grain));\n}\n\nvec3 debris(vec3 c,vec2 p,float size,float offset,float speed) {\n    // This arc follows the horizon, then curls over the distant right limb.\n    float y=p.y-816.+.42*p.x-.000058*p.x*p.x+offset+42.*sin(p.x*.005+offset*.01);\n    float base=(p.x+speed*t)/size;\n    float id=floor(base);\n    float seed=hash(vec2(id,offset));\n    float k=hash(vec2(id,18.+offset));\n    float r=size*(.035+.164*seed*seed);\n    vec2 v=vec2((fract(base)-.32-.35*k)*size,y+(k-.5)*size*1.65);\n    if(length(v)>r*1.65+2.)return c;\n    vec2 q=rot(t*.075+seed*TAU)*v;\n    q.y+=.22*v.x;\n    float face=max(abs(q.x-.17*q.y)*.89,abs(q.y)*1.15);\n    float side=max(abs(q.x*.57+q.y*.88),abs(q.x*.76-q.y*.74));\n    float d=max(face,side)-r+grain*.83;\n    vec3 brown=mix(vec3(.196,.118,.15),vec3(.464,.246,.224),sat(-v.y/r+.31));\n    float crossline=hatch(q.x+.92*q.y+grain,4.,.64);\n    vec3 rock=mix(brown,SUN_INK,sat(.6*crossline+step(q.x,.265*q.y)*.47));\n    float facet=step(abs(q.x+.48*q.y),r*.22)*step(q.y,.11*r);\n    rock=mix(rock,OCHRE,facet*.62);\n    rock=mix(rock,GOLD,fill(d*-1.-1.66)*sat((-v.y-.55*v.x)/r));\n    c=mix(c,SUN_INK,fill(d-1.13));\n    return mix(c,rock,fill(d));\n}\n\nvec3 eclipse(vec2 p) {\n    float thin=1.-smoothstep(690.,1400.,w);\n    float r=mix(168.,84.,framing)*(1.-.43*thin);\n    vec2 center=vec2(mix(.356,.221,framing)*w+thin*.06*w,363.-33.*framing);\n    center+=vec2(5.*sin(.133*t),3.*cos(.16*t));\n    vec2 v=p-center;\n    float crosswind=p.y+.286*p.x-657.+38.*sin(p.x*.007);\n    vec2 uv=vec2(.0037*(p.x-t*2.4),.009*crosswind);\n    float ink=rough(uv);\n    float dust=rough(vec2(.005*p.x-t*.019,.019*(crosswind+ink*62.)));\n    float plume=abs(crosswind-ink*161.-dust*43.);\n    float radial=1.-smoothstep(.74,3.84,length(v)/r);\n    float mist=sat(1.-plume*.0036+ink*.35);\n    vec3 c=mix(SUN_INK,vec3(.255,.114,.193),.5+ink*.53+mist*.39);\n    c=mix(c,vec3(.706,.233,.175),sat(.61*radial+.48*mist+.34*dust)*(.52+.35*radial));\n    c=mix(c,OCHRE,sat(.54+grain*.44+dust)*fill(plume+grain*17.-28.)*.46);\n    float hairline=hatch(crosswind+ink*62.+grain,5.4,.6)*sat(mist*.48+dust*.4);\n    c=mix(c,SUN_RED,hairline*.88);\n    c+=sparks(p,23.,.76,9.)*.68+sparks(p,61.,1.13,1.)*.88;\n    c=star(c,p-vec2(w*.691,241.),21.,7.);\n    c=star(c,p-vec2(w*.695,608.),16.,5.);\n    c=star(c,p-vec2(w*.124,439.),12.,17.);\n    c=falling(c,p-vec2(.75*w,274.),187.,.5);\n    c=corona(c,v,r);\n\n    // A ragged skyline breaks the copper foil at the foot of the page.\n    float x=p.x/w;\n    float height=853.+31.*framing-114.*sin(3.09*x-.37)+81.*sin(x*4.13+1.97);\n    float h=p.y-height+6.*wash(vec2(p.x*.041,81.))+grain;\n    c=mix(c,SUN_RED,exp(-abs(h)*.009)*.52);\n    c=mix(c,SUN_FIRE,fill(1.8*grain-h+5.*dust)*.85);\n    c=mix(c,PAPER,nib(h+6.,1.)*.77);\n    if(h>0.) {\n        float band=h+51.*rough(p*vec2(.0032,.008))+11.*ink;\n        float etch=hatch(band*.88+grain,6.5,.74);\n        vec3 land=mix(vec3(.151,.079,.131),SUN_INK,smoothstep(.0,228.,h));\n        land=mix(land,SUN_RED,etch*sat(.49+dust)*.75);\n        land=mix(land,OCHRE,nib(band-28.+11.*ink,1.26)*.35);\n        c=mix(c,land,fill(-h+2.));\n    }\n    // Keep the belt out of the cutting cavity. The only moving ore there is\n    // the real voxel subject, even when the foreground is viewed close up.\n    float well=1.-smoothstep(.136,.245,length((vec2(x,p.y*.001)-vec2(.455,.46))*vec2(1.,.74)));\n    c=mix(c,SUN_INK,framing*well*.55);\n    vec3 belt=debris(c,p,56.,-12.,2.8);\n    belt=debris(belt,p,101.,36.,5.3);\n    belt=debris(belt,p,167.,-62.,9.7);\n    return mix(belt,c,well*framing);\n}\n", "aurora": "// The polar night. Combed ribbons of light pass behind a small satellite.\n// p.y increases from the upper edge of the plate to the bottom.\nconst vec3 auroraMint=vec3(.532,.757,.612);\nconst vec3 auroraIce=vec3(.724,.823,.707);\nconst vec3 auroraLilac=vec3(.495,.441,.716);\nconst vec3 auroraDeep=vec3(.053,.073,.165);\n\nvec3 auroraCurtain(vec3 c,vec2 p,float layer) {\n    // Stretch the plates to the page, but keep the spacing of the engraved strokes.\n    float high=1.-layer;\n    float drift=sin(t*.14+layer*2.1);\n    float x=p.x+.13*(p.y-400.)*(p.x/w-.42)+8.*sin(.011*p.y+.16*t+layer);\n    float u=.5+(x-.5*w)/max(w,890.);\n    float a=TAU*u+.13*drift;\n    float fold=sin(a*2.35-.24*t+1.6*layer);\n    float dogleg=sin(a*3.4+1.3+layer+.11*t);\n    float portrait=1.-smoothstep(570.,1320.,w);\n    float skirt=380.+(117.-38.*portrait)*cos(a-.18)+42.*fold+40.*dogleg;\n    skirt+=high*(89.*cos(1.28*a-1.86)-115.)+layer*43.;\n    float delta=skirt-p.y;\n    if(delta < -105.) return c;\n\n    // Adjacent rays light up in groups, with broken tips along a darker hem.\n    vec2 scroll=vec2(x+t*(7.+4.*layer),layer*7.8+t*.083);\n    float pleat=wash(scroll*vec2(.019,1.));\n    float filament=wash(scroll*vec2(.174,1.));\n    float shaft=wash(scroll*vec2(.063,1.));\n    float scatter=wash(p*vec2(.073,.035));\n    float v=delta+12.*pleat+3.*filament+1.45*scatter+1.4*grain;\n    float lengthRay=226.+87.*dogleg+32.*drift+126.*pleat+78.*shaft+48.*filament;\n    float z=max(v,0.)/max(69.,lengthRay);\n    float mask=sat(.72+.2*fold+.16*dogleg+pleat*.40);\n    float base=hatch(v-1.7*scatter,6.7,.61);\n    float cuts=hatch(x+3.*shaft+3.*pleat+.65*grain,4.4,.62);\n    float widen=sat(.32+.72*shaft+.58*filament+.21*grain);\n    float haze=exp(-abs(v)*.011)*mask;\n    vec3 pigment=mix(auroraLilac,auroraMint,layer);\n    vec3 frost=mix(vec3(.732,.64,.784),auroraIce,layer);\n    c=mix(c,pigment,.134*haze);\n    float bloom=(1.-smoothstep(.04,1.15,z))*smoothstep(-39.,8.,v);\n    float body=mix(fill(-v),smoothstep(-13.,18.,v),.32)*mask;\n    float brush=sat(.57+.38*shaft+.31*filament+.27*pleat+.12*scatter);\n    float block=fill(v-lengthRay*(.57+.22*shaft));\n    float rays=body*(.64*bloom+.28*block+.12*(1.-smoothstep(.08,.36,z)));\n    vec3 top=mix(auroraLilac,vec3(.20,.289,.511),layer);\n    vec3 paint=mix(pigment,top,smoothstep(.08,.8,z));\n    c=mix(c,paint,sat((body*.22*bloom+rays*(brush+.29*cuts))*1.11));\n    c=mix(c,frost,.60*cuts*body*fill(z*180.-154.)*widen*(1.-smoothstep(.12,1.,z)));\n    c=mix(c,frost,.25*body*base*fill(v-27.)*sat(1.2*pleat+.68));\n    c=mix(c,auroraDeep,.41*nib(v+4.3,.83)*mask);\n    c=mix(c,frost,nib(v-1.3,1.4)*mask*(.67+.27*shaft));\n    c=mix(c,pigment,nib(v+10.,.57)*sat(.38+2.*pleat)*mask);\n    return c;\n}\n\nvec3 auroraSatellite(vec3 c,vec2 p,float radius) {\n    float r=length(p);\n    if(r>radius+24.)return c;\n    float edge=r-radius;\n    float dry=wash(p*.13)+grain*.69;\n    vec2 a=rot(-.53)*p/radius;\n    float z=sqrt(max(0.,1.-dot(a,a)));\n    float phase=(a.x+.46*z)*radius+dry;\n    float fault=rough(vec2(a.y*3.2+.44*z,a.x*2.2)+vec2(.06*t,6.7));\n    float scratch=hatch((a.y+.16*z)*radius+3.2*fault+dry,4.3,.76);\n    vec3 basalt=mix(auroraDeep,vec3(.36,.343,.55),.44+.42*fault+.39*scratch);\n    vec3 light=mix(vec3(.889,.516,.328),PAPER,sat(.6+.73*fault-.33*scratch));\n    vec3 disk=mix(basalt,light,fill(-phase));\n    disk=mix(disk,GOLD,nib(phase+4.,.6));\n    c=mix(c,INK,fill(edge-2.));\n    c=mix(c,disk,fill(edge+dry));\n    c=mix(c,PAPER,nib(edge+dry,.92));\n    c=mix(c,GOLD,nib(edge-5.+dry,.51));\n    // Sparse copper incisions on the bright rim.\n    if(edge<6.)return c;\n    float angle=atan(p.y,p.x)/TAU;\n    float marks=hatch(angle*TAU*r,TAU*r/40.,.55);\n    return mix(c,GOLD,marks*fill(8.-edge)*fill(edge-12.-8.*pow(abs(cos(angle*TAU*4.)),12.))*.76);\n}\n\n// Piecewise linear ice shelves, with a separate ink cut down each shaded face.\nfloat auroraRidge(float x,float seed) {\n    float i=floor(x);\n    return mix(hash(vec2(i,seed)),hash(vec2(i+1.,seed)),fract(x))-.5;\n}\nvec3 auroraMountains(vec3 c,vec2 p,float plate) {\n    float x=p.x*(.85+.28*plate)+plate*530.;\n    float u=p.x/w;\n    float relief=abs(u-.462)*2.;\n    float dist=abs(u-.169);\n    float shoulder=max(0.,1.-dist*8.);\n    float high=836.+plate*94.-134.*relief-117.*shoulder;\n    float slope=auroraRidge(x/128.,3.7)*142.+auroraRidge(x/53.,12.4)*67.;\n    float rock=auroraRidge(x/19.,.53)*24.+auroraRidge(x/6.,1.8)*8.;\n    float depth=p.y-high-slope-rock-grain*1.7;\n    if(depth < -6.) return c;\n\n    float vein=p.x+.49*p.y+15.*wash(p*.009);\n    float h=wash(vec2(vein*.07,p.y*.009));\n    float light=auroraRidge(x/53.,12.4)-auroraRidge((x+9.)/53.,12.4)\n        +1.6*(auroraRidge(x/128.,3.7)-auroraRidge((x+10.)/128.,3.7));\n    float ridge=depth-24.-48.*h-161.*light;\n    float hat=hatch(vein+2.6*h+grain,5.7,.79);\n    float back=hatch(x-.69*p.y+1.8*h,6.6,.61);\n    float frost=fill(ridge)*sat(.41+light*5.+.49*h);\n    vec3 shade=mix(vec3(.202,.244,.404),vec3(.045,.065,.137),plate*.49);\n    vec3 ice=mix(vec3(.448,.506,.653),vec3(.272,.382,.455),plate*.50);\n    vec3 face=mix(shade,ice,.69*frost);\n    face=mix(face,auroraIce,hat*frost*.67);\n    face=mix(face,auroraDeep,back*.63*sat(.54+h-light*3.));\n    face=mix(face,auroraDeep,.41*fill(depth-104.)*sat(.05-4.*light-.39*h));\n    face=mix(face,auroraIce,nib(depth-1.,.76)*.52);\n    face=mix(face,shade,.77*smoothstep(15.,165.,depth));\n    float haze=(1.-plate*.5)*smoothstep(31.,174.,depth);\n    face=mix(face,vec3(.485,.447,.595),.49*haze);\n    return mix(c,face,fill(-depth));\n}\n\nvec3 aurora(vec2 p) {\n    vec2 uv=p/vec2(w,1000.);\n    float snow=rough(p*.0033+vec2(-.02*t,3.2));\n    vec3 sky=mix(vec3(.051,.064,.149),vec3(.145,.145,.318),sat(uv.y*1.48+snow*.23));\n    float dawn=smoothstep(.51,.88,uv.y+.056*snow);\n    sky=mix(sky,vec3(.588,.391,.462),.72*dawn);\n    vec3 c=auroraCurtain(sky,p,0.);\n    c=auroraCurtain(c,p,1.);\n    float well=1.-smoothstep(.10,.36,length((uv-vec2(.46,.46))*vec2(1.34,.89)));\n    c=mix(c,auroraDeep,well*(.18+.62*framing));\n    c+=(.67*sparks(p,22.,.56,5.)+.71*sparks(p,44.,.92,3.))*(1.-.62*well*framing);\n    vec2 drift=vec2(5.1*sin(.12*t),6.2*cos(.1*t));\n    vec2 u=p-drift;\n    vec2 cell=u/143., id=floor(cell);\n    float seed=hash(id+1.74);\n    vec2 loc=(fract(cell)-.2-.6*vec2(hash(id+22.),hash(id-7.)))*143.;\n    if(seed>.33)c=star(c,loc,3.+seed*9.,seed*26.);\n    c=star(c,u-vec2(.217*w,264.),20.,15.);\n    c=star(c,u-vec2(.281*w,528.),12.,7.);\n    c=star(c,u-vec2(.091*w,587.),17.,4.);\n    c=star(c,u-vec2(.647*w,602.),18.,1.);\n    c=star(c,u-vec2(.831*w,169.),22.,12.);\n    c=falling(c,p-vec2(.252*w,376.),164.,.45);\n    c=falling(c,p-vec2(.694*w,229.),174.,.78);\n    float radius=mix(29.,45.,smoothstep(600.,1300.,w));\n    c=auroraSatellite(c,p-vec2(.703*w,489.)+drift,radius);\n    if(p.y<493.)return c;\n    c=auroraMountains(c,p,0.);\n    c=auroraMountains(c,p,1.);\n    return auroraMountains(c,p,2.);\n}\n", "spiral": "// Three impressions on the paper: iris wash, the engraved spirals, then ivory pinlights.\nconst vec3 spiralInk = vec3(.056,.047,.133);\nconst vec3 spiralIris = vec3(.352,.263,.635);\nconst vec3 spiralLilac = vec3(.676,.544,.878);\nconst vec3 spiralIvory = vec3(1.,.949,.813);\n\n// Cut a few long points into the bright knots; a second, shorter nib breaks the symmetry.\nvec3 spiralLight(vec3 c, vec2 p, float size, float seed) {\n    if (max(abs(p.x),abs(p.y))>1.7*size) return c;\n    float flicker=.5+.5*sin(seed+t*.96);\n    float a=size*(.88+.17*flicker);\n    vec2 v=rot(.22*sin(seed)+.04*sin(t*.4))*p;\n    vec2 b=abs(rot(.785)*v);\n    float lines=nib(min(b.x,b.y),.49)*fill(length(b)-.64*a);\n    vec2 f=abs(v)*vec2(1.24,.87);\n    float ray=starShape(f,a)+grain*.61;\n    c=mix(c,spiralLilac,lines*.89);\n    c=mix(c,spiralIvory,fill(ray));\n    if (size>21.) {\n        c=mix(c,spiralInk,fill(ray+a*.20));\n        c=mix(c,spiralIvory,fill(ray+a*.35));\n        c=mix(c,spiralLilac,nib(length(v)-a*.52+grain,.49)*.83);\n    }\n    return c;\n}\n\n// A distant companion, nearly edge-on. Leave a sliver of paper between the\n// dust lane and its reflected light, like a split nib on a single brush stroke.\nvec3 spiralNeedle(vec3 c, vec2 p, float size) {\n    vec2 point=rot(.52+.035*sin(.11*t))*p;\n    if (abs(point.x)>size*1.62 || abs(point.y)>size*.67) return c;\n    float k=point.x/size;\n    float broken=wash(vec2(point.x*.046+.085*t,point.y*.68));\n    float curve=point.y+size*k*k*k*.16+2.8*broken+grain*1.92;\n    float lens=length(vec2(point.x*.93,curve*4.3))/size;\n    float drop=1.-smoothstep(.5,1.43,lens);\n    float ridges=hatch(curve+broken,4.2,.73);\n    c=mix(c,spiralIris,drop*(.61+.45*broken));\n    c=mix(c,spiralLilac,drop*ridges*.8);\n    c=mix(c,spiralIvory,drop*fill(lens*size-size*(.59+.32*broken))*.81);\n    c=mix(c,spiralInk,drop*nib(curve-size*.024,2.2));\n    c=mix(c,spiralIvory,drop*nib(curve+size*.024,.65));\n    float knot=length(point*vec2(.54,.91));\n    c=mix(c,spiralIvory,fill(knot-size*.097+broken));\n    return c;\n}\n\nvec3 spiral(vec2 p) {\n    float portrait=1.-smoothstep(700.,1490.,w);\n    vec2 drift=vec2(6.*sin(.11*t),5.*sin(.132*t));\n    vec2 center=mix(vec2(w*.478,484.),vec2(w*mix(.228,.354,portrait),344.+54.*portrait),framing)+drift;\n    float size=mix(min(.377*w,638.),min(.214*w,352.),framing);\n    size*=1.+portrait*.39;\n    vec2 q=rot(.31)*(p-center)/size;\n    q.y*=1.45;\n\n    float fog=rough(p*vec2(.0023,.0037)+vec2(-.014*t,12.));\n    float hazy=1.-smoothstep(.42,1.58,length(q)+fog*.24);\n    vec3 c=mix(vec3(.031,.035,.089),vec3(.158,.127,.293),sat(.19+fog*.26+.54*hazy));\n\n    // Wind the press plates together. Working in Cartesian coordinates keeps the\n    // marks continuous on both sides of the polar seam, even under rotation.\n    if (length(q)<1.53) {\n        vec2 disk=rot(-.024*t)*q;\n        vec2 ripple=vec2(wash(disk*4.3+9.),wash(disk*5.1-6.));\n        disk+=ripple*.037;\n        float r=length(disk);\n        vec2 arm=rot(4.42*log(.129+r)+.82-.18*sin(.094*t)/(r+.24))*disk;\n        float cut=rough(arm*vec2(12.,8.)+13.);\n        float grainy=wash(disk*size*.16);\n        float rock=rough(disk*13.);\n        float quill=grain*.77+grainy*.83;\n        float d=(arm.y+.041*cut+.026*rock+.011*grainy)*size*.26;\n        float width=size*(.024+.039*r)*max(.4,1.+cut*.72);\n        float grad=abs(d)/width;\n        float far=1.-smoothstep(.64,1.19,r+.22*cut+.12*rock);\n        float mid=1.-smoothstep(.08,.82,r);\n        float band=far*sat(1.33-grad*.72);\n        float ridge=far*fill(abs(d)-width*(.55+.53*rock)+quill*2.);\n        float pool=far*fill(abs(d)-width*(.94+.69*cut)+quill);\n        c=mix(c,spiralIris,band);\n        c=mix(c,spiralLilac,.25*pool+.2*ridge);\n        c=mix(c,spiralIvory,ridge*sat(-.07+1.06*rock+.41*mid));\n\n        // A second, broken arm trails behind the first. The cuts deliberately\n        // wander across the edge of the colour block.\n        float fork=d-width*(1.53+.44*sin(arm.x*8.)+.48*cut);\n        float tail=far*sat(.64+rock*1.5);\n        c=mix(c,spiralLilac,fill(abs(fork)-.32*width+quill)*tail*.66);\n        float pen=(arm.y+.027*cut+.007*rock)*size*.26+quill;\n        float hatchA=hatch(pen,5.8,.63);\n        float hatchB=hatch(pen+disk.x*size*.16,8.4,.57);\n        c=mix(c,spiralInk,hatchB*pool*sat(.34-rock));\n        c=mix(c,spiralIvory,hatchA*band*sat(.29+cut+grainy));\n        c=mix(c,spiralLilac,hatchA*tail*sat(2.-abs(fork)/width)*.65);\n        float dry=wash(vec2(arm.x*36.,pen*.73))+.58*grainy+grain*.43;\n        c=mix(c,spiralIvory,band*smoothstep(.33,.59,dry+mid*.12));\n        c=mix(c,spiralInk,ridge*fill(abs(d-.34*width)-width*.091+grain)*sat(.66+cut));\n        c=mix(c,spiralIvory,tail*nib(fork+quill,.88));\n        c=mix(c,spiralIvory,far*nib(d+width+quill,.79)*sat(.63+rock));\n\n        float core=length(disk*vec2(.97,1.1))+.041*rock;\n        c=mix(c,spiralIvory,(1.-smoothstep(.03,.192,core))*.93);\n        c=mix(c,spiralIvory,fill((core-.092)*size+quill)*.91);\n        c=mix(c,spiralIris,hatchA*smoothstep(.032,.148,core)*(1.-smoothstep(.14,.27,core))*.49);\n\n        float scratch=wash(vec2(r*size*.063,d*.1))+grain;\n        float edge=d+.59*width+quill;\n        c=mix(c,spiralIvory,nib(edge,1.5)*far*smoothstep(-.26,.24,scratch));\n        float angled=hatch((q.x+.65*q.y)*size+quill,5.1,.84);\n        c=mix(c,spiralInk,angled*pool*sat(.48-cut)*smoothstep(.14,.31,r));\n        vec3 knots=sparks(arm*size,14.,1.29,4.);\n        c+=knots*mix(spiralLilac,spiralIvory,band)*far*(.29+.91*band);\n    }\n\n    vec2 other=mix(vec2(.841*w,677.),vec2(.693*w,564.),framing)-drift;\n    other=mix(other,vec2(.625*w,816.)-drift,portrait);\n    c=spiralNeedle(c,p-other,mix(119.,85.,framing)*(1.-.36*portrait));\n    c+=sparks(p,27.,.75,2.)*vec3(.87,.77,1.)*.78+sparks(p,58.,1.09,8.)*vec3(.97,.83,.94);\n    vec2 cell=(p-drift*.73)/133.;\n    vec2 id=floor(cell);\n    float seed=hash(id+41.);\n    if (seed>.52) {\n        vec2 loc=(fract(cell)-.2-.6*vec2(hash(id+17.),hash(id-2.)))*133.;\n        c=spiralLight(c,loc,4.+6.*seed,37.*seed);\n    }\n    c=spiralLight(c,p-center,max(23.,size*.069),2.);\n    c=spiralLight(c,p-drift-vec2(.696*w,246.),24.,13.);\n    c=spiralLight(c,p+drift-vec2(.193*w,687.),21.,4.);\n    c=spiralLight(c,p-drift-vec2(.663*w,705.),17.,7.);\n    return c;\n}\n", "deep": "// Soft stellar profiles, coloured by temperature. Three independent depth\n// layers drift in opposite directions. There are no paper or ink passes here.\nvec3 photoStars(vec2 p,float pitch,float mag,float seed) {\n    vec2 g=p/pitch;\n    vec2 i=floor(g), d=fract(g);\n    float code=hash(i+seed);\n    vec2 q=(d-.18-.64*vec2(hash(i-seed),hash(i+seed*12.)))*pitch;\n    float heat=hash(i+3.14*seed);\n    vec3 temp=mix(vec3(1.,.603,.338),vec3(.988,.94,.897),smoothstep(.05,.33,heat));\n    temp=mix(temp,vec3(.37,.603,1.),smoothstep(.34,.94,heat));\n    float flicker=.87+.13*sin(t*(.74+code)+heat*59.);\n    float amplitude=(.24+code*code*(.32+code*code*1.42))*mag*flicker;\n    float width=.25+.32*mag+.32*code*code;\n    float focus=width*width+.235*px*px;\n    float dist=dot(q,q);\n    float core=exp(-dist/focus)*width*width/focus;\n    float halo=exp(-dist/(focus*10.))*.085+exp(-dist/(focus*72.))*.016;\n    return temp*amplitude*(core+halo*smoothstep(.56,1.17,amplitude));\n}\n\nvec3 deepStars(vec2 p) {\n    vec2 aim=vec2(-1.,.36);\n    vec3 sky=vec3(.005,.009,.024);\n    sky+=photoStars(p-t*.21*aim,12.5,.56,5.78);\n    sky+=photoStars(p-t*.89*aim,31.,.93,71.42);\n    sky+=photoStars(p-t*2.14*aim,88.,1.43,15.32);\n    return sky;\n}\n\nvec3 diffraction(vec2 q,vec3 tint,float power) {\n    float r=length(q);\n    vec2 crosshair=abs(rot(-.13)*q);\n    float streak=exp(-min(crosshair.x,crosshair.y)*1.32-r*.065)*.47;\n    float halo=exp(-r*.047)*.12+exp(-r*.207)*.62;\n    return tint*(halo+streak+1.94*exp(-r*r*.285))*power;\n}\n\nvec3 parallax(vec2 p){\n    vec2 q=p-vec2(w*.5,500.);\n    float d=length(q);\n    float x=q.x+.14*q.y;\n    float lane=q.y+.42*q.x+65.*sin(.006*x+.15*sin(t*.12));\n    vec2 uv=vec2(x*.003+.0021*t,lane*.006);\n    float dust=rough(uv)+.43*rough(uv*3.27+43.);\n    float shelf=1.-smoothstep(18.,302.,abs(lane+dust*101.));\n    float rift=smoothstep(7.,121.,abs(lane+dust*157.-21.));\n    float glow=shelf*rift*sat(.6+.55*dust);\n    vec3 c=deepStars(p);\n    vec3 haze=mix(vec3(.242,.142,.159),vec3(.106,.17,.323),sat(.53+dust*.27+x*.0014));\n    c+=haze*glow*(.38+sat(d*.0013));\n    c+=photoStars(p+vec2(.11*t,32.),5.6,.74,62.)*glow;\n    // Forward motion is most visible close to the edges of the field.\n    vec2 nearField=q*(1.+.023*sin(.19*t))+vec2(1.73*t,.46*t);\n    c+=photoStars(nearField,131.,1.82,23.)*smoothstep(143.,420.,d);\n    vec2 drift=vec2(11.*sin(.17*t),7.*cos(.18*t));\n    c+=diffraction(p-vec2(.212*w,348.)-drift,vec3(.58,.758,1.),1.24);\n    c+=diffraction(p-vec2(.679*w,604.)+.64*drift,vec3(.98,.712,.417),.75);\n    c+=diffraction(p-vec2(.297*w,733.)-.71*drift,vec3(.77,.829,1.),.55);\n    c+=diffraction(p-vec2(.791*w,229.)+drift,vec3(.934,.898,1.),1.);\n    return c;\n}\n", "nebula": "// The same octave stack drives both extinction and thin ionisation fronts.\n// Rotating the lattice at every step keeps the dust from acquiring a grid.\nvec2 nebulaCloud(vec2 q) {\n    vec2 field=vec2(0.);\n    float a=1.;\n    for(int i=0;i<8;i++) {\n        float v=wash(q);\n        field+=a*vec2(v,abs(v)-.18);\n        q=mat2(1.59,1.46,-1.46,1.59)*q+vec2(5.3,3.9);\n        a*=.637;\n        if(i==6)a*=1.-smoothstep(.67,1.62,px);\n    }\n    return field;\n}\n\nfloat nebulaFalloff(vec2 p) {\n    return exp(-dot(p,p));\n}\n\nvec3 nebula(vec2 p) {\n    vec2 aspect=vec2(w,1000.);\n    float slim=1.-smoothstep(570.,1450.,w);\n    vec2 drift=vec2(34.*sin(t*.094),20.*sin(t*.126));\n    vec2 offset=framing*vec2(.048,.046);\n    vec2 key=vec2(.271+.052*slim,.515)-offset;\n    vec2 companion=vec2(.714-.046*slim,.267)-.31*offset;\n    vec2 sky=(p-drift*.38)/aspect;\n    vec2 u=(sky-.5+offset*(1.-.69*smoothstep(.25,.73,sky.x)))*vec2(1.78-slim*.99,1.);\n    vec2 q=rot(.47)*u;\n    vec2 f=vec2(rough(q*3.5),rough(3.7*q+21.+.19*sin(.11*t)));\n    vec2 a=q+f*.092;\n    // Ionised gas, a closer molecular cloud and the fine grains move in parallax.\n    vec2 gas=nebulaCloud(a*vec2(4.3,4.8)+8.7);\n    vec2 veil=nebulaCloud((q-drift*.00081+f*.041)*vec2(5.7,3.4)+4.2);\n    float grainy=rough((q-drift*.00037)*91.);\n    float spine=a.y-.095*sin(a.x*6.2+.49)-gas.x*.172-gas.y*.12;\n    float wall=spine-.091+.094*veil.x+.014*grainy;\n    float clouds=.58+.7*gas.x+.46*veil.y+.19*grainy;\n    float strands=abs(gas.x+.41*veil.y+.13*grainy);\n    float thread=exp(-strands*13.);\n    float scatter=.78+thread*.46;\n    float gold=nebulaFalloff((u+vec2(.35,-.14))*vec2(3.63,4.87));\n    float blue=nebulaFalloff((u-vec2(.385,-.186))*vec2(3.2,4.));\n    // A soft light echo travels along each front at a different rate.\n    float amber=sin(.76*t-14.*length(sky-key));\n    float azure=sin(.57*t-10.*length(sky-companion));\n    gold*=.96+.16*amber;\n    blue*=.94+.13*azure;\n    vec3 neb=mix(vec3(.46,.098,.227),vec3(.174,.237,.599),smoothstep(-.23,.46,u.x+.3*gas.x));\n    float back=exp(-abs(spine)*5.2);\n    vec3 c=neb*(.055+.94*back)*exp(clouds*.97-.88)*scatter;\n    c+=vec3(.302,.27,.633)*exp(-abs(spine+.236)*8.)*sat(.30+veil.x+gas.y+.13*grainy);\n    c+=vec3(.40,.59,.94)*blue*sat(.25+.63*gas.x-.64*veil.x+.12*grainy);\n    c+=vec3(1.09,.552,.193)*gold*sat(.33+gas.x-.38*veil.y);\n    vec3 hue=mix(neb,vec3(1.2,.76,.341),sat(gold*1.58));\n    hue=mix(hue,vec3(.69,.812,1.),sat(blue));\n    float cliff=smoothstep(-.012,.014,wall);\n    float rim=exp(-abs(wall+.008)*33.);\n    float edge=exp(-abs(wall+.001)*133.);\n    c*=1.-cliff*.84;\n    c+=hue*(rim*.41+edge*.72)*sat(.67+.61*veil.x+.5*gas.y+.19*grainy);\n    c+=hue*cliff*exp(-abs(wall)*8.)*sat(.37-veil.x+.46*veil.y+.3*grainy)*.53;\n    // The broken lane is in front of both the glow and the background stars.\n    float darkLane=spine+.09+.16*veil.x-.18*veil.y+.01*grainy;\n    float extinction=exp(-abs(darkLane)*24.)*sat(.87+gas.y-veil.x+.29*grainy)*.99;\n    c*=1.-extinction;\n    vec3 stars=deepStars(p);\n    c+=stars*(1.-.58*cliff)*(1.-.81*extinction);\n    vec2 hot=p-key*aspect-drift*.46;\n    vec2 cold=p-companion*aspect-drift*.16;\n    c+=diffraction(hot*.63,vec3(1.,.75,.457),1.5+.11*sin(.72*t));\n    c+=diffraction(hot-vec2(31.,-12.),vec3(1.,.796,.64),.76);\n    c+=diffraction(cold*.78,vec3(.58,.74,1.),1.38-.12*sin(.93*t));\n    return c;\n}\n", "limb": "// Orbital sunrise. The surface is sampled in a rotating spherical chart.\n// Only the planet pixels evaluate the weather and coastal lights.\nfloat limbWeather(vec2 p) {\n    const mat2 turn=mat2(1.57,1.37,-1.37,1.57);\n    return wash(p)+.58*wash(turn*p+27.)+.34*wash(turn*turn*p-63.);\n}\n\nvec3 limbSurface(vec3 n, float depth, float longitude, float radius, float hot) {\n    vec2 surface=vec2(longitude,asin(clamp(n.z,0.,1.)))*radius;\n    float rotation=105.*sin(t*.016);\n    surface.x-=rotation;\n    vec2 coast=surface*.0037;\n    float region=rough(coast+vec2(4.,7.));\n    float shore=region+.28*rough(coast*5.+8.);\n    float dry=smoothstep(-.02,.035,shore);\n    float incidence=dot(n,vec3(-.152,-.558,-.815));\n    float sun=smoothstep(-.32,.41,incidence);\n    float dusk=exp(-abs(incidence)*7.8);\n    vec3 ocean=mix(vec3(.012,.023,.052),vec3(.035,.148,.313),sun);\n    vec3 land=mix(vec3(.013,.022,.043),vec3(.112,.209,.228),sun);\n    land+=sun*region*vec3(.149,.079,.028);\n    vec3 planet=mix(ocean,land,dry);\n\n    // Nearby storm eye and wrapped bands of cirrus. The long fronts drift\n    // more slowly than the high, finely broken cloud cover.\n    vec2 uv=surface+vec2(0.,7.*sin(.08*t));\n    vec2 v=uv-vec2(.163*radius,.55*radius);\n    float vortex=exp(-dot(v,v)*.000018);\n    vec2 gust=vec2(wash(uv*.014),wash(uv*.018+6.));\n    vec2 field=rot(-2.35*vortex-.28)*(v+11.*gust);\n    field+=75.*vec2(limbWeather(field*.004),limbWeather(field*.005+56.));\n    vec2 front=field*vec2(.008,.018);\n    float banks=limbWeather(front);\n    vec2 q=field*.041+.51*gust;\n    q+=1.1*vec2(wash(q*.31),wash(q*.3+20.));\n    float fine=limbWeather(q);\n    float tops=limbWeather(q*3.8+7.+.86*gust);\n    float mass=banks+.77*fine+.45*tops+.16*vortex;\n    float density=smoothstep(-.16,.49,mass);\n    float strands=abs(limbWeather(field*vec2(.009,.046)+vec2(t*.019,6.)));\n    float cloud=sat(.93*density+.38*smoothstep(.2,.62,strands+.4*banks));\n    float light=sat(.62+.41*mass+.30*tops);\n    vec3 vapor=mix(vec3(.063,.101,.177),vec3(.745,.816,.91),sun);\n    vapor=mix(vapor,vec3(.81,.515,.37),.24*dusk);\n    vapor*=.49+.65*light;\n    planet=mix(planet,vapor,cloud);\n    planet+=cloud*light*light*vec3(.19,.154,.126)*sun;\n    planet+=vec3(.196,.105,.068)*hot*(1.-cloud)*exp(-depth*.009);\n\n    if(incidence<.025 && shore>-.09) {\n        vec2 city=surface*vec2(.56,.36);\n        float coastGlow=exp(-abs(shore)*7.);\n        float network=rough(surface*.023+13.);\n        float urban=smoothstep(.105,.48,network+.17*coastGlow);\n        float lights=smoothstep(.14,.44,wash(city)+.18*wash(city*1.83));\n        float activity=urban*(1.-sun)*(1.-.93*cloud)*smoothstep(-.09,.03,shore);\n        planet+=activity*(lights+.066)*vec3(.944,.58,.248);\n    }\n\n    // Aerosol attenuation along the foreshortened surface.\n    float air=.72*exp(-depth*.011)+.24*exp(-depth*.0038);\n    vec3 scatter=mix(vec3(.079,.253,.555),vec3(.63,.433,.411),hot);\n    return mix(planet,scatter,air);\n}\n\nvec3 limb(vec2 p) {\n    float portrait=1.-smoothstep(690.,1340.,w);\n    float radius=max(w*1.06,1040.);\n    float top=439.+92.*portrait+6.*sin(.071*t);\n    vec2 center=vec2(-.045*w,top+radius);\n    vec2 d=(p-center)/radius;\n    float r=length(d), altitude=(r-1.)*radius;\n    float angle=atan(d.x,-d.y);\n    float sunrise=asin((.244*w+13.*sin(.042*t))/radius);\n    float arc=(angle-sunrise)*radius;\n    float elevation=-3.+6.*sin(.103*t);\n    float solar=length(vec2(arc,altitude-elevation));\n    float hot=exp(-abs(arc)*.0044);\n    float day=.32+.68*exp(-abs(arc)*.00184);\n\n    vec3 c=vec3(0.);\n    if(altitude> -px) {\n        c=deepStars(p);\n        float haze=exp(-max(0.,altitude)*.051);\n        c+=day*vec3(.056,.17,.443)*haze;\n        c+=day*vec3(.036,.077,.151)*exp(-max(0.,altitude)*.013);\n        c+=vec3(.99,.705,.392)*smoothstep(-px,px,altitude)*fill(solar-13.);\n    }\n    if(altitude<px) {\n        vec3 n=vec3(d,sqrt(max(0.,1.-dot(d,d))));\n        vec3 earth=limbSurface(n,max(-altitude,0.),angle,radius,hot);\n        c=mix(c,earth,fill(altitude));\n    }\n    float scale=max(1.,px*.84);\n    float ridge=exp(-abs(altitude-1.)/(3.5*scale));\n    float blue=exp(-abs(altitude-3.)/13.);\n    float ozone=exp(-abs(altitude+13.)/12.);\n    c+=day*blue*mix(vec3(.073,.225,.416),vec3(.442,.242,.111),hot);\n    c+=ridge*day*mix(vec3(.291,.46,.59),vec3(1.,.586,.23),hot);\n    c+=ozone*hot*vec3(.34,.116,.057);\n\n    // Tangential scattering at sunrise and the broadened solar disc.\n    float limbRay=exp(-abs(arc)*.006-abs(altitude)*.081);\n    float bloom=1.42*exp(-solar*.044)+.48*exp(-solar*.011);\n    float glow=1./(1.+solar*solar*.000037);\n    c+=vec3(1.,.498,.193)*limbRay*.61;\n    c+=vec3(1.,.632,.31)*bloom;\n    c+=vec3(.12,.048,.022)*glow;\n    c+=vec3(.66,.469,.286)*exp(-abs(arc)*.005-abs(altitude-3.)*.36);\n    c+=vec3(1.,.776,.562)*exp(-solar*.079);\n    // A soft shoulder for the white-hot core leaves the blue rim in gamut.\n    vec3 high=max(vec3(0.),c-.7);\n    return min(vec3(.7),c)+.3*(1.-exp(-high/.3));\n}\n", "accretion": "// Stylized lens transfer, not a numerical GR solver. The projected front disc\n// occludes the shadow; far-side images pass above and below it.\nvec3 discEmission(float r, float angle, float doppler) {\n    float heat=1.-smoothstep(1.12,4.84,r);\n    float flow=angle-.36*t/pow(max(r,.84),1.33)+2.7*log(max(r,.04));\n    vec2 arc=vec2(cos(flow),sin(flow));\n    float n=rough(arc*vec2(5.1,6.9)+r*3.7);\n    float curl=r+.018*n+.024*sin(flow*4.+r*9.);\n    float rings=wash(vec2(curl*49.,arc.x*2.5+arc.y));\n    float filaments=wash(vec2(curl*92.,arc.x*9.+n));\n    float plasma=.67+.45*n+.48*rings+.27*filaments;\n    float inner=smoothstep(1.025,1.21,r+.045*n);\n    float light=pow(heat,2.2)*inner*max(.03,plasma)*(1.22+.87*doppler);\n    vec3 col=mix(vec3(.676,.178,.078),vec3(1.,.585,.244),heat);\n    col=mix(col,vec3(1.,.854,.674),sat(heat*heat*(.43+.54*doppler+.25*rings)));\n    return col*light;\n}\n\nvec3 accretion(vec2 p) {\n    float portrait=1.-smoothstep(675.,1380.,w);\n    float poster=1.-framing;\n    vec2 center=vec2(w*mix(.484,.224,framing)+portrait*w*.11,482.-157.*framing);\n    float radius=mix(min(w*.235,169.),min(73.,w*.081),framing);\n    vec2 q=rot(.245+.028*sin(.063*t))*(p-center)/radius;\n    float r=length(q);\n    vec2 n=q/max(r,.0001);\n    float a=atan(q.y,q.x+.000001);\n    vec2 bend=(p-center)*(1.-1.1/(r*r+.15));\n    vec3 c=deepStars(center+bend);\n    float cloud=rough(bend*vec2(.002,.004)+vec2(.016*t,2.));\n    c+=vec3(.036,.05,.105)*sat(.35+cloud)*exp(-.125*abs(q.y));\n    float rim=abs(r-1.);\n    float fade=1.-smoothstep(2.,5.,r);\n    float blue=sat(.5-.49*n.x);\n    c+=vec3(.371,.137,.067)*exp(-1.84*rim)*(.65+.56*cloud);\n    c*=smoothstep(.981,1.014,r);\n    if (r<5.) {\n        // Relativistic image of the back of the disk. Narrower secondary\n        // arc below the umbra, redder and less intense on its receding edge.\n        float side=smoothstep(-.065,.065,n.y);\n        float height=mix(.477,.172,side)*(.67+.33*abs(n.y));\n        float mapped=1.03+(r-1.003)/height;\n        float gain=(.38+.83*blue)*(1.-.5*side);\n        c+=discEmission(mapped,a,blue)*gain*smoothstep(.978,1.07,r);\n        vec3 hot=mix(vec3(1.,.569,.249),vec3(.996,.923,.798),blue);\n        float core=exp(-rim*198.)+.37*exp(-rim*34.);\n        c+=hot*(core+.075*exp(-rim*5.))*(1.02+blue);\n        c*=smoothstep(.956,.997,r);\n        // In front of the shadow only matter on the near side is visible.\n        float h=q.y+.09+.021*sin(.26*t);\n        float inclination=.177+.016*sin(.19*t);\n        float radiusOnPlane=length(vec2(q.x,h/inclination));\n        float angle=atan(h/inclination,q.x);\n        float occ=smoothstep(-.09,.006,h+abs(q.x)*.047);\n        float optical=occ*smoothstep(1.05,1.32,radiusOnPlane)*(1.-smoothstep(2.1,4.6,radiusOnPlane));\n        vec3 front=discEmission(radiusOnPlane,angle,sat(.5-.37*q.x));\n        c=c*(1.-.96*optical)+front*occ*1.71;\n        float haze=exp(-abs(h-.17)*3.22)*fade;\n        c+=haze*vec3(.24,.066,.029)*(.88-.35*q.x);\n    }\n    // Mild warm bloom in the lens plane. Compress highlights to a film curve.\n    float flare=exp(-abs(q.y+.08)*13.)*exp(-.49*abs(q.x));\n    c+=vec3(.53,.171,.098)*flare*(.26+.74*smoothstep(.78,1.21,r));\n    c+=diffraction(p-vec2(.709*w,574.-300.*poster),vec3(.594,.703,1.),.82);\n    return vec3(1.)-exp(-1.27*c);\n}\n"};
+    const views=['copper','eclipse','aurora','spiral','parallax','nebula','limb','accretion'];
+    function link(gl,number) {
+        const view=views[number-1];
+        const fragment=source.replace('// {{scenes}}',[
+            '#define MODE '+number, '#define VIEW '+view,
+            number>=5 ? parts.deep : '', parts[view] || ''
+        ].join('\n'));
+        const program = gl.createProgram();
+        try {
+            for (const [kind, src] of [[gl.VERTEX_SHADER,vertex],
+                    [gl.FRAGMENT_SHADER,fragment]]) {
+                const shader = gl.createShader(kind);
+                gl.shaderSource(shader,src);
+                gl.compileShader(shader);
+                gl.attachShader(program,shader);
+                gl.deleteShader(shader);
+                if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+            }
+            gl.linkProgram(program);
+            if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+            return {program,resolution:gl.getUniformLocation(program,'resolution'),
+                    time:gl.getUniformLocation(program,'seconds'),framing:gl.getUniformLocation(program,'framing')};
+        } catch(error) {
+            gl.deleteProgram(program);
+            throw error;
+        }
+    }
+
+    window.paintSky = canvas => {
+        const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false});
+        const popup=document.getElementById('popup');
+        const standalone=canvas.hasAttribute('data-plate');
+        const media=matchMedia('(prefers-reduced-motion: reduce)');
+        const body=document.body;
+        const captions=['铜星与弦月','日冕与碎星','冰原极光','旋涡星系',
+                        '深空星野','尘埃星云','行星晨昏线','黑洞吸积盘'];
+        const fromHash=()=>/^#[1-8]$/.test(location.hash)?Number(location.hash.slice(1)):1;
+        let scene=fromHash();
+        const cache=new Map();
+        function choose(value) {
+            if(gl.isContextLost())return;
+            if(!cache.has(value))cache.set(value,link(gl,value));
+            uniforms=cache.get(value);
+            gl.useProgram(uniforms.program);
+            scene=value;
+            canvas.dataset.scene=String(value);
+            if(standalone){
+                document.title='裂陨 · '+captions[scene-1];
+                canvas.setAttribute('aria-label',captions[scene-1]+'，按 1 至 8 或轻触切换星空');
+            }
+            stamp=0;
+            queue();
+        }
+        function turn(direction) {
+            choose(1+(scene-1+direction+captions.length)%captions.length);
+        }
+        let run=0, last=0, stamp=0, raf=0, uniforms, resized=true, frozen=media.matches;
+        function stop() {
+            cancelAnimationFrame(raf);
+            raf=last=stamp=0;
+        }
+        function unavailable(error) {
+            stop();
+            uniforms=null;
+            canvas.hidden=true;
+            if(standalone)document.getElementById('unavailable').hidden=false;
+            body.dataset.sky='off';
+            console.warn('星图不可用',String(error));
+        }
+        if(!gl){unavailable('WebGL 2 unavailable');return;}
+        const debug=gl.getExtension('WEBGL_debug_renderer_info');
+        const software=/swiftshader|llvmpipe|software|basic render|lavapipe/i.test(
+            gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+        function queue() {
+            if(!raf && uniforms && !document.hidden && !popup?.open) raf=requestAnimationFrame(frame);
+        }
+        function frame(now) {
+            raf=0;
+            if(!uniforms || document.hidden || popup?.open)return;
+            if (!frozen && last) run+=Math.min(200,now-last)*.001;
+            last=now;
+            if(resized || frozen || !stamp || now-stamp>=1000/(software ? 6 : 24)-1){
+                if(resized){
+                    const w=Math.max(1,canvas.clientWidth), h=Math.max(1,canvas.clientHeight);
+                    const scale=Math.min(devicePixelRatio,Math.sqrt((software?455000:3280000)/(w*h)));
+                    canvas.width=Math.max(1,Math.round(w*scale));
+                    canvas.height=Math.max(1,Math.round(h*scale));
+                    gl.viewport(0,0,canvas.width,canvas.height);
+                    resized=false;
+                }
+                gl.uniform2f(uniforms.resolution,canvas.width,canvas.height);
+                gl.uniform1f(uniforms.framing,standalone ? 0 : body.classList.contains('wide') ? .45 : 1);
+                gl.uniform1f(uniforms.time,run);
+                gl.drawArrays(gl.TRIANGLES,0,3);
+                stamp=now;
+            }
+            if(!frozen)queue();
+        }
+        function init() {
+            try {
+                cache.clear(); // Context restoration invalidates all program handles.
+                body.dataset.sky='shader';
+                if(standalone)document.getElementById('unavailable').hidden=true;
+                canvas.hidden=false;
+                resized=true;
+                choose(scene);
+            } catch (err){unavailable(err);}
+        }
+        function sync() {
+            frozen=standalone ? media.matches : body.classList.contains('reduced');
+            stop();queue();
+        }
+        new MutationObserver(sync).observe(body,{attributes:true,attributeFilter:['class']});
+        if(popup)new MutationObserver(sync).observe(popup,{attributes:true,attributeFilter:['open']});
+        if(standalone)media.addEventListener('change',sync);
+        new ResizeObserver(()=>{resized=true;queue();}).observe(canvas);
+        document.addEventListener('visibilitychange',sync);
+        canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();unavailable('WebGL lost');});
+        canvas.addEventListener('webglcontextrestored',init);
+        window.addEventListener('hashchange',()=>choose(fromHash()));
+        document.addEventListener('keydown',event=>{
+            if(!uniforms || event.defaultPrevented || event.altKey || event.ctrlKey ||
+                event.metaKey || event.shiftKey || event.repeat || popup?.open ||
+                event.target.isContentEditable || event.target.matches?.('input:not([type=range]),textarea,select'))return;
+            if(/^[1-8]$/.test(event.key))choose(Number(event.key));
+            else if(standalone && event.key==='ArrowRight')turn(1);
+            else if(standalone && event.key==='ArrowLeft')turn(-1);
+            else return;
+            event.preventDefault();
+        });
+        if(standalone)canvas.addEventListener('click',()=>turn(1));
+        init();
+    };
+})();
+
+paintSky(document.getElementById('sky'));
+</script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>裂陨 · 双星环采矿阵列　|　终端交互稿 V1</title>
+<style>{{theme}}</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+{{icons}}
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 5h1m5 0h11M4 12h1m5 0h11M4 19h1m5 0h11"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-13h-7z"/></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 8V4h5m8 0h5v4m0 8v4h-5M8 20H3v-4m9-9 5 5-5 5-5-5z"/></symbol>
+<symbol id="i-mine" viewBox="0 0 24 24"><path d="m3 7 8-5 8 4 3 8-7 7-9-2-4-6zM3 7l9 4 7-5M12 11l3 10m-9-2 2-6-5-6"/></symbol>
+<symbol id="i-flow" viewBox="0 0 24 24"><path d="M2 8c7 0 10 11 20 7m-20 0C12 19 15 5 22 8m-4-4 4 4-4 3"/></symbol>
+<symbol id="i-pick" viewBox="0 0 24 24"><path d="M2 21 14 9m-8-5C13 2 21 11 20 18L6 4Zm8 1 3-3 4 4-3 3"/></symbol>
+<symbol id="i-stage" viewBox="0 0 24 24"><path d="M3 12h5l3-8 3 16 3-8h4"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-ring" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="5"/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-55 12 12)"/></symbol>
+<symbol id="i-bridge" viewBox="0 0 24 24"><path d="M3 8h18v10L12 21l-9-3zM7 8l2-5h6l2 5M3 13l9 2 9-2m-9 2v6"/></symbol>
+<symbol id="i-main" viewBox="0 0 24 24"><ellipse cx="12" cy="10" rx="10" ry="5"/><path d="M2 10v4a10 5 0 0 0 20 0v-4"/></symbol>
+<symbol id="i-tilt" viewBox="0 0 24 24"><g transform="rotate(-52 12 12)"><ellipse cx="12" cy="11" rx="11" ry="5"/><path d="M1 11v2a11 5 0 0 0 22 0v-2"/></g></symbol>
+<symbol id="i-log" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2-6L3 9M3 4v5h5m4-2v6l4 2"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="M3 9 6 4h12l3 5v11H3zM3 9h18m-12 4h6"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><path d="M2 6h20v13H2zM6 10h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M8 15h8"/></symbol>
+</defs></svg>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="app">
+  <header class="glass">
+    <svg id="seal" viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="2.2">
+      <ellipse cx="28" cy="33" rx="25" ry="11" transform="rotate(-8 28 33)"/>
+      <ellipse cx="28" cy="33" rx="27" ry="11.3" transform="rotate(-52 28 33)"/>
+      <path d="m27 26 7 3 1 6-6 5-7-3-1-7zM49 1l2.4 7.6L59 11l-7.6 2.4L49 21l-2.5-7.6L39 11l7.5-2.4Z" fill="currentColor" stroke="none"/>
+    </svg>
+    <div id="identity"><div class="row"><h1>工程总览</h1><span class="machine">裂陨 · 双星环采矿阵列</span></div>
+      <div class="sub"><b>ASTERIA</b><span>256, 141, 398　·　南</span></div>
+    </div>
+    <button id="status" data-page="control" title="查看运行控制"><span class="signal"></span><span><b id="condition"></b><small id="stateDetail"></small></span><span id="tier">UEV</span></button>
+    <div class="row" id="window"></div>
+  </header>
+  <nav class="glass" aria-label="页面导航" id="nav"></nav>
+  <main>
+    <div id="viewer">
+      <canvas id="model" aria-label="裂陨三维模型，拖动或方向键旋转，滚轮或加减键缩放，Home 复位" tabindex="0"></canvas>
+      <img id="still" alt="裂陨整机静态参考" hidden>
+      <div id="tools"></div>
+      <div id="working" role="status">正在载入双星环…</div>
+      <button id="emptyOre" class="glass" data-act="step-42" hidden>矿体已解离 · 回看矿脉</button>
+      <span id="flat" hidden>静态参考图 · 需要 WebGL 2 才能旋转模型</span>
+      <div id="focusCaption"></div>
+    </div>
+    <article id="page" class="glass" hidden></article>
+    <div id="meters" class="glass"></div>
+  </main>
+  <aside id="side" aria-label="采矿读数"></aside>
+  <div id="version"><b>离线设计稿</b><span>V1</span></div>
+  <footer id="dock" class="glass"></footer>
+  <div id="help"></div>
+</div>
+<dialog id="popup"></dialog>
+<div id="hint" role="status" aria-live="polite"></div>
+<script>window.ASSET={{resources}};</script>
+<script>{{orbit}}</script>
+<script>{{ui}}</script>
+</body>
+</html>

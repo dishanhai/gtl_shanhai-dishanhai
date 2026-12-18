@@ -129,6 +129,31 @@ python -B tools/asteria/probe_asteroid.py build/asteria-build/libs/gt_shanhai-5.
 
 工作区 `fullTest` 初次执行遇到千年档案词条数量变化，第二次执行遇到加载场景常量和测试编译时序不一致。待并行修改落盘后，原样重跑通过，JVM 4,296 项中通过 4,290 项、跳过 6 项，含裂陨 36 项全部通过。另通过 19 项 Rust、51 项 Python、12 项 Node 测试。工作区回归与原包压缩版的实机结果分别记录，交付的压缩版保留原包中的其他模块。
 
+## 机器终端 V1 · 离线交互设计稿
+
+[单文件交互稿](../design/asteria/GTSH/terminal-v1/index.html) · [工程总览](../design/asteria/GTSH/terminal-v1/overview.png) · [矿体近景](../design/asteria/GTSH/terminal-v1/ore-focus.png) · [采矿管理](../design/asteria/GTSH/terminal-v1/work.png) · [运行控制](../design/asteria/GTSH/terminal-v1/switches.png)
+
+本稿待定，未改动 GT 菜单、网络包或配方。对照提交 `2eaf10ac` 所在工作区的千载星辰总览与作业页（简中，2560 × 1440，GUI 4）和摘星者工程总览（简中，1920 × 1080，GUI 2）。沿用千载星辰的终端图标和三栏布局，参考摘星者的工作刻、能耗与诊断分组。裂陨新增双环分区观测、矿体剥离回放、工序时间窗、下批模式预览和实测交付记录。配方中文短名和矿物小图标只用于审稿。
+
+默认场景取自 Alpha.7 含金小行星第 184 / 320 刻。进度条播放与拖动按配方推算，达到终点只结束回放，交付记录单独取自 `z7pack01` 和 `v5uev01`。切换模式保留本批，可在终点选择下一批样本。减弱动效或软件渲染时停用自动旋转。没有 WebGL 2 时使用固定全景图，读数仍可回放。
+
+在仓库根目录执行 `python -B tools/asteria/terminal_preview.py` 可重新生成 HTML。HTML 内嵌原始面表、图集、着色器和静态参考图，不依赖网络，也不打入模组。Chrome 离线交互检查 52 项通过，覆盖模型操作、暂停与恢复、切换与取消、三组样本、工序跳转、实测交付分离和键盘操作。分别用 RTX 4060、SwiftShader 和关闭 WebGL 的浏览器核对显示，截图及记录在 `build/asteria-compression/terminal/`。实际游戏界面、服务端操作回执、三语缩放与兼容性待设计定稿后接入验证。
+
+## 星空背景 V2 · 沿用 V1 终端
+
+[终端交互稿](../design/asteria/GTSH/terminal-v2/index.html) · [单独看动态星空](../design/asteria/GTSH/terminal-v2/sky.html) · [八景同视角对照](../design/asteria/GTSH/terminal-v2/terminal.jpg)
+
+按 1–8 切换背景。独立星空页还支持左右方向键和轻触轮换。打开文件时可用 `#7` 指定第七幅。终端的 Alt + 数字键仍切换页面，弹窗打开时不处理选景。界面版本字样保留 V1。
+
+| 数字键 | 风格 | 按键顺序 |
+| --- | --- | --- |
+| 1–4 | [手绘编辑插画 HDEL](../design/asteria/GTSH/terminal-v2/hdel.jpg) | 铜星与弦月、日冕与碎星、冰原极光、旋涡星系 |
+| 5–8 | [非手绘深空](../design/asteria/GTSH/terminal-v2/space.jpg) | 深空星野、尘埃星云、行星晨昏线、黑洞吸积盘 |
+
+执行 `python -B tools/asteria/terminal_preview.py --edition v2` 生成两个离线 HTML。背景由 WebGL 2 片元着色器绘制，无背景贴图。各景首次选择时编译并缓存，避免八景一起编译造成启动等待。独立星空保留完整构图，终端内为双环和读数留出暗部。黑洞画面采用视觉近似。减弱动效时背景定格。关闭 WebGL 时终端保留原静态机器参考和操作。
+
+以工作区 V1 离线稿为基线，除背景脚本外两份终端 HTML 逐字节相同。Chrome 离线回归通过 62 项，八景分别检查了 1600 × 900 终端与独立页的画面变化和定格，并检查独立页 390 × 844 竖屏、WebGL 上下文恢复和无 WebGL 回退。D3D11 下仅保留界面时截图相同，跨重载的三维模型会有少量像素波动，V1 自身复测也出现。SwiftShader 固定第 184 刻、隐藏背景，含模型的 10 张前景截图完全相同。测试记录在 `build/asteria-compression/ed2/`。此稿未接入游戏。
+
 ## 待验收
 
 目前只在隔离 Forge 客户端及其内置服务端验收，未部署正式整合包。独立专服、多名玩家同时站立与远端观察、跨维度返回、强制区块保持解除后的自然卸载与重载、在途批次存档恢复、第三方输出仓部分接收、第三方光影兼容性和三语窄屏提示仍待验证。两条新增配方的用量、时长与产出为初始平衡值。
