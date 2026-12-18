@@ -6,6 +6,11 @@
   "uniforms": [
     {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
     {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
-    {"name":"Phase","type":"float","count":1,"values":[0]}
+    {"name":"Phase","type":"float","count":1,"values":[0]},
+    {"name":"PrintAspect","type":"float","count":1,"values":[1]},
+    {"name":"Horizon","type":"float","count":1,"values":[0.23]},
+    {"name":"ReadingMode","type":"float","count":1,"values":[0]},
+    {"name":"Compact","type":"float","count":1,"values":[0]},
+    {"name":"SpecialEdition","type":"float","count":1,"values":[0]}
   ]
 }

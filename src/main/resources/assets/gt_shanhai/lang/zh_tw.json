@@ -1565,6 +1565,8 @@
   "gui.gt_shanhai.config.loading.world_details": "世界載入技術詳情",
   "gui.gt_shanhai.config.loading.announcement_animation": "公告動畫",
   "gui.gt_shanhai.announcement.open": "更新公告",
+  "gui.gt_shanhai.announcement.night": "靜夜（預設）",
+  "gui.gt_shanhai.announcement.stars": "繁星",
   "gt_shanhai.engineering.workbench.flow.planetary": "行星級",
   "gt_shanhai.engineering.workbench.flow.stellar_system": "恆星系級",
   "gt_shanhai.engineering.workbench.flow.galactic": "星系級",

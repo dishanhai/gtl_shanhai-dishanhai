@@ -28,26 +28,97 @@ class ChangelogCompatibilityTest {
     }
 
     @Test
-    void illustrationKeepsClearOfHeadingSearchShortcutsAndBody() {
-        assertNull(AnnouncementPrint.layout(new Bounds(0, 0, 640, 90), 160));
-        assertNull(AnnouncementPrint.layout(new Bounds(0, 0, 240, 250), 160));
-        assertEquals(20, AnnouncementPrint.layout(new Bounds(0, 0, 320, 250), 160).height());
-        assertTrue(AnnouncementPrint.layout(new Bounds(0, 0, 624, 384), 160).height() > 20);
-        for (int width = 180; width <= 640; width++) {
-            var panel = new Bounds(23, 8, width, 384);
-            for (int title : List.of(84, 160, 215, 400)) {
-                var print = AnnouncementPrint.layout(panel, title);
-                if (print == null) continue;
-                assertTrue(print.x() >= panel.x() + 8 + title);
-                assertTrue(print.right() <= panel.right() - 8);
-                assertTrue(print.bottom() < panel.y() + 60);
-                if (print.bottom() > panel.y() + 34) {
-                    assertTrue(width >= 452);
-                    assertTrue(print.x() >= panel.x() + 8 + 104);
-                    assertTrue(print.right() < panel.right() - 8 - 214);
+    void skyLeavesRoomForTheOutlineAndCompactControls() {
+        assertEquals(new Bounds(8, 8, 344, 234), AnnouncementPrint.layout(360, 250));
+        assertEquals(new Bounds(32, 34, 576, 358), AnnouncementPrint.layout(640, 400));
+        for (int width = 280; width <= 960; width++) {
+            for (int height : List.of(180, 240, 270, 320, 400, 720, 1080)) {
+                var panel = AnnouncementPrint.layout(width, height);
+                assertTrue(panel.x() >= 8 && panel.right() <= width - 8);
+                assertTrue(panel.width() <= 640);
+                assertTrue(panel.width() >= Math.min(452, width - 16));
+                assertEquals(height - 8, panel.bottom());
+                assertTrue(panel.height() >= Math.min(270, height - 16));
+                if (height <= 280) assertEquals(8, panel.y());
+            }
+        }
+    }
+
+    @Test
+    void columnsKeepSearchAndOutlineClearOfTheReadingMeasure() {
+        for (int width = 280; width <= 960; width++) {
+            var panel = AnnouncementPrint.layout(width, 400);
+            var grid = AnnouncementLayout.of(panel);
+            for (int height : List.of(0, 40, 62, 120, 246)) {
+                var original = new Bounds(panel.x() + 8, panel.y() + 60, panel.width() - 16, height);
+                var body = grid.body(original);
+                assertTrue(body.x() >= original.x() && body.right() <= original.right());
+                assertTrue(body.width() >= Math.min(260, original.width()));
+                if (grid.rail() == 0) assertEquals(original, body);
+                else {
+                    var outline = grid.outline(original);
+                    assertTrue(outline.right() + 12 <= body.x());
+                    assertTrue(outline.bottom() <= original.bottom());
+                    assertTrue(grid.rail() + 18 + 88 < panel.width());
+                    if (height >= 62) assertTrue(outline.y() >= original.y() + 28);
                 }
             }
         }
+    }
+
+    @Test
+    void starfieldReaderGivesTheOutlineAndTheTextSeparateMeasures() {
+        var wide = AnnouncementLayout.of(AnnouncementPrint.layout(640, 400));
+        var viewport = new Bounds(40, 94, 560, 264);
+        assertEquals(152, wide.rail());
+        assertEquals(new Bounds(41, 124, 135, 230), wide.outline(viewport));
+        assertEquals(new Bounds(200, 94, 378, 259), wide.body(viewport));
+        assertEquals(0, AnnouncementLayout.of(new Bounds(0, 0, 451, 300)).rail());
+        assertTrue(AnnouncementLayout.of(new Bounds(0, 0, 452, 300)).rail() > 0);
+    }
+
+    @Test
+    void onlyTheFivePointZeroIssueGetsTheSpecialSky() {
+        assertTrue(AnnouncementEdition.special("5.0.0"));
+        assertTrue(AnnouncementEdition.special("5.0"));
+        for (String other : List.of("", "4.9.5", "5.0.1", "5.1.0", "5.0.0-test", "6.0.0")) {
+            assertFalse(AnnouncementEdition.special(other));
+        }
+    }
+
+    @Test
+    void illustrationSettlesAndReducedMotionStartsOnTheSameFinalFrame() {
+        assertEquals(0f, AnnouncementPrint.phase(-1, false));
+        assertEquals(0f, AnnouncementPrint.phase(99, false));
+        assertTrue(AnnouncementPrint.phase(300, false) > 0f);
+        float end = AnnouncementPrint.phase(700, false);
+        assertEquals(7f / 48f, end);
+        for (long elapsed : new long[]{0, 99, 100, 450, 700, 800, 4800, Long.MAX_VALUE}) {
+            assertEquals(end, AnnouncementPrint.phase(elapsed, true));
+            assertEquals(1f, AnnouncementPrint.progress(elapsed, true));
+            if (elapsed >= 700) assertEquals(end, AnnouncementPrint.phase(elapsed, false));
+        }
+        assertEquals(0f, AnnouncementPrint.progress(0, false));
+        assertEquals(3f / 7f, AnnouncementPrint.progress(225, false));
+        assertEquals(1f, AnnouncementPrint.progress(525, false));
+        assertEquals(1f, AnnouncementPrint.progress(Long.MAX_VALUE, false));
+    }
+
+    @Test
+    void inkAndAccentMeetBodyContrastAtNight() {
+        double night = luminance(AnnouncementEdition.NIGHT);
+        for (int color : new int[]{AnnouncementEdition.INK, AnnouncementEdition.CLAY}) {
+            assertTrue((luminance(color) + .05) / (night + .05) >= 4.5);
+        }
+    }
+
+    private static double luminance(int color) {
+        return .2126 * linear(color >> 16) + .7152 * linear(color >> 8) + .0722 * linear(color);
+    }
+
+    private static double linear(int value) {
+        double v = (value & 255) / 255.;
+        return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4);
     }
 
     @Test

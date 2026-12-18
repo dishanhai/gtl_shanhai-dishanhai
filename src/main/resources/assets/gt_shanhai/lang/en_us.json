@@ -6277,6 +6277,8 @@
   "gui.gt_shanhai.config.loading.world_details": "World loading technical details",
   "gui.gt_shanhai.config.loading.announcement_animation": "Announcement animations",
   "gui.gt_shanhai.announcement.open": "Release notes",
+  "gui.gt_shanhai.announcement.night": "Quiet night (default)",
+  "gui.gt_shanhai.announcement.stars": "Starry sky",
   "gui.gt_shanhai.loading.pages.hint": "Auto pages · Scroll to browse",
   "gui.gt_shanhai.loading.footer": "Shanhai endures",
   "config.gt_shanhai.loading.background.theme": "Loading background",

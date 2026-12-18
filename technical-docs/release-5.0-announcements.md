@@ -8,6 +8,15 @@
 
 [公告目录](../config/gt_shanhai/changelog/)随整合包的配置分发。将 `Update-5.0.0.md` 和 `Update-4.9.5.md` 放入客户端 `config/gt_shanhai/changelog/`。SH Common Lib 0.4.1 按文件名中的三段版本排序，5.0 显示为最新，4.9.5 在「历史更新」中。不要打包 `changelog_seen.txt`。公告阅读器采用中英两段正文，繁中沿用中文段落。无需修改共享库或存档。
 
+## 公告：星空排版
+
+- [星空着色器](../src/main/resources/assets/gt_shanhai/shaders/core/announcement_print.fsh)在图案生成时调低正文区域的亮度。标题、目录和页脚直接绘制在星空上，无玻璃板和背板采样。5.0 沿用千载星辰、银河和裂陨，历史公告沿用月夜。高对比模式使用原生纯色界面。
+- 仅在 GTSH 外观页将「液态玻璃（默认）」和「通透液态玻璃」显示为「静夜（默认）」和「繁星」。沿用共享库的三档设置和保存回执，不迁移已有配置。没有改变已读文件、关闭动作和历史公告内容。
+- [公告标题](../src/main/java/com/dishanhai/gt_shanhai/client/gui/terminal/AnnouncementTypeface.java)仅在 ModernUI 验证本机宋体可用且支持标题全部字符时选用该字体，其他情况沿用原字体。标题在分行前测量，搜索、复制和链接共用正文坐标。目录序号由可见行及起始索引计算，不写入原文。
+- [操作图标](../src/main/resources/assets/gt_shanhai/shaders/core/announcement_icons.fsh)沿用原有 13 个槽位和动画时间，另加星轨标题印记。小尺寸优先保持链环、经线和铃口的间隙。未改共享库的图标目录或其他界面。
+
+原任务在含其他工作区改动的隔离 Forge 客户端中，核验了宽窄屏、章节跳转、搜索、语言切换、历史、高对比与减少动态效果。这些画面不是本 PR 独立构建的实机记录。繁中仍有部分共享控件回退为英文。此处不改 5.0 或 4.9.5 的公告原文。
+
 ## 手绘印刷动效
 
 [片元着色器](../src/main/resources/assets/gt_shanhai/shaders/core/announcement_print.fsh) 直接计算深空星野、星系旋臂、星环、陨石、流星和纸张网点，沿用现有二维顶点程序。没有贴图采样。手绘编辑插画为横幅，两个局部特写为章节图标。每秒 10 帧，48 帧循环。使用 Python、ModernGL、Pillow 和 OpenGL 3.2 或以上环境，在根目录执行 `python -B .github/artwork/5.0/render.py` 可重建三个 GIF。仅 Markdown 使用 GIF。
