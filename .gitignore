@@ -58,6 +58,10 @@ Thumbs.db
 *.stackdump
 !/docs/guide/
 !/docs/guide/*.md
+!/docs/release/
+/docs/release/*
+!/docs/release/gt_shanhai-v4.9.5.md
+!/docs/release/gt-shanhai-v5.0.0.md
 !technical-docs/*.md
 !/technical-docs/millennium-stars/材质验收.md
 !/technical-docs/millennium-stars/世界加载.md
@@ -74,6 +78,7 @@ Thumbs.db
 !/technical-docs/universe-united/verification/observatory-phase3-20261203/performance-summary.json
 !/AGENTS.md
 !/.github/*check_guidance_text.py
+!/.github/artwork/5.0/render.py
 !/.github/*forge_candidate.py
 !/.github/*resolve_forge_dependencies.py
 
@@ -158,8 +163,13 @@ __pycache__/
 /.gradle-task-cmd/
 /.manual-classes/
 /.kotlin/
-/config/
-!config/gt_shanhai/
+/config/*
+!/config/gt_shanhai/
+/config/gt_shanhai/*
+!/config/gt_shanhai/changelog/
+/config/gt_shanhai/changelog/*
+!/config/gt_shanhai/changelog/Update-4.9.5.md
+!/config/gt_shanhai/changelog/Update-5.0.0.md
 
 
 # 保留根目录的关键构建文件和配置
