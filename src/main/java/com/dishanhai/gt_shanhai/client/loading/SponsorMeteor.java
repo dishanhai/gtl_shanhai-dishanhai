@@ -27,6 +27,7 @@ final class SponsorMeteor {
     }
 
     record Pass(int index, float travel, float opacity) {}
+    record Ambient(int x, int y, float scale, float opacity, long clock) {}
     private record Caption(Credit credit, Language language, int room, String name, String summary,
                            SponsorIllustration art, int strength) {}
 
@@ -72,6 +73,13 @@ final class SponsorMeteor {
                      ShanhaiLoadingState.Frame frame, float opacity, boolean reduced) {
         List<Credit> credits = SponsorRoster.INSTANCE.session(frame.sessionId());
         int width = graphics.guiWidth(), height = graphics.guiHeight();
+        if (credits.isEmpty()) {
+            clearCaptions();
+            if (ShanhaiLoadingPreferences.sponsorMeteors()) {
+                drawAmbient(graphics, panel, frame.elapsedMs(), opacity, reduced);
+            }
+            return;
+        }
         int lanes = lanes(width, height, panel, credits.size());
         java.util.Arrays.fill(CAPTIONS, lanes, CAPTIONS.length, null);
         if (lanes == 0) return;
@@ -100,6 +108,46 @@ final class SponsorMeteor {
                 pose.scale(scale, scale, 1);
                 drawLane(graphics, font, lane, credits.get(pass.index()), room, beside, pass.travel(), alpha,
                         reduced ? 0 : elapsed + lane * 420L);
+            } finally {
+                pose.popPose();
+            }
+        }
+    }
+
+    // Independent of the roster, including its size and ordering. Keep the centre clear for the artwork.
+    static Ambient ambient(int width, int height, ShanhaiLoadingLayout.GlassPanel panel,
+                           long elapsed, boolean reduced, boolean lower) {
+        int edge = panel.x() + panel.width();
+        boolean beside = width - edge >= ShanhaiLoadingLayout.CREDIT_WIDTH;
+        if (lower && (!beside || height < 180)) return null;
+        if (lanes(width, height, panel, 1) == 0) return null;
+
+        float scale = lower ? .65f : beside ? 1f : .75f;
+        // Stagger the two trails by half a pass. Show ink even on a short first load.
+        long age = (elapsed % PERIOD + (lower ? 3 : 1) * PERIOD / 4) % PERIOD;
+        float t = reduced ? (lower ? .28f : .64f) : age / (float) PERIOD;
+        float fade = reduced ? 1 : Math.min(1, Math.min(age / 520f, (PERIOD - age) / 680f));
+        int left = beside ? edge : 0;
+        int x = width - Math.round(80 * scale + (width - left - 102 * scale) * t);
+        int y = (lower ? height - 64 : 0) + Math.round((29 + 19 * t) * scale);
+        return new Ambient(x, y, scale, fade * (lower ? .58f : .86f), reduced ? 0 : age);
+    }
+
+    private static void drawAmbient(GuiGraphics graphics, ShanhaiLoadingLayout.GlassPanel panel,
+                                    long elapsed, float opacity, boolean reduced) {
+        var pose = graphics.pose();
+        for (int i = 0; i < 2; i++) {
+            var star = ambient(graphics.guiWidth(), graphics.guiHeight(), panel, elapsed, reduced, i == 1);
+            if (star == null) break;
+            float alpha = opacity * star.opacity();
+            if (alpha < .03f) continue;
+            pose.pushPose();
+            try {
+                // The illustration measures the available trail rise from its local top edge.
+                int localY = 40;
+                pose.translate(star.x(), star.y() - localY * star.scale(), 0);
+                pose.scale(star.scale(), star.scale(), 1);
+                SponsorIllustration.STAR.draw(graphics, 0, localY, 80, 0, alpha, star.clock());
             } finally {
                 pose.popPose();
             }

@@ -87,6 +87,50 @@ class SponsorMeteorTest {
         assertEquals(5400, timeline.elapsed(2, 36_400));
     }
 
+    @Test void ambientStarsMoveDownLeftWithStaggeredPrintsAndFreezeOnReducedMotion() {
+        var panel = ShanhaiLoadingLayout.glassPanel(640, 400, true);
+        var first = SponsorMeteor.ambient(640, 400, panel, 0, false, false);
+        var later = SponsorMeteor.ambient(640, 400, panel, 1125, false, false);
+        assertTrue(first.opacity() > 0 && later.x() < first.x() && later.y() > first.y());
+        assertNotEquals(SponsorIllustration.impression(first.clock()), SponsorIllustration.impression(later.clock()));
+        assertEquals(first, SponsorMeteor.ambient(640, 400, panel, SponsorMeteor.PERIOD, false, false));
+        for (int ms = 0; ms < SponsorMeteor.PERIOD; ms += 25) {
+            var top = SponsorMeteor.ambient(640, 400, panel, ms, false, false);
+            var bottom = SponsorMeteor.ambient(640, 400, panel, ms, false, true);
+            assertTrue(top.opacity() > .5f || bottom.opacity() > .5f);
+            assertTrue(top.y() + 19 < panel.y() + 10 && bottom.y() > 330);
+            for (boolean lower : new boolean[]{false, true}) {
+                var still = SponsorMeteor.ambient(640, 400, panel, ms, true, lower);
+                assertEquals(0, still.clock());
+                assertEquals(SponsorMeteor.ambient(640, 400, panel, 0, true, lower), still);
+            }
+        }
+    }
+
+    @Test void ambientArtworkFitsTheHeaderOrSideAndSkipsWindowsWithoutRoom() {
+        for (int[] size : new int[][]{{184, 220}, {240, 426}, {320, 240}, {370, 240}, {640, 400}, {1280, 720}}) {
+            int w = size[0], h = size[1];
+            for (boolean art : new boolean[]{false, true}) {
+                var panel = ShanhaiLoadingLayout.glassPanel(w, h, art);
+                int edge = panel.x() + panel.width();
+                boolean side = w - edge >= ShanhaiLoadingLayout.CREDIT_WIDTH;
+                for (int ms = 0; ms < SponsorMeteor.PERIOD; ms += 15) {
+                    var top = SponsorMeteor.ambient(w, h, panel, ms, false, false);
+                    assertNotNull(top);
+                    assertTrue(top.x() - 19 * top.scale() >= (side ? edge : 0));
+                    assertTrue(top.x() + 79 * top.scale() <= w);
+                    assertTrue(top.y() >= 27 * top.scale());
+                    if (!side) assertTrue(top.y() + 19 * top.scale() <= panel.y());
+                    assertEquals(side, SponsorMeteor.ambient(w, h, panel, ms, false, true) != null);
+                }
+            }
+        }
+        for (int[] size : new int[][]{{183, 240}, {320, 219}, {640, 71}}) {
+            var panel = ShanhaiLoadingLayout.glassPanel(size[0], size[1], true);
+            assertNull(SponsorMeteor.ambient(size[0], size[1], panel, 0, false, false));
+        }
+    }
+
     @Test void laneCountFitsTheAvailableSpaceAndRoster() {
         var wide = ShanhaiLoadingLayout.glassPanel(640, 400, true);
         var centered = ShanhaiLoadingLayout.glassPanel(320, 240, false);
