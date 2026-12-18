@@ -3,7 +3,10 @@ package com.dishanhai.gt_shanhai.client.loading;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -14,18 +17,50 @@ import static org.junit.jupiter.api.Assertions.*;
 class SponsorMeteorTest {
     private static final Path ASSETS = Path.of("src/main/resources/assets/gt_shanhai");
 
+    private static SponsorCredits.Credit parse(String fields) throws IOException {
+        String snapshot = """
+                {"schemaVersion":2,"revision":1,"generatedAt":"2026-12-18T00:00:00Z",
+                 "expiresAt":"2026-12-19T00:00:00Z","sponsors":[{"name":"A","records":[""]%s}]}
+                """.formatted(fields);
+        return SponsorCredits.read(new ByteArrayInputStream(snapshot.getBytes(StandardCharsets.UTF_8))).sponsors().getFirst();
+    }
+
+    @Test void noBundledNamesOrImpliedConsent() throws IOException {
+        assertNull(SponsorCredits.class.getResource("/assets/gt_shanhai/loading/sponsors.json"));
+        var plain = parse("");
+        assertEquals("", plain.amount());
+        assertEquals("", plain.dates());
+        assertEquals(List.of(""), plain.records());
+        assertTrue(plain.tiers().isEmpty());
+        var noEffect = parse(",\"totalFen\":10000,\"tiers\":[\"max\"]");
+        assertEquals(SponsorIllustration.STAR, SponsorMeteor.motif(noEffect));
+        assertEquals(0, SponsorMeteor.intensity(noEffect));
+        var sun = parse(",\"effect\":\"max\"");
+        assertEquals(SponsorIllustration.SUN, SponsorMeteor.motif(sun));
+        assertEquals(0, SponsorMeteor.intensity(sun));
+        assertTrue(sun.tiers().isEmpty());
+        assertEquals(4, SponsorMeteor.intensity(parse(",\"effect\":\"tea\",\"totalFen\":10000")));
+    }
+
+    @Test void rejectsPrivateFieldsDuplicatesAndMalformedNumbers() {
+        for (String fields : List.of("\"user_id\":\"secret\"", "\"name\":\"B\"", "\"totalFen\":0",
+                "\"totalFen\":\"99\"", "\"tiers\":[]", "\"effect\":\"new\"", "\"records\":[]",
+                "\"totalFen\":9223372036854775808", "\"tiers\":[{\"label\":\"§a\"}]")) {
+            assertThrows(IOException.class, () -> parse("," + fields));
+        }
+    }
+
     @Test void everyTierAndBothTemplatesResolveInAllThreeLanguages() throws Exception {
         for (String locale : List.of("zh_cn", "zh_tw", "en_us")) {
             var lang = JsonParser.parseString(Files.readString(ASSETS.resolve("lang/" + locale + ".json"))).getAsJsonObject();
-            assertFalse(lang.get("gt_shanhai.sponsor.tier.unknown").getAsString().isBlank());
+            assertFalse(lang.get("gt_shanhai.sponsor.thanks").getAsString().isBlank());
+            assertTrue(lang.get("gt_shanhai.sponsor.amount").getAsString().formatted("30").contains("¥30"));
             for (String key : List.of("tea", "advanced", "super", "max", "custom", "unknown")) {
-                var credit = new SponsorCredits.Credit("Test", "2026-01-01", "12.34",
-                        List.of(new SponsorCredits.Tier(key, null)));
-                var name = lang.get("gt_shanhai.sponsor.name").getAsString().formatted(credit.name());
-                var tier = lang.get("gt_shanhai.sponsor.tier." + credit.tiers().get(0).key()).getAsString();
-                var summary = lang.get("gt_shanhai.sponsor.summary").getAsString().formatted(tier, credit.amount());
-                assertTrue(name.contains(credit.name()));
-                assertTrue(summary.contains("¥" + credit.amount()) && !tier.isBlank() && summary.contains(tier));
+                String name = lang.get("gt_shanhai.sponsor.name").getAsString().formatted("Example");
+                String tier = lang.get("gt_shanhai.sponsor.tier." + key).getAsString();
+                String summary = lang.get("gt_shanhai.sponsor.summary").getAsString().formatted(tier, "15");
+                assertTrue(name.contains("Example"));
+                assertTrue(summary.contains("¥15") && !tier.isBlank() && summary.contains(tier));
             }
         }
     }
@@ -53,9 +88,9 @@ class SponsorMeteorTest {
     }
 
     @Test void laneCountFitsTheAvailableSpaceAndRoster() {
-        var wide = ShanhaiLoadingLayout.glassPanel(640, 400, true, true);
-        var centered = ShanhaiLoadingLayout.glassPanel(320, 240, false, true);
-        var narrow = ShanhaiLoadingLayout.glassPanel(150, 240, false, true);
+        var wide = ShanhaiLoadingLayout.glassPanel(640, 400, true);
+        var centered = ShanhaiLoadingLayout.glassPanel(320, 240, false);
+        var narrow = ShanhaiLoadingLayout.glassPanel(150, 240, false);
         for (int count : List.of(0, 1, 2, 3, 13)) {
             assertEquals(Math.min(3, count), SponsorMeteor.lanes(640, 400, wide, count));
             assertEquals(Math.min(2, count), SponsorMeteor.lanes(320, 240, centered, count));
@@ -117,17 +152,16 @@ class SponsorMeteorTest {
 
     @Test void centeredPanelLeavesSpaceAboveWithoutLosingProgressOrClippingRows() {
         for (int[] size : new int[][]{{320, 240}, {240, 426}, {640, 400}, {960, 540}}) {
-            var panel = ShanhaiLoadingLayout.glassPanel(size[0], size[1], false, true);
-            assertTrue(ShanhaiLoadingLayout.glassPanel(size[0], size[1], false).y() < 52);
+            var panel = ShanhaiLoadingLayout.glassPanel(size[0], size[1], false);
             assertTrue(panel.y() >= 52 && panel.footerY() < size[1]);
             assertTrue(panel.rowCapacity() >= 2);
             assertTrue(panel.contentTop() + 20 + panel.rowCapacity() * panel.lineHeight() <= panel.contentBottom());
         }
-        var wide = ShanhaiLoadingLayout.glassPanel(640, 400, true, true);
+        var wide = ShanhaiLoadingLayout.glassPanel(640, 400, true);
         assertEquals(259, wide.x() + wide.width());
         assertEquals(64, wide.y());
         for (int width = 320; width <= 640; width++) {
-            var panel = ShanhaiLoadingLayout.glassPanel(width, 240, true, true);
+            var panel = ShanhaiLoadingLayout.glassPanel(width, 240, true);
             assertTrue(panel.y() >= ShanhaiLoadingLayout.CREDIT_HEIGHT
                     || width - panel.x() - panel.width() >= ShanhaiLoadingLayout.CREDIT_WIDTH);
             assertTrue(panel.rowCapacity() >= 2);

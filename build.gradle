@@ -249,8 +249,14 @@ minecraft {
     }
 }
 
+// sourcesJar reads the source tree directly. Apply the same rule to all Jar and Zip outputs.
+def privateSponsorExports = 'assets/gt_shanhai/loading/sponsors*.json'
+tasks.withType(Zip).configureEach { exclude privateSponsorExports }
+
 processResources {
     filteringCharset = 'UTF-8'
+    // Historical exports are private. Only the expiring, consent-filtered feed may provide credits.
+    exclude privateSponsorExports
     // Share the Asteria terminal's original procedural plates, without its HTML or preview images.
     from('design/asteria/GTSH/terminal-v2') {
         include 'firmament.frag', 'eclipse.glsl', 'aurora.glsl', 'spiral.glsl',
@@ -307,6 +313,9 @@ def verifyShanhaiJar = { File artifact, boolean runtime ->
     }
     def zip = new java.util.zip.ZipFile(artifact)
     try {
+        if (zip.entries().any { it.name ==~ /assets\/gt_shanhai\/loading\/sponsors[^\/]*\.json/ }) {
+            throw new GradleException("Do not bundle sponsor data")
+        }
         def leaked = zip.entries().find { entry ->
             def name = entry.name
             name.startsWith('kotlin/') || name.startsWith('kotlinx/') ||

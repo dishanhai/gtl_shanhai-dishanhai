@@ -5,6 +5,7 @@ import com.dishanhai.gt_shanhai.client.branding.BrandAtlasScreen
 import com.dishanhai.gt_shanhai.client.branding.brandText
 import com.dishanhai.gt_shanhai.client.guide.GuideResources
 import com.dishanhai.gt_shanhai.client.guide.GuideStructureScreen
+import com.dishanhai.gt_shanhai.client.loading.SponsorWallScreen
 import com.dishanhai.gt_shanhai.client.gui.starlifter.CivilizationArchives
 import com.dishanhai.gt_shanhai.client.gui.starlifter.EngineeringTooltip
 import com.dishanhai.gt_shanhai.client.gui.starlifter.StellarEngineeringArt
@@ -192,6 +193,8 @@ internal class ArchivePages(private val screen: StellarEngineeringArchive) {
         if (screen.hasEntry(key)) add(control(main, "civilization-link", D.ui("civilization_reference")) { screen.openCivilization(key) })
         if (selected == BrandRegistry.GROUP) {
             add(control(main, "group-brand-atlas", brandText("atlas"), action = BrandAtlasScreen::open))
+            add(control(main, "group-sponsor-wall", Component.translatable("gt_shanhai.sponsor.wall"),
+                action = SponsorWallScreen::open))
             val declaration = library.documents[HumanisticDeclarationOpening.DOCUMENT]?.takeIf { it.publiclyReadable }
             if (declaration != null) add(control(main, "group-humanistic-declaration", Component.literal(declaration.title)) {
                 screen.openGuideDocument(declaration.id)

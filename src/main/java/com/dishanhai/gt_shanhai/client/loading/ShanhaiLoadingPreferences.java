@@ -18,6 +18,11 @@ public final class ShanhaiLoadingPreferences {
     private static boolean loaded;
     private static boolean startup = true;
     private static boolean world = true;
+    private static final String SPONSOR_BASE = "https://dishanhai.github.io/gtl_shanhai-dishanhai/";
+    private static final String DEFAULT_SPONSORS = SPONSOR_BASE + "sponsors-v2.json";
+    private static String sponsorFeedUrl = DEFAULT_SPONSORS;
+    private static boolean sponsorOnline = true;
+    private static boolean sponsorMeteors = true;
     private static boolean reduceMotion;
     private static boolean worldDetails;
     private static boolean announcementAnimation = true;
@@ -34,6 +39,9 @@ public final class ShanhaiLoadingPreferences {
     public static synchronized boolean startup() { load(); return startup; }
     static synchronized GenesisSettings genesis() { load(); return genesis; }
     public static synchronized boolean world() { load(); return world; }
+    static synchronized String sponsorFeedUrl() { load(); return sponsorOnline ? sponsorFeedUrl : ""; }
+    public static synchronized boolean sponsorOnline() { load(); return sponsorOnline; }
+    public static synchronized boolean sponsorMeteors() { load(); return sponsorMeteors; }
     public static synchronized boolean reduceMotion() { load(); return reduceMotion; }
     public static synchronized boolean worldDetails() { load(); return worldDetails; }
     public static synchronized boolean announcementAnimation() { load(); return announcementAnimation; }
@@ -68,6 +76,17 @@ public final class ShanhaiLoadingPreferences {
     public static synchronized void saveBackground(StarHarvesterSettings settings) { load(); background = settings; save(); }
     public static synchronized void setStartup(boolean value) { load(); startup = value; save(); }
     public static synchronized void setWorld(boolean value) { load(); world = value; save(); }
+    public static synchronized void setSponsorMeteors(boolean value) { load(); sponsorMeteors = value; save(); }
+    public static void setSponsorOnline(boolean value) {
+        synchronized (ShanhaiLoadingPreferences.class) {
+            load();
+            if (value == sponsorOnline) return;
+            if (value && sponsorFeedUrl.isBlank()) sponsorFeedUrl = DEFAULT_SPONSORS;
+            sponsorOnline = value;
+            save();
+        }
+        if (!value) SponsorRoster.INSTANCE.disable();
+    }
     public static synchronized void setReduceMotion(boolean value) { load(); reduceMotion = value; save(); }
     public static synchronized void setWorldDetails(boolean value) { load(); worldDetails = value; save(); }
     public static synchronized void setAnnouncementAnimation(boolean value) { load(); announcementAnimation = value; save(); }
@@ -76,6 +95,14 @@ public final class ShanhaiLoadingPreferences {
     public static synchronized void setAsyncWorldData(boolean value) { load(); asyncWorldData = value; save(); }
 
     private static Path path() { return ShanhaiConfigPaths.clientDir().resolve("loading_animation.json"); }
+
+    static String sponsorEndpoint(JsonObject json) {
+        var url = json.get("sponsorFeedUrl");
+        if (url == null) return DEFAULT_SPONSORS;
+        if (!url.isJsonPrimitive() || !url.getAsJsonPrimitive().isString()) return "";
+        String configured = url.getAsString().strip();
+        return configured.equals(SPONSOR_BASE + "sponsors.json") ? DEFAULT_SPONSORS : configured;
+    }
 
     private static void load() {
         if (loaded) return;
@@ -86,6 +113,11 @@ public final class ShanhaiLoadingPreferences {
             JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
             startup = !json.has("startup") || json.get("startup").getAsBoolean();
             world = !json.has("world") || json.get("world").getAsBoolean();
+            sponsorFeedUrl = sponsorEndpoint(json);
+            // Older installations disabled all sponsor requests when world loading was off.
+            sponsorOnline = !sponsorFeedUrl.isBlank() && (json.has("sponsorOnline")
+                    ? json.get("sponsorOnline").getAsBoolean() : world);
+            sponsorMeteors = !json.has("sponsorMeteors") || json.get("sponsorMeteors").getAsBoolean();
             reduceMotion = json.has("reduceMotion") && json.get("reduceMotion").getAsBoolean();
             worldDetails = json.has("worldDetails") && json.get("worldDetails").getAsBoolean();
             announcementAnimation = !json.has("announcementAnimation") || json.get("announcementAnimation").getAsBoolean();
@@ -105,6 +137,9 @@ public final class ShanhaiLoadingPreferences {
         } catch (IOException | RuntimeException error) {
             LogManager.getLogger("gt_shanhai:loading").warn("山海載入動畫設定讀取失敗，使用預設值", error);
             startup = world = true;
+            sponsorFeedUrl = "";
+            sponsorOnline = false;
+            sponsorMeteors = true;
             reduceMotion = false;
             worldDetails = false;
             announcementAnimation = true;
@@ -122,6 +157,9 @@ public final class ShanhaiLoadingPreferences {
         JsonObject json = new JsonObject();
         json.addProperty("startup", startup);
         json.addProperty("world", world);
+        json.addProperty("sponsorFeedUrl", sponsorFeedUrl);
+        json.addProperty("sponsorOnline", sponsorOnline);
+        json.addProperty("sponsorMeteors", sponsorMeteors);
         json.addProperty("reduceMotion", reduceMotion);
         json.addProperty("worldDetails", worldDetails);
         json.addProperty("announcementAnimation", announcementAnimation);

@@ -113,6 +113,12 @@ public final class DShanhaiConfigScreen {
         loading.addEntry(e.startBooleanToggle(Component.translatable("gui.gt_shanhai.config.loading.announcement_animation"),
                 ShanhaiLoadingPreferences.announcementAnimation()).setDefaultValue(true)
                 .setSaveConsumer(ShanhaiLoadingPreferences::setAnnouncementAnimation).build());
+        loading.addEntry(e.startBooleanToggle(Component.translatable("gt_shanhai.sponsor.online"),
+                ShanhaiLoadingPreferences.sponsorOnline()).setDefaultValue(true)
+                .setSaveConsumer(ShanhaiLoadingPreferences::setSponsorOnline).build());
+        loading.addEntry(e.startBooleanToggle(Component.translatable("gt_shanhai.sponsor.meteors"),
+                ShanhaiLoadingPreferences.sponsorMeteors()).setDefaultValue(true)
+                .setSaveConsumer(ShanhaiLoadingPreferences::setSponsorMeteors).build());
 
         // ===== 特大号标签过滤总线 =====
         ConfigCategory tagBus = builder.getOrCreateCategory(Component.literal("标签过滤总线"));

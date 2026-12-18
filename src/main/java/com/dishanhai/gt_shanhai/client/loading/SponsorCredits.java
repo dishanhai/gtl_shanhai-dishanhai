@@ -2,51 +2,74 @@ package com.dishanhai.gt_shanhai.client.loading;
 
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
-import org.apache.logging.log4j.LogManager;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 /** Only display data crosses the client boundary. Reject a bad snapshot as a whole. */
 final class SponsorCredits {
     private static final Set<String> KEYS = Set.of("max", "super", "advanced", "tea", "custom", "unknown");
 
     record Tier(String key, String label) {}
-    record Credit(String name, String dates, String amount, List<Tier> tiers) {}
+    record Credit(String name, String dates, String amount, List<Tier> tiers, String effect, List<String> records) {}
+    record Snapshot(long revision, Instant generatedAt, Instant expiresAt, List<Credit> sponsors) {}
 
     private SponsorCredits() {}
 
-    static List<Credit> bundled() {
-        try (var stream = SponsorCredits.class.getResourceAsStream("/assets/gt_shanhai/loading/sponsors.json")) {
-            if (stream != null) return read(stream);
-        } catch (IOException | RuntimeException invalid) {
-            LogManager.getLogger("gt_shanhai:loading").warn("Cannot read bundled sponsor credits");
+    static Snapshot read(InputStream input) throws IOException {
+        try (var json = new JsonReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
+            var rows = new ArrayList<Credit>();
+            var fields = new HashSet<String>();
+            long revision = 0;
+            Instant generated = null, expires = null;
+            json.beginObject();
+            while (json.hasNext()) {
+                String field = json.nextName();
+                require(fields.add(field));
+                switch (field) {
+                    case "schemaVersion" -> require(positive(json) == 2);
+                    case "revision" -> revision = positive(json);
+                    case "generatedAt" -> generated = Instant.parse(text(json));
+                    case "expiresAt" -> expires = Instant.parse(text(json));
+                    case "sponsors" -> {
+                        json.beginArray();
+                        while (json.hasNext()) rows.add(row(json));
+                        json.endArray();
+                    }
+                    default -> throw new IOException("Unexpected snapshot field");
+                }
+            }
+            json.endObject();
+            require(fields.size() == 5 && json.peek() == JsonToken.END_DOCUMENT);
+            require(expires.isAfter(generated) && !expires.isAfter(generated.plus(24, ChronoUnit.HOURS)));
+            return new Snapshot(revision, generated, expires, List.copyOf(rows));
+        } catch (IllegalStateException | NumberFormatException | java.time.DateTimeException invalid) {
+            throw new IOException("Malformed sponsor snapshot", invalid);
         }
-        return List.of();
     }
 
-    static List<Credit> read(InputStream input) throws IOException {
-        var rows = new ArrayList<Credit>();
-        try (var json = new JsonReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
-            json.beginArray();
-            while (json.hasNext()) rows.add(row(json));
-            json.endArray();
-            require(!rows.isEmpty() && json.peek() == JsonToken.END_DOCUMENT);
-        }
-        return List.copyOf(rows);
+    private static long positive(JsonReader json) throws IOException {
+        require(json.peek() == JsonToken.NUMBER);
+        long n = Long.parseLong(json.nextString());
+        require(n > 0);
+        return n;
     }
 
     private static Credit row(JsonReader json) throws IOException {
-        String name = null;
-        var dates = new ArrayList<String>();
+        String name = null, effect = "";
+        var records = new ArrayList<String>();
+        var dates = new TreeSet<String>();
         var tiers = new ArrayList<Tier>();
         long fen = 0;
         var fields = new HashSet<String>();
@@ -56,22 +79,24 @@ final class SponsorCredits {
             require(fields.add(field));
             switch (field) {
                 case "name" -> name = text(json);
-                case "totalFen" -> {
-                    require(json.peek() == JsonToken.NUMBER);
-                    fen = Long.parseLong(json.nextString());
-                }
-                case "dates" -> {
+                case "totalFen" -> fen = positive(json);
+                case "effect" -> effect = key(json).key();
+                case "records" -> {
                     json.beginArray();
                     while (json.hasNext()) {
-                        String date = text(json);
-                        require(date.length() == 10);
-                        dates.add(LocalDate.parse(date).toString());
+                        require(json.peek() == JsonToken.STRING);
+                        String date = json.nextString();
+                        if (!date.isEmpty()) {
+                            require(date.length() == 10);
+                            dates.add(LocalDate.parse(date).toString());
+                        }
+                        records.add(date);
                     }
                     json.endArray();
                 }
-                case "tier" -> tiers.add(key(json)); // Original offline format.
                 case "tiers" -> {
                     json.beginArray();
+                    require(json.hasNext());
                     while (json.hasNext()) {
                         if (json.peek() == JsonToken.BEGIN_OBJECT) {
                             json.beginObject();
@@ -88,10 +113,11 @@ final class SponsorCredits {
             }
         }
         json.endObject();
-        require(fields.size() == 4 && name != null && fen > 0 && !dates.isEmpty() && !tiers.isEmpty());
+        require(name != null && !records.isEmpty());
         String shown = dates.size() <= 2 ? String.join(" / ", dates)
-                : dates.get(0) + " … " + dates.get(dates.size() - 1);
-        return new Credit(name, shown, BigDecimal.valueOf(fen, 2).stripTrailingZeros().toPlainString(), List.copyOf(tiers));
+                : dates.first() + " … " + dates.last();
+        String amount = fen == 0 ? "" : BigDecimal.valueOf(fen, 2).stripTrailingZeros().toPlainString();
+        return new Credit(name, shown, amount, List.copyOf(tiers), effect, List.copyOf(records));
     }
 
     private static Tier key(JsonReader json) throws IOException {

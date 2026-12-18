@@ -406,6 +406,7 @@ public final class ShanhaiLoadingClient {
     @SubscribeEvent
     public static void onTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
+        SponsorRoster.INSTANCE.tick(Util.getMillis());
         Minecraft mc = Minecraft.getInstance();
         if (startupOwner != null && startupOwner != mc.getOverlay()) {
             endStartup(startupResult.waiting() ? Phase.CANCELLED : startupResult);

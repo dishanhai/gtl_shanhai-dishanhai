@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 import static com.dishanhai.gt_shanhai.client.loading.BrandLoading.ink;
 import static com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingText.translated;
 
-/** Freeze the roster for each loading session, including reduced motion and fade-out. */
+/** Keep the original meteor timeline, even when the public roster is refreshed. */
 final class SponsorMeteor {
     static final int PERIOD = 5400;
     private static final int MIN_COLUMN = 156;
@@ -21,6 +21,10 @@ final class SponsorMeteor {
     private static final Timeline TIMELINE = new Timeline();
 
     private SponsorMeteor() {}
+
+    static void clearCaptions() {
+        java.util.Arrays.fill(CAPTIONS, null);
+    }
 
     record Pass(int index, float travel, float opacity) {}
     private record Caption(Credit credit, Language language, int room, String name, String summary,
@@ -69,6 +73,7 @@ final class SponsorMeteor {
         List<Credit> credits = SponsorRoster.INSTANCE.session(frame.sessionId());
         int width = graphics.guiWidth(), height = graphics.guiHeight();
         int lanes = lanes(width, height, panel, credits.size());
+        java.util.Arrays.fill(CAPTIONS, lanes, CAPTIONS.length, null);
         if (lanes == 0) return;
         long elapsed = TIMELINE.elapsed(frame.sessionId(), frame.elapsedMs());
         int edge = panel.x() + panel.width();
@@ -108,13 +113,21 @@ final class SponsorMeteor {
         if (caption == null || caption.credit() != credit || caption.language() != language || caption.room() != room) {
             String tier = credit.tiers().stream().map(t -> t.label() != null ? t.label()
                     : translated("gt_shanhai.sponsor.tier." + t.key())).collect(Collectors.joining(" / "));
-            int available = room - 50 - font.width(translated("gt_shanhai.sponsor.summary", "", credit.amount()));
+            boolean showAmount = !credit.amount().isEmpty();
+            int available = room - 50 - (showAmount
+                    ? font.width(translated("gt_shanhai.sponsor.summary", "", credit.amount())) : 0);
             if (font.width(tier) > available) {
                 tier = RichTextLayout.ellipsize(tier, ShanhaiLoadingText.text("brand.ellipsis"), Math.max(0, available), font::width);
             }
+            String summary = tier;
+            if (showAmount) {
+                summary = tier.isBlank() ? translated("gt_shanhai.sponsor.amount", credit.amount())
+                        : translated("gt_shanhai.sponsor.summary", tier, credit.amount());
+            } else if (tier.isBlank()) {
+                summary = translated("gt_shanhai.sponsor.thanks");
+            }
             caption = new Caption(credit, language, room, translated("gt_shanhai.sponsor.name", credit.name()),
-                    translated("gt_shanhai.sponsor.summary", tier, credit.amount()),
-                    SponsorIllustration.of(credit.tiers().get(0)), SponsorIllustration.strength(credit.amount()));
+                    summary, motif(credit), intensity(credit));
             CAPTIONS[lane] = caption;
         }
         String name = caption.name(), summary = caption.summary();
@@ -128,8 +141,17 @@ final class SponsorMeteor {
         RenderSystem.disableDepthTest();
         line(graphics, font, name, x, y + 1, limit, ink(caption.art().paper, alpha));
         line(graphics, font, summary, x, y + 13, limit, ink(0xf0f9ff, alpha));
-        line(graphics, font, credit.dates(), x, y + 25, limit, ink(0xb5daef, alpha));
+        if (!credit.dates().isEmpty()) line(graphics, font, credit.dates(), x, y + 25, limit, ink(0xb5daef, alpha));
         graphics.flush();
+    }
+
+    static SponsorIllustration motif(Credit credit) {
+        return credit.effect().isEmpty() ? SponsorIllustration.STAR
+                : SponsorIllustration.of(new SponsorCredits.Tier(credit.effect(), null));
+    }
+
+    static int intensity(Credit credit) {
+        return credit.effect().isEmpty() || credit.amount().isEmpty() ? 0 : SponsorIllustration.strength(credit.amount());
     }
 
     private static void line(GuiGraphics graphics, Font font, String value, int x, int y, int limit, int color) {

@@ -48,10 +48,6 @@ public final class ShanhaiLoadingLayout {
     }
 
     static GlassPanel glassPanel(int guiWidth, int guiHeight, boolean showArtwork) {
-        return glassPanel(guiWidth, guiHeight, showArtwork, false);
-    }
-
-    static GlassPanel glassPanel(int guiWidth, int guiHeight, boolean showArtwork, boolean reserveCredits) {
         int margin = guiHeight < 240 ? 10 : 16;
         int width = Math.max(1, Math.min(760, guiWidth - margin * 2));
         int height = Math.max(1, Math.min(440, guiHeight - margin * 2));
@@ -62,7 +58,7 @@ public final class ShanhaiLoadingLayout {
         }
         int x = side ? margin : (guiWidth - width) / 2, y = (guiHeight - height) / 2;
         // Keep the bottom edge and native text size when the meteor needs its own header.
-        if (reserveCredits && guiWidth >= CREDIT_WIDTH && guiWidth - x - width < CREDIT_WIDTH
+        if (guiWidth >= CREDIT_WIDTH && guiWidth - x - width < CREDIT_WIDTH
                 && guiHeight >= 220 && y < CREDIT_HEIGHT) {
             height -= CREDIT_HEIGHT - y;
             y = CREDIT_HEIGHT;

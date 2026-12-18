@@ -80,6 +80,18 @@ Thumbs.db
 # 观星台正式验收复用离屏探针
 !/tools/
 /tools/*
+!/tools/afdian/
+/tools/afdian/*
+!/tools/afdian/api.py
+!/tools/afdian/sync.py
+!/tools/afdian/check_pages.py
+!/tools/afdian/test_api.py
+!/tools/afdian/test_sync.py
+!/tools/afdian/test_check_pages.py
+!/tools/afdian/index.html
+/.env
+/.env.*
+!/.env.example
 !/tools/asteria/
 !/tools/asteria/*.py
 !/tools/chaos/
@@ -120,6 +132,8 @@ __pycache__/
 
 # 但保留 src/ 内的所有资源文件
 !src/**/*.json
+# Local historical sponsor exports must never be committed.
+/src/main/resources/assets/gt_shanhai/loading/sponsors*.json
 !src/**/*.md
 !src/**/*.mb
 !src/**/*.txt
