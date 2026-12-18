@@ -6,6 +6,7 @@ import com.dishanhai.gt_shanhai.common.branding.BrandRegistry;
 // Author: dishanhai
 
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
+import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaArchive;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity;
@@ -51,7 +52,8 @@ import java.util.Locale;
 public final class AdaptiveRecipePreview extends Screen {
     private static final int HEADER_HEIGHT = 30;
     private final Screen parent;
-    private final GTRecipe recipe;
+    private GTRecipe recipe;
+    private final GTRecipeType displayType;
     private final EngineeringRecipeTheme engineering;
     private final Component stellarDevice;
     private final StellarBatchReceipt receipt;
@@ -69,17 +71,14 @@ public final class AdaptiveRecipePreview extends Screen {
     private int buttonGutter;
     private Rect2i[] panes = {};
 
-    private AdaptiveRecipePreview(Screen parent, GTRecipe recipe, Component title) {
-        this(parent, recipe, title, null, null, null);
-    }
-
-    private AdaptiveRecipePreview(Screen parent, GTRecipe recipe, Component title, Component stellarDevice,
+    private AdaptiveRecipePreview(Screen parent, GTRecipe recipe, GTRecipeType displayType, Component title, Component stellarDevice,
                                   Rect2i stellarOrigin, StellarBatchReceipt receipt) {
         super(title);
         this.parent = parent;
         this.recipe = recipe;
-        engineering = EngineeringRecipeTheme.forType(recipe.recipeType);
-        recipeBrand = BrandRegistry.forRecipe(recipe.recipeType.registryName);
+        this.displayType = displayType;
+        engineering = EngineeringRecipeTheme.forType(displayType);
+        recipeBrand = BrandRegistry.forRecipe(displayType.registryName);
         this.stellarDevice = stellarDevice;
         this.receipt = receipt;
         batchLabels = receipt == null ? null : BatchLabels.from(receipt);
@@ -91,6 +90,14 @@ public final class AdaptiveRecipePreview extends Screen {
 
     public static boolean available() { return JEIPlugin.jeiRuntime != null; }
 
+    public boolean returnsTo(Screen screen) { return parent == screen; }
+
+    public static void refreshMining(IJeiRuntime runtime, String changedType, java.util.Set<String> ids) {
+        if (Minecraft.getInstance().screen instanceof AdaptiveRecipePreview preview
+                && AsteriaJeiView.affected(changedType, preview.displayType.registryName)
+                && ids.contains(preview.recipe.id.toString())) preview.refreshLayout(runtime);
+    }
+
     public static Screen openStellar(GTRecipe recipe, Component device, Rect2i origin) {
         return openStellar(recipe, null, device, origin);
     }
@@ -98,7 +105,7 @@ public final class AdaptiveRecipePreview extends Screen {
     public static Screen openStellar(GTRecipe recipe, StellarBatchReceipt receipt, Component device, Rect2i origin) {
         var client = Minecraft.getInstance();
         if (!available()) return null;
-        var preview = new AdaptiveRecipePreview(client.screen, recipe,
+        var preview = new AdaptiveRecipePreview(client.screen, recipe, recipe.recipeType,
                 Component.translatable("gt_shanhai.star_lifter.jade.recipe_preview_title"), device, origin, receipt);
         client.setScreen(preview);
         return preview;
@@ -143,6 +150,17 @@ public final class AdaptiveRecipePreview extends Screen {
         retry.visible = false;
         if (runtime == null) return;
         try {
+            if (displayType == com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes.ASTERIA_COLLECTION) {
+                // Rebind by ID to the current runtime after a reload, including a local override or removal.
+                var visible = runtime.getRecipeManager().createRecipeLookup(GTRecipeTypeCategory.TYPES.apply(displayType))
+                        .get().filter(entry -> recipe.id.equals(entry.recipe.id)).findFirst();
+                if (visible.isEmpty()) {
+                    failed = true;
+                    retry.visible = true;
+                    return;
+                }
+                recipe = visible.get().recipe;
+            }
             createLayout(runtime);
         } catch (RuntimeException failure) {
             failed = true;
@@ -153,15 +171,16 @@ public final class AdaptiveRecipePreview extends Screen {
 
     private void createLayout(IJeiRuntime runtime) {
         var helpers = runtime.getJeiHelpers();
-        wrapper = new GTRecipeWrapper(recipe);
+        wrapper = displayType == recipe.recipeType ? new GTRecipeWrapper(recipe) : new AsteriaJeiView.Card(recipe);
         var root = (WidgetGroup) wrapper.getWidget();
         boolean adaptive = AdaptiveRecipeUI.hasAdaptiveCard(root);
         showingReceipt = adaptive && receipt != null;
-        if (adaptive && receipt == null && root.getBackgroundTexture() instanceof MillenniumRecipeCard) {
+        if (receipt == null && (adaptive && root.getBackgroundTexture() instanceof MillenniumRecipeCard
+                || engineering != null && engineering.asteria() && root.getSizeHeight() <= height - HEADER_HEIGHT - 5)) {
             // The whole two-row recipe fits. Move JEI's layout itself so every input stays registered
             // at its native size while the cutaway has the remaining viewport.
             layout = runtime.getRecipeManager().createRecipeLayoutDrawableOrShowError(
-                    new GTRecipeTypeCategory(helpers, recipe.recipeType), wrapper, helpers.getFocusFactory().getEmptyFocusGroup());
+                    new GTRecipeTypeCategory(helpers, displayType), wrapper, helpers.getFocusFactory().getEmptyFocusGroup());
             var bounds = EngineeringRecipeScene.millenniumPreview(width, height, root.getSizeWidth(), root.getSizeHeight());
             layout.setPosition(bounds.getX(), bounds.getY());
             panes = new Rect2i[]{bounds};
@@ -170,14 +189,14 @@ public final class AdaptiveRecipePreview extends Screen {
         if (adaptive) {
             AdaptiveRecipeUI.expand(root, recipe, width, height, headerHeight(), receipt);
             panes = AdaptiveRecipeUI.previewPanes(root);
-            EngineeringRecipeCard.apply(recipe, root, null);
+            EngineeringRecipeCard.apply(recipe, root, null, engineering, false);
         } else {
             int x = Math.max(0, (width - root.getSizeWidth()) / 2);
             int y = Math.max(headerHeight(), (height + headerHeight() - root.getSizeHeight()) / 2);
             root.setSelfPosition(x, y);
             panes = new Rect2i[]{new Rect2i(x, y, root.getSizeWidth(), root.getSizeHeight())};
         }
-        var category = new GTRecipeTypeCategory(helpers, recipe.recipeType) {
+        var category = new GTRecipeTypeCategory(helpers, displayType) {
             @Override public int getWidth() { return width; }
             @Override public int getHeight() { return height; }
         };
@@ -203,7 +222,7 @@ public final class AdaptiveRecipePreview extends Screen {
     }
 
     private int headerHeight() {
-        if (engineering != null && engineering.millennium()) return HEADER_HEIGHT;
+        if (engineering != null && (engineering.millennium() || engineering.asteria())) return HEADER_HEIGHT;
         if (engineering != null) return 32 + EngineeringRecipeScene.IDENTITY_HEIGHT;
         return recipeBrand == null ? HEADER_HEIGHT : HEADER_HEIGHT + 18;
     }
@@ -224,7 +243,7 @@ public final class AdaptiveRecipePreview extends Screen {
                     width / 2 - 33, height / 2 + 14, 66, 10, BrandLoading.UNKNOWN, 1, reduced, now);
         }
         int header = headerHeight();
-        boolean chart = engineering != null && engineering.millennium();
+        boolean chart = engineering != null && (engineering.millennium() || engineering.asteria());
         graphics.fill(0, 0, width, header - 1, chart ? 0x89061526 : stellarDevice == null ? 0xb7111929 : 0xf5101d2a);
         graphics.fill(0, header - 1, width, header, chart ? 0x70000000 | engineering.accent() : stellarDevice == null ? 0xff485a73 : 0xff548dab);
         var heading = layout != null && showingReceipt ? batchLabels.title : getTitle();
@@ -330,30 +349,31 @@ public final class AdaptiveRecipePreview extends Screen {
         @Override
         public <T> IIconButtonController createButtonController(IRecipeLayoutDrawable<T> layout) {
             if (!(layout.getRecipe() instanceof GTRecipeWrapper wrapper)) return null;
-            if (EngineeringRecipeTheme.forType(wrapper.recipe.recipeType) == null
+            var displayType = AsteriaJeiView.displayType(wrapper);
+            if (EngineeringRecipeTheme.forType(displayType) == null
                     && BrandRegistry.forRecipe(wrapper.recipe.recipeType.registryName) == null
                     && !AdaptiveRecipeUI.hasAdaptiveCard(wrapper.getWidget())) return null;
-            return new PreviewController(icon, wrapper.recipe, layout.getRecipeCategory().getTitle());
+            return new PreviewController(icon, wrapper.recipe, displayType, layout.getRecipeCategory().getTitle());
         }
     }
 
-    private record PreviewController(IDrawable icon, GTRecipe recipe, Component title) implements IIconButtonController {
+    private record PreviewController(IDrawable icon, GTRecipe recipe, GTRecipeType displayType, Component title) implements IIconButtonController {
         @Override public void initState(IButtonState state) { state.setIcon(icon); }
 
         @Override public boolean onPress(IJeiUserInput input) {
             if (!input.isSimulate()) {
                 var minecraft = Minecraft.getInstance();
-                if (EngineeringRecipeTheme.forType(recipe.recipeType) != null && minecraft.screen instanceof RecipesGui) {
+                if (EngineeringRecipeTheme.forType(displayType) != null && minecraft.screen instanceof RecipesGui) {
                     EngineeringRecipeScene.transferTo(true);
                 }
-                minecraft.setScreen(new AdaptiveRecipePreview(minecraft.screen, recipe, title));
+                minecraft.setScreen(new AdaptiveRecipePreview(minecraft.screen, recipe, displayType, title, null, null, null));
             }
             return true;
         }
 
         @Override public void getTooltips(ITooltipBuilder tooltip) {
             tooltip.add(Component.translatable(AdaptiveRecipeUI.TEXT + "fullscreen"));
-            var theme = EngineeringRecipeTheme.forType(recipe.recipeType);
+            var theme = EngineeringRecipeTheme.forType(displayType);
             if (theme != null) tooltip.add(EngineeringRecipeScene.identityTooltip(theme));
             else {
                 var brand = BrandRegistry.forRecipe(recipe.recipeType.registryName);

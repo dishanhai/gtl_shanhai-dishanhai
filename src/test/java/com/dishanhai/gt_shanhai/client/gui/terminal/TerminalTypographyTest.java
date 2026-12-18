@@ -44,6 +44,18 @@ class TerminalTypographyTest {
         return out.toString();
     }
 
+    @Test void stellarConsolesReuseUncutRunsAcrossColumnsButRetainEllipsisAndReload() {
+        var letters = TerminalTypography.forMillennium();
+        var f = font(false);
+        var label = Component.literal("Power limit");
+        letters.width(f, label, 10, BODY);
+        var wide = letters.fit(f, label, 180, 10, BODY);
+        assertSame(wide, letters.fit(f, label, 130, 10, BODY));
+        assertFalse(wide.abbreviated());
+        assertTrue(letters.fit(f, label, 24, 10, BODY).abbreviated());
+        assertNotSame(wide, letters.fit(font(true), label, 180, 10, BODY));
+    }
+
     @Test void localizedLayoutNeverShrinksToFitAndRespectsFixedRows() {
         assertEquals(13, TITLE.em(320,240,25));
         assertEquals(16, TITLE.em(720,450,25));

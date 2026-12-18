@@ -23,7 +23,6 @@ public final class EngineeringRecipeScene {
     private static final int COMPACT_IDENTITY_HEIGHT = 15;
     private static final RecipeSceneMotion PAGE = new RecipeSceneMotion();
     private static final Component STANDARD = Component.translatable(EngineeringRecipeTheme.TEXT + "standard");
-    private static final Component BASIS = Component.translatable("gt_shanhai.millennium.dossier.recipe_basis");
     private static boolean whiteModel, reduced, fullscreen;
     private static GuiGraphics pageGraphics;
     private static GTRecipe recipe;
@@ -47,6 +46,18 @@ public final class EngineeringRecipeScene {
             if (topGap >= COMPACT_IDENTITY_HEIGHT) return new IdentityPlacement(above + 5, true);
             if (bottomGap >= COMPACT_IDENTITY_HEIGHT) return new IdentityPlacement(lastRecipe + 5, true);
             return null;
+        }
+
+        /** Three collection cards can leave only an 18-unit footer at GUI scale 3. */
+        public static IdentityPlacement asteria(int above, int firstRecipe, int lastRecipe, int below) {
+            var regular = inGaps(above, firstRecipe, lastRecipe, below);
+            if (regular != null) return regular;
+            int top = firstRecipe - above;
+            int bottom = below - lastRecipe;
+            if (Math.max(top, bottom) < COMPACT_IDENTITY_HEIGHT + 2) return null;
+            int y = top >= bottom ? above + (top - COMPACT_IDENTITY_HEIGHT) / 2
+                    : lastRecipe + (bottom - COMPACT_IDENTITY_HEIGHT) / 2;
+            return new IdentityPlacement(y, true);
         }
     }
 
@@ -107,7 +118,7 @@ public final class EngineeringRecipeScene {
         reduced = UiPreferences.configured().reducedMotion();
         PAGE.sample(now, theme.scene(), recipeId, reduced, x, y, load, transfer);
         float subjectX = .65f, subjectY = .52f;
-        if (theme.millennium() && maskA != null) {
+        if ((EngineeringRecipeTheme.isMillennium(theme.scene()) || theme.asteria() && maskB == null) && maskA != null) {
             subjectX = maskA.getX() * .5f / width;
             subjectY = full ? .53f : .5f;
         } else if (!full && maskA != null) {
@@ -147,11 +158,11 @@ public final class EngineeringRecipeScene {
             var font = Minecraft.getInstance().font;
             var name = theme.classification();
             int split = x + 25 + font.width(name);
-            TerminalIcons.drawIfPresent(graphics, "millennium/overview", x, y, 15, ink);
-            graphics.drawString(font, name, x + 19, y + 3, ink, false);
+            TerminalIcons.drawIfPresent(graphics, theme.symbol(), x, y, 15, ink);
+            graphics.drawString(font, fit(font, Language.getInstance(), name, width - 19), x + 19, y + 3, ink, false);
             if (split + 12 < x + width) {
                 graphics.fill(split, y + 3, split + 1, y + 11, opacity(theme.accent(), .43f * reveal));
-                graphics.drawString(font, fit(font, Language.getInstance(), BASIS, x + width - split - 7),
+                graphics.drawString(font, fit(font, Language.getInstance(), theme.subtitle(), x + width - split - 7),
                         split + 7, y + 3, opacity(0xb6c7dc, PAGE.data()), false);
             }
             return;
@@ -160,7 +171,7 @@ public final class EngineeringRecipeScene {
                 graphics.fill(x, y + 7, x + width, y + 41, opacity(0x0b192d, .56f * reveal));
                 graphics.fill(x, y + 7, x + 1, y + 41, ink);
             }
-            TerminalIcons.drawIfPresent(graphics, "millennium/overview", x + (compact ? 0 : 5),
+            TerminalIcons.drawIfPresent(graphics, theme.symbol(), x + (compact ? 0 : 5),
                     y + (compact ? 0 : 10), icon, ink);
         } else {
             if (!com.dishanhai.gt_shanhai.client.gui.guixu.GuixuVisual.processIcon(graphics, theme.scene(),
@@ -193,10 +204,11 @@ public final class EngineeringRecipeScene {
         var archive = Component.literal(theme.archive());
         if (brand == null) {
             var name = theme.classification();
-            return compact ? new Component[]{name.copy().append(" · ").append(BASIS)}
-                    : new Component[]{name.copy().append("  /  ").append(Component.translatable(
-                            "gt_shanhai.millennium.ui.shell.context_" +
-                                    (theme.scene() == EngineeringRecipeTheme.MILLENNIUM_GENERATION ? "generation" : "synthesis"))), BASIS};
+            if (compact) return new Component[]{name.copy().append(" · ").append(theme.subtitle())};
+            if (theme.asteria()) return new Component[]{name, theme.subtitle()};
+            return new Component[]{name.copy().append("  /  ").append(Component.translatable(
+                    "gt_shanhai.millennium.ui.shell.context_" +
+                            (theme.scene() == EngineeringRecipeTheme.MILLENNIUM_GENERATION ? "generation" : "synthesis"))), theme.subtitle()};
         }
         return compact ? new Component[]{archive}
                 : new Component[]{brand.affiliation(), Component.literal(brand.getEn()), BrandRegistry.GROUP.label(),
@@ -206,7 +218,7 @@ public final class EngineeringRecipeScene {
     public static Component identityTooltip(EngineeringRecipeTheme theme) {
         theme = theme.model(whiteModel);
         var brand = theme.brand();
-        if (brand == null) return theme.classification().copy().append("\n").append(theme.archive()).append("\n").append(BASIS);
+        if (brand == null) return theme.classification().copy().append("\n").append(theme.archive()).append("\n").append(theme.subtitle());
         return brand.affiliation().copy().append(" / ").append(brand.getEn()).append("\n")
                 .append(BrandRegistry.GROUP.label()).append("\n")
                 .append(theme.archive()).append(" / ").append(theme.classification());
