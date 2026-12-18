@@ -1199,7 +1199,7 @@ internal class StellarWorkbench(
     private fun openSpectrum() {
         spectrumOrigin = page
         select(Page.EXTRACTION)
-        terminal.plasmaSelection().show(sync.group("evolution"))
+        terminal.plasmaSelection().open = true
         fadeWorkspace()
     }
 
@@ -1213,9 +1213,9 @@ internal class StellarWorkbench(
     private fun plasmaPanel(g: GuiGraphics, area: WorkbenchArea, selection: StellarPlasmaSpectrum.Selection) {
         val state = sync.group("evolution")
         val target = selection.target()
-        val response = sync.response(Command.EVOLUTION_RECIPE)
         val recipeReceipt = receipt(Command.EVOLUTION_RECIPE)
-        val enabled = state.getBoolean("canManage") && sync.ready() && response?.pending() != true
+        val active = state.getString("harvestId")
+        val enabled = active.isNotEmpty() && state.getBoolean("canManage") && sync.ready() && recipeReceipt?.state != State.PROCESSING
         val left = area.x + 5
         val width = minOf(330, area.width - 10)
         if (width < 90) return
@@ -1223,12 +1223,12 @@ internal class StellarWorkbench(
         val right = left + width
         val back = Component.translatable("gui.back")
         val queued = state.getString("plasmaQueued")
-        val selected = queued.ifEmpty { state.getString("harvestId") }
+        val selected = queued.ifEmpty { active }
         val detail = selection.detail(sync.group("plasmaCatalog"))
         val panel = WorkbenchArea(area.x, y, width + 10, 115)
         glass(g, panel, Material.DENSE)
         recipeReceipt?.let { drawReceiptSweep(g, panel, it.since, it.state, receiptColor(it.state)) }
-        line(g, t("plasma.title"), left, y + 5, width - 62, CYAN)
+        line(g, t("plasma.preview"), left, y + 5, width - 62, CYAN)
         button(g, "plasma.back", WorkbenchArea(right - 52, y + 1, 52, 16), back, "", action = ::closeSpectrum)
         fun nav(id: String, top: Int, label: Component, step: (Int) -> Unit) {
             fun move(direction: Int) {
@@ -1236,29 +1236,52 @@ internal class StellarWorkbench(
                 step(direction)
                 if (selection.target() != before) fadeWorkspace()
             }
-            button(g, "plasma.$id.prev", WorkbenchArea(left, top, 17, 15), Component.literal("<"), "") { move(-1) }
+            button(g, "plasma.$id.prev", WorkbenchArea(left, top, 17, 15), Component.literal("<"), "", detail = label) { move(-1) }
             line(g, label, left + 22, top + 3, width - 44, CYAN)
             if (WorkbenchArea(left + 20, top, width - 40, 15).contains(mouseX.toDouble(), mouseY.toDouble())) tooltip = listOf(label)
-            button(g, "plasma.$id.next", WorkbenchArea(right - 17, top, 17, 15), Component.literal(">"), "") { move(1) }
+            button(g, "plasma.$id.next", WorkbenchArea(right - 17, top, 17, 15), Component.literal(">"), "", detail = label) { move(1) }
         }
-        nav("group", y + 21, selection.group().label(), selection::changeGroup)
+        nav("group", y + 18, selection.group().label(), selection::changeGroup)
         val index = selection.position().toString() + "/" + selection.size()
-        nav("target", y + 39, target.label().copy().append("  " + index), selection::changeTarget)
-        line(g, if (queued.isEmpty()) t("plasma.active", StellarPlasmaSpectrum.name(state.getString("harvestId")))
-            else t("plasma.queued", StellarPlasmaSpectrum.name(queued)), left, y + 58, width, INK)
-        line(g, if (response != null && !response.successful()) t(response.message()) else detail, left, y + 72, width, MUTED)
+        nav("target", y + 35, Component.literal("$index  ").append(target.label()), selection::changeTarget)
+        line(g, detail, left, y + 52, width, CYAN)
+        val current = when {
+            !sync.ready() -> t("sync")
+            active.isEmpty() -> t("recipe.none")
+            else -> t("plasma.active", StellarPlasmaSpectrum.name(active))
+        }
+        line(g, current, left, y + 65, width, INK)
+        val status = when {
+            recipeReceipt != null && recipeReceipt.state != State.COMPLETED -> recipeReceipt.message to receiptColor(recipeReceipt.state)
+            queued.isNotEmpty() -> t("plasma.queued", StellarPlasmaSpectrum.name(queued)) to GOLD
+            else -> t("plasma.outputs") to MUTED
+        }
+        line(g, status.first, left, y + 78, width, status.second)
         val half = (width - 4) / 2
-        button(g, "plasma.apply", WorkbenchArea(left, y + 88, half, 17), t("plasma.apply"), "",
-            detail = if (selection.available(state)) t("plasma.switch_help") else detail,
-            action = if (enabled && selection.available(state) && selected != target.recipe().toString()) ({
-                sync.submit(Command.EVOLUTION_RECIPE, true, target.recipe().toString(), 1, 0)
-                Unit
-            }) else null)
-        button(g, "plasma.restore", WorkbenchArea(left + half + 4, y + 88, half, 17), t("plasma.restore"), "",
-            detail = t("plasma.switch_help"), action = if (enabled && selected != StellarHarvestRecipe.ID.toString()) ({
-                sync.submit(Command.EVOLUTION_RECIPE, true, StellarHarvestRecipe.ID.toString(), 1, 0)
-                Unit
-            }) else null)
+        fun recipeButton(key: String, x: Int, id: String, available: Boolean) {
+            val cancel = queued.isNotEmpty() && active == id
+            val label = t(if (cancel) "plasma.cancel" else "plasma.$key")
+            val help = when {
+                !available -> t("plasma.unavailable")
+                cancel -> current
+                else -> t("plasma.switch_help")
+            }
+            fun submit() {
+                val latest = sync.group("evolution")
+                if (latest.getString("harvestId") == active && latest.getString("plasmaQueued") == queued &&
+                    latest.getBoolean("canManage") && (id == StellarHarvestRecipe.ID.toString() || selection.available(latest))) {
+                    sync.submit(Command.EVOLUTION_RECIPE, true, id, 1, 0)
+                }
+            }
+            button(g, "plasma.$key", WorkbenchArea(x, y + 92, half, 17), label, "",
+                intent = active to queued, detail = help, action = if (enabled && available && selected != id) ({
+                    if (!cancel && !state.getBoolean("working") && state.getInt("progress") > 0) {
+                        confirm(label, listOf(current, help), label, ::submit)
+                    } else submit()
+                }) else null)
+        }
+        recipeButton("apply", left, StellarPlasmaSpectrum.ID.toString(), selection.available(state))
+        recipeButton("restore", left + half + 4, StellarHarvestRecipe.ID.toString(), true)
     }
 
     private fun extractionResources(g: GuiGraphics, area: WorkbenchArea, partial: Float, tick: Double, materials: ExtractionLayout) {
@@ -3225,9 +3248,7 @@ internal class StellarWorkbench(
     companion object {
         private const val RESERVE = "engineering.strip.kpi_reserve"
         private const val SEARCH = "search"
-        private val SPECTRUM_RECIPES = StellarPlasmaSpectrum.ENTRIES.mapTo(mutableSetOf(StellarHarvestRecipe.ID.toString())) {
-            it.recipe().toString()
-        }
+        private val SPECTRUM_RECIPES = setOf(StellarHarvestRecipe.ID.toString(), StellarPlasmaSpectrum.ID.toString())
         private val SETTING_GROUPS = listOf("terminal", "preview", "world", "effects", "background", "motion", "audio", "performance")
         fun t(key: String, vararg arguments: Any): Component = Component.translatable(StarLifterTerminal.TEXT + key, *arguments)
         fun work(key: String, vararg arguments: Any): Component = t("workbench.$key", *arguments)

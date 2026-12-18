@@ -7,6 +7,7 @@ import com.dishanhai.gt_shanhai.client.gui.starlifter.StellarHudPanel;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTarget;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterHudTelemetry.State;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarBatchReceipt;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarPlasmaSpectrum;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig.StellarHudMode;
 import com.dishanhai.gt_shanhai.integration.jei.AdaptiveRecipePreview;
@@ -93,6 +94,9 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
     private Screen recipeScreen;
     private StarLifterHudCache.Target pageTarget;
     private GTRecipe pageRecipe;
+    private GTRecipe spectrumSource;
+    private StellarPlasmaSpectrum.Group spectrumStage;
+    private GTRecipe spectrumPreview;
     private CompoundTag receiptTag;
     private StellarBatchReceipt lastReceipt;
     private StellarRecipeGrid.Settled settledOutputs;
@@ -152,6 +156,15 @@ public final class StellarJadeProvider implements IBlockComponentProvider {
         GTRecipe recipe = target.role() == StarLifterHudTarget.CORE && sample.recipe() != null
                 && target.level().getRecipeManager().byKey(sample.recipe()).orElse(null) instanceof GTRecipe active ? active : null;
         var evolution = block.getServerData().getCompound(StellarEvolutionJadeProvider.DATA);
+        if (recipe != null && StellarPlasmaSpectrum.ID.equals(recipe.id)) {
+            var stage = StellarPlasmaSpectrum.unlocked(evolution.getInt("operating"));
+            if (stage != spectrumStage || recipe != spectrumSource) {
+                spectrumPreview = stage == null ? null : StellarPlasmaSpectrum.project(recipe, stage);
+                spectrumSource = recipe;
+                spectrumStage = stage;
+            }
+            recipe = spectrumPreview;
+        }
         var payload = evolution.getCompound(StellarEvolutionJadeProvider.HARVEST);
         if (!payload.equals(receiptTag)) {
             receiptTag = payload;

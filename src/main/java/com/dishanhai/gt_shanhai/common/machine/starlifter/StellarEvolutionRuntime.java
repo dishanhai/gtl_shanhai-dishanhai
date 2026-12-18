@@ -151,6 +151,7 @@ final class StellarEvolutionRuntime {
     private record HarvestSource(GTRecipe source, StellarHarvestRecipe plan) {}
     private final Map<net.minecraft.resources.ResourceLocation, HarvestSource> harvests = new java.util.HashMap<>();
     private Configuration cached;
+    private StellarHarvestRecipe cachedSource;
     private record TargetCache(StellarEvolutionSavedData.Site site, Configuration configuration, long starRevision,
                                List<UUID> selection, List<StellarBatchLedger.Target> targets) {}
     private TargetCache targetCache;
@@ -191,7 +192,7 @@ final class StellarEvolutionRuntime {
         var data = StellarEvolutionSavedData.get(level.getServer());
         var configuration = configure(rules, structure(level, site), data.progress(site.owner), plan);
         if (!meetsHarvestStage(site, configuration)) return null;
-        return new ActiveHarvest(plan.source(), Math.min(site.progress, configuration.duration), configuration.duration,
+        return new ActiveHarvest(configuration.plan.source(), Math.min(site.progress, configuration.duration), configuration.duration,
                 StellarBatchLedger.capacity(configuration.recipe.energy().divide(BigInteger.valueOf(configuration.duration)), ONE),
                 site.lastParallel,
                 site.harvestRecipe, visualMode(level.getGameTime()));
@@ -964,6 +965,7 @@ final class StellarEvolutionRuntime {
             site.experiments.interrupt();
             return queuedTechnology;
         }
+        plan = configuration.plan;
         var recipe = configuration.recipe;
         var request = configuration.request(site, research);
         long requested = request.getBudgeted();
@@ -1263,9 +1265,10 @@ final class StellarEvolutionRuntime {
 
     private Configuration configure(StellarEvolutionRules rules, StellarStructureTiers structure,
                                     StellarEvolutionProgress research, StellarHarvestRecipe plan) {
-        if (cached != null && cached.rules == rules && cached.structure == structure && cached.plan == plan
+        if (cached != null && cached.rules == rules && cached.structure == structure && cachedSource == plan
                 && cached.researchRevision == research.revision()) return cached;
         cached = evaluate(rules, structure, research, plan, research.operatingStage(rules, structure));
+        cachedSource = plan;
         return cached;
     }
 
@@ -1277,13 +1280,16 @@ final class StellarEvolutionRuntime {
     static Configuration evaluate(StellarEvolutionRules rules, StellarStructureTiers structure,
                                   StellarEvolutionProgress research, StellarHarvestRecipe plan, int stage,
                                   String tracedEffect, StellarEvaluationTrace trace) {
-        var base = plan.settlement();
-        if (stage >= 0 && StellarPlasmaSpectrum.isPlasma(plan.source().getId())) {
+        if (StellarPlasmaSpectrum.isPlasma(plan.source().getId())) {
+            var group = StellarPlasmaSpectrum.unlocked(stage);
+            if (group != null) plan = StellarPlasmaSpectrum.atStage(plan, group);
+            var base = plan.settlement();
             var recipe = new StellarBatchLedger.Recipe<>(base.inputs(), base.outputs(), base.energy(),
                     base.reserve(), ZERO, rules.reserveCost());
-            return new Configuration(rules, structure, research.revision(), plan, stage, 1,
+            return new Configuration(rules, structure, research.revision(), plan, stage, group == null ? 0 : 1,
                     plan.source().duration, recipe, recipe.outputUnits());
         }
+        var base = plan.settlement();
         if (stage < 0) {
             var recipe = new StellarBatchLedger.Recipe<>(base.inputs(), base.outputs(), base.energy(),
                     base.reserve(), base.researchRate(), rules.reserveCost());
@@ -1427,7 +1433,9 @@ final class StellarEvolutionRuntime {
         StellarHarvestRecipe plan = null;
         try {
             plan = StellarHarvestRecipe.compile(gtRecipe);
+            if (StellarPlasmaSpectrum.ID.equals(id)) StellarPlasmaSpectrum.validate(plan);
         } catch (IllegalArgumentException invalid) {
+            plan = null;
             GTDishanhaiMod.LOGGER.warn("Failed to compile stellar harvest recipe {}", gtRecipe.id, invalid);
         }
         harvests.put(id, new HarvestSource(gtRecipe, plan));
@@ -1514,7 +1522,7 @@ final class StellarEvolutionRuntime {
         summary.putString("harvestId", site.harvestRecipe.toString());
         if (site.pendingHarvestRecipe != null) summary.putString("plasmaQueued", site.pendingHarvestRecipe.toString());
         summary.putLong("plasmaAvailable", StellarPlasmaSpectrum.writeCatalog(plasmaCatalog, stage, !star.artificial(),
-                StellarEvolutionConfig.harvestRecipes(), entry -> harvest(level, entry.recipe()), StellarPlasmaSpectrum.Yield::from));
+                StellarEvolutionConfig.harvestRecipes(), () -> harvest(level, StellarPlasmaSpectrum.ID)));
         summary.putInt("operatingTier", stage < 0 ? 0 : rules.stages().get(stage).tier());
         summary.putLong("parallelCap", stage < 0 ? 0 : rules.stages().get(stage).parallel());
         summary.putLong("theoretical", theoretical(rules, research, snapshot, stage));
@@ -1536,7 +1544,8 @@ final class StellarEvolutionRuntime {
                     localEnergyHatch(part) != null || wirelessEnergyInput(part) != null));
             var plan = harvest(level, site.harvestRecipe);
             if (plan != null) {
-                summary.putString("harvestName", plan.source().data.getString("channel"));
+                summary.putString("harvestName", StellarPlasmaSpectrum.ID.equals(site.harvestRecipe)
+                        ? "gtceu.stellar_plasma_spectroscopy" : plan.source().data.getString("channel"));
                 var configuration = configure(rules, snapshot, research, plan);
                 if (meetsHarvestStage(site, configuration)) {
                     summary.putInt("harvestDuration", configuration.duration());

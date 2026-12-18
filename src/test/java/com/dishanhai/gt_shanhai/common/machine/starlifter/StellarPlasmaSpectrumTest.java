@@ -7,7 +7,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.material.Fluids;
 import org.junit.jupiter.api.Test;
 
@@ -30,70 +29,87 @@ class StellarPlasmaSpectrumTest {
     }
 
     @Test
-    void allAndOnlyHorizonPlasmasHaveSingleDeterministicNonCircularRecipes() throws IOException {
+    void jeiTitleAndChannelResolveInAllThreeLanguages() throws IOException {
+        var lang = Path.of("src/main/resources/assets/gt_shanhai/lang");
+        var channel = recipe(StellarPlasmaSpectrum.ID.getPath()).getAsJsonObject("data").get("channel").getAsString();
+        for (String locale : List.of("zh_cn", "zh_tw", "en_us")) {
+            var labels = JsonParser.parseString(Files.readString(lang.resolve(locale + ".json"))).getAsJsonObject();
+            var title = labels.get("gtceu.stellar_plasma_spectroscopy");
+            assertEquals(labels.get("gtceu.recipe_type.stellar_plasma_spectroscopy"), title, locale);
+            assertFalse(title.getAsString().isBlank());
+            assertFalse(labels.get(channel).getAsString().isBlank());
+        }
+    }
+
+    @Test
+    void stagesAccumulateEveryHorizonPlasmaWithoutChangingItsYield() throws IOException {
         var source = recipe("distort/distort_black_hole_event_horizon_stripping_2");
         var expected = new HashSet<String>();
         for (var raw : source.getAsJsonObject("outputs").getAsJsonArray("fluid")) {
             var fluid = fluidId(raw.getAsJsonObject().getAsJsonObject("content"));
             if (fluid.endsWith("_plasma")) expected.add(fluid);
         }
-        assertEquals(35, expected.size());
         var actual = new HashSet<String>();
         for (var entry : StellarPlasmaSpectrum.ENTRIES) {
-            var data = recipe(entry.recipe().getPath());
-            assertEquals("gtceu:stellar_plasma_spectroscopy", data.get("type").getAsString());
-            assertEquals(switch (entry.stage()) { case 4 -> 160; case 8 -> 240; case 13 -> 320; case 14 -> 480; default -> throw new AssertionError(); },
-                    data.get("duration").getAsInt());
-            var outputs = data.getAsJsonObject("outputs").getAsJsonArray("fluid");
-            assertEquals(1, outputs.size());
-            var output = outputs.get(0).getAsJsonObject().getAsJsonObject("content");
-            var id = fluidId(output);
-            assertEquals(entry.fluid().toString(), id);
-            assertEquals(switch (entry.stage()) { case 4 -> 819200; case 8 -> 409600; case 13 -> 204800; case 14 -> 102400; default -> throw new AssertionError(); },
-                    output.get("amount").getAsInt());
-            assertTrue(actual.add(id));
-            for (var input : data.getAsJsonObject("inputs").getAsJsonArray("fluid")) {
-                assertNotEquals(id, fluidId(input.getAsJsonObject().getAsJsonObject("content")));
-            }
+            assertEquals(StellarPlasmaSpectrum.ID, StellarPlasmaSpectrum.canonical(entry.legacyId()));
+            assertTrue(actual.add(entry.fluid().toString()));
         }
         assertEquals(expected, actual);
+        for (int stage = 0; stage <= 14; stage++) {
+            var group = StellarPlasmaSpectrum.unlocked(stage);
+            if (stage < 4) {
+                assertNull(group);
+                continue;
+            }
+            int index = stage < 8 ? 0 : stage < 13 ? 1 : stage == 13 ? 2 : 3;
+            assertEquals(List.of(160, 240, 320, 480).get(index), group.duration(480));
+            assertEquals(503_316_480L << index, group.power(4_026_531_840L));
+            assertEquals(List.of(160_000L, 160_000L, 320_000L, 640_000L).get(index), group.requiredRaw(640_000));
+            assertEquals(List.of(7L, 20L, 27L, 35L).get(index), StellarPlasmaSpectrum.ENTRIES.stream()
+                    .filter(e -> StellarPlasmaSpectrum.firstStage(e.fluid()).stage <= group.stage).count());
+        }
     }
 
     @Test
-    void sharedSelectionReopensAtServerQueuedTargetAndUsesServerAvailability() {
-        var list = StellarPlasmaSpectrum.ENTRIES;
-        var last = list.get(list.size() - 1);
+    void browsingLockedProductsDoesNotChangeTheSingleAvailableRecipe() {
         var data = new CompoundTag();
-        data.putString("harvestId", StellarHarvestRecipe.ID.toString());
-        data.putString("plasmaQueued", last.recipe().toString());
-        data.putLong("plasmaAvailable", 1L << (list.size() - 1));
+        data.putLong("plasmaAvailable", 1);
+        data.putInt("plasmaGate", 4);
+        data.putBoolean("plasmaNatural", true);
+        data.putInt("operating", 4);
+        data.putInt("ticks", 160);
+        var amounts = new CompoundTag();
+        amounts.putString("gtceu:argon_plasma", "819200");
+        data.put("plasmaYields", amounts);
         var selection = new StellarPlasmaSpectrum.Selection();
-        selection.show(data);
-        assertSame(last, selection.target());
+        assertArrayEquals(new Object[]{"8", "819200"}, ((TranslatableContents) selection.detail(data).getContents()).getArgs());
+        selection.changeGroup(-1);
+        assertEquals(StellarPlasmaSpectrum.Group.CORE, selection.group());
         assertTrue(selection.available(data));
-        selection.changeTarget(1);
-        assertEquals(1, selection.position());
-        assertFalse(selection.available(data));
+        assertTrue(((TranslatableContents) selection.detail(data).getContents()).getKey().endsWith(".plasma.locked"));
         selection.changeGroup(1);
-        assertEquals(StellarPlasmaSpectrum.Group.BASIC, selection.group());
+        selection.changeTarget(-1);
+        assertEquals(selection.size(), selection.position());
+        assertTrue(((TranslatableContents) selection.detail(data).getContents()).getKey().endsWith(".no_recipe"));
     }
 
     @Test
-    void stagesPreserveTheOriginalRecipeAndCannotLowerTheSpectrumGate() {
+    void stagesPreserveDefaultAndDoNotRegisterRetiredRecipeIds() {
         var data = new JsonObject();
         var edits = new JsonObject();
-        var last = StellarPlasmaSpectrum.ENTRIES.get(34);
-        edits.addProperty(last.recipe().toString(), 0);
+        var id = StellarPlasmaSpectrum.ID;
+        edits.addProperty(id.toString(), 0);
+        edits.addProperty(StellarPlasmaSpectrum.ENTRIES.getFirst().legacyId().toString(), 12);
         data.add("harvest_recipes", edits);
-        var stages = StellarEvolutionConfig.parseHarvests(data, 15);
-        assertEquals(0, stages.get(StellarHarvestRecipe.ID));
-        assertEquals(36, stages.size());
-        assertEquals(14, stages.get(last.recipe()));
+        assertEquals(Map.of(StellarHarvestRecipe.ID, 0, id, 4), StellarEvolutionConfig.parseHarvests(data, 15));
+        edits.addProperty(id.toString(), 8);
+        assertEquals(8, StellarEvolutionConfig.parseHarvests(data, 15).get(id));
+        assertEquals(Map.of(StellarHarvestRecipe.ID, 0), StellarEvolutionConfig.parseHarvests(new JsonObject(), 4));
     }
 
     @Test
     void runningBatchQueuesAndCancelsWhilePausedBatchSwitchesWithoutDiscardingStock() {
-        var target = StellarPlasmaSpectrum.ENTRIES.getFirst().recipe();
+        var target = StellarPlasmaSpectrum.ID;
         var site = new StellarEvolutionSavedData.Site(UUID.randomUUID(), UUID.randomUUID(), new StellarBatchLedger<>());
         site.progress = 60;
         site.stock.depositEnergy(120);
@@ -116,7 +132,7 @@ class StellarPlasmaSpectrumTest {
     @Test
     void fullBatchUsesTheActiveRecipeEvenWhenAnotherIsQueued() {
         var site = new StellarEvolutionSavedData.Site(UUID.randomUUID(), UUID.randomUUID(), new StellarBatchLedger<>());
-        var plasma = StellarPlasmaSpectrum.ENTRIES.getFirst().recipe();
+        var plasma = StellarPlasmaSpectrum.ID;
         site.userLimit = 64;
         site.requireFullBatch = true;
         site.pendingHarvestRecipe = plasma;
@@ -139,54 +155,25 @@ class StellarPlasmaSpectrumTest {
     }
 
     @Test
-    void catalogMeasuresOnlyTheSelectedFluidOfTheActiveSettlement() {
-        var id = StellarPlasmaSpectrum.ENTRIES.getFirst().recipe();
-        var source = new GTRecipe(null, id, Map.of(), Map.of(), Map.of(), Map.of(),
-                Map.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of(), new CompoundTag(), 210, false);
-        var water = AEFluidKey.of(Fluids.WATER);
-        var lava = AEFluidKey.of(Fluids.LAVA);
-        var amount = BigInteger.TEN.pow(24);
-        var recipe = new StellarHarvestRecipe(source, new StellarBatchLedger.Recipe<AEKey>(
-                Map.of(water, BigInteger.ONE), Map.of(water, amount, lava, BigInteger.valueOf(99)),
-                BigInteger.ONE, BigInteger.ONE, BigInteger.ZERO), List.of());
-        var target = new StellarPlasmaSpectrum.Entry(id, new ResourceLocation("minecraft", "water"), 4);
-        assertEquals(new StellarPlasmaSpectrum.Yield(210, amount), StellarPlasmaSpectrum.Yield.from(target, recipe));
-        assertEquals(BigInteger.ZERO, StellarPlasmaSpectrum.Yield.from(StellarPlasmaSpectrum.ENTRIES.getFirst(), recipe).millibuckets());
-    }
-
-    @Test
-    void bothTerminalsReadReloadedRecipeValuesAndDistinguishMissingFromLocked() {
-        var selection = new StellarPlasmaSpectrum.Selection();
-        var id = selection.target().recipe();
+    void terminalCatalogReadsOneReloadedRecipeAndNeverLooksUpLockedStages() {
+        var id = StellarPlasmaSpectrum.ID;
         var data = new CompoundTag();
-        data.putInt("operating", 8);
-        var gates = Map.of(id, 8);
-        var edited = new StellarPlasmaSpectrum.Yield(210, BigInteger.valueOf(409600));
-        data.putLong("plasmaAvailable", StellarPlasmaSpectrum.writeCatalog(data, 8, true, gates, e -> edited, (e, v) -> v));
-        assertTrue(selection.available(data));
-        var desc = (TranslatableContents) selection.detail(data).getContents();
-        assertTrue(desc.getKey().endsWith(".plasma.stats"));
-        assertArrayEquals(new Object[] {"10.5", "409600"}, desc.getArgs());
-        assertEquals(1L, StellarPlasmaSpectrum.writeCatalog(null, 8, true, gates, e -> edited,
-                (e, v) -> { throw new AssertionError("Jade must not build a terminal catalog"); }));
-        var changed = new StellarPlasmaSpectrum.Yield(160, BigInteger.TEN.pow(24));
-        data.putLong("plasmaAvailable", StellarPlasmaSpectrum.writeCatalog(data, 8, true, gates, e -> changed, (e, v) -> v));
-        desc = (TranslatableContents) selection.detail(data).getContents();
-        assertArrayEquals(new Object[] {"8", "1000000000000000000000000"}, desc.getArgs());
-
-        data.putLong("plasmaAvailable", StellarPlasmaSpectrum.writeCatalog(data, 8, true, gates, e -> (StellarPlasmaSpectrum.Yield) null, (e, v) -> v));
-        assertFalse(selection.available(data));
-        assertTrue(((TranslatableContents) selection.detail(data).getContents())
-                .getKey().endsWith(".no_recipe"));
-        for (boolean natural : new boolean[] {true, false}) {
-            int stage = natural ? 4 : 8;
-            data.putInt("operating", stage);
-            data.putLong("plasmaAvailable", StellarPlasmaSpectrum.writeCatalog(data, stage, natural, gates, e -> { throw new AssertionError("locked lookup"); }, (e, v) -> { throw new AssertionError(); }));
-            assertFalse(selection.available(data));
-            desc = (TranslatableContents) selection.detail(data).getContents();
-            assertTrue(desc.getKey().endsWith(".plasma.locked"));
-            assertArrayEquals(new Object[] {"T8"}, desc.getArgs());
+        var gates = Map.of(id, 4);
+        for (int stage : new int[]{3, 8}) {
+            assertEquals(0L, StellarPlasmaSpectrum.writeCatalog(data, stage, stage == 3, gates,
+                    () -> { throw new AssertionError("locked lookup"); }));
         }
+        assertEquals(0L, StellarPlasmaSpectrum.writeCatalog(data, 8, true, gates, () -> null));
+        var source = new GTRecipe(null, id, Map.of(), Map.of(), Map.of(), Map.of(),
+                Map.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of(), new CompoundTag(), 420, false);
+        var plan = new StellarHarvestRecipe(source, new StellarBatchLedger.Recipe<AEKey>(
+                Map.of(), Map.of(AEFluidKey.of(Fluids.WATER), BigInteger.TEN.pow(24)),
+                BigInteger.ONE, BigInteger.ONE, BigInteger.ZERO), List.of());
+        assertEquals(1L, StellarPlasmaSpectrum.writeCatalog(null, 8, true, gates, () -> plan));
+        assertEquals(1L, StellarPlasmaSpectrum.writeCatalog(data, 8, true, gates, () -> plan));
+        assertEquals(210, data.getInt("ticks"));
+        assertTrue(data.getCompound("plasmaYields").isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> StellarPlasmaSpectrum.validate(plan));
     }
 
     private static String fluidId(JsonObject content) {

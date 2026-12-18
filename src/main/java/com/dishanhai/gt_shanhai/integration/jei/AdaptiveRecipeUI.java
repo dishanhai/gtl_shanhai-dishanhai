@@ -6,6 +6,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarBatchReceipt;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarPlasmaSpectrum;
 import com.google.common.collect.HashBasedTable;
 import com.google.common.collect.ImmutableTable;
 import com.google.common.collect.Table;
@@ -33,6 +34,7 @@ import com.lowdragmc.lowdraglib.gui.widget.WidgetGroup;
 import com.lowdragmc.lowdraglib.side.fluid.FluidStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.util.Mth;
@@ -66,6 +68,57 @@ public final class AdaptiveRecipeUI {
         if (inputs != null) populatePane(recipe, contents, card, inputs, IO.IN);
         if (outputs != null) populatePane(recipe, contents, card, outputs, IO.OUT);
         if (centered && inputs != null && outputs != null) centerPanes(card, inputs, outputs);
+        if (StellarPlasmaSpectrum.ID.equals(recipe.id) && inputs != null && outputs != null
+                && recipe.getOutputContents(FluidRecipeCapability.CAP).size() == 35) {
+            spectrumStages(recipe, card);
+        }
+    }
+
+    /** Keep all products searchable in one JEI recipe. GT's own amounts and power describe the full batch. */
+    private static void spectrumStages(GTRecipe recipe, WidgetGroup card) {
+        var in = (WidgetGroup) child(card, INPUTS);
+        var out = (WidgetGroup) child(card, OUTPUTS);
+        if (in == null || out == null) return;
+        var groups = StellarPlasmaSpectrum.Group.values();
+        int[] totals = new int[groups.length];
+        var products = recipe.getOutputContents(FluidRecipeCapability.CAP);
+        var slots = out.getWidgetsByType(TankWidget.class);
+        for (int i = 0; i < Math.min(products.size(), slots.size()); i++) {
+            var variants = FluidRecipeCapability.CAP.of(products.get(i).content).getStacks();
+            if (variants.length != 1) continue;
+            var group = StellarPlasmaSpectrum.firstStage(BuiltInRegistries.FLUID.getKey(variants[0].getFluid()));
+            for (int n = group.ordinal(); n < totals.length; n++) totals[n]++;
+            slots.get(i).setHoverTooltips(Component.translatable(TEXT + "spectrum.unlock", group.stageName()));
+        }
+        var fluids = recipe.getInputContents(FluidRecipeCapability.CAP);
+        var tanks = in.getWidgetsByType(TankWidget.class);
+        for (int i = 0; i < Math.min(fluids.size(), tanks.size()); i++) {
+            var raw = FluidRecipeCapability.CAP.of(fluids.get(i).content);
+            var variants = raw.getStacks();
+            if (variants.length != 1 || !StellarPlasmaSpectrum.RAW.equals(BuiltInRegistries.FLUID.getKey(variants[0].getFluid()))) continue;
+            var details = new ArrayList<Component>();
+            int y = in.getSizeHeight() + 3;
+            for (var group : groups) {
+                var amount = group.requiredRaw(raw.getAmount());
+                var seconds = java.math.BigDecimal.valueOf(group.duration(recipe.duration))
+                        .divide(java.math.BigDecimal.valueOf(20)).stripTrailingZeros().toPlainString();
+                var detail = Component.translatable(TEXT + "spectrum.batch", group.stageName(), totals[group.ordinal()],
+                        amount, seconds, group.power(RecipeHelper.getInputEUt(recipe)));
+                details.add(detail);
+                var values = List.of(group.stageName(), compactAmount(BigInteger.valueOf(amount), true),
+                        seconds + "s", "×" + totals[group.ordinal()]);
+                int[] columns = {0, 20, 48, 68};
+                for (int column = 0; column < columns.length; column++) {
+                    int x = columns[column];
+                    in.addWidget(new LabelWidget(x, y, Component.literal(values.get(column)))
+                            .setTextColor(x == 0 ? 0xfff2d79c : 0xffdce6ef).setDropShadow(true).setHoverTooltips(detail));
+                }
+                y += 10;
+            }
+            in.setSize(in.getSizeWidth(), y);
+            tanks.get(i).setHoverTooltips(details.toArray(Component[]::new));
+            break;
+        }
     }
 
     /** The mixed intake spans two rows. Centre each pane on the same transfer axis. */

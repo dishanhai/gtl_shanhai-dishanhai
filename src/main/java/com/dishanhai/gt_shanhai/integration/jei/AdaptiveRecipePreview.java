@@ -8,6 +8,7 @@ import com.dishanhai.gt_shanhai.common.branding.BrandRegistry;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
 import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaArchive;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity;
 import com.dishanhai.gt_shanhai.client.gui.recipe.EngineeringRecipeCard;
@@ -150,7 +151,7 @@ public final class AdaptiveRecipePreview extends Screen {
         retry.visible = false;
         if (runtime == null) return;
         try {
-            if (displayType == com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes.ASTERIA_COLLECTION) {
+            if (displayType == DShanhaiRecipeTypes.ASTERIA_COLLECTION) {
                 // Rebind by ID to the current runtime after a reload, including a local override or removal.
                 var visible = runtime.getRecipeManager().createRecipeLookup(GTRecipeTypeCategory.TYPES.apply(displayType))
                         .get().filter(entry -> recipe.id.equals(entry.recipe.id)).findFirst();
@@ -175,13 +176,16 @@ public final class AdaptiveRecipePreview extends Screen {
         var root = (WidgetGroup) wrapper.getWidget();
         boolean adaptive = AdaptiveRecipeUI.hasAdaptiveCard(root);
         showingReceipt = adaptive && receipt != null;
-        if (receipt == null && (adaptive && root.getBackgroundTexture() instanceof MillenniumRecipeCard
+        boolean spectrum = displayType == DShanhaiRecipeTypes.STELLAR_PLASMA_SPECTROSCOPY;
+        if (receipt == null && (spectrum || adaptive && root.getBackgroundTexture() instanceof MillenniumRecipeCard
                 || engineering != null && engineering.asteria() && root.getSizeHeight() <= height - HEADER_HEIGHT - 5)) {
             // The whole two-row recipe fits. Move JEI's layout itself so every input stays registered
             // at its native size while the cutaway has the remaining viewport.
             layout = runtime.getRecipeManager().createRecipeLayoutDrawableOrShowError(
                     new GTRecipeTypeCategory(helpers, displayType), wrapper, helpers.getFocusFactory().getEmptyFocusGroup());
-            var bounds = EngineeringRecipeScene.millenniumPreview(width, height, root.getSizeWidth(), root.getSizeHeight());
+            var bounds = spectrum
+                    ? EngineeringRecipeScene.spectrumPreview(width, height, headerHeight(), root.getSizeWidth(), root.getSizeHeight())
+                    : EngineeringRecipeScene.millenniumPreview(width, height, root.getSizeWidth(), root.getSizeHeight());
             layout.setPosition(bounds.getX(), bounds.getY());
             panes = new Rect2i[]{bounds};
             return;

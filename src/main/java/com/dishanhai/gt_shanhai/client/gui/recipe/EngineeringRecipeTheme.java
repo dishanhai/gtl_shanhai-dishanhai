@@ -29,6 +29,9 @@ public record EngineeringRecipeTheme(int scene, String archive, @Nullable Brand 
 
     private static final EngineeringRecipeTheme HARVEST = theme(0, "UUHI-STC-001", BrandRegistry.STELLAR, "harvest", false);
     private static final EngineeringRecipeTheme DECONSTRUCTION = theme(1, "UUHI-STC-014", BrandRegistry.STELLAR, "deconstruction", false);
+    private static final EngineeringRecipeTheme SPECTROSCOPY = new EngineeringRecipeTheme(
+            DECONSTRUCTION.scene(), DECONSTRUCTION.archive(), DECONSTRUCTION.brand(),
+            Component.translatable("gtceu.stellar_plasma_spectroscopy"), false);
     private static final EngineeringRecipeTheme CONTAINMENT = theme(2, "UUHI-SGE-002", BrandRegistry.HORIZON, "kerr", false);
     private static final EngineeringRecipeTheme WHITE = theme(3, "UUHI-WHE-001", BrandRegistry.HORIZON, "white", true);
     public static final EngineeringRecipeTheme PRIMORDIAL = new EngineeringRecipeTheme(4,
@@ -37,6 +40,7 @@ public record EngineeringRecipeTheme(int scene, String archive, @Nullable Brand 
     public static void install() {
         register(HARVEST, DShanhaiRecipeTypes.STAR_LIFTING);
         register(DECONSTRUCTION, DShanhaiRecipeTypes.STELLAR_DECONSTRUCTION);
+        register(SPECTROSCOPY, DShanhaiRecipeTypes.STELLAR_PLASMA_SPECTROSCOPY);
         registerMillennium(MILLENNIUM_GENERATION, DShanhaiRecipeTypes.MILLENNIUM_GENERATION);
         registerMillennium(MILLENNIUM_SYNTHESIS, DShanhaiRecipeTypes.MILLENNIUM_SYNTHESIS);
         var mining = DShanhaiRecipeTypes.ASTERIA_MINING;

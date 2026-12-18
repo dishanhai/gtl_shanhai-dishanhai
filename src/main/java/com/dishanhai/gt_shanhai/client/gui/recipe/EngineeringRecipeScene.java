@@ -69,6 +69,13 @@ public final class EngineeringRecipeScene {
         return new Rect2i(x, y, w, h);
     }
 
+    /** Leave the stellar cutaway on the right and keep the recipe below the department header. */
+    public static Rect2i spectrumPreview(int width, int height, int header, int w, int h) {
+        int x = Math.max(0, (width - w) / 6);
+        int y = header + Math.max(0, (height - header - h) / 2);
+        return new Rect2i(x, y, w, h);
+    }
+
     public static boolean whiteModel() { return whiteModel; }
 
     public static void toggleModel() { whiteModel = !whiteModel; }

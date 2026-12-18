@@ -67,9 +67,8 @@ final class StellarEvolutionConfig extends SimplePreparableReloadListener<Stella
     static java.util.Map<ResourceLocation, Integer> parseHarvests(JsonObject data, int stages) {
         var recipes = new LinkedHashMap<ResourceLocation, Integer>();
         recipes.put(StellarHarvestRecipe.ID, 0);
-        for (var entry : StellarPlasmaSpectrum.ENTRIES) {
-            if (entry.stage() < stages) recipes.put(entry.recipe(), entry.stage());
-        }
+        int firstStage = StellarPlasmaSpectrum.Group.BASIC.stage;
+        if (firstStage < stages) recipes.put(StellarPlasmaSpectrum.ID, firstStage);
         if (data.has("harvest_recipes")) {
             var configured = data.getAsJsonObject("harvest_recipes");
             if (configured.size() > 32) throw new IllegalArgumentException("Too many stellar harvest recipes");
@@ -79,8 +78,9 @@ final class StellarEvolutionConfig extends SimplePreparableReloadListener<Stella
                 if (entry.getKey().length() > 256 || stage < 0 || stage >= stages || id.equals(StellarHarvestRecipe.ID) && stage != 0) {
                     throw new IllegalArgumentException("Invalid harvest recipe stage for " + id);
                 }
-                var spectrum = StellarPlasmaSpectrum.entry(id);
-                recipes.put(id, spectrum == null ? stage : Math.max(stage, spectrum.stage()));
+                // Retired per-fluid overrides must not raise the gate for the entire spectrum.
+                if (!id.equals(StellarPlasmaSpectrum.canonical(id))) continue;
+                recipes.put(id, id.equals(StellarPlasmaSpectrum.ID) ? Math.max(stage, firstStage) : stage);
             }
         }
         return java.util.Collections.unmodifiableMap(recipes);

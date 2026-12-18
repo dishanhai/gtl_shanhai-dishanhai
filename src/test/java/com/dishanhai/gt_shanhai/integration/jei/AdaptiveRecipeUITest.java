@@ -82,6 +82,7 @@ class AdaptiveRecipeUITest {
     void templatesProvideIndependentScrollRegionsAndProgress() throws Exception {
         var resources = Path.of("src/main/resources/assets");
         for (var template : Set.of("gtceu/ui/recipe_type/stellar_deconstruction.rtui",
+                "gtceu/ui/recipe_type/stellar_plasma_spectroscopy.rtui",
                 "gtceu/ui/recipe_type/millennium_generation.rtui",
                 "gtceu/ui/recipe_type/millennium_synthesis.rtui",
                 "gt_shanhai/ui/recipe_type/adaptive.rtui")) {
@@ -103,6 +104,10 @@ class AdaptiveRecipeUITest {
                     if (data.getString("id").startsWith("adaptive_")) {
                         assertTrue(size.getInt("width") >= 40, "two columns and the scrollbar");
                         assertTrue(size.getInt("height") >= 58, "item and fluid sections");
+                    }
+                    if (type.equals("stellar_plasma_spectroscopy") && data.getString("id").equals("adaptive_outputs")) {
+                        int columns = (size.getInt("width") - 4) / 18;
+                        assertTrue(AdaptiveRecipeUI.sectionHeight(35, columns) <= size.getInt("height"));
                     }
                     assertTrue(pos.getInt("x") >= previousRight);
                     assertTrue(pos.getInt("y") >= 0);
