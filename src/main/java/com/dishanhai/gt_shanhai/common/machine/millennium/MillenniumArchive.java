@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 public final class MillenniumArchive {
     static final String ROOT = "MillenniumResearch";
     private static final String TRANSFER = "MillenniumTransfer";
-    private static final int SCHEMA = 2;
+    private static final int SCHEMA = 3;
     private final Runnable dirty;
     private final Supplier<MillenniumTransfers> transfers;
 
@@ -24,7 +24,10 @@ public final class MillenniumArchive {
     private volatile MillenniumTech current = MillenniumTech.empty();
     private volatile MillenniumWork work = MillenniumWork.idle(1, "off");
     private boolean legacyRing;
+    private int creativeGrade = 1;
     private int cursor;
+    private long retryAfter;
+    private long retryOrder;
     private MillenniumTech batch;
     private String job = "";
     private Tag preserved;
@@ -48,13 +51,27 @@ public final class MillenniumArchive {
     UUID owner() { return owner; }
     int cursor() { return cursor; }
 
-    private static int grade(MillenniumTech tech, boolean legacyRing) {
-        return Math.max(legacyRing ? 5 : 1, MillenniumWork.gradeFor(Integer.bitCount(tech.mask())));
+    private static int grade(MillenniumTech tech, boolean legacyRing, int creativeGrade) {
+        return Math.max(creativeGrade, Math.max(legacyRing ? 5 : 1,
+                MillenniumWork.gradeFor(Integer.bitCount(tech.mask()))));
+    }
+
+    boolean certifiedCreative(int target) {
+        if (preserved != null || target <= work.grade() || target > 6
+                || current.revision() >= Long.MAX_VALUE - 1) return false;
+        current = current.revised();
+        creativeGrade = target;
+        if (work.busy()) {
+            work = work.retainedAfterCreative(target);
+            cursor = 0; // The already paid cells are now certified in the actual site.
+        } else idle();
+        dirty.run();
+        return true;
     }
 
     private void idle() {
         cursor = 0;
-        work = MillenniumWork.idle(grade(current, legacyRing), current.profile());
+        work = MillenniumWork.idle(grade(current, legacyRing, creativeGrade), current.profile());
     }
     public MillenniumTech active() { return batch == null ? current : batch; }
     public String job() { return job; }
@@ -121,8 +138,9 @@ public final class MillenniumArchive {
             if (!"write".equals(access) || !player.equals(owner)) return "denied";
             if ("pause".equals(action) || "resume".equals(action)) {
                 boolean pause = "pause".equals(action);
+                boolean material = work.state().equals("material");
                 if (!work.busy() || !work.node().equals(target) || current.revision() >= Long.MAX_VALUE - 1
-                        || pause != (work.running() || work.state().equals("offline"))) return "invalid";
+                        || !material && pause != (work.running() || work.state().equals("offline"))) return "invalid";
                 current = current.revised();
                 work = work.at(work.ticks(), pause ? "paused" : "running", "", 0);
                 dirty.run();
@@ -134,7 +152,7 @@ public final class MillenniumArchive {
                 if ("short".equals(status) || "locked".equals(status)) return status;
                 if (!"ready".equals(status) || current.revision() >= Long.MAX_VALUE - 1) return "invalid";
                 current = current.revised();
-                work = MillenniumWork.begin(grade(current, legacyRing), current, target);
+                work = MillenniumWork.begin(grade(current, legacyRing, creativeGrade), current, target, creativeGrade == 6);
                 dirty.run();
                 return "accepted";
             }
@@ -153,8 +171,20 @@ public final class MillenniumArchive {
         dirty.run();
     }
 
+    boolean supplyRetryDue(long tick) {
+        if (!work.state().equals("material")) return false;
+        if (retryOrder == work.id() && tick < retryAfter) return false;
+        retryOrder = work.id();
+        retryAfter = tick + 100;
+        return true;
+    }
+
+    void supplyAvailable() {
+        if (work.state().equals("material")) work = work.at(work.ticks(), "running", "", 0);
+    }
+
     void hold(String reason, int delivered, String missing, int left) {
-        if (!work.running()) return;
+        if (!work.running() && !work.state().equals("material")) return;
         cursor = delivered;
         work = work.at(work.ticks(), reason, missing, left);
         dirty.run();
@@ -191,8 +221,9 @@ public final class MillenniumArchive {
             return;
         }
         CompoundTag data = new CompoundTag();
-        data.putInt("Schema", SCHEMA);
+        data.putInt("Schema", creativeGrade == 1 ? 2 : SCHEMA);
         data.putBoolean("LegacyRing", legacyRing);
+        if (creativeGrade > 1) data.putByte("CreativeGrade", (byte) creativeGrade);
         if (work.busy()) {
             CompoundTag order = new CompoundTag();
             order.putLong("Id", work.id());
@@ -203,6 +234,10 @@ public final class MillenniumArchive {
             order.putString("State", work.state());
             order.putString("Missing", work.missing());
             order.putInt("Remaining", work.remaining());
+            if (work.originGrade() > 0) {
+                order.putByte("OriginGrade", (byte) work.originGrade());
+                order.putByte("OriginDuration", (byte) work.duration());
+            }
             data.put("Order", order);
         }
         if (owner != null) data.putUUID("Owner", owner);
@@ -222,6 +257,7 @@ public final class MillenniumArchive {
         owner = null;
         current = MillenniumTech.empty();
         legacyRing = previouslyFormed;
+        creativeGrade = 1;
         idle();
         batch = null;
         job = "";
@@ -229,15 +265,19 @@ public final class MillenniumArchive {
         if (!tag.contains(ROOT)) return;
         CompoundTag data = tag.getCompound(ROOT);
         try {
-            boolean old = data.getInt("Schema") == 1;
+            int schema = data.getInt("Schema");
+            boolean old = schema == 1;
+            boolean creative = schema == SCHEMA;
+            int floor = creative ? data.getByte("CreativeGrade") : 1;
             boolean pending = data.contains("Order");
-            if (!data.contains("Schema", Tag.TAG_INT) || !old && data.getInt("Schema") != SCHEMA
+            if (!data.contains("Schema", Tag.TAG_INT) || schema < 1 || schema > SCHEMA
+                    || creative && (!data.contains("CreativeGrade", Tag.TAG_BYTE) || floor < 1 || floor > 6)
                     || old && pending || !old && (!data.contains("LegacyRing", Tag.TAG_BYTE)
                     || (data.getByte("LegacyRing") & ~1) != 0)
                     || data.getCompound("Current").isEmpty()
                     || data.contains("Owner") && !data.hasUUID("Owner")
                     || data.contains("Job") != data.contains("Batch")
-                    || data.size() != (old ? 2 : 3) + (pending ? 1 : 0)
+                    || data.size() != (old ? 2 : creative ? 4 : 3) + (pending ? 1 : 0)
                     + (data.contains("Owner") ? 1 : 0) + (data.contains("Job") ? 2 : 0)) {
                 throw new IllegalArgumentException("Invalid Millennium archive");
             }
@@ -256,12 +296,13 @@ public final class MillenniumArchive {
             }
             boolean keepRing = old ? previouslyFormed || !loaded.equals(MillenniumTech.empty()) || locked != null
                     : data.getBoolean("LegacyRing");
-            int grade = grade(loaded, keepRing);
-            MillenniumWork task = pending ? readOrder(data.getCompound("Order"), grade, loaded)
+            int grade = grade(loaded, keepRing, floor);
+            MillenniumWork task = pending ? readOrder(data.getCompound("Order"), grade, loaded, creative && floor == grade)
                     : MillenniumWork.idle(grade, loaded.profile());
             if (pending && !data.hasUUID("Owner")) throw new IllegalArgumentException("Unowned order");
             owner = data.hasUUID("Owner") ? data.getUUID("Owner") : null;
             legacyRing = keepRing;
+            creativeGrade = floor;
             work = task;
             cursor = data.getCompound("Order").getInt("Cursor");
             current = loaded;
@@ -273,9 +314,13 @@ public final class MillenniumArchive {
         }
     }
 
-    private static MillenniumWork readOrder(CompoundTag order, int grade, MillenniumTech tech) {
+    private static MillenniumWork readOrder(CompoundTag order, int grade, MillenniumTech tech, boolean canRetain) {
         String node = order.getString("Node");
-        if (order.size() != 8 || !order.contains("Id", Tag.TAG_LONG) || !order.contains("Cost", Tag.TAG_INT)
+        boolean retained = order.contains("OriginGrade");
+        int origin = retained ? order.getByte("OriginGrade") : grade;
+        if (retained && (!canRetain || !order.contains("OriginGrade", Tag.TAG_BYTE) || origin < 1 || origin >= grade
+                || !order.contains("OriginDuration", Tag.TAG_BYTE))
+                || order.size() != (retained ? 10 : 8) || !order.contains("Id", Tag.TAG_LONG) || !order.contains("Cost", Tag.TAG_INT)
                 || !order.contains("Ticks", Tag.TAG_INT) || !order.contains("Cursor", Tag.TAG_INT)
                 || !order.contains("Remaining", Tag.TAG_INT) || !order.contains("Missing", Tag.TAG_STRING)
                 || !tech.status(node).equals("ready") || order.getInt("Cost") != MillenniumTech.node(node).cost()
@@ -284,9 +329,12 @@ public final class MillenniumArchive {
             throw new IllegalArgumentException("Invalid Millennium order data");
         }
         int count = Integer.bitCount(tech.mask());
+        int modeledDuration = MillenniumWork.duration(origin, count);
+        int duration = retained ? order.getByte("OriginDuration") : modeledDuration;
+        if (duration != 30 && duration != modeledDuration) throw new IllegalArgumentException("Invalid retained duration");
         var task = new MillenniumWork(grade, MillenniumWork.next(grade, count), node, order.getInt("Ticks"),
-                MillenniumWork.duration(grade, count), order.getString("State"), order.getLong("Id"),
-                order.getString("Missing"), order.getInt("Remaining"), tech.profile());
+                duration, order.getString("State"), order.getLong("Id"),
+                order.getString("Missing"), order.getInt("Remaining"), tech.profile(), retained ? origin : 0);
         if (!task.building()) {
             if (order.getInt("Cursor") != 0 || task.remaining() != 0) {
                 throw new IllegalArgumentException("Unexpected materials for Millennium research");
@@ -318,7 +366,7 @@ public final class MillenniumArchive {
     }
 
     void saveDrop(CompoundTag item) {
-        if (owner == null && !legacyRing && preserved == null && current.equals(MillenniumTech.empty())) return;
+        if (owner == null && !legacyRing && creativeGrade == 1 && preserved == null && current.equals(MillenniumTech.empty())) return;
         if (ticket == null) ticket = UUID.randomUUID();
         item.putUUID(TRANSFER, ticket);
         depositIfDropped();

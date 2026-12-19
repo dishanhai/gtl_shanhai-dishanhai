@@ -32,7 +32,7 @@ internal data class MillenniumProposal(val action: String, val target: String, v
         if (tech.revision() != revision) return false
         val work = record.work()
         if (work.busy()) return record.access() == "write" && work.id() == workId &&
-            work.node() == target && work.command() == action
+            work.node() == target && (work.command() == action || work.state() == "material" && action == "pause")
         return when (action) {
             "bind" -> record.access() == "bind" && target.isEmpty()
             "research" -> record.access() == "write" && tech.status(target) == "ready"

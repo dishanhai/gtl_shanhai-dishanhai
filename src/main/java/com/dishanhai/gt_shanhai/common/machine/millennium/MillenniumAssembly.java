@@ -20,6 +20,8 @@ import net.minecraftforge.event.ForgeEventFactory;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.function.Predicate;
 
 /** Only a loaded, operating controller and its online owner may advance an order. */
@@ -45,12 +47,15 @@ final class MillenniumAssembly {
     }
 
     static void tick(MillenniumControllerMachine host, ServerLevel level) {
+        if (MillenniumCreativeBuild.active(host)) return;
         var ledger = host.archive();
         var job = ledger.work();
-        if (!job.running() && !job.state().equals("offline")) return;
+        boolean retry = job.state().equals("material");
+        if (retry ? !ledger.supplyRetryDue(level.getGameTime()) : !job.running() && !job.state().equals("offline")) return;
         var owner = level.getServer().getPlayerList().getPlayer(ledger.owner());
         if (owner == null || !owner.isAlive() || owner.level() != level || !host.canResearch()) {
-            ledger.hold("offline", ledger.cursor(), "", 0);
+            // A material retry may not silently regain an operator who logged out or lost access.
+            ledger.hold(retry ? "paused" : "offline", ledger.cursor(), "", 0);
             return;
         }
         ledger.online();
@@ -93,6 +98,7 @@ final class MillenniumAssembly {
             }
             var supply = take(item);
             if (supply == Refusal.MATERIAL) {
+                if (ledger.work().state().equals("material") && cursor == ledger.cursor()) return;
                 int remaining = remaining(plan, cursor, host.getPos(), host.getFrontFacing(),
                         level::hasChunkAt, at -> level.getBlockState(at) == wanted);
                 if (remaining == 0) ledger.hold("offline", cursor, "", 0);
@@ -103,7 +109,9 @@ final class MillenniumAssembly {
                 ledger.hold("blocked", cursor, "", 0);
                 return;
             }
+            ledger.supplyAvailable();
         }
+        ledger.supplyAvailable();
         if (cursor < due) {
             ledger.delivered(cursor);
             return;
@@ -142,12 +150,37 @@ final class MillenniumAssembly {
         }
     }
 
+    static Map<Item, Long> available(MillenniumControllerMachine host, ServerLevel level,
+                                     ServerPlayer owner, Map<Item, Long> demand) {
+        if (demand.isEmpty()) return Map.of();
+        var assembly = new MillenniumAssembly(host, level, owner);
+        var stock = new LinkedHashMap<Item, Long>();
+        for (var bus : assembly.inputs) {
+            // An unobservable input can contain what we intend to order. Do not guess.
+            if (!assembly.accessible(bus)) return null;
+            var inv = bus.getInventory();
+            for (int i = 0; i < inv.getSlots(); i++) {
+                var stack = inv.getStackInSlot(i);
+                if (stack.isEmpty() || stack.hasTag() || !demand.containsKey(stack.getItem())) continue;
+                var item = stack.getItem();
+                long left = demand.get(item) - stock.getOrDefault(item, 0L);
+                if (left <= 0) continue;
+                var simulated = inv.extractItemInternal(i, (int) Math.min(left, stack.getCount()), true);
+                if (simulated.is(item) && !simulated.hasTag()) stock.merge(item, (long) simulated.getCount(), Long::sum);
+            }
+        }
+        return stock;
+    }
+
+    private boolean accessible(ItemBusPartMachine bus) {
+        return !bus.isInValid() && level.hasChunkAt(bus.getPos()) && bus.isWorkingEnabled()
+                && MachineEditAccess.allowed(owner, bus.getPos()) && MetaMachine.getMachine(level, bus.getPos()) == bus;
+    }
+
     private Supply take(Item item) {
         boolean inspected = false;
         for (var bus : inputs) {
-            if (bus.isInValid() || !level.hasChunkAt(bus.getPos()) || !bus.isWorkingEnabled()
-                    || !MachineEditAccess.allowed(owner, bus.getPos())
-                    || MetaMachine.getMachine(level, bus.getPos()) != bus) continue;
+            if (!accessible(bus)) continue;
             inspected = true;
             var storage = bus.getInventory();
             for (int i = 0; i < storage.getSlots(); i++) {
@@ -193,22 +226,27 @@ final class MillenniumAssembly {
     }
 
     private boolean place(BlockPos pos, BlockState state, Payment paid) {
-        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
         boolean accepted = false;
         try {
-            if (!level.getBlockState(pos).isAir() || level.captureBlockSnapshots || level.restoringBlockSnapshots) return false;
-            var snapshot = BlockSnapshot.create(level.dimension(), level, pos, flags);
-            if (!level.setBlock(pos, state, flags)) return false;
-            try {
-                accepted = !ForgeEventFactory.onBlockPlace(owner, snapshot, Direction.UP)
-                        && level.getBlockState(pos) == state;
-                return accepted;
-            } finally {
-                if (!accepted && level.getBlockState(pos) == state) snapshot.restore(true, false);
-            }
+            accepted = placeChecked(level, owner, pos, state);
+            return accepted;
         } finally {
             // If a rollback failed and the paid block remains, it is counted on resumption, never duplicated.
             if (!accepted && level.getBlockState(pos) != state) refund(paid);
+        }
+    }
+
+    static boolean placeChecked(ServerLevel level, ServerPlayer owner, BlockPos pos, BlockState state) {
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        if (!level.getBlockState(pos).isAir() || level.captureBlockSnapshots || level.restoringBlockSnapshots) return false;
+        var snapshot = BlockSnapshot.create(level.dimension(), level, pos, flags);
+        if (!level.setBlock(pos, state, flags)) return false;
+        boolean accepted = false;
+        try {
+            accepted = !ForgeEventFactory.onBlockPlace(owner, snapshot, Direction.UP) && level.getBlockState(pos) == state;
+            return accepted;
+        } finally {
+            if (!accepted && level.getBlockState(pos) == state) snapshot.restore(true, false);
         }
     }
 }

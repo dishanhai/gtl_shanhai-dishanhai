@@ -1124,7 +1124,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 val px = if (pageReady && (!railVisible || !rail.contains(x, y))) pointerX else -1
                 val py = if (px >= 0) pointerY else -1
                 if (upgrading) {
-                    stages.draw(frame, snapshot?.research(), actions.stale, ::openResearch, { target, review ->
+                    stages.draw(frame, snapshot?.research(), actions.stale, actions, ::openResearch, { target, review ->
                         openResearch()
                         research.focusNode(target)
                         if (review) research.requestNode()

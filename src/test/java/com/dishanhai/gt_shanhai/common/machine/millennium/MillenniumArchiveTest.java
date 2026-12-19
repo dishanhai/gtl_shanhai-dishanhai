@@ -34,6 +34,81 @@ class MillenniumArchiveTest {
         return ledger;
     }
 
+    @Test void firstShellWaitsWithoutSpendingAndRetriesOnlyAnAdmittedMaterialOrder() {
+        var initial = new MillenniumTech(0, 50, 0, "off", 0, new MillenniumTech.Jobs(1, 0, 0, 0, 0, 0));
+        var a = seeded(initial);
+        assertEquals("accepted", a.apply(owner, "write", "research", "g1", 0));
+        assertEquals(2, a.work().target());
+        String material = MillenniumWork.materials(2).keySet().iterator().next();
+        a.hold("material", 0, material, 1);
+        assertTrue(a.supplyRetryDue(200));
+        assertFalse(a.supplyRetryDue(201));
+        assertFalse(a.supplyRetryDue(299));
+        assertTrue(a.supplyRetryDue(300));
+        assertEquals(0, a.work().ticks());
+        assertEquals(50, a.current().points());
+        a.supplyAvailable();
+        assertTrue(a.work().running());
+        assertFalse(a.advance(1));
+        assertEquals(1, a.work().ticks());
+        assertEquals(50, a.current().points());
+        a.hold("material", 1, material, 1);
+        assertEquals("paused", a.apply(owner, "write", "pause", "g1", a.current().revision()));
+        assertFalse(a.supplyRetryDue(1_000));
+        a.supplyAvailable();
+        assertFalse(a.work().running());
+    }
+
+    @Test void creativeCertificationRetainsResearchWithoutGrantingTechOrChargingMaterials() {
+        var initial = new MillenniumTech(0, 50, 0, "off", 0, new MillenniumTech.Jobs(1, 0, 0, 0, 0, 0));
+        var a = seeded(initial);
+        assertFalse(MillenniumCreativeBuild.eligible(false, true, 1, 6));
+        assertFalse(MillenniumCreativeBuild.eligible(true, false, 1, 6));
+        assertFalse(MillenniumCreativeBuild.eligible(true, true, 3, 3));
+        assertFalse(MillenniumCreativeBuild.eligible(true, true, 3, 7));
+        assertTrue(MillenniumCreativeBuild.eligible(true, true, 1, 6));
+        assertEquals("accepted", a.apply(owner, "write", "research", "g1", 0));
+        for(int i = 0; i < 43; i++) assertFalse(a.advance(0));
+        long id = a.work().id();
+        assertTrue(a.certifiedCreative(6));
+        assertFalse(a.certifiedCreative(6));
+        assertEquals(6, a.work().grade());
+        assertEquals("paused", a.work().state());
+        assertEquals(43, a.work().ticks());
+        assertEquals(60, a.work().duration());
+        assertEquals(id, a.work().id());
+        assertEquals(50, a.current().points());
+        assertFalse(a.current().has("g1"));
+        a.load(save(a));
+        assertEquals(43, a.work().ticks());
+        assertEquals(id, a.work().id());
+        assertEquals(6, a.work().grade());
+        assertEquals("accepted", a.apply(owner, "write", "resume", "g1", a.current().revision()));
+        for(int i = 43; i < 59; i++) assertFalse(a.advance(0));
+        assertTrue(a.advance(0));
+        assertTrue(a.current().has("g1"));
+        assertEquals(50 - MillenniumTech.node("g1").cost(), a.current().points());
+        assertEquals(6, a.work().grade());
+    }
+
+    @Test void creativeStructureAloneDoesNotGrantEarlyTechnologyAndCanStillAdmitItNormally() {
+        var initial = new MillenniumTech(0, 50, 0, "off", 0, new MillenniumTech.Jobs(1, 0, 0, 0, 0, 0));
+        var a = seeded(initial);
+        assertTrue(a.certifiedCreative(6));
+        assertEquals("locked", a.apply(owner, "write", "research", "g5", a.current().revision()));
+        assertEquals("accepted", a.apply(owner, "write", "research", "g1", a.current().revision()));
+        assertEquals(30, a.work().duration());
+        assertEquals(1, a.work().originGrade());
+        var b = archive();
+        b.load(save(a));
+        assertEquals(a.work(), b.work());
+        assertFalse(b.current().has("g1"));
+        for (int i = 0; i < 29; i++) assertFalse(b.advance(0));
+        assertTrue(b.advance(0));
+        assertTrue(b.current().has("g1"));
+        assertEquals(6, b.work().grade());
+    }
+
     @Test void paidHighTierBatchSurvivesReloadAndCountsOnlyOnce() {
         var tech = MillenniumTech.before("x").research("x").tune("g");
         var ledger = seeded(tech);

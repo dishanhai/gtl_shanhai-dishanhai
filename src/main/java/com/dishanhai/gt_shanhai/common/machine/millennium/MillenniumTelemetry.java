@@ -40,6 +40,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Bound to one native machine menu. Research requests identify an operation, never a machine,
@@ -97,7 +98,11 @@ public final class MillenniumTelemetry extends Widget {
     }
 
     private static final int SUBSCRIPTION = 80, DATA = 81, RESEARCH = 82, MAX_PORTS = 8, MAX_SLOTS = 128, MAX_RECIPES = 128;
+    private static final int BUILD_REQUEST = 83, BUILD_DATA = 84;
     private final MillenniumControllerMachine machine;
+    private final MillenniumBuildOrders build;
+    private int buildIssued;
+    private MillenniumOrderFrame buildReply;
     private int depth, fence;
     private long nextSample;
     private Snapshot received;
@@ -110,15 +115,37 @@ public final class MillenniumTelemetry extends Widget {
     MillenniumTelemetry(MillenniumControllerMachine machine) {
         super(0, 0, 0, 0);
         this.machine = machine;
+        build = new MillenniumBuildOrders(machine, reply -> writeUpdateInfo(BUILD_DATA, out -> {
+            out.writeInt(fence);
+            reply.write(out);
+        }));
         setVisible(false);
     }
 
     public @Nullable Snapshot received() { return received; }
     public int receivedFence() { return receivedFence; }
+    public @Nullable MillenniumOrderFrame buildReply() { return buildReply; }
+
+    public boolean requestBuild(int action, int stage, @Nullable UUID plan) {
+        if (depth == 0 || !validBuild(action, stage, plan)) return false;
+        int number = ++buildIssued;
+        writeClientAction(BUILD_REQUEST, out -> {
+            out.writeInt(fence).writeInt(number).writeByte(action).writeByte(stage);
+            if (plan != null) out.writeUUID(plan);
+        });
+        return true;
+    }
+
+    static boolean validBuild(int action, int stage, @Nullable UUID plan) {
+        return stage >= 2 && (action == MillenniumBuildOrders.CREATIVE ? stage <= 6 : stage <= 4)
+                && action >= MillenniumBuildOrders.PREVIEW && action <= MillenniumBuildOrders.CREATIVE
+                && (action == MillenniumBuildOrders.SUBMIT) == (plan != null);
+    }
 
     public int subscribe(boolean open, boolean details) {
         depth = !open ? 0 : details ? 2 : 1;
         if (!open) received = null;
+        buildReply = null;
         fence++;
         writeClientAction(SUBSCRIPTION, buf -> buf.writeByte(depth).writeInt(fence));
         return fence;
@@ -175,12 +202,23 @@ public final class MillenniumTelemetry extends Widget {
     @Override
     public void handleClientAction(int id, FriendlyByteBuf buf) {
         if (!(getGui().entityPlayer instanceof ServerPlayer player)) return;
+        if (id == BUILD_REQUEST) {
+            int length = buf.readableBytes();
+            if (depth == 0 || length != 10 && length != 26 || !bound(player)) return;
+            int expected = buf.readInt(), number = buf.readInt();
+            int action = buf.readUnsignedByte(), stage = buf.readUnsignedByte();
+            var plan = length == 26 ? buf.readUUID() : null;
+            if (expected == fence && validBuild(action, stage, plan) && build.accept(number))
+                build.handle(player, () -> depth != 0 && fence == expected && bound(player), action, stage, plan);
+            return;
+        }
         if (id == RESEARCH) {
             var request = Request.read(buf);
             if (depth == 0 || request == null || request.fence != fence || request.number <= answered || !bound(player)) return;
             var archive = machine.archive();
             answered = request.number;
-            result = !machine.canResearch() && ("research".equals(request.action) || "resume".equals(request.action))
+            result = MillenniumCreativeBuild.active(machine) && ("research".equals(request.action) || "resume".equals(request.action)) ? "busy"
+                    : !machine.canResearch() && ("research".equals(request.action) || "resume".equals(request.action))
                     ? "offline" : archive.apply(player.getUUID(), archive.access(player, machine), request.action,
                     request.target, request.revision);
             awaiting = "accepted".equals(result) ? request.target : "";
@@ -194,6 +232,7 @@ public final class MillenniumTelemetry extends Widget {
         int requested = buf.readUnsignedByte();
         int sequence = buf.readInt();
         if (requested > 2 || sequence <= fence || requested != 0 && !bound(player)) return;
+        build.reset(player);
         depth = requested;
         fence = sequence;
         nextSample = 0;
@@ -225,6 +264,10 @@ public final class MillenniumTelemetry extends Widget {
 
     @Override
     public void readUpdateInfo(int id, FriendlyByteBuf buf) {
+        if (id == BUILD_DATA) {
+            if (buf.readInt() == fence && depth != 0) buildReply = MillenniumOrderFrame.read(buf);
+            return;
+        }
         if (id != DATA) return;
         int sequence = buf.readInt();
         if (sequence != fence || depth == 0) return;

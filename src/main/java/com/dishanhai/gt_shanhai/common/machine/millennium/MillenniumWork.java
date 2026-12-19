@@ -7,27 +7,32 @@ import java.util.Set;
 
 /** Shared projection of the committed structure and the one outstanding order, never a client quote. */
 public record MillenniumWork(int grade, int target, String node, int ticks, int duration, String state, long id,
-                             String missing, int remaining, String profile) {
+                             String missing, int remaining, String profile, int originGrade) {
+    public MillenniumWork(int grade, int target, String node, int ticks, int duration, String state, long id,
+                          String missing, int remaining, String profile) {
+        this(grade, target, node, ticks, duration, state, id, missing, remaining, profile, 0);
+    }
     private static final Set<String> STATES = Set.of("running", "paused", "material", "blocked", "offline");
 
     public MillenniumWork {
         boolean idle = state.equals("idle");
         if (grade < 1 || grade > 6 || target < grade || target > Math.min(6, grade + 1)
                 || !MillenniumTech.validProfile(profile) || !profile.equals("off") && grade < 6
+                || originGrade < 0 || originGrade >= grade || originGrade > 0 && (target != grade || idle)
                 || remaining < 0 || remaining > 100_000 || missing.length() > 128 || id < 0
                 || state.equals("material") != (remaining > 0) || missing.isEmpty() != (remaining == 0)
                 || (idle ? target != grade || !node.isEmpty() || ticks != 0 || duration != 0 || id != 0
-                         : !STATES.contains(state) || id == 0 || !validNode(grade, node)
+                         : !STATES.contains(state) || id == 0 || !validNode(originGrade == 0 ? grade : originGrade, node)
                         || grade == 6 && remaining != 0
-                        || ticks < 0 || ticks >= duration || duration != period(grade, target))) {
+                        || ticks < 0 || ticks >= duration || (originGrade == 0 ? duration != period(grade, target)
+                        : duration != 30 && duration != period(originGrade, originGrade + 1)))) {
             throw new IllegalArgumentException("Invalid Millennium order");
         }
     }
 
-    private static boolean validNode(int grade, String node) {
-        var entry = MillenniumTech.node(node);
-        // The original thirteen persistent bits end at x. Later nodes never build another layer.
-        return entry != null && (grade == 6) == (entry.bit() > MillenniumTech.node("x").bit());
+    private static boolean validNode(int grade, String id) {
+        var node = MillenniumTech.node(id);
+        return node != null && (grade == 6) == (node.bit() > MillenniumTech.node("x").bit());
     }
 
     public static MillenniumWork idle(int grade, String profile) {
@@ -78,13 +83,24 @@ public record MillenniumWork(int grade, int target, String node, int ticks, int 
     }
 
     static MillenniumWork begin(int grade, MillenniumTech current, String node) {
+        return begin(grade, current, node, false);
+    }
+
+    static MillenniumWork begin(int grade, MillenniumTech current, String node, boolean creativeCertified) {
         int count = Integer.bitCount(current.mask());
+        int origin = creativeCertified && grade == 6 && !validNode(grade, node) ? Math.min(5, gradeFor(count)) : 0;
         return new MillenniumWork(grade, next(grade, count), node, 0, duration(grade, count),
-                "running", current.revision(), "", 0, current.profile());
+                "running", current.revision(), "", 0, current.profile(), origin);
     }
 
     MillenniumWork at(int progress, String status, String item, int left) {
-        return new MillenniumWork(grade, target, node, progress, duration, status, id, item, left, profile);
+        return new MillenniumWork(grade, target, node, progress, duration, status, id, item, left, profile, originGrade);
+    }
+
+    MillenniumWork retainedAfterCreative(int installed) {
+        if (!busy() || installed <= grade) throw new IllegalArgumentException("Unchanged creative stage");
+        return new MillenniumWork(installed, installed, node, ticks, duration, "paused", id, "", 0, profile,
+                originGrade == 0 ? grade : originGrade);
     }
 
     public void write(FriendlyByteBuf out) {
@@ -92,12 +108,12 @@ public record MillenniumWork(int grade, int target, String node, int ticks, int 
         out.writeUtf(node, 3).writeByte(ticks).writeByte(duration);
         out.writeUtf(state, 8).writeLong(id);
         out.writeUtf(missing, 128).writeInt(remaining);
-        out.writeUtf(profile, 3);
+        out.writeUtf(profile, 3).writeByte(originGrade);
     }
 
     public static MillenniumWork read(FriendlyByteBuf in) {
         return new MillenniumWork(in.readUnsignedByte(), in.readUnsignedByte(), in.readUtf(3),
                 in.readUnsignedByte(), in.readUnsignedByte(), in.readUtf(8), in.readLong(),
-                in.readUtf(128), in.readInt(), in.readUtf(3));
+                in.readUtf(128), in.readInt(), in.readUtf(3), in.readUnsignedByte());
     }
 }
