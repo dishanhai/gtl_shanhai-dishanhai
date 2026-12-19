@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.network;
 
 import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumRenderer;
+import com.dishanhai.gt_shanhai.client.renderer.StellarLoadView;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWork;
 import net.minecraft.client.Minecraft;
@@ -43,7 +44,8 @@ public record MillenniumSyncPacket(ResourceLocation dimension, BlockPos controll
     private static final class Client {
         static void apply(MillenniumSyncPacket packet) {
             var level = Minecraft.getInstance().level;
-            if (level != null) MillenniumWorld.apply(level, packet, MillenniumRenderer::refresh);
+            if (level != null && MillenniumWorld.apply(level, packet, MillenniumRenderer::refresh)
+                    && packet.front() == null) StellarLoadView.remove(level, packet.controller());
         }
     }
 }

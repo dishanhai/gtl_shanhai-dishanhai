@@ -1,8 +1,10 @@
 package com.dishanhai.gt_shanhai.common.machine.asteria;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.common.machine.StellarLoad;
 import com.dishanhai.gt_shanhai.network.AsteriaSyncPacket;
 import com.dishanhai.gt_shanhai.network.ShanhaiNetwork;
+import com.dishanhai.gt_shanhai.network.StellarLoadPacket;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -37,7 +39,11 @@ public final class AsteriaShell {
         final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         volatile boolean ready;
         int index;
+        boolean blocked;
+        boolean unloaded;
         AsteriaSyncPacket published;
+        int lastBroadcast;
+        boolean lit;
 
         Scan(ServerLevel level, AsteriaMachine machine) {
             this.level = level;
@@ -49,6 +55,8 @@ public final class AsteriaShell {
         void reset() {
             ready = false;
             index = 0;
+            blocked = false;
+            unloaded = false;
             remove();
             if (machine.isFormed() && !machine.isInValid()) machine.invalidateShell();
         }
@@ -61,6 +69,8 @@ public final class AsteriaShell {
                 return;
             }
             if (!ready) {
+                blocked = false;
+                unloaded = false;
                 int y = layout.center().getY();
                 if (y - 151 < level.getMinBuildHeight() || y + 151 >= level.getMaxBuildHeight()) return;
                 // Only read loaded chunks. A missing block is retried in place. Removal and unload
@@ -70,7 +80,11 @@ public final class AsteriaShell {
                     int material = layout.locate(index, cursor);
                     var chunk = level.getChunkSource().getChunkNow(cursor.getX() >> 4, cursor.getZ() >> 4);
                     if (chunk == null || !(chunk.getBlockState(cursor).getBlock() instanceof AsteriaBlock block)
-                            || block.material() != material) return;
+                            || block.material() != material) {
+                        blocked = true;
+                        unloaded = chunk == null;
+                        return;
+                    }
                     index++;
                 }
                 ready = index == AsteriaLayout.SHELL;
@@ -88,14 +102,26 @@ public final class AsteriaShell {
                     machine.miningTicks(), progress, duration, working, machine.lastCompletionTick());
             if (packet.equals(published)) return;
             if (published == null) show(level, layout, true);
-            else if (working && published.working() && duration == published.duration()
+            AsteriaPlatform.rotate(level, layout, packet.ticks());
+            boolean intermediate = working && published != null && published.working() && duration == published.duration()
                     && packet.completion() == published.completion() && progress >= published.progress()
-                    && progress - published.progress() < Math.clamp(duration / 60, 1, 4)) return;
+                    && progress - lastBroadcast < Math.clamp(duration / 60, 1, 4);
             published = packet;
+            if (intermediate) {
+                // Only observers close enough for contact need the intermediate physics poses.
+                for (var player : level.players()) {
+                    if (layout.center().closerToCenterThan(player.position(), 192))
+                        ShanhaiNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+                }
+                return;
+            }
+            lastBroadcast = progress;
             send(packet);
         }
 
         void remove() {
+            machine.effects.clear();
+            lit = false;
             if (published == null) return;
             published = null;
             show(level, layout, false);
@@ -148,6 +174,15 @@ public final class AsteriaShell {
         return scan != null && scan.ready && scan.layout.front() == machine.getFrontFacing();
     }
 
+    record Inspection(int checked, int chunks, BlockPos fault, boolean unloaded) {}
+
+    /** Reuse the last verification result. Opening the menu must not scan or load the rings. */
+    static Inspection inspect(AsteriaMachine machine) {
+        var scan = SCANS.get(machine);
+        if (scan == null || scan.layout.front() != machine.getFrontFacing()) return new Inspection(0, 0, null, false);
+        return new Inspection(scan.index, scan.chunks.size(), scan.blocked ? scan.cursor.immutable() : null, scan.unloaded);
+    }
+
     static void formed(AsteriaMachine machine) {
         var scan = SCANS.get(machine);
         if (scan != null && scan.level.getServer().isSameThread()) scan.publish();
@@ -169,6 +204,17 @@ public final class AsteriaShell {
     public static void tick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.level.isClientSide()) return;
         for (Scan scan : SCANS.values()) if (scan.level == event.level) scan.advance();
+    }
+
+    @SubscribeEvent
+    public static void publishLoads(TickEvent.ServerTickEvent event) {
+        if (SCANS.isEmpty() || !StellarLoadPacket.due(event)) return;
+        for (var scan : SCANS.values()) {
+            if (scan.level.getServer() != event.getServer() || scan.published == null) continue;
+            var load = scan.machine.effects.drain();
+            if (scan.lit || load != StellarLoad.NONE) StellarLoadPacket.send(scan.level, scan.layout.controller(), load);
+            scan.lit = load != StellarLoad.NONE;
+        }
     }
 
     @SubscribeEvent

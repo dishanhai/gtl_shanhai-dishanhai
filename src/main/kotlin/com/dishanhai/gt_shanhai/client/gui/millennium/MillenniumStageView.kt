@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.millennium
 
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalScroll
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Research
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWork
@@ -45,9 +46,30 @@ internal class MillenniumStageView {
         private set
     private var scroll = 0
     private var limit = 0
+    private val track = TerminalScroll()
+    val dragging get() = track.dragging
+    fun press(x: Double, y: Double) {
+        if (track.press(x, y)) scroll = track.position
+    }
+    fun drag(y: Double, release: Boolean = false) { scroll = track.drag(y, release) }
+    fun cancelDrag() { if (dragging) scroll = track.cancel() }
+
+    private class Material(val key: String, count: Int) {
+        val name = key.substringAfterLast('.')
+        val icon = ResourceLocation("gt_shanhai", "block/$name")
+        val amount = Component.literal(grouped(count.toLong()))
+    }
+    private var materials = emptyList<Material>()
+    private var ordered = emptyList<Material>()
+    private var missing: String? = null
     private var supply = false
     private var node: String? = null
     private fun choose(level: Int) {
+        track.hide()
+        // Only cache immutable bill data. Resolve the atlas at draw time after a resource reload.
+        materials = MillenniumWork.materials(level).map { Material(it.key, it.value) }
+        ordered = materials
+        missing = null
         grade = level
         supply = false
         scroll = 0
@@ -111,10 +133,10 @@ internal class MillenniumStageView {
                 val captionY = box.bottom - if (showState) 26 else 13
                 val inset = ((1f - selector.weight(box)) * 3f).toInt()
                 drawMillenniumStar(g, box.copy(height = captionY - box.y).inset(inset), level)
-                text(box.copy(y = captionY, height = 13), caption, if (level == grade) M_ACCENT else M_TITLE,
+                text(box.copy(y = captionY, height = 13), caption, if (level == grade) M_GOLD else M_TITLE,
                     9, center = true)
                 if (showState) text(box.copy(y = box.bottom - 13, height = 12), state,
-                    if (current == level) M_ACCENT else M_MUTED, 9, center = true)
+                    if (current == level) M_GOOD else M_MUTED, 9, center = true)
             }
         }
 
@@ -129,7 +151,7 @@ internal class MillenniumStageView {
         val status = inner.copy(height = h, width = inner.width - backWidth)
         text(status, if (current == 0) techText(record.techIssue(stale) ?: "refresh")
             else techText(if (current < 4) "unprotected" else "protected", gradeNumber(current)),
-            if (current < 4) M_WARN else M_ACCENT, 10, Role.ACTION)
+            if (current < 4) M_WARN else M_GOOD, 10, Role.ACTION)
         if (hot(status) && current > 0) hint = protection(current)
         action(status.copy(x = status.right, width = backWidth), "preview:back", backLabel, run = back)
         val go = inner.copy(y = inner.bottom - h, height = h)
@@ -146,20 +168,24 @@ internal class MillenniumStageView {
         var y = viewport.y - scroll
         val pitch = if (compact) 16 else if (viewport.height < 270) 19 else 22
         fun row(size: Int = pitch) = viewport.copy(y = y, height = size).also { y += size }
-        viewport.clipped(g) {
+        clipped(viewport) {
             val shell = MillenniumGeometry.LAYERS.getOrNull(grade - 1)
             val threshold = studyThreshold(grade)
             val duration = if (grade == 1) null else MillenniumWork.duration(grade - 1, threshold - 1) / 20
             val spec = shell?.let { wb("shell", it.radius().toInt(), it.panels().size) } ?: gradeName(grade)
             text(row(), if (duration != null) wb("time", spec, duration) else spec, M_TITLE, 11, Role.ACTION)
             val description = if (e?.active == true && grade == e.target) {
-                text(row(), wb("stage", e.state(), e.clock()), if (e.work.running()) M_ACCENT else M_WARN)
+                text(row(), wb("stage", e.state(), e.clock()), if (e.work.running()) M_GOOD else M_WARN)
                 e.shortage() ?: if (!e.work.running()) techText("why." + e.work.state()) else e.forecast()
             } else wb("form.$grade")
             y += paragraph(viewport.copy(y = y + 2), description, if (e?.shortage() != null) M_WARN else M_MUTED, 4) + 8
-            if (grade > current) text(row(), wb("threshold", threshold), M_ACCENT)
-            val materials = MillenniumWork.materials(grade)
-            if (materials.isEmpty()) {
+            if (grade > current) text(row(), wb("threshold", threshold), M_GOLD)
+            val shortage = e?.work?.missing()
+            if (missing != shortage) {
+                missing = shortage
+                ordered = if (shortage.isNullOrEmpty()) materials else materials.sortedByDescending { it.key == shortage }
+            }
+            if (ordered.isEmpty()) {
                 if (grade >= 5) {
                     text(row(), techText("deployed"), M_TEXT)
                     stagePolarEquipment(grade).forEachIndexed { i, note ->
@@ -174,32 +200,31 @@ internal class MillenniumStageView {
                 val toggle = lead.moved(lead.width, 0)
                 if (viewport.contains(toggle)) action(toggle, "preview:supply", wb("source"), supply) {
                     supply = !supply
-                } else text(toggle, wb("source"), M_ACCENT, 9, center = true)
+                } else text(toggle, wb("source"), M_GOLD, 9, center = true)
                 if (supply) y += paragraph(viewport.copy(y = y + 2), techText("supplyDetail"), M_TEXT, 60) + 8
-                for ((key, count) in materials.entries.sortedByDescending { it.key == e?.work?.missing() }) {
+                for (item in ordered) {
                     val line = row()
+                    if (!viewport.overlaps(line)) continue
                     val side = minOf(15, pitch - 3)
-                    val icon = ResourceLocation("gt_shanhai", "block/" + key.substringAfterLast('.'))
-                    val sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(icon)
+                    val sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(item.icon)
                     g.blit(line.x, line.y + (pitch - side) / 2, 0, side, side, sprite)
-                    val amount = Component.literal("%,d".format(java.util.Locale.ROOT, count))
+                    val amount = item.amount
                     val w = type.width(font, amount, 10, Role.FIGURE) + 3
-                    val label = wb(key.substringAfterLast('.'))
+                    val label = wb(item.name)
                     text(line.copy(x = line.x + side + 4, width = line.width - w - side - 5), label, M_TEXT, 10)
                     text(line.copy(x = line.right - w, width = w), amount,
-                        if (key == e?.work?.missing()) M_WARN else M_TITLE, 10, Role.FIGURE, right = true)
+                        if (item.key == shortage) M_WARN else M_TITLE, 10, Role.FIGURE, right = true)
                     g.fill(line.x, line.bottom - 1, line.right, line.bottom, 0x553b556d)
-                    if (hot(line) && hot(viewport)) hint = Component.translatable(key)
+                    if (hot(line)) hint = Component.translatable(item.key)
                 }
                 if (!supply) y += paragraph(viewport.copy(y = y + 6), wb("supply"), lines = 6) + 6
             }
         }
         limit = (y + scroll - viewport.bottom).coerceAtLeast(0)
         scroll = scroll.coerceAtMost(limit)
-        if (limit > 0) {
-            val length = viewport.height * viewport.height / (limit + viewport.height)
-            val top = viewport.y + (viewport.height - length) * scroll / limit
-            g.fill(viewport.right + 1, top, viewport.right + 2, top + length, M_ACCENT)
-        }
+        val bar = viewport.copy(x = viewport.right - 1, width = pad + 1)
+        scroll = track.bind(bar, scroll, viewport.height, limit)
+        track.draw(g, hot(bar), M_RULE, M_GOLD, M_TITLE)
+        if (limit > 0 && hot(bar)) hint = Component.translatable("gt_shanhai.millennium.ui.diagnostics.scroll")
     }
 }

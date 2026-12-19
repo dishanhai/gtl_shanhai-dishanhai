@@ -22,9 +22,12 @@ public final class MillenniumMesh {
 
     /** 同一静态批次内先画外甲与侧边，再画光笼和星核。壳内视角让近处内壁优先写入深度。 */
     static void emitOpaque(Sink out) {
-        int layers = TRANSFORMS.size();
+        emitOpaque(out, TRANSFORMS.size());
+    }
+
+    static void emitOpaque(Sink out, int layers) {
         for (int i = 0; i < layers; i++) emitPlates(out, i, true, false);
-        emitLayer(out, layers);
+        emitLayer(out, TRANSFORMS.size());
         for (int i = layers - 1; i >= 0; i--) emitPlates(out, i, false, true);
     }
 

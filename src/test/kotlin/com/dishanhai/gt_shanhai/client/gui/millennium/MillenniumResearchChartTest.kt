@@ -121,7 +121,8 @@ class MillenniumResearchChartTest {
     private fun verify(a: MillenniumTechLayout, fit: Boolean) {
         val ids = MillenniumTech.nodes().map { it.id() }
         assertEquals(ids, a.allNodes.map { it.id })
-        assertEquals(15, a.allNodes.sumOf { requireNotNull(MillenniumTech.node(it.id)).prerequisites().size })
+        assertEquals(19, a.allNodes.size)
+        assertEquals(21, a.allNodes.sumOf { requireNotNull(MillenniumTech.node(it.id)).prerequisites().size })
         if (a.showDetail) assertFalse(a.detail.overlaps(a.canvas))
         if (a.showBranches) assertFalse(a.rail.overlaps(a.canvas))
         for (node in a.allNodes) {
@@ -144,6 +145,22 @@ class MillenniumResearchChartTest {
         for (width in listOf(320, 321, 427, 480, 607, 608, 640, 738, 960, 1920)) {
             for (height in listOf(240, 270, 320, 360, 400, 540, 900)) {
                 val a = MillenniumTechLayout(width, height, null, '*')
+                val desktop = a.atlas
+                if (desktop != null) {
+                    check(a.header, desktop.topTargets)
+                    check(a.bottom, desktop.footTargets)
+                    check(requireNotNull(a.legend), desktop.legendTargets)
+                    assertFalse(a.header.overlaps(a.canvas))
+                    assertFalse(a.header.overlaps(a.rail))
+                    assertFalse(a.bottom.overlaps(a.detail))
+                    assertTrue(a.header.contains(desktop.input))
+                    assertFalse(desktop.input.overlaps(desktop.line))
+                    assertFalse(desktop.input.overlaps(desktop.rules))
+                    assertTrue(desktop.hints.contains(desktop.next))
+                    assertTrue(desktop.camera.contains(desktop.percent))
+                    assertTrue(desktop.percent.width >= 34)
+                    continue
+                }
                 check(a.tabs, listOf(a.projections, a.services, a.locate))
                 check(a.projections, listOf(a.projection(0), a.projection(1)))
                 check(a.services, (0..2).map(a::service))
@@ -161,6 +178,30 @@ class MillenniumResearchChartTest {
                 if (width >= 640) assertTrue(a.tray.width < a.bottom.width * .75)
             }
         }
+    }
+
+    @Test
+    fun aChangingWorkOrderDoesNotTransferThePressToTheOppositeAction() {
+        val dock = MillenniumDock()
+        val box = WorkbenchArea(4, 4, 150, 20)
+        var sent: String? = null
+        fun frame(command: MillenniumProposal) {
+            dock.begin()
+            dock.bind(box, MillenniumDockAction("order:$command", Component.empty(), { sent = command.action }))
+            dock.finish()
+        }
+        val pause = MillenniumProposal("pause", "c2", 3, 42)
+        val resume = pause.copy(action = "resume")
+        frame(pause)
+        assertTrue(dock.press(12.0, 10.0))
+        frame(resume)
+        dock.release(12.0, 10.0)
+        assertNull(sent)
+        frame(resume)
+        assertTrue(dock.press(12.0, 10.0))
+        frame(resume)
+        dock.release(12.0, 10.0)
+        assertEquals("resume", sent)
     }
 
     @Test
@@ -198,7 +239,7 @@ class MillenniumResearchChartTest {
                 fun project() = MillenniumTechLayout(w, h, notice, 's', line, side, side, camera = camera)
                 val chart = project()
                 assertFalse(chart.deferred)
-                assertEquals(listOf("s1", "s2", "s3", "s4", "x"), chart.nodes.map { it.id })
+                assertEquals(listOf("s1", "s2", "s3", "s4", "x", "s5", "s6"), chart.nodes.map { it.id })
                 verify(chart, true)
                 if (!chart.graphical) continue
                 val graph = chart.graph

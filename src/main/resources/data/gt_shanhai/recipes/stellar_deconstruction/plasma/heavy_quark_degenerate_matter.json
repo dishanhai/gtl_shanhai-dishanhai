@@ -2,25 +2,27 @@
   "type": "gtceu:stellar_plasma_spectroscopy",
   "duration": 480,
   "data": {
-    "channel": "gt_shanhai.stellar_deconstruction.plasma_core"
+    "channel": "gt_shanhai.stellar_deconstruction.plasma_spectrum"
   },
   "inputs": {
     "item": [
       {
         "content": {
-          "type": "gtceu:circuit",
-          "configuration": 1
-        },
-        "chance": 0
+          "type": "gtceu:sized",
+          "count": 16,
+          "ingredient": {
+            "item": "kubejs:quantum_chromodynamic_charge"
+          }
+        }
       }
     ],
     "fluid": [
       {
         "content": {
-          "amount": 512000,
+          "amount": 640000,
           "value": [
             {
-              "fluid": "gtceu:distilled_water"
+              "fluid": "gtceu:raw_star_matter_plasma"
             }
           ]
         }
@@ -30,7 +32,7 @@
           "amount": 640000,
           "value": [
             {
-              "fluid": "gtceu:raw_star_matter_plasma"
+              "fluid": "gtceu:spacetime"
             }
           ]
         }
@@ -41,10 +43,350 @@
     "fluid": [
       {
         "content": {
+          "amount": 819200,
+          "value": [
+            {
+              "fluid": "gtceu:argon_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 819200,
+          "value": [
+            {
+              "fluid": "gtceu:helium_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 819200,
+          "value": [
+            {
+              "fluid": "gtceu:iron_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 819200,
+          "value": [
+            {
+              "fluid": "gtceu:nickel_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 819200,
+          "value": [
+            {
+              "fluid": "gtceu:nitrogen_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 819200,
+          "value": [
+            {
+              "fluid": "gtceu:oxygen_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 819200,
+          "value": [
+            {
+              "fluid": "gtceu:silver_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:adamantium_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:astraltitanium_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:celestialtungsten_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:crystalmatrix_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:draconiumawakened_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:echoite_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:enderium_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:infuscolium_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:legendarium_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:mithril_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:orichalcum_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:starmetal_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 409600,
+          "value": [
+            {
+              "fluid": "gtceu:vibranium_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 204800,
+          "value": [
+            {
+              "fluid": "gtceu:actinium_superhydride_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 204800,
+          "value": [
+            {
+              "fluid": "gtceu:degenerate_rhenium_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 204800,
+          "value": [
+            {
+              "fluid": "gtceu:flyb_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 204800,
+          "value": [
+            {
+              "fluid": "gtceu:metastable_hassium_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 204800,
+          "value": [
+            {
+              "fluid": "gtceu:plutonium_241_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 204800,
+          "value": [
+            {
+              "fluid": "gtceu:quasifissioning_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 204800,
+          "value": [
+            {
+              "fluid": "gtceu:taranium_rich_liquid_helium_4_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 102400,
+          "value": [
+            {
+              "fluid": "gtceu:chaos_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 102400,
+          "value": [
+            {
+              "fluid": "gtceu:cosmic_mesh_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 102400,
+          "value": [
+            {
+              "fluid": "gtceu:dense_neutron_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
           "amount": 102400,
           "value": [
             {
               "fluid": "gtceu:heavy_quark_degenerate_matter_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 102400,
+          "value": [
+            {
+              "fluid": "gtceu:high_energy_quark_gluon_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 102400,
+          "value": [
+            {
+              "fluid": "gtceu:quantumchromodynamically_confined_matter_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 102400,
+          "value": [
+            {
+              "fluid": "gtceu:quark_gluon_plasma"
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "amount": 102400,
+          "value": [
+            {
+              "fluid": "gtceu:raw_star_matter_plasma"
             }
           ]
         }

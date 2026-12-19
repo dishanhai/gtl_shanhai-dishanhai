@@ -1,5 +1,8 @@
 package com.dishanhai.gt_shanhai.api.recipe;
 
+import com.dishanhai.gt_shanhai.common.machine.DShanhaiMachines;
+import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaSurvey;
+import com.dishanhai.gt_shanhai.common.recipe.AsteriaCollectionRecipes;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
 import com.dishanhai.gt_shanhai.integration.jei.ModuleCatalystSlotUI;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
@@ -11,6 +14,7 @@ import com.gregtechceu.gtceu.common.data.GTSoundEntries;
 import com.gtladd.gtladditions.common.modify.GTLAddSoundEntries;
 
 import com.lowdragmc.lowdraglib.gui.texture.ProgressTexture;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -25,6 +29,7 @@ public class DShanhaiRecipeTypes {
     public static GTRecipeType MILLENNIUM_GENERATION;
     public static GTRecipeType MILLENNIUM_SYNTHESIS;
     public static GTRecipeType ASTERIA_MINING;
+    public static GTRecipeType ASTERIA_COLLECTION;
     public static GTRecipeType STAR_LIFTING;
     public static GTRecipeType MILLENNIUM_ENGINEERING;
 
@@ -90,6 +95,11 @@ public class DShanhaiRecipeTypes {
         return type;
     }
 
+    private static String stellarChannel(CompoundTag data) {
+        String channel = data.getString("channel");
+        return channel.isEmpty() ? "" : Component.translatable(channel).getString();
+    }
+
     public static void init() {
         // 山海：只有流體投入／產出，完全不要求 EU 能力或燃料。
         STEAM_GENERATION = register("steam_generation", "multiblock")
@@ -104,21 +114,28 @@ public class DShanhaiRecipeTypes {
         STELLAR_DECONSTRUCTION = register("stellar_deconstruction", "multiblock")
                 .setMaxIOSize(2, 120, 2, 24).setEUIO(IO.IN)
                 .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
-                .addDataInfo(data -> data.contains("channel")
-                        ? Component.translatable(data.getString("channel")).getString()
-                        : "");
+                .addDataInfo(DShanhaiRecipeTypes::stellarChannel);
         STELLAR_PLASMA_SPECTROSCOPY = register("stellar_plasma_spectroscopy", "multiblock")
-                .setMaxIOSize(1, 0, 2, 1).setEUIO(IO.IN)
-                .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT);
+                .setMaxIOSize(1, 0, 2, 35).setEUIO(IO.IN)
+                .setIconSupplier(() -> DShanhaiMachines.STAR_LIFTER.asStack())
+                .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
+                .addDataInfo(DShanhaiRecipeTypes::stellarChannel);
         MILLENNIUM_GENERATION = register("millennium_generation", "multiblock")
-                .setMaxIOSize(0, 0, 1, 0).setEUIO(IO.OUT)
+                .setMaxIOSize(1, 0, 1, 0).setEUIO(IO.OUT)
                 .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT);
         MILLENNIUM_SYNTHESIS = register("millennium_synthesis", "multiblock")
-                .setMaxIOSize(2, 1, 2, 1).setEUIO(IO.NONE)
+                .setMaxIOSize(4, 4, 4, 4).setEUIO(IO.NONE)
                 .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT);
         ASTERIA_MINING = register("asteria_mining", "multiblock")
-                .setMaxIOSize(1, 4, 1, 0).setEUIO(IO.IN)
+                .setMaxIOSize(1, 4, 2, 0).setEUIO(IO.IN)
                 .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
+                .setMaxTooltips(4) // Leave the last line to GT's voltage control.
+                .addDataInfo(AsteriaSurvey::recipeInfo)
+                .setSound(GTSoundEntries.MINER);
+        ASTERIA_COLLECTION = register("asteria_collection", "multiblock")
+                .setMaxIOSize(2, 6, 1, 0).setEUIO(IO.IN)
+                .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
+                .addCustomRecipeLogic(AsteriaCollectionRecipes.FALLBACK)
                 .setSound(GTSoundEntries.MINER);
         STAR_LIFTING = register("star_lifting", "multiblock")
                 .setMaxIOSize(16, 1, 4, 0).setEUIO(IO.IN)

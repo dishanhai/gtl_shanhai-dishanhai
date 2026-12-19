@@ -10,12 +10,15 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 
-/** R5 rings and fixed V3 bridge. The GT port panel owns its own fifteen predicates. */
+/** R5 rings and fixed V3 bridge. GT owns the exposed service panel, including the controller. */
 public record AsteriaLayout(BlockPos center, Direction front) {
     static final int COUNT = 333934;
-    static final int SHELL = COUNT - 15;
     private static final int WIDTH = 257, HEIGHT = 303, DEPTH = 301;
-    private static final int PANEL_Z = 142;
+    private static final int PANEL_DROP = 11, PANEL_Z = 142;
+    public static final int PANEL_WIDTH = 9, PANEL_HEIGHT = 3;
+    static final int PLATING = 19;
+    public static final int PORT_COUNT = PANEL_WIDTH * PANEL_HEIGHT - 1;
+    public static final int SHELL = COUNT - PORT_COUNT - 1;
 
     public AsteriaLayout {
         if (!front.getAxis().isHorizontal()) throw new IllegalArgumentException("Vertical ASTERIA axis");
@@ -23,10 +26,30 @@ public record AsteriaLayout(BlockPos center, Direction front) {
     }
 
     public static AsteriaLayout at(BlockPos controller, Direction front) {
-        return new AsteriaLayout(controller.relative(front, -PANEL_Z).above(11), front);
+        return new AsteriaLayout(controller.relative(front, -PANEL_Z).above(PANEL_DROP), front);
     }
 
-    public BlockPos controller() { return center.relative(front, PANEL_Z).below(11); }
+    public BlockPos controller() { return center.relative(front, PANEL_Z).below(PANEL_DROP); }
+
+    private static int panelIndex(int x, int y) {
+        int col = x + PANEL_WIDTH / 2, row = y + PANEL_DROP + PANEL_HEIGHT / 2;
+        return col >= 0 && col < PANEL_WIDTH && row >= 0 && row < PANEL_HEIGHT ? row * PANEL_WIDTH + col : -1;
+    }
+
+    private static int depth(int cell) { return (cell >>> 18 & 511) - 150; }
+
+    /** Zero-based from the top left facing the controller. Positive depth projects towards the deck. */
+    public static int panelOffset(int column, int row) {
+        if (column < 0 || column >= PANEL_WIDTH || row < 0 || row >= PANEL_HEIGHT)
+            throw new IndexOutOfBoundsException("Outside ASTERIA service panel");
+        return depth(Data.PANEL[(PANEL_HEIGHT - 1 - row) * PANEL_WIDTH + column]) - PANEL_Z;
+    }
+
+    /** Coordinates in the south-facing ASB1 archive, shared with the world mesh. */
+    public static boolean isPanelCell(int x, int y, int z) {
+        int slot = panelIndex(x, y);
+        return slot >= 0 && z >= PANEL_Z && depth(Data.PANEL[slot]) == z;
+    }
 
     /** The bridge bounds include the fixed ports and exclude both rings in their rest positions. */
     public boolean bridge(BlockPos world) {
@@ -39,6 +62,7 @@ public record AsteriaLayout(BlockPos center, Direction front) {
 
     private static final class Data {
         static final byte[][] ROWS = new byte[HEIGHT * DEPTH][];
+        static final int[] PANEL = new int[PORT_COUNT + 1];
         static final int[] CELLS = read();
 
         private static DataInputStream open() throws IOException {
@@ -52,25 +76,39 @@ public record AsteriaLayout(BlockPos center, Direction front) {
 
         static int[] read() {
             int[] packed = new int[SHELL];
-            int size = 0, panel = 0;
+            int size = 0;
             try (var in = open()) {
                 if (in.readInt() != 0x41534231 || in.readInt() != COUNT) throw new IOException("Bad ASB1 header");
                 for (int i = 0; i < COUNT; i++) {
                     int x = in.readShort(), y = in.readShort(), z = in.readShort(), id = in.readUnsignedByte();
                     if (Math.abs(x) > 128 || Math.abs(y) > 151 || Math.abs(z) > 150 || id > 31)
                         throw new IOException("Invalid ASB1 position");
-                    if (z == PANEL_Z && Math.abs(y + 11) <= 1 && Math.abs(x) <= 2) {
-                        if (id != 19) throw new IOException("Invalid ASB1 panel plating");
-                        panel |= 1 << ((y + 12) * 5 + x + 2);
-                        continue;
-                    }
                     int row = (z + 150) * HEIGHT + y + 151;
                     if (ROWS[row] == null) ROWS[row] = new byte[WIDTH];
-                    if (ROWS[row][x + 128] != 0 || size >= SHELL) throw new IOException("Duplicate ASB1 position");
+                    if (ROWS[row][x + 128] != 0) throw new IOException("Duplicate ASB1 position");
                     ROWS[row][x + 128] = (byte) (id + 1);
-                    packed[size++] = (x + 128) | ((y + 151) << 9) | ((z + 150) << 18) | (id << 27);
+                    int cell = (x + 128) | ((y + 151) << 9) | ((z + 150) << 18) | (id << 27);
+                    // Project from the deck towards the controller. Only the frontmost block
+                    // in each column is replaceable. Recessed supports remain mandatory.
+                    int slot = z >= PANEL_Z ? panelIndex(x, y) : -1;
+                    if (slot >= 0 && z > depth(PANEL[slot])) {
+                        int behind = PANEL[slot];
+                        PANEL[slot] = cell;
+                        if (behind == 0) continue;
+                        cell = behind;
+                    }
+                    if (size >= SHELL) throw new IOException("Incomplete ASB1 panel");
+                    packed[size++] = cell;
                 }
-                if (size != SHELL || panel != 0x7fff || in.read() != -1) throw new IOException("Incomplete ASB1 rings");
+                if (size != SHELL || in.read() != -1) throw new IOException("Incomplete ASB1 rings");
+                int anchor = PANEL[PORT_COUNT / 2];
+                if (depth(anchor) != PANEL_Z || (anchor >>> 27) != PLATING)
+                    throw new IOException("Invalid ASB1 controller mounting");
+                for (int cell : PANEL) {
+                    // Keep real casings and hatches out of both the shell scan and its render mask.
+                    int row = (depth(cell) + 150) * HEIGHT + (cell >>> 9 & 511);
+                    ROWS[row][cell & 511] = 0;
+                }
                 return packed;
             } catch (IOException failure) {
                 throw new UncheckedIOException(failure);
@@ -88,9 +126,10 @@ public record AsteriaLayout(BlockPos center, Direction front) {
         return row == null ? -1 : row[x] - 1;
     }
 
+    /** Shell occupies [0, SHELL). The panel follows in row order with its original materials. */
     int locate(int index, BlockPos.MutableBlockPos target) {
-        int cell = Data.CELLS[index];
-        int x = (cell & 511) - 128, z = (cell >> 18 & 511) - 150;
+        int cell = index < SHELL ? Data.CELLS[index] : Data.PANEL[index - SHELL];
+        int x = (cell & 511) - 128, z = depth(cell);
         target.set(center.getX() + x * front.getStepZ() + z * front.getStepX(),
                 center.getY() + (cell >> 9 & 511) - 151,
                 center.getZ() + z * front.getStepZ() - x * front.getStepX());

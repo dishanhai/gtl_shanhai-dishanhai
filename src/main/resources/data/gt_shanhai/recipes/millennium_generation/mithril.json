@@ -1,0 +1,8 @@
+{
+  "type": "gtceu:millennium_generation",
+  "duration": 320,
+  "data": { "gt_shanhai:wireless_eut": "1000000000000" },
+  "inputs": {
+    "fluid": [{ "content": { "amount": 8192, "value": [{ "fluid": "gtceu:mithril_plasma" }] } }]
+  }
+}

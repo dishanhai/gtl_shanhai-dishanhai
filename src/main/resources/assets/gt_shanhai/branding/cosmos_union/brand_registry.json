@@ -97,7 +97,8 @@
       ],
       "recipes": [
         "gtceu:star_lifting",
-        "gtceu:stellar_deconstruction"
+        "gtceu:stellar_deconstruction",
+        "gtceu:stellar_plasma_spectroscopy"
       ],
       "projects": [
         "star_lifter",

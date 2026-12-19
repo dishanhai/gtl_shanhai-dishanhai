@@ -22,6 +22,7 @@ MATERIALS = (
     "iris lode melt optic plating port quartz rivet shell silica skin slate spar spinel stone strip vent"
 ).split()
 GLASS = MATERIALS.index("quartz")
+PANEL_Z = 142
 # Normal, image-right and image-up for each face in shader order.
 FRAMES = np.array([
     ((0, 0, 1), (1, 0, 0), (0, 1, 0)),
@@ -217,14 +218,27 @@ def packed(magic, records):
     return stream.getvalue()
 
 
+def service_panel(xyz):
+    """Match AsteriaLayout's frontmost projection in both the blueprint and terminal."""
+    x, y, z = xyz.T
+    panel = {}
+    for i in np.flatnonzero((abs(x) <= 4) & (abs(y+11) <= 1) & (z >= PANEL_Z)):
+        cell = x[i], y[i]
+        if cell not in panel or z[i] > z[panel[cell]]:
+            panel[cell] = i
+    if len(panel) != 27 or z[panel[0, -11]] != PANEL_Z:
+        raise ValueError("Incomplete bridge front")
+    return panel.pop((0, -11)), list(panel.values())
+
+
 def bridge(tiles):
     rows = json.loads(gzip.decompress((DESIGN.parent/"GTSH/bridge-v3/field.json.gz").read_bytes()))
     xyz = np.array([r[:3] for r in rows], dtype=np.int32)
     ids = np.array([MATERIALS.index(r[3]) for r in rows], dtype=np.uint8)
+    _, sockets = service_panel(xyz)
+    ids[sockets] = MATERIALS.index("plating")
     faces = mesh(xyz, ids, np.full(len(rows), 65535, dtype=np.uint16), tiles, False)
-    # GT draws the real ports and the ten mounting plates, even after assembly.
-    x, y, z = faces["xyz"].T
-    faces = faces[~((abs(x) <= 2) & (abs(y+11) <= 1) & (z == 142))]
+    # Standalone views need the complete bridge. The world pass omits the ASB1 service panel.
     glass = faces["material"] == GLASS
     yield "bridge.bin.gz", packed(b"ASR1", faces[~glass])
     yield "windows.bin.gz", packed(b"ASR1", faces[glass])

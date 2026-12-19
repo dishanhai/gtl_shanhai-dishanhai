@@ -10,6 +10,10 @@ uniform float ShelterPulse;
 uniform float BarrierRadius;
 uniform vec4 RainInner;
 uniform vec4 Construction;
+// Confirmed generation, calculation, synthesis and dispatched CWU, independent of the research profile.
+uniform vec4 WorldLoad;
+uniform float DispatchPhase;
+uniform vec2 StationAxis;
 uniform float Fabrication;
 uniform float Forming;
 in float frontier;
@@ -72,6 +76,12 @@ float transfer(float arrival, float halfWidth) {
     return 1. - smoothstep(.12*halfWidth, halfWidth, d);
 }
 
+// Zero distance is the transmitter. The leading edge reaches both clamps at the shared pulse peak.
+float outbound(float distanceLeft) {
+    float d = abs(fract(DispatchPhase + distanceLeft + .5) - .5);
+    return WorldLoad.w * (.28 + .92*(1.-smoothstep(.018,.18,d)));
+}
+
 float arrival(int target, float id) {
     // Each plate needs a rigid shutter. seed is constant across all its triangles.
     return .49 + .081*(3.-float(target)) + .063*id;
@@ -79,6 +89,13 @@ float arrival(int target, float id) {
 
 float wavefront() {
     return transfer(arrival(layer,seed) + .036*edge, .106);
+}
+
+// A wave crosses neighbouring tiles in physical order. Use the same 120-tick clock as
+// the shutter transfer, with a much smaller timing offset for local variation.
+float relayFront(vec3 radial, float track) {
+    float at = .17 + .53*dot(radial,vec3(.42,.78,-.46)) + .073*float(layer) + .028*seed;
+    return transfer(at + .16*track, .092);
 }
 
 float shutterOpening(float at) {
@@ -319,12 +336,16 @@ vec2 reflectedShutterAA(mat2x3 slide, vec3 travel, vec3 normal, vec3 u, vec3 v,
 // shell. RGBA is premultiplied radiance and coverage, including at silhouettes.
 vec4 adjacentShell(vec3 ray, int first, bool outward, float rough, float footprint,
                    mat2x3 originGrad, mat2x3 rayGrad, vec2 blockHit) {
+    // A reflection can only hit a completed shell. Cap the walk before solving
+    // the first chord, including outward rays from the cage and collectors.
+    int limit = Construction.x > 0. ? min(4,int(Construction.x)) : 4;
+    if (outward && first < 4) first = min(first,limit-1);
+    if (first < 0 || first >= limit) return vec4(0.);
     int stepIndex = outward ? -1 : 1;
     float forward = -dot(local,ray);
     float impact2 = max(0.,dot(local,local)-forward*forward);
     vec4 result = vec4(0.);
-    for (int target = first; target >= 0 && target < 4; target += stepIndex) {
-        if (Construction.x > 0. && float(target) >= Construction.x) continue;
+    for (int target = first; target >= 0 && target < limit; target += stepIndex) {
         float radius = shellRadius(target);
         float depth = outward ? 1.52-.04*float(target) : 0.;
         float boundary = radius-depth;
@@ -523,6 +544,20 @@ vec3 shell(vec3 n, vec3 dir) {
             c += iridescence * sheen * (.42*ridge + .43*returnRay + .115*band + .17*spoke);
             c += iridescence * (.031+.15*crest) * (.44+graze+glint) * (1.-collar);
             c += vec3(.42,.73,1.) * crest * (.44*returnRay+.30*spoke+.38*ridge);
+            if (Observation.x > .5) {
+                // The return coating is etched into the back of the facet. Keep the reflected
+                // solar disc clear and soften the fine cuts at oblique angles.
+                float gate = (1.-fieldStop*shine)*(.28+.72*direct)*(1.-smoothstep(.055,.17,aa));
+                float flow = Fabrication < 0. ? 0. : relayFront(ray,edge);
+                float notch = smoothstep(.025,.078,rib);
+                float inlay = groove(edge-.62,.014,aa)*notch;
+                float channels = groove(rib,.018,max(.002,fwidth(rib)))*smoothstep(.29,.47,edge);
+                float ridgeLight = .47*returnRay + .29*ridge + .23*band + .55*inlay;
+                vec3 tint = mix(incident,vec3(1.,.89,.73),.33);
+                c *= 1.-gate*(.24*inlay + .14*channels + .13*band);
+                c += gate*(tint*(.24+flow)*ridgeLight + mix(tint,vec3(.62,.84,1.),edge)
+                     * (.19+.62*flow)*channels + incident*.13*flow*(1.-collar));
+            }
             return c / (1. + .22 * c);
         }
 
@@ -663,6 +698,21 @@ vec3 shell(vec3 n, vec3 dir) {
         metal += (tint*lipLight*(.19+.21*crest) + lights*beam*(.085+.25*crest))*polish;
         metal += vec3(1.,.16,.24)*(.32+.52*crest)*socketLine;
         metal += vec3(.49,.57,.97)*close*(.13+.7*crest)*(.55*width+.56*trace+.89*endCap);
+        // Reuse filtered panel features. The three production paths stay identifiable in daylight.
+        metal += vec3(1.,.54,.09)*WorldLoad.x*(.66*rim + .31*lipLight + .23*beam)*(.63+.63*crest);
+        metal += vec3(.48,.29,1.)*WorldLoad.y*((guide+.93*trail)*interrupt + .24*beam
+                  + close*(width+trace+endCap))*(.56+.63*pulse);
+        metal += vec3(1.,.19,.42)*WorldLoad.z*(.61*slot + .37*beam + .84*socketLine + .17*lipLight);
+        if (WorldLoad.w > 0.) {
+            float remaining = .36*(1.-dot(normalize(local).xz,StationAxis)) + .052*float(layer);
+            metal += vec3(.08,.88,1.)*outbound(remaining)*(.82*seamLight + .48*beam + .31*lipLight + .65*rim);
+        }
+        if (Observation.x > .5 && Fabrication >= 0.) {
+            float flow = relayFront(normalize(local),1.-edge);
+            vec3 lightBand = Observation.x > 1.5 ? vec3(.31,.95,1.) : mix(tint,vec3(1.,.78,.54),.42);
+            metal += lightBand * flow * ((.92*guide + .66*trail)*interrupt + .085*beam
+                 + close*(.72*width+.86*trace+endCap+.52*socketLine));
+        }
         float openAmount = shutterOpening(arrival(layer,seed));
         vec2 wet = layer == 0 ? RainCycle.xy : layer == 1 ? RainInner.xy : RainInner.zw;
         if (wet.y > 0.) {
@@ -764,9 +814,17 @@ vec3 surfaceFlow(vec3 p, float mu, float stage, float footprint, bool mirror) {
     vec3 flow = q+.18*vec3(plume,field(6.*q+wind*.28),field(9.*q-wind*.15));
     float mid = field(flow*(stage<2.?7.:11.)+wind*.43);
     float detail = mirror ? 0. : 1.-smoothstep(.5,2.,footprint*(83.+stage*5.));
-    float grain = field(flow*(20.+3.*stage)+mid*.9+wind);
+    float frequency = 20.+3.*stage;
+    float grain = field(flow*frequency+mid*.9+wind);
     float fine = detail > .001 ? mix(grain,field(flow*(83.+stage*5.)+grain*1.43-wind),detail) : grain;
     float lace = 1.-smoothstep(.019,.18,abs(.66*grain+.34*fine-.5));
+    if (Observation.x > .5 && !mirror) {
+        // Integrate unresolved filaments toward their mean coverage, not a white line.
+        float distant = smoothstep(.48,1.85,footprint*frequency);
+        grain = mix(grain,.34+.32*mid,distant);
+        fine = mix(fine,grain,distant);
+        lace = mix(lace,.34,distant);
+    }
     float hot = .38*mid+.28*plume+.19*fine+.22*lace+.19*grain+.13*mu-.17;
     vec3 dark = vec3(.065,.001,.006), hue = vec3(.91,.042,.005), ice = vec3(1.,.69,.265);
     if (stage == 1.) hot += .18*(field(flow*6.4+wind*.13)-.78)-.035;
@@ -902,6 +960,13 @@ vec3 corona() {
         vec3 hue = mix(starHue(Construction.x),starHue(Construction.y),
                        smoothstep(-.12,.12,stellarLag(direction)));
         vec3 haze = hue*(.83*veil);
+        if (Observation.x > .5 && Fabrication >= 0.) {
+            // Plasma rides the rooted plumes outward. Reuse the coarse wind field, so no
+            // extra noise octave is evaluated on the large close-up corona.
+            float crest = transfer(.025 + .41*h + .26*wind,.146);
+            float rays = smoothstep(.32,.86,wind);
+            haze += mix(hue,vec3(1.),.21)*rays*(.23+.49*crest)*exp(-1.76*h);
+        }
         if (h >= 1.7) return haze*tail;
         float plume = field(direction*19. + 2.3*wind + shift.yzx - h*3.);
         float root = exp(-h*24.)*(.69+.92*wind);
@@ -947,6 +1012,7 @@ vec3 flux() {
         vec3 silver = vec3(.78,.79,1.)*(.07+.84*crest)*beam;
         float release = transfer(.837+.121*abs(t*2.-1.),.076);
         return edge*taper*(violet+silver+vec3(.47,.36,.58)*head*fringe
+                         + vec3(.08,.89,1.)*outbound(.96*min(t,1.-t))*(1.18*fringe+.62*beam)
                          + vec3(.44,.78,1.)*release*(.81*fringe+.39*beam));
     }
     if (material == 11) {
@@ -958,6 +1024,8 @@ vec3 flux() {
         vec3 tint = layer == 3 && local.x < 0. ? vec3(.69,.45,1.) : vec3(1.,.09,.22);
         float impact = transfer(.49+.081*(3.-float(layer))+.06*r,.067);
         return edge * (tint*(lens+.33*rim*wave) + vec3(1.,.57,.57)*spike
+             + vec3(.52,.33,1.)*WorldLoad.y*(.73*rim+.92*lens)
+             + vec3(.09,.93,1.)*WorldLoad.w*(1.52*lens+.87*spike+.57*rim)
              + vec3(1.,.50,.21)*impact*(.41*rim+.56*spike+.38*lens)) * (1.-smoothstep(.80,1.,r));
     }
     float across = max(.002,.52*fwidth(y));
@@ -975,6 +1043,7 @@ vec3 flux() {
         float draw = transfer(.071+.119*t+.041*seed, .064);
         float after = transfer(.109+.119*t+.041*seed, .089);
         return edge*bundle*(vec3(1.,.74,.34)*draw*(.79*vein+.32*split+.51*diffuse)
+                          + vec3(1.,.54,.11)*WorldLoad.x*(.25+.78*knots)*(vein+.42*split+.72*diffuse)
                           + vec3(.69,.22,.08)*after*diffuse*.42);
     }
     if (material == 9) {
@@ -990,7 +1059,7 @@ vec3 flux() {
         vec3 tone = Construction.x == 5. ? vec3(1.,.57,.21) : Construction.x == 6. ? tuningLight() : vec3(.15,.56,1.);
         hot = mix(hot,mix(tone,vec3(1.),.54)*hot.r,frontier);
         flare = mix(flare,tone*flare.r,frontier);
-        return intensity*edge*bundle*body*(hot*.93+flare*.62);
+        return intensity*edge*bundle*body*(hot*.93+flare*.62+vec3(1.,.42,.05)*WorldLoad.x*(vein+.52*diffuse));
     }
     float light = energy*energy*energy;
     float gate = .26+.74*smoothstep(.07,.95,.5+.5*cos(phase + Phase*9.));
@@ -1000,6 +1069,7 @@ vec3 flux() {
     vec3 head = vec3(.75,.54,1.)*(.9*light+.84*flare)*diffuse;
     float relay = transfer(.22+.27*t,.062);
     return edge*bundle*(.46*(gate*(wire*(.54+.4*knots)+haze)+head*.8)
+            + vec3(1.,.16,.48)*WorldLoad.z*(.33+.81*energy)*(vein+.52*split+.71*diffuse)
             + vec3(.43,.86,1.)*relay*(vein+.48*split+.74*diffuse));
 }
 

@@ -409,7 +409,7 @@ internal class ObservationControls(
     // Hit testing uses the last drawn mask, not the destination of a partially open lens.
     fun frame(nowNanos: Long, reduced: Boolean) {
         val layout = body ?: return
-        touch.begin(nowNanos, reduced)
+        touch.beginConfigured(nowNanos, reduced)
         slide.frame(drawer && !layout.observationDeferred, reduced || layout.observationDeferred, nowNanos)
         // A native toast stack can temporarily exhaust the inspector lane. Preserve the
         // selection, but neither paint nor accept clipped controls beneath the stack.
@@ -774,7 +774,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
             val y = safe.y + (safe.height - height) / 2
             label(status, safe.x, y, safe.width, M_TITLE, Role.TITLE, size, true)
             if (hint != null) label(hint, safe.x, y + size + gap, safe.width,
-                if (diagnose) M_ACCENT else M_MUTED, Role.LABEL, 9, true)
+                if (diagnose) M_GOLD else M_MUTED, Role.LABEL, 9, true)
         }
         if (!interactive) return tooltip
         c.frame(System.nanoTime(), MillenniumGlass.reduceMotion)
@@ -820,10 +820,10 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
             val slack = (title.width - letters.width(font, name, em, Role.BODY)) / 2
             val l = title.x + maxOf(0, slack - 7)
             val r = title.right - maxOf(0, slack - 7)
-            g.fill(l, title.y + 4, l + 1, title.y + 10, M_ACCENT)
-            g.fill(l, title.y + 4, l + 5, title.y + 5, M_ACCENT)
-            g.fill(r - 1, title.bottom - 10, r, title.bottom - 4, M_ACCENT)
-            g.fill(r - 5, title.bottom - 5, r, title.bottom - 4, M_ACCENT)
+            g.fill(l, title.y + 4, l + 1, title.y + 10, M_GOLD)
+            g.fill(l, title.y + 4, l + 5, title.y + 5, M_GOLD)
+            g.fill(r - 1, title.bottom - 10, r, title.bottom - 4, M_GOLD)
+            g.fill(r - 5, title.bottom - 5, r, title.bottom - 4, M_GOLD)
         }
         // The dock owns both the drawing and the press/release identity of the details action.
         for (index in PREV..RESET) {
@@ -922,7 +922,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
             val hover = hot(cell)
             val light = c.light(TASK + i, hover)
             cell.lens(g, c.taskMotion, pressure = light.coerceAtMost(1f), ink = c.ink)
-            cell.tab(g, hover, hover && c.held == TASK + i, i == c.task, tint(M_ACCENT))
+            cell.tab(g, hover, hover && c.held == TASK + i, i == c.task, tint(M_GOLD))
             cell.reflection(g, light * c.ink)
             val color = if (i == c.task || hover) M_TITLE else M_MUTED
             val title = taskLabels[i]
@@ -937,12 +937,12 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
         }
         when (c.task) {
             OBJECTS -> {
-                val stroke = tint(M_LINE)
+                val stroke = tint(M_RULE)
                 for ((i, cell) in c.parts.withIndex()) {
                     val allowed = c.installed(i)
                     val hover = hot(cell) && allowed
                     val active = i == c.selected
-                    val color = if (active && c.picked) M_TITLE else if (active) M_ACCENT else M_MUTED
+                    val color = if (active && c.picked) M_TITLE else if (active) M_GOLD else M_MUTED
                     val light = c.light(PART + i, hover)
                     cell.lens(g, c.partMotion, pressure = light.coerceAtMost(1f), ink = c.ink)
                     cell.reflection(g, light * c.ink)
@@ -979,7 +979,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
                 val rail = body.right - 4
                 val topTick = body.y + 4
                 val bottomTick = body.bottom - 4
-                val stroke = tint(M_LINE)
+                val stroke = tint(M_RULE)
                 g.fill(rail, topTick, rail + 1, bottomTick + 1, stroke)
                 for (tick in 0..6) {
                     val y = topTick + (bottomTick - topTick) * tick / 6
@@ -987,7 +987,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
                 }
                 val radius = markerRadii[c.selected]
                 val yMark = observationRadiusMark(topTick, bottomTick, radius, outerRadius)
-                val shade = tint(if (c.picked) M_TITLE else M_ACCENT)
+                val shade = tint(if (c.picked) M_TITLE else M_GOLD)
                 g.fill(rail - 7, yMark, rail + 2, yMark + 1, shade)
                 g.fill(rail - 3, yMark - 2, rail, yMark + 3, shade)
                 if (mx in rail - 9 until body.right && my in body.y until body.bottom) hint = rulerTip
@@ -1021,7 +1021,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
                     val badge = WorkbenchArea(keyX - 5, textY - 2, keyWidth + 10, 13)
                     badge.plate(g, tint(0x3b536885), tint(0x66778cab))
                     label(cameraActions[i], body.x, textY, badge.x - body.x - 4, 9, M_TITLE)
-                    label(key, keyX, textY, keyWidth, 9, M_ACCENT, Role.LABEL)
+                    label(key, keyX, textY, keyWidth, 9, M_GOLD, Role.LABEL)
                     if (my in y until y + step && mx in body.x until body.right) hint = cameraTips[i]
                 }
             }
@@ -1046,7 +1046,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
         val length = if (extent < 18) 3 else 5
         val boost = maxOf(c.glint, c.focus)
         val reach = (boost * if (c.wide) 9 else 5).roundToInt()
-        val shade = if (c.picked) M_TITLE else M_ACCENT
+        val shade = if (c.picked) M_TITLE else M_GOLD
         fun free(mark: WorkbenchArea) = pointerArea.contains(mark) &&
             !layout.modelBlocked(mark.x.toDouble(), mark.y.toDouble()) &&
             !layout.modelBlocked((mark.right - 1).toDouble(), (mark.bottom - 1).toDouble())
@@ -1159,6 +1159,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
         pass.pause()
     }
     fun showPausedBackdrop() = pass.showPausedBackdrop()
+    fun coversWindow(w: Int, h: Int) = pass.coversWindow(w, h)
     val failed get() = pass.failed
     fun switchPage() {
         controls.resize(transfer = true)

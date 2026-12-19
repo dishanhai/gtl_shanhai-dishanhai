@@ -1,0 +1,8 @@
+{
+  "type": "gtceu:millennium_generation",
+  "duration": 2000,
+  "data": { "gt_shanhai:wireless_eut": "100000000000000000000000000000000000000000000000000" },
+  "inputs": {
+    "item": [{ "content": { "type": "gtceu:sized", "count": 1, "ingredient": { "item": "gtladditions:eternity_dark_matter_fuel_rod" } } }]
+  }
+}

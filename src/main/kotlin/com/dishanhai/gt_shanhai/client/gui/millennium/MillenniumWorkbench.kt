@@ -187,10 +187,17 @@ internal class MillenniumBenchFrame(val a: MillenniumLayout, val g: GuiGraphics,
     val font = Minecraft.getInstance().font
     var hint: Component? = null
     val compact = !a.sideBySide
-    fun hot(box: WorkbenchArea) = dock != null && box.contains(mx.toDouble(), my.toDouble())
+    private var clip: WorkbenchArea? = null
+    fun clipped(area: WorkbenchArea, paint: () -> Unit) {
+        val prior = clip
+        clip = area
+        try { area.clipped(g, paint) } finally { clip = prior }
+    }
+    fun hot(box: WorkbenchArea) = dock != null && box.contains(mx.toDouble(), my.toDouble()) &&
+        clip?.contains(mx.toDouble(), my.toDouble()) != false
     fun text(box: WorkbenchArea, label: Component, color: Int = M_TEXT, em: Int = 10,
              role: Role = Role.BODY, center: Boolean = false, right: Boolean = false) {
-        if (box.width < 1 || box.height < 1) return
+        if (box.width < 1 || box.height < 1 || clip?.overlaps(box) == false) return
         val size = type.fittedEm(font, label, box.width, role, em, 8)
         if (type.cellInk(g, font, label, box, size, color, role, center, right) && hot(box)) hint = label
     }
@@ -204,8 +211,8 @@ internal class MillenniumBenchFrame(val a: MillenniumLayout, val g: GuiGraphics,
         val light = touch?.value("bench:$id", hover && run != null, down) ?: if (hover) 1f else 0f
         val ink = when {
             run == null -> M_MUTED
-            primary -> M_TITLE
-            selected -> M_ACCENT
+            primary -> M_SURFACE
+            selected -> M_GOLD
             hover -> M_TITLE
             else -> M_TEXT
         }
@@ -219,9 +226,15 @@ internal class MillenniumBenchFrame(val a: MillenniumLayout, val g: GuiGraphics,
 
     fun paragraph(box: WorkbenchArea, msg: Component, color: Int = M_MUTED, lines: Int = 2): Int {
         val parts = type.wrap(font, msg, box.width, 9)
-        parts.take(lines).forEachIndexed { i, line -> type.inkRow(g, font, line, box.x, box.y + i * 12, color, 9) }
-        if (hot(box.copy(height = lines * 12))) hint = msg
-        return minOf(lines, parts.size) * 12
+        val count = minOf(lines, parts.size)
+        val limit = clip
+        for (i in 0 until count) {
+            val y = box.y + i * 12
+            if (limit != null && (y + 12 <= limit.y || y >= limit.bottom)) continue
+            type.inkRow(g, font, parts[i], box.x, y, color, 9)
+        }
+        if (hot(box.copy(height = count * 12))) hint = msg
+        return count * 12
     }
 
     fun readings(sample: Snapshot?, stale: Boolean, reveal: Float = 1f, close: () -> Unit) {
@@ -235,12 +248,13 @@ internal class MillenniumBenchFrame(val a: MillenniumLayout, val g: GuiGraphics,
         MillenniumGlass.draw(g, panel, 3, 0f, .80f + .20f * shade)
         val body = panel.inset(7)
         val head = body.copy(height = 20)
-        text(head.copy(width = head.width - 54), Component.translatable("gt_shanhai.millennium.ui.readings.report"),
+        benchGlyph(g, "millennium/data", head.copy(width = 15), 13, M_GOLD)
+        text(head.copy(x = head.x + 19, width = head.width - 73), Component.translatable("gt_shanhai.millennium.ui.readings.report"),
             M_TITLE, 12, Role.TITLE)
         action(head.copy(x = head.right - 52, width = 52), "gt:back", techText("up"), run = close)
         val mid = head.x + head.width / 2
         val left = head.x + ((mid - head.x) * (1f - t)).roundToInt()
-        g.fill(left, head.bottom, head.right - (left - head.x), head.bottom + 1, M_LINE)
+        g.fill(left, head.bottom, head.right - (left - head.x), head.bottom + 1, M_RULE)
         if (sample == null || stale) {
             text(body, techText(if (stale) "stale" else "refresh"), M_WARN, center = true)
             return
@@ -256,11 +270,15 @@ internal class MillenniumBenchFrame(val a: MillenniumLayout, val g: GuiGraphics,
             val box = body.copy(y = head.bottom + 2 + index * pitch, height = pitch)
             val first = box.copy(width = box.width * 44 / 100)
             val alpha = (ink * 255f).roundToInt() shl 24
-            if (index % 2 == 0) g.fill(box.x, box.y, box.right, box.bottom,
-                ((ink * 23f).roundToInt() shl 24) or 0x536595)
-            text(first, millenniumWorkLabel(key), (M_MUTED and 0xffffff) or alpha, 9)
-            text(box.copy(x = first.right, width = box.right - first.right), value,
-                (M_TITLE and 0xffffff) or alpha, 10, right = true)
+            val tone = when (index) { 4 -> M_GOLD; 5, 6 -> M_GOOD; else -> M_TITLE }
+            val hover = hot(box)
+            if (hover || index % 2 == 0) g.fill(box.x, box.y, box.right, box.bottom,
+                ((ink * if (hover) 82f else 28f).roundToInt() shl 24) or 0x536595)
+            if (hover) g.fill(box.x, box.y + 2, box.x + 2, box.bottom - 2, tone)
+            text(first.copy(x = first.x + 5, width = first.width - 6), millenniumWorkLabel(key),
+                (M_MUTED and 0xffffff) or alpha, 9)
+            text(box.copy(x = first.right, width = box.right - first.right - 4), value,
+                (tone and 0xffffff) or alpha, 10, right = true)
         }
         line("permission", Component.translatable("gt_shanhai.millennium.ui.readings." +
             if (sample.enabled()) "enabled" else "disabled"))

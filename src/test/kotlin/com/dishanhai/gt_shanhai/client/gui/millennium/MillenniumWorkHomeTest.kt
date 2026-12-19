@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.millennium
 
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumFuel
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTech
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Flow
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Job
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Snapshot
@@ -129,8 +131,37 @@ class MillenniumWorkHomeTest {
     }
 
     @Test
+    fun paidFuelMatchesTheExactRecipeAndOnlyOverridesItsOwnTier() {
+        val tech = MillenniumTech.before("g4").research("g4")
+        assertEquals(listOf(13_824L, 6_912L, 3_456L, 1_728L), (1..4).map { tech.tierAmount(it) })
+        assertEquals(12_288L, MillenniumMetric.HELIUM.read(tech))
+        assertEquals(12_288L, MillenniumMetric.OXYGEN.read(tech))
+        for (fuel in MillenniumFuel.ALL) {
+            val debit = Flow(if (fuel.rod()) "item" else "fluid", ResourceLocation(fuel.ingredient()), fuel.amount().toLong(), -1)
+            fun batch(progress: Int) = Job(fuel.id(), 0, progress, fuel.duration("eco"), fuel.power("eco"),
+                listOf(debit), emptyList())
+            assertSame(debit, batch(20).millenniumPaidFuel())
+            assertNull(batch(-1).millenniumPaidFuel())
+            if (fuel.rod()) {
+                assertFalse(fuel in generalFuels.getValue(fuel.tier()))
+                assertEquals(1L, debit.amount())
+                val fluid = Flow("fluid", debit.id(), 1, -1)
+                assertNull(Job(fuel.id(), 0, 1, fuel.ticks(), 0, listOf(fluid), emptyList()).millenniumPaidFuel())
+            }
+            for ((tier, choices) in generalFuels) {
+                val expected = if (fuel in choices) debit.amount() else tech.tierAmount(tier)
+                assertEquals(expected, tech.tierAmount(tier, batch(20)), fuel.job())
+                assertEquals(tech.tierAmount(tier), tech.tierAmount(tier, batch(-1)))
+            }
+        }
+    }
+
+    @Test
     fun unknownMissingOrAmbiguousHintsDoNotBindAnUnrelatedRecipe() {
-        for (node in listOf("c1", "c4", "x", "", "g5", "s9")) assertNull(sample().millenniumStudyRecipe(node))
+        for (node in listOf("c1", "c4", "x", "", "g7", "s9")) assertNull(sample().millenniumStudyRecipe(node))
+        val chaos = recipe("millennium_generation/chaos", 0)
+        assertEquals(chaos.id(), sample(standard + chaos).millenniumStudyRecipe("g5"))
+        assertNull(sample().millenniumStudyRecipe("g6"))
         assertNull(sample(detailed = false).millenniumStudyRecipe("s1"))
         assertNull(sample(unloaded = true).millenniumStudyRecipe("s1"))
         assertNull(sample(standard + oxygen).millenniumStudyRecipe("g3"))

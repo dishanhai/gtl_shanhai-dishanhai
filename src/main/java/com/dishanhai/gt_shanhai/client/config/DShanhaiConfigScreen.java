@@ -160,6 +160,11 @@ public final class DShanhaiConfigScreen {
                         "1.0=每配方独立 Long.MAX 并行；>1.0=在结果上乘此系数",
                         "建议范围 1.0 ~ 1.0E12"))
                 .setSaveConsumer(cfg.superParallelMultiplier::set).build());
+        parallel.addEntry(e.startLongField(Component.translatable("gt_shanhai.asteria.config.base"),
+                        cfg.asteriaBaseMultiplier.get())
+                .setDefaultValue(1L).setMin(1L).setMax(Long.MAX_VALUE)
+                .setTooltip(Component.translatable("gt_shanhai.asteria.config.base_hint"))
+                .setSaveConsumer(cfg.asteriaBaseMultiplier::set).build());
 
         // ===== 机器行为 =====
         ConfigCategory machine = builder.getOrCreateCategory(Component.literal("机器行为"));

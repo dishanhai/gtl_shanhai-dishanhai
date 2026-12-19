@@ -37,7 +37,11 @@ internal object MillenniumTechSounds {
     }
 
     fun receiptCue(action: String, target: String): String? = when {
-        (action == "research" || action == "resume") && MillenniumTech.node(target) != null -> target
+        (action == "research" || action == "resume") && MillenniumTech.node(target) != null -> when (target.last()) {
+            '5' -> target.first() + "2"
+            '6' -> target.first() + "4"
+            else -> target
+        }
         action == "tune" && MillenniumTech.validProfile(target) -> "tune_$target"
         action == "bind" && target.isEmpty() -> "bind"
         else -> null

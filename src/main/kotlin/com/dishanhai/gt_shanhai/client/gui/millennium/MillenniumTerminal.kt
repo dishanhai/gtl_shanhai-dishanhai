@@ -56,6 +56,13 @@ internal object MillenniumTerminal {
 
     fun active(screen: Screen?) = shell?.let { it.shown && valid(it, screen) } == true
 
+    @JvmStatic fun coversWorld(): Boolean {
+        val s = shell ?: return false
+        val client = Minecraft.getInstance()
+        return client.overlay == null && client.isWindowActive && s.shown && s.coversWorld() &&
+            valid(s, client.screen)
+    }
+
     @JvmStatic @SubscribeEvent
     fun tick(event: TickEvent.ClientTickEvent) {
         if (event.phase != TickEvent.Phase.END) return
@@ -113,6 +120,10 @@ internal object MillenniumTerminal {
             return
         }
         if (!ready) s.blur()
+        if (s.production.intercept(event, ready)) {
+            event.isCanceled = true
+            return
+        }
         val consume = when (event) {
             is ScreenEvent.Render.Pre -> true
             is ScreenEvent.MouseButtonPressed.Pre -> s.press(event.mouseX, event.mouseY, event.button)
@@ -141,6 +152,11 @@ internal object MillenniumTerminal {
     fun draw(event: ScreenEvent.Render.Post) {
         val s = shell ?: return
         if (Minecraft.getInstance().overlay != null || !valid(s, event.screen)) return
-        if (s.shown) s.draw(event.guiGraphics, event.mouseX, event.mouseY, event.partialTick)
+        if (s.shown) {
+            val desk = s.production
+            if (desk.visible) desk.draw(event.guiGraphics, event.mouseX, event.mouseY,
+                MillenniumGlass.reduceMotion, MillenniumGlass.reduceTransparency)
+            else s.draw(event.guiGraphics, event.mouseX, event.mouseY, event.partialTick)
+        }
     }
 }

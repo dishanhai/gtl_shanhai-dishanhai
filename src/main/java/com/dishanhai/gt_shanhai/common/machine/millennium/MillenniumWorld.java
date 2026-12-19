@@ -6,6 +6,7 @@ import com.dishanhai.gt_shanhai.common.time.ShanhaiWorldClock;
 import com.dishanhai.gt_shanhai.common.time.replay.ShanhaiReplayGate;
 import com.dishanhai.gt_shanhai.network.MillenniumSyncPacket;
 import com.dishanhai.gt_shanhai.network.ShanhaiNetwork;
+import com.dishanhai.gt_shanhai.network.StellarLoadPacket;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldSavedData;
 import it.unimi.dsi.fastutil.longs.LongConsumer;
@@ -21,6 +22,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -55,6 +57,7 @@ public final class MillenniumWorld {
         private final float heading;
         private final AABB bounds;
         private final MillenniumWork work;
+        final VoxelShape platform;
 
         public Installation(BlockPos controller, Direction front, long startTick) {
             this(controller, front, startTick, MillenniumWork.idle(5, "off"));
@@ -70,6 +73,7 @@ public final class MillenniumWorld {
             double envelope = 2 * MillenniumOrbit.REACH;
             this.bounds = work.target() == 6 ? AABB.ofSize(center, envelope, envelope, envelope)
                     : AABB.ofSize(center, WIDTH, HEIGHT, WIDTH);
+            this.platform = MillenniumPlatform.shape(this);
         }
 
         public BlockPos controller() { return controller; }
@@ -78,6 +82,7 @@ public final class MillenniumWorld {
         public Vec3 center() { return center; }
         public float heading() { return heading; }
         public AABB bounds() { return bounds; }
+        @Nullable public AABB platformBounds() { return platform.isEmpty() ? null : platform.bounds(); }
         public MillenniumWork work() { return work; }
 
         public void forEachShellSection(LongConsumer visitor) {
@@ -107,6 +112,18 @@ public final class MillenniumWorld {
             }
             for (Entity entity : level.getEntities((Entity) null, site.bounds, MillenniumWorld::movable)) {
                 MillenniumCollision.push(site, tick, entity);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void publishLoads(TickEvent.ServerTickEvent event) {
+        if (ACTIVE.isEmpty() || !StellarLoadPacket.due(event)) return;
+        for (var level : event.getServer().getAllLevels()) {
+            for (var site : installations(level)) {
+                if (level.hasChunkAt(site.controller)
+                        && MetaMachine.getMachine(level, site.controller) instanceof MillenniumControllerMachine controller)
+                    controller.publishLoad(level);
             }
         }
     }

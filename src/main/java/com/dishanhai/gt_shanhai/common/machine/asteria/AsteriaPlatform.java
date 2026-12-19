@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Stationary deck in front of the sockets. Formation owns its lifetime, including idle and suspended batches. */
+/** A formed site's fixed deck and its current pair of moving hulls share one lifetime on each side. */
 public final class AsteriaPlatform {
     // Level instances keep the two sides of an integrated server and different dimensions separate.
     private static final Map<Level, List<AsteriaPlatform>> ACTIVE = new ConcurrentHashMap<>();
@@ -21,6 +21,7 @@ public final class AsteriaPlatform {
     private final AsteriaLayout layout;
     private final AABB box;
     private final VoxelShape shape;
+    private volatile AsteriaCollision rings;
 
     AsteriaPlatform(AsteriaLayout layout) {
         this.layout = layout;
@@ -56,17 +57,33 @@ public final class AsteriaPlatform {
         ACTIVE.remove(level);
     }
 
+    public static void rotate(Level level, AsteriaLayout layout, long ticks) {
+        for (var deck : ACTIVE.getOrDefault(level, List.of())) {
+            if (!deck.layout.equals(layout)) continue;
+            var previous = deck.rings;
+            if (previous != null && previous.ticks == ticks) return;
+            var next = new AsteriaCollision(layout, ticks);
+            // Initial sync and dimension changes install a snapshot, never replay missed motion.
+            if (previous != null && ticks - previous.ticks == 1) next.pushContacts(level);
+            deck.rings = next;
+            return;
+        }
+    }
+
     public static List<VoxelShape> withCollisions(Level level, AABB query, List<VoxelShape> existing) {
         var decks = ACTIVE.get(level);
         if (decks == null) return existing;
-        List<VoxelShape> result = null;
+        var result = existing;
         for (var deck : decks) {
             var hit = deck.collision(query);
-            if (hit.isEmpty()) continue;
-            if (result == null) result = new ArrayList<>(existing);
-            result.add(hit);
+            if (!hit.isEmpty()) {
+                if (result == existing) result = new ArrayList<>(existing);
+                result.add(hit);
+            }
+            var rings = deck.rings;
+            if (rings != null) result = rings.append(query, result);
         }
-        return result == null ? existing : result;
+        return result;
     }
 
     VoxelShape collision(AABB query) {

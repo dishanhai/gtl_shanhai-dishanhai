@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.gui.millennium
 
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumFuel
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Flow
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Job
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Snapshot
@@ -12,12 +13,13 @@ import net.minecraft.resources.ResourceLocation
 internal fun Snapshot.millenniumStudyRecipe(node: String): ResourceLocation? {
     if (!detailed() || unloaded() || !formed()) return null
     val synthesis = when (node) {
-        "s1", "s2", "s3", "s4", "c3" -> true
-        "g1", "g2", "g3", "g4", "c2" -> false
+        "s1", "s2", "s3", "s4", "s5", "s6", "c3" -> true
+        "g1", "g2", "g3", "g4", "g5", "g6", "c2" -> false
         else -> return null
     }
     val name = when {
         node == "g3" -> "millennium_generation/oxygen"
+        node == "g5" || node == "g6" -> "millennium_generation/chaos"
         !synthesis -> "millennium_generation/helium"
         node == "s3" -> "millennium_synthesis/tritium"
         else -> "millennium_synthesis/deuterium"
@@ -29,13 +31,16 @@ internal fun Snapshot.millenniumStudyRecipe(node: String): ResourceLocation? {
 /** Read the paid batch directly. A catalogue entry or a modded input with "plasma" in its path is not a debit. */
 internal fun Job.millenniumPaidFuel(): Flow? {
     if (progress() < 0 || id().namespace != "gt_shanhai") return null
-    val fuel = when (id().path) {
-        "millennium_generation/helium", "millennium_synthesis/deuterium", "millennium_synthesis/research_hatch" -> "helium_plasma"
-        "millennium_generation/oxygen", "millennium_synthesis/tritium" -> "oxygen_plasma"
+    val generation = MillenniumFuel.find(id())
+    val kind = if (generation?.rod() == true) "item" else "fluid"
+    val fuel = generation?.ingredient() ?: when (id().path) {
+        "millennium_generation/compute_helium", "millennium_synthesis/deuterium",
+        "millennium_synthesis/research_hatch" -> "gtceu:helium_plasma"
+        "millennium_generation/compute_oxygen", "millennium_synthesis/tritium" -> "gtceu:oxygen_plasma"
         else -> return null
     }
     return inputs().singleOrNull {
-        it.kind() == "fluid" && it.id().namespace == "gtceu" && it.id().path == fuel && it.amount() > 0
+        it.kind() == kind && it.id().toString() == fuel && it.amount() > 0
     }
 }
 

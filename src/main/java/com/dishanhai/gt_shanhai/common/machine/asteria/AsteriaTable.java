@@ -32,6 +32,7 @@ public final class AsteriaTable {
                 case 0x41535231 -> 16; // ASR1 faces
                 case 0x41534431 -> 6;  // ASD1 depletion grid
                 case 0x41534231 -> 7;  // ASB1 structure
+                case 0x41534331 -> 8;  // ASC1 collision spans
                 default -> throw new IOException("Unknown ASTERIA table");
             };
             // ASD1 has one slot per cell in the 96³ targeting grid, not the face limit.

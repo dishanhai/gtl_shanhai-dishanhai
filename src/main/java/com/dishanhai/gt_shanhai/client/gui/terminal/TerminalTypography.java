@@ -259,6 +259,12 @@ public final class TerminalTypography {
     }
 
     private Line cachedLine(Font font, Component source, Role role, int room) {
+        // The two stellar consoles size a label before painting it. Reuse that shaped line
+        // across column widths and all outline passes, unless the text actually needs fitting.
+        if (millenniumFigures && room != Integer.MAX_VALUE) {
+            Line full = cachedLine(font, source, role, Integer.MAX_VALUE);
+            if (full.width <= room) return full;
+        }
         var key = new Key(source, role, room);
         return lines.computeIfAbsent(key, k -> prepare(font, k));
     }

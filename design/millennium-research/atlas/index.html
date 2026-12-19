@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>千载星辰 · 科研工作台 | 交互设计稿</title>
+<link rel="stylesheet" href="atlas.css">
+<link rel="stylesheet" href="inspector.css">
+<main id="app">
+  <canvas id="space" aria-hidden="true"></canvas>
+  <header>
+    <div id="brand"><i data-icon="system"></i><div><h1>千载星辰</h1><span>科研工作台</span></div></div>
+    <nav><button id="star" class="picked"><i data-icon="orbit"></i>星域科技图</button><button id="line"><i data-icon="network"></i>工程架构图</button></nav>
+    <button id="points" title="查看观测数据积累规则"><i data-icon="data"></i><span>本机观测数据</span><b>3</b><span class="minor">下一点　21 / 200 刻</span></button>
+    <div id="tools">
+      <button data-act="search" title="搜索科技  /"><i data-icon="search"></i></button>
+      <button data-act="rules" title="研究规则"><i data-icon="guide"></i></button>
+      <button data-act="focus" title="切换沉浸模式"><i data-icon="fullscreen"></i></button>
+      <button data-act="return"><i data-icon="back"></i>返回</button>
+    </div>
+  </header>
+  <aside>
+    <h2>研究支路</h2>
+    <div id="branches"></div>
+    <button id="stage" data-act="stage">
+      <div class="kicker">下一阶段 <i data-icon="chevron"></i></div>
+      <div class="sun"><img id="preview" alt=""><strong>Ⅲ　第三壳层<small>绛色旋流</small></strong></div>
+      <div class="track"><u style="width:75%"></u></div>
+      <div class="milestone">还需研究 1 项 <span>3 / 4</span></div>
+    </button>
+  </aside>
+  <section id="map" aria-label="研究依赖图">
+    <div id="view"><div id="plate">
+      <svg viewBox="0 0 960 810" id="chart" aria-hidden="true"></svg>
+      <div id="nodes"></div>
+    </div></div>
+    <div id="legend"></div>
+    <div id="camera">
+      <button data-act="out" title="缩小">−</button><button data-act="reset" id="ratio" title="还原视图">100%</button><button data-act="in" title="放大">+</button>
+      <button data-act="reset" title="还原视图"><i data-icon="target"></i></button>
+    </div>
+  </section>
+  <article id="details" aria-label="研究详情"></article>
+  <footer>
+    <div id="current"><i data-icon="structure"></i>结构 Ⅱ <span>金色潮汐</span></div>
+    <div id="keys"><kbd>方向键</kbd> 切换节点　 <kbd>/</kbd> 搜索　 <kbd>Esc</kbd> 返回</div>
+    <div id="actions"><button data-act="path" aria-pressed="true"><i data-icon="path"></i>路径</button><button data-act="compare"><i data-icon="overview"></i>整机对照</button><button data-act="stage"><i data-icon="structure"></i>结构升级</button><button data-act="motion" title="切换减少动态效果"><i data-icon="settings"></i></button></div>
+  </footer>
+  <dialog id="popup"></dialog>
+</main>
+<script src="assets.js"></script>
+<script src="atlas.js"></script>
+</html>

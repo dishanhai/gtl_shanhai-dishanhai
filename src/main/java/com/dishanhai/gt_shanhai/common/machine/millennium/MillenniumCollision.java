@@ -70,6 +70,8 @@ public final class MillenniumCollision {
         boolean supported = false;
         for (var site : sites) {
             if (gameTime < site.startTick() || !site.bounds().intersects(body)) continue;
+            if (!MillenniumPlatform.collision(site, body).isEmpty()) return false;
+            if (MillenniumPlatform.supports(site, body)) supported = true;
             var surface = shape(site, gameTime, body.expandTowards(0, drop, 0), null, false);
             if (surface.isEmpty()) continue;
             // 保留船体原有足迹，侧擦、头顶接触、已经穿入和仍可下落都不能提供支撑。

@@ -662,7 +662,7 @@ public final class ShanhaiUiClientConfig {
         builder.pop();
         CLEAR_GLASS = builder.define("clearGlass", false);
         STELLAR_GLASS = builder.define("stellarGlass", true);
-        MILLENNIUM_SKY = builder.defineInRange("millenniumSky", MillenniumSkies.AUTO, 0, MillenniumSkies.AUTO);
+        MILLENNIUM_SKY = builder.defineInRange("millenniumSky", MillenniumSkies.AUTO, 0, MillenniumSkies.LAST);
         MILLENNIUM_DENSE = builder.define("millenniumDense", false);
         MILLENNIUM_DETAILS = builder.define("millenniumDetails", true);
         builder.push("starLifter");
@@ -866,7 +866,9 @@ public final class ShanhaiUiClientConfig {
     public static final class MillenniumSkies {
         public static final int AUTO = 7;
         public static final int DARK = 2;
-        public static final List<Integer> THEMES = List.of(0, 1, 3, 4, 5, 6);
+        // Preserve saved indices, including 2 (off) and 7 (automatic).
+        public static final int LAST = 11;
+        public static final List<Integer> THEMES = List.of(0, 1, 3, 4, 5, 6, 8, 9, 10, LAST);
 
         private MillenniumSkies() {}
 

@@ -1,0 +1,24 @@
+{
+  "type": "gtceu:asteria_mining",
+  "data": { "euTier": 9 },
+  "duration": 320,
+  "tickInputs": { "eu": [{ "content": 2097152 }] },
+  "inputs": {
+    "item": [{"content":{"item":"gtceu:hsse_drill_head"}}],
+    "fluid": [
+      {"content":{"amount":1000,"value":[{"fluid":"gtceu:lubricant"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":64,"ingredient":{"item":"minecraft:coal"}}},
+      {"content":{"type":"gtceu:sized","count":48,"ingredient":{"item":"gtceu:raw_graphite"}}},
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtceu:raw_diamond"}}}
+    ]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:asteria_mining/carbonaceous",
+    "defaultEnabled": true
+  }]
+}

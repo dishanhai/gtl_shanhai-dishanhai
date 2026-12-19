@@ -1,0 +1,9 @@
+{
+  "type": "gtceu:millennium_generation",
+  "duration": 320,
+  "data": { "euTier": 11 },
+  "inputs": {
+    "fluid": [{ "content": { "amount": 16384, "value": [{ "fluid": "gtceu:argon_plasma" }] } }]
+  },
+  "tickOutputs": { "eu": [{ "content": 11534336 }] }
+}

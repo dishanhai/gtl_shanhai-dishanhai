@@ -1,0 +1,24 @@
+{
+  "type": "gtceu:asteria_mining",
+  "data": { "euTier": 9 },
+  "duration": 240,
+  "tickInputs": { "eu": [{ "content": 2097152 }] },
+  "inputs": {
+    "item": [{"content":{"item":"gtceu:tungsten_steel_drill_head"}}],
+    "fluid": [
+      {"content":{"amount":1000,"value":[{"fluid":"gtceu:lubricant"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":64,"ingredient":{"item":"minecraft:raw_iron"}}},
+      {"content":{"type":"gtceu:sized","count":48,"ingredient":{"item":"gtceu:raw_nickel"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:raw_cobaltite"}}}
+    ]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:asteria_mining/iron_nickel",
+    "defaultEnabled": true
+  }]
+}

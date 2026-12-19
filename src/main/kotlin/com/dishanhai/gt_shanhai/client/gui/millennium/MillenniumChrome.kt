@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.gui.millennium
 
+import com.dishanhai.gt_shanhai.client.gui.terminal.StellarStyle
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
 import net.minecraft.client.Minecraft
@@ -8,6 +9,16 @@ import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
 import net.minecraft.util.FormattedCharSequence
 import kotlin.math.roundToInt
+
+internal val stellarChrome get() = StellarStyle.STAR
+internal val M_GOLD get() = stellarChrome.accent
+internal val M_GOOD get() = stellarChrome.good
+internal val M_RULE get() = if (MillenniumGlass.reduceTransparency) M_MUTED else stellarChrome.line
+
+internal fun WorkbenchArea.selectedRail(g: GuiGraphics, down: Boolean = false) {
+    stellarChrome.selection(g, this, MillenniumGlass.reduceTransparency)
+    if (down) plate(g, 0x26ffc479)
+}
 
 /** One shared face per region, over the current frame of the original scene. */
 internal fun WorkbenchArea.glass(g: GuiGraphics, dense: Boolean = false) =
@@ -42,19 +53,26 @@ private inline fun GuiGraphics.outline(color: Int, shade: () -> Unit) {
     }
 }
 
+// Keep the public colour constants used by other workbenches stable. Only this terminal's ink is themed.
+private fun stellarInk(color: Int) = when (color) {
+    M_TEXT -> stellarChrome.text
+    M_MUTED -> if (MillenniumGlass.reduceTransparency) M_MUTED else stellarChrome.muted
+    else -> color
+}
+
 internal fun TerminalTypography.ink(g: GuiGraphics, font: Font, source: Component, x: Int, y: Int,
                                     width: Int, em: Int, argb: Int, role: TerminalTypography.Role): Boolean {
     g.outline(argb) {
         val shadow = (SHADOW and 0xffffff) or ((argb ushr 24) * (SHADOW ushr 24) / 255 shl 24)
         draw(g, font, source, x, y, width, em, shadow, role)
     }
-    return draw(g, font, source, x, y, width, em, argb, role)
+    return draw(g, font, source, x, y, width, em, stellarInk(argb), role)
 }
 
 internal fun TerminalTypography.inkRow(g: GuiGraphics, font: Font, line: FormattedCharSequence,
                                        x: Int, y: Int, color: Int, em: Int = 10) {
     g.outline(color) { row(g, font, line, x, y, SHADOW, em) }
-    row(g, font, line, x, y, color, em)
+    row(g, font, line, x, y, stellarInk(color), em)
 }
 
 /** Compare at the same face and size that will be drawn. Keep a legible floor; never stretch text. */
@@ -73,7 +91,8 @@ internal fun TerminalTypography.cellInk(g: GuiGraphics, font: Font, source: Comp
                                         em: Int, color: Int, role: TerminalTypography.Role,
                                         center: Boolean = false, right: Boolean = false,
                                         measured: Int = if (center || right) width(font, source, em, role) else 0,
-                                        scale: Float = Minecraft.getInstance().window.guiScale.toFloat().coerceAtLeast(1f)): Boolean {
+                                        scale: Float = Minecraft.getInstance().window.guiScale.toFloat().coerceAtLeast(1f),
+                                        outline: Boolean = true): Boolean {
     if (slot.width <= 0 || slot.height <= 0) return true
     val room = (slot.width - measured).coerceAtLeast(0)
     val dx = when {
@@ -90,12 +109,14 @@ internal fun TerminalTypography.cellInk(g: GuiGraphics, font: Font, source: Comp
         measured else slot.right - x
     val shiftX = dx - dx.toInt()
     val shiftY = dy - dy.toInt()
-    if (shiftX == 0f && shiftY == 0f) return ink(g, font, source, x, y, width, em, color, role)
+    fun paint() = if (outline) ink(g, font, source, x, y, width, em, color, role)
+        else draw(g, font, source, x, y, width, em, stellarInk(color), role)
+    if (shiftX == 0f && shiftY == 0f) return paint()
     val pose = g.pose()
     pose.pushPose()
     try {
         pose.translate(shiftX, shiftY, 0f)
-        return ink(g, font, source, x, y, width, em, color, role)
+        return paint()
     } finally {
         pose.popPose()
     }
@@ -123,20 +144,26 @@ internal fun WorkbenchArea.reflection(g: GuiGraphics, light: Float) {
     if (reach < 1) return
     val cx = x + width / 2
     val alpha = (light * 104).toInt().coerceAtMost(190)
-    g.fill(cx - reach, y + 1, cx + reach, y + 2, (alpha shl 24) or 0xe6e6ff)
+    g.fill(cx - reach, y + 1, cx + reach, y + 2, (alpha shl 24) or 0xffdfae)
     if (light > 1f) g.fill(cx - reach, bottom - 2, cx + reach, bottom - 1,
-        (((light - 1f) * 189).toInt() shl 24) or 0xbac5ff)
+        (((light - 1f) * 189).toInt() shl 24) or 0xffc479)
 }
 
 internal fun WorkbenchArea.control(g: GuiGraphics, hover: Boolean, down: Boolean, active: Boolean = false,
                                    light: Float = if (hover) 1f else 0f) {
-    val level = light.coerceAtMost(1f)
-    // Each row sits on the region's sampled glass. This coating reads as a button
-    // without replacing that softened scene with a filled rectangle.
-    val alpha = if (active) 52 else 15
-    val face = if (MillenniumGlass.reduceTransparency) (if (down) 0xff26354f.toInt() else 0xff162237.toInt())
-        else if (down) 0x70465365 else ((alpha + (29 * level).toInt()) shl 24) or 0xe4f1ff
-    val edge = if (active) 0xb6d6e6ff.toInt() else ((50 + (98 * level).toInt()) shl 24) or 0xe1e9f2
+    val high = MillenniumGlass.reduceTransparency
+    val face = when {
+        down -> 0xff39475a.toInt()
+        active -> if (high) 0xff493522.toInt() else 0x32ffc479
+        high -> if (hover) 0xff2b405d.toInt() else 0xff162237.toInt()
+        else -> ((19 + 29 * light.coerceIn(0f, 1f)).toInt() shl 24) or 0x86bfff
+    }
+    val edge = when {
+        high -> if (active || hover) M_GOLD else M_MUTED
+        down || hover -> 0x83afc8eb.toInt()
+        active -> 0x60ffc479
+        else -> 0
+    }
     plate(g, face, edge)
     reflection(g, light)
 }
@@ -151,19 +178,20 @@ internal fun WorkbenchArea.dockItem(g: GuiGraphics, hover: Boolean, down: Boolea
 }
 
 internal fun WorkbenchArea.tab(g: GuiGraphics, hover: Boolean, down: Boolean, selected: Boolean,
-                               accent: Int = M_ACCENT) {
+                               accent: Int = M_GOLD) {
     when {
-        down && !selected -> plate(g, 0x76455e8a)
-        hover && !selected -> plate(g, 0x185f80ae, 0x669abce7)
+        down -> plate(g, 0x50567898)
+        selected -> plate(g, 0x1fffc479)
+        hover -> plate(g, 0x206491ca)
     }
     if (selected) {
-        val half = (width / 4).coerceIn(8, 16)
+        val half = (width / 4).coerceIn(5, 24)
         val center = x + width / 2
         g.fill(center - half, bottom - 2, center + half, bottom, accent)
     }
 }
 
-internal const val M_GLASS_EDGE = 0xe0c6dcff.toInt()
+internal const val M_GLASS_EDGE = 0x96ffe3b3.toInt()
 
 internal fun WorkbenchArea.primary(g: GuiGraphics, hover: Boolean, down: Boolean,
                                    light: Float = if (hover) 1f else 0f, opacity: Float = 1f,
@@ -172,11 +200,11 @@ internal fun WorkbenchArea.primary(g: GuiGraphics, hover: Boolean, down: Boolean
     // The glass pass supplies a dark, opaque bed without a usable source or on reduced transparency.
     MillenniumGlass.draw(g, this, 1, if (down) .32f else 0f, opacity)
     val tint = when {
-        down -> 0x404c6f
-        MillenniumGlass.reduceTransparency -> 0x354680
-        else -> 0x7f8ee0
+        down -> 0xeda557
+        hover -> 0xffd6a0
+        else -> M_GOLD and 0xffffff
     }
-    val coat = if (MillenniumGlass.reduceTransparency) 255 else 99 + (light.coerceIn(0f, 1f) * 34).toInt()
+    val coat = if (MillenniumGlass.reduceTransparency) 255 else 243
     val rim = (((edge ushr 24) * opacity).toInt() shl 24) or (edge and 0xffffff)
     plate(g, ((coat * opacity).toInt() shl 24) or tint, rim)
     reflection(g, light * opacity)
@@ -190,7 +218,7 @@ internal fun WorkbenchArea.seam(g: GuiGraphics, fromRight: Boolean, progress: Fl
     val lip = if (fromRight) edge + 1 else edge - 1
     val length = minOf(40, (height - 12) / 2)
     val top = y + 6 + ((height - 12 - length) * progress).toInt()
-    g.fill(edge, y + 6, edge + 1, bottom - 6, ((138 * glow).toInt() shl 24) or 0xa5afff)
-    g.fill(lip, top, lip + 1, top + length, ((92 * glow).toInt() shl 24) or 0x9287ff)
+    g.fill(edge, y + 6, edge + 1, bottom - 6, ((138 * glow).toInt() shl 24) or 0xffc479)
+    g.fill(lip, top, lip + 1, top + length, ((92 * glow).toInt() shl 24) or 0xe89a55)
     g.fill(edge, top, edge + 1, top + length, ((242 * glow).toInt() shl 24) or 0xf3f4ff)
 }

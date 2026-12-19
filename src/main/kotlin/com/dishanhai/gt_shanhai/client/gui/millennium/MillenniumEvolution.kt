@@ -96,6 +96,14 @@ internal data class MillenniumPulse(val grade: Int, val id: String, val phase: D
         return 4 * t * (1 - t)
     }
 
+    /** A short tapered tail follows the observed pulse. It cannot lead the pulse or bridge gaps. */
+    fun trail(head: Double, point: Double, length: Double): Double {
+        val behind = if (grade == 6) point - head else head - point
+        if (behind < 0.0 || length <= 0.0) return 0.0
+        val strength = (1.0 - behind * length / 24.0).coerceAtLeast(0.0)
+        return strength * strength
+    }
+
     /** Normalized position on an existing link, or no light on this link. */
     fun flow(from: String?, to: String): Double? = when (grade) {
         3 -> if (to == id) segment(.0, .55) else null

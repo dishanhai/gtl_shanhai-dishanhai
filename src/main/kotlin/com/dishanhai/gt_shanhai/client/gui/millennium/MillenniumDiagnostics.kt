@@ -17,13 +17,15 @@ internal val millenniumPorts = listOf(
 // The controller checks this limit while advancing a paid recipe, not when exporting its final products.
 internal fun Snapshot.millenniumPowerShortfall(): Boolean {
     val batch = job() ?: return false
-    return formed() && !unloaded() && enabled() && phase() != "pending" && maxVoltage() >= 0 &&
+    return !batch.wireless() && formed() && !unloaded() && enabled() && phase() != "pending" && maxVoltage() >= 0 &&
         batch.progress() >= 0 && batch.progress() < batch.duration() && batch.eut() > maxVoltage()
 }
 
-// RecipeResult keys from GTL, not translated strings. A failed lookup is not a diagnosis of missing inputs.
+// GTL and plan failures are identified by key. A failed lookup does not establish a shortage.
 private fun Component.isRecipeFailure() = when ((contents as? TranslatableContents)?.key) {
     "gtceu.recipe.fail.Input", "gtceu.recipe.fail.Output", "gtceu.recipe.fail.voltage.tier",
+    "gt_shanhai.production.reason.wireless_owner", "gt_shanhai.production.reason.wireless_full",
+    "gt_shanhai.production.reason.wireless_unavailable",
     "gtceu.recipe.fail.no.enough.eu.out" -> true
     else -> false
 }
@@ -78,7 +80,7 @@ internal fun Snapshot.millenniumMissedRecipe(): Boolean {
     // An additional GT failure, including a new type we cannot explain, rules out the shortcut.
     fun otherFailure(component: Component): Boolean {
         val key = (component.contents as? TranslatableContents)?.key ?: return false
-        return key.startsWith("gtceu.recipe.fail.") && key != "gtceu.recipe.fail.find"
+        return component.isRecipeFailure() || key.startsWith("gtceu.recipe.fail.") && key != "gtceu.recipe.fail.find"
     }
     return !otherFailure(message) && message.siblings.none(::otherFailure)
 }

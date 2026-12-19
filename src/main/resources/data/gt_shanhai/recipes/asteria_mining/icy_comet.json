@@ -1,0 +1,24 @@
+{
+  "type": "gtceu:asteria_mining",
+  "data": { "euTier": 9 },
+  "duration": 200,
+  "tickInputs": { "eu": [{ "content": 2097152 }] },
+  "inputs": {
+    "item": [{"content":{"item":"gtceu:ultimet_drill_head"}}],
+    "fluid": [
+      {"content":{"amount":500,"value":[{"fluid":"gtceu:lubricant"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":64,"ingredient":{"item":"minecraft:packed_ice"}}},
+      {"content":{"type":"gtceu:sized","count":64,"ingredient":{"item":"minecraft:ice"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:raw_saltpeter"}}}
+    ]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:asteria_mining/icy_comet",
+    "defaultEnabled": true
+  }]
+}

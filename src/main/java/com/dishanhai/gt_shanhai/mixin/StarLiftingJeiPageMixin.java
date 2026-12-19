@@ -63,7 +63,10 @@ abstract class StarLiftingJeiPageMixin {
             int firstY = firstCard == null ? bottom : firstCard.getY();
             int lastY = lastCard == null ? bottom : lastCard.getY() + lastCard.getHeight();
             shanhai$mask = firstCard == null ? null : new Rect2i(area.x(), firstY, area.width(), lastY - firstY);
-            shanhai$identity = EngineeringRecipeScene.IdentityPlacement.inGaps(pager.y() + pager.height(), firstY, lastY, bottom);
+            int above = pager.y() + pager.height();
+            shanhai$identity = theme != null && theme.asteria()
+                    ? EngineeringRecipeScene.IdentityPlacement.asteria(above, firstY, lastY, bottom)
+                    : EngineeringRecipeScene.IdentityPlacement.inGaps(above, firstY, lastY, bottom);
         }
         if (theme == null) {
             original.call(background, graphics, area);
@@ -75,9 +78,10 @@ abstract class StarLiftingJeiPageMixin {
         var recipe = first == null ? null : first.getRecipe();
         EngineeringRecipeScene.page(graphics, theme, recipe instanceof GTRecipeWrapper wrapper ? wrapper.recipe : null,
                 mouseX, mouseY, false, shanhai$mask, null);
-        if (theme.millennium()) {
+        if (theme.millennium() || theme.asteria()) {
             int x = area.x(), y = area.y(), right = x + area.width(), bottom = y + area.height();
-            graphics.fillGradient(x, y, right, bottom, 0x92081226, 0x5c040914);
+            if (theme.asteria()) graphics.fillGradient(x, y, right, bottom, 0x3a081226, 0x24040914);
+            else graphics.fillGradient(x, y, right, bottom, 0x92081226, 0x5c040914);
             graphics.fill(x, y, right, y + 1, 0x8a000000 | theme.accent());
             graphics.fill(x, bottom - 1, right, bottom, 0x52000000 | theme.accent());
         } else graphics.renderOutline(area.x(), area.y(), area.width(), area.height(), 0x7065849c);

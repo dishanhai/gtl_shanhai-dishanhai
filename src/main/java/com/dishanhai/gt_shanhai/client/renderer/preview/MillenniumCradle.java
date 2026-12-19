@@ -1,17 +1,15 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry;
+import static com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumPlatform.*;
 
 import static com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumFixtures.Paint.*;
 
-/** Fixed in the controller frame. The fixture has no block, inventory or moving contact surface. */
+/** The fixed hoop and the walkable field share one controller-relative frame. */
 final class MillenniumCradle {
     static final int PART = 19;
     static final int SECTORS = 48;
     private static final double SEAT = MillenniumGeometry.CONTROLLER_OFFSET - 2.5;
-    private static final double CENTER = SEAT + 4;
-    private static final double RX = 7.75, RZ = 11.5;
-    private static final double LEVEL = -7.75;
     private static final int[] COLORS = colors();
 
     private MillenniumCradle() {}
@@ -45,7 +43,9 @@ final class MillenniumCradle {
             double angle = Math.TAU * (i + .5) / SECTORS;
             var hoop = part(out, releaseRank(i + .5));
             chord(hoop, ARMOR, angle, .901, -.04, .99, .98, 1);
-            chord(hoop, SILVER, angle, .943, .45, .51, .16, .96);
+            // Recess the trim 0.04 blocks below the glass so the two passes never share a plane.
+            double trimDepth = .16;
+            chord(hoop, SILVER, angle, .943, TOP - LEVEL - .04 - trimDepth * .5, .51, trimDepth, .96);
             chord(hoop, INSET, angle, .977, -.03, .55, .65, 1);
             chord(hoop, VIOLET, angle, 1., -.025, .34, .26, .96);
             chord(hoop, ICE, angle, .838, .28, .18, .18, .97);

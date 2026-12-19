@@ -6,12 +6,13 @@ import java.lang.invoke.MethodType;
 import java.lang.reflect.Array;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.resources.ResourceLocation;
 
 import static com.dishanhai.gt_shanhai.client.gui.terminal.ChaosSystemFace.ID;
 
-/** Writes the one Chaos alias through the active ModernUI engine at its own reload boundary. */
+/** Registers scoped local faces through the active ModernUI engine at its own reload boundary. */
 public final class ChaosModernUiFace {
     private static final String FONT_API = "icyllis.modernui.graphics.text.";
     private static final ThreadLocal<Boolean> drawingChaos = new ThreadLocal<>();
@@ -41,6 +42,7 @@ public final class ChaosModernUiFace {
      * no early bootstrap, no broader access). A resource reload replaces the alias afresh.
      */
     public static void resourcesApplied(Object engine, MethodHandles.Lookup owner) {
+        AnnouncementTypeface.resourcesApplied(engine, owner);
         if (!ChaosSystemFace.platformRequested()) return;
         engineObserved = true;
         binding = null;
@@ -51,20 +53,30 @@ public final class ChaosModernUiFace {
             return;
         }
 
+        try {
+            binding = bind(engine, owner, ID, face, ChaosSystemFace::traceModernFallback);
+            if (binding != null) ChaosSystemFace.traceModernBound(binding.family(), binding.source());
+        } finally {
+            ChaosSystemFace.metricsChanged();
+        }
+    }
+
+    static Binding bind(Object engine, MethodHandles.Lookup owner, ResourceLocation alias, Font face,
+                        Consumer<String> fallback) {
         String stage = "system-font-collection";
         try {
             var candidate = candidate(owner, face);
             if (candidate == null) {
-                ChaosSystemFace.traceModernFallback("exact-family-not-in-engine");
-                return;
+                fallback.accept("exact-family-not-in-engine");
+                return null;
             }
 
             stage = "engine-font-table";
             var getter = owner.unreflectGetter(owner.lookupClass().getDeclaredField("mFontCollections"));
             Object value = getter.invoke(engine);
             if (!(value instanceof Map<?, ?>)) {
-                ChaosSystemFace.traceModernFallback("engine-font-table-type");
-                return;
+                fallback.accept("engine-font-table-type");
+                return null;
             }
             @SuppressWarnings("unchecked") var table = (Map<ResourceLocation, Object>)value;
 
@@ -72,22 +84,20 @@ public final class ChaosModernUiFace {
             var lookup = owner.findVirtual(owner.lookupClass(), "getFontCollection",
                     MethodType.methodType(candidate.collection().getClass(), ResourceLocation.class));
             stage = "alias-write-or-verify";
-            if (!writeAndVerify(table, candidate.collection(), () -> {
-                try { return lookup.invoke(engine, ID); }
+            if (!writeAndVerify(table, alias, candidate.collection(), () -> {
+                try { return lookup.invoke(engine, alias); }
                 catch (Throwable unavailable) { throw unchecked(unavailable); }
             })) {
-                ChaosSystemFace.traceModernFallback("engine-alias-readback-mismatch");
-                return;
+                fallback.accept("engine-alias-readback-mismatch");
+                return null;
             }
-            binding = candidate;
-            ChaosSystemFace.traceModernBound(candidate.family(), candidate.source());
+            return candidate;
         } catch (Throwable unavailable) {
             var exception = unchecked(unavailable);
             // Report the stage and exception kind, never message/stack/path/player data.
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
-            ChaosSystemFace.traceModernFallback(stage + "-" + cause.getClass().getSimpleName());
-        } finally {
-            ChaosSystemFace.metricsChanged();
+            fallback.accept(stage + "-" + cause.getClass().getSimpleName());
+            return null;
         }
     }
 
@@ -99,15 +109,20 @@ public final class ChaosModernUiFace {
 
     // Leave the pre-existing entry exactly as it was if the real engine cannot consume ours.
     static boolean writeAndVerify(Map<ResourceLocation, Object> table, Object collection, Supplier<Object> actual) {
-        Object original = table.put(ID, collection);
+        return writeAndVerify(table, ID, collection, actual);
+    }
+
+    static boolean writeAndVerify(Map<ResourceLocation, Object> table, ResourceLocation alias,
+                                  Object collection, Supplier<Object> actual) {
+        Object original = table.put(alias, collection);
         boolean retained = false;
         try {
             retained = actual.get() == collection;
             return retained;
         } finally {
             if (!retained) {
-                if (original == null) table.remove(ID);
-                else table.put(ID, original);
+                if (original == null) table.remove(alias);
+                else table.put(alias, original);
             }
         }
     }

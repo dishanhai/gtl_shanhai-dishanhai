@@ -246,7 +246,7 @@ object CultureClient {
         EasterEggClient.tick()
         clock++
         val stellar = com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalDisplay.workbench(client.screen)
-        val reserveTerminal = com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumTerminal.active(client.screen) ||
+        val reserveTerminal = (com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumTerminal.active(client.screen) || com.dishanhai.gt_shanhai.client.gui.asteria.AsteriaTerminal.active(client.screen)) ||
             (client.screen as? PersonnelScreen)?.reservesCultureToastArea() == true ||
             (stellar != null && !stellar.mayShowCultureNotice())
         shown?.pause(reserveTerminal)
@@ -286,7 +286,7 @@ object CultureClient {
         val client = Minecraft.getInstance()
         if (client.player != null && client.screen === event.screen && client.overlay == null && !client.options.hideGui &&
             event.screen !is SkeletonOpeningScreen &&
-            !com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumTerminal.active(event.screen) &&
+            !(com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumTerminal.active(event.screen) || com.dishanhai.gt_shanhai.client.gui.asteria.AsteriaTerminal.active(event.screen)) &&
             (event.screen as? PersonnelScreen)?.reservesCultureToastArea() != true) {
             renderToast(event.guiGraphics, worldHud = false)
         }

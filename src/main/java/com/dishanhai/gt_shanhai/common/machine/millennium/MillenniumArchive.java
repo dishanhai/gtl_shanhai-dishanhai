@@ -48,13 +48,13 @@ public final class MillenniumArchive {
     UUID owner() { return owner; }
     int cursor() { return cursor; }
 
-    private int grade() {
-        return Math.max(legacyRing ? 5 : 1, MillenniumWork.gradeFor(Integer.bitCount(current.mask())));
+    private static int grade(MillenniumTech tech, boolean legacyRing) {
+        return Math.max(legacyRing ? 5 : 1, MillenniumWork.gradeFor(Integer.bitCount(tech.mask())));
     }
 
     private void idle() {
         cursor = 0;
-        work = MillenniumWork.idle(grade(), current.profile());
+        work = MillenniumWork.idle(grade(current, legacyRing), current.profile());
     }
     public MillenniumTech active() { return batch == null ? current : batch; }
     public String job() { return job; }
@@ -76,7 +76,7 @@ public final class MillenniumArchive {
 
     void working() {
         if (preserved != null || job.isEmpty()) return;
-        current = current.work();
+        current = current.work(job);
         dirty.run();
     }
 
@@ -134,7 +134,7 @@ public final class MillenniumArchive {
                 if ("short".equals(status) || "locked".equals(status)) return status;
                 if (!"ready".equals(status) || current.revision() >= Long.MAX_VALUE - 1) return "invalid";
                 current = current.revised();
-                work = MillenniumWork.begin(grade(), current, target);
+                work = MillenniumWork.begin(grade(current, legacyRing), current, target);
                 dirty.run();
                 return "accepted";
             }
@@ -256,7 +256,7 @@ public final class MillenniumArchive {
             }
             boolean keepRing = old ? previouslyFormed || !loaded.equals(MillenniumTech.empty()) || locked != null
                     : data.getBoolean("LegacyRing");
-            int grade = Math.max(keepRing ? 5 : 1, MillenniumWork.gradeFor(Integer.bitCount(loaded.mask())));
+            int grade = grade(loaded, keepRing);
             MillenniumWork task = pending ? readOrder(data.getCompound("Order"), grade, loaded)
                     : MillenniumWork.idle(grade, loaded.profile());
             if (pending && !data.hasUUID("Owner")) throw new IllegalArgumentException("Unowned order");
@@ -287,7 +287,13 @@ public final class MillenniumArchive {
         var task = new MillenniumWork(grade, MillenniumWork.next(grade, count), node, order.getInt("Ticks"),
                 MillenniumWork.duration(grade, count), order.getString("State"), order.getLong("Id"),
                 order.getString("Missing"), order.getInt("Remaining"), tech.profile());
-        int size = task.building() ? MillenniumStructure.additions(task.target()).size() : 0;
+        if (!task.building()) {
+            if (order.getInt("Cursor") != 0 || task.remaining() != 0) {
+                throw new IllegalArgumentException("Unexpected materials for Millennium research");
+            }
+            return task;
+        }
+        int size = MillenniumStructure.additions(task.target()).size();
         if (order.getInt("Cursor") < 0 || order.getInt("Cursor") > size * (task.ticks() + 1) / task.duration()
                 || task.remaining() > MillenniumWork.materials(task.target()).getOrDefault(task.missing(), 0)) {
             throw new IllegalArgumentException("Invalid Millennium delivery count");
