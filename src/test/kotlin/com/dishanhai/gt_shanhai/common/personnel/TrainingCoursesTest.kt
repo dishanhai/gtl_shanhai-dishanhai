@@ -14,7 +14,7 @@ class TrainingCoursesTest {
     private val structure = "UUG-IND-007"
     private val stellar = "UUG-ADV-001"
     private val guixu = "UUG-ADV-002"
-    private val craft = TrainingRuntime.steps.single { it.id == "industrial_craft" }
+    private val craft = TrainingRuntime.industrialCraft
     private val certification = TrainingRuntime.steps.single { it.id == "structure_certify" }
     private val world = UUID.randomUUID()
 
@@ -76,6 +76,8 @@ class TrainingCoursesTest {
     @Test
     fun `demonstrations and guided crafting cannot issue a certificate`() {
         val profile = employee()
+        assertEquals(craft, TrainingRuntime.definition(craft.id))
+        assertFalse(TrainingRuntime.steps.contains(craft))
         assertEquals("recipe_target", course(profile, production, craftingAvailable = false).getString("lockReason"))
         assertFalse(TrainingCourses.handle(profile, "course_start", production, 12, craftingAvailable = false))
         assertTrue(TrainingCourses.handle(profile, "course_start", production, 13))

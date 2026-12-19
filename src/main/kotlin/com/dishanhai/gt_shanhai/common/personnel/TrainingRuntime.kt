@@ -18,6 +18,7 @@ object TrainingRuntime {
     data class Step(val id: String, val authoritative: Boolean = false)
 
     const val KNOWLEDGE_DOCUMENT = "gt_shanhai:humanistic_declaration"
+    internal val industrialCraft = Step("industrial_craft", true)
 
     val steps = listOf(
         Step("terminal_open"), Step("terminal_profile"), Step("terminal_switch"), Step("terminal_exit"),
@@ -25,12 +26,12 @@ object TrainingRuntime {
         Step("knowledge_link"),
         Step("research_open"), Step("research_zoom"), Step("research_pan"), Step("research_node"),
         Step("research_dependency"),
-        Step("industrial_craft", true), Step("structure_preview"), Step("structure_scan", true),
+        Step("structure_preview"), Step("structure_scan", true),
         Step("structure_fault"), Step("structure_certify", true)
     )
     private val careerObservations = listOf("organization_open", "organization_department", "organization_values",
         "organization_credential", "organization_services").map(::Step)
-    private val definitions = (steps + careerObservations).associateBy(Step::id)
+    private val definitions = (steps + careerObservations + industrialCraft).associateBy(Step::id)
 
     // Prefer the pack's early industrial route. A candidate becomes a target only if its output is loaded.
     private val earlyOutputs = listOf("gtceu:lv_machine_casing", "gtceu:lv_machine_hull", "gtceu:steam_machine_casing",
@@ -40,10 +41,12 @@ object TrainingRuntime {
     @JvmStatic
     fun acceptsObservation(stepId: String) = definitions[stepId]?.authoritative == false
 
+    internal fun definition(stepId: String) = definitions[stepId]
+
     @JvmStatic
     fun target(player: ServerPlayer, stepId: String): String? = when (stepId) {
         "knowledge_search" -> KNOWLEDGE_DOCUMENT
-        "industrial_craft" -> activeOutput(player)?.toString()
+        industrialCraft.id -> activeOutput(player)?.toString()
         else -> null
     }
 
@@ -71,7 +74,7 @@ object TrainingRuntime {
         if (player.isCreative || player.isSpectator || event.crafting.isEmpty) return
         val output = activeOutput(player) ?: return
         if (ForgeRegistries.ITEMS.getKey(event.crafting.item) == output) {
-            PersonnelService.record(player, "industrial_craft", true, output.toString())
+            PersonnelService.record(player, industrialCraft.id, true, output.toString())
         }
     }
 

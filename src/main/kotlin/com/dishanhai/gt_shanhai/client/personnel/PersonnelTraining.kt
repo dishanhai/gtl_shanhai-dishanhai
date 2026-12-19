@@ -36,7 +36,7 @@ object PersonnelTraining {
     private val observed = setOf("PASSED", "OBSERVED")
     private val knowledgeDestination = GuideDestination(GuideId.parse(TrainingRuntime.KNOWLEDGE_DOCUMENT))
     private val structurePreviews = listOf("gtceu:primitive_blast_furnace", "gtceu:steam_grinder", "gt_shanhai:star_lifter")
-    private val worldSteps = setOf("terminal_exit", "research_open", "research_verified", "research_committed", "industrial_craft",
+    private val worldSteps = setOf("terminal_exit", "research_open", "research_verified", "research_committed",
         "structure_scan", "structure_certify", "stellar_training_certification", "stellar_training_start",
         "stellar_training_harvest", "guixu_nyarlathotep_linked", "guixu_engine_linked", "guixu_horizon_inverted")
     private val pending = linkedSetOf<String>()
@@ -60,7 +60,7 @@ object PersonnelTraining {
 
     @JvmStatic
     fun targetItem(): ItemStack {
-        val id = PersonnelClient.snapshot?.getCompound("targets")?.getString("industrial_craft").orEmpty()
+        val id = PersonnelClient.snapshot?.getCompound("targets")?.getString(TrainingRuntime.industrialCraft.id).orEmpty()
         if (id != targetId) {
             targetId = id
             targetStack = id.takeIf(String::isNotEmpty)?.let(ResourceLocation::tryParse)?.let(ForgeRegistries.ITEMS::getValue)
@@ -72,7 +72,7 @@ object PersonnelTraining {
     fun stepLabel(id: String): Component = when {
         id == "knowledge_search" -> Component.translatable(PREFIX + "step." + id,
             Component.translatable(PREFIX + "declaration"))
-        id == "industrial_craft" -> Component.translatable(PREFIX + "step." + id,
+        id == TrainingRuntime.industrialCraft.id -> Component.translatable(PREFIX + "step." + id,
             targetItem().takeUnless(ItemStack::isEmpty)?.hoverName ?: Component.translatable(PREFIX + "unavailable"))
         else -> Component.translatable(PREFIX + "step." + id)
     }
@@ -97,14 +97,15 @@ object PersonnelTraining {
     private fun running(snapshot: CompoundTag?) = course(snapshot)?.getBoolean("running")
         ?: (snapshot != null && snapshot.getString("phase") == "TRAINING_IN_PROGRESS" && !snapshot.getBoolean("paused"))
 
-    private fun assistance() = course(PersonnelClient.snapshot)?.let {
+    private fun assistance(snapshot: CompoundTag? = PersonnelClient.snapshot) = course(snapshot)?.let {
         if (it.getBoolean("assessing")) "independent" else it.getString("assistance")
     } ?: "full"
 
     @JvmStatic
-    fun next(): String? {
-        val state = PersonnelClient.snapshot ?: return null
-        val active = course(state) ?: return onboardingNext(state)
+    fun next(): String? = next(PersonnelClient.snapshot)
+
+    private fun next(snapshot: CompoundTag?): String? {
+        val active = course(snapshot) ?: return onboardingNext(snapshot)
         return active.getString("next").takeIf { active.getBoolean("running") && it.isNotEmpty() }
     }
 
@@ -192,15 +193,19 @@ object PersonnelTraining {
 
     private fun structureDefinition() = structurePreviews.firstNotNullOfOrNull { GuideStructureScreen.definition(it) }
 
+    internal fun worldHintStep(snapshot: CompoundTag?): String? {
+        val assistance = assistance(snapshot)
+        val assessing = course(snapshot)?.getBoolean("assessing") == true
+        if (assistance == "light" || assistance == "independent" && !assessing) return null
+        return next(snapshot)?.takeIf(worldSteps::contains)
+    }
+
     @JvmStatic
     @SubscribeEvent
     fun worldHint(event: RenderGuiEvent.Post) {
         val mc = Minecraft.getInstance()
         if (mc.screen != null || mc.overlay != null || mc.player == null || mc.options.hideGui) return
-        val assistance = assistance()
-        val assessing = course(PersonnelClient.snapshot)?.getBoolean("assessing") == true
-        if (assistance == "light" || assistance == "independent" && !assessing) return
-        val step = next()?.takeIf(worldSteps::contains) ?: return
+        val step = worldHintStep(PersonnelClient.snapshot) ?: return
         val graphics = event.guiGraphics
         val maxWidth = minOf(270, graphics.guiWidth() - 16)
         if (maxWidth <= 24) return

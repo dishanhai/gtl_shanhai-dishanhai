@@ -72,7 +72,7 @@ class PersonnelProfileTest {
     }
 
     @Test
-    fun `legacy onboarding can finish with an incomplete recipe lookup section`() {
+    fun `legacy onboarding can finish without completing recipe lookup or crafting`() {
         val profile = training()
         assertTrue(profile.recordTraining("recipe_open", "OBSERVED", 11))
         val steps = TrainingRuntime.steps
@@ -84,6 +84,7 @@ class PersonnelProfileTest {
         assertEquals(OnboardingPhase.ONBOARDING_COMPLETED, profile.phase)
         assertEquals(13L, profile.trainedAt)
         assertEquals("OBSERVED", profile.training.getString("recipe_open"))
+        assertFalse(profile.training.contains("industrial_craft"))
     }
 
     @Test
