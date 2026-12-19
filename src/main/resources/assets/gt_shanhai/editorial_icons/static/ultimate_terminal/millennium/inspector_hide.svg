@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/millennium/inspector_hide</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.2 5 L20.7 4.5 L20.5 19.1 Q12.6 19.6 3.4 19.2ZM12.4 5 L12.7 19"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M15.2 8.8 L18.2 11.8 L15.2 15"/>
+</svg>

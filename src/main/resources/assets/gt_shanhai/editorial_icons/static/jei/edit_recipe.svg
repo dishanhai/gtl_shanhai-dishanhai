@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>jei/edit_recipe</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M9.2 5.2 L3.7 5.4 L3.6 20.4 Q11 20.8 18.8 20.3 L18.7 14"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8.2 15.7 L9.2 11.2 L17.6 2.9 Q19.7 3.6 21 6.2 L12.2 14.6Z M15 5.6 L18.2 8.7"/>
+</svg>

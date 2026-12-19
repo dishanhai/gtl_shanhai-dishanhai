@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_icons/ukn_more</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.4 12 Q3.4 10.4 5 10.4 Q6.6 10.4 6.6 12 Q6.6 13.6 5 13.6 Q3.4 13.6 3.4 12ZM17.4 11.9 Q17.4 10.3 19 10.3 Q20.6 10.3 20.6 11.9 Q20.6 13.5 19 13.5 Q17.4 13.5 17.4 11.9Z"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M10.4 12 Q10.4 10.4 12 10.4 Q13.6 10.4 13.6 12 Q13.6 13.6 12 13.6 Q10.4 13.6 10.4 12Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M10.4 12 Q10.4 10.4 12 10.4 Q13.6 10.4 13.6 12 Q13.6 13.6 12 13.6 Q10.4 13.6 10.4 12Z"/>
+</svg>

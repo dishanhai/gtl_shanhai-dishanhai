@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>tooltip/guixu/white</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M8 12C8 9.6 10.08 8 12 8C14.52 8 16 10 16 12C16 14.32 14 16 12 16C9.6 16 8 13.88 8 12ZM5 5L7 7M17 17L19 19M5 19L7 17M17 7L19 5"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M3 12L6 12M18 12L21 12M12 3L12 6M12 18L12 21"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M3 12L6 12M18 12L21 12M12 3L12 6M12 18L12 21"/>
+</svg>

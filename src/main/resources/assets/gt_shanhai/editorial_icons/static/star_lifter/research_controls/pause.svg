@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_controls/pause</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M6.2 4 L9.5 3.8 L9.3 20 L6 19.7Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M14.8 4.1 L18 4 Q17.6 11 18 19.8 L14.6 20Z"/>
+</svg>

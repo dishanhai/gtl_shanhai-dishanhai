@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_controls/fullscreen</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.8 13 L3.6 20.5 L11 20 M13.4 3.7 L20.5 3.5 L20.3 11"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M4 20 Q7 16.6 10 14 M14 10 L20.3 3.8"/>
+</svg>

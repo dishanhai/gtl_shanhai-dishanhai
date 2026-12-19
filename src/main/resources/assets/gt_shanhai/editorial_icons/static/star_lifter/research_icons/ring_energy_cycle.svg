@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_icons/ring_energy_cycle</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M4 8.4 C8.6 2.3 20.5 2.4 20.5 12.1 C20.5 21.6 8.4 21.7 4.7 16.7M3.4 3.7 L3.8 9.8 Q7 9.6 10 8.9"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M12.9 7.6 L9.6 13 L14.3 12.7 L11.7 16.7"/>
+</svg>

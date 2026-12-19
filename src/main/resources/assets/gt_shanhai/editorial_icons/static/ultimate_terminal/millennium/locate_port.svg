@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/millennium/locate_port</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M4.6 12 C4.6 8.078 7.56 4.6 12 4.6 C16.514 4.6 19.4 7.486 19.4 12 C19.4 15.996 15.552 19.4 12 19.4 C8.226 19.4 4.6 16.736 4.6 12ZM12 2.5 L12 6.6 M21.5 12 L17.4 12 M12 21.5 L12 17.4 M2.5 12 L6.6 12"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M9.6 10.2 L14.4 10 L14.4 14 L9.7 14.2Z"/>
+</svg>

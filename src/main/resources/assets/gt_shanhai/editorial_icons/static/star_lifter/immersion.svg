@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/immersion</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M2.6 12.1 C7 4.4 16.4 3 21.4 12 C16.7 20.3 7.4 20.4 2.6 12.1Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M12 8.3 L13.4 10.9 L16.1 12 L13.5 13.3 L12 16 L10.7 13.1 L8.1 12 L10.8 10.6Z"/>
+</svg>

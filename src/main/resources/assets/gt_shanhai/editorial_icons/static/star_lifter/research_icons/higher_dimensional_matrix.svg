@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_icons/higher_dimensional_matrix</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.5 7.5 L11.8 2.7 L20.6 7.7 L20.3 16.4 L12.1 21.3 L3.4 16.6Z M3.5 7.5 L8.3 10 M11.8 2.7 L12 7.5 M20.6 7.7 L15.8 10 M20.3 16.4 L15.8 14 M12.1 21.3 L12 16.5 M3.4 16.6 L8.3 14"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8.3 10 L12 7.5 L15.8 10 L15.8 14 L12 16.5 L8.3 14Z"/>
+</svg>

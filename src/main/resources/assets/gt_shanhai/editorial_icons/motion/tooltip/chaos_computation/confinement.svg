@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>tooltip/chaos_computation/confinement</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 12C3 9 7.68 7 12 7C17.67 7 21 9.5 21 12C21 14.9 16.5 17 12 17C6.6 17 3 14.35 3 12ZM5 12C6 4 18 4 19 12C18 20 6 20 5 12Z"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M9 12C9 10.2 10.56 9 12 9C13.89 9 15 10.5 15 12C15 13.74 13.5 15 12 15C10.2 15 9 13.41 9 12Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M9 12C9 10.2 10.56 9 12 9C13.89 9 15 10.5 15 12C15 13.74 13.5 15 12 15C10.2 15 9 13.41 9 12Z"/>
+</svg>

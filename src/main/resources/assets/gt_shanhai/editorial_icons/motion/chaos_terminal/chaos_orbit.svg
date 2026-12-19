@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>chaos_terminal/chaos_orbit</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M4.2 13 C2.3 15 2.4 18.3 6.8 18 C13 17.8 21.2 12.3 21.1 8.2 C21 5.7 17.4 5.4 15.1 6.2 M6.2 11 Q10 7.3 12 7.2 M6.4 8 Q3.5 2.7 8.8 3.8 M14.5 17.9 Q20.1 21.7 18 16"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M9.7 12 Q9.7 9.7 12 9.7 Q14.3 9.7 14.3 12 Q14.3 14.3 12 14.3 Q9.7 14.3 9.7 12Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M9.7 12 Q9.7 9.7 12 9.7 Q14.3 9.7 14.3 12 Q14.3 14.3 12 14.3 Q9.7 14.3 9.7 12Z"/>
+</svg>

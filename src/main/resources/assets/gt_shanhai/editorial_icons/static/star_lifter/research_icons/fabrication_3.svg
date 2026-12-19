@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_icons/fabrication_3</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M4.8 6.9 L11.8 2.8 L19.1 6.6 L19 13.2 L12 17.1 L5.1 13.4Z M5 6.8 L12 10.6 L19 6.7 M12 10.6 L12 17"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M9 19.4 L9.15 21.3 M12 19.4 L12.15 21.3 M15 19.4 L15.15 21.3"/>
+</svg>

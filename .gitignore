@@ -99,6 +99,9 @@ Thumbs.db
 !/.env.example
 !/tools/asteria/
 !/tools/asteria/*.py
+!/tools/editorial-icons/
+/tools/editorial-icons/*
+!/tools/editorial-icons/*.py
 !/tools/chaos/
 !/tools/chaos/*.py
 !/tools/chaos/structure/*.json

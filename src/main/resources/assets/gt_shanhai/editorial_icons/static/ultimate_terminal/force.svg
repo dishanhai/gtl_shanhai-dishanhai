@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/force</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 7.6 L13 7.4 M10 4.4 L13 7.4 L10.3 10.4 M3.2 15.9 L10.3 15.8 M7.5 12.9 L10.3 15.8 L7.4 18.9"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M20.9 3.3 L15.4 11.7 L20.5 11.2 L15.3 20.9"/>
+</svg>

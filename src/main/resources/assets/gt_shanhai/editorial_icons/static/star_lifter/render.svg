@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/render</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 7.5 L6.3 7.5 M11.6 7.4 L21 7 M3.1 16.6 L12.4 16.5 M17.7 16.4 L21 16.5"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M6.4 7.5 Q6.4 4.9 9 4.9 Q11.6 4.9 11.6 7.5 Q11.6 10.1 9 10.1 Q6.4 10.1 6.4 7.5ZM12.4 16.5 Q12.4 13.9 15 13.9 Q17.6 13.9 17.6 16.5 Q17.6 19.1 15 19.1 Q12.4 19.1 12.4 16.5Z"/>
+</svg>

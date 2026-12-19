@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/millennium/g1</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M2.8 7.2 Q11.6 19.5 21.3 7 M5.2 10.1 L5.4 15.9 L12 20.6 L18.9 15.7 L19 9.7 M12.1 13.4 L12 20.6"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M12 2.7 L12.1 8.8 M8.6 5 L12.1 8.8 L15.4 4.7"/>
+</svg>

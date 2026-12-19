@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_schematics/layers</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M4.3 7.2 L4.7 17 Q12.1 21.5 19.5 17 L19.8 7.2 M4.4 12 Q12 16.8 19.6 12"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M4.3 7.2 C4.3 5.292 7.38 3.6 12 3.6 C16.697 3.6 19.7 5.004 19.7 7.2 C19.7 9.144 15.696 10.8 12 10.8 C8.073 10.8 4.3 9.504 4.3 7.2Z"/>
+</svg>

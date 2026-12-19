@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>chaos_terminal/chaos_archive</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.1 5.1 Q8 4.4 12 7.2 Q16.4 4 21 4.7 L20.5 19 Q16 18 12.2 20.6 Q8 18.2 3.3 19Z M12 7.2 L12.2 20.6 M6.2 10 L9 10.6 M6.3 13.5 L8.7 14"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M15 5.8 L15.1 12.1 L16.9 10.5 L18.3 11.7 L18.4 5"/>
+</svg>

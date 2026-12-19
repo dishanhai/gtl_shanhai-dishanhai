@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/millennium/zoom_out</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.2 10.2 C3.2 6.331 6.04 2.9 10.3 2.9 C14.631 2.9 17.4 5.747 17.4 10.2 C17.4 14.142 13.708 17.5 10.3 17.5 C6.679 17.5 3.2 14.872 3.2 10.2ZM15.5 15.3 Q18 17.5 21 21"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M6.9 10.3 L13.5 10.1"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M6.9 10.3 L13.5 10.1"/>
+</svg>

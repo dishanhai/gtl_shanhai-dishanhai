@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/components</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 6.4 L8.8 3.6 L14.6 6.5 L9 9.7Z M3 6.4 L3.1 13 L8.9 16 L9 9.7 M14.6 6.5 L14.5 9"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M11.8 13.1 L16.4 10.6 L21 13.1 L20.8 18.5 L16.3 21 L11.7 18.5Z M12 13 L16.4 15.8 L21 13 M16.4 16 L16.3 21"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M11.8 13.1 L16.4 10.6 L21 13.1 L20.8 18.5 L16.3 21 L11.7 18.5Z M12 13 L16.4 15.8 L21 13 M16.4 16 L16.3 21"/>
+</svg>

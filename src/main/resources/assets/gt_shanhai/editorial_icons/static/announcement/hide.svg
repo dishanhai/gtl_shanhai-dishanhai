@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>announcement/hide</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M4 10L3 12Q8 19 14 18M9 6Q15 4 21 12L18 15M9 10Q8 15 13 15"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M4 3.5Q11 12 20 20.5"/>
+</svg>

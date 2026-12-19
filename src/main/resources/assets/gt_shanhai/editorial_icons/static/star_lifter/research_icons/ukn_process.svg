@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_icons/ukn_process</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 15.7 L9.6 15.6 L9.7 20.8 L3.1 21Z M14.4 15.7 L20.9 15.6 L20.7 20.9 L14.4 21Z M6.4 15.5 L6.5 12.2 L17.6 12.1 L17.6 15.7 M12 12.1 L12 8.4"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8.7 3.4 L15.2 3.1 L15.3 8.3 L8.9 8.5Z"/>
+</svg>

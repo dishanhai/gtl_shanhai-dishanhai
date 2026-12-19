@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/stellar_observation_ripple</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 10 Q4.5 4.7 9.7 3 M14.5 3 Q20.2 4.8 21 10 M21 14.6 Q19 20 14 21 M9.6 21 Q4 19 3 14.3 M12 2.5 L12 5.6 M12 18 L12 21.5 M2.5 12.1 L5.9 12 M18.2 12 L21.5 12"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8.2 12 C8.2 9.986 9.72 8.2 12 8.2 C14.318 8.2 15.8 9.682 15.8 12 C15.8 14.052 13.824 15.8 12 15.8 C10.062 15.8 8.2 14.432 8.2 12Z"/>
+</svg>

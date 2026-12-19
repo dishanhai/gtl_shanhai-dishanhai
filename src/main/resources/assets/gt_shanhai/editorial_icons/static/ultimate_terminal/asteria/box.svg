@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/asteria/box</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 10 L6.4 4.5 L17.4 4.3 L21 9.7 L20.8 19.6 L3.1 20.1Z M3.1 10 L20.8 9.7"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M9.2 14 Q12 14.7 14.8 13.9 M12 4.6 L12.1 9.9"/>
+</svg>

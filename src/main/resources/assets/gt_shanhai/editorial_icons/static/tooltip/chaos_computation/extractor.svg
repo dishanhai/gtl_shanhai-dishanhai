@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>tooltip/chaos_computation/extractor</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M6 4C2.3 4 2.3 20 6 20C10 20 10 4 6 4ZM11 5L14 8L14 16L11 19M18 7L18 17"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M5 12L21 12M18 9L21 12L18 15"/>
+</svg>

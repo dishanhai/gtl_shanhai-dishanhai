@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_icons/ukn_explode</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.3 8 L3.5 3.8 L8 3.5 M16 3.5 L20.7 3.5 L20.4 8 M20.5 16 L20.8 20.4 L16 20.5 M8 20.5 L3.2 20.7 L3.4 16M7.4 7.5 L3.6 3.7 M16.6 7.3 L20.4 3.5 M7.4 16.8 L3.6 20.6 M16.7 16.7 L20.5 20.4"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M9 10.3 L12 8.4 L15.2 10.1 L15.1 14 L12 15.9 L9 14Z"/>
+</svg>

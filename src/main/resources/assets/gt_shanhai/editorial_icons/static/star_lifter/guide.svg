@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/guide</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.4 3.9 L20.6 3.6 L20.7 20.3 L3.2 20.7Z M8.6 4 L8.8 20 M15.1 4 L15.3 20"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M3.6 8.8 Q12 8.3 20.5 8.5 M3.5 15.4 L20.4 15"/>
+</svg>

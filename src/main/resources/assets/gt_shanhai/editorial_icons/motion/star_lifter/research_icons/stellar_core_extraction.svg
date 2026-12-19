@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_icons/stellar_core_extraction</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.6 12 C3.6 7.548 6.96 3.6 12 3.6 C17.124 3.6 20.4 6.876 20.4 12 C20.4 16.536 16.032 20.4 12 20.4 C7.716 20.4 3.6 17.376 3.6 12ZM12 2.6 L12 8.8 M12 15.3 L12 21.4"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M8.9 12 Q8.9 8.9 12 8.9 Q15.1 8.9 15.1 12 Q15.1 15.1 12 15.1 Q8.9 15.1 8.9 12Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8.9 12 Q8.9 8.9 12 8.9 Q15.1 8.9 15.1 12 Q15.1 15.1 12 15.1 Q8.9 15.1 8.9 12Z"/>
+</svg>

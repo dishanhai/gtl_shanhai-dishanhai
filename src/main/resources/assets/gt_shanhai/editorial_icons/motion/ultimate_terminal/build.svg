@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/build</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.5 11 L11.9 7.1 L20.5 10.9 L20.1 17 L12 21.2 L3.8 17Z M3.5 11 L12 15.2 L20.2 11 M12 15.2 L12 21"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M12 2.6 L12 10.5 M8.2 6.9 L12 10.5 L15.8 6.7"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M12 2.6 L12 10.5 M8.2 6.9 L12 10.5 L15.8 6.7"/>
+</svg>

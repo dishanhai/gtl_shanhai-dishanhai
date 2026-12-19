@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_materials/3</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M2.6 12 C2.6 7.018 6.36 2.6 12 2.6 C17.734 2.6 21.4 6.266 21.4 12 C21.4 17.076 16.512 21.4 12 21.4 C7.206 21.4 2.6 18.016 2.6 12Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M12 6L17 15 7 15ZM12 18L7 9 17 9Z"/>
+</svg>
