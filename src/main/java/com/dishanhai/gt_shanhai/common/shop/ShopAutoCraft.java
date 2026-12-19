@@ -40,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
@@ -94,6 +95,18 @@ public final class ShopAutoCraft {
         }
     }
 
+    public record ExternalStock(Map<AEKey, BigInteger> shortages, Map<AEKey, BigInteger> retained,
+                                List<Component> notes) {}
+
+    /** Read-only material projection from the owning native menu, never from a packet. */
+    public interface ExternalTarget {
+        IActionSource live(ServerPlayer player, IGrid grid);
+        ExternalStock stock(ServerPlayer player, IGrid grid);
+        void offer(ServerPlayer player, UUID plan, int planned, int total,
+                   List<Component> outputs, List<Component> inputs, List<Component> notes);
+        void receipt(ServerPlayer player, String state, int submitted, int total, List<Component> notes);
+    }
+
     private static final class Session {
         final UUID planId = UUID.randomUUID();
         final IGrid grid;
@@ -110,6 +123,8 @@ public final class ShopAutoCraft {
         int nextItem;
         long ticks;
         int requestId;
+        ExternalTarget external;
+        List<Component> externalBasis = List.of();
 
         Session(IGrid grid, ShopEntry entry, long times, Target target, String stagePath,
                 Snapshot snapshot, List<CartLine> lines) {
@@ -222,6 +237,41 @@ public final class ShopAutoCraft {
         }
         Session session = new Session(grid, entry, times, target, stagePath, snapshot, lines);
         session.requestId = requestId;
+        calculate(player, session);
+    }
+
+    public static boolean beginExternal(ServerPlayer player, IGrid grid, ExternalTarget target) {
+        if (grid == null || target.live(player, grid) == null || CALCULATING.containsKey(player.getUUID())
+                || READY.containsKey(player.getUUID())) return false;
+        ExternalStock stock = target.stock(player, grid);
+        if (stock == null) return false;
+        if (stock.shortages().isEmpty()) {
+            target.receipt(player, "covered", 0, 0, stock.notes());
+            return true;
+        }
+        Session session = new Session(grid, null, 0L, null, "",
+                new Snapshot(stock.shortages(), stock.retained()), List.of());
+        session.external = target;
+        session.externalBasis = stock.notes();
+        session.notes.addAll(stock.notes());
+        calculate(player, session);
+        return true;
+    }
+
+    public static void confirmExternal(ServerPlayer player, UUID plan, ExternalTarget requester) {
+        confirm(player, plan, requester);
+    }
+
+    public static void cancelExternal(ServerPlayer player, ExternalTarget requester) {
+        var active = CALCULATING.get(player.getUUID());
+        if (active != null && active.external == requester && CALCULATING.remove(player.getUUID(), active))
+            cancelSession(active);
+        var ready = READY.get(player.getUUID());
+        if (ready != null && ready.external == requester) READY.remove(player.getUUID(), ready);
+    }
+
+    private static void calculate(ServerPlayer player, Session session) {
+        IGrid grid = session.grid;
         for (Map.Entry<AEKey, BigInteger> shortage : session.shortages.entrySet()) {
             AEKey key = shortage.getKey();
             BigInteger amount = shortage.getValue();
@@ -320,16 +370,20 @@ public final class ShopAutoCraft {
             long available = storage.extract(key, Long.MAX_VALUE, Actionable.SIMULATE, identity);
             ShopAutoCraftAmounts.add(stock, key, BigInteger.valueOf(Math.max(0L, available)));
         }
+        var pending = pendingNetworkOutputs(grid, demand.keySet());
+        return new Snapshot(ShopAutoCraftAmounts.missing(demand, stock, pending),
+                ShopAutoCraftAmounts.reserve(demand, stock));
+    }
+
+    public static Map<AEKey, BigInteger> pendingNetworkOutputs(IGrid grid, Set<AEKey> keys) {
         Map<AEKey, BigInteger> pending = new LinkedHashMap<>();
-        // 在途的中間物不是承諾交付的成品；只統計 CPU 尚未交付的最終產出。
         for (var cpu : grid.getCraftingService().getCpus()) {
             var status = cpu.getJobStatus();
-            if (status == null || status.crafting() == null || !demand.containsKey(status.crafting().what())) continue;
+            if (status == null || status.crafting() == null || !keys.contains(status.crafting().what())) continue;
             var output = status.crafting();
             ShopAutoCraftAmounts.add(pending, output.what(), BigInteger.valueOf(pendingOutputAmount(cpu, output)));
         }
-        return new Snapshot(ShopAutoCraftAmounts.missing(demand, stock, pending),
-                ShopAutoCraftAmounts.reserve(demand, stock));
+        return pending;
     }
 
     private static long pendingOutputAmount(ICraftingCPU cpu, GenericStack output) {
@@ -365,7 +419,8 @@ public final class ShopAutoCraft {
         Map<AEKey, Long> reservations = new LinkedHashMap<>();
         session.reserved.forEach((key, amount) -> reservations.put(key, amount.min(LONG_MAX).longValueExact()));
         try {
-            IActionSource identity = source(player);
+            IActionSource identity = session.external == null ? source(player) : session.external.live(player, session.grid);
+            if (identity == null) throw new IllegalStateException("Construction supply link changed");
             if (session.planningStock == null) {
                 session.planningStock = ShopAutoCraftActionSource.captureStock(session.grid.getStorageService(), identity);
             }
@@ -382,26 +437,24 @@ public final class ShopAutoCraft {
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        if (ShopAvailability.isDisabled()) {
-            CALCULATING.keySet().forEach(ShopAutoCraft::cancelAll);
-            READY.clear();
-            return;
-        }
         for (Map.Entry<UUID, Session> entry : READY.entrySet()) {
-            if (ShopAvailability.isPersonallyDisabled(entry.getKey())) {
-                READY.remove(entry.getKey(), entry.getValue());
-                continue;
-            }
-            if (++entry.getValue().ticks > READY_TIMEOUT_TICKS) READY.remove(entry.getKey(), entry.getValue());
+            var session = entry.getValue();
+            if (session.external == null && (ShopAvailability.isDisabled() || ShopAvailability.isPersonallyDisabled(entry.getKey()))
+                    || ++session.ticks > READY_TIMEOUT_TICKS) READY.remove(entry.getKey(), session);
         }
         for (Map.Entry<UUID, Session> entry : CALCULATING.entrySet()) {
             UUID uuid = entry.getKey();
             Session session = entry.getValue();
             ServerPlayer player = findPlayer(uuid);
-            if (player == null || ShopAvailability.isDisabled(player) || ShopAeNetwork.findBoundGrid(player) != session.grid) {
+            if (player == null || (session.external == null
+                    ? ShopAvailability.isDisabled(player) || ShopAeNetwork.findBoundGrid(player) != session.grid
+                    : session.external.live(player, session.grid) == null)) {
                 if (CALCULATING.remove(uuid, session)) {
                     cancelSession(session);
-                    if (player != null) reject(player, session.requestId, "target_changed");
+                    if (player != null) {
+                        if (session.external == null) reject(player, session.requestId, "target_changed");
+                        else session.external.receipt(player, "target_changed", 0, 0, List.of());
+                    }
                 }
                 continue;
             }
@@ -489,6 +542,10 @@ public final class ShopAutoCraft {
         }
         List<Component> useLines = new ArrayList<>();
         merged.forEach((key, amount) -> useLines.add(quantity(key, amount)));
+        if (session.external != null) {
+            session.external.offer(player, session.planId, willCraft.size(), session.shortages.size(), willCraft, useLines, notes);
+            return;
+        }
         ShanhaiNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
                 new ShopAutoCraftPlanPacket(session.planId, willCraft, useLines, notes,
                         session.requestId, session.shortages.size()));
@@ -514,22 +571,46 @@ public final class ShopAutoCraft {
     }
 
     public static void confirmPlan(ServerPlayer player, UUID planId) {
-        if (player == null) return;
-        if (!ShopAvailability.requireEnabled(player)) return;
+        confirm(player, planId, null);
+    }
+
+    private static void outcome(ServerPlayer player, ExternalTarget target, String state) {
+        if (target == null) message(player, state, ChatFormatting.YELLOW);
+        else target.receipt(player, state, 0, 0, List.of());
+    }
+
+    private static void confirm(ServerPlayer player, UUID planId, ExternalTarget target) {
+        if (player == null || target == null && !ShopAvailability.requireEnabled(player)) return;
         Session session = READY.get(player.getUUID());
-        if (session == null || !session.planId.equals(planId)) {
-            message(player, "expired", ChatFormatting.YELLOW);
+        if (session == null || session.external != target || !session.planId.equals(planId)) {
+            outcome(player, target, "expired");
             return;
         }
         // 先消費這份方案；重複確認、舊視窗確認均不能提交第二次。
         if (!READY.remove(player.getUUID(), session)) return;
-        IGrid grid = ShopAeNetwork.findBoundGrid(player);
-        if (session.grid != grid || !targetStillValid(player, session)) {
-            message(player, "target_changed", ChatFormatting.RED);
-            return;
+        IGrid grid = target == null ? ShopAeNetwork.findBoundGrid(player) : session.grid;
+        IActionSource source;
+        Snapshot current;
+        if (target == null) {
+            if (session.grid != grid || !targetStillValid(player, session)) {
+                message(player, "target_changed", ChatFormatting.RED);
+                return;
+            }
+            source = source(player);
+            current = snapshotForSession(player, session, grid, source);
+        } else {
+            source = target.live(player, grid);
+            var stock = source == null ? null : target.stock(player, grid);
+            if (stock == null) {
+                outcome(player, target, "target_changed");
+                return;
+            }
+            current = new Snapshot(stock.shortages(), stock.retained());
+            if (!current.shortages.equals(session.shortages) || !stock.notes().equals(session.externalBasis)) {
+                outcome(player, target, "shortage_changed");
+                return;
+            }
         }
-        IActionSource source = source(player);
-        Snapshot current = snapshotForSession(player, session, grid, source);
         Map<AEKey, BigInteger> plannedOutputs = new LinkedHashMap<>();
         List<Map<AEKey, BigInteger>> consumptions = new ArrayList<>();
         for (PlanItem item : session.items) {
@@ -540,12 +621,12 @@ public final class ShopAutoCraft {
         // A completed CPU can move items from "pending" to storage without changing the gap.
         // Retained stock is therefore recomputed, not compared with the old preview snapshot.
         if (!ShopAutoCraftAmounts.matchesPlannedOutputs(plannedOutputs, current.shortages)) {
-            message(player, "shortage_changed", ChatFormatting.YELLOW);
+            outcome(player, target, "shortage_changed");
             return;
         }
         Map<AEKey, BigInteger> required = ShopAutoCraftAmounts.submissionStock(current.retained, consumptions);
         if (!hasReservedStock(player, session, required, source)) {
-            message(player, "stock_changed", ChatFormatting.YELLOW);
+            outcome(player, target, "stock_changed");
             return;
         }
         int submitted = 0;
@@ -564,6 +645,10 @@ public final class ShopAutoCraft {
             }
         }
         int attempted = plannedOutputs.size();
+        if (target != null) {
+            target.receipt(player, "submitted", submitted, attempted, failures);
+            return;
+        }
         message(player, "submitted", failures.isEmpty() ? ChatFormatting.GREEN : ChatFormatting.YELLOW, submitted, attempted);
         if (!failures.isEmpty()) {
             List<Component> shown = new ArrayList<>(failures.subList(0, Math.min(6, failures.size())));

@@ -271,7 +271,11 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     }
 
     boolean canResearch() {
-        return !isInValid() && isFormed() && showEnabled && isWorkingEnabled() && !dockRecheckPending
+        return canBuildLayer() && showEnabled && isWorkingEnabled();
+    }
+
+    boolean canBuildLayer() {
+        return !isInValid() && isFormed() && !dockRecheckPending
                 && pendingRecipeRebuilds == 0 && !getMultiblockState().hasError();
     }
 
@@ -294,7 +298,11 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     }
 
     boolean certifyLayer(int target) {
-        if (!(getLevel() instanceof ServerLevel level) || !canResearch()) return false;
+        return canResearch() && verifyLayer(target);
+    }
+
+    boolean verifyLayer(int target) {
+        if (!(getLevel() instanceof ServerLevel level) || !canBuildLayer()) return false;
         var lock = getPatternLock();
         lock.lock();
         try {

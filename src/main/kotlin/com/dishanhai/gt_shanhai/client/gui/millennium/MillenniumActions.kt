@@ -20,6 +20,7 @@ import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
 import net.minecraft.world.phys.Vec3
+import java.util.UUID
 
 // This is a read fence, not a command receipt. Only compare the setting actually requested;
 // the recipe may be idle, waiting, or finishing a paid batch from another mode.
@@ -294,6 +295,14 @@ internal class MillenniumActions(
     fun setEnabled(value: Boolean): Boolean = submit(enabled = value) { panel ->
         val actual = snapshot?.enabled() ?: return@submit false
         actual != value && actual == machine.isWorkingEnabled && power(panel, actual)?.activate() == true
+    }
+
+    val constructionReply get() = feed?.buildReply()
+
+    fun construction(action: Int, stage: Int, plan: UUID? = null): Boolean {
+        val live = feed?.received() ?: return false
+        return controls(research = true) != null && live.research().access() == "write" &&
+            feed.received() === live && feed.requestBuild(action, stage, plan)
     }
 
     fun submitResearch(proposal: MillenniumProposal): Int {

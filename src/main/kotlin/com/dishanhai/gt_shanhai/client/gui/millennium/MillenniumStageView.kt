@@ -3,6 +3,9 @@ package com.dishanhai.gt_shanhai.client.gui.millennium
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalScroll
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumOrderFrame
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumBuildOrders
+import net.minecraft.Util
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Research
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWork
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
@@ -10,6 +13,9 @@ import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.inventory.InventoryMenu
+
+private fun orderText(id: String, vararg args: Any) =
+    Component.translatable("gt_shanhai.millennium.ui.order." + id, *args)
 
 private val polarEquipment = listOf("stellar.poles", "stellar.device.1", "stellar.device.2",
     "stellar.device.3", "stellar.device.4")
@@ -64,6 +70,10 @@ internal class MillenniumStageView {
     private var missing: String? = null
     private var supply = false
     private var node: String? = null
+    private var changedAt = 0L
+    private var previousReply: MillenniumOrderFrame? = null
+    private var awaiting = false
+    private var pauseRequestedAt = -10_000L
     private fun choose(level: Int) {
         track.hide()
         // Only cache immutable bill data. Resolve the atlas at draw time after a resource reload.
@@ -93,11 +103,26 @@ internal class MillenniumStageView {
         scroll = (scroll - (delta * 21).toInt()).coerceIn(0, limit)
     }
 
-    fun draw(frame: MillenniumBenchFrame, record: Research?, stale: Boolean, back: () -> Unit,
+    fun draw(frame: MillenniumBenchFrame, record: Research?, stale: Boolean, actions: MillenniumActions, back: () -> Unit,
              review: (String, Boolean) -> Unit, observe: () -> Unit) = with(frame) {
         val layout = MillenniumStageLayout(a)
         val e = record?.takeIf { it.techIssue(stale) == null }?.let(::MillenniumEvolution)
         val current = e?.grade ?: 0
+        val creative = Minecraft.getInstance().player?.isCreative == true
+        val reply = actions.constructionReply?.takeIf { it.stage() == grade }
+        val now = Util.getMillis()
+        if (reply !== previousReply) {
+            previousReply = reply
+            awaiting = false
+        }
+        val editable = e != null && record?.access() == "write"
+        val activeRequest = awaiting && now - changedAt < 25_000L || reply?.state() in listOf("planning", "building")
+        fun send(kind: Int) {
+            if (actions.construction(kind, grade, if (kind == MillenniumBuildOrders.SUBMIT) reply?.plan() else null)) {
+                changedAt = now
+                awaiting = true
+            }
+        }
         val star = camera.isolate == 6
         val switch = layout.switch
         val name = techText("step.$grade", gradeNumber(grade))
@@ -124,7 +149,12 @@ internal class MillenniumStageView {
             val showStar = box.width >= 52 && box.height >= 36
             val label = if (showStar) Component.empty() else Component.literal(gradeNumber(level))
             action(box, "stage:$level", wb("stage", caption, state), level == grade, label = label) {
-                choose(level)
+                if (grade != level) {
+                    if (!creative && grade in 2..4 && (activeRequest || reply?.plan() != null))
+                        actions.construction(MillenniumBuildOrders.CANCEL, grade)
+                    awaiting = false
+                    choose(level)
+                }
                 MillenniumTechSounds.play("select")
                 Minecraft.getInstance().narrator.sayNow(wb("stage", caption, stellarName(level)))
             }
@@ -180,6 +210,53 @@ internal class MillenniumStageView {
             } else wb("form.$grade")
             y += paragraph(viewport.copy(y = y + 2), description, if (e?.shortage() != null) M_WARN else M_MUTED, 4) + 8
             if (grade > current) text(row(), wb("threshold", threshold), M_GOLD)
+            if (grade > current && (creative || ordered.isNotEmpty()) || reply != null) {
+                if (creative && grade > current) {
+                    val box = row()
+                    if (viewport.contains(box)) action(box, "creative:$grade", orderText("creative"), primary = true,
+                        run = if (editable && !activeRequest) ({ send(MillenniumBuildOrders.CREATIVE) }) else null)
+                    y += paragraph(viewport.copy(y = y), orderText(if (e?.active == true) "creative_busy" else "creative_note"),
+                        M_MUTED, 4) + 3
+                } else if (grade > current && ordered.isNotEmpty()) {
+                    val box = row()
+                    val serverPlan = reply?.plan()
+                    if (viewport.contains(box)) action(box, "ae-order:$grade", orderText("prepare"),
+                        run = if (editable && !activeRequest && serverPlan == null) ({ send(MillenniumBuildOrders.PREVIEW) }) else null)
+                    if (serverPlan != null && reply != null) {
+                        y += paragraph(viewport.copy(y = y), orderText("review", reply.accepted(), reply.total()), M_TEXT, 4)
+                        if (reply.outputs().isNotEmpty()) text(row(), orderText("outputs"), M_TITLE, 10, Role.ACTION)
+                        for (output in reply.outputs()) y += paragraph(viewport.copy(y = y), output, M_TEXT, 4) + 2
+                        if (reply.inputs().isNotEmpty()) text(row(), orderText("inputs"), M_TITLE, 10, Role.ACTION)
+                        for (input in reply.inputs()) y += paragraph(viewport.copy(y = y), input, M_MUTED, 4) + 2
+                        for (note in reply.notes()) y += paragraph(viewport.copy(y = y), note, M_WARN, 4) + 2
+                        val confirm = row()
+                        if (viewport.contains(confirm)) action(confirm, "ae-confirm:$serverPlan",
+                            orderText(if (reply.accepted() < reply.total() || reply.notes().isNotEmpty()) "partial" else "submit"),
+                            primary = true, run = if (editable && !activeRequest) ({ send(MillenniumBuildOrders.SUBMIT) }) else null)
+                        val cancel = row()
+                        if (viewport.contains(cancel)) action(cancel, "ae-cancel:$serverPlan", orderText("cancel"),
+                            run = if (!activeRequest) ({ send(MillenniumBuildOrders.CANCEL) }) else null)
+                    }
+                }
+                if (reply?.plan() == null && reply != null) {
+                    y += paragraph(viewport.copy(y = y), orderText(reply.state(), reply.accepted(), reply.total()), M_MUTED, 4) + 3
+                    for (note in reply.notes()) y += paragraph(viewport.copy(y = y), note, M_WARN, 4) + 2
+                    if (reply.state() == "planning" && !awaiting) {
+                        val cancel = row()
+                        if (viewport.contains(cancel)) action(cancel, "ae-cancel:$grade", orderText("cancel"),
+                            run = { send(MillenniumBuildOrders.CANCEL) })
+                    }
+                } else if (awaiting) text(row(), orderText("pending"), M_MUTED)
+            }
+            if (e?.work?.state() == "material" && grade == e.target) {
+                y += paragraph(viewport.copy(y = y), orderText("retry_note"), M_MUTED, 4) + 2
+                val pause = row()
+                if (viewport.contains(pause)) action(pause, "construction-pause", orderText("pause"),
+                    run = if (editable && now - pauseRequestedAt >= 5_000L) ({
+                        if (actions.submitResearch(MillenniumProposal("pause", e.work.node(),
+                            requireNotNull(record).current().revision(), e.work.id())) > 0) pauseRequestedAt = now
+                    }) else null)
+            } else pauseRequestedAt = -10_000L
             val shortage = e?.work?.missing()
             if (missing != shortage) {
                 missing = shortage

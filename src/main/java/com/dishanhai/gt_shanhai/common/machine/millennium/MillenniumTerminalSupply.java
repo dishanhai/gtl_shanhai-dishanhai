@@ -27,6 +27,9 @@ import org.gtlcore.gtlcore.common.data.GTLItems;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Objects;
 
 /** One server tick only. A successful debit is paired with its own storage and player action source. */
 final class MillenniumTerminalSupply {
@@ -60,7 +63,7 @@ final class MillenniumTerminalSupply {
                 int slot = order[nextSlot++];
                 var stack = owner.getInventory().getItem(slot);
                 if (stack.isEmpty()) continue;
-                Route next = resolve(owner, slot, stack);
+                Route next = resolve(owner, slot, stack, false);
                 if (next == null) continue;
                 routes.add(next);
             }
@@ -71,6 +74,30 @@ final class MillenniumTerminalSupply {
             }
         }
         return null;
+    }
+
+    List<Connection> connections() {
+        var result = new ArrayList<Connection>();
+        var seen = Collections.newSetFromMap(new IdentityHashMap<IGrid, Boolean>());
+        for (int slot : order) {
+            var stack = owner.getInventory().getItem(slot);
+            if (stack.isEmpty()) continue;
+            var route = resolve(owner, slot, stack, true);
+            if (route != null && route.live(owner) && seen.add(route.grid))
+                result.add(new Connection(route, stack.getTag() == null ? null : stack.getTag().copy()));
+        }
+        return List.copyOf(result);
+    }
+
+    record Connection(Route route, CompoundTag tag) {
+        IGrid grid() { return route.grid(); }
+        IActionSource source() { return route.account().source(); }
+        boolean live(ServerPlayer owner) {
+            return Objects.equals(tag, route.stack.getTag()) && route.live(owner);
+        }
+        long available(AEItemKey key, long limit) {
+            return route.account().storage().extract(key, limit, Actionable.SIMULATE, source());
+        }
     }
 
     record Receipt(Account account, AEItemKey key) {
@@ -122,7 +149,7 @@ final class MillenniumTerminalSupply {
         return ShanhaiUltimateTerminalConfig.isAeMode(read) ? ShanhaiUltimateTerminalConfig.getBoundAe(read) : null;
     }
 
-    private static Route resolve(ServerPlayer owner, int slot, ItemStack stack) {
+    private static Route resolve(ServerPlayer owner, int slot, ItemStack stack, boolean quote) {
         var level = owner.serverLevel();
         if (stack.is(DShanhaiItems.ULTIMATE_TERMINAL.get())) {
             var bound = shanhaiBinding(stack);
@@ -150,9 +177,10 @@ final class MillenniumTerminalSupply {
             // WUT may provide a quantum bridge through its own host. Do not replace the host with a raw grid.
             try {
                 var grid = wireless.getLinkedGrid(stack.copy(), level, null);
+                var hosted = quote ? stack.copy() : stack;
                 if (grid == null || !wireless.hasPower(owner, .5, stack)
-                        || !(wireless.getMenuHost(owner, slot, stack, null) instanceof WirelessTerminalMenuHost host)
-                        || host.getItemStack() != stack || !host.rangeCheck()) return null;
+                        || !(wireless.getMenuHost(owner, slot, hosted, null) instanceof WirelessTerminalMenuHost host)
+                        || host.getItemStack() != hosted || !host.rangeCheck()) return null;
                 var storage = host.getInventory();
                 if (storage == null) return null;
                 return new Route(slot, stack, grid, null, null,
