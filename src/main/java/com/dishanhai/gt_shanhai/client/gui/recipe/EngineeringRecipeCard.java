@@ -1,7 +1,11 @@
 package com.dishanhai.gt_shanhai.client.gui.recipe;
 
-import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.dishanhai.gt_shanhai.client.gui.starlifter.EngineeringMarks;
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalIcons;
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
+import com.gregtechceu.gtceu.api.GTValues;
+import com.gregtechceu.gtceu.api.recipe.GTRecipe;
+import com.gregtechceu.gtceu.integration.GTRecipeWidget;
 import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib.gui.widget.LabelWidget;
 import com.lowdragmc.lowdraglib.gui.widget.ProgressWidget;
@@ -15,6 +19,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderType;
 import org.joml.Matrix4f;
+
+import java.util.List;
 
 import static com.dishanhai.gt_shanhai.client.gui.recipe.EngineeringRecipeScene.opacity;
 
@@ -40,6 +46,7 @@ public final class EngineeringRecipeCard implements IGuiTexture {
     private final boolean pageBackground;
     private final RecipeSceneMotion nested = new RecipeSceneMotion();
     private int routeStart, routeEnd, sourceY, destinationY;
+    private GTRecipeWidget mining;
 
     private EngineeringRecipeCard(EngineeringRecipeTheme theme, GTRecipe recipe, boolean pageBackground) {
         this.theme = theme;
@@ -56,14 +63,17 @@ public final class EngineeringRecipeCard implements IGuiTexture {
                              boolean pageBackground) {
         if (theme == null) return;
         if (theme.millennium() && MillenniumRecipeCard.attach(theme, recipe, root)) return;
-        var skin = root.getBackgroundTexture() instanceof EngineeringRecipeCard current
+        var skin = root.getBackgroundTexture() instanceof EngineeringRecipeCard current && current.theme == theme
                 ? current : new EngineeringRecipeCard(theme, recipe, pageBackground);
+        if (theme.asteria() && root instanceof GTRecipeWidget gt) skin.mining = gt;
         root.setBackground(skin);
         if (!root.widgets.isEmpty() && root.widgets.getFirst() instanceof WidgetGroup template) {
             template.setBackground(IGuiTexture.EMPTY);
         }
         for (var widget : root.widgets) {
-            if (widget instanceof LabelWidget label) label.setTextColor(0xffdce6ef).setDropShadow(true);
+            if (!(widget instanceof LabelWidget label)) continue;
+            if (skin.mining == null) label.setTextColor(0xffdce6ef).setDropShadow(true);
+            else skin.miningLabel(label);
         }
         // Use pane edges for clipped scrolling grids. For ordinary RTUIs use the outside edges of actual I/O slots.
         int in = Integer.MIN_VALUE, out = Integer.MAX_VALUE, inY = 0, outY = 0;
@@ -71,8 +81,9 @@ public final class EngineeringRecipeCard implements IGuiTexture {
         for (var widget : root.getWidgetsByType(Widget.class)) {
             IngredientIO io;
             if (widget instanceof ProgressWidget progress) {
-                if (theme == EngineeringRecipeTheme.PRIMORDIAL || theme.scene() >= 5) {
-                    progress.setProgressTexture(new RouteArrow(progress, theme.scene()));
+                if (theme.customProgress()) {
+                    progress.setProgressTexture(theme.asteria() ? new MiningTransfer(root, progress, skin)
+                            : new RouteArrow(progress, theme.scene()));
                 }
                 continue;
             } else if (widget instanceof SlotWidget slot) {
@@ -112,7 +123,7 @@ public final class EngineeringRecipeCard implements IGuiTexture {
                         && face.port == Port.ENERGY) voltage = label;
             }
         }
-        if (voltage != null) {
+        if (voltage != null && skin.mining == null) {
             voltage.setTextColor(0xffffe0a6).setDropShadow(true);
             voltage.setBackground(new SlotFace(skin, voltage, Port.ENERGY, false));
         }
@@ -120,6 +131,73 @@ public final class EngineeringRecipeCard implements IGuiTexture {
         skin.routeEnd = in == Integer.MIN_VALUE || out == Integer.MAX_VALUE ? in : out;
         skin.sourceY = inY;
         skin.destinationY = outY;
+    }
+
+    // Native cards get their GT labels after setRecipeWidget. The JEI-only collection
+    // wrapper styles an already built GTRecipeWidget, including its original OC button.
+    public void miningReadings(List<LabelWidget> readings, LabelWidget voltage) {
+        if (mining == null) return;
+        readings.forEach(this::miningLabel);
+        if (voltage != null) miningLabel(voltage);
+    }
+
+    private void miningLabel(LabelWidget label) {
+        if (label.getSelfPositionX() > mining.getSizeWidth() / 2
+                && label.getSelfPositionY() == mining.getSizeHeight() - GTRecipeWidget.LINE_HEIGHT) {
+            label.setDropShadow(false).setBackground((g, mx, my, x, y, w, h) -> {
+                var v = g.bufferSource().getBuffer(RenderType.gui());
+                rect(v, g.pose().last().pose(), x - 2, y - 1, x + w + 2, y + h, voltageBase(mining.getTier()));
+            });
+            return;
+        }
+        int color = switch (label.getSelfPositionY() - mining.getYOffset()) {
+            case 0 -> 0xfff4f7ff;
+            case GTRecipeWidget.LINE_HEIGHT -> 0xffbdcde3;
+            case 2 * GTRecipeWidget.LINE_HEIGHT -> 0xffffd89b;
+            default -> 0xff000000 | theme.accent();
+        };
+        label.setTextColor(color).setDropShadow(false);
+    }
+
+    // Keep GT's tier colour and italic overclock styling. Dark red UHV needs a light ground.
+    static int voltageBase(int tier) {
+        return switch (tier) {
+            case GTValues.ULV, GTValues.EV, GTValues.IV, GTValues.UHV, GTValues.OpV -> 0xfff1f5ff;
+            default -> 0xff030711;
+        };
+    }
+
+    private record MiningTransfer(WidgetGroup root, ProgressWidget widget, EngineeringRecipeCard skin) implements IGuiTexture {
+        @Override
+        public void draw(GuiGraphics g, int mx, int my, float x, float y, int width, int height) {
+            int side = Math.min(width, height) - 3;
+            if (side < 1) return;
+            var theme = skin.theme;
+            int accent = theme.accent();
+            var symbol = theme.scene() == EngineeringRecipeTheme.ASTERIA_MINING ? "asteria/mine" : "asteria/ring";
+            TerminalIcons.drawIfPresent(g, symbol, Math.round(x + (width - side) * .5f),
+                    Math.round(y + (height - side) * .5f) - 1, side, 0xff000000 | accent);
+            boolean reduced = EngineeringRecipeScene.reduced(g);
+            float phase = reduced ? 1f : (float) Math.clamp(widget.getLastProgressValue(), 0.0, 1.0);
+            var v = g.bufferSource().getBuffer(RenderType.gui());
+            var m = g.pose().last().pose();
+            if (skin.routeEnd > skin.routeStart) {
+                float cy = y + height * .5f - 1;
+                miningArrow(v, m, root.getPositionX() + skin.routeStart + 2, x - 2, cy, accent);
+                miningArrow(v, m, x + width + 2, root.getPositionX() + skin.routeEnd - 2, cy, accent);
+            }
+            rect(v, m, x, y + height - 1, x + width, y + height, opacity(accent, .26f));
+            rect(v, m, x, y + height - 1, x + width * phase, y + height, 0xff000000 | accent);
+        }
+    }
+
+    static void miningArrow(VertexConsumer v, Matrix4f m, float left, float right, float cy, int accent) {
+        if (right - left < 6) return;
+        rect(v, m, left, cy - .5f, right - 1, cy + .5f, opacity(accent, .65f));
+        for (int i = 0; i < 3; i++) {
+            float height = .6f + i;
+            rect(v, m, right - i - 1, cy - height, right - i, cy + height, 0xff000000 | accent);
+        }
     }
 
     private record RouteArrow(ProgressWidget widget, int scene) implements IGuiTexture {
@@ -157,6 +235,19 @@ public final class EngineeringRecipeCard implements IGuiTexture {
         var motion = EngineeringRecipeScene.motion(graphics, nested);
         boolean primordial = theme == EngineeringRecipeTheme.PRIMORDIAL;
         int panel = primordial ? (page ? 0x46100e0c : 0x69100e0c) : (page ? 0x31101a2c : 0x84101a2c);
+        if (mining != null && !pageBackground) {
+            // The template and text height vary between native survey recipes and inherited GTL recipes.
+            float split = y + Math.clamp(mining.getYOffset() - 5, 0, height);
+            boolean contrast = UiPreferences.configured().highContrast();
+            int accent = theme.accent();
+            int tray = theme.scene() == EngineeringRecipeTheme.ASTERIA_MINING ? 0x961f2444 : 0x962c2730;
+            rect(vertices, matrix, x, y, x + width, split, contrast ? 0xff101828 : tray);
+            rect(vertices, matrix, x, split, x + width, y + height, contrast ? 0xff030711 : 0xbb040a14);
+            rect(vertices, matrix, x, split, x + width, split + .6f, opacity(accent, contrast ? .85f : .38f));
+            rect(vertices, matrix, x, y, x + 1, split, 0xff000000 | accent);
+            graphics.flush();
+            return;
+        }
         if (!pageBackground) rect(vertices, matrix, x, y, x + width, y + height, panel);
         if (routeEnd > routeStart + 5) {
             float alpha = .26f + .51f * motion.slots();
@@ -173,6 +264,8 @@ public final class EngineeringRecipeCard implements IGuiTexture {
                         opacity(primordial ? 0xe0f1ff : 0xb3ecf4, alpha));
             }
         }
+        // LDLib draws fluids immediately. Submit the card once before its child widgets.
+        if (!pageBackground) graphics.flush();
     }
 
     private record SlotFace(EngineeringRecipeCard skin, Widget widget, Port port, boolean fluid) implements IGuiTexture {
@@ -186,18 +279,24 @@ public final class EngineeringRecipeCard implements IGuiTexture {
             var motion = EngineeringRecipeScene.motion(graphics, skin.nested);
             float reveal = motion.slots(), pulse = motion.pulse();
             float strength = hover ? pressed ? 1 : .89f : .36f + .19f * reveal + .18f * pulse;
-            float inset = fluid ? 1.15f : .6f;
+            int edge = opacity(port.color, strength);
+            float rail = 2.5f + 3 * reveal;
+            if (fluid) {
+                fluidRim(vertices, matrix, x, y, width, height, port == Port.FLUID_OUTPUT, rail, edge);
+                return;
+            }
+            float inset = .6f;
             x += inset;
             y += inset;
             float right = x + width - 2 * inset, bottom = y + height - 2 * inset;
-            float cut = port == Port.ENERGY ? 1.3f : fluid ? 2.8f : 2.15f;
+            float cut = port == Port.ENERGY ? 1.3f : 2.15f;
             boolean primordial = skin.theme == EngineeringRecipeTheme.PRIMORDIAL;
             int base = primordial ? (pressed ? 0xd14a3822 : hover ? 0xc532291c : 0xc5100e0c)
                     : (pressed ? 0xd1344963 : hover ? 0xb5203852 : 0xb30b1728);
             rect(vertices, matrix, x, y + cut, right, bottom - cut, base);
             rect(vertices, matrix, x + cut, y + .5f, right - cut, y + cut, base);
             rect(vertices, matrix, x + cut, bottom - cut, right - cut, bottom - .5f, base);
-            int edge = opacity(port.color, strength), feather = opacity(port.color, 0);
+            int feather = opacity(port.color, 0);
             for (int i = 0; i < 8; i++) {
                 int j = (i + 1) & 7;
                 point(vertices, matrix, x, y, right, bottom, i, cut, 0, feather);
@@ -205,15 +304,27 @@ public final class EngineeringRecipeCard implements IGuiTexture {
                 point(vertices, matrix, x, y, right, bottom, j, cut, .85f, edge);
                 point(vertices, matrix, x, y, right, bottom, j, cut, 0, feather);
             }
-            float rail = 2.5f + 3 * reveal;
-            if (port == Port.ITEM_OUTPUT || port == Port.FLUID_OUTPUT || port == Port.ENERGY) {
+            if (port == Port.ITEM_OUTPUT || port == Port.ENERGY) {
                 rect(vertices, matrix, right - cut - rail, bottom - 1.3f, right - cut, bottom - .45f, edge);
             } else {
                 rect(vertices, matrix, x + cut, y + .45f, x + cut + rail, y + 1.3f, edge);
             }
-            if (fluid) rect(vertices, matrix, x + .7f, y + cut, x + 1.5f, bottom - cut, edge);
             if (port == Port.CATALYST) rect(vertices, matrix, right - cut - rail, y + .45f, right - cut, y + 1.3f, edge);
         }
+    }
+
+    // TankWidget reserves exactly one unit around the sprite. Even a delayed GUI batch
+    // must leave the contents, amount and hover overlay untouched.
+    static void fluidRim(VertexConsumer vertices, Matrix4f m, float x, float y, int width, int height,
+                         boolean output, float rail, int edge) {
+        float r = x + width, b = y + height;
+        rect(vertices, m, x + 1, y, r - 1, y + 1, edge);
+        rect(vertices, m, x + 1, b - 1, r - 1, b, edge);
+        rect(vertices, m, x, y + 1, x + 1, b - 1, edge);
+        rect(vertices, m, r - 1, y + 1, r, b - 1, edge);
+        rail = Math.min(rail, width - 3);
+        if (output) rect(vertices, m, r - 2 - rail, b - 1, r - 2, b, edge);
+        else rect(vertices, m, x + 2, y, x + 2 + rail, y + 1, edge);
     }
 
     private static void point(VertexConsumer vertices, Matrix4f m, float x, float y, float right, float bottom,

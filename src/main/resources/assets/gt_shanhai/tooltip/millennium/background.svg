@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Solar Shell</title>
+<polyline points="60.98 16.24 60.88 18.41 59.53 20.84 56.96 23.4 53.31 25.98 48.73 28.48 43.42 30.79 37.6 32.79 31.55 34.42 25.51 35.59 19.75 36.25 14.53 36.37 10.08 35.96 6.58 35.02 4.19 33.6 3.02 31.76 3.12 29.59 4.47 27.16 7.04 24.6 10.69 22.02 15.27 19.52 20.58 17.21 26.4 15.21 32.45 13.58 38.49 12.41 44.25 11.75 49.47 11.63 53.92 12.04 57.42 12.98 59.81 14.4 60.98 16.24" fill="none" stroke="#75ccba" stroke-width="0.8"/>
+<polyline points="59.05 31.25 57.81 33.5 55.44 35.33 52.06 36.68 47.79 37.46 42.83 37.66 37.4 37.26 31.74 36.29 26.08 34.77 20.69 32.78 15.79 30.41 11.59 27.76 8.29 24.95 6.03 22.09 4.9 19.32 4.95 16.75 6.19 14.5 8.56 12.67 11.94 11.32 16.21 10.54 21.17 10.34 26.6 10.74 32.26 11.71 37.92 13.23 43.31 15.22 48.21 17.59 52.41 20.24 55.71 23.05 57.97 25.91 59.1 28.68 59.05 31.25" fill="none" stroke="#4e9998" stroke-width="0.65"/>
+<g data-spin="-2">
+  <polyline points="52 24 55 24" fill="none" stroke="#75ccba" stroke-width="0.85"/>
+  <polyline points="48.18 35.76 50.61 37.52" fill="none" stroke="#75ccba" stroke-width="0.85"/>
+  <polyline points="38.18 43.02 39.11 45.87" fill="none" stroke="#75ccba" stroke-width="0.85"/>
+  <polyline points="25.82 43.02 24.89 45.87" fill="none" stroke="#75ccba" stroke-width="0.85"/>
+  <polyline points="15.82 35.76 13.39 37.52" fill="none" stroke="#75ccba" stroke-width="0.85"/>
+  <polyline points="12 24 9 24" fill="none" stroke="#75ccba" stroke-width="0.85"/>
+  <polyline points="15.82 12.24 13.39 10.48" fill="none" stroke="#75ccba" stroke-width="0.85"/>
+  <polyline points="25.82 4.98 24.89 2.13" fill="none" stroke="#75ccba" stroke-width="0.85"/>
+  <polyline points="38.18 4.98 39.11 2.13" fill="none" stroke="#75ccba" stroke-width="0.85"/>
+  <polyline points="48.18 12.24 50.61 10.48" fill="none" stroke="#75ccba" stroke-width="0.85"/>
+</g>
+</svg>

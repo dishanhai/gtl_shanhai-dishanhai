@@ -6,6 +6,7 @@ import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltips
 import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaSound
 import com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences
 import com.dishanhai.gt_shanhai.config.JeiSeriesConfig
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig
 import com.dishanhai.gt_shanhai.config.JeiSeriesConfig.Option.*
 import com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation
 import com.dishanhai.sh_better_ui.client.gui.scaled.Spring
@@ -30,12 +31,10 @@ import mezz.jei.gui.overlay.ingredients.IngredientListSlot
 import mezz.jei.gui.recipes.RecipesGui
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
-import net.minecraft.network.chat.Style
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.locale.Language
 import org.lwjgl.glfw.GLFW
@@ -51,9 +50,6 @@ class SeriesOverlay(
     private val keys: IInternalKeyMappings
 ) {
     private data class Command(val bounds: ImmutableRect2i, val label: Component, val run: () -> Unit)
-    private data class TooltipState(val slot: SeriesGridSource.SeriesSlot, val total: Int, val matches: Int, val counts: Map<String, Int>,
-                                    val expanded: Boolean, val key: Component, val accent: Int, val width: Int,
-                                    val language: Language)
     private val client get() = Minecraft.getInstance()
     private val gridAccess = grid as SeriesJeiPlatform.PageGrid
     private val directorySource = object : IIngredientGridSource {
@@ -105,13 +101,12 @@ class SeriesOverlay(
     private var closingAccent = 0
     private var title = Component.empty()
     private var affiliation = Component.empty()
-    private var tooltipState: TooltipState? = null
-    private var tooltipLines = emptyList<Component>()
-    private var tooltipFallback = emptyList<Component>()
+    private var summary: SeriesSummary? = null
     private var footerCount = -1
     private var footerPage = -1
     private var footerPages = -1
     private var footerLabel: Component = Component.empty()
+    private var visibleCounts = emptyMap<String, Int>()
 
     fun layout(area: ImmutableRect2i, exclusions: Set<ImmutableRect2i>, mouse: ImmutablePoint2i?) {
         try {
@@ -160,7 +155,7 @@ class SeriesOverlay(
         }
         source.drawSeparate = false
         if (wasSeparate) directoryGrid.close()
-        val inline = SeriesLayout.inline(area, exclusions)
+        val inline = SeriesLayout.inline(area, exclusions, ENABLE_LOCAL_SEARCH.enabled(), ENABLE_CATEGORY_BAR.enabled())
         configurePanel(inline, false)
         val available = if (panel.isEmpty) area else area.cropTop(header).cropBottom(footer)
         grid.updateBounds(available, exclusions, mouse)
@@ -174,13 +169,15 @@ class SeriesOverlay(
 
     private fun configurePanel(bounds: ImmutableRect2i, separate: Boolean) {
         panel = bounds
-        val full = bounds.width >= 92 && bounds.height >= 108
+        val full = SeriesLayout.full(bounds.width, bounds.height)
+        source.filtersAvailable = full
         val search = full && ENABLE_LOCAL_SEARCH.enabled()
         val tabs = full && ENABLE_CATEGORY_BAR.enabled()
-        header = if (full) 31 + (if (search) 21 else 0) + (if (tabs) 14 else 0) else 21
+        header = SeriesLayout.header(full, search, tabs)
         footer = if (full) 22 else 0
         val current = source.active ?: return
-        title = if (bounds.width >= 135) current.title.copy() else current.shortTitle.copy()
+        visibleCounts = source.slots.getValue(current).counts
+        title = if (client.font.width(current.title) <= bounds.width - 61) current.title.copy() else current.shortTitle.copy()
         affiliation = Component.translatable(current.key + ".department").copy()
         val x = bounds.x
         val y = bounds.y
@@ -192,7 +189,9 @@ class SeriesOverlay(
             val row = y + 30
             val category = current.categories.firstOrNull { it.id == source.category }
             commands += Command(rect(x + 4, row, 15, 13), text("previous")) { cycleCategory(-1) }
-            commands += Command(rect(x + 20, row, bounds.width - 40, 13), category?.title ?: text("all")) { cycleCategory(1) }
+            val count = if (category == null) visibleCounts.values.sum() else visibleCounts[category.id] ?: 0
+            val label = (category?.title ?: text("all")).copy().append("  $count")
+            commands += Command(rect(x + 20, row, bounds.width - 40, 13), label) { cycleCategory(1) }
             commands += Command(rect(right - 19, row, 15, 13), text("next")) { cycleCategory(1) }
         }
         if (search) {
@@ -252,6 +251,16 @@ class SeriesOverlay(
                 refresh(true)
             }
             if (!source.available()) return
+            source.active?.let { current ->
+                if (!source.hasMembers(current)) dismiss()
+                else if (source.slots.getValue(current).counts != visibleCounts) {
+                    if (source.category !in source.slots.getValue(current).counts) {
+                        source.category = null
+                        filterDirectory()
+                    }
+                    configurePanel(panel, source.drawSeparate)
+                }
+            }
             val restore = restorePinned
             if (restore != null && source.active == null) {
                 restorePinned = null
@@ -320,7 +329,9 @@ class SeriesOverlay(
         if (!ALLOW_MULTIPLE_EXPANDED.enabled()) open.clear()
         open.add(definition)
         source.active = definition
-        source.category = categories[definition.id].takeIf { REMEMBER_CATEGORY.enabled() }
+        source.category = categories[definition.id]?.takeIf {
+            REMEMBER_CATEGORY.enabled() && it in source.slots.getValue(definition).counts
+        }
         updatingSearch = true
         try { local?.value = "" } finally { updatingSearch = false }
         source.query = ""
@@ -355,7 +366,7 @@ class SeriesOverlay(
     private fun collapse(all: Boolean) {
         val current = source.active ?: return
         open.remove(current)
-        val other = open.lastOrNull().takeUnless { all }
+        val other = if (all) null else open.lastOrNull(source::hasMembers)
         if (other != null) select(other)
         else {
             closingPanel = panel.keepTop(header)
@@ -385,7 +396,9 @@ class SeriesOverlay(
     private fun cycleCategory(direction: Int) {
         val current = source.active ?: return
         if (!ENABLE_CATEGORY_BAR.enabled()) return
-        val choices = listOf(null) + current.categories.map { it.id }
+        if (!source.filtersAvailable) return
+        val counts = source.slots.getValue(current).counts
+        val choices = listOf(null) + current.categories.map { it.id }.filter { it in counts }
         source.category = choices[Math.floorMod(choices.indexOf(source.category) + direction, choices.size)]
         cue(OmegaSound.NAVIGATE)
         configurePanel(panel, source.drawSeparate)
@@ -470,10 +483,12 @@ class SeriesOverlay(
             else if (SHOW_SERIES_COUNT.enabled()) entry.total else 0
         if (visible > 0) {
             val count = if (visible > 99) "99+" else visible.toString()
+            val badge = (client.font.width(count) * .625f).toInt() + 2
+            g.fill(r.x + 16 - badge, r.y + 10, r.x + 16, r.y + 16, 0xed090e16.toInt())
             g.pose().pushPose()
-            g.pose().translate(r.x + 16f, r.y + 11.5f, 1f)
-            g.pose().scale(.58f, .58f, 1f)
-            g.drawString(client.font, count, -client.font.width(count), 0, opaque(theme.light), true)
+            g.pose().translate(r.x + 15.5f, r.y + 11f, 1f)
+            g.pose().scale(.625f, .625f, 1f)
+            g.drawString(client.font, count, -client.font.width(count), 0, opaque(theme.light), false)
             g.pose().popPose()
         }
     }
@@ -487,28 +502,31 @@ class SeriesOverlay(
         val progress = if (reducedMotion() || !ENABLE_ANIMATIONS.enabled()) 1f
             else transition.sample(Util.getMillis()).coerceIn(0f, 1f)
         g.fill(x, y, right, y + header, opaque(theme.background))
-        val decorationLeft = max(x + 45, right - 72)
+        val decorationLeft = right - 72
+        val showDecoration = themed(series) && decorationLeft - x >= 130
         val decorationRight = min(right - 22, x + (panel.width * progress).toInt())
-        if (themed(series) && decorationRight > decorationLeft) {
+        if (showDecoration && decorationRight > decorationLeft) {
             g.enableScissor(decorationLeft, y + 1, decorationRight, y + 20)
             try {
                 image(g, series.pattern, right - 72, y - 8, 50)
             } finally { g.disableScissor() }
         }
         g.fill(x, y + header - 1, x + (panel.width * progress).toInt(), y + header, opaque(theme.accent))
-        image(g, series.icon32, x + 21, y + 3, 15, 32)
-        val titleRight = if (themed(series) && decorationLeft - x >= 130) decorationLeft - 4 else right - 22
-        if (titleRight == right - 22 && themed(series) && decorationRight > decorationLeft) {
-            g.fill(x + 37, y + 2, titleRight, y + 19, opaque(theme.background))
-        }
-        clipped(g, title, x + 39, y + 7, titleRight - x - 39, opaque(theme.light))
-        if (header > 21) clipped(g, affiliation, x + 5, y + 20, panel.width - 10, opaque(theme.light))
+        val showIcon = panel.width >= 92
+        if (showIcon) image(g, series.icon32, x + 21, y + 3, 15, 32)
+        val titleRight = if (showDecoration) decorationLeft - 4 else right - 22
+        val titleX = if (showIcon) x + 39 else x + 21
+        clipped(g, title, titleX, y + 7, titleRight - titleX, opaque(theme.light))
+        if (header > 21) clipped(g, affiliation, x + 5, y + 20, panel.width - 10, 0xffc2cedc.toInt())
         for ((i, command) in controls.withIndex()) drawCommand(g, command, mx, my, focused && menu.isEmpty() && navigation == i)
         local?.takeIf { it.isVisible }?.let { field ->
             field.render(g, mx, my, partial)
+            if (focused && navigation == controls.size && menu.isEmpty() && !field.isFocused) {
+                g.renderOutline(field.x, field.y, field.width, field.height, opaque(theme.light))
+            }
             if (field.value.isEmpty() && !field.isFocused) {
                 clipped(g, field.message, field.x + 4, field.y + (field.height - 8) / 2,
-                    field.innerWidth, opaque(theme.muted))
+                    field.innerWidth, 0xffb3c5d9.toInt())
             }
         }
         if (footer > 0) {
@@ -521,7 +539,7 @@ class SeriesOverlay(
                 footerCount = count
                 footerPage = currentPage
                 footerPages = pageCount
-                footerLabel = text("directory_count", count, currentPage, pageCount)
+                footerLabel = if (count == 0) text("empty") else text("directory_count", count, currentPage, pageCount)
             }
             clipped(g, footerLabel, x + 5, bottom - 20, panel.width - 10, opaque(theme.light))
             clipped(g, actionHints(), x + 5, bottom - 9, panel.width - 10, 0xffc2cedc.toInt())
@@ -545,29 +563,16 @@ class SeriesOverlay(
         val virtual = slotAt(x.toDouble(), y.toDouble()) ?: return@safely
         if (!SHOW_SERIES_TOOLTIP.enabled()) return@safely
         val series = virtual.definition
-        val theme = theme(series)
         val style = SeriesTooltipCatalog.style(series)
         val material = SeriesTooltips.material(style, g.guiWidth(), g.guiHeight())
         val width = (min(material.maximumWidth(), g.guiWidth() - 8) - material.padding() * 2).coerceAtLeast(1)
-        val state = TooltipState(virtual, virtual.total, if (virtual.searching) virtual.matched else -1,
-            virtual.counts, series == source.active, SeriesKeys.ToggleHovered.label(), theme.light, width, Language.getInstance())
-        if (tooltipState != state) {
-            tooltipState = state
-            val heading = series.title.copy().withStyle(Style.EMPTY.withColor(theme.light))
-            val lines = arrayListOf<Component>(Component.translatable(series.key + ".description"))
-            if (state.matches >= 0) lines += text("matches", state.matches)
-            for (category in series.categories) {
-                val count = state.counts[category.id] ?: continue
-                lines += Component.translatable("gt_shanhai.tooltip.series.category_count", category.title, count)
-            }
-            lines += text(if (state.expanded) "expanded" else "collapsed")
-            lines += text("slot_actions", state.key)
-            tooltipFallback = listOf(heading, text("total", state.total), style.department()) + lines
-            tooltipLines = listOf(heading) + lines
-        }
-        if (!SeriesTooltips.collection(g, client.font, tooltipLines, style, text("total", virtual.total), x, y)) {
-            g.renderComponentTooltip(client.font, tooltipFallback, x, y)
-        }
+        val settings = ShanhaiUiClientConfig.SERIES_TOOLTIP.settings()
+        val shortcut = SeriesKeys.ToggleHovered.takeUnless { it.mapping.isUnbound }?.label()
+        val state = SeriesSummary.State(series, virtual.counts, virtual.matched, virtual.total,
+            series == source.active, shortcut, style, material, width, g.guiHeight(), client.font, Language.getInstance(),
+            settings.themed() && themed(series), settings.proxy())
+        if (summary?.state != state) summary = SeriesSummary(state)
+        summary?.draw(g, x, y)
     }
 
     private fun drawCommand(g: GuiGraphics, command: Command, x: Int, y: Int, focus: Boolean) {
@@ -575,12 +580,16 @@ class SeriesOverlay(
         val highlighted = r.contains(x.toDouble(), y.toDouble())
         g.fill(r.x, r.y, r.x + r.width, r.y + r.height, if (highlighted) 0xff30445a.toInt() else 0xff202a36.toInt())
         if (focus) g.renderOutline(r.x, r.y, r.width, r.height, 0xffe2eefc.toInt())
-        clipped(g, command.label, r.x + 3, r.y + (r.height - 8) / 2, r.width - 6, 0xfff2f6fb.toInt())
+        val offset = if (menu.isEmpty()) max(3, (r.width - client.font.width(command.label)) / 2) else 3
+        clipped(g, command.label, r.x + offset, r.y + (r.height - 8) / 2, r.width - 6, 0xfff2f6fb.toInt())
     }
 
     private fun clipped(g: GuiGraphics, value: Component, x: Int, y: Int, width: Int, color: Int) {
-        if (width > 0) g.drawString(client.font,
-            Language.getInstance().getVisualOrder(client.font.substrByWidth(value, width)), x, y, color, false)
+        if (width <= 0) return
+        val font = client.font
+        val caption = if (font.width(value) <= width) value
+            else Component.literal(font.plainSubstrByWidth(value.string, (width - font.width("…")).coerceAtLeast(0)) + "…")
+        g.drawString(font, caption, x, y, color, false)
     }
 
     private fun actionHints(): Component = text("native_actions", binding(keys.showRecipe), binding(keys.showUses), binding(keys.bookmark))
@@ -700,7 +709,7 @@ class SeriesOverlay(
     fun release(button: Int): Boolean {
         if (button != lastButton) return false
         lastButton = -1
-        return !com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumTerminal.active(client.screen)
+        return !(com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumTerminal.active(client.screen) || com.dishanhai.gt_shanhai.client.gui.asteria.AsteriaTerminal.active(client.screen))
     }
 
     fun charTyped(code: Char, modifiers: Int): Boolean = input {
@@ -861,7 +870,7 @@ class SeriesOverlay(
     private fun accepts(screen: Screen?): Boolean = screen != null && screen !is RecipesGui && screen !is SeriesSettingsScreen
     private fun active() = source.available() && accepts(client.screen) && jei.isListDisplayed
     private inline fun input(allowDisabled: Boolean = false, action: () -> Boolean): Boolean {
-        if (com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumTerminal.active(client.screen)) return false
+        if ((com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumTerminal.active(client.screen) || com.dishanhai.gt_shanhai.client.gui.asteria.AsteriaTerminal.active(client.screen))) return false
         if (!active() && !(allowDisabled && accepts(client.screen) && jei.isListDisplayed)) return false
         return try { action() } catch (ex: RuntimeException) { fail(ex); false }
         catch (ex: LinkageError) { fail(ex); false }

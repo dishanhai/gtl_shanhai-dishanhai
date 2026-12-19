@@ -18,9 +18,11 @@ var RenderPost = Java.loadClass("net.minecraftforge.client.event.ScreenEvent$Ren
 var Priority = Java.loadClass("net.minecraftforge.eventbus.api.EventPriority")
 var Items = Java.loadClass("net.minecraftforge.registries.ForgeRegistries")
 var Sys = Java.loadClass("net.minecraft.Util")
-var ids = ["star_harvester","guixu","aetherphase","chaos_computation"]
-var aliases = ["摘星工程","归墟工程","以太相工程","混沌演算工程"]
-var all = aliases.join(" | ")
+var ids = ["star_harvester","guixu","aetherphase","chaos_computation","millennium","asteria","primordial","nyarlathotep"]
+var aliases = ["摘星工程","归墟工程","以太相工程","混沌演算工程","千载星辰工程","裂陨工程","原初工程","奈亚工程"]
+// Shared items keep their native slot and are not guaranteed to match a series alias.
+var all = aliases.concat(["星渊共鸣核心"]).join(" | ")
+var sizes = {star_harvester:14,guixu:10,aetherphase:9,chaos_computation:30,millennium:14,asteria:25,nyarlathotep:3}
 function isSeries(element) {
     return element.getClass().getName().endsWith("SeriesGridSource$SeriesSlot")
 }
@@ -125,7 +127,7 @@ var steps = [
         for (var e of visible) if (isSeries(e)) folders.push(String(e.getDefinition().getId())+":"+e.getMatched())
         console.info("[ESC-QA] PROBE text="+j.getIngredientFilter().getFilterText()+" visible="+visible.size()
             +" original="+j.getIngredientFilter().getFilteredItemStacks().size()+" enabled="+source.available())
-        if (folders.length!==4) {
+        if (folders.length!==ids.length) {
             var slotIt=source.getSlots().values().iterator()
             while (slotIt.hasNext()) {
                 var slot=slotIt.next()
@@ -139,12 +141,16 @@ var steps = [
                 console.info("[ESC-QA] PROBE '"+candidates[i]+"' text='"+j.getIngredientFilter().getFilterText()
                     +"' result="+list.size()+" native="+j.getIngredientFilter().getFilteredItemStacks().size())
             }
-            j.getIngredientFilter().setFilterText("@gt_shanhai")
-            var fallback=source.getElements().iterator()
-            while (fallback.hasNext()) { var element=fallback.next(); if (isSeries(element)) folders.push(String(element.getDefinition().getId())) }
-            if (folders.length!==4) { shot(c,"projection-diagnostic"); throw new Error("expected four projected entries, got "+folders.length) }
-            pending(550)
+            shot(c,"projection-diagnostic")
+            throw new Error("expected "+ids.length+" projected entries, got "+folders.length)
         }
+        var shared = 0
+        for (var result of visible) {
+            if (isSeries(result)) continue
+            var stack = result.getTypedIngredient().getItemStack().orElse(null)
+            if (stack && String(Items.ITEMS.getKey(stack.getItem())) === "gt_shanhai:stellar_abyss_resonance_core") shared++
+        }
+        ok(shared===1,"expected one independent resonance core, got "+shared)
         console.info("[ESC-QA] COLLAPSED "+folders.join(" ")+" native="+j.getIngredientFilter().getFilteredItemStacks().size())
         shot(c,"folded")
         pending(600)
@@ -153,6 +159,14 @@ var steps = [
 ids.forEach((id,i) => {
     steps.push((c,j) => {
         var v=virtual(id); ok(v,"missing slot "+id)
+        var folder=v.getElement(), sum=0
+        if (id==="primordial") {
+            var Resource = Java.loadClass("net.minecraft.resources.ResourceLocation")
+            sizes.primordial = Items.ITEMS.containsKey(new Resource("gt_shanhai:primordial_coin_forge")) ? 35 : 34
+        }
+        for (var count of folder.getCounts().values()) sum+=Number(count)
+        ok(sum===folder.getMatched() && sum===sizes[id] && sum===folder.getTotal(),
+            "category mismatch "+id+" sum="+sum+" matched="+folder.getMatched()+" total="+folder.getTotal())
         ok(!v.getClickableIngredient().isPresent() && !v.getDraggableIngredient().isPresent(),"virtual slot leaked into JEI actions")
         var consumed=click(c,v,0)
         ok(consumed[0] && consumed[1],"ESC click dispatch failed "+consumed)
@@ -161,8 +175,7 @@ ids.forEach((id,i) => {
     steps.push((c,j) => {
         ok(source.getActive()!=null && String(source.getActive().getId()).endsWith(String(id)),"wrong directory "+id)
         var ls=source.directoryElements()
-        var counts=[14,9,9,28]
-        ok(ls.size()===counts[i],"incorrect native directory size "+id+" "+ls.size())
+        ok(ls.size()===sizes[id],"incorrect native directory size "+id+" "+ls.size())
         console.info("[ESC-QA] EXPANDED "+id+" members="+ls.size()+" drawer="+(Events.current().getDrawer()!=null))
         shot(c,id)
         ok(key(c,256),"ESC fell through to container")

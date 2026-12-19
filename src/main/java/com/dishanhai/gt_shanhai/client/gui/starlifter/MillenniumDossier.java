@@ -106,7 +106,7 @@ final class MillenniumDossier {
         var rows = new ArrayList<Row>();
         rows.add(partRow(TREE, "title", ARCHIVE, GOLD, true, 3));
         rows.add(partRow(KEY, "upgrade", STAR, BODY, false, 4));
-        rows.add(partRow(TREE, "rule.work", POWER, BODY, false, 3, MillenniumTech.TICKS_PER_POINT));
+        rows.add(partRow(TREE, "rule.work", POWER, BODY, false, 3, MillenniumTech.UNITS_PER_POINT));
         rows.add(partRow(TREE, "rule.jobs", EXTRACT, BODY, false, 5));
         if (profile.motion == StarLifterTooltipProfile.Motion.SIGNAL) {
             rows.add(partRow(KEY, "harvester", ROUTE, VIOLET, true, 3));

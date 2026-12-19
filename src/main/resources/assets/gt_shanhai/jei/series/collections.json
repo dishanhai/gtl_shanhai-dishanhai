@@ -51,10 +51,106 @@
       "categories": [
         {"id": "control"},
         {"id": "compute"},
-        {"id": "structure"},
+        {"id": "structure", "items": ["gt_shanhai:chaos_service_ladder", "gt_shanhai:chaos_industrial_stairs"]},
         {"id": "data"},
         {"id": "energy"},
         {"id": "matter"}
+      ]
+    },
+    {
+      "id": "gtsh:millennium",
+      "theme": "solar_shell",
+      "priority": 500,
+      "aliases": ["gt_shanhai.jei.series.millennium.alias"],
+      "categories": [
+        {"id": "controller", "items": ["gt_shanhai:millennium_stars"]},
+        {"id": "stellar_core", "items": ["gt_shanhai:millennium_core", "gt_shanhai:millennium_corona", "gt_shanhai:millennium_lattice"]},
+        {"id": "shell", "items": ["gt_shanhai:millennium_armor", "gt_shanhai:millennium_rim", "gt_shanhai:millennium_reflector", "gt_shanhai:millennium_joint"]},
+        {"id": "control", "items": ["gt_shanhai:millennium_dock", "gt_shanhai:millennium_signal"]},
+        {"id": "hatches", "items": ["gt_shanhai:millennium_fuel_hatch", "gt_shanhai:millennium_research_hatch", "gt_shanhai:millennium_transmitter"]},
+        {"id": "model", "items": ["gt_shanhai:millennium_miniature"]}
+      ]
+    },
+    {
+      "id": "gtsh:asteria",
+      "theme": "binary_orbit",
+      "priority": 600,
+      "aliases": ["gt_shanhai.jei.series.asteria.alias"],
+      "categories": [
+        {"id": "controller", "items": ["gt_shanhai:asteria"]},
+        {"id": "bridge", "items": ["gt_shanhai:asteria_helm", "gt_shanhai:asteria_atrium", "gt_shanhai:asteria_strip"]},
+        {"id": "mining", "items": ["gt_shanhai:asteria_conduit", "gt_shanhai:asteria_gravity", "gt_shanhai:asteria_coil", "gt_shanhai:asteria_iris", "gt_shanhai:asteria_optic"]},
+        {"id": "stellar_power", "items": ["gt_shanhai:asteria_fin", "gt_shanhai:asteria_foil", "gt_shanhai:asteria_cell"]},
+        {"id": "matter", "items": ["gt_shanhai:asteria_alloy", "gt_shanhai:asteria_chevron", "gt_shanhai:asteria_port", "gt_shanhai:asteria_quartz"]},
+        {"id": "structure", "items": ["gt_shanhai:asteria_spar", "gt_shanhai:asteria_carbon", "gt_shanhai:asteria_rivet", "gt_shanhai:asteria_shell", "gt_shanhai:asteria_skin", "gt_shanhai:asteria_slate", "gt_shanhai:asteria_plating"]},
+        {"id": "thermal", "items": ["gt_shanhai:asteria_baffle", "gt_shanhai:asteria_vent"]}
+      ]
+    },
+    {
+      "id": "gtsh:primordial",
+      "theme": "omega_engine",
+      "priority": 700,
+      "aliases": ["gt_shanhai.jei.series.primordial.alias"],
+      "categories": [
+        {"id": "controller", "items": [
+          "gt_shanhai:primordial_omega_engine",
+          "gt_shanhai:primordial_mass_energy_core",
+          "gt_shanhai:primordial_void_induction_armature"
+        ]},
+        {"id": "resources", "items": [
+          "gt_shanhai:primordial_cosmic_origin_core",
+          "gt_shanhai:primordial_sixfold_resource_core",
+          "gt_shanhai:primordial_deep_space_extraction_core",
+          "gt_shanhai:primordial_world_fragments_collector"
+        ]},
+        {"id": "refining", "items": [
+          "gt_shanhai:primordial_abyssal_refinery",
+          "gt_shanhai:primordial_flame_cracking_kiln",
+          "gt_shanhai:primordial_eternal_smelting_furnace",
+          "gt_shanhai:taixu_smelting_furnace",
+          "gt_shanhai:primordial_anti_entropy_condensation_core",
+          "gt_shanhai:primordial_molecular_rift_core"
+        ]},
+        {"id": "processing", "items": [
+          "gt_shanhai:primordial_critical_processing_module",
+          "gt_shanhai:primordial_multidimensional_implosion_core",
+          "gt_shanhai:primordial_chaotic_ephemeral_deconstruction_crystallization_furnace",
+          "gt_shanhai:primordial_matter_caster"
+        ]},
+        {"id": "assembly", "items": [
+          "gt_shanhai:primordial_assembly_line_module",
+          "gt_shanhai:primordial_tianqiong_assembly_core",
+          "gt_shanhai:primordial_engraving_module",
+          "gt_shanhai:primordial_molecular_assembler_module"
+        ], "optional": ["gt_shanhai:primordial_coin_forge"]},
+        {"id": "synthesis", "items": [
+          "gt_shanhai:primordial_biological_core",
+          "gt_shanhai:primordial_myriad_proliferation_core",
+          "gt_shanhai:primordial_matter_recombinator_core",
+          "gt_shanhai:primordial_supercritical_matter_generation_core",
+          "gt_shanhai:primordial_cosmic_reactor",
+          "gt_shanhai:primordial_shaoguang_aggregation_core",
+          "gt_shanhai:primordial_weiyang_reconstruction_module"
+        ]},
+        {"id": "worldline", "items": [
+          "gt_shanhai:primordial_universe_simulation_core",
+          "gt_shanhai:primordial_causal_weaving_matrix",
+          "gt_shanhai:primordial_singularity_inversion_core",
+          "gt_shanhai:primordial_divergence_generator",
+          "gt_shanhai:primordial_worldline_traversal_matrix",
+          "gt_shanhai:primordial_quantum_distortion_matrix"
+        ]}
+      ]
+    },
+    {
+      "id": "gtsh:nyarlathotep",
+      "theme": "echo_link",
+      "priority": 800,
+      "aliases": ["gt_shanhai.jei.series.nyarlathotep.alias"],
+      "categories": [
+        {"id": "controller", "items": ["gt_shanhai:nyarlathoteps_tentacle_preview"]},
+        {"id": "broadcast", "items": ["gt_shanhai:nyarlathoteps_echo"]},
+        {"id": "remote_link", "items": ["gt_shanhai:nyarlathotep_echo_link_module"]}
       ]
     }
   ]

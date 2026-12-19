@@ -15,7 +15,8 @@ object SeriesRegistry {
     const val TEXT = "gt_shanhai.jei.series."
 
     data class Theme(val accent: Int, val light: Int, val muted: Int, val background: Int, val duration: Long)
-    data class Category(val id: String, val items: List<String>?, val shared: List<String>?) {
+    data class Category(val id: String, val items: List<String>?, val shared: List<String>?,
+                        val optional: List<String>? = null) {
         val title: Component get() = Component.translatable(TEXT + "category." + id)
     }
     data class Definition(
@@ -65,6 +66,11 @@ object SeriesRegistry {
                     add(id, Membership(series, category.id, rank * 100 + grade, false))
                 }
                 category.items.orEmpty().forEach { add(ResourceLocation(it), Membership(series, category.id, rank * 100, false)) }
+                // A disabled coin forge has no item registration. Required IDs still fail fast in add().
+                for (name in category.optional.orEmpty()) {
+                    val id = ResourceLocation(name)
+                    if (ForgeRegistries.ITEMS.containsKey(id)) add(id, Membership(series, category.id, rank * 100, false))
+                }
                 category.shared.orEmpty().forEach { add(ResourceLocation(it), Membership(series, category.id, rank * 100, true)) }
             }
             require(catalog.all { (id) -> result[id].orEmpty().any { it.series == series } })

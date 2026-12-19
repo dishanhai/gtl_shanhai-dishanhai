@@ -187,6 +187,7 @@ vec3 engineering(int scene, vec2 p, float r, float phi, float t, float pixel, fl
 
 #moj_import <gt_shanhai:primordial_mechanism.glsl>
 #moj_import <gt_shanhai:millennium_recipe.glsl>
+#moj_import <gt_shanhai:asteria_recipe.glsl>
 
 void main() {
     if (Bake == 1) {
@@ -207,20 +208,26 @@ void main() {
     float generation = dot(Themes, vec4(equal(SceneIds, ivec4(8))));
     float synthesis = dot(Themes, vec4(equal(SceneIds, ivec4(9))));
     float millennium = generation + synthesis;
+    float disassembly = dot(Themes, vec4(equal(SceneIds, ivec4(10))));
+    float collection = dot(Themes, vec4(equal(SceneIds, ivec4(11))));
+    float mining = disassembly + collection;
+    float chart = millennium + mining;
     vec4 others = Themes;
     vec3 horizon = vec3(0.0);
-    if (millennium > .001) {
-        horizon = millenniumRecipe(uv, world, pagePixel, t, q, synthesis / millennium, content);
-        if (millennium > .999) {
+    if (chart > .001) {
+        if (millennium > 0.) horizon += millennium * millenniumRecipe(uv, world, pagePixel, t, q, synthesis / millennium, content);
+        if (mining > 0.) horizon += mining * miningChart(world, pagePixel, t, q, collection / mining, content);
+        horizon /= chart;
+        if (chart > .999) {
             fragColor = vec4(horizon, 1.0);
             return;
         }
         // Composite the remaining scenes at full strength before fading into the stellar chart.
-        others = Themes * vec4(lessThan(SceneIds, ivec4(8))) / (1.0 - millennium);
+        others = Themes * vec4(lessThan(SceneIds, ivec4(8))) / (1.0 - chart);
     }
     float primordialWeight = dot(others, vec4(equal(SceneIds, ivec4(4))));
     if (primordialWeight > .999) {
-        fragColor = vec4(mix(primordialMechanism(p, uv, world, pixel, t, q), horizon, millennium), 1.0);
+        fragColor = vec4(mix(primordialMechanism(p, uv, world, pixel, t, q), horizon, chart), 1.0);
         return;
     }
     float kerrWeight = dot(others, vec4(equal(SceneIds, ivec4(2)))) + dot(others, vec4(equal(SceneIds, ivec4(6))));
@@ -265,5 +272,5 @@ void main() {
     if (primordialWeight > .001) {
         color = mix(color, primordialMechanism(p, uv, world, pixel, t, q), primordialWeight);
     }
-    fragColor = vec4(mix(color, horizon, millennium), 1.0);
+    fragColor = vec4(mix(color, horizon, chart), 1.0);
 }
