@@ -15,10 +15,10 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 /** GTMThings stores each team's balance as one decimal StringTag (unsigned-short UTF byte count). */
-final class PrimordialWirelessCredit {
+public final class PrimordialWirelessCredit {
     private static final BigInteger LIMIT = BigInteger.TEN.pow(65_535); // exclusive, ASCII digits
 
-    enum Block {
+    public enum Block {
         CIRCUIT("circuit"), FULL("full"), UNAVAILABLE("unavailable");
 
         final String key;
@@ -33,7 +33,7 @@ final class PrimordialWirelessCredit {
         return exponent >= 0 && exponent < LIMIT.bitLength();
     }
 
-    static Block check(BigInteger balance, BigInteger amount) {
+    public static Block check(BigInteger balance, BigInteger amount) {
         // getUserEU normalises negative values to zero. Never repair the ledger during a capacity check.
         if (balance == null || balance.signum() < 0 || amount == null || amount.signum() <= 0) {
             return Block.UNAVAILABLE;
@@ -51,7 +51,7 @@ final class PrimordialWirelessCredit {
         return TeamUtil.getTeamUUID(owner);
     }
 
-    static BigInteger balance(MetaMachine machine, UUID owner) {
+    public static BigInteger balance(MetaMachine machine, UUID owner) {
         try {
             UUID team = team(machine, owner);
             return team == null ? null : GlobalVariableStorage.GlobalEnergy.getOrDefault(team, BigInteger.ZERO);
@@ -62,7 +62,7 @@ final class PrimordialWirelessCredit {
     }
 
     /** Re-check on the server thread at the actual write, not just when admitting the recipe. */
-    static Block deposit(MetaMachine machine, UUID owner, BigInteger amount) {
+    public static Block deposit(MetaMachine machine, UUID owner, BigInteger amount) {
         try {
             UUID team = team(machine, owner);
             if (team == null) return Block.UNAVAILABLE;
@@ -92,7 +92,7 @@ final class PrimordialWirelessCredit {
         long now = System.nanoTime();
         if (lastError == 0 || now - lastError > 60_000_000_000L) {
             lastError = now;
-            LogUtils.getLogger().warn("Primordial generator could not confirm wireless energy credit", error);
+            LogUtils.getLogger().warn("Generator could not confirm wireless energy credit", error);
         }
     }
 }

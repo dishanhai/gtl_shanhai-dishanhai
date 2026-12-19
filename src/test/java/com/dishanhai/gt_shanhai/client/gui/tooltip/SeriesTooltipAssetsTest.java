@@ -43,7 +43,9 @@ final class SeriesTooltipAssetsTest {
     void seriesAndHorizonModesUseDistinctVectorAssets() throws Exception {
         for (String key : List.of("star_harvester/series", "star_harvester/capture", "guixu/series", "guixu/black", "guixu/white",
                 "guixu/kerr", "aetherphase/series", "aetherphase/fold", "aetherphase/structure", "aetherphase/transfer",
-                "chaos_computation/series")) {
+                "chaos_computation/series", "millennium/series", "millennium/background",
+                "asteria/series", "asteria/background", "primordial/series", "primordial/background",
+                "nyarlathotep/series", "nyarlathotep/background")) {
             checkVector("tooltip/" + key + ".svg");
         }
     }

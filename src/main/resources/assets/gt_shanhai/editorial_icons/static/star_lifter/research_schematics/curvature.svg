@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_schematics/curvature</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 14 L7.1 10 L14.2 10.2 L17.9 14.2 L13.8 18.2 L7 18Z M9.5 7.6 L12 5.1 L18 4.9 L21.1 8 L19.5 10.4"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8.6 14 Q8.6 12.2 10.4 12.2 Q12.2 12.2 12.2 14 Q12.2 15.8 10.4 15.8 Q8.6 15.8 8.6 14Z"/>
+</svg>

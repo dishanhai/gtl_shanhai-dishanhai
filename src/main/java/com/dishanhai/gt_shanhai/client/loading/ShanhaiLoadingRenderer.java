@@ -21,6 +21,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL30;
 import java.util.ArrayList;
 import java.util.List;
 import static com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingText.text;
@@ -34,6 +35,7 @@ public final class ShanhaiLoadingRenderer {
     private static final float GENESIS_MARK_OPACITY = .39f;
     private static final ArrayList<TextRun> STARTUP_TEXT = new ArrayList<>();
     private static final ShanhaiLoadingRichText WORLD_TEXT = new ShanhaiLoadingRichText();
+    private static final float[] FAR_DEPTH = {1f, 0f, 0f, 0f};
 
     private ShanhaiLoadingRenderer() {}
     public static void scroll(int direction) { pageOffset += direction; manualPage = true; }
@@ -238,6 +240,7 @@ public final class ShanhaiLoadingRenderer {
         VertexSorting previousSorting = RenderSystem.getVertexSorting();
         var modelView = RenderSystem.getModelViewStack();
         boolean depth = org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
+        boolean depthWrite = GL30.glGetBoolean(GL30.GL_DEPTH_WRITEMASK);
         boolean blend = org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_BLEND);
         float[] previousColor = RenderSystem.getShaderColor().clone();
         modelView.pushPose();
@@ -248,6 +251,12 @@ public final class ShanhaiLoadingRenderer {
             int width = mc.getWindow().getGuiScaledWidth(), height = mc.getWindow().getGuiScaledHeight();
             if (width < 1 || height < 1) return;
             RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, width, height, 0, 1000, 21000), VertexSorting.ORTHOGRAPHIC_Z);
+            // The wait loop reuses the previous frame's depth. GUI batches re-enable depth testing
+            // and the previous glyphs then punch holes through the translucent panel. Never clear the HUD.
+            if (frame.active() && opacity >= 1f) {
+                RenderSystem.depthMask(true);
+                GL30.glClearBufferfv(GL30.GL_DEPTH, 0, FAR_DEPTH);
+            }
             RenderSystem.disableDepthTest();
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
@@ -347,6 +356,7 @@ public final class ShanhaiLoadingRenderer {
                 }
             }
         } finally {
+            RenderSystem.depthMask(depthWrite);
             modelView.popPose();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.setProjectionMatrix(previousProjection, previousSorting);

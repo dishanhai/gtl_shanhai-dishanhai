@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.mixin;
 
+import com.dishanhai.gt_shanhai.client.gui.asteria.AsteriaTerminal;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterTerminalDisplay;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarResearchOverlay;
 import mezz.jei.common.Internal;
@@ -20,7 +21,9 @@ public class JEIGuiRuntimeGuardMixin {
     @Inject(method = "onDrawScreenPost", at = @At("HEAD"), cancellable = true, remap = false)
     private void gtShanhai$skipDrawWhenUnavailable(Screen screen, GuiGraphics graphics,
             int mouseX, int mouseY, CallbackInfo ci) {
-        if (StellarResearchOverlay.isActive(screen)
+        // Render.Post still runs for the GT host after the terminal cancels Render.Pre.
+        if (AsteriaTerminal.hidesRecipeOverlays(screen)
+                || StellarResearchOverlay.isActive(screen)
                 || StarLifterTerminalDisplay.hidesRecipeOverlays(screen)
                 || Internal.getOptionalJeiRuntime().isEmpty()) {
             ci.cancel();

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_icons/ukn_workspace</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.3 8 L3.5 3.8 L8 3.5 M16 3.5 L20.7 3.5 L20.4 8 M20.5 16 L20.8 20.4 L16 20.5 M8 20.5 L3.2 20.7 L3.4 16"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M7.4 8.8 L16.7 8.6 L16.6 15.1 L7.6 15.4Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M7.4 8.8 L16.7 8.6 L16.6 15.1 L7.6 15.4Z"/>
+</svg>

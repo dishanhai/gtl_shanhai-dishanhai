@@ -1,5 +1,8 @@
 #version 150
 
+#moj_import <gt_shanhai:terminal/illustration.glsl>
+#moj_import <gt_shanhai:terminal/realism.glsl>
+
 // Stage: target dimensions and the model's projected centre (GUI, top-left).
 uniform vec4 Stage;
 uniform vec2 Tide;
@@ -493,6 +496,14 @@ vec3 binaryField(vec2 aspect, float shortSide, float safe, float edgeLight) {
 
 vec3 background(int theme, vec2 aspect, float shortSide, vec2 p, float safe, float quiet) {
     if (theme == 2) return DARK_SKY;
+    if (theme >= 8) {
+        vec2 uv = vec2(screen.x, 1. - screen.y);
+        vec2 focus = vec2(.235, .31);
+        vec3 sky = theme < 10
+            ? illustration(uv, Stage.xy, Epoch * 120., focus, theme - 8)
+            : observatory(uv, Stage.xy, Epoch * 120., focus, theme - 10);
+        return sky * mix(.42, .88, safe);
+    }
     if (theme >= 4 && theme <= 6) {
         float edgeLight = .57 + .43 * quiet;
         vec3 color;

@@ -173,6 +173,21 @@ class MillenniumMotionTest {
     }
 
     @Test
+    fun hoverAndPressSettingsAreIndependentAndClearRunningSprings() {
+        val touch = MillenniumMotion.Touch()
+        touch.begin(ms(0), false, hoverMotion = false)
+        assertEquals(1f, touch.value("a", true, false))
+        assertTrue(touch.value("a", true, true) > 1f)
+        touch.begin(ms(20), false, pressMotion = false)
+        assertEquals(0f, touch.value("a", false, false))
+        assertTrue(touch.value("a", true, true) in .01f..1f)
+        touch.begin(ms(60), true)
+        assertEquals(1f, touch.value("a", true, true))
+        touch.begin(ms(80), false)
+        assertEquals(0f, touch.value("a", false, false))
+    }
+
+    @Test
     fun hoverAndPressureAreDistinctAndReducedMotionOwnsNoTail() {
         val touch = MillenniumMotion.Touch()
         touch.begin(ms(0), false)

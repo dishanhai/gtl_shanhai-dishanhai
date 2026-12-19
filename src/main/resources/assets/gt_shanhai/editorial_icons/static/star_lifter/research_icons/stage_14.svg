@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_icons/stage_14</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M4.6 18.7 L9.1 18.6 L9 16 C3 13.1 5.4 5.1 12 5.1 C18.2 5.1 21.5 13 15.2 16 L15 18.6 L19.5 18.4"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M2.5 11.6 L3.1 11.6 M21 11.6 L21.6 11.6 M12 2.4 L12 3 M12.1 20.6 L12.2 21.4"/>
+</svg>

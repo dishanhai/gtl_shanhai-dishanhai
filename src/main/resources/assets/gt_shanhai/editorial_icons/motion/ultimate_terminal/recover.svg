@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/recover</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 13.7 L3.4 20.4 Q11 20.8 20.9 20.2 L21 13.5"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M12.2 15.4 L11.9 3.2 M7.6 7.6 L11.9 3.2 L16.4 7.3"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M12.2 15.4 L11.9 3.2 M7.6 7.6 L11.9 3.2 L16.4 7.3"/>
+</svg>

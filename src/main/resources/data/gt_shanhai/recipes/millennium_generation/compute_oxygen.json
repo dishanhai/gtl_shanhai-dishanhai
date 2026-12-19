@@ -1,0 +1,12 @@
+{
+  "type": "gtceu:millennium_generation",
+  "duration": 200,
+  "inputs": {
+    "fluid": [{"content":{"amount":4096,"value":[{"fluid":"gtceu:oxygen_plasma"}]}}]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:millennium_generation/compute_oxygen",
+    "defaultEnabled": true
+  }]
+}

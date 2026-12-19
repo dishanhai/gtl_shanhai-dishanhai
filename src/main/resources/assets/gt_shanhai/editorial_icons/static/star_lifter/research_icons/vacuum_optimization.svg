@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_icons/vacuum_optimization</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.3 6.4 L20.9 6.2 M3.2 17.6 L20.7 17.3 M10.1 4.4 L10.3 8.3 M15.3 15.5 L15.4 19.4"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M3.9 15.2 C7.3 3.1 9.6 13.7 12 13.6 C15.1 13.5 16.7 7.7 20.3 10.7"/>
+</svg>

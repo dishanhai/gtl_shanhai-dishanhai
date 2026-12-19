@@ -38,13 +38,19 @@ import kotlin.math.sqrt
 internal object MillenniumOptics {
     const val DISTANCE = 360f
     const val UNAVAILABLE = -2 // A missing readback is not a read of the sky.
-    private const val CADENCE = 33_333_333L
+    // A foreground model follows the GUI. Only reading-page scenery and sky-only frames
+    // share a 30 Hz budget. Input and changes to the installation invalidate separately.
+    fun animationDue(now: Long, due: Long, route: MillenniumOpsPage, model: Boolean, theme: Int, reduced: Boolean) =
+        !reduced && (model && route.hasModel || (model || theme != 2) && now >= due)
 
-    // Keep the idle 30 Hz phase across vsync jitter. Never queue missed frames after a stall.
-    fun deadline(now: Long, due: Long) = when {
-        due == 0L || now - due >= CADENCE * 2 -> now + CADENCE
-        now < due -> due
-        else -> now + CADENCE - (now - due) % CADENCE
+    // Keep the phase across vsync jitter. Never queue missed frames after a stall.
+    fun deadline(now: Long, due: Long): Long {
+        val step = 33_333_333L
+        return when {
+            due == 0L || now - due >= step * 2 -> now + step
+            now < due -> minOf(due, now + step)
+            else -> now + step - (now - due) % step
+        }
     }
 
     // The shader's local coordinate includes heading and rotor motion except on the fixed star.
@@ -254,6 +260,10 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
     private var frameWorkTarget = 0
     private var framePreview = false
     private var design: Installation? = null
+    // A successful blit covers the entire framebuffer, including the margins of compact layouts.
+    fun coversWindow(w: Int, h: Int) = allocated && !failed && frameArea != null &&
+        presentedWidth == w && presentedHeight == h && viewport[0] == 0 && viewport[1] == 0 &&
+        viewport[2] == w && viewport[3] == h
     var failed = false
         private set
 
@@ -382,7 +392,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
                     site != null && (yaw != frameYaw || pitch != framePitch || zoom != frameZoom ||
                         frameWave != pulse || frameGlint != light) ||
                     frameBlend != blend && (blend == 1f || now >= nextFrame) ||
-                    !reduced && (site != null || theme != 2) && now >= nextFrame) {
+                    MillenniumOptics.animationDue(now, nextFrame, route, site != null, theme, reduced)) {
                     if (resized) {
                         guiWidth = gw
                         guiHeight = gh

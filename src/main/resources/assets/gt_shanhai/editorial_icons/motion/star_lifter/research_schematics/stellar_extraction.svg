@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_schematics/stellar_extraction</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M11.7 3.5 C2.3 3.5 2.3 20.8 11.8 20.8 Q20.2 20.8 20.8 11.8 L11.7 12Z M8 13.7 L11 16.6 L15.8 15"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M15.7 7.7 L19.2 4.2 M16.1 9.5 L21.1 8.5"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M15.7 7.7 L19.2 4.2 M16.1 9.5 L21.1 8.5"/>
+</svg>

@@ -148,6 +148,70 @@ class SyncTest(unittest.TestCase):
         self.fetch.side_effect = sync.api.ApiError("private-credential")
         self.assertEqual(self.check_pages(), 1)
 
+    def test_default_display_queries_without_individual_entries_and_filters_before_totals(self):
+        self.configure_pages()
+        os.environ.update(AFDIAN_CONSENTS='{"overrides":{}}', AFDIAN_EXCLUDE_ORDERS="refund",
+                          AFDIAN_PLAN_IDS="advanced,custom")
+        self.fetch.return_value = ([
+            order("a", pay_time=MIDNIGHT), order("b", plan_id="", total_amount="1.09"),
+            order("refund"), order("unrelated", plan_id="tea"), order("failed", status=1),
+        ], [profile(), profile("elsewhere")])
+        self.assertEqual(self.check_pages(), 0)
+        self.fetch.assert_called_once()
+        self.assertEqual(self.run_sync("--once", "--pages"), 0)
+        self.assertEqual(self.read()["sponsors"], [{
+            "name": "同名", "totalFen": 4100, "records": ["", "2024-01-02"],
+            "tiers": ["advanced", "custom"], "effect": "advanced",
+        }])
+
+    def test_default_display_respects_vetoes_and_never_reveals_hidden_tier_by_effect(self):
+        self.configure_pages()
+        os.environ["AFDIAN_EXCLUDE_IDS"] = "excluded"
+        overrides = {
+            "one": {"displayName": "星光", "showTier": False, "showEffects": True},
+            "two": {"showDates": False, "showAmount": False, "showEffects": False},
+            "three": {"anonymous": True}, "four": {"confirmed": False},
+            "five": {"useNickname": False}, "excluded": {"displayName": "private-alias"},
+        }
+        os.environ["AFDIAN_CONSENTS"] = json.dumps({"overrides": overrides})
+        self.fetch.return_value = ([order(i, user_id=i, pay_time=MIDNIGHT) for i in overrides],
+                                   [profile(i) for i in overrides])
+        self.assertEqual(self.run_sync("--once", "--pages"), 0)
+        self.assertEqual(self.read()["sponsors"], [
+            {"name": "同名", "records": [""], "tiers": ["advanced"]},
+            {"name": "星光", "records": ["2024-01-02"], "totalFen": 3991},
+        ])
+        os.environ["AFDIAN_EXCLUDE_IDS"] = "excluded,one,two"
+        self.assertEqual(self.check_pages(), 0)
+        self.assertEqual(self.run_sync("--once", "--pages"), 0)
+        self.assertEqual(self.read()["sponsors"], [])
+
+    def test_bad_overrides_or_missing_exclusions_cannot_enable_default_display(self):
+        self.configure_pages()
+        for value in ['{"overrides":null}', '{"overrides":{},"one":{}}',
+                      '{"overrides":{"one":{"anonymous":"false"}}}', '{"overrides":{"one":{"showTeir":false}}}']:
+            os.environ["AFDIAN_CONSENTS"] = value
+            self.assertEqual(self.check_pages(), 1)
+        os.environ["AFDIAN_CONSENTS"] = '{"overrides":{}}'
+        for key in ["AFDIAN_EXCLUDE_IDS", "AFDIAN_EXCLUDE_ORDERS", "AFDIAN_PLAN_IDS"]:
+            with patch.dict(os.environ, {key: ""}):
+                self.assertEqual(self.check_pages(), 1)
+        self.fetch.assert_not_called()
+
+    def test_default_display_never_falls_back_to_a_private_id_or_overwrites_on_query_failure(self):
+        self.configure_pages()
+        os.environ["AFDIAN_CONSENTS"] = '{"overrides":{}}'
+        self.target.write_bytes(b"previous")
+        self.fetch.side_effect = [
+            ([order("private-id")], []),
+            ([order("private-id")], [profile(user={"user_id": "one", "name": ""})]),
+            sync.api.ApiError("private-token"),
+        ]
+        for _ in range(3):
+            self.assertEqual(self.run_sync("--once", "--pages"), 1)
+            self.assertEqual(self.target.read_bytes(), b"previous")
+        self.assertNotIn("private-", self.log.getvalue())
+
     def test_pages_refuses_missing_scope_exclusions_and_unconfirmed_nickname(self):
         self.configure_pages()
         for key in ("AFDIAN_PLAN_IDS", "AFDIAN_EXCLUDE_ORDERS", "AFDIAN_EXCLUDE_IDS"):

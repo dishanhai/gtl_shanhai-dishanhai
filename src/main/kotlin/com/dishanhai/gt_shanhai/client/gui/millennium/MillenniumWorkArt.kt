@@ -55,8 +55,8 @@ internal class MillenniumWorkArt(
         if (!open) rect(x - 1, y - 1, x + 2, y + 2, color)
     }
 
-    private fun bar(b: WorkbenchArea, value: Float, tone: Int = M_ACCENT) {
-        rect(b.x, b.y, b.right, b.bottom, M_LINE)
+    private fun bar(b: WorkbenchArea, value: Float, tone: Int = M_GOLD) {
+        rect(b.x, b.y, b.right, b.bottom, M_RULE)
         val end = b.x + (b.width * value.coerceIn(0f, 1f)).roundToInt()
         rect(b.x, b.y, end, b.bottom, tone)
     }
@@ -151,6 +151,10 @@ internal class MillenniumWorkArt(
 
     fun feature(view: MillenniumWorkView, b: WorkbenchArea, s: Snapshot, rows: List<MillenniumWorkspace.Row>) {
         if (b.height < 25 || b.width < 70) return
+        if (view == COMPUTE_BUDGET || view == POWER_REGISTER) {
+            if (MillenniumGlass.reduceTransparency) stellarChrome.panel(g, b, true)
+            else b.plate(g, 0x9e111d32.toInt())
+        }
         val c = b.inset(5)
         when (view) {
             BATCH_TIMELINE -> {
@@ -189,12 +193,12 @@ internal class MillenniumWorkArt(
                             val content = box.cell(6, (cards - 27) / 2, box.width - 10, 27)
                             reading(title, value, content, tone, figures = true)
                         }
-                        if (fuel != null) card(0, ui("paid_fuel"), quantity(fuel.amount(), "fluid"), M_TEXT)
+                        if (fuel != null) card(0, ui("paid_fuel"), fuel.paidFuelReading(), M_TEXT)
                         else card(0, ui("inputs"), Component.literal(job.millenniumTerms(false).toString()), M_TEXT)
-                        if (job.eut() > 0) card(1, ui("rated_output"), quantity(job.eut(), "eut"), 0xffffd496.toInt())
+                        if (job.rate().signum() > 0) card(1, job.outputLabel(), job.outputReading(), 0xffffd496.toInt())
+                        else if (job.computing()) card(1, ui("duration"), quantity(job.duration().toLong(), "ticks"), M_TEXT)
                         else if (product != null) card(1, ui("outputs"), quantity(product.amount(), product.kind()), 0xffffd496.toInt())
-                        card(2, Component.translatable("gt_shanhai.millennium.ui.readings.shared"),
-                            quantity(s.ratedCwu().toLong(), "cwu"), M_ACCENT)
+                        card(2, ui("compute_output"), compactCwu(s.ratedCwu()), M_GOLD)
                     }
                 }
             }
@@ -209,28 +213,27 @@ internal class MillenniumWorkArt(
                     if (c.height < 23) return
                     val available = rows.firstOrNull { it.key == "supply" } ?: return
                     val capacity = rows.firstOrNull { it.key == "capacity" } ?: return
-                    reading(available.name, available.value, c.cell(0, 0, half - 5, c.height), M_ACCENT, figures = true)
+                    reading(available.name, available.value, c.cell(0, 0, half - 5, c.height), M_GOLD, figures = true)
                     val distance = ((c.height / 2 - 2) * motion.reveal()).roundToInt()
                     rect(c.x + half, c.y + c.height / 2 - distance, c.x + half + 1,
                         c.y + c.height / 2 + distance, RULE)
                     reading(capacity.name, capacity.value, c.cell(half + 6, 0, c.width - half - 6, c.height),
                         figures = true)
                 } else {
-                    ink(ui("available"), c.cell(0, 0, half, 12), M_ACCENT, Role.LABEL, 9)
-                    ink(ui("occupied"), c.cell(half, 0, half, 12), M_MUTED, Role.LABEL, 9, right = true)
-                    bar(c.cell(0, 13, c.width, 5), share)
-                    // Two opposed cursors meet at the actual boundary. The split itself
-                    // never moves away from the latest available/capacity reading.
-                    val reveal = motion.reveal()
-                    val x = c.x + ((c.width - 1) * share).roundToInt()
-                    val left = c.x + ((x - c.x) * reveal).roundToInt()
-                    val right = c.right - 1 - ((c.right - 1 - x) * reveal).roundToInt()
-                    rect(left, c.y + 12, left + 1, c.y + 16, M_TITLE)
-                    rect(right, c.y + 15, right + 1, c.y + 19, M_TITLE)
-                    ink(quantity(s.available(), "cwu"), c.cell(0, 19, half, c.height - 19),
-                        M_ACCENT, Role.FIGURE, 11, exact = true)
-                    ink(quantity(requireNotNull(occupied), "cwu"), c.cell(half, 19, half, c.height - 19),
-                        M_TEXT, Role.FIGURE, 11, right = true, exact = true)
+                    val track = c.cell(0, c.height - 3, c.width, 3)
+                    bar(track, share, M_GOOD)
+                    motion.highlight(g, track.x, track.y, (track.width * share).roundToInt(), track.height)
+                    val tall = c.height >= 27
+                    val top = if (tall) 11 else 0
+                    if (tall) {
+                        ink(ui("available"), c.cell(0, 0, half, 11), M_GOOD, Role.LABEL, 9)
+                        ink(ui("occupied"), c.cell(half, 0, half, 11), M_MUTED, Role.LABEL, 9, right = true)
+                    }
+                    val valueH = c.height - top - 5
+                    ink(quantity(s.available(), "cwu"), c.cell(0, top, half - 3, valueH),
+                        M_GOOD, Role.FIGURE, 13, exact = true)
+                    ink(quantity(requireNotNull(occupied), "cwu"), c.cell(half + 3, top, half - 3, valueH),
+                        M_TEXT, Role.FIGURE, 12, right = true, exact = true)
                 }
             }
             POWER_REGISTER -> {
@@ -259,7 +262,7 @@ internal class MillenniumWorkArt(
                 rect(x + 5 + lock, y, x + radius + 1, y + 1, M_MUTED)
                 rect(x, y - radius, x + 1, y - 4 - lock, M_MUTED)
                 rect(x, y + 5 + lock, x + 1, y + radius + 1, M_MUTED)
-                glyph(x, y, M_ACCENT)
+                glyph(x, y, M_GOLD)
                 val half = c.height / 2
                 ink(anchor.value, c.cell(38, 0, c.width - 38, half), M_TITLE, Role.FIGURE, 12, exact = true)
                 if (facing != null)
@@ -277,7 +280,7 @@ internal class MillenniumWorkArt(
         val c = b.cell(5, 2, b.width - 10, b.height - 4)
         val head = (c.height / 2).coerceAtLeast(11)
         val y = b.y + b.height / 2
-        val hue = if (row.warn) M_WARN else if (on) M_ACCENT else M_MUTED
+        val hue = if (row.warn) M_WARN else if (on) M_GOLD else M_MUTED
         val extent = (b.height * reveal).roundToInt()
         fun labeled(l: Int = 0, r: Int = 0, h: Int = head, exact: Boolean = true) {
             ink(row.name, c.cell(l, 0, c.width - l - r, h), tone, Role.ACTION)
@@ -319,18 +322,14 @@ internal class MillenniumWorkArt(
             RECIPE_DIRECTORY -> {
                 if (firstInGroup && row.group != null) {
                     rect(c.x, b.y, c.right, b.y + 1, RULE)
-                    ink(row.group, c.cell(9, 0, c.width - 9, 11), M_ACCENT, Role.LABEL, 9)
+                    ink(row.group, c.cell(9, 0, c.width - 9, 11), M_GOLD, Role.LABEL, 9)
                 }
                 rect(c.x, y, c.x + (5 * reveal).roundToInt(), y + 1, hue)
                 rect(c.x, b.y, c.x + 1, b.y + extent, RULE)
                 val top = if (firstInGroup && row.group != null) 12 else 1
                 ink(row.name, c.cell(9, top, c.width - 9, c.height - top), tone, Role.ACTION, 11)
             }
-            COMPUTE_BUDGET -> {
-                val h = (2 * reveal).roundToInt()
-                rect(c.x - 3, y - h, c.x - 1, y + h + 1, hue)
-                return false
-            }
+            COMPUTE_BUDGET -> return false
             POWER_REGISTER -> {
                 val split = c.width / 2
                 val first = index <= 2
@@ -347,7 +346,7 @@ internal class MillenniumWorkArt(
                 labeled(l = 19)
             }
             CANDIDATE_HATCHES -> {
-                outline(b.inset(1), if (on) M_ACCENT else RULE)
+                outline(b.inset(1), if (on) M_GOLD else RULE)
                 brackets(b.inset(1), reveal)
                 // A socket outline is an interface address, not voltage or live flow.
                 val socket = WorkbenchArea(c.x + 2, c.y + 3, 14, 14)
@@ -438,7 +437,7 @@ internal class MillenniumWorkArt(
             }
             LIVE_FACE, DESIGN_FACE -> {
                 val planned = view == DESIGN_FACE
-                val color = if (index == 4) M_ACCENT else if (on) M_TEXT else RULE
+                val color = if (index == 4) M_GOLD else if (on) M_TEXT else RULE
                 rect(b.x + 1, b.y + 1, b.right - 1, b.bottom - 1, if (index == 4) 0x3052d2dc else ZEBRA)
                 outline(b.inset(1), color, dashed = planned)
                 brackets(b.inset(1), reveal)
@@ -453,9 +452,9 @@ internal class MillenniumWorkArt(
                 }
                 val side = (b.height - if (coordinates) 33 else 21).coerceIn(0, 20)
                 val margin = if (side >= 11 && TerminalIcons.drawIfPresent(g, art, b.x + (b.width - side) / 2,
-                    b.y + 5, side, if (index == 4) M_ACCENT else M_TEXT)) side + 3 else 0
+                    b.y + 5, side, if (index == 4) M_GOLD else M_TEXT)) side + 3 else 0
                 ink(row.name, label.copy(y = label.y + margin, height = label.height - margin - if (coordinates) 11 else 0),
-                    if (index == 4) M_ACCENT else tone, Role.ACTION, 11, center = true)
+                    if (index == 4) M_GOLD else tone, Role.ACTION, 11, center = true)
                 if (coordinates) ink(row.value, b.cell(3, b.height - 15, b.width - 6, 12),
                     M_MUTED, Role.LABEL, 9, center = true, exact = true)
             }
@@ -474,7 +473,7 @@ internal class MillenniumWorkArt(
                     val split = room * 57 / 100
                     val line = if (first) requireNotNull(row.group) else row.name
                     ink(line, c.cell(13, 0, if (origin == null) room else split, 11),
-                        if (first) M_ACCENT else tone, if (first) Role.LABEL else Role.BODY, if (first) 9 else 10)
+                        if (first) M_GOLD else tone, if (first) Role.LABEL else Role.BODY, if (first) 9 else 10)
                     origin?.let { ink(it, c.cell(15 + split, 0, room - split - 2, 11),
                         M_MUTED, Role.LABEL, 9, right = true) }
                     if (first) ink(row.name, c.cell(13, 10, room, 10), tone, Role.BODY, 10)
@@ -486,7 +485,7 @@ internal class MillenniumWorkArt(
                 val wide = c.width >= 235 && source != null
                 if (!wide && firstInGroup && source != null && c.height >= 23) {
                     val split = c.width / 2
-                    ink(source, c.cell(13, 0, c.width - 13, 11), M_ACCENT, Role.LABEL, 9)
+                    ink(source, c.cell(13, 0, c.width - 13, 11), M_GOLD, Role.LABEL, 9)
                     ink(row.name, c.cell(13, 12, split - 16, c.height - 12), tone, Role.BODY)
                     ink(row.value, c.cell(split, 12, c.width - split, c.height - 12), M_TITLE,
                         Role.BODY, right = true, exact = true)
@@ -505,26 +504,25 @@ internal class MillenniumWorkArt(
                     "mode" -> "repeat"
                     "direction" -> "mirror"
                     "research" -> "cal"
+                    "production" -> "order"
                     "construction" -> "build"
                     "active" -> "order"
                     else -> "scan"
                 }
                 val box = b.inset(1)
-                rect(box.x, box.y, box.right, box.bottom, ZEBRA)
-                outline(box, if (on) M_ACCENT else M_LINE)
                 // A pair opens from the seam. No check mark or success colour on press.
                 edge(box, reveal, reverse = index % 2 == 0)
                 val side = if (c.height >= 41) 17 else 13
                 val lead = if (c.width >= 104 && TerminalIcons.drawIfPresent(g, icon,
-                    c.x + 4, y - side / 2, side, if (on) M_ACCENT else M_TEXT)) side + 10 else 5
+                    c.x + 4, y - side / 2, side, if (on) M_GOLD else M_TEXT)) side + 10 else 5
                 val action = row.action?.first ?: row.disabledLabel
                 val actionH = if (action != null && c.height >= 46) 16 else 0
                 val body = c.cell(lead, 1, c.width - lead - 4, c.height - actionH - 2)
                 val top = maxOf(10, body.height / 2)
-                ink(row.name, body.copy(height = top), if (on) M_ACCENT else M_MUTED, Role.LABEL)
+                ink(row.name, body.copy(height = top), if (on) M_GOLD else M_MUTED, Role.LABEL)
                 ink(row.value, body.cell(0, top, body.width, body.height - top), tone, Role.ACTION, 11, exact = true)
                 if (action != null && actionH > 0) ink(action, c.cell(lead, c.height - actionH,
-                    c.width - lead - 4, actionH), if (row.denied != null) M_MUTED else M_ACCENT, Role.LABEL, 9)
+                    c.width - lead - 4, actionH), if (row.denied != null) M_MUTED else M_GOLD, Role.LABEL, 9)
             }
             TERMINAL_PREFERENCES -> {
                 val rail = c.width * 45 / 100
@@ -532,16 +530,16 @@ internal class MillenniumWorkArt(
                 outline(box, if (on) hue else RULE)
                 brackets(box, reveal)
                 ink(row.name, c.cell(3, 0, c.width - rail - 9, c.height), tone, Role.ACTION)
-                ink(row.value, box.inset(3), M_ACCENT, Role.LABEL, 9, center = true, exact = true)
+                ink(row.value, box.inset(3), M_GOLD, Role.LABEL, 9, center = true, exact = true)
             }
         }
         return true
     }
 
     private companion object {
-        const val RULE = 0x998d9bb8.toInt()
-        const val ZEBRA = 0x251c2a47
-        const val LIQUID = 0xc9ada9ff.toInt()
+        const val RULE = 0x607699bf
+        const val ZEBRA = 0x1677a4d9
+        const val LIQUID = 0xc972e5ce.toInt()
         val powerRows = listOf("power", "limit", "measured")
     }
 }

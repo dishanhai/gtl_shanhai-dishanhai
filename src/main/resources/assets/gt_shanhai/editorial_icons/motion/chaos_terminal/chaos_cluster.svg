@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>chaos_terminal/chaos_cluster</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 3.2 L9 3.6 L8.7 9 L3.2 8.8Z M15.2 3.4 L21 3.2 L20.8 8.8 L15 9Z M6 9 L6.3 12.2 L17.9 12 L18 9 M12 12.1 L12 15.4"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M8.6 15.3 L15.3 15.6 L15.1 21 L8.7 20.8Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8.6 15.3 L15.3 15.6 L15.1 21 L8.7 20.8Z"/>
+</svg>

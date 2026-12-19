@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/cabin</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.4 7.5 L11.7 3 L20.7 7.4 L20.4 16.7 L12 21 L3.6 16.8ZM12 12 L12 20.6 M3.4 7.5 L12 12 L20.6 7.4"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M7.4 5.5 L15.7 9.7 L15.7 14"/>
+</svg>

@@ -1,0 +1,73 @@
+article{position:absolute;top:calc(var(--bar) + 22px);right:22px;bottom:calc(var(--foot) + 22px);width:var(--side);background:linear-gradient(156deg,color-mix(in srgb,var(--a) 14%,#101c31) 0%,#101c31f7 25%,#0a1323f5 100%);border:1px solid #9cb9de42;box-shadow:0 9px 32px #01030b47,inset 0 1px #ccdbef0e;border-radius:10px;display:flex;flex-direction:column;padding:26px;transition:background-color .3s}
+article:before{content:"";position:absolute;top:-1px;left:18px;width:48%;height:2px;background:linear-gradient(90deg,var(--a),transparent)}
+article .category{color:var(--a);font-size:17px;letter-spacing:.1em;gap:8px;display:flex;align-items:center}
+.status{display:flex;align-items:center;font-size:16px;gap:6px;color:var(--dim)}
+.status.short,.warn{color:var(--gold)}
+.status.done,.ok{color:var(--mint)}
+article h2{display:flex;gap:14px;align-items:center;font-size:33px;letter-spacing:2px;line-height:1.3;font-weight:650;margin:18px 0 14px}
+article h2 .ico{color:var(--a);width:43px;height:43px;filter:drop-shadow(0 0 14px color-mix(in srgb,var(--a) 35%,transparent))}
+article p,dialog p{font-size:17px;color:#bacbe1;line-height:1.8}
+.summary{padding:20px 0 22px;margin:25px 0 21px;border-block:1px solid var(--rule)}
+.summary .flex{color:#c3d4ea;font-size:17px}
+.summary b{color:var(--a);font:600 21px var(--digits)}
+.num{display:flex;align-items:baseline;gap:10px;margin:14px 0;color:var(--a);font:600 37px/1.2 var(--digits)}
+.num .old{font-size:24px;font-weight:400;color:#b6c7dc}
+.num .arrow{font-family:"Segoe UI Symbol";font-size:22px;font-weight:400;align-self:center;margin:0 auto;color:#91a9ca}
+.num small{font:500 16px var(--digits),"Noto Sans SC"}
+.bar{display:flex;gap:3px;margin-bottom:13px}
+.bar i{height:6px;flex:1;background:color-mix(in srgb,var(--a) 68%,#274264);transform:skew(-16deg)}
+.bar .base{background:#d3e5ff}
+.summary small.hint{font-size:15px;color:#afc1d9;display:block;margin-top:6px}
+h3{font-size:19px;letter-spacing:1px;font-weight:550}
+.row{width:100%;gap:10px;min-height:47px;border-bottom:1px solid #8bb6ff18;font-size:17px}
+.row span:nth-last-child(1){margin-left:auto;color:#aebfd6;font-size:16px}
+.row span .ico{margin-left:5px;width:16px}
+.row .ico{width:21px;height:21px}
+button.row:hover{background:#91b6ff0f}
+.require{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#587197 transparent;padding:2px}
+.require h3{margin-bottom:8px}
+.funding{margin-top:auto;padding-top:19px}
+.funding .flex{font-size:17px}
+.funding strong{font:500 23px var(--digits)}
+.funding .track{margin:13px 0;color:var(--gold);height:6px}
+.funding p{font-size:16px}
+.funding p b{font-weight:550;color:var(--gold)}
+.cta{width:100%;height:54px;background:linear-gradient(#ffda9b,#f5ba68);color:#251907;font-size:19px;border-radius:6px;letter-spacing:1px;box-shadow:0 3px 18px #fbb45012,inset 0 1px #ffebcb;font-weight:650;margin-top:19px}
+.cta:hover{color:#291a04;filter:brightness(1.09)}
+.cta .ico{position:absolute;right:18px}
+.special{display:flex;gap:14px;color:var(--a);justify-content:space-around}
+dialog{border:1px solid #7a9ac16b;background:#101c30;color:var(--white);width:484px;border-radius:12px;padding:30px;box-shadow:0 24px 80px #02071499}
+dialog::backdrop{background:#040912ba;backdrop-filter:blur(6px)}
+dialog h2{font-size:24px;font-weight:550;margin:0 0 18px;color:var(--gold)}
+dialog p+p{margin-top:16px}
+dialog .quit{position:absolute;top:22px;right:22px;width:40px;height:40px}
+dialog input{background:#091322;border:1px solid #7998c1;border-radius:5px;padding:9px 12px;width:100%;margin:2px 0 14px}
+#matches{max-height:350px;overflow:auto}
+dialog .row{padding:0 8px}
+#app.immersive aside,#app.immersive article,#app.immersive footer{display:none}
+#app.immersive #map{left:0;right:0;bottom:0}
+#app.shorter{--bar:77px;--foot:55px}
+.shorter .lane{padding-block:14px;gap:10px}
+.shorter article{padding:22px}
+.shorter article h2{margin:12px 0}
+.shorter .summary{margin:16px 0;padding:16px 0}
+.shorter .row{min-height:42px}
+.shorter .num{margin:10px 0}
+.shorter .funding{padding-top:13px}
+.shorter .cta{margin-top:13px;height:48px}
+.shorter aside{padding-top:23px}
+.shorter #stage{padding-top:12px}
+.shorter .sun{margin:6px 0}
+.focusRing{animation:settle .29s ease-out both;transform-origin:center}
+.halo{animation:breath 4s ease-in-out infinite}
+.spindle{animation:turn 58s linear infinite;transform-origin:center}
+#chart .wave{stroke-dasharray:10 360;animation:run 3.2s linear infinite}
+@keyframes settle{from{transform:scale(1.22);opacity:.1}}
+@keyframes breath{50%{opacity:.24}}
+.changing #chart{animation:retrace .55s ease-out}
+@keyframes retrace{0%,48%{opacity:0}100%{opacity:1}}
+@keyframes run{to{stroke-dashoffset:-370}}
+@keyframes turn{to{transform:rotate(360deg)}}
+.still *{animation:none!important;transition:none!important}
+.still .wave{display:none}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.wave{display:none}}

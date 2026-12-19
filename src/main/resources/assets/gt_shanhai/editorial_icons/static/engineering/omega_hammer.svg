@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>engineering/omega_hammer</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M4 7L14 4L16 10L6 13ZM15 7L21 5M3 20Q12 19.5 21 20"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M10 14L10.4 17M6 15L7 17M15 14L13.5 17"/>
+</svg>

@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.asteria;
 
+import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaRotation;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -9,7 +10,7 @@ final class AsteriaBeams {
     private static final int[][] SOCKETS = {{89,19,-104}, {93,96,-33}, {42,118,57}, {-33,70,114},
             {-89,-19,104}, {-93,-96,33}, {-42,-118,-57}, {33,-70,-114}};
     private static final float[][] SEAMS = {{-7,5,32}, {19,3,15}, {-6,10,-3}, {-24,-9,4}, {1,11,-12},
-            {15,-11,2}, {-2,16,-13}, {10,-15,1}, {-7,26,-8}, {1,21,-20}, {0,0,0}};
+            {15,-11,2}, {-2,16,-13}, {10,-15,1}, {-7,26,-8}, {1,21,-20}};
 
     record Beam(Vector3f source, AsteriaBody.Hit hit, float weight) {}
     final Beam[] beams = new Beam[8];
@@ -21,7 +22,7 @@ final class AsteriaBeams {
     AsteriaBeams(AsteriaBody body, AsteriaCycle.Frame frame) {
         this.frame = frame;
         equator = new Matrix4f().rotationY(frame.yaw());
-        oblique = new Matrix4f().rotation(frame.orbit(), -.70062927f, .5f, -.50903696f);
+        oblique = AsteriaRotation.oblique(frame.orbit());
         for (int i = 0; i < 2; i++)
             intakes[i] = equator.transformPosition(new Vector3f(i == 0 ? -15 : 62, 29, i == 0 ? 98 : 77));
         if (frame.laser() <= 0) return;
@@ -29,7 +30,7 @@ final class AsteriaBeams {
             var p = SOCKETS[i];
             var source = oblique.transformPosition(new Vector3f(p[0], p[1], p[2]));
             // Blank the low apertures as they pass the equatorial workshops.
-            float weight = smooth(52, 76, Math.abs(source.y)) * frame.laser();
+            float weight = smooth(52, 76, Math.abs(source.y)) * frame.laser() * (1 + .32f * frame.parallel());
             if (weight > 0) beams[i] = new Beam(source, aim(body, source, i), weight);
         }
     }
@@ -37,19 +38,34 @@ final class AsteriaBeams {
     AsteriaBody.Hit aim(AsteriaBody body, Vector3f source, int id) {
         if (frame.cut() == 65535) return null;
         float u = frame.cut() / 65535f;
-        int start = u < .36f ? 0 : u < .70f ? 3 : u < .90f ? 6 : 8;
-        float sweep = (float) Math.sin(u * 22 + id * 2.4) * 4.2f;
-        var target = SEAMS[start + (id % (start == 8 ? 2 : start == 6 ? 2 : 3))];
-        var hit = body.first(source, target[0] + sweep, target[1] + sweep * .48f, target[2], frame.cut());
+        // Slew each head independently. Interpolate the intended ray, never its
+        // contact point: the latter would let the beam end inside or above rock.
+        float lead = u + .012f * (id % 4);
+        var a = SEAMS[id % 3];
+        var b = SEAMS[3 + id % 3];
+        var c = SEAMS[6 + id % 2];
+        var d = SEAMS[8 + id % 2];
+        float ab = smooth(.25f, .43f, lead), bc = smooth(.55f, .75f, lead), cd = smooth(.80f, .93f, lead);
+        float sweep = (float) Math.sin(u * 22 + id * 2.4) * (1 - cd);
+        float x = slew(a[0], b[0], c[0], d[0], ab, bc, cd) + sweep;
+        float y = slew(a[1], b[1], c[1], d[1], ab, bc, cd) + sweep * .48f;
+        float z = slew(a[2], b[2], c[2], d[2], ab, bc, cd);
+        var hit = body.first(source, x, y, z, frame.cut());
         if (hit != null && hit.vein()) return hit;
-        // Prefer a nearby exposed vein. Once the lode is exhausted, cut open the remaining host rock.
-        for (int j = start; j < SEAMS.length; j++) {
-            var aim = SEAMS[j];
-            var other = body.first(source, aim[0], aim[1], aim[2], frame.cut());
-            if (other == null) continue;
-            if (hit == null || other.vein() && hit.point().distanceSquared(other.point()) < 64) hit = other;
-            if (hit.vein() || j >= start + 2) break;
+        // Prefer exposed ore within three blocks. Pull inwards after clearing an
+        // edge, all the way to the core if necessary: it survives to the last cut.
+        for (int i = 1; i <= (hit == null ? 4 : 2); i++) {
+            float scale = 1 - i * .25f;
+            var other = body.first(source, x * scale, y * scale, z * scale, frame.cut());
+            if (other != null && (hit == null || other.vein() && hit.point().distanceSquared(other.point()) < 9))
+                return other;
         }
         return hit;
+    }
+
+    private static float slew(float a, float b, float c, float d, float ab, float bc, float cd) {
+        // Aim part-way from the core towards the seam. Aiming at the far edge
+        // instead creates grazing rays that skip across large exposed cavities.
+        return .2f * (a + ab * (b - a) + bc * (c - b) + cd * (d - c));
     }
 }

@@ -2,19 +2,27 @@ package com.dishanhai.gt_shanhai.mixin;
 
 import com.dishanhai.gt_shanhai.api.DShanhaiRecipeModifierAPI;
 import com.dishanhai.gt_shanhai.api.JEIRecipeCache;
+import com.dishanhai.gt_shanhai.integration.jei.AsteriaJeiView;
+import com.dishanhai.gt_shanhai.integration.jei.MillenniumJeiOrder;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.integration.jei.recipe.GTRecipeWrapper;
 
 import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.IFocusGroup;
+import mezz.jei.library.recipes.PluginManager;
 import mezz.jei.library.recipes.RecipeManagerInternal;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * 在 JEI 最終收集入口處處理 GT 配方。
@@ -28,6 +36,24 @@ import java.util.List;
 public class JEIRecipeListMixin {
 
     private static final ThreadLocal<Boolean> REENTRANT = ThreadLocal.withInitial(() -> false);
+
+    @WrapOperation(method = "getRecipeCategoriesUncached", at = @At(value = "INVOKE",
+            target = "Lmezz/jei/library/recipes/PluginManager;getRecipeTypes(Lmezz/jei/api/recipe/IFocusGroup;)Ljava/util/stream/Stream;"))
+    private Stream<RecipeType<?>> gtShanhai$collectionCategory(PluginManager plugins, IFocusGroup focuses,
+                                                              Operation<Stream<RecipeType<?>>> original) {
+        return AsteriaJeiView.categories((RecipeManagerInternal) (Object) this, focuses, original.call(plugins, focuses));
+    }
+
+    @Inject(method = "getRecipesStream", at = @At("RETURN"), cancellable = true)
+    private <T> void gtShanhai$collectionView(RecipeType<T> type, IFocusGroup focuses, boolean includeHidden,
+                                             CallbackInfoReturnable<Stream<T>> cir) {
+        // Administrative enumeration (e.g. RecipeSyncPacket) must only see entries owned by this category.
+        if (includeHidden) return;
+        var original = cir.getReturnValue();
+        var view = AsteriaJeiView.visible((RecipeManagerInternal) (Object) this, type, focuses, original);
+        view = MillenniumJeiOrder.visible(type, view);
+        if (view != original) cir.setReturnValue(view);
+    }
 
     @Inject(method = "<init>", at = @At("RETURN"), remap = false)
     private void gtShanhai$resetRecipeCacheForNewManager(CallbackInfo ci) {

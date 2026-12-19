@@ -104,7 +104,7 @@ public final class EngineeringRecipeGpuProbe {
         long start = System.nanoTime();
         var fragment = Files.readString(ASSETS.resolve("core/engineering_recipe.fsh"));
         for (String include : new String[]{"stellar_photosphere.glsl", "distant_stellar_field.glsl",
-                "primordial_mechanism.glsl", "millennium_recipe.glsl"}) {
+                "primordial_mechanism.glsl", "millennium_recipe.glsl", "asteria_recipe.glsl"}) {
             fragment = fragment.replace("#moj_import <gt_shanhai:" + include + ">",
                     Files.readString(ASSETS.resolve("include").resolve(include)));
         }
@@ -177,6 +177,8 @@ public final class EngineeringRecipeGpuProbe {
             measure("guixu-paradigm-1080p", uniforms, full, full, 12, report);
             measure("millennium-generation-1080p", uniforms, full, full, 13, report);
             measure("millennium-synthesis-1080p", uniforms, full, full, 14, report);
+            measure("asteria-mining-1080p", uniforms, full, full, 15, report);
+            measure("asteria-collection-1080p", uniforms, full, full, 16, report);
             for (int scene = 5; scene <= 9; scene++) {
                 motion.sample(1800L + 1900L * scene, scene, null, true, 0, 0, .6f);
                 uniforms.draw(full, motion, 2, true, true, 1);
@@ -208,6 +210,7 @@ public final class EngineeringRecipeGpuProbe {
                 ImageIO.write(expanded, "png", REPORT.resolve("millennium-full-" + scene + ".png").toFile());
             }
             renderSamples(uniforms, regular, full, portrait, wide);
+            renderMining(uniforms, feedback);
             renderStellarLayouts(uniforms, feedback);
             renderPrimordial(uniforms, full);
             if (glGetError() != GL_NO_ERROR) throw new AssertionError("OpenGL error");
@@ -220,6 +223,25 @@ public final class EngineeringRecipeGpuProbe {
         }
         Files.writeString(REPORT.resolve("gpu.csv"), report);
         System.out.print(report);
+    }
+
+    private static void renderMining(Uniforms uniforms, Target target) throws Exception {
+        var motion = new RecipeSceneMotion();
+        for (int scene = 10; scene <= 11; scene++) {
+            motion.sample(1 + scene, scene, null, true, 0, 0, .6f);
+            target.bind();
+            uniforms.update(target, motion, 4, 1, .1586f, .5f);
+            glUniform4f(uniforms.maskA, .3172f, .26f, .6828f, .88f);
+            glUniform4f(uniforms.maskB, 0, 0, 0, 0);
+            glDrawArrays(GL_TRIANGLES, 0, 6);
+            var image = read(target.width, target.height);
+            int lit = 0;
+            for (int y = 500; y < 1100; y++) {
+                for (int x = 50; x < 762; x++) if (brightness(image.getRGB(x, y)) > 350) lit++;
+            }
+            if (lit < 3000) throw new AssertionError("Missing Asteria survey to left of JEI card: " + lit);
+            ImageIO.write(image, "png", REPORT.resolve("asteria-jei-" + scene + ".png").toFile());
+        }
     }
 
     private static void checkBakedSky(Target atlas) {

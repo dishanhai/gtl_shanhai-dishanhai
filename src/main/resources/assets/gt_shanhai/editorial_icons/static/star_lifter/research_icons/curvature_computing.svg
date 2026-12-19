@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_icons/curvature_computing</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.3 5 Q12 11 20.7 4.8 M3.3 10.5 Q12 16.5 20.7 10.3 M3.4 16 Q12 21.5 20.7 15.9"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M6.1 4.4 Q9.6 12 6.4 19.4 M11.6 6.9 Q14 13.6 11.7 21 M17.3 4.2 Q20 12 17.5 19.3"/>
+</svg>

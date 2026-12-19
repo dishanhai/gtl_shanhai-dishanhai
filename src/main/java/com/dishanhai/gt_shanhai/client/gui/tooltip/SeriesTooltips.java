@@ -78,7 +78,7 @@ public final class SeriesTooltips {
             var registration = event.getItemStack().getItem();
             var header = header(font, device.style(), device.art(), device.level(),
                     name.copy().withStyle(ChatFormatting.BOLD), device.english(registration), device.classification(), device.identity(),
-                    width, event.getScreenHeight(), theme, ShanhaiTooltips.hasJeiHover());
+                    width, event.getScreenHeight(), theme, ShanhaiTooltips.hasJeiHover(), false);
             content.add(Either.right(header));
             event.setMaxWidth(width);
         } else {
@@ -165,18 +165,10 @@ public final class SeriesTooltips {
                 base.cut(), base.padding(), base.gap(), Math.min(base.minimumWidth(), max), max, 110, 80);
     }
 
-    public static boolean collection(GuiGraphics g, Font font, List<Component> lines, Style style,
-                                     Component category, int x, int y) {
-        if (!ShanhaiUiClientConfig.SERIES_TOOLTIP.settings().themed() || lines.isEmpty()) return false;
-        var theme = material(style, g.guiWidth(), g.guiHeight());
-        int limit = width(theme, g.guiWidth());
-        var rows = new ArrayList<ClientTooltipComponent>();
-        rows.add(header(font, style, style.path() + "/series", Level.T2, lines.getFirst(), null, category, null,
-                Math.min(limit, 200), g.guiHeight(), theme, true));
-        for (var line : lines.subList(1, lines.size())) {
-            for (var part : font.split(line, limit)) rows.add(ClientTooltipComponent.create(part));
-        }
-        return draw(g, font, rows, x, y, DefaultTooltipPositioner.INSTANCE, theme);
+    public static ClientTooltipComponent collectionHeader(Font font, Style style, Component title,
+                                                           Component description, int width, int height, TooltipTheme theme) {
+        return header(font, style, style.path() + "/series", Level.T2, title, null, description, null,
+                width, height, theme, true, true);
     }
 
     public static void component(GuiGraphics g, Font font, List<Component> lines, int x, int y,
@@ -192,7 +184,7 @@ public final class SeriesTooltips {
         var rows = new ArrayList<ClientTooltipComponent>();
         rows.add(header(font, style, style.path() + "/series", Level.T0, lines.getFirst(), null,
                 Component.translatable(TEXT + (type.equals(TooltipTypes.DIAGNOSTIC) ? "diagnostic" : "component")),
-                null, Math.min(width, 160), g.guiHeight(), theme, false));
+                null, Math.min(width, 160), g.guiHeight(), theme, false, false));
         for (var line : lines.subList(1, lines.size())) {
             for (var wrapped : font.split(line, width)) rows.add(ClientTooltipComponent.create(wrapped));
         }
@@ -203,11 +195,11 @@ public final class SeriesTooltips {
 
     private static Header header(Font font, Style style, String art, Level level, Component title, Component english,
                                  Component category, Component identity, int width, int guiHeight,
-                                 TooltipTheme theme, boolean jei) {
+                                 TooltipTheme theme, boolean jei, boolean collection) {
         int desiredArt = switch (level) {
             case T0 -> 27;
             case T1 -> 32;
-            case T2 -> 52;
+            case T2 -> collection ? 44 : 52;
             case T3 -> Math.max(58, Math.min(94, (guiHeight - 190) * 2));
         };
         int artWidth = Math.min(desiredArt, width - 79);
@@ -215,14 +207,17 @@ public final class SeriesTooltips {
         int labelWidth = Math.max(1, width - artWidth - 6);
         HeaderText layout;
         try (var profile = StarLifterProfile.begin("Tooltip.Layout", false)) {
-            var key = new HeaderKey(font, Language.getInstance(), style.department(), title, english, category, identity, labelWidth);
+            var department = collection && style.mark() == com.dishanhai.gt_shanhai.common.branding.BrandRegistry.GROUP
+                    ? Component.translatable(style.series().getKey() + ".department") : style.department();
+            var key = new HeaderKey(font, Language.getInstance(), department, title, english, category, identity, labelWidth);
             layout = HEADER_LAYOUTS.computeIfAbsent(key, unused -> new HeaderText(
                     font.split(key.department(), Math.max(1, labelWidth - 14)), font.split(key.title(), labelWidth),
                     split(font, key.english(), labelWidth), split(font, key.label(), labelWidth), split(font, key.identity(), labelWidth)));
         }
         int textHeight = (layout.department().size() + layout.title().size() + layout.english().size()
                 + layout.label().size() + layout.identity().size()) * font.lineHeight + 2;
-        return new Header(style, art, level, theme, layout, width, Math.max(textHeight + 7, artWidth * 3 / 4 + 6), artWidth, jei);
+        int height = Math.max(textHeight + (collection ? 11 : 7), artWidth * 3 / 4 + 6);
+        return new Header(style, art, level, theme, layout, width, height, artWidth, jei, collection);
     }
 
     private static List<FormattedCharSequence> split(Font font, Component text, int width) {
@@ -264,7 +259,7 @@ public final class SeriesTooltips {
     }
 
     private record Header(Style style, String art, Level level, TooltipTheme theme, HeaderText layout,
-                          int width, int height, int artwork, boolean jei) implements ClientTooltipComponent, TooltipComponent {
+                          int width, int height, int artwork, boolean jei, boolean collection) implements ClientTooltipComponent, TooltipComponent {
         @Override public int getWidth(Font font) { return width; }
         @Override public int getHeight() { return height; }
 
@@ -309,9 +304,9 @@ public final class SeriesTooltips {
                 BrandClient.draw(g, style.mark(), x + 1, y + 2, 11);
                 try (var profile = StarLifterProfile.begin("Tooltip.Text", false)) {
                     int line = lines(g, font, layout.department(), x + 15, y + 2, theme.secondary()) + 2;
-                    line = lines(g, font, layout.title(), x, line, theme.title());
+                    line = lines(g, font, layout.title(), x, line + (collection ? 2 : 0), theme.title());
                     line = lines(g, font, layout.english(), x, line, theme.secondary());
-                    line = lines(g, font, layout.label(), x, line, style.light());
+                    line = lines(g, font, layout.label(), x, line + (collection ? 2 : 0), collection ? theme.body() : style.light());
                     lines(g, font, layout.identity(), x, line, theme.secondary());
                 }
             } finally {

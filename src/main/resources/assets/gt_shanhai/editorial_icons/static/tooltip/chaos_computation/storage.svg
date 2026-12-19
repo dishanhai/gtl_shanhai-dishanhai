@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>tooltip/chaos_computation/storage</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M4 4L20 4L20 8L4 8ZM4 10L20 10L20 14L4 14ZM4 16L20 16L20 20L4 20Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M7 6L8 6M7 12L8 12M7 18L8 18"/>
+</svg>

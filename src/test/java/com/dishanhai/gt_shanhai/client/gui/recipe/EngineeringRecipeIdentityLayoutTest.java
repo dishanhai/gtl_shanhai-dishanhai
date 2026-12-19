@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.recipe;
 
 import com.dishanhai.gt_shanhai.client.gui.recipe.EngineeringRecipeScene.IdentityPlacement;
+import com.dishanhai.gt_shanhai.common.branding.BrandRegistry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
@@ -8,6 +9,33 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class EngineeringRecipeIdentityLayoutTest {
+    @Test
+    void spectrumCardFitsBelowTheStellarHeaderAndLeavesRoomOnTheRight() {
+        int header = 32 + EngineeringRecipeScene.IDENTITY_HEIGHT;
+        for (int width : new int[]{320, 480, 640, 960}) {
+            for (int height : new int[]{240, 300, 400, 600}) {
+                var card = EngineeringRecipeScene.spectrumPreview(width, height, header, 246, 156);
+                assertTrue(card.getX() > 0 && card.getX() + card.getWidth() < width);
+                assertTrue(card.getY() >= header && card.getY() + card.getHeight() <= height);
+                assertTrue(card.getX() + card.getWidth() / 2 < width / 2);
+            }
+        }
+    }
+
+    @Test
+    void millenniumConstructionKeepsItsOwnArchiveAndAssemblyLineEvenAfterViewingAWhiteHole() {
+        var theme = EngineeringRecipeTheme.millenniumEngineering(new ResourceLocation("gtceu", "millennium_engineering"));
+        assertEquals("ITC-GX-009", theme.archive());
+        assertSame(BrandRegistry.HORIZON, theme.brand());
+        assertEquals(Component.translatable("gt_shanhai.guixu.archive.recipe.millennium"), theme.classification());
+        assertTrue(EngineeringRecipeTheme.isMillennium(theme.scene()));
+        assertFalse(theme.millennium(), "Only the main machine uses the compact recipe layout");
+        assertFalse(theme.customProgress());
+        assertFalse(theme.offersWhiteModel());
+        assertSame(theme, theme.model(false));
+        assertSame(theme, theme.model(true));
+    }
+
     @Test
     void millenniumUsesTheDeviceAndRealCategoryInsteadOfAnUnassignedArchive() {
         var name = Component.translatable("block.gt_shanhai.millennium_stars");

@@ -47,6 +47,7 @@ public final class JeiRecipeEditButton {
     private record Factory(IDrawable icon) implements IRecipeButtonControllerFactory {
         @Override
         public <T> IIconButtonController createButtonController(IRecipeLayoutDrawable<T> recipeLayout) {
+            if (recipeLayout.getRecipe() instanceof AsteriaJeiView.Card) return null;
             String[] target = targetOf(recipeLayout.getRecipe());
             if (target == null) return null;
             return new Controller(icon, target[0], target[1]);

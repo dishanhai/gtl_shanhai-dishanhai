@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_controls/workbench_diagnostic</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 9 Q4 4 9 3 M15 3 Q20 4 21 9 M21 15 Q19 20 15 21 M9 21 Q4 20 3 15"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M12 6.9 L12 13 M12 16.8 L12.2 16.8"/>
+</svg>

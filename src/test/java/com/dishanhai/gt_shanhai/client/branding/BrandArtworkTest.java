@@ -41,6 +41,7 @@ class BrandArtworkTest {
         assertSame(BrandRegistry.RESOURCES, machine("nebula_siphon"));
         assertSame(BrandRegistry.ORBITAL, machine("gravitational_wave_antenna_transmitter"));
         assertSame(BrandRegistry.STELLAR, BrandRegistry.forRecipe(new ResourceLocation("gtceu", "star_lifting")));
+        assertSame(BrandRegistry.STELLAR, BrandRegistry.forRecipe(new ResourceLocation("gtceu", "stellar_plasma_spectroscopy")));
         assertSame(BrandRegistry.HORIZON, BrandRegistry.forRecipe(new ResourceLocation("gtceu", "black_hole_compressor")));
         assertSame(BrandRegistry.RESOURCES, BrandRegistry.forRecipe(new ResourceLocation("gtceu", "nebula_siphoning")));
         assertNull(BrandRegistry.forRecipe(new ResourceLocation("gt_shanhai", "nebula_siphoning")));

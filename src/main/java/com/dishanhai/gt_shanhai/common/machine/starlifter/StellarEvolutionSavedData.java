@@ -55,6 +55,7 @@ import static java.math.BigInteger.ZERO;
 public final class StellarEvolutionSavedData extends SavedData {
     private static final String DATA_ID = "gt_shanhai_stellar_evolution";
     private static final int SCHEMA = 3;
+    private static final int SPECTRUM_BATCH_VERSION = 1;
     private static final List<String> LEGACY_STAR_TYPES = List.of("red_dwarf", "yellow_dwarf",
             "white_main_sequence", "blue_giant", "red_supergiant", "blue_supergiant", "supermassive",
             "universal_source");
@@ -526,6 +527,24 @@ public final class StellarEvolutionSavedData extends SavedData {
             minimumHarvestStage = 0;
         }
 
+        private boolean migrateSpectrum(CompoundTag saved) {
+            var active = StellarPlasmaSpectrum.canonical(harvestRecipe);
+            var pending = StellarPlasmaSpectrum.canonical(pendingHarvestRecipe);
+            boolean changed = !active.equals(harvestRecipe);
+            if (active.equals(StellarPlasmaSpectrum.ID)) {
+                // The merged recipe reuses the heavy-quark ID. Old single-output work cannot pay for a new batch.
+                if (progress > 0 && (changed || !saved.contains("SpectrumBatchVersion"))) {
+                    resetProgress();
+                    changed = true;
+                }
+                if (active.equals(pending)) pending = null;
+            }
+            changed |= !java.util.Objects.equals(pending, pendingHarvestRecipe);
+            harvestRecipe = active;
+            pendingHarvestRecipe = pending;
+            return changed;
+        }
+
         long minimumBatch() {
             return requireFullBatch && !StellarPlasmaSpectrum.isPlasma(harvestRecipe) ? userLimit : 1;
         }
@@ -883,6 +902,10 @@ public final class StellarEvolutionSavedData extends SavedData {
                 site.highestSettledStage = saved.getInt("HighestSettledStage");
             }
             if (site.progress < 0 || site.userLimit < 0 || site.lastParallel < 0) throw new IllegalArgumentException("Invalid stellar runtime values");
+            if (saved.contains("SpectrumBatchVersion") && requiredInt(saved, "SpectrumBatchVersion") != SPECTRUM_BATCH_VERSION) {
+                throw new IllegalArgumentException("Unknown stellar spectrum batch version");
+            }
+            if (site.migrateSpectrum(saved)) data.setDirty();
             data.putSite(pos, site);
         }
         for (var raw : records(tag, "Legacy")) {
@@ -958,6 +981,9 @@ public final class StellarEvolutionSavedData extends SavedData {
             if (site.experiments.hasData()) saved.put("Experiments", site.experiments.save());
             if (site.energyBudget.signum() > 0) saved.putString("EnergyBudget", site.energyBudget.toString());
             saved.putInt("Progress", site.progress);
+            if (site.progress > 0 && StellarPlasmaSpectrum.ID.equals(site.harvestRecipe)) {
+                saved.putInt("SpectrumBatchVersion", SPECTRUM_BATCH_VERSION);
+            }
             if (site.minimumHarvestStage > 0) saved.putInt("MinimumHarvestStage", site.minimumHarvestStage);
             saved.putLong("UserLimit", site.userLimit);
             saved.putBoolean("RequireFullBatch", site.requireFullBatch);

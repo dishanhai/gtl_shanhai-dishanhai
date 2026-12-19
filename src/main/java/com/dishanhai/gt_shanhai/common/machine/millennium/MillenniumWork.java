@@ -17,10 +17,17 @@ public record MillenniumWork(int grade, int target, String node, int ticks, int 
                 || remaining < 0 || remaining > 100_000 || missing.length() > 128 || id < 0
                 || state.equals("material") != (remaining > 0) || missing.isEmpty() != (remaining == 0)
                 || (idle ? target != grade || !node.isEmpty() || ticks != 0 || duration != 0 || id != 0
-                         : !STATES.contains(state) || id == 0 || grade == 6 || MillenniumTech.node(node) == null
+                         : !STATES.contains(state) || id == 0 || !validNode(grade, node)
+                        || grade == 6 && remaining != 0
                         || ticks < 0 || ticks >= duration || duration != period(grade, target))) {
             throw new IllegalArgumentException("Invalid Millennium order");
         }
+    }
+
+    private static boolean validNode(int grade, String node) {
+        var entry = MillenniumTech.node(node);
+        // The original thirteen persistent bits end at x. Later nodes never build another layer.
+        return entry != null && (grade == 6) == (entry.bit() > MillenniumTech.node("x").bit());
     }
 
     public static MillenniumWork idle(int grade, String profile) {
@@ -39,13 +46,23 @@ public record MillenniumWork(int grade, int target, String node, int ticks, int 
     /** Only a structural order can move the stellar front. Holds retain its exact server tick. */
     public float forming() { return building() ? fraction() : 0f; }
 
+    /** 托底退场与建造着色器共用同一段进度。暂停时保留最后一次同步的工作刻。 */
+    public float constructionFront() {
+        if (!building()) return 1f;
+        float t = Math.clamp((fraction() - .1f) / .8f, 0f, 1f);
+        return t * t * (3 - 2 * t);
+    }
+
     public static int gradeFor(int completed) {
-        if (completed < 0 || completed > 13) throw new IllegalArgumentException("Invalid research count");
-        return (completed + 2) / 3 + 1;
+        if (completed < 0 || completed > MillenniumTech.nodes().size()) {
+            throw new IllegalArgumentException("Invalid research count");
+        }
+        return Math.min(6, (completed + 2) / 3 + 1);
     }
 
     public static int next(int grade, int completed) {
-        return Math.max(grade, gradeFor(Math.min(13, completed + 1)));
+        if (gradeFor(completed) == 6) return 6;
+        return Math.max(grade, gradeFor(completed + 1));
     }
 
     private static int period(int grade, int target) {

@@ -77,7 +77,7 @@ record MillenniumConstruction(MillenniumWork work, float front, double pose, flo
             }
             float travel = mission * (reduced ? (running ? 1 : 0) : travel(tick));
             float field = running && !reduced ? smooth((travel - .68f) / .32f) : 0;
-            return new MillenniumConstruction(order, smooth((time - .1f) / .8f), running ? tick : locked, travel, field);
+            return new MillenniumConstruction(order, order.constructionFront(), running ? tick : locked, travel, field);
         }
 
         private float travel(double tick) {

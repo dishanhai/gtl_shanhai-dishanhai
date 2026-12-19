@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/asteria/main</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M2.9 9.5 C2.9 7.115 6.54 5 12 5 C17.551 5 21.1 6.755 21.1 9.5 C21.1 11.93 16.368 14 12 14 C7.359 14 2.9 12.38 2.9 9.5ZM2.9 9.5 L3.1 14.5 Q4.5 19 12 19 Q20 19 20.9 14 L21.1 9.5"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M8.8 9.7 Q12 7.9 15.1 9.5"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8.8 9.7 Q12 7.9 15.1 9.5"/>
+</svg>

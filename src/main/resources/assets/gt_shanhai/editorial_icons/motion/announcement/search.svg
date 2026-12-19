@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>announcement/search</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M10 3.1C13.933 3.1 16.9 6.481 16.9 10C16.9 14.002 13.381 16.9 10 16.9C6.067 16.9 3.1 14.209 3.1 10C3.1 5.929 5.722 3.1 10 3.1ZM6 9Q6.5 7 8.6 6"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M15 15Q18 17 21 21"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M15 15Q18 17 21 21"/>
+</svg>

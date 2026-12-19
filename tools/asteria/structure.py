@@ -10,20 +10,13 @@ import nbtlib as n
 import numpy as np
 from scipy.ndimage import label
 
-from bake import BLOCK, DESIGN, FRAMES, GLASS, MATERIALS, packed
+from bake import BLOCK, DESIGN, FRAMES, GLASS, MATERIALS, PANEL_Z, packed, service_panel
 from blocks import ASSEMBLY, DATA
 
 
 BUILD = DESIGN.parent / "GTSH"
 BRIDGE = BUILD / "bridge-v3/field.json.gz"
-PANEL_Z = 142
-PANEL = {
-    (0, -11, PANEL_Z): "gt_shanhai:asteria",
-    (0, -10, PANEL_Z): "gtceu:uev_energy_input_hatch",
-    (0, -12, PANEL_Z): "gtceu:uev_input_hatch",
-    (-1, -11, PANEL_Z): "gtceu:uev_input_bus",
-    (1, -11, PANEL_Z): "gtceu:uev_output_bus",
-}
+CONTROLLER = "gt_shanhai:asteria"
 
 
 def components(index, keep):
@@ -129,7 +122,7 @@ def bridge():
         if (x, y, z) in cells or material not in ASSEMBLY:
             raise ValueError(f"Invalid V3 bridge voxel at {(x, y, z)}")
         cells[x, y, z] = MATERIALS.index(material)
-    # The decorative face in the source is replaced by the GT controller and its four ports.
+    # Keep the legacy panel substrate. The construction plan supplies no optional machines.
     for x in range(-2, 3):
         for y in range(-12, -9):
             if (x, y, PANEL_Z) not in cells:
@@ -161,13 +154,33 @@ def rings():
     return out
 
 
+def collision():
+    """Solid X spans from the same R5 voxels used by the renderer. Keep ASB1 hollow."""
+    spans = []
+    with zipfile.ZipFile(DESIGN/"parts.zip") as archive:
+        # The telescoping capture animation is separate from the two rigid hulls.
+        for part in ("equator", "oblique"):
+            xyz = np.array([r[:3] for r in json.loads(archive.read(part+".json"))])
+            xyz = np.unique(xyz[:, ::-1], axis=0)  # sorted by z, y, x
+            first = np.r_[True, np.any(np.diff(xyz, axis=0) != [0, 0, 1], axis=1)]
+            ends = np.r_[first[1:], True]
+            runs = np.column_stack([xyz[first], xyz[ends, 2]])
+            runs[:, 0] += 150 + 512 * len(spans)  # bit 9 selects the inclined ring
+            spans.append(runs)
+    rows = np.concatenate(spans).astype(">i2")
+    stream = io.BytesIO()
+    with gzip.GzipFile(fileobj=stream, mode="wb", mtime=0) as out:
+        out.write(b"ASC1" + len(rows).to_bytes(4, "big") + rows.tobytes())
+    return stream.getvalue()
+
+
 def vector(values):
     return n.Compound({k: n.Int(v) for k, v in zip("xyz", values)})
 
 
 def state(name):
     entry = n.Compound({"Name": n.String(name)})
-    if name in PANEL.values():
+    if name == CONTROLLER:
         entry["Properties"] = n.Compound({"facing": n.String("south")})
     return entry
 
@@ -200,12 +213,13 @@ def blueprint(data):
     materials = data["material"].copy()
     if {MATERIALS[i] for i in np.unique(materials)} != set(ASSEMBLY):
         raise ValueError("Mismatch between ASB1 and craftable ring materials")
-    for pos, name in PANEL.items():
-        found = np.flatnonzero((xyz == pos).all(1))
-        if len(found) != 1 or MATERIALS[materials[found[0]]] != "plating":
-            raise ValueError(f"Missing panel plating at {pos}")
-        materials[found] = len(names)
-        names.append(name)
+    # ASB1 retains the old trim so previously built structures can still form.
+    found, sockets = service_panel(xyz)
+    if MATERIALS[materials[found]] != "plating":
+        raise ValueError("Missing controller substrate")
+    materials[sockets] = MATERIALS.index("plating")
+    materials[found] = len(names)
+    names.append(CONTROLLER)
     xyz -= xyz.min(0)
     bounds = xyz.max(0) + 1
     tile = np.ravel_multi_index((xyz//32).T, (bounds+31)//32)
@@ -238,7 +252,8 @@ def main():
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     data = rings()
-    for path, content in [(DATA/"asteria/rings.bin.gz", packed(b"ASB1", data)), *blueprint(data)]:
+    for path, content in [(DATA/"asteria/rings.bin.gz", packed(b"ASB1", data)),
+                          (DATA/"asteria/collision.bin.gz", collision()), *blueprint(data)]:
         current = path.read_bytes() if path.exists() else b""
         if path.suffix == ".json":
             current = current.replace(b"\r\n", b"\n")

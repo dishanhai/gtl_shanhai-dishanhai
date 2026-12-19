@@ -11,7 +11,7 @@ in vec3 sourcePoint;
 flat in vec3 normal;
 flat in int kind;
 flat in float ao;
-flat in float tile;
+flat in vec3 tiles;
 flat in float frontHeat;
 out vec4 fragColor;
 
@@ -20,6 +20,19 @@ float saturate(float v) { return clamp(v,0.,1.); }
 float falloff(vec3 delta, float range) {
     float v = max(0.,1.-dot(delta,delta)/(range*range));
     return v*v/(1.+.31*dot(delta,delta));
+}
+
+vec4 material(float tile, vec2 dx, vec2 dy) {
+    vec2 cell = vec2(mod(tile,128.),floor(tile/128.));
+    // Preserve the authored pixel grid up close. When a screen pixel covers many
+    // texels, integrate four samples inside the tile, never the neighbouring CTM.
+    vec2 lo = (cell + .03125)/128., hi = (cell + .96875)/128.;
+    vec2 p = (cell + uv)/128.;
+    if (max(dot(dx,dx), dot(dy,dy)) < .006)
+        return textureLod(Atlas,clamp(p,lo,hi),0.);
+    vec2 a = (dx + dy)/512., b = (dx - dy)/512.;
+    return .25 * (textureLod(Atlas,clamp(p+a,lo,hi),0.) + textureLod(Atlas,clamp(p-a,lo,hi),0.)
+                + textureLod(Atlas,clamp(p+b,lo,hi),0.) + textureLod(Atlas,clamp(p-b,lo,hi),0.));
 }
 
 void main() {
@@ -35,8 +48,9 @@ void main() {
         fragColor = vec4(hue,glow*outputLevel*frontHeat*ao);
         return;
     }
-    vec2 cell = vec2(mod(tile,128.),floor(tile/128.));
-    vec4 surface = texture(Atlas,(cell + clamp(uv,.0001,.9999))/128.);
+    vec2 dx = dFdx(uv), dy = dFdy(uv);
+    vec4 surface = material(tiles.x, dx, dy);
+    if (tiles.z > 0.) surface = mix(surface,material(tiles.y, dx, dy),tiles.z);
     vec3 albedo = pow(surface.rgb, vec3(2.2));
     vec3 eye = normalize(view);
     vec3 key = normalize(vec3(-100.,159.,66.)), rim = normalize(vec3(75.,63.,-136.));

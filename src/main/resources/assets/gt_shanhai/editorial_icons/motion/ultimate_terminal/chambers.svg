@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/chambers</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.4 5 L20.5 4.5 L20.7 19 L3.4 19.3Z M11.8 5 L12 9 M12 15 L12.3 19.2"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M3.1 21.2 Q11 12.9 21.3 2.9"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M3.1 21.2 Q11 12.9 21.3 2.9"/>
+</svg>

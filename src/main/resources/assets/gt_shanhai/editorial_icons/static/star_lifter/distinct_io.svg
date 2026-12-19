@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/distinct_io</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.3 7.4 Q12 7 20.5 7.2 M16.6 3.4 L20.5 7.2 L16.7 10.8"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M3.3 16.7 Q12 16.3 20.5 16.7 M16.4 13 L20.5 16.7 L16.5 20.5"/>
+</svg>

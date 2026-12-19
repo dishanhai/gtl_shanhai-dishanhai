@@ -8,6 +8,21 @@ import org.junit.jupiter.api.Test
 
 class MillenniumWorkViewTest {
     @Test
+    fun wideReadingsBorrowUnusedSourceWidthBeforeWrapping() {
+        val columns = requireNotNull(BudgetColumns.fit(378, 59, 154, 66))
+        assertTrue(columns.reading >= 160)
+        assertEquals(378, columns.name + columns.reading + columns.source)
+        for (width in 120..680) {
+            val sample = BudgetColumns.fit(width, 72, 161, 94)
+            if (width < 348) assertNull(sample) else {
+                val fit = requireNotNull(sample)
+                assertTrue(fit.name >= 81 && fit.reading >= 167 && fit.source >= 100)
+                assertEquals(width, fit.name + fit.reading + fit.source)
+            }
+        }
+    }
+
+    @Test
     fun eachExistingSubpageHasOneDistinctPresentationWithoutCreatingRoutes() {
         val expected = mapOf(
             JOB to listOf(BATCH_TIMELINE, INPUT_MATRIX, OUTPUT_LEDGER, RECIPE_DIRECTORY),

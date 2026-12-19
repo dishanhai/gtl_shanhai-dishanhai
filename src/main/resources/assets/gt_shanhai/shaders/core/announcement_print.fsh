@@ -4,6 +4,11 @@
 in vec2 uv;
 out vec4 fragColor;
 uniform float Phase;
+uniform float PrintAspect;
+uniform float Horizon;
+uniform float ReadingMode;
+uniform float Compact;
+uniform float SpecialEdition;
 
 const vec3 ink = vec3(.064,.15,.20);
 const vec3 jade = vec3(.10,.39,.41);
@@ -151,8 +156,96 @@ vec3 sky(vec2 p, float t, float grain) {
     return c;
 }
 
+// A moonlit atlas for the archive and every edition without its own plate.
+vec3 almanac(vec2 unit, float t) {
+    vec2 p = (uv-vec2(.79,Horizon*.39))*unit;
+    float size = min(Horizon,PrintAspect*.19);
+    float grain = hash(floor(p*914.));
+    vec2 q = p/size;
+    q += .005*vec2(ridge(q.y*73.),ridge(q.x*80.))+.003*(grain-.5);
+    aa = max(.002,fwidth(q.x)*.67);
+    float edge = .57-.06*q.x+.075*ridge(q.x*5.)+.025*ridge(q.x*31.);
+    float light = exp(-length(q)*1.36);
+    vec3 c = mix(vec3(.027,.065,.131),vec3(.14,.38,.41),.8*light);
+    float dots = length(fract(turn(.51)*q*48.)-.5);
+    c = mix(c,mist,.31*step(dots,.23)*light);
+    // Vary the density of the ink, keeping each pin fixed between frames.
+    for (int i=0;i<3;i++) {
+        float k = float(i);
+        vec2 cell = p*(11.+k*k*14.);
+        vec2 id = floor(cell)+13.2*k;
+        float v = hash(id);
+        vec2 delta = fract(cell)-.18-.64*vec2(hash(id+17.),hash(id+26.));
+        float mark = 1.-smoothstep(.013,.055,length(delta));
+        if (i==0 && v>.8) mark = glint(delta,.128+.024*sin(t*tau+v*21.));
+        c=mix(c,v>.74 ? gold : paper,mark*step(.35,v)*(.91-.21*k));
+    }
+    // Off-register gold rim, parallel hatching and a crescent cut from cream ink.
+    float d = length(q);
+    float moon = max(d-.265,.242-length(q-vec2(.092,-.059)));
+    float hatch = step(.65,fract(77.*(q.x+.62*q.y)));
+    c=mix(c,gold,.65*solid(abs(d-.311)-.002));
+    c=mix(c,gold,solid(moon-.008));
+    c=mix(c,paper,solid(moon+.007)*(1.-.44*hatch*step(.11,q.y)));
+    c=mix(c,gold,glint(q-vec2(.103,-.042),.112+.014*sin(t*tau)));
+    const vec2 pins[7] = vec2[7](vec2(-1.58,-.15),vec2(-1.28,.12),vec2(-1.,-.01),
+        vec2(-.76,.21),vec2(-.56,.065),vec2(-.63,-.17),vec2(-.95,-.25));
+    for(int i=0;i<7;++i) {
+        vec2 a=pins[i], b=pins[i==6 ? 2 : i+1];
+        vec2 v=b-a;
+        vec2 delta=q-a-v*clamp(dot(q-a,v)/dot(v,v),0.,1.);
+        c=mix(c,mist,.74*solid(length(delta)-.003));
+        c=mix(c,i%2==0 ? gold : paper,glint(q-a,i%2==0 ? .068 : .043));
+    }
+    // Three overlapping ridges continue from the exposed shoulder to both page margins.
+    for(int i=0;i<3;++i) {
+        float k=float(i);
+        float h=edge-.16+k*.127+.095*ridge(q.x*3.8+9.*k)-.32*abs(sin(.83*q.x+k*.7));
+        float slope = q.y-h;
+        vec3 wash = mix(vec3(.16,.40,.42),vec3(.035,.108,.157),k*.47);
+        wash += .054*step(.59,fract((q.x*.63+q.y)*61.))*(1.-smoothstep(.0,.28,slope));
+        c=mix(c,wash,solid(-slope));
+        c=mix(c,i==0 ? gold : mist,.76*solid(abs(slope)-.003));
+    }
+    // Reflected moonlight breaks up into short strokes across the lake.
+    float lake = uv.y-.61;
+    if (lake>0.) {
+        float row=floor(lake*313.);
+        float x=p.x+.037*ridge(row*7.);
+        float chop=hash(vec2(floor(x*37.),row));
+        float wave=1.-smoothstep(.0,.2,abs(fract(lake*313.)-.5));
+        vec3 water=mix(vec3(.064,.19,.22),vec3(.023,.062,.107),lake*2.3);
+        water+=vec3(.052,.108,.107)*chop*wave;
+        float shine=(1.-smoothstep(.02,.055+lake*.73,abs(x)))*wave*step(.46,chop);
+        c=mix(water,gold,shine*.74);
+    }
+    float shore=uv.y-.94+.28*abs(uv.x-.56)+.13*ridge(p.x*7.)+.024*ridge(p.x*81.);
+    c=mix(c,vec3(.02,.045,.074),smoothstep(-.003,.001,shore));
+    float shade = smoothstep(.38,.58,uv.x);
+    return mix(vec3(.032,.063,.107),c,.19+.81*shade)+.065*(grain-.5);
+}
+
+// The lettering sits on the sky itself. Reduce the strength of bright ink in
+// the reading measure without sampling the backdrop or drawing a page over it.
+vec3 readingSky(vec3 c) {
+    if (ReadingMode < .5) return c;
+    float depth = smoothstep(Horizon-.055,Horizon+.035,uv.y);
+    float edge = min(uv.x,1.-uv.x);
+    float measure = smoothstep(.0,.105,edge);
+    float strength = ReadingMode > 1.5 ? .27 : .145;
+    vec3 night = vec3(.037,.061,.096);
+    vec3 printInk = night + (c - night)*strength;
+    if (ReadingMode > 2.5) printInk = vec3(.097,.097,.093);
+    // At compact widths the controls may extend under the galaxy.
+    float header = 1.-smoothstep(.36,.53,uv.x);
+    float tools = smoothstep(Horizon-.13,Horizon-.077,uv.y) * Compact;
+    vec3 skyInk = mix(c,night+(c-night)*.24,max(header*.56,tools*.90));
+    return mix(skyInk,printInk,depth*(.43+.57*measure));
+}
+
 void main() {
     float t = floor(Phase*48.)/48.;
+#ifdef PRINT_STRIP
     vec2 p = (uv-.5)*vec2(4.8,1.);
     aa = max(.0017,fwidth(p.x)*.66);
     float grain = hash(floor(p*315.));
@@ -162,4 +255,36 @@ void main() {
     if (p.x<-.84) star(c,(p+vec2(1.39,0.))*1.04,t,hatch);
     if (p.x>.84) asteroid(c,(p-vec2(1.39,0.))*1.04,t,hatch);
     fragColor=vec4(c+.076*(grain-.5),1.);
+#else
+    // The diagonal spiral bleeds into the margins. Keep the left side quiet for the title.
+    vec2 unit = vec2(PrintAspect,1.);
+    if (SpecialEdition < .5) {
+        fragColor=vec4(readingSky(almanac(unit,t)),1.);
+        return;
+    }
+    float size = min(Horizon,PrintAspect*.165);
+    vec2 p = (uv-vec2(.744,Horizon*.48))*unit;
+    vec2 field = p*2.15;
+    aa = max(.001,fwidth(field.x)*.66);
+    float grain = hash(floor(field*463.));
+    vec2 wobble = .0035*vec2(ridge(field.y*177.),ridge(field.x*153.))+.002*(grain-.5);
+    vec3 c = sky(field+wobble,t,grain);
+    // Engraved, broken orbital tracks continue down the sides of the page.
+    vec2 orbitPoint = turn(-.24)*((uv-vec2(.54,.54))*unit);
+    orbitPoint.y *= 1.54;
+    float r = length(orbitPoint)/max(.82,PrintAspect*.51);
+    float angle = atan(orbitPoint.y,orbitPoint.x+.001);
+    float line = solid(abs(r-.936)-.0012);
+    float dash = solid(abs(r-.955)-.001)*step(.55,fract(angle*40.));
+    c=mix(c,gold,(line*.48+dash*.4)*smoothstep(.12,.46,uv.y));
+    float shade = smoothstep(.38,.61,uv.x);
+    c = mix(vec3(.031,.066,.112),c,.22+.78*shade);
+    vec2 a = (uv-vec2(.587,Horizon*.49))*unit/size + wobble;
+    vec2 b = (uv-vec2(.902,Horizon*.47))*unit/size + wobble;
+    aa = max(.0017,fwidth(a.x)*.66);
+    float hatch = solid((abs(fract((a.x-a.y*.6)*61.)-.5)-.18)*.016);
+    if (length(a)<.54) star(c,a,t,hatch);
+    if (length(b)<.54) asteroid(c,b,t,hatch);
+    fragColor=vec4(readingSky(c+.06*(grain-.5)),1.);
+#endif
 }

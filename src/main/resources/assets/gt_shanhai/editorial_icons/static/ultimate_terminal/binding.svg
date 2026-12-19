@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/binding</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M7 10 L4.6 12.6 C2.3 15 2.3 21 7 21 Q9.2 21 12.4 17.5 M16.9 14 L19.1 11.4 C21.7 9 21.7 3 17 3 Q14.5 3 11.6 6.4"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8.3 15.7 Q11.7 11.4 15.6 8.4"/>
+</svg>

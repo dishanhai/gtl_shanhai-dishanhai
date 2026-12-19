@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_controls/map</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 6.6L9 3.6L15 6L20.8 3.5L21 17.4L15 20L9 17.6L3.4 20.5ZM9 3.6L9 8M15 20L15 15"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M6.1 14C9 7 13 17 18 8.8"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M6.1 14C9 7 13 17 18 8.8"/>
+</svg>

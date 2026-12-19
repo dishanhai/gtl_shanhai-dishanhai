@@ -1,0 +1,24 @@
+{
+  "type": "gtceu:asteria_mining",
+  "data": { "euTier": 10, "asteriaSurvey": "deep_mine_heavy" },
+  "duration": 640,
+  "tickInputs": { "eu": [{ "content": 8388608 }] },
+  "inputs": {
+    "item": [{"content":{"item":"gtceu:duranium_drill_head"}}],
+    "fluid": [
+      {"content":{"amount":6000,"value":[{"fluid":"gtceu:lubricant"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":48,"ingredient":{"item":"gtceu:raw_scheelite"}}},
+      {"content":{"type":"gtceu:sized","count":32,"ingredient":{"item":"gtceu:raw_tungstate"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:raw_thorium"}}}
+    ]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:asteria_mining/deep_mine_heavy",
+    "defaultEnabled": true
+  }]
+}

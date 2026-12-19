@@ -47,5 +47,6 @@ abstract class AdaptiveRecipeWidgetMixin {
     private void shanhai$positionMillenniumReadings(CallbackInfo ci) {
         var root = (WidgetGroup) (Object) this;
         if (root.getBackgroundTexture() instanceof MillenniumRecipeCard chart) chart.placeReadings(root, recipeParaTexts);
+        if (root.getBackgroundTexture() instanceof EngineeringRecipeCard card) card.miningReadings(recipeParaTexts, voltageTextWidget);
     }
 }

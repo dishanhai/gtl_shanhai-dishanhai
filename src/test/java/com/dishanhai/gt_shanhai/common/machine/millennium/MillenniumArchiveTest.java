@@ -34,6 +34,30 @@ class MillenniumArchiveTest {
         return ledger;
     }
 
+    @Test void paidHighTierBatchSurvivesReloadAndCountsOnlyOnce() {
+        var tech = MillenniumTech.before("x").research("x").tune("g");
+        var ledger = seeded(tech);
+        ledger.begin("chaos");
+        for (int i = 0; i < 199; i++) ledger.working();
+        var fresh = archive();
+        fresh.load(save(ledger));
+        assertEquals("chaos", fresh.job());
+        assertEquals(1_472, fresh.active().fuel("chaos"));
+        assertEquals(tech, fresh.active());
+        assertEquals(tech.jobs(), fresh.current().jobs());
+        fresh.working();
+        fresh.finish(true);
+        fresh.finish(true);
+        assertEquals(tech.points() + 12, fresh.current().points());
+        assertEquals(0, fresh.current().carry());
+        assertEquals(tech.count("g") + 1, fresh.current().count("g"));
+        assertEquals(tech.count("tx") + 1, fresh.current().count("tx"));
+        assertEquals(tech.count("he"), fresh.current().count("he"));
+        var reloaded = archive();
+        reloaded.load(save(fresh));
+        assertEquals(fresh.current(), reloaded.current());
+    }
+
     @Test void oldControllersKeepRunningUntilAnAuthorizedAdminExplicitlyBinds() {
         var a = archive();
         a.load(new CompoundTag());
@@ -85,13 +109,13 @@ class MillenniumArchiveTest {
         a.working();
         b.load(save(a));
         assertEquals(49, b.current().points());
-        assertEquals(320, b.active().cwu(false));
-        assertEquals(384, b.current().cwu(false));
+        assertEquals(1_024L, b.active().cwu(false));
+        assertEquals(8_192L, b.current().cwu(false));
         b.finish(true);
         b.finish(true);
         assertEquals(5, b.current().count("he"));
         assertEquals(2, b.current().count("tx"));
-        assertEquals(384, b.active().cwu(false));
+        assertEquals(8_192L, b.active().cwu(false));
         b.begin("unknown");
         b.working();
         b.finish(true);
@@ -107,10 +131,26 @@ class MillenniumArchiveTest {
         a.load(save(a));
         assertEquals(0, a.current().points());
         assertEquals(80, a.active().duration("tritium"));
-        assertEquals(72, a.current().duration("tritium"));
+        assertEquals(64, a.current().duration("tritium"));
         a.finish(false);
         a.begin("tritium");
-        assertEquals(72, a.active().duration("tritium"));
+        assertEquals(64, a.active().duration("tritium"));
+    }
+
+    @Test void fullRatingStaysBoundToThePaidBatchAcrossRetuningAndReload() {
+        var compute = MillenniumTech.before("x").research("x").tune("c");
+        var a = seeded(compute);
+        a.begin("helium");
+        assertEquals("success", a.apply(owner, "write", "tune", "g", compute.revision()));
+        a.load(save(a));
+        assertEquals(Long.MAX_VALUE, a.active().cwu(false));
+        assertEquals(12_288, a.active().fuel("helium"));
+        assertEquals(131_072L, a.current().cwu(false));
+        assertEquals(10_240, a.current().fuel("helium"));
+        a.finish(true);
+        a.begin("helium");
+        assertEquals(131_072L, a.active().cwu(false));
+        assertEquals(10_240, a.active().fuel("helium"));
     }
 
     @Test void unknownSchemaAndDamagedFieldsStayReadOnlyAndRoundTripVerbatim() {
@@ -179,12 +219,53 @@ class MillenniumArchiveTest {
         assertFalse(archive().loadDrop(item));
     }
 
+    @Test void finalGradeResearchCanPauseReloadAndSettleWithoutAnotherConstructionOrder() {
+        for (String node : List.of("g5", "g6", "c5", "c6", "s5", "s6")) {
+            var before = MillenniumTech.before(node).tune("s");
+            var ledger = seeded(before);
+            assertEquals(6, ledger.work().grade(), node);
+            assertEquals("accepted", ledger.apply(owner, "write", "research", node, before.revision()));
+            assertEquals(30, ledger.work().duration());
+            assertFalse(ledger.work().building());
+            for (int i = 0; i < 29; i++) assertFalse(ledger.advance(0));
+            assertEquals("paused", ledger.apply(owner, "write", "pause", node, ledger.current().revision()));
+            var restored = archive();
+            restored.load(save(ledger));
+            assertEquals(ledger.work(), restored.work());
+            assertEquals(before.points(), restored.current().points());
+            assertFalse(restored.advance(0));
+            assertEquals("accepted", restored.apply(owner, "write", "resume", node, restored.current().revision()));
+            assertTrue(restored.advance(0));
+            assertFalse(restored.advance(0));
+            assertTrue(restored.current().has(node));
+            assertEquals(before.points() - MillenniumTech.node(node).cost(), restored.current().points());
+            assertEquals(MillenniumWork.idle(6, "s"), restored.work());
+            ledger.load(save(restored));
+            assertEquals(restored.current(), ledger.current());
+            assertEquals(restored.work(), ledger.work());
+        }
+    }
+
+    @Test void aNonStructuralOrderCannotClaimShellDeliveriesOnReload() {
+        var before = MillenniumTech.before("g5");
+        var ledger = seeded(before);
+        assertEquals("accepted", ledger.apply(owner, "write", "research", "g5", before.revision()));
+        var disk = save(ledger);
+        disk.getCompound(MillenniumArchive.ROOT).getCompound("Order").putInt("Cursor", 1);
+        var restored = archive();
+        restored.load(disk);
+        assertEquals("damaged", restored.access(owner, true, true));
+        assertEquals(disk, save(restored));
+    }
+
     @Test void requestWireRejectsMalformedUnboundedAndUnknownChoices() {
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
             for (var request : List.of(new Request(1, 1, 0, "bind", ""), new Request(2, 3, 10, "research", "c2"),
                     new Request(1, 4, 14, "tune", "off"), new Request(8, 20, 2, "tune", "g"),
-                    new Request(7, 2, 4, "pause", "g1"), new Request(7, 3, 5, "resume", "x"))) {
+                    new Request(7, 2, 4, "pause", "g1"), new Request(7, 3, 5, "resume", "x"),
+                    new Request(8, 21, 14, "research", "g5"), new Request(8, 22, 15, "pause", "c6"),
+                    new Request(8, 23, 16, "resume", "s6"))) {
                 buf.clear();
                 request.write(buf);
                 assertEquals(request, Request.read(buf));
@@ -208,6 +289,9 @@ class MillenniumArchiveTest {
             buf.writeByte(0);
             assertNull(Request.read(buf));
             buf.setIndex(0, size);
+            buf.setByte(0, 2);
+            assertNull(Request.read(buf));
+            buf.setIndex(0, size);
             buf.setByte(0, 99);
             assertNull(Request.read(buf));
         } finally { buf.release(); }
@@ -216,14 +300,30 @@ class MillenniumArchiveTest {
     @Test void receiptAndDifferentActiveAndNextPlansRoundTripTogether() {
         var before = MillenniumTech.before("c2");
         var research = new Research(before.research("c2"), before, "write", 32, "success");
-        var sample = new Snapshot(12, true, true, "working", 0, true, null, List.of(), 32, 320, 0,
+        var sample = new Snapshot(12, true, true, "working", 0, true, null, List.of(), 32, 1_024, 0,
                 null, null, false, List.of(), false, true, research);
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
             MillenniumTelemetry.write(buf, sample);
             assertEquals(sample, MillenniumTelemetry.read(buf));
             assertFalse(buf.isReadable());
-            assertEquals(320, sample.ratedCwu());
+            assertEquals(1_024L, sample.ratedCwu());
+        } finally { buf.release(); }
+    }
+
+    @Test void fullRatingAndSingleOpticalWithdrawalRoundTripWithoutRounding() {
+        var tech = MillenniumTech.before("x").research("x").tune("c");
+        var research = new Research(tech, tech, "write", 0, "");
+        var sample = new Snapshot(12, true, true, "working", 1, true, null, List.of(),
+                Long.MAX_VALUE - 64, Long.MAX_VALUE, 0, null, null, false, List.of(), false, true, research);
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            MillenniumTelemetry.write(buf, sample);
+            var copy = MillenniumTelemetry.read(buf);
+            assertEquals(sample, copy);
+            assertEquals(Long.MAX_VALUE, copy.ratedCwu());
+            assertEquals(64L, copy.capacity() - copy.available());
+            assertFalse(buf.isReadable());
         } finally { buf.release(); }
     }
 }

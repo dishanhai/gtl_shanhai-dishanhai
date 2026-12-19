@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>tooltip/aetherphase/series</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.6 7.3L12 3L20.6 7.6L20.4 16.5L12 21L3.5 16.4ZM4 7.3L12 12L20 7.6M12 12L12 21"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8 5L12 8L16 5M7 12L9 13L9 16M17 12L15 13L15 16"/>
+</svg>

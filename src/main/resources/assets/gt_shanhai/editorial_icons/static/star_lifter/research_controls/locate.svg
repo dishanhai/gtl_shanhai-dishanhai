@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_controls/locate</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M4.8 12 C4.8 8.184 7.68 4.8 12 4.8 C16.392 4.8 19.2 7.608 19.2 12 C19.2 15.888 15.456 19.2 12 19.2 C8.328 19.2 4.8 16.608 4.8 12Z M12 2.5 L12 7 M21.5 12 L17 12 M12 21.5 L12 17 M2.5 12 L7 12"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M10.4 12 L12 10.5 L13.5 12 L12 13.5Z"/>
+</svg>

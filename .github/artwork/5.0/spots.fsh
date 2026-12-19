@@ -1,5 +1,6 @@
 // render.py supplies the GLSL 150 preamble and the announcement's print helpers.
 uniform int Subject;
+uniform bool Dark;
 
 // Print on uncoated stock. Interpolate the inks at antialiased edges too.
 const vec3 stock = vec3(.973,.963,.937);
@@ -11,6 +12,31 @@ vec3 overprint(vec3 color) {
     vec3 warm = mix(clay,stock,smoothstep(.46,.94,color.g));
     vec3 cool = mix(charcoal,sage,smoothstep(.16,.72,color.g));
     return mix(cool,warm,smoothstep(.0,.22,color.r-color.b));
+}
+
+// A second set of inks for the README. Keep the pen lines dark against lit faces.
+vec3 nightPrint(vec3 color) {
+    vec3 ivory = vec3(244.,236.,223.)/255.;
+    vec3 peach = vec3(255.,174.,127.)/255.;
+    vec3 warm = mix(vec3(.83,.33,.20),peach,smoothstep(red.g,gold.g,color.g));
+    warm = mix(warm,ivory,smoothstep(gold.g,paper.g,color.g));
+    vec3 cool = mix(vec3(30.,33.,37.)/255.,vec3(.33,.56,.60),smoothstep(ink.g,jade.g,color.g));
+    cool = mix(cool,vec3(.71,.81,.77),smoothstep(jade.g,mist.g,color.g));
+    return mix(cool,warm,smoothstep(-.015,.165,color.r-color.b));
+}
+
+// Fixed pinpricks along a dry-brushed band, behind the moving subject.
+vec3 nightSky(vec2 p, float grain) {
+    vec2 q = turn(.36)*p;
+    q.x += float(Subject);
+    float band = 1.-smoothstep(.0,.42,abs(q.y+.065*ridge(11.*q.x)));
+    vec3 c = mix(ink,jade,band*(.28+.27*grain));
+    vec2 cell = floor(q*13.);
+    float seed = hash(cell);
+    vec2 offset = .2+.6*vec2(hash(cell+5.3),hash(cell-13.));
+    float radius = (.005+.005*seed)*(.76+.24*band);
+    float fleck = solid(length((fract(q*13.)-offset)/13.)-radius);
+    return mix(c,mist,fleck*step(.56-.24*band,seed));
 }
 
 float segment(vec2 p, vec2 a, vec2 b) {
@@ -186,14 +212,15 @@ void main() {
     float grain=hash(floor(p*226.));
     p+=.006*vec2(ridge(p.y*83.),ridge(p.x*91.))+.003*(grain-.5);
     float hatch=solid((abs(fract((p.x-p.y*.57)*43.)-.5)-.19)*.023);
-    vec3 c=paper;
+    vec3 c=Dark ? nightSky(p,grain) : paper;
     // Fixed, sparse marginal stars leave the paper clear around each silhouette.
     for (int i=0; i<7; ++i) {
         float seed=float(i)+float(Subject)*9.;
         float a=tau*(float(i)+.23*float(Subject))/7.;
         vec2 pt=p-.432*vec2(cos(a),sin(a));
         float size=.022+.029*hash(vec2(seed,2.));
-        c=mix(c,i%3==1 ? red : ink,i%2==0 ? glint(pt,size) : solid(length(pt)-.011));
+        vec3 mark=Dark ? (i%3==1 ? gold : paper) : (i%3==1 ? red : ink);
+        c=mix(c,mark,i%2==0 ? glint(pt,size) : solid(length(pt)-.011));
     }
     if (Subject==0) rift(c,p,t,hatch);
     if (Subject==1) harvest(c,p,t,hatch);
@@ -203,5 +230,5 @@ void main() {
     if (Subject==5) meteor(c,p,t);
     if (Subject==6) star(c,p*1.16,t,hatch);
     if (Subject==7) asteroid(c,p*1.12,t,hatch);
-    fragColor=vec4(overprint(c)+.048*(grain-.5),1.);
+    fragColor=vec4((Dark ? nightPrint(c) : overprint(c))+.048*(grain-.5),1.);
 }

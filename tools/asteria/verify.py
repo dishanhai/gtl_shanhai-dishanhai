@@ -8,7 +8,7 @@ import zipfile
 import numpy as np
 from PIL import Image
 
-from bake import ASSETS, BLOCK, DESIGN, MATERIALS, GLASS, FRAMES, atlas
+from bake import ASSETS, BLOCK, DESIGN, MATERIALS, GLASS, FRAMES, atlas, service_panel
 from blocks import DATA
 
 
@@ -79,9 +79,6 @@ def check_part(part, rows, tiles):
         transparent = (ids != GLASS) & (ids[neighbor] == GLASS)
         start = np.where((neighbor < 0) | transparent, 0, end[neighbor])
         expected = np.flatnonzero(start < end)
-        if part == "bridge":
-            x, y, z = pos[expected].T
-            expected = expected[(abs(x) > 2) | (abs(y+11) > 1) | (z != 142)]
         records = data[data[:, 3] == face]
         owners = grid[tuple((records[:, :3]-low).T)]
         assert np.array_equal(np.sort(owners), expected), f"Missing or duplicate face in {part} {face}"
@@ -108,7 +105,12 @@ def main():
     with Image.open(ASSETS / "atlas.png") as atlas_image:
         assert atlas_image.size == (2048, 2048) and atlas_image.mode == "RGBA"
     with gzip.open(DESIGN.parent/"GTSH/bridge-v3/field.json.gz") as source:
-        check_part("bridge", json.load(source), tiles)
+        bridge = json.load(source)
+        control, sockets = service_panel(np.array([r[:3] for r in bridge]))
+        assert bridge[control][3] == "helm" and len(sockets) == 26
+        for i in sockets:
+            bridge[i][3] = "plating"
+        check_part("bridge", bridge, tiles)
     with zipfile.ZipFile(DESIGN / "parts.zip") as archive:
         for part, count in motion["parts"].items():
             rows = json.loads(archive.read(part+".json"))

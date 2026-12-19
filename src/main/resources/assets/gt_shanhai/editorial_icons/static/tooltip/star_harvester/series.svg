@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>tooltip/star_harvester/series</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M7 7C10 4 16 4 18 8M6 16C9 20 15 20 18 16M3 16L7 14M17 10L21 8"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M12 6Q12.5 11 18 12Q13 13 12 18Q11 13 6 12Q11.4 11 12 6Z"/>
+</svg>

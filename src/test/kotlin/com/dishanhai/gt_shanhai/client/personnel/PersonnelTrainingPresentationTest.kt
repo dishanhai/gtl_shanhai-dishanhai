@@ -28,7 +28,7 @@ class PersonnelTrainingPresentationTest {
     }
 
     @Test
-    fun onboardingMovesFromResearchToCraftingWithoutRecipeViewerSteps() {
+    fun onboardingMovesFromResearchToStructurePreviewWithoutAnyCraftingSteps() {
         val progress = CompoundTag().apply {
             TrainingRuntime.steps.takeWhile { it.id != "research_dependency" }.forEach {
                 putString(it.id, "OBSERVED")
@@ -40,9 +40,29 @@ class PersonnelTrainingPresentationTest {
             put("training", progress)
         }
 
-        assertEquals("industrial_craft", PersonnelTraining.onboardingNext(profile))
+        assertEquals("structure_preview", PersonnelTraining.onboardingNext(profile))
+        assertNull(PersonnelTraining.worldHintStep(profile))
         progress.putString("recipe_open", "OBSERVED")
-        assertEquals("industrial_craft", PersonnelTraining.onboardingNext(profile))
+        progress.putString("industrial_craft", "PASSED")
+        assertEquals("structure_preview", PersonnelTraining.onboardingNext(profile))
+        assertNull(PersonnelTraining.worldHintStep(profile))
+        progress.putString("structure_preview", "OBSERVED")
+        assertEquals("structure_scan", PersonnelTraining.worldHintStep(profile))
+    }
+
+    @Test
+    fun optionalCraftingCourseDoesNotShowAWorldHintDuringPracticeOrAssessment() {
+        val course = attempt().apply {
+            putBoolean("running", true)
+            putBoolean("assessing", false)
+            putString("assistance", "full")
+            putString("next", "industrial_craft")
+        }
+        val profile = CompoundTag().apply { put("courses", course) }
+
+        assertNull(PersonnelTraining.worldHintStep(profile))
+        course.putBoolean("assessing", true)
+        assertNull(PersonnelTraining.worldHintStep(profile))
     }
 
     @Test

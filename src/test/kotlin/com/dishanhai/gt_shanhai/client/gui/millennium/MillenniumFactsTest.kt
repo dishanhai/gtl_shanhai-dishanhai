@@ -1,6 +1,8 @@
 package com.dishanhai.gt_shanhai.client.gui.millennium
 
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.*
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumFuel
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTech
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
@@ -25,6 +27,50 @@ class MillenniumFactsTest {
     private val Component.key get() = (contents as TranslatableContents).key.substringAfterLast('.')
     private val Component.args get() = (contents as TranslatableContents).args
     private fun Component.part(index: Int) = args[index] as Component
+
+    @Test
+    fun wirelessBatchesHaveExactRatingsAndNoDynamoRequirement() {
+        val chaos = requireNotNull(MillenniumFuel.find("chaos"))
+        for ((strategy, text) in mapOf("eco" to "5E39", "standard" to "1E40", "overdrive" to "2E40")) {
+            val job = Job(chaos.id(), 0, 1, chaos.duration(strategy), 0, emptyList(), emptyList())
+            val state = sample("working", job = job, limit = 0)
+            assertEquals(text, state.millenniumRatedOutput().args.single())
+            assertEquals("wirelessRated", job.outputLabel().key)
+            assertFalse(state.millenniumPowerShortfall())
+            assertEquals(2, job.millenniumTerms(true))
+        }
+        for (key in listOf("wireless_owner", "wireless_unavailable", "wireless_full")) {
+            val message = Component.empty().append(miss).append(Component.translatable("gt_shanhai.production.reason.$key"))
+            val state = sample(gt = message)
+            assertFalse(state.millenniumMissedRecipe())
+            assertEquals(key, state.millenniumCurrentEvidence()?.key)
+            assertEquals("reason", state.millenniumEvidenceKey())
+        }
+    }
+
+    @Test
+    fun generationShowsBothOutputsAndKeepsThePaidRatingAcrossResearch() {
+        val active = MillenniumTech.before("c2")
+        val current = active.research("c2")
+        fun snapshot(job: Job) = Snapshot(18, true, true, "working", 0, true, job, emptyList(),
+            0, 0, 0, null, null, false, emptyList(), true, true, Research(current, active, "read", 0, ""))
+        for (fuel in MillenniumFuel.ALL) {
+            fun entry(progress: Int) = Job(fuel.id(), 0, progress, fuel.ticks(), fuel.power("standard"),
+                emptyList(), emptyList())
+            val batch = entry(1)
+            val state = snapshot(batch)
+            assertEquals(2, batch.millenniumTerms(true), fuel.job())
+            assertEquals(grouped(fuel.cwu(active.cwu(false))), state.computeRating(batch).args.single(), fuel.job())
+            assertEquals(grouped(fuel.cwu(current.cwu(false))), state.computeRating(entry(-1)).args.single(), fuel.job())
+        }
+        val compute = ResourceLocation("gt_shanhai", "millennium_generation/compute_helium")
+        fun entry(progress: Int) = Job(compute, 0, progress, 200, 0, emptyList(), emptyList())
+        assertEquals(1, entry(-1).millenniumTerms(true))
+        assertEquals("locked", sample().computeRating(entry(-1)).key)
+        val state = snapshot(entry(1))
+        assertEquals("1,024", state.computeRating(entry(1)).args.single())
+        assertEquals("8,192", state.computeRating(entry(-1)).args.single())
+    }
 
     @Test
     fun lookupIsEvidenceNotAPowerOrMaterialFault() {
@@ -168,6 +214,21 @@ class MillenniumFactsTest {
         assertEquals(0L, sample(free = 12, capacity = 12).millenniumAllocated())
         assertEquals(37L, sample(free = 17, capacity = 54).millenniumAllocated())
         assertEquals(Long.MAX_VALUE, sample(capacity = Long.MAX_VALUE).millenniumAllocated())
+    }
+
+    @Test
+    fun computePoolKeepsExactWithdrawalsAndFitsTheFullRatingInSmallLabels() {
+        val full = sample(free = Long.MAX_VALUE - 64, capacity = Long.MAX_VALUE)
+        assertEquals(64L, full.millenniumAllocated())
+        assertEquals("9,223,372,036,854,775,743", full.millenniumSupply().part(0).string)
+        assertEquals(1f, millenniumRatio(Long.MAX_VALUE, Long.MAX_VALUE))
+        assertEquals(.5f, millenniumRatio(Long.MAX_VALUE / 2, Long.MAX_VALUE))
+        assertTrue(requireNotNull(millenniumRatio(64, Long.MAX_VALUE)) > 0f)
+        assertEquals("65,536", compactCwu(1L shl 16).args.single())
+        assertEquals("2^32", compactCwu(1L shl 32).args.single())
+        assertEquals("2^48", compactCwu(1L shl 48).args.single())
+        assertEquals("2^63−1", compactCwu(Long.MAX_VALUE).args.single())
+        assertEquals("9,223,372,036,854,775,743", compactCwu(full.available()).args.single())
     }
 
     @Test

@@ -16,6 +16,7 @@ import api
 CST = timezone(timedelta(hours=8))
 TIERS = {"MAX赞助": "max", "超级赞助": "super", "高级赞助": "advanced", "请我来杯奶茶": "tea"}
 FLAGS = {"confirmed", "anonymous", "useNickname", "showAmount", "showDates", "showTier", "showEffects"}
+DEFAULT_FIELDS = dict(showAmount=True, showDates=True, showTier=True, showEffects=True)
 
 
 def display(value):
@@ -42,12 +43,18 @@ def exclusions(key, strict):
     return ids
 
 
-def approved_consents(strict=False):
-    # Missing or malformed configuration is not a withdrawal of all consents.
+def display_rules(strict=False):
+    # An explicit overrides envelope distinguishes an empty exception list from
+    # the original emergency withdrawal {}. Never broaden an existing allowlist.
     consents = json.loads(os.environ["AFDIAN_CONSENTS"], object_pairs_hook=unique_object)
     if not isinstance(consents, dict):
         raise ValueError("invalid consent list")
-    excluded = exclusions("AFDIAN_EXCLUDE_IDS", strict) if consents else set()
+    default_visible = "overrides" in consents
+    if default_visible:
+        if consents.keys() != {"overrides"} or not isinstance(consents["overrides"], dict):
+            raise ValueError("invalid display overrides")
+        consents = consents["overrides"]
+    excluded = exclusions("AFDIAN_EXCLUDE_IDS", strict or default_visible) if default_visible or consents else set()
     approved = {}
     for uid, policy in consents.items():
         if (not uid or uid != uid.strip() or "," in uid or not isinstance(policy, dict)
@@ -56,14 +63,22 @@ def approved_consents(strict=False):
             raise ValueError("invalid consent")
         if "displayName" in policy and not display(policy["displayName"]):
             raise ValueError("empty alias")
-        if uid in excluded or not policy.get("confirmed") or policy.get("anonymous"):
+        if uid in excluded or not policy.get("confirmed", default_visible) or policy.get("anonymous"):
+            excluded.add(uid)
             continue
         if "displayName" in policy and policy.get("useNickname"):
             raise ValueError("ambiguous name choice")
-        if strict and "displayName" not in policy and not policy.get("useNickname"):
+        if default_visible:
+            if policy.get("useNickname") is False and "displayName" not in policy:
+                excluded.add(uid)
+                continue
+            policy = DEFAULT_FIELDS | policy
+            if not policy["showTier"]:
+                policy["showEffects"] = False
+        elif strict and "displayName" not in policy and not policy.get("useNickname"):
             raise ValueError("unconfirmed nickname")
         approved[uid] = policy
-    return approved
+    return approved, excluded, default_visible
 
 
 def plan_ids():
@@ -209,24 +224,31 @@ def main():
     while True:
         stage = "consent configuration"
         try:
-            approved = approved_consents(args.pages)
+            approved, hidden, default_visible = display_rules(args.pages)
             rows = []
-            if approved:
+            if default_visible or approved:
                 stage = "project scope and exclusions"
                 allowed = plan_ids()
-                if args.pages and allowed is None:
+                if (args.pages or default_visible) and allowed is None:
                     raise ValueError("missing project scope")
-                excluded = exclusions("AFDIAN_EXCLUDE_ORDERS", args.pages)
+                excluded = exclusions("AFDIAN_EXCLUDE_ORDERS", args.pages or default_visible)
                 stage = "Afdian credentials or pagination"
                 orders, sponsors = api.fetch_all(user_id, token)
                 stage = "order reconciliation"
+                if default_visible:
+                    for order in orders:
+                        uid = order["user_id"]
+                        if uid not in hidden:
+                            approved.setdefault(uid, DEFAULT_FIELDS)
                 rows = credits(orders, sponsors, approved, allowed, excluded)
             stage = "snapshot encoding"
             body = snapshot_bytes(rows)
             if args.check:
-                if not approved:
+                if default_visible and not rows:
+                    print("API checked. No visible eligible orders. No file written.")
+                elif not approved:
                     print("Empty consent set. No API query. Credentials not verified.")
-                elif len(rows) < len(approved):
+                elif not default_visible and len(rows) < len(approved):
                     print("Some approvals have no eligible orders. Verify scope, refunds and account IDs privately.")
                     return 1
                 else:

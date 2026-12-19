@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_schematics/singularity_engineering</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M12 3 Q13 10.6 21 11.6 Q13.3 12.8 12.3 21 Q10.8 13 3 12.1 Q10.8 10.9 12 3Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M6.3 6.4 L8 8 M16.1 7.9 L17.7 6.3 M6.4 17.9 L8 16 M16 16 L17.8 17.8"/>
+</svg>

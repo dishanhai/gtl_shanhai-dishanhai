@@ -1,5 +1,8 @@
 package com.dishanhai.gt_shanhai.client.renderer.asteria;
 
+import com.dishanhai.gt_shanhai.common.machine.StellarLoad;
+import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaLayout;
+import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaRotation;
 import com.dishanhai.gt_shanhai.network.AsteriaSyncPacket;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
@@ -47,6 +50,8 @@ class AsteriaCycleTest {
         assertEquals(0, cycle.frame(30,false).cut());
         cycle.update(packet(92,92,320,true,-1),40);
         cycle.update(packet(96,96,320,true,-1),44);
+        assertEquals(AsteriaRotation.yaw(94), cycle.frame(46,false).yaw());
+        assertEquals(94 / 320f, cycle.frame(46,false).phase());
         var active = cycle.frame(48,false);
         assertEquals(.30f, active.phase(), 1e-5);
         assertEquals(1, active.laser());
@@ -70,7 +75,107 @@ class AsteriaCycleTest {
         assertEquals(65535, cycle.frame(400,false).cut());
         cycle.update(packet(322,2,480,true,360),401);
         assertEquals(0, cycle.frame(401,false).cut());
-        assertEquals(0, cycle.frame(401,true).orbit());
+        assertEquals(AsteriaRotation.orbit(322), cycle.frame(401,true).orbit());
+    }
+
+    @Test void earlyPacketsDoNotJumpAcrossUnfinishedMotionOrPredictUnpaidWork() {
+        var cycle = new AsteriaCycle();
+        for (int i = 0; i < 200; i++) {
+            double now = i + (i % 2 == 0 ? 0 : .30);
+            var before = i == 0 ? null : cycle.frame(now, false);
+            cycle.update(packet(57500 + i, i, 320, true, 1), now);
+            var after = cycle.frame(now, false);
+            if (before != null) {
+                assertEquals(before.yaw(), after.yaw(), 1e-6);
+                assertEquals(before.orbit(), after.orbit(), 1e-6);
+                assertEquals(before.phase(), after.phase(), 1e-6);
+            }
+            assertTrue(after.phase() <= i / 320f);
+            assertEquals(after.yaw(), cycle.frame(now, true).yaw());
+            if (i >= 2 && i % 2 == 0) {
+                assertEquals((i - .2) / 320, cycle.frame(now + 1.1, false).phase(), 1e-6);
+            }
+        }
+        var stopped = cycle.frame(230, false);
+        assertEquals(199 / 320f, stopped.phase());
+        assertEquals(AsteriaRotation.yaw(57699), stopped.yaw());
+        assertEquals(0, stopped.laser());
+    }
+
+    @Test void largeWorkCountersRetainTheSamePoseAsTheCollisionGrid() {
+        var cycle = new AsteriaCycle();
+        cycle.update(packet(Long.MAX_VALUE - 1, 18, 320, true, 1), 0);
+        cycle.update(packet(Long.MAX_VALUE, 19, 320, true, 1), 1);
+        var frame = cycle.frame(2, false);
+        assertEquals(AsteriaRotation.yaw(Long.MAX_VALUE % 3600), frame.yaw());
+        assertEquals(AsteriaRotation.orbit(Long.MAX_VALUE % 1440), frame.orbit());
+    }
+
+    @Test void extremeLoadBrightensExistingHeadsWithoutMovingOrAddingAny() throws IOException {
+        var cycle = new AsteriaCycle();
+        cycle.update(packet(184,184,320,true,-1),32);
+        var idleLoad = cycle.frame(32, false);
+        var peak = StellarLoad.mining(Long.MAX_VALUE, Long.MAX_VALUE, 0);
+        var boosted = cycle.frame(32, false, peak);
+        assertEquals(idleLoad, AsteriaCycle.previewFrame(184 / 320f,184,true,false));
+        assertEquals(idleLoad.cut(), boosted.cut());
+        assertEquals(idleLoad.gate(), boosted.gate());
+        assertEquals(idleLoad.yaw(), boosted.yaw());
+        assertEquals(idleLoad.orbit(), boosted.orbit());
+        assertTrue(boosted.emission() > idleLoad.emission() && boosted.emission() < 3);
+        assertTrue(boosted.reception() > cycle.frame(40, false, peak).reception());
+        assertEquals(cycle.frame(32, true, peak).reception(), cycle.frame(40, true, peak).reception());
+        assertEquals(0, cycle.frame(32, false, StellarLoad.mining(Long.MAX_VALUE, 0, 0)).reception());
+        try (var input = read("depletion")) {
+            var body = AsteriaBody.read(input);
+            var base = new AsteriaBeams(body, idleLoad);
+            var loaded = new AsteriaBeams(body, boosted);
+            assertEquals(8, loaded.beams.length);
+            int hits = 0;
+            for (int i = 0; i < loaded.beams.length; i++) {
+                var a = base.beams[i];
+                var b = loaded.beams[i];
+                if (a == null) {
+                    assertNull(b);
+                    continue;
+                }
+                assertEquals(a.source(), b.source());
+                assertEquals(a.hit().point(), b.hit().point());
+                assertTrue(b.weight() > a.weight());
+                hits++;
+            }
+            assertTrue(hits >= 4);
+        }
+    }
+
+    @Test void deliveryAndLastPaidTickIlluminateRetractedLensesWithoutReopeningTheMine() {
+        var cycle = new AsteriaCycle();
+        cycle.update(packet(320,0,0,false,320),320);
+        var settled = cycle.frame(320, false, StellarLoad.mining(1, 64, Long.MAX_VALUE));
+        assertTrue(settled.reception() > 0 && settled.delivery() > 0);
+        assertTrue(settled.emission() > cycle.frame(320, false, StellarLoad.mining(1, 64, 0)).emission());
+        assertEquals(0, settled.laser());
+        assertEquals(0, settled.gate());
+        assertEquals(0, settled.flow(.5f));
+        assertEquals(65535, settled.cut());
+        assertEquals(0, cycle.frame(321, false, StellarLoad.NONE).emission());
+        assertEquals(0, AsteriaCycle.loadingFrame(1, false).reception());
+    }
+
+    @Test void consecutiveWorldSamplesUseTheSamePoseAcrossOrbitWrapAndReducedMotion() {
+        var cycle = new AsteriaCycle();
+        cycle.update(packet(1439, 19, 320, true, 1), 29);
+        cycle.update(packet(1440, 20, 320, true, 1), 30);
+        for (double dt : new double[]{0, .25, .5, .99, 1, 3.25}) {
+            double ticks = 1439 + Math.min(1, dt);
+            var frame = cycle.frame(30 + dt, false);
+            var reduced = cycle.frame(30 + dt, true);
+            assertEquals(AsteriaRotation.orbit(ticks), frame.orbit());
+            assertEquals(AsteriaRotation.yaw(ticks), frame.yaw());
+            assertEquals(frame.orbit(), reduced.orbit());
+            assertEquals(frame.yaw(), reduced.yaw());
+            assertEquals(0, reduced.clock());
+        }
     }
 
     @Test
@@ -100,7 +205,7 @@ class AsteriaCycleTest {
                 case CAPTURE -> 1168;
                 case ASTEROID -> 261703;
                 case GLASS -> 5175;
-                case BRIDGE -> 10980;
+                case BRIDGE -> 11020;
                 case WINDOWS -> 248;
             };
             assertEquals(4 * faces, words.length, part.name);
@@ -128,7 +233,7 @@ class AsteriaCycleTest {
             try (var input = read(part.name)) {
                 int[] words = AsteriaAssets.readFaces(input);
                 int[] source = words.clone();
-                int count = AsteriaAssets.groupEmitters(words);
+                int count = AsteriaAssets.groupEmitters(words, words.length / 4);
                 int expected = switch (part) {
                     case BRIDGE -> 523;
                     case CAPTURE -> 80;
@@ -148,6 +253,62 @@ class AsteriaCycleTest {
                 assertEquals(4 * count, next);
             }
         }
+    }
+
+    @Test
+    void worldBridgeLeavesThePanelVisibleAndStandaloneViewsKeepAllItsFaces() throws IOException {
+        try (var input = read("bridge")) {
+            int[] words = AsteriaAssets.readFaces(input);
+            int count = AsteriaAssets.groupBridgeShell(words);
+            assertEquals(10932, count);
+            assertEquals(523, AsteriaAssets.groupEmitters(words, count));
+            var fronts = new java.util.HashSet<BlockPos>();
+            for (int i = 0; i < words.length; i += 4) {
+                int x = words[i] >> 16, y = (short) words[i], z = words[i + 1] >> 16;
+                boolean panel = AsteriaLayout.isPanelCell(x, y, z);
+                assertEquals(i >= count * 4, panel);
+                if (panel) {
+                    assertEquals(x == 0 && y == -11 ? 14 : 19, words[i + 1] & 255, "helm or plating");
+                    if ((words[i + 1] >> 8 & 255) == 0) assertTrue(fronts.add(new BlockPos(x,y,z)));
+                }
+            }
+            assertEquals(27, fronts.size());
+        }
+        try (var input = read("windows")) {
+            int[] words = AsteriaAssets.readFaces(input);
+            assertEquals(words.length / 4, AsteriaAssets.groupBridgeShell(words));
+        }
+    }
+
+    @Test
+    void cutterTrackingDoesNotSnapAcrossSeamsOnTheDefaultJob() throws IOException {
+        AsteriaBody body;
+        try (var input = read("depletion")) {
+            body = AsteriaBody.read(input);
+        }
+        var previous = new Vector3f[8];
+        int samples = 0, jumps = 0, veins = 0;
+        // Three 320-tick batches, sampled at 80 FPS, including different ring phases.
+        for (int i = 0; i < 3 * 320 * 4; i++) {
+            var frame = AsteriaCycle.previewFrame(i % 1280 / 1280f, i * .25, true, false);
+            var rig = new AsteriaBeams(body, frame);
+            for (int j = 0; j < previous.length; j++) {
+                var beam = rig.beams[j];
+                if (beam == null) {
+                    previous[j] = null;
+                    continue;
+                }
+                var hit = beam.hit();
+                if (hit.vein()) veins++;
+                if (previous[j] != null && previous[j].distanceSquared(hit.point()) > 16) jumps++;
+                previous[j] = hit.point();
+                samples++;
+            }
+        }
+        // Occasional depth discontinuities are necessary as the front voxel disappears.
+        assertTrue(samples > 18000);
+        assertTrue(jumps < samples / 100, "More than 1% of hits jumped over four blocks: " + jumps);
+        assertTrue(veins > samples / 6, "Too few cutters reached exposed veins: " + veins);
     }
 
     @Test

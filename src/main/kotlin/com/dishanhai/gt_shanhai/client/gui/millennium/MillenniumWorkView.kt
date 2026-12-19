@@ -7,6 +7,21 @@ import net.minecraft.network.chat.Component
 internal fun millenniumWorkLabel(key: String, vararg args: Any) =
     Component.translatable("gt_shanhai.millennium.ui.work." + key, *args)
 
+/** Each reading keeps its unit. Reserve the actual source caption before giving the number the remaining space. */
+internal data class BudgetColumns(val name: Int, val reading: Int, val source: Int) {
+    companion object {
+        fun fit(room: Int, label: Int, reading: Int, source: Int): BudgetColumns? {
+            val minName = label + 9
+            val minSource = source + 6
+            val minReading = reading + 6
+            if (minName + minReading + minSource > room) return null
+            val end = maxOf(minSource, room / 4).coerceAtMost(room - minReading - minName)
+            val start = maxOf(minName, room / 4).coerceAtMost(room - minReading - end)
+            return BudgetColumns(start, room - start - end, end)
+        }
+    }
+}
+
 /** A page presentation, not another route. Cursor indices and action IDs stay owned by the workspace. */
 internal enum class MillenniumWorkView(val comfortable: Int, val compact: Int, val feature: Int = 0) {
     BATCH_TIMELINE(30, 26, 45), INPUT_MATRIX(32, 26), OUTPUT_LEDGER(32, 26),

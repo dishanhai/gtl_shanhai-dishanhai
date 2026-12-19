@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/millennium/resources</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M5.3 5.4 L18.7 5.2 L18.8 18.7 L5.4 19Z M9 5.2 L9 2.6 M15.2 5.1 L15.2 2.6 M9 19 L9 21.5 M15 18.9 L15 21.5 M2.5 9 L5.3 9 M2.5 15 L5.3 15 M19 9 L21.5 9 M19 15 L21.5 15"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M9.4 9.7 L14.6 9.4 L14.5 14.6 L9.6 14.7Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M9.4 9.7 L14.6 9.4 L14.5 14.6 L9.6 14.7Z"/>
+</svg>

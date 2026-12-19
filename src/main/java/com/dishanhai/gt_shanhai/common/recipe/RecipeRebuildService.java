@@ -66,6 +66,7 @@ public final class RecipeRebuildService {
         if (rebuildAll(RebuildReason.RELOAD).isEmpty()) {
             DShanhaiRecipeModifierAPI.invalidatePatternCaches("datapack-reload");
         }
+        MillenniumFusionRecipes.install(server);
     }
 
     public static RebuildReport rebuildType(String recipeTypeId, RebuildReason reason) {

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/cal</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M5.6 4.8 L18.6 4.5 L18.5 19 L5.5 19.3Z M2.6 8 L5.6 8 M2.6 16 L5.5 16 M18.6 8 L21.5 8 M18.6 16 L21.5 16"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M9.1 9 L14.9 8.7 L15 15 L9 15.2Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M9.1 9 L14.9 8.7 L15 15 L9 15.2Z"/>
+</svg>

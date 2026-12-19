@@ -2,6 +2,8 @@ package com.dishanhai.gt_shanhai.client.recipe;
 
 import com.dishanhai.gt_shanhai.mixin.JeiRecipeGuiLogicAccessor;
 import com.dishanhai.gt_shanhai.mixin.JeiRecipesGuiAccessor;
+import com.dishanhai.gt_shanhai.integration.jei.AdaptiveRecipePreview;
+import com.dishanhai.gt_shanhai.integration.jei.AsteriaJeiView;
 import com.gregtechceu.gtceu.integration.jei.recipe.GTRecipeWrapper;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.category.IRecipeCategory;
@@ -31,6 +33,7 @@ public final class ShanhaiJeiRecipeViewSync {
             List<GTRecipeWrapper> replacements) {
         if (runtime == null || recipeTypeId == null || targetedRecipeIds == null
                 || targetedRecipeIds.isEmpty()) return;
+        AdaptiveRecipePreview.refreshMining(runtime, recipeTypeId, targetedRecipeIds);
         if (!(runtime.getRecipesGui() instanceof RecipesGui recipesGui)) return;
 
         IRecipeGuiLogic logic = ((JeiRecipesGuiAccessor) (Object) recipesGui)
@@ -38,7 +41,17 @@ public final class ShanhaiJeiRecipeViewSync {
         if (!(logic instanceof RecipeGuiLogic recipeGuiLogic)) return;
         ILookupState state = ((JeiRecipeGuiLogicAccessor) (Object) recipeGuiLogic)
                 .gtShanhai$getLookupState();
-        if (state == null || !hasAffectedCategory(state.getRecipeCategories(), recipeTypeId)) return;
+        if (state == null) return;
+        var selected = logic.getSelectedRecipeCategory();
+        if (selected != null && AsteriaJeiView.affected(recipeTypeId, selected.getRecipeType().getUid())) {
+            // The live projection includes new entries and drops hidden originals. Re-query both sources.
+            var focus = state.getFocuses();
+            if (focus == null || focus.isEmpty() || !logic.showFocus(focus)) {
+                logic.showCategories(List.of(selected.getRecipeType()));
+            }
+            return;
+        }
+        if (!hasAffectedCategory(state.getRecipeCategories(), recipeTypeId)) return;
 
         IFocusGroup focuses = state.getFocuses();
         if (focuses != null && !focuses.isEmpty()) {

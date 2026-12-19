@@ -21,8 +21,9 @@ class AsteriaTableTest {
         Path packed = Path.of(System.getProperty("shanhai.compactResources", "build/runtime-assets/resources"));
         var replaced = Files.readAllLines(packed.resolveSibling("replaced.txt"));
         for (String name : List.of("asteroid", "depletion", "equator", "equator_glass", "oblique",
-                "bridge", "windows", "capture", "rings")) {
-            String base = (name.equals("rings") ? "data" : "assets") + "/gt_shanhai/asteria/" + name + ".bin";
+                "bridge", "windows", "capture", "rings", "collision")) {
+            String base = (name.equals("rings") || name.equals("collision") ? "data" : "assets")
+                    + "/gt_shanhai/asteria/" + name + ".bin";
             assertTrue(replaced.contains(base + ".gz"), name);
             try (var rows = AsteriaTable.original(Files.newInputStream(Path.of("src/main/resources", base + ".gz")));
                  var restored = AsteriaTable.unpack(Files.newInputStream(packed.resolve(base + ".xz")))) {

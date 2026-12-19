@@ -45,22 +45,7 @@ public final class MillenniumFlux {
         for (int i = 0; i < MillenniumFlares.LOOPS; i++) {
             ribbon(out, MillenniumFlares.axis(i), ARCH, MillenniumFlares.seed(i), MillenniumFlares.SEGMENTS);
         }
-        // Use real panel rear centres. The same layer matrices drive the mesh and its attachments.
-        int index = 0;
-        for (int layer = 0; layer < MillenniumGeometry.LAYERS.size(); layer++) {
-            for (var plate : MillenniumGeometry.LAYERS.get(layer).panels()) {
-                if (!plate.hub()) continue;
-                var back = plate.center().fma(-plate.thickness(), plate.normal());
-                int seed = index++ * 73 & 255;
-                if (layer == 3) ribbon(out, back, FEED, seed, 40);
-                // Alpha is available for the real face separation, in hundredths of a block.
-                int depth = Math.round(plate.thickness() * 100);
-                vertex(out, back, -1, -1, layer, LENS, seed, depth);
-                vertex(out, back,  1, -1, layer, LENS, seed, depth);
-                vertex(out, back,  1,  1, layer, LENS, seed, depth);
-                vertex(out, back, -1,  1, layer, LENS, seed, depth);
-            }
-        }
+        emitReceivers(out, true);
         // End both guides at the fixed clamps. Keep the controller approach clear.
         var rail = MillenniumRing.ROTOR.stream().filter(p -> p.part() == MillenniumRing.Part.RAIL)
                 .findFirst().orElseThrow();
@@ -68,6 +53,25 @@ public final class MillenniumFlux {
         for (int side : new int[]{-1, 1}) {
             var anchor = new Vector3f(radius, side * (rail.height() * .5f + .27f), 0);
             ribbon(out, anchor, TRACK, 0, 240);
+        }
+    }
+
+    static void emitReceivers(MillenniumMesh.Sink out, boolean feeds) {
+        // Use real panel rear centres. The same layer matrices drive the mesh and its attachments.
+        int index = 0;
+        for (int layer = 0; layer < MillenniumGeometry.LAYERS.size(); layer++) {
+            for (var plate : MillenniumGeometry.LAYERS.get(layer).panels()) {
+                if (!plate.hub()) continue;
+                var back = plate.center().fma(-plate.thickness(), plate.normal());
+                int seed = index++ * 73 & 255;
+                if (feeds && layer == 3) ribbon(out, back, FEED, seed, 40);
+                // Alpha is available for the real face separation, in hundredths of a block.
+                int depth = Math.round(plate.thickness() * 100);
+                vertex(out, back, -1, -1, layer, LENS, seed, depth);
+                vertex(out, back,  1, -1, layer, LENS, seed, depth);
+                vertex(out, back,  1,  1, layer, LENS, seed, depth);
+                vertex(out, back, -1,  1, layer, LENS, seed, depth);
+            }
         }
     }
 

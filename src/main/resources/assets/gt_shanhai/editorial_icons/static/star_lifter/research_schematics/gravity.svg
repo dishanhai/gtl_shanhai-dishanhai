@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_schematics/gravity</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.5 15.9 C2.3 10.5 11.7 5.1 17.9 5 C21 5 21.7 8.7 20 11.4 C15.9 18.1 4.6 21.7 3.5 15.9Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M9.7 12 Q9.7 9.5 12.2 9.5 Q14.7 9.5 14.7 12 Q14.7 14.5 12.2 14.5 Q9.7 14.5 9.7 12Z"/>
+</svg>

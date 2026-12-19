@@ -134,16 +134,20 @@ public final class TerminalIcons extends SimplePreparableReloadListener<Terminal
 
     /** Draw from the reload-owned coverage atlas; callers can fall back while resources load. */
     public static boolean drawIfPresent(GuiGraphics g,String name,int x,int y,int side,int color) {
-        return INSTANCE.draw(g,name,x,y,side,color,true);
+        return drawIfPresent(g,name,x,y,side,color,1f);
+    }
+
+    public static boolean drawIfPresent(GuiGraphics g,String name,int x,int y,int side,int color,float localScale) {
+        return INSTANCE.draw(g,name,x,y,side,color,true,localScale);
     }
 
     void draw(GuiGraphics g, String name, int x, int y, int side, int color) {
-        draw(g,name,x,y,side,color,false); // original ultimate-terminal blit remains unchanged
+        draw(g,name,x,y,side,color,false,1f); // original ultimate-terminal blit remains unchanged
     }
-    private boolean draw(GuiGraphics g,String name,int x,int y,int side,int color,boolean useCoverage){
+    private boolean draw(GuiGraphics g,String name,int x,int y,int side,int color,boolean useCoverage,float localScale){
         Integer slot = slots.get(name);
         if (slot == null) return false;
-        int density = BuiltInSvgIcons.textureSide(side * Minecraft.getInstance().getWindow().getGuiScale());
+        int density = BuiltInSvgIcons.textureSide(side * localScale * Minecraft.getInstance().getWindow().getGuiScale());
         Atlas atlas = null;
         for (int candidate : DENSITIES) {
             atlas = atlases.get(candidate);

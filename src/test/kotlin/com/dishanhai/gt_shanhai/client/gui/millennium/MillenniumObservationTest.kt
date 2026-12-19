@@ -1123,6 +1123,28 @@ class MillenniumObservationTest {
     }
 
     @Test
+    fun foregroundModelsFollowPresentationsWhileReadingPagesKeepTheirBudget() {
+        for (rate in listOf(45, 59, 60, 90, 144)) {
+            for (page in MillenniumOpsPage.entries) {
+                var due = 0L
+                var draws = 0
+                repeat(rate * 10) { frame ->
+                    val now = frame * 1_000_000_000L / rate
+                    assertFalse(Optics.animationDue(now, due, page, true, 1, true))
+                    assertFalse(Optics.animationDue(now, due, page, false, 2, false))
+                    if (Optics.animationDue(now, due, page, true, 1, false)) {
+                        draws++
+                        due = Optics.deadline(now, due)
+                    }
+                }
+                if (page == MillenniumOpsPage.OVERVIEW || page == MillenniumOpsPage.OBSERVATION)
+                    assertEquals(rate * 10, draws)
+                else assertTrue(draws in 299..301)
+            }
+        }
+    }
+
+    @Test
     fun pickedContactFollowsTheRotorAndNotTheCameraOrAStaleScreenPosition() {
         for (layer in 0..5) for (heading in listOf(0f, 90f, -90f, 180f)) {
             val radius = when (layer) {

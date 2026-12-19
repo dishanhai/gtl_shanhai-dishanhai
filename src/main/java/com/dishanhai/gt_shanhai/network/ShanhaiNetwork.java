@@ -20,7 +20,7 @@ import java.util.function.Supplier;
  */
 public class ShanhaiNetwork {
 
-    private static final String PROTOCOL_VERSION = "46";
+    private static final String PROTOCOL_VERSION = "53";
     private static final ResourceLocation CHANNEL_NAME = new ResourceLocation(GTDishanhaiMod.MOD_ID, "main");
     private static int packetId = 0;
 
@@ -670,6 +670,8 @@ public class ShanhaiNetwork {
                 MillenniumHazardPacket::new, MillenniumHazardPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(packetId++, AsteriaSyncPacket.class, AsteriaSyncPacket::encode,
                 AsteriaSyncPacket::new, AsteriaSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(packetId++, StellarLoadPacket.class, StellarLoadPacket::encode,
+                StellarLoadPacket::new, StellarLoadPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         RecipeSyncPacket.init();
         StarLifterHudNetwork.init();
         com.dishanhai.gt_shanhai.common.machine.aetherophasic.AetherophasicStructureReload.init();

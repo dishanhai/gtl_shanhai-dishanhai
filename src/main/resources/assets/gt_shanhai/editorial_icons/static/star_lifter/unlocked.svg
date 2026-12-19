@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/unlocked</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M5 10.5 Q12 10 19.2 10.4 L19.4 19 Q19.4 21 17 21 L5.2 20.6Z M12 14.2 L12.1 16.9"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8.1 10.3 C7.2 2.3 10.8 2.9 12.1 2.9 Q15.3 2.9 16 6.4"/>
+</svg>

@@ -24,7 +24,7 @@ class MillenniumTechMediaTest {
             styles += cycle.style
             selected
         }
-        assertEquals(setOf(0, 1, 3, 4, 5, 6), visits.toSet())
+        assertEquals(setOf(0, 1, 3, 4, 5, 6, 8, 9, 10, 11), visits.toSet())
         assertTrue(visits.zipWithNext().none { it.first == it.second })
         assertEquals((0..4).toSet(), styles.toSet())
         assertTrue(styles.zipWithNext().none { it.first == it.second })
@@ -32,8 +32,8 @@ class MillenniumTechMediaTest {
 
     @Test
     fun existingFixedModesSurviveVisitsAndIgnoreAutomaticRequests() {
-        val order = generateSequence(MillenniumSkies.AUTO) { MillenniumSkies.next(it) }.take(9).toList()
-        assertEquals(listOf(7, 0, 1, 3, 4, 5, 6, 2, 7), order)
+        val order = generateSequence(MillenniumSkies.AUTO) { MillenniumSkies.next(it) }.take(13).toList()
+        assertEquals(listOf(7, 0, 1, 3, 4, 5, 6, 8, 9, 10, 11, 2, 7), order)
         val cycle = MillenniumSkyCycle(Random(21))
         for ((i, mode) in order.drop(1).dropLast(1).withIndex()) {
             val at = i * 100_000L
@@ -174,9 +174,25 @@ class MillenniumTechMediaTest {
     }
 
     @Test
-    fun eachKeyAndVerifiedUpgradeHasItsOwnVorbisSample() {
+    fun allResearchNodesHaveAnIconInTheTerminalAtlas() {
+        val dir = Path.of("src/main/resources/assets/gt_shanhai/editorial_icons")
+        val strokes = Files.readAllLines(dir.resolve("strokes.txt")).map { it.substringBefore(' ') }.toSet()
+        val names = MillenniumTech.nodes().map { "ultimate_terminal/" + techIcon(it.id()) }
+        assertEquals(19, names.toSet().size)
+        for (name in names) {
+            assertTrue(name in strokes, name)
+            assertTrue(Files.isRegularFile(dir.resolve("static/$name.svg")), name)
+        }
+    }
+
+    @Test
+    fun allKeysAndVerifiedUpgradesResolveToTheExistingVorbisSamples() {
         val sounds = MillenniumTechSounds
-        assertNull(sounds.receiptCue("research", "g5"))
+        assertNull(sounds.receiptCue("research", "g7"))
+        for (branch in "gcs") {
+            assertEquals(branch + "2", sounds.receiptCue("research", branch + "5"))
+            assertEquals(branch + "4", sounds.receiptCue("resume", branch + "6"))
+        }
         assertNull(sounds.receiptCue("tune", "x"))
         assertNull(sounds.receiptCue("bind", "g"))
         val cues = sounds.keys.toList() + MillenniumTech.nodes().map { sounds.receiptCue("research", it.id()) } +

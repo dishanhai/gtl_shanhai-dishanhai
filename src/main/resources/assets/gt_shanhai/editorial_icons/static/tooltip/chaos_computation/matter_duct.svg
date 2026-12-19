@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>tooltip/chaos_computation/matter_duct</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 7L9 9L15 6L21 8M3 16L9 18L15 15L21 17M5 8L5 17M19 7L19 16"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M8 13L9 13.3L15 10.6L16 11"/>
+</svg>

@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumPlatform;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWork;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,23 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MillenniumCradleTest {
+    @Test
+    void silverTrimStaysClearOfTheTransparentDeckPlane() {
+        var heights = new ArrayList<Double>();
+        MillenniumCradle.emit((x, y, z, u, v, layer, paint, rank, edge, fallback) -> {
+            if (paint == MillenniumFixtures.Paint.SILVER.ordinal()) heights.add(y);
+        });
+        int trimFaces = 0;
+        for (int i = 0; i < heights.size(); i += 3) {
+            double y = heights.get(i);
+            if (heights.get(i + 1) != y || heights.get(i + 2) != y) continue;
+            double gap = MillenniumPlatform.TOP - y;
+            assertTrue(Math.abs(gap) >= 1. / 32, "Silver face too close to the deck at y=" + y);
+            if (gap > 0 && y > MillenniumPlatform.LEVEL + .45) trimFaces++;
+        }
+        assertEquals(2 * MillenniumCradle.SECTORS, trimFaces);
+    }
+
     @Test
     void bothPadsMeetRealCabinBlocksAndClearTheOuterShellAndFrontHatches() {
         var bottom = new ArrayList<Vector3f>();

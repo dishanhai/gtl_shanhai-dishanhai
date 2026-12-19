@@ -275,7 +275,8 @@ public final class StarLifterTerminalView extends Widget {
         if (!recipesAvailable() || !(Minecraft.getInstance().screen instanceof ModularUIGuiContainer owner)) return;
         StarLifterTerminalDisplay.openRecipeOverlay(owner, () -> {
             JEIPlugin.jeiRuntime.getRecipesGui().showTypes(List.of(
-                    GTRecipeTypeCategory.TYPES.apply(DShanhaiRecipeTypes.STELLAR_DECONSTRUCTION)));
+                    GTRecipeTypeCategory.TYPES.apply(DShanhaiRecipeTypes.STELLAR_DECONSTRUCTION),
+                    GTRecipeTypeCategory.TYPES.apply(DShanhaiRecipeTypes.STELLAR_PLASMA_SPECTROSCOPY)));
             return Minecraft.getInstance().screen != owner;
         });
     }
@@ -410,8 +411,8 @@ public final class StarLifterTerminalView extends Widget {
 
     Component workbenchRecipeName() {
         var active = sync.recipe();
-        var spectrum = StellarPlasmaSpectrum.entry(ResourceLocation.tryParse(sync.group("evolution").getString("harvestId")));
-        if (spectrum != null) return spectrum.label();
+        var harvestId = sync.group("evolution").getString("harvestId");
+        if (StellarPlasmaSpectrum.isPlasma(ResourceLocation.tryParse(harvestId))) return StellarPlasmaSpectrum.name(harvestId);
         if (active != null && active.data.contains("channel")) {
             return Component.translatable(active.data.getString("channel"));
         }

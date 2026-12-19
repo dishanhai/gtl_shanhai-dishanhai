@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/millennium/sound</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 9.4 L7 9.2 L12.4 4.6 Q11.9 12 12.4 19.9 L7.1 15 L3 15.2Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M15.9 8.5 Q19 12 15.9 15.4 M19 5.6 Q21.6 8.6 21.4 12 Q21.3 15.8 18.9 18.5"/>
+</svg>

@@ -54,6 +54,9 @@ import java.util.Set;
  * The context is scoped to a server-thread call; no inventory work runs on a worker thread.
  */
 public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
+    /** A finish callback can replace the paid recipe with just its undelivered remainder. */
+    public interface RetryableDelivery {}
+
     private static final String SAVE_KEY = "sh_native_recipe_threads";
     private static final ThreadLocal<NativeRecipeThreadRuntime> CONTEXT = new ThreadLocal<>();
     protected final RecipeLogic logic;
@@ -260,6 +263,13 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
                             setNativeDrain(true);
                             try { logic.onRecipeFinish(); }
                             finally { finishing = false; setNativeDrain(drain); }
+                            if (logic.machine instanceof RetryableDelivery && logic.isWaiting()
+                                    && logic.getDuration() > 0 && logic.getLastRecipe() != null) {
+                                // The output simulation succeeded, but the actual receiver accepted less.
+                                // Preserve that exact remainder and retry delivery without replaying input or tick IO.
+                                captureInto(frame);
+                                return false;
+                            }
                             completedThreadBatches++;
                             clearCurrent();
                         }

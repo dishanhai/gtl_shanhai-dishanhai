@@ -2,5 +2,9 @@
   "stellar_engineering": {"accent": 14266224, "light": 16769440, "muted": 9598025, "background": 1513758, "duration": 220},
   "dual_horizon": {"accent": 11573992, "light": 15195903, "muted": 7626916, "background": 1183769, "duration": 228},
   "phase_lattice": {"accent": 7789799, "light": 12974335, "muted": 4361883, "background": 1055779, "duration": 208},
-  "recursive_matrix": {"accent": 8632052, "light": 13362431, "muted": 4615068, "background": 1120807, "duration": 216}
+  "recursive_matrix": {"accent": 8632052, "light": 13362431, "muted": 4615068, "background": 1120807, "duration": 216},
+  "solar_shell": {"accent": 7920325, "light": 16772543, "muted": 7120542, "background": 1056032, "duration": 220},
+  "binary_orbit": {"accent": 16755303, "light": 10479103, "muted": 7704487, "background": 1252393, "duration": 216},
+  "omega_engine": {"accent": 12820728, "light": 16768916, "muted": 9930160, "background": 1840423, "duration": 220},
+  "echo_link": {"accent": 11836660, "light": 9235152, "muted": 7643039, "background": 1382182, "duration": 224}
 }

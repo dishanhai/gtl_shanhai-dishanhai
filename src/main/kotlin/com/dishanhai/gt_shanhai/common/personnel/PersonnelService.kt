@@ -237,7 +237,7 @@ object PersonnelService {
             }) return
         if (action.startsWith("course_")) {
             val now = System.currentTimeMillis()
-            val craftingAvailable = TrainingRuntime.target(player, "industrial_craft") != null
+            val craftingAvailable = TrainingRuntime.target(player, TrainingRuntime.industrialCraft.id) != null
             val accepted = TrainingCourses.handle(profile, action, value, now, craftingAvailable)
             if (accepted) {
                 registry.setDirty()
@@ -350,11 +350,12 @@ object PersonnelService {
     /** Only code attached to a server-side gameplay result may set authoritative=true. */
     @JvmStatic @JvmOverloads
     fun record(player: ServerPlayer, stepId: String, authoritative: Boolean, proof: String = "") {
-        val step = TrainingRuntime.steps.firstOrNull { it.id == stepId && it.authoritative == authoritative } ?: return
+        val step = TrainingRuntime.definition(stepId)?.takeIf { it.authoritative == authoritative } ?: return
         val registry = registry(player) ?: return
         val profile = registry.profiles[player.uuid] ?: return
         val now = System.currentTimeMillis()
-        val enrolled = profile.recordTraining(stepId, if (step.authoritative) "PASSED" else "OBSERVED", now)
+        val enrolled = step in TrainingRuntime.steps &&
+            profile.recordTraining(stepId, if (step.authoritative) "PASSED" else "OBSERVED", now)
         val role = if (player.isCreative) "creative" else "direct"
         val course = authoritative && TrainingCourses.record(profile, step, now, proof, role)
         if (!enrolled && !course) return
@@ -572,11 +573,14 @@ object PersonnelService {
         snapshot.putUUID("accountId", profile.playerId)
         snapshot.putString("archiveState", (session(player).archiveState ?: ArchiveState.LOADED).key)
         snapshot.putInt("profileVersion", PersonnelRegistry.SCHEMA)
+        val craftingStep = TrainingRuntime.industrialCraft.id
+        val craftingTarget = TrainingRuntime.target(player, craftingStep).orEmpty()
         snapshot.put("targets", CompoundTag().apply {
             for (step in TrainingRuntime.steps) TrainingRuntime.target(player, step.id)?.let { putString(step.id, it) }
+            if (craftingTarget.isNotEmpty()) putString(craftingStep, craftingTarget)
         })
-        snapshot.putString("trainingTarget", snapshot.getCompound("targets").getString("industrial_craft"))
-        snapshot.put("courses", TrainingCourses.snapshot(profile, snapshot.getString("trainingTarget").isNotEmpty()))
+        snapshot.putString("trainingTarget", craftingTarget)
+        snapshot.put("courses", TrainingCourses.snapshot(profile, craftingTarget.isNotEmpty()))
         PersonnelCareerService.snapshot(profile, registry, snapshot)
         if (progress != null) {
             snapshot.put("honors", net.minecraft.nbt.ListTag().apply {

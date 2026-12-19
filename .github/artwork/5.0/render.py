@@ -20,7 +20,9 @@ void main() {
 """
 
 
-def export(context, source, spots):
+def export(context, source, spots, *, dark=False):
+    destination = OUTPUT / "dark" if dark else OUTPUT
+    destination.mkdir(exist_ok=True)
     size = (168, 168) if spots else SIZE
     if spots:
         # Reuse the game's inks, paper, stars and geometry helpers without shipping
@@ -29,6 +31,8 @@ def export(context, source, spots):
         if not entry:
             raise ValueError("Missing announcement shader entry point")
         source = header + (OUTPUT / "spots.fsh").read_text("utf-8")
+    else:
+        source = source.replace("#version 150", "#version 150\n#define PRINT_STRIP", 1)
     program = context.program(vertex_shader=VERTEX, fragment_shader=source)
     quad = context.vertex_array(program, [])
     target = context.simple_framebuffer(tuple(2 * n for n in size))
@@ -42,11 +46,12 @@ def export(context, source, spots):
 
     def print_strip(name, frames, palette, *, repeat=False):
         pages = [image.quantize(palette=palette, dither=Image.Dither.NONE) for image in frames]
-        pages[0].save(OUTPUT / (name + ".gif"), save_all=True, append_images=pages[1:],
+        pages[0].save(destination / (name + ".gif"), save_all=True, append_images=pages[1:],
                       duration=100, optimize=True, **({"loop": 0} if repeat else {}))
 
     # Fix the inks across frames to keep the sky and paper grain stationary.
     if spots:
+        program["Dark"].value = dark
         for index, name in enumerate(SPOTS):
             program["Subject"].value = index
             # One short gesture. The still frame at either end is a complete drawing.
@@ -66,13 +71,15 @@ def export(context, source, spots):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--spots", action="store_true", help="Only export the additional release illustrations")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--spots", action="store_true", help="Only export the additional release illustrations")
+    mode.add_argument("--dark-spots", action="store_true", help="Only export the dark README illustrations in dark/")
     options = parser.parse_args()
     with moderngl.create_standalone_context(require=320) as context:
         source = (SHADERS / "announcement_print.fsh").read_text("utf-8")
-        if not options.spots:
+        if not options.spots and not options.dark_spots:
             export(context, source, False)
-        export(context, source, True)
+        export(context, source, True, dark=options.dark_spots)
 
 
 if __name__ == "__main__":

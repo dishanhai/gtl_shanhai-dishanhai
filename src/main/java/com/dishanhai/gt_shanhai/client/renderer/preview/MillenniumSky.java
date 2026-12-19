@@ -35,7 +35,8 @@ public final class MillenniumSky {
     public static void cycle() { ShanhaiUiClientConfig.cycleMillenniumSky(); }
 
     public static void begin(boolean reduced, boolean busy) {
-        boolean dark = shader == null || UiPreferences.configured().highContrast();
+        boolean dark = shader == null || UiPreferences.configured().highContrast()
+                || ShanhaiUiClientConfig.WorkbenchEffect.HIGH_CONTRAST.enabled();
         displayed = MillenniumResearchSky.update(dark ? 2 : theme(), Util.getMillis(), reduced || dark, busy);
         previous = MillenniumResearchSky.previous();
         blend = MillenniumResearchSky.transition();

@@ -11,15 +11,19 @@ out vec3 sourcePoint;
 flat out vec3 normal;
 flat out int kind;
 flat out float ao;
-flat out float tile;
+flat out vec3 tiles;
 flat out float frontHeat;
 
-const vec3 N[6] = vec3[6](vec3(0,0,1),vec3(1,0,0),vec3(0,0,-1),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0));
-const vec3 U[6] = vec3[6](vec3(1,0,0),vec3(0,0,-1),vec3(-1,0,0),vec3(0,0,1),vec3(1,0,0),vec3(1,0,0));
-const vec3 V[6] = vec3[6](vec3(0,1,0),vec3(0,1,0),vec3(0,1,0),vec3(0,1,0),vec3(0,0,-1),vec3(0,0,1));
+vec3 toEye(vec4 p) {
+    // The terminal is orthographic. Off-axis faces see the same eye direction
+    // as the centre, even when focusing on one end of the ring.
+    vec3 ray = ProjMat[3][3] == 1. ? vec3(0.,0.,1.) : -p.xyz;
+    return transpose(mat3(ModelViewMat)) * ray;
+}
 
 void main() {
-    uvec4 data = texelFetch(Faces, ivec2(gl_InstanceID & 1023, gl_InstanceID >> 10), 0);
+    int faceIndex = (gl_VertexID >> 2) + gl_InstanceID;
+    uvec4 data = texelFetch(Faces, ivec2(faceIndex & 1023, faceIndex >> 10), 0);
     float until = float(data.w & 65535u);
     if (Part == 3 && (Work.y < float(data.w >> 16u) || Work.y >= until)) {
         gl_Position = vec4(2.,2.,2.,1.);
@@ -27,20 +31,29 @@ void main() {
     }
     ivec3 grid = ivec3(int(data.x) >> 16, int(data.x << 16u) >> 16, int(data.y) >> 16);
     int f = int((data.y >> 8u) & 255u);
+    // The six ASR1 faces are +Z, +X, -Z, -X, +Y, -Y.
+    vec3 n = vec3(float(f == 1) - float(f == 3), float(f == 4) - float(f == 5), float(f == 0) - float(f == 2));
+    vec3 u = f < 4 ? vec3(n.z, 0., -n.x) : vec3(1.,0.,0.);
+    vec3 v = f < 4 ? vec3(0.,1.,0.) : vec3(0.,0.,-n.y);
     kind = int(data.y & 255u);
     float speed = float((data.z >> 8u) & 255u);
-    tile = float(data.z >> 16u) + (speed > 0. ? mod(floor(Work.x / speed), 16.) : 0.);
+    float base = float(data.z >> 16u);
+    tiles = vec3(base, base, 0.);
+    if (speed > 0.) {
+        float frame = mod(Work.x / speed, 16.);
+        tiles = vec3(base + floor(frame), base + mod(floor(frame) + 1., 16.), fract(frame));
+    }
     ao = float(data.z & 255u) / 255.;
     frontHeat = 1. - smoothstep(0., 1250., until - Work.y);
-    uv = vec2(gl_VertexID >> 1, gl_VertexID & 1);
+    uv = vec2((gl_VertexID >> 1) & 1, gl_VertexID & 1);
     if (Part >= 8) {
         // Layers 8+ reuse the exact emitter faces, including the telescoping collector rings.
-        vec3 source = vec3(grid) + .535*N[f];
+        vec3 source = vec3(grid) + .535*n;
         if (Part == 10) source.y -= (grid.y > 26 ? 12. : 6.) * (1.-Work.w);
         point = mat3(Rotation)*source;
-        normal = mat3(Rotation)*N[f];
+        normal = mat3(Rotation)*n;
         vec4 origin = ModelViewMat*vec4(point,1.);
-        view = transpose(mat3(ModelViewMat)) * -origin.xyz;
+        view = toEye(origin);
         float facing = dot(normalize(view),normal);
         if (facing <= .025 || origin.z > -.15) {
             gl_Position = vec4(2.,2.,2.,1.);
@@ -53,7 +66,7 @@ void main() {
         gl_Position = ProjMat*origin;
         return;
     }
-    vec3 local = vec3(grid) + .5*N[f] + (uv.x-.5)*U[f] + (.5-uv.y)*V[f];
+    vec3 local = vec3(grid) + .5*n + (uv.x-.5)*u + (.5-uv.y)*v;
     if (Part == 2) local.y -= (grid.y > 26 ? 12. : 6.) * (1.-Work.w);
     if (Part == 3) {
         int r = (grid.x*57 + grid.y*89 + grid.z*107) ^ (grid.x*grid.y*47 + grid.z*grid.z*19);
@@ -62,8 +75,8 @@ void main() {
     }
     sourcePoint = local;
     point = mat3(Rotation) * local;
-    normal = mat3(Rotation) * N[f];
+    normal = mat3(Rotation) * n;
     vec4 eye = ModelViewMat * vec4(point,1.);
-    view = transpose(mat3(ModelViewMat)) * -eye.xyz;
+    view = toEye(eye);
     gl_Position = ProjMat * eye;
 }

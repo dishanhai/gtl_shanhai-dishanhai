@@ -76,7 +76,7 @@ internal class MillenniumSkyCycle(private val random: Random) {
     }
 
     fun update(mode: Int, now: Long, reduced: Boolean, busy: Boolean): Int {
-        val preference = if (mode in 0..MillenniumSkies.AUTO) mode else MillenniumSkies.AUTO
+        val preference = if (mode in 0..MillenniumSkies.LAST) mode else MillenniumSkies.AUTO
         if (preference != MillenniumSkies.AUTO) requested = false
         val entry = opening
         if (entry != null || applied < 0) {

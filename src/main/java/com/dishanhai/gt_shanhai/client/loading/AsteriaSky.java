@@ -1,17 +1,26 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceProvider;
+
 import java.io.IOException;
 import java.util.List;
 
-/** Adapts the terminal's WebGL plate to the loading pass's worldSky hook. */
-final class AsteriaSky {
+/** The terminal and loading pass share scene selection and the original WebGL plates. */
+public final class AsteriaSky {
     static final String ROOT = "shaders/loading/asteria/";
     static final List<String> VIEWS = List.of("copper", "eclipse", "aurora", "spiral",
             "parallax", "nebula", "limb", "accretion");
 
     private AsteriaSky() {}
 
-    static String code(StarHarvesterPass.Source source, int index) throws IOException {
+    public static String terminal(ResourceProvider resources, int number) throws IOException {
+        return "#version 150\n" + plate(path -> resources.open(
+                new ResourceLocation(GTDishanhaiMod.MOD_ID, path)), number - 1);
+    }
+
+    static String plate(StarHarvesterPass.Source source, int index) throws IOException {
         String view = VIEWS.get(index);
         String plate = source.read(ROOT + "firmament.frag");
         if (!plate.contains("// {{scenes}}") || !plate.contains("void main()")) {
@@ -21,11 +30,15 @@ final class AsteriaSky {
         String parts = "#define MODE " + (index + 1) + "\n#define VIEW " + view + "\n";
         if (index >= 4) parts += source.read(ROOT + "deep.glsl") + "\n";
         if (index != 0 && index != 4) parts += source.read(ROOT + view + ".glsl") + "\n";
-        return "#define WORLD_SKY\n" + plate
+        return plate
                 .replace("#version 300 es", "")
                 .replace("precision highp float;", "")
                 .replace("precision highp int;", "")
-                .replace("// {{scenes}}", parts)
+                .replace("// {{scenes}}", parts);
+    }
+
+    static String code(StarHarvesterPass.Source source, int index) throws IOException {
+        return "#define WORLD_SKY\n" + plate(source, index)
                 .replace("TAU", "ASTERIA_TAU")
                 .replace("out vec4 outColor;", "vec4 outColor;")
                 .replace("void main()", "void asteriaPlate(vec2 platePixel)")

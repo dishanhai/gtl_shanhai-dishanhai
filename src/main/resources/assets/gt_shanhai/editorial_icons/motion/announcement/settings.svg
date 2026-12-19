@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>announcement/settings</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M7 19L4 16L5.2 14L3 13L3.3 10L5.3 9.4L4.8 7L7 4.5L9.7 5.4L10.3 3L14 3L15 5.4L17 4.7L19.6 7L19 9L21 10L21 14L18.8 14.6L19.4 17L17.4 19L15 18.5L14 21L10 21L9 18.4L7 19"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M12 8.5C13.995 8.5 15.5 10.215 15.5 12C15.5 14.03 13.715 15.5 12 15.5C10.005 15.5 8.5 14.135 8.5 12C8.5 9.935 9.83 8.5 12 8.5Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M12 8.5C13.995 8.5 15.5 10.215 15.5 12C15.5 14.03 13.715 15.5 12 15.5C10.005 15.5 8.5 14.135 8.5 12C8.5 9.935 9.83 8.5 12 8.5Z"/>
+</svg>

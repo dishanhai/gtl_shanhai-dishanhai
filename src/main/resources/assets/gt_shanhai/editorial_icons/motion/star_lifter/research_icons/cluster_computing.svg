@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_icons/cluster_computing</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M12 2.6 L12 6.3 M12 17.7 L12 21.4 M2.6 12 L6.3 12 M17.7 12 L21.4 12 M5.1 5.2 L8.1 8 M16 8.1 L18.9 5.1 M5 18.9 L8.1 15.9 M16 16 L19.1 19"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M7.8 8.1 L16.1 7.9 L16.3 15.8 L8.1 16.1Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M7.8 8.1 L16.1 7.9 L16.3 15.8 L8.1 16.1Z"/>
+</svg>

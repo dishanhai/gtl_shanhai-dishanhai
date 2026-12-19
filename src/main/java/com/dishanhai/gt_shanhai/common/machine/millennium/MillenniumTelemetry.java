@@ -59,7 +59,11 @@ public final class MillenniumTelemetry extends Widget {
                     new Research(MillenniumTech.empty(), MillenniumTech.empty(), "read", 0, ""));
         }
 
-        public int ratedCwu() { return research.active.cwu((job == null ? mode : job.mode) == 1); }
+        public long ratedCwu() {
+            var fuel = job == null || job.mode != 0 ? null : MillenniumFuel.find(job.id);
+            return fuel == null ? research.active.cwu((job == null ? mode : job.mode) == 1)
+                    : fuel.cwu(research.active.cwu(false));
+        }
     }
     public record Research(MillenniumTech current, MillenniumTech active, String access, int request, String result,
                            MillenniumWork work) {
@@ -69,7 +73,18 @@ public final class MillenniumTelemetry extends Widget {
         }
     }
     public record Job(ResourceLocation id, int mode, int progress, int duration, long eut,
-                      List<Flow> inputs, List<Flow> outputs) {}
+                      List<Flow> inputs, List<Flow> outputs) {
+        public boolean computing() { return mode == 0 && MillenniumProduction.computation(id); }
+        public boolean wireless() {
+            var fuel = MillenniumFuel.find(id);
+            return mode == 0 && eut == 0 && fuel != null && fuel.wireless() && !fuel.strategy(duration).isEmpty();
+        }
+        public java.math.BigInteger rate() {
+            if (!wireless()) return java.math.BigInteger.valueOf(eut);
+            var fuel = MillenniumFuel.find(id);
+            return fuel.rate(fuel.strategy(duration));
+        }
+    }
     /** Amounts are per batch. Available is observed input stock, not a verdict on admitting another batch. */
     public record Flow(String kind, ResourceLocation id, long amount, long available) {}
     public record Port(BlockPos pos, ResourceLocation id, Direction facing, int tier, List<String> roles,
@@ -81,7 +96,7 @@ public final class MillenniumTelemetry extends Widget {
         }
     }
 
-    private static final int SUBSCRIPTION = 80, DATA = 81, RESEARCH = 82, MAX_PORTS = 8, MAX_SLOTS = 128, MAX_RECIPES = 16;
+    private static final int SUBSCRIPTION = 80, DATA = 81, RESEARCH = 82, MAX_PORTS = 8, MAX_SLOTS = 128, MAX_RECIPES = 128;
     private final MillenniumControllerMachine machine;
     private int depth, fence;
     private long nextSample;
@@ -228,7 +243,9 @@ public final class MillenniumTelemetry extends Widget {
         };
     }
 
-    private static @Nullable Component reason(RecipeLogic logic) {
+    private @Nullable Component reason(RecipeLogic logic) {
+        var grid = machine.gridIssue();
+        if (grid != null) return Component.translatable("gt_shanhai.production.reason." + grid);
         var reasons = new LinkedHashSet<>(logic.getFancyTooltip());
         if (logic instanceof IRecipeStatus statuses) {
             var working = statuses.getWorkingStatus();
@@ -277,7 +294,13 @@ public final class MillenniumTelemetry extends Widget {
                 for (var type : machine.getRecipeTypes()) {
                     var entries = player.server.getRecipeManager().getAllRecipesFor(type);
                     if (entries.size() > MAX_RECIPES) complete = false;
-                    entries.stream().limit(MAX_RECIPES).sorted(Comparator.comparing(r -> r.id))
+                    // Keep automatic recipes ahead of opt-in computation in the mode's default selection.
+                    entries.stream().filter(r -> !MillenniumProduction.generator(r.id)
+                                    || MillenniumFuel.standardRecipe(r) != null)
+                            .sorted(Comparator
+                                    .comparingInt((GTRecipe r) -> MillenniumFuel.displayOrder(r.id))
+                                    .thenComparing(r -> MillenniumProduction.identify(type.registryName, r.id).isEmpty())
+                                    .thenComparing(r -> r.id)).limit(MAX_RECIPES)
                             .map(machine::previewRecipe).forEach(r -> catalog.add(job(r, -1, r.duration)));
                 }
             }
@@ -287,7 +310,7 @@ public final class MillenniumTelemetry extends Widget {
                     formed ? machine.gtlcore$computationCapacity() : -1,
                     formed ? machine.getMaxVoltage() : -1, formed ? reason(logic) : null,
                     formed || unloaded ? null : machine.lastFailedPosition(), unloaded, ports, detailed, complete,
-                    new Research(machine.archive().current(), machine.archive().active(),
+                    new Research(machine.archive().current(), machine.activeProductionTech(),
                             machine.archive().access(player, machine), answered, result, machine.researchView()));
         }
 

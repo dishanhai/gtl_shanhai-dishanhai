@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>tooltip/chaos_computation/converter</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M8 12C8 9.6 10.08 8 12 8C14.52 8 16 10 16 12C16 14.32 14 16 12 16C9.6 16 8 13.88 8 12ZM3 12L8 12M16 12L21 12"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M12 3L12 8M12 16L12 21M9 18L12 21L15 18"/>
+</svg>

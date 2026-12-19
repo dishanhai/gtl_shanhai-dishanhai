@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>ultimate_terminal/warning</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay{stroke:CanvasText}}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3.1 17.7 L10.7 4.2 Q12 2.3 13.3 4.3 L21 18 Q21.7 20.3 19.4 20.2 L4.4 20.5 Q2.3 20.5 3.1 17.7Z"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M12 9.1 L12.1 13 M12 16.5 L12.15 16.5"/>
+</svg>

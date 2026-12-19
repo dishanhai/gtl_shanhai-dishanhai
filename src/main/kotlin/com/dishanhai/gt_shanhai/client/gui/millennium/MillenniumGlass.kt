@@ -140,7 +140,7 @@ internal object MillenniumGlass {
             shared.appearance(cursorX / g.guiWidth(), cursorY / g.guiHeight(),
                 cursorX >= 0, systemOpaque, now)
             sharedReady = shared.borrowScene(g, target, viewport[2], viewport[3], blur, density,
-                refraction, M_ACCENT, frameStamp, now)
+                refraction, M_GOLD, frameStamp, now)
         }
     }
 
@@ -229,7 +229,8 @@ internal object MillenniumGlass {
         if (quality > 0 && !reduceTransparency && scene != null && !sharedFailed) {
             try {
                 if (!prepared) prepare(g, scene)
-                if (sharedReady && shared.millenniumPanel(g, shape, layer, press, alpha)) return
+                if (sharedReady && shared.millenniumPanel(g, shape, layer, press, alpha))
+                    return shade(g, box, layer, radius, alpha)
             } catch (error: RuntimeException) {
                 sharedFailed = true
                 sharedReady = false
@@ -240,7 +241,8 @@ internal object MillenniumGlass {
         val pass = shader
         if (quality > 0 && !reduceTransparency && scene != null && pass != null) {
             try {
-                if (optical(g, box, scene, pass, layer, radius, press, alpha)) return
+                if (optical(g, box, scene, pass, layer, radius, press, alpha))
+                    return shade(g, box, layer, radius, alpha)
             } catch (error: RuntimeException) {
                 fallback(error)
             }
@@ -248,8 +250,8 @@ internal object MillenniumGlass {
         if (layer == 2) {
             // A selected row is a local accent, not a second layer of dark panel chrome.
             val fill = if (reduceTransparency) 255 else 66 + (36 * press).toInt()
-            val rim = if (reduceTransparency) M_TITLE else 0xaf9bdcff.toInt()
-            box.plate(g, ((fill * alpha).toInt() shl 24) or (if (reduceTransparency) 0x234169 else 0x609beb),
+            val rim = if (reduceTransparency) M_TITLE else 0x41ffc479
+            box.plate(g, ((fill * alpha).toInt() shl 24) or (if (reduceTransparency) 0x443421 else 0x9a6b42),
                 (((rim ushr 24) * alpha).toInt() shl 24) or (rim and 0xffffff))
             return
         }
@@ -257,12 +259,26 @@ internal object MillenniumGlass {
         // with no scene reads, including floating sheets. Only an explicit transition may fade it.
         val opacityByte = (255 * alpha).toInt() shl 24
         val faceColor = when {
-            systemOpaque -> 0x0b1422
-            layer == 0 -> 0x252832
-            else -> 0x1c1f28
+            systemOpaque -> 0x090f20
+            layer == 0 -> 0x111d32
+            else -> 0x0e192c
         }
         RoundedCorners.draw(g, box.x.toFloat(), box.y.toFloat(), box.width.toFloat(), box.height.toFloat(),
-            radius, if (systemOpaque) 1f else .65f, opacityByte or (if (systemOpaque) 0xa7cef0 else 0x747984),
+            radius, if (systemOpaque) 1f else .65f, opacityByte or (if (systemOpaque) 0xa7cef0 else 0x334966),
             opacityByte or faceColor)
+    }
+
+    /** Tint the sampled glass in its own mask. Leave moving lenses and the scene outside the frame clear. */
+    private fun shade(g: GuiGraphics, box: WorkbenchArea, layer: Int, radius: Float, alpha: Float) {
+        if (layer == 2) return
+        val density = when (layer) {
+            0 -> 112
+            1 -> 164
+            3 -> 193
+            else -> 145
+        }
+        val tint = (if (layer == 1) stellarChrome.base else stellarChrome.panel) and 0xffffff
+        RoundedCorners.draw(g, box.x.toFloat(), box.y.toFloat(), box.width.toFloat(), box.height.toFloat(),
+            radius, 0f, 0, ((density * alpha).toInt() shl 24) or tint)
     }
 }

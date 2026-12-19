@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">
+  <title>star_lifter/research_controls/insignia</title>
+<style>
+@media (prefers-color-scheme: dark){.ink{stroke:#faf9f5}.clay,.clay-base{stroke:#d97757}}
+@media (forced-colors: active){.ink,.clay,.clay-base{stroke:CanvasText}}
+@media (prefers-reduced-motion: no-preference){
+  .clay{stroke-dasharray:1 1;animation:write 560ms ease-in-out both}
+  .clay-base{animation:underprint 560ms step-end both}
+  @keyframes underprint{from{opacity:.38}to{opacity:0}}
+  @keyframes write{from{stroke-dashoffset:1;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
+}
+</style>
+  <path class="ink" stroke="#25231e" stroke-width="1.65" d="M3 8L3 5 6 3 18 3 21 5 21 8M3 16L3 19 6 21 18 21 21 19 21 16"/>
+  <path class="clay-base" stroke="#a34428" stroke-width="1.95" opacity="0" d="M6 11L11 6.5 14 6.5 18 11M6 14L10 17 14 17 18 14"/>
+  <path class="clay" stroke="#a34428" stroke-width="1.95" pathLength="1" d="M6 11L11 6.5 14 6.5 18 11M6 14L10 17 14 17 18 14"/>
+</svg>

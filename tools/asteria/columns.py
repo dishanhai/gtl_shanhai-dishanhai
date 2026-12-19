@@ -6,7 +6,7 @@ import struct
 # Keep the original big-endian eight-byte header. Store the first byte of every
 # record together, then the second byte of every record, and so on. Record order
 # (especially equal-time faces on the asteroid) must survive the round trip.
-WIDTH = {b"ASR1": 16, b"ASD1": 6, b"ASB1": 7}
+WIDTH = {b"ASR1": 16, b"ASD1": 6, b"ASB1": 7, b"ASC1": 8}
 
 
 def dimensions(data):

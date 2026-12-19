@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.millennium
 
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTech
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Flow
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Job
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Research
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Snapshot
@@ -107,7 +108,12 @@ class MillenniumTechBoardTest {
         val last = MillenniumEvolution(sample(MillenniumTech.before("x")).research())
         assertEquals(6, last.target)
         assertEquals(100, last.duration)
-        val complete = MillenniumEvolution(sample(MillenniumTech.before("x").research("x")).research())
+        val tuned = MillenniumEvolution(sample(MillenniumTech.before("x").research("x")).research())
+        assertFalse(tuned.complete)
+        assertEquals(30, tuned.duration)
+        assertFalse(tuned.building)
+        val full = MillenniumTech(0x7ffff, 0, 0, "off", 19, MillenniumTech.before("g6").jobs())
+        val complete = MillenniumEvolution(sample(full).research())
         assertEquals(6, complete.grade)
         assertEquals(0, complete.duration)
         assertTrue(complete.complete)
@@ -341,6 +347,38 @@ class MillenniumTechBoardTest {
     }
 
     @Test
+    fun comparisonUsesOnlyThePaidRowsAfterARuleChange() {
+        fun batch(path: String, mode: Int, ticks: Int, gas: String, amount: Long, progress: Int = 0,
+                  namespace: String = "gt_shanhai") =
+            Job(ResourceLocation(namespace, path), mode, progress, ticks, 0L,
+                listOf(Flow("fluid", ResourceLocation("gtceu", gas + "_plasma"), amount, -1)), emptyList())
+
+        fun check(tech: MillenniumTech, job: Job?, vararg changed: Pair<MillenniumMetric, Long>) {
+            val overrides = changed.toMap()
+            for (metric in MillenniumMetric.entries)
+                assertEquals(overrides[metric] ?: metric.read(tech), metric.readActive(tech, job), metric.key)
+        }
+        val generator = MillenniumTech.before("g2").research("g2")
+        val helium = "millennium_generation/helium"
+        check(generator, batch(helium, 0, 160, "helium", 14_848), MillenniumMetric.HELIUM to 14_848L)
+        check(MillenniumTech.before("g3").research("g3"), batch("millennium_generation/oxygen", 0, 192, "oxygen", 14_848),
+            MillenniumMetric.OXYGEN to 14_848L)
+        check(MillenniumTech.before("s2"), batch("millennium_synthesis/deuterium", 1, 90, "helium", 4_096, 90),
+            MillenniumMetric.DEUTERIUM to 90L)
+        check(MillenniumTech.before("x").research("x").tune("s"),
+            batch("millennium_synthesis/tritium", 1, 72, "oxygen", 3_584, 63),
+            MillenniumMetric.TRITIUM to 72L, MillenniumMetric.PLASMA to 3_584L)
+
+        check(generator, null)
+        check(generator, batch(helium, 0, 160, "helium", 14_848, -1))
+        check(generator, batch(helium, 1, 160, "helium", 14_848))
+        check(generator, batch(helium, 0, 160, "oxygen", 14_848))
+        check(generator, batch(helium, 0, 160, "helium", 14_848, namespace = "other"))
+        check(before, batch("millennium_generation/compute_helium", 0, 200, "helium", 4_096))
+        check(before, batch("millennium_synthesis/research_hatch", 1, 200, "helium", 8_192))
+    }
+
+    @Test
     fun effectsUseOnlyTransitivePrerequisitesAndTheSharedRuleTable() {
         for (node in MillenniumTech.nodes()) {
             val id = node.id()
@@ -354,25 +392,72 @@ class MillenniumTechBoardTest {
             assertEquals(next, metric.read(current.research(id)))
             assertNotEquals(base, next)
         }
-        assertEquals(Triple(MillenniumMetric.GENERATION, 320, 384), MillenniumMetric.effect("c2"))
-        assertEquals(Triple(MillenniumMetric.TRITIUM, 90, 80), MillenniumMetric.effect("s3"))
-        assertEquals(Triple(MillenniumMetric.HELIUM, 14848, 14336), MillenniumMetric.effect("g4"))
+        assertEquals(Triple(MillenniumMetric.GENERATION, 256L, 1_024L), MillenniumMetric.effect("c1"))
+        assertEquals(Triple(MillenniumMetric.GENERATION, 1_024L, 8_192L), MillenniumMetric.effect("c2"))
+        assertEquals(Triple(MillenniumMetric.SYNTHESIS, 1_024L, 8_192L), MillenniumMetric.effect("c3"))
+        assertEquals(Triple(MillenniumMetric.GENERATION, 8_192L, 131_072L), MillenniumMetric.effect("c4"))
+        assertEquals(Triple(MillenniumMetric.TRITIUM, 92L, 80L), MillenniumMetric.effect("s3"))
+        assertEquals(Triple(MillenniumMetric.HELIUM, 13_824L, 12_288L), MillenniumMetric.effect("g4"))
+        assertEquals(Triple(MillenniumMetric.PLASMA, 4_096L, 3_328L), MillenniumMetric.effect("s4"))
+        assertEquals(Triple(MillenniumMetric.CHAOS, 1_728L, 1_600L), MillenniumMetric.effect("g5"))
+        assertEquals(Triple(MillenniumMetric.CHAOS, 1_600L, 1_472L), MillenniumMetric.effect("g6"))
+        assertEquals(Triple(MillenniumMetric.GENERATION, 524_288L, 2_097_152L), MillenniumMetric.effect("c6"))
+        assertEquals(Triple(MillenniumMetric.PLASMA, 3_072L, 2_560L), MillenniumMetric.effect("s6"))
         val job = Job(ResourceLocation("gt_shanhai", "helium"), 0, 7, 160, 0, emptyList(), emptyList())
-        assertEquals(320, sample(after, job = job).ratedCwu())
-        assertEquals(384, sample(after).ratedCwu())
+        assertEquals(1_024L, sample(after, job = job).ratedCwu())
+        assertEquals(8_192L, sample(after).ratedCwu())
+        val tuned = MillenniumTech.before("x").research("x").tune("c")
+        assertEquals(Long.MAX_VALUE, sample(tuned).ratedCwu())
+        assertEquals(Long.MAX_VALUE, MillenniumMetric.SYNTHESIS.read(tuned))
+    }
+
+    @Test
+    fun progressUsesTheActualOrderAndCannotBeConfusedWithInsufficientPoints() {
+        assertEquals("unknown", chartState(null, null, "c2"))
+        assertEquals("ready", chartState(before, null, "c2"))
+        assertEquals("working", chartState(before, order(), "c2"))
+        assertEquals("done", chartState(before, order(), "c1"))
+        for (state in listOf("paused", "material", "offline", "blocked")) {
+            assertEquals("held", chartState(before, order(state), "c2"))
+        }
+        assertEquals(3, listOf("working", "held", "short").map(::techMark).distinct().size)
+    }
+
+    @Test
+    fun partialForksNavigateToTheUnfinishedStudyAndOnlyCycleReadyOptions() {
+        val tech = MillenniumTech(0x15, 3, 21, "off", 3, MillenniumTech.Jobs(0, 4, 0, 0, 0, 1))
+        assertEquals(MillenniumMetric.OXYGEN, MillenniumMetric.overview('g', "c2", tech))
+        assertEquals(MillenniumMetric.HELIUM, MillenniumMetric.overview('g', "g2", tech))
+        assertEquals(MillenniumMetric.SYNTHESIS, MillenniumMetric.overview('c', "c3", tech))
+        assertEquals(MillenniumMetric.TRITIUM, MillenniumMetric.overview('s', "s3", tech))
+        assertNull(MillenniumMetric.overview('*', "x", tech))
+        assertEquals("g2", tech.branchFocus('g', null))
+        assertEquals("c2", tech.branchFocus('c', null))
+        assertEquals("s1", tech.branchFocus('s', null))
+        assertEquals("c2", tech.suggestion("x")?.id())
+        assertEquals(6_579L, tech.missingUnits(requireNotNull(tech.suggestion("c4"))))
+        val funded = MillenniumTech(tech.mask(), 36, 21, "off", 3, MillenniumTech.before("x").jobs())
+        assertEquals("c3", funded.branchFocus('c', "c3"))
+        assertEquals("c2", funded.suggestion("c4", cycle = true)?.id())
+        assertEquals("c3", funded.suggestion("c2", cycle = true)?.id())
+        assertEquals("s1", funded.suggestion("c3", cycle = true)?.id())
+        assertEquals("g2", funded.suggestion("s1", cycle = true)?.id())
+        assertEquals("g4", MillenniumTech.before("x").branchFocus('g', null))
     }
 
     @Test
     fun singleRecommendationPrioritizesTheInspectedPathAndPreservesFractionalProgress() {
         val node = requireNotNull(MillenniumTech.node("g1"))
         var state = MillenniumTech.empty().finish("helium", true)
-        assertEquals(2_400L, state.missingTicks(node))
+        assertEquals(2_400L, state.missingUnits(node))
         repeat(199) { state = state.work() }
-        assertEquals(2_201L, state.missingTicks(node))
+        assertEquals(2_201L, state.missingUnits(node))
         assertEquals("c1", state.suggestion("c4")?.id())
         assertEquals("c2", before.suggestion("c4")?.id())
-        assertNull(MillenniumTech.before("x").research("x").suggestion("g1"))
-        assertEquals(0L, MillenniumTech(0, Long.MAX_VALUE, 0, "off", 0, state.jobs()).missingTicks(node))
+        assertEquals("g5", MillenniumTech.before("x").research("x").suggestion("g1")?.id())
+        val full = MillenniumTech(0x7ffff, 0, 0, "off", 19, MillenniumTech.before("g6").jobs())
+        assertNull(full.suggestion("g1"))
+        assertEquals(0L, MillenniumTech(0, Long.MAX_VALUE, 0, "off", 0, state.jobs()).missingUnits(node))
     }
 
     @Test
@@ -383,7 +468,7 @@ class MillenniumTechBoardTest {
                 val a = MillenniumTechLayout(w, h, toast, filter)
                 if (a.deferred) continue
                 if (toast != null) assertFalse(a.frame.overlaps(toast))
-                assertEquals(if (filter == '*') 13 else 5, a.nodes.size)
+                assertEquals(if (filter == '*') 19 else 7, a.nodes.size)
                 assertFalse(a.header.overlaps(a.tabs))
                 val key = "$w × $h / $filter"
                 for (node in a.nodes) {

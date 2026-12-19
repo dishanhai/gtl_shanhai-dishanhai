@@ -3,12 +3,14 @@ package com.dishanhai.gt_shanhai.jei;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.api.DShanhaiFluidTooltipAPI;
 import com.dishanhai.gt_shanhai.api.ShanhaiTextAPI;
+import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
 import com.dishanhai.gt_shanhai.client.shop.ClientShopJeiMode;
 import com.dishanhai.gt_shanhai.client.gui.shop.JeiItemOrderHolder;
 import com.dishanhai.gt_shanhai.common.machine.DShanhaiMachines;
 import com.dishanhai.gt_shanhai.integration.jei.AdaptiveRecipePreview;
 import com.dishanhai.gt_shanhai.integration.jei.JeiPatternQuickEncodeButtons;
 import com.dishanhai.gt_shanhai.integration.jei.JeiRecipeEditButton;
+import com.gregtechceu.gtceu.integration.jei.recipe.GTRecipeTypeCategory;
 import com.lowdragmc.lowdraglib.LDLib;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
@@ -65,6 +67,9 @@ public class ShanhaiJEIPlugin implements IModPlugin {
             return;
         }
         registration.addRecipeCatalyst(DShanhaiMachines.TAIXU_SMELTING_FURNACE.asStack(), RecipeTypes.SMELTING);
+        // Evolution selects these recipes separately from the controller's native GT recipe map.
+        registration.addRecipeCatalyst(DShanhaiMachines.STAR_LIFTER.asStack(),
+                GTRecipeTypeCategory.TYPES.apply(DShanhaiRecipeTypes.STELLAR_PLASMA_SPECTROSCOPY));
     }
 
     /**
